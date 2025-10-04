@@ -118,8 +118,14 @@ using the ``mode`` field. The following modes are available:
 
 - ``promote`` or ``(promote <options>)`` - in this mode, the files in the source
   tree will be ignored. Once the rule has been executed, the targets will be
-  copied back to the source tree. Since Dune 1.10, ``promote`` accepts the
-  following options, alone or in combination:
+  copied back to the source tree. Starting with Dune language 3.26, Dune makes
+  these copies read-only because a later build can overwrite any edits. The
+  language version of the project that produces the target determines its
+  permissions, even when promoting into another project. This does not affect
+  corrections applied by ``dune promote``.
+
+  Since Dune 1.10, ``promote`` accepts the following options, alone or in
+  combination:
 
   .. describe:: (promote (until-clean))
 

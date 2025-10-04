@@ -805,6 +805,17 @@ end
 
 include Make (Path)
 
+let overwrite_file_exn path data =
+  try write_file_exn path data with
+  | Unix.Unix_error (Unix.EACCES, _, _) as exn ->
+    (match Path.lstat path with
+     | Ok { st_kind = S_REG; st_perm; _ } ->
+       let perm = Permissions.Mode.of_int st_perm in
+       if Permissions.test Permissions.write perm then raise exn;
+       write_file_exn ~atomic:true ~perm path data
+     | Ok _ | Error _ -> raise exn)
+;;
+
 module String_path = struct
   include Make (struct
       type t = string

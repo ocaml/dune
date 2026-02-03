@@ -6,6 +6,7 @@ type t =
   | Template of Template.t
   | List of Loc.t * t list
   | Comment of Loc.t * string list
+  | Block_string of Loc.t * Block_string.t
 
 val loc : t -> Loc.t
 val abstract : t -> Ast.t option

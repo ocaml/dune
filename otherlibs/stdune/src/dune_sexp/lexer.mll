@@ -10,6 +10,7 @@ module Token = struct
     | Eof
     | Template of Template.t
     | Comment of string list
+    | Block_string of Block_string.t
 end
 
 type t = with_comments:bool -> Lexing.lexbuf -> Token.t
@@ -77,10 +78,15 @@ module Template = struct
 
   module Buffer : sig
     val new_token : unit -> unit
+    val new_block_string : unit -> unit
     val get : unit -> Token.t
     val add_var : Part.t -> unit
     val add_text : string -> unit
     val add_text_c : char -> unit
+    val get_block_string : unit -> Token.t
+    val add_block_source : string -> unit
+    val add_block_source_c : char -> unit
+    val end_block_line : newline:string -> unit
   end = struct
     type state =
       | String
@@ -88,7 +94,10 @@ module Template = struct
 
     let text_buf = Buffer.create 256
 
-    let new_token () = Buffer.clear text_buf
+    (* The source text of the current block string line, and of the ones
+       before it in reverse order *)
+    let block_line_buf = Buffer.create 256
+    let block_lines = ref []
 
     let take_buf () =
       let contents = Buffer.contents text_buf in
@@ -96,6 +105,16 @@ module Template = struct
       contents
 
     let state = ref String
+
+    let new_token () =
+      Buffer.clear text_buf;
+      state := String
+    ;;
+
+    let new_block_string () =
+      Buffer.clear block_line_buf;
+      block_lines := []
+    ;;
 
     let add_buf_to_parts parts =
       match take_buf () with
@@ -128,6 +147,26 @@ module Template = struct
 
     let add_text s = Buffer.add_string text_buf s
     let add_text_c c = Buffer.add_char text_buf c
+
+    let get_block_string () =
+      let parts =
+        match !state with
+        | String -> add_buf_to_parts []
+        | Template parts -> add_buf_to_parts parts
+      in
+      state := String;
+      Token.Block_string
+        { lines = List.rev !block_lines; parts = List.rev parts }
+
+    let add_block_source s = Buffer.add_string block_line_buf s
+    let add_block_source_c c = Buffer.add_char block_line_buf c
+
+    (* The carriage return of a CRLF [newline] is kept in the line *)
+    let end_block_line ~newline =
+      Buffer.add_string block_line_buf newline;
+      Buffer.truncate block_line_buf (Buffer.length block_line_buf - 1);
+      block_lines := Buffer.contents block_line_buf :: !block_lines;
+      Buffer.clear block_line_buf
   end
 end
 }
@@ -142,6 +181,10 @@ let hexdigit  = ['0'-'9' 'a'-'f' 'A'-'F']
 let atom_char = [^ ';' '(' ')' '"' '\000'-'\032' '\127'-'\255']
 (* Characters of a quoted string that stand for themselves *)
 let quoted_text = [^ '"' '\\' '%' '\n' '\r']
+
+(* Characters of a block string line that stand for themselves *)
+let raw_block_text = [^ '\n' '\r']
+let block_text = raw_block_text # ['\\' '%']
 let varname_char = atom_char # [ ':' '%' '{' '}' ]
 
 rule token with_comments = parse
@@ -191,9 +234,15 @@ and atom acc start = parse
 
 and start_quoted_string = parse
   | "\\|"
-    { block_string_start With_escape_sequences lexbuf }
+    { Template.Buffer.new_block_string ();
+      Template.Buffer.add_block_source "\"\\|";
+      block_string_start With_escape_sequences lexbuf
+    }
   | "\\>"
-    { block_string_start Raw lexbuf }
+    { Template.Buffer.new_block_string ();
+      Template.Buffer.add_block_source "\"\\>";
+      block_string_start Raw lexbuf
+    }
   | ""
     { quoted_string lexbuf }
 
@@ -201,10 +250,12 @@ and block_string_start kind = parse
   | newline as s
     { Lexing.new_line lexbuf;
       Template.Buffer.add_text s;
+      Template.Buffer.end_block_line ~newline:s;
       block_string_after_newline lexbuf
     }
   | ' '
-    { match kind with
+    { Template.Buffer.add_block_source " ";
+      match kind with
       | With_escape_sequences -> block_string lexbuf
       | Raw -> raw_block_string lexbuf
     }
@@ -218,20 +269,37 @@ and block_string = parse
   | newline as s
     { Lexing.new_line lexbuf;
       Template.Buffer.add_text s;
+      Template.Buffer.end_block_line ~newline:s;
       block_string_after_newline lexbuf
     }
   | '\\'
-    { match escape_sequence lexbuf with
-      | Newline -> block_string_after_newline lexbuf
-      | Other   -> block_string               lexbuf
+    { Template.Buffer.add_block_source "\\";
+      let escape_sequence = escape_sequence lexbuf in
+      (* The lexeme is now the one of the escape sequence *)
+      let source = Lexing.lexeme lexbuf in
+      match escape_sequence with
+      | Newline ->
+        Template.Buffer.end_block_line ~newline:source;
+        block_string_after_newline lexbuf
+      | Other ->
+        Template.Buffer.add_block_source source;
+        block_string lexbuf
     }
   | "%{" {
       let var = template_variable lexbuf in
+      Template.Buffer.add_block_source "%{";
+      Template.Buffer.add_block_source (Lexing.lexeme lexbuf);
       Template.Buffer.add_var var;
       block_string lexbuf
     }
+  | block_text+ as s
+    { Template.Buffer.add_block_source s;
+      Template.Buffer.add_text s;
+      block_string lexbuf
+    }
   | _ as c
-    { Template.Buffer.add_text_c c;
+    { Template.Buffer.add_block_source_c c;
+      Template.Buffer.add_text_c c;
       block_string lexbuf
     }
   | eof
@@ -240,21 +308,32 @@ and block_string = parse
 
 and block_string_after_newline = parse
   | blank* "\"\\|"
-    { block_string_start With_escape_sequences lexbuf }
+    { Template.Buffer.add_block_source "\"\\|";
+      block_string_start With_escape_sequences lexbuf
+    }
   | blank* "\"\\>"
-    { block_string_start Raw lexbuf }
+    { Template.Buffer.add_block_source "\"\\>";
+      block_string_start Raw lexbuf
+    }
   | ""
-    { Template.Buffer.get ()
+    { Template.Buffer.get_block_string ()
     }
 
 and raw_block_string = parse
   | newline as s
     { Lexing.new_line lexbuf;
       Template.Buffer.add_text s;
+      Template.Buffer.end_block_line ~newline:s;
       block_string_after_newline lexbuf
     }
+  | raw_block_text+ as s
+    { Template.Buffer.add_block_source s;
+      Template.Buffer.add_text s;
+      raw_block_string lexbuf
+    }
   | _ as c
-    { Template.Buffer.add_text_c c;
+    { Template.Buffer.add_block_source_c c;
+      Template.Buffer.add_text_c c;
       raw_block_string lexbuf
     }
   | eof

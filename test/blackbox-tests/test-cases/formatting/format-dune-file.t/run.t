@@ -89,8 +89,7 @@ The same file, but in the current version:
     (action
      (run %{project_root}/src/let-syntax/pp.exe %{input-file}))))
 
-For dune-lang 3.26, multi-line block strings are escaped and their syntax is
-not preserved:
+From dune-lang 3.26, block strings are preserved as written:
 
   $ dune format-dune-file --dune-version 3.26 <<EOF
   > (echo "\> multi
@@ -99,7 +98,12 @@ not preserved:
   >       "\| string
   > )
   > EOF
-  (echo "multi\nline\nstring\nstring\n")
+  (echo
+   "\> multi
+   "\> line
+   "\> string
+   "\| string
+   )
 
 For older versions, multi-line strings are escaped:
 
@@ -325,7 +329,7 @@ within Dune is always the directory directly containing the file.
    ccccccccccccccccc
    dddddddddddddddddd)
 
-Block strings in long bash commands (3.26) lose their line breaks:
+Block strings in long bash commands (3.26) keep their line breaks:
 
   $ dune format-dune-file --dune-version 3.26 <<EOF
   > (rule
@@ -349,16 +353,19 @@ Block strings in long bash commands (3.26) lose their line breaks:
     (with-stdout-to
      %{targets}
      (bash
-      "cat \"\%{h}\" | tr -d '\\r' |\n  sed -n -e '/^  /s/ \\([A-Z]\\)/ \\&\\&lbl_\\1/gp' -e '/^}/q'\n"))))
+      "\> cat "%{h}" | tr -d '\r' |
+      "\>   sed -n -e '/^  /s/ \([A-Z]\)/ \&\&lbl_\1/gp' -e '/^}/q'
+      ))))
 
-A block string that ends in a line continuation has no final newline, and fits
-on one line:
+A block string that ends in a line continuation is kept as written:
 
   $ dune format-dune-file --dune-version 3.26 <<'EOF'
   > (echo "\| foo\
   > )
   > EOF
-  (echo "foo")
+  (echo
+   "\| foo\
+   )
 
 Unescaped double quotes in a block string line:
 
@@ -366,4 +373,6 @@ Unescaped double quotes in a block string line:
   > (echo "\| say "hi"
   > )
   > EOF
-  (echo "say \"hi\"\n")
+  (echo
+   "\| say "hi"
+   )

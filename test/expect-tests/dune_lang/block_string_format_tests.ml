@@ -12,10 +12,11 @@ let parsed_value input =
 (* Print the formatted input, and report if formatting changes the parsed
    value, is not idempotent, or adds whitespace that expect blocks would hide:
    whitespace-only lines, or anything but a single final newline. Trailing
-   whitespace inside a block line is part of its value. *)
+   whitespace inside a block line is part of its value. Carriage returns are
+   shown as <CR>. *)
 let test version input =
   let formatted = Dune_lang.Format.format_string ~version input in
-  print_string formatted;
+  print_string (String.concat ~sep:"<CR>" (String.split formatted ~on:'\r'));
   if not (String.equal (parsed_value input) (parsed_value formatted))
   then print_endline "Error: formatting changed the parsed value";
   if
@@ -37,7 +38,11 @@ let%expect_test "escaped lines" =
     {|"\| hello
 "\| world
 |};
-  [%expect {| "hello\nworld\n" |}]
+  [%expect
+    {|
+    "\| hello
+    "\| world
+    |}]
 ;;
 
 let%expect_test "mixed raw and escaped lines" =
@@ -46,7 +51,11 @@ let%expect_test "mixed raw and escaped lines" =
     {|"\> first
 "\| second
 |};
-  [%expect {| "first\nsecond\n" |}]
+  [%expect
+    {|
+    "\> first
+    "\| second
+    |}]
 ;;
 
 let%expect_test "empty block string" =
@@ -54,7 +63,7 @@ let%expect_test "empty block string" =
     (3, 26)
     {|"\|
 |};
-  [%expect {| "\n" |}]
+  [%expect {| "\| |}]
 ;;
 
 let%expect_test "empty block string without a final newline" =
@@ -69,7 +78,12 @@ let%expect_test "empty raw line" =
 "\>
 "\> third
 |};
-  [%expect {| "first\n\nthird\n" |}]
+  [%expect
+    {|
+    "\> first
+    "\>
+    "\> third
+    |}]
 ;;
 
 let%expect_test "pforms and escaped pforms in an escaped line" =
@@ -77,7 +91,7 @@ let%expect_test "pforms and escaped pforms in an escaped line" =
     (3, 26)
     {|"\| %{x} and \%{y}
 |};
-  [%expect {| "%{x} and \%{y}\n" |}]
+  [%expect {| "\| %{x} and \%{y} |}]
 ;;
 
 let%expect_test "pform-like text in a raw line" =
@@ -85,7 +99,7 @@ let%expect_test "pform-like text in a raw line" =
     (3, 26)
     {|"\> %{x}
 |};
-  [%expect {| "\%{x}\n" |}]
+  [%expect {| "\> %{x} |}]
 ;;
 
 let%expect_test "\\n escape in an escaped line" =
@@ -93,7 +107,7 @@ let%expect_test "\\n escape in an escaped line" =
     (3, 26)
     {|"\| one\ntwo
 |};
-  [%expect {| "one\ntwo\n" |}]
+  [%expect {| "\| one\ntwo |}]
 ;;
 
 let%expect_test "backslashes in a raw line" =
@@ -101,7 +115,7 @@ let%expect_test "backslashes in a raw line" =
     (3, 26)
     {|"\> echo \n \\ something
 |};
-  [%expect {| "echo \\n \\\\ something\n" |}]
+  [%expect {| "\> echo \n \\ something |}]
 ;;
 
 let%expect_test "double quotes" =
@@ -110,7 +124,11 @@ let%expect_test "double quotes" =
     {|"\| say "hi" \\"
 "\> raw "quote"
 |};
-  [%expect {| "say \"hi\" \\\"\nraw \"quote\"\n" |}]
+  [%expect
+    {|
+    "\| say "hi" \\"
+    "\> raw "quote"
+    |}]
 ;;
 
 let%expect_test "no final newline" =
@@ -124,7 +142,11 @@ let%expect_test "line continuation into a raw line" =
     {|"\| %{x}\
 "\> literal
 |};
-  [%expect {| "%{x}literal\n" |}]
+  [%expect
+    {|
+    "\| %{x}\
+    "\> literal
+    |}]
 ;;
 
 let%expect_test "line continuation from an empty line into a raw line" =
@@ -133,12 +155,16 @@ let%expect_test "line continuation from an empty line into a raw line" =
     {|"\| \
 "\> literal
 |};
-  [%expect {| "literal\n" |}]
+  [%expect
+    {|
+    "\| \
+    "\> literal
+    |}]
 ;;
 
 let%expect_test "CRLF line endings" =
   test (3, 26) "\"\\> %{x}\r\n";
-  [%expect {| "\%{x}\r\n" |}]
+  [%expect {| "\> %{x}<CR> |}]
 ;;
 
 let%expect_test "block string followed by another list element" =
@@ -147,7 +173,13 @@ let%expect_test "block string followed by another list element" =
     {|(items "\| first
 "\| second
 tail)|};
-  [%expect {| (items "first\nsecond\n" tail) |}]
+  [%expect
+    {|
+    (items
+     "\| first
+     "\| second
+     tail)
+    |}]
 ;;
 
 let%expect_test "adjacent block strings" =
@@ -157,7 +189,14 @@ let%expect_test "adjacent block strings" =
 
 "\> second
 )|};
-  [%expect {| (items "first\n" "second\n") |}]
+  [%expect
+    {|
+    (items
+     "\| first
+
+     "\> second
+     )
+    |}]
 ;;
 
 let%expect_test "comment after a block string" =
@@ -169,7 +208,7 @@ let%expect_test "comment after a block string" =
   [%expect
     {|
     (a
-     "one\n"
+     "\| one
      ; comment
      b)
     |}]
@@ -181,7 +220,12 @@ let%expect_test "block string in nested singleton lists" =
     {|(("\| value
 "\> next
 ))|};
-  [%expect {| (("value\nnext\n")) |}]
+  [%expect
+    {|
+    (("\| value
+      "\> next
+      ))
+    |}]
 ;;
 
 let%expect_test "block string in nested lists with siblings" =
@@ -194,7 +238,10 @@ let%expect_test "block string in nested lists with siblings" =
     {|
     (a
      (b
-      (c "x\ny\n")
+      (c
+       "\> x
+       "\> y
+       )
       d)
      e)
     |}]
@@ -208,7 +255,7 @@ let%expect_test "top-level block string followed by a list" =
 |};
   [%expect
     {|
-    "top\n"
+    "\| top
 
     (x y)
     |}]
@@ -223,9 +270,9 @@ let%expect_test "adjacent top-level block strings" =
 |};
   [%expect
     {|
-    "first\n"
+    "\| first
 
-    "second\n"
+    "\> second
     |}]
 ;;
 
@@ -240,7 +287,11 @@ let%expect_test "dune lang 3.25" =
 
 let%expect_test "trailing spaces in block lines" =
   test (3, 26) "\"\\> foo  \n\"\\| bar \n";
-  [%expect {| "foo  \nbar \n" |}]
+  [%expect
+    {|
+    "\> foo
+    "\| bar
+    |}]
 ;;
 
 let%expect_test "nested singleton lists without block strings" =
@@ -327,7 +378,7 @@ let%expect_test "comment in a nested singleton list" =
 
 let%expect_test "escapes in an escaped line" =
   test (3, 26) "\"\\| \\x41\\065 \\\"q\\\" \\010\\x0a \\t\\\\ \\%{x}\n";
-  [%expect {| "AA \"q\" \n\n \t\\ \%{x}\n" |}]
+  [%expect {| "\| \x41\065 \"q\" \010\x0a \t\\ \%{x} |}]
 ;;
 
 let%expect_test "carriage returns in block lines" =
@@ -335,8 +386,14 @@ let%expect_test "carriage returns in block lines" =
   test (3, 26) "(a \"\\> crlf\r\n\"\\| esc\\\r\n\"\\> tail\r\n)";
   [%expect
     {|
-    (a "one\rtwo\n")
-    (a "crlf\r\nesctail\r\n")
+    (a
+     "\> one<CR>two
+     )
+    (a
+     "\> crlf<CR>
+     "\| esc\<CR>
+     "\> tail<CR>
+     )
     |}]
 ;;
 
@@ -345,12 +402,52 @@ let%expect_test "block lines ending in a line continuation" =
   test (3, 26) "(a \"\\| foo\\\n\n \"\\| bar\n)";
   [%expect
     {|
-    (a "foobar" b)
-    (a "foo" "bar\n")
+    (a
+     "\| foo\
+     "\| bar\
+     b)
+    (a
+     "\| foo\
+
+     "\| bar
+     )
     |}]
 ;;
 
 let%expect_test "empty, blank and tab-indented lines" =
   test (3, 26) "(a \"\\|\n\"\\> \n\"\\| \tx\t\n)";
-  [%expect {| (a "\n\n\tx\t\n") |}]
+  [%expect
+    {|
+    (a
+     "\|
+     "\>
+     "\| 	x
+     )
+    |}]
+;;
+
+let%expect_test "block string as the first list element" =
+  test (3, 26) "(\"\\| one\n b)";
+  [%expect
+    {|
+    ("\| one
+     b)
+    |}]
+;;
+
+let%expect_test "multi-line block string cut off by the end of input" =
+  test (3, 26) "\"\\| a\n\"\\| %{dep:b}";
+  [%expect {| "a\n%{dep:b}" |}]
+;;
+
+let%expect_test "comment between block strings" =
+  test (3, 26) "(a \"\\| one\n; c\n\"\\> two\n)";
+  [%expect
+    {|
+    (a
+     "\| one
+     ; c
+     "\> two
+     )
+    |}]
 ;;

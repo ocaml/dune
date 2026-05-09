@@ -58,6 +58,11 @@ module Cached_digest = struct
 
     let repr = Workspace_cache.Fs_memo.Stats.repr
     let mtime = Workspace_cache.Fs_memo.Stats.mtime
+
+    let newest_timestamp stats =
+      Time.max (mtime stats) (Workspace_cache.Fs_memo.Stats.ctime stats)
+    ;;
+
     let to_dyn = Repr.to_dyn repr
 
     let of_stat (stat : Stat.t) : t =
@@ -148,6 +153,25 @@ module Cached_digest = struct
           | _ :: _ ->
             Dune_trace.emit ~buffered:true Digest (fun () ->
               Dune_trace.Event.Digest.dropped_stale_mtimes !dropped ~fs_now:now)));
+      Workspace_cache.source_file_copies ()
+      |> Path.Build.Table.iter
+           ~f:
+             (fun
+               ({ Workspace_cache.Source_file_copy.src = _
+                ; src_stats
+                ; dst_stats = _
+                ; dst_digest = _
+                } as data)
+             ->
+             match src_stats with
+             | None -> ()
+             | Some src_stats ->
+               let timestamp = Stats.newest_timestamp src_stats in
+               (match Time.compare timestamp now with
+                | Lt -> max_timestamp := Time.max !max_timestamp timestamp
+                | Eq | Gt ->
+                  Workspace_cache.mark_dirty ();
+                  data.src_stats <- None));
       cache.max_timestamp <- !max_timestamp
   ;;
 
@@ -352,6 +376,110 @@ module Cached_digest = struct
       Path.compare path_a path_b)
   ;;
 end
+
+module Source_file_copy_cache = struct
+  let dst_stats dst =
+    Path.Build.Table.find (Workspace_cache.source_file_copies ()) dst
+    |> Option.map ~f:(fun { Workspace_cache.Source_file_copy.dst_stats; _ } -> dst_stats)
+  ;;
+
+  let find ~src ~dst ~src_stats =
+    match Path.Build.Table.find (Workspace_cache.source_file_copies ()) dst with
+    | Some
+        { Workspace_cache.Source_file_copy.src = cached_src
+        ; src_stats = Some cached_src_stats
+        ; dst_digest
+        ; _
+        }
+      when Path.Source.equal src cached_src
+           && Cached_digest.Stats.equal
+                cached_src_stats
+                (Cached_digest.Stats.of_stat src_stats) -> Some dst_digest
+    | None | Some _ -> None
+  ;;
+
+  let store ~src ~dst ~src_stats ~dst_stats ~dst_digest =
+    let src_stats = Cached_digest.Stats.of_stat src_stats in
+    let dst_stats = Cached_digest.Stats.of_stat dst_stats in
+    let cache = Lazy.force Cached_digest.cache in
+    cache.max_timestamp
+    <- Time.max cache.max_timestamp (Cached_digest.Stats.newest_timestamp src_stats);
+    Cached_digest.needs_dumping := true;
+    Workspace_cache.mark_dirty ();
+    Path.Build.Table.set
+      (Workspace_cache.source_file_copies ())
+      dst
+      { Workspace_cache.Source_file_copy.src
+      ; src_stats = Some src_stats
+      ; dst_stats
+      ; dst_digest
+      }
+  ;;
+
+  let invalidate dst =
+    match Path.Build.Table.find (Workspace_cache.source_file_copies ()) dst with
+    | Some ({ src_stats = Some _; _ } as data) ->
+      Workspace_cache.mark_dirty ();
+      data.src_stats <- None
+    | None | Some _ -> ()
+  ;;
+
+  let remove dst =
+    let t = Workspace_cache.source_file_copies () in
+    if Path.Build.Table.mem t dst
+    then (
+      Workspace_cache.mark_dirty ();
+      Path.Build.Table.remove t dst)
+  ;;
+
+  let remove_subtree root =
+    Workspace_cache.source_file_copies ()
+    |> Path.Build.Table.filteri_inplace ~f:(fun ~key:path ~data:_ ->
+      if Path.Build.is_descendant path ~of_:root
+      then (
+        Workspace_cache.mark_dirty ();
+        false)
+      else true)
+  ;;
+end
+
+let source_file_copy_matches ~src_path ~dst_path ~src_perm ~src_size ~dst_perm ~dst_size =
+  let executable perm =
+    Permissions.test_any Permissions.execute (Permissions.Mode.of_int perm)
+  in
+  src_size = dst_size
+  && executable src_perm = executable dst_perm
+  &&
+  match Io.compare_files src_path dst_path with
+  | Eq -> true
+  | Lt | Gt -> false
+  | exception (_ : exn) -> false
+;;
+
+let source_file_copy_is_up_to_date ~src ~dst =
+  let src_path = Path.source src in
+  let dst_path = Path.build dst in
+  let dst_stats =
+    match Source_file_copy_cache.dst_stats dst with
+    | Some _ as stats -> stats
+    | None ->
+      (match Stat.stat (Path.to_string dst_path) with
+       | { kind = S_REG; _ } as stats -> Some (Cached_digest.Stats.of_stat stats)
+       | _ -> None
+       | exception (_ : exn) -> None)
+  in
+  match Stat.stat (Path.to_string src_path), dst_stats with
+  | { kind = S_REG; perm = src_perm; size = src_size; _ }, Some dst_stats ->
+    source_file_copy_matches
+      ~src_path
+      ~dst_path
+      ~src_perm
+      ~src_size
+      ~dst_perm:(Workspace_cache.Fs_memo.Stats.perm dst_stats)
+      ~dst_size:(Workspace_cache.Fs_memo.Stats.size dst_stats)
+  | _ -> false
+  | exception (_ : exn) -> false
+;;
 
 let invalidate_cached_timestamps = Cached_digest.invalidate_cached_timestamps
 
@@ -617,6 +745,9 @@ module Watcher : sig
      a lot smaller than the number of files. *)
   val watch : try_to_watch_via_parent:bool -> Path.Outside_build_dir.t -> unit Memo.t
 
+  (* Track a source file copied to [dst] without digesting the source file. *)
+  val track_source_file_copy : src:Path.Source.t -> dst:Path.Build.t -> unit Memo.t
+
   (* Invalidate a path after receiving an event from the file watcher. *)
   val invalidate : Path.Outside_build_dir.t -> Memo.Invalidation.t
 end = struct
@@ -735,6 +866,17 @@ end = struct
          Memo.return ())
   ;;
 
+  let source_file_copy_targets = Path.Source.Table.create 128
+
+  let memo_for_source_file_copies =
+    Memo.create
+      "fs_memo_for_source_file_copies"
+      ~input:(module Path.Source)
+      (fun src ->
+         watch_via_parent (In_source_dir src);
+         Memo.return ())
+  ;;
+
   let watch ~try_to_watch_via_parent path =
     match !state with
     | No_file_watcher -> Memo.return ()
@@ -742,6 +884,19 @@ end = struct
       (match try_to_watch_via_parent with
        | false -> Memo.exec memo_for_watching_directly path
        | true -> Memo.exec memo_for_watching_via_parent path)
+  ;;
+
+  let track_source_file_copy ~src ~dst =
+    match !state with
+    | No_file_watcher -> Memo.return ()
+    | Waiting_for_file_watcher _ | File_watcher _ ->
+      let targets =
+        match Path.Source.Table.find source_file_copy_targets src with
+        | None -> Path.Build.Set.singleton dst
+        | Some targets -> Path.Build.Set.add targets dst
+      in
+      Path.Source.Table.set source_file_copy_targets src targets;
+      Memo.exec memo_for_source_file_copies src
   ;;
 
   let update_all p =
@@ -763,15 +918,35 @@ end = struct
      operation, or even better use [Fs_cache] tables in Memo directory, e.g. via
      [Memo.create_with_store]. *)
   let invalidate path =
+    let reason : Memo.Invalidation.Reason.t =
+      Path_changed (Path.outside_build_dir path)
+    in
+    let source_file_copies =
+      match path with
+      | Path.Outside_build_dir.External _ -> Memo.Invalidation.empty
+      | In_source_dir src ->
+        (match Path.Source.Table.find source_file_copy_targets src with
+         | None -> Memo.Invalidation.empty
+         | Some targets ->
+           (* Avoid returning an invalidation for content-preserving events (e.g.
+              promotions rewriting identical contents or [touch]): any non-empty
+              invalidation cancels an in-progress watch build and restarts it. *)
+           if
+             Path.Build.Set.for_all targets ~f:(fun dst ->
+               source_file_copy_is_up_to_date ~src ~dst)
+           then Memo.Invalidation.empty
+           else (
+             Path.Build.Set.iter targets ~f:Source_file_copy_cache.invalidate;
+             Memo.Node.invalidate (Memo.node memo_for_source_file_copies src) ~reason))
+    in
     match update_all path with
-    | `Skipped | `Unchanged -> Memo.Invalidation.empty
+    | `Skipped | `Unchanged -> source_file_copies
     | `Changed ->
-      let reason : Memo.Invalidation.Reason.t =
-        Path_changed (Path.outside_build_dir path)
-      in
       Memo.Invalidation.combine
-        (Memo.Node.invalidate (Memo.node memo_for_watching_directly path) ~reason)
-        (Memo.Node.invalidate (Memo.node memo_for_watching_via_parent path) ~reason)
+        source_file_copies
+        (Memo.Invalidation.combine
+           (Memo.Node.invalidate (Memo.node memo_for_watching_directly path) ~reason)
+           (Memo.Node.invalidate (Memo.node memo_for_watching_via_parent path) ~reason))
   ;;
 
   let init ~dune_file_watcher =
@@ -984,6 +1159,7 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
      | Created | Deleted | Unknown -> invalidate_path_and_its_parent path)
 ;;
 
+let track_source_file_copy = Watcher.track_source_file_copy
 let init = Watcher.init
 
 module Untracked = struct

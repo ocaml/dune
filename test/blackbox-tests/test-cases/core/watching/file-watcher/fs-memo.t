@@ -62,8 +62,8 @@ the glob remains unchanged.
   {"cache_type":"path_stat","path":"dir","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
 
-We create [dir/file-3] before running Dune, so we only observe a single
-[file_digest] change event with the file watcher.
+We create [dir/file-3] before running Dune. Source-copied files are tracked
+without [file_digest] entries, so the digest cache update is skipped.
 
   $ echo -n '?' > dir/file-3
   $ fs_memo_test "echo -n 3 > dir/file-3"
@@ -77,12 +77,12 @@ We create [dir/file-3] before running Dune, so we only observe a single
   ------------------------------------------
   {"cache_type":"dir_contents","path":"dir/file-3","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/file-3","result":"changed"}
+  {"cache_type":"file_digest","path":"dir/file-3","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"path_stat","path":"dir/file-3","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
 
-Now, Dune similarly updates [file_digest] for [file-2].
+Now, Dune similarly tracks the change to [file-2] without digesting it.
 
   $ fs_memo_test "echo -n '*' > file-2"
   ------------------------------------------
@@ -95,7 +95,7 @@ Now, Dune similarly updates [file_digest] for [file-2].
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"dir_contents","path":"file-2","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
-  {"cache_type":"file_digest","path":"file-2","result":"changed"}
+  {"cache_type":"file_digest","path":"file-2","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
   {"cache_type":"path_stat","path":"file-2","result":"skipped"}
 
@@ -114,13 +114,13 @@ On deletion of a file, we receive events for the file and the parent directory.
   {"cache_type":"dir_contents","path":"file-2","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
-  {"cache_type":"file_digest","path":"file-2","result":"changed"}
+  {"cache_type":"file_digest","path":"file-2","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
   {"cache_type":"path_stat","path":"file-2","result":"skipped"}
 
-Dune notices that [dir_contents] of both [dir] and [.] changed, and also that
-[dir/file-3]'s digest changed (from a digest to the error about missing file).
+Dune notices that [dir_contents] of both [dir] and [.] changed, and tracks the
+source-copy change for [dir/file-3] without a cached digest.
 
   $ fs_memo_test "mv dir/file-3 ."
   ------------------------------------------
@@ -137,7 +137,7 @@ Dune notices that [dir_contents] of both [dir] and [.] changed, and also that
   {"cache_type":"dir_contents","path":"file-3","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"dir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/file-3","result":"changed"}
+  {"cache_type":"file_digest","path":"dir/file-3","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"file-3","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
@@ -241,7 +241,7 @@ then creating a file.
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
-  {"cache_type":"file_digest","path":"file-1","result":"changed"}
+  {"cache_type":"file_digest","path":"file-1","result":"skipped"}
   {"cache_type":"file_digest","path":"file-5","result":"skipped"}
   {"cache_type":"file_digest","path":"file-5","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}

@@ -39,6 +39,32 @@ end
 module Crawl = struct
   open Memo.O
 
+  module Cram_dir_tests = Monoid.Appendable_list (struct
+      type t = Source_tree.Dir.t * (Source.Cram_test.t, Cram_rules.error) result list
+    end)
+
+  module Cram_dir_tests_map_reduce =
+    Source_tree.Make_map_reduce_with_progress (Cram_dir_tests)
+
+  let collect_cram_tests () =
+    (* Directory cram tests are data-only; traversing them would report their
+       run.t files as nested file cram tests. *)
+    let traverse =
+      { Source_dir_status.Map.data_only = false; vendored = true; normal = true }
+    in
+    let+ dirs =
+      Cram_dir_tests_map_reduce.map_reduce
+        ~traverse
+        ~trace_event_name:"Describe cram tests"
+        ~f:(fun dir ->
+          let+ tests = Cram_rules.cram_tests dir in
+          if List.is_empty tests
+          then Appendable_list.empty
+          else Appendable_list.singleton (dir, tests))
+    in
+    Appendable_list.to_list_rev dirs
+  ;;
+
   let describe_stanza ~sctx ~dir ~source_dir stanza =
     let eval_enabled_if enabled_if =
       let* expander = Super_context.expander sctx ~dir in
@@ -69,13 +95,6 @@ module Crawl = struct
           name, Target.File (Path.Build.relative dir (name ^ ".exe")))
       in
       describe ~enabled ~package:tests.package ~loc:tests.exes.buildable.loc targets
-    | Cram_stanza.T cram ->
-      let+ enabled = eval_enabled_if cram.enabled_if in
-      describe
-        ~enabled
-        ~package:cram.package
-        ~loc:cram.loc
-        [ "cram", Target.Alias Alias.runtest ]
     | Library.T lib ->
       (match Sub_system_name.Map.find lib.sub_systems Inline_tests_info.Tests.name with
        | Some (Dune_rules.Inline_tests_info.Tests.T inline_tests) ->
@@ -91,17 +110,49 @@ module Crawl = struct
     | _ -> Memo.return []
   ;;
 
+  let describe_cram_dir (context : Context.t) (source_dir, tests)
+    : Test_description.t list Memo.t
+    =
+    let source_dir_path = Source_tree.Dir.path source_dir in
+    let dir = Path.Build.append_source (Context.build_dir context) source_dir_path in
+    let dune_version = Source_tree.Dir.project source_dir |> Dune_project.dune_version in
+    let+ descriptions = Cram_rules.describe_tests ~dir ~dune_version ~tests in
+    List.concat_map
+      descriptions
+      ~f:(fun { Cram_rules.Description.alias; packages; enabled; loc } ->
+        let packages =
+          match Package.Name.Set.to_list packages with
+          | [] -> [ None ]
+          | packages -> List.map packages ~f:Option.some
+        in
+        let name = Alias_name.to_string alias in
+        let target = Target.Alias alias in
+        List.map packages ~f:(fun package ->
+          { Test_description.name
+          ; source_dir = source_dir_path
+          ; package
+          ; enabled
+          ; loc
+          ; target
+          }))
+  ;;
+
   (* Main entry: crawl and describe all test stanzas *)
   let tests sctx : Test_description.t list Memo.t =
     let context = Super_context.context sctx in
-    let* dune_files = Dune_load.dune_files (Context.name context) in
-    Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
-      let* stanzas = Dune_file.stanzas dune_file in
-      let source_dir = Dune_file.dir dune_file in
-      let dir = Path.Build.append_source (Context.build_dir context) source_dir in
-      Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir ~source_dir)
-      >>| List.concat)
-    >>| List.concat
+    let* dune_files = Dune_load.dune_files (Context.name context)
+    and* cram_tests = collect_cram_tests () in
+    let+ stanza_descriptions =
+      Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
+        let* stanzas = Dune_file.stanzas dune_file in
+        let source_dir = Dune_file.dir dune_file in
+        let dir = Path.Build.append_source (Context.build_dir context) source_dir in
+        Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir ~source_dir)
+        >>| List.concat)
+    and+ cram_descriptions =
+      Memo.parallel_map cram_tests ~f:(describe_cram_dir context)
+    in
+    List.concat (stanza_descriptions @ cram_descriptions)
   ;;
 end
 

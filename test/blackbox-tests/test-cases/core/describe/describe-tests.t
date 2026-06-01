@@ -265,30 +265,30 @@ Disabled CRAM test:
 Test sexp format for CRAM tests:
 
   $ dune describe tests
-  (((name cram)
+  (((name example)
     (source_dir cram_with_pkg)
     (package (test-pkg))
     (enabled true)
     (location cram_with_pkg/dune:1)
-    (target @cram_with_pkg/runtest))
-   ((name cram)
+    (target @cram_with_pkg/example))
+   ((name test)
     (source_dir cram_tests)
     (package ())
     (enabled true)
     (location cram_tests/dune:1)
-    (target @cram_tests/runtest))
-   ((name cram)
+    (target @cram_tests/test))
+   ((name disabled)
     (source_dir cram_disabled)
     (package ())
     (enabled false)
     (location cram_disabled/dune:1)
-    (target @cram_disabled/runtest))
-   ((name cram)
+    (target @cram_disabled/disabled))
+   ((name dirtest)
     (source_dir cram_dir_tests)
     (package ())
     (enabled true)
     (location cram_dir_tests/dune:1)
-    (target @cram_dir_tests/runtest)))
+    (target @cram_dir_tests/dirtest)))
 
 Directory CRAM tests should not also report their run.t script as a separate
 nested CRAM test:
@@ -299,33 +299,32 @@ nested CRAM test:
 Test csexp format for CRAM tests:
 
   $ dune describe tests --format csexp | dune internal sexp-pp --format csexp
-  (((name cram)
+  (((name example)
     (source_dir cram_with_pkg)
     (package (test-pkg))
     (enabled true)
     (location cram_with_pkg/dune:1)
-    (target @cram_with_pkg/runtest))
-   ((name cram)
+    (target @cram_with_pkg/example))
+   ((name test)
     (source_dir cram_tests)
     (package ())
     (enabled true)
     (location cram_tests/dune:1)
-    (target @cram_tests/runtest))
-   ((name cram)
+    (target @cram_tests/test))
+   ((name disabled)
     (source_dir cram_disabled)
     (package ())
     (enabled false)
     (location cram_disabled/dune:1)
-    (target @cram_disabled/runtest))
-   ((name cram)
+    (target @cram_disabled/disabled))
+   ((name dirtest)
     (source_dir cram_dir_tests)
     (package ())
     (enabled true)
     (location cram_dir_tests/dune:1)
-    (target @cram_dir_tests/runtest)))
+    (target @cram_dir_tests/dirtest)))
 
-A CRAM test can belong to multiple packages (currently reported only as generic
-`cram` stanzas, not under the discovered test name `both`):
+A CRAM test can belong to multiple packages:
 
   $ mkdir -p cram_with_multiple_pkgs
   $ cat >cram_with_multiple_pkgs/dune <<EOF
@@ -342,7 +341,8 @@ A CRAM test can belong to multiple packages (currently reported only as generic
   > EOF
 
   $ dune describe tests | grep -A 5 'name both' | grep 'package'
-  [1]
+    (package (other-pkg))
+    (package (test-pkg))
 
 Verify that disabled CRAM tests are still shown:
 
@@ -351,9 +351,9 @@ Verify that disabled CRAM tests are still shown:
     (package ())
     (enabled false)
     (location cram_disabled/dune:1)
-    (target @cram_disabled/runtest))
+    (target @cram_disabled/disabled))
 
-Cram tests without a stanza are currently omitted from `dune describe tests`:
+Cram tests without a stanza are located at the script itself:
 
   $ mkdir -p cram_without_stanza
   $ cat >cram_without_stanza/no_stanza.t <<EOF
@@ -363,7 +363,12 @@ Cram tests without a stanza are currently omitted from `dune describe tests`:
   > EOF
 
   $ dune describe tests | grep -A 5 'name no_stanza' | head -6
-  [1]
+  (((name no_stanza)
+    (source_dir cram_without_stanza)
+    (package ())
+    (enabled true)
+    (location cram_without_stanza/no_stanza.t:1)
+    (target @cram_without_stanza/no_stanza))
 
 A directory cram test that is missing its run.t is skipped in describe output:
 

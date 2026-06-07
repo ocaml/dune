@@ -708,6 +708,44 @@ module Or_meta = struct
          Dune_package package)
   ;;
 
+  let unsupported_dune_language_version_error file (message : User_message.t) =
+    let from_lexbuf lexbuf =
+      let module First_line = Dune_lang.Versioned_file.First_line in
+      let parse_version version =
+        match
+          Scanf.sscanf version "%u.%u%s" (fun major minor rest -> (major, minor), rest)
+        with
+        | Ok (version, "") -> Some version
+        | Ok (_, _) | Error () -> None
+      in
+      let { First_line.lang = _, lang; version = loc, version } = First_line.lex lexbuf in
+      let open Option.O in
+      let* version = parse_version version in
+      Option.some_if
+        (String.equal lang "dune"
+         && Syntax.Version.compare version Stanza.latest_version = Gt)
+        (User_error.make
+           ~loc
+           ~hints:[ Pp.text "Upgrade your version of Dune." ]
+           [ Pp.textf
+               "The installed dune package was generated with dune language version %s, \
+                which this version of dune cannot read."
+               (Syntax.Version.to_string version)
+           ; Pp.textf
+               "This version of Dune supports dune-package files up to version %s."
+               (Syntax.Version.to_string Stanza.latest_version)
+           ])
+    in
+    match message.loc with
+    | Some loc when (Loc.start loc).pos_lnum = 1 ->
+      (match Io.Untracked.with_lexbuf_from_file file ~f:from_lexbuf with
+       | message -> message
+       | exception User_error.E _ -> None
+       | exception Sys_error _ -> None
+       | exception End_of_file -> None)
+    | Some _ | None -> None
+  ;;
+
   let parse ~package file lexbuf =
     let dir = Path.parent_exn file in
     let extensions = [ Dune_lang.Oxcaml.(syntax, latest_version) ] in
@@ -722,7 +760,13 @@ module Or_meta = struct
           (with_extensions (decode ~lang ~dir ~package)))
     with
     | contents -> Ok contents
-    | exception User_error.E message -> Error message
+    | exception User_error.E message ->
+      let message =
+        Option.value
+          (unsupported_dune_language_version_error file message)
+          ~default:message
+      in
+      Error message
     | exception Sys_error msg ->
       Error
         (User_message.make

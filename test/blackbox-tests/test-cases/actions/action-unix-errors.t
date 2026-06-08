@@ -18,9 +18,14 @@ the rule location.
   > EOF
 
   $ dune build f.json 2>&1 | censor
+  File "dune", lines 1-5, characters 0-93:
+  1 | (rule
+  2 |  (target f.json)
+  3 |  (action
+  4 |   (with-stdout-to %{target}
+  5 |    (copy sub/file.json f.json))))
   Error:
   open(_build/.sandbox/$DIGEST/default/f.json): Permission denied
-  -> required by _build/default/f.json
   [1]
   $ cd ..
 
@@ -41,9 +46,15 @@ the rule location.
   > EOF
 
   $ dune build out 2>&1 | censor
+  File "dune", lines 1-6, characters 0-90:
+  1 | (rule
+  2 |  (target out)
+  3 |  (action
+  4 |   (progn
+  5 |    (bash "mkdir out")
+  6 |    (copy sub/file.json out))))
   Error: _build/.sandbox/$DIGEST/default/out: Is a
   directory
-  -> required by _build/default/out
   [1]
   $ cd ..
 
@@ -62,8 +73,14 @@ the rule location.
   > EOF
 
   $ dune build out 2>&1 | censor
+  File "dune", lines 1-6, characters 0-90:
+  1 | (rule
+  2 |  (target out)
+  3 |  (action
+  4 |   (progn
+  5 |    (bash "mkdir out")
+  6 |    (write-file out "hello"))))
   Error:
   open(_build/.sandbox/$DIGEST/default/out): Is a directory
-  -> required by _build/default/out
   [1]
   $ cd ..

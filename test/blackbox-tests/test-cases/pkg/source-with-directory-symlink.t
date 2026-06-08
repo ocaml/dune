@@ -26,10 +26,11 @@ Case 1: Local directory source containing a directory symlink.
 CR-someday alizter: This fails because directory symlinks are not supported.
 We could potentially resolve them during the copy.
 
-  $ build_pkg foo
+  $ build_pkg foo 2>&1 | sed -E 's/characters 7-[0-9]+:/characters 7-N:/; s/\^\^\^+/^...^/'
+  File "_build/_private/default/.lock/dune.lock/foo.pkg", line 4, characters 7-N:
+  4 |   (url file://$TESTCASE_ROOT/_src_local)))
+             ^...^
   Error: Is a directory
-  -> required by _build/_private/default/.pkg/foo/source/link_to_dir
-  -> required by _build/_private/default/.pkg/foo/target
   [1]
 
 Only the real directory was partially copied:

@@ -538,18 +538,22 @@ module Loader = struct
           let+ sub_dirs =
             Filename.Set.to_list sub_dirs
             |> Memo.List.filter_map ~f:(fun name ->
-              Path.relative_fname (Path.relative_fname dir name) Findlib.Package.meta_fn
-              |> Fs.file_exists
-              >>| function
-              | true -> Some (Package.Name.of_string (Filename.to_string name))
-              | false -> None)
+              match Package.Name.of_string_opt (Filename.to_string name) with
+              | None -> Memo.return None
+              | Some pkg ->
+                Path.relative_fname (Path.relative_fname dir name) Findlib.Package.meta_fn
+                |> Fs.file_exists
+                >>| (function
+                 | true -> Some pkg
+                 | false -> None))
           in
           let metas =
-            Filename.Set.to_list_map metas ~f:(fun fn ->
+            Filename.Set.to_list metas
+            |> List.filter_map ~f:(fun fn ->
               Filename.to_string fn
               |> String.drop_prefix ~prefix:Findlib_dir.file_prefix
               |> Option.value_exn
-              |> Package.Name.of_string)
+              |> Package.Name.of_string_opt)
           in
           List.rev_append sub_dirs metas)
       >>| Package.Name.Set.of_list
@@ -581,11 +585,14 @@ module Public = struct
   open Memo.O
 
   let find t name =
-    find_root_package t (Lib_name.package_name name)
-    >>| Result.bind ~f:(fun (p : Dune_package.t) ->
-      match Lib_name.Map.find p.entries name with
-      | Some entry -> Ok entry
-      | None -> Error Unavailable_reason.Not_found)
+    match Lib_name.package_name_opt name with
+    | None -> Memo.return (Error Unavailable_reason.Not_found)
+    | Some pkg ->
+      find_root_package t pkg
+      >>| Result.bind ~f:(fun (p : Dune_package.t) ->
+        match Lib_name.Map.find p.entries name with
+        | Some entry -> Ok entry
+        | None -> Error Unavailable_reason.Not_found)
   ;;
 
   let load_all_packages (t : DB.t) =

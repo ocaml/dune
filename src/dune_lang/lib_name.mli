@@ -23,6 +23,7 @@ val to_local : Loc.t * t -> (Local.t, User_message.t) result
 val to_local_exn : t -> Local.t
 val split : t -> Package_name.t * string list
 val package_name : t -> Package_name.t
+val package_name_opt : t -> Package_name.t option
 val of_package_name : Package_name.t -> t
 
 type analyze =

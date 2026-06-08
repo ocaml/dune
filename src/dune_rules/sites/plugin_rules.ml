@@ -8,7 +8,7 @@ let meta_file ~dir { name; libraries = _; site = _, (pkg, site); _ } =
     [ ".site"
     ; Package.Name.to_string pkg
     ; Site.to_string site
-    ; Package.Name.to_string name
+    ; Lib_name.to_string name
     ; Dune_findlib.Package.meta_fn |> Filename.to_string
     ]
 ;;
@@ -53,7 +53,7 @@ let install_rules ~sctx ~package_db ~dir ({ name; site = loc, (pkg, site); _ } a
         ~dst:
           (sprintf
              "%s/%s"
-             (Package.Name.to_string name)
+             (Lib_name.to_string name)
              (Dune_findlib.Package.meta_fn |> Filename.to_string))
         (Site { pkg; site; loc })
         (Package_db.section_of_site package_db)

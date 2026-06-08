@@ -133,7 +133,8 @@ let expand_version { scope; _ } ~(source : Dune_lang.Template.Pform.t) s =
   let* scope = scope in
   let project = Scope.project scope in
   match
-    let name = Package.Name.of_string s in
+    let open Option.O in
+    let* name = Package.Name.of_string_opt s in
     let packages =
       (* CR-someday rgrinberg: craziness to preserve buggy behavior people are relying
          on at the moment *)
@@ -152,27 +153,29 @@ let expand_version { scope; _ } ~(source : Dune_lang.Template.Pform.t) s =
              package from another project, you need at least (lang dune 2.9)."
         ]
   | None ->
-    let libname = Lib_name.of_string s in
-    let pkgname = Lib_name.package_name libname in
-    if not (String.equal (Package.Name.to_string pkgname) s)
-    then
-      User_error.raise
-        ~loc:source.loc
-        [ Pp.textf
-            "Library names are not allowed in this position. Only package names are \
-             allowed"
-        ];
-    let open Memo.O in
-    Lib.DB.find (Scope.libs scope) libname
-    >>| (function
-     | Some lib -> value_from_version (Lib_info.version (Lib.info lib))
-     | None ->
+    (match String.lsplit2 s ~on:'.' with
+     | Some _ ->
        User_error.raise
          ~loc:source.loc
          [ Pp.textf
-             "Package %S doesn't exist in the current project and isn't installed either."
-             s
-         ])
+             "Library names are not allowed in this position. Only package names are \
+              allowed"
+         ]
+     | None ->
+       let pkg = Package.Name.of_string_user_error (source.loc, s) |> User_error.ok_exn in
+       let libname = Lib_name.of_package_name pkg in
+       let open Memo.O in
+       Lib.DB.find (Scope.libs scope) libname
+       >>| (function
+        | Some lib -> value_from_version (Lib_info.version (Lib.info lib))
+        | None ->
+          User_error.raise
+            ~loc:source.loc
+            [ Pp.textf
+                "Package %S doesn't exist in the current project and isn't installed \
+                 either."
+                s
+            ]))
 ;;
 
 let expand_artifact =
@@ -780,8 +783,11 @@ let expand_pkg_macro ~loc { context; _ } macro_invocation =
   let context_name = Context.name context in
   let pkg_name, section, file =
     match Pform.Macro_invocation.Args.split macro_invocation with
-    (* CR-someday Alizter: validate the package name *)
-    | [ pkg_name; section; file ] -> Package.Name.of_string pkg_name, section, file
+    | [ pkg_name; section; file ] ->
+      let pkg_name =
+        Package.Name.of_string_user_error (loc, pkg_name) |> User_error.ok_exn
+      in
+      pkg_name, section, file
     | _ ->
       User_error.raise
         ~loc

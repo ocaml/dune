@@ -1176,11 +1176,12 @@ let gen_load ~read ~dir ~files ~infer_from_opam_files ~load_opam_file_with_conte
   let open Memo.O in
   let opam_packages =
     Filename.Array.Set.fold files ~init:[] ~f:(fun fn acc ->
-      match Package.Name.of_opam_file_basename fn with
+      let opam_file = Path.Source.relative_fname dir fn in
+      let loc = Loc.in_file (Path.source opam_file) in
+      match Package.Name.of_opam_file_basename ~loc fn with
       | None -> acc
-      | Some name ->
-        let opam_file = Path.Source.relative_fname dir fn in
-        let loc = Loc.in_file (Path.source opam_file) in
+      | Some (Error msg) -> raise (User_error.E msg)
+      | Some (Ok name) ->
         let pkg =
           let+ contents = read opam_file in
           load_opam_file_with_contents ~contents opam_file name

@@ -2,7 +2,7 @@ A Rocq wrapper receives the actual Rocq executable as its first argument,
 followed by the regular Rocq arguments. Configuration queries bypass the
 wrapper.
 
-  $ make_rocq_project 3.26 0.14
+  $ make_rocq_project 3.26 0.15
 
   $ cat > foo.v <<'EOF'
   > Definition foo := 0.

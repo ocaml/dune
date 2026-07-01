@@ -44,7 +44,7 @@ example, adding
 
 .. code:: dune
 
-    (using rocq 0.14)
+    (using rocq 0.15)
 
 to a :doc:`/reference/dune-project/index` file enables using the
 ``rocq.theory`` stanza and other ``rocq.*`` stanzas. See the :ref:`Dune Rocq
@@ -62,6 +62,7 @@ The Rocq theory stanza is very similar in form to the OCaml
 
     (rocq.theory
      (name <module_prefix>)
+     (public_name <findlib_package>)
      (package <package>)
      (synopsis <text>)
      (enabled_if <blang expression>)
@@ -70,6 +71,7 @@ The Rocq theory stanza is very similar in form to the OCaml
      (plugins <ocaml_plugins>)
      (flags <rocq_flags>)
      (modules_flags <flags_map>)
+     (legacy_install)
      (generate_project_file)
      (rocqdep_flags <rocqdep_flags>)
      (rocqdoc_flags <rocqdoc_flags>)
@@ -120,15 +122,36 @@ The semantics of the fields are:
    :doc:`/reference/ordered-set-language`. Use Rocq notation for module names:
    for example, write ``A.b`` for ``A/b.v``.
 
+.. describe:: (public_name <findlib_package>)
+
+   Exposes the theory as the Findlib package ``<findlib_package>``. The
+   ``name`` field still gives the Rocq logical path, while ``public_name`` is
+   the package name used by downstream ``(theories ...)`` dependencies and
+   Rocq's ``-package`` option.
+
+   Dune installs theory files in the new Rocq Findlib layout, under the public
+   package directory's ``rocq.d`` subdirectory, and emits META metadata
+   including the theory's ``rocqpath``.
+
+   .. versionadded:: 3.26
+
 .. describe:: (package <package>)
 
    Makes the theory public and installs its sources and compiled files as
    part of the named package in the current project. The :ref:`build mode
    <rocq-theory-mode>` determines which files Dune installs.
 
-   Packages share a common namespace. Dune installs non-boot theories under
+   Starting with :ref:`Rocq lang 0.15<rocq-lang>`, ``public_name`` subsumes
+   ``package`` in the same spirit as OCaml libraries: it determines the package
+   the public theory belongs to, but ``package`` may still be kept for
+   migration. Without ``public_name``, Dune installs non-boot theories under
    ``lib/coq/user-contrib`` using the module prefix as the directory path.
-   See :ref:`Rocq lang 1.0 <rocq-lang-1.0>`.
+
+.. describe:: (legacy_install)
+
+   Additionally installs a ``public_name`` theory using the legacy
+   ``coq/user-contrib/<module_prefix>`` layout. This is intended for migration
+   and is available since Rocq lang 0.15.
 
 .. _rocq-theory-flags:
 
@@ -224,8 +247,15 @@ The semantics of the fields are:
 .. describe:: (theories <rocq_theories>)
 
    Lists the theories this theory depends on, whether installed globally or
-   defined in the current workspace. Dune checks that these theories are
-   available and registers them with Rocq. See
+   defined in the current workspace. In Rocq lang 0.15 and later, these are
+   Findlib package names. If a package is provided by a theory in the workspace,
+   Dune uses its internal dependency graph and passes explicit ``-Q`` and ``-I``
+   flags as before. Otherwise, Dune passes ``-package <pkg>`` to Rocq, letting
+   Rocq Findlib metadata provide the transitive load path.
+
+   In earlier Rocq language versions, these remain Rocq logical paths for
+   backwards compatibility. Dune checks that the theories are available and
+   registers them with Rocq. See
    :ref:`Locating Theories <rocq-locating-theories>`.
 
 .. _rocq-theory-mode:
@@ -397,8 +427,10 @@ A private theory may depend on both private and public theories; however, a
 public theory may only depend on other public theories.
 
 By default, all :ref:`rocq-theory` stanzas are considered private by Dune. In
-order to make a private theory into a public theory, the ``(package )`` field
-must be specified.
+order to make a private theory into a public theory, either the ``(package )``
+field or the ``(public_name )`` field must be specified. For new Rocq projects,
+``public_name`` is preferred because it gives the Findlib package name used by
+Rocq's ``-package`` option.
 
 .. code:: dune
 
@@ -437,7 +469,7 @@ The Rocq lang can be modified by adding the following to a
 
 .. code:: dune
 
-    (using rocq 0.14)
+    (using rocq 0.15)
 
 The supported Rocq language versions (not the version of Rocq) are:
 
@@ -451,7 +483,12 @@ The supported Rocq language versions (not the version of Rocq) are:
 - ``0.12``: Support for output tests.
 - ``0.13``: ``rocq.extraction`` now uses ``extracted_files`` instead of
   ``extracted_modules``, supporting extraction to languages other than OCaml.
-- ``0.14``: ``(stdlib ...)`` was replaced by ``(no_corelib)``. 
+- ``0.14``: ``(stdlib ...)`` was replaced by ``(no_corelib)``.
+- ``0.15``: ``rocq.theory`` supports ``public_name`` and the Rocq Findlib
+  installation layout. The ``theories`` field is interpreted as Findlib package
+  names, and ``legacy_install`` can be used to additionally install under
+  ``coq/user-contrib``. This language version requires Rocq 9.3 or newer,
+  which provides the ``-package`` option.
 
 .. _rocq-lang-1.0:
 
@@ -459,7 +496,7 @@ Rocq Language Version 1.0
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Guarantees with respect to stability are not yet provided, but we
-intend that the ``(0.14)`` version of the language becomes ``1.0``.
+intend that the ``(0.15)`` version of the language becomes ``1.0``.
 The ``1.0`` version of Rocq lang will commit to a stable set of
 functionality. All the features below are expected to reach ``1.0``
 unchanged or minimally modified.

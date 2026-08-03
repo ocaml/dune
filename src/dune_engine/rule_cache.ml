@@ -12,22 +12,19 @@ module Database = struct
     let t = Workspace_cache.rule_cache () in
     Workspace_cache.mark_dirty ();
     let entry : Workspace_cache.Rule_cache.Entry.t =
-      { rule_digest; dynamic_deps_stages; targets_digest }
+      { rule_digest
+      ; dynamic_deps_stages
+      ; targets_digest
+      ; produced_targets
+      ; generation = t.generation
+      }
     in
     Path.Build.Table.set t.rules path entry;
-    let set_digest p digest =
-      let digest =
-        { Workspace_cache.Rule_cache.digest
-        ; siblings = produced_targets
-        ; generation = t.generation
-        }
-      in
+    Targets.Produced.iter_files produced_targets ~f:(fun path (_ : Digest.t) ->
       Path.Build.Table.set
         t.digests
-        (Path.Build.append_local produced_targets.root p)
-        digest
-    in
-    Targets.Produced.iteri produced_targets ~f:set_digest ~d:(fun _ -> ())
+        (Path.Build.append_local produced_targets.root path)
+        entry)
   ;;
 
   let remove (targets : Targets.Validated.t) =
@@ -46,10 +43,11 @@ module Database = struct
     Workspace_cache.mark_dirty ();
     match Path.Build.Table.find t.digests path with
     | None -> ()
-    | Some { digest = _; siblings; generation } ->
-      let head = Targets.Produced.head siblings in
-      let is_same_entry (entry : Workspace_cache.Rule_cache.digest) =
-        phys_equal entry.siblings siblings && entry.generation = generation
+    | Some { produced_targets; generation; _ } ->
+      let head = Targets.Produced.head produced_targets in
+      let is_same_entry (entry : Workspace_cache.Rule_cache.Entry.t) =
+        phys_equal entry.produced_targets produced_targets
+        && entry.generation = generation
       in
       let head_still_matches =
         Workspace_cache.Rule_cache.is_generation_valid t head ~generation
@@ -57,18 +55,20 @@ module Database = struct
         match Path.Build.Table.find t.digests head with
         | Some entry -> is_same_entry entry
         | None ->
-          Path.Build.Table.mem t.rules head
+          (match Path.Build.Table.find t.rules head with
+           | Some entry -> is_same_entry entry
+           | None -> false)
           && not
-               (Targets.Produced.all_files_seq siblings
+               (Targets.Produced.all_files_seq produced_targets
                 |> Seq.exists (fun (rel, _) ->
-                  let p = Path.Build.append_local siblings.root rel in
+                  let p = Path.Build.append_local produced_targets.root rel in
                   match Path.Build.Table.find t.digests p with
                   | Some entry -> not (is_same_entry entry)
                   | None -> false))
       in
       if head_still_matches then Path.Build.Table.remove t.rules head;
-      Targets.Produced.iter_files siblings ~f:(fun rel (_ : Digest.t) ->
-        let p = Path.Build.append_local siblings.root rel in
+      Targets.Produced.iter_files produced_targets ~f:(fun rel (_ : Digest.t) ->
+        let p = Path.Build.append_local produced_targets.root rel in
         match Path.Build.Table.find t.digests p with
         | Some entry when is_same_entry entry -> Path.Build.Table.remove t.digests p
         | None | Some _ -> ())
@@ -78,10 +78,10 @@ module Database = struct
     let t = Workspace_cache.rule_cache () in
     match Path.Build.Table.find t.digests path with
     | None -> None
-    | Some { digest = _; siblings; generation } ->
+    | Some ({ produced_targets; generation; _ } : Workspace_cache.Rule_cache.Entry.t) ->
       if Workspace_cache.Rule_cache.is_generation_valid t path ~generation
       then (
-        match Targets.Produced.find siblings path with
+        match Targets.Produced.find produced_targets path with
         | Some digest -> Some digest
         | None ->
           Code_error.raise

@@ -191,6 +191,8 @@ module Rule_cache = struct
       { rule_digest : Digest.t
       ; dynamic_deps_stages : (Dep.Set.t * Digest.t) list
       ; targets_digest : Digest.t
+      ; produced_targets : Digest.t Targets.Produced.t
+      ; generation : int
       }
 
     let repr =
@@ -202,29 +204,18 @@ module Rule_cache = struct
             (Repr.list (Repr.pair (Repr.abstract Dep.Set.to_dyn) digest_repr))
             ~get:(fun t -> t.dynamic_deps_stages)
         ; Repr.field "targets_digest" digest_repr ~get:(fun t -> t.targets_digest)
+        ; Repr.field
+            "produced_targets"
+            (Repr.abstract Targets.Produced.to_dyn)
+            ~get:(fun t -> t.produced_targets)
+        ; Repr.field "generation" Repr.int ~get:(fun t -> t.generation)
         ]
     ;;
   end
 
-  type digest =
-    { digest : Digest.t
-    ; siblings : Digest.t Targets.Produced.t
-    ; generation : int
-    }
-
-  let digest_repr =
-    Repr.record
-      "rule-cache-workspace-local-digest"
-      [ Repr.field "digest" digest_repr ~get:(fun t -> t.digest)
-      ; Repr.field "siblings" (Repr.abstract Targets.Produced.to_dyn) ~get:(fun t ->
-          t.siblings)
-      ; Repr.field "generation" Repr.int ~get:(fun t -> t.generation)
-      ]
-  ;;
-
   type t =
     { rules : Entry.t Path.Build.Table.t
-    ; digests : digest Path.Build.Table.t
+    ; digests : Entry.t Path.Build.Table.t
     ; invalidated_subtrees : int Path.Build.Table.t
     ; mutable generation : int
     }
@@ -238,7 +229,7 @@ module Rule_cache = struct
           ~get:(fun t -> t.rules)
       ; Repr.field
           "digests"
-          (Repr.abstract (Path.Build.Table.to_dyn (Repr.to_dyn digest_repr)))
+          (Repr.abstract (Path.Build.Table.to_dyn (Repr.to_dyn Entry.repr)))
           ~get:(fun t -> t.digests)
       ; Repr.field
           "invalidated_subtrees"
@@ -280,17 +271,16 @@ module Rule_cache = struct
      directory target overwrites its [t.rules] entry in place, and deleted file
      targets are removed via [Rule_cache.remove_target]. Only permanently
      deleted subtrees leave orphaned [Entry.t] records, and pruning them would
-     require storing a generation on every [Entry.t] and scanning [t.rules] on
-     every compaction. *)
+     require scanning [t.rules] on every compaction. *)
   let compact t =
     if Path.Build.Table.length t.invalidated_subtrees > 0
     then (
       Path.Build.Table.filteri_inplace
         t.digests
-        ~f:(fun ~key:path ~data:{ siblings; generation; _ } ->
+        ~f:(fun ~key:path ~data:{ Entry.produced_targets; generation; _ } ->
           is_generation_valid t path ~generation
           &&
-          let head = Targets.Produced.head siblings in
+          let head = Targets.Produced.head produced_targets in
           Path.Build.equal path head || is_generation_valid t head ~generation);
       Path.Build.Table.clear t.invalidated_subtrees)
   ;;
@@ -321,7 +311,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 8
+    let version = 9
     let sharing = true
     let repr = repr
   end)

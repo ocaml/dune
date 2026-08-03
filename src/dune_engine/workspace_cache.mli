@@ -76,19 +76,15 @@ module Rule_cache : sig
       { rule_digest : Digest.t
       ; dynamic_deps_stages : (Dep.Set.t * Digest.t) list
       ; targets_digest : Digest.t
+      ; produced_targets : Digest.t Targets.Produced.t
+      ; generation : int
       }
   end
-
-  type digest =
-    { digest : Digest.t
-    ; siblings : Digest.t Targets.Produced.t
-    ; generation : int
-    }
 
   (* [rules] is keyed by the first target of the rule. *)
   type t =
     { rules : Entry.t Path.Build.Table.t
-    ; digests : digest Path.Build.Table.t
+    ; digests : Entry.t Path.Build.Table.t
     ; invalidated_subtrees : int Path.Build.Table.t
       (* A digest is only valid if its generation is greater or equal to the
          generation of all of its parents. *)

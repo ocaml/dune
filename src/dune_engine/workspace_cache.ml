@@ -27,18 +27,20 @@ let digest_repr = Repr.view Repr.string ~to_:Digest.to_string
 
 module Fs_memo = struct
   module Stats = struct
-    type t = string
+    type t = bytes
 
     let int64_size = 8
+    let int32_size = 4
     let int16_size = 2
     let mtime_offset = 0
     let ctime_offset = mtime_offset + int64_size
     let size_offset = ctime_offset + int64_size
     let dev_offset = size_offset + int64_size
     let ino_offset = dev_offset + int64_size
-    let perm_offset = ino_offset + int64_size
+    let checked_offset = ino_offset + int64_size
+    let perm_offset = checked_offset + int32_size
     let length = perm_offset + int16_size
-    let get t offset = String.get_int64_ne t offset |> Int64.to_int
+    let get t offset = Bytes.get_int64_ne t offset |> Int64.to_int
     let set t offset value = Bytes.set_int64_ne t offset (Int64.of_int value)
 
     let create ~mtime ~ctime ~size ~perm ~dev ~ino =
@@ -48,22 +50,25 @@ module Fs_memo = struct
       set t size_offset size;
       set t dev_offset dev;
       set t ino_offset ino;
+      Bytes.set_int32_ne t checked_offset Int32.zero;
       Bytes.set_int16_ne t perm_offset perm;
-      Bytes.unsafe_to_string t
+      t
     ;;
 
     let mtime t = Time.of_ns (get t mtime_offset)
     let ctime t = Time.of_ns (get t ctime_offset)
     let size t = get t size_offset
-    let perm t = String.get_uint16_ne t perm_offset
+    let perm t = Bytes.get_uint16_ne t perm_offset
     let dev t = get t dev_offset
     let ino t = get t ino_offset
+    let checked t = Bytes.get_int32_ne t checked_offset |> Int32.to_int
+    let set_checked t checked = Bytes.set_int32_ne t checked_offset (Int32.of_int checked)
 
     let equal_fields t ~mtime ~ctime ~size ~perm ~dev ~ino =
       get t mtime_offset = Time.to_ns mtime
       && get t ctime_offset = Time.to_ns ctime
       && get t size_offset = size
-      && String.get_uint16_ne t perm_offset = perm
+      && Bytes.get_uint16_ne t perm_offset = perm
       && get t dev_offset = dev
       && get t ino_offset = ino
     ;;
@@ -112,19 +117,23 @@ module Fs_memo = struct
       Printf.printf "perm: %o\n" (perm t);
       Printf.printf "dev: %d\n" (dev t);
       Printf.printf "ino: %d\n" (ino t);
+      Printf.printf "checked: %d\n" (checked t);
+      set_checked t 31;
+      Printf.printf "checked after set: %d\n" (checked t);
       [%expect
         {|
         size: 42
         perm: 755
         dev: 17
-        ino: 29 |}]
+        ino: 29
+        checked: 0
+        checked after set: 31 |}]
     ;;
   end
 
   type 'a file =
     { mutable contents : 'a
     ; mutable stats : Stats.t
-    ; mutable stats_checked : int
     }
 
   type t =
@@ -139,7 +148,7 @@ module Fs_memo = struct
       "fs-memo-cached-digest-file"
       [ Repr.mutable_field "contents" contents_repr ~get:(fun t -> t.contents)
       ; Repr.mutable_field "stats" Stats.repr ~get:(fun t -> t.stats)
-      ; Repr.mutable_field "stats_checked" Repr.int ~get:(fun t -> t.stats_checked)
+      ; Repr.mutable_field "stats_checked" Repr.int ~get:(fun t -> Stats.checked t.stats)
       ]
   ;;
 
@@ -311,7 +320,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 9
+    let version = 10
     let sharing = true
     let repr = repr
   end)

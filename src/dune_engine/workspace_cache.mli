@@ -44,13 +44,14 @@ module Fs_memo : sig
     val perm : t -> Unix.file_perm
     val dev : t -> int
     val ino : t -> int
+    val checked : t -> int
+    val set_checked : t -> int -> unit
     val repr : t Repr.t
   end
 
   type 'a file =
     { mutable contents : 'a
     ; mutable stats : Stats.t
-    ; mutable stats_checked : int
     }
 
   type t =

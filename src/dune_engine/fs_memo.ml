@@ -63,6 +63,8 @@ module Cached_digest = struct
       Time.max (mtime stats) (Workspace_cache.Fs_memo.Stats.ctime stats)
     ;;
 
+    let checked = Workspace_cache.Fs_memo.Stats.checked
+    let set_checked = Workspace_cache.Fs_memo.Stats.set_checked
     let to_dyn = Repr.to_dyn repr
 
     let of_stat (stat : Stat.t) : t =
@@ -86,15 +88,30 @@ module Cached_digest = struct
         ~ino:stat.ino
     ;;
 
-    include Repr.Poly (struct
-        type nonrec t = t
-
-        let repr = repr
-      end)
+    let equal a b =
+      Workspace_cache.Fs_memo.Stats.equal_fields
+        a
+        ~mtime:(Workspace_cache.Fs_memo.Stats.mtime b)
+        ~ctime:(Workspace_cache.Fs_memo.Stats.ctime b)
+        ~size:(Workspace_cache.Fs_memo.Stats.size b)
+        ~perm:(Workspace_cache.Fs_memo.Stats.perm b)
+        ~dev:(Workspace_cache.Fs_memo.Stats.dev b)
+        ~ino:(Workspace_cache.Fs_memo.Stats.ino b)
+    ;;
   end
 
   type 'a file = 'a Workspace_cache.Fs_memo.file
   type t = Workspace_cache.Fs_memo.t
+
+  let bump_checked_key (cache : t) =
+    if cache.checked_key = Int32.to_int Int32.max_int
+    then (
+      cache.checked_key <- 0;
+      let reset (entry : _ file) = Stats.set_checked entry.stats (-1) in
+      Path.Table.iter cache.table ~f:reset;
+      Path.Table.iter cache.dir_contents ~f:reset)
+    else cache.checked_key <- cache.checked_key + 1
+  ;;
 
   (* CR-someday amokhov: replace this mutable table with a memoized function. This
      will probably require splitting this module in two, for dealing with source
@@ -104,8 +121,7 @@ module Cached_digest = struct
   let cache =
     lazy
       (let cache = Workspace_cache.fs_memo () in
-       if Workspace_cache.loaded_from_disk ()
-       then cache.checked_key <- cache.checked_key + 1;
+       if Workspace_cache.loaded_from_disk () then bump_checked_key cache;
        cache)
   ;;
 
@@ -192,7 +208,7 @@ module Cached_digest = struct
     if Lazy.is_val cache
     then (
       let cache = Lazy.force cache in
-      cache.checked_key <- cache.checked_key + 1);
+      bump_checked_key cache);
     delete_very_recent_entries ()
   ;;
 
@@ -203,11 +219,9 @@ module Cached_digest = struct
   let set_with_stat (cache : t) ~table path contents stat =
     Workspace_cache.mark_dirty ();
     set_max_timestamp cache stat;
-    Path.Table.set
-      table
-      path
-      ({ contents; stats = Stats.of_stat stat; stats_checked = cache.checked_key }
-       : _ file)
+    let stats = Stats.of_stat stat in
+    Stats.set_checked stats cache.checked_key;
+    Path.Table.set table path ({ contents; stats } : _ file)
   ;;
 
   let digest_path_with_stats path stats =
@@ -238,7 +252,7 @@ module Cached_digest = struct
     | None -> None
     | Some (x : _ file) ->
       Some
-        (if x.stats_checked = cache.checked_key
+        (if Stats.checked x.stats = cache.checked_key
          then Ok x.contents
          else (
            (* The [stat] below follows symlinks. *)
@@ -259,7 +273,7 @@ module Cached_digest = struct
                   makes it so that [stats_checked < checked_key] for all entries
                   after loading, regardless of whether we save the new value here
                   or not. *)
-               x.stats_checked <- cache.checked_key;
+               Stats.set_checked x.stats cache.checked_key;
                Ok x.contents)
              else (
                let reduced_stats = Stats.of_stat stats in
@@ -274,8 +288,8 @@ module Cached_digest = struct
                  Workspace_cache.mark_dirty ();
                  set_max_timestamp cache stats;
                  x.contents <- contents;
-                 x.stats <- reduced_stats;
-                 x.stats_checked <- cache.checked_key);
+                 Stats.set_checked reduced_stats cache.checked_key;
+                 x.stats <- reduced_stats);
                contents)))
   ;;
 
@@ -309,7 +323,7 @@ module Cached_digest = struct
       | Some (entry : _ file) ->
         (* Make [stats_checked] unequal to [cache.checked_key] so that [peek]
          is forced to re-[stat] the [path]. *)
-        entry.stats_checked <- cache.checked_key - 1
+        Stats.set_checked entry.stats (cache.checked_key - 1)
     ;;
 
     let invalidate_cached_timestamp_file path =
@@ -532,7 +546,8 @@ module Debug = struct
       ; Repr.mutable_field
           "stats_checked"
           Repr.int
-          ~get:(fun (_, ({ stats_checked; _ } : _ Cached_digest.file)) -> stats_checked)
+          ~get:(fun (_, ({ stats; _ } : _ Cached_digest.file)) ->
+            Cached_digest.Stats.checked stats)
       ]
   ;;
 
@@ -600,12 +615,7 @@ module Debug = struct
     let db = load_exn () in
     selected_entries db paths
     |> List.filter_map
-         ~f:
-           (fun
-             ( path
-             , ({ contents = cached_digest; stats; stats_checked = _ } :
-                 _ Cached_digest.file) )
-           ->
+         ~f:(fun (path, ({ contents = cached_digest; stats } : _ Cached_digest.file)) ->
            let current_stats, actual = current_digest path in
            if Digest_result.equal actual (Ok cached_digest)
            then None

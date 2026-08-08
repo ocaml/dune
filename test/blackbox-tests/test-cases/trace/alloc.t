@@ -148,6 +148,27 @@ The alloc sampler is only enabled when the alloc trace category is requested:
     }
   ]
 
+Allocation snapshots remain safe when every allocated word is sampled:
+
+  $ DUNE_TRACE_ALLOC="rate=1,stack=1,top=1" dune build --trace-file high-rate.csexp prog.exe
+  $ dune trace cat --trace-file high-rate.csexp | jq -s '
+  >   [ .[]
+  >   | select(.cat == "alloc")
+  >   | { name, phase: .args.phase, rate: .args.config.sampling_rate }
+  >   ]'
+  [
+    {
+      "name": "summary",
+      "phase": "build",
+      "rate": 1
+    },
+    {
+      "name": "summary",
+      "phase": "exit",
+      "rate": 1
+    }
+  ]
+
 Invalid profiler settings are rejected when allocation tracing is enabled:
 
   $ DUNE_TRACE_ALLOC="rate=2" dune build prog.exe

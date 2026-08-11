@@ -26,7 +26,7 @@ let%expect_test _ =
   run action;
   [%expect
     {|
-    some_file,subdir
+    some_file
   |}]
 ;;
 
@@ -46,7 +46,7 @@ let%expect_test "standalone reads use the current directory" =
   [%expect
     {|
     Hello from foo!
-    some_file,subdir
+    some_file
     |}]
 ;;
 

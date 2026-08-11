@@ -19,6 +19,27 @@ let%expect_test "non-finite floats are rejected" =
     |}]
 ;;
 
+let%expect_test "valid UTF-8 boundary values are preserved" =
+  List.iter
+    [ "\xc2\x80"
+    ; "\xdf\xbf"
+    ; "\xe0\xa0\x80"
+    ; "\xed\x9f\xbf"
+    ; "\xf0\x90\x80\x80"
+    ; "\xf4\x8f\xbf\xbf"
+    ]
+    ~f:print_json_string_bytes;
+  [%expect
+    {|
+    22 c2 80 22
+    22 df bf 22
+    22 e0 a0 80 22
+    22 ed 9f bf 22
+    22 f0 90 80 80 22
+    22 f4 8f bf bf 22
+    |}]
+;;
+
 let%expect_test "invalid UTF-8 is replaced in JSON strings" =
   List.iter
     [ "\xc0\x80" (* overlong two-byte encoding *)
@@ -30,10 +51,10 @@ let%expect_test "invalid UTF-8 is replaced in JSON strings" =
     ~f:print_json_string_bytes;
   [%expect
     {|
-    22 c0 80 22
-    22 e0 80 80 22
-    22 ed a0 80 22
-    22 f4 90 80 80 22
-    22 f5 80 80 80 22
+    22 ef bf bd ef bf bd 22
+    22 ef bf bd ef bf bd ef bf bd 22
+    22 ef bf bd ef bf bd ef bf bd 22
+    22 ef bf bd ef bf bd ef bf bd ef bf bd 22
+    22 ef bf bd ef bf bd ef bf bd ef bf bd 22
     |}]
 ;;

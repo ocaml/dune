@@ -111,7 +111,7 @@ let%expect_test "PATH lookup skips non-executable files" =
      print_endline "selected non-executable candidate"
    | Some selected when Path.equal selected second -> print_endline "selected executable"
    | Some _ | None -> print_endline "unexpected result");
-  [%expect {| selected non-executable candidate |}]
+  [%expect {| selected executable |}]
 ;;
 
 let%expect_test "reading a zero-sized procfs directory" =

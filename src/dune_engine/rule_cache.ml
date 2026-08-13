@@ -65,7 +65,9 @@ module Workspace_local = struct
         match Path.Build.Table.find t.digests path with
         | None -> None
         | Some ({ generation; _ } as digest) ->
-          if generation >= invalidation_generation t.invalidated_subtrees path
+          if
+            Path.Build.Table.length t.invalidated_subtrees = 0
+            || generation >= invalidation_generation t.invalidated_subtrees path
           then Some digest
           else (
             remove_target path;

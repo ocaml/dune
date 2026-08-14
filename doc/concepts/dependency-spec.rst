@@ -7,8 +7,6 @@ Dependency Specification
 
 Dependencies in ``dune`` files can be specified using one of the following:
 
-.. _source_tree:
-
 - ``(:name <dependencies>)`` will bind the list of dependencies to the
   ``name`` variable. This variable will be available as ``%{name}`` in actions.
 - ``(file <filename>)``, or simply ``<filename>``, depend on this file.
@@ -22,6 +20,9 @@ Dependencies in ``dune`` files can be specified using one of the following:
   :ref:`glob <glob>` for details.
 - ``(glob_files_rec <glob>)`` is the recursive version of
   ``(glob_files <glob>)``. See the :ref:`glob <glob>` for details.
+
+.. _source_tree:
+
 - ``(source_tree <dir>)`` depends on all source files in the subtree with root
   ``<dir>``. A source file is a file that exists in the source tree rather than
   a target produced by Dune. Source files may still be raw data: for example,

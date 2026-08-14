@@ -37,7 +37,7 @@ Fields supported in ``<settings>`` are:
   used by ``dune exec``. This field has been available since Dune 3.24. The
   dashed spelling ``env-vars`` is also supported for compatibility.
 
-- ``(menhir_flags <flags>))`` specifies flags for Menhir stanzas. This flag was
+- ``(menhir_flags <flags>)`` specifies flags for Menhir stanzas. This flag was
   replaced by the ``(menhir)`` field (see below) starting in version 3.0 of the
   Menhir extension.
 

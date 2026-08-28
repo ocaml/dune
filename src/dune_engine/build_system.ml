@@ -338,6 +338,7 @@ module Anonymous_action = struct
     ; dir : Path.Build.t
     ; loc : Loc.t
     ; deps : Dep.Set.t
+    ; anonymous_action_facts : Dep.Facts.t
     ; capture_stdout : bool
     ; digest : Digest.t
     }
@@ -853,9 +854,15 @@ and execute_rule_action
      the presence of dynamic actions. *)
   >>| fun produced_targets -> { facts; targets = produced_targets }
 
-(* Returns the action's stdout or the empty string if [capture_stdout = false]. *)
 and execute_anonymous_action_impl
-      { Anonymous_action.action; dir; loc; deps; capture_stdout; digest }
+      { Anonymous_action.action
+      ; dir
+      ; loc
+      ; deps
+      ; anonymous_action_facts
+      ; capture_stdout
+      ; digest
+      }
   =
   let target =
     let dir =
@@ -866,8 +873,13 @@ and execute_anonymous_action_impl
   let targets = Targets.Validated.file target in
   let loc = if Loc.is_none loc then Rule.Info.loc Internal ~dir:targets.root else loc in
   let* execution_parameters = execution_parameters ~dir:targets.root in
-  let* facts = build_deps deps in
-  let+ { facts = _; targets = _ } =
+  let* facts =
+    Dep.Map.parallel_map deps ~f:(fun dep () ->
+      match Dep.Map.find anonymous_action_facts dep with
+      | Some fact -> Memo.return fact
+      | None -> build_dep dep)
+  in
+  let+ { facts = _; targets } =
     execute_rule_action
       ~rule_kind:(Anonymous_action { capture_stdout; stamp_file = target })
       ~targets
@@ -877,14 +889,29 @@ and execute_anonymous_action_impl
       ~facts
       ~execution_parameters
   in
-  if capture_stdout then Io.read_file_exn (Path.build target) else ""
+  targets
 
 and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture_stdout =
-  let* action, deps =
+  let* action, deps, anonymous_action_facts =
     let+ action, facts = Action_builder.evaluate_and_collect_facts action in
-    (* Forget the observed facts so that the memo input does not retain the
-       history of dependency contents. Rebuild them inside the memo node. *)
-    action, Dep.Map.map facts ~f:ignore
+    (* Keep only the dependency labels to make the input of the memoized function
+       smaller. If we passed all the facts, Dune would remember the whole history
+       of calls to [ocamldep] for each OCaml source file. Facts for anonymous action
+       targets are the exception because these targets cannot be rebuilt through
+       [Load_rules]. *)
+    let anonymous_action_facts =
+      Dep.Map.foldi facts ~init:Dep.Facts.empty ~f:(fun dep fact facts ->
+        match dep with
+        | File path ->
+          (match Path.as_in_build_dir path with
+           | Some path ->
+             (match Dpath.analyse_target path with
+              | Anonymous_action _ -> Dep.Map.set facts dep fact
+              | Alias _ | Regular _ | Other _ -> facts)
+           | None -> facts)
+        | Alias _ | File_selector _ | Universe | Env _ -> facts)
+    in
+    action, Dep.Map.map facts ~f:ignore, anonymous_action_facts
   in
   let { Action.Full.action = action_ast; props } = action in
   let digest =
@@ -932,7 +959,14 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
      the execution and avoid such a race condition. *)
   Memo.exec
     (Lazy.force execute_anonymous_action_memo)
-    { Anonymous_action.action; dir; loc; deps; capture_stdout; digest }
+    { Anonymous_action.action
+    ; dir
+    ; loc
+    ; deps
+    ; anonymous_action_facts
+    ; capture_stdout
+    ; digest
+    }
 
 (* A rule can have multiple targets but calls to [execute_rule] are memoized,
    so the rule will be executed only once. *)
@@ -1006,7 +1040,9 @@ and current_rule_loc () =
 and dep_on_anonymous_action anon =
   Action_builder.record_success
     (Memo.of_thunk (fun () ->
-       let+ (_ : string) = execute_anonymous_action anon ~capture_stdout:false in
+       let+ (_ : Digest.t Targets.Produced.t) =
+         execute_anonymous_action anon ~capture_stdout:false
+       in
        ()))
 
 and dep_on_alias_definition (definition : Rules.Dir_rules.Alias_spec.item) =
@@ -1083,7 +1119,7 @@ and execute_anonymous_action_memo =
        "execute-action"
        ~input:(module Anonymous_action)
        ~initial_store_size:2048
-       ~cutoff:String.equal
+       ~cutoff:(fun x y -> Targets.Produced.equal x y ~equal:Digest.equal)
        ~on_event:State.on_rule_event
        execute_anonymous_action_impl)
 
@@ -1123,7 +1159,28 @@ and execute_rule_memo =
        execute_rule_impl)
 ;;
 
-let execute_action_stdout anon = execute_anonymous_action anon ~capture_stdout:true
+let execute_action_stdout_targets anon =
+  execute_anonymous_action anon ~capture_stdout:true
+;;
+
+let execute_action_stdout anon =
+  let+ targets = execute_action_stdout_targets anon in
+  Targets.Produced.head targets |> Path.build |> Io.read_file_exn
+;;
+
+let execute_action_stdout_target anon =
+  Action_builder.of_memo (execute_action_stdout_targets anon)
+  |> Action_builder.bind ~f:(fun targets ->
+    let target = Targets.Produced.head targets in
+    let digest = Targets.Produced.find targets target |> Option.value_exn in
+    let target = Path.build target in
+    let dep = Dep.file target in
+    Action_builder.record
+      target
+      (Dep.Set.singleton dep)
+      ~facts:(Memo.return (Dep.Facts.singleton dep (Dep.Fact.file target digest))))
+;;
+
 let () = Load_rules.set_current_rule_loc current_rule_loc
 
 (* Here we are doing a O(log |S|) lookup in a set S of files in the build

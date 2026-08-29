@@ -248,53 +248,39 @@ let promote_one dst srcs =
       Console.print
         [ Pp.textf " -> ignored %s." (Path.to_string_maybe_quoted path); Pp.space ])
   in
+  (* We used to remove promoted files from the digest cache, to force Dune
+     to redigest them on the next run. We did this because on OSX [mtime] is
+     not precise enough and if a file is modified and promoted quickly, it
+     looked like it hadn't changed even though it might have.
+
+     aalekseyev: This is probably unnecessary now, depending on when
+     [do_promote] runs (before or after [invalidate_cached_timestamps]).
+
+     amokhov: I removed this logic. In the current state of the world, files
+     in the build directory should be redigested automatically (plus we do
+     not promote into the build directory anyway), and source digests should
+     be correctly invalidated via [fs_memo]. If that doesn't happen, we
+     should fix [fs_memo] instead of manually resetting the caches here. *)
   match srcs with
-  | [] -> assert false
-  | srcs ->
-    (* We used to remove promoted files from the digest cache, to force Dune
-       to redigest them on the next run. We did this because on OSX [mtime] is
-       not precise enough and if a file is modified and promoted quickly, it
-       looked like it hadn't changed even though it might have.
-
-       aalekseyev: This is probably unnecessary now, depending on when
-       [do_promote] runs (before or after [invalidate_cached_timestamps]).
-
-       amokhov: I removed this logic. In the current state of the world, files
-       in the build directory should be redigested automatically (plus we do
-       not promote into the build directory anyway), and source digests should
-       be correctly invalidated via [fs_memo]. If that doesn't happen, we
-       should fix [fs_memo] instead of manually resetting the caches here. *)
-    (match
-       List.find srcs ~f:(function
-         | File _ -> true
-         | _ -> false)
-     with
-     | Some (File f) ->
-       File.promote f;
-       ignored (List.filter srcs ~f:(fun op -> not (compare_op op (File f) = Eq)))
-     | Some _ -> assert false
-     | None ->
-       (match
-          List.find srcs ~f:(function
-            | Create_directory _ -> true
-            | _ -> false)
-        with
-        | Some (Create_directory _) ->
-          create_directory dst;
-          ignored
-            (List.filter srcs ~f:(function
-               | Create_directory _ -> false
-               | _ -> true))
-        | Some _ -> assert false
-        | None ->
-          (match srcs with
-           | Delete (`File, _) :: others ->
-             Fpath.unlink_exn (Path.Source.to_string dst);
-             ignored others
-           | Delete (`Directory, _) :: others ->
-             Fpath.rm_rf (Path.Source.to_string dst);
-             ignored others
-           | _ -> assert false)))
+  | [] ->
+    Code_error.raise
+      "cannot promote a target without an operation"
+      [ "target", Path.Source.to_dyn dst ]
+  | File f :: _ ->
+    File.promote f;
+    ignored (List.filter srcs ~f:(fun op -> not (compare_op op (File f) = Eq)))
+  | Create_directory _ :: _ ->
+    create_directory dst;
+    ignored
+      (List.filter srcs ~f:(function
+         | Create_directory _ -> false
+         | File _ | Delete _ -> true))
+  | Delete (`File, _) :: others ->
+    Fpath.unlink_exn (Path.Source.to_string dst);
+    ignored others
+  | Delete (`Directory, _) :: others ->
+    Fpath.rm_rf (Path.Source.to_string dst);
+    ignored others
 ;;
 
 let do_promote_all db = group_by_targets db |> Path.Source.Map.iteri ~f:promote_one

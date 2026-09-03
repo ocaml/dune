@@ -349,7 +349,7 @@ let executables_rules
       ~preprocess:
         (Preprocess.Per_module.without_instrumentation exes.buildable.preprocess.config)
       ~preprocessor_deps:exes.buildable.preprocess.preprocessor_deps
-      ~dialects:(Dune_project.dialects (Scope.project scope))
+      ~dialects:(Dune_project.dialects project)
       ~ident:(Merlin_ident.for_exe_target (Executables.exe_target exes))
       ~for_
       ~parameters:(Resolve.return [])

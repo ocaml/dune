@@ -40,3 +40,18 @@ A failed action still collects its trace event.
       "digest": "REDACTED"
     }
   }
+
+An action failure and a trace collection failure must both be reported.
+
+  $ cat >dune <<'EOF'
+  > (rule
+  >  (alias failed-invalid)
+  >  (action
+  >   (bash "mkdir $DUNE_ACTION_TRACE_DIR; echo invalid > $DUNE_ACTION_TRACE_DIR/trace.csexp; echo action-failed >&2; exit 1")))
+  > EOF
+
+  $ dune build @failed-invalid >output 2>&1
+  [1]
+  $ grep -E '^action-failed$|^Error: invalid action trace' output | sort
+  Error: invalid action trace in
+  action-failed

@@ -18,6 +18,8 @@
   dune_engine
   dune_scheduler
   dune_threaded_console
+  dune_tui
+  dune_notty
   dune_rules
   source
   fiber

@@ -21,6 +21,10 @@ end
     the trimming. *)
 val trim : goal:int64 -> Trimming_result.t
 
+(** Reduce unused artifact bytes to at most [size], then collect metadata.
+    Reuse one artifact inventory for size calculation and eviction. *)
+val trim_to_size : size:int64 -> Trimming_result.t
+
 (** Purge cache metadata files that can't be read or contain references to
     non-existing files. *)
 val garbage_collect : unit -> Trimming_result.t

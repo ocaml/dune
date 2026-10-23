@@ -81,7 +81,7 @@ let attr_of_ansi_color_style (s : Ansi_color.Style.t) =
   | `Underline -> A.(st underline)
 ;;
 
-let attr_of_user_message_style fmt t (pp : User_message.Style.t Pp.t) : unit =
+let rec attr_of_user_message_style fmt t (pp : User_message.Style.t Pp.t) : unit =
   let attr =
     match (t : User_message.Style.t) with
     | Loc -> A.(st bold)
@@ -99,7 +99,11 @@ let attr_of_user_message_style fmt t (pp : User_message.Style.t Pp.t) : unit =
       List.fold_left ~init:A.empty l ~f:(fun attr s ->
         A.(attr ++ attr_of_ansi_color_style s))
   in
-  Notty.I.pp_attr attr Pp.to_fmt fmt pp
+  Notty.I.pp_attr
+    attr
+    (Pp.to_fmt_with_tags ~tag_handler:attr_of_user_message_style)
+    fmt
+    pp
 ;;
 
 let detab_pp =

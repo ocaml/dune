@@ -250,7 +250,7 @@ let%expect_test "drawing titled borders clips titles and preserves multiline con
     |╚════════╝| |}]
 ;;
 
-let%expect_test "nested message styles (currently ignored)" =
+let%expect_test "nested message styles restore the outer style" =
   let actual =
     Drawing.pp_to_image
       ~w:80
@@ -270,5 +270,5 @@ let%expect_test "nested message styles (currently ignored)" =
       ]
   in
   printfn "nested style preserved: %b" (String.equal (render actual) (render expected));
-  [%expect {| nested style preserved: false |}]
+  [%expect {| nested style preserved: true |}]
 ;;

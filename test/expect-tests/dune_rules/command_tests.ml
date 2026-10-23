@@ -140,9 +140,13 @@ let%expect_test "singleton list maps preserve evaluation and dependencies" =
       let mapped =
         Action_builder.List.map values ~f:(fun value ->
           incr calls;
-          Action_builder.record value deps ~f:(fun _ ->
-            incr fact_calls;
-            Memo.return Dep.Fact.nothing))
+          Action_builder.record
+            value
+            deps
+            ~facts:
+              (Memo.of_thunk (fun () ->
+                 incr fact_calls;
+                 Memo.return facts)))
       in
       assert (!calls = 0 && !fact_calls = 0);
       let lazy_values, lazy_deps =

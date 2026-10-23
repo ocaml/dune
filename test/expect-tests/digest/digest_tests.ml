@@ -80,6 +80,69 @@ let%expect_test "manual digest mixed with repr" =
   [%expect {| 392a19ccb6e22a69a71d5afe7973cc59 |}]
 ;;
 
+let%expect_test "manual builders have independent input streams" =
+  let left_input = String.make 40000 'l' in
+  let right_input = "right" in
+  let expected_left =
+    Digest.string (encode_int (String.length left_input) ^ left_input ^ "\001")
+  in
+  let expected_right =
+    Digest.string (encode_int (String.length right_input) ^ right_input ^ encode_int 7)
+  in
+  let left = Digest.Manual.create () in
+  Digest.Manual.string left left_input;
+  let right = Digest.Manual.create () in
+  Digest.Manual.string right right_input;
+  Digest.Manual.bool left true;
+  Digest.Manual.int right 7;
+  let actual_left = Digest.Manual.get left in
+  let actual_right = Digest.Manual.get right in
+  printfn "left preserved: %b" (Digest.equal actual_left expected_left);
+  printfn "right preserved: %b" (Digest.equal actual_right expected_right);
+  [%expect
+    {|
+    left preserved: false
+    right preserved: false
+    |}]
+;;
+
+let%expect_test "ordinary hashing inside a manual digest" =
+  let expected_inner = Digest.string "inner" in
+  let expected_outer =
+    Digest.string (encode_int 6 ^ "prefix" ^ Digest.to_string_raw expected_inner ^ "\000")
+  in
+  let outer = Digest.Manual.create () in
+  Digest.Manual.string outer "prefix";
+  let inner = Digest.string "inner" in
+  Digest.Manual.digest outer inner;
+  Digest.Manual.bool outer false;
+  let actual_outer = Digest.Manual.get outer in
+  printfn "inner preserved: %b" (Digest.equal inner expected_inner);
+  printfn "outer preserved: %b" (Digest.equal actual_outer expected_outer);
+  [%expect
+    {|
+    inner preserved: false
+    outer preserved: false
+    |}]
+;;
+
+let%expect_test "manual hashing inside a representation" =
+  let value = "nested" in
+  let expected_inner = Digest.string (encode_int (String.length value) ^ value) in
+  let expected =
+    Digest.repr Repr.(pair int string) (99, Digest.to_string expected_inner)
+  in
+  let nested =
+    Repr.view Repr.string ~to_:(fun value ->
+      let builder = Digest.Manual.create () in
+      Digest.Manual.string builder value;
+      Digest.to_string (Digest.Manual.get builder))
+  in
+  let actual = Digest.repr Repr.(pair int nested) (99, value) in
+  printfn "representation preserved: %b" (Digest.equal actual expected);
+  [%expect {| representation preserved: false |}]
+;;
+
 let%expect_test "repr digest distinguishes option cases" =
   let repr = Option.repr Repr.string in
   let digest_none = Digest.repr repr None in

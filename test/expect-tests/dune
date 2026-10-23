@@ -20,6 +20,8 @@
   dune_threaded_console
   dune_tui
   dune_notty
+  dune_nottui
+  dune_lwd
   dune_rules
   source
   fiber

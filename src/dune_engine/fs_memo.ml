@@ -396,6 +396,16 @@ module Source_file_copy_cache = struct
     | None | Some _ -> None
   ;;
 
+  let find_dst_digest ~dst ~dst_stats =
+    match Path.Build.Table.find (Workspace_cache.source_file_copies ()) dst with
+    | Some
+        { Workspace_cache.Source_file_copy.dst_stats = cached_dst_stats; dst_digest; _ }
+      when Cached_digest.Stats.equal
+             cached_dst_stats
+             (Cached_digest.Stats.of_stat dst_stats) -> Some dst_digest
+    | None | Some _ -> None
+  ;;
+
   let store ~src ~dst ~src_stats ~dst_stats ~dst_digest =
     let src_stats = Cached_digest.Stats.of_stat src_stats in
     let dst_stats = Cached_digest.Stats.of_stat dst_stats in

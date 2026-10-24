@@ -1124,6 +1124,7 @@ let source_copy ~src ~dst ~start ~stop ~result =
   let dur = Time.diff stop start in
   let result =
     match result with
+    | `Already_up_to_date -> "already_up_to_date"
     | `Cached -> "cached"
     | `Copied -> "copied"
   in

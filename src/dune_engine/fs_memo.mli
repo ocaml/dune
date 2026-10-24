@@ -49,6 +49,7 @@ val track_source_file_copy : src:Path.Source.t -> dst:Path.Build.t -> unit Memo.
     copy. Source invalidation only discards source freshness information. *)
 module Source_file_copy_cache : sig
   val find : src:Path.Source.t -> dst:Path.Build.t -> src_stats:Stat.t -> Digest.t option
+  val find_dst_digest : dst:Path.Build.t -> dst_stats:Stat.t -> Digest.t option
 
   val store
     :  src:Path.Source.t
@@ -61,6 +62,17 @@ module Source_file_copy_cache : sig
   val remove : Path.Build.t -> unit
   val remove_subtree : Path.Build.t -> unit
 end
+
+(** Check whether [dst_path] already has the same executable bit and bytes as
+    [src_path]. This does not register a dependency. *)
+val source_file_copy_matches
+  :  src_path:Path.t
+  -> dst_path:Path.t
+  -> src_perm:Unix.file_perm
+  -> src_size:int
+  -> dst_perm:Unix.file_perm
+  -> dst_size:int
+  -> bool
 
 (** Digest the contents of a source or external file and declare a dependency on
     it. When [force_update = true], evict the file from all digest caches and

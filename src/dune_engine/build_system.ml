@@ -207,64 +207,102 @@ module Source_file_copy = struct
     | Error error -> raise_unavailable src error
   ;;
 
+  let stat_dst ~src ~dst =
+    match Stat.stat (Path.Build.to_string dst) with
+    | stats -> stats
+    | exception Unix.Unix_error (e, _, _) ->
+      User_error.raise
+        [ Pp.textf
+            "Failed to copy source file %s to %s: %s"
+            (Path.Source.to_string_maybe_quoted src)
+            (Path.Build.to_string_maybe_quoted dst)
+            (Unix.error_message e)
+        ]
+  ;;
+
+  let digest_dst dst_path dst_stats =
+    let open Fiber.O in
+    Digest.Stats_for_digest.of_time_stat dst_stats
+    |> Digest.path_with_stats_async ~allow_dirs:false dst_path
+    >>| function
+    | Ok digest -> digest
+    | Error (Unix_error error) -> Unix_error.Detailed.raise error
+    | Error Unexpected_kind ->
+      let { Stat.kind; _ } = dst_stats in
+      User_error.raise
+        [ Pp.textf
+            "Expected source copy target %s to be a file, but got %s"
+            (Path.to_string_maybe_quoted dst_path)
+            (File_kind.to_string_hum kind)
+        ]
+  ;;
+
   let copy_and_digest ~src ~dst ~src_stats =
     let src_path = Path.source src in
     let dst_path = Path.build dst in
-    Rule_cache.Workspace_local.remove_target dst;
-    Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
-    (match remove_target_file dst with
-     | Ok () -> ()
-     | Error exn -> Exn.reraise exn);
-    (match
-       Io.copy_file
-         ~overwrite:false
-         ~chmod:(Permissions.remove Permissions.write)
-         ~src:src_path
-         ~dst:dst_path
-         ()
-     with
-     | Ok () -> ()
-     | Error `Src_missing -> raise_unavailable src No_such_file
-     | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
-     | Error (`Src_error exn) -> raise_unavailable src (Digest_result.Error.of_exn exn)
-     | Error `Dst_is_a_dir ->
-       User_error.raise
-         [ Pp.textf
-             "Failed to copy source file %s to %s: target is a directory"
-             (Path.Source.to_string_maybe_quoted src)
-             (Path.Build.to_string_maybe_quoted dst)
-         ]
-     | Error (`Other exn) -> raise exn);
-    let dst_stats =
-      match Stat.stat (Path.to_string dst_path) with
-      | stats -> stats
-      | exception Unix.Unix_error (e, _, _) ->
-        User_error.raise
-          [ Pp.textf
-              "Failed to copy source file %s to %s: %s"
-              (Path.Source.to_string_maybe_quoted src)
-              (Path.Build.to_string_maybe_quoted dst)
-              (Unix.error_message e)
-          ]
+    let { Stat.perm = src_perm; size = src_size; _ } = src_stats in
+    let already_up_to_date =
+      match Path.Untracked.lstat dst_path with
+      | Ok { st_kind = S_REG; st_nlink = 1; st_perm; st_size; _ }
+        when not
+               (Permissions.test_any Permissions.write (Permissions.Mode.of_int st_perm))
+        ->
+        Fs_memo.source_file_copy_matches
+          ~src_path
+          ~dst_path
+          ~src_perm
+          ~src_size
+          ~dst_perm:st_perm
+          ~dst_size:st_size
+      | Ok _ | Error _ -> false
     in
     let open Fiber.O in
-    let+ dst_digest =
-      Digest.Stats_for_digest.of_time_stat dst_stats
-      |> Digest.path_with_stats_async ~allow_dirs:false dst_path
-      >>| function
-      | Ok digest -> digest
-      | Error (Unix_error error) -> Unix_error.Detailed.raise error
-      | Error Unexpected_kind ->
-        let { Stat.kind; _ } = dst_stats in
-        User_error.raise
-          [ Pp.textf
-              "Expected source copy target %s to be a file, but got %s"
-              (Path.to_string_maybe_quoted dst_path)
-              (File_kind.to_string_hum kind)
-          ]
+    let* copy_result, dst_stats, dst_digest =
+      if already_up_to_date
+      then (
+        let dst_stats = stat_dst ~src ~dst in
+        let cached_digest =
+          Fs_memo.Source_file_copy_cache.find_dst_digest ~dst ~dst_stats
+        in
+        Rule_cache.Workspace_local.remove_target dst;
+        match cached_digest with
+        | Some dst_digest -> Fiber.return (`Already_up_to_date, dst_stats, dst_digest)
+        | None ->
+          let+ dst_digest = digest_dst dst_path dst_stats in
+          `Already_up_to_date, dst_stats, dst_digest)
+      else (
+        Rule_cache.Workspace_local.remove_target dst;
+        Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
+        (match remove_target_file dst with
+         | Ok () -> ()
+         | Error exn -> Exn.reraise exn);
+        (match
+           Io.copy_file
+             ~overwrite:false
+             ~chmod:(Permissions.remove Permissions.write)
+             ~src:src_path
+             ~dst:dst_path
+             ()
+         with
+         | Ok () -> ()
+         | Error `Src_missing -> raise_unavailable src No_such_file
+         | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
+         | Error (`Src_error exn) ->
+           raise_unavailable src (Digest_result.Error.of_exn exn)
+         | Error `Dst_is_a_dir ->
+           User_error.raise
+             [ Pp.textf
+                 "Failed to copy source file %s to %s: target is a directory"
+                 (Path.Source.to_string_maybe_quoted src)
+                 (Path.Build.to_string_maybe_quoted dst)
+             ]
+         | Error (`Other exn) -> raise exn);
+        let dst_stats = stat_dst ~src ~dst in
+        let+ dst_digest = digest_dst dst_path dst_stats in
+        `Copied, dst_stats, dst_digest)
     in
     Fs_memo.Source_file_copy_cache.store ~src ~dst ~src_stats ~dst_stats ~dst_digest;
-    dst_digest
+    Fiber.return (copy_result, dst_digest)
   ;;
 
   let build ~src ~dst =
@@ -284,8 +322,8 @@ module Source_file_copy = struct
       Fiber.return digest
     | None ->
       let open Fiber.O in
-      let+ digest = copy_and_digest ~src ~dst ~src_stats in
-      emit `Copied;
+      let+ result, digest = copy_and_digest ~src ~dst ~src_stats in
+      emit result;
       digest
   ;;
 end

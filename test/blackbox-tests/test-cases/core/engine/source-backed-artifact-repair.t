@@ -46,7 +46,10 @@ Replacing a source with identical contents must not rerun dependent rules.
   $ cmp payload _build/default/result
   $ cp payload .#replacement
   $ mv .#replacement payload
-  $ dune build result
+  $ DUNE_TRACE=source_copy dune build result
+  $ dune trace cat | jq -r '
+  >   select(.cat == "source_copy" and .args.src == "payload") | .args.result'
+  already_up_to_date
   $ cmp payload _build/default/result
   $ echo changed > payload
   $ dune build result

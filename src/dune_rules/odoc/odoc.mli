@@ -45,6 +45,6 @@ val setup_private_library_doc_alias
 
 val gen_rules
   :  Super_context.t
-  -> dir:Path.Build.t
   -> string list
+  -> dir:Path.Build.t
   -> Build_config.Gen_rules.t Memo.t

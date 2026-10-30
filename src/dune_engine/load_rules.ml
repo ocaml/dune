@@ -2,7 +2,6 @@ open Import
 open Memo.O
 module Gen_rules = Build_config.Gen_rules
 module Context_type = Build_config.Context_type
-module Build_only_sub_dirs = Gen_rules.Build_only_sub_dirs
 
 module Current_rule_loc = struct
   let t = Fdecl.create Dyn.opaque
@@ -309,14 +308,17 @@ let add_non_fallback_rules ~init ~source_filenames rules =
 
 module Normal = struct
   type t =
-    { build_dir_only_sub_dirs : Build_only_sub_dirs.t
+    { build_dir_only_sub_dirs : Subdir_set.t Path.Build.Map.t
     ; directory_targets : Loc.t Path.Build.Map.t
     ; rules : Rules.t Memo.Lazy.t
     }
 
   let combine_exn r { build_dir_only_sub_dirs; directory_targets; rules } =
     { build_dir_only_sub_dirs =
-        Build_only_sub_dirs.union r.build_dir_only_sub_dirs build_dir_only_sub_dirs
+        Path.Build.Map.union
+          r.build_dir_only_sub_dirs
+          build_dir_only_sub_dirs
+          ~f:(fun _ left right -> Some (Subdir_set.union left right))
     ; directory_targets = Path.Build.Map.union_exn r.directory_targets directory_targets
     ; rules =
         Memo.lazy_ ~name:"union-rules" (fun () ->
@@ -403,7 +405,7 @@ module Normal = struct
         { Gen_rules.Rules.build_dir_only_sub_dirs; directory_targets; rules }
     =
     check_keys_are_descendant ~of_ ~what:"directory target" directory_targets;
-    check_keys_are_descendant ~of_ ~what:"sub-directories" build_dir_only_sub_dirs;
+    let build_dir_only_sub_dirs = Path.Build.Map.singleton of_ build_dir_only_sub_dirs in
     let rules =
       Memo.lazy_ ~name:"check-rules-are-descendant" (fun () ->
         let+ rules = rules in

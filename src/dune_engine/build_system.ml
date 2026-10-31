@@ -382,8 +382,8 @@ let process_sandbox_base =
 
 let execution_parameters ~dir =
   match Dpath.Target_dir.of_target dir with
-  | Regular (With_context (context, _)) | Anonymous_action (With_context (context, _)) ->
-    (Build_config.get ()).execution_parameters context ~dir
+  | Regular (With_context _) | Anonymous_action (With_context _) ->
+    (Build_config.get ()).execution_parameters ~dir
   | Anonymous_action Root | Regular Root | Invalid _ ->
     Code_error.raise "invalid dir for rule execution" [ "dir", Path.Build.to_dyn dir ]
 ;;

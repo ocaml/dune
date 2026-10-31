@@ -93,8 +93,7 @@ val set
   -> rule_generator:
        (Context_name.t -> dir:Path.Build.t -> string list -> Gen_rules.t Memo.t)
   -> implicit_default_alias:(Path.Build.t -> unit Action_builder.t option Memo.t)
-  -> execution_parameters:
-       (Context_name.t -> dir:Path.Build.t -> Execution_parameters.t Memo.t)
+  -> execution_parameters:(dir:Path.Build.t -> Execution_parameters.t Memo.t)
   -> source_tree:(module Source_tree)
   -> unit
 
@@ -113,8 +112,7 @@ type t = private
       -> dst:Path.Source.t
       -> unit Fiber.t
   ; implicit_default_alias : Path.Build.t -> unit Action_builder.t option Memo.t
-  ; execution_parameters :
-      Context_name.t -> dir:Path.Build.t -> Execution_parameters.t Memo.t
+  ; execution_parameters : dir:Path.Build.t -> Execution_parameters.t Memo.t
   ; source_tree : (module Source_tree)
   }
 

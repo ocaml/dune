@@ -113,24 +113,11 @@ type t =
 let t : t Fdecl.t = Fdecl.create Dyn.opaque
 let get () = Fdecl.get t
 
-let set
-      ~contexts
-      ~promote_source
-      ~sandboxing_preference
-      ~rule_generator
-      ~implicit_default_alias
-      ~execution_parameters
-      ~source_tree
-  =
+let set ({ sandboxing_preference; _ } as config) =
   Fdecl.set
     t
-    { contexts
-    ; rule_generator
-    ; sandboxing_preference =
+    { config with
+      sandboxing_preference =
         sandboxing_preference @ Sandbox_mode.all_except_patch_back_source_tree
-    ; promote_source
-    ; implicit_default_alias
-    ; execution_parameters
-    ; source_tree
     }
 ;;

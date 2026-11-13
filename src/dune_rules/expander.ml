@@ -669,6 +669,12 @@ let expand_pform_var t ~source (var : Pform.Var.t) : value =
      in
      string (Option.value sha ~default:""))
     |> static
+  | Stub_dll_suffix ->
+    (let+ ocaml = ocaml in
+     Lib_config.stub_dll_suffix ocaml.lib_config ~project:t.project
+     |> Option.value ~default:""
+     |> string)
+    |> static
 ;;
 
 let ocaml_config_macro source macro_invocation context =

@@ -192,6 +192,7 @@ module Var = struct
     | Oxcaml_supported
     | Dune_warnings
     | Git_sha
+    | Stub_dll_suffix
 
   let repr =
     let case0 name ctor = Repr.case0 name ~test:(phys_equal ctor) in
@@ -252,6 +253,7 @@ module Var = struct
       ; case0 "Oxcaml_supported" Oxcaml_supported
       ; case0 "Dune_warnings" Dune_warnings
       ; case0 "Git_sha" Git_sha
+      ; case0 "Stub_dll_suffix" Stub_dll_suffix
       ]
   ;;
 
@@ -313,6 +315,7 @@ module Var = struct
     | Oxcaml_supported -> variant "Oxcaml_supported" []
     | Dune_warnings -> variant "Dune_warnings" []
     | Git_sha -> variant "Git_sha" []
+    | Stub_dll_suffix -> variant "Stub_dll_suffix" []
   ;;
 
   let of_opam_global_variable_name name =
@@ -692,6 +695,7 @@ let encode_to_latest_dune_lang_version t =
        | Oxcaml_supported -> Some "oxcaml_supported"
        | Dune_warnings -> Some "dune-warnings"
        | Git_sha -> Some "git-sha"
+       | Stub_dll_suffix -> Some "stub_dll_suffix"
      with
      | None -> Pform_was_deleted
      | Some name -> Success { name; payload = None })
@@ -911,6 +915,7 @@ module Env = struct
           , since ~what:Oxcaml.syntax ~version:(0, 1) Var.Oxcaml_supported )
         ; "dune-warnings", since ~version:(3, 21) Var.Dune_warnings
         ; "git-sha", since ~version:(3, 24) Var.Git_sha
+        ; "stub_dll_suffix", since ~version:(3, 27) Var.Stub_dll_suffix
         ]
       in
       let os =

@@ -117,6 +117,7 @@ type t =
   ; cram : bool
   ; gitignore : bool
   ; expand_aliases_in_sandbox : bool
+  ; suffixed_stub_libraries : bool
   ; opam_file_location : [ `Relative_to_project | `Inside_opam_directory ]
   }
 
@@ -204,6 +205,7 @@ let to_dyn
       ; cram
       ; gitignore
       ; expand_aliases_in_sandbox
+      ; suffixed_stub_libraries
       ; opam_file_location
       ; exclusive_dir_packages = _
       }
@@ -240,6 +242,7 @@ let to_dyn
     ; "gitignore", bool gitignore
     ; "allow_approximate_merlin", opaque allow_approximate_merlin
     ; "expand_aliases_in_sandbox", bool expand_aliases_in_sandbox
+    ; "suffixed_stub_libraries", bool suffixed_stub_libraries
     ; ( "opam_file_location"
       , match opam_file_location with
         | `Relative_to_project -> variant "Relative_to_project" []
@@ -536,6 +539,7 @@ let accept_alternative_dune_file_name_default ~(lang : Lang.Instance.t) =
 let cram_default ~(lang : Lang.Instance.t) = lang.version >= (3, 0)
 let gitignore_default ~lang:_ = false
 let expand_aliases_in_sandbox_default ~lang:_ = false
+let suffixed_stub_libraries_default ~(lang : Lang.Instance.t) = lang.version >= (3, 27)
 
 let use_standard_c_and_cxx_flags_default ~(lang : Lang.Instance.t) =
   if lang.version >= (3, 0) then Some true else None
@@ -609,6 +613,7 @@ let infer ~dir info packages =
   let cram = cram_default ~lang in
   let gitignore = gitignore_default ~lang in
   let expand_aliases_in_sandbox = expand_aliases_in_sandbox_default ~lang in
+  let suffixed_stub_libraries = suffixed_stub_libraries_default ~lang in
   let root = dir in
   let opam_file_location = opam_file_location_default ~lang in
   { id = Id.gen ()
@@ -642,6 +647,7 @@ let infer ~dir info packages =
   ; cram
   ; gitignore
   ; expand_aliases_in_sandbox
+  ; suffixed_stub_libraries
   ; opam_file_location
   ; exclusive_dir_packages = make_exclusive_dir_packages packages
   }
@@ -688,6 +694,7 @@ let encode : t -> Dune_sexp.t list =
       ; project_file = _
       ; root = _
       ; expand_aliases_in_sandbox
+      ; suffixed_stub_libraries
       ; opam_file_location = _
       ; exclusive_dir_packages = _
       } ->
@@ -754,6 +761,10 @@ let encode : t -> Dune_sexp.t list =
           "expand_aliases_in_sandbox"
           expand_aliases_in_sandbox
           expand_aliases_in_sandbox_default
+      ; flag
+          "suffixed_stub_libraries"
+          suffixed_stub_libraries
+          suffixed_stub_libraries_default
       ]
   in
   let lang_stanza =
@@ -826,6 +837,7 @@ let strict_package_deps t = t.strict_package_deps
 let allow_approximate_merlin t = t.allow_approximate_merlin
 let cram t = t.cram
 let gitignore t = t.gitignore
+let suffixed_stub_libraries t = t.suffixed_stub_libraries
 let info t = t.info
 let pins t = t.pins
 
@@ -1033,6 +1045,8 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
   and+ gitignore = Toggle.field "gitignore" ~check:(Syntax.since Stanza.syntax (3, 26))
   and+ expand_aliases_in_sandbox =
     field_o_b "expand_aliases_in_sandbox" ~check:(Syntax.since Stanza.syntax (3, 0))
+  and+ suffixed_stub_libraries =
+    field_o_b "suffixed_stub_libraries" ~check:(Syntax.since Stanza.syntax (3, 27))
   and+ opam_file_location =
     field_o
       "opam_file_location"
@@ -1128,6 +1142,11 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
         expand_aliases_in_sandbox
         ~default:(expand_aliases_in_sandbox_default ~lang)
     in
+    let suffixed_stub_libraries =
+      Option.value
+        suffixed_stub_libraries
+        ~default:(suffixed_stub_libraries_default ~lang)
+    in
     let root = dir in
     let dialects =
       let dialects =
@@ -1172,6 +1191,7 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
     ; cram
     ; gitignore
     ; expand_aliases_in_sandbox
+    ; suffixed_stub_libraries
     ; opam_file_location
     ; exclusive_dir_packages = make_exclusive_dir_packages packages
     }

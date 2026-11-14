@@ -31,6 +31,14 @@ let hash { url; checksum } =
     (url, checksum)
 ;;
 
+let file_digest_url = OpamUrl.of_string "https://checksum.invalid"
+
+let for_file_digest ({ url = loc, url; checksum } as t) =
+  match checksum, url.backend with
+  | Some _, `http -> { t with url = loc, file_digest_url }
+  | _ -> t
+;;
+
 let fetch_archive_cached =
   let cache = Single_run_file_cache.create () in
   fun (url_loc, url) ->

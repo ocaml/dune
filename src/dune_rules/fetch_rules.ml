@@ -80,7 +80,16 @@ module Spec = struct
   let bimap t _ g = { t with target = g t.target }
   let is_useful_to_memoize = true
 
-  let encode { target; url = _, url; checksum; kind } _ encode_target : Sexp.t =
+  let encode { target; url; checksum; kind } _ encode_target : Sexp.t =
+    let url =
+      match kind with
+      | Dir -> snd url
+      | File ->
+        let { Source.url = _, url; _ } =
+          Source.for_file_digest { Source.url; checksum }
+        in
+        url
+    in
     List
       ([ encode_target target
        ; Sexp.Atom (OpamUrl.to_string url)

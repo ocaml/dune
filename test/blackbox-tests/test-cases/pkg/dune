@@ -164,3 +164,7 @@
 (cram
  (enabled_if false)
  (applies_to watch-exec-crash-gh10959.t))
+
+(cram
+ (deps %{bin:curl} %{bin:sha256sum} %{bin:tar})
+ (applies_to extra-source-mirror.t))

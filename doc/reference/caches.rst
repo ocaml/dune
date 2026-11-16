@@ -104,12 +104,19 @@ Trimming the Cache
 ==================
 
 Storing all historically produced build results in the cache is infeasible, so
-you'll need to occasionally trim the cache. To do that, run the ``dune cache
-trim --size=BYTES`` command. This will remove the oldest used cache entries to
-keep the cache overhead below the specified size. By "overhead" we mean the
-cache entries whose hard link count is equal to 1, i.e., which aren't used in
-any build directory. Trimming cache entries whose hard link count is greater
-than 1 would not free any disk space.
+you'll need to occasionally trim the cache. To do that, run ``dune cache trim``.
+By default, this removes all cache entries whose hard link count is equal to 1,
+i.e., which aren't hardlinked from any build directory. Entries whose hard link
+count is greater than 1 are preserved: trimming them would not free disk space.
+
+To retain some unused entries, use ``dune cache trim --size=BYTES`` to keep the
+cache overhead below the specified size, or ``--trimmed-size=BYTES`` to remove
+a specified amount. Both options remove the oldest unused entries first. By
+"overhead" we mean the total size of entries with a hard link count of 1.
+
+In ``copy`` mode, cached files have no hardlinks from build directories, so
+trimming without a size removes all cached artifacts. Specify a size to retain
+some entries in this mode.
 
 Note that previous versions of Dune, cache provided a "cache daemon" that could
 periodically trim the cache. The current version doesn't require an additional

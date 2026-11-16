@@ -108,16 +108,34 @@ Testing the output of dune cache trim.
   SYNOPSIS
          dune cache trim [--size=BYTES] [--trimmed-size=BYTES] [OPTION]…
   
-         Trim the Dune cache to a specified size or by a specified amount.
+         Remove unused files from the Dune cache. A cached file is unused when
+         no build directory hardlinks to it. Files still in use are kept, since
+         removing them would not free any disk space.
+  
+         By default, all unused files are removed. To keep some of them, pass
+         one of the following options. Both remove the least recently used
+         files first and only count unused files.
+  
+         --size=BYTES
+             How much to keep: remove unused files until at most BYTES of them
+             remain.
+  
+         --trimmed-size=BYTES
+             How much to remove: remove unused files until BYTES have been
+             freed.
+  
+         In copy mode, build directories do not hardlink to the cache, so every
+         cached file counts as unused.
   
   OPTIONS
          --size=BYTES
-             Size to trim the cache to. BYTES is the number of bytes followed
-             by a unit. Byte units can be one of B, kB, KiB, MB, MiB, GB, GiB,
-             TB or TiB.
+             Amount of unused files to keep in the cache. BYTES is the number
+             of bytes followed by a unit. Byte units can be one of B, kB, KiB,
+             MB, MiB, GB, GiB, TB or TiB.
   
          --trimmed-size=BYTES
-             Size to trim from the cache. BYTES is the same as for --size.
+             Amount of unused files to remove from the cache. BYTES is the same
+             as for --size. Cannot be combined with --size.
   
   COMMON OPTIONS
          --debug-backtraces
@@ -141,13 +159,20 @@ Testing the output of dune cache trim.
          130 if it was interrupted by a signal.
   
   EXAMPLES
-         Trimming the Dune cache to 1 GB.
+         Removing all unused files from the Dune cache.
+         
+                    $ dune cache trim 
+  
+         Keeping at most 1 GB of unused files in the Dune cache.
          
                     $ dune cache trim --size=1GB 
   
-         Trimming 500 MB from the Dune cache.
+         Freeing 2 GB of unused files from the Dune cache.
          
-                    $ dune cache trim --trimmed-size=500MB 
+                    $ dune cache trim --trimmed-size=2GB 
+  
+         If the cache holds 3 GB of unused files, the last two commands both
+         leave 1 GB of them.
   
   SEE ALSO
          dune(1)

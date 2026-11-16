@@ -34,6 +34,17 @@ Check that trimming does not crash when the cache directory does not exist.
   $ dune cache trim --size 0B
   Freed 0B (0 files removed)
 
+Trimming without a size should also work when the cache does not exist.
+
+  $ dune cache trim
+  Freed 0B (0 files removed)
+
+The two size options remain mutually exclusive.
+
+  $ dune cache trim --size 0 --trimmed-size 0
+  Error: please specify either --size or --trimmed-size
+  [1]
+
 Check that the unit can be omitted for zero
 
   $ dune cache trim --size 0
@@ -506,3 +517,30 @@ Ensure legacy cache files exist
 
   $ ! test -f "$files/$key"
   $ ! test -f "$legacy_files/$key"
+
+Without a size, trimming should remove all singleton artifacts in both layouts,
+including zero-byte files, while keeping artifacts hardlinked outside the cache.
+
+  $ printf artifact > "$files/$key"
+  $ printf artifact > "$legacy_files/$key"
+  $ touch "$files/00000000000000000000000000000001"
+  $ pinned="$files/00000000000000000000000000000002"
+  $ touch "$pinned"
+  $ ln "$pinned" live-artifact
+  $ dune cache trim
+  Freed 16B (3 files removed)
+  $ find "$files" "$legacy_files" -type f | dune_cmd count-lines
+  1
+  $ dune_cmd stat hardlinks "$pinned"
+  2
+
+After the last external hardlink is removed, the remaining zero-byte artifact
+should be trimmed too. Repeating the trim should be a no-op.
+
+  $ rm live-artifact
+  $ dune cache trim
+  Freed 0B (1 files removed)
+  $ find "$files" "$legacy_files" -type f | dune_cmd count-lines
+  0
+  $ dune cache trim
+  Freed 0B (0 files removed)

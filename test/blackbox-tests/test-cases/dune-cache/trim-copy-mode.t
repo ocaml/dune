@@ -30,3 +30,13 @@ Test that copy-mode cache trim keeps recently restored entries.
   false
   $ dune_cmd exists _build/default/beacon_copy_b
   true
+
+Without a size, all copy-mode artifacts are singletons and should be trimmed.
+The copies in the build directory are unaffected.
+
+  $ dune cache trim > /dev/null
+  $ test "$(dune cache size --machine-readable)" = 0
+  $ dune_cmd exists _build/default/copy_a
+  true
+  $ dune_cmd exists _build/default/copy_b
+  true

@@ -175,6 +175,19 @@ let extend_action_env t ~dir action =
        ( Global.remove_build_dir_from_env env
          |> Env_path.cons_multi ~dirs:compiler_bin_paths
        , local_bin_dirs ))
+  and+ () =
+    match Context.kind t.context with
+    | Default | Opam _ -> Action_builder.return ()
+    | Lock _ ->
+      let* vars =
+        Action_builder.of_memo
+          (Pkg_rules.exported_vars
+             ~packages:Package.Name.Selection.All
+             (Context.name t.context))
+      in
+      (* Only rules that depend on a package receive its PATH entries. *)
+      let vars = Env.Var.Set.remove vars Env_path.var in
+      Action_builder.List.iter (Env.Var.Set.to_list vars) ~f:Action_builder.env_var
   in
   (* Cons path-like vars from the action's environment (bin-layout PATH,
      package-layout OCAMLPATH/etc.) onto the directory env so that both layout

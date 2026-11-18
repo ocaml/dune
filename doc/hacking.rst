@@ -248,6 +248,8 @@ version of Dune may become stale. This can be done by running the first command.
 
 We have the following shells for specific tasks:
 
+- ``nix develop .#fp`` for the default development environment with OCaml frame
+  pointers enabled for profiling. Frame pointers are disabled by default.
 - ``nix develop .#slim`` for a dev environment with fewer dependencies that is
   faster to build.
 - ``nix develop .#slim-melange``: same as above, but additionally includes the

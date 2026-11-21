@@ -212,26 +212,16 @@ module Local = struct
       ]
   ;;
 
-  let make
-        ~dir
-        ~obj_dir
-        ~native_dir
-        ~byte_dir
-        ~jsoo_dir
-        ~melange_dir
-        ~public_cmi_ocaml_dir
-        ~public_cmi_melange_dir
-        ~private_lib
-    =
+  let for_pp ~dir =
     { dir
-    ; obj_dir
-    ; native_dir
-    ; byte_dir
-    ; jsoo_dir
-    ; melange_dir
-    ; public_cmi_ocaml_dir
-    ; public_cmi_melange_dir
-    ; private_lib
+    ; obj_dir = dir
+    ; native_dir = dir
+    ; byte_dir = dir
+    ; jsoo_dir = dir
+    ; melange_dir = dir
+    ; public_cmi_ocaml_dir = None
+    ; public_cmi_melange_dir = None
+    ; private_lib = false
     }
   ;;
 
@@ -268,37 +258,33 @@ module Local = struct
       |> Path.Build.Set.to_list
   ;;
 
+  let make_layout ~dir ~obj_dir ~has_private_modules ~private_lib =
+    let public_cmi_ocaml_dir, public_cmi_melange_dir =
+      if has_private_modules
+      then
+        ( Some (Paths.library_public_cmi_ocaml_dir ~obj_dir)
+        , Some (Paths.library_public_cmi_melange_dir ~obj_dir) )
+      else None, None
+    in
+    { dir
+    ; obj_dir
+    ; native_dir = Paths.library_native_dir ~obj_dir
+    ; byte_dir = Paths.library_byte_dir ~obj_dir
+    ; jsoo_dir = Paths.library_jsoo_dir ~obj_dir
+    ; melange_dir = Paths.library_melange_dir ~obj_dir
+    ; public_cmi_ocaml_dir
+    ; public_cmi_melange_dir
+    ; private_lib
+    }
+  ;;
+
   let make_lib ~dir ~has_private_modules ~private_lib lib_name =
     let obj_dir = Paths.library_object_directory ~dir lib_name in
-    let public_cmi_ocaml_dir =
-      Option.some_if has_private_modules (Paths.library_public_cmi_ocaml_dir ~obj_dir)
-    in
-    let public_cmi_melange_dir =
-      Option.some_if has_private_modules (Paths.library_public_cmi_melange_dir ~obj_dir)
-    in
-    make
-      ~dir
-      ~obj_dir
-      ~native_dir:(Paths.library_native_dir ~obj_dir)
-      ~byte_dir:(Paths.library_byte_dir ~obj_dir)
-      ~jsoo_dir:(Paths.library_jsoo_dir ~obj_dir)
-      ~melange_dir:(Paths.library_melange_dir ~obj_dir)
-      ~public_cmi_ocaml_dir
-      ~public_cmi_melange_dir
-      ~private_lib
+    make_layout ~dir ~obj_dir ~has_private_modules ~private_lib
   ;;
 
   let make_non_library ~dir ~obj_dir =
-    make
-      ~dir
-      ~obj_dir
-      ~native_dir:(Paths.library_native_dir ~obj_dir)
-      ~byte_dir:(Paths.library_byte_dir ~obj_dir)
-      ~jsoo_dir:(Paths.library_jsoo_dir ~obj_dir)
-      ~melange_dir:(Paths.library_melange_dir ~obj_dir)
-      ~public_cmi_ocaml_dir:None
-      ~public_cmi_melange_dir:None
-      ~private_lib:false
+    make_layout ~dir ~obj_dir ~has_private_modules:false ~private_lib:false
   ;;
 
   let make_for_exe_target ~dir target =
@@ -450,20 +436,7 @@ let as_local_exn (t : Path.t t) =
 ;;
 
 let make_for_exe_target ~dir target = Local (Local.make_for_exe_target ~dir target)
-
-let for_pp ~dir =
-  Local
-    (Local.make
-       ~dir
-       ~obj_dir:dir
-       ~native_dir:dir
-       ~byte_dir:dir
-       ~jsoo_dir:dir
-       ~melange_dir:dir
-       ~public_cmi_ocaml_dir:None
-       ~public_cmi_melange_dir:None
-       ~private_lib:false)
-;;
+let for_pp ~dir = Local (Local.for_pp ~dir)
 
 let to_local (t : Path.t t) =
   match t with

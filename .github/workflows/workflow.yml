@@ -388,7 +388,9 @@ jobs:
         run: opam install --fake binaryen-bin
 
       - name: Install Wasm_of_ocaml
-        run: opam install wasm_of_ocaml-compiler.6.3.2 csexp pp re spawn uutf ppx_expect
+        run: |
+          opam install wasm_of_ocaml-compiler.6.3.2 csexp pp re spawn uutf \
+            ppx_expect ppx_optcomp
 
       - name: Set Git User
         run: |
@@ -483,7 +485,7 @@ jobs:
       - name: Install deps
         run: |
           opam install -y csexp pp re spawn uutf odoc ppx_expect \
-            ppx_inline_test wasm_of_ocaml-compiler
+            ppx_inline_test ppx_optcomp wasm_of_ocaml-compiler
 
       - name: Build dune
         run: opam exec -- make bootstrap

@@ -13,6 +13,7 @@
   csexp,
   pp,
   ppx_expect,
+  ppx_optcomp,
   re,
   spawn,
   uutf,
@@ -33,6 +34,7 @@ let
       csexp
       pp
       ppx_expect
+      ppx_optcomp
       re
       spawn
       uutf

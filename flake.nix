@@ -248,6 +248,7 @@
               # Some additional dependencies are needed because formatting
               # promoted files in boot/ requires building them first
               ppx_expect
+              ppx_optcomp
               re
               spawn
               uutf

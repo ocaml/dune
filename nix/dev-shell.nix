@@ -119,6 +119,7 @@ let
           patdiff
           pp
           ppx_expect
+          ppx_optcomp
           ppx_quick_test
           re
           spawn

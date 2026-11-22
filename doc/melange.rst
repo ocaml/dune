@@ -109,18 +109,18 @@ library variants Dune builds:
   when one library is shared by native OCaml code and Melange code.
 
 - ``(modes byte)`` or ``(modes :standard)`` builds only OCaml variants. Such a
-  library cannot use Melange-only library fields such as
-  ``melange.libraries`` and cannot be used by a ``melange.emit`` stanza.
+  library cannot specify ``melange.libraries`` or be used as a library
+  dependency of a ``melange.emit`` stanza. OCaml PPX rewriters can still
+  declare ``melange.ppx_runtime_libraries`` for their Melange consumers.
 
-The ``modes`` field supports the :doc:`/reference/ordered-set-language`, so
-``melange`` can be added to or removed from ``:standard`` in the same way as
-other modes.
+The ``modes`` field supports the :doc:`/reference/ordered-set-language`.
+``:standard`` contains ``byte`` and ``best``; Melange must be added explicitly.
 
 Selecting Melange Sources
 -------------------------
 
-By default, a mixed-mode library uses the same module set for OCaml and Melange
-compilation. Dune also recognizes Melange-specific source files:
+By default, a mixed-mode library uses the ``modules`` field for both OCaml and
+Melange compilation. Source files are selected separately for each mode:
 
 - ``foo.melange.ml`` replaces ``foo.ml`` when compiling module ``Foo`` in
   Melange mode.
@@ -135,8 +135,13 @@ compilation. Dune also recognizes Melange-specific source files:
   exists only in the Melange variant, as long as that module is part of the
   Melange module set.
 
+``:standard`` selects the modules available in each mode, so a Melange-only
+source can add a module to the Melange variant even when ``melange.modules``
+is omitted. Implementation and interface overrides are independent: for
+example, ``foo.melange.ml`` can use the shared ``foo.mli``.
+
 For example, this library builds ``Shared`` in both modes, but uses
-``Override.ml`` for OCaml and ``Override.melange.ml`` for Melange:
+``override.ml`` for OCaml and ``override.melange.ml`` for Melange:
 
 .. code:: dune
 
@@ -145,7 +150,7 @@ For example, this library builds ``Shared`` in both modes, but uses
    (modes :standard melange)
    (modules shared override))
 
-If the module set itself differs between OCaml and Melange, use
+To select a different module set explicitly for Melange, use
 ``melange.modules``:
 
 .. versionadded:: 3.24
@@ -184,9 +189,9 @@ as the OCaml variants. Use ``melange.libraries`` when the dependencies differ:
 In this example, bytecode and native compilation depend on ``native_dep``.
 Melange compilation depends on ``melange_dep`` instead.
 
-``melange.libraries`` replaces ``libraries`` for Melange compilation. It can be
-empty, which means the Melange variant has no library dependencies even if the
-OCaml variants do.
+``melange.libraries`` replaces ``libraries`` for Melange compilation. An empty
+``(melange.libraries)`` removes the dependencies listed in ``libraries`` from
+the Melange variant. PPX runtime dependencies are still added separately.
 
 For PPX rewriters with runtime dependencies that differ between OCaml and
 Melange, use ``melange.ppx_runtime_libraries``:
@@ -201,15 +206,17 @@ Melange, use ``melange.ppx_runtime_libraries``:
    (ppx_runtime_libraries my_ppx.native_runtime)
    (melange.ppx_runtime_libraries my_ppx.melange_runtime))
 
-If ``melange.ppx_runtime_libraries`` is omitted, Melange uses
+These dependencies are added to Melange code preprocessed by ``my_ppx``. The
+rewriter itself is built and run with OCaml and does not need a Melange mode.
+If ``melange.ppx_runtime_libraries`` is omitted, its Melange consumers use
 ``ppx_runtime_libraries``.
 
 Mode-Specific Preprocessing
 ---------------------------
 
-By default, the Melange variant of a library uses the same ``preprocess`` field
-as the OCaml variants. Use ``melange.preprocess`` when Melange needs different
-preprocessing:
+By default, the Melange variant of a library uses both ``preprocess`` and
+``preprocessor_deps`` from the OCaml configuration. Use ``melange.preprocess``
+when Melange needs different preprocessing:
 
 .. versionadded:: 3.24
 
@@ -225,9 +232,10 @@ preprocessing:
    (melange.preprocess
     (pps melange.ppx)))
 
-``melange.preprocess`` replaces ``preprocess`` for Melange compilation. It is
-not an addition to ``preprocess``. If the Melange preprocessor reads extra
-files, list them with ``melange.preprocessor_deps``:
+``melange.preprocess`` replaces the preprocessing configuration for Melange
+compilation. Its extra dependencies come only from
+``melange.preprocessor_deps``, which defaults to an empty list; they do not
+inherit ``preprocessor_deps``. For example:
 
 .. versionadded:: 3.24
 
@@ -240,6 +248,13 @@ files, list them with ``melange.preprocessor_deps``:
     (action
      (run ./pp.sh %{input-file})))
    (melange.preprocessor_deps pp.sh))
+
+If ``melange.preprocess`` is omitted, ``melange.preprocessor_deps`` is ignored
+and Melange inherits both ordinary preprocessing fields. To disable inherited
+preprocessing, use ``(melange.preprocess no_preprocessing)``.
+
+In mixed-mode libraries, generating editor configuration can still require
+the ordinary ``preprocessor_deps``, even when building a Melange target.
 
 Melange Compile Flags and Runtime Dependencies
 ----------------------------------------------
@@ -320,7 +335,8 @@ OCaml compilation uses ``common.ml``, ``override.ml``, and ``dep_user.ml`` with
 ``override.melange.ml``, ``dep_user.ml``, and
 ``melange_extra.melange.ml`` with ``melange_dep`` and ``pp_melange.sh``.
 
-``melange.emit`` can then depend on the library:
+Add an ``app.ml`` entry point and a ``melange.emit`` stanza that depends on the
+library:
 
 .. code:: dune
 

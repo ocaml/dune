@@ -86,7 +86,57 @@ module Main_module_name : sig
   type t = Module_name.t option Inherited.t
 end
 
-type 'path t
+type 'path native_archives =
+  | Needs_module_info of 'path
+  | Files of 'path list
+
+type 'path t =
+  { loc : Loc.t
+  ; name : Lib_name.t
+  ; lib_id : Lib_id.t
+  ; kind : Lib_kind.t
+  ; status : Status.t
+  ; src_dir : 'path
+  ; orig_src_dir : 'path option
+  ; obj_dir : 'path Obj_dir.t
+  ; version : Package_version.t option
+  ; synopsis : string option
+  ; archives : 'path list Mode.Dict.t
+  ; plugins : 'path list Mode.Dict.t
+  ; foreign_objects : 'path list Source.t
+  ; public_headers : 'path File_deps.t
+  ; foreign_archives : 'path Mode.Map.Multi.t
+  ; native_archives : 'path native_archives
+  ; foreign_dll_files : 'path list
+  ; jsoo_runtime : 'path list
+  ; wasmoo_runtime : 'path list
+  ; requires : Lib_dep.t list Compilation_mode.Per_mode.t
+  ; parameters : (Loc.t * Lib_name.t) list
+  ; ppx_runtime_deps : (Loc.t * Lib_name.t) list Compilation_mode.Per_mode.t
+  ; allow_unused_libraries : (Loc.t * Lib_name.t) list
+  ; preprocess :
+      Preprocess.With_instrumentation.t Preprocess.Per_module.t
+        Compilation_mode.Per_mode.t
+  ; enabled : Enabled_status.t Memo.t
+  ; virtual_deps : (Loc.t * Lib_name.t) list
+  ; dune_version : Dune_lang.Syntax.Version.t option
+  ; sub_systems : Sub_system_info.t Sub_system_name.Map.t
+  ; entry_modules :
+      (Module_name.t list option Compilation_mode.Per_mode.t, User_message.t) result
+        Source.t
+  ; implements : (Loc.t * Lib_name.t) option
+  ; default_implementation : (Loc.t * Lib_name.t) option
+  ; wrapped : Wrapped.t Inherited.t option
+  ; main_module_name : Main_module_name.t
+  ; local_main_module_name : Module_name.t option
+  ; modes : Lib_mode.Map.Set.t
+  ; modules : Modules.With_vlib.t option Compilation_mode.Per_mode.t Source.t
+  ; special_builtin_support : (Loc.t * Special_builtin_support.t) option
+  ; exit_module : Module_name.t option
+  ; instrumentation_backend : (Loc.t * Lib_name.t) option
+  ; melange_runtime_deps : 'path File_deps.t
+  ; root_module : Module_name.t option
+  }
 
 val name : _ t -> Lib_name.t
 val lib_id : _ t -> Lib_id.t
@@ -105,10 +155,6 @@ val archives : 'path t -> 'path list Mode.Dict.t
     to account for mode-dependent archives. The special key [Mode.Select.All] is
     used for archives that should be built in every modes. *)
 val foreign_archives : 'path t -> 'path Mode.Map.Multi.t
-
-type 'path native_archives =
-  | Needs_module_info of 'path
-  | Files of 'path list
 
 (** The [lib*.a] files for the OCaml code when compiling to native mode *)
 val native_archives : 'path t -> 'path native_archives
@@ -205,59 +251,6 @@ val for_dune_package
   -> modes:Lib_mode.Map.Set.t
   -> modules:Modules.With_vlib.t option Compilation_mode.Per_mode.t
   -> Path.t t
-
-type 'a path =
-  | Local : Path.Build.t path
-  | External : Path.t path
-
-val create
-  :  loc:Loc.t
-  -> path_kind:'a path
-  -> name:Lib_name.t
-  -> lib_id:Lib_id.t
-  -> kind:Lib_kind.t
-  -> status:Status.t
-  -> src_dir:'a
-  -> orig_src_dir:'a option
-  -> obj_dir:'a Obj_dir.t
-  -> version:Package_version.t option
-  -> synopsis:string option
-  -> main_module_name:Main_module_name.t
-  -> local_main_module_name:Module_name.t option
-  -> sub_systems:Sub_system_info.t Sub_system_name.Map.t
-  -> requires:Lib_dep.t list Compilation_mode.Per_mode.t
-  -> parameters:(Loc.t * Lib_name.t) list
-  -> foreign_objects:'a list Source.t
-  -> public_headers:'a File_deps.t
-  -> plugins:'a list Mode.Dict.t
-  -> archives:'a list Mode.Dict.t
-  -> ppx_runtime_deps:(Loc.t * Lib_name.t) list Compilation_mode.Per_mode.t
-  -> allow_unused_libraries:(Loc.t * Lib_name.t) list
-  -> foreign_archives:'a Mode.Map.Multi.t
-  -> native_archives:'a native_archives
-  -> foreign_dll_files:'a list
-  -> jsoo_runtime:'a list
-  -> wasmoo_runtime:'a list
-  -> preprocess:
-       Preprocess.With_instrumentation.t Preprocess.Per_module.t
-         Compilation_mode.Per_mode.t
-  -> enabled:Enabled_status.t Memo.t
-  -> virtual_deps:(Loc.t * Lib_name.t) list
-  -> dune_version:Dune_lang.Syntax.Version.t option
-  -> entry_modules:
-       (Module_name.t list option Compilation_mode.Per_mode.t, User_message.t) result
-         Source.t
-  -> implements:(Loc.t * Lib_name.t) option
-  -> default_implementation:(Loc.t * Lib_name.t) option
-  -> modes:Lib_mode.Map.Set.t
-  -> modules:Modules.With_vlib.t option Compilation_mode.Per_mode.t Source.t
-  -> wrapped:Wrapped.t Inherited.t option
-  -> special_builtin_support:(Loc.t * Special_builtin_support.t) option
-  -> exit_module:Module_name.t option
-  -> instrumentation_backend:(Loc.t * Lib_name.t) option
-  -> melange_runtime_deps:'a File_deps.t
-  -> root_module:Module_name.t option
-  -> 'a t
 
 (** The package to depend on, if known. For managed installed libraries,
     this is the owning lock package, which can differ from the findlib root. *)

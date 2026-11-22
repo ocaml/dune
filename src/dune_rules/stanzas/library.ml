@@ -610,13 +610,6 @@ let to_lib_info
   in
   let loc = conf.buildable.loc in
   let requires = library_deps ~modes conf.buildable in
-  let parameters = conf.parameters in
-  let allow_unused_libraries = conf.buildable.allow_unused_libraries in
-  let kind = conf.kind in
-  let src_dir = dir in
-  let orig_src_dir = None in
-  let synopsis = conf.synopsis in
-  let sub_systems = conf.sub_systems in
   let ppx_runtime_deps =
     let melange =
       Option.value conf.melange_ppx_runtime_libraries ~default:conf.ppx_runtime_libraries
@@ -628,14 +621,6 @@ let to_lib_info
     ; melange = conf.buildable.melange_preprocess.config
     }
   in
-  let virtual_deps = conf.virtual_deps in
-  let dune_version = Some conf.dune_version in
-  let implements = conf.implements in
-  let default_implementation = conf.default_implementation in
-  let wrapped = Some conf.wrapped in
-  let special_builtin_support = conf.special_builtin_support in
-  let instrumentation_backend = conf.instrumentation_backend in
-  let entry_modules = Lib_info.Source.Local in
   let melange_runtime_deps =
     let loc, runtime_deps = conf.melange_runtime_deps in
     Lib_info.File_deps.Local (loc, runtime_deps)
@@ -644,49 +629,48 @@ let to_lib_info
     let loc, public_headers = conf.public_headers in
     Lib_info.File_deps.Local (loc, public_headers)
   in
-  Lib_info.create
-    ~loc
-    ~path_kind:Local
-    ~name
-    ~lib_id
-    ~kind
-    ~status
-    ~src_dir
-    ~orig_src_dir
-    ~obj_dir
-    ~version
-    ~synopsis
-    ~main_module_name
-    ~local_main_module_name
-    ~sub_systems
-    ~requires
-    ~parameters
-    ~foreign_objects
-    ~public_headers
-    ~plugins
-    ~archives
-    ~ppx_runtime_deps
-    ~allow_unused_libraries
-    ~foreign_archives
-    ~native_archives
-    ~foreign_dll_files
-    ~jsoo_runtime
-    ~wasmoo_runtime
-    ~preprocess
-    ~enabled
-    ~virtual_deps
-    ~dune_version
-    ~entry_modules
-    ~implements
-    ~default_implementation
-    ~modes
-    ~modules:Local
-    ~wrapped
-    ~special_builtin_support
-    ~exit_module
-    ~instrumentation_backend
-    ~melange_runtime_deps
-    ~root_module:(Option.map conf.buildable.modules.root_module ~f:snd)
+  { Lib_info.loc
+  ; name
+  ; lib_id
+  ; kind = conf.kind
+  ; status
+  ; src_dir = dir
+  ; orig_src_dir = None
+  ; obj_dir
+  ; version
+  ; synopsis = conf.synopsis
+  ; main_module_name
+  ; local_main_module_name
+  ; sub_systems = conf.sub_systems
+  ; requires
+  ; parameters = conf.parameters
+  ; foreign_objects
+  ; public_headers
+  ; plugins
+  ; archives
+  ; ppx_runtime_deps
+  ; allow_unused_libraries = conf.buildable.allow_unused_libraries
+  ; foreign_archives
+  ; native_archives
+  ; foreign_dll_files
+  ; jsoo_runtime
+  ; wasmoo_runtime
+  ; preprocess
+  ; enabled
+  ; virtual_deps = conf.virtual_deps
+  ; dune_version = Some conf.dune_version
+  ; entry_modules = Local
+  ; implements = conf.implements
+  ; default_implementation = conf.default_implementation
+  ; modes
+  ; modules = Local
+  ; wrapped = Some conf.wrapped
+  ; special_builtin_support = conf.special_builtin_support
+  ; exit_module
+  ; instrumentation_backend = conf.instrumentation_backend
+  ; melange_runtime_deps
+  ; root_module = Option.map conf.buildable.modules.root_module ~f:snd
+  }
 ;;
 
 include Stanza.Make (struct

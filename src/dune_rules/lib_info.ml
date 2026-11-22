@@ -19,10 +19,6 @@ module Main_module_name = struct
   let to_dyn x = Inherited.to_dyn (Dyn.option Module_name.to_dyn) x
 end
 
-type _ path =
-  | Local : Path.Build.t path
-  | External : Path.t path
-
 module Special_builtin_support = struct
   let api_version_field supported_api_versions =
     let open Dune_lang.Decoder in
@@ -342,7 +338,6 @@ type 'path t =
   ; special_builtin_support : (Loc.t * Special_builtin_support.t) option
   ; exit_module : Module_name.t option
   ; instrumentation_backend : (Loc.t * Lib_name.t) option
-  ; path_kind : 'path path
   ; melange_runtime_deps : 'path File_deps.t
   ; root_module : Module_name.t option
   }
@@ -419,99 +414,10 @@ let eval_native_archives_exn (type path) (t : path t) ~modules =
     if Modules.With_vlib.has_impl modules then [ f ] else []
 ;;
 
-let create
-      ~loc
-      ~path_kind
-      ~name
-      ~lib_id
-      ~kind
-      ~status
-      ~src_dir
-      ~orig_src_dir
-      ~obj_dir
-      ~version
-      ~synopsis
-      ~main_module_name
-      ~local_main_module_name
-      ~sub_systems
-      ~requires
-      ~parameters
-      ~foreign_objects
-      ~public_headers
-      ~plugins
-      ~archives
-      ~ppx_runtime_deps
-      ~allow_unused_libraries
-      ~foreign_archives
-      ~native_archives
-      ~foreign_dll_files
-      ~jsoo_runtime
-      ~wasmoo_runtime
-      ~preprocess
-      ~enabled
-      ~virtual_deps
-      ~dune_version
-      ~entry_modules
-      ~implements
-      ~default_implementation
-      ~modes
-      ~modules
-      ~wrapped
-      ~special_builtin_support
-      ~exit_module
-      ~instrumentation_backend
-      ~melange_runtime_deps
-      ~root_module
-  =
-  { loc
-  ; name
-  ; lib_id
-  ; kind
-  ; status
-  ; src_dir
-  ; orig_src_dir
-  ; obj_dir
-  ; version
-  ; synopsis
-  ; requires
-  ; parameters
-  ; main_module_name
-  ; local_main_module_name
-  ; foreign_objects
-  ; public_headers
-  ; plugins
-  ; archives
-  ; ppx_runtime_deps
-  ; allow_unused_libraries
-  ; foreign_archives
-  ; native_archives
-  ; foreign_dll_files
-  ; jsoo_runtime
-  ; wasmoo_runtime
-  ; preprocess
-  ; enabled
-  ; virtual_deps
-  ; dune_version
-  ; sub_systems
-  ; entry_modules
-  ; implements
-  ; default_implementation
-  ; modes
-  ; modules
-  ; wrapped
-  ; special_builtin_support
-  ; exit_module
-  ; instrumentation_backend
-  ; path_kind
-  ; melange_runtime_deps
-  ; root_module
-  }
-;;
-
 type external_ = Path.t t
 type local = Path.Build.t t
 
-let map t ~path_kind ~f_path ~f_obj_dir ~f_public_deps =
+let map t ~f_path ~f_obj_dir ~f_public_deps =
   let f_dir = f_path ~kind:Install.Entry.Expanded.Directory in
   let f = f_path ~kind:File in
   let list = List.map ~f in
@@ -535,17 +441,13 @@ let map t ~path_kind ~f_path ~f_obj_dir ~f_public_deps =
   ; jsoo_runtime = list t.jsoo_runtime
   ; wasmoo_runtime = list t.wasmoo_runtime
   ; melange_runtime_deps = File_deps.map ~f:f_public_deps t.melange_runtime_deps
-  ; path_kind
   }
 ;;
 
-let map_path t ~f =
-  map t ~path_kind:External ~f_path:f ~f_obj_dir:Fun.id ~f_public_deps:Fun.id
-;;
+let map_path t ~f = map t ~f_path:f ~f_obj_dir:Fun.id ~f_public_deps:Fun.id
 
 let of_local =
   map
-    ~path_kind:External
     ~f_path:(fun ~kind:_ -> Path.build)
     ~f_obj_dir:Obj_dir.of_local
     ~f_public_deps:Path.build
@@ -553,7 +455,6 @@ let of_local =
 
 let as_local_exn =
   map
-    ~path_kind:Local
     ~f_path:(fun ~kind:_ -> Path.as_in_build_dir_exn)
     ~f_obj_dir:Obj_dir.as_local_exn
     ~f_public_deps:Path.as_in_build_dir_exn
@@ -562,7 +463,6 @@ let as_local_exn =
 let to_dyn
       path
       { loc
-      ; path_kind = _
       ; name
       ; lib_id
       ; kind
@@ -765,7 +665,6 @@ let for_instance ~dir ~ext_lib t =
   ; foreign_dll_files = []
   ; jsoo_runtime = []
   ; wasmoo_runtime = []
-  ; path_kind = Local
   ; melange_runtime_deps = File_deps.External []
   }
 ;;

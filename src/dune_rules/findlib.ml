@@ -140,14 +140,6 @@ let to_dune_library
          than what we allow in `Package_version` *)
       Option.bind (Findlib.Package.version t) ~f:Package_version.of_string_opt
     in
-    let dune_version = None in
-    let virtual_deps = [] in
-    let implements = None in
-    let parameters = [] in
-    let orig_src_dir = None in
-    let local_main_module_name = None in
-    let main_module_name : Lib_info.Main_module_name.t = This None in
-    let enabled = Memo.return Lib_info.Enabled_status.Normal in
     let requires =
       let ocaml =
         let exports = Lib_name.Set.of_list (Findlib.Package.exports t) in
@@ -182,8 +174,6 @@ let to_dune_library
     let preprocess =
       Compilation_mode.Per_mode.both (Preprocess.Per_module.no_preprocessing ())
     in
-    let default_implementation = None in
-    let wrapped = None in
     let foreign_archives, native_archives =
       (* Here we scan [t.dir] and consider all files named [lib*.ext_lib] to
          be foreign archives, and all other files with the extension
@@ -261,49 +251,48 @@ let to_dune_library
     let modules = Lib_info.Source.External (Compilation_mode.Per_mode.both None) in
     let name = t.name in
     let lib_id = Lib_id.External (loc, name) in
-    Lib_info.create
-      ~loc
-      ~path_kind:External
-      ~name
-      ~lib_id
-      ~kind
-      ~status
-      ~src_dir
-      ~orig_src_dir
-      ~obj_dir
-      ~version
-      ~synopsis
-      ~main_module_name
-      ~local_main_module_name
-      ~sub_systems
-      ~requires
-      ~parameters
-      ~foreign_objects
-      ~public_headers
-      ~plugins
-      ~archives
-      ~ppx_runtime_deps
-      ~allow_unused_libraries:[]
-      ~foreign_archives
-      ~native_archives:(Files native_archives)
-      ~foreign_dll_files:[]
-      ~jsoo_runtime
-      ~wasmoo_runtime
-      ~preprocess
-      ~enabled
-      ~virtual_deps
-      ~dune_version
-      ~entry_modules
-      ~implements
-      ~default_implementation
-      ~modes
-      ~modules
-      ~wrapped
-      ~special_builtin_support
-      ~exit_module:None
-      ~instrumentation_backend:None
-      ~melange_runtime_deps
-      ~root_module:None
+    { Lib_info.loc
+    ; name
+    ; lib_id
+    ; kind
+    ; status
+    ; src_dir
+    ; orig_src_dir = None
+    ; obj_dir
+    ; version
+    ; synopsis
+    ; main_module_name = This None
+    ; local_main_module_name = None
+    ; sub_systems
+    ; requires
+    ; parameters = []
+    ; foreign_objects
+    ; public_headers
+    ; plugins
+    ; archives
+    ; ppx_runtime_deps
+    ; allow_unused_libraries = []
+    ; foreign_archives
+    ; native_archives = Files native_archives
+    ; foreign_dll_files = []
+    ; jsoo_runtime
+    ; wasmoo_runtime
+    ; preprocess
+    ; enabled = Memo.return Lib_info.Enabled_status.Normal
+    ; virtual_deps = []
+    ; dune_version = None
+    ; entry_modules
+    ; implements = None
+    ; default_implementation = None
+    ; modes
+    ; modules
+    ; wrapped = None
+    ; special_builtin_support
+    ; exit_module = None
+    ; instrumentation_backend = None
+    ; melange_runtime_deps
+    ; root_module = None
+    }
   in
   Dune_package.Lib.of_findlib info external_location
 ;;

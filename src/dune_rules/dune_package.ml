@@ -365,50 +365,50 @@ module Lib = struct
                 | _, None -> ppx_runtime_deps)
            }
          in
-         Lib_info.create
-           ~path_kind:External
-           ~loc
-           ~name
-           ~lib_id
-           ~kind
-           ~status
-           ~src_dir
-           ~orig_src_dir
-           ~obj_dir
-           ~version
-           ~synopsis
-           ~main_module_name
-           ~local_main_module_name
-           ~sub_systems
-           ~requires
-           ~parameters
-           ~foreign_objects
-           ~public_headers
-           ~plugins
-           ~archives
-           ~ppx_runtime_deps
-           ~allow_unused_libraries:[]
-           ~foreign_archives
-           ~native_archives:(Files native_archives)
-           ~foreign_dll_files
-           ~jsoo_runtime
-           ~wasmoo_runtime
-           ~preprocess
-           ~enabled
-           ~virtual_deps
-           ~dune_version
-           ~entry_modules
-           ~implements
-           ~default_implementation
-           ~modes
-           ~modules
-           ~wrapped
-           ~special_builtin_support
-           ~exit_module:None
-           ~instrumentation_backend
-           ~melange_runtime_deps
-           ~root_module:None
-         (* CR-someday rgrinberg: maybe we should add this to installed packages? *)
+         { Lib_info.loc
+         ; name
+         ; lib_id
+         ; kind
+         ; status
+         ; src_dir
+         ; orig_src_dir
+         ; obj_dir
+         ; version
+         ; synopsis
+         ; main_module_name
+         ; local_main_module_name
+         ; sub_systems
+         ; requires
+         ; parameters
+         ; foreign_objects
+         ; public_headers
+         ; plugins
+         ; archives
+         ; ppx_runtime_deps
+         ; allow_unused_libraries = []
+         ; foreign_archives
+         ; native_archives = Files native_archives
+         ; foreign_dll_files
+         ; jsoo_runtime
+         ; wasmoo_runtime
+         ; preprocess
+         ; enabled
+         ; virtual_deps
+         ; dune_version
+         ; entry_modules
+         ; implements
+         ; default_implementation
+         ; modes
+         ; modules
+         ; wrapped
+         ; special_builtin_support
+         ; exit_module = None
+         ; instrumentation_backend
+         ; melange_runtime_deps
+         ; root_module =
+             None
+             (* CR-someday rgrinberg: maybe we should add this to installed packages? *)
+         }
        in
        let external_location =
          let opam_dir = Path.parent_exn base in

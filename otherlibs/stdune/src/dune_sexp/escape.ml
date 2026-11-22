@@ -28,34 +28,22 @@ let quote_length s =
 
 let escape_to s ~dst:s' ~ofs =
   let n = ref ofs in
+  let escape dst pos c =
+    Bytes.unsafe_set dst pos '\\';
+    let pos = pos + 1 in
+    Bytes.unsafe_set dst pos c;
+    pos
+  in
   let len = String.length s in
   let i = ref 0 in
   while !i < len do
     (match String.unsafe_get s !i with
-     | ('\"' | '\\') as c ->
-       Bytes.unsafe_set s' !n '\\';
-       incr n;
-       Bytes.unsafe_set s' !n c
-     | '\n' ->
-       Bytes.unsafe_set s' !n '\\';
-       incr n;
-       Bytes.unsafe_set s' !n 'n'
-     | '\t' ->
-       Bytes.unsafe_set s' !n '\\';
-       incr n;
-       Bytes.unsafe_set s' !n 't'
-     | '\r' ->
-       Bytes.unsafe_set s' !n '\\';
-       incr n;
-       Bytes.unsafe_set s' !n 'r'
-     | '\b' ->
-       Bytes.unsafe_set s' !n '\\';
-       incr n;
-       Bytes.unsafe_set s' !n 'b'
-     | '%' when !i + 1 < len && s.[!i + 1] = '{' ->
-       Bytes.unsafe_set s' !n '\\';
-       incr n;
-       Bytes.unsafe_set s' !n '%'
+     | ('\"' | '\\') as c -> n := escape s' !n c
+     | '\n' -> n := escape s' !n 'n'
+     | '\t' -> n := escape s' !n 't'
+     | '\r' -> n := escape s' !n 'r'
+     | '\b' -> n := escape s' !n 'b'
+     | '%' when !i + 1 < len && s.[!i + 1] = '{' -> n := escape s' !n '%'
      | ' ' .. '~' as c -> Bytes.unsafe_set s' !n c
      | c ->
        (match next_valid_utf8_uchar_len s !i with
@@ -70,9 +58,7 @@ let escape_to s ~dst:s' ~ofs =
           i := !i + uchar_len - 1
         | None ->
           let a = Char.code c in
-          Bytes.unsafe_set s' !n '\\';
-          incr n;
-          Bytes.unsafe_set s' !n (Char.unsafe_chr (48 + (a / 100)));
+          n := escape s' !n (Char.unsafe_chr (48 + (a / 100)));
           incr n;
           Bytes.unsafe_set s' !n (Char.unsafe_chr (48 + (a / 10 mod 10)));
           incr n;

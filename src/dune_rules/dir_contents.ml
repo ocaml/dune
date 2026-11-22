@@ -265,67 +265,6 @@ end = struct
     )
   ;;
 
-  let make_standalone sctx st_dir ~dir (d : Dune_file.t) =
-    let human_readable_description () = human_readable_description dir in
-    { Standalone_or_root.contents =
-        Memo.lazy_ ~name:"standalone-dir-contents" ~human_readable_description (fun () ->
-          let include_subdirs = Loc.none, Include_subdirs.No in
-          let ctx = Super_context.context sctx in
-          let lib_config =
-            let+ ocaml = Context.ocaml ctx in
-            ocaml.lib_config
-          in
-          let stanzas = Dune_file.stanzas d in
-          let project = Dune_file.project d in
-          let+ files, rules =
-            Rules.collect (fun () ->
-              let src_dir = Dune_file.dir d in
-              stanzas >>= load_text_files sctx st_dir ~src_dir ~dir)
-          in
-          let dirs =
-            Memo.lazy_ ~name:"standalone-source-file-dirs" (fun () ->
-              let+ stanzas = stanzas in
-              Nonempty_list.
-                [ { Source_file_dir.dir
-                  ; path_to_root = []
-                  ; files
-                  ; source_dir = Some st_dir
-                  ; stanzas
-                  }
-                ])
-          in
-          let loc = loc_of_dune_file st_dir in
-          let ml, melange =
-            language_sources sctx ~dir ~project ~lib_config ~loc ~include_subdirs ~dirs
-          in
-          let mlds = mlds ~sctx ~dir ~dune_file:d ~files in
-          { Standalone_or_root.root =
-              { kind = Standalone
-              ; source_dir = Some st_dir
-              ; dir
-              ; dir_renames = []
-              ; text_files = files
-              ; ocaml = ml
-              ; melange
-              ; mlds
-              ; foreign_sources =
-                  Memo.lazy_ ~name:"standalone-foreign-sources" (fun () ->
-                    let dune_version = Dune_project.dune_version project in
-                    let* stanzas = stanzas
-                    and* dirs = Memo.Lazy.force dirs in
-                    Foreign_sources.make stanzas ~dir ~dune_version ~dirs)
-              ; rocq =
-                  Memo.lazy_ ~name:"standalone-rocq-sources" (fun () ->
-                    let+ stanzas = stanzas
-                    and+ dirs = Memo.Lazy.force dirs in
-                    Rocq_sources.of_dir stanzas ~dir ~include_subdirs ~dirs)
-              }
-          ; rules
-          ; subdirs = Path.Build.Map.empty
-          })
-    }
-  ;;
-
   module Dir_renames : sig
     type t
 
@@ -456,64 +395,67 @@ end = struct
     let to_list t = List.map t ~f:(fun { src; dst } -> src, dst)
   end
 
-  let make_group_root
-        sctx
-        ~dir
-        { Dir_status.Group_root.qualification; dune_file; source_dir; components }
-    =
-    let include_subdirs =
-      let loc, qualif_mode = qualification in
-      loc, Include_subdirs.Include qualif_mode
+  let make_contents sctx ~dir ~source_dir ~dune_file ~group =
+    let prefix, include_subdirs, dir_renames, components =
+      match group with
+      | None -> "standalone", (Loc.none, Include_subdirs.No), Dir_renames.empty, None
+      | Some ((loc, qualification), dir_renames, components) ->
+        ( "group"
+        , (loc, Include_subdirs.Include qualification)
+        , dir_renames
+        , Some components )
     in
-    let+ dir_renames =
-      match snd qualification with
-      | Unqualified | Qualified { dirs = [] } -> Memo.return Dir_renames.empty
-      | Qualified { dirs } -> Dir_renames.expand sctx ~dir dirs
-    in
+    let name suffix = prefix ^ "-" ^ suffix in
     let loc = loc_of_dune_file source_dir in
     let contents =
       Memo.lazy_
-        ~name:"group-dir-contents"
+        ~name:(name "dir-contents")
         ~human_readable_description:(fun () -> human_readable_description dir)
         (fun () ->
            let ctx = Super_context.context sctx in
            let stanzas = Dune_file.stanzas dune_file in
            let project = Dune_file.project dune_file in
            let+ (files, subdirs), rules =
+             let load_root () =
+               stanzas
+               >>= load_text_files sctx source_dir ~src_dir:(Dune_file.dir dune_file) ~dir
+             in
              Rules.collect (fun () ->
-               Memo.fork_and_join
-                 (fun () ->
-                    stanzas
-                    >>= load_text_files
-                          sctx
-                          source_dir
-                          ~src_dir:(Dune_file.dir dune_file)
-                          ~dir)
-                 (fun () ->
-                    let* components = components in
-                    Memo.parallel_map
-                      components
-                      ~f:(fun { dir; path_to_group_root; source_dir; stanzas } ->
-                        let path_to_root =
-                          Dir_renames.translate dir_renames path_to_group_root
-                        in
-                        let+ files =
-                          load_text_files
-                            sctx
-                            source_dir
-                            stanzas
-                            ~src_dir:(Source_tree.Dir.path source_dir)
-                            ~dir
-                        in
-                        { Source_file_dir.dir
-                        ; path_to_root
-                        ; files
-                        ; source_dir = Some source_dir
-                        ; stanzas
-                        })))
+               match components with
+               | None -> load_root () >>| fun files -> files, []
+               | Some components ->
+                 Memo.fork_and_join load_root (fun () ->
+                   let* components = components in
+                   Memo.parallel_map
+                     components
+                     ~f:
+                       (fun
+                         { Dir_status.Group_component.dir
+                         ; path_to_group_root
+                         ; source_dir
+                         ; stanzas
+                         }
+                       ->
+                       let path_to_root =
+                         Dir_renames.translate dir_renames path_to_group_root
+                       in
+                       let+ files =
+                         load_text_files
+                           sctx
+                           source_dir
+                           stanzas
+                           ~src_dir:(Source_tree.Dir.path source_dir)
+                           ~dir
+                       in
+                       { Source_file_dir.dir
+                       ; path_to_root
+                       ; files
+                       ; source_dir = Some source_dir
+                       ; stanzas
+                       })))
            in
            let dirs =
-             Memo.lazy_ ~name:"group-source-file-dirs" (fun () ->
+             Memo.lazy_ ~name:(name "source-file-dirs") (fun () ->
                let+ stanzas = stanzas in
                Nonempty_list.(
                  { Source_file_dir.dir
@@ -528,61 +470,47 @@ end = struct
              let+ ocaml = Context.ocaml ctx in
              ocaml.lib_config
            in
-           let ml, melange =
+           let ocaml, melange =
              language_sources sctx ~dir ~project ~lib_config ~loc ~include_subdirs ~dirs
            in
            let foreign_sources =
-             Memo.lazy_ ~name:"group-foreign-sources" (fun () ->
+             Memo.lazy_ ~name:(name "foreign-sources") (fun () ->
                let dune_version = Dune_project.dune_version project in
                let* stanzas = stanzas
                and* dirs = Memo.Lazy.force dirs in
                Foreign_sources.make stanzas ~dir ~dune_version ~dirs)
            in
            let rocq =
-             Memo.lazy_ ~name:"group-rocq-sources" (fun () ->
+             Memo.lazy_ ~name:(name "rocq-sources") (fun () ->
                let+ stanzas = stanzas
                and+ dirs = Memo.Lazy.force dirs in
                Rocq_sources.of_dir stanzas ~dir ~dirs ~include_subdirs)
            in
            let mlds = mlds ~sctx ~dir ~dune_file ~files in
            let dir_renames = Dir_renames.to_list dir_renames in
-           let subdirs =
-             List.map
-               subdirs
-               ~f:
-                 (fun
-                   { Source_file_dir.dir
-                   ; path_to_root = _
-                   ; files
-                   ; source_dir
-                   ; stanzas = _
-                   }
-                 ->
-                 { kind = Group_part
-                 ; source_dir
-                 ; dir
-                 ; dir_renames
-                 ; text_files = files
-                 ; ocaml = ml
-                 ; melange
-                 ; foreign_sources
-                 ; mlds
-                 ; rocq
-                 })
-           in
-           let root =
-             { kind = Group_root subdirs
-             ; source_dir = Some source_dir
+           let make_dir ~kind ~dir ~source_dir ~files =
+             { kind
              ; dir
+             ; source_dir
              ; dir_renames
              ; text_files = files
-             ; ocaml = ml
+             ; ocaml
              ; melange
              ; foreign_sources
              ; mlds
              ; rocq
              }
            in
+           let subdirs =
+             List.map subdirs ~f:(fun { Source_file_dir.dir; files; source_dir; _ } ->
+               make_dir ~kind:Group_part ~dir ~source_dir ~files)
+           in
+           let kind =
+             match group with
+             | None -> Standalone
+             | Some _ -> Group_root subdirs
+           in
+           let root = make_dir ~kind ~dir ~source_dir:(Some source_dir) ~files in
            { Standalone_or_root.root
            ; rules
            ; subdirs = Path.Build.Map.of_list_map_exn subdirs ~f:(fun x -> x.dir, x)
@@ -601,11 +529,17 @@ end = struct
     | Lock_dir source_dir | Source_only source_dir ->
       Memo.return
       @@ Standalone_or_root (Standalone_or_root.empty ~dir ~source_dir:(Some source_dir))
-    | Standalone (st_dir, d) ->
-      Memo.return @@ Standalone_or_root (make_standalone sctx st_dir ~dir d)
-    | Group_root root ->
-      let+ group_root = make_group_root sctx root ~dir in
-      Standalone_or_root group_root
+    | Standalone (source_dir, dune_file) ->
+      Memo.return
+        (Standalone_or_root (make_contents sctx ~dir ~source_dir ~dune_file ~group:None))
+    | Group_root { qualification; dune_file; source_dir; components } ->
+      let+ dir_renames =
+        match snd qualification with
+        | Unqualified | Qualified { dirs = [] } -> Memo.return Dir_renames.empty
+        | Qualified { dirs } -> Dir_renames.expand sctx ~dir dirs
+      in
+      let group = Some (qualification, dir_renames, components) in
+      Standalone_or_root (make_contents sctx ~dir ~source_dir ~dune_file ~group)
   ;;
 
   let memo0 =

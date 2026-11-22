@@ -21,6 +21,19 @@ let source_dirs ~dir ~prefix =
      | Some source_dir -> loop dir source_dir prefix)
 ;;
 
+let recursive_dirs ~dir ~prefix =
+  Build_system.directory_target_subdirs dir
+  >>= function
+  | None -> source_dirs ~dir ~prefix
+  | Some subdirs ->
+    let subdirs =
+      List.map subdirs ~f:(fun rel ->
+        ( Path.Build.append_local dir rel
+        , List.fold_left (Path.Local.explode rel) ~init:prefix ~f:Filename.append ))
+    in
+    Memo.return ((dir, prefix) :: subdirs)
+;;
+
 let split_glob_string_into_parent_and_pattern ~loc glob_string =
   (* Extract the component of the string after the last path separator. This
      will be the entire string if it contains no path separators. *)
@@ -79,7 +92,7 @@ module Without_vars = struct
         File_selector.of_glob ~dir:(Path.build dir) glob, prefix
       in
       if recursive
-      then source_dirs ~dir ~prefix >>| List.map ~f:make_file_selector
+      then recursive_dirs ~dir ~prefix >>| List.map ~f:make_file_selector
       else Memo.return [ make_file_selector (dir, prefix) ]
     | Absolute dir ->
       if recursive

@@ -773,33 +773,23 @@ let run_cram_test
      | Some detailed_output -> sanitize ~parent_script:script detailed_output)
 ;;
 
-let run_produce_correction
-      ~conflict_markers
-      ~src
-      ~env
-      ~script
-      ~timeout
-      ~setup_scripts
-      ~sandbox
-      shell
-      lexbuf
-  =
+let run_produce_correction ~env ~sandbox script lexbuf =
   let temp_dir = make_temp_dir ~script in
-  let cram_stanzas = cram_stanzas lexbuf ~conflict_markers |> List.map ~f:snd in
+  let cram_stanzas = cram_stanzas lexbuf ~conflict_markers:Ignore |> List.map ~f:snd in
   let cwd = Path.parent_exn script in
   let env = make_run_env env ~temp_dir ~cwd in
   let open Fiber.O in
   run_cram_test
     env
-    ~src
+    ~src:script
     ~script
     ~cram_stanzas
     ~temp_dir
     ~cwd
-    ~timeout
-    ~setup_scripts
+    ~timeout:None
+    ~setup_scripts:[]
     ~sandbox
-    shell
+    Sh
   >>| compose_cram_output
 ;;
 
@@ -1036,16 +1026,7 @@ module Action = struct
     let action script ~(ectx : Action.context) ~(eenv : Action.env) =
       run_expect_test
         script
-        ~f:
-          (run_produce_correction
-             ~conflict_markers:Ignore
-             ~src:script
-             ~env:eenv.env
-             ~script
-             ~timeout:None
-             ~setup_scripts:[]
-             ~sandbox:ectx.sandbox
-             Sh)
+        ~f:(run_produce_correction ~env:eenv.env ~sandbox:ectx.sandbox script)
     ;;
   end
 

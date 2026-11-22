@@ -54,7 +54,32 @@ let explode_path =
         | xs -> xs))
 ;;
 
+module Extension = struct
+  let extend_basename t ~suffix = t ^ Filename.to_string suffix
+
+  let extension t =
+    Stdlib.Filename.extension t |> Filename.Extension.Or_empty.of_string_exn
+  ;;
+
+  let split_extension t =
+    let ext = extension t in
+    Filename.Extension.Or_empty.drop_suffix t ext, ext
+  ;;
+
+  let set_extension t ~ext =
+    let base, _ = split_extension t in
+    base ^ Filename.Extension.to_string ext
+  ;;
+
+  let map_extension t ~f =
+    let base, ext = split_extension t in
+    base ^ Filename.Extension.Or_empty.to_string (f ext)
+  ;;
+end
+
 module Local_gen = struct
+  include Extension
+
   (* either "." for root, or a '/' separated list of components other that ".",
      ".." and not containing '/'. *)
   type _ t = string
@@ -364,26 +389,6 @@ module Local_gen = struct
   end
 
   let reach = Reach.reach
-  let extend_basename t ~suffix = t ^ Filename.to_string suffix
-
-  let extension t =
-    Stdlib.Filename.extension t |> Filename.Extension.Or_empty.of_string_exn
-  ;;
-
-  let split_extension t =
-    let ext = extension t in
-    Filename.Extension.Or_empty.drop_suffix t ext, ext
-  ;;
-
-  let set_extension t ~ext =
-    let base, _ = split_extension t in
-    base ^ Filename.Extension.to_string ext
-  ;;
-
-  let map_extension t ~f =
-    let base, ext = split_extension t in
-    base ^ Filename.Extension.Or_empty.to_string (f ext)
-  ;;
 
   module Prefix = struct
     type _ t =

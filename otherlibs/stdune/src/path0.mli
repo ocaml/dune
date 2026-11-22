@@ -4,6 +4,8 @@ val basename_opt : is_root:('a -> bool) -> basename:('a -> 'b) -> 'a -> 'b optio
 val explode_path : string -> string list
 val is_dir_sep : char -> bool
 
+module Extension : Path_intf.Extensions with type 'w t := string
+
 module Local_gen : sig
   include Path_intf.Local_gen
 

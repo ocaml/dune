@@ -548,22 +548,35 @@ module Fs_cache = struct
   ;;
 
   let evict { cache; _ } path = Path.Outside_build_dir.Table.remove cache path
+  let set { cache; _ } path value = Path.Outside_build_dir.Table.set cache path value
 
-  let update { sample; cache; equal; name } path =
-    let result =
-      match Path.Outside_build_dir.Table.find cache path with
-      | None -> `Skipped
-      | Some old_result ->
-        let new_result = sample path in
-        if equal old_result new_result
-        then `Unchanged
-        else (
-          Path.Outside_build_dir.Table.set cache path new_result;
-          `Changed)
-    in
+  let update_cached { sample; cache; equal; _ } path =
+    match Path.Outside_build_dir.Table.find cache path with
+    | None -> `Skipped
+    | Some old_result ->
+      let new_result = sample path in
+      if equal old_result new_result
+      then `Unchanged
+      else (
+        Path.Outside_build_dir.Table.set cache path new_result;
+        `Changed)
+  ;;
+
+  let report_update ~name ~path result =
     Dune_trace.emit ~buffered:true Cache (fun () ->
       Dune_trace.Event.Cache.fs_update ~cache_type:name ~path result);
     result
+  ;;
+
+  let update ({ name; _ } as cache) path =
+    report_update ~name ~path (update_cached cache path)
+  ;;
+
+  let combine_updates x y =
+    match x, y with
+    | `Skipped, res | res, `Skipped -> res
+    | `Changed, _ | _, `Changed -> `Changed
+    | `Unchanged, `Unchanged -> `Unchanged
   ;;
 
   module Untracked = struct
@@ -593,6 +606,15 @@ module Fs_cache = struct
       create "file_digest" ~sample ~equal:Digest_result.equal
     ;;
 
+    (* Refreshing a promotion's digest must not replace the observation of a
+       reader that still depends on the previous contents. *)
+    let promoted_file_digest =
+      create
+        "promoted_file_digest"
+        ~sample:Cached_digest.Untracked.source_or_external_file
+        ~equal:Digest_result.equal
+    ;;
+
     let dir_contents =
       let sample p = Cached_digest.Untracked.readdir p in
       create
@@ -601,6 +623,12 @@ module Fs_cache = struct
         ~equal:(Result.equal Dir_contents.equal Unix_error.Detailed.equal)
     ;;
   end
+
+  let update_file_digest path =
+    let observed = update_cached Untracked.file_digest path in
+    let promoted = update_cached Untracked.promoted_file_digest path in
+    report_update ~name:"file_digest" ~path (combine_updates observed promoted)
+  ;;
 end
 
 (* Watching and invalidating paths. *)
@@ -746,13 +774,9 @@ end = struct
     Cached_digest.Untracked.invalidate_cached_timestamp_file p;
     Cached_digest.Untracked.invalidate_cached_timestamp_dirs p;
     let dir_contents = Fs_cache.(update Untracked.dir_contents) p in
-    let digest = Fs_cache.(update Untracked.file_digest) p in
+    let digest = Fs_cache.update_file_digest p in
     let stat = Fs_cache.(update Untracked.path_stat) p in
-    List.fold_left [ stat; digest; dir_contents ] ~init:`Skipped ~f:(fun x y ->
-      match x, y with
-      | `Skipped, res | res, `Skipped -> res
-      | `Changed, _ | _, `Changed -> `Changed
-      | `Unchanged, `Unchanged -> `Unchanged)
+    Fs_cache.combine_updates stat (Fs_cache.combine_updates digest dir_contents)
   ;;
 
   (* CR-someday amokhov: We share Memo tables for tracking different file-system
@@ -883,13 +907,18 @@ let dir_exists path =
    instead. For now, we keep it here because it seems nice to group all tracked
    file system access functions in one place, and exposing an uncached version
    of [file_digest] seems error-prone. We may need to rethink this decision. *)
-let file_digest ?(force_update = false) path =
-  if force_update
-  then (
-    Cached_digest.Untracked.invalidate_cached_timestamp_file path;
-    Fs_cache.evict Fs_cache.Untracked.file_digest path);
+let file_digest path =
   let+ () = Watcher.watch ~try_to_watch_via_parent:true path in
   Fs_cache.read Fs_cache.Untracked.file_digest path
+;;
+
+let promoted_file_digest ~promoted path =
+  let path = Path.Outside_build_dir.In_source_dir path in
+  let+ () = Watcher.watch ~try_to_watch_via_parent:true path in
+  if promoted then Cached_digest.Untracked.invalidate_cached_timestamp_file path;
+  let digest = Cached_digest.Untracked.source_or_external_file path in
+  Fs_cache.set Fs_cache.Untracked.promoted_file_digest path digest;
+  digest
 ;;
 
 let file_digest_exn ~loc path =
@@ -985,6 +1014,6 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
 let init = Watcher.init
 
 module Untracked = struct
-  let file_digest = Fs_cache.read Fs_cache.Untracked.file_digest
+  let file_digest = Cached_digest.Untracked.source_or_external_file
   let path_stat = Fs_cache.read Fs_cache.Untracked.path_stat
 end

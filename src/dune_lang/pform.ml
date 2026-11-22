@@ -823,49 +823,45 @@ module Env = struct
           [ Pp.textf "Try enabling the extension with (using %s <version>)" extension ]
   ;;
 
-  let parse map syntax_version (pform : Template.Pform.t) =
-    let module P = Template.Pform in
+  let find_pform map (pform : Template.Pform.t) =
     match String.Map.find map pform.name with
+    | Some v -> v
     | None ->
       User_error.raise
         ~loc:pform.loc
-        [ Pp.textf "Unknown %s %s" (P.describe_kind pform) (P.describe pform) ]
-    | Some v ->
-      (match v with
-       | No_info v -> v
-       | Since (v, what, min_version) ->
-         let syntax_version =
-           find_extension ~loc:pform.loc ~name:pform.name syntax_version what
-         in
-         if syntax_version >= min_version
-         then v
-         else Syntax.Error.since (P.loc pform) what min_version ~what:(P.describe pform)
-       | Renamed_in (v, in_version, new_name) ->
-         let syntax_version =
-           find_extension ~loc:pform.loc ~name:pform.name syntax_version Stanza.syntax
-         in
-         if syntax_version < in_version
-         then v
-         else
-           Syntax.Error.renamed_in
-             (P.loc pform)
-             Stanza.syntax
-             in_version
-             ~what:(P.describe pform)
-             ~to_:(P.describe { pform with name = new_name })
-       | Deleted_in (v, in_version, repl) ->
-         let syntax_version =
-           find_extension ~loc:pform.loc ~name:pform.name syntax_version Stanza.syntax
-         in
-         if syntax_version < in_version
-         then v
-         else
-           Syntax.Error.deleted_in
-             (P.loc pform)
-             Stanza.syntax
-             in_version
-             ~what:(P.describe pform)
-             ~repl)
+        [ Pp.textf
+            "Unknown %s %s"
+            (Template.Pform.describe_kind pform)
+            (Template.Pform.describe pform)
+        ]
+  ;;
+
+  let parse map versions ({ loc; name; _ } as pform : Template.Pform.t) =
+    match find_pform map pform with
+    | No_info v -> v
+    | Since (v, what, min_version) ->
+      let version = find_extension ~loc ~name versions what in
+      if version >= min_version
+      then v
+      else Syntax.Error.since loc what min_version ~what:(Template.Pform.describe pform)
+    | Renamed_in (v, in_version, new_name) ->
+      let version = find_extension ~loc ~name versions Stanza.syntax in
+      if version < in_version
+      then v
+      else
+        Syntax.Error.renamed_in
+          loc
+          Stanza.syntax
+          in_version
+          ~what:(Template.Pform.describe pform)
+          ~to_:(Template.Pform.describe { pform with name = new_name })
+    | Deleted_in (v, in_version, repl) ->
+      let version = find_extension ~loc ~name versions Stanza.syntax in
+      if version < in_version
+      then v
+      else (
+        let what = Template.Pform.describe pform in
+        Syntax.Error.deleted_in loc Stanza.syntax in_version ~what ~repl)
   ;;
 
   let parse t (pform : Template.Pform.t) =
@@ -874,14 +870,8 @@ module Env = struct
     | Some payload -> Macro { macro = parse t.macros t.extensions pform; payload }
   ;;
 
-  let unsafe_parse_without_checking_version map (pform : Template.Pform.t) =
-    let module P = Template.Pform in
-    match String.Map.find map pform.name with
-    | None ->
-      User_error.raise
-        ~loc:pform.loc
-        [ Pp.textf "Unknown %s %s" (P.describe_kind pform) (P.describe pform) ]
-    | Some v -> With_versioning_info.get_data v
+  let unsafe_parse_without_checking_version map pform =
+    With_versioning_info.get_data (find_pform map pform)
   ;;
 
   let unsafe_parse_without_checking_version t (pform : Template.Pform.t) =

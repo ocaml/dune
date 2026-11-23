@@ -73,8 +73,8 @@ cached directory, even when the action is unchanged.
   $ dune trace cat | jq_dune -s '[cacheHitsMatching("/foo$")] | length'
   0
 
-Bug: an unsandboxed `(diff? ...)` action currently consumes another rule's
-declared target, deleting `_build/default/stamp` directly out of `_build/`.
+An unsandboxed `(diff? ...)` action must not consume another rule's declared
+target.
 
   $ export DUNE_CACHE=disabled
   $ cat > dune <<'EOF'
@@ -93,9 +93,20 @@ declared target, deleting `_build/default/stamp` directly out of `_build/`.
   >  (action (diff? expected stamp)))
   > EOF
   $ dune build @check
-  $ test ! -e _build/default/stamp
+  File "dune", lines 4-7, characters 0-83:
+  4 | (rule
+  5 |  (alias check)
+  6 |  (deps stamp (sandbox none))
+  7 |  (action (diff? expected stamp)))
+  Error: Optional diff action cannot consume _build/default/stamp in an
+  unsandboxed rule because it is a build target.
+  Hint: Use (diff ...) instead of (diff? ...), or enable sandboxing.
+  [1]
+  $ test -f _build/default/stamp
   $ test -f _build/default/tree/child
 
+The target remains intact for subsequent builds:
+
   $ dune build stamp tree
-  $ test -f _build/default/stamp
-  [1]
+  $ cat _build/default/stamp
+  ready

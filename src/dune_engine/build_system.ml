@@ -668,16 +668,47 @@ and execute_rule_action
            | _ -> Exn_with_backtrace.reraise exn))
   in
   let config = Build_config.get () in
+  let sandbox_mode =
+    select_sandbox_mode
+      ~loc
+      props.sandbox
+      ~sandboxing_preference:config.sandboxing_preference
+  in
+  let* () =
+    match sandbox_mode with
+    | Some _ -> Memo.return ()
+    | None ->
+      (match Action.optional_diff_targets action_ast with
+       | [] -> Memo.return ()
+       | targets ->
+         Memo.parallel_iter targets ~f:(fun target ->
+           Load_rules.get_rule target
+           >>| function
+           | None -> ()
+           | Some rule ->
+             let what, path =
+               match rule.info with
+               | Source_file_copy src ->
+                 "a source file", Path.Source.to_string_maybe_quoted src
+               | From_dune_file _ | Internal ->
+                 "a build target", Path.Build.to_string_maybe_quoted target
+             in
+             User_error.raise
+               ~loc
+               [ Pp.textf
+                   "Optional diff action cannot consume %s in an unsandboxed rule \
+                    because it is %s."
+                   path
+                   what
+               ]
+               ~hints:
+                 [ Pp.text "Use (diff ...) instead of (diff? ...), or enable sandboxing."
+                 ]))
+  in
   wrap_fiber (fun () ->
     let open Fiber.O in
     report_evaluated_rule_exn ();
     let is_action_dynamic = Action.is_dynamic action_ast in
-    let sandbox_mode =
-      select_sandbox_mode
-        ~loc
-        props.sandbox
-        ~sandboxing_preference:config.sandboxing_preference
-    in
     (* CR-someday amokhov: More [always_rerun] and [can_go_in_shared_cache]
        to [Rule_cache] too. *)
     let always_rerun =

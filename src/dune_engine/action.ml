@@ -293,6 +293,36 @@ let maybe_sandbox_path sandbox p =
   | Some p -> Path.build (Sandbox.map_path sandbox p)
 ;;
 
+let optional_diff_targets =
+  let rec loop acc = function
+    | Diff { optional = true; file2; _ } -> file2 :: acc
+    | With_accepted_exit_codes (_, t)
+    | Chdir (_, t)
+    | Setenv (_, _, t)
+    | Redirect_out (_, _, _, t)
+    | Redirect_out_atomic (_, t)
+    | Redirect_in (_, _, t)
+    | Ignore (_, t)
+    | If_file_exists (_, t) -> loop acc t
+    | Progn ts | Concurrent ts | Pipe (_, ts) -> List.fold_left ts ~init:acc ~f:loop
+    | Run _
+    | Echo _
+    | Cat _
+    | Copy _
+    | Symlink _
+    | Hardlink _
+    | System _
+    | Bash _
+    | Write_file _
+    | Rename _
+    | Remove_tree _
+    | Mkdir _
+    | Diff { optional = false; _ }
+    | Extension _ -> acc
+  in
+  fun t -> loop [] t
+;;
+
 let sandbox t sandbox =
   let path = maybe_sandbox_path sandbox in
   let target = Sandbox.map_path sandbox in

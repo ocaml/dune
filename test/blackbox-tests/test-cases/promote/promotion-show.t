@@ -187,10 +187,6 @@ This tests robustness against zero-length file content.
   >  (alias runtest)
   >  (action
   >   (diff? empty.expected empty.actual)))
-  > 
-  > (rule
-  >  (with-stdout-to empty.actual
-  >   (progn)))
   > EOF
 
   $ echo 'not empty' > empty.expected
@@ -210,13 +206,6 @@ to verify whether 'diff?' creates promotions for such files.
   >  (alias runtest)
   >  (action
   >   (diff? multi.expected multi.actual)))
-  > 
-  > (rule
-  >  (with-stdout-to multi.actual
-  >   (progn
-  >    (echo "line 1\n")
-  >    (echo "line 2\n")
-  >    (echo "line 3\n"))))
   > EOF
 
   $ echo 'old content' > multi.expected

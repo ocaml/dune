@@ -91,23 +91,48 @@ This is fine because we think of it as an intermediate file rather than dep.
   $ > text-file-corrected echo corrected-contents-1
 
   $ dune build @correction1
+  File "dune", lines 1-6, characters 0-95:
+  1 | (rule
+  2 |  (alias correction1)
+  3 |  (deps)
+  4 |  (action
+  5 |   (progn
+  6 |   (diff? text-file text-file-corrected))))
+  Error: Optional diff action cannot consume text-file-corrected in an
+  unsandboxed rule because it is a source file.
+  Hint: Use (diff ...) instead of (diff? ...), or enable sandboxing.
+  [1]
 
-But dune looks at this file if it exists. This is a bit of a bug.
-One fix is to not look at it, and flag its existence as an error.
+Unsandboxed optional diffs also reject the file after it has been built:
 
   $ dune build text-file-corrected
   $ dune build @correction1
+  File "dune", lines 1-6, characters 0-95:
+  1 | (rule
+  2 |  (alias correction1)
+  3 |  (deps)
+  4 |  (action
+  5 |   (progn
+  6 |   (diff? text-file text-file-corrected))))
+  Error: Optional diff action cannot consume text-file-corrected in an
+  unsandboxed rule because it is a source file.
+  Hint: Use (diff ...) instead of (diff? ...), or enable sandboxing.
+  [1]
 
   $ rm -r _build
 
   $ dune build text-file-corrected
   $ dune build @correction1
-  File "text-file", line 1, characters 0-0:
-  --- text-file
-  +++ text-file-corrected
-  @@ -1 +1 @@
-  -another-correction
-  +corrected-contents-1
+  File "dune", lines 1-6, characters 0-95:
+  1 | (rule
+  2 |  (alias correction1)
+  3 |  (deps)
+  4 |  (action
+  5 |   (progn
+  6 |   (diff? text-file text-file-corrected))))
+  Error: Optional diff action cannot consume text-file-corrected in an
+  unsandboxed rule because it is a source file.
+  Hint: Use (diff ...) instead of (diff? ...), or enable sandboxing.
   [1]
 
 Sandboxing helps since dune will sandbox all actions:

@@ -1023,6 +1023,15 @@ with the following values for ``<rocq_fields>``:
    Sets the default HTML footer file for ``rocq doc --with-footer``. The
    ``rocqdoc_footer`` field in :ref:`rocq-theory` overrides this setting.
 
+.. describe:: (rocq (wrapper <program>))
+
+   Runs Rocq build commands through ``<program>``. The first argument passed
+   to the wrapper is the path to the actual ``rocq`` executable, followed by
+   the arguments that would normally be passed to ``rocq``. Queries that Dune
+   uses to determine the Rocq version and configuration bypass the wrapper.
+
+   .. versionadded:: 3.26
+
 .. _rocq-env-timing:
 
 .. describe:: (rocq (timing <blang expression>))

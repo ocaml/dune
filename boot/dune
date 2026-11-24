@@ -7,6 +7,7 @@
   (package csexp)
   (package pp)
   (package ppx_expect)
+  (package ppx_optcomp)
   (package re)
   (source_tree ../bin)
   (source_tree ../src)

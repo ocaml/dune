@@ -13,7 +13,10 @@ order to keep the project in a good state and pleasant to work on for everybody.
 Dependencies
 ============
 
-To create a directory-local opam switch with the dependencies necessary to build the tests, run:
+Installing Dune with opam requires OCaml 4.14 or later in the active switch.
+The test suite requires OCaml 5.5 or later.
+
+To create a directory-local opam switch for all workspace packages, run:
 
 .. code:: console
 
@@ -21,9 +24,10 @@ To create a directory-local opam switch with the dependencies necessary to build
 
 This can also be used to keep the switch updated when dependencies change.
 
-The ``Makefile`` also has a ``make dev-deps`` which will install just the
-dependencies used by tests. These are marked ``{ with-dev-setup }`` in Dune's
-opam file.
+In an existing switch, ``make dev-deps`` installs the root ``dune`` package's
+``with-test`` and ``with-dev-setup`` dependencies. These cover
+``@runtest-windows`` on Windows, ``@runtest-core`` on macOS, and the core
+and regular integration tests on Linux.
 
 Bootstrapping
 =============
@@ -235,12 +239,14 @@ Test Layout
 
 *Core* tests check Dune itself and run on every platform:
 ``test/blackbox-tests/test-cases/core``, ``test/expect-tests``,
-``test/unit-tests``, ``otherlibs/`` (except ``dune-monitor``) and ``src/``.
+``test/unit-tests``, ``otherlibs/`` (except ``dune-monitor``,
+``dune-rpc-lwt`` and ``dune-rules-plugin-lwt``) and ``src/``.
 
 *Shards* test the integration with an external project and need its tools.
 These shards have their own directories in ``test/blackbox-tests/test-cases``.
-The ``dune-monitor`` shard instead tests the optional monitor package in
-``otherlibs/dune-monitor``.
+The ``dune-monitor`` shard tests the optional monitor package in
+``otherlibs/dune-monitor``, and the ``lwt`` shard also tests
+``otherlibs/dune-rpc-lwt`` and ``otherlibs/dune-rules-plugin-lwt``.
 
 A new test goes in the shard whose tools it needs, otherwise in ``core``.
 ``repository-lint.t`` enforces this.

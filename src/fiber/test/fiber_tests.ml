@@ -605,18 +605,19 @@ let%expect_test "nested finalize" =
 
 let%expect_test "context switch and raise inside finalize" =
   let fiber =
-    let mvar = Fiber.Mvar.create () in
+    let start_first = Fiber.Ivar.create () in
+    let first_done = Fiber.Ivar.create () in
     Fiber.fork_and_join_unit
       (fun () ->
-         let* () = Fiber.Mvar.read mvar in
+         let* () = Fiber.Ivar.read start_first in
          printf "Hello from first fiber!\n";
-         Fiber.Mvar.write mvar ())
+         Fiber.Ivar.fill first_done ())
       (fun () ->
          Fiber.finalize
            ~finally:(fun () -> Fiber.return (print_endline "finally"))
            (fun () ->
-              let* () = Fiber.Mvar.write mvar () in
-              let* () = Fiber.Mvar.read mvar in
+              let* () = Fiber.Ivar.fill start_first () in
+              let* () = Fiber.Ivar.read first_done in
               printf "raising in second fiber\n";
               raise Exit))
   in

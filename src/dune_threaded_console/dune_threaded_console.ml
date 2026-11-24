@@ -1,7 +1,14 @@
 open Import
-include Dune_threaded_console_intf
 
-let make ~frames_per_second (module Base : S) : (module Console.Backend) =
+type state =
+  { messages : User_message.t Queue.t
+  ; mutable finish_requested : bool
+  ; mutable finished : bool
+  ; mutable status_line : User_message.Style.t Pp.t option
+  ; mutable dirty : bool
+  }
+
+let make ~frames_per_second ~sleep (module Base : Console.Backend) : Console.Backend.t =
   let module T = struct
     let mutex = Mutex.create ()
     let finish_cv = Condition.create ()
@@ -58,21 +65,15 @@ let make ~frames_per_second (module Base : S) : (module Console.Backend) =
         Base.reset_flush_history ())
     ;;
 
-    type source =
-      | Render
-      | Handle_user_events
+    let render () =
+      while not (Queue.is_empty state.messages) do
+        Base.print_user_message (Queue.pop_exn state.messages)
+      done;
+      Base.set_status_line state.status_line
+    ;;
 
-    exception Exn of source * Exn_with_backtrace.t
-
-    let start () =
-      Base.start ();
-      terminal_signal_mask := Some (Terminal_signals.block ());
-      Scheduler.spawn_thread ~name:"console"
-      @@ fun () ->
-      Terminal_signals.unblock ();
-      let last = ref (Time.now ()) in
-      let frame_rate = Time.Span.of_secs (1. /. float_of_int frames_per_second) in
-      let cleanup exn =
+    let cleanup exn =
+      Mutex.protect mutex (fun () ->
         state.finished <- true;
         Option.iter exn ~f:(fun exn ->
           Log.warn "Console failed" [ "error", Exn_with_backtrace.to_dyn exn ]);
@@ -88,79 +89,45 @@ let make ~frames_per_second (module Base : S) : (module Console.Backend) =
                [ "error", Exn_with_backtrace.to_dyn exn
                ; "message", Dyn.string "Error cleaning up console"
                ]));
-        Condition.broadcast finish_cv;
-        Mutex.unlock mutex
-      in
-      try
-        (* This is the main event loop for a threaded backend.
+        Condition.broadcast finish_cv)
+    ;;
 
-           Firstly we lock our mutex, to prevent other threads from mutating our
-           state. Next we ask our implementation to render the given state,
-           afterwards checking if a finish was requested.
-
-           If a finish was requested we exit the loop cleanly.
-
-           We unlock our mutex and go into a time calculation. This calculation
-           gets the current time and compares it with the last recorded time.
-           This lets us compute the elapsed time.
-
-           Next we check that the elapsed time is larger than our specified
-           [frame_rate]. If this is the case then we can handle any pending user
-           events and continue the loop as soon as possible.
-
-           If we have not yet reached the [frame_rate] then we can handle user
-           events and sleep for the remaining time. *)
-        while true do
-          Mutex.lock mutex;
-          (match state.dirty with
-           | false -> ()
-           | true ->
-             (match Base.render state with
-              | () -> ()
-              | exception exn ->
-                let exn = Exn_with_backtrace.capture exn in
-                raise_notrace (Exn (Render, exn)));
-             if state.finish_requested then raise_notrace Exit;
-             state.dirty <- false);
-          Mutex.unlock mutex;
-          let new_time =
+    let start () =
+      Base.start ();
+      terminal_signal_mask := Some (Terminal_signals.block ());
+      let (_ : Thread.t) =
+        Scheduler.spawn_thread ~name:"console"
+        @@ fun () ->
+        Terminal_signals.unblock ();
+        let frame_rate = Time.Span.of_secs (1. /. float_of_int frames_per_second) in
+        let rec loop last =
+          let stop =
+            Mutex.protect mutex (fun () ->
+              if state.dirty
+              then (
+                render ();
+                state.dirty <- false;
+                state.finish_requested)
+              else false)
+          in
+          if not stop
+          then (
             let now = Time.now () in
+            let elapsed = Time.diff now last in
             let time_budget =
-              let elapsed = Time.diff now !last in
               if elapsed >= frame_rate
               then Time.Span.zero
               else Time.Span.diff frame_rate elapsed
             in
-            match Base.handle_user_events ~now ~time_budget mutex state with
-            | time -> time
-            | exception exn ->
-              let exn = Exn_with_backtrace.capture exn in
-              raise_notrace (Exn (Handle_user_events, exn))
-          in
-          last := new_time
-        done
-      with
-      | Exit -> cleanup None
-      | Exn (Render, exn) -> cleanup (Some exn)
-      | Exn (Handle_user_events, exn) ->
-        (* we try to re-acquire the mutex because we can only reach this by
-           failing in [Base.handle_user_events]. and we don't know if
-           [Base.handle_user_events] released the mutex. This should be
-           impossible if the code is bug free. *)
-        (match Mutex.lock mutex with
-         | exception Sys_error _ -> ()
-         | () -> ());
-        cleanup (Some exn)
-      | exn ->
-        (* If any unexpected exceptions are encountered, we catch them, make
-           sure we [cleanup] and then re-raise them. *)
-        let exn = Exn_with_backtrace.capture exn in
-        Mutex.lock mutex;
-        cleanup (Some exn)
-    ;;
-
-    let start () =
-      let (_ : Thread.t) = start () in
+            sleep time_budget;
+            loop (Time.now ()))
+        in
+        match loop (Time.now ()) with
+        | () -> cleanup None
+        | exception exn ->
+          let exn = Exn_with_backtrace.capture exn in
+          cleanup (Some exn)
+      in
       ()
     ;;
   end
@@ -168,26 +135,22 @@ let make ~frames_per_second (module Base : S) : (module Console.Backend) =
   (module T)
 ;;
 
+module For_tests = struct
+  let make = make
+end
+
 let progress ~frames_per_second =
+  let module Progress = struct
+    include (val Console.Backend.progress_no_flush)
+
+    let set_status_line sl =
+      set_status_line sl;
+      flush stderr
+    ;;
+  end
+  in
   make
     ~frames_per_second
-    (module struct
-      include (val Console.Backend.progress_no_flush)
-
-      let render (state : state) =
-        while not (Queue.is_empty state.messages) do
-          print_user_message (Queue.pop_exn state.messages)
-        done;
-        set_status_line state.status_line;
-        flush stderr
-      ;;
-
-      (* The current console doesn't react to user events so we just sleep until
-         the next loop iteration. Because it doesn't react to user input, it cannot
-         modify the UI state, and as a consequence doesn't need the mutex. *)
-      let handle_user_events ~now ~time_budget (_ : Mutex.t) (_ : state) =
-        Unix.sleepf (Time.Span.to_secs time_budget);
-        Time.add now time_budget
-      ;;
-    end)
+    ~sleep:(fun d -> Unix.sleepf (Time.Span.to_secs d))
+    (module Progress)
 ;;

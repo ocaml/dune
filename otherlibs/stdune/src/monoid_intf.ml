@@ -29,22 +29,3 @@ module type S = sig
   val reduce : t list -> t
   val map_reduce : f:('a -> t) -> 'a list -> t
 end
-
-module Commutative = struct
-  (** Like [Basic] but requires [combine] to be commutative.
-
-      The [combine_is_commutative] type is a "proof" of commutativity, so that
-      one can't simply pass any monoid where a commutative monoid is expected. *)
-  module type Basic = sig
-    include Basic
-
-    type combine_is_commutative = unit
-  end
-
-  (** Like [S] but requires [combine] to be commutative. *)
-  module type S = sig
-    include S
-
-    type combine_is_commutative = unit
-  end
-end

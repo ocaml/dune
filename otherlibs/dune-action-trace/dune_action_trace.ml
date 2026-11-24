@@ -33,12 +33,6 @@ module Event = struct
   ;;
 end
 
-module Sys = struct
-  let[@warning "-32"] mkdir _ = failwith "unsupported"
-
-  include Sys
-end
-
 module Context = struct
   type state =
     | Open of out_channel

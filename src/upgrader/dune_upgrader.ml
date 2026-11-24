@@ -23,17 +23,7 @@ end
 
 module Console = Console
 
-type rename_and_edit =
-  { original_file : Path.Source.t
-  ; extra_files_to_delete : Path.Source.t list
-  ; new_file : Path.Source.t
-  ; contents : string
-  }
-
-type todo =
-  { to_rename_and_edit : rename_and_edit list
-  ; mutable to_edit : (Path.Source.t * string) list
-  }
+type todo = { mutable to_edit : (Path.Source.t * string) list }
 
 type project_version =
   | Unknown
@@ -361,78 +351,46 @@ let detect_project_version project dir =
 
 let upgrade () =
   let open Fiber.O in
-  let rec aux last =
-    let todo = { to_rename_and_edit = []; to_edit = [] } in
-    let* current_versions =
-      Memo.run
-        (let module M =
-           Source_tree.Make_map_reduce_with_progress
-             (Memo)
-             (Monoid.Appendable_list (struct
-                  type t = Source_tree.Dir.t * project_version
-                end))
-         in
-         M.map_reduce
-           ~traverse:Source_dir_status.Set.normal_only
-           ~trace_event_name:"Upgrader"
-           ~f:(fun dir ->
-             let project = Source_tree.Dir.project dir in
-             let detected_version = detect_project_version project dir in
-             Memo.return (Appendable_list.singleton (dir, detected_version))))
-      >>| Appendable_list.to_list
-    in
-    let v1_updates = ref false in
-    let v2_updates = ref false in
-    let log_update dir ver =
-      Console.print [ Pp.textf "Project in dir %s will be upgraded to dune %s." dir ver ]
-    in
-    List.iter current_versions ~f:(fun (dir, version) ->
-      let d = Path.Source.to_string_maybe_quoted (Source_tree.Dir.path dir) in
-      match version with
-      | Unknown -> ()
-      | Dune1_project ->
-        log_update d "v2";
-        v2_updates := true;
-        V2.upgrade todo dir
-      | Dune2_project -> ());
-    List.iter todo.to_edit ~f:(fun (fn, s) ->
-      Console.print [ Pp.textf "Upgrading %s..." (Path.Source.to_string_maybe_quoted fn) ];
-      Io.write_file_exn (Path.source fn) s ~binary:true);
-    List.iter todo.to_rename_and_edit ~f:(fun x ->
-      let { original_file; new_file; extra_files_to_delete; contents } = x in
-      Console.print
-        [ Pp.textf
-            "Upgrading %s to %s..."
-            (List.map
-               (extra_files_to_delete @ [ original_file ])
-               ~f:Path.Source.to_string_maybe_quoted
-             |> String.enumerate_and)
-            (Path.Source.to_string_maybe_quoted new_file)
-        ];
-      List.iter (original_file :: extra_files_to_delete) ~f:(fun p ->
-        Fpath.unlink_exn (Path.Source.to_string p));
-      Io.write_file_exn (Path.source new_file) contents ~binary:true);
-    if !v1_updates && not last
-    then (
-      (* Run the upgrader again to update new v1 projects to v2 No more than one
-         additional upgrade should be needed *)
-      (* We reset memoization tables as a simple way to refresh the
-         Source_tree *)
-      Memo.reset (Memo.Invalidation.invalidate_caches ~reason:Upgrade);
-      aux true)
-    else if !v2_updates
-    then (
-      Console.print
-        [ Pp.textf
-            "\n\
-             Some projects were upgraded to dune v2. Some breaking changes may not\n\
-             have been treated automatically. Here is a list of things you should check\n\
-             to complete the migration:\n\
-             %s"
-            V2.todo_log
-        ];
-      Fiber.return ())
-    else Fiber.return ()
+  let todo = { to_edit = [] } in
+  let+ current_versions =
+    Memo.run
+      (let module M =
+         Source_tree.Make_map_reduce_with_progress
+           (Memo)
+           (Monoid.Appendable_list (struct
+                type t = Source_tree.Dir.t * project_version
+              end))
+       in
+       M.map_reduce
+         ~traverse:Source_dir_status.Set.normal_only
+         ~trace_event_name:"Upgrader"
+         ~f:(fun dir ->
+           let project = Source_tree.Dir.project dir in
+           let detected_version = detect_project_version project dir in
+           Memo.return (Appendable_list.singleton (dir, detected_version))))
+    >>| Appendable_list.to_list
   in
-  aux false
+  let v2_updates = ref false in
+  List.iter current_versions ~f:(fun (dir, version) ->
+    let d = Path.Source.to_string_maybe_quoted (Source_tree.Dir.path dir) in
+    match version with
+    | Unknown | Dune2_project -> ()
+    | Dune1_project ->
+      Console.print [ Pp.textf "Project in dir %s will be upgraded to dune v2." d ];
+      v2_updates := true;
+      V2.upgrade todo dir);
+  List.iter todo.to_edit ~f:(fun (fn, s) ->
+    Console.print [ Pp.textf "Upgrading %s..." (Path.Source.to_string_maybe_quoted fn) ];
+    Io.write_file_exn (Path.source fn) s ~binary:true);
+  if !v2_updates
+  then
+    Console.print
+      [ Pp.textf
+          "\n\
+           Some projects were upgraded to dune v2. Some breaking changes may not\n\
+           have been treated automatically. Here is a list of things you should check\n\
+           to complete the migration:\n\
+           %s"
+          V2.todo_log
+      ]
 ;;

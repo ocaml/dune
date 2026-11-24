@@ -6,7 +6,6 @@
  (libraries
   stdune
   dune_rpc
-  dune_digest
   opam_format
   opam_core
   ocaml

@@ -498,33 +498,6 @@ let setup_lib_odoc_rules_in_dir sctx ~dir lib =
   else Memo.return ()
 ;;
 
-let odoc_output_targets sctx odoc_file (out : Output_format.t) ~output_dir =
-  let action =
-    let command =
-      match out with
-      | Html | Json -> "html-targets"
-      | Markdown -> "markdown-targets"
-    in
-    let ctx = Super_context.context sctx in
-    let open Action_builder.O in
-    let* odoc = odoc_program sctx output_dir in
-    Command.run'
-      odoc
-      ~sandbox:Sandbox_config.needs_sandboxing
-      ~dir:(Path.build output_dir)
-      [ Command.Args.A command
-      ; A "-o"
-      ; Path (Path.build output_dir)
-      ; Dep (Path.build (Artifact.odocl_file ctx odoc_file))
-      ; Output_format.args out
-      ]
-  in
-  Super_context.execute_action_stdout sctx ~loc:Loc.none ~dir:output_dir action
-  >>| String.split_lines
-  >>| List.filter ~f:(fun s -> not (String.is_empty s))
-  >>| List.map ~f:(Path.Build.relative output_dir)
-;;
-
 let html_generate_args sctx ~search_db ~html_root ~odoc_support_path odoc_file out =
   let ctx = Super_context.context sctx in
   let search_args =
@@ -545,34 +518,29 @@ let html_generate_args sctx ~search_db ~html_root ~odoc_support_path odoc_file o
   ]
 ;;
 
-let setup_generate sctx ~search_db odoc_file out =
+let setup_generate_pkg sctx ~search_db odoc_file out =
   let ctx = Super_context.context sctx in
+  let html_root = Paths.html_root ctx in
   let odoc_support_path = Paths.odoc_support ctx in
-  let command, output_dir, args =
-    match out with
-    | Output_format.Markdown ->
-      ( "markdown-generate"
-      , Paths.markdown_root ctx
-      , [ Command.Args.A "-o"
-        ; Path (Path.build (Paths.markdown_root ctx))
-        ; Dep (Path.build (Artifact.odocl_file ctx odoc_file))
-        ] )
-    | Html | Json ->
-      let html_root = Paths.html_root ctx in
-      ( "html-generate"
-      , html_root
-      , html_generate_args sctx ~search_db ~html_root ~odoc_support_path odoc_file out )
+  let args =
+    html_generate_args
+      sctx
+      ~search_db:(Some search_db)
+      ~html_root
+      ~odoc_support_path
+      odoc_file
+      out
   in
-  let* targets =
-    match out with
-    | Markdown -> odoc_output_targets sctx odoc_file out ~output_dir
-    | Html | Json -> Memo.return [ Artifact.output_file ctx out odoc_file ]
-  in
-  let run_odoc =
-    run_odoc sctx ~dir:(Path.build output_dir) command ~quiet:false ~flags_for:None args
-    |> Action_builder.With_targets.add ~file_targets:targets
-  in
-  add_rule sctx run_odoc
+  run_odoc
+    sctx
+    ~dir:(Path.build html_root)
+    "html-generate"
+    ~quiet:false
+    ~flags_for:None
+    args
+  |> Action_builder.With_targets.add
+       ~file_targets:[ Artifact.output_file ctx out odoc_file ]
+  |> add_rule sctx
 ;;
 
 let setup_generate_module_html_and_json sctx ~search_db odoc_file =
@@ -606,12 +574,8 @@ let setup_generate_html_and_json sctx ~search_db odoc_file =
   match odoc_file.Artifact.target with
   | Lib _ -> setup_generate_module_html_and_json sctx ~search_db odoc_file
   | Pkg _ ->
-    let* () = setup_generate sctx ~search_db:(Some search_db) odoc_file Html in
-    setup_generate sctx ~search_db:(Some search_db) odoc_file Json
-;;
-
-let setup_generate_markdown sctx odoc_file =
-  setup_generate sctx ~search_db:None odoc_file Markdown
+    let* () = setup_generate_pkg sctx ~search_db odoc_file Html in
+    setup_generate_pkg sctx ~search_db odoc_file Json
 ;;
 
 let setup_support_files_rule sctx ~dir =
@@ -874,7 +838,7 @@ let setup_lib_odocl_rules sctx lib ~requires =
   Memo.With_implicit_output.exec setup_lib_odocl_rules_def (sctx, lib, requires)
 ;;
 
-let setup_pkg_rules_def memo_name f =
+let setup_pkg_odocl_rules_def =
   let module Input = struct
     module Super_context = Super_context.As_memo_key
 
@@ -890,14 +854,6 @@ let setup_pkg_rules_def memo_name f =
     let to_dyn (_, package, _) = Package.Name.to_dyn package
   end
   in
-  Memo.With_implicit_output.create
-    memo_name
-    ~input:(module Input)
-    ~implicit_output:Rules.implicit_output
-    f
-;;
-
-let setup_pkg_odocl_rules_def =
   let f (sctx, pkg, for_) =
     let* libs = Super_context.context sctx |> Context.name |> libs_of_pkg ~pkg in
     let* requires =
@@ -905,18 +861,19 @@ let setup_pkg_odocl_rules_def =
       Lib.closure libs ~linking:false ~for_
     in
     let* () = Memo.parallel_iter libs ~f:(setup_lib_odocl_rules sctx ~requires)
-    and* _ =
+    and* () =
       let* pkg_odocs = odoc_artefacts sctx (Pkg pkg) in
       let pkg = Some pkg in
-      let+ () =
-        Memo.parallel_iter pkg_odocs ~f:(fun odoc ->
-          link_odoc_rules sctx ~pkg ~requires odoc)
-      in
-      pkg_odocs
-    and* _ = Memo.parallel_map libs ~f:(fun lib -> odoc_artefacts sctx (Lib lib)) in
+      Memo.parallel_iter pkg_odocs ~f:(fun odoc ->
+        link_odoc_rules sctx ~pkg ~requires odoc)
+    in
     Memo.return ()
   in
-  setup_pkg_rules_def "setup-package-odocls-rules" f
+  Memo.With_implicit_output.create
+    "setup-package-odocls-rules"
+    ~input:(module Input)
+    ~implicit_output:Rules.implicit_output
+    f
 ;;
 
 let setup_pkg_odocl_rules sctx ~pkg ~for_ : unit Memo.t =
@@ -995,7 +952,7 @@ let setup_lib_html_rules sctx ~search_db lib =
 ;;
 
 let setup_pkg_html_rules_def =
-  let f (sctx, pkg, _for_) =
+  let f (sctx, pkg) =
     let ctx = Super_context.context sctx in
     let* libs = Context.name ctx |> libs_of_pkg ~pkg in
     let dir = Paths.html ctx (Pkg pkg) in
@@ -1015,24 +972,15 @@ let setup_pkg_html_rules_def =
     let* () = add_format_alias_deps ctx Html (Pkg pkg) all_odocs in
     add_format_alias_deps ctx Json (Pkg pkg) all_odocs
   in
-  setup_pkg_rules_def "setup-package-html-rules" f
+  Memo.With_implicit_output.create
+    "setup-package-html-rules"
+    ~input:(module Super_context.As_memo_key.And_package_name)
+    ~implicit_output:Rules.implicit_output
+    f
 ;;
 
-let setup_pkg_html_rules sctx ~pkg ~for_ : unit Memo.t =
-  Memo.With_implicit_output.exec setup_pkg_html_rules_def (sctx, pkg, for_)
-;;
-
-let setup_lib_markdown_rules sctx lib =
-  let target = Lib lib in
-  let* () =
-    match Lib_info.package (Lib.Local.info lib) with
-    | Some _ -> Memo.return ()
-    | None ->
-      odoc_artefacts sctx target
-      >>= Memo.parallel_iter ~f:(fun odoc -> setup_generate_markdown sctx odoc)
-  in
-  let ctx = Super_context.context sctx in
-  odoc_artefacts sctx (Lib lib) >>= add_format_alias_deps ctx Markdown target
+let setup_pkg_html_rules sctx ~pkg : unit Memo.t =
+  Memo.With_implicit_output.exec setup_pkg_html_rules_def (sctx, pkg)
 ;;
 
 let setup_pkg_markdown_rules sctx ~pkg =
@@ -1045,34 +993,30 @@ let setup_pkg_markdown_rules sctx ~pkg =
     in
     pkg_odocs @ lib_odocs
   in
-  let* () =
-    if List.is_empty all_odocs
-    then Memo.return ()
-    else (
-      let pkg_markdown_dir = Paths.markdown ctx (Pkg pkg) in
-      let markdown_root = Paths.markdown_root ctx in
-      let actions =
-        List.map all_odocs ~f:(fun odoc ->
-          run_odoc
-            sctx
-            ~dir:(Path.build markdown_root)
-            "markdown-generate"
-            ~quiet:false
-            ~flags_for:None
-            [ Command.Args.A "-o"
-            ; Command.Args.Path (Path.build markdown_root)
-            ; Command.Args.Dep (Path.build (Artifact.odocl_file ctx odoc))
-            ])
-      in
-      let rule =
-        Action_builder.progn actions
-        |> Action_builder.With_targets.add_directories
-             ~directory_targets:[ pkg_markdown_dir ]
-      in
-      add_rule sctx rule)
-  in
-  let* () = Memo.parallel_iter libs ~f:(setup_lib_markdown_rules sctx) in
-  add_format_alias_deps ctx Markdown (Pkg pkg) all_odocs
+  if List.is_empty all_odocs
+  then Memo.return ()
+  else (
+    let pkg_markdown_dir = Paths.markdown ctx (Pkg pkg) in
+    let markdown_root = Paths.markdown_root ctx in
+    let actions =
+      List.map all_odocs ~f:(fun odoc ->
+        run_odoc
+          sctx
+          ~dir:(Path.build markdown_root)
+          "markdown-generate"
+          ~quiet:false
+          ~flags_for:None
+          [ Command.Args.A "-o"
+          ; Command.Args.Path (Path.build markdown_root)
+          ; Command.Args.Dep (Path.build (Artifact.odocl_file ctx odoc))
+          ])
+    in
+    let rule =
+      Action_builder.progn actions
+      |> Action_builder.With_targets.add_directories
+           ~directory_targets:[ pkg_markdown_dir ]
+    in
+    add_rule sctx rule)
 ;;
 
 let setup_package_aliases_format sctx (pkg : Package.t) (output : Output_format.t) =
@@ -1332,7 +1276,7 @@ let gen_rules sctx ~dir rest =
        in
        let setup_pkg_rules =
          match what with
-         | `Odocl -> setup_pkg_odocl_rules
+         | `Odocl -> setup_pkg_odocl_rules ~for_
          | `Html -> setup_pkg_html_rules
        in
        let+ () =
@@ -1351,14 +1295,14 @@ let gen_rules sctx ~dir rest =
                 let* search_db = search_db_for_lib sctx lib in
                 setup_lib_html_rules sctx ~search_db lib)
            | Public (_, pkg) | Private (_, Some pkg) ->
-             setup_pkg_rules sctx ~pkg:(Package.name pkg) ~for_)
+             setup_pkg_rules sctx ~pkg:(Package.name pkg))
        and+ () =
          let* packages = Dune_load.packages () in
          Package.Name.of_string lib_unique_name_or_pkg
          |> Package.Name.Map.find packages
          |> Memo.Option.iter ~f:(fun pkg ->
            let pkg = Package.name pkg in
-           setup_pkg_rules sctx ~pkg ~for_)
+           setup_pkg_rules sctx ~pkg)
        in
        ())
   | _ -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)

@@ -102,9 +102,16 @@ jobs:
       - name: Install package
         env:
           packages: ${{ steps.discover.outputs.install_packages }}
+          compiler: ${{ matrix.ocaml-compiler }}
         run: |
           for pkg in $packages; do
-            opam install "$pkg.dev" --with-test -y
+            # The root bootstrap runs no tests, and its workspace test
+            # dependencies require OCaml >= 5.5.0.
+            if [[ "$pkg" == dune && "$compiler" == 4.14.x ]]; then
+              opam install "$pkg.dev" -y
+            else
+              opam install "$pkg.dev" --with-test -y
+            fi
             opam remove "$pkg.dev" --auto-remove -y
           done
 

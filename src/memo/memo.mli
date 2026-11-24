@@ -268,15 +268,12 @@ module Invalidation : sig
       - [Event_queue_overflow]: Dune file watcher's queue overflow, which
         requires a full rebuild.
 
-      - [Upgrade]: Dune upgrader initiated a full rebuild.
-
       - [Test]: Use this reason in testsuites. *)
   module Reason : sig
     type t =
       | Unknown
       | Path_changed of Path.t
       | Event_queue_overflow
-      | Upgrade
       | Test
       | Variable_changed of string
   end

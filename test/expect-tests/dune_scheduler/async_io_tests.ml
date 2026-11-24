@@ -262,8 +262,8 @@ let%expect_test "close cancels ready_one task" =
 ;;
 
 let%expect_test "sleep after shutdown is rejected" =
-  let events = Dune_scheduler__Event.Queue.create () in
-  let (t : Dune_scheduler__Types.Async_io.t) = Async_io.create events in
+  let events = Event.Queue.create () in
+  let (t : For_tests.Types.Async_io.t) = Async_io.create events in
   Async_io.shutdown t;
   (try
      ignore (Async_io.sleep t Time.Span.zero);
@@ -288,7 +288,7 @@ let%expect_test "sleep while shutting down is rejected" =
    | Code_error.E _ -> print_endline "sleep rejected while shutting down");
   t.started <- false;
   Async_io.shutdown t;
-  [%expect {| BUG: sleep succeeded while shutting down |}]
+  [%expect {| sleep rejected while shutting down |}]
 ;;
 
 let%expect_test "concurrent close on same fd" =

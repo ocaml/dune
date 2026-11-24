@@ -43,7 +43,6 @@ in
       ++ lib.optionals stdenv.hostPlatform.isLinux [ strace ];
     ocamlLibs = with pkgs.ocamlPackages; [
       csexp
-      lwt
       pp
       ppx_expect
       ppx_optcomp
@@ -55,9 +54,11 @@ in
   shards = with pkgs.ocamlPackages; {
     dune-monitor = [
       lwd
+      lwt
       nottui
       notty-community
     ];
+    lwt = [ lwt ];
     melange = [
       melange
       pkgs.nodejs-slim

@@ -26,9 +26,6 @@ val of_thunk : (unit -> 'a t) -> 'a t
 (** Like [of_thunk] but accepts functions of any argument. *)
 val of_thunk_apply : ('a -> 'b t) -> 'a -> 'b t
 
-(** Fiber that never completes. *)
-val never : 'a t
-
 module O : sig
   (** [>>>] is a sequencing operator. [a >>> b] is the fiber that first executes
       [a] and then [b]. *)
@@ -188,10 +185,7 @@ module Var : sig
       pass a hoisted (closure-free) function instead of allocating a fresh
       [unit -> _ fiber] thunk on every call. *)
 
-  (** [get_apply var f x] reads [var] and continues with [f value x]. *)
-  val get_apply : 'a t -> ('a -> 'b -> 'c fiber) -> 'b -> 'c fiber
-
-  (** Like [get_apply] but [f] returns a plain value rather than a fiber. *)
+  (** [get_apply_map var f x] reads [var] and continues with [f value x]. *)
   val get_apply_map : 'a t -> ('a -> 'b -> 'c) -> 'b -> 'c fiber
 
   (** Like [get_apply_map] with two separately threaded arguments. *)
@@ -268,24 +262,6 @@ module Ivar : sig
   val peek : 'a t -> 'a option
 end
 
-(** Mailbox variables *)
-module Mvar : sig
-  (** A mailbox variable can be thought of as a box that is either empty or
-      full. [create ()] creates a new empty box, and [create_full x] creates a
-      new full box containing [x].
-
-      [read] removes the value from a full mailbox variable and returns it, but
-      blocks if the mvar is currently empty. Symmetrically, [write] puts a value
-      into the mvar but blocks if the mvar is already full. *)
-
-  type 'a t
-
-  val create : unit -> 'a t
-  val create_full : 'a -> 'a t
-  val read : 'a t -> 'a fiber
-  val write : 'a t -> 'a -> unit fiber
-end
-
 (** State variables *)
 module Svar : sig
   (** A "state variable" [Svar.t] differs from [Ivar.t] in that it can be
@@ -325,27 +301,11 @@ module Lazy : sig
   (** An asynchronous computation which is executed once only when forced. *)
   type 'a t
 
-  (** Create an already evaluated lazy computation. *)
-  val of_value : 'a -> 'a t
-
-  (** An already evaluated lazy computation of unit type (a more efficient shortcut for
-      [of_value ()]. *)
-  val unit : unit t
-
   (** Create a lazy computation from a thunk which will only be executed when forced. *)
   val create : (unit -> 'a fiber) -> 'a t
 
-  (** Check if a lazy computation has successfully finished. Note that this does not force
-      the computation and a [false] result does not guarantee that the computation hasn't
-      finished. *)
-  val is_value : 'a t -> bool
-
   (** Force the lazy computation and return its result or reraise its exceptions. *)
   val force : 'a t -> 'a fiber
-
-  (** Concurrently force multiple lazy computation and wait until they all finish,
-      reraising any exceptions. *)
-  val force_all_unit : unit t list -> unit fiber
 end
 
 module Mutex : sig
@@ -387,48 +347,12 @@ module Stream : sig
     (** Create a stream that yields elements from the given list in order. *)
     val of_list : 'a list -> 'a t
 
-    (** The empty stream. *)
-    val empty : unit -> 'a t
-
     (** Consumes and returns the next element from the stream. Once the stream
         is exhausted, [read] always returns [None]. *)
     val read : 'a t -> 'a option fiber
 
-    val filter_map : 'a t -> f:('a -> 'b option) -> 'b t
-    val sequential_iter : 'a t -> f:('a -> unit fiber) -> unit fiber
     val parallel_iter : 'a t -> f:('a -> unit fiber) -> unit fiber
-    val append : 'a t -> 'a t -> 'a t
-    val cons : 'a -> 'a t -> 'a t
   end
-
-  module Out : sig
-    (** Stream outputs.
-
-        A [Out.t] value represents the side of a stream where values can be
-        pushed to. Only one value can be pushed at a time. Trying to push two
-        values concurrently will result in an error. *)
-    type 'a t
-
-    (** Create a stream output. The callback is the consumer for values pushed
-        to the stream. *)
-    val create : ('a option -> unit fiber) -> 'a t
-
-    val write : 'a t -> 'a option -> unit fiber
-    val null : unit -> 'a t
-  end
-
-  (** [connect i o] reads from [i] and writes to [o]. Closes [o] when [i] is
-      exhausted. Returned fiber terminates when [i] is exhausted *)
-  val connect : 'a In.t -> 'a Out.t -> unit fiber
-
-  (** [supply i o] like [connect i o] but does not close [o] once [i] is
-      exhausted, allowing more values to be pused to [o]. Returned fiber
-      terminates when [i] is exhausted*)
-  val supply : 'a In.t -> 'a Out.t -> unit fiber
-
-  (** [pipe ()] returns [(i, o)] where values pushed through [o] can be read
-      through [i]. *)
-  val pipe : unit -> 'a In.t * 'a Out.t
 end
 
 module Pool : sig
@@ -486,11 +410,6 @@ module Trigger : sig
 
   val create : unit -> t
   val trigger : t -> unit fiber
-
-  (** Version of [trigger] that is suitable to call from the [iter] callback of
-      [Fiber.run]. *)
-  val trigger' : t -> fill list
-
   val wait : t -> unit fiber
 end
 
@@ -527,10 +446,6 @@ module Cancel : sig
 
       [fire] is idempotent, so calling [fire t] more than once has no effect. *)
   val fire : t -> unit fiber
-
-  (** Version of [fire] that is suitable to call from the [iter] callback of
-      [Fiber.run]. *)
-  val fire' : t -> fill list
 
   (** Return whether the given cancellation has been fired. *)
   val fired : t -> bool
@@ -602,20 +517,6 @@ module Throttle : sig
 
   (** Return the total weight of the jobs currently running. *)
   val running : t -> int
-end
-
-module Expert : sig
-  (** This module offers no safety protections. It is only needed for maximizing
-      performance in certain situations *)
-
-  type 'a k
-
-  (** [suspend k] call with the current continuation *)
-  val suspend : ('a k -> unit) -> 'a t
-
-  (** [resume k a] resume a suspended fiber with [a]. It is forbidden to call
-      [resume] more than once on a a fiber. *)
-  val resume : 'a k -> 'a -> unit t
 end
 
 module Temp : sig

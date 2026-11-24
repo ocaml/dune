@@ -68,7 +68,7 @@ install-ocamlformat:
 
 .PHONY: dev-deps
 dev-deps:
-	opam install -y . --deps-only --with-dev-setup
+	opam install -y ./opam/dune.opam --deps-only --with-test --with-dev-setup
 
 .PHONY: dev-deps-sans-melange
 dev-deps-sans-melange: dev-deps
@@ -98,6 +98,10 @@ test: $(BIN)
 .PHONY: test-dune-monitor
 test-dune-monitor: $(BIN)
 	$(BIN) build @runtest-dune-monitor
+
+.PHONY: test-lwt
+test-lwt: $(BIN)
+	$(BIN) build @runtest-lwt
 
 test-core: $(BIN)
 	$(BIN) build @runtest-core

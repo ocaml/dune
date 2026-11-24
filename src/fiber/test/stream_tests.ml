@@ -1,6 +1,5 @@
 open Stdune
 open Fiber.O
-open Dyn
 open Common
 
 let stream a b =
@@ -33,30 +32,15 @@ let%expect_test "Stream.parallel_iter is indeed parallel" =
     3: enter
     1: leave
     2: leave
-    3: leave |}];
-  (* With [sequential_iter] however, The [enter] amd [leave] messages must be
-     paired in sequence: *)
-  test ~iter_function:Fiber.Stream.In.sequential_iter;
-  [%expect
-    {|
-    1: enter
-    1: leave
-    2: enter
-    2: leave
-    3: enter
     3: leave |}]
 ;;
 
-let%expect_test "Stream.*_iter can be finalized" =
-  let test ~iter_function =
-    Scheduler.run
-      (Fiber.finalize_now
-         ~finally:(fun () -> Printf.printf "finalized")
-         (fun () -> iter_function (stream 1 3) ~f:(fun _ -> Fiber.return ())))
-  in
-  test ~iter_function:Fiber.Stream.In.sequential_iter;
-  [%expect {| finalized |}];
-  test ~iter_function:Fiber.Stream.In.parallel_iter;
+let%expect_test "Stream.parallel_iter can be finalized" =
+  Scheduler.run
+    (Fiber.finalize_now
+       ~finally:(fun () -> Printf.printf "finalized")
+       (fun () ->
+          Fiber.Stream.In.parallel_iter (stream 1 3) ~f:(fun _ -> Fiber.return ())));
   [%expect {| finalized |}]
 ;;
 
@@ -180,52 +164,4 @@ let%expect_test "Stream: multiple readers is an error" =
   ---------------
   Reader 1 reading
   Reader 2 reading |}]
-;;
-
-let%expect_test "Stream: multiple writers is an error" =
-  (* [stream] is so that the first element takes longer to be consumed. An
-     implementation supporting multiple writers should still yield the first
-     element before the second. *)
-  let stream =
-    Fiber.Stream.Out.create (function
-      | Some 1 ->
-        let* () = long_running_fiber () in
-        long_running_fiber ()
-      | _ -> Fiber.return ())
-  in
-  Scheduler.run
-    (Fiber.fork_and_join_unit
-       (fun () ->
-          printf "Writer 1 writing\n";
-          let+ _x = Fiber.Stream.Out.write stream (Some 1) in
-          printf "Writer 1 done\n")
-       (fun () ->
-          let* () = long_running_fiber () in
-          printf "Writer 2 writing\n";
-          let+ _x = Fiber.Stream.Out.write stream (Some 2) in
-          printf "Writer 2 done\n"))
-[@@expect.uncaught_exn
-  {|
-  ("(\"Fiber.Stream.Out: already writing\", {})")
-  Trailing output
-  ---------------
-  Writer 1 writing
-  Writer 2 writing |}]
-;;
-
-let%expect_test "Stream: writing on a closed stream is an error" =
-  Scheduler.run
-    (let out =
-       Fiber.Stream.Out.create (fun x ->
-         print_dyn ((option unit) x);
-         Fiber.return ())
-     in
-     let* () = Fiber.Stream.Out.write out None in
-     Fiber.Stream.Out.write out (Some ()))
-[@@expect.uncaught_exn
-  {|
-  ("(\"Fiber.Stream.Out: stream output closed\", {})")
-  Trailing output
-  ---------------
-  None |}]
 ;;

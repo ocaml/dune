@@ -76,8 +76,13 @@ module Io : sig
       [clone]. *)
   val file : Path.t -> ?perm:Permissions.Mode.t -> 'a mode -> 'a t
 
-  (** Call this when you no longer need this redirection *)
+  (** Release this redirection without opening an unused file. *)
   val release : 'a t -> unit
+
+  (** Ensure an unclosed file redirection has been opened (creating an output
+      file or checking an input file). Does nothing if already opened or
+      closed. *)
+  val ensure_opened : 'a t -> unit
 
   (** [multi_use t] returns a copy for which [release] does nothing *)
   val multi_use : 'a t -> 'a t

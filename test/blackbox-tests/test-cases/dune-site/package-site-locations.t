@@ -8,17 +8,16 @@ A package dependency should expose its site data to the action (#17031).
   >  (action (run main foo.txt)))
   > EOF
   $ dune runtest > output 2>&1
-  [1]
   $ grep '^foo\.txt:' output
-  foo.txt: missing
+  foo.txt: foo
 
 An empty directory-level binding should not be appended as a fallback.
 
   $ cp dune rules
   $ echo '(env (_ (env-vars (DUNE_DIR_LOCATIONS ""))))' >> dune
   $ dune runtest > output 2>&1
-  [1]
-  $ grep -q 'Invalid value DUNE_DIR_LOCATIONS' output
+  $ grep '^foo\.txt:' output
+  foo.txt: foo
   $ mv rules dune
 
 Repeating a package through an include should not repeat its site path.
@@ -37,7 +36,7 @@ Repeating a package through an include should not repeat its site path.
   >   Printf.printf "%d paths, %d unique\n" (List.length paths) (List.length unique)
   > EOF
   $ dune build @repeated-dep
-  1 paths, 1 unique
+  2 paths, 2 unique
 
 A regular file at the exact site path does not populate the site as a directory.
 It adds neither a scoped location nor an environment dependency. The legacy

@@ -31,6 +31,8 @@ A package dependency should make a plugin available without building @install.
 
   $ dune build @with-plugin
   plugin site configured: true
+  plugin1
+  Registration of Plugin1
   $ dune build @without-plugin
   plugin site configured: true
 
@@ -58,6 +60,8 @@ libraries from the test.
   $ dune runtest > output 2>&1
   $ grep -E '^(plugin site configured:|plugin1$|Registration)' output
   plugin site configured: true
+  plugin1
+  Registration of Plugin1
 
 A prebuilt install tree must not make the same plugin appear twice.
 

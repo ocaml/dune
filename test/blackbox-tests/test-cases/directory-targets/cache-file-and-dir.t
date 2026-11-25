@@ -72,3 +72,30 @@ cached directory, even when the action is unchanged.
   [1]
   $ dune trace cat | jq_dune -s '[cacheHitsMatching("/foo$")] | length'
   0
+
+Bug: an unsandboxed `(diff? ...)` action currently consumes another rule's
+declared target, deleting `_build/default/stamp` directly out of `_build/`.
+
+  $ export DUNE_CACHE=disabled
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (targets stamp (dir tree))
+  >  (action (bash "mkdir tree; echo child > tree/child; echo ready > stamp")))
+  > EOF
+  $ dune build stamp tree
+  $ cat _build/default/stamp
+  ready
+  $ echo ready > expected
+  $ cat >> dune <<'EOF'
+  > (rule
+  >  (alias check)
+  >  (deps stamp (sandbox none))
+  >  (action (diff? expected stamp)))
+  > EOF
+  $ dune build @check
+  $ test ! -e _build/default/stamp
+  $ test -f _build/default/tree/child
+
+  $ dune build stamp tree
+  $ test -f _build/default/stamp
+  [1]

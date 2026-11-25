@@ -167,13 +167,6 @@ let make_bin_env expander bin_names =
        Install.Roots.cons_path Env.empty ~var:Env_path.var layout_dir)
 ;;
 
-let merge_include_envs outer include_envs =
-  List.fold_left include_envs ~init:outer ~f:(fun acc env ->
-    let+ acc = acc
-    and+ env = env in
-    Install.Roots.extend_env_concat_path_vars acc env)
-;;
-
 let package_dep_swvs (dep : Dep_conf.t) =
   match dep with
   | Package p -> [ p, String_with_vars.loc p ]
@@ -451,7 +444,7 @@ and combined_package_deps_builder expander pkgs =
              ~packages:(Package.Name.Selection.Only lockdir_package_names)
              context.name)
       in
-      Install.Roots.extend_env_concat_path_vars lockdir_env local_env
+      Site_env.merge_install_envs lockdir_env local_env
   in
   let dune_version = Expander.project expander |> Dune_project.dune_version in
   let+ () =
@@ -573,15 +566,14 @@ and named_paths_builder ~expander l =
       let b = Action_builder.memoize "combined-package-deps" b in
       (b >>| fun _ -> []) :: builders, b
   in
-  let bin_env = make_bin_env expander bin_names in
   let action_env =
-    let outer =
-      let open Action_builder.O in
-      let+ package_env = package_env
-      and+ bin_env = bin_env in
-      Env_path.extend_env_concat_path package_env bin_env
-    in
-    merge_include_envs outer include_envs
+    List.fold_left
+      (make_bin_env expander bin_names :: include_envs)
+      ~init:package_env
+      ~f:(fun acc env ->
+        let+ acc = acc
+        and+ env = env in
+        Site_env.merge_install_envs acc env)
   in
   let builder = List.rev builders |> Action_builder.all >>| List.concat in
   builder, bindings, action_env

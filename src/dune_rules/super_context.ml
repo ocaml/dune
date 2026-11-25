@@ -128,11 +128,8 @@ let extend_action_env t ~dir action =
          |> Env_path.cons_multi ~dirs:compiler_bin_paths
        , local_bin_dirs ))
   in
-  (* Cons path-like vars from the action's environment (bin-layout PATH,
-     package-layout OCAMLPATH/etc.) onto the directory env so that both layout
-     and system entries remain visible. Other vars from the action's environment
-     overwrite dir env. *)
-  let env = Install.Roots.extend_env_concat_path_vars env action.props.env in
+  (* Keep the directory's paths and site locations as fallbacks. *)
+  let env = Site_env.merge_install_envs env action.props.env in
   (* [(env (binaries ...))] is the most specific contributor to [PATH], so it is
      added last: a binary staged by [(deps (package ...))] must not shadow one
      the user bound explicitly. *)
@@ -230,8 +227,7 @@ let make_default_env_node
             make ~inherit_from:None ~config_stanza:env_nodes.workspace |> Memo.return)))
 ;;
 
-let create ~(context : Context.t) ~(host : t option) ~packages =
-  let context_name = Context.name context in
+let create ~(context : Context.t) ~(host : t option) =
   let build_dir = Context.build_dir context in
   let env =
     Memo.lazy_ ~name:"super-context-environment" (fun () ->
@@ -245,13 +241,12 @@ let create ~(context : Context.t) ~(host : t option) ~packages =
            | None -> Env.remove base ~var:Env_path.var
            | Some value -> Env.add base ~var:Env_path.var ~value)
       in
-      let* stanzas = Dune_load.dune_files context_name in
-      Site_env.add_packages_env context_name ~base stanzas packages)
+      Site_env.add_runtime_env context ~base)
     |> Memo.Lazy.force
   in
   let artifacts = Artifacts_db.get context in
   let+ root_expander =
-    let public_libs = Scope.DB.public_libs context_name in
+    let public_libs = Scope.DB.public_libs (Context.name context) in
     let artifacts_host, public_libs_host, host_build_dir =
       match Context.for_host context with
       | None -> artifacts, public_libs, Memo.return build_dir
@@ -296,8 +291,7 @@ let create ~(context : Context.t) ~(host : t option) ~packages =
 
 let all =
   Memo.lazy_ ~name:"Super_context.all" (fun () ->
-    let* packages = Dune_load.packages ()
-    and* contexts = Context.DB.all () in
+    let* contexts = Context.DB.all () in
     let rec sctxs =
       lazy
         (Context_name.Map.of_list_map_exn contexts ~f:(fun (c : Context.t) ->
@@ -315,7 +309,7 @@ let all =
           in
           Some sctx
       in
-      create ~host ~context ~packages
+      create ~host ~context
     in
     Lazy.force sctxs
     |> Context_name.Map.to_list

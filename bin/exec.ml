@@ -332,12 +332,14 @@ let exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild =
     let expand = Cmd_arg.expand ~root ~sctx in
     let+ env =
       let dir = dir_of_context root sctx in
-      Super_context.context_env_by_dir ~dir sctx
+      let* env = Super_context.context_env_by_dir ~dir sctx in
+      let+ env = Dune_rules.Site_env.add_staging_locations context ~base:env in
+      extend_with_staging_env context env
     and+ path =
       let* prog = expand prog in
       get_path_and_build_if_necessary root sctx ~no_rebuild ~prog
     and+ args = Memo.parallel_map args ~f:expand in
-    path, args, extend_with_staging_env context env
+    path, args, env
   in
   match Common.watch common with
   | Yes Passive ->

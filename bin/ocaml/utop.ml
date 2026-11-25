@@ -71,7 +71,10 @@ let term =
             and+ lib_config =
               let+ ocaml = Context.ocaml context in
               ocaml.lib_config
-            and+ env = Super_context.context_env_by_dir ~dir:build_dir sctx in
+            and+ env =
+              let* env = Super_context.context_env_by_dir ~dir:build_dir sctx in
+              Dune_rules.Site_env.add_staging_locations (Context.name context) ~base:env
+            in
             Dune_rules.Lib_flags.L.toplevel_ld_paths requires lib_config
             |> Path.Set.fold
                  ~f:(fun dir env ->

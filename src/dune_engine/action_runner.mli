@@ -19,13 +19,15 @@ val stop : t -> unit Fiber.t
 val create : Action_runner_name.t -> Pid.t -> connection_fd:Fd.t -> t
 val ensure_ready : t -> unit Fiber.t
 
-(** [exec_process t ~run_id ~cancellation process] dispatches [process] to [t]
-    as part of [run_id]. If [cancellation] fires, the corresponding build is
-    cancelled in the worker. *)
+(** [exec_process t ~run_id ~cancellation ~fds process] dispatches [process]
+    and transfers [fds] to [t] as part of [run_id]. The caller retains
+    ownership of [fds] and must keep them open until the call finishes. If
+    [cancellation] fires, the corresponding build is cancelled in the worker. *)
 val exec_process
   :  t
   -> run_id:Run_id.t
   -> cancellation:Fiber.Cancel.t
+  -> fds:Fd.t list
   -> Process_runner.request
   -> Process_runner.response Fiber.t
 

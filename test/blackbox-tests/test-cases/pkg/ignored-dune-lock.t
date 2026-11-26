@@ -31,7 +31,7 @@ Test that shows what happens when dune.lock is ignored.
 
 The rule that stages dune.lock also works when forced to use a sandbox.
 
-  $ dune build --sandbox=copy "$(get_build_pkg_dir test)/target"
+  $ dune build --sandbox=copy "$(get_build_pkg_dir test)/_install"
 
 Building test works when the dune.lock is visible to dune.
 
@@ -47,5 +47,5 @@ dune.lock):
 Building fails as the patch cannot be found anymore
 
   $ build_pkg test
-  Error: Don't know how to build _build/_private/default/.pkg/test/target
+  Error: Don't know how to build _build/default/.pkg/test/_install
   [1]

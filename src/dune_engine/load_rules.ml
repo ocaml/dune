@@ -66,6 +66,16 @@ module Build_directory = struct
       { t with dir = Path.Build.parent_exn t.dir; sub_dir })
   ;;
 
+  let is_build_only_root { context_type; sub_dir; _ } =
+    match context_type with
+    | Empty -> false
+    | With_sources { build_only_sub_dirs } ->
+      (match Path.Source.split_first_component sub_dir with
+       | Some (name, rest) when Path.Local.is_root rest ->
+         Filename.Set.mem build_only_sub_dirs name
+       | _ -> false)
+  ;;
+
   let find dir =
     match Dpath.Target_dir.of_target dir with
     | Regular Root | Invalid _ -> Memo.return None
@@ -377,13 +387,17 @@ let add_non_fallback_rules ~init ~dir ~source_filenames rules =
 module Normal = struct
   type t =
     { build_dir_only_sub_dirs : Build_only_sub_dirs.t
+    ; sources : (Rule.t Filename.Map.t * Filename.Array.Set.t) option
     ; directory_targets : Loc.t Path.Build.Map.t
     ; rules : Rules.t Memo.Lazy.t
     }
 
-  let combine_exn r { build_dir_only_sub_dirs; directory_targets; rules } =
+  (* [r] is the parent of the directory that redirects to it. The directory
+       inherits its rules, not its sources. *)
+  let combine_exn r { build_dir_only_sub_dirs; sources; directory_targets; rules } =
     { build_dir_only_sub_dirs =
         Build_only_sub_dirs.union r.build_dir_only_sub_dirs build_dir_only_sub_dirs
+    ; sources
     ; directory_targets = Path.Build.Map.union_exn r.directory_targets directory_targets
     ; rules =
         Memo.lazy_ ~name:"union-rules" (fun () ->
@@ -439,7 +453,7 @@ module Normal = struct
 
   let make_rules_gen_result
         ~of_
-        { Gen_rules.Rules.build_dir_only_sub_dirs; directory_targets; rules }
+        { Gen_rules.Rules.build_dir_only_sub_dirs; sources; directory_targets; rules }
     =
     check_keys_are_descendant ~of_ ~what:"directory target" directory_targets;
     check_keys_are_descendant ~of_ ~what:"sub-directories" build_dir_only_sub_dirs;
@@ -449,7 +463,7 @@ module Normal = struct
         check_all_rules_are_descendant ~of_ rules;
         rules)
     in
-    { build_dir_only_sub_dirs; directory_targets; rules }
+    { build_dir_only_sub_dirs; sources; directory_targets; rules }
   ;;
 end
 
@@ -483,6 +497,8 @@ let call_rules_generator
 let rec gen_rules_impl d =
   match Build_directory.parent d with
   | None -> call_rules_generator ~parent_rules:None d
+  | Some _ when Build_directory.is_build_only_root d ->
+    call_rules_generator ~parent_rules:None d
   | Some d' ->
     gen_rules d'
     >>= (function
@@ -496,6 +512,19 @@ and gen_rules x = Memo.exec (Lazy.force gen_rules_memo) x
 
 and gen_rules_memo =
   lazy (Memo.create ~input:(module Build_directory) "gen-rules" gen_rules_impl)
+;;
+
+(* The source sub-directories the rules of [dir] declare. *)
+let declared_source_subdirs ~dir =
+  Build_directory.find dir
+  >>= function
+  | None -> Memo.return Filename.Array.Set.empty
+  | Some parent ->
+    let+ parent_rules = gen_rules parent in
+    (match parent_rules with
+     | Under_directory_target _ -> Filename.Array.Set.empty
+     | Normal { sources = None; _ } -> Filename.Array.Set.empty
+     | Normal { sources = Some (_, dirs); _ } -> dirs)
 ;;
 
 let report_rule_internal_dir_conflict target_name loc =
@@ -634,8 +663,9 @@ let rec load_build_dir ~dir : Loaded.t Memo.t =
   Memo.exec (Lazy.force load_build_dir_memo) dir
 
 and allowed_dirs ~dir ~subdir : restriction Memo.t =
-  let* subdirs = source_subdirs_of_build_dir ~dir in
-  if Filename.Array.Set.mem subdirs subdir
+  let* subdirs = source_subdirs_of_build_dir ~dir
+  and* declared = declared_source_subdirs ~dir in
+  if Filename.Array.Set.mem subdirs subdir || Filename.Array.Set.mem declared subdir
   then Memo.return Unrestricted
   else
     let+ loaded = load_build_dir ~dir in
@@ -654,19 +684,22 @@ and allowed_by_parent ~dir =
   allowed_dirs ~dir:(Path.Build.parent_exn dir) ~subdir:(Path.Build.basename dir)
 
 and descendants_to_keep
-      { Build_directory.dir; context_name = _; context_type; sub_dir }
+      ({ Build_directory.dir; context_name = _; context_type; sub_dir } as build_dir)
       (build_dir_only_sub_dirs : Subdir_set.t)
       ~source_dirs
       rules_produced
   =
   let+ allowed_by_parent =
     match context_type, Path.Source.to_string sub_dir with
-    | With_sources, ".dune" ->
+    | With_sources _, ".dune" ->
       (* GROSS HACK: this is to avoid a cycle as the rules for all
            directories force the generation of ".dune/configurator". We need a
            better way to deal with such cases. *)
       Memo.return Unrestricted
-    | _ -> allowed_by_parent ~dir
+    | _ ->
+      if Build_directory.is_build_only_root build_dir
+      then Memo.return Unrestricted
+      else allowed_by_parent ~dir
   in
   let allowed_grand_descendants_of_parent =
     match allowed_by_parent with
@@ -717,7 +750,7 @@ and load_build_directory_exn
   >>= function
   | Under_directory_target { directory_target_ancestor } ->
     Memo.return (Loaded.Under_directory_target { directory_target_ancestor })
-  | Normal { rules; build_dir_only_sub_dirs; directory_targets } ->
+  | Normal { rules; build_dir_only_sub_dirs; directory_targets; sources } ->
     let build_dir_only_sub_dirs =
       Path.Build.Map.find build_dir_only_sub_dirs dir
       |> Option.value ~default:Subdir_set.empty
@@ -744,9 +777,9 @@ and load_build_directory_exn
          must not be copied to the build directory. *)
     (* Take into account the source files *)
     let* { source_filenames; source_dirs } =
-      match context_type with
-      | Empty -> Memo.return Source_files_and_dirs.empty
-      | With_sources ->
+      match context_type, sources with
+      | Empty, None -> Memo.return Source_files_and_dirs.empty
+      | (Empty | With_sources _), _ ->
         (* Directory targets are already checked above. *)
         if not (Subdir_set.is_empty build_dir_only_sub_dirs)
         then
@@ -762,14 +795,30 @@ and load_build_directory_exn
               | Some target_name ->
                 report_rule_internal_dir_conflict target_name (Rule.loc rule)));
         let source_paths_to_ignore = source_paths_to_ignore ~dir rules in
-        source_files_and_dirs source_paths_to_ignore sub_dir
+        (match sources with
+         | Some (files, dirs) ->
+           Memo.return
+             { Source_files_and_dirs.source_filenames =
+                 Filename.Array.Set.diff
+                   (Filename.Map.keys files |> Filename.Array.Set.of_sorted_list)
+                   source_paths_to_ignore.filenames
+             ; source_dirs = Filename.Array.Set.diff dirs source_paths_to_ignore.dirnames
+             }
+         | None -> source_files_and_dirs source_paths_to_ignore sub_dir)
     in
-    let source_file_copies =
-      let ctx_dir = Context_name.build_dir context_name in
-      create_source_file_copies
-        ~dir:sub_dir
-        ~ctx_dir
-        ~non_target_source_filenames:source_filenames
+    let source_file_copies, copy_rules =
+      match sources with
+      | Some (files, _) ->
+        ( []
+        , Filename.Array.Set.to_list_map source_filenames ~f:(Filename.Map.find_exn files)
+        )
+      | None ->
+        let ctx_dir = Context_name.build_dir context_name in
+        ( create_source_file_copies
+            ~dir:sub_dir
+            ~ctx_dir
+            ~non_target_source_filenames:source_filenames
+        , [] )
     in
     (* Compile the rules and cleanup stale artifacts *)
     let rules =
@@ -779,7 +828,7 @@ and load_build_directory_exn
         (* If there are no source files to copy, fallback rules are
              automatically kept *)
         rules
-      else add_non_fallback_rules ~init:[] ~dir ~source_filenames rules
+      else add_non_fallback_rules ~init:copy_rules ~dir ~source_filenames rules
     in
     let* descendants_to_keep =
       descendants_to_keep build_dir build_dir_only_sub_dirs ~source_dirs rules_produced
@@ -799,7 +848,7 @@ and load_build_directory_exn
        ~subdirs_to_keep);
     let+ aliases =
       match context_type with
-      | With_sources -> compute_alias_expansions ~collected ~dir
+      | With_sources _ -> compute_alias_expansions ~collected ~dir
       | Empty ->
         if not (Alias.Name.Map.is_empty collected.aliases)
         then

@@ -37,6 +37,7 @@ module Rule_plugin_runner = Rule_plugin_runner
 module Artifact_substitution = Artifact_substitution
 module Mach_o = Mach_o
 module Dune_load = Dune_load
+module Partitions = Partitions
 module Opam_create = Opam_create
 module Link_mode = Link_mode
 module Utop = Utop

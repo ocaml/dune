@@ -33,6 +33,8 @@ val modules_and_obj_dir
 (** Modules attached to a library, executable, or melange.emit stanza. *)
 val modules : t -> libs:Lib.DB.t -> for_:for_ -> Modules.t Memo.t
 
+val find_library : t -> Lib_id.Local.t -> Library.t option
+
 val source_in_dir
   :  dir:Path.Build.t
   -> Path.Local.t

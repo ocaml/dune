@@ -202,7 +202,21 @@ let decode =
          field_o
            "dir"
            (let+ loc, s = Syntax.since Stanza.syntax (3, 21) >>> located string in
-            loc, Path.Source.relative ~error_loc:loc dir s)
+            let outside what =
+              User_error.raise
+                ~loc
+                [ Pp.textf
+                    "Directory %S is outside the project rooted at %S."
+                    what
+                    (Path.Source.to_string dir)
+                ; Pp.text "The directory of a package must be inside its project."
+                ]
+            in
+            if not (Filename.is_relative s) then outside s;
+            let path = Path.Source.relative ~error_loc:loc dir s in
+            if not (Path.Source.is_descendant path ~of_:dir)
+            then outside (Path.Source.to_string path);
+            loc, path)
        and+ deprecated_package_names =
          name_map
            (Syntax.since Stanza.syntax (2, 0))

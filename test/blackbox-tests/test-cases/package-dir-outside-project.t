@@ -17,21 +17,39 @@ Paths that stay inside the project are accepted:
   $ build_with_dir .
   $ build_with_dir a/../b
 
-Paths that leave the project should be rejected, but are currently accepted:
+Paths that leave the project are rejected:
 
   $ build_with_dir ..
+  File "sub/dune-project", line 2, characters 23-25:
+  2 | (package (name p) (dir ..) (allow_empty))
+                             ^^
+  Error: Directory "." is outside the project rooted at "sub".
+  The directory of a package must be inside its project.
+  [1]
   $ build_with_dir ../other
+  File "sub/dune-project", line 2, characters 23-31:
+  2 | (package (name p) (dir ../other) (allow_empty))
+                             ^^^^^^^^
+  Error: Directory "other" is outside the project rooted at "sub".
+  The directory of a package must be inside its project.
+  [1]
 
 A sibling directory sharing a prefix with the project is still outside it:
 
   $ build_with_dir ../sub2
+  File "sub/dune-project", line 2, characters 23-30:
+  2 | (package (name p) (dir ../sub2) (allow_empty))
+                             ^^^^^^^
+  Error: Directory "sub2" is outside the project rooted at "sub".
+  The directory of a package must be inside its project.
+  [1]
 
-Absolute paths should be rejected too, but currently crash:
+Absolute paths are rejected too:
 
-  $ build_with_dir /tmp 2>&1 | head -n 5
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Local.relative: received absolute path", { t = "sub"; path = "/tmp" })
+  $ build_with_dir /tmp
+  File "sub/dune-project", line 2, characters 23-27:
+  2 | (package (name p) (dir /tmp) (allow_empty))
+                             ^^^^
+  Error: Directory "/tmp" is outside the project rooted at "sub".
+  The directory of a package must be inside its project.
   [1]

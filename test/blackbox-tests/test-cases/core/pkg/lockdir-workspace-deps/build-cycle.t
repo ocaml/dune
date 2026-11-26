@@ -20,7 +20,6 @@ must diagnose the cycle independently of the solver.
   $ dune build a.cma 2>&1 | censor
   Error: Dependency cycle between:
      library "a" in _build/default
-  -> _build/_private/default/.packages/$DIGEST/lib/a/META
-  -> _build/_private/default/.pkg/b/target
+  -> library "b" in _build/default/.pkg/b
   -> library "a" in _build/default
   [1]

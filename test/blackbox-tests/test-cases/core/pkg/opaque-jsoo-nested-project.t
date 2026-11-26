@@ -21,16 +21,12 @@ A fake compiler writes a marker to its output.
   $ echo '(executable (name main) (modes js) (libraries foo))' > web/dune
   $ echo 'let () = print_int Foo.value' > web/main.ml
   $ make_lockdir
-  $ make_lockpkg foo <<EOF
-  > (version 0.0.1)
-  > (source (copy "$PWD/../_foo"))
-  > (build (run dune build -p foo @install --promote-install-files))
-  > EOF
+  $ make_dune_source_lockpkg opaque foo "$PWD/../_foo"
 
   $ dune build web/main.bc.js
   $ cat _build/default/web/main.bc.js
   fake JS compiler
   $ find _build/default/.js -name '*.cma.js' | sort
-  _build/default/.js/default/foo/foo.cma.js
+  _build/default/.js/default/.pkg/foo/foo/foo.cma.js
   _build/default/.js/default/stdlib/stdlib.cma.js
 

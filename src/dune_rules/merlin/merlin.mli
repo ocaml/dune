@@ -66,6 +66,7 @@ end
 
 val make
   :  Compilation_context.t
+  -> expander:Expander.t
   -> preprocess:
        Preprocess.Without_instrumentation.t Preprocess.t Module_reference.Per_item.t
   -> preprocessor_deps:Dep_conf.t list
@@ -84,12 +85,10 @@ val add_rules
   :  Super_context.t
   -> dir:Path.Build.t
   -> more_src_dirs:Path.Build.t list
-  -> expander:Expander.t
   -> group
   -> unit Memo.t
 
 val pp_config
   :  t
   -> Context.t
-  -> expander:Expander.t
   -> Processed.pp_flag option Module_reference.Per_item.t Action_builder.t

@@ -47,7 +47,7 @@ let add_ocaml_rule ~sctx ~obj_dir ~mode ~ocaml args =
       (Ok compiler)
       ~dir:(Path.build dir)
       ~env:(Ocaml_runtime_env.toolchain sctx ~dir Env.empty)
-      (Command.Args.hidden_deps_dyn compiler_dep :: args)
+      (compiler_dep :: args)
     |> Super_context.add_rule ~dir sctx)
 ;;
 

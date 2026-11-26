@@ -33,6 +33,16 @@ val local_package_dependencies_with_depopts
   -> dune_version:Package_version.t
   -> (Package_name.t list, Resolve_opam_formula.unsatisfied_formula) result
 
+(** The packages named by a local package's dependency formula and optional
+    dependencies for installation. Both sets of filters are evaluated in
+    [solver_env] with [with-test], [with-dev-setup] and [with-doc] disabled.
+    Nothing is resolved: every branch of a disjunction is named and version
+    constraints are ignored. *)
+val local_package_install_dependency_names
+  :  Local_package.t
+  -> solver_env:Solver_env.t
+  -> Package_name.t list
+
 (** Convert a selected opam package into one lock-directory package branch per
     solver environment. Each solver environment is paired with the packages
     selected on that platform. The caller can discard unreachable branches

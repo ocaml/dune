@@ -2,7 +2,7 @@ open Import
 open Memo.O
 
 let in_dir ~dir =
-  Dune_load.stanzas_in_dir dir
+  Dune_file.stanzas_in_dir dir
   >>= function
   | None -> Memo.return None
   | Some stanzas ->
@@ -17,7 +17,7 @@ let in_dir ~dir =
 ;;
 
 let parent_or_project_root ~dir =
-  let+ project = Dune_load.find_project ~dir in
+  let+ project = Dune_file.find_project ~dir in
   if Dune_project.is_root project ~dir
   then `Project_root
   else (
@@ -147,7 +147,7 @@ module Inherit = struct
         (sprintf "%s-root" name)
         ~input:(module Path.Build)
         (fun dir ->
-           let* project = Dune_load.find_project ~dir
+           let* project = Dune_file.find_project ~dir
            and* envs = Memo.Lazy.force for_context in
            let root = root context project in
            List.fold_left envs ~init:root ~f:(fun acc env -> f ~parent:acc ~dir env))

@@ -54,20 +54,22 @@ module Map_reduce = Source_tree.Dir.Make_map_reduce (Action_builder) (Alias_stat
 let dep_on_alias_rec name dir =
   let open Action_builder.O in
   let dep_on_alias path = dep_on_alias_build_info_if_exists (Alias.make ~dir:path name) in
-  let ctx_name, src_dir = Path.Build.extract_build_context_exn dir in
+  let ctx_name, _ = Path.Build.extract_build_context_exn dir in
   let f =
     let build_dir =
       Context_name.build_dir (Context_name.of_string (Filename.to_string ctx_name))
     in
     fun dir ->
-      let build_path = Path.Build.append_source build_dir (Source_tree.Dir.path dir) in
+      let build_path =
+        Path.Build.append_local build_dir (Source_tree.Dir.source_path dir)
+      in
       let* { Alias_build_info.alias_status = found_in_source
            ; allowed_build_only_subdirs = _
            }
         =
         dep_on_alias build_path
       and* stanzas_in_dir =
-        Action_builder.of_memo (Dune_load.stanzas_in_dir build_path)
+        Action_builder.of_memo (Dune_file.stanzas_in_dir build_path)
       in
       match stanzas_in_dir with
       | None -> Action_builder.return found_in_source
@@ -88,7 +90,7 @@ let dep_on_alias_rec name dir =
           ~init:found_in_source
           ~f:Alias_status.combine
   in
-  Source_tree.find_dir src_dir
+  Source_file_dir.source_tree_dir ~dir
   |> Action_builder.of_memo
   >>= function
   | None -> Action_builder.return Alias_status.Not_defined

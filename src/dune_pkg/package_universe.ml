@@ -111,6 +111,18 @@ let selected_dependencies_of_local_package t name =
   local_dependencies t name ~with_test:true ~include_depopts:true
 ;;
 
+let install_dependencies_of_local_package t name =
+  let local_package = Package_name.Map.find_exn t.local_packages name in
+  let named =
+    Lock_pkg.local_package_install_dependency_names
+      local_package
+      ~solver_env:(lock_dir_solver_env t)
+    |> Package_name.Set.of_list
+  in
+  selected_dependencies_of_local_package t name
+  |> List.filter ~f:(Package_name.Set.mem named)
+;;
+
 let immediate_dependencies t name =
   match Package_name.Map.find t.lock_packages name with
   | Some pkg ->
@@ -172,6 +184,18 @@ let check_for_unnecessary_packages_in_lock_dir t =
 ;;
 
 let up_to_date local_packages (lock_dir : Lock_dir.t) =
+  Lock_dir.Packages.to_pkg_list lock_dir.packages
+  |> List.iter ~f:(fun { Lock_dir.Pkg.info = { name; _ }; _ } ->
+    Option.iter
+      (Package_name.Map.find local_packages name)
+      ~f:(fun (package : Local_package.t) ->
+        User_error.raise
+          ~loc:package.loc
+          ~hints:lockdir_regenerate_hints
+          [ Pp.textf
+              "A package named %S is defined locally but is also present in the lockdir"
+              (Package_name.to_string name)
+          ]));
   let local_packages = Package_name.Map.values local_packages in
   let dependency_hash = Lock_dir.dependency_hash lock_dir.packages ~local_packages in
   match Option.map lock_dir.dependency_hash ~f:snd, dependency_hash with

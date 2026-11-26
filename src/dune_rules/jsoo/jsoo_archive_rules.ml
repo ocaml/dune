@@ -13,7 +13,7 @@ module Library_key = struct
 end
 
 let find_library ~expander ~dir ~lib_name =
-  Dune_load.stanzas_in_dir dir
+  Dune_file.stanzas_in_dir dir
   >>= function
   | None -> Memo.return None
   | Some dune_file ->
@@ -43,6 +43,7 @@ let library_info_memo =
        | None -> Memo.return None
        | Some lib ->
          let* scope = Scope.DB.find_by_dir lib_dir in
+         let* scope = Scope.DB.for_package scope (Library.package lib) in
          let lib_id = Library.to_lib_id ~dir:lib_dir lib in
          let+ local_lib, compile_info =
            Lib.DB.get_compile_info

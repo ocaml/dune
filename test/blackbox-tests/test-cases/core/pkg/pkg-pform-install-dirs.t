@@ -14,11 +14,7 @@ package using %{pkg:...}.
   $ (cd _provider && make_dune_project_with_package 3.24 foo)
   $ make_named_package_project consumer 3.26 foo
   $ make_lockdir
-  $ make_lockpkg foo <<EOF
-  > (version 0.0.1)
-  > (source (copy "$PWD/_provider"))
-  > (dune)
-  > EOF
+  $ make_dune_source_lockpkg opaque foo "$PWD/_provider"
 
 The installation records individual files, not the directory itself, so
 appending a path to the directory pform fails.

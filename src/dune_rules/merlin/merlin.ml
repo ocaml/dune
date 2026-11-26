@@ -886,15 +886,16 @@ module Unprocessed = struct
     { ident : Merlin_ident.t
     ; config : config
     ; modules : Modules.With_vlib.t
+    ; scope : Scope.t
+    ; expander : Expander.t
     }
 
-  let make cctx ~preprocess ~preprocessor_deps ~libname ~ident =
+  let make cctx ~expander ~preprocess ~preprocessor_deps ~libname ~ident =
     let for_ = Compilation_context.for_ cctx in
     let obj_dir = Compilation_context.obj_dir cctx in
     let flags = Compilation_context.flags cctx in
-    let dialects =
-      Compilation_context.scope cctx |> Scope.project |> Dune_project.dialects
-    in
+    let scope = Compilation_context.scope cctx in
+    let dialects = Dune_project.dialects (Scope.project scope) in
     (* Merlin shouldn't cause the build to fail, so we just ignore errors *)
     let objs_dirs =
       Path.Set.singleton @@ obj_dir_of_lib `Private for_ (Obj_dir.of_local obj_dir)
@@ -922,7 +923,7 @@ module Unprocessed = struct
       ; parameters = Compilation_context.parameters cctx
       }
     in
-    { ident; config; modules = Compilation_context.modules cctx }
+    { ident; config; modules = Compilation_context.modules cctx; scope; expander }
   ;;
 
   let encode_command =
@@ -982,7 +983,10 @@ module Unprocessed = struct
     | _ -> Action_builder.return None
   ;;
 
-  let pp_flags ctx ~for_ ~expander lib_name preprocess
+  let pp_flags
+        { config = { for_; libname = lib_name; _ }; expander; scope; _ }
+        ctx
+        preprocess
     : Processed.pp_flag option Action_builder.t
     =
     match preprocess with
@@ -997,9 +1001,6 @@ module Unprocessed = struct
        | Pps { loc; pps; flags; staged = _ } ->
          let open Action_builder.O in
          let+ exe, flags =
-           let* scope =
-             Expander.dir expander |> Scope.DB.find_by_dir |> Action_builder.of_memo
-           in
            Ppx_driver.get_ppx_driver ctx ~for_ ~loc ~expander ~lib_name ~flags ~scope pps
          in
          let args = encode_command ~bin:(Path.build exe) ~args:("--as-ppx" :: flags) in
@@ -1064,21 +1065,17 @@ module Unprocessed = struct
        Dep.Map.map facts ~f:ignore, (x, pp_deps))
   ;;
 
-  let pp_config t ctx ~expander =
-    Per_item_action_builder.map
-      t.config.preprocess
-      ~f:(pp_flags ctx ~for_:t.config.for_ ~expander t.config.libname)
+  let pp_config t ctx =
+    Per_item_action_builder.map t.config.preprocess ~f:(pp_flags t ctx)
   ;;
 
   (* Like [pp_config], but also returns the dependencies of the PPX rewriters
      (see [ppx_deps_of_builder]). *)
-  let pp_config_and_deps t ctx ~expander =
+  let pp_config_and_deps t ctx =
     let open Action_builder.O in
     let+ pp_config_and_deps =
       Per_item_action_builder.map t.config.preprocess ~f:(fun preprocess ->
-        let pp_flag =
-          pp_flags ctx ~for_:t.config.for_ ~expander t.config.libname preprocess
-        in
+        let pp_flag = pp_flags t ctx preprocess in
         match preprocess with
         | Pps _ -> ppx_deps_of_builder pp_flag
         | No_preprocessing | Action _ | Future_syntax _ ->
@@ -1193,6 +1190,8 @@ module Unprocessed = struct
 
   let process
         ({ modules
+         ; scope
+         ; expander
          ; ident = _
          ; config =
              { stdlib_dir
@@ -1212,11 +1211,10 @@ module Unprocessed = struct
         sctx
         ~dir
         ~more_src_dirs
-        ~expander
     =
     let open Action_builder.O in
     let context = Super_context.context sctx in
-    let* pp_config, pp_config_deps = pp_config_and_deps t context ~expander in
+    let* pp_config, pp_config_deps = pp_config_and_deps t context in
     let* (), preprocessor_deps =
       match preprocessor_deps with
       | [] -> Action_builder.return ((), Some Path.Set.empty)
@@ -1262,7 +1260,6 @@ module Unprocessed = struct
         | Melange ->
           Action_builder.of_memo
             (let open Memo.O in
-             let* scope = Scope.DB.find_by_dir (Expander.dir expander) in
              let libs = Scope.libs scope in
              Lib.DB.find libs (Lib_name.of_string "melange")
              >>= function
@@ -1285,7 +1282,9 @@ module Unprocessed = struct
                List.concat [ requires_compile; libs ])
       in
       let+ flags = flags
-      and+ indexes, indexes_digest = Ocaml_index.context_indexes context ~for_
+      and+ indexes, indexes_digest =
+        let owner = Dune_load.project_owner (Scope.project scope) in
+        Ocaml_index.context_indexes context ~for_ ~owner
       and+ use_hidden_includes =
         let+ ocaml = Action_builder.of_memo (Context.ocaml context) in
         Ocaml.Version.supports_hidden_includes ocaml.version
@@ -1339,7 +1338,7 @@ type group = Unprocessed.t Nonempty_list.t
 
 let group ~default ~alternatives = (default :: alternatives : group)
 
-let dot_merlin sctx ~dir ~more_src_dirs ~expander (default :: alternatives : group) =
+let dot_merlin sctx ~dir ~more_src_dirs (default :: alternatives : group) =
   let { Unprocessed.ident; _ } = default in
   let merlin_file = Merlin_ident.merlin_file_path dir ident in
   let* () =
@@ -1350,7 +1349,7 @@ let dot_merlin sctx ~dir ~more_src_dirs ~expander (default :: alternatives : gro
   let configurations =
     let open Action_builder.O in
     let process configuration =
-      Unprocessed.process configuration sctx ~dir ~more_src_dirs ~expander
+      Unprocessed.process configuration sctx ~dir ~more_src_dirs
     in
     let+ default = process default
     and+ alternatives = List.map alternatives ~f:process |> Action_builder.all in
@@ -1365,10 +1364,10 @@ let dot_merlin sctx ~dir ~more_src_dirs ~expander (default :: alternatives : gro
   Super_context.add_rule sctx ~dir action
 ;;
 
-let add_rules sctx ~dir ~more_src_dirs ~expander group =
+let add_rules sctx ~dir ~more_src_dirs group =
   Memo.when_
     (Context.merlin (Super_context.context sctx))
-    (fun () -> dot_merlin sctx ~more_src_dirs ~expander ~dir group)
+    (fun () -> dot_merlin sctx ~more_src_dirs ~dir group)
 ;;
 
 let more_src_dirs dir_contents ~source_dirs =

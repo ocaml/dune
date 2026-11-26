@@ -105,7 +105,7 @@ Now we finally make the OCaml package for testing through the lock file:
 This should display the ocaml from the lock file rather than shadowsystemocaml
 
   $ DUNE_CONFIG__SYS_OCAML_VERSION=4.14.1 dune build @foo 2>&1 | censor
-  $PWD/_build/_private/default/.pkg/mycaml/target/bin/ocamlc
+  $PWD/_build/default/.pkg/mycaml/_install/bin/ocamlc
 
 A locked compiler package with a .files overlay must not form a dependency cycle
 when a dune file evaluates %{ocaml_version} in a top-level enabled_if stanza.
@@ -208,21 +208,22 @@ generator inputs before each build so all four rules must run again.
   $ rebuild() {
   >   echo >>lexer.mll && echo >>parser.mly
   >   dune build lexer.ml parser.ml toplevel-output private-available
-  >   dune trace cat | grep -c '"name":"start".*mycaml-tools/target/bin/ocaml'
+  >   dune trace cat | grep -c '"name":"start".*mycaml-tools/_install/bin/ocaml'
   >   cat _build/default/lexer.ml _build/default/parser.ml \
   >     _build/default/toplevel-output _build/default/private-available
   > }
-Currently, a package scoped to the directory does not see the tools of the
-transitive compiler package and falls back to the ambient copies, which fail:
+A package scoped to the directory sees them:
 
   $ make_dune_project 3.26
   $ echo '(package (name main) (allow_empty) (dir .))' >>dune-project
-  $ rebuild 2>/dev/null
-  0
-  false
-  [1]
+  $ rebuild
+  3
+  let source = "managed lexer"
+  let source = "managed parser"
+  managed toplevel
+  true
 
-An unscoped package sees them:
+An unscoped package also sees them:
 
   $ make_dune_project 3.26
   $ echo '(package (name main) (allow_empty))' >>dune-project

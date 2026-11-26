@@ -3,9 +3,8 @@ module Pkg = Dune_pkg.Lock_dir.Pkg
 
 type t := Dune_pkg.Lock_dir.t
 
-val get_with_path : Context_name.t -> (Path.t * t, User_message.t) result Memo.t
-val get : Context_name.t -> (t, User_message.t) result Memo.t
-val get_exn : Context_name.t -> t Memo.t
+val get_with_path : Context_name.t -> (Path.t * t) Memo.t
+val get : Context_name.t -> t Memo.t
 
 (** The lock dir of the tool with the given name. User error if it is a tool
     group whose lock dir is not in sync with the group. *)
@@ -53,19 +52,6 @@ val tool_names : unit -> Dune_pkg.Tool_name.Set.t Memo.t
 
 (** Returns the lock directories present in the given workspace. *)
 val lock_dirs_of_workspace : Workspace.t -> Path.Source.Set.t Memo.t
-
-(** Returns all packages defined in workspace projects (excluding data-only
-    directories). *)
-val workspace_packages : unit -> Package.t Package.Name.Map.t Memo.t
-
-(** Evaluates [enabled_if] for each package in a project. *)
-val eval_project_packages
-  :  Package.t Package.Name.Map.t
-  -> (Package.t * [ `Enabled | `Disabled ]) Package.Name.Map.t Memo.t
-
-(** Returns workspace packages that are enabled and not excluded by
-    [--only-packages]. *)
-val visible_workspace_packages : unit -> Package.t Package.Name.Map.t Memo.t
 
 module Sys_vars : sig
   type t =

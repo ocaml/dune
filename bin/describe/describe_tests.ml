@@ -85,12 +85,13 @@ module Crawl = struct
   (* Main entry: crawl and describe all test stanzas *)
   let tests sctx : Test_description.t list Memo.t =
     let context = Super_context.context sctx in
-    let* dune_files = Dune_load.dune_files (Context.name context) in
+    let* dune_files =
+      Dune_file.dune_files ~root:(Context_name.build_dir (Context.name context))
+    in
     Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
       let* stanzas = Dune_file.stanzas dune_file in
-      let source_dir = Dune_file.dir dune_file in
-      let dir = Path.Build.append_source (Context.build_dir context) source_dir in
-      let source_dir = Path.Source.to_string source_dir in
+      let dir = Dune_file.output_dir dune_file in
+      let source_dir = Path.Local.to_string (Dune_file.dir dune_file) in
       Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir ~source_dir)
       >>| List.concat)
     >>| List.concat

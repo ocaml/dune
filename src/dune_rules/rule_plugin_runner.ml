@@ -561,7 +561,7 @@ module Registry = struct
 
   let eval_query ~dir ~context = function
     | Protocol.Query.Directory ->
-      Memo.return (Protocol.Query.Response.Directory (Path.Source.to_string dir))
+      Memo.return (Protocol.Query.Response.Directory (Path.Local.to_string dir))
     | Profile ->
       let+ profile = Per_context.profile context in
       Protocol.Query.Response.Profile (Profile.to_string profile)
@@ -589,7 +589,9 @@ module Registry = struct
     let* process =
       let key = Dune_project.root project, context, definition_name in
       let prog = Path.to_absolute_filename (Path.build executable) in
-      let cwd = Path.Source.of_local definition_dir |> Path.source in
+      (* A plugin of a mounted package runs in the package's private copy of
+         its source, as its dune files in OCaml syntax do. *)
+      let* cwd = Pkg_rules.exec_dir (Context.name host) definition_dir in
       let* env = Context.installed_env host in
       get_process ~key ~definition_loc ~name:definition_name ~prog ~cwd ~env
       |> Memo.of_reproducible_fiber

@@ -1,6 +1,7 @@
 The package graph client -> mid -> cfg -> leaf alternates between workspace
 and locked packages. Although there is no back-edge, looking up the libraries
-of the workspace provider can require building its locked consumer.
+of the workspace provider can require building its locked consumer. This must
+not report a cycle.
 
   $ mkdir _leaf _mid cfg client
   $ (cd _leaf && make_dune_project_with_package 3.25 leaf)
@@ -27,10 +28,4 @@ of the workspace provider can require building its locked consumer.
   $ echo '(executable (name main) (libraries mid))' > client/dune
   $ echo 'let () = print_endline Mid.x' > client/main.ml
   $ dune exec ./client/main.exe 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/_private/default/.pkg/mid/target
-  -> library "cfg" in _build/default/cfg
-  -> _build/default/META.cfg
-  -> _build/_private/default/.packages/$DIGEST/lib/cfg/META
-  -> _build/_private/default/.pkg/mid/target
-  [1]
+  leaf via cfg via mid

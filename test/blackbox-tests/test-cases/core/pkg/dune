@@ -113,6 +113,7 @@
  (deps %{bin:md5sum})
  (applies_to
   source-caching.t
+  source-with-directory-symlink.t
   extra-sources.t
   ocamlformat-dev-tool.t
   dev-tool-conflict-test.t
@@ -122,6 +123,7 @@
  (deps %{bin:tar})
  (applies_to
   source-caching.t
+  source-with-directory-symlink.t
   tarball.t
   pin-depends.t
   extra-sources.t

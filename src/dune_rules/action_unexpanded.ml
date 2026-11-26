@@ -289,8 +289,6 @@ end = struct
       ;;
 
       let project = Expander.project
-      let context = Expander.context
-      let host_context = Expander.host_context
       let artifacts = Expander.artifacts
       let map_exe = Expander.map_exe
 
@@ -453,16 +451,7 @@ end = struct
         match prog with
         | Ok prog ->
           let dep, prog, args = Expander.map_exe ~force_host env.expander prog args in
-          let+ () =
-            let* context =
-              if force_host
-              then
-                Action_builder.of_memo (Expander.host_context env.expander)
-                >>| Context.name
-              else Action_builder.return (Expander.context env.expander)
-            in
-            Pkg_rules.compiler_tool_dep context dep
-          in
+          let+ () = Pkg_rules.compiler_tool_dep dep in
           Ok prog, args, [ dep ]
         | Error _ as v -> Action_builder.return (v, args, [])
       in

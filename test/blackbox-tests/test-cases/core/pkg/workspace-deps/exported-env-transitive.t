@@ -52,7 +52,7 @@ must still have access to files under `$WS1_SHARE`.
 
   $ dune build @check 2>&1 | censor
   hello-from-ws1
-  $ cat _build/_private/default/.pkg/l2/target/share/l2/out.txt
+  $ cat _build/default/.pkg/l2/_install/share/l2/out.txt
   hello-from-ws1
 
 Also check `l2.exported_env` referencing section dirs (`%{pkg:l1:share}`) and

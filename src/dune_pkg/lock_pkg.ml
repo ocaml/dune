@@ -59,6 +59,22 @@ let local_package_dependencies_with_depopts
     depends @ depopts)
 ;;
 
+let local_package_install_dependency_names local_package ~solver_env =
+  let env = local_package_env local_package ~solver_env in
+  let env var =
+    let name = Package_variable_name.of_opam (OpamVariable.Full.variable var) in
+    if
+      OpamVariable.Full.is_global var
+      && Package_variable_name.one_of
+           name
+           Package_variable_name.[ with_test; with_dev_setup; with_doc ]
+    then Some (OpamVariable.B false)
+    else env var
+  in
+  filtered_names env (Dependency_formula.to_filtered_formula local_package.dependencies)
+  @ filtered_depopt_names env local_package
+;;
+
 let partial_eval_filter = function
   | None -> `Filter None
   | Some f ->

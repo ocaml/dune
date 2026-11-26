@@ -473,6 +473,7 @@ end
 
 type db =
   { parent : db option
+  ; package_scope : Package.Name.t -> (Path.t * db) option Memo.t
   ; resolve : Lib_name.t -> resolve_result list Memo.t
   ; resolve_lib_id : Lib_id.t -> resolve_result Memo.t
   ; instantiate :
@@ -503,19 +504,7 @@ let ppx_runtime_deps t ~for_ =
   Memo.return (Compilation_mode.Per_mode.get ~for_ t.ppx_runtime_deps)
 ;;
 
-let is_local t =
-  match Lib_info.obj_dir t.info |> Obj_dir.byte_dir with
-  | External _ -> false
-  | In_source_tree _ -> true
-  | In_build_dir dir ->
-    (match Path.Build.extract_build_context dir with
-     | None -> true
-     | Some (name, _) ->
-       not
-         (Context_name.equal
-            (Context_name.of_string (Filename.to_string name))
-            Private_context.t.name))
-;;
+let is_local t = Lib_info.obj_dir t.info |> Obj_dir.to_local |> Option.is_some
 
 let resolve_main_module_name t =
   let open Resolve.O in
@@ -1335,6 +1324,17 @@ end = struct
              | Private (_, Some _) -> Resolve.Memo.return ()
              | _ ->
                let open Memo.O in
+               let* db =
+                 match Lib_info.package lib.info, Lib_info.status lib.info with
+                 | None, _ | Some _, (Public _ | Private _) -> Memo.return db
+                 | Some package, (Installed _ | Installed_private _) ->
+                   db.package_scope package
+                   >>| (function
+                    | Some (root, scope)
+                      when Path.is_descendant (Lib_info.src_dir lib.info) ~of_:root ->
+                      scope
+                    | None | Some _ -> db)
+               in
                find_internal db lib.name
                >>= (function
                 | Status.Found lib' ->
@@ -1719,7 +1719,10 @@ end = struct
            | Status.Found a, Status.Found b ->
              let a_id = Lib_info.lib_id a.info in
              let b_id = Lib_info.lib_id b.info in
-             (match Lib_id.equal a_id b_id with
+             (match
+                Lib_id.equal a_id b_id
+                && Path.equal (Lib_info.src_dir a.info) (Lib_info.src_dir b.info)
+              with
               | true -> acc
               | false ->
                 let name =
@@ -2285,10 +2288,11 @@ module DB = struct
 
   type t = db
 
-  let create ~parent ~resolve ~resolve_lib_id ~all ~instrument_with () =
+  let create ~parent ~package_scope ~resolve ~resolve_lib_id ~all ~instrument_with () =
     let rec t =
       lazy
         { parent
+        ; package_scope
         ; resolve
         ; resolve_lib_id
         ; all = Memo.lazy_ ~name:"library-db-all" all
@@ -2299,51 +2303,45 @@ module DB = struct
     Lazy.force t
   ;;
 
-  let resolve_in_findlib =
+  let create_from_findlib =
     let bigarray = Lib_name.of_string "bigarray" in
-    fun findlib ~has_bigarray_library name ->
-      let open Memo.O in
-      Findlib.find findlib name
-      >>| function
-      | Ok entry ->
-        Some
-          (match entry with
-           | Library lib -> Found (Dune_package.Lib.info lib)
-           | Deprecated_library_name d ->
-             Redirect_in_the_same_db (d.loc, d.new_public_name)
-           | Hidden_library lib ->
-             Hidden (Hidden.unsatisfied_exists_if (Dune_package.Lib.info lib)))
-      | Error e ->
-        (match e with
-         | Invalid_dune_package why -> Some (Invalid why)
-         | Not_found when (not has_bigarray_library) && Lib_name.equal name bigarray ->
-           (* Recent versions of OCaml already include a [bigrray] library,
-              so we just silently ignore dependencies on it. The more
-              correct thing to do would be to redirect it to the stdlib,
-              but the stdlib isn't first class. *)
-           Some Ignore
-         | Not_found -> None)
-  ;;
-
-  let create_from_findlib findlib ~has_bigarray_library =
-    let resolve_in_findlib = resolve_in_findlib findlib ~has_bigarray_library in
-    let resolve name =
-      let open Memo.O in
-      resolve_in_findlib name
-      >>| function
-      | Some res -> [ res ]
-      | None -> [ Not_found ]
-    in
-    create
-      ()
-      ~parent:None
-      ~resolve
-      ~resolve_lib_id:(fun lib_id ->
+    fun findlib ~has_bigarray_library ~parent ->
+      let resolve name =
         let open Memo.O in
-        resolve_in_findlib (Lib_id.name lib_id) >>| Option.value ~default:Not_found)
-      ~all:(fun () ->
-        let open Memo.O in
-        Findlib.all_packages findlib >>| List.map ~f:Dune_package.Entry.name)
+        Findlib.find findlib name
+        >>| function
+        | Ok entry ->
+          [ (match entry with
+             | Library lib -> Found (Dune_package.Lib.info lib)
+             | Deprecated_library_name d ->
+               Redirect_in_the_same_db (d.loc, d.new_public_name)
+             | Hidden_library lib ->
+               Hidden (Hidden.unsatisfied_exists_if (Dune_package.Lib.info lib)))
+          ]
+        | Error e ->
+          [ (match e with
+             | Invalid_dune_package why -> Invalid why
+             | Not_found when (not has_bigarray_library) && Lib_name.equal name bigarray
+               ->
+               (* Recent versions of OCaml already include a [bigrray] library,
+                  so we just silently ignore dependencies on it. The more
+                  correct thing to do would be to redirect it to the stdlib,
+                  but the stdlib isn't first class. *)
+               Ignore
+             | Not_found -> Not_found)
+          ]
+      in
+      create
+        ()
+        ~parent
+        ~package_scope:(fun _ -> Memo.return None)
+        ~resolve
+        ~resolve_lib_id:(fun lib_id ->
+          let open Memo.O in
+          resolve (Lib_id.name lib_id) >>| List.hd)
+        ~all:(fun () ->
+          let open Memo.O in
+          Findlib.all_packages findlib >>| List.map ~f:Dune_package.Entry.name)
   ;;
 
   let with_parent t ~parent = { t with parent }
@@ -2355,6 +2353,7 @@ module DB = struct
     create_from_findlib
       findlib
       ~has_bigarray_library:(Ocaml.Version.has_bigarray_library ocaml.version)
+      ~parent:None
       ~instrument_with:(Context.instrument_with context)
   ;;
 

@@ -29,6 +29,14 @@ val env_node : t -> dir:Path.Build.t -> Env_node.t Memo.t
     are on PATH. *)
 val context_env_by_dir : t -> dir:Path.Build.t -> Env.t Memo.t
 
+(** [context_env_by_dir] with [package_bin_dirs] on [PATH], behind the
+    binaries the dir binds explicitly and ahead of the lockdir packages. *)
+val program_env_by_dir
+  :  t
+  -> dir:Path.Build.t
+  -> package_bin_dirs:Path.t list
+  -> Env.t Memo.t
+
 val artifacts_host : t -> dir:Path.Build.t -> Artifacts.t Memo.t
 
 val add_rule

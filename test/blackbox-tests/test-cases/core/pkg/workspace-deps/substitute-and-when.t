@@ -42,8 +42,8 @@ as variables for an absent package.
   >  (system "mkdir -p %{share}/mylock && cp info.txt %{share}/mylock/"))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/mylock/target
-  $ cat _build/_private/default/.pkg/mylock/target/share/mylock/info.txt | censor
+  $ dune build _build/default/.pkg/mylock/_install
+  $ cat _build/default/.pkg/mylock/_install/share/mylock/info.txt | censor
   version=1.2.3
   dev=true
   installed=true

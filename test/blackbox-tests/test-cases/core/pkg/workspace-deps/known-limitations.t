@@ -36,7 +36,7 @@ referenced in `l2.exported_env` cycles through `Context.base_env`:
   $ dune build @check 2>&1 | censor
   Error: Dependency cycle between:
      loading the OCaml compiler for context "default"
-  -> _build/_private/default/.pkg/l1/target/cookie
+  -> _build/default/.pkg/l1/_install/cookie
   -> Computing closure for package "l2"
   -> - package l2
   -> lock directory environment for context "default"
@@ -95,9 +95,9 @@ when `app -> mylock -> ws` cycle because Dune generates rules per directory:
   > EOF
   $ dune build src/app.bc 2>&1 | censor
   Error: Dependency cycle between:
-     _build/_private/default/.pkg/mylock/target
+     _build/default/.pkg/mylock/_install/cookie
   -> _build/_private/default/.packages/$DIGEST/lib/ws/ws.cma
-  -> _build/_private/default/.pkg/mylock/target
+  -> _build/default/.pkg/mylock/_install/cookie
   [1]
   $ cd ..
 
@@ -189,10 +189,9 @@ scoped binary lookup (`ws1` links `ws2` without declaring `(depends ws2)` in
   > (version 0.0.1)
   > (depends ws1)
   > EOF
-  $ dune build _build/_private/default/.pkg/logs/target 2>&1 | censor
+  $ dune build _build/default/.pkg/logs/_install/cookie 2>&1 | censor
   Error: Dependency cycle between:
-     _build/_private/default/.packages/$DIGEST/lib/ws1/ws1.cma
-  -> _build/_private/default/.pkg/logs/target/cookie
+     _build/default/.pkg/logs/_install/cookie
   -> Loading the binaries of logs, ws2 in the lock directory for "default"
   -> looking up binary "sh" in context "default"
   -> _build/default/ws2/ws2.ml
@@ -200,6 +199,6 @@ scoped binary lookup (`ws1` links `ws2` without declaring `(depends ws2)` in
   -> _build/default/ws1/.ws1.objs/byte/ws1.cmo
   -> _build/default/ws1/ws1.cma
   -> _build/_private/default/.packages/$DIGEST/lib/ws1/ws1.cma
-  -> required by _build/_private/default/.pkg/logs/target
+  -> _build/default/.pkg/logs/_install/cookie
   [1]
   $ cd ..

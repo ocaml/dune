@@ -10,9 +10,9 @@ let install_file ~(package : Package.Name.t) ~findlib_toolchain =
 ;;
 
 (** Alias for all the files in [_build/install] that belong to a package. *)
-let package_install ~(context : Build_context.t) ~(pkg : Package.t) =
-  let dir = Path.Build.append_local context.build_dir (Package.dir pkg) in
-  let name = Package.name pkg in
+let package_install ~(context : Build_context.t) ~(pkg : Package.Id.t) =
+  let { Package.Id.name; dir } = pkg in
+  let dir = Path.Build.append_local context.build_dir dir in
   sprintf ".%s-files" (Package.Name.to_string name)
   |> Alias.Name.of_string
   |> Alias.make ~dir
@@ -39,7 +39,7 @@ module Package_paths = struct
     | Generated | Generated_with_diff ->
       let+ use_source_opam =
         if Profile.is_release (Context.profile context)
-        then Build_system.file_exists (Path.source (Path.Source.of_local opam_file))
+        then Source_file_dir.source_file_exists build_opam_file
         else Memo.return false
       in
       Some (if use_source_opam then build_opam_file else generated_opam_file ctx pkg)
@@ -99,22 +99,20 @@ let check_runtime_deps_relative_path local_path ~loc ~lib_info =
       ~hints:
         [ Pp.textf
             "Move the offending dependency somewhere inside `%s'."
-            (Path.build lib_src_dir
-             |> Path.drop_optional_build_context_src_exn
-             |> Path.Source.to_string)
+            (Source_file_dir.source_location lib_src_dir |> Path.to_string)
         ]
   | Some _ -> ()
 ;;
 
 module Stanzas_to_entries : sig
-  val stanzas_to_entries
-    :  Super_context.t
-    -> Install.Entry.Sourced.Unexpanded.t list Package.Name.Map.t Memo.t
-
-  val entries_of_package
+  val package_entries
     :  Super_context.t
     -> Package.Name.t
     -> Install.Entry.Sourced.Unexpanded.t list Memo.t
+
+  val stanzas_to_entries
+    :  Super_context.t
+    -> Install.Entry.Sourced.Unexpanded.t list Package.Name.Map.t Memo.t
 end = struct
   let lib_ppxs ctx ~scope ~(lib : Library.t) =
     match lib.kind with
@@ -515,6 +513,7 @@ end = struct
              (* If preprocessors fail to resolve, this fails rather than
                 skipping the optional executable. *)
              let* compile_info =
+               let* scope = Scope.DB.for_package scope exes.package in
                Scope.resolve_executable_deps scope ~db:(Scope.libs scope) exes
              in
              let+ requires = Lib.Compile.direct_requires compile_info ~for_:Ocaml in
@@ -551,8 +550,7 @@ end = struct
         match kind with
         | File | Directory -> Memo.return ()
         | Source_tree ->
-          let src = Path.Build.drop_build_context_exn entry.src in
-          let+ dir = Source_tree.find_dir src in
+          let+ dir = Source_file_dir.source_tree_dir ~dir:entry.src in
           if Option.is_none dir
           then (
             let msg = Pp.text "This source directory does not exist" in
@@ -585,176 +583,145 @@ end = struct
     List.rev_concat [ files; files_from_dirs; source_trees ]
   ;;
 
-  let is_installable_stanza stanza =
-    match Stanza.repr stanza with
-    | Install_conf.T _
-    | Executables.T { install_conf = Some _; _ }
-    | Library.T _ | Rocq_stanza.Theory.T _ | Documentation.T _ | Plugin.T _ -> true
-    | _ -> false
-  ;;
-
   let stanza_to_entries ~sctx ~dir ~scope ~expander stanza =
-    keep_if expander stanza ~scope
+    (let+ stanza = keep_if expander stanza ~scope in
+     let open Option.O in
+     let* stanza = stanza in
+     let+ package = Stanzas.stanza_package stanza in
+     stanza, package)
     >>= function
-    | None -> Memo.return []
-    | Some stanza ->
-      (match Stanza.repr stanza with
-       | Install_conf.T i | Executables.T { install_conf = Some i; _ } ->
-         let ctx = Super_context.context sctx |> Context.name in
-         entries_of_install_stanza ~ctx ~dir ~expander i
-       | Library.T lib ->
-         let sub_dir = Library.sub_dir lib in
-         let* dir_contents = Dir_contents.get sctx ~dir in
-         lib_install_files sctx ~scope ~dir ~sub_dir lib ~dir_contents
-       | Rocq_stanza.Theory.T theory -> Rocq_rules.install_rules ~sctx ~dir theory
-       | Documentation.T stanza ->
-         let* dir_contents = Dir_contents.get sctx ~dir in
-         let+ mld_contents = Dir_contents.mlds ~stanza dir_contents in
-         doc_install_files ~loc:stanza.loc mld_contents
-       | Plugin.T t -> Plugin_rules.install_rules ~sctx ~dir t
-       | _ -> Memo.return [])
+    | None -> Memo.return None
+    | Some (stanza, package) ->
+      let+ entries =
+        match Stanza.repr stanza with
+        | Install_conf.T i | Executables.T { install_conf = Some i; _ } ->
+          let ctx = Super_context.context sctx |> Context.name in
+          entries_of_install_stanza ~ctx ~dir ~expander i
+        | Library.T lib ->
+          let sub_dir = Library.sub_dir lib in
+          let* dir_contents = Dir_contents.get sctx ~dir in
+          lib_install_files sctx ~scope ~dir ~sub_dir lib ~dir_contents
+        | Rocq_stanza.Theory.T theory -> Rocq_rules.install_rules ~sctx ~dir theory
+        | Documentation.T stanza ->
+          let* dir_contents = Dir_contents.get sctx ~dir in
+          let+ mld_contents = Dir_contents.mlds ~stanza dir_contents in
+          doc_install_files ~loc:stanza.loc mld_contents
+        | Plugin.T t -> Plugin_rules.install_rules ~sctx ~dir t
+        | _ -> Memo.return []
+      in
+      let name = Package.Id.name package in
+      Some (name, entries)
   ;;
 
   module Package_map_traversals = Memo.Map (Package.Name.Map)
 
-  let installable_stanzas_by_package =
-    let memo =
-      Memo.create
-        ~input:(module Context_name)
-        "installable-stanzas-by-package"
-        (fun ctx ->
-           let+ stanzas = Dune_load.dune_files ctx in
-           Dune_file.fold_static_stanzas
-             stanzas
-             ~init:Package.Name.Map.empty
-             ~f:(fun dune_file stanza acc ->
-               if is_installable_stanza stanza
-               then (
-                 match Stanzas.stanza_package stanza with
-                 | None -> acc
-                 | Some pkg ->
-                   Package.Name.Map.Multi.cons
-                     acc
-                     (Package.Id.name pkg)
-                     (Dune_file.dir dune_file, stanza))
-               else acc))
-    in
-    Memo.exec memo
-  ;;
-
-  let entries_of_package_and_stanzas sctx (pkg : Package.t) stanzas =
+  let package_entries (sctx, package_name) =
     let context = Super_context.context sctx in
     let ctx = Context.build_context context in
-    let+ init =
-      let* opam_file = Package_paths.opam_file context pkg in
-      let init =
-        let file section local_file dst =
-          Install.Entry.Unexpanded.make
-            section
-            local_file
-            ~kind:Install.Entry.Unexpanded.File
-            ~dst
-          |> Install.Entry.Sourced.Unexpanded.create
+    let* package = Dune_file.find_package ctx.name package_name in
+    match package with
+    | None -> Memo.return []
+    | Some pkg ->
+      let+ init =
+        let* opam_file = Package_paths.opam_file context pkg in
+        let init =
+          let file section local_file dst =
+            Install.Entry.Unexpanded.make
+              section
+              local_file
+              ~kind:Install.Entry.Unexpanded.File
+              ~dst
+            |> Install.Entry.Sourced.Unexpanded.create
+          in
+          let deprecated_meta_and_dune_files =
+            Package.deprecated_package_names pkg
+            |> Package.Name.Map.to_list
+            |> List.rev_concat_map ~f:(fun (name, _) ->
+              let meta_file = Package_paths.deprecated_meta_file ctx pkg name in
+              let dune_package_file =
+                Package_paths.deprecated_dune_package_file ctx pkg name
+              in
+              let file local_file install_fn =
+                file Lib_root local_file (Package.Name.to_string name ^ "/" ^ install_fn)
+              in
+              [ file meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
+              ; file dune_package_file Dune_package.fn
+              ])
+          in
+          let meta_file = Package_paths.meta_file ctx pkg in
+          let dune_package_file = Package_paths.dune_package_file ctx pkg in
+          let odoc_config_file =
+            match Package_paths.odoc_config_file ctx pkg with
+            | None -> []
+            | Some config_file -> [ file Doc config_file "odoc-config.sexp" ]
+          in
+          (file Lib meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
+           :: file Lib dune_package_file Dune_package.fn
+           :: odoc_config_file)
+          @
+          match opam_file with
+          | None -> deprecated_meta_and_dune_files
+          | Some opam_file -> file Lib opam_file "opam" :: deprecated_meta_and_dune_files
         in
-        let deprecated_meta_and_dune_files =
-          Package.deprecated_package_names pkg
-          |> Package.Name.Map.to_list
-          |> List.rev_concat_map ~f:(fun (name, _) ->
-            let meta_file = Package_paths.deprecated_meta_file ctx pkg name in
-            let dune_package_file =
-              Package_paths.deprecated_dune_package_file ctx pkg name
-            in
-            let file local_file install_fn =
-              file Lib_root local_file (Package.Name.to_string name ^ "/" ^ install_fn)
-            in
-            [ file meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
-            ; file dune_package_file Dune_package.fn
-            ])
-        in
-        let meta_file = Package_paths.meta_file ctx pkg in
-        let dune_package_file = Package_paths.dune_package_file ctx pkg in
-        let odoc_config_file =
-          match Package_paths.odoc_config_file ctx pkg with
+        let pkg_dir = Package_paths.build_dir ctx pkg in
+        Source_file_dir.source_tree_dir ~dir:pkg_dir
+        >>| function
+        | None -> init
+        | Some dir ->
+          Source_tree.Dir.filenames dir
+          |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
+            if is_odig_doc_file (Filename.to_string fn)
+            then (
+              let odig_file = Path.Build.relative_fname pkg_dir fn in
+              let entry =
+                Install.Entry.Unexpanded.make
+                  Doc
+                  ~kind:Install.Entry.Unexpanded.File
+                  odig_file
+              in
+              Install.Entry.Sourced.Unexpanded.create entry :: acc)
+            else acc)
+      and+ entries =
+        let* stanzas = Dune_file.stanzas_of_package ctx.name package_name in
+        List.rev stanzas
+        |> Memo.parallel_map ~f:(fun (dune_file, stanza) ->
+          let dir = Dune_file.output_dir dune_file in
+          let* expander = Super_context.expander sctx ~dir
+          and* scope = Scope.DB.find_by_dir dir in
+          stanza_to_entries ~sctx ~dir ~scope ~expander stanza
+          >>| function
           | None -> []
-          | Some config_file -> [ file Doc config_file "odoc-config.sexp" ]
-        in
-        (file Lib meta_file (Dune_findlib.Package.meta_fn |> Filename.to_string)
-         :: file Lib dune_package_file Dune_package.fn
-         :: odoc_config_file)
-        @
-        match opam_file with
-        | None -> deprecated_meta_and_dune_files
-        | Some opam_file -> file Lib opam_file "opam" :: deprecated_meta_and_dune_files
+          | Some (_, entries) -> entries)
       in
-      let pkg_dir = Package.dir pkg in
-      Source_tree.find_dir (Path.Source.of_local pkg_dir)
-      >>| function
-      | None -> init
-      | Some dir ->
-        let pkg_dir = Path.Build.append_local ctx.build_dir pkg_dir in
-        Source_tree.Dir.filenames dir
-        |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
-          if is_odig_doc_file (Filename.to_string fn)
-          then (
-            let odig_file = Path.Build.relative_fname pkg_dir fn in
-            let entry =
-              Install.Entry.Unexpanded.make
-                Doc
-                ~kind:Install.Entry.Unexpanded.File
-                odig_file
-            in
-            Install.Entry.Sourced.Unexpanded.create entry :: acc)
-          else acc)
-    and+ entries =
-      Memo.parallel_map stanzas ~f:(fun (dune_file_dir, stanza) ->
-        let dir = Path.Build.append_source ctx.build_dir dune_file_dir in
-        let* expander = Super_context.expander sctx ~dir
-        and* scope = Scope.DB.find_by_dir dir in
-        stanza_to_entries ~sctx ~dir ~scope ~expander stanza)
-    in
-    (* Sort entries so that the ordering in [dune-package] is independent
-       of Dune's current implementation. *)
-    (* jeremiedimino: later on, we group this list by section and sort
-       each section. It feels like we should just do this here once and
-       for all. *)
-    List.rev_append init (List.concat entries)
-    |> List.sort
-         ~compare:
-           (fun
-             (a : Install.Entry.Sourced.Unexpanded.t)
-             (b : Install.Entry.Sourced.Unexpanded.t)
-           -> Install.Entry.Unexpanded.compare a.entry b.entry)
+      let entries = List.concat (init :: entries) in
+      (* Sort entries so that the ordering in [dune-package] is independent
+         of Dune's current implementation. *)
+      (* jeremiedimino: later on, we group this list by section and sort
+         each section. It feels like we should just do this here once and
+         for all. *)
+      List.sort
+        entries
+        ~compare:
+          (fun
+            (a : Install.Entry.Sourced.Unexpanded.t)
+            (b : Install.Entry.Sourced.Unexpanded.t)
+          -> Install.Entry.Unexpanded.compare a.entry b.entry)
   ;;
 
-  let entries_of_package =
+  let package_entries =
     let memo =
       Memo.create
         ~input:(module Super_context.As_memo_key.And_package_name)
-        "package-stanzas-to-entries"
-        (fun (sctx, pkg_name) ->
-           let ctx = Super_context.context sctx |> Context.name in
-           let* packages = Dune_load.packages () in
-           match Package.Name.Map.find packages pkg_name with
-           | None -> Memo.return []
-           | Some pkg ->
-             let* stanzas_by_pkg = installable_stanzas_by_package ctx in
-             let stanzas = Package.Name.Map.Multi.find stanzas_by_pkg pkg_name in
-             entries_of_package_and_stanzas sctx pkg stanzas)
+        "package-install-entries"
+        package_entries
     in
-    fun sctx pkg -> Memo.exec memo (sctx, pkg)
+    fun sctx name -> Memo.exec memo (sctx, name)
   ;;
 
-  let stanzas_to_entries =
-    let memo =
-      Memo.create
-        ~input:(module Super_context.As_memo_key)
-        "stanzas-to-entries"
-        (fun sctx ->
-           let* packages = Dune_load.packages () in
-           Package_map_traversals.parallel_map packages ~f:(fun name _ ->
-             entries_of_package sctx name))
-    in
-    Memo.exec memo
+  let stanzas_to_entries sctx =
+    let* packages = Dune_load.packages () in
+    Package_map_traversals.parallel_map packages ~f:(fun name _ ->
+      package_entries sctx name)
   ;;
 end
 
@@ -887,9 +854,8 @@ end = struct
         Lib_name.Map.add_exn acc name x)
     in
     let+ files =
-      let+ entries = Stanzas_to_entries.entries_of_package sctx pkg_name in
-      entries
-      |> List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
+      let+ entries = Stanzas_to_entries.package_entries sctx pkg_name in
+      List.map entries ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         let kind =
           match e.entry.kind with
           | File -> Install.Entry.Expanded.File
@@ -913,6 +879,7 @@ end = struct
 
   let gen_dune_package sctx (pkg : Package.t) lib_entries =
     let ctx = Super_context.context sctx |> Context.build_context in
+    let dir = Package_paths.build_dir ctx pkg in
     let dune_version = Dune_lang.Syntax.greatest_supported_version_exn Stanza.syntax in
     let action =
       let dune_package_file = Package_paths.dune_package_file ctx pkg in
@@ -991,9 +958,9 @@ end = struct
         Action_builder.write_file_dyn
           (Package_paths.deprecated_dune_package_file ctx pkg name)
           dune_pkg
-        |> Super_context.add_rule sctx ~dir:ctx.build_dir ~loc)
+        |> Super_context.add_rule sctx ~dir ~loc)
     in
-    Super_context.add_rule sctx ~dir:ctx.build_dir action
+    Super_context.add_rule sctx ~dir action
   ;;
 
   let gen_odoc_config sctx (pkg : Package.t) =
@@ -1013,11 +980,12 @@ end = struct
         |> sprintf "(packages %s)"
       in
       let action = Action_builder.write_file_dyn odoc_config_file action in
-      Super_context.add_rule sctx ~dir:ctx.build_dir action
+      Super_context.add_rule sctx ~dir:(Path.Build.parent_exn odoc_config_file) action
   ;;
 
   let gen_meta_file sctx (pkg : Package.t) entries =
     let ctx = Super_context.context sctx |> Context.build_context in
+    let dir = Package_paths.build_dir ctx pkg in
     let* () =
       let template =
         let meta_template = Path.build (Package_paths.meta_template ctx pkg) in
@@ -1066,7 +1034,7 @@ end = struct
       in
       Super_context.add_rule
         sctx
-        ~dir:ctx.build_dir
+        ~dir
         (let open Action_builder.O in
          (let+ template = template
           and+ (meta : Meta.t) =
@@ -1108,7 +1076,7 @@ end = struct
       let meta = Package_paths.deprecated_meta_file ctx pkg name in
       Super_context.add_rule
         sctx
-        ~dir:ctx.build_dir
+        ~dir
         ~loc
         (Action_builder.write_file_dyn
            meta
@@ -1214,13 +1182,34 @@ let promote_install_file (ctx : Context.t) =
   | Opam _ -> false
 ;;
 
-let install_entries sctx package = Stanzas_to_entries.entries_of_package sctx package
-
 let () =
   Install_layout.set_entry_resolver (fun context_name package ->
-    let open Memo.O in
-    let* sctx = Super_context.find_exn context_name in
-    install_entries sctx package)
+    let closure =
+      let* direct = Pkg_rules.package_dependencies context_name package in
+      let+ closures = Memo.List.map direct ~f:(Pkg_rules.package_closure context_name) in
+      Package.Name.Set.of_list (List.concat (direct :: closures))
+    in
+    let* packages = Dune_load.packages () in
+    let* opaque =
+      if Package.Name.Map.mem packages package
+      then Memo.return None
+      else Pkg_rules.find_opaque context_name package
+    in
+    match opaque with
+    | None ->
+      let* sctx = Super_context.find_exn context_name in
+      let+ entries = Stanzas_to_entries.package_entries sctx package in
+      ( List.filter_map entries ~f:(fun { Install.Entry.Sourced.entry; _ } ->
+          match entry.kind with
+          | Source_tree -> None
+          | File | Directory ->
+            Install.Entry.Unexpanded.expand entry
+            |> fun expanded ->
+            Install.Entry.Expanded.set_src expanded (Path.build entry.src) |> Option.some)
+      , closure )
+    | Some (_, opaque) ->
+      let+ dependency, _ = Action_builder.evaluate_and_collect_facts opaque in
+      Pkg_rules.Dependency.install_entries dependency, closure)
 ;;
 
 let packages =
@@ -1230,7 +1219,7 @@ let packages =
     let+ l =
       Memo.parallel_map packages ~f:(fun (pkg : Package.t) ->
         Package.name pkg
-        |> install_entries sctx
+        |> Stanzas_to_entries.package_entries sctx
         >>| List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
           e.entry.src, Package.id pkg))
     in
@@ -1257,8 +1246,24 @@ let packages_file_is_part_of path =
   | None -> Memo.return Package.Id.Set.empty
   | Some sctx ->
     let open Memo.O in
-    let+ map = packages sctx in
-    Option.value (Path.Build.Map.find map path) ~default:Package.Id.Set.empty
+    (match Pkg_rules.package_of_artifact_path path with
+     | None ->
+       let+ map = packages sctx in
+       Option.value (Path.Build.Map.find map path) ~default:Package.Id.Set.empty
+     | Some name ->
+       (* A file of a mount belongs to its package when the package installs
+          it. *)
+       let context = Super_context.context sctx |> Context.name in
+       let* package = Dune_file.find_package context name in
+       (match package with
+        | None -> Memo.return Package.Id.Set.empty
+        | Some package ->
+          let+ entries = Stanzas_to_entries.package_entries sctx name in
+          if
+            List.exists entries ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
+              Path.Build.equal e.entry.src path)
+          then Package.Id.Set.singleton (Package.id package)
+          else Package.Id.Set.empty))
 ;;
 
 let symlinked_entries sctx package =
@@ -1267,7 +1272,7 @@ let symlinked_entries sctx package =
     Install.Paths.make ~relative:Path.relative ~package ~roots
   in
   let build_context = Super_context.context sctx |> Context.build_context in
-  install_entries sctx package
+  Stanzas_to_entries.package_entries sctx package
   >>= symlink_installed_artifacts_to_build_install build_context ~install_paths
   >>| List.rev_concat
   >>| List.split
@@ -1405,7 +1410,7 @@ let gen_package_install_file_rules sctx (package : Package.t) =
       ~f:(List.rev_map ~f:(fun (e : Install.Entry.Sourced.Expanded.t) -> e.entry.src))
     |> Action_builder.memoize "entries"
   in
-  let* dune_project = Dune_load.find_project ~dir:pkg_build_dir in
+  let* dune_project = Dune_file.find_project ~dir:pkg_build_dir in
   let strict_package_deps = Dune_project.strict_package_deps dune_project in
   let packages =
     let open Action_builder.O in
@@ -1445,8 +1450,7 @@ let gen_package_install_file_rules sctx (package : Package.t) =
     files >>| Path.Set.of_list_map ~f:Path.build >>= Action_builder.path_set
   in
   let* () =
-    let* all_packages = Dune_load.packages () in
-    let target_alias = package_install ~context:build_context ~pkg:package in
+    let target_alias = package_install ~context:build_context ~pkg:(Package.id package) in
     let open Action_builder.O in
     Rules.Produce.Alias.add_deps
       target_alias
@@ -1455,11 +1459,7 @@ let gen_package_install_file_rules sctx (package : Package.t) =
           and+ () = install_file_deps in
           ( ()
           , Package.Id.Set.to_list packages
-            |> Dep.Set.of_list_map ~f:(fun (pkg : Package.Id.t) ->
-              let pkg =
-                let name = Package.Id.name pkg in
-                Package.Name.Map.find_exn all_packages name
-              in
+            |> Dep.Set.of_list_map ~f:(fun pkg ->
               package_install ~context:build_context ~pkg |> Dep.alias) )))
   in
   let action =
@@ -1597,45 +1597,48 @@ let gen_install_alias sctx (package : Package.t) =
 let stanzas_to_entries = Stanzas_to_entries.stanzas_to_entries
 
 let resolve_package_install_file ~loc sctx ~pkg ~section ~file =
-  let* packages = Dune_load.packages () in
-  if not (Package.Name.Map.mem packages pkg)
-  then
+  let+ entries = Stanzas_to_entries.package_entries sctx pkg in
+  match entries with
+  | [] ->
     User_error.raise
       ~loc
       [ Pp.textf "Package %s has no install entries." (Package.Name.to_string pkg) ]
-  else
-    let+ entries = Stanzas_to_entries.entries_of_package sctx pkg in
+  | entries ->
     let in_section =
       List.filter_map entries ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         if Section.equal e.entry.section section
         then Some (Install.Entry.Dst.local e.entry.dst, e.entry.src)
         else None)
     in
-    match
-      List.find_map in_section ~f:(fun (dst, src) ->
-        if Path.Local.equal dst file then Some src else None)
-    with
-    | Some src -> src
-    | None ->
-      let file_str = Path.Local.to_string file in
-      let candidates =
-        List.map in_section ~f:(fun (dst, _) -> Path.Local.to_string dst)
-      in
-      User_error.raise
-        ~loc
-        ~hints:(User_message.did_you_mean file_str ~candidates)
-        [ Pp.textf
-            "File %s not found in section %s of package %s."
-            file_str
-            (Section.to_string section)
-            (Package.Name.to_string pkg)
-        ]
+    (match
+       List.find_map in_section ~f:(fun (dst, src) ->
+         if Path.Local.equal dst file then Some src else None)
+     with
+     | Some src -> src
+     | None ->
+       let file_str = Path.Local.to_string file in
+       let candidates =
+         List.map in_section ~f:(fun (dst, _) -> Path.Local.to_string dst)
+       in
+       User_error.raise
+         ~loc
+         ~hints:(User_message.did_you_mean file_str ~candidates)
+         [ Pp.textf
+             "File %s not found in section %s of package %s."
+             file_str
+             (Section.to_string section)
+             (Package.Name.to_string pkg)
+         ])
 ;;
 
 let gen_project_rules sctx project =
   let* packages = Dune_load.packages_of_project project in
   let* () = meta_and_dune_package_rules sctx packages in
-  packages
+  (* A locked package is not installed in the workspace install directory, so
+     it has no install file. *)
+  (match Dune_load.project_owner project with
+   | Some _ -> Package.Name.Map.empty
+   | None -> packages)
   |> Dune_lang.Package_name.Map.to_seq
   |> Memo.parallel_iter_seq ~f:(fun (_name, package) ->
     let* () = gen_package_install_file_rules sctx package in

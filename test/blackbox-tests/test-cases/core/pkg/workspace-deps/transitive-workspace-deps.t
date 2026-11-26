@@ -42,8 +42,8 @@ Case 1: locked package `mylock` depends on `ws_a`, which is defined via
   >  (system "mkdir -p %{share}/mylock && cp out.txt %{share}/mylock/"))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/mylock/target
-  $ cat _build/_private/default/.pkg/mylock/target/share/mylock/out.txt
+  $ dune build _build/default/.pkg/mylock/_install
+  $ cat _build/default/.pkg/mylock/_install/share/mylock/out.txt
   ws_b_installed=true
 
 Case 2: `ws_a` has a `:with-test` dependency on `ws_test`, which itself
@@ -101,4 +101,4 @@ install layout (which would cycle).
   > (build (run sh build.sh))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/mylock/target
+  $ dune build _build/default/.pkg/mylock/_install

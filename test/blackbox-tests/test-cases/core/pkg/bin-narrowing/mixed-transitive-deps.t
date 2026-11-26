@@ -55,9 +55,9 @@ does. The second prints [true] because [r] is listed on [p] directly. The
 workspace -> lockdir edge is narrowed like any other: only the packages [p]
 lists are searched.
 
-[p] (workspace) -> [q] (lockdir) -> [r] (workspace). Now the [q] -> [r] edge is
-a lockdir package depending on a workspace package. Even though [q] can depend
-on workspace package [r], [p] only resolves [r-tool] if it lists [r] directly.
+[p] (workspace) -> [q] (lockdir) -> [r] (workspace) is valid too. The opaque
+recipe for [q] receives [r], but [p] would only resolve [r-tool] if it listed
+[r] directly.
 
   $ rm -rf p q r dune.lock
   $ dune clean
@@ -88,6 +88,6 @@ on workspace package [r], [p] only resolves [r-tool] if it lists [r] directly.
   > (package (name r) (allow_empty) (dir r))
   > EOF
 
-  $ dune build p/r-avail 2>&1
+  $ dune build p/r-avail
   $ cat _build/default/p/r-avail
   false

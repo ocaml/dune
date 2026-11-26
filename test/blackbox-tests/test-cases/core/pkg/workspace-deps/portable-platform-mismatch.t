@@ -34,7 +34,7 @@ Dune must not silently classify `b` as a workspace dependency.
   >   (system "mkdir -p %{share}/a && cp out.txt %{share}/a/")))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/a/target
+  $ dune build _build/default/.pkg/a/_install
   File "dune.lock/a.0.0.1.pkg", line 2, characters 25-26:
   2 | (depends (all_platforms (b)))
                                ^

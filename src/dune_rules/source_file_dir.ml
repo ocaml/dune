@@ -10,8 +10,31 @@ type t =
 
 open Memo.O
 
-let source_location path = Path.Build.drop_build_context_exn path |> Path.source
-let source_tree_dir ~dir = Source_tree.find_dir (Path.Build.drop_build_context_exn dir)
+let source_location path =
+  match Pkg_rules.package_of_artifact_path path with
+  | Some _ -> Path.build path
+  | None -> Path.Build.drop_build_context_exn path |> Path.source
+;;
+
+let source_tree_dir ~dir =
+  match Install.Context.of_path dir with
+  | None -> Memo.return None
+  | Some context ->
+    let* native =
+      let* valid = Per_context.valid context in
+      if not valid
+      then Memo.return false
+      else (
+        match Pkg_rules.package_of_artifact_path dir with
+        | None -> Memo.return true
+        | Some package ->
+          Pkg_rules.find_locked context package
+          >>| (function
+           | Pkg_rules.Native _ -> true
+           | Pkg_rules.Opaque _ | Pkg_rules.Not_locked -> false))
+    in
+    if native then Pkg_rules.find_build_dir dir else Memo.return None
+;;
 
 let source_files ~dir =
   source_tree_dir ~dir

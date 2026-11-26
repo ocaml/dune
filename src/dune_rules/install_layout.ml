@@ -32,7 +32,9 @@ end = struct
 end
 
 let entry_resolver_fdecl
-  : (Context_name.t -> Package.Name.t -> Install.Entry.Sourced.Unexpanded.t list Memo.t)
+  : (Context_name.t
+     -> Package.Name.t
+     -> (Path.t Install.Entry.Expanded.t list * Package.Name.Set.t Memo.t) Memo.t)
       Fdecl.t
   =
   Fdecl.create Dyn.opaque
@@ -46,55 +48,83 @@ let dir ~context ~key =
     [ Context_name.to_string context; ".packages"; key ]
 ;;
 
-(* Resolve the package set's install entries against the layout root: filter
-   out [Source_tree] entries, expand the rest, and key each entry by its
-   materialised path under the layout. Collisions (two packages installing
-   to the same destination, which can only happen in _root sections) are
-   reported as user errors naming the conflicting packages and entry. *)
+(* Key the package set's install entries by their materialised paths under
+   the layout root. Packages install to the same destination only in
+   sections without a per-package subdirectory, such as bin, man or the
+   lib_root, share_root and libexec_root sections. As on a PATH listing a
+   package before its dependencies, the provider depending on all the other
+   providers of a destination wins. Without one, two of the providers do
+   not depend on each other, and the collision is a user error naming
+   them. *)
 let compute_entries context_name root packages =
   let open Memo.O in
   let get_entries = Fdecl.get entry_resolver_fdecl in
-  Package.Name.Set.to_list packages
-  |> Memo.parallel_map ~f:(fun pkg ->
-    let install_paths =
-      let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-      Install.Paths.make ~relative:Path.relative ~package:pkg ~roots
-    in
-    let+ entries = get_entries context_name pkg in
-    List.filter_map entries ~f:(fun (s : Install.Entry.Sourced.Unexpanded.t) ->
-      let entry = s.entry in
-      match entry.kind with
-      | Install.Entry.Unexpanded.Source_tree -> None
-      | File | Directory ->
+  let* entries =
+    Package.Name.Set.to_list packages
+    |> Memo.parallel_map ~f:(fun pkg ->
+      let install_paths =
+        let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
+        Install.Paths.make ~relative:Path.relative ~package:pkg ~roots
+      in
+      let+ entries, closure = get_entries context_name pkg in
+      List.map entries ~f:(fun entry ->
         let relative =
           Install.Entry.relative_installed_path entry ~paths:install_paths
           |> Path.as_in_source_tree_exn
         in
         let dst = Path.Build.append_source root relative in
-        let expanded =
-          Install.Entry.Expanded.set_src
-            (Install.Entry.Unexpanded.expand entry)
-            (Path.build entry.src)
-        in
-        Some (dst, (pkg, expanded))))
-  >>| List.concat
-  >>| Path.Build.Map.of_list
-  >>| function
-  | Ok m -> Path.Build.Map.map m ~f:snd
-  | Error (_, (pkg_a, entry_a), (pkg_b, _)) ->
-    User_error.raise
-      ~hints:[ Pp.text "Rename one of the install entries." ]
-      [ Pp.textf
-          "%S and %S both install %S to section %s."
-          (Package.Name.to_string pkg_a)
-          (Package.Name.to_string pkg_b)
-          (Install.Entry.Dst.to_string entry_a.dst)
-          (Section.to_string entry_a.section)
-      ; Pp.text
-          "The lib_root, share_root, and libexec_root sections install directly to the \
-           section root with no per-package subdirectory, so file names must be unique \
-           across the set of packages a rule depends on."
-      ]
+        dst, (pkg, closure, entry)))
+  in
+  List.concat entries
+  |> Path.Build.Map.of_list_multi
+  |> Path.Build.Map.to_list
+  |> Memo.parallel_map ~f:(fun (dst, providers) ->
+    match providers with
+    | [ (pkg, _, entry) ] -> Memo.return (dst, (pkg, entry))
+    | _ ->
+      let+ providers =
+        Memo.parallel_map providers ~f:(fun (pkg, closure, entry) ->
+          let+ closure = closure in
+          pkg, closure, entry)
+      in
+      let depends (pkg, closure, _) (other, _, _) =
+        (not (Package.Name.equal pkg other)) && Package.Name.Set.mem closure other
+      in
+      let rec others before = function
+        | [] -> []
+        | a :: after -> (a, List.rev_append before after) :: others (a :: before) after
+      in
+      let providers = others [] providers in
+      (match
+         List.filter providers ~f:(fun (a, rest) ->
+           List.for_all rest ~f:(fun b -> depends a b))
+       with
+       | [ ((pkg, _, entry), _) ] -> dst, (pkg, entry)
+       | _ ->
+         (match
+            List.find_map providers ~f:(fun (a, rest) ->
+              List.find rest ~f:(fun b -> (not (depends a b)) && not (depends b a))
+              |> Option.map ~f:(fun b -> a, b))
+          with
+          | None ->
+            Code_error.raise
+              "Install_layout: providers depending on each other"
+              [ "destination", Path.Build.to_dyn dst ]
+          | Some ((pkg_a, _, (entry : _ Install.Entry.Expanded.t)), (pkg_b, _, _)) ->
+            User_error.raise
+              ~hints:[ Pp.text "Rename one of the install entries." ]
+              [ Pp.textf
+                  "%S and %S both install %S to section %s."
+                  (Package.Name.to_string pkg_a)
+                  (Package.Name.to_string pkg_b)
+                  (Install.Entry.Dst.to_string entry.dst)
+                  (Section.to_string entry.section)
+              ; Pp.text
+                  "Neither package depends on the other, so neither takes precedence, \
+                   and this section has no per-package subdirectory to keep their files \
+                   apart."
+              ])))
+  >>| Path.Build.Map.of_list_exn
 ;;
 
 let entries =
@@ -103,7 +133,7 @@ let entries =
       Path.Build.Map.foldi
         entries
         ~init:(Path.Build.Map.empty, Dep.Set.empty)
-        ~f:(fun dst (entry : Path.t Install.Entry.Expanded.t) (dirs, deps) ->
+        ~f:(fun dst (_, (entry : Path.t Install.Entry.Expanded.t)) (dirs, deps) ->
           let is_lib_entry =
             match (entry.section : Section.t) with
             | Lib | Libexec -> true
@@ -167,26 +197,40 @@ let entries =
   fun context packages -> Memo.exec memo (context, packages)
 ;;
 
-let files context_name packages =
-  let open Memo.O in
-  let+ entries, _ = entries context_name packages in
-  Path.Build.Map.keys entries |> List.map ~f:Path.build
-;;
-
 let deps context_name packages =
   let open Action_builder.O in
-  let* files = Action_builder.of_memo (files context_name packages) in
-  Action_builder.paths files
+  let* entries, _ = Action_builder.of_memo (entries context_name packages) in
+  let files =
+    Path.Build.Map.to_list entries
+    |> List.map ~f:(fun (dst, (package, (entry : _ Install.Entry.Expanded.t))) ->
+      package, (entry.section, Path.build dst))
+  in
+  let+ () = Action_builder.paths (List.map files ~f:(fun (_, (_, path)) -> path)) in
+  Package.Name.Map.of_list_multi files
+  |> Package.Name.Map.map ~f:Section.Map.of_list_multi
 ;;
 
 let root context_name packages = dir ~context:context_name ~key:(Key.encode packages)
 
-let env context_name packages =
+let bin_dir context_name packages =
   let open Action_builder.O in
-  let+ () = deps context_name packages in
-  let layout_root = root context_name packages in
-  let roots = Install.Roots.opam_from_prefix layout_root ~relative:Path.Build.relative in
-  Install.Roots.add_to_env roots Env.empty
+  let* entries, _ = Action_builder.of_memo (entries context_name packages) in
+  let+ () =
+    Path.Build.Map.foldi
+      entries
+      ~init:[]
+      ~f:(fun dst (_, (entry : _ Install.Entry.Expanded.t)) bins ->
+        match entry.section with
+        | Bin -> Path.build dst :: bins
+        | _ -> bins)
+    |> Action_builder.paths
+  in
+  let { Install.Roots.bin; _ } =
+    Install.Roots.opam_from_prefix
+      (root context_name packages)
+      ~relative:Path.Build.relative
+  in
+  bin
 ;;
 
 let make_dispatch ~dir ~directory_targets subdirs f =
@@ -214,14 +258,14 @@ let gen_rules context_name ~dir rest =
      | Some packages ->
        let+ entries, _ = entries context_name packages in
        let directory_targets =
-         Path.Build.Map.filter_map entries ~f:(fun entry ->
+         Path.Build.Map.filter_map entries ~f:(fun (_, entry) ->
            match (entry.kind : Install.Entry.Expanded.kind) with
            | File -> None
            | Directory -> Some Loc.none)
        in
        make_dispatch ~dir ~directory_targets Subdir_set.empty (fun () ->
          Path.Build.Map.to_seq entries
-         |> Memo.parallel_iter_seq ~f:(fun (dst, { Install.Entry.kind; src; _ }) ->
+         |> Memo.parallel_iter_seq ~f:(fun (dst, (_, { Install.Entry.kind; src; _ })) ->
            let { Action_builder.With_targets.build; targets } =
              match (kind : Install.Entry.Expanded.kind) with
              | File -> Action_builder.symlink ~src ~dst

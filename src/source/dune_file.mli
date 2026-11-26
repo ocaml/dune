@@ -19,9 +19,9 @@ val get_static_sexp : t -> Dune_lang.Ast.t list
 
 val kind : t -> kind
 
-(** The path to the dune file. If [kind = Ocaml_script], then this always
-    returns [Some p] where [p] is path to the script *)
-val path : t -> Path.Source.t option
+(** The dune file in the workspace or a mount, if any. If [kind t = Ocaml_script],
+    [file t] is always [Some _]. *)
+val file : t -> Source_tree_file.File.t option
 
 val sub_dir_status : t -> Source_dir_status.Spec.t
 
@@ -46,7 +46,7 @@ val files : t -> Files.t
 val sub_dirnames : t -> Filename.Array.Set.t
 
 val load
-  :  dir:Path.Source.t
+  :  dir:Source_tree_file.Dir.t
   -> Source_dir_status.t
   -> Dune_project.t
   -> gitignore:Gitignore.Stack.t

@@ -40,13 +40,14 @@ let add_ocaml_rule ~sctx ~obj_dir ~mode ~ocaml args =
   let dir = Obj_dir.cm_dir obj_dir kind Public in
   Ocaml_toolchain.compiler ocaml mode
   |> Memo.Result.iter ~f:(fun compiler ->
+    let compiler_dep = Context.compiler_dep (Super_context.context sctx) in
     Command.run
       ~sandbox:Sandbox_config.needs_sandboxing
       ~forbid_action_runner:true
       (Ok compiler)
       ~dir:(Path.build dir)
       ~env:(Ocaml_runtime_env.toolchain sctx ~dir Env.empty)
-      args
+      (Command.Args.hidden_deps_dyn compiler_dep :: args)
     |> Super_context.add_rule ~dir sctx)
 ;;
 

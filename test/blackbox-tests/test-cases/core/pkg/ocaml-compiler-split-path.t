@@ -47,5 +47,5 @@ The compiler should come from the lock directory. Its dependencies that aren't
 compilers should stay hidden.
 
   $ DUNE_CONFIG__SYS_OCAML_VERSION=5.5.2 dune build @foo 2>&1 | censor
-  $PWD/_build/_private/default/.pkg/ocaml-compiler/target/bin/ocamlc
+  $PWD/_build/default/.pkg/ocaml-compiler/_install/bin/ocamlc
   no other

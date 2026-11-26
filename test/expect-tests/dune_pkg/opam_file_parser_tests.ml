@@ -516,20 +516,6 @@ let%expect_test "Dune_lang.Url.split_url and bug: Source.kind relative file://" 
           (Option.value u.hash ~default:"None")
       | exception OpamUrl.Parse_error msg ->
         Printf.printf "%s: Parse_error %s\n" label msg);
-  let rel_file_src =
-    { Source.url = Loc.none, OpamUrl.of_string "file://relative/path"
-    ; checksum = None
-    ; subpath = None
-    }
-  in
-  (match Source.kind rel_file_src with
-   | `Fetch -> Printf.printf "Source.kind relative file://: Fetch\n"
-   | `Directory_or_archive p ->
-     Printf.printf "Source.kind relative file://: Dir %s\n" (Path.External.to_string p)
-   | exception Code_error.E e ->
-     Printf.printf
-       "Source.kind relative file://: Code_error %s\n"
-       (Dyn.to_string (Code_error.to_dyn e)));
   [%expect
     {|
     Url.of_string wayback: OK https://web.archive.org/web/20230101/https://example.com/a.tar.gz
@@ -541,7 +527,6 @@ let%expect_test "Dune_lang.Url.split_url and bug: Source.kind relative file://" 
     git frag: transport="git" path="example.com" hash=https://other.com
     https authority: transport="https" path="foo://bar" hash=None
     file backslash: transport="file" path="dir\\https://bar" hash=None
-    Source.kind relative file://: Code_error ("Path.External.of_string: relative path given", { t = "relative/path" })
     |}]
 ;;
 

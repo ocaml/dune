@@ -569,6 +569,25 @@ module Registry = struct
     else Ok path
   ;;
 
+  (* A path in the mount of a package names the package's own source. *)
+  let source_file context path =
+    match Dune_load.split_dir_in_context (Path.Source.to_local path) with
+    | None -> Memo.return (Some (Source_tree_file.Dir.workspace path))
+    | Some _ ->
+      let file = Path.Build.append_source (Context_name.build_dir context) path in
+      let+ dir = Pkg_rules.find_build_dir (Path.Build.parent_exn file) in
+      let fname = Path.Build.basename file in
+      Option.bind dir ~f:(fun dir ->
+        if Filename.Array.Set.mem (Source_tree.Dir.filenames dir) fname
+        then Some (Source_tree.Dir.file dir fname)
+        else None)
+  ;;
+
+  let find_source_dir context path =
+    Path.Build.append_source (Context_name.build_dir context) path
+    |> Pkg_rules.find_build_dir
+  ;;
+
   let eval_query ~context = function
     | Protocol.Query.Profile ->
       let+ profile = Per_context.profile context in
@@ -585,30 +604,35 @@ module Registry = struct
       (match check_source_path path with
        | Error _ as err -> Memo.return err
        | Ok path ->
-         let+ exists = Fs_memo.file_exists (In_source_dir path) in
+         let+ exists =
+           source_file context path
+           >>= function
+           | None -> Memo.return false
+           | Some file -> Source_tree_file.File.exists file
+         in
          Ok (Protocol.Query.Response.File_exists exists))
     | Dir_exists path ->
       (match check_source_path path with
        | Error _ as err -> Memo.return err
        | Ok path ->
-         let+ found = Source_tree.find_dir path in
+         let+ found = find_source_dir context path in
          Ok (Protocol.Query.Response.Dir_exists (Option.is_some found)))
     | File_contents path ->
       (match check_source_path path with
        | Error _ as err -> Memo.return err
        | Ok path ->
-         let path = Path.Outside_build_dir.In_source_dir path in
-         let* exists = Fs_memo.file_exists path in
-         if not exists
-         then Memo.return (Ok (Protocol.Query.Response.File_contents None))
-         else
-           let+ contents = Fs_memo.file_contents path in
-           Ok (Protocol.Query.Response.File_contents (Some contents)))
+         let+ contents =
+           source_file context path
+           >>= function
+           | None -> Memo.return None
+           | Some file -> Source_tree_file.File.read file
+         in
+         Ok (Protocol.Query.Response.File_contents contents))
     | Read_dir path ->
       (match check_source_path path with
        | Error _ as err -> Memo.return err
        | Ok path ->
-         let+ found = Source_tree.find_dir path in
+         let+ found = find_source_dir context path in
          let contents =
            Option.map found ~f:(fun dir ->
              { Protocol.Query.Dir_contents.files =
@@ -641,7 +665,9 @@ module Registry = struct
     let* process =
       let key = Dune_project.root project, context, definition_name in
       let prog = Path.to_absolute_filename (Path.build executable) in
-      let cwd = Path.Source.of_local definition_dir |> Path.source in
+      (* A plugin of a mounted package runs in the package's private copy of
+         its source, as its dune files in OCaml syntax do. *)
+      let* cwd = Pkg_rules.exec_dir (Context.name host) definition_dir in
       let* env = Context.installed_env host in
       get_process ~key ~definition_loc ~name:definition_name ~prog ~cwd ~env
       |> Memo.of_reproducible_fiber
@@ -650,7 +676,7 @@ module Registry = struct
     let response_ivar = Fiber.Ivar.create () in
     let request =
       { Protocol.Request.id = Rpc_plugin.Invocation.id inv
-      ; dir
+      ; dir = Path.Source.of_local dir
       ; project_root = Path.Source.of_local (Dune_project.root project)
       ; loc
       ; arguments

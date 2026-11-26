@@ -1,8 +1,8 @@
 %{lib:...} and %{libexec:...} name a file under the install prefix of the
 library they resolve: %{lib} in the rule's context, %{libexec} in its host
 context. This holds for a workspace library and for a library of a locked
-package built by a nested dune in its default context. Before (lang dune 3.14),
-a program run by name is the binary under the install prefix of the host context.
+package mounted in the build. Before (lang dune 3.14), a program run by
+name is the binary under the install prefix of the host context.
 
   $ make_lockdir
   $ make_named_package_project main 3.26 foo
@@ -73,22 +73,22 @@ Look up both libraries from the workspace.
   target
   libexec wlib: ../install/host/lib/wlib/ctx.txt
   host
-  lib foo: ../_private/target/.pkg/foo/target/lib/foo/ctx.txt
-  default
-  libexec foo: ../_private/host/.pkg/foo/target/lib/foo/ctx.txt
-  default
+  lib foo: ../_private/target/.packages/$DIGEST/lib/foo/ctx.txt
+  target
+  libexec foo: ../_private/host/.packages/$DIGEST/lib/foo/ctx.txt
+  host
   $ dune build @_build/host/show 2>&1 | censor
   lib wlib: ../install/host/lib/wlib/ctx.txt
   host
   libexec wlib: ../install/host/lib/wlib/ctx.txt
   host
-  lib foo: ../_private/host/.pkg/foo/target/lib/foo/ctx.txt
-  default
-  libexec foo: ../_private/host/.pkg/foo/target/lib/foo/ctx.txt
-  default
+  lib foo: ../_private/host/.packages/$DIGEST/lib/foo/ctx.txt
+  host
+  libexec foo: ../_private/host/.packages/$DIGEST/lib/foo/ctx.txt
+  host
   $ dune build @_build/target/old/run-by-name 2>&1 | censor
   ../../install/host/bin/wtool
-  ../../_private/host/.pkg/foo/target/bin/footool
+  ../../_private/host/.packages/$DIGEST/bin/footool
   $ dune build @_build/host/old/run-by-name 2>&1 | censor
   ../../install/host/bin/wtool
-  ../../_private/host/.pkg/foo/target/bin/footool
+  ../../_private/host/.packages/$DIGEST/bin/footool

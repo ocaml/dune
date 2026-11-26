@@ -26,5 +26,5 @@ Lock-dir validation recognises workspace packages and prepends the workspace
 install layout to OCAMLPATH:
 
   $ dune build out 2>&1
-  $ cut -d: -f1 < "$(get_build_pkg_dir consumer)/target/lib/consumer/ocamlpath.txt" | censor
+  $ cut -d: -f1 < "$(get_build_pkg_dir consumer)/_install/lib/consumer/ocamlpath.txt" | censor
   $PWD/_build/_private/default/.packages/$DIGEST/lib

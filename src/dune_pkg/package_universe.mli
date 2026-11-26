@@ -31,7 +31,8 @@ val create_unvalidated
 val selected_dependencies_of_local_package : t -> Package_name.t -> Package_name.t list
 
 (** Check requirements and any supplied workspace metadata referenced by the
-    lockdir. Hand-written lockdirs without a dependency hash remain accepted. *)
+    lockdir. Raises if a package is both local and in the lockdir. Hand-written
+    lockdirs without a dependency hash remain accepted. *)
 val up_to_date : Local_package.t Package_name.Map.t -> Lock_dir.t -> [ `Valid | `Invalid ]
 
 (** Returns the dependencies of the specified package within the package

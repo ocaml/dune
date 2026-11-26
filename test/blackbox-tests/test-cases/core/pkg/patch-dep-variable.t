@@ -99,7 +99,7 @@ and a condition can fall back on true when its variable is undefined:
   let message = "patched"
 
 A .config file can redefine a variable that the lock directory also gives.
-The .config file's version is used.
+The lock directory's version is used.
 
   $ make_conf 'version: "9.9"'
   $ make_foo '(= %{pkg:conf:version} 9.9)' "$recipe"

@@ -25,7 +25,7 @@ Contexts share downloads. The source can only be downloaded once:
   > }
   $ write_workspace
   $ build_pkg test
-  $ dune build _build/_private/other/.pkg/test/target
+  $ dune build _build/other/.pkg/test/_install
 
 BUG: fetching a source for the default context also locks the other context,
 which fails as its repository does not have the package (#19373):

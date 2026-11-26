@@ -25,7 +25,7 @@ deleted.
   >  (depends foo))
   > EOF
 
-  $ target="$(get_build_pkg_dir foo)/target"
+  $ target="$(get_build_pkg_dir foo)/_install"
 
   $ start_dune
 
@@ -43,7 +43,7 @@ copied:
   $ build "$target"
   Success
   $ wait_for_watch_build_summary 2
-  $ ls -a $(dirname "$target")/source/lib
+  $ ls -a $(dirname "$target")/lib
   .
   ..
   a.ml
@@ -72,7 +72,7 @@ parent directory listing:
   $ build "$target"
   Success
   $ wait_for_watch_build_summary 4
-  $ ls -a $(dirname "$target")/source/lib
+  $ ls -a $(dirname "$target")/lib
   .
   ..
   a.ml

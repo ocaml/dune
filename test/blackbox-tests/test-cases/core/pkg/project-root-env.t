@@ -1,5 +1,5 @@
 A project-root env stanza applies to workspace builds, but not to the same
-source and rule built by a locked package's nested dune.
+source and rule in the mounted project.
 
   $ make_named_package_project main 3.26 dep
   $ mkdir _source
@@ -8,11 +8,8 @@ source and rule built by a locked package's nested dune.
   $ echo 'let value = 42' > _source/warning.ml
   $ echo '(install (section share) (files probe))' >> _source/dune
   $ make_lockdir
-  $ make_lockpkg dep <<EOF
-  > (version 0.0.1)
-  > (source (copy "$PWD/_source"))
-  > (dune)
-  > EOF
+  $ make_dune_source_lockpkg native dep "$PWD/_source"
+  $ mounted=$pkg_root/dep
 
   $ cat > dune <<'EOF'
   > (env
@@ -28,9 +25,8 @@ source and rule built by a locked package's nested dune.
   $ dune build warning.cma 2>workspace-warning
   [1]
   $ grep -q '^Error (warning 70' workspace-warning
-  $ dune build probe
+  $ dune build probe "$mounted/probe" "$mounted/warning.cma"
   $ cat _build/default/probe
   outer
-  $ build_pkg dep
-  $ cat "$pkg_root/dep/target/share/dep/probe"
+  $ cat "$mounted/probe"
   unset

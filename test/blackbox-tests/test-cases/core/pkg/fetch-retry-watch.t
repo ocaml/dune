@@ -18,7 +18,7 @@ The file recording the downloads exists from the start, so that a download does
 not add a file to the project and restart the build:
 
   $ touch fake-curls already-served
-  $ target=$(get_build_pkg_dir test)/target
+  $ target=$(get_build_pkg_dir test)/_install
   $ start_dune
   $ build $target
   Failure

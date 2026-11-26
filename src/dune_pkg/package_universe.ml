@@ -171,6 +171,18 @@ let check_for_unnecessary_packages_in_lock_dir t =
 ;;
 
 let up_to_date local_packages (lock_dir : Lock_dir.t) =
+  Lock_dir.Packages.to_pkg_list lock_dir.packages
+  |> List.iter ~f:(fun { Lock_dir.Pkg.info = { name; _ }; _ } ->
+    Option.iter
+      (Package_name.Map.find local_packages name)
+      ~f:(fun (package : Local_package.t) ->
+        User_error.raise
+          ~loc:package.loc
+          ~hints:lockdir_regenerate_hints
+          [ Pp.textf
+              "A package named %S is defined locally but is also present in the lockdir"
+              (Package_name.to_string name)
+          ]));
   let local_packages = Package_name.Map.values local_packages in
   let dependency_hash = Lock_dir.dependency_hash lock_dir.packages ~local_packages in
   match Option.map lock_dir.dependency_hash ~f:snd, dependency_hash with

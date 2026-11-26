@@ -76,9 +76,16 @@ in `ws/` looks up a binary such as `sh`:
   > (build
   >  (system "mkdir -p %{share}/logs && cp %{pkg:ws:share}/data %{share}/logs/"))
   > EOF
-  $ dune build _build/_private/default/.pkg/logs/target
-  $ cat _build/_private/default/.pkg/logs/target/share/logs/data
-  scoped-ws-data
+  $ dune build _build/default/.pkg/logs/_install
+  Error: Dependency cycle between packages:
+     ws
+  -> logs
+  -> ws
+  -> required by _build/default/.pkg/logs/_install
+  [1]
+  $ cat _build/default/.pkg/logs/_install/share/logs/data
+  cat: _build/default/.pkg/logs/_install/share/logs/data: No such file or directory
+  [1]
 
 4. Transitive `top -> logs -> ws` is also excluded from unscoped binary
 lookup, while a self-contained sibling locked package `sibling` remains

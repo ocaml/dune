@@ -1,10 +1,10 @@
-Lock directory checks against the workspace, for each way a build can first
-reach the lock directory: a locked package's install target, an unrelated
-workspace target, and the creation of the build context.
+Lock directory checks against the workspace run when rules are generated,
+not when the lock directory is read. Check that consumers reached before
+ordinary directory rules still get a lock directory diagnostic.
 
 Each build starts afresh and shows only the first line of its diagnostic.
 
-  $ first_error() { { grep -m1 -E '^(Error|Internal error)' || true; } | cut -c1-60 | sed 's/ *$//'; }
+  $ first_error() { grep -m1 -E '^(Error|Internal error)' | cut -c1-60 | sed 's/ *$//'; }
   $ build() { rm -rf _build; dune build "$@" 2>&1 | first_error; }
 
 A workspace package that is also an opaque package in the lock directory:
@@ -20,11 +20,15 @@ A workspace package that is also an opaque package in the lock directory:
 Requesting the opaque package's install target directly, before anything
 else has been built:
 
-  $ build "$pkg_root/foo/target"
+  $ build _build/default/.pkg/foo/_install
+  Error: A package named "foo" is defined locally but is also
+  [1]
 
 Building an unrelated workspace target:
 
   $ build ./x
+  Error: A package named "foo" is defined locally but is also
+  [1]
 
 A locked package depending on a package that is neither locked nor in the
 workspace:
@@ -40,7 +44,7 @@ Through context creation only:
 
 Through the locked package's install target:
 
-  $ build "$pkg_root/foo/target"
+  $ build _build/default/.pkg/foo/_install
   Error: At least one package dependency is itself not present
   [1]
 
@@ -62,3 +66,5 @@ resolved when the build context is created:
   $ sed -i.bak '/depends/d' ${source_lock_dir}/mycaml.pkg
   $ make_named_package_project mycaml 3.26
   $ build @foo
+  Error: A package named "mycaml" is defined locally but is al
+  [1]

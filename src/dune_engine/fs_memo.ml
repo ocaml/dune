@@ -397,7 +397,7 @@ module Source_file_copy_cache = struct
         ; dst_digest
         ; _
         }
-      when Path.Source.equal src cached_src
+      when Path.Outside_build_dir.equal src cached_src
            && Cached_digest.Stats.equal_stat cached_src_stats src_stats -> Some dst_digest
     | None | Some _ -> None
   ;;

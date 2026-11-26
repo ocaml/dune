@@ -133,6 +133,22 @@ let extend_with_staging_env context base =
   Install.Roots.add_to_env roots base
 ;;
 
+(* A program of a locked package that dune builds natively is run from its
+   build directory. Building the executables that its package and the
+   packages it depends on install, and putting them on PATH, lets it run them
+   by name. Nothing is built with [--no-build]. *)
+let native_program_bin_dirs ~no_rebuild path =
+  if no_rebuild
+  then Memo.return []
+  else
+    let open Memo.O in
+    let+ dirs, (_ : Dep.Facts.t) =
+      Dune_rules.Pkg_rules.native_program_bin_dirs path
+      |> Action_builder.evaluate_and_collect_facts
+    in
+    dirs
+;;
+
 let build_prog ~no_rebuild ~prog p =
   if no_rebuild
   then
@@ -330,13 +346,15 @@ let exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild =
     let open Memo.O in
     let* sctx = Util.setup () >>| Dune_rules.Main.find_scontext_exn ~name:context in
     let expand = Cmd_arg.expand ~root ~sctx in
-    let+ env =
-      let dir = dir_of_context root sctx in
-      Super_context.context_env_by_dir ~dir sctx
-    and+ path =
+    let* path =
       let* prog = expand prog in
       get_path_and_build_if_necessary root sctx ~no_rebuild ~prog
-    and+ args = Memo.parallel_map args ~f:expand in
+    and* args = Memo.parallel_map args ~f:expand in
+    let* package_bin_dirs = native_program_bin_dirs ~no_rebuild path in
+    let+ env =
+      let dir = dir_of_context root sctx in
+      Super_context.program_env_by_dir ~dir sctx ~package_bin_dirs
+    in
     path, args, extend_with_staging_env context env
   in
   match Common.watch common with

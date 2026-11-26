@@ -69,7 +69,7 @@ package's cookie. With the current narrowing, only the packages listed in
 
   $ dune clean
   $ dune build a/a-sees-a
-  $ if test -f "$(get_build_pkg_dir tool-b)/target/cookie"
+  $ if test -f "$(get_build_pkg_dir tool-b)/_install/cookie"
   >  then echo "tool-b *was* built"; else echo "tool-b was not built"; fi
   tool-b was not built
 

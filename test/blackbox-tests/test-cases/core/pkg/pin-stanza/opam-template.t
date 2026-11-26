@@ -30,7 +30,7 @@ pinned dune projects itself, so this build command is not used.
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
   - opam-template.dev
-  $ build_pkg opam-template
+  $ dune build @pkg-install
 
   $ dune_cmd delete-between 'source' '^$' < "${default_lock_dir}/opam-template.dev.pkg"
   (version dev)

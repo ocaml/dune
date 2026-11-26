@@ -1,6 +1,7 @@
 Which opaque locked packages a library lookup builds. A package built by its
 recipe only reveals its libraries once it is installed, so looking in one
-means building it.
+means building it. The lookup tries the package named like the library, then
+the compiler's own libraries, and only then the other packages.
 
   $ make_lockdir
   $ (make_dune_project 3.26)
@@ -51,22 +52,19 @@ A library of the compiler:
 
   $ echo 'let _ = Unix.getpid' > main.ml
   $ try unix
-  built first
-  built other
-  built second
 
 A library named after its package:
 
   $ echo 'let _ = First.v' > main.ml
   $ try first
   built first
-  built other
-  built second
 
 A library whose name differs from its package needs the scan:
 
   $ echo 'let _ = Mismatch.v' > main.ml
   $ try mismatch
+  built first
+  built other
   built second
 
 So does a library that nothing provides:
@@ -87,14 +85,10 @@ Check which dependencies dune describe reports for a directory-scoped executable
   $ echo 'let () = print_endline "selected"' > main.with.ml
   $ echo 'let () = print_endline "fallback"' > main.without.ml
   $ try '(select main.ml from (first -> main.with.ml) (-> main.without.ml))'
-  built first
-  built other
-  built second
   $ _build/default/main.exe
-  selected
+  fallback
   $ dune describe workspace | grep '^  ((name'
     ((names (main))
-    ((name first)
 
 In a shared directory, the executable's explicit package only declares [second].
 
@@ -103,12 +97,12 @@ In a shared directory, the executable's explicit package only declares [second].
   $ printf '(lang dune 3.26)\n(package (name app) (depends second))\n' > dune-project
   $ echo '(executable (public_name main) (package app) (libraries mismatch))' > dune
   $ dune build main.exe
-  built third
+  built second
   $ _build/default/main.exe
   mismatch
   $ dune ocaml top
-  #directory "$TESTCASE_ROOT/_build/_private/default/.pkg/third/target/lib/mismatch";;
-  #load "$TESTCASE_ROOT/_build/_private/default/.pkg/third/target/lib/mismatch/mismatch.cma";;
+  #directory "$TESTCASE_ROOT/_build/default/.pkg/second/_install/lib/mismatch";;
+  #load "$TESTCASE_ROOT/_build/default/.pkg/second/_install/lib/mismatch/mismatch.cma";;
   $ dune describe workspace | grep '^  ((name'
     ((names (main))
     ((name mismatch)

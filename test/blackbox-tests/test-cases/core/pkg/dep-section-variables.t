@@ -38,8 +38,7 @@ Create a dependency package "dep" that installs files into every section.
   >   )))
   > EOF
 
-Section variables expanded via (system) produce absolute paths pointing to
-the dependency package installation outside the sandbox:
+Section variables expanded via (system) point to the sandbox's install layout:
 
   $ make_lockpkg system-consumer <<'EOF'
   > (version 0.0.1)
@@ -72,17 +71,17 @@ the dependency package installation outside the sandbox:
   >   )))
   > EOF
 
-  $ build_pkg system-consumer
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/lib/dep
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/lib/dep
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/bin
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/sbin
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/share/dep
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/etc/dep
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/doc/dep
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/man
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/lib/toplevel
-  $TESTCASE_ROOT/_build/_private/default/.pkg/dep/target/lib/stublibs
+  $ build_pkg system-consumer 2>&1 | censor
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/bin
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/sbin
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/share/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/etc/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/doc/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/man
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/toplevel
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/stublibs
   lib-data
   libexec-data
   bin-data
@@ -96,8 +95,7 @@ the dependency package installation outside the sandbox:
 
 Section variables used as standalone pform args in (run) actions, as produced
 by opam translation of [ "echo" dep:lib ] to (run echo %{pkg:dep:lib}).
-These expand to absolute paths pointing to the dependency package outside the
-sandbox:
+These expand to the same absolute paths in the sandbox's install layout:
 
   $ make_lockpkg run-consumer <<'EOF'
   > (version 0.0.1)
@@ -127,16 +125,16 @@ sandbox:
   > EOF
 
   $ build_pkg run-consumer 2>&1 | censor | dune_cmd subst '/[^ ]*/cat:' 'cat:'
-  $PWD/_build/_private/default/.pkg/dep/target/lib/dep
-  $PWD/_build/_private/default/.pkg/dep/target/lib/dep
-  $PWD/_build/_private/default/.pkg/dep/target/bin
-  $PWD/_build/_private/default/.pkg/dep/target/sbin
-  $PWD/_build/_private/default/.pkg/dep/target/share/dep
-  $PWD/_build/_private/default/.pkg/dep/target/etc/dep
-  $PWD/_build/_private/default/.pkg/dep/target/doc/dep
-  $PWD/_build/_private/default/.pkg/dep/target/man
-  $PWD/_build/_private/default/.pkg/dep/target/lib/toplevel
-  $PWD/_build/_private/default/.pkg/dep/target/lib/stublibs
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/bin
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/sbin
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/share/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/etc/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/doc/dep
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/man
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/toplevel
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/stublibs
   lib-data
   libexec-data
   bin-data
@@ -189,5 +187,5 @@ binary and each provider's own share file must remain available.
   left-data
   right-data
   kept
-  $ find "$pkg_root/empty/target" -type f
-  _build/_private/default/.pkg/empty/target/cookie
+  $ find "$pkg_root/empty/_install" -type f
+  _build/default/.pkg/empty/_install/cookie

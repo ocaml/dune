@@ -52,7 +52,7 @@ OCAMLPATH, PATH, and binary lookup (`(run shared-tool)`), and `l2`'s
   > (build
   >  (progn
   >   (system "echo OCAMLPATH=\$OCAMLPATH > out.txt")
-  >   (system "echo \$PATH | tr ':' '\n' | grep -E '(.pkg/l2/target/bin|.packages/.*/bin)' | head -n 2 >> out.txt")
+  >   (system "echo \$PATH | tr ':' '\n' | grep -E '.packages/.*/bin' | head -n 1 >> out.txt")
   >   (run shared-tool tool.txt)))
   > (install
   >  (system "mkdir -p %{share}/l1 && cp out.txt tool.txt %{share}/l1/"))
@@ -61,17 +61,17 @@ OCAMLPATH, PATH, and binary lookup (`(run shared-tool)`), and `l2`'s
 Case 1: ambient host OCAMLPATH / CAML_LD_LIBRARY_PATH with workspace-only dep.
 
   $ OCAMLPATH=/host/leaked/lib CAML_LD_LIBRARY_PATH=/host/leaked/stublibs \
-  >   dune build _build/_private/default/.pkg/ws_only/target
-  $ cat _build/_private/default/.pkg/ws_only/target/share/ws_only/env.txt | censor
+  >   dune build _build/default/.pkg/ws_only/_install
+  $ cat _build/default/.pkg/ws_only/_install/share/ws_only/env.txt | censor
   OCAMLPATH=$PWD/_build/_private/default/.packages/$DIGEST/lib
   CAML_LD=$PWD/_build/_private/default/.packages/$DIGEST/lib/stublibs
 
 Case 2: L1 -> L2 -> myws precedence (L2 must take precedence over upstream myws).
+The dependencies share one install layout, which `l2`'s `exported_env` extends:
 
-  $ dune build _build/_private/default/.pkg/l1/target
-  $ cat _build/_private/default/.pkg/l1/target/share/l1/out.txt | censor
-  OCAMLPATH=/from-l2-exported
-  $PWD/_build/_private/default/.pkg/l2/target/bin
+  $ dune build _build/default/.pkg/l1/_install
+  $ cat _build/default/.pkg/l1/_install/share/l1/out.txt | censor
+  OCAMLPATH=$PWD/_build/_private/default/.packages/$DIGEST/lib:/from-l2-exported
   $PWD/_build/_private/default/.packages/$DIGEST/bin
-  $ cat _build/_private/default/.pkg/l1/target/share/l1/tool.txt
+  $ cat _build/default/.pkg/l1/_install/share/l1/tool.txt
   from-l2

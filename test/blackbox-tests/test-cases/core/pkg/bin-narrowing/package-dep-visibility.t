@@ -59,7 +59,7 @@ declares [b] and finds [btool]:
 binaries, a dependency of the rule:
 
   $ dune rules --format=json ws/static |
-  >   jq_dune --arg b "$(get_build_pkg_dir b)/target" \
+  >   jq_dune --arg b "$(get_build_pkg_dir b)/_install" \
   >     'rulesMatchingTarget("ws/static") | ruleHasDepFile($b)'
   true
 

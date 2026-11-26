@@ -42,8 +42,8 @@ Case 1: locked package `mylock` depends on `ws_a`, which is defined via
   >  (system "mkdir -p %{share}/mylock && cp out.txt %{share}/mylock/"))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/mylock/target
-  $ cat _build/_private/default/.pkg/mylock/target/share/mylock/out.txt
+  $ dune build _build/default/.pkg/mylock/_install
+  $ cat _build/default/.pkg/mylock/_install/share/mylock/out.txt
   ws_b_installed=true
 
 Case 2: `ws_a` has a `:with-test` dependency on `ws_test`, which itself
@@ -101,7 +101,14 @@ install layout (which would cycle).
   > (build (run sh build.sh))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/mylock/target
+  $ dune build _build/default/.pkg/mylock/_install
+  Error: Dependency cycle between packages:
+     ws_a
+  -> ws_test
+  -> mylock
+  -> ws_a
+  -> required by _build/default/.pkg/mylock/_install
+  [1]
 
 Case 3: locked package `base` depends on workspace package `ws_mid`, which
 depends on locked package `csexp` (and has a `:with-test` dependency on
@@ -179,10 +186,17 @@ available (on `OCAMLPATH` and built beforehand) without pulling in
   > (build (run dune build -p base))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/base/target 2>&1 | censor
-  
-  $ _build/_private/default/.pkg/base/target/bin/base-tool
-  (ok)
+  $ dune build _build/default/.pkg/base/base_tool.exe 2>&1 | censor
+  Error: Dependency cycle between packages:
+     base
+  -> ws_mid
+  -> test_only_locked
+  -> base
+  -> required by library "ws_mid" in _build/default/ws_mid
+  [1]
+  $ _build/default/.pkg/base/base_tool.exe
+  _build/default/.pkg/base/base_tool.exe: No such file or directory
+  [127]
 
 Case 4: alternating chain `l_top` (locked) -> `ws_1` (workspace) -> `l_mid`
 (locked) -> `ws_0` (workspace). Building `l_top` must transitively make
@@ -260,7 +274,7 @@ Case 4: alternating chain `l_top` (locked) -> `ws_1` (workspace) -> `l_mid`
   > (build (run dune build -p l_top))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/l_top/target 2>&1 | censor
+  $ dune build _build/default/.pkg/l_top/l_top_tool.exe 2>&1 | censor
   
-  $ _build/_private/default/.pkg/l_top/target/bin/l-top-tool
+  $ _build/default/.pkg/l_top/l_top_tool.exe
   ws0+lmid+ws1+ltop

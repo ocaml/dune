@@ -10,9 +10,8 @@ absolute paths, while the actions below produce relative paths instead:
 2. (write-file ...) expands self-package variables to relative paths.
 3. (substitute ...) expands %{prefix}% / %{lib}% to relative paths whose
 depth depends on the input file's subdirectory.
-4. (exported_env ...) expands self-package variables relative to source_dir,
-so consumers receive ../target/... pointing at their own target directory
-instead of the dependency's.
+In contrast, (exported_env ...) gives consumers absolute paths into the
+exporting package's installation.
 
   $ make_lockdir
 
@@ -35,9 +34,9 @@ when a command changes directory:
   > EOF
 
   $ build_pkg withenv-pkg 2>&1 | censor
-  PWD=$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/withenv-pkg/source
-  MY_PREFIX=../target
-  MY_LIB=../target/lib
+  PWD=$PWD/_build/.sandbox/$DIGEST/default/.pkg/withenv-pkg
+  MY_PREFIX=./_install
+  MY_LIB=_install/lib
   from-sub=missing
 
 2. (write-file ...) expands self-package variables to relative paths instead of
@@ -54,9 +53,9 @@ absolute paths (compare with (system ...)):
   > EOF
 
   $ build_pkg write-file-pkg 2>&1 | censor
-  system-prefix=$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/write-file-pkg/target
-  prefix=../target
-  lib=../target/lib
+  system-prefix=$PWD/_build/.sandbox/$DIGEST/default/.pkg/write-file-pkg/_install
+  prefix=./_install
+  lib=_install/lib
 
 3. (substitute ...) expands self-package variables to relative paths depending
 on the input file's subdirectory depth:
@@ -77,11 +76,10 @@ on the input file's subdirectory depth:
   > EOF
 
   $ build_pkg subst-pkg 2>&1 | censor
-  prefix=../../target
-  lib=../../target/lib
+  prefix=../_install
+  lib=../_install/lib
 
-4. (exported_env ...) expands self-package paths relative to source_dir, so a
-consumer receives ../target/share instead of the dependency's target/share:
+4. (exported_env ...) lets the consumer find the dependency's shared data:
 
   $ make_lockpkg dep <<'EOF'
   > (version 0.0.1)
@@ -105,6 +103,6 @@ consumer receives ../target/share instead of the dependency's target/share:
   > EOF
 
   $ build_pkg consumer 2>&1 | censor
-  DEP_PREFIX=../target
-  DEP_SHARE=../target/share
-  found=no
+  DEP_PREFIX=$PWD/_build/default/.pkg/dep/_install
+  DEP_SHARE=$PWD/_build/default/.pkg/dep/_install/share
+  found=yes

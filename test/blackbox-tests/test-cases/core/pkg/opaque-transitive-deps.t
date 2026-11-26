@@ -17,7 +17,7 @@ invalid Dune configuration.
   > EOF
 
   $ build_pkg first
-  $ cat "$(get_build_pkg_dir first)/target/share/first/result"
+  $ cat "$(get_build_pkg_dir first)/_install/share/first/result"
   original
 
 Opaque recipes see transitive tools and read the installed files of their
@@ -68,7 +68,7 @@ The recipe of consumer reads the variables of leaf, a transitive dependency:
   installed=true
   enable=enable
   version=1.0
-  lib=$PWD/_build/_private/default/.pkg/leaf/target/lib/leaf
+  lib=$PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/leaf
   $ make_lockpkg consumer <<'EOF'
   > (version 1.0)
   > (depends middle)

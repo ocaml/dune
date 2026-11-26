@@ -105,7 +105,7 @@ Now we finally make the OCaml package for testing through the lock file:
 This should display the ocaml from the lock file rather than shadowsystemocaml
 
   $ DUNE_CONFIG__SYS_OCAML_VERSION=4.14.1 dune build @foo 2>&1 | censor
-  $PWD/_build/_private/default/.pkg/mycaml/target/bin/ocamlc
+  $PWD/_build/default/.pkg/mycaml/_install/bin/ocamlc
 
 A locked compiler package with a .files overlay must not form a dependency cycle
 when a dune file evaluates %{ocaml_version} in a top-level enabled_if stanza.
@@ -208,7 +208,7 @@ generator inputs before each build so all four rules must run again.
   $ rebuild() {
   >   echo >>lexer.mll && echo >>parser.mly
   >   dune build lexer.ml parser.ml toplevel-output private-available
-  >   dune trace cat | grep -c '"name":"start".*ocaml-compiler/target/bin/ocaml'
+  >   dune trace cat | grep -c '"name":"start".*ocaml-compiler/_install/bin/ocaml'
   >   cat _build/default/lexer.ml _build/default/parser.ml \
   >     _build/default/toplevel-output _build/default/private-available
   > }

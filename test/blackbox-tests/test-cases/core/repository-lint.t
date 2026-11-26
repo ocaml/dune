@@ -64,12 +64,12 @@ display itself is under test.
   test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
   test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
   test/blackbox-tests/test-cases/core/lib-available.t/run.t:  $ dune build @runtest --display short --debug-dependency-path 2>&1 | sed "s/ cmd /  sh /"
-  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"
-  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"
-  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building" || echo "no rebuilds"
+  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "ocamlopt .pkg/foo/foo\." || echo "no rebuilds"
+  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "ocamlopt .pkg/foo/foo\." || echo "no rebuilds"
+  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "ocamlopt .pkg/foo/foo\." || echo "no rebuilds"
   test/blackbox-tests/test-cases/core/pkg/build-progress.t:  $ dune build @pkg-install --display short
-  test/blackbox-tests/test-cases/core/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building"
-  test/blackbox-tests/test-cases/core/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building" || echo "no rebuilds"
+  test/blackbox-tests/test-cases/core/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "ocamlopt .pkg/foo/foo\." || echo "no rebuilds"
+  test/blackbox-tests/test-cases/core/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "ocamlopt .pkg/foo/foo\." || echo "no rebuilds"
   test/blackbox-tests/test-cases/core/select-field/select-validation.t:  $ dune build --display=short
   test/blackbox-tests/test-cases/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js
   test/blackbox-tests/test-cases/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js

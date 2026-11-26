@@ -349,6 +349,12 @@ let wasmoo ~dir sctx =
 ;;
 
 let compiler ~dir sctx ~(mode : Js_of_ocaml.Mode.t) =
+  (* A mounted package uses its consumers' compiler, as when installed. *)
+  let dir =
+    match Pkg_rules.package_of_artifact_path dir with
+    | None -> dir
+    | Some _ -> Context.build_dir (Super_context.context sctx)
+  in
   match mode with
   | JS -> jsoo ~dir sctx
   | Wasm -> wasmoo ~dir sctx
@@ -356,7 +362,7 @@ let compiler ~dir sctx ~(mode : Js_of_ocaml.Mode.t) =
 
 let jsoo_version ~dir sctx =
   let open Action_builder.O in
-  let* jsoo = jsoo ~dir sctx in
+  let* jsoo = compiler ~dir sctx ~mode:JS in
   Action_builder.of_memo (Version.jsoo_version jsoo)
 ;;
 
@@ -477,7 +483,7 @@ module Runtime_key : sig
     type t = private
       { mode : Js_of_ocaml.Mode.t
       ; lib_names : Lib_name.t list
-      ; project_root : Path.Source.t option
+      ; project_root : Path.Local.t option
       }
 
     val of_libs : mode:Js_of_ocaml.Mode.t -> Lib.t list -> t
@@ -492,13 +498,13 @@ end = struct
     type t =
       { mode : Js_of_ocaml.Mode.t
       ; lib_names : Lib_name.t list
-      ; project_root : Path.Source.t option
+      ; project_root : Path.Local.t option
       }
 
     let equal x y =
       Js_of_ocaml.Mode.equal x.mode y.mode
       && List.equal Lib_name.equal x.lib_names y.lib_names
-      && Option.equal Path.Source.equal x.project_root y.project_root
+      && Option.equal Path.Local.equal x.project_root y.project_root
     ;;
 
     let to_string { mode; lib_names; project_root } =
@@ -511,7 +517,7 @@ end = struct
       match project_root with
       | None -> s
       | Some dir ->
-        sprintf "%s (in project: %s)" s (Path.Source.to_string_maybe_quoted dir)
+        sprintf "%s (in project: %s)" s (Path.Local.to_string_maybe_quoted dir)
     ;;
 
     let of_libs ~mode libs =
@@ -546,7 +552,7 @@ end = struct
   let encode ({ Decoded.mode; lib_names; project_root } as x) =
     let y =
       Digest.repr
-        Repr.(triple mode_repr (list Lib_name.repr) (option Path.Source.repr))
+        Repr.(triple mode_repr (list Lib_name.repr) (option Path.Local.repr))
         (mode, lib_names, project_root)
     in
     match Table.find reverse_table y with
@@ -660,26 +666,70 @@ let with_js_ext ~mode s =
   else assert false
 ;;
 
+(* The directory under [.js/<config>] holding the archives of the installed
+   library [name], defined by [package]. A library defined by an opaque locked
+   package is found in that package's database, so its directory names the
+   package. *)
+let installed_archive_dir (ctx : Build_context.t) ~package name =
+  match package with
+  | None -> Memo.return [ name ]
+  | Some package ->
+    (* Only whether the package is opaque matters here. *)
+    Pkg_rules.find_opaque ctx.name package
+    >>| (function
+     | None -> [ name ]
+     | Some _ ->
+       [ Filename.to_string Filename.pkg_dir_basename
+       ; Package.Name.to_string package
+       ; name
+       ])
+;;
+
+let shared_archive_dir ctx lib =
+  match Lib.is_local lib with
+  | true -> Memo.return None
+  | false ->
+    installed_archive_dir
+      ctx
+      ~package:(Lib_info.package (Lib.info lib))
+      (Lib_name.to_string (Lib.name lib))
+    >>| Option.some
+;;
+
+(* No library requires the standard library by name, so it is looked up in the
+   context's public libraries. *)
+let stdlib_archive_dir (ctx : Build_context.t) =
+  let* public_libs = Scope.DB.public_libs ctx.name in
+  Lib.DB.find public_libs (Lib_name.of_string "stdlib")
+  >>= function
+  | None -> Memo.return [ "stdlib" ]
+  | Some lib -> shared_archive_dir ctx lib >>| Option.value ~default:[ "stdlib" ]
+;;
+
+let stdlib_archive ctx ~config ~mode file =
+  let+ dir = stdlib_archive_dir ctx in
+  Path.build (in_build_dir ctx ~config (dir @ [ with_js_ext ~mode file ]))
+;;
+
 let jsoo_archives ~mode ctx config lib =
   let info = Lib.info lib in
   let archives = Lib_info.archives info in
-  match Lib.is_local lib with
-  | true ->
+  let+ dir = shared_archive_dir ctx lib in
+  match dir with
+  | None ->
     let obj_dir = Lib_info.obj_dir info in
     List.map archives.byte ~f:(fun archive ->
       in_obj_dir'
         ~obj_dir
         ~config:(Some config)
         [ with_js_ext ~mode (Path.basename archive |> Filename.to_string) ])
-  | false ->
+  | Some dir ->
     List.map archives.byte ~f:(fun archive ->
       Path.build
         (in_build_dir
            ctx
            ~config
-           [ Lib_name.to_string (Lib.name lib)
-           ; with_js_ext ~mode (Path.basename archive |> Filename.to_string)
-           ]))
+           (dir @ [ with_js_ext ~mode (Path.basename archive |> Filename.to_string) ])))
 ;;
 
 let cmo_js_of_module ~mode m =
@@ -709,46 +759,37 @@ let link_rule
   let build_dir = Context.build_dir context in
   let get_all =
     let open Action_builder.O in
-    let+ config = resolve_config sctx ~dir ~mode flags
-    and+ cm = cm
-    and+ linkall = linkall
-    and+ libs = Resolve.Memo.read (Compilation_context.requires_link cc)
-    and+ { Link_time_code_gen_type.to_link; force_linkall } =
+    let* config = resolve_config sctx ~dir ~mode flags
+    and* cm = cm
+    and* linkall = linkall
+    and* libs = Resolve.Memo.read (Compilation_context.requires_link cc)
+    and* { Link_time_code_gen_type.to_link; force_linkall } =
       Resolve.read link_time_code_gen
-    and+ jsoo_version = jsoo_version ~dir sctx in
+    and* jsoo_version = jsoo_version ~dir sctx in
     let libs =
       List.map libs ~f:(Lib.Parameterised.for_instance ~build_dir ~ext_lib:None)
     in
     (* Special case for the stdlib because it is not referenced in the
        META *)
-    let stdlib =
-      Path.build
-        (in_build_dir
-           ctx
-           ~config
-           [ "stdlib"
-           ; "stdlib" ^ Filename.Extension.to_string (Js_of_ocaml.Ext.cma ~mode)
-           ])
+    let+ stdlib_dir = Action_builder.of_memo (stdlib_archive_dir ctx)
+    and+ all_libs =
+      Action_builder.of_memo
+        (Memo.List.concat_map libs ~f:(jsoo_archives ~mode ctx config))
     in
+    let in_stdlib_dir file =
+      Path.build (in_build_dir ctx ~config (stdlib_dir @ [ with_js_ext ~mode file ]))
+    in
+    let stdlib = in_stdlib_dir "stdlib.cma" in
+    let std_exit = in_stdlib_dir "std_exit.cmo" in
     let special_units =
       List.concat_map to_link ~f:(function
         | Lib_flags.Lib_and_module.Lib _lib -> []
         | Module (obj_dir, m) ->
           [ in_obj_dir' ~obj_dir ~config:None [ cmo_js_of_module ~mode m ] ])
     in
-    let all_libs = List.concat_map libs ~f:(jsoo_archives ~mode ctx config) in
     let all_other_modules =
       List.map cm ~f:(fun m ->
         Path.build (in_obj_dir ~obj_dir ~config:None [ cmo_js_of_module ~mode m ]))
-    in
-    let std_exit =
-      Path.build
-        (in_build_dir
-           ctx
-           ~config
-           [ "stdlib"
-           ; "std_exit" ^ Filename.Extension.to_string (Js_of_ocaml.Ext.cmo ~mode)
-           ])
     in
     let linkall = force_linkall || linkall in
     Command.Args.S
@@ -845,16 +886,20 @@ let build_cm
   let shapes =
     let ctx = Super_context.context sctx |> Context.build_context in
     let open Action_builder.O in
-    let+ libs = Resolve.Memo.read (Compilation_context.requires_link cctx)
-    and+ deps = deps
-    and+ config =
+    let* libs = Resolve.Memo.read (Compilation_context.requires_link cctx)
+    and* deps = deps
+    and* config =
       match config_opt with
       | Some config -> Action_builder.return config
       | None -> resolve_config sctx ~dir ~mode in_context.flags
     in
+    let+ stdlib = Action_builder.of_memo (stdlib_archive ctx ~config ~mode "stdlib.cma")
+    and+ archives =
+      Action_builder.of_memo
+        (Memo.List.concat_map libs ~f:(jsoo_archives ~mode ctx config))
+    in
     let deps = List.filter deps ~f:(fun m -> Module.has m ~ml_kind:Impl) in
-    (Path.build (in_build_dir ctx ~config [ "stdlib"; with_js_ext ~mode "stdlib.cma" ])
-     :: List.concat_map libs ~f:(fun lib -> jsoo_archives ~mode ctx config lib))
+    (stdlib :: archives)
     @ List.map deps ~f:(fun m ->
       Path.build (in_obj_dir ~obj_dir ~config:config_opt [ cmo_js_of_module ~mode m ]))
   in
@@ -916,13 +961,31 @@ let setup_shared_runtime_rule sctx s_config s_digest =
 let setup_separate_compilation_rules sctx components =
   match components with
   | [ s_config; ".runtime"; s_digest ] -> setup_shared_runtime_rule sctx s_config s_digest
-  | [] | [ _ ] | [ _; ".runtime" ] -> Memo.return ()
-  | [ s_config; s_pkg ] ->
+  | [] | [ _ ] | [ _; ".runtime" ] | [ _; ".pkg" ] | [ _; ".pkg"; _ ] -> Memo.return ()
+  | s_config :: lib_dir ->
     let config = Config.of_string s_config in
-    let pkg = Lib_name.parse_string_exn (Loc.none, s_pkg) in
     let ctx = Super_context.context sctx in
-    let* installed_libs = Lib.DB.installed ctx in
-    Lib.DB.find installed_libs pkg
+    let find s_lib db = Lib.DB.find db (Lib_name.parse_string_exn (Loc.none, s_lib)) in
+    (match lib_dir with
+     | [ s_lib ] ->
+       let* scope = Scope.DB.find_by_dir (Context.build_dir ctx) in
+       find s_lib (Scope.libs scope)
+     | [ ".pkg"; package; s_lib ] ->
+       (match Package.Name.of_string_opt package with
+        | None -> Memo.return None
+        | Some package ->
+          Scope.DB.libs_for_package (Context.name ctx) package
+          >>= (function
+           | None -> Memo.return None
+           | Some db -> find s_lib db))
+     | _ -> Memo.return None)
+    >>= (function
+     | None -> Memo.return None
+     | Some pkg ->
+       shared_archive_dir (Context.build_context ctx) pkg
+       >>| (function
+        | Some dir when List.equal String.equal dir lib_dir -> Some pkg
+        | Some _ | None -> None))
     >>= (function
      | None -> Memo.return ()
      | Some pkg ->
@@ -954,31 +1017,30 @@ let setup_separate_compilation_rules sctx components =
          Memo.parallel_iter archives ~f:(fun fn ->
            let build_context = Context.build_context ctx in
            let name = Path.basename fn in
-           let dir = in_build_dir build_context ~config [ lib_name ] in
+           let dir = in_build_dir build_context ~config lib_dir in
            let src =
              let src_dir = Lib_info.src_dir info in
              Path.relative_fname src_dir name
            in
            let target =
              let name_s = Filename.to_string name in
-             in_build_dir build_context ~config [ lib_name; with_js_ext ~mode name_s ]
+             in_build_dir build_context ~config (lib_dir @ [ with_js_ext ~mode name_s ])
            in
            let shapes =
              let open Action_builder.O in
-             let+ requires = Resolve.Memo.read requires in
-             let l =
-               List.concat_map requires ~f:(fun lib ->
-                 jsoo_archives ~mode build_context config lib)
-             in
-             match lib_name with
-             | "stdlib" -> l
-             | _ ->
-               Path.build
-                 (in_build_dir
-                    build_context
-                    ~config
-                    [ "stdlib"; with_js_ext ~mode "stdlib.cma" ])
-               :: l
+             let* requires = Resolve.Memo.read requires in
+             Action_builder.of_memo
+               (let open Memo.O in
+                let* l =
+                  Memo.List.concat_map
+                    requires
+                    ~f:(jsoo_archives ~mode build_context config)
+                in
+                match lib_name with
+                | "stdlib" -> Memo.return l
+                | _ ->
+                  let+ stdlib = stdlib_archive build_context ~config ~mode "stdlib.cma" in
+                  stdlib :: l)
            in
            build_cm'
              sctx
@@ -991,7 +1053,6 @@ let setup_separate_compilation_rules sctx components =
              ~sourcemap:Js_of_ocaml.Sourcemap.Inline
              ~shapes
            |> Super_context.add_rule sctx ~dir)))
-  | _ -> Memo.return ()
 ;;
 
 let js_of_ocaml_compilation_mode t ~dir ~mode =

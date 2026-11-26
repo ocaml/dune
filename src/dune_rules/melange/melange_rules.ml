@@ -194,13 +194,13 @@ let impl_only_modules_defined_in_this_lib ~sctx ~scope ~info lib =
           let dir = Lib_info.src_dir info |> Path.as_in_build_dir_exn in
           let* scope = Scope.DB.find_by_dir dir in
           let* stanzas =
-            Dune_load.stanzas_in_dir dir
+            Dune_file.stanzas_in_dir dir
             >>= function
             | None -> Memo.return []
             | Some dune_file -> Dune_file.find_stanzas dune_file Library.key
           in
           let lib_id = Lib_info.lib_id info |> Lib_id.to_local_exn in
-          let src_dir = Path.Build.drop_build_context_exn dir in
+          let src_dir = Dune_project.dir_in_context dir in
           let library =
             List.find stanzas ~f:(fun library ->
               Lib_id.Local.equal (Library.to_lib_id ~src_dir library) lib_id)
@@ -427,6 +427,7 @@ let compute_promote_in_source ~promote_in_source ~project ~dir ~mode ~output ~sr
   | true ->
     (match mode with
      | Rule.Mode.Standard | Fallback | Ignore_source_files -> mode
+     | Promote _ when Option.is_some (Dune_load.project_owner project) -> mode
      | Promote p ->
        let new_into_dir =
          let dir = Path.build dir in
@@ -450,7 +451,7 @@ let compute_promote_in_source ~promote_in_source ~project ~dir ~mode ~output ~sr
            Path.reach ~from:dst_dir into_dir
          | Public_library { lib_dir; output_dir; target_dir = _ } ->
            let into_dir =
-             let root = Dune_project.root project in
+             let root = Path.Source.of_local (Dune_project.root project) in
              let into_dir = Path.Source.append_local root output_dir in
              let segment = Path.drop_prefix_exn src_dir ~prefix:lib_dir in
              Path.Source.append_local into_dir segment
@@ -652,6 +653,8 @@ let setup_emit_cmj_rules
     in
     ( cctx
     , Merlin.make
+        ~scope
+        ~expander
         ~requires_compile:(Compilation_context.requires_compile cctx)
         ~requires_hidden:(Compilation_context.requires_hidden cctx)
         ~stdlib_dir
@@ -1147,7 +1150,7 @@ let under_melange_emit_target =
          match Path.Build.parent dir with
          | None -> Memo.return None
          | Some parent ->
-           Dune_load.stanzas_in_dir parent
+           Dune_file.stanzas_in_dir parent
            >>= (function
             | None -> under_melange_emit_target parent
             | Some stanzas ->
@@ -1218,7 +1221,7 @@ let setup_emit_js_rules sctx ~dir =
        Gen_rules.make ~directory_targets (Memo.return melange))
   | None ->
     (* this should probably be handled by [Dir_status] *)
-    Dune_load.stanzas_in_dir dir
+    Dune_file.stanzas_in_dir dir
     >>= (function
      | None -> Memo.return Gen_rules.no_rules
      | Some dune_file ->

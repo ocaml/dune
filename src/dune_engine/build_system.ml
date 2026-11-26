@@ -185,56 +185,57 @@ module Source_file_copy = struct
   module Digest_result = Dune_digest.Digest_result
 
   let raise_unavailable src (error : Digest_result.Error.t) =
-    let src_path = Path.source src in
     let details =
       if Digest_result.Error.no_such_file error
       then []
-      else [ Digest_result.Error.pp error src_path ]
+      else [ Digest_result.Error.pp error src ]
     in
     User_error.raise
-      ~loc:(Loc.in_file src_path)
-      (Pp.textf "File unavailable: %s" (Path.Source.to_string_maybe_quoted src) :: details)
+      ~loc:(Loc.in_file src)
+      (Pp.textf "File unavailable: %s" (Path.to_string_maybe_quoted src) :: details)
   ;;
 
   let stat_source src =
-    match
-      Digest_result.catch_fs_errors (fun () -> Digest_result.stat (Path.source src))
-    with
+    match Digest_result.catch_fs_errors (fun () -> Digest_result.stat src) with
     | Ok ({ Stat.kind = S_REG; _ } as stats) -> stats
     | Ok { Stat.kind; _ } -> raise_unavailable src (Unexpected_kind kind)
     | Error error -> raise_unavailable src error
   ;;
 
-  let copy_and_digest ~src ~dst ~src_stats =
-    let src_path = Path.source src in
-    let dst_path = Path.build dst in
+  let copy ~src ~dst =
     Rule_cache.Workspace_local.remove_target dst;
     Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
     (match remove_target_file dst with
      | Ok () -> ()
      | Error exn -> Exn.reraise exn);
-    (match
-       Io.copy_file
-         ~overwrite:false
-         ~chmod:(Permissions.remove Permissions.write)
-         ~src:src_path
-         ~dst:dst_path
-         ()
-     with
-     | () -> ()
-     | exception ((Unix.Unix_error (_, _, arg) | Sys_error arg) as exn) ->
-       let src_path_string = Path.to_string src_path in
-       if
-         String.equal arg src_path_string
-         || String.starts_with arg ~prefix:(src_path_string ^ ":")
-       then (
-         let error =
-           match exn with
-           | Unix.Unix_error (ENOENT, _, _) -> Digest_result.Error.No_such_file
-           | exn -> Digest_result.Error.of_exn exn
-         in
-         raise_unavailable src error)
-       else Exn.reraise exn);
+    match
+      Io.copy_file
+        ~overwrite:false
+        ~chmod:(Permissions.remove Permissions.write)
+        ~src
+        ~dst:(Path.build dst)
+        ()
+    with
+    | () -> ()
+    | exception ((Unix.Unix_error (_, _, arg) | Sys_error arg) as exn) ->
+      let src_path_string = Path.to_string src in
+      if
+        String.equal arg src_path_string
+        || String.starts_with arg ~prefix:(src_path_string ^ ":")
+      then (
+        let error =
+          match exn with
+          | Unix.Unix_error (ENOENT, _, _) -> Digest_result.Error.No_such_file
+          | exn -> Digest_result.Error.of_exn exn
+        in
+        raise_unavailable src error)
+      else Exn.reraise exn
+  ;;
+
+  let copy_and_digest ~src ~dst ~src_stats =
+    let src_path = Path.outside_build_dir src in
+    let dst_path = Path.build dst in
+    copy ~src:src_path ~dst;
     let dst_stats =
       match Stat.stat (Path.to_string dst_path) with
       | stats -> stats
@@ -242,7 +243,7 @@ module Source_file_copy = struct
         User_error.raise
           [ Pp.textf
               "Failed to copy source file %s to %s: %s"
-              (Path.Source.to_string_maybe_quoted src)
+              (Path.to_string_maybe_quoted src_path)
               (Path.Build.to_string_maybe_quoted dst)
               (Unix.error_message e)
           ]
@@ -269,17 +270,44 @@ module Source_file_copy = struct
     dst_digest
   ;;
 
-  let build ~src ~dst =
-    let* () = Fs_memo.track_source_file_copy ~src:(In_source_dir src) ~dst in
+  let emit ~src ~dst ~start result =
+    let stop = Time.now () in
+    Dune_trace.emit Source_copy (fun () ->
+      Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
+  ;;
+
+  (* Build outputs already have a digest and are not tracked by Fs_memo. *)
+  let copy_build_output ~src ~dst ~digest =
     Memo.of_reproducible_fiber
     @@
-    let src_stats = stat_source src in
+    let (_ : Stat.t) = stat_source src in
     let start = Time.now () in
-    let emit result =
-      let stop = Time.now () in
-      Dune_trace.emit Source_copy (fun () ->
-        Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
+    let dst_path = Path.build dst in
+    let open Fiber.O in
+    let+ cached =
+      match Path.lstat dst_path with
+      | Ok ({ st_kind = S_REG; _ } as stats) ->
+        let+ result =
+          Digest.Stats_for_digest.of_unix_stats stats
+          |> Digest.path_with_stats_async ~allow_dirs:false dst_path
+        in
+        (match result with
+         | Ok dst_digest -> Digest.equal digest dst_digest
+         | Error _ -> false)
+      | Ok _ | Error _ -> Fiber.return false
     in
+    if not cached then copy ~src ~dst;
+    emit ~src ~dst ~start (if cached then `Cached else `Copied)
+  ;;
+
+  let build ~src ~dst =
+    let* () = Fs_memo.track_source_file_copy ~src ~dst in
+    Memo.of_reproducible_fiber
+    @@
+    let src_path = Path.outside_build_dir src in
+    let src_stats = stat_source src_path in
+    let start = Time.now () in
+    let emit = emit ~src:src_path ~dst ~start in
     match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
     | Some digest ->
       emit `Cached;
@@ -542,11 +570,10 @@ let load_external_dir =
 let filenames_outside_build_dir (dir : Path.Outside_build_dir.t) =
   match dir with
   | In_source_dir dir ->
-    let module Source_tree = (val (Build_config.get ()).source_tree) in
-    Source_tree.find_dir dir
-    >>| (function
-     | None -> Filename.Array.Set.empty
-     | Some dir -> Source_tree.Dir.filenames dir)
+    (* Rules only see the workspace through the build directory. *)
+    Code_error.raise
+      "Build_system: unexpected source directory listing"
+      [ "dir", Path.Source.to_dyn dir ]
   | External dir -> load_external_dir dir
 ;;
 
@@ -809,8 +836,7 @@ and execute_rule_action
            | Some file_target ->
              let what, path =
                match file_target with
-               | Source_file_copy src ->
-                 "a source file", Path.Source.to_string_maybe_quoted src
+               | Source_file_copy src -> "a source file", Path.to_string_maybe_quoted src
                | Rule _ -> "a build target", Path.Build.to_string_maybe_quoted target
              in
              User_error.raise
@@ -1056,8 +1082,14 @@ and build_file_impl path =
   Load_rules.get_target_exn path
   >>= function
   | Source_file_copy src ->
-    let+ digest = Source_file_copy.build ~src ~dst:path in
-    digest, File_target
+    (match Path.destruct_build_dir src with
+     | `Inside _ ->
+       let* digest = build_file_digest src in
+       let+ () = Source_file_copy.copy_build_output ~src ~dst:path ~digest in
+       digest, File_target
+     | `Outside src ->
+       let+ digest = Source_file_copy.build ~src ~dst:path in
+       digest, File_target)
   | Rule rule ->
     let* { facts = _; targets } =
       Memo.push_stack_frame
@@ -1293,6 +1325,21 @@ let files_of ~dir =
          | None -> Filename.Array.Set.empty
        in
        Filename_set.create ~dir filenames)
+;;
+
+let directory_target_contents_opt ~dir =
+  Load_rules.load_build_dir ~dir
+  >>= function
+  | Under_directory_target { directory_target_ancestor } ->
+    let+ produced = build_directory_targets directory_target_ancestor in
+    (match Targets.Produced.find_any produced dir with
+     | Some (Right { files; subdirs }) ->
+       Some (Filename.Array.Map.keys files, Filename.Array.Map.keys subdirs)
+     | Some (Left _) | None -> None)
+  | Build _ ->
+    Code_error.raise
+      "Build_system.directory_target_contents_opt: path is not under a directory target"
+      [ "dir", Path.Build.to_dyn dir ]
 ;;
 
 let caused_by_cancellation (exn : Exn_with_backtrace.t) =

@@ -12,20 +12,22 @@ let add_self_to_filter_env package env variable =
     else env variable
 ;;
 
+let local_package_env (local_package : Local_package.For_solver.t) ~solver_env =
+  let opam_package =
+    OpamPackage.create
+      (Package_name.to_opam_package_name local_package.name)
+      (Package_version.to_opam_package_version local_package.version)
+  in
+  Solver_env.to_env solver_env ~local:true |> add_self_to_filter_env opam_package
+;;
+
 let local_package_dependencies
       (local_package : Local_package.For_solver.t)
       ~solver_env
       ~packages
       ~dune_version
   =
-  let opam_package =
-    OpamPackage.create
-      (Package_name.to_opam_package_name local_package.name)
-      (Package_version.to_opam_package_version local_package.version)
-  in
-  let env =
-    Solver_env.to_env solver_env ~local:true |> add_self_to_filter_env opam_package
-  in
+  let env = local_package_env local_package ~solver_env in
   let packages = Package_name.Map.set packages Dune_dep.name dune_version in
   Resolve_opam_formula.filtered_formula_to_package_names
     ~env
@@ -33,6 +35,18 @@ let local_package_dependencies
     (Dependency_formula.to_filtered_formula local_package.dependencies)
   |> Result.map ~f:(fun { Resolve_opam_formula.regular; post = _ } ->
     List.filter regular ~f:(Fun.negate (Package_name.equal Dune_dep.name)))
+;;
+
+let filtered_names env formula =
+  Resolve_opam_formula.apply_filter env ~formula
+  |> OpamFormula.atoms
+  |> List.map ~f:(fun (name, (_ : OpamFormula.version_constraint option)) ->
+    Package_name.of_opam_package_name name)
+;;
+
+let filtered_depopt_names env (local_package : Local_package.For_solver.t) =
+  List.concat_map local_package.depopts ~f:(fun depopt ->
+    filtered_names env (Package_dependency.to_opam_filtered_formula depopt))
 ;;
 
 let local_package_dependencies_with_depopts
@@ -43,11 +57,20 @@ let local_package_dependencies_with_depopts
   =
   local_package_dependencies local_package ~solver_env ~packages ~dune_version
   |> Result.map ~f:(fun depends ->
-    let depopts =
-      List.filter_map local_package.depopts ~f:(fun (depopt : Package_dependency.t) ->
-        Option.some_if (Package_name.Map.mem packages depopt.name) depopt.name)
-    in
-    depends @ depopts)
+    let env = local_package_env local_package ~solver_env in
+    depends
+    @ List.filter
+        (filtered_depopt_names env local_package)
+        ~f:(Package_name.Map.mem packages))
+;;
+
+let local_package_dependency_names
+      (local_package : Local_package.For_solver.t)
+      ~solver_env
+  =
+  let env = local_package_env local_package ~solver_env in
+  filtered_names env (Dependency_formula.to_filtered_formula local_package.dependencies)
+  @ filtered_depopt_names env local_package
 ;;
 
 let partial_eval_filter = function

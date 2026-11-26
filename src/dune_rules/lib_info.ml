@@ -691,10 +691,12 @@ let for_dune_package
         (match t.orig_src_dir with
          | Some src_dir -> src_dir
          | None ->
-           (match Path.drop_build_context t.src_dir with
-            | None -> t.src_dir
-            | Some src_dir ->
-              Path.source src_dir |> Path.to_absolute_filename |> Path.of_string))
+           if Path.is_in_build_dir t.src_dir
+           then
+             Pkg_rules.source_location_of_path t.src_dir
+             |> Path.to_absolute_filename
+             |> Path.of_string
+           else t.src_dir)
   in
   let native_archives = Files (eval_native_archives_exn t ~modules:modules.ocaml) in
   let modules = Source.External modules in

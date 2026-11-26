@@ -100,8 +100,8 @@ The package [other] was *not* built:
   $ dune trace cat | jq '
   >   select(.cat == "process" and .name == "finish" and .args.target_dirs[]?)
   >   | .args.target_dirs[]' | sort -u
-  "_build/_private/default/.pkg/direct/target"
-  "_build/_private/default/.pkg/transitive/target"
+  "_build/default/.pkg/direct/_install"
+  "_build/default/.pkg/transitive/_install"
 
 Narrowing shrinks the build-dependency set, not just the visibility and PATH
 shown above. Previously, expanding a %{bin:X}/%{bin-available:X} pform forced
@@ -112,13 +112,13 @@ target no longer pulls in [other], a package outside that closure:
 
   $ dune clean
   $ dune build direct-out
-  $ if test -f "$(get_build_pkg_dir other)/target/cookie"
+  $ if test -f "$(get_build_pkg_dir other)/_install/cookie"
   >  then echo "other *was* built"; else echo "other was not built"; fi
   other was not built
 
 [transitive] (in [direct]'s closure) is built too, as it must be:
 
-  $ if test -f "$(get_build_pkg_dir transitive)/target/cookie"
+  $ if test -f "$(get_build_pkg_dir transitive)/_install/cookie"
   >  then echo "transitive *was* built"; else echo "transitive was not built"; fi
   transitive *was* built
 

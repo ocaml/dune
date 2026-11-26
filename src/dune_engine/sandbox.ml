@@ -327,7 +327,13 @@ let register_corrected_file_promotions t ~deps =
       ~sandbox:None
       ~patch_back:(Some (Path.build t.dir))
       t.loc
-      { Diff.file1; file2; optional = false; mode = Text; directory_diffs = false })
+      { Diff.file1
+      ; file2
+      ; optional = false
+      ; mode = Text
+      ; directory_diffs = false
+      ; promote = true
+      })
 ;;
 
 let create_real
@@ -441,6 +447,7 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot 
            ; optional = true
            ; mode = Text
            ; directory_diffs = true
+           ; promote = true
            }))
     (fun () ->
        Fiber.parallel_iter !deletes ~f:(fun (what, path) ->

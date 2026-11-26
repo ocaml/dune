@@ -145,9 +145,7 @@ let add_sources sources (lockdir : Dune_pkg.Lock_dir.t) =
         | Some source -> source :: sources
       in
       List.fold_left sources ~init:acc ~f:(fun acc source ->
-        match Source.kind source with
-        | `Directory_or_archive _ -> acc
-        | `Fetch -> Path.Build.Map.set acc (make_target ~kind:Dir source) source))
+        Path.Build.Map.set acc (make_target ~kind:Dir source) source))
   in
   Path.Build.Map.superpose sources from_lockdir
 ;;
@@ -199,9 +197,31 @@ let gen_rules_for_source (source : Source.t) =
     fun ~target ~kind ->
       Action_builder.with_no_targets
         (let open Action_builder.O in
-         let+ url = url in
-         action ~url:(loc_url, url) ~checksum ~target ~kind
-         |> Action.Full.make ~can_go_in_shared_cache:true)
+         (* Asked when the target is built: a local source that is missing
+            must only fail what needs it. *)
+         let* source_kind =
+           Action_builder.of_memo (Lock_dir.source_kind source) >>| User_error.ok_exn
+         in
+         (match source_kind with
+          | `Local (_, External path) -> Action_builder.path (Path.external_ path)
+          | `Local (_, In_source_dir path) ->
+            (* This rule runs outside any build context, where no source copy
+               of a workspace file can track it. *)
+            User_error.raise
+              ~loc:loc_url
+              [ Pp.textf
+                  "The local archive %s is in the workspace."
+                  (Path.Source.to_string_maybe_quoted path)
+              ]
+              ~hints:
+                [ Pp.text
+                    "Use an absolute path to the archive, or extract it into a directory \
+                     and use that directory as the source."
+                ]
+          | `Fetch -> Action_builder.return ())
+         >>> let+ url = url in
+             action ~url:(loc_url, url) ~checksum ~target ~kind
+             |> Action.Full.make ~can_go_in_shared_cache:true)
   in
   let dir_rule =
     let target = make_target ~kind:Dir in
@@ -227,75 +247,4 @@ let gen_rules = function
     in
     Gen_rules.make rules ~directory_targets
   | _ -> Memo.return Gen_rules.no_rules
-;;
-
-module Copy = struct
-  module Spec = struct
-    type ('path, 'target) t =
-      { src_dir : 'path
-      ; dst_dir : 'target
-      }
-
-    let name = "copy-dir"
-    let version = 2
-    let runs_process = false
-    let can_run_in_action_runner = false
-    let bimap t f g = { src_dir = f t.src_dir; dst_dir = g t.dst_dir }
-    let is_useful_to_memoize = true
-
-    let encode { src_dir; dst_dir } path target : Sexp.t =
-      List [ path src_dir; target dst_dir ]
-    ;;
-
-    let action { src_dir; dst_dir } ~ectx:_ ~eenv:_ =
-      let open Fiber.O in
-      let+ () = Fiber.return () in
-      Path.mkdir_p (Path.build dst_dir);
-      let dst_dir = Path.build dst_dir in
-      Fpath.traverse
-        ~init:()
-        ~dir:(Path.to_string src_dir)
-        ~on_dir:(fun ~dir fname () ->
-          Path.relative_fname (Path.relative dst_dir dir) fname |> Path.mkdir_p)
-        ~on_file:(fun ~dir fname () ->
-          let src = Path.relative_fname (Path.relative src_dir dir) fname in
-          let dst = Path.relative_fname (Path.relative dst_dir dir) fname in
-          Io.copy_file ~overwrite:true ~src ~dst ())
-        ()
-    ;;
-  end
-
-  module A = Action_ext.Make (Spec)
-
-  let action ~src_dir ~dst_dir = A.action { Spec.dst_dir; src_dir }
-end
-
-let fetch ~target kind (source : Source.t) =
-  let source_kind = Source.kind source in
-  let src =
-    match source_kind with
-    | `Directory_or_archive p -> Path.external_ p
-    | `Fetch -> Path.build (make_target ~kind source)
-  in
-  let open Action_builder.With_targets.O in
-  (* [Action_builder.copy] already adds this dependency for us,
-     so this is only useful for the [Dir] clause *)
-  Dep.file src
-  |> Action_builder.dep
-  |> Action_builder.with_no_targets
-  >>>
-  match kind with
-  | File -> Action_builder.copy ~src ~dst:target
-  | Dir ->
-    let action =
-      match source_kind with
-      | `Fetch -> Copy.action ~src_dir:src ~dst_dir:target
-      | `Directory_or_archive _ ->
-        (* For local sources, we don't need an intermediate step copying to the
-           .fetch context. This would just add pointless additional overhead. *)
-        action ~url:source.url ~checksum:source.checksum ~target ~kind
-    in
-    Action.Full.make ~can_go_in_shared_cache:true action
-    |> Action_builder.With_targets.return
-    |> Action_builder.With_targets.add_directories ~directory_targets:[ target ]
 ;;

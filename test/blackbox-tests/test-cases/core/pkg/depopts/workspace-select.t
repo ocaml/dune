@@ -84,3 +84,27 @@ Select garbage
   Couldn't solve the package dependency formula.
   The following packages couldn't be found: z
   [1]
+
+Select a depopt whose version constraint the locked version does not satisfy.
+Only the depopt's filter decides whether it is kept, so foo is still locked:
+
+  $ cat >dune-project <<EOF
+  > (lang dune 3.18)
+  > (package
+  >  (name x)
+  >  (depopts (foo (>= 2))))
+  > EOF
+
+  $ cat >dune-workspace <<EOF
+  > (lang dune 3.10)
+  > (lock_dir
+  >  (depopts foo)
+  >  (repositories mock))
+  > (repository
+  >  (name mock)
+  >  (url "file://$PWD/mock-opam-repository"))
+  > EOF
+
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - foo.0.0.1

@@ -11,6 +11,9 @@ module Diff : sig
     { optional : bool
     ; mode : Mode.t
     ; directory_diffs : bool
+    ; promote : bool
+      (** Whether a mismatch registers a promotion. When [false], a mismatch
+          only fails. *)
     ; file1 : 'path
     ; file2 : 'target
     }

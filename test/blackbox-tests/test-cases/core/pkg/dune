@@ -32,6 +32,19 @@
  (applies_to local-source-editor-temp-file-watch.t))
 
 (cram
+ (applies_to mounted-jsoo.t)
+ (deps %{bin:node} %{bin:js_of_ocaml})
+ (alias runtest-js))
+
+(cram
+ (applies_to mounted-melange.t visibility-reverse-deps-melc.t)
+ (deps
+  %{bin:node}
+  %{bin:melc}
+  (package melange))
+ (alias runtest-melange))
+
+(cram
  (applies_to sites-plugin.t)
  (deps
   %{bin:curl}
@@ -49,6 +62,14 @@
  (enabled_if
   (= %{system} linux))
  (deps %{bin:cmp}))
+
+(cram
+ (applies_to mounted-menhir-fallback.t)
+ (deps %{bin:menhir}))
+
+(cram
+ (applies_to workspace-dep-library-listing.t)
+ (deps %{bin:odoc}))
 
 (cram
  (deps %{bin:awk} %{bin:cmp})
@@ -84,7 +105,10 @@
 
 (cram
  (deps %{bin:cmp} %{bin:ocamlfind})
- (applies_to package-library-closure.t))
+ (applies_to
+  package-library-closure.t
+  mounted-dune-package.t
+  mounted-dune-package-discovery.t))
 
 (cram
  (deps %{bin:curl})
@@ -108,6 +132,7 @@
  (deps %{bin:md5sum})
  (applies_to
   source-caching.t
+  source-with-directory-symlink.t
   extra-sources.t
   ocamlformat-dev-tool.t
   dev-tool-conflict-test.t
@@ -117,11 +142,16 @@
  (deps %{bin:tar})
  (applies_to
   source-caching.t
+  source-with-directory-symlink.t
   tarball.t
   pin-depends.t
   extra-sources.t
   pkg-extract-fail.t
   broken-symlink-in-dependency.t))
+
+(cram
+ (deps %{bin:odoc} %{bin:sherlodoc})
+ (applies_to mounted-documentation.t))
 
 (cram
  (deps %{bin:unzip})
@@ -158,3 +188,27 @@
 (cram
  (deps %{bin:curl} %{bin:sha256sum} %{bin:tar})
  (applies_to extra-source-mirror.t))
+
+(cram
+ (applies_to mounted-cinaps.t)
+ (deps
+  (package cinaps)))
+
+(cram
+ (applies_to mounted-mdx.t)
+ (deps
+  (package mdx))
+ (enabled_if
+  ; temporary workaround for #10874
+  (<> %{system} macosx)))
+
+(cram
+ (applies_to mounted-rocqproject.t)
+ (deps %{bin:rocq})
+ (enabled_if
+  (= %{env:DUNE_ROCQ_TEST=disable} enable)))
+
+(cram
+ (applies_to opaque-jsoo-locked-compiler.t)
+ (enabled_if
+  (>= %{ocaml_version} 5.0.0)))

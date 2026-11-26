@@ -6,7 +6,7 @@ decide on pre-OCaml 5 builtin libraries.
 Our fake compiler wraps the real ocamlc, reporting version 4.14.1 and a
 standard library inside its own target directory:
 
-  $ stdlib=$PWD/_build/_private/default/.pkg/mycaml/target/lib/ocaml
+  $ stdlib=$PWD/_build/default/.pkg/mycaml/_install/lib/ocaml
   $ mkdir mycamlsources
   $ touch mycamlsources/Makefile.config mycamlsources/bigarray.cma
   $ cat >mycamlsources/ocamlc <<EOF

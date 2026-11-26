@@ -103,7 +103,7 @@ let diff
       file1
       file2
   =
-  Diff { optional; mode; directory_diffs; file1; file2 }
+  Diff { optional; mode; directory_diffs; promote = true; file1; file2 }
 ;;
 
 include Monoid.Make (struct
@@ -234,11 +234,12 @@ let digest =
       int d 19;
       digest_outputs d outputs;
       list d ts ~f:(fun d t -> loop d t ~dir)
-    | Diff { optional; mode; directory_diffs; file1; file2 } ->
+    | Diff { optional; mode; directory_diffs; promote; file1; file2 } ->
       int d 20;
       bool d optional;
       digest_mode d mode;
       bool d directory_diffs;
+      bool d promote;
       digest_path d ~dir file1;
       digest_target d ~dir file2
     | Extension ext ->
@@ -569,6 +570,10 @@ module Full = struct
 
   let add_corrections corrections t =
     { t with props = Props.add_corrections t.props corrections }
+  ;;
+
+  let set_corrections corrections t =
+    { t with props = { t.props with corrections = Some corrections } }
   ;;
 
   let add_job_slots job_slots t = { t with props = Props.add_job_slots t.props job_slots }

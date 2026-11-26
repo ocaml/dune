@@ -317,6 +317,19 @@ let without_test t =
   }
 ;;
 
+let for_installation t =
+  { variables =
+      Variables.unset_multi
+        t.variables
+        (Package_variable_name.Set.of_list
+           [ Package_variable_name.with_test
+           ; Package_variable_name.with_doc
+           ; Package_variable_name.with_dev_setup
+           ])
+  ; qualifiers = { with_test = false; with_doc = false; with_dev_setup = false }
+  }
+;;
+
 let default_variables =
   [ ( Package_variable_name.opam_version
     , OpamVersion.to_string OpamVersion.current |> Variable_value.string )

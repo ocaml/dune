@@ -30,17 +30,23 @@ val create_unvalidated
     the universe. *)
 val selected_dependencies_of_local_package : t -> Package_name.t -> Package_name.t list
 
-val dependency_digest
-  :  Local_package.t Package_name.Map.t
-  -> Local_package.Dependency_hash.t option
+(** The packages a local package brings along when it is installed for another
+    package: those of [selected_dependencies_of_local_package] that its
+    dependency formula and optional dependencies still name with the solver
+    variables [with-test], [with-doc] and [with-dev-setup] unset, since those
+    select dependencies for developing the local package itself.
 
-(** Verifies if the dependencies described in the project file are still
-    synchronized with the dependencies selected in the lock directroy. If it is
-    not the case, it returns the hash of the new dependency set. *)
-val up_to_date
-  :  Local_package.t Package_name.Map.t
-  -> dependency_hash:Local_package.Dependency_hash.t option
-  -> [ `Valid | `Invalid ]
+    This only filters the selected packages, nothing is resolved again. So for
+    an opam disjunction like ["a" {with-test} | "b"], if the lockdir selected
+    ["a"] then it is dropped and ["b"] is not followed in its place. *)
+val install_dependencies_of_local_package : t -> Package_name.t -> Package_name.t list
+
+(** Reject duplicate definitions across the workspace and the lock directory. *)
+val check_package_names : Lock_dir.t -> local_packages:Loc.t Package_name.Map.t -> unit
+
+(** Check requirements and any supplied workspace metadata referenced by the
+    lockdir. Hand-written lockdirs without a dependency hash remain accepted. *)
+val up_to_date : Local_package.t Package_name.Map.t -> Lock_dir.t -> [ `Valid | `Invalid ]
 
 (** Returns the dependencies of the specified package within the package
     universe *)

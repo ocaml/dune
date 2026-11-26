@@ -10,7 +10,7 @@ type opam_file =
 (* we need the original opam file when passing it [$ dune pkg lock] we want to
    to allow the opam library interpret the opam file directly. *)
 type original_opam_file =
-  { file : Path.Source.t
+  { file : Path.t (* Display path. *)
   ; contents : string
   }
 
@@ -41,7 +41,7 @@ end
 
 type t =
   { id : Id.t
-  ; opam_file : Path.Source.t
+  ; opam_file : Path.Local.t (* In context. *)
   ; loc : Loc.t
   ; synopsis : string option
   ; description : string option
@@ -57,7 +57,7 @@ type t =
   ; sites : Section.t Site.Map.t
   ; allow_empty : bool
   ; original_opam_file : original_opam_file option
-  ; exclusive_dir : (Loc.t * Path.Source.t) option
+  ; exclusive_dir : (Loc.t * Path.Local.t) option (* In context. *)
   ; duplicate_dep_warnings : User_message.t list
   }
 
@@ -131,7 +131,7 @@ let encode
         ; field_o
             "dir"
             (fun (_, dir) ->
-               Path.Source.basename dir
+               Path.Local.basename dir
                |> Filename.to_string
                |> Dune_sexp.atom_or_quoted_string)
             exclusive_dir
@@ -208,14 +208,14 @@ let decode =
                 [ Pp.textf
                     "Directory %S is outside the project rooted at %S."
                     what
-                    (Path.Source.to_string dir)
+                    (Path.Local.to_string dir)
                 ; Pp.text "The directory of a package must be inside its project."
                 ]
             in
             if not (Filename.is_relative s) then outside s;
-            let path = Path.Source.relative ~error_loc:loc dir s in
-            if not (Path.Source.is_descendant path ~of_:dir)
-            then outside (Path.Source.to_string path);
+            let path = Path.Local.relative ~error_loc:loc dir s in
+            if not (Path.Local.is_descendant path ~of_:dir)
+            then outside (Path.Local.to_string path);
             loc, path)
        and+ deprecated_package_names =
          name_map
@@ -366,7 +366,7 @@ let create
   ; original_opam_file
   ; exclusive_dir =
       Option.map contents_basename ~f:(fun (loc, s) ->
-        loc, Path.Source.relative_fname dir s)
+        loc, Path.Local.relative_fname dir s)
   ; duplicate_dep_warnings = []
   ; enabled_if
   }

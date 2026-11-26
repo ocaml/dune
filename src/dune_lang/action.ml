@@ -20,7 +20,13 @@ module Diff = struct
     let+ version = Syntax.get_exn Stanza.syntax
     and+ file1 = path
     and+ file2 = target in
-    { Diff.optional; mode = Text; directory_diffs = version >= (3, 23); file1; file2 }
+    { Diff.optional
+    ; mode = Text
+    ; directory_diffs = version >= (3, 23)
+    ; promote = true
+    ; file1
+    ; file2
+    }
   ;;
 
   let decode_binary path target =
@@ -32,6 +38,7 @@ module Diff = struct
     { Diff.optional = false
     ; mode = Binary
     ; directory_diffs = version >= (3, 23)
+    ; promote = true
     ; file1
     ; file2
     }
@@ -494,12 +501,12 @@ let rec encode =
   | Write_file (x, perm, y) ->
     List [ atom ("write-file" ^ File_perm.suffix perm); sw x; sw y ]
   | Mkdir x -> List [ atom "mkdir"; sw x ]
-  | Diff { optional; file1; file2; mode = Binary; directory_diffs = _ } ->
+  | Diff { optional; file1; file2; mode = Binary; directory_diffs = _; promote = _ } ->
     assert (not optional);
     List [ atom "cmp"; sw file1; sw file2 ]
-  | Diff { optional = false; file1; file2; mode = _; directory_diffs = _ } ->
+  | Diff { optional = false; file1; file2; mode = _; directory_diffs = _; promote = _ } ->
     List [ atom "diff"; sw file1; sw file2 ]
-  | Diff { optional = true; file1; file2; mode = _; directory_diffs = _ } ->
+  | Diff { optional = true; file1; file2; mode = _; directory_diffs = _; promote = _ } ->
     List [ atom "diff?"; sw file1; sw file2 ]
   | No_infer r -> List [ atom "no-infer"; encode r ]
   | Pipe (outputs, l) ->

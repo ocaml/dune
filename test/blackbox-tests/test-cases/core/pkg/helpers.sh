@@ -11,7 +11,7 @@ export DUNE_CONFIG__SYS_OCAML_VERSION=5.4.0+fake
 
 dune="dune"
 
-pkg_root="_build/_private/default/.pkg"
+pkg_root="_build/default/.pkg"
 
 default_lock_dir="dune.lock"
 source_lock_dir="${default_lock_dir}"
@@ -34,7 +34,7 @@ build_pkg() {
   prefix="$(get_build_pkg_dir "$pkg")"
   local status=$?
   if [ "$status" -eq "0" ]; then
-    $dune build "$prefix/target"
+    $dune build "$prefix/_install"
   else
     return 1
   fi
@@ -44,7 +44,7 @@ package_target_miss_reasons() {
   dune trace cat | jq -cs --arg package "$1" '
     [ .[]
       | select(.cat == "cache" and .name == "workspace_local_miss")
-      | select(.args.target | endswith("/.pkg/" + $package + "/target"))
+      | select(.args.target | endswith("/.pkg/" + $package + "/_install"))
       | .args.reason | split(":")[0]
     ]'
 }
@@ -59,13 +59,13 @@ show_pkg() {
 show_pkg_targets() {
   local pkg=$1
   local prefix
-  prefix="$(get_build_pkg_dir "$pkg")/target"
+  prefix="$(get_build_pkg_dir "$pkg")/_install"
   find "$prefix" | sort | dune_cmd subst "$prefix" ""
 }
 
 show_pkg_cookie() {
   local pkg=$1
-  $dune internal dump "$(get_build_pkg_dir "$pkg")/target/cookie" 2>&1 | censor
+  $dune internal dump "$(get_build_pkg_dir "$pkg")/_install/cookie" 2>&1 | censor
 }
 
 mkrepo() {
@@ -499,6 +499,14 @@ setup_dev_tool_workspace() {
 	EOF
 }
 
+make_host_target_workspace() {
+  cat > dune-workspace <<- EOF
+	(lang dune 3.25)
+	(context (default (name host)))
+	(context (default (name target) (host host)))
+	EOF
+}
+
 make_mock_dev_tool_package() {
   local pkg="$1"
   local exe="$2"
@@ -518,6 +526,97 @@ make_lockpkg() {
   mkdir -p "${source_lock_dir}"
   local f="${source_lock_dir}/$pkg.pkg"
   cat > "$f"
+}
+
+# Exercise installable Dune sources through either backend. A harmless
+# substitution forces the opaque recipe; the native recipe must never run.
+make_dune_source_lockpkg() {
+  local backend="$1"
+  local pkg="$2"
+  local source="$3"
+
+  case "$backend" in
+    native)
+      make_lockpkg "$pkg" <<- EOF
+	(version 0.0.1)
+	(source (copy "$source"))
+	(build (run false))
+	EOF
+      ;;
+    opaque)
+      printf 'opaque\n' > "$source/opaque-recipe.in" || return 1
+      make_lockpkg "$pkg" <<- EOF
+	(version 0.0.1)
+	(source (copy "$source"))
+	(build
+	 (progn
+	  (run mkdir -p %{prefix})
+	  (substitute opaque-recipe.in %{prefix}/opaque-recipe)
+	  (run dune build --release --promote-install-file=true . @install)))
+	EOF
+      ;;
+    *)
+      printf 'Unknown package backend: %s\n' "$backend" >&2
+      return 1
+      ;;
+  esac
+}
+
+# Lock a compiler whose tools, listed in $1, are copies of
+# fake-compiler/compiler. Its library directory holds copies of the real
+# compiler's Makefile.config and of the files listed in $2.
+make_fake_compiler_lockdir() {
+  local tools="$1"
+  local lib_files="Makefile.config ${2:-}"
+  local real_ocaml_lib
+  real_ocaml_lib=$(ocamlc -where)
+  make_lockdir
+  echo '(ocaml ocaml-base-compiler)' >> "${source_lock_dir}/lock.dune"
+  make_lockpkg relocatable-compiler <<- EOF
+	(version 5.2.1)
+	EOF
+  make_lockpkg ocaml-compiler <<- EOF
+	(version 5.2.1)
+	(depends relocatable-compiler)
+	(install
+	 (progn
+	  (run mkdir -p %{prefix}/bin %{prefix}/lib/ocaml)
+	  (run sh -c "for t in $tools; do cp compiler %{prefix}/bin/\$t; done")
+	  (run sh -c "cd $real_ocaml_lib && cp -R $lib_files %{prefix}/lib/ocaml")
+	  (run chmod -R u+w %{prefix}/lib/ocaml)))
+	(source (copy $PWD/fake-compiler))
+	EOF
+  make_lockpkg ocaml-base-compiler <<- EOF
+	(version 5.2.1)
+	(depends ocaml-compiler)
+	EOF
+}
+
+# Put on PATH a fake js_of_ocaml that writes a marker to its output.
+make_fake_jsoo() {
+  mkdir -p _bin
+  cat > _bin/js_of_ocaml <<- 'EOF'
+	#!/bin/sh
+	if [ "$1" = --version ]; then echo 4.0.0; exit 0; fi
+	while [ $# -gt 0 ]; do
+	  if [ "$1" = -o ]; then echo "fake JS compiler" > "$2"; exit 0; fi
+	  shift
+	done
+	exit 1
+	EOF
+  chmod +x _bin/js_of_ocaml
+  export PATH="$PWD/_bin:$PATH"
+}
+
+make_backend_lockdirs() {
+  local pkg="$1"
+  local source="$2"
+  local backend
+
+  for backend in native opaque; do
+    (cd "$backend" && make_lockdir &&
+      make_dune_source_lockpkg "$backend" "$pkg" "$source") || return 1
+  done
 }
 
 append_to_lockpkg() {
@@ -587,6 +686,13 @@ make_lockdir() {
 	(expanded_solver_variable_bindings
 	 (qualifiers with-test with-dev-setup))
 	EOF
+}
+
+make_foo_consumer() {
+  make_lockdir
+  make_named_package_project main 3.26 foo
+  echo '(executable (name main) (libraries foo))' > dune
+  echo 'let () = print_endline Foo.message' > main.ml
 }
 
 make_named_package_project() {

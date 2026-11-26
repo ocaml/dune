@@ -27,16 +27,12 @@ CR-someday alizter: This fails because directory symlinks are not supported.
 We could potentially resolve them during the copy.
 
   $ build_pkg foo 2>&1 | sed -E 's/characters 7-[0-9]+:/characters 7-N:/; s/\^\^\^+/^...^/'
-  File "dune.lock/foo.pkg", line 4, characters 7-N:
-  4 |   (url file://$TESTCASE_ROOT/_src_local)))
-             ^...^
-  Error: Is a directory
+  File "$TESTCASE_ROOT/_src_local/link_to_dir", line 1, characters 0-0:
+  Error: File unavailable:
+  $TESTCASE_ROOT/_src_local/link_to_dir
+  Unexpected file kind "S_DIR" (directory)
+  -> required by _build/default/.pkg/foo/_install
   [1]
-
-Only the real directory was partially copied:
-
-  $ ls _build/_private/default/.pkg/foo/source
-  real_dir
 
 --------------------------------------------------------------------------------
 
@@ -53,18 +49,23 @@ Case 2: Tarball source containing a directory symlink.
   > (source
   >  (fetch
   >   (url file://$PWD/_src.tar.gz)))
-  > (build (run cat real_dir/file.txt))
+  > (build (run cat link_to_dir/file.txt))
   > EOF
 
 This is now fixed
   $ build_pkg bar
   content
 
+The built source tree contains both entries and the real directory's contents:
 
-The tarball was fully extracted (including the symlink):
-  $ ls _build/_private/default/.pkg/bar/source
-  link_to_dir
-  real_dir
+  $ ls -d \
+  >   _build/default/.pkg/bar/link_to_dir \
+  >   _build/default/.pkg/bar/real_dir
+  _build/default/.pkg/bar/link_to_dir
+  _build/default/.pkg/bar/real_dir
+  $ cat _build/default/.pkg/bar/real_dir/file.txt
+  content
+
 
 --------------------------------------------------------------------------------
 

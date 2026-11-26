@@ -54,8 +54,9 @@ module Local = struct
       Some (for_lib lib ~loc ~new_public_name:public_name))
   ;;
 
-  let to_lib_id ~src_dir t =
+  let to_lib_id ~dir t =
     let loc = t.loc in
+    let src_dir = Dune_project.dir_in_context dir in
     Lib_id.Local.make ~loc ~src_dir (Lib_name.of_local t.old_name.lib_name)
   ;;
 end

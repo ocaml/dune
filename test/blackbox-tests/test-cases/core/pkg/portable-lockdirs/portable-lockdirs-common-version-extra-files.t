@@ -56,5 +56,5 @@ Inspect the selected version and its extra files.
 The extra files are available when building the package.
 
   $ build_pkg foo
-  $ cat $pkg_root/foo/target/share/version.txt
+  $ cat $pkg_root/foo/_install/share/version.txt
   version_1

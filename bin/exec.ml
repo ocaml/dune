@@ -191,7 +191,7 @@ let get_path common sctx ~prog =
   let dir = dir_of_context common sctx in
   match Filename.analyze_program_name prog with
   | In_path ->
-    Super_context.resolve_program_memo sctx ~dir ~loc:None prog
+    Super_context.resolve_command_line_program sctx ~dir prog
     >>= (function
      | Ok p when Path.is_in_build_dir p -> Memo.return p
      | resolved ->

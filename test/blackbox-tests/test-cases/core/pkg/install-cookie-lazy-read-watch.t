@@ -43,7 +43,7 @@ it to go idle after each build:
   $ dune build compile_commands.json && show_include
   Success
   -include
-  ../_private/default/.pkg/base/target/share/base/config-v1.h
+  .pkg/base/_install/share/base/config-v1.h
   $ wait_for_watch_build_summary 2
 
 Rename the header in both the install action and the flags. Flush the watcher
@@ -64,6 +64,6 @@ suggests config-v1.h instead:
   $ dune build compile_commands.json && show_include
   Success
   -include
-  ../_private/default/.pkg/base/target/share/base/config-v2.h
+  .pkg/base/_install/share/base/config-v2.h
   $ wait_for_watch_build_summary 4
   $ stop_dune_quiet

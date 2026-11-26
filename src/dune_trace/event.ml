@@ -1126,9 +1126,10 @@ let source_copy ~src ~dst ~start ~stop ~result =
     match result with
     | `Cached -> "cached"
     | `Copied -> "copied"
+    | `Linked -> "linked"
   in
   let args =
-    [ "src", Arg.source_path src; "dst", Arg.build_path dst; "result", Arg.string result ]
+    [ "src", Arg.path src; "dst", Arg.build_path dst; "result", Arg.string result ]
   in
   Event.complete ~name:"copy" ~args ~start ~dur Source_copy
 ;;

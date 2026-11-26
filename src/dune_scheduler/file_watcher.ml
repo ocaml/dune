@@ -1129,6 +1129,16 @@ let add_watch t path =
        (match parent_directory ext with
         | None -> Ok ()
         | Some ext ->
+          let on_event event (path : Path.t) =
+            match path with
+            | In_source_tree _ ->
+              (* An absolute path may name a file in the workspace, such as
+                 a local package source. Report it by its absolute path, as
+                 it was accessed. The source watcher reports its source
+                 path. *)
+              f.on_event event (Path.of_string (Fsevents.Event.path event))
+            | In_build_dir _ | External _ -> f.on_event event path
+          in
           let watch =
             lazy
               (fsevents
@@ -1136,7 +1146,7 @@ let add_watch t path =
                  ~latency:f.latency
                  t.events
                  ~paths:[ Path.external_ ext ]
-                 f.on_event)
+                 on_event)
           in
           (match Watch_trie.add f.external_ ext watch with
            | Watch_trie.Under_existing_node -> Ok ()

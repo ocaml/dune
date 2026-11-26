@@ -53,9 +53,10 @@ val set_workspace_root_to_build_path_prefix_map
   -> t
   -> t
 
-val set_action_project_root : Path.Source.t option -> t -> t
+val set_action_project_root : Path.Local.t option -> t -> t
 val set_sandbox_actions : bool -> t -> t
 val set_use_sandbox_policy : bool -> t -> t
+val set_promotion : bool -> t -> t
 
 (** As configured by [init] *)
 val default : t Memo.t
@@ -68,8 +69,13 @@ val action_stderr_on_success : t -> Action_output_on_success.t
 val action_stdout_limit : t -> Action_output_limit.t
 val action_stderr_limit : t -> Action_output_limit.t
 val workspace_root_to_build_path_prefix_map : t -> Workspace_root_for_build_prefix_map.t
-val action_project_root : t -> Path.Source.t option
+val action_project_root : t -> Path.Local.t option
 val use_sandbox_policy : t -> bool
+
+(** Whether the actions of a directory may promote into the source tree.
+    When [false], a diff only fails, the corrections of a sandbox are ignored
+    and patching back into the source tree is an error. *)
+val promotion : t -> bool
 
 (** {1 Initialisation} *)
 

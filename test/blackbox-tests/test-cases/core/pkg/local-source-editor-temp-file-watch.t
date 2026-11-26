@@ -25,7 +25,7 @@ skips temporary files.
   >  (depends foo))
   > EOF
 
-  $ target="$(get_build_pkg_dir foo)/target"
+  $ target="$(get_build_pkg_dir foo)/_install"
 
   $ start_dune
 
@@ -42,7 +42,7 @@ re-read its listing while the autosave file exists:
   $ build "$target"
   Success
   $ wait_for_watch_build_summary 2
-  $ ls -a $(dirname "$target")/source/lib
+  $ ls -a $(dirname "$target")/lib
   #a.ml#
   .
   ..

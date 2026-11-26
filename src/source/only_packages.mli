@@ -18,6 +18,7 @@ end
 type t
 
 val enumerate : t -> [ `Set of Package.Name.Set.t | `All ]
+val of_packages : Package.t Package.Name.Map.t -> t
 val mem : t -> Package.Name.t -> bool
 val mem_all : t -> bool
 

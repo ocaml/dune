@@ -14,7 +14,7 @@ an installed dependency artifact outside the sandbox.
   > (install (run sh -c "echo original > \"$1\"" sh %{pkg-self:share}/payload))
   > EOF
   $ build_pkg protected
-  $ payload="$PWD/$(get_build_pkg_dir protected)/target/share/protected/payload"
+  $ payload="$PWD/$(get_build_pkg_dir protected)/_install/share/protected/payload"
   $ chmod u+w "$payload"
   $ make_lockpkg writer <<EOF
   > (version dev)
@@ -46,5 +46,5 @@ Landlock can be unavailable even on Linux, depending on the kernel.
   $ printf '%s\n' "$status" "$status" > expected.log
   $ cmp expected.log writer.log
   $ test "$(cat "$payload")" = "$contents"
-  $ cat "$(get_build_pkg_dir writer)/target/share/writer/installed"
+  $ cat "$(get_build_pkg_dir writer)/_install/share/writer/installed"
   local

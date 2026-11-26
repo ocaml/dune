@@ -333,17 +333,18 @@ let tool_group_package (group : Workspace.Tool_group.t) =
 let tool_group_up_to_date group (lock_dir : t) =
   let+ package = tool_group_package group in
   match
-    Package_universe.up_to_date
-      (Package_name.Map.singleton package.name package)
-      ~dependency_hash:(Option.map ~f:snd lock_dir.dependency_hash)
+    Package_universe.up_to_date (Package_name.Map.singleton package.name package) lock_dir
   with
   | `Valid -> true
   | `Invalid -> false
 ;;
 
 let of_tool name =
-  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
+  let path = tool_external_lock_dir name |> Path.external_ in
+  let* lock_dir = Load.load_exn path
   and* workspace = Workspace.workspace () in
+  check_dependencies lock_dir ~lock_dir_path:path ~local_packages:Package.Name.Map.empty
+  |> User_error.ok_exn;
   match
     List.find workspace.tool_groups ~f:(fun group ->
       Tool_name.equal (Workspace.Tool_group.name group) name)

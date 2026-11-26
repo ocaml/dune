@@ -9,7 +9,8 @@ module Loaded : sig
   module File_target : sig
     type t =
       | Rule of Rule.t
-      | Source_file_copy of Path.Source.t
+      | Source_file_copy of Path.t
+      (** The backing file, which may itself be a build target. *)
   end
 
   type rules_here =

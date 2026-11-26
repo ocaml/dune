@@ -40,9 +40,10 @@ type t =
   ; action_stderr_limit : Action_output_limit.t
   ; expand_aliases_in_sandbox : bool
   ; workspace_root_to_build_path_prefix_map : Workspace_root_for_build_prefix_map.t
-  ; action_project_root : Path.Source.t option
+  ; action_project_root : Path.Local.t option
   ; sandbox_actions : bool
   ; use_sandbox_policy : bool
+  ; promotion : bool
   }
 
 let equal
@@ -55,6 +56,7 @@ let equal
       ; action_project_root
       ; sandbox_actions
       ; use_sandbox_policy
+      ; promotion
       }
       t
   =
@@ -66,9 +68,10 @@ let equal
   && Workspace_root_for_build_prefix_map.equal
        workspace_root_to_build_path_prefix_map
        t.workspace_root_to_build_path_prefix_map
-  && Option.equal Path.Source.equal action_project_root t.action_project_root
+  && Option.equal Path.Local.equal action_project_root t.action_project_root
   && Bool.equal sandbox_actions t.sandbox_actions
   && Bool.equal use_sandbox_policy t.use_sandbox_policy
+  && Bool.equal promotion t.promotion
 ;;
 
 let bool_to_int b = if b then 1 else 0
@@ -83,6 +86,7 @@ let digest
       ; action_project_root
       ; sandbox_actions
       ; use_sandbox_policy
+      ; promotion
       }
   =
   let d = Digest.Manual.create () in
@@ -98,6 +102,7 @@ let digest
     lor (bool_to_int root_is_set lsl 5)
     lor (bool_to_int sandbox_actions lsl 6)
     lor (bool_to_int use_sandbox_policy lsl 7)
+    lor (bool_to_int (not promotion) lsl 8)
   in
   Digest.Manual.int d flags;
   Digest.Manual.int d action_stdout_limit;
@@ -107,7 +112,7 @@ let digest
    | Set root -> Digest.Manual.string d root);
   Digest.Manual.option
     d
-    ~f:(fun d root -> Digest.Manual.string d (Path.Source.to_string root))
+    ~f:(fun d root -> Digest.Manual.string d (Path.Local.to_string root))
     action_project_root;
   Digest.Manual.get d
 ;;
@@ -131,10 +136,11 @@ let repr =
         ~get:(fun t -> t.workspace_root_to_build_path_prefix_map)
     ; Repr.field
         "action_project_root"
-        Repr.(option Path.Source.repr)
+        Repr.(option Path.Local.repr)
         ~get:(fun t -> t.action_project_root)
     ; Repr.field "sandbox_actions" Repr.bool ~get:(fun t -> t.sandbox_actions)
     ; Repr.field "use_sandbox_policy" Repr.bool ~get:(fun t -> t.use_sandbox_policy)
+    ; Repr.field "promotion" Repr.bool ~get:(fun t -> t.promotion)
     ]
 ;;
 
@@ -148,6 +154,7 @@ let builtin_default =
   ; action_project_root = None
   ; sandbox_actions = false
   ; use_sandbox_policy = false
+  ; promotion = true
   }
 ;;
 
@@ -162,6 +169,7 @@ let set_workspace_root_to_build_path_prefix_map x t =
 let set_action_project_root x t = { t with action_project_root = x }
 let set_sandbox_actions x t = { t with sandbox_actions = x }
 let set_use_sandbox_policy x t = { t with use_sandbox_policy = x }
+let set_promotion x t = { t with promotion = x }
 let expand_aliases_in_sandbox t = t.expand_aliases_in_sandbox
 let workspace_root_to_build_path_prefix_map t = t.workspace_root_to_build_path_prefix_map
 let action_stdout_on_success t = t.action_stdout_on_success
@@ -170,6 +178,7 @@ let action_stdout_limit t = t.action_stdout_limit
 let action_stderr_limit t = t.action_stderr_limit
 let action_project_root t = t.action_project_root
 let use_sandbox_policy t = t.use_sandbox_policy
+let promotion t = t.promotion
 let default = Fdecl.create Dyn.opaque
 let init t = Fdecl.set default t
 

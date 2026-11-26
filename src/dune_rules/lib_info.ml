@@ -692,8 +692,7 @@ let for_dune_package
         (match t.orig_src_dir with
          | Some src_dir -> src_dir
          | None ->
-           Path.Build.drop_build_context_exn local.src_dir
-           |> Path.source
+           Pkg_rules.source_location local.src_dir
            |> Path.to_absolute_filename
            |> Path.of_string)
   in

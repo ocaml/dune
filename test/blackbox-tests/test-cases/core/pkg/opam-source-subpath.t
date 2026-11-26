@@ -154,7 +154,7 @@ Modifying a local archive that has a subpath invalidates the build:
   $ tar czf mutable.tar.gz _mutable
   $ build_pkg local-archive-stale
   from mutable v2
-  $ cat _build/_private/default/.pkg/local-archive-stale/source/hello.txt
+  $ cat _build/default/.pkg/local-archive-stale/hello.txt
   from mutable v2
 
 A local archive given by a relative path can have a subpath:

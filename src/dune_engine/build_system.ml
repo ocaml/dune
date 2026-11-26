@@ -187,54 +187,60 @@ module Source_file_copy = struct
   module Digest_result = Dune_digest.Digest_result
 
   let raise_unavailable src (error : Digest_result.Error.t) =
-    let src_path = Path.source src in
     let details =
       if Digest_result.Error.no_such_file error
       then []
-      else [ Digest_result.Error.pp error src_path ]
+      else [ Digest_result.Error.pp error src ]
     in
     User_error.raise
-      ~loc:(Loc.in_file src_path)
-      (Pp.textf "File unavailable: %s" (Path.Source.to_string_maybe_quoted src) :: details)
+      ~loc:(Loc.in_file src)
+      (Pp.textf "File unavailable: %s" (Path.to_string_maybe_quoted src) :: details)
   ;;
 
   let stat_source src =
-    match
-      Digest_result.catch_fs_errors (fun () -> Digest_result.stat (Path.source src))
-    with
+    match Digest_result.catch_fs_errors (fun () -> Digest_result.stat src) with
     | Ok ({ Stat.kind = S_REG; _ } as stats) -> stats
     | Ok { Stat.kind; _ } -> raise_unavailable src (Unexpected_kind kind)
     | Error error -> raise_unavailable src error
   ;;
 
-  let copy_and_digest ~src ~dst ~src_stats =
-    let src_path = Path.source src in
-    let dst_path = Path.build dst in
+  (* Unlink rather than truncate: [dst] may be a hard link to a build output. *)
+  let clear_dst dst =
     Rule_cache.Workspace_local.remove_target dst;
     Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
-    (match remove_target_file dst with
-     | Ok () -> ()
-     | Error exn -> Exn.reraise exn);
-    (match
-       Io.copy_file
-         ~overwrite:false
-         ~chmod:(Permissions.remove Permissions.write)
-         ~src:src_path
-         ~dst:dst_path
-         ()
-     with
-     | Ok () -> ()
-     | Error `Src_missing -> raise_unavailable src No_such_file
-     | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
-     | Error (`Src_error exn) -> raise_unavailable src (Digest_result.Error.of_exn exn)
-     | Error `Dst_is_a_dir ->
-       User_error.raise
-         [ Pp.textf
-             "Failed to copy source file %s to %s: target is a directory"
-             (Path.Source.to_string_maybe_quoted src)
-             (Path.Build.to_string_maybe_quoted dst)
-         ]
-     | Error (`Other exn) -> raise exn);
+    match remove_target_file dst with
+    | Ok () -> ()
+    | Error exn -> Exn.reraise exn
+  ;;
+
+  let copy ~src ~dst =
+    clear_dst dst;
+    match
+      Io.copy_file
+        ~overwrite:false
+        ~chmod:(Permissions.remove Permissions.write)
+        ~src
+        ~dst:(Path.build dst)
+        ()
+    with
+    | Ok () -> ()
+    | Error `Src_missing -> raise_unavailable src No_such_file
+    | Error `Src_is_a_dir -> raise_unavailable src (Unexpected_kind S_DIR)
+    | Error (`Src_error exn) -> raise_unavailable src (Digest_result.Error.of_exn exn)
+    | Error `Dst_is_a_dir ->
+      User_error.raise
+        [ Pp.textf
+            "Failed to copy source file %s to %s: target is a directory"
+            (Path.to_string_maybe_quoted src)
+            (Path.Build.to_string_maybe_quoted dst)
+        ]
+    | Error (`Other exn) -> raise exn
+  ;;
+
+  let copy_and_digest ~src ~dst ~src_stats =
+    let src_path = Path.outside_build_dir src in
+    let dst_path = Path.build dst in
+    copy ~src:src_path ~dst;
     let dst_stats =
       match Stat.stat (Path.to_string dst_path) with
       | stats -> stats
@@ -242,7 +248,7 @@ module Source_file_copy = struct
         User_error.raise
           [ Pp.textf
               "Failed to copy source file %s to %s: %s"
-              (Path.Source.to_string_maybe_quoted src)
+              (Path.to_string_maybe_quoted src_path)
               (Path.Build.to_string_maybe_quoted dst)
               (Unix.error_message e)
           ]
@@ -267,17 +273,40 @@ module Source_file_copy = struct
     dst_digest
   ;;
 
+  let emit ~src ~dst ~start result =
+    let stop = Time.now () in
+    Dune_trace.emit Source_copy (fun () ->
+      Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
+  ;;
+
+  (* A build output is read-only and never modified in place, so its copy
+     shares its inode and its digest. *)
+  let link ~src ~dst =
+    let (_ : Stat.t) = stat_source src in
+    (* [Unix.stat] rather than [Stat.stat]: on Windows the latter reports
+       inode 0 for every file. *)
+    let src_id = Unix.stat (Path.to_string src) in
+    let start = Time.now () in
+    let result =
+      match Unix.lstat (Path.Build.to_string dst) with
+      | { st_dev; st_ino; _ } when st_dev = src_id.st_dev && st_ino = src_id.st_ino ->
+        `Cached
+      | (_ : Unix.stats) | (exception Unix.Unix_error _) ->
+        clear_dst dst;
+        Io.portable_hardlink ~overwrite:false ~src ~dst:(Path.build dst);
+        `Linked
+    in
+    emit ~src ~dst ~start result
+  ;;
+
   let build ~src ~dst =
-    let* () = Fs_memo.track_source_file_copy ~src:(In_source_dir src) ~dst in
+    let* () = Fs_memo.track_source_file_copy ~src ~dst in
     Memo.of_reproducible_fiber
     @@
-    let src_stats = stat_source src in
+    let src_path = Path.outside_build_dir src in
+    let src_stats = stat_source src_path in
     let start = Time.now () in
-    let emit result =
-      let stop = Time.now () in
-      Dune_trace.emit Source_copy (fun () ->
-        Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
-    in
+    let emit = emit ~src:src_path ~dst ~start in
     match Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats with
     | Some digest ->
       emit `Cached;
@@ -540,11 +569,10 @@ let load_external_dir =
 let filenames_outside_build_dir (dir : Path.Outside_build_dir.t) =
   match dir with
   | In_source_dir dir ->
-    let module Source_tree = (val (Build_config.get ()).source_tree) in
-    Source_tree.find_dir dir
-    >>| (function
-     | None -> Filename.Array.Set.empty
-     | Some dir -> Source_tree.Dir.filenames dir)
+    (* Rules only see the workspace through the build directory. *)
+    Code_error.raise
+      "Build_system: unexpected source directory listing"
+      [ "dir", Path.Source.to_dyn dir ]
   | External dir -> load_external_dir dir
 ;;
 
@@ -742,7 +770,9 @@ and execute_action_for_rule
   Sandbox.with_
     ~mode:sandbox_mode
     ~cancellation
-    (Option.value ~default:Ignore corrections)
+    (if Execution_parameters.promotion execution_parameters
+     then Option.value ~default:Ignore corrections
+     else Ignore)
     ~rule_loc:loc
     ~dirs:sandbox_dirs
     ~deps
@@ -812,6 +842,16 @@ and execute_rule_action
       props.sandbox
       ~sandboxing_preference:config.sandboxing_preference
   in
+  (match sandbox_mode with
+   | Some Patch_back_source_tree
+     when not (Execution_parameters.promotion execution_parameters) ->
+     User_error.raise
+       ~loc
+       [ Pp.text
+           "(sandbox patch_back_source_tree) is not supported in the sources of a locked \
+            package."
+       ]
+   | _ -> ());
   let* () =
     match sandbox_mode with
     | Some _ -> Memo.return ()
@@ -826,8 +866,7 @@ and execute_rule_action
            | Some file_target ->
              let what, path =
                match file_target with
-               | Source_file_copy src ->
-                 "a source file", Path.Source.to_string_maybe_quoted src
+               | Source_file_copy src -> "a source file", Path.to_string_maybe_quoted src
                | Rule _ -> "a build target", Path.Build.to_string_maybe_quoted target
              in
              User_error.raise
@@ -1073,8 +1112,14 @@ and build_file_impl path =
   Load_rules.get_target_exn path
   >>= function
   | Source_file_copy src ->
-    let+ digest = Source_file_copy.build ~src ~dst:path in
-    digest, File_target
+    (match Path.destruct_build_dir src with
+     | `Inside _ ->
+       let+ digest = build_file_digest src in
+       Source_file_copy.link ~src ~dst:path;
+       digest, File_target
+     | `Outside src ->
+       let+ digest = Source_file_copy.build ~src ~dst:path in
+       digest, File_target)
   | Rule rule ->
     let* { facts = _; targets } =
       Memo.push_stack_frame
@@ -1310,6 +1355,21 @@ let files_of ~dir =
          | None -> Filename.Array.Set.empty
        in
        Filename_set.create ~dir filenames)
+;;
+
+let directory_target_contents_opt ~dir =
+  Load_rules.load_build_dir ~dir
+  >>= function
+  | Under_directory_target { directory_target_ancestor } ->
+    let+ produced = build_directory_targets directory_target_ancestor in
+    (match Targets.Produced.find_any produced dir with
+     | Some (Right { files; subdirs }) ->
+       Some (Filename.Array.Map.keys files, Filename.Array.Map.keys subdirs)
+     | Some (Left _) | None -> None)
+  | Build _ ->
+    Code_error.raise
+      "Build_system.directory_target_contents_opt: path is not under a directory target"
+      [ "dir", Path.Build.to_dyn dir ]
 ;;
 
 let caused_by_cancellation (exn : Exn_with_backtrace.t) =

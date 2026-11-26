@@ -29,7 +29,9 @@ should not re-download the file.
   >   dune trace cat | jq -cs '
   >     [ .[]
   >       | select(.cat == "cache" and .name == "workspace_local_miss")
-  >       | select(.args.target | contains("/extra_source/a") or startswith("_build/_fetch/"))
+  >       | select(.args.target | contains("/extra_source/a")
+  >           or startswith("_build/_fetch/")
+  >           or contains("/.dune-source/"))
   >       | .args.reason | split(":")[0]
   >     ]
   >   '
@@ -122,4 +124,4 @@ Git revisions remain distinct sources even when their tracked trees match.
   $ write_source_pkg "git+file://$PWD/git-src#$second" ''
   $ build_pkg foo
   $ fetch_misses
-  ["never seen this target before"]
+  ["never seen this target before","rule or dependencies changed"]

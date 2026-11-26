@@ -16,7 +16,6 @@ val remove_locs : t -> t
 val compute_missing_checksum : t -> Package_name.t -> pinned:bool -> t Fiber.t
 val external_copy : Loc.t * Path.External.t -> t
 val subpath_of_string : loc:Loc.t -> string -> Path.Local.t option
-val kind : t -> [ `Directory_or_archive of Path.External.t | `Fetch ]
 
 (** [fetch_archive_cached (loc, url)] downloads and extract a source relying on
     caching to reduce network calls. *)

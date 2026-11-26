@@ -72,7 +72,7 @@ module L : sig
     -> deps:('a -> 'a list Resolve.Memo.t)
     -> ('a list, 'a list) Result.t Resolve.Memo.t
 
-  val project_root : t list -> Path.Source.t option
+  val project_root : t list -> Path.Local.t option
 end
 
 (** {1 Compilation contexts} *)
@@ -147,6 +147,14 @@ module DB : sig
 
   val installed : Context.t -> t Memo.t
 
+  (** The libraries of a findlib configuration, falling back to [parent]. *)
+  val create_from_findlib
+    :  Findlib.t
+    -> has_bigarray_library:bool
+    -> parent:t option
+    -> instrument_with:Lib_name.t list
+    -> t
+
   module Resolve_result : sig
     type db := t
     type t
@@ -165,9 +173,15 @@ module DB : sig
       When a library is not found, it is looked up in the parent database if
       any.
 
-      [all] returns the list of names of libraries available in this database. *)
+      [all] returns the list of names of libraries available in this database.
+
+      A transitive library under the root that [package_scope] gives for its
+      package is checked in that package's scope, without forcing unrelated
+      providers in this database. Other libraries retain the ordinary overlap
+      checks. *)
   val create
     :  parent:t option
+    -> package_scope:(Package.Name.t -> (Path.t * t) option Memo.t)
     -> resolve:(Lib_name.t -> Resolve_result.t list Memo.t)
     -> resolve_lib_id:(Lib_id.t -> Resolve_result.t Memo.t)
     -> all:(unit -> Lib_name.t list Memo.t)

@@ -327,11 +327,11 @@ module Event : sig
   val artifact_substitution : file:Path.t -> placeholder:Dyn.t -> value:string -> t
 
   val source_copy
-    :  src:Path.Source.t
+    :  src:Path.t
     -> dst:Path.Build.t
     -> start:Time.t
     -> stop:Time.t
-    -> result:[ `Cached | `Copied ]
+    -> result:[ `Cached | `Copied | `Linked ]
     -> t
 end
 

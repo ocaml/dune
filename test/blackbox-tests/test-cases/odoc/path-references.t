@@ -1,7 +1,8 @@
 odoc 3 path references name a page or module by the tree it belongs to:
 {!/pkg/page} for a page of package [pkg], {!/lib/Module} for a module of
 library [lib]. odoc resolves them at link time from the page trees (-P) and
-module trees (-L), which dune does not pass yet.
+module trees (-L), which are rooted at the parent id of each package and
+library.
 
   $ cat > dune-project <<EOF
   > (lang dune 3.0)
@@ -80,27 +81,21 @@ A private library of the package:
   > {0 Guide}
   > EOF
 
-Path references do not resolve (sorted, as the pages are linked in parallel):
+Dune passes -P and -L to odoc, so path references resolve:
 
-  $ dune build @doc 2>&1 | grep 'Failed to resolve' | sort
-  Warning: Failed to resolve reference //guide Path '//guide' not found
-  Warning: Failed to resolve reference /my_pkg.bar/Bar Path '/my_pkg.bar/Bar' not found
-  Warning: Failed to resolve reference /my_pkg.baz/Baz.z Path '/my_pkg.baz/Baz' not found
-  Warning: Failed to resolve reference /my_pkg.foo/Foo.x Path '/my_pkg.foo/Foo' not found
-  Warning: Failed to resolve reference /my_pkg/guide Path '/my_pkg/guide' not found
-  Warning: Failed to resolve reference /my_pkg/guide Path '/my_pkg/guide' not found
-  Warning: Failed to resolve reference /priv/Priv Path '/priv/Priv' not found
+  $ dune build @doc
 
-Only flat references are rendered as links:
+Both flat and path references are rendered as links:
 
   $ grep -o '<p>.*</p>' \
-  >   _build/default/_doc/_html/my_pkg/Bar/index.html \
+  >   _build/default/_doc/_html/my_pkg/my_pkg.bar/Bar/index.html \
   >   _build/default/_doc/_html/my_pkg/index.html
-  _build/default/_doc/_html/my_pkg/Bar/index.html:<p>Flat reference: <a href="../Foo/index.html#val-x"><code>Foo.x</code></a>.</p><p>Module path reference: <code>/my_pkg.foo/Foo.x</code>.</p><p>Page path reference: <code>/my_pkg/guide</code>.</p><p>Current package reference: <code>//guide</code>.</p><p>Reference to a library that is not a dependency: <code>/my_pkg.baz/Baz.z</code>.</p>
-  _build/default/_doc/_html/my_pkg/index.html:<p>Flat page reference: <a href="guide.html"><code>guide</code></a>.</p><p>Page path reference: <code>/my_pkg/guide</code>.</p><p>Module path reference: <code>/my_pkg.bar/Bar</code>.</p><p>Private library reference: <code>/priv/Priv</code>.</p>
+  _build/default/_doc/_html/my_pkg/my_pkg.bar/Bar/index.html:<p>Flat reference: <a href="../../my_pkg.foo/Foo/index.html#val-x"><code>Foo.x</code></a>.</p><p>Module path reference: <a href="../../my_pkg.foo/Foo/index.html#val-x"><code>Foo.x</code></a>.</p><p>Page path reference: <a href="../../guide.html"><code>guide</code></a>.</p><p>Current package reference: <a href="../../guide.html"><code>guide</code></a>.</p><p>Reference to a library that is not a dependency: <a href="../../my_pkg.baz/Baz/index.html#val-z"><code>Baz.z</code></a>.</p>
+  _build/default/_doc/_html/my_pkg/index.html:<p>Flat page reference: <a href="guide.html"><code>guide</code></a>.</p><p>Page path reference: <a href="guide.html"><code>guide</code></a>.</p><p>Module path reference: <a href="my_pkg.bar/Bar/index.html"><code>Bar</code></a>.</p><p>Private library reference: <a href="my_pkg.__private__.priv/Priv/index.html"><code>Priv</code></a>.</p>
 
-Path references to the dependencies of a private library without a package do
-not resolve either:
+A private library without a package has no page tree, so it is linked without
+-P or --current-package. Its module tree is still named after the library, so
+path references to its dependencies resolve:
 
   $ mkdir solo solo_dep
   $ cat > solo_dep/dune <<EOF
@@ -126,7 +121,5 @@ not resolve either:
   > EOF
 
   $ dune build @doc-private
-  File "solo/solo.mli", line 3, characters 27-50:
-  Warning: Failed to resolve reference /solo_dep/Solo_dep.v Path '/solo_dep/Solo_dep' not found
   $ grep -o '<p>.*</p>' _build/default/_doc/_html/solo@*/Solo/index.html
-  <p>Flat reference: <a href="../../solo_dep@e3b9de2fb703/Solo_dep/index.html#val-v"><code>Solo_dep.v</code></a>.</p><p>Module path reference: <code>/solo_dep/Solo_dep.v</code>.</p>
+  <p>Flat reference: <a href="../../solo_dep@e3b9de2fb703/Solo_dep/index.html#val-v"><code>Solo_dep.v</code></a>.</p><p>Module path reference: <a href="../../solo_dep@e3b9de2fb703/Solo_dep/index.html#val-v"><code>Solo_dep.v</code></a>.</p>

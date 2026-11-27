@@ -564,11 +564,11 @@ and execute_action_for_rule
     match sandbox_mode with
     | None -> Path.Set.empty, Path.Build.Set.empty
     | Some _ ->
-      ( Dep.Facts.paths
-          ~expand_aliases:
-            (Execution_parameters.expand_aliases_in_sandbox execution_parameters)
-          facts
-      , Dep.Facts.necessary_dirs_for_sandboxing facts )
+      let expand_aliases =
+        Execution_parameters.expand_aliases_in_sandbox execution_parameters
+      in
+      ( Dep.Facts.paths facts ~expand_aliases
+      , Dep.Facts.necessary_dirs_for_sandboxing facts ~expand_aliases )
   in
   Sandbox.with_
     ~mode:sandbox_mode

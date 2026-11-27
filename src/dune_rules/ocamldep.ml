@@ -82,52 +82,18 @@ let ocamldep_action ~sandbox ~sctx ~dir ~ml_kind unit =
   Rule.Anonymous_action.make ~loc:Loc.none ~dir action
 ;;
 
-(* Top-level cache per (source path, ml_kind). Without it, each caller's
-   [Action_builder.memoize] cell has a different digest (pp-flags closure
-   identity varies), causing ocamldep to run multiply per source.
-
-   The key omits [sctx], [obj_dir], and [pp_flags], but suffices because
-   [Module.File.path] is build-dir-qualified for ocamldep'd modules (see
-   [ml_sources.ml]'s [modules_of_files] and Melange/OxCaml equivalents):
-   a build-qualified path uniquely determines its workspace context and
-   stanza, and therefore all closure inputs. If that invariant ever
-   stops holding, scope the cache per [Super_context]. *)
-module Cache_key = struct
-  type t =
-    { source : Path.t
-    ; ml_kind : Ml_kind.t
-    }
-
-  let equal = Poly.equal
-  let hash = Poly.hash
-
-  let to_dyn { source; ml_kind } =
-    Dyn.record [ "source", Path.to_dyn source; "ml_kind", Ml_kind.to_dyn ml_kind ]
-  ;;
-end
-
-let read_immediate_deps_words =
-  let cache = Table.create (module Cache_key) 64 in
-  fun ~sandbox ~sctx ~obj_dir ~ml_kind unit ->
-    match Module.source ~ml_kind unit with
-    | None -> Action_builder.return None
-    | Some source ->
-      let source_path = Module.File.path source in
-      let cache_key = { Cache_key.source = source_path; ml_kind } in
-      (match Table.find cache cache_key with
-       | Some builder -> builder
-       | None ->
-         let dir = Obj_dir.dir obj_dir in
-         let builder =
-           ocamldep_action ~sandbox ~sctx ~dir ~ml_kind unit
-           |> Build_system.execute_action_stdout
-           |> Memo.map ~f:(fun output ->
-             Some (String.split_lines output |> parse_deps_exn ~file:source_path))
-           |> Action_builder.of_memo
-           |> Action_builder.memoize "Ocamldep.read_immediate_deps_words"
-         in
-         Table.set cache cache_key builder;
-         builder)
+let read_immediate_deps_words ~sandbox ~sctx ~obj_dir ~ml_kind unit =
+  match Module.source ~ml_kind unit with
+  | None -> Action_builder.return None
+  | Some source ->
+    let dir = Obj_dir.dir obj_dir in
+    let source_path = Module.File.path source in
+    ocamldep_action ~sandbox ~sctx ~dir ~ml_kind unit
+    |> Build_system.execute_action_stdout
+    |> Memo.map ~f:(fun output ->
+      Some (String.split_lines output |> parse_deps_exn ~file:source_path))
+    |> Action_builder.of_memo
+    |> Action_builder.memoize "Ocamldep.read_immediate_deps_words"
 ;;
 
 let read_immediate_deps_of ~sandbox ~sctx ~obj_dir ~modules ~ml_kind unit =

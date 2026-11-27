@@ -81,7 +81,7 @@ let interpret_and_add_locks ~expander locks action =
 let interpret_and_add_job_slots sctx ~expander job_slots action =
   match job_slots with
   | None -> action
-  | Some (loc, job_slots) ->
+  | Some { Rule_conf.Job_slots.deps; action = loc, job_slots } ->
     let dir = Expander.dir expander in
     let job_slots =
       let open Memo.O in
@@ -96,7 +96,7 @@ let interpret_and_add_job_slots sctx ~expander job_slots action =
             Sandbox_config.needs_sandboxing
             ~loc
             ~chdir:dir
-            ~deps:Bindings.empty
+            ~deps
             ~expander
             ~what:"job_slots commands"
         in

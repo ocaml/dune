@@ -8,6 +8,33 @@ end
 
 let corrections = enum [ "ignore", Corrections.Ignore; "produce", Produce ]
 
+module Job_slots = struct
+  type t =
+    { deps : Dep_conf.t Bindings.t
+    ; action : Loc.t * Dune_lang.Action.t
+    }
+
+  let decode =
+    let short_form =
+      let+ action = located Dune_lang.Action.decode_dune_file in
+      { deps = Bindings.empty; action }
+    in
+    let long_form =
+      fields
+      @@
+      let* deps = field "deps" Dep_conf.decode_bindings ~default:Bindings.empty in
+      String_with_vars.add_user_vars_to_decoding_env
+        (Bindings.var_names deps)
+        (let+ action = field "action" (located Dune_lang.Action.decode_dune_file) in
+         { deps; action })
+    in
+    peek
+    >>= function
+    | Some (List (_, Atom (_, A ("deps" | "action")) :: _)) -> long_form
+    | _ -> short_form
+  ;;
+end
+
 type t =
   { targets : String_with_vars.t Targets_spec.t
   ; deps : Dep_conf.t Bindings.t
@@ -15,7 +42,7 @@ type t =
   ; corrections : Corrections.t option
   ; mode : Rule_mode.t
   ; locks : Locks.t
-  ; job_slots : (Loc.t * Dune_lang.Action.t) option
+  ; job_slots : Job_slots.t option
   ; loc : Loc.t
   ; enabled_if : Blang.t
   ; aliases : Alias.Name.t list
@@ -104,6 +131,9 @@ let long_form ~loc =
   fields
   @@
   let* deps = field "deps" Dep_conf.decode_bindings ~default:Bindings.empty in
+  let* job_slots =
+    field_o "job_slots" (Dune_lang.Syntax.since Stanza.syntax (3, 26) >>> Job_slots.decode)
+  in
   let* project = Dune_project.get_exn () in
   let allow_directory_targets =
     Dune_project.dune_version project >= (3, 24)
@@ -114,11 +144,6 @@ let long_form ~loc =
     (let+ action_o = field_o "action" (located Dune_lang.Action.decode_dune_file)
      and+ targets = Targets_spec.field ~allow_directory_targets
      and+ locks = Locks.field ()
-     and+ job_slots =
-       field_o
-         "job_slots"
-         (Dune_lang.Syntax.since Stanza.syntax (3, 26)
-          >>> located Dune_lang.Action.decode_dune_file)
      and+ corrections =
        field_o "corrections" (Dune_lang.Syntax.since Stanza.syntax (3, 23) >>> corrections)
      and+ () =

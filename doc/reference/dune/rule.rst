@@ -60,10 +60,10 @@ produce files, such as benchmarks.
   correction files that Dune reports as promotions. See `Corrections`_ for
   details. This field has been available since Dune 3.23.
 
-- ``(job_slots <action>)`` specifies how many job slots the rule's action
-  takes. Use it when the action runs its own parallel work, such as another
-  build system. See `Job slots`_ for details. This field has been available
-  since Dune 3.26.
+- ``(job_slots <action>)`` or ``(job_slots (deps <deps>) (action <action>))``
+  specifies how many job slots the rule's action takes. Use it when the action
+  runs its own parallel work, such as another build system. See `Job slots`_
+  for details. This field has been available since Dune 3.26.
 
 Please note: contrary to makefiles or other build systems, user rules currently
 don't support patterns, such as a rule to produce ``%.y`` from ``%.x`` for any
@@ -161,13 +161,25 @@ when fewer than ``-j`` slots are in use. A process that runs another build
 system, such as ``cargo`` or ``make``, can use many processors. The ``job_slots``
 field lets it account for this parallelism by taking more than one job slot.
 
-The value of the field is an action, usually ``run`` or ``bash``. Before Dune
+The value of the field is either an action (usually ``run`` or ``bash``) or a
+compound form with ``deps`` and ``action`` fields:
+
+.. code:: dune
+
+   (job_slots
+    (deps (:script probe.sh) config)
+    (action (run bash %{script})))
+
+The ``deps`` field is optional in the compound form and uses the same
+:doc:`/concepts/dependency-spec` syntax as ``rule``, including named
+dependencies that can be substituted in the ``job_slots`` action. Before Dune
 runs the rule's action, it runs the ``job_slots`` action with the total number
 of job slots in the ``DUNE_JOBS`` environment variable. The ``job_slots``
 action uses one slot and always runs in its own sandbox. Dune infers
-dependencies from the ``job_slots`` action and stages only those dependencies
-for the slot calculation, not the enclosing rule's inputs. The ``job_slots``
-action must print a positive integer; zero and negative values are errors.
+dependencies from the ``job_slots`` action and stages only its inferred and
+declared ``job_slots`` dependencies for the slot calculation, not the enclosing
+rule's inputs. The ``job_slots`` action must print a positive integer; zero and
+negative values are errors.
 Dune caps this integer at the total number of job slots. Each process that the
 rule's action starts takes this many slots. The rule's action sees the number
 in the ``DUNE_JOB_SLOTS`` environment variable. An action without the field sees
@@ -197,7 +209,10 @@ Thus, requesting all slots does not guarantee exclusive execution.
 
 The number of job slots does not change the result of a rule. Thus, a change of
 ``-j``, of the ``job_slots`` action, or of its dependencies does not cause a
-rebuild.
+rebuild. When the enclosing rule does run, Dune caches the ``job_slots`` action
+according to ``DUNE_JOBS`` and its dependencies; add ``(universe)`` to its
+``deps`` field if the probe must re-run on every execution (for example, to
+inspect dynamic system state).
 
 Inferred Rules
 ~~~~~~~~~~~~~~

@@ -26,7 +26,7 @@ let gen_rules (ctx : Build_context.t) (ocaml : Ocaml_toolchain.t Action_builder.
         ])
      |> String.concat_map ~sep:"" ~f:(fun x -> Dune_lang.to_string x ^ "\n")
      |> Action.write_file fn
-     |> Action.Full.make)
+     |> Action.Full.make ~sandbox:Sandbox_config.no_special_requirements)
     |> Rule.make ~targets:(Targets.File.create fn)
     |> Rules.Produce.rule
   in
@@ -43,7 +43,7 @@ let gen_rules (ctx : Build_context.t) (ocaml : Ocaml_toolchain.t Action_builder.
       ])
    |> Csexp.to_string
    |> Action.write_file fn
-   |> Action.Full.make)
+   |> Action.Full.make ~sandbox:Sandbox_config.no_special_requirements)
   |> Rule.make ~targets:(Targets.File.create fn)
   |> Rules.Produce.rule
 ;;

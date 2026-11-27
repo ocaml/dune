@@ -98,7 +98,7 @@ let gen_rules ~dir ~module_path cctx (stanza : stanza) =
     let scope = Compilation_context.scope cctx in
     let project = Scope.project scope in
     if Dune_project.dune_version project < (3, 5)
-    then Sandbox_config.default
+    then Sandbox_config.no_special_requirements
     else Sandbox_config.needs_sandboxing
   in
   let targets m ~cmly =

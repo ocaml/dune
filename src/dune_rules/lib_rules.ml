@@ -111,6 +111,7 @@ let build_lib
            ~dir)
     ]
     |> Command.run
+         ~sandbox:Sandbox_config.no_special_requirements
          (Ok compiler)
          ~dir:(Path.build (Context.build_dir ctx))
          ~forbid_action_runner:true
@@ -174,7 +175,7 @@ let ocamlmklib
         c_library_flags
         ~f:(cclibs ocaml.lib_config.ccomp_type ~flag:"-ldopt")
     in
-    fun ~custom ~sandbox targets ->
+    fun ~custom ?sandbox targets ->
       [ Command.Args.A "-g"
       ; (if custom then A "-custom" else Command.Args.empty)
       ; A "-o"
@@ -186,7 +187,7 @@ let ocamlmklib
       ; Dyn cclibs
       ; Hidden_targets targets
       ]
-      |> Command.run ~dir:(Path.build (Context.build_dir ctx)) ~sandbox ocaml.ocamlmklib
+      |> Command.run ~dir:(Path.build (Context.build_dir ctx)) ?sandbox ocaml.ocamlmklib
       |> Super_context.add_rule sctx ~dir ~loc
   in
   let { Lib_config.ext_lib; ext_dll; _ } = ocaml.lib_config in
@@ -225,7 +226,7 @@ let ocamlmklib
       Context.dynamically_linked_foreign_archives ctx
     in
     Memo.when_ dynamically_linked_foreign_archives (fun () ->
-      build ~sandbox:Sandbox_config.needs_sandboxing ~custom:false [ dynamic_target ])
+      build ~custom:false [ dynamic_target ])
 ;;
 
 (* Build a static and a dynamic archive for a foreign library. Note that the
@@ -395,6 +396,7 @@ let build_shared (lib : Library.t) ~native_archives ~sctx ~dir ~flags =
          Path.build (Library.archive lib ~dir ~ext))
     ]
     |> Command.run
+         ~sandbox:Sandbox_config.no_special_requirements
          ~dir:(Path.build (Context.build_dir ctx))
          ~forbid_action_runner:true
          (Ok ocamlopt)

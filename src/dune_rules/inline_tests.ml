@@ -365,6 +365,7 @@ include Sub_system.Register_end_point (struct
           Command.Args.As link_args_info
         in
         Exe.build_and_link
+          ~sandbox:Sandbox_config.no_special_requirements
           cctx
           ~program:{ name = runner_name; main_module_name = Module.name main_module; loc }
           ~linkages

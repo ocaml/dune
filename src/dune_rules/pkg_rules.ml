@@ -1953,11 +1953,7 @@ module Prepare_source = struct
       ;;
     end)
 
-  let action dir =
-    A.action dir
-    |> Action.Full.make ~sandbox:Sandbox_config.needs_sandboxing
-    |> Action_builder.With_targets.return
-  ;;
+  let action dir = A.action dir |> Action.Full.make |> Action_builder.With_targets.return
 end
 
 let dune_dep =
@@ -2097,7 +2093,6 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
       | Some Dune -> true
       | Some (Action _) | None -> false
     in
-    let action = Action.Full.add_sandbox Sandbox_config.needs_sandboxing action in
     if uses_dune then Action.Full.disable_sandbox_policy action else action)
 ;;
 

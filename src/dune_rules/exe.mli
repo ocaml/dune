@@ -54,7 +54,9 @@ type dep_graphs = { for_exes : Module.t list Action_builder.t list }
 
 (** {1 High-level functions} *)
 
-(** Build and link one or more executables *)
+(** Build and link one or more executables. OCaml linking actions require
+    sandboxing by default (see [Action.Full.make]); pass [~sandbox] to opt out.
+    JS/Wasm linkages are unaffected by [~sandbox]. *)
 
 (* [link_many] is like [build_and_link_many], but it allows you to share modules
    between executables without requiring an intermediate library. *)

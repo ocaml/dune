@@ -7,10 +7,10 @@ type t = Module_name.Unique.Set.t Ml_kind.Dict.t
 val to_dyn : t -> Dyn.t
 
 val rules
-  :  Super_context.t
+  :  ?sandbox:Sandbox_config.t
+  -> Super_context.t
   -> Ocaml_toolchain.t
   -> dir:Path.Build.t
-  -> sandbox:Sandbox_config.t option
   -> units:Path.t list
   -> t list Action_builder.t
 
@@ -19,7 +19,6 @@ val archive_rules
   :  Super_context.t
   -> Ocaml_toolchain.t
   -> dir:Path.Build.t
-  -> sandbox:Sandbox_config.t option
   -> archive:Path.t
   -> Module_name.Unique.Set.t Action_builder.t
 

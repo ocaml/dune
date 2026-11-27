@@ -1063,11 +1063,7 @@ let external_module_deps sctx a =
       let open Action_builder.O in
       (let* odoc = Odoc.odoc_program sctx dir in
        let deps_dir = Artifact.odoc_file a |> Path.build |> Path.parent_exn in
-       Command.run'
-         odoc
-         ~sandbox:Sandbox_config.needs_sandboxing
-         ~dir:deps_dir
-         [ A "compile-deps"; Dep (Artifact.source_file a) ])
+       Command.run' odoc ~dir:deps_dir [ A "compile-deps"; Dep (Artifact.source_file a) ])
       |> Super_context.execute_action_stdout sctx ~loc:Loc.none ~dir
       |> Action_builder.of_memo
     in

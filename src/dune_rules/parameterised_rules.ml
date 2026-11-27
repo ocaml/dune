@@ -41,7 +41,6 @@ let add_ocaml_rule ~sctx ~obj_dir ~mode ~ocaml args =
   Ocaml_toolchain.compiler ocaml mode
   |> Memo.Result.iter ~f:(fun compiler ->
     Command.run
-      ~sandbox:Sandbox_config.needs_sandboxing
       ~forbid_action_runner:true
       (Ok compiler)
       ~dir:(Path.build dir)

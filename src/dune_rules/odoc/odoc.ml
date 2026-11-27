@@ -301,11 +301,7 @@ let run_odoc sctx ~dir command ~quiet ~flags_for args =
   let deps = Action_builder.env_var (Env.Var.of_string "ODOC_SYNTAX") in
   let open Action_builder.With_targets.O in
   Action_builder.with_no_targets deps
-  >>> Command.run_dyn_prog
-        ~dir
-        ~sandbox:Sandbox_config.needs_sandboxing
-        program
-        [ A command; Dyn base_flags; S args ]
+  >>> Command.run_dyn_prog ~dir program [ A command; Dyn base_flags; S args ]
 ;;
 
 let module_deps (m : Module.t) ~odoc_dir ~(dep_graphs : Dep_graph.Ml_kind.t) =

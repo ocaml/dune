@@ -110,10 +110,7 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
     ; Filename.to_string (Path.Build.basename target)
     ]
   in
-  let action program =
-    Action.chdir cwd (Action.run program args)
-    |> Action.Full.make ~sandbox:Sandbox_config.needs_sandboxing
-  in
+  let action program = Action.chdir cwd (Action.run program args) |> Action.Full.make in
   let* ocamlformat_is_locked =
     Action_builder.of_memo (ocamlformat_dev_tool_lock_dir_exists ())
   and* () = ocamlformat_config_deps ~dir:(Path.Build.parent_exn source) in
@@ -146,11 +143,13 @@ let format_diff sctx ~dir ~source ~target ~diff =
   in
   Action_builder.of_memo (for_source ~dir source)
   >>= function
-  | None -> Action_builder.return (Action.Full.make diff)
+  | None ->
+    Action_builder.return
+      (Action.Full.make ~sandbox:Sandbox_config.no_special_requirements diff)
   | Some (Dune version) ->
     Format_dune_file.action_stdout ~version (Path.build target)
     |> Action.with_stdout_to_atomic target
-    |> Action.Full.make
+    |> Action.Full.make ~sandbox:Sandbox_config.no_special_requirements
     |> with_diff
     |> Action_builder.return
   | Some (Ocamlformat kind) ->

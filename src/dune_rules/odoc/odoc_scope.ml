@@ -75,6 +75,12 @@ let lib_unique_name lib =
 
 let pkg_parent_id pkg = Package.Name.to_string pkg
 
+let pkg_page_parent_id pkg ~dir =
+  if Path.Local.is_root dir
+  then pkg_parent_id pkg
+  else sprintf "%s/%s" (pkg_parent_id pkg) (Path.Local.to_string dir)
+;;
+
 let lib_parent_id lib =
   let lib = Lib.Local.to_lib lib in
   let name = Lib.name lib in

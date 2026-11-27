@@ -122,14 +122,15 @@ All ``.mld`` files attached to a package will be included in the generated
 
 All files in the ``doc/`` folder will be attached to the inferred package. The
 hierarchy between them will be preserved, relative to ``doc/`` considered as the
-root.
+root. The documentation built by ``dune build @doc`` follows the same hierarchy:
+a page installed as ``guide/intro.mld`` can be referenced as
+``{!/foo/guide/intro}``.
 
 .. note::
 
-   ``dune`` does not yet support building the documentation with a non-flat
-   hierarchy, or with non-mld files. However, it supports installing those files
-   following a convention, so that ``odoc_driver`` can build the docs with
-   hierarchy and asset files.
+   ``dune`` does not yet support building the documentation with non-mld
+   files. However, it supports installing those files following a convention,
+   so that ``odoc_driver`` can build the docs with asset files.
 
 
 Package Entry Page

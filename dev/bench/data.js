@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795867942965,
+  "lastUpdate": 1795877554813,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -699392,6 +699392,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.73329774268,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4c0a2b34079de111957137fd1395471b4a674640",
+          "message": "refactor(rules): share parameterised OCaml compiler commands (#17225)\n\nShare compiler command setup between module instantiation and archive\ncreation. Use the same native object path for the instantiation rule’s\nhidden target and the archive rule’s dependency.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T22:40:41+08:00",
+          "tree_id": "d808d09ab1847d382a7aa7cab1d92ab89dcc57c4",
+          "url": "https://github.com/ocaml/dune/commit/4c0a2b34079de111957137fd1395471b4a674640"
+        },
+        "date": 1795877213836,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2052814920466663,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878245897,
+  "lastUpdate": 1795878325394,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -699595,6 +699595,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3124613329266666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "75607ceaa5a213432c1bd8b7941c4260fba74305",
+          "message": "refactor(rpc): reuse the client fiber signature (#17305)\n\nReuse `Fiber_intf.S` in the V1 RPC client interface so the interface and\nimplementation share one definition of the fiber requirements.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T22:50:55+08:00",
+          "tree_id": "8c8c8a333822d5d2f02ae1c4af54d5f4b517f197",
+          "url": "https://github.com/ocaml/dune/commit/75607ceaa5a213432c1bd8b7941c4260fba74305"
+        },
+        "date": 1795877889904,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2673066768000005,
             "unit": "seconds"
           }
         ]

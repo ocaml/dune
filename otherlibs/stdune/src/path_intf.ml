@@ -1,3 +1,21 @@
+module type Extensions = sig
+  type 'w t
+
+  val extension : 'w t -> Filename.Extension.Or_empty.t
+
+  (** [set_extension path ~ext] replaces extension of [path] by [ext] *)
+  val set_extension : 'w t -> ext:Filename.Extension.t -> 'w t
+
+  (** [map_extension path ~f] replaces extension of [path] by [f extension]*)
+  val map_extension
+    :  'w t
+    -> f:(Filename.Extension.Or_empty.t -> Filename.Extension.Or_empty.t)
+    -> 'w t
+
+  val split_extension : 'w t -> 'w t * Filename.Extension.Or_empty.t
+  val extend_basename : 'w t -> suffix:Filename.t -> 'w t
+end
+
 module type S = sig
   type t
 
@@ -10,23 +28,11 @@ module type S = sig
   include Comparator.S with type t := t
 
   include Comparator.OPS with type t := t
+  include Extensions with type 'w t := t
 
   val to_dyn : t -> Dyn.t
-  val extension : t -> Filename.Extension.Or_empty.t
-
-  (** [set_extension path ~ext] replaces extension of [path] by [ext] *)
-  val set_extension : t -> ext:Filename.Extension.t -> t
-
-  (** [map_extension path ~f] replaces extension of [path] by [f extension]*)
-  val map_extension
-    :  t
-    -> f:(Filename.Extension.Or_empty.t -> Filename.Extension.Or_empty.t)
-    -> t
-
-  val split_extension : t -> t * Filename.Extension.Or_empty.t
   val basename : t -> Filename.t
   val basename_opt : t -> Filename.t option
-  val extend_basename : t -> suffix:Filename.t -> t
 
   module Map : Map.S with type key = t
 
@@ -85,21 +91,10 @@ module type Local_gen = sig
   (** a directory is smaller than its descendants *)
   val compare : 'w t -> 'w t -> Ordering.t
 
+  include Extensions with type 'w t := 'w t
+
   val to_dyn : 'w t -> Dyn.t
-  val extension : 'w t -> Filename.Extension.Or_empty.t
-
-  (** [set_extension path ~ext] replaces extension of [path] by [ext] *)
-  val set_extension : 'w t -> ext:Filename.Extension.t -> 'w t
-
-  (** [map_extension path ~f] replaces extension of [path] by [f extension]*)
-  val map_extension
-    :  'w t
-    -> f:(Filename.Extension.Or_empty.t -> Filename.Extension.Or_empty.t)
-    -> 'w t
-
-  val split_extension : 'w t -> 'w t * Filename.Extension.Or_empty.t
   val basename : 'w t -> Filename.t
-  val extend_basename : 'w t -> suffix:Filename.t -> 'w t
 
   module Fix_root (Root : sig
       type w

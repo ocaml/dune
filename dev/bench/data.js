@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795867526312,
+  "lastUpdate": 1795867611444,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -699305,6 +699305,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.28696180476,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aac154ee5e90d68727f412fd962c8ca81151e3c6",
+          "message": "refactor(rules): share parameterised OCaml compiler commands (#17298)\n\nModule instantiation and archive creation used duplicate compiler setup.\nShare compiler selection, the working directory, sandbox and environment\nsettings, and hidden include flags (`-H`) so the two rules stay in sync.\nRule inputs and outputs are unchanged.\n\nThis is the compiler-setup portion of #17225; the archive-input cleanup\nis not included.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T19:52:28+08:00",
+          "tree_id": "20783c9b69780b66c53ac25e2be66b899c557fdb",
+          "url": "https://github.com/ocaml/dune/commit/aac154ee5e90d68727f412fd962c8ca81151e3c6"
+        },
+        "date": 1795867180266,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.73329774268,
             "unit": "seconds"
           }
         ]

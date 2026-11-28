@@ -2407,34 +2407,30 @@ module DB = struct
     from_findlib context (Findlib.create (Context.name context))
   ;;
 
-  let find_result = function
-    | Status.Found t -> Some t
+  let find_result (result : Status.t) ~even_when_hidden =
+    match result with
+    | Found t -> Some t
+    | Hidden { lib; reason = _; path = _ } when even_when_hidden -> Some lib
     | Ignore | Not_found | Invalid _ | Hidden _ -> None
   ;;
 
   let find t name =
-    let open Memo.O in
-    Resolve_names.find_internal t name >>| find_result
+    Resolve_names.find_internal t name
+    |> Memo.map ~f:(find_result ~even_when_hidden:false)
   ;;
 
   let find_lib_id t lib_id =
-    let open Memo.O in
-    Resolve_names.resolve_lib_id t lib_id >>| find_result
-  ;;
-
-  let find_even_when_hidden_result = function
-    | Status.Found t | Hidden { lib = t; reason = _; path = _ } -> Some t
-    | Ignore | Invalid _ | Not_found -> None
+    Resolve_names.resolve_lib_id t lib_id
+    |> Memo.map ~f:(find_result ~even_when_hidden:false)
   ;;
 
   let find_even_when_hidden t name =
-    let open Memo.O in
-    Resolve_names.find_internal t name >>| find_even_when_hidden_result
+    Resolve_names.find_internal t name |> Memo.map ~f:(find_result ~even_when_hidden:true)
   ;;
 
   let find_lib_id_even_when_hidden t lib_id =
-    let open Memo.O in
-    Resolve_names.resolve_lib_id t lib_id >>| find_even_when_hidden_result
+    Resolve_names.resolve_lib_id t lib_id
+    |> Memo.map ~f:(find_result ~even_when_hidden:true)
   ;;
 
   let resolve_when_exists t (loc, name) =

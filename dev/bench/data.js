@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795882117737,
+  "lastUpdate": 1795882384010,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700088,6 +700088,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.7353946168733336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "96cc81432a95e04f7955ba091fafd54f086cf13c",
+          "message": "refactor(lang): share percent-form lookup (#17309)\n\nShare the lookup and unknown-form diagnostic between version-checked and\nunchecked percent-form parsing. Version checks and error messages are\nunchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T23:58:54+08:00",
+          "tree_id": "2156427903f0e1646f07bd287324a046b29b9f9e",
+          "url": "https://github.com/ocaml/dune/commit/96cc81432a95e04f7955ba091fafd54f086cf13c"
+        },
+        "date": 1795881949926,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7255325413866665,
             "unit": "seconds"
           }
         ]

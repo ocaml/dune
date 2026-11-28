@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795879721782,
+  "lastUpdate": 1795879883679,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -699856,6 +699856,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6184891380266664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "111754875b70c4848fca9e3fd4fab8e8844abf1b",
+          "message": "refactor(rules): share compilation setup for OCaml toplevels (#17304)\n\nThe `toplevel` stanza and `dune utop` duplicated the setup for\npreprocessing, the generated module, and the compilation context. Move\nthat setup into `Toplevel.make` while keeping dependency resolution and\nlinkage specific to each caller.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T23:20:34+08:00",
+          "tree_id": "c762bb3a50f57d9927dc249332d9ead379cb5576",
+          "url": "https://github.com/ocaml/dune/commit/111754875b70c4848fca9e3fd4fab8e8844abf1b"
+        },
+        "date": 1795879574964,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3221330662199997,
             "unit": "seconds"
           }
         ]

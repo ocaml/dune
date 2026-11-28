@@ -230,14 +230,14 @@ let%expect_test "file create event" =
   test_with_operations (fun () -> Io.String_path.write_file_exn "./file" "foobar");
   [%expect
     {|
-    > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/file" } |}]
+    > { action = Create; kind = File; path = "$TESTCASE_ROOT/file" } |}]
 ;;
 
 let%expect_test "dir create event" =
   test_with_operations (fun () -> ignore (Fpath.mkdir "./blahblah"));
   [%expect
     {|
-    > { action = "Create"; kind = "Dir"; path = "$TESTCASE_ROOT/blahblah" } |}]
+    > { action = Create; kind = Dir; path = "$TESTCASE_ROOT/blahblah" } |}]
 ;;
 
 let%expect_test "move file" =
@@ -246,8 +246,8 @@ let%expect_test "move file" =
     Unix.rename "old" "new");
   [%expect
     {|
-    > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/old" }
-    > { action = "Rename"; kind = "File"; path = "$TESTCASE_ROOT/new" } |}]
+    > { action = Create; kind = File; path = "$TESTCASE_ROOT/old" }
+    > { action = Rename; kind = File; path = "$TESTCASE_ROOT/new" } |}]
 ;;
 
 let%expect_test "raise inside callback" =
@@ -298,13 +298,13 @@ let%expect_test "set exclusion paths" =
   run Filename.concat;
   [%expect
     {|
-    > { action = "Create"; kind = "Dir"; path = "$TESTCASE_ROOT/ignored" } |}];
+    > { action = Create; kind = Dir; path = "$TESTCASE_ROOT/ignored" } |}];
   (* but relative paths do not *)
   run (fun _ name -> name);
   [%expect
     {|
-    > { action = "Create"; kind = "Dir"; path = "$TESTCASE_ROOT/ignored" }
-    > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/ignored/old" } |}]
+    > { action = Create; kind = Dir; path = "$TESTCASE_ROOT/ignored" }
+    > { action = Create; kind = File; path = "$TESTCASE_ROOT/ignored/old" } |}]
 ;;
 
 let%expect_test "multiple fsevents" =
@@ -322,8 +322,8 @@ let%expect_test "multiple fsevents" =
       Io.String_path.write_file_exn "xxx" "" (* this one is ignored *));
   [%expect
     {|
-    > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/foo/file" }
-    > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/bar/file" } |}]
+    > { action = Create; kind = File; path = "$TESTCASE_ROOT/foo/file" }
+    > { action = Create; kind = File; path = "$TESTCASE_ROOT/bar/file" } |}]
 ;;
 
 let%expect_test "multiple paths in one fsevents" =
@@ -387,6 +387,6 @@ let%expect_test "multiple paths in one fsevents" =
     finish ());
   [%expect
     {|
-    > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/foo/file" }
-    > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/bar/file" } |}]
+    > { action = Create; kind = File; path = "$TESTCASE_ROOT/foo/file" }
+    > { action = Create; kind = File; path = "$TESTCASE_ROOT/bar/file" } |}]
 ;;

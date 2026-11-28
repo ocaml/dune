@@ -68,11 +68,10 @@ let test f =
     let dir = Temp.create Dir ~prefix:"fsevents_dune" ~suffix:"" in
     let old = Sys.getcwd () in
     Sys.chdir (Path.to_string dir);
-    Exn.protect
-      ~f:(fun () -> f finish)
-      ~finally:(fun () ->
-        Sys.chdir old;
-        Temp.destroy Dir dir)
+    Exn.protect ~f ~finally:(fun () ->
+      Sys.chdir old;
+      Temp.destroy Dir dir);
+    finish ()
   in
   let (_ : Thread.t) = Thread.create test () in
   Mutex.protect mutex (fun () ->
@@ -141,7 +140,7 @@ let default_test_config cwd =
 ;;
 
 let test_with_multiple_fsevents ~setup ~test:f =
-  test (fun finish ->
+  test (fun () ->
     let cwd = Sys.getcwd () in
     let make_sync t config =
       let logger = Logger.create () in
@@ -209,8 +208,7 @@ let test_with_multiple_fsevents ~setup ~test:f =
      | Error _ -> assert false
      | Ok () -> ());
     Thread.join t;
-    List.iter syncs ~f:(fun c -> Logger.flush c#logger);
-    finish ())
+    List.iter syncs ~f:(fun c -> Logger.flush c#logger))
 ;;
 
 let test_with_operations ?on_event ?exclusion_paths f =
@@ -268,7 +266,7 @@ let%expect_test "raise inside callback" =
 ;;
 
 let%expect_test "stop before wait_until_stopped" =
-  test (fun finish ->
+  test (fun () ->
     let fsevents =
       Fsevents.create
         ~paths:[ Sys.getcwd () ]
@@ -278,10 +276,9 @@ let%expect_test "stop before wait_until_stopped" =
     let dispatch_queue = Fsevents.Dispatch_queue.create () in
     Fsevents.start fsevents dispatch_queue;
     Fsevents.stop fsevents;
-    (match Fsevents.Dispatch_queue.wait_until_stopped dispatch_queue with
-     | Error _ -> assert false
-     | Ok () -> print_endline "stopped");
-    finish ());
+    match Fsevents.Dispatch_queue.wait_until_stopped dispatch_queue with
+    | Error _ -> assert false
+    | Ok () -> print_endline "stopped");
   [%expect {| stopped |}]
 ;;
 
@@ -327,7 +324,7 @@ let%expect_test "multiple fsevents" =
 ;;
 
 let%expect_test "multiple paths in one fsevents" =
-  test (fun finish ->
+  test (fun () ->
     let cwd = Sys.getcwd () in
     let foo = Filename.concat cwd "foo" in
     let bar = Filename.concat cwd "bar" in
@@ -383,8 +380,7 @@ let%expect_test "multiple paths in one fsevents" =
      | Error _ -> assert false
      | Ok () -> ());
     Thread.join thread;
-    Logger.flush logger;
-    finish ());
+    Logger.flush logger);
   [%expect
     {|
     > { action = "Create"; kind = "File"; path = "$TESTCASE_ROOT/foo/file" }

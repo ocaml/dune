@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878434953,
+  "lastUpdate": 1795878441288,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -501292,6 +501292,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 37.28112206403333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e3584208ec12772fc318fe214571ea5e4b27f756",
+          "message": "refactor(lib): declare resolved dependency types once (#17306)\n\nDefine the resolved dependency types once so the resolver signature and\nits callers share the same definitions. Dependency resolution behavior\nis unchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T22:52:56+08:00",
+          "tree_id": "70fc6aa5553203d86dad945f9ccbef126f7f494b",
+          "url": "https://github.com/ocaml/dune/commit/e3584208ec12772fc318fe214571ea5e4b27f756"
+        },
+        "date": 1795878440462,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36423341864000003,
             "unit": "seconds"
           }
         ]

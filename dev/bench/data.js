@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878241625,
+  "lastUpdate": 1795878245897,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -501234,6 +501234,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 44.07843680765999,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a7410523b495358ff89c5da9e5034d59863e9c2f",
+          "message": "chore: format Dune’s generated corrections (#17302)\n\nEnable `(format_generated_corrections true)` in Dune’s own\n`dune-project` so the repository uses the opt-in introduced in #17297.\nOther projects still default to unformatted corrections.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T22:50:38+08:00",
+          "tree_id": "5ccd2416f29fe0d24a417f38f0bb16281063a165",
+          "url": "https://github.com/ocaml/dune/commit/a7410523b495358ff89c5da9e5034d59863e9c2f"
+        },
+        "date": 1795878241607,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4455046282933333,
             "unit": "seconds"
           }
         ]

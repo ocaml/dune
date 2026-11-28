@@ -123,3 +123,46 @@ errors when the action fails before using them.
   0
   $ grep -c 'openat(.*"missing-dir/untouched.txt"' missing.trace || true
   0
+
+A captured output descriptor created for a process should be closed if opening
+stdin fails before spawn.
+
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target spawn-stdin-fail)
+  >  (action
+  >   (no-infer
+  >    (with-stdin-from missing-input.txt
+  >     (system "true")))))
+  > EOF
+  $ strace -y -e trace=openat,close -o spawn-stdin.trace dune build spawn-stdin-fail > spawn-stdin.log 2>&1
+  [1]
+  $ grep -c 'openat(.*dune_.*stdout"' spawn-stdin.trace
+  2
+
+CR: Dune does not close the captured output descriptor when opening stdin fails.
+
+  $ grep -c 'close(.*dune_.*stdout>' spawn-stdin.trace
+  1
+
+A captured output descriptor should also be closed if spawning the process
+fails.
+
+  $ printf '#!/bin/sh\n' > not-executable
+  $ chmod 644 not-executable
+  $ dune build not-executable
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target spawn-exec-fail)
+  >  (deps ./not-executable)
+  >  (action (run ./not-executable)))
+  > EOF
+  $ strace -y -e trace=openat,close -o spawn-exec.trace dune build spawn-exec-fail > spawn-exec.log 2>&1
+  [1]
+  $ grep -c 'openat(.*dune_.*stdout"' spawn-exec.trace
+  2
+
+CR: Dune does not close the captured output descriptor when spawning fails.
+
+  $ grep -c 'close(.*dune_.*stdout>' spawn-exec.trace
+  1

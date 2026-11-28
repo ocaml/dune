@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878678446,
+  "lastUpdate": 1795879721782,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -699827,6 +699827,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.727663015373333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "addef6b60219c1b88ad0375a268cc8c323aebfbe",
+          "message": "refactor(lib): share database lookup result handling (#17308)\n\nShare the library database’s lookup-result handling for name and ID\nlookups. The existing lookup variants still differ only in whether they\nreturn hidden libraries; behavior is unchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T23:19:25+08:00",
+          "tree_id": "e0bb767844b65b4a90b941ac23a57a6ed28aab0b",
+          "url": "https://github.com/ocaml/dune/commit/addef6b60219c1b88ad0375a268cc8c323aebfbe"
+        },
+        "date": 1795879479210,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6184891380266664,
             "unit": "seconds"
           }
         ]

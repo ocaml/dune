@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795882111657,
+  "lastUpdate": 1795882117737,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -501582,6 +501582,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 44.00521582968667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62afbe05f26e0b515208eed8719709203dd12ac4",
+          "message": "refactor(stdune): share path extension operations (#17307)\n\nShare the implementation and signatures of path extension operations\nbetween local and external paths. Behavior and public path types remain\nunchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T23:55:03+08:00",
+          "tree_id": "aef0f33f6b6c005f15f57f395b708e1d52763c48",
+          "url": "https://github.com/ocaml/dune/commit/62afbe05f26e0b515208eed8719709203dd12ac4"
+        },
+        "date": 1795882116859,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.37300339413333333,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878606178,
+  "lastUpdate": 1795878670946,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -501379,6 +501379,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.45121809217333336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b899ba430c3c4ff841715112ad4476d1b0482a05",
+          "message": "refactor(rules): share deferred expansion errors (#17303)\n\nUse one helper to defer user errors from both immediate and full-context\npercent-form expansion. This removes duplicated code without changing\nwhen errors are reported.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-28T22:51:36+08:00",
+          "tree_id": "9a5c3a3ea8753742257c63894acac4417c577880",
+          "url": "https://github.com/ocaml/dune/commit/b899ba430c3c4ff841715112ad4476d1b0482a05"
+        },
+        "date": 1795878668093,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.92004447077333,
             "unit": "seconds"
           }
         ]

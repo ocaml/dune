@@ -25,3 +25,18 @@ Now we demonstrate how this warning can be deleted:
   > EOF
 
   $ dune build
+
+A duplicate env stanza is reported before the queued no_keep_locs diagnostic.
+
+  $ make_dune_project 3.26
+  $ cat > dune <<'EOF'
+  > (env)
+  > (env)
+  > (library (name foo) (no_keep_locs))
+  > EOF
+  $ dune build
+  File "dune", line 2, characters 0-5:
+  2 | (env)
+      ^^^^^
+  Error: The 'env' stanza cannot appear more than once
+  [1]

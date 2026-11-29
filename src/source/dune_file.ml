@@ -184,7 +184,7 @@ module Ast = struct
 
   let ignored_sub_dirs =
     let ignored =
-      let+ l = enter (repeat (strict_subdir "ignored_sub_dirs")) in
+      let+ l = enter (repeat (strict_subdir "ignored_subdirs")) in
       Predicate_lang.Glob.of_string_list (List.rev_map ~f:snd l)
     in
     let+ version = Dune_lang.Syntax.get_exn Stanza.syntax
@@ -307,7 +307,7 @@ module Ast = struct
   let statically_evaluated_stanzas =
     (* This list must be kept in sync with [decode]
        [include] is excluded b/c it's also a normal stanza *)
-    [ "data_only_dirs"; "vendored_dirs"; "ignored_sub_dirs"; "subdir"; "dirs"; "files" ]
+    [ "data_only_dirs"; "vendored_dirs"; "ignored_subdirs"; "subdir"; "dirs"; "files" ]
   ;;
 
   let decode ~inside_subdir ~inside_include =

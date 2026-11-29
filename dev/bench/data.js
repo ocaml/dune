@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795976495159,
+  "lastUpdate": 1795976509677,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -702437,6 +702437,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.174225946813334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3a745b9830ba812b88fc32b4ea36f72fec816b8d",
+          "message": "test: update lint formatting expectations (#17334)\n\nUpdate the lint formatting regression to expect preserved spacing when\nthe source's OCamlFormat configuration disables formatting, following\n#17327.\n\n01a225a1-aa85-7871-9f0e-72a05d0a650c\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-30T02:12:07+08:00",
+          "tree_id": "5b66241a260cd5521f8ecebe8bedfdd7a8c7d143",
+          "url": "https://github.com/ocaml/dune/commit/3a745b9830ba812b88fc32b4ea36f72fec816b8d"
+        },
+        "date": 1795976259886,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6924737087333335,
             "unit": "seconds"
           }
         ]

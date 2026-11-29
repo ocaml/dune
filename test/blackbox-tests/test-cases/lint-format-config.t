@@ -18,8 +18,6 @@ OCamlFormat and a lint PPX that replaces integer addition with 42.
 
 The root config enables formatting, but the source's config disables it. The
 correction should therefore retain the original spacing: "let   answer=42".
-BUG: the nested config is missing from the sandbox and the correction is formatted
-using only the root config.
 
   $ dune build @lib/lint
   File "lib/subdir/add.ml", line 1, characters 0-0:
@@ -27,7 +25,7 @@ using only the root config.
   +++ lib/subdir/add.ml.lint-corrected
   @@ -1 +1 @@
   -let   answer=1+2
-  +let answer = 42
+  +let   answer=42
   [1]
 
 Change only the nested config to enable formatting. Now the formatted correction

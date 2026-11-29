@@ -9,4 +9,5 @@
 (cram
  (applies_to generated-diff)
  (deps
-  (package ppx_expect)))
+  (package ppx_expect)
+  (package ppx_inline_test)))

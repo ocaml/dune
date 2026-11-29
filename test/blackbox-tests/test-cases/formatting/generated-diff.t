@@ -105,6 +105,36 @@ Inline-test corrections are formatted before being offered for promotion:
   $ cat test.ml
   (* fake ocamlformat output *)
 
+With include_subdirs, correction formatting must track the configuration next to
+an inline test's source, not just the configuration next to the library stanza.
+The test already passes, so the action can be cached. Changing only the formatter
+configuration should invalidate it.
+
+  $ cd ..
+  $ mkdir -p nested/subdir
+  $ cd nested
+  $ make_dune_project 3.26
+  $ echo '(format_generated_corrections true)' >> dune-project
+  $ cat > dune <<'EOF'
+  > (include_subdirs unqualified)
+  > (library
+  >  (name test)
+  >  (inline_tests)
+  >  (preprocess (pps ppx_inline_test)))
+  > EOF
+  $ cat > subdir/test.ml <<'EOF'
+  > let%test_unit _ = print_endline "running inline tests"
+  > EOF
+  $ echo 'margin = 80' > subdir/.ocamlformat
+  $ dune build @runtest
+  running inline tests
+  $ dune build @runtest
+
+BUG: changing the source's .ocamlformat does not rerun the correction action:
+
+  $ echo 'margin = 60' > subdir/.ocamlformat
+  $ dune build @runtest
+
 Generated dune files use Dune's built-in formatter. The correction is consumed
 by [diff?] rather than exposed as an intermediate build target:
 

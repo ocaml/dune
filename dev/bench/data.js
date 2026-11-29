@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795976742791,
+  "lastUpdate": 1795977286379,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -702524,6 +702524,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6924737087333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "01c1b6870bda59910c5b8f4eba67b1f84973abe6",
+          "message": "test(rules): capture the diagnostic for generated ignored_subdirs (#17335)\n\nAn OCaml-syntax `dune` file cannot generate source-tree stanzas. For\n`dirs`, Dune explains that restriction. For `ignored_subdirs`, it\ninstead reports an unknown constructor and suggests the misspelling\n`ignored_sub_dirs`. This test records the misleading diagnostic without\nchanging it.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T02:19:56+08:00",
+          "tree_id": "29846c13e16603fb572f71d0495b8ace7c0b432f",
+          "url": "https://github.com/ocaml/dune/commit/01c1b6870bda59910c5b8f4eba67b1f84973abe6"
+        },
+        "date": 1795976847985,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.769668816153333,
             "unit": "seconds"
           }
         ]

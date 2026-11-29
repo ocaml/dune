@@ -182,16 +182,6 @@ let parse_stanzas sexps ~file ~eval =
   result
 ;;
 
-let parse sexps ~file ~(eval : eval) =
-  let+ stanzas, dynamic = parse_stanzas sexps ~file ~eval in
-  ( { dir = eval.dir
-    ; project = eval.project
-    ; static_stanzas = stanzas
-    ; stanzas = Memo.Lazy.of_val stanzas
-    }
-  , dynamic )
-;;
-
 module Make_fold (M : Monad.S) = struct
   open M.O
 
@@ -392,7 +382,7 @@ module Script = struct
     Path.build generated_dune_file
     |> Io.Untracked.with_lexbuf_from_file ~f:(Dune_lang.Parser.parse ~mode:Many)
     |> List.rev_append from_parent
-    |> parse ~file:(Some file) ~eval
+    |> parse_stanzas ~file:(Some file) ~eval
   ;;
 end
 
@@ -418,13 +408,24 @@ let check_dynamic_stanza =
 module Eval = struct
   open Memo.O
 
+  let make_entry ~(eval : eval) (stanzas, dynamic) =
+    let file =
+      { dir = eval.dir
+      ; project = eval.project
+      ; static_stanzas = stanzas
+      ; stanzas = Memo.Lazy.of_val stanzas
+      }
+    in
+    eval, file, dynamic
+  ;;
+
   let context_independent ~eval dune_file =
     let file = Source.Dune_file.path dune_file in
     let static = Source.Dune_file.get_static_sexp dune_file in
     match Source.Dune_file.kind dune_file with
     | Plain ->
-      let+ dune_file, dynamic = parse static ~file ~eval in
-      Either.Left (eval, dune_file, dynamic)
+      let+ result = parse_stanzas static ~file ~eval in
+      Either.Left (make_entry ~eval result)
     | Ocaml_script ->
       Memo.return
         (Right
@@ -528,15 +529,13 @@ module Eval = struct
     fun context ->
       let+ dependent =
         Memo.parallel_map dependent ~f:(fun script ->
-          let+ dune_file, dynamic =
-            Memo.push_stack_frame
-              ~human_readable_description:(fun () ->
-                Pp.textf
-                  "- evaluating dune file %S in OCaml syntax"
-                  (Path.Source.to_string script.file))
-              (fun () -> Script.eval_one ~context script)
-          in
-          script.eval, dune_file, dynamic)
+          Memo.push_stack_frame
+            ~human_readable_description:(fun () ->
+              Pp.textf
+                "- evaluating dune file %S in OCaml syntax"
+                (Path.Source.to_string script.file))
+            (fun () -> Script.eval_one ~context script)
+          >>| make_entry ~eval:script.eval)
       in
       let registry = registry (List.rev_append independent dependent) in
       let finish (eval, t, dynamic) =

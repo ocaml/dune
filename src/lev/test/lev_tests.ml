@@ -262,14 +262,14 @@ let%expect_test "timer/again cancels start" =
       printf "timer fired %d\n" !count)
   in
   Timer.start timer loop;
-  ignore (Loop.run loop Once);
+  Loop.run_until_done loop;
   [%expect {| timer fired 1 |}];
   Timer.start timer loop;
-  ignore (Loop.run loop Once);
+  Loop.run_until_done loop;
   [%expect {| timer fired 2 |}];
   (* again does nothing because timer isn't periodic *)
   Timer.again timer loop;
-  ignore (Loop.run loop Once);
+  Loop.run_until_done loop;
   [%expect {| |}]
 ;;
 

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795935004121,
+  "lastUpdate": 1795935496469,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700958,6 +700958,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.730541474626667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "31106d577759286aac97c1ca465ef81cc5bc0c86",
+          "message": "fix(spawn): keep error pipes above standard fds (#17318)\n\nThe child error pipe created by `safe_pipe` in\n`otherlibs/stdune/src/spawn_stubs.c` must survive redirection of\ndescriptors 0 through 2 in `subprocess`. Promote any pipe endpoint with\nfd < 3 to fd >= 3 while preserving `FD_CLOEXEC`, using `F_DUPFD_CLOEXEC`\nwhen available and `F_DUPFD` + `F_SETFD` otherwise.\n\nThis prevents `dup2` during child stdio setup from overwriting the error\npipe write end when standard descriptors start closed, allowing\n`Spawn.spawn` to receive and raise `execve` errors. Also updates the\nregression test from #15548 to the current `Spawn.spawn` signature and\nasserts `ENOENT` (`WEXITED 1`).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T14:46:20+08:00",
+          "tree_id": "a3a6e95e705c434d9419a94b3a32cd3532639736",
+          "url": "https://github.com/ocaml/dune/commit/31106d577759286aac97c1ca465ef81cc5bc0c86"
+        },
+        "date": 1795935141380,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1620313624333334,
             "unit": "seconds"
           }
         ]

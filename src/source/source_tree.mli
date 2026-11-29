@@ -40,16 +40,28 @@ module Dir : sig
   val logical_path : t -> Path.t
 
   val file : t -> Filename.t -> Source_tree_file.File.t
+
+  (** The action copying a file of the directory to the given build path, or
+      [None] for a file of the workspace, which the engine copies itself. *)
+  val copy_action
+    :  t
+    -> Filename.t
+    -> Path.Build.t
+    -> Dune_engine.Action.Full.t Dune_engine.Action_builder.t option
+
   val find_dir : t -> Path.Local.t -> t option Memo.t
 end
 
 val root : unit -> Dir.t Memo.t
 
-(** Load the tree at [logical_root] from its external or built backing. *)
+(** Load the tree at [logical_root] from its external or built backing. A
+    [data_only] tree reads no dune file or project and keeps every
+    sub-directory. *)
 val load_mounted
   :  loc:Loc.t
   -> logical_root:Path.Build.t
   -> backing_root:Source_tree_file.Backing.t
+  -> data_only:bool
   -> Dir.t Memo.t
 
 module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) : sig
@@ -62,6 +74,15 @@ module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) : sig
 end
 
 val find_dir : Path.Source.t -> Dir.t option Memo.t
+
+(** The source directory of the build directory [path] of [context]: the
+    workspace directory, or, under [.pkg/<name>], the directory of that
+    package's mount. *)
+val find_build_dir : Context_name.t -> Path.Source.t -> Dir.t option Memo.t
+
+(** The root of the mount of the named package in a context, if it is a
+    locked package. Set by the rules. *)
+val set_mount_root : (Context_name.t -> Filename.t -> Dir.t option Memo.t) -> unit
 
 (** [find_excluded_ancestor path] is the ancestor of [path] that was excluded by
     a dirs stanza, if any. *)

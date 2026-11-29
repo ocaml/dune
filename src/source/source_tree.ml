@@ -138,6 +138,14 @@ let eval_status ~status_map ~(parent_status : Source_dir_status.t) dir
        | _, _ -> status)
 ;;
 
+(* A package's source read as data keeps the directories whose names start
+   with [.] or [_], which Dune does not treat as sources: its recipe may need
+   them. *)
+let every_sub_dir =
+  Source_dir_status.Spec.create
+    { normal = Some (Loc.none, Predicate_lang.true_); data_only = None; vendored = None }
+;;
+
 let error_unable_to_load ~path unix_error =
   User_error.raise
     [ Pp.textf "Unable to load source %s." (Path.Source.to_string_maybe_quoted path)
@@ -240,7 +248,10 @@ and contents
   let sub_dirs =
     let sub_dirs =
       match dune_file with
-      | None -> Source_dir_status.Spec.default
+      | None ->
+        if Source_tree_file.Dir.is_data_only_mount path
+        then every_sub_dir
+        else Source_dir_status.Spec.default
       | Some dune_file -> Dune_file.sub_dir_status dune_file
     in
     let dirs =
@@ -451,6 +462,19 @@ module Dir = struct
   let logical_path t = Source_tree_file.Dir.path t.path
   let file t filename = Source_tree_file.Dir.file t.path filename
 
+  let copy_action t filename dst =
+    let file = file t filename in
+    match Source_tree_file.File.as_workspace file with
+    | Some (_ : Path.Source.t) -> None
+    | None ->
+      let open Dune_engine in
+      let src = Source_tree_file.File.backing_path file in
+      Some
+        (Action_builder.O.( >>> )
+           (Build_system.record_deps (Dep.Set.singleton (Dep.file src)))
+           (Action_builder.return (Action.Full.make (Action.copy src dst))))
+  ;;
+
   let find_dir t path =
     let rec loop t = function
       | [] -> Memo.return (Some t)
@@ -508,8 +532,8 @@ module Dir = struct
   end
 end
 
-let load_mounted ~loc ~logical_root ~backing_root =
-  let dir = Source_tree_file.Dir.mounted ~loc ~logical_root ~backing_root in
+let load_mounted ~loc ~logical_root ~backing_root ~data_only =
+  let dir = Source_tree_file.Dir.mounted ~loc ~logical_root ~backing_root ~data_only in
   find_dir_raw
     ~default_vcs:Ancestor_vcs
     ~path:dir
@@ -517,13 +541,29 @@ let load_mounted ~loc ~logical_root ~backing_root =
     ~virtual_:false
     ~dirs_visited:Dirs_visited.empty
     ~dune_file:None
-    ~status:Normal
+    ~status:(if data_only then Data_only else Normal)
     ~project:
       (Dune_project.anonymous
          ~dir:(Source_tree_file.Dir.source_path dir)
          ~display_dir:(Path.build logical_root)
          Package_info.empty
          Package.Name.Map.empty)
+;;
+
+let mount_root = Fdecl.create Dyn.opaque
+let set_mount_root = Fdecl.set mount_root
+
+let find_build_dir context path =
+  match Path.Source.split_first_component path with
+  | Some (pkg, rest) when Filename.equal pkg Filename.pkg_dir_basename ->
+    (match Path.Local.split_first_component rest with
+     | None -> Memo.return None
+     | Some (name, _) ->
+       (Fdecl.get mount_root) context name
+       >>= (function
+        | None -> Memo.return None
+        | Some root -> Dir.find_dir root (Path.Source.to_local path)))
+  | _ -> find_dir path
 ;;
 
 module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) = struct

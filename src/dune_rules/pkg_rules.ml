@@ -631,6 +631,7 @@ let prepare context candidate =
         ~loc:(Candidate.source_loc candidate)
         ~logical_root
         ~backing_root
+        ~data_only:false
     in
     let* has_dune_file =
       Scan_dune_files.map_reduce
@@ -665,6 +666,44 @@ let find_locked =
            Some (candidate, build))
   in
   fun context name -> Memo.exec memo (context, name)
+;;
+
+(* A package built by its recipe is mounted as data: its dune files are not
+   read, and its recipe sees every file of its source. *)
+let mount_root =
+  let memo =
+    Memo.create
+      "package-mount-root"
+      ~input:(module Context_and_package)
+      (fun (context, name) ->
+         find_locked context name
+         >>= function
+         | None -> Memo.return None
+         | Some (_, `Dune tree) -> Memo.return (Some tree)
+         | Some (candidate, `Opam) ->
+           mount_backing context name
+           >>= (function
+            | None -> Memo.return None
+            | Some backing_root ->
+              Source_tree.load_mounted
+                ~loc:(Candidate.source_loc candidate)
+                ~logical_root:(Candidate.artifact_root candidate)
+                ~backing_root
+                ~data_only:true
+              >>| Option.some))
+  in
+  fun context name -> Memo.exec memo (context, name)
+;;
+
+let () =
+  Source_tree.set_mount_root (fun context name ->
+    let* workspace = Workspace.workspace () in
+    if
+      List.exists
+        (Workspace.build_contexts workspace)
+        ~f:(fun { Build_context.name; build_dir = _ } -> Context_name.equal name context)
+    then mount_root context (Package.Name.of_string (Filename.to_string name))
+    else Memo.return None)
 ;;
 
 module Paths = struct

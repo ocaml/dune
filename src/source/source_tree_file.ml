@@ -93,6 +93,7 @@ module Mount = struct
     { loc : Loc.t
     ; logical_root : Path.Build.t
     ; backing_root : Backing.t
+    ; data_only : bool
     }
 
   let logical_path { logical_root; _ } local = Path.Build.append_local logical_root local
@@ -198,8 +199,16 @@ end
 module Dir = struct
   include File
 
-  let mounted ~loc ~logical_root ~backing_root =
-    Mounted { mount = { Mount.loc; logical_root; backing_root }; local = Path.Local.root }
+  let mounted ~loc ~logical_root ~backing_root ~data_only =
+    Mounted
+      { mount = { Mount.loc; logical_root; backing_root; data_only }
+      ; local = Path.Local.root
+      }
+  ;;
+
+  let is_data_only_mount = function
+    | Workspace _ -> false
+    | Mounted { mount = { data_only; _ }; local = _ } -> data_only
   ;;
 
   let basename = function

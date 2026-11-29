@@ -63,7 +63,18 @@ module Dir : sig
   type t = File.t
 
   val workspace : Path.Source.t -> t
-  val mounted : loc:Loc.t -> logical_root:Path.Build.t -> backing_root:Backing.t -> t
+
+  val mounted
+    :  loc:Loc.t
+    -> logical_root:Path.Build.t
+    -> backing_root:Backing.t
+    -> data_only:bool
+    -> t
+
+  (** Whether the directory belongs to a mount read as data: no dune file or
+      project is read in it, and every sub-directory is kept. *)
+  val is_data_only_mount : t -> bool
+
   val source_path : t -> Path.Local.t
   val path : t -> Path.t
   val as_workspace : t -> Path.Source.t option

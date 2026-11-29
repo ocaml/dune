@@ -20,10 +20,13 @@ With just the default context, Dune checks the install destination.
   Error: path outside the workspace: ../tool from .
   Warning: The destination path ../tool begins with .. which will become an
 
-With both contexts, the stanza error prevents the install check from running.
+With both contexts, Dune reports the stanza error as well as the default
+context's install diagnostics.
 
   $ make_two_context_workspace 3.13 bad-stanza
   $ dune build > log 2>&1
   [1]
   $ grep -E '^(Error|Warning):' log | sort
   Error: Unknown constructor unknown_stanza
+  Error: path outside the workspace: ../tool from .
+  Warning: The destination path ../tool begins with .. which will become an

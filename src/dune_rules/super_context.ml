@@ -271,7 +271,7 @@ let make_default_env_node
             make ~inherit_from:None ~config_stanza:env_nodes.workspace |> Memo.return)))
 ;;
 
-let create ~(context : Context.t) ~(host : t option) ~packages ~stanzas =
+let create ~(context : Context.t) ~(host : t option) ~packages =
   let context_name = Context.name context in
   let env =
     Memo.lazy_ ~name:"super-context-environment" (fun () ->
@@ -285,6 +285,7 @@ let create ~(context : Context.t) ~(host : t option) ~packages ~stanzas =
            | None -> Env.remove base ~var:Env_path.var
            | Some value -> Env.add base ~var:Env_path.var ~value)
       in
+      let* stanzas = Dune_load.dune_files context_name in
       Site_env.add_packages_env context_name ~base stanzas packages)
     |> Memo.Lazy.force
   in
@@ -342,7 +343,7 @@ let all =
         (Context_name.Map.of_list_map_exn contexts ~f:(fun (c : Context.t) ->
            Context.name c, Memo.Lazy.create ~name:"make_sctx" (fun () -> make_sctx c)))
     and make_sctx (context : Context.t) =
-      let host () =
+      let* host =
         match Context.for_host context with
         | None -> Memo.return None
         | Some h ->
@@ -354,10 +355,7 @@ let all =
           in
           Some sctx
       in
-      let* host, stanzas =
-        Memo.fork_and_join host (fun () -> Dune_load.dune_files (Context.name context))
-      in
-      create ~host ~context ~packages ~stanzas
+      create ~host ~context ~packages
     in
     Lazy.force sctxs
     |> Context_name.Map.to_list

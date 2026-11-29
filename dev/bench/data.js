@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795960153211,
+  "lastUpdate": 1795960159964,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502626,6 +502626,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 42.145344874113334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8e4c055aaea0cc3c995efd61e1670630a33818c5",
+          "message": "test: reproduce cleanup error masking and archive temporary-file leak (#17328)\n\nAdd tests that capture two existing cleanup failures before the fixes in\n#17323:\n\n- When flushing output to `/dev/full` and closing the input channel both\nfail, `Io.close_both` reports the close error instead of the original\nout-of-space error.\n- When restrictive permissions prevent cleanup of an extracted archive\ndirectory, the temporary stderr file remains until process exit.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T21:34:09+08:00",
+          "tree_id": "cb08d7305ff58ee9ef175f5e307ae185cfab45b7",
+          "url": "https://github.com/ocaml/dune/commit/8e4c055aaea0cc3c995efd61e1670630a33818c5"
+        },
+        "date": 1795960159100,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.39429282255333337,
             "unit": "seconds"
           }
         ]

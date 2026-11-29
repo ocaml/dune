@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795938358992,
+  "lastUpdate": 1795938364789,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502336,6 +502336,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 40.75909341082667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff61b510cf8932d589841851c21b249b0b9c8fc9",
+          "message": "test(env): cover :standard evaluation with :include (#17319)\n\nExtend\n`test/blackbox-tests/test-cases/stanzas/env/standard-in-include.t` with\ntwo additional cases for `:standard` evaluation with `(:include ...)`:\nverifying that an `(:include ...)` without `:standard` does not evaluate\n`:standard` from `(env ...)`, and characterizing the current serialized\nevaluation of `:standard` alongside a sibling `(:include ...)`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T15:31:07+08:00",
+          "tree_id": "302d193cc5440be1f05f8ff9ea37848bcdb39cc9",
+          "url": "https://github.com/ocaml/dune/commit/ff61b510cf8932d589841851c21b249b0b9c8fc9"
+        },
+        "date": 1795938364247,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.37475010828,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795934674932,
+  "lastUpdate": 1795934997154,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502133,6 +502133,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36922646135333337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8baf5376c2b729ed52a05242d7107430403e47b8",
+          "message": "doc: fix generated correction formatting references (#17316)\n\nGive the `format_generated_corrections` cross-references explicit link\ntext, fixing documentation CI after #17297.\n\n01a225b2-c67d-7483-9fda-9160d2f7c0ed\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-28T22:30:32-08:00",
+          "tree_id": "83101a1988ce917c437bc7b99f714b0768c33d30",
+          "url": "https://github.com/ocaml/dune/commit/8baf5376c2b729ed52a05242d7107430403e47b8"
+        },
+        "date": 1795934995872,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.36334973693334,
             "unit": "seconds"
           }
         ]

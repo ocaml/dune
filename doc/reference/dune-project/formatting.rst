@@ -28,6 +28,9 @@ formatting
 
 .. _format-generated-corrections:
 
+format_generated_corrections
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 .. describe:: (format_generated_corrections <bool>)
 
    .. versionadded:: 3.26

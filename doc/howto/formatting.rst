@@ -80,7 +80,8 @@ To format generated corrections before comparing or promoting them, use
    (format_generated_corrections true)
 
 Corrections are unformatted by default. After opting in, Dune still respects
-which languages are enabled for formatting. See :ref:`format-generated-corrections`.
+which languages are enabled for formatting. See
+:ref:`format_generated_corrections <format-generated-corrections>`.
 
 Setting Up Your CI
 ------------------

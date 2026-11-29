@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795927854103,
+  "lastUpdate": 1795928635294,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700349,6 +700349,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.3018944753199997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29af1a11f49616cb3adbac901b450aa748466093",
+          "message": "test(fsevents): record the final batch before stopping (#17313)\n\nRecord the final FSEvents callback batch before stopping the stream\nwakes the waiter, preventing the log from being flushed before those\nevents are recorded.\n\nStandalone extraction from #17301 and anmonteiro/dune#280; complements\nthe cleanup-ordering fix in #17310. The timing reproduction and\nlocal-check limitations are documented in anmonteiro/dune#280.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-28T20:48:18-08:00",
+          "tree_id": "f65e87487f479c05eded83cab9cf973e3cd11b32",
+          "url": "https://github.com/ocaml/dune/commit/29af1a11f49616cb3adbac901b450aa748466093"
+        },
+        "date": 1795928118304,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.3639754912599997,
             "unit": "seconds"
           }
         ]

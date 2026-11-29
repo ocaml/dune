@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795961756403,
+  "lastUpdate": 1795961985005,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502655,6 +502655,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.39429282255333337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "91c368684f806aa156c799a162ac51fbd5e74bf7",
+          "message": "test(actions): cover with-stdin-from when the action ignores stdin (#17321)\n\nAdd a cram case to\n`test/blackbox-tests/test-cases/actions/with-stdin-from.t` pinning the\ncurrent behavior of `(no-infer (with-stdin-from missing (progn)))`: a\nmissing input file fails with `ENOENT` even when the wrapped action\nsucceeds without reading stdin.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T22:03:05+08:00",
+          "tree_id": "94ba9d1c871f888441cac4c31d725a2e8f1e024a",
+          "url": "https://github.com/ocaml/dune/commit/91c368684f806aa156c799a162ac51fbd5e74bf7"
+        },
+        "date": 1795961982885,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 43.19038633554666,
             "unit": "seconds"
           }
         ]

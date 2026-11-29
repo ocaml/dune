@@ -119,6 +119,15 @@ type dynamic =
   | Dynamic_include of Loc.t * string
   | Rule_plugin of Rule_plugin.Invocation.t
 
+let check_single_env_stanza stanzas =
+  match List.filter_map stanzas ~f:(Stanza.Key.get Dune_env.key) with
+  | [] | [ _ ] -> ()
+  | _ :: second :: _ ->
+    User_error.raise
+      ~loc:second.loc
+      [ Pp.text "The 'env' stanza cannot appear more than once" ]
+;;
+
 let parse_stanzas ~file ~(eval : eval) sexps =
   let warnings = Warning_emit.Bag.create () in
   let* stanzas =
@@ -143,28 +152,23 @@ let parse_stanzas ~file ~(eval : eval) sexps =
       ~context
       sexps
   in
-  let rec loop stanzas dynamic env = function
+  check_single_env_stanza stanzas;
+  let rec loop stanzas dynamic = function
     | [] -> List.rev stanzas, List.rev dynamic
     | stanza :: rest ->
       (match Stanza.repr stanza with
-       | Dune_env.T e ->
-         if env
-         then
-           User_error.raise
-             ~loc:e.loc
-             [ Pp.text "The 'env' stanza cannot appear more than once" ]
-         else loop (stanza :: stanzas) dynamic true rest
+       | Dune_env.T _ -> loop (stanza :: stanzas) dynamic rest
        | Stanzas.Dynamic_include.T (loc, file) ->
-         loop stanzas (Dynamic_include (loc, file) :: dynamic) env rest
+         loop stanzas (Dynamic_include (loc, file) :: dynamic) rest
        | Rule_plugin.Invocation.T invocation ->
-         loop stanzas (Rule_plugin invocation :: dynamic) env rest
+         loop stanzas (Rule_plugin invocation :: dynamic) rest
        | _ ->
          (match Mask.keep_stanza eval.mask stanza with
-          | Keep -> loop (stanza :: stanzas) dynamic env rest
-          | Drop -> loop stanzas dynamic env rest
-          | Convert stanza -> loop (stanza :: stanzas) dynamic env rest))
+          | Keep -> loop (stanza :: stanzas) dynamic rest
+          | Drop -> loop stanzas dynamic rest
+          | Convert stanza -> loop (stanza :: stanzas) dynamic rest))
   in
-  let stanzas, dynamic = loop [] [] false stanzas in
+  let stanzas, dynamic = loop [] [] stanzas in
   let+ () = Warning_emit.Bag.emit_all warnings in
   stanzas, dynamic
 ;;

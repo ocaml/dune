@@ -327,7 +327,7 @@ module Event : sig
   val artifact_substitution : file:Path.t -> placeholder:Dyn.t -> value:string -> t
 
   val source_copy
-    :  src:Path.Source.t
+    :  src:Path.Outside_build_dir.t
     -> dst:Path.Build.t
     -> start:Time.t
     -> stop:Time.t

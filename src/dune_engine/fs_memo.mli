@@ -57,10 +57,14 @@ val track_source_file_copy : src:Path.Source.t -> dst:Path.Build.t -> unit Memo.
 (** Destination metadata remains valid until Dune removes or overwrites the
     copy. Source invalidation only discards source freshness information. *)
 module Source_file_copy_cache : sig
-  val find : src:Path.Source.t -> dst:Path.Build.t -> src_stats:Stat.t -> Digest.t option
+  val find
+    :  src:Path.Outside_build_dir.t
+    -> dst:Path.Build.t
+    -> src_stats:Stat.t
+    -> Digest.t option
 
   val store
-    :  src:Path.Source.t
+    :  src:Path.Outside_build_dir.t
     -> dst:Path.Build.t
     -> src_stats:Stat.t
     -> dst_stats:Stat.t

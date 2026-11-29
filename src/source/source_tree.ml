@@ -464,8 +464,9 @@ module Dir = struct
 
   let copy t filename dst : (_, _) Either.t =
     match Source_tree_file.File.backing_path (file t filename) with
-    | In_source_tree src -> Left src
-    | (In_build_dir _ | External _) as src ->
+    | In_source_tree src -> Left (Path.Outside_build_dir.In_source_dir src)
+    | External src -> Left (Path.Outside_build_dir.External src)
+    | In_build_dir _ as src ->
       let open Dune_engine in
       Right
         (Action_builder.O.( >>> )

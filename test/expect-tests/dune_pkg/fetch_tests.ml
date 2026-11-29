@@ -204,7 +204,7 @@ let%expect_test "downloading, tarball with no checksum match" =
     plaintext.md |}]
 ;;
 
-let%expect_test "archive cleanup with restrictive directory permissions" =
+let%test_unit "archive cleanup with restrictive directory permissions" =
   let tar =
     if Sys.win32 || Unix.geteuid () = 0
     then None
@@ -277,23 +277,16 @@ let%expect_test "archive cleanup with restrictive directory permissions" =
                 ~target)
           in
           (match result with
-           | Ok _ -> print_endline "unexpected success"
+           | Ok _ -> failwith "expected archive extraction to fail"
            | Error errors ->
-             List.iter errors ~f:(fun { Exn_with_backtrace.exn; _ } ->
-               match exn with
-               | Unix.Unix_error (error, syscall, _) ->
-                 printfn "%s: %s" syscall (Unix.error_message error)
-               | exn -> raise exn));
-          Sys.readdir (Path.to_string stderr_dir)
-          |> Array.to_list
-          |> List.length
-          |> printfn "stderr files remaining: %d"));
-    [%expect
-      {|
-      rename: Permission denied
-      chmod: Permission denied
-      stderr files remaining: 0
-      |}]
+             let errors =
+               List.map errors ~f:(fun { Exn_with_backtrace.exn; _ } ->
+                 match exn with
+                 | Unix.Unix_error (error, syscall, _) -> error, syscall
+                 | exn -> raise exn)
+             in
+             assert (errors = [ Unix.EACCES, "rename"; Unix.EACCES, "chmod" ]));
+          assert (Array.length (Sys.readdir (Path.to_string stderr_dir)) = 0)))
 ;;
 
 let download_git rev_store url ~target =

@@ -89,14 +89,13 @@ let%expect_test "write_fd returns errors without closing the descriptor" =
     |}]
 ;;
 
-let%expect_test "close_both when flushing fails" =
+let%test_unit "close_both when flushing fails" =
   if Sys.file_exists "/dev/full"
   then (
     let dir = temp_dir ~prefix:"close-both" in
     let file = Path.relative dir "input" in
     Io.write_file_exn file "contents";
     List.iter [ false; true ] ~f:(fun invalidate_input ->
-      printfn "invalid input descriptor: %b" invalidate_input;
       let ic = open_in_bin (Path.to_string file) in
       let oc = open_out_bin "/dev/full" in
       output_string oc "buffered output";
@@ -108,15 +107,9 @@ let%expect_test "close_both when flushing fails" =
           close_out_noerr oc)
         ~f:(fun () ->
           match Io.close_both (ic, oc) with
-          | () -> print_endline "unexpected success"
-          | exception Sys_error message -> print_endline message));
-    [%expect
-      {|
-      invalid input descriptor: false
-      No space left on device
-      invalid input descriptor: true
-      No space left on device
-      |}])
+          | () -> failwith "expected flushing to fail"
+          | exception Sys_error message ->
+            assert (String.equal message "No space left on device"))))
 ;;
 
 let with_symlink_sandbox f =

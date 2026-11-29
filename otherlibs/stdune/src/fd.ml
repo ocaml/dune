@@ -26,6 +26,16 @@ let set_nonblock t =
   Unix.set_nonblock t.fd
 ;;
 
+let to_in_channel t =
+  if t.closed then Code_error.raise "Fd.to_in_channel: already closed" [];
+  Unix.in_channel_of_descr t.fd
+;;
+
+let to_out_channel t =
+  if t.closed then Code_error.raise "Fd.to_out_channel: already closed" [];
+  Unix.out_channel_of_descr t.fd
+;;
+
 let close t =
   if not t.closed
   then (

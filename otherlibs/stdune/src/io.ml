@@ -194,8 +194,7 @@ module Copyfile = struct
          with
          | exception Unix.Unix_error (EINVAL, "sendfile", _) ->
            Exn.protectx
-             ( Unix.in_channel_of_descr (Fd.unsafe_to_unix_file_descr src)
-             , Unix.out_channel_of_descr (Fd.unsafe_to_unix_file_descr dst) )
+             (Fd.to_in_channel src, Fd.to_out_channel dst)
              (* we make sure to close the fd's with the channel api to make
                 sure everything has been flushed *)
              ~f:(fun (ic, oc) -> copy_channels ic oc)

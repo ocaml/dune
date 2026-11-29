@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795929660574,
+  "lastUpdate": 1795929689841,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700523,6 +700523,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6173053815466663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "abf163ad0819455ba3c4caa22bcce839a38a7fb3",
+          "message": "test(fsevents): update snapshots for constructor rendering (#17314)\n\nUpdate the raw FSEvents snapshots for the constructor rendering\nintroduced by #14725, removing obsolete quotes around action and kind\nnames.\n\nStandalone extraction from #17301 and anmonteiro/dune#282. Event\nactions, kinds, paths, counts, and ordering are unchanged.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-28T21:07:15-08:00",
+          "tree_id": "ace89f603cbd800f9094dd2978320dfe4625b009",
+          "url": "https://github.com/ocaml/dune/commit/abf163ad0819455ba3c4caa22bcce839a38a7fb3"
+        },
+        "date": 1795929257462,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.87770984056,
             "unit": "seconds"
           }
         ]

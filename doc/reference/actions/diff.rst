@@ -19,6 +19,6 @@ diff
 
    .. versionchanged:: 3.26
 
-      With :ref:`format-generated-corrections` set to ``true``, regular text
-      corrections are formatted before comparison or promotion according to the
-      formatting configuration for ``<file1>``.
+      With :ref:`format_generated_corrections <format-generated-corrections>`
+      set to ``true``, regular text corrections are formatted before comparison
+      or promotion according to the formatting configuration for ``<file1>``.

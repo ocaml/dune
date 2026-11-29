@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795953205854,
+  "lastUpdate": 1795953411262,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502481,6 +502481,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.46931245936000004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "68820261fff7295044eb8576787a60863f8ab814",
+          "message": "test(format): reproduce missing nested correction config dependencies (#17325)\n\nWith `include_subdirs` and `format_generated_corrections`, changing\n`.ocamlformat` next to a nested source file does not invalidate the\ninline-test correction action.\n\nAdd a test-only reproduction that records the current buggy behavior: an\nunchanged build is cached, but changing only the nested formatter\nconfiguration incorrectly leaves it cached too. The fix will follow\nseparately.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T19:42:05+08:00",
+          "tree_id": "5accf40d0236fc5f32a4dbbdb1c5f8ff7932c1f6",
+          "url": "https://github.com/ocaml/dune/commit/68820261fff7295044eb8576787a60863f8ab814"
+        },
+        "date": 1795953410381,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 39.52249217228667,
             "unit": "seconds"
           }
         ]

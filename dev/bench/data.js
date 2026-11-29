@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795992763459,
+  "lastUpdate": 1795992770686,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503496,6 +503496,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 61.39285011466001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "536fcc45ddf0f86ae857c8acfe4f663c30d9bc6c",
+          "message": "test: cover artifact signing after substitution (#17341)\n\nRecord artifact signing during promotion and installation, including\nunnecessary signing of scripts and object files.\n\nComplements #17338; regression coverage for anmonteiro/dune#278.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-29T14:33:22-08:00",
+          "tree_id": "0ea029e841969cba574780a14d12ba1d8feced41",
+          "url": "https://github.com/ocaml/dune/commit/536fcc45ddf0f86ae857c8acfe4f663c30d9bc6c"
+        },
+        "date": 1795992769923,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.48951929348000006,
             "unit": "seconds"
           }
         ]

@@ -4,7 +4,7 @@ open Dune_file_watcher_tests_lib
 let%expect_test _ = init ()
 
 let%expect_test _ =
-  let (_ : Dune_scheduler.File_watcher.t), try_to_get_events =
+  let watcher, try_to_get_events =
     create_watcher ~fsevents_debounce:(Time.Span.of_secs 0.) ~watch_exclusions:[] ()
   in
   let print_events n = print_events ~try_to_get_events ~expected:n in
@@ -30,5 +30,6 @@ let%expect_test _ =
     { path = In_source_tree "d/w/x"; kind = Unknown } |}];
   Stdio.Out_channel.write_all "d/w/y" ~data:"y";
   print_events 1;
-  [%expect {| { path = In_source_tree "d/w/y"; kind = Unknown } |}]
+  [%expect {| { path = In_source_tree "d/w/y"; kind = Unknown } |}];
+  Dune_scheduler.File_watcher.shutdown watcher
 ;;

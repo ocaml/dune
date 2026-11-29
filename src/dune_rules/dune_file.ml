@@ -416,10 +416,6 @@ let check_dynamic_stanza =
 ;;
 
 module Eval = struct
-  type script =
-    | Literal of eval * t * dynamic list
-    | Script of Script.t
-
   open Memo.O
 
   let context_independent ~eval dune_file =
@@ -428,13 +424,13 @@ module Eval = struct
     match Source.Dune_file.kind dune_file with
     | Plain ->
       let+ dune_file, dynamic = parse static ~file ~eval in
-      Literal (eval, dune_file, dynamic)
+      Either.Left (eval, dune_file, dynamic)
     | Ocaml_script ->
       Memo.return
-        (Script
-           { eval
+        (Right
+           { Script.eval
            ; file =
-               (* we can't introduce ocaml syntax with [(sudir ..)] *)
+               (* we can't introduce ocaml syntax with [(subdir ..)] *)
                Option.value_exn file
            ; from_parent = static
            })
@@ -521,21 +517,17 @@ module Eval = struct
 
   let eval dune_files mask =
     let mask = Mask.of_only_packages_mask mask in
-    (* CR-someday rgrinberg: all this evaluation complexity is to share
-       some work in multi context builds. Is it worth it? *)
-    let+ dune_syntax, ocaml_syntax =
+    let+ independent, dependent =
       Appendable_list.to_list_rev dune_files
       |> Memo.parallel_map ~f:(fun (dir, project, dune_file) ->
         let mask = Mask.combine mask (Mask.ignore_promote project) in
         let eval = { dir; project; mask } in
         context_independent ~eval dune_file)
-      >>| List.partition_map ~f:(function
-        | Literal (eval, t, dynamic) -> Left (eval, t, dynamic)
-        | Script s -> Right s)
+      >>| List.partition_map ~f:Fun.id
     in
     fun context ->
-      let+ ocaml_syntax =
-        Memo.parallel_map ocaml_syntax ~f:(fun script ->
+      let+ dependent =
+        Memo.parallel_map dependent ~f:(fun script ->
           let+ dune_file, dynamic =
             Memo.push_stack_frame
               ~human_readable_description:(fun () ->
@@ -546,13 +538,13 @@ module Eval = struct
           in
           script.eval, dune_file, dynamic)
       in
-      let registry = registry (List.rev_append dune_syntax ocaml_syntax) in
+      let registry = registry (List.rev_append independent dependent) in
       let finish (eval, t, dynamic) =
         set_dynamic_stanzas t ~registry ~context ~eval ~dynamic
       in
       List.rev_append
-        (List.rev_map dune_syntax ~f:finish)
-        (List.rev_map ocaml_syntax ~f:finish)
+        (List.rev_map independent ~f:finish)
+        (List.rev_map dependent ~f:finish)
   ;;
 end
 

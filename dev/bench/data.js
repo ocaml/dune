@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795928927491,
+  "lastUpdate": 1795929427330,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700436,6 +700436,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.3639754912599997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "acc06319b49f0bd50f0d68e32daa1d6b6c1da4ce",
+          "message": "test(file-watcher): shut down the macOS test watcher (#17315)\n\nShut down the macOS test watcher after its file operations finish,\nreleasing the resources created by the test.\n\nStandalone cleanup extracted from #17301 and anmonteiro/dune#286.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-28T21:07:38-08:00",
+          "tree_id": "073563c9ebe98ad437bd76261af003d4674b6480",
+          "url": "https://github.com/ocaml/dune/commit/acc06319b49f0bd50f0d68e32daa1d6b6c1da4ce"
+        },
+        "date": 1795929178555,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6173053815466663,
             "unit": "seconds"
           }
         ]

@@ -31,34 +31,28 @@ A relative path works:
   $ dune describe pp foo.ml
   let () = print_endline "preprocessed"
 
-CR-someday: an absolute path pointing at the same file should work
-identically to the relative form. Today it crashes with a Code_error.
+An absolute path pointing at the same file works identically to the
+relative form:
 
-  $ dune describe pp $PWD/foo.ml 2>&1 | grep "Internal error"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  [1]
+  $ dune describe pp $PWD/foo.ml
+  let () = print_endline "preprocessed"
 
-CR-someday: an absolute path to a file in a subdirectory should work too.
+So does an absolute path to a file in a subdirectory:
 
-  $ dune describe pp $PWD/sub/bar.ml 2>&1 | grep "Internal error"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  [1]
+  $ dune describe pp $PWD/sub/bar.ml
+  let () = print_endline "preprocessed"
 
-CR-someday: a relative path given from a subdirectory should be resolved
-from that subdirectory, like `dune ocaml top-module` does. Today it is
-resolved from the workspace root.
+A relative path given from a subdirectory is resolved from that
+subdirectory, like `dune ocaml top-module` does:
 
   $ (cd sub &&
   >  unset INSIDE_DUNE &&
   >  dune describe pp bar.ml)
-  Entering directory '$TESTCASE_ROOT'
-  Error: _build/default/bar.ml does not exist
-  Leaving directory '$TESTCASE_ROOT'
-  [1]
+  let () = print_endline "preprocessed"
 
-An absolute path that is genuinely outside the workspace should produce a
-clean user error rather than a crash.
+An absolute path that is genuinely outside the workspace produces a clean
+user error rather than a crash:
 
-  $ dune describe pp /tmp/does-not-exist.ml 2>&1 | grep "Internal error"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  $ dune describe pp /tmp/does-not-exist.ml
+  Error: Path is not a descendant of the workspace root.
   [1]

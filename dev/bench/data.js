@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795933945536,
+  "lastUpdate": 1795934105750,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700784,6 +700784,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3719777889199998,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e6054fbb8bc8112a2f6a1f0ce4c5a261dfa006c9",
+          "message": "test(spawn): reproduce lost exec errors with closed standard fds (#15548)\n\nThe spawn error pipe can occupy file descriptors 0 or 1 when standard\ndescriptors are closed. Child redirection then overwrites the pipe write\nend, so an exec failure looks like a clean close and the parent returns\na pid.\n\nFork a helper with stdin and stdout closed, redirect the spawned process\nto /dev/null, and show that spawning a nonexistent executable currently\nreturns instead of raising.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T14:24:06+08:00",
+          "tree_id": "4936b51e5334bf5e06d70d4395dfa83bcf69a9e3",
+          "url": "https://github.com/ocaml/dune/commit/e6054fbb8bc8112a2f6a1f0ce4c5a261dfa006c9"
+        },
+        "date": 1795933800552,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.369230885946667,
             "unit": "seconds"
           }
         ]

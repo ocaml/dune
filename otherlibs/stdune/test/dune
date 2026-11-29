@@ -1,3 +1,14 @@
+(rule
+ (enabled_if %{ocaml-config:ox})
+ (action
+  (write-file ppx-extra-flags "-inline-test-allow-let-test-module")))
+
+(rule
+ (enabled_if
+  (not %{ocaml-config:ox}))
+ (action
+  (write-file ppx-extra-flags "")))
+
 (library
  (name stdune_unit_tests)
  (modules
@@ -24,7 +35,7 @@
   base
   ppx_inline_test.config)
  (preprocess
-  (pps ppx_expect)))
+  (pps ppx_expect -- %{read-lines:ppx-extra-flags})))
 
 (library
  (name appendable_list_quick_tests)

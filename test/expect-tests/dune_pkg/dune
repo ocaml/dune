@@ -1,3 +1,14 @@
+(rule
+ (enabled_if %{ocaml-config:ox})
+ (action
+  (write-file ppx-extra-flags "-inline-test-allow-let-test-module")))
+
+(rule
+ (enabled_if
+  (not %{ocaml-config:ox}))
+ (action
+  (write-file ppx-extra-flags "")))
+
 (library
  (name dune_pkg_unit_tests)
  (inline_tests
@@ -29,7 +40,7 @@
   ppx_expect.config_types
   ppx_inline_test.config)
  (preprocess
-  (pps ppx_expect)))
+  (pps ppx_expect -- %{read-lines:ppx-extra-flags})))
 
 (rule
  (target tarball.tar.gz)

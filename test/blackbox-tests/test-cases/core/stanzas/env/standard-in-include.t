@@ -72,9 +72,8 @@ Direct :standard correctly picks up the environment flag:
   $ show_flags lazy-env/override.ml | grep -o '\-w -9'
   -w -9
 
-:standard alongside an :include currently waits for the :include to expand
-before evaluating :standard, so a failing :include prevents :standard from
-being evaluated in parallel:
+:standard alongside an :include is evaluated in parallel with the :include,
+so both missing files are reported:
 
   $ mkdir parallel-env
   $ cat > parallel-env/dune <<EOF
@@ -92,5 +91,28 @@ being evaluated in parallel:
 
   $ dune build parallel-env/both_missing.cma
   File "parallel-env/.merlin-conf/_unknown_", line 1, characters 0-0:
+  Error: No rule found for parallel-env/missing-env.sexp
+  File "parallel-env/.merlin-conf/_unknown_", line 1, characters 0-0:
   Error: No rule found for parallel-env/missing-lib.sexp
+  [1]
+
+Repeated :standard occurrences share a single evaluation of :standard:
+
+  $ mkdir repeated-standard
+  $ cat > repeated-standard/dune <<EOF
+  > (env
+  >  (dev
+  >   (flags (:include missing-repeated-env.sexp))))
+  > (library
+  >  (name repeated)
+  >  (modules repeated)
+  >  (flags (:standard \ (:standard \ -w -8))))
+  > EOF
+  $ cat > repeated-standard/repeated.ml <<EOF
+  > let x = 1
+  > EOF
+
+  $ dune build repeated-standard/repeated.cma
+  File "repeated-standard/.merlin-conf/_unknown_", line 1, characters 0-0:
+  Error: No rule found for repeated-standard/missing-repeated-env.sexp
   [1]

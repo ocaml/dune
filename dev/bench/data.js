@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795882710751,
+  "lastUpdate": 1795926773253,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700175,6 +700175,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7255325413866665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "429ca3873e7ef4f998ba125063a6cecae9851e11",
+          "message": "refactor(stdune): add Fd.to_in_channel and Fd.to_out_channel (#17311)\n\nAdd `Fd.to_in_channel` and `Fd.to_out_channel` to wrap\n`Unix.in_channel_of_descr` and `Unix.out_channel_of_descr` while\nrejecting already-closed descriptors with a `Code_error`. Update\n`Io.Copyfile` and `Process.Io.channel_of_descr` to use these helpers\ninstead of unwrapping `Fd.t` via `Fd.unsafe_to_unix_file_descr`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T12:18:33+08:00",
+          "tree_id": "62b96c3a57104e23c0ff21f5d1713d6e6ddf61a9",
+          "url": "https://github.com/ocaml/dune/commit/429ca3873e7ef4f998ba125063a6cecae9851e11"
+        },
+        "date": 1795926341320,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.221785138253333,
             "unit": "seconds"
           }
         ]

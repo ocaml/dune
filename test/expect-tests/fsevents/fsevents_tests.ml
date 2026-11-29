@@ -120,13 +120,12 @@ let make_callback sync ~f =
           if is_marker event end_filename
           then (
             state := `Finish;
-            sync#stop;
             acc)
           else event :: acc)
     in
-    match events with
-    | [] -> ()
-    | _ -> List.rev events |> List.iter ~f:(f ~logger:sync#logger)
+    List.rev events |> List.iter ~f:(f ~logger:sync#logger);
+    (* Record the whole batch before stopping wakes the waiting thread. *)
+    if !state = `Finish then sync#stop
 ;;
 
 type test_config =

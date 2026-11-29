@@ -206,10 +206,9 @@ module Io = struct
 
   let channel_of_descr : type a. Fd.t -> a mode -> a channel =
     fun fd mode ->
-    let fd = Fd.unsafe_to_unix_file_descr fd in
     match mode with
-    | In -> In_chan (Unix.in_channel_of_descr fd)
-    | Out -> Out_chan (Unix.out_channel_of_descr fd)
+    | In -> In_chan (Fd.to_in_channel fd)
+    | Out -> Out_chan (Fd.to_out_channel fd)
   ;;
 
   let close_channel : type a. a channel -> unit = function

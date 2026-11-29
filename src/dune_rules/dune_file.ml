@@ -128,9 +128,9 @@ let check_single_env_stanza stanzas =
       [ Pp.text "The 'env' stanza cannot appear more than once" ]
 ;;
 
-let parse_stanzas ~file ~(eval : eval) sexps =
+let decode_stanzas ~file ~(eval : eval) sexps =
   let warnings = Warning_emit.Bag.create () in
-  let* stanzas =
+  let+ stanzas =
     let context =
       Include_stanza.in_src_file
       @@
@@ -152,7 +152,10 @@ let parse_stanzas ~file ~(eval : eval) sexps =
       ~context
       sexps
   in
-  check_single_env_stanza stanzas;
+  stanzas, warnings
+;;
+
+let classify_stanzas ~(eval : eval) stanzas =
   let rec loop stanzas dynamic = function
     | [] -> List.rev stanzas, List.rev dynamic
     | stanza :: rest ->
@@ -168,9 +171,15 @@ let parse_stanzas ~file ~(eval : eval) sexps =
           | Drop -> loop stanzas dynamic rest
           | Convert stanza -> loop (stanza :: stanzas) dynamic rest))
   in
-  let stanzas, dynamic = loop [] [] stanzas in
+  loop [] [] stanzas
+;;
+
+let parse_stanzas sexps ~file ~eval =
+  let* stanzas, warnings = decode_stanzas sexps ~file ~eval in
+  check_single_env_stanza stanzas;
+  let result = classify_stanzas ~eval stanzas in
   let+ () = Warning_emit.Bag.emit_all warnings in
-  stanzas, dynamic
+  result
 ;;
 
 let parse sexps ~file ~(eval : eval) =

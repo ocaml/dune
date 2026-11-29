@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795941304484,
+  "lastUpdate": 1795951953421,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -701306,6 +701306,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6120431242133333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2234155d39a7a55260e0a026cc6e590d7cf2cc51",
+          "message": "test(rules): capture cross-context stanza loading diagnostics (#17324)\n\nRecord the current behavior before #17322. An invalid binary install\ndestination produces a warning and an error when built on its own. If a\nsecond context generates an unknown stanza, Dune reports only the stanza\nerror. This PR adds the cram test without changing stanza loading.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T19:21:00+08:00",
+          "tree_id": "45e46cf185d7a80f1350650805d3b445b71e71aa",
+          "url": "https://github.com/ocaml/dune/commit/2234155d39a7a55260e0a026cc6e590d7cf2cc51"
+        },
+        "date": 1795951608808,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1616690869,
             "unit": "seconds"
           }
         ]

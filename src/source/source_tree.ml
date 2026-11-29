@@ -462,14 +462,12 @@ module Dir = struct
   let logical_path t = Source_tree_file.Dir.path t.path
   let file t filename = Source_tree_file.Dir.file t.path filename
 
-  let copy_action t filename dst =
-    let file = file t filename in
-    match Source_tree_file.File.as_workspace file with
-    | Some (_ : Path.Source.t) -> None
-    | None ->
+  let copy t filename dst : (_, _) Either.t =
+    match Source_tree_file.File.backing_path (file t filename) with
+    | In_source_tree src -> Left src
+    | (In_build_dir _ | External _) as src ->
       let open Dune_engine in
-      let src = Source_tree_file.File.backing_path file in
-      Some
+      Right
         (Action_builder.O.( >>> )
            (Build_system.record_deps (Dep.Set.singleton (Dep.file src)))
            (Action_builder.return (Action.Full.make (Action.copy src dst))))

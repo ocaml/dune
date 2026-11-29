@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795930019196,
+  "lastUpdate": 1795933173075,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700610,6 +700610,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.87770984056,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "decaaeb445be8569fc61d5d93c807dcda3d37289",
+          "message": "test(engine): reproduce descriptor leaks on process spawn failure (#17312)\n\nExtend `test/blackbox-tests/test-cases/engine/mkdir-on-rule-cache-hit.t`\nto record two descriptor leaks in `Process.spawn` when a process fails\nto start after opening its captured stdout file:\n\n- Opening `stdin` fails (`ENOENT`) after `prepare_outputs`'s captured\nstdout file has already been opened.\n- `Spawn.spawn` itself fails (`EACCES` on a non-executable target)\nbefore `Process.spawn` reaches `Io.release`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T14:05:28+08:00",
+          "tree_id": "967870d4b39028caf9d395715e7d726e4fdb9629",
+          "url": "https://github.com/ocaml/dune/commit/decaaeb445be8569fc61d5d93c807dcda3d37289"
+        },
+        "date": 1795932742941,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7267877874199997,
             "unit": "seconds"
           }
         ]

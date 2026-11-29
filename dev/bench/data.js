@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795963945878,
+  "lastUpdate": 1795964215235,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502887,6 +502887,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4579179573266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9046c4847699cd04623b025466019c95699a023b",
+          "message": "feat(stdune): add Exn.try_all (#17323)\n\nAdd `Exn.try_all : (unit -> unit) list -> unit` to `Stdune.Exn`: run\nevery cleanup action, then re-raise the first exception with its\noriginal backtrace. Adopt it in multi-resource cleanup blocks in stdune,\narchive extraction, the scheduler, the build loop, the action runner,\nand RPC.\n\nA preliminary test-only commit demonstrates two failure cases; the\nimplementation commit updates their expectations:\n\n- Archive directory cleanup can fail on restrictive nested-directory\npermissions, skipping removal of the stderr temporary file. The fix\nremoves that file despite the directory-cleanup failure. The test checks\nfor tar’s `--mode` capability and runs as a non-root Unix user.\n- A `/dev/full` flush error can be masked by a subsequent input-channel\nclose error. The fix preserves the original out-of-space error; the\nregression test deliberately invalidates the input descriptor to trigger\nthe second failure.\n\nUnit tests also cover empty lists, successful execution, and continuing\nafter multiple exceptions.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T22:40:39+08:00",
+          "tree_id": "e1b59105768cc07726d5df8bbc1fd264dbd7dbcc",
+          "url": "https://github.com/ocaml/dune/commit/9046c4847699cd04623b025466019c95699a023b"
+        },
+        "date": 1795964213501,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.49877785410667,
             "unit": "seconds"
           }
         ]

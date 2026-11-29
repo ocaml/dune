@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795966802133,
+  "lastUpdate": 1795966809388,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503090,6 +503090,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.70908978922,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ajumashukurov@gmail.com",
+            "name": "khan",
+            "username": "aikhanjum"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f7da3f88f4bf2d80f149c5deb393879bbc9127ba",
+          "message": "feat(lang): add opam version comparison operators (#17277)",
+          "timestamp": "2026-11-29T23:20:11+08:00",
+          "tree_id": "93d11c6e220e585f7fb346e2fd7807fe5ee54021",
+          "url": "https://github.com/ocaml/dune/commit/f7da3f88f4bf2d80f149c5deb393879bbc9127ba"
+        },
+        "date": 1795966808412,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5119298540666667,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795953665150,
+  "lastUpdate": 1795953944051,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502539,6 +502539,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.37720022864,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5f5d05aa4cf6b700f69d0fe65ceea5814a027d04",
+          "message": "test(lev): wait for one-shot timers before checking output (#17326)\n\n`timer/again cancels start` assumes that one `Loop.run Once` iteration\nis enough for a timer to fire. If the backend poll returns early, the\nfirst expectation sees no callback and the second sees callback 1\ninstead of 2, as in [this CI\nrun](https://github.com/ocaml/dune/actions/runs/46249025711/job/141302724922?pr=17321).\n\nUse `Loop.run_until_done` so the test checks when the timer fires, not\nhow many loop iterations it takes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T19:46:32+08:00",
+          "tree_id": "5d3dde32f9056df2dac9d182a736cbf64d58090f",
+          "url": "https://github.com/ocaml/dune/commit/5f5d05aa4cf6b700f69d0fe65ceea5814a027d04"
+        },
+        "date": 1795953942101,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.46386744642667,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795984854276,
+  "lastUpdate": 1795984860485,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503438,6 +503438,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 41.78568358234667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a826a2cb501fddd6a7d56d6a5f5c783f57bf38d4",
+          "message": "test: fix cleanup expectation guards on macOS (#17339)\n\nFix macOS CI failures in the cleanup regression tests from #17328 and\n#17323 by using unit-test assertions inside the existing platform\nguards.\n\n01a228dd-14b5-7091-9db8-86547b3023d3\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-29T12:27:44-08:00",
+          "tree_id": "794a827046e079abd6833ddf009f8a8f6bfa1ea9",
+          "url": "https://github.com/ocaml/dune/commit/a826a2cb501fddd6a7d56d6a5f5c783f57bf38d4"
+        },
+        "date": 1795984859577,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.38733050164,
             "unit": "seconds"
           }
         ]

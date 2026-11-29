@@ -15,7 +15,7 @@ let ls_term (fetch_results : Path.Build.t -> string list Action_builder.t) =
     let+ paragraphs =
       Action_builder.List.map paths ~f:(fun path ->
         (* The user supplied directory *)
-        let dir = Path.of_string path in
+        let dir = Path.of_string path |> Path.Expert.try_localize_external in
         (* The _build and source tree version of this directory *)
         let build_dir, src_dir =
           match (dir : Path.t) with

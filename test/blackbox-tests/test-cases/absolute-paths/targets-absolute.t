@@ -14,7 +14,7 @@ Testing `dune show targets` with absolute path arguments. Reproduces
   >  (name subdir_lib))
   > EOF
 
-Relative paths from the workspace root work today:
+Relative paths from the workspace root work:
 
   $ dune show targets .
   dune
@@ -25,29 +25,40 @@ Relative paths from the workspace root work today:
   simple.cmxs
   simple.ml-gen
 
-CR-someday: an absolute path pointing at the same directory should work
-identically to the relative form. Today it errors.
+An absolute path pointing at the same directory works identically to the
+relative form:
 
   $ dune show targets $PWD
-  Error: Directories outside of the project are not supported:
-  $TESTCASE_ROOT
+  dune
+  dune-project
+  simple.a
+  simple.cma
+  simple.cmxa
+  simple.cmxs
+  simple.ml-gen
 
-CR-someday: the same call from a subdirectory should also resolve. Today
-the absolute path fails the same way. (--root is required because
-INSIDE_DUNE disables workspace auto-detection.)
+The same call from a subdirectory also resolves. (--root is required
+because INSIDE_DUNE disables workspace auto-detection.)
 
   $ (cd subdir && dune show targets --root .. $PWD)
   Entering directory '..'
-  Error: Directories outside of the project are not supported:
-  $TESTCASE_ROOT/subdir
+  dune
+  subdir_lib.a
+  subdir_lib.cma
+  subdir_lib.cmxa
+  subdir_lib.cmxs
+  subdir_lib.ml-gen
   Leaving directory '..'
 
-CR-someday: absolute paths to subdirectories of the workspace should be
-accepted.
+Absolute paths to subdirectories of the workspace are accepted:
 
   $ dune show targets $PWD/subdir
-  Error: Directories outside of the project are not supported:
-  $TESTCASE_ROOT/subdir
+  dune
+  subdir_lib.a
+  subdir_lib.cma
+  subdir_lib.cmxa
+  subdir_lib.cmxs
+  subdir_lib.ml-gen
 
 Absolute paths that are genuinely outside the workspace must continue to
 fail with a clean error. This behaviour must not regress.

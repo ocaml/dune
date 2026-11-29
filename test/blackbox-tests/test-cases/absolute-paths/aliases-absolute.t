@@ -14,36 +14,29 @@ Testing `dune show aliases` with absolute path arguments. Reproduces
   >  (name bar))
   > EOF
 
-Relative paths from the workspace root work today. We filter to the
+Relative paths from the workspace root work. We filter to the
 user-defined aliases so the test is not brittle to dune adding new
 auto-generated aliases:
 
   $ dune show aliases . 2>&1 | grep -E '^(foo|bar)$'
   foo
 
-CR-someday: an absolute path pointing at the same directory should work
-identically to the relative form. Today it errors.
+An absolute path pointing at the same directory works identically to the
+relative form:
 
-  $ dune show aliases $PWD
-  Error: Directories outside of the project are not supported:
-  $TESTCASE_ROOT
+  $ dune show aliases $PWD 2>&1 | grep -E '^(foo|bar)$'
+  foo
 
-CR-someday: the same call from a subdirectory should also resolve. Today
-the absolute path fails the same way. (--root is required because
-INSIDE_DUNE disables workspace auto-detection.)
+The same call from a subdirectory also resolves. (--root is required
+because INSIDE_DUNE disables workspace auto-detection.)
 
-  $ (cd subdir && dune show aliases --root .. $PWD)
-  Entering directory '..'
-  Error: Directories outside of the project are not supported:
-  $TESTCASE_ROOT/subdir
-  Leaving directory '..'
+  $ (cd subdir && dune show aliases --root .. $PWD) 2>&1 | grep -E '^(foo|bar)$'
+  bar
 
-CR-someday: absolute paths to subdirectories of the workspace should be
-accepted.
+Absolute paths to subdirectories of the workspace are accepted:
 
-  $ dune show aliases $PWD/subdir
-  Error: Directories outside of the project are not supported:
-  $TESTCASE_ROOT/subdir
+  $ dune show aliases $PWD/subdir 2>&1 | grep -E '^(foo|bar)$'
+  bar
 
 Absolute paths that are genuinely outside the workspace must continue to
 fail with a clean error. This behaviour must not regress.

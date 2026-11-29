@@ -1,0 +1,212 @@
+Sections marked 🚧 are still being written.
+
+## 1. Description
+
+Load dune projects from locked packages directly (#9983) and allow locked packages to depend on workspace packages (#8652).
+
+- Fixes #9983
+- Fixes #8652
+
+Together with #17002, this allows for dune pkg to build dune. Switching everything over to dune pkg will follow later.
+
+The null build of dune itself went from 1.9k rules to 51k, incurring a noticable penalty. The overall pkg build however is much faster.
+
+## 2. Building locked packages
+
+`src/dune_rules/{pkg_rules,gen_rules,fetch_rules}.ml`
+
+Previously, every locked package was built using its build recipe in its lock dir. Now, all locked packages with non-empty sources have their sources directly mounted into the workspace's build context `_build/<ctx>/.pkg/<name>` and are classified as either:
+
+1. Native: loaded directly as ordinary dune projects
+2. Opaque: built using their lock directory build recipe, producing an _install directory target.
+
+We need to inspect the sources of both because we don't know ahead of time which packages are native vs opaque. That is found out after loading using a heuristic in Pkg_rules.prepare.
+
+### 2.1 Package source preparation
+
+Previously, source preparation was part of executing a package's build recipe. Fetching sources, copying additional files, applying patches and running build commands could all happen as part of building the package.
+
+Now that we require the prepared sources before we can decide how to build the package, source preparation must be separated from package building.
+
+A package's source consists of the following:
+
+- Base source: an optional fetched archive or local directory.
+- Lock directory files: additional files supplied alongside the packages lock directory.
+- Extra sources: individually specified sources that are fetched or copied from particular locations.
+- Patches: transformations applied to the assembled source tree.
+
+These are all applied in order, matching opam semantics.
+
+We must apply all of these source transformations since they may affect project metadata that is important for our later classification.
+
+We need the patches found in the patches field of the opam files we read during locking. These go into (build) at the moment. We could introduce a new field in the lock directory to account for them but it seemed too heavy. Having a way of extracting the leading patches seemed like a good compromise.
+
+Patches we cannot extract and remaining substituions cause the package to be built opaquely. Conditional patches can be extracted when their conditions can be evaluated during preparation. This early evaluation uses locked dependency versions, ignoring potential .config overrides.
+
+Preparing the archive in _fetch as a separate step allows us to incrementally cache the contents of an archive. The source preparations are directory targets in a hidden location `_build/_private/<ctx>/.dune-source/<name>/source`. Source preperation happens in a single rule in order to be efficient, but loses finer incrementality. This is not particularly important however.
+
+Sources that don't require modification have their prep step bypassed and directly back the mount. For a fetched package this would come from _build/_fetch, for local packages outside of the workspace, that would be that location directly. This integrates nicely with how mounts are implemented.
+
+### 2.2 When is a package "native"?
+
+A package is native if all of the following hold:
+
+- It has a non-empty prepared source
+- lock dir build recipe contains no remaining Patch or Substitute actions (after pulling out stripping)
+- It is not the compiler specified by the lock dir's (ocaml...) field
+- Its root Dune project defines a package with the same name
+- That package is enabled (enabled_if)
+
+Otherwise, it is opaque. The one exception is the compiler, which is always opaque. We don't currently have a good way of using dune to build the compiler itself.
+
+This is a complex heuristic that was felt out by building real projects. There are many variations that can be done but ultimately we have to satisfy the following constraint: native builds must operate on correctly prepared sources.
+
+All methods of satisfying this constraint mean that source preparation is a requirement, and if we go to this extent, then we can enrich our heuristic somewhat and understand which packages can be built with dune and should be built with dune. We cannot reliably establish if something "should" be built by dune, so we try our best.
+
+I'm open to modifying this design in other ways, but I do not believe any variation will avoid the need for source preparation.
+
+### 2.3 Loading mounted projects
+
+A mount is a logical source tree rooted at `_build/<ctx>/.pkg/<name>`. It is backed by a separate physical source directory. Native mounts are interpreted as Dune projects. Opaque mounts are data-only.
+
+I had attempted to prepare the sources directly at the mount location, but this complicated the engine's handling of mounts. As explained in the engine section, mounts use the same mechanism as sources for appearing in the `_build` directory, so a distinct location allows us to reuse the source tree lookups.
+
+Each locked package with sources gets its own mount, even when several packages originate from the same project.
+
+The solver operates on packages, not projects. We have no way of encoding in the solver that packages from the same project must have matching sources, so to avoid this complexity we chose a design agnostic to each package's source. Sharing a single project would introduce consistency requirements that we cannot reasonably satisfy, and save us a maximum of a few mounts.
+
+Here are some mounts using Menhir as an example:
+
+ ```text
+   _build/default/.pkg/
+   ├── menhir/     → _build/_private/default/.dune-source/menhir/source/
+   ├── menhirLib/  → _build/_fetch/checksum-sha512=aafad186…-dir/
+   ├── menhirSdk/  → _build/_fetch/checksum-sha512=aafad186…-dir/
+   ├── menhirCST/  → _build/_fetch/checksum-sha512=aafad186…-dir/
+   └── menhirGLR/  → _build/_fetch/checksum-sha512=aafad186…-dir/
+ ```
+
+Only `menhir` itself has patches here. The rest are backed directly by the extracted sources.
+
+Each mount contains a project declaring all five Menhir packages. Loading them indiscriminately would introduce duplicate package and library definitions. Each mount therefore exposes only its owning package. This is analogous to `--only-packages` being applied independently to each mounted project. The relevant implementation is in `Dune_load.stanza_mask`.
+
+The `menhir` mount contains the sources of `menhirLib`, but its library declaration is masked. When `menhir` depends on `menhirLib`, the dependency resolves to the public library provided by the `menhirLib` mount. Private libraries such as `base` and `front` remain available locally within the `menhir` mount. Consequently, dependencies are built from their own independently prepared sources, even when their upstream archives coincide.
+
+Mounts act like we are building --only-packages which a small difference. --only-packages retains vendored packages but I couldn't find or motivate a reason to do this, so vendoring does not get special treatment. If we allowed vendored packages, it would break our one project, many packages, many mounts rule since a public name would be duplciated. This could be tweaked further but the current situation seems good enough.
+
+## 3. Dependencies between workspace and locked packages
+
+### 3.1 Solving and validating mixed dependencies (`src/dune_pkg`)
+
+We allow the solver to intermix workspace and pacakge deps, main allowed this but rejected it.
+
+Workspace deps are the only cnanddidates for their names in the solver.
+
+We do not check cycles, that's for the build to work out.
+
+Our staleness check covers workspace packages.
+
+We check for duplicate packages.
+
+The lock directory no longer needs to be a closed dependency graph. Dependencies may now refer to packages supplied by the workspace, and dependency traversal must cross that boundary in both directions.
+
+### 3.2 Library resolution (`src/dune_rules/scope.ml`)
+
+On main, all workspace project scopes are constructed together, for each build context. They all share a public library database. Simpliy extending this to mounted projects requires fetching every locked pacakge early. Instead we partition the workspace and individual mounts, constructing their scopes on demand.
+
+Private libraries remain local to their respective projects. Public libraries from native packages retain ordinary workspace visibility.
+
+For native packages we determine the corresonding candidate pacakge by inspecting the public name and load its partition on demand. Opaque pacakges provide libraries through their installed metadata instead.
+
+Lookup order is:
+
+1. Workspace libraries
+2. Corresponding locked pacakge, native or opaque 
+3. Libraries supplied through compiler 
+4. Remaining eligible opaque (and building them all first)
+
+We have an opaque fallback to catch libraries provided bey unknown packages. E.g. findlib from ocamlfind. Opaque pacakges have their own package-specific findlib databases constrcuted from their _install directories.
+
+We determine eligible packages using a few restrictions:
+- For package (dir) owned code, search within its dependency closure.
+- Exclude candidates that depend back on the requesting pacakge.
+- For no (dir) cod, exlude candidates depending on any workspace package.
+
+These restrictions prevent speculative library discovery from introducing buid cycles in most reasonable cases.
+
+### 3.3 Materialising package dependencies
+
+Native mounts are materialiseed the same way as regular workspace packages.
+
+Opaque package entries are derived from their cookies.
+
+Opaque packages use the same Install_layout machinary as (package) deps to get their dependencies. We currently use a different closure to the main one that is just the package closure, to preserve opam semantics with package-transitive depndencies. The main one uses a library closure covering package set.
+
+The main package deps provide env and file dependencies, but opaque recipes have richer needs:
+- Package variables needed for expansion
+- Per-package installation paths
+- Installed binaries
+- Depenenccy ordering for applying exported env updates
+
+Finally we have a module ordering issue with completely reusing it since Dep_conf_eval depends on Pkg_rules already, so we cannot have the reverse.
+
+More time could be spent refining the design here, but the current one seems good enough.
+
+### 3.4 🚧 Binary resolution and build environments
+
+- Native binary discovery
+- Lookup precedence
+- visibility
+- Cycle avoidance
+- Build enviornments
+
+### 3.5 Using the locked OCaml toolchain
+
+Discovery of the OCaml toolchain is unchanged. We use the (ocaml ...) field of the lock dir.
+
+Compiler packages are always mounted opaquely, even though they satisfy the native mount criteria.
+
+## 4. Source trees and the build engine
+
+### 4.1 Workspace and build-backed source trees (`src/source`)
+
+The main new addition is the `Source_tree_file` module. This abstracts the view of the sources, hiding the distinction between mounted and workspace sources. Workspace sources are backed by files in the workspace. Mounts are backed either by directory targets produced by fetching or preparing sources or by local directories (`Path.Outside_build_dir.t`).
+
+Filesystem-backed sources are read using `Fs_memo`. Build-backed sources are built and read using `Build_system`.
+
+`Source_tree` allows mounting trees independently of the workspace tree. Relative includes cannot escape their mounts. Data-only mounts skip interpretation of Dune configuration. Opaque packages have their mounted sources marked data-only.
+
+### 4.2 Source lookup and promotion (`src/dune_engine`)
+
+The engine's view of the source tree has changed. `Build_config.Source_tree.find_dir` now takes a `Path.Build.t` instead of `Path.Source.t`. For `_build/<ctx>/lib` the source_tree returns the shared workspace directory lib, for `_build/<ctx>/.pkg/foo/lib`, it looks in the corresponding mount.
+
+Build-backed sources don't produce targets at the mount directly, mainly to avoid allowing loading rules inside directory targets. 
+
+`Build_config.Source_tree.Dir.files` gives the engine filenames and their backing directory. 
+
+Instead all mounts, including local files, are fed to the source-copy table (from https://github.com/ocaml/dune/pull/16747) in Build_system, which handles them all uniformly. Build-backed files are hardlinked directly and use their existing digest unlike workspace or outside workspace sources which are copied.
+
+Build_system.directory_target_contents_opt is exposed to allow Source_tree_file.Backing to traverse the directory target directly.
+
+dune_rules declares .pkg as an internal directory through Gen_rules.internal_dirs. dune_engine allows internal directories to generate ruels without first generating their parent's rules, avoiding dependency cycles.
+
+For example, generating the workspace root rules may require evaluating an OCaml-syntax dune file, evaluating that file requires the locked OCaml compiler, building the locked compiler requires generating rules under `.pkg`. Cycle.
+
+Promotion is disabled because it doesn't make sense for non-workspace file-system sources. The user only has control over the files in their workspace. 
+
+We support this by setting the behaviour of actions before they are executed. Similar to how we handle action corrections, we add a `promotion` field that controls if an action can register a promotion during execution. Most of the changes are just propagating this change throughout the action machinery.
+
+### 4.3 Project and package paths (`src/dune_lang`)
+
+A dune project may now live inside a build directory `_build/<ctx>/.pkg/<name>`, so Path.Source.t is no longer an appropriate type to pass around in dune_lang. Instead, project and package directories are `Path.Local.t`.
+
+Path.Local.t is a releative path that leaves the choice of root to the consumer. That way we can setup a workspace without making repetative choices about the build context. 
+
+Workspace metadata remains invariant of the build context.
+
+## 5. 🚧 Adapting existing rules to mounted projects (`src/dune_rules`)
+
+## 6. 🚧 Resolving command-line targets and aliases across contexts (`bin/`)
+
+## 7. 🚧 Tests and regression coverage
+

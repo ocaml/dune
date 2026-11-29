@@ -204,110 +204,89 @@ let%expect_test "downloading, tarball with no checksum match" =
     plaintext.md |}]
 ;;
 
-let%test_module _ =
-  (module struct
-    let () =
-      let tar =
-        if Sys.win32 || Unix.geteuid () = 0
-        then None
-        else (
-          let tar =
-            Bin.which ~path:(Env_path.path Env.initial) "tar" |> Option.value_exn
-          in
-          run (fun () ->
-            let open Fiber.O in
-            let+ help, exit_code =
-              Dune_engine.Process.run_capture_lines
-                ~display:Quiet
-                ~stderr_to:(Dune_engine.Process.Io.null Out)
-                Return
-                tar
-                [ "--help" ]
-            in
-            if
-              exit_code = 0
-              && List.exists help ~f:(fun line ->
-                String.starts_with (String.trim line) ~prefix:"--mode=")
-            then Some tar
-            else None))
-      in
-      match tar with
-      | None -> ()
-      | Some tar ->
-        let module _ = struct
-          let%expect_test "archive cleanup with restrictive directory permissions" =
-            let root = Temp.create Dir ~prefix:"archive-cleanup" ~suffix:"test" in
-            let source = Path.relative root "source" in
-            Path.mkdir_p (Path.relative source "nested");
-            let target = Path.relative root "target" in
-            let archive = Path.relative root "archive.tar" in
-            let stderr_dir = Path.relative root "stderr" in
-            Path.mkdir_p stderr_dir;
-            (* Count stderr files before the at-exit temporary-file cleanup runs. *)
-            let previous_temp_dir = Filename.get_temp_dir_name () in
-            Exn.protect
-              ~finally:(fun () ->
-                Stdlib.Filename.set_temp_dir_name previous_temp_dir;
-                Sys.readdir (Path.to_string root)
-                |> Array.to_list
-                |> List.iter ~f:(fun name ->
-                  let extracted = Path.relative root (name ^ "/source") in
-                  if Sys.file_exists (Path.to_string extracted)
-                  then Unix.chmod (Path.to_string extracted) 0o700);
-                Temp.destroy Dir root)
-              ~f:(fun () ->
-                Stdlib.Filename.set_temp_dir_name (Path.to_string stderr_dir);
-                run (fun () ->
-                  let open Fiber.O in
-                  let* () =
-                    Dune_engine.Process.run
-                      ~display:Quiet
-                      Strict
-                      tar
-                      (* GNU tar can store permissions that prevent directory traversal.
-                         Cleanup cannot chmod the nested directory through its parent. *)
-                      [ "--mode=0400"
-                      ; "-cf"
-                      ; Path.to_string archive
-                      ; "-C"
-                      ; Path.to_string root
-                      ; "source"
-                      ]
-                  in
-                  let+ result =
-                    Fiber.collect_errors (fun () ->
-                      Fetch.fetch
-                        ~unpack:true
-                        ~checksum:None
-                        ~url:
-                          ( Loc.none
-                          , OpamUrl.of_string ("file://" ^ Path.to_string archive) )
-                        ~target)
-                  in
-                  (match result with
-                   | Ok _ -> print_endline "unexpected success"
-                   | Error errors ->
-                     List.iter errors ~f:(fun { Exn_with_backtrace.exn; _ } ->
-                       match exn with
-                       | Unix.Unix_error (error, syscall, _) ->
-                         printfn "%s: %s" syscall (Unix.error_message error)
-                       | exn -> raise exn));
-                  Sys.readdir (Path.to_string stderr_dir)
-                  |> Array.to_list
-                  |> List.length
-                  |> printfn "stderr files remaining: %d"));
-            [%expect
-              {|
-              rename: Permission denied
-              chmod: Permission denied
-              stderr files remaining: 0
-              |}]
-          ;;
-        end
+let%test_unit "archive cleanup with restrictive directory permissions" =
+  let tar =
+    if Sys.win32 || Unix.geteuid () = 0
+    then None
+    else (
+      let tar = Bin.which ~path:(Env_path.path Env.initial) "tar" |> Option.value_exn in
+      run (fun () ->
+        let open Fiber.O in
+        let+ help, exit_code =
+          Dune_engine.Process.run_capture_lines
+            ~display:Quiet
+            ~stderr_to:(Dune_engine.Process.Io.null Out)
+            Return
+            tar
+            [ "--help" ]
         in
-        ()
-    ;;
-  end)
+        if
+          exit_code = 0
+          && List.exists help ~f:(fun line ->
+            String.starts_with (String.trim line) ~prefix:"--mode=")
+        then Some tar
+        else None))
+  in
+  match tar with
+  | None -> ()
+  | Some tar ->
+    let root = Temp.create Dir ~prefix:"archive-cleanup" ~suffix:"test" in
+    let source = Path.relative root "source" in
+    Path.mkdir_p (Path.relative source "nested");
+    let target = Path.relative root "target" in
+    let archive = Path.relative root "archive.tar" in
+    let stderr_dir = Path.relative root "stderr" in
+    Path.mkdir_p stderr_dir;
+    (* Count stderr files before the at-exit temporary-file cleanup runs. *)
+    let previous_temp_dir = Filename.get_temp_dir_name () in
+    Exn.protect
+      ~finally:(fun () ->
+        Stdlib.Filename.set_temp_dir_name previous_temp_dir;
+        Sys.readdir (Path.to_string root)
+        |> Array.to_list
+        |> List.iter ~f:(fun name ->
+          let extracted = Path.relative root (name ^ "/source") in
+          if Sys.file_exists (Path.to_string extracted)
+          then Unix.chmod (Path.to_string extracted) 0o700);
+        Temp.destroy Dir root)
+      ~f:(fun () ->
+        Stdlib.Filename.set_temp_dir_name (Path.to_string stderr_dir);
+        run (fun () ->
+          let open Fiber.O in
+          let* () =
+            Dune_engine.Process.run
+              ~display:Quiet
+              Strict
+              tar
+              (* GNU tar can store permissions that prevent directory traversal.
+                 Cleanup cannot chmod the nested directory through its parent. *)
+              [ "--mode=0400"
+              ; "-cf"
+              ; Path.to_string archive
+              ; "-C"
+              ; Path.to_string root
+              ; "source"
+              ]
+          in
+          let+ result =
+            Fiber.collect_errors (fun () ->
+              Fetch.fetch
+                ~unpack:true
+                ~checksum:None
+                ~url:(Loc.none, OpamUrl.of_string ("file://" ^ Path.to_string archive))
+                ~target)
+          in
+          (match result with
+           | Ok _ -> failwith "expected archive extraction to fail"
+           | Error errors ->
+             let errors =
+               List.map errors ~f:(fun { Exn_with_backtrace.exn; _ } ->
+                 match exn with
+                 | Unix.Unix_error (error, syscall, _) -> error, syscall
+                 | exn -> raise exn)
+             in
+             assert (errors = [ Unix.EACCES, "rename"; Unix.EACCES, "chmod" ]));
+          assert (Array.length (Sys.readdir (Path.to_string stderr_dir)) = 0)))
 ;;
 
 let download_git rev_store url ~target =

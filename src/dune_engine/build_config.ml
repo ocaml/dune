@@ -17,14 +17,12 @@ module Gen_rules = struct
   module Rules = struct
     type nonrec t =
       { build_dir_only_sub_dirs : Build_only_sub_dirs.t
-      ; sources : (Rule.t Filename.Map.t * Filename.Array.Set.t) option
       ; directory_targets : Loc.t Path.Build.Map.t
       ; rules : Rules.t Memo.t
       }
 
     let empty =
       { build_dir_only_sub_dirs = Path.Build.Map.empty
-      ; sources = None
       ; directory_targets = Path.Build.Map.empty
       ; rules = Memo.return Rules.empty
       }
@@ -33,16 +31,12 @@ module Gen_rules = struct
     let create
           ?(build_dir_only_sub_dirs = empty.build_dir_only_sub_dirs)
           ?(directory_targets = empty.directory_targets)
-          ~sources
           rules
       =
-      { build_dir_only_sub_dirs; sources; directory_targets; rules }
+      { build_dir_only_sub_dirs; directory_targets; rules }
     ;;
 
-    let combine_exn
-          r
-          ({ build_dir_only_sub_dirs; sources; directory_targets; rules } as other)
-      =
+    let combine_exn r ({ build_dir_only_sub_dirs; directory_targets; rules } as other) =
       match phys_equal r empty with
       | true -> other
       | false ->
@@ -51,11 +45,6 @@ module Gen_rules = struct
          | false ->
            { build_dir_only_sub_dirs =
                Build_only_sub_dirs.union r.build_dir_only_sub_dirs build_dir_only_sub_dirs
-           ; sources =
-               (match r.sources, sources with
-                | None, sources | sources, None -> sources
-                | Some _, Some _ ->
-                  Code_error.raise "two source inventories for one directory" [])
            ; directory_targets =
                Path.Build.Map.union_exn r.directory_targets directory_targets
            ; rules =
@@ -75,7 +64,7 @@ module Gen_rules = struct
   let no_rules = Rules Rules.empty
 
   let make ?build_dir_only_sub_dirs ?directory_targets rules =
-    Rules (Rules.create ?build_dir_only_sub_dirs ?directory_targets ~sources:None rules)
+    Rules (Rules.create ?build_dir_only_sub_dirs ?directory_targets rules)
   ;;
 
   let make_empty ~dir subdirs =
@@ -102,9 +91,16 @@ module type Source_tree = sig
 
     val sub_dir_names : t -> Filename.Array.Set.t
     val filenames : t -> Filename.Array.Set.t
+
+    val copy_action
+      :  t
+      -> Filename.t
+      -> Path.Build.t
+      -> Action.Full.t Action_builder.t option
   end
 
   val find_dir : Path.Source.t -> Dir.t option Memo.t
+  val find_build_dir : Context_name.t -> Path.Source.t -> Dir.t option Memo.t
 end
 
 type t =

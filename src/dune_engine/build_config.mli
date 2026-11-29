@@ -32,14 +32,6 @@ module Gen_rules : sig
         (** Sub-directories that don't exist in the source tree but exists in
         the build directory. This is for internal directories such as
         [.dune] or [.ppx]. *)
-      ; sources : (Rule.t Filename.Map.t * Filename.Array.Set.t) option
-        (** The authored files of the directory with their copy rules, and its
-            authored source sub-directories, when they are not in the
-            workspace. Only the rules of files retained by source selection
-            are used. The sub-directories can be loaded without evaluating
-            [rules]. They participate in source selection, conflict checks and
-            artifact retention, not internal-directory reservation. A
-            directory that redirects to its parent keeps its own. *)
       ; directory_targets : Loc.t Path.Build.Map.t
         (** Directories that are target of a rule. For each directory target,
         give the location of the rule that generates it. The keys in this
@@ -54,7 +46,6 @@ module Gen_rules : sig
     val create
       :  ?build_dir_only_sub_dirs:Build_only_sub_dirs.t
       -> ?directory_targets:Loc.t Path.Build.Map.t
-      -> sources:(Rule.t Filename.Map.t * Filename.Array.Set.t) option
       -> rules Memo.t
       -> t
 
@@ -83,9 +74,21 @@ module type Source_tree = sig
 
     val sub_dir_names : t -> Filename.Array.Set.t
     val filenames : t -> Filename.Array.Set.t
+
+    (** The action copying a file of the directory to the given build path, or
+        [None] for a file of the workspace, which the engine copies itself. *)
+    val copy_action
+      :  t
+      -> Filename.t
+      -> Path.Build.t
+      -> Action.Full.t Action_builder.t option
   end
 
   val find_dir : Path.Source.t -> Dir.t option Memo.t
+
+  (** The source directory that populates [sub_dir] of a context with
+      sources. *)
+  val find_build_dir : Context_name.t -> Path.Source.t -> Dir.t option Memo.t
 end
 
 (** Initialise the build system. This must be called before running the build

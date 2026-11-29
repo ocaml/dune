@@ -414,7 +414,7 @@ let cm_action
         ]
 ;;
 
-let build_cm cctx ~force_write_cmi ~precompiled_cmi ~defer_action ~cm_kind (m : Module.t) =
+let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
   if force_write_cmi && precompiled_cmi
   then Code_error.raise "force_write_cmi and precompiled_cmi are mutually exclusive" [];
   let sctx = Compilation_context.super_context cctx in
@@ -457,9 +457,10 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~defer_action ~cm_kind (m : 
          else Context.build_dir (Super_context.context sctx)
        in
        let build =
-         if defer_action
-         then
+         match cm_kind with
+         | Ocaml _ ->
            let open Action_builder.O in
+           (* Construct the compiler action only when the rule is evaluated. *)
            let* () = Action_builder.return () in
            cm_action
              cctx
@@ -470,7 +471,7 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~defer_action ~cm_kind (m : 
              ~rule_dir
              files
              m
-         else
+         | Melange _ ->
            cm_action
              cctx
              ~force_write_cmi
@@ -494,15 +495,9 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~defer_action ~cm_kind (m : 
          action_with_targets)
 ;;
 
-let build_module_rules
-      ?(force_write_cmi = false)
-      ?(precompiled_cmi = false)
-      ~defer_action
-      cctx
-      m
-  =
+let build_module_rules ?(force_write_cmi = false) ?(precompiled_cmi = false) cctx m =
   let open Memo.O in
-  let build_cm = build_cm cctx m ~force_write_cmi ~precompiled_cmi ~defer_action in
+  let build_cm = build_cm cctx m ~force_write_cmi ~precompiled_cmi in
   match Compilation_context.for_ cctx with
   | Ocaml ->
     let* () = build_cm ~cm_kind:(Ocaml Cmo)
@@ -589,16 +584,10 @@ let melange_all_alias cctx =
 ;;
 
 let build_module ?force_write_cmi ?precompiled_cmi cctx m =
-  let* () =
-    build_module_rules ?force_write_cmi ?precompiled_cmi ~defer_action:false cctx m
-  in
+  let* () = build_module_rules ?force_write_cmi ?precompiled_cmi cctx m in
   match Compilation_context.for_ cctx with
   | Ocaml -> Memo.return ()
   | Melange -> melange_all_alias cctx
-;;
-
-let build_module_rules cctx m =
-  build_module_rules ~defer_action:(Compilation_context.for_ cctx = Ocaml) cctx m
 ;;
 
 let build_inference_alias cctx ~name ~aliases =

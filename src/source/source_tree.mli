@@ -42,13 +42,15 @@ module Dir : sig
   val file : t -> Filename.t -> Source_tree_file.File.t
 
   (** How a file of the directory is copied to the given build path: [Left]
-      with the file's path in the source tree, which the engine copies itself,
-      or [Right] with the action copying it from a build or external path. *)
+      with the file outside the build directory, which the engine copies
+      itself, or [Right] with the action copying a built file. *)
   val copy
     :  t
     -> Filename.t
     -> Path.Build.t
-    -> (Path.Source.t, Dune_engine.Action.Full.t Dune_engine.Action_builder.t) Either.t
+    -> ( Path.Outside_build_dir.t
+         , Dune_engine.Action.Full.t Dune_engine.Action_builder.t )
+         Either.t
 
   val find_dir : t -> Path.Local.t -> t option Memo.t
 end

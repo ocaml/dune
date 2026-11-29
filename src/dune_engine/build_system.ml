@@ -199,14 +199,14 @@ module Source_file_copy = struct
     in
     User_error.raise
       ~loc:(Loc.in_file src_path)
-      (Pp.textf "File unavailable: %s" (Path.Source.to_string_maybe_quoted src) :: details)
+      (Pp.textf "File unavailable: %s" (Path.Outside_build_dir.to_string_maybe_quoted src)
+       :: details)
   ;;
 
   let build ~src ~dst =
-    let* () = Fs_memo.track_source_file_copy ~src ~dst in
     Memo.of_reproducible_fiber
     @@
-    let src_path = Path.source src in
+    let src_path = Path.outside_build_dir src in
     let dst_path = Path.build dst in
     let src_stats =
       match Stat.stat (Path.to_string src_path) with
@@ -214,7 +214,9 @@ module Source_file_copy = struct
       | { kind; _ } ->
         User_error.raise
           ~loc:(Loc.in_file src_path)
-          [ Pp.textf "File unavailable: %s" (Path.Source.to_string_maybe_quoted src)
+          [ Pp.textf
+              "File unavailable: %s"
+              (Path.Outside_build_dir.to_string_maybe_quoted src)
           ; Digest_result.Error.pp (Unexpected_kind kind) src_path
           ]
       | exception ((Unix.Unix_error _ | Sys_error _) as exn) ->
@@ -262,7 +264,7 @@ module Source_file_copy = struct
           User_error.raise
             [ Pp.textf
                 "Failed to copy source file %s to %s: %s"
-                (Path.Source.to_string_maybe_quoted src)
+                (Path.Outside_build_dir.to_string_maybe_quoted src)
                 (Path.Build.to_string_maybe_quoted dst)
                 (Unix.error_message e)
             ]
@@ -1027,6 +1029,13 @@ and build_file_impl path =
   >>= function
   | Source digest -> Memo.return (digest, File_target)
   | Source_file_copy { src; dst } ->
+    let* () =
+      match src with
+      | In_source_dir src -> Fs_memo.track_source_file_copy ~src ~dst
+      | External _ ->
+        (* A mounted package's file outside the workspace. *)
+        build_dep (Dep.file (Path.outside_build_dir src)) >>| fun (_ : Dep.Fact.t) -> ()
+    in
     let+ digest = Source_file_copy.build ~src ~dst in
     digest, File_target
   | Rule (path, rule) ->

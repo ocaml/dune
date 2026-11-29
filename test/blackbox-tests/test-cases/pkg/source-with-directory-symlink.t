@@ -27,8 +27,10 @@ CR-someday alizter: This fails because directory symlinks are not supported.
 We could potentially resolve them during the copy.
 
   $ build_pkg foo
-  Error: Is a directory
-  -> required by _build/default/.pkg/foo/link_to_dir
+  File "$TESTCASE_ROOT/_src_local/link_to_dir", line 1, characters 0-0:
+  Error: File unavailable:
+  $TESTCASE_ROOT/_src_local/link_to_dir
+  Unexpected file kind "S_DIR" (directory)
   -> required by _build/default/.pkg/foo/_install
   [1]
 

@@ -19,7 +19,7 @@ module Loaded = struct
   type rules_here =
     { by_file_targets : Rule.t Path.Build.Map.t
     ; by_directory_targets : Rule.t Path.Build.Map.t
-    ; source_file_copies : Path.Source.t Path.Build.Map.t
+    ; source_file_copies : Path.Outside_build_dir.t Path.Build.Map.t
     }
 
   let no_rules_here =
@@ -95,7 +95,7 @@ end
 module Target_producer = struct
   type t =
     | Rule of Rule.t
-    | Source_file_copy of Path.Source.t
+    | Source_file_copy of Path.Outside_build_dir.t
 
   let describe = function
     | Rule rule ->
@@ -232,11 +232,10 @@ let no_rule_found ~loc fn =
 let create_source_file_copies ~dir ~ctx_dir ~copy ~non_target_source_filenames =
   Filename.Array.Set.to_list non_target_source_filenames
   |> List.partition_map ~f:(fun filename ->
-    let build_path =
-      Path.Build.append_source ctx_dir (Path.Source.relative_fname dir filename)
-    in
+    let src_path = Path.Source.relative_fname dir filename in
+    let build_path = Path.Build.append_source ctx_dir src_path in
     match copy filename build_path with
-    | Left src_path -> Left (build_path, src_path)
+    | Left origin -> Left (build_path, origin)
     | Right action -> Right (Rule.make ~targets:(Targets.File.create build_path) action))
 ;;
 
@@ -570,7 +569,7 @@ module Source_files_and_dirs = struct
   type t =
     { source_filenames : Filename.Array.Set.t
     ; source_dirs : Filename.Array.Set.t
-    ; source_file_copies : (Path.Build.t * Path.Source.t) list
+    ; source_file_copies : (Path.Build.t * Path.Outside_build_dir.t) list
     ; copy_rules : Rule.t list
     }
 
@@ -935,7 +934,7 @@ type rule_or_source =
   | Source of Digest.t
   | Rule of Path.Build.t * Rule.t
   | Source_file_copy of
-      { src : Path.Source.t
+      { src : Path.Outside_build_dir.t
       ; dst : Path.Build.t
       }
 

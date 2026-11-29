@@ -96,7 +96,7 @@ module type Source_tree = sig
       :  t
       -> Filename.t
       -> Path.Build.t
-      -> (Path.Source.t, Action.Full.t Action_builder.t) Either.t
+      -> (Path.Outside_build_dir.t, Action.Full.t Action_builder.t) Either.t
   end
 
   val find_dir : Path.Source.t -> Dir.t option Memo.t

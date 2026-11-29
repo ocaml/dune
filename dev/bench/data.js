@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795941298723,
+  "lastUpdate": 1795941304484,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502394,6 +502394,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 42.11027058871333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8f6913afbbb925f1384f1f70ed934b734383aa5f",
+          "message": "fix(pkg): enable Landlock for non-Dune package commands (#17287)\n\nEnable the existing Landlock policy for directly executed build and\ninstall commands of locked packages that do not build with Dune. This\nprotects installed artifacts outside the package sandbox from writes on\nsupported Linux systems. Packages that use Dune and non-relocatable\ntoolchains that install into the shared cache remain exempt.\n\nThe regression test added in #17280 now verifies that both commands\nleave the dependency artifact unchanged when Landlock is available.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T16:22:19+08:00",
+          "tree_id": "2475c9b71bf5ebad6d50748753e11447ab332ba3",
+          "url": "https://github.com/ocaml/dune/commit/8f6913afbbb925f1384f1f70ed934b734383aa5f"
+        },
+        "date": 1795941303632,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36186303282000004,
             "unit": "seconds"
           }
         ]

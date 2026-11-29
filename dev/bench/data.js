@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795966809388,
+  "lastUpdate": 1795976302031,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -702350,6 +702350,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8908547145,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8ff954dec2c8a9027b725f4cb7191ffd2864e879",
+          "message": "refactor(rules): separate stanza decoding from classification (#17333)\n\nSplit stanza decoding from the pass that separates static stanzas from\ndynamic ones. This gives #17151 a place to evaluate `enabled_if` guards\nbefore checking and classifying the active stanzas, without adding the\nfeature here.\n\nThe order of diagnostics stays the same: decoding queues warnings, and a\nduplicate `env` stanza is reported before those warnings are emitted.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T02:08:04+08:00",
+          "tree_id": "614c27af55f9852a0942168d7d16ba69c9f7eacd",
+          "url": "https://github.com/ocaml/dune/commit/8ff954dec2c8a9027b725f4cb7191ffd2864e879"
+        },
+        "date": 1795976011870,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.174225946813334,
             "unit": "seconds"
           }
         ]

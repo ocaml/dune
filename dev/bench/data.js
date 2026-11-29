@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795984286329,
+  "lastUpdate": 1795984484349,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503351,6 +503351,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5425785030000001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6605a63a7ec5d6f10ab7a44f6af960d96a0f25dc",
+          "message": "test: reproduce signing of plain bytecode on macOS (#17338)\n\nRecord Dune invoking codesign on runnable plain bytecode after\nsubstitution on macOS ARM64. A rejecting signer stub captures the\nresulting installation failure.\n\nExtracted from anmonteiro/dune#278.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-29T12:20:11-08:00",
+          "tree_id": "9a9610afaea4da4efb0fb2b07dcb8e6873b8045d",
+          "url": "https://github.com/ocaml/dune/commit/6605a63a7ec5d6f10ab7a44f6af960d96a0f25dc"
+        },
+        "date": 1795984483506,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.0286719751,
             "unit": "seconds"
           }
         ]

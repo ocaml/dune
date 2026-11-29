@@ -1,0 +1,97 @@
+Here is the third public sprint of "flattening dune".
+
+## Description
+
+Load dune projects from locked packages directly (#9983) and allow locked packages to depend on workspace packages (#8652).
+
+- Fixes #9983
+- Fixes #8652
+
+## Technical Overview
+
+
+(Disclaimer: This is my rough intention with these changes, it might not be faithfully reflected in the changes yet)
+
+All (non-empty) locked packages have their sources "mounted" directly in `_build/default/.pkg`. Then a heuristic, based on `dune-project` and it's `(package)` stanzas, is used to classify a given package as "native" or "opaque".
+
+Native packages are dune projects, and the sources `_build/default/.pkg/foo` are directly fetched/prepared and loaded as usual dune projects are, acting like a monorepo build. As a result they inherit all the useful compositionality that dune projects already had, except for a few differences. Aliases don't enter mounts, cram tests are not loaded, formatting is not checked etc.
+
+Opaque packages fallback to the translated build recipe found in the lock directory entry, and are built using the old package rules. They produce a `_build/default/.pkg/bar/_install` directory target with the install layout. They partake in the composition of binaries, libraries and packages, whilst trying to be as lazy as possible. Allowing for a seamless integration in the workspace.
+
+Many rules needed to be adapted to accept a more general notion of Source_tree that allows for build-backed paths. Much of dune lang had to be adpated to be agnostic to source or build paths.
+
+Mounted packages are not allowed to register promotions of any kind.
+
+TODO: lots of little details that need expansion
+
+
+## Breakdown of changes
+
+### bin/
+
+TODO
+
+### otherlibs/stdune
+
+Expose non-raising `Path.Local.relative_result`.
+
+It's possible we don't need this, I haven't yet checked.
+
+### src/dune_engine
+
+The engine's view of the source tree has changed. `Build_config.Source_tree.find_dir` now takes a `Path.Build.t` instead of `Path.Source.t`. For `_build/<ctx>/lib` the source_tree returns the shared workspace directory lib, for `_build/<ctx>/.pkg/foo/lib`, it looks in the corresponding mount.
+
+`Build_config.Source_tree.Dir.files` gives the engine filenames and their backing directory. For workspace files, local pins and prepared files, these all use the source copy table from #16747. Built inputs also are entered here, but keyed by their digest directly. ??? This part is a little sus, but we've discussed that it allows for homogenity in the implementation. Might need some more thinking later. This needs some more investigation, I am not quite sure what is going on here.
+
+We need a way to disable promotion behaviour of actions as they are executed. Similar to how we handle action corrections, we add a `promotion` field that controls if an action can register a promotion during execution. Most of the changes are just propogating this change throughout the action machinary.
+
+TODO:
+- .pkg is a build-only root, we want to load the rules without first loading the workspace roots rules otherwise OCaml-syntax files have cycles. ??? Does the engine decide that .pkg is a build only root? What is going on here?
+
+- Built source trees are traversed using new directory_target_contents_opt 
+
+### src/dune_lang
+
+A dune project may now live inside a build directory `_build/<ctx>/.pkg/<name>`, so Path.Source.t is no longer an appropriate type to pass around in dune_lang. Instead, project and package directories are `Path.Local.t`.
+
+Sources may now come from build directories so `Path.Source.t` is no longer an apporpriate type to pass around dune_lang. Instead, we pass `Path.Local.t`, since almost always we root this path when wishing to display it to the user. That can then be picked by the consumer who may wish to root it as a `Path.Source.t` or `_build/default/.pkg/...`.
+
+TODO
+
+### src/dune_pkg
+
+The solver no longer refuses to solve
+
+TODO
+1. Solver stops refusing in&out
+2. Lock dir no longer has to be closed
+3. Dependency closure covers both sources
+4. Dependency hash covers workspace packages
+5. Checking for a package defined twice
+6. Path types following dune_lang
+
+These seem like strange things to focus on.
+
+### src/dune_rules
+
+Locked packages are all mounted at `_build/<ctx>/.pkg/<name>` (both native and opaque). `.pkg` is registered as "build only" in the engine.
+
+TODO
+
+### src/install
+
+TODO
+
+### src/source
+
+TODO
+
+### src/upgrader
+
+TODO
+
+## Remaining design
+
+This is enough for dune to be able to be built with dune pkg, with a few tweaks in the workspace and dependency packages.
+
+There is still some LLMisms and cruft that needs to cut from the PR.

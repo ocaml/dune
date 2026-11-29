@@ -24,9 +24,9 @@ let ocamlformat_dev_tool_lock_dir_exists () =
     Fs_memo.dir_exists (Path.Outside_build_dir.External path)
 ;;
 
-let ocamlformat_config_deps ~dir =
+let ocamlformat_config_deps ~source =
   let names = [ ".ocamlformat"; ".ocamlformat-ignore"; ".ocamlformat-enable" ] in
-  subdirs_until_root (Path.build dir)
+  subdirs_until_root (Path.parent_exn source)
   |> List.concat_map ~f:(fun dir -> List.map names ~f:(Path.relative dir))
   |> Action_builder.paths_existing
 ;;
@@ -111,7 +111,7 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
   in
   let* ocamlformat_is_locked =
     Action_builder.of_memo (ocamlformat_dev_tool_lock_dir_exists ())
-  and* () = ocamlformat_config_deps ~dir in
+  and* () = ocamlformat_config_deps ~source in
   if ocamlformat_is_locked
   then (
     let path = Path.build (Pkg_dev_tool.exe_path Ocamlformat) in

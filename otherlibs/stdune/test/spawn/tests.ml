@@ -36,20 +36,24 @@ let%expect_test "non-existing program" =
   |}]
 ;;
 
-let%expect_test "exec failure returns if standard descriptors are closed" =
+let%expect_test "exec failure raises if standard descriptors are closed" =
   if Platform.OS.value = Linux
   then
     assert (
       match Unix.fork () with
       | 0 ->
-        let dev_null = Unix.openfile "/dev/null" [ O_RDWR ] 0 in
+        let dev_null =
+          Unix.openfile "/dev/null" [ O_RDWR ] 0 |> Fd.unsafe_of_unix_file_descr
+        in
         Unix.close Unix.stdin;
         Unix.close Unix.stdout;
         (match
            Spawn.spawn
              ()
+             ~nice:None
              ~prog:"/doesnt-exist"
-             ~argv:[ "blah" ]
+             ~argv0:"blah"
+             ~args:no_args
              ~stdin:dev_null
              ~stdout:dev_null
              ~stderr:dev_null
@@ -58,10 +62,10 @@ let%expect_test "exec failure returns if standard descriptors are closed" =
            (match Proc.wait (Pid pid) [] with
             | Some _ -> Unix._exit 0
             | None -> Unix._exit 2)
-         | exception Unix.Unix_error _ -> Unix._exit 1)
+         | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Unix._exit 1)
       | child ->
         (match Proc.wait (Pid (Pid.of_int_exn child)) [] with
-         | Some { status = WEXITED 0; _ } -> true
+         | Some { status = WEXITED 1; _ } -> true
          | Some _ | None -> false));
   [%expect {||}]
 ;;

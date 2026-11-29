@@ -237,6 +237,44 @@ static int __pthread_fchdir(int fd) {
    | pipe2                                                           |
    +-----------------------------------------------------------------+ */
 
+static int duplicate_above_standard_fds(int fd)
+{
+#ifdef F_DUPFD_CLOEXEC
+  return fcntl(fd, F_DUPFD_CLOEXEC, 3);
+#else
+  int new_fd = fcntl(fd, F_DUPFD, 3);
+  if (new_fd == -1)
+    return -1;
+  int flags = fcntl(new_fd, F_GETFD, 0);
+  if (flags == -1 || fcntl(new_fd, F_SETFD, flags | FD_CLOEXEC) == -1) {
+    int error = errno;
+    close(new_fd);
+    errno = error;
+    return -1;
+  }
+  return new_fd;
+#endif
+}
+
+static int promote_pipe_fds(int fd[2])
+{
+  for (int i = 0; i < 2; i++) {
+    if (fd[i] < 3) {
+      int new_fd = duplicate_above_standard_fds(fd[i]);
+      if (new_fd == -1) {
+        int error = errno;
+        close(fd[0]);
+        close(fd[1]);
+        errno = error;
+        return -1;
+      }
+      close(fd[i]);
+      fd[i] = new_fd;
+    }
+  }
+  return 0;
+}
+
 #if defined(__APPLE__) || defined(__HAIKU__)
 
 /* vfork(2) is deprecated on macOS >= 12, so we use fork(2) instead. */
@@ -261,7 +299,7 @@ static int safe_pipe(int fd[2])
       return -1;
     }
   }
-  return 0;
+  return promote_pipe_fds(fd);
 }
 
 static pthread_mutex_t safe_pipe_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -294,7 +332,9 @@ CAMLprim value dune_spawn_pipe()
 
 static int safe_pipe(int fd[2])
 {
-  return pipe2(fd, O_CLOEXEC);
+  if (pipe2(fd, O_CLOEXEC) == -1)
+    return -1;
+  return promote_pipe_fds(fd);
 }
 
 CAMLprim value dune_spawn_pipe()

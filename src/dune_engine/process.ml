@@ -212,7 +212,7 @@ module Io = struct
   ;;
 
   let close_channel : type a. a channel -> unit = function
-    | Out_chan ch -> close_out ch
+    | Out_chan ch -> Stdune.Io.close_out ch
     | In_chan ch -> close_in ch
   ;;
 

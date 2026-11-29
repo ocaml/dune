@@ -186,10 +186,8 @@ A failed flush should still close the redirected output channel.
   $ grep -c 'openat(.*sink.*= [0-9]*</dev/full>' flush.trace
   1
 
-CR: The flush failure prevents close_out from closing the descriptor.
-
-  $ grep -c 'close(.*</dev/full>' flush.trace || true
-  0
+  $ grep -c 'close(.*</dev/full>' flush.trace
+  1
 
 The action runner should close its duplicate trace descriptor if preparing the
 sandbox wrapper fails, before it can spawn a worker.

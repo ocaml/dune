@@ -1,5 +1,13 @@
 let close_in = close_in
-let close_out = close_out
+
+let close_out oc =
+  match close_out oc with
+  | () -> ()
+  | exception exn ->
+    let exn = Exn_with_backtrace.capture exn in
+    close_out_noerr oc;
+    Exn_with_backtrace.reraise exn
+;;
 
 let close_both (ic, oc) =
   Exn.try_all [ (fun () -> close_out oc); (fun () -> close_in ic) ]

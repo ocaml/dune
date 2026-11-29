@@ -114,7 +114,7 @@ let%test_unit "close_both when flushing fails" =
         ~f:(fun () ->
           let result = Result.try_with (fun () -> Io.close_both (ic, oc)) in
           assert (result = Error (Sys_error "No space left on device"));
-          assert (fd_is_open output_fd))))
+          assert (not (fd_is_open output_fd)))))
 ;;
 
 let with_symlink_sandbox f =

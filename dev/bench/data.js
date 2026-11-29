@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795962710112,
+  "lastUpdate": 1795962981048,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502713,6 +502713,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3951809910133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3a1d53fd1ee75ae8cd4a07eaf775bc7816ad030f",
+          "message": "refactor(rules): defer stanza loading until the site environment needs it (#17322)\n\nCreating a super context currently loads its Dune files just to pass the\nstanzas to `Site_env.add_packages_env`. Move that lookup into the lazy\nenvironment computation, where the stanzas are actually used. This lets\nDune construct the variable expander without first loading the stanzas\nwhose guards it may need to evaluate. It is a prerequisite for #17151;\nit does not add the new stanza.\n\nOne observable difference is diagnostics on failing multi-context\nbuilds: a stanza error in one context no longer prevents Dune from\nreporting an invalid binary install destination in another. The first\ncommit records the previous behavior; the refactor updates that\nexpectation.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T22:20:14+08:00",
+          "tree_id": "ea27026461dd7f7ae6c1ff4843388ca43e979ef6",
+          "url": "https://github.com/ocaml/dune/commit/3a1d53fd1ee75ae8cd4a07eaf775bc7816ad030f"
+        },
+        "date": 1795962979334,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.887519418433335,
             "unit": "seconds"
           }
         ]

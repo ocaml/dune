@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795963636952,
+  "lastUpdate": 1795963858797,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502771,6 +502771,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4465003157133333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "97c323888c62f91e98e21ce628445daa1647c3bd",
+          "message": "test(rules): check that duplicate env takes precedence over no_keep_locs (#17329)\n\nWhen a Dune file contains two `(env)` stanzas and a library using\n`(no_keep_locs)`, Dune reports only the duplicate `env` error. Capture\nthat diagnostic precedence before separating stanza decoding from\nclassification for #17151.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T22:35:02+08:00",
+          "tree_id": "f778e421fee2274ff3199583e45578b4eafe33dc",
+          "url": "https://github.com/ocaml/dune/commit/97c323888c62f91e98e21ce628445daa1647c3bd"
+        },
+        "date": 1795963856392,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 50.884982171059995,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795963592564,
+  "lastUpdate": 1795963636952,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -701857,6 +701857,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0919382039600003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a2f233832dc76d112ddc49d795ac22ffebf96ec6",
+          "message": "test(format): reproduce ignored config when formatting nested corrections (#17330)\n\nAdd a test-only reproduction using real OCamlFormat and a lint PPX to\ngenerate a correction beneath an `include_subdirs unqualified` library.\n\nThe nested `.ocamlformat` sets `disable = true`, but the correction is\nincorrectly formatted using the root configuration because the nested\nconfig is absent from the sandbox. The test records that behavior, then\nchanges only the nested config to enable formatting and checks the\npromoted source.\n\nUnlike #17325, this checks the contents of an actual correction rather\nthan invalidation of an already-passing inline test. The fix remains\nseparate in #17327.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T22:35:40+08:00",
+          "tree_id": "43365280e5eb18d02a873cbd42276771c0fa377b",
+          "url": "https://github.com/ocaml/dune/commit/a2f233832dc76d112ddc49d795ac22ffebf96ec6"
+        },
+        "date": 1795963293339,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.167460932773334,
             "unit": "seconds"
           }
         ]

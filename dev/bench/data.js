@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795927052086,
+  "lastUpdate": 1795927569608,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -700262,6 +700262,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.221785138253333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c3277257db3ce74d93d13eb2d18635c6f02980f3",
+          "message": "test(fsevents): finish after restoring the working directory (#17310)\n\nSignal normal FSEvents test completion after restoring the process\nworking directory and removing the temporary directory. Previously,\n`finish` ran inside `Exn.protect`, allowing the next test to start\nbefore the previous test's cleanup changed the shared working directory.\n\nA temporary experiment in the combined #17301 branch inserted a 0.05s\ndelay before restoring the directory. The old ordering produced missing\noutput and errors for a deleted previous directory; moving completion\nafter cleanup passed with the same delay. The delay is not committed\nhere.\n\nStandalone extraction from #17301 and anmonteiro/dune#281. It preserves\nevent expectations and the existing CI gate. This fixes normal\ncompletion; timeout cleanup remains a separate issue, and this\nreproduction does not establish the cause of the historical CI\ndisablement.\n\n`@check @fmt` pass. The full local `CI=true` check retains three\nfailures reproduced on the unchanged base (listed in #17301), while the\nraw suite remains disabled by its existing gate. The timing experiment\nabove used the combined branch.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-28T20:34:17-08:00",
+          "tree_id": "3a34eb071a41200cdb0b71e10b941f0cc59bb0db",
+          "url": "https://github.com/ocaml/dune/commit/c3277257db3ce74d93d13eb2d18635c6f02980f3"
+        },
+        "date": 1795927227742,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.3018944753199997,
             "unit": "seconds"
           }
         ]

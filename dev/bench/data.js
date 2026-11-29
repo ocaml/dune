@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795964844990,
+  "lastUpdate": 1795965121075,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503003,6 +503003,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5412755883333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "792d2a00bdd553e0b9797fa27d9166b01cab3195",
+          "message": "refactor(rules): check for duplicate env stanzas in a separate pass (#17331)\n\nCheck for duplicate `env` stanzas before splitting decoded stanzas into\nstatic and dynamic lists. The classification loop no longer needs to\ntrack whether it has seen an `env` stanza. A duplicate is still reported\nat the second `env`, before any queued decoder warnings, as covered by\n#17329.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T22:52:35+08:00",
+          "tree_id": "0d059e0a3a75c064a68469029937cf50c44b5541",
+          "url": "https://github.com/ocaml/dune/commit/792d2a00bdd553e0b9797fa27d9166b01cab3195"
+        },
+        "date": 1795965119167,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.371991700053336,
             "unit": "seconds"
           }
         ]

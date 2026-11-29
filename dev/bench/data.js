@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795964230108,
+  "lastUpdate": 1795964563388,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502945,6 +502945,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4790297711133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bd2fe1306d0341ff8649eeb062497182b895a9e8",
+          "message": "fix(format): track correction config from the source directory (#17327)\n\nDiscover OCamlFormat configuration from the corrected source file’s\ndirectory rather than the library stanza’s directory. With\n`include_subdirs`, this ensures nested `.ocamlformat`,\n`.ocamlformat-ignore`, and `.ocamlformat-enable` files are available in\nthe sandbox and invalidate correction actions when changed.\n\nUpdates the reproduction from #17325 to expect the inline-test\ncorrection action to rerun after changing the nested configuration.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T22:42:43+08:00",
+          "tree_id": "00cf8112f531fd8e988536034c203be77673f856",
+          "url": "https://github.com/ocaml/dune/commit/bd2fe1306d0341ff8649eeb062497182b895a9e8"
+        },
+        "date": 1795964561689,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 64.43868105419334,
             "unit": "seconds"
           }
         ]

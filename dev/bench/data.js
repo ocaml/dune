@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795978823906,
+  "lastUpdate": 1795978832953,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503322,6 +503322,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 63.27234698189333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2048d86b84f168ad81cb24ff07bdd8edf0a3d6ee",
+          "message": "fix(rules): explain why generated ignored_subdirs is rejected (#17337)\n\nWhen an OCaml-syntax dune file generates `ignored_subdirs`, Dune\nsuggests changing it to `ignored_sub_dirs`. The original spelling is\ncorrect: the problem is that Dune must see the stanza when it scans the\nsource tree.\n\nCorrect the spelling in the list of source-tree stanzas and in the\nsubdirectory hint. Report the source-tree requirement for generated\nstanzas, as demonstrated by the reproducer in #17335.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T02:40:27+08:00",
+          "tree_id": "7d4bf245630893e57530c6d4eedd65e2e16ea08a",
+          "url": "https://github.com/ocaml/dune/commit/2048d86b84f168ad81cb24ff07bdd8edf0a3d6ee"
+        },
+        "date": 1795978831891,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5425785030000001,
             "unit": "seconds"
           }
         ]

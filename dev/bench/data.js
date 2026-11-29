@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795933939270,
+  "lastUpdate": 1795933945536,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502046,6 +502046,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 36.04043509852,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d5900b1f25928c18929a439bd2655299e49906ff",
+          "message": "Honor :standard in included ordered sets (#15018)\n\nWhen an ordered set uses (:include ...), expand_and_eval_set decided\nwhether to evaluate the caller-provided :standard value before expanding\nthe include. As a result, :standard inside the included file was treated\nas an empty standard value. This expands includes first and checks the\nexpanded ordered set for :standard, so included sets behave like its\ncontents were written inline. Fixes #13225.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-29T14:18:04+08:00",
+          "tree_id": "9ed74900727274c8c04dadc2880b0974c3a697bd",
+          "url": "https://github.com/ocaml/dune/commit/d5900b1f25928c18929a439bd2655299e49906ff"
+        },
+        "date": 1795933944710,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3350236984933334,
             "unit": "seconds"
           }
         ]

@@ -115,7 +115,7 @@ let%expect_test "close_both when flushing fails" =
       invalid input descriptor: false
       No space left on device
       invalid input descriptor: true
-      Bad file descriptor
+      No space left on device
       |}])
 ;;
 

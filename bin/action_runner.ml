@@ -25,8 +25,10 @@ let create ~config ~sandbox_actions =
   let parent_fd_transferred = ref false in
   Exn.protect
     ~finally:(fun () ->
-      Fd.close worker_fd;
-      if not !parent_fd_transferred then Fd.close parent_fd)
+      Exn.try_all
+        [ (fun () -> Fd.close worker_fd)
+        ; (fun () -> if not !parent_fd_transferred then Fd.close parent_fd)
+        ])
     ~f:(fun () ->
       let pid =
         let env =

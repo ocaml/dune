@@ -295,17 +295,19 @@ let run t f =
   | None ->
     ignore (Fs_memo.init ~dune_file_watcher:None : Memo.Invalidation.t);
     Fiber.finalize_now f ~finally:(fun () ->
-      clear_status_overlay t;
-      clear_build_duration_section t)
+      Exn.try_all
+        [ (fun () -> clear_status_overlay t); (fun () -> clear_build_duration_section t) ])
   | Some file_watcher ->
     Fs_memo.init ~dune_file_watcher:(Some file_watcher) |> Memo.reset;
     Fiber.fork_and_join_unit
       (fun () -> handle_file_events t file_watcher)
       (fun () ->
          Fiber.finalize_now f ~finally:(fun () ->
-           clear_status_overlay t;
-           clear_build_duration_section t;
-           File_watcher.close file_watcher))
+           Exn.try_all
+             [ (fun () -> clear_status_overlay t)
+             ; (fun () -> clear_build_duration_section t)
+             ; (fun () -> File_watcher.close file_watcher)
+             ]))
 ;;
 
 let reset_wakeup t =

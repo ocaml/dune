@@ -329,9 +329,11 @@ let start ~name t =
       if not shutting_down then loop ()
     in
     Exn.protect ~f:loop ~finally:(fun () ->
-      destroy_loop_resources t;
-      Lev.Loop.destroy t.loop;
-      t.destroyed <- true))
+      Exn.try_all
+        [ (fun () -> destroy_loop_resources t)
+        ; (fun () -> Lev.Loop.destroy t.loop)
+        ; (fun () -> t.destroyed <- true)
+        ]))
 ;;
 
 let ensure_running_locked t =

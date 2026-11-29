@@ -17,6 +17,27 @@ let protectx x ~f ~finally =
 ;;
 
 let protect ~f ~finally = protectx () ~f ~finally
+let raise_with_backtrace = Printexc.raise_with_backtrace
+
+let try_all fs =
+  let rec loop first_exn = function
+    | [] ->
+      (match first_exn with
+       | None -> ()
+       | Some (exn, bt) -> raise_with_backtrace exn bt)
+    | f :: rest ->
+      (match f () with
+       | () -> loop first_exn rest
+       | exception exn ->
+         let first_exn =
+           match first_exn with
+           | Some _ -> first_exn
+           | None -> Some (exn, Printexc.get_raw_backtrace ())
+         in
+         loop first_exn rest)
+  in
+  loop None fs
+;;
 
 let pp_uncaught ~backtrace fmt exn =
   let s =
@@ -35,7 +56,6 @@ let pp_uncaught ~backtrace fmt exn =
 ;;
 
 let pp exn = Pp.text (Printexc.to_string exn)
-let raise_with_backtrace = Printexc.raise_with_backtrace
 let equal = ( = )
 let hash = Stdlib.Hashtbl.hash
 let to_dyn exn = Dyn.String (Printexc.to_string exn)

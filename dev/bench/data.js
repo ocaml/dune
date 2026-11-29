@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795936625738,
+  "lastUpdate": 1795936912510,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -502249,6 +502249,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4571233259866667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "05b725313d2eb315e70659b6b5dd7cd4fffde784",
+          "message": "test(fsevents): recognize coalesced synchronization markers (#17317)\n\nRecognize the raw FSEvents tests’ start/end markers by file kind and\nname, and ignore repeated start markers while recording. Captured\ncreation/modification flags decode as `Unknown`, causing the existing\nfile-create test to time out when markers require `Create`.\n\nMinimal extraction from #17301 and anmonteiro/dune#283, preserving\ncallback order. `@check @fmt` pass; the marker probe now reaches the\nfile operation. Other raw-suite failures and four full-suite watch-test\nfailures remain; CI enablement stays separate.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-28T23:01:51-08:00",
+          "tree_id": "f27ffc4f5014e76735069c723ef3921a99305448",
+          "url": "https://github.com/ocaml/dune/commit/05b725313d2eb315e70659b6b5dd7cd4fffde784"
+        },
+        "date": 1795936911099,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 55.62720673948667,
             "unit": "seconds"
           }
         ]

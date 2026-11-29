@@ -80,37 +80,3 @@ let%expect_test "empty generated rules retain subdirectory declarations" =
     empty right: declaration=true directory_targets_empty=true
     |}]
 ;;
-
-let%expect_test "source subdirectory metadata is combined without evaluating rules" =
-  let calls = ref 0 in
-  let declared =
-    Gen_rules.Rules
-      (Gen_rules.Rules.create
-         ~sources:
-           (Some
-              ( Filename.Map.empty
-              , Filename.Array.Set.singleton (Filename.of_string_exn "sub") ))
-         (Memo.of_thunk (fun () ->
-            incr calls;
-            Memo.return Rules.empty)))
-  in
-  List.iter
-    [ "empty left", Gen_rules.no_rules, declared
-    ; "empty right", declared, Gen_rules.no_rules
-    ]
-    ~f:(fun (name, left, right) ->
-      let { Gen_rules.Rules.sources; _ } = combine left right in
-      let subdirs =
-        Option.value_exn sources
-        |> snd
-        |> Filename.Array.Set.to_list
-        |> List.map ~f:Filename.to_string
-        |> String.concat ~sep:","
-      in
-      printfn "%s: subdirs=%s calls=%d" name subdirs !calls);
-  [%expect
-    {|
-    empty left: subdirs=sub calls=0
-    empty right: subdirs=sub calls=0
-    |}]
-;;

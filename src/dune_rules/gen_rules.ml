@@ -573,15 +573,6 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
   let* dir_status = Dir_status.DB.get ~dir
   and* loaded_project = Partitions.find_loaded_project ~dir in
   let* source_tree_dir = Loaded_project.source_tree_dir loaded_project dir in
-  (* The engine finds the sources of a workspace directory itself. Those of a
-     mounted package are not in the workspace, so it is told. *)
-  let sources =
-    match Pkg_rules.package_of_artifact_path dir, source_tree_dir with
-    | None, _ | Some _, None -> None
-    | Some (_ : Package.Name.t), Some source_dir ->
-      Some
-        (Source_file_dir.rules ~dir source_dir, Source_tree.Dir.sub_dir_names source_dir)
-  in
   match dir_status with
   | Lock_dir _ -> Memo.return Gen_rules.no_rules
   | dir_status ->
@@ -652,7 +643,6 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
                 (Gen_rules.Build_only_sub_dirs.singleton
                    ~dir
                    (Subdir_set.of_set allowed_subdirs))
-              ~sources
               ~directory_targets
               rules
         in
@@ -801,43 +791,13 @@ let private_context ~dir components _ctx =
     Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
 ;;
 
-(* The source files and directories of a recipe-built package's mount. *)
-let opam_package_source_inventory context candidate ~dir components =
-  let name = Pkg_rules.Candidate.name candidate in
-  let loc = Pkg_rules.Candidate.source_loc candidate in
-  Pkg_rules.mount_backing context name
-  >>= function
-  | None -> Memo.return None
-  | Some root ->
-    let components = List.map components ~f:Filename.of_string_exn in
-    Source_tree_file.Backing.find_dir root components
-    >>| (function
-     | Error error -> Source_tree_file.Backing.unreadable ~loc root error
-     | Ok inventory ->
-       Option.map inventory ~f:(fun (files, dirs) ->
-         let backing =
-           List.fold_left components ~init:root ~f:Source_tree_file.Backing.relative_fname
-         in
-         let files =
-           Filename.Array.Set.to_list files
-           |> Filename.Map.of_list_map_exn ~f:(fun file ->
-             let src =
-               Source_tree_file.Backing.relative_fname backing file
-               |> Source_tree_file.Backing.path
-             in
-             ( file
-             , Source_file_dir.copy_rule ~src ~dst:(Path.Build.relative_fname dir file) ))
-         in
-         files, dirs))
-;;
-
 (* Rules for locked packages built by their recipe. *)
 let gen_opam_package_rules context ~dir candidate rest =
   let open Build_config.Gen_rules in
   let name = Pkg_rules.Candidate.name candidate in
-  let+ sources = opam_package_source_inventory context candidate ~dir rest in
-  match rest, sources with
-  | [], _ ->
+  match rest with
+  | _ :: _ -> Memo.return no_rules
+  | [] ->
     let target_dir = Pkg_rules.candidate_paths candidate |> Pkg_rules.Paths.target_dir in
     let rules =
       Dune_engine.Rules.collect_unit (fun () ->
@@ -849,13 +809,11 @@ let gen_opam_package_rules context ~dir candidate rest =
         let dependencies = Package_layout.materialize_dependencies context name in
         Pkg_rules.gen_mounted_rule context candidate ~dependencies)
     in
-    Rules
-      (Rules.create
-         ~directory_targets:(Path.Build.Map.singleton target_dir Loc.none)
-         ~sources
-         rules)
-  | _ :: _, None -> no_rules
-  | _ :: _, Some _ -> Rules (Rules.create ~sources (Memo.return Dune_engine.Rules.empty))
+    Memo.return
+      (Rules
+         (Rules.create
+            ~directory_targets:(Path.Build.Map.singleton target_dir Loc.none)
+            rules))
 ;;
 
 let raise_on_lock_dir_out_of_sync =
@@ -953,3 +911,97 @@ let () =
   let* sctx = Super_context.find_exn context_name in
   Install_rules.resolve_package_install_file sctx ~loc ~pkg ~section ~file
 ;;
+
+module Engine_source_tree = struct
+  module Dir = struct
+    type t =
+      | Tree of Source_tree.Dir.t
+      | Recipe_source of
+          { backing : Source_tree_file.Backing.t
+          ; files : Filename.Array.Set.t
+          ; dirs : Filename.Array.Set.t
+          }
+
+    let filenames = function
+      | Tree dir -> Source_tree.Dir.filenames dir
+      | Recipe_source { files; _ } -> files
+    ;;
+
+    let sub_dir_names = function
+      | Tree dir -> Source_tree.Dir.sub_dir_names dir
+      | Recipe_source { dirs; _ } -> dirs
+    ;;
+
+    let copy_action t filename dst =
+      let copy src = Some (Action_builder.copy ~src ~dst).build in
+      match t with
+      | Tree dir ->
+        let file = Source_tree.Dir.file dir filename in
+        (match Source_tree_file.File.as_workspace file with
+         | Some (_ : Path.Source.t) -> None
+         | None -> copy (Source_tree_file.File.backing_path file))
+      | Recipe_source { backing; _ } ->
+        copy
+          (Source_tree_file.Backing.relative_fname backing filename
+           |> Source_tree_file.Backing.path)
+    ;;
+  end
+
+  let find_dir path =
+    Source_tree.find_dir path >>| Option.map ~f:(fun dir -> Dir.Tree dir)
+  ;;
+
+  (* The sources of a package built by its recipe are copied into its mount
+     without being read as a dune project. *)
+  let recipe_source context candidate components =
+    let name = Pkg_rules.Candidate.name candidate in
+    Pkg_rules.mount_backing context name
+    >>= function
+    | None -> Memo.return None
+    | Some root ->
+      Source_tree_file.Backing.find_dir root components
+      >>| (function
+       | Error error ->
+         Source_tree_file.Backing.unreadable
+           ~loc:(Pkg_rules.Candidate.source_loc candidate)
+           root
+           error
+       | Ok inventory ->
+         Option.map inventory ~f:(fun (files, dirs) ->
+           let backing =
+             List.fold_left
+               components
+               ~init:root
+               ~f:Source_tree_file.Backing.relative_fname
+           in
+           Dir.Recipe_source { backing; files; dirs }))
+  ;;
+
+  let find_mounted_dir context name path ~in_mount =
+    Pkg_rules.find_locked context (Package.Name.of_string (Filename.to_string name))
+    >>= function
+    | None -> Memo.return None
+    | Some (_, `Dune tree) ->
+      Source_tree.Dir.find_dir tree (Path.Source.to_local path)
+      >>| Option.map ~f:(fun dir -> Dir.Tree dir)
+    | Some (candidate, `Opam) ->
+      recipe_source context candidate (Path.Local.explode in_mount)
+  ;;
+
+  let find_build_dir context path =
+    match Path.Source.split_first_component path with
+    | Some (pkg, rest) when Filename.equal pkg Filename.pkg_dir_basename ->
+      (match Path.Local.split_first_component rest with
+       | None -> Memo.return None
+       | Some (name, in_mount) ->
+         let* workspace = Workspace.workspace () in
+         if
+           List.exists
+             (Workspace.build_contexts workspace)
+             ~f:(fun { Build_context.name; build_dir = _ } ->
+               Context_name.equal name context)
+         then find_mounted_dir context name path ~in_mount
+         else Memo.return None)
+    | _ -> find_dir path
+  ;;
+end

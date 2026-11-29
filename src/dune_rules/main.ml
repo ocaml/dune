@@ -128,7 +128,7 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
     ~rule_generator:Gen_rules.gen_rules
     ~implicit_default_alias
     ~execution_parameters:(execution_parameters ~sandbox_actions)
-    ~source_tree:(module Source_tree)
+    ~source_tree:(module Gen_rules.Engine_source_tree)
 ;;
 
 let get () =

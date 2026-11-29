@@ -2,11 +2,7 @@ let close_in = close_in
 let close_out = close_out
 
 let close_both (ic, oc) =
-  match close_out oc with
-  | () -> close_in ic
-  | exception exn ->
-    close_in ic;
-    Exn.reraise exn
+  Exn.try_all [ (fun () -> close_out oc); (fun () -> close_in ic) ]
 ;;
 
 let input_lines =
@@ -183,8 +179,7 @@ module Copyfile = struct
         raise (Sys_error message)
       | Ok (src, dst, src_size) ->
         let close_fds () =
-          Fd.close src;
-          Fd.close dst
+          Exn.try_all [ (fun () -> Fd.close src); (fun () -> Fd.close dst) ]
         in
         (match
            sendfile

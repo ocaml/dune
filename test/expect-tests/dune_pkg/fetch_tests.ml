@@ -292,7 +292,7 @@ let%expect_test "archive cleanup with restrictive directory permissions" =
       {|
       rename: Permission denied
       chmod: Permission denied
-      stderr files remaining: 1
+      stderr files remaining: 0
       |}]
 ;;
 

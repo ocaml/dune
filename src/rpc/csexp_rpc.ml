@@ -102,8 +102,7 @@ let unlink_socket_path (addr : Unix.sockaddr) =
 ;;
 
 let close_bound_socket_sync (addr, fd) =
-  Fd.close fd;
-  unlink_socket_path addr
+  Exn.try_all [ (fun () -> Fd.close fd); (fun () -> unlink_socket_path addr) ]
 ;;
 
 let close_bound_socket (addr, fd) =

@@ -165,8 +165,10 @@ let extract t ~archive ~target =
   in
   let temp_stderr_path = Temp.create File ~prefix ~suffix:"stderr" in
   Fiber.finalize_now ~finally:(fun () ->
-    Temp.destroy Dir target_in_temp;
-    Temp.destroy File temp_stderr_path)
+    Exn.try_all
+      [ (fun () -> Temp.destroy Dir target_in_temp)
+      ; (fun () -> Temp.destroy File temp_stderr_path)
+      ])
   @@ fun () ->
   Path.mkdir_p target_in_temp;
   let+ (), exit_code =

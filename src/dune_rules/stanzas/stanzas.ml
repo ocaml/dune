@@ -64,8 +64,7 @@ let stanzas : Stanza.Parser.t list =
         User_error.raise
           ~loc
           [ Pp.textf
-              "stanza %S may not appear in (include ..) or be generated with OCaml \
-               syntax dune files"
+              "The %S stanza must be visible when Dune scans the source tree."
               stanza
           ] ))
   ; [ "library", with_redirect Library.decode

@@ -92,11 +92,11 @@ module type Source_tree = sig
     val sub_dir_names : t -> Filename.Array.Set.t
     val filenames : t -> Filename.Array.Set.t
 
-    val copy_action
+    val copy
       :  t
       -> Filename.t
       -> Path.Build.t
-      -> Action.Full.t Action_builder.t option
+      -> (Path.Source.t, Action.Full.t Action_builder.t) Either.t
   end
 
   val find_dir : Path.Source.t -> Dir.t option Memo.t

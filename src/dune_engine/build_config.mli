@@ -75,13 +75,14 @@ module type Source_tree = sig
     val sub_dir_names : t -> Filename.Array.Set.t
     val filenames : t -> Filename.Array.Set.t
 
-    (** The action copying a file of the directory to the given build path, or
-        [None] for a file of the workspace, which the engine copies itself. *)
-    val copy_action
+    (** How a file of the directory is copied to the given build path: the
+        engine copies a file whose contents are in the source tree, at the
+        given path, itself; any other file is copied by the given action. *)
+    val copy
       :  t
       -> Filename.t
       -> Path.Build.t
-      -> Action.Full.t Action_builder.t option
+      -> (Path.Source.t, Action.Full.t Action_builder.t) Either.t
   end
 
   val find_dir : Path.Source.t -> Dir.t option Memo.t

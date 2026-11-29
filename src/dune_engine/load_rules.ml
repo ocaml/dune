@@ -229,14 +229,15 @@ let no_rule_found ~loc fn =
       [ "fn", Path.Build.to_dyn fn ]
 ;;
 
-let create_source_file_copies ~dir ~ctx_dir ~copy_action ~non_target_source_filenames =
+let create_source_file_copies ~dir ~ctx_dir ~copy ~non_target_source_filenames =
   Filename.Array.Set.to_list non_target_source_filenames
   |> List.partition_map ~f:(fun filename ->
-    let src_path = Path.Source.relative_fname dir filename in
-    let build_path = Path.Build.append_source ctx_dir src_path in
-    match copy_action filename build_path with
-    | None -> Left (build_path, src_path)
-    | Some action -> Right (Rule.make ~targets:(Targets.File.create build_path) action))
+    let build_path =
+      Path.Build.append_source ctx_dir (Path.Source.relative_fname dir filename)
+    in
+    match copy filename build_path with
+    | Left src_path -> Left (build_path, src_path)
+    | Right action -> Right (Rule.make ~targets:(Targets.File.create build_path) action))
 ;;
 
 let compile_rules ~dir ~source_dirs ~source_file_copies rules =
@@ -598,7 +599,7 @@ let source_files_and_dirs source_paths_to_ignore ~context_name dir =
       create_source_file_copies
         ~dir
         ~ctx_dir:(Context_name.build_dir context_name)
-        ~copy_action:(Source_tree.Dir.copy_action source_dir)
+        ~copy:(Source_tree.Dir.copy source_dir)
         ~non_target_source_filenames:source_filenames
     in
     { Source_files_and_dirs.source_filenames

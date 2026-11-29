@@ -48,7 +48,7 @@ module Ocamlformat = struct
       |> Action.Full.make
     in
     (* Re-run OCamlFormat when its configuration changes. *)
-    Format_generated.ocamlformat_config_deps ~dir
+    Format_generated.ocamlformat_config_deps ~source:(Path.build input)
     >>> action
     >>| Action.Full.add_sandbox Sandbox_config.needs_sandboxing
   ;;
@@ -56,9 +56,7 @@ module Ocamlformat = struct
   let action_when_ocamlformat_isn't_locked ~input kind =
     let open Action_builder.O in
     let module S = String_with_vars in
-    let+ () =
-      Format_generated.ocamlformat_config_deps ~dir:(Path.Build.parent_exn input)
-    in
+    let+ () = Format_generated.ocamlformat_config_deps ~source:(Path.build input) in
     Dune_lang.Action.chdir
       (S.make_pform Loc.none (Var Workspace_root))
       (Dune_lang.Action.run

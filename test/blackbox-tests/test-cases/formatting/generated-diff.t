@@ -130,10 +130,11 @@ configuration should invalidate it.
   running inline tests
   $ dune build @runtest
 
-BUG: changing the source's .ocamlformat does not rerun the correction action:
+Changing the source's .ocamlformat reruns the correction action:
 
   $ echo 'margin = 60' > subdir/.ocamlformat
   $ dune build @runtest
+  running inline tests
 
 Generated dune files use Dune's built-in formatter. The correction is consumed
 by [diff?] rather than exposed as an intermediate build target:

@@ -126,12 +126,6 @@ root. The documentation built by ``dune build @doc`` follows the same hierarchy:
 a page installed as ``guide/intro.mld`` can be referenced as
 ``{!/foo/guide/intro}``.
 
-.. note::
-
-   ``dune`` does not yet support building the documentation with non-mld
-   files. However, it supports installing those files following a convention,
-   so that ``odoc_driver`` can build the docs with asset files.
-
 
 Package Entry Page
 ------------------

@@ -37,15 +37,14 @@ Let's verify that:
     "_build/install/default/doc/testing_mld/odoc-pages/tutorial/tuto2.mld" {"odoc-pages/tutorial/tuto2.mld"}
   ]
 
-The pages of the doc are built in the same hierarchy. Assets are not supported
-yet and are ignored:
+The pages and assets of the doc are built in the same hierarchy:
 
   $ dune build @doc
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring img1.png, img2.png.
   $ ls _build/default/_doc/_html/testing_mld
   db.js
   examples
+  img1.png
+  img2.png
   index.html
   notes.html
   tutorial

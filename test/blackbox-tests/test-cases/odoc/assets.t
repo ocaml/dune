@@ -44,43 +44,38 @@ modules can reference it.
   $ echo '<svg/>' > doc/schema.svg
 
   $ dune build @doc
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring banner.png, img/logo.png, my_pkg.foo/schema.svg.
-  File "../../../doc/index.mld", line 9, characters 19-56:
-  Warning: Failed to resolve reference /my_pkg/my_pkg.foo/schema.svg Path '/my_pkg/my_pkg.foo/schema.svg' not found
-  File "../../../doc/index.mld", line 7, characters 10-38:
-  Warning: Failed to resolve reference /my_pkg/img/logo.png Path '/my_pkg/img/logo.png' not found
-  File "../../../doc/index.mld", line 5, characters 10-30:
-  Warning: Failed to resolve reference ./img/logo.png Path 'img/logo.png' not found
-  File "../../../doc/index.mld", line 3, characters 8-26:
-  Warning: Failed to resolve reference ./banner.png Path 'banner.png' not found
-  File "foo/foo.mli", line 1, characters 10-38:
-  Warning: Failed to resolve reference /my_pkg/img/logo.png Path '/my_pkg/img/logo.png' not found
 
 The assets in the HTML output:
 
   $ find _build/default/_doc/_html/my_pkg -type f -not -name '*.json' | sort
+  _build/default/_doc/_html/my_pkg/banner.png
   _build/default/_doc/_html/my_pkg/db.js
+  _build/default/_doc/_html/my_pkg/img/logo.png
   _build/default/_doc/_html/my_pkg/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
+  _build/default/_doc/_html/my_pkg/my_pkg.foo/schema.svg
 
 References to the assets, from a page and from a module:
 
   $ grep -o '<img [^>]*>' _build/default/_doc/_html/my_pkg/index.html
-  [1]
+  <img src="banner.png" alt="banner.png"/>
+  <img src="img/logo.png" alt="logo.png"/>
+  <img src="img/logo.png" alt="logo.png"/>
+  <img src="my_pkg.foo/schema.svg" alt="schema.svg"/>
   $ grep -o '<img [^>]*>' \
   >   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
-  [1]
+  <img src="../../img/logo.png" alt="logo.png"/>
 
 The assets in the JSON output:
 
   $ dune build @doc-json
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring banner.png, img/logo.png, my_pkg.foo/schema.svg.
   $ find _build/default/_doc/_html/my_pkg -type f -not -name '*.json' | sort
+  _build/default/_doc/_html/my_pkg/banner.png
   _build/default/_doc/_html/my_pkg/db.js
+  _build/default/_doc/_html/my_pkg/img/logo.png
   _build/default/_doc/_html/my_pkg/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
+  _build/default/_doc/_html/my_pkg/my_pkg.foo/schema.svg
 
 Two assets installed at the same path in the documentation:
 
@@ -95,8 +90,10 @@ Two assets installed at the same path in the documentation:
   >   (other.png as img/logo.png)))
   > EOF
   $ dune build @doc
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring img/logo.png, img/logo.png.
+  Error: Package my_pkg has two assets installed as img/logo.png:
+  _build/default/doc/img/logo.png and _build/default/doc/other.png.
+  -> required by alias doc
+  [1]
 
 The HTML of an asset is generated where odoc resolves the references to it, so
 an asset whose output would conflict with another file is rejected.
@@ -112,18 +109,10 @@ An asset conflicting with the HTML of a page:
   >  (files index.mld intro.mld intro.html))
   > EOF
   $ dune build @doc
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring intro.html.
-  File "../../../doc/index.mld", line 9, characters 19-56:
-  Warning: Failed to resolve reference /my_pkg/my_pkg.foo/schema.svg Path '/my_pkg/my_pkg.foo/schema.svg' not found
-  File "../../../doc/index.mld", line 7, characters 10-38:
-  Warning: Failed to resolve reference /my_pkg/img/logo.png Path '/my_pkg/img/logo.png' not found
-  File "../../../doc/index.mld", line 5, characters 10-30:
-  Warning: Failed to resolve reference ./img/logo.png Path 'img/logo.png' not found
-  File "../../../doc/index.mld", line 3, characters 8-26:
-  Warning: Failed to resolve reference ./banner.png Path 'banner.png' not found
-  File "foo/foo.mli", line 1, characters 10-38:
-  Warning: Failed to resolve reference /my_pkg/img/logo.png Path '/my_pkg/img/logo.png' not found
+  Error: Package my_pkg has an asset intro.html that conflicts with the page
+  intro.mld.
+  -> required by alias doc
+  [1]
 
 An asset inside the HTML directory of a module:
 
@@ -134,18 +123,10 @@ An asset inside the HTML directory of a module:
   >  (files index.mld (img/logo.png as my_pkg.foo/Foo/logo.png)))
   > EOF
   $ dune build @doc
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring my_pkg.foo/Foo/logo.png.
-  File "../../../doc/index.mld", line 9, characters 19-56:
-  Warning: Failed to resolve reference /my_pkg/my_pkg.foo/schema.svg Path '/my_pkg/my_pkg.foo/schema.svg' not found
-  File "../../../doc/index.mld", line 7, characters 10-38:
-  Warning: Failed to resolve reference /my_pkg/img/logo.png Path '/my_pkg/img/logo.png' not found
-  File "../../../doc/index.mld", line 5, characters 10-30:
-  Warning: Failed to resolve reference ./img/logo.png Path 'img/logo.png' not found
-  File "../../../doc/index.mld", line 3, characters 8-26:
-  Warning: Failed to resolve reference ./banner.png Path 'banner.png' not found
-  File "foo/foo.mli", line 1, characters 10-38:
-  Warning: Failed to resolve reference /my_pkg/img/logo.png Path '/my_pkg/img/logo.png' not found
+  Error: Package my_pkg has an asset my_pkg.foo/Foo/logo.png that is inside the
+  documentation of the module Foo of the library my_pkg.foo.
+  -> required by alias doc
+  [1]
 
 An asset conflicting with the search database:
 
@@ -157,8 +138,10 @@ An asset conflicting with the search database:
   >  (files index.mld db.js))
   > EOF
   $ dune build @doc
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring db.js.
+  Error: Package my_pkg has an asset db.js that conflicts with the search
+  database of the package.
+  -> required by alias doc
+  [1]
 
 The assets of a directory whose odoc warnings are fatal:
 
@@ -171,9 +154,6 @@ The assets of a directory whose odoc warnings are fatal:
   >  (files index.mld banner.png))
   > EOF
   $ dune build @doc
-  Warning: Dune does not yet support building documentation for assets.
-  Ignoring banner.png.
   File "foo/foo.mli", line 1, characters 10-38:
   Warning: Failed to resolve reference /my_pkg/img/logo.png Path '/my_pkg/img/logo.png' not found
   $ test -f _build/default/_doc/_html/my_pkg/banner.png
-  [1]

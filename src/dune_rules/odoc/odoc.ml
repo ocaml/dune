@@ -261,6 +261,39 @@ end = struct
   ;;
 end
 
+module Asset : sig
+  type t
+
+  val create : path:Path.Build.t -> in_doc:Path.Local.t -> t
+  val source : t -> Path.Build.t
+  val in_doc : t -> Path.Local.t
+  val name : t -> string
+  val parent_id : pkg:Package.Name.t -> t -> string
+  val odoc_file : doc_dir:Path.Build.t -> t -> Path.Build.t
+  val html_file : html_dir:Path.Build.t -> t -> Path.Build.t
+end = struct
+  (** Any file of the [(documentation (files ...))] stanza that is not a page.
+      odoc names the asset after [--name], so a renamed asset does not need a
+      copy, unlike pages. *)
+  type t =
+    { path : Path.Build.t
+    ; in_doc : Path.Local.t
+    }
+
+  let create ~path ~in_doc = { path; in_doc }
+  let source { path; _ } = path
+  let in_doc { in_doc; _ } = in_doc
+  let name { in_doc; _ } = Path.Local.basename in_doc |> Filename.to_string
+  let dir { in_doc; _ } = Path.Local.parent_exn in_doc
+  let parent_id ~pkg t = Odoc_scope.pkg_page_parent_id pkg ~dir:(dir t)
+
+  let odoc_file ~doc_dir t =
+    Path.Build.append_local doc_dir (dir t) ++ sprintf "asset-%s%s" (name t) odoc_ext
+  ;;
+
+  let html_file ~html_dir { in_doc; _ } = Path.Build.append_local html_dir in_doc
+end
+
 module Flags = struct
   type warnings = Dune_env.Odoc.warnings =
     | Fatal
@@ -424,6 +457,35 @@ let compile_mld sctx (m : Mld.t) ~includes ~doc_dir ~pkg =
   in
   let+ () = add_rule sctx run_odoc in
   odoc_file
+;;
+
+let compile_asset sctx (a : Asset.t) ~doc_dir ~pkg =
+  let ctx = Super_context.context sctx in
+  let odoc_file = Asset.odoc_file a ~doc_dir in
+  let run_odoc =
+    (* [compile-asset] does not read the asset and emits no warnings, so it
+       does not take [--warn-error]. *)
+    run_odoc
+      sctx
+      ~dir:(Path.build doc_dir)
+      "compile-asset"
+      ~quiet:false
+      ~flags_for:None
+      [ A "--name"
+      ; A (Asset.name a)
+      ; A "--output-dir"
+      ; Path (Path.build (Paths.pages_odoc_root ctx))
+      ; As [ "--parent-id"; Asset.parent_id ~pkg a ]
+      ; Hidden_targets [ odoc_file ]
+      ]
+  in
+  let+ () = add_rule sctx run_odoc in
+  odoc_file
+;;
+
+let asset_artifact ctx ~pkg asset =
+  Asset.odoc_file asset ~doc_dir:(Paths.odocs ctx (Pkg pkg))
+  |> Artifact.make ~target:(Pkg pkg)
 ;;
 
 let odoc_include_flags ctx requires =
@@ -669,6 +731,26 @@ let setup_generate_html_and_json sctx ~search_db odoc_file =
     setup_generate sctx ~search_db:(Some search_db) odoc_file Json
 ;;
 
+let setup_generate_asset sctx ~pkg asset =
+  let ctx = Super_context.context sctx in
+  let html_root = Paths.html_root ctx in
+  let odocl = Artifact.odocl_file ctx (asset_artifact ctx ~pkg asset) in
+  run_odoc
+    sctx
+    ~dir:(Path.build html_root)
+    "html-generate-asset"
+    ~quiet:false
+    ~flags_for:None
+    [ A "-o"
+    ; Path (Path.build html_root)
+    ; A "--asset-unit"
+    ; Dep (Path.build odocl)
+    ; Dep (Path.build (Asset.source asset))
+    ; Hidden_targets [ Asset.html_file asset ~html_dir:(Paths.html ctx (Pkg pkg)) ]
+    ]
+  |> add_rule sctx
+;;
+
 let setup_generate_markdown sctx odoc_file =
   setup_generate sctx ~search_db:None odoc_file Markdown
 ;;
@@ -854,23 +936,6 @@ let check_mlds_no_dupes ~pkg ~mlds =
       ]
 ;;
 
-let report_warnings warnings =
-  match warnings with
-  | [] -> ()
-  | _ :: _ ->
-    let l =
-      warnings
-      |> List.map ~f:(fun (mld : Doc_sources.mld) -> Path.Local.to_string mld.in_doc)
-      |> List.sort ~compare:String.compare
-      |> String.concat ~sep:", "
-    in
-    User_warning.emit
-      [ Pp.textf
-          "Dune does not yet support building documentation for assets. Ignoring %s."
-          l
-      ]
-;;
-
 let mlds sctx pkg =
   let+ mlds = Packages.mlds sctx pkg in
   List.partition_map mlds ~f:(fun (mld : Doc_sources.mld) ->
@@ -879,30 +944,68 @@ let mlds sctx pkg =
     else Right mld)
 ;;
 
+(* The pages of a package, with their path in the documentation. *)
+let package_pages sctx pkg =
+  let ctx = Super_context.context sctx in
+  let target = Pkg pkg in
+  let+ mlds =
+    let+ mlds, _ = mlds sctx pkg in
+    let mlds = check_mlds_no_dupes ~pkg ~mlds in
+    String.Map.update mlds "index.mld" ~f:(function
+      | None -> Some (default_index_mld ctx pkg)
+      | Some _ as s -> s)
+  in
+  String.Map.to_list_map mlds ~f:(fun _ { Doc_sources.path; in_doc } ->
+    ( in_doc
+    , Mld.create ~path ~in_doc
+      |> Mld.odoc_file ~doc_dir:(Paths.odocs ctx target)
+      |> Artifact.make ~target ))
+;;
+
 let odoc_artefacts sctx target =
   let ctx = Super_context.context sctx in
   let dir = Paths.odocs ctx target in
   match target with
-  | Pkg pkg ->
-    let+ mlds =
-      let+ mlds, _ = mlds sctx pkg in
-      let mlds = check_mlds_no_dupes ~pkg ~mlds in
-      String.Map.update mlds "index.mld" ~f:(function
-        | None -> Some (default_index_mld ctx pkg)
-        | Some _ as s -> s)
-    in
-    String.Map.to_list_map mlds ~f:(fun _ { Doc_sources.path; in_doc } ->
-      Mld.create ~path ~in_doc |> Mld.odoc_file ~doc_dir:dir |> Artifact.make ~target)
+  | Pkg pkg -> package_pages sctx pkg >>| List.map ~f:snd
   | Lib lib ->
     let+ modules = entry_modules_by_lib sctx lib in
     List.map modules ~f:(fun m ->
       module_odoc_file ~odoc_dir:dir m |> Artifact.make ~target)
 ;;
 
-let package_pages sctx pkg =
-  match pkg with
-  | None -> Memo.return []
-  | Some pkg -> odoc_artefacts sctx (Pkg pkg) >>| List.map ~f:Artifact.odoc_file
+let check_assets_no_dupes ~pkg assets =
+  match
+    List.map assets ~f:(fun (asset : Doc_sources.mld) ->
+      Path.Local.to_string asset.in_doc, asset)
+    |> String.Map.of_list
+  with
+  | Ok _ -> ()
+  | Error (in_doc, asset1, asset2) ->
+    let path_to_string asset =
+      Path.to_string_maybe_quoted (Path.build asset.Doc_sources.path)
+    in
+    User_error.raise
+      [ Pp.textf
+          "Package %s has two assets installed as %s: %s and %s."
+          (Package.Name.to_string pkg)
+          in_doc
+          (path_to_string asset1)
+          (path_to_string asset2)
+      ]
+;;
+
+let package_assets sctx pkg =
+  let+ _, assets = mlds sctx pkg in
+  check_assets_no_dupes ~pkg assets;
+  List.map assets ~f:(fun { Doc_sources.path; in_doc } -> Asset.create ~path ~in_doc)
+;;
+
+let package_odocs sctx pkg =
+  let ctx = Super_context.context sctx in
+  let+ pages = odoc_artefacts sctx (Pkg pkg)
+  and+ assets = package_assets sctx pkg in
+  List.map pages ~f:Artifact.odoc_file
+  @ List.map assets ~f:(fun asset -> Artifact.odoc_file (asset_artifact ctx ~pkg asset))
 ;;
 
 let setup_lib_odocl_rules_def =
@@ -928,7 +1031,11 @@ let setup_lib_odocl_rules_def =
   let f (sctx, lib, requires) =
     let* odocs = odoc_artefacts sctx (Lib lib) in
     let pkg = Lib_info.package (Lib.Local.info lib) in
-    let* pages = package_pages sctx pkg in
+    let* pages =
+      match pkg with
+      | None -> Memo.return []
+      | Some pkg -> package_odocs sctx pkg
+    in
     Memo.parallel_iter odocs ~f:(fun odoc ->
       link_odoc_rules sctx ~pkg ~pages ~requires odoc)
   in
@@ -1002,10 +1109,14 @@ let setup_pkg_odocl_rules_def =
     let* () = Memo.parallel_iter libs ~f:(setup_lib_odocl_rules sctx ~requires)
     and* pkg_odocs =
       let* pkg_odocs = odoc_artefacts sctx (Pkg pkg) in
-      let pages = List.map pkg_odocs ~f:Artifact.odoc_file in
+      let* assets =
+        let ctx = Super_context.context sctx in
+        package_assets sctx pkg >>| List.map ~f:(asset_artifact ctx ~pkg)
+      in
+      let* pages = package_odocs sctx pkg in
       let pkg = Some pkg in
       let+ () =
-        Memo.parallel_iter pkg_odocs ~f:(fun odoc ->
+        Memo.parallel_iter (pkg_odocs @ assets) ~f:(fun odoc ->
           link_odoc_rules sctx ~pkg ~pages ~requires odoc)
       in
       pkg_odocs
@@ -1092,6 +1203,51 @@ let setup_lib_html_rules sctx ~search_db lib =
   Memo.With_implicit_output.exec setup_lib_html_rules_def (sctx, lib)
 ;;
 
+(* odoc decides where the HTML of an asset goes, and the references to the
+   asset are resolved to that path, so an asset conflicting with another output
+   cannot be moved and is rejected. *)
+let check_no_html_clash ctx ~pkg ~pages ~lib_odocs ~search_db assets =
+  let html_dir = Paths.html ctx (Pkg pkg) in
+  List.iter assets ~f:(fun asset ->
+    let file = Asset.html_file asset ~html_dir in
+    let page =
+      List.find pages ~f:(fun (_, page) ->
+        List.exists [ Output_format.Html; Json ] ~f:(fun format ->
+          Path.Build.equal file (Artifact.output_file ctx format page)))
+    in
+    let module_ =
+      List.find_map lib_odocs ~f:(fun (odoc : Artifact.t) ->
+        let dir = Artifact.output_file ctx Html odoc |> Path.Build.parent_exn in
+        match odoc.target with
+        | Lib lib when Path.Build.is_descendant file ~of_:dir ->
+          Some (Path.Build.basename dir, Lib.name (Lib.Local.to_lib lib))
+        | Lib _ | Pkg _ -> None)
+    in
+    let conflict =
+      match page, module_ with
+      | Some (in_doc, _), _ ->
+        Some (sprintf "conflicts with the page %s" (Path.Local.to_string in_doc))
+      | None, Some (module_, lib) ->
+        Some
+          (sprintf
+             "is inside the documentation of the module %s of the library %s"
+             (Filename.to_string module_)
+             (Lib_name.to_string lib))
+      | None, None ->
+        if Path.Build.equal file search_db
+        then Some "conflicts with the search database of the package"
+        else None
+    in
+    Option.iter conflict ~f:(fun conflict ->
+      User_error.raise
+        [ Pp.textf
+            "Package %s has an asset %s that %s."
+            (Package.Name.to_string pkg)
+            (Path.Local.to_string (Asset.in_doc asset))
+            conflict
+        ]))
+;;
+
 let setup_pkg_html_rules_def =
   let f (sctx, pkg, _for_) =
     let ctx = Super_context.context sctx in
@@ -1110,8 +1266,24 @@ let setup_pkg_html_rules_def =
     let* () =
       Memo.parallel_iter pkg_odocs ~f:(setup_generate_html_and_json ~search_db sctx)
     in
+    let* assets = package_assets sctx pkg in
+    let* () =
+      let+ pages = package_pages sctx pkg in
+      check_no_html_clash ctx ~pkg ~pages ~lib_odocs ~search_db assets
+    in
+    let* () = Memo.parallel_iter assets ~f:(setup_generate_asset sctx ~pkg) in
+    let asset_files =
+      List.map assets ~f:(fun asset -> Path.build (Asset.html_file asset ~html_dir:dir))
+    in
     let* () = add_format_alias_deps ctx Html (Pkg pkg) all_odocs in
-    add_format_alias_deps ctx Json (Pkg pkg) all_odocs
+    let* () = add_format_alias_deps ctx Json (Pkg pkg) all_odocs in
+    Output_format.iter ~f:(fun format ->
+      match format with
+      | Output_format.Markdown -> Memo.return ()
+      | Html | Json ->
+        Rules.Produce.Alias.add_deps
+          (Dep.format_alias format ctx (Pkg pkg))
+          (Action_builder.paths asset_files))
   in
   setup_pkg_rules_def "setup-package-html-rules" f
 ;;
@@ -1262,8 +1434,7 @@ let package_mlds =
       ~input:(module Super_context.As_memo_key.And_package_name)
       (fun (sctx, pkg) ->
          Rules.collect (fun () ->
-           let* mlds, warnings = mlds sctx pkg in
-           report_warnings warnings;
+           let* mlds, _assets = mlds sctx pkg in
            let mlds = check_mlds_no_dupes ~pkg ~mlds in
            let ctx = Super_context.context sctx in
            let* () = copy_renamed_mlds ~sctx ~ctx pkg mlds in
@@ -1298,8 +1469,12 @@ let setup_package_odoc_rules sctx ~pkg =
         ~pkg
         ~doc_dir:(Paths.odocs ctx (Pkg pkg))
         ~includes:(Action_builder.return []))
+  and* asset_odocs =
+    package_assets sctx pkg
+    >>= Memo.parallel_map ~f:(fun asset ->
+      compile_asset sctx asset ~pkg ~doc_dir:(Paths.odocs ctx (Pkg pkg)))
   in
-  Path.Set.of_list_map ~f:Path.build odocs |> Dep.setup_deps ctx (Pkg pkg)
+  Path.Set.of_list_map ~f:Path.build (odocs @ asset_odocs) |> Dep.setup_deps ctx (Pkg pkg)
 ;;
 
 let gen_project_rules sctx project =

@@ -3,7 +3,7 @@ open Import
 type t =
   { local_packages : Local_package.t Package_name.Map.t
   ; lock_dir : Lock_dir.t
-  ; platform : Solver_env.t
+  ; platform : Solver_env.Variables.t
   ; version_by_package_name : Package_version.t Package_name.Map.t
   }
 

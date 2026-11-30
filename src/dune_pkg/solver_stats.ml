@@ -110,8 +110,11 @@ module Expanded_variable_bindings = struct
   let to_dyn = Repr.to_dyn repr
 
   let to_solver_env { variable_values; unset_variables = _ } =
-    List.fold_left variable_values ~init:Solver_env.empty ~f:(fun acc (variable, value) ->
-      Solver_env.set acc variable value)
+    Solver_env.make
+      (List.fold_left
+         variable_values
+         ~init:Solver_env.Variables.empty
+         ~f:(fun acc (variable, value) -> Solver_env.Variables.set acc variable value))
   ;;
 
   let validate_against_solver_env t solver_env =

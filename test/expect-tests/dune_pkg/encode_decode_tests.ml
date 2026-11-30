@@ -231,7 +231,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
   let module Action = Dune_lang.Action in
   let module String_with_vars = Dune_lang.String_with_vars in
   let make_conditional value =
-    Lock_dir.Conditional_choice.singleton Dune_pkg.Solver_env.empty value
+    Lock_dir.Conditional_choice.singleton Dune_pkg.Solver_env.Variables.empty value
   in
   let lock_dir =
     let pkg_a =

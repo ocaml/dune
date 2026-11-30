@@ -4,45 +4,36 @@ open Dune_cache.Hit_or_miss
 module Workspace_local = struct
   (* Stores information for deciding if a rule needs to be re-executed. *)
   module Database = struct
-    type digest = Workspace_cache.Rule_cache.digest
-
-    (* Keyed by the first target of the rule. *)
-    type t = Workspace_cache.Rule_cache.t =
-      { rules : Workspace_cache.Rule_cache.Entry.t Path.Table.t
-      ; digests : digest Path.Build.Table.t
-      ; invalidated_subtrees : int Path.Build.Table.t
-        (* A digest is only valid if its generation is greater or equal to the
-           generation of all of its parents *)
-      ; mutable generation : int (* The current generation *)
-      }
-
-    let t = lazy (Workspace_cache.rule_cache ())
-
     let get path =
-      let t = Lazy.force t in
+      let t = Workspace_cache.rule_cache () in
       Path.Table.find t.rules path
     ;;
 
     let set path e (targets : _ Targets.Produced.t) =
-      let t = Lazy.force t in
+      let t = Workspace_cache.rule_cache () in
       Workspace_cache.mark_dirty ();
       Path.Table.set t.rules path e;
       let set_digest p digest =
-        let digest : digest = { digest; siblings = targets; generation = t.generation } in
+        let digest =
+          { Workspace_cache.Rule_cache.digest
+          ; siblings = targets
+          ; generation = t.generation
+          }
+        in
         Path.Build.Table.set t.digests (Path.Build.append_local targets.root p) digest
       in
       Targets.Produced.iteri targets ~f:set_digest ~d:(fun _ -> ())
     ;;
 
     let remove (targets : Targets.Validated.t) =
-      let t = Lazy.force t in
+      let t = Workspace_cache.rule_cache () in
       Workspace_cache.mark_dirty ();
       let remove = Path.Build.Table.remove t.digests in
       Targets.Validated.iter targets ~file:remove ~dir:remove
     ;;
 
     let remove_target path =
-      let t = Lazy.force t in
+      let t = Workspace_cache.rule_cache () in
       Workspace_cache.mark_dirty ();
       match Path.Build.Table.find t.digests path with
       | None -> ()
@@ -55,12 +46,11 @@ module Workspace_local = struct
     ;;
 
     let digest =
-      (* We don't need to look up all the parents. Finding one greater should be enough
-         to invalidate *)
-      let invalidation_generation t path =
+      (* Take the maximum invalidation generation along the path to the root. *)
+      let invalidation_generation invalidated_subtrees path =
         let rec loop path acc =
           let acc =
-            match Path.Build.Table.find t.invalidated_subtrees path with
+            match Path.Build.Table.find invalidated_subtrees path with
             | None -> acc
             | Some generation -> Int.max acc generation
           in
@@ -71,11 +61,11 @@ module Workspace_local = struct
         loop path 0
       in
       fun path ->
-        let t = Lazy.force t in
+        let t = Workspace_cache.rule_cache () in
         match Path.Build.Table.find t.digests path with
         | None -> None
         | Some ({ generation; _ } as digest) ->
-          if generation >= invalidation_generation t path
+          if generation >= invalidation_generation t.invalidated_subtrees path
           then Some digest
           else (
             remove_target path;
@@ -83,7 +73,7 @@ module Workspace_local = struct
     ;;
 
     let remove_subtree root =
-      let t = Lazy.force t in
+      let t = Workspace_cache.rule_cache () in
       Workspace_cache.mark_dirty ();
       t.generation <- t.generation + 1;
       Path.Build.Table.set t.invalidated_subtrees root t.generation

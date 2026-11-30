@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796007983898,
+  "lastUpdate": 1796008200885,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503641,6 +503641,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.37679398426000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad56dc7c9aa2e370a397d68d2a07874435ba25d3",
+          "message": "chore: disable generated correction formatting for now (#17346)\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T10:48:09+08:00",
+          "tree_id": "f1d94b1459e0f43bb88c984d58b1f94ede29b917",
+          "url": "https://github.com/ocaml/dune/commit/ad56dc7c9aa2e370a397d68d2a07874435ba25d3"
+        },
+        "date": 1796008197410,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 49.76547076886667,
             "unit": "seconds"
           }
         ]

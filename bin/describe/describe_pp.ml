@@ -129,16 +129,16 @@ let find_module ~sctx file =
      | _ -> Some (`Module m))
 ;;
 
-let get_pped_file super_context file =
+let get_pped_file common super_context file =
   let open Memo.O in
   let context = Super_context.context super_context in
-  let in_build_dir file =
-    file |> Path.to_string |> Path.Build.relative (Context.build_dir context)
-  in
   let file_in_build_dir =
     if String.is_empty file
     then User_error.raise [ Pp.textf "No file given." ]
-    else Path.of_string file |> in_build_dir
+    else
+      Path.Build.append_source
+        (Context.build_dir context)
+        (Common.source_path common file)
   in
   let* ml_kind =
     let+ _, ml_kind = dialect_and_ml_kind file in
@@ -172,9 +172,9 @@ let term =
     (* CR-someday Alizter: document this option *)
     Arg.(required & pos 0 (some string) None (Arg.info [] ~docv:"FILE" ~doc:None))
   in
-  Build.describe builder ~context_name (fun _common _setup sctx ->
+  Build.describe builder ~context_name (fun common _setup sctx ->
     let open Memo.O in
-    let* result = get_pped_file sctx file in
+    let* result = get_pped_file common sctx file in
     match result with
     | Error file -> Io.cat file |> Memo.return
     | Ok (pp_file, ml_kind) -> print_pped_file ~sctx file pp_file ~ml_kind)

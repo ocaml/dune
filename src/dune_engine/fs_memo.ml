@@ -1072,19 +1072,16 @@ let file_digest_exn ~loc path =
     let+ loc = loc () in
     User_error.raise
       ?loc
-      ([ Pp.textf
-           "File unavailable: %s"
-           (Path.Outside_build_dir.to_string_maybe_quoted path)
-       ]
-       @ details)
+      (Pp.textf "File unavailable: %s" (Path.External.to_string_maybe_quoted path)
+       :: details)
   in
-  file_digest path
+  file_digest (External path)
   >>= function
   | Ok digest -> Memo.return digest
   | Error e ->
     if Digest_result.Error.no_such_file e
     then report_user_error []
-    else report_user_error [ Digest_result.Error.pp e (Path.outside_build_dir path) ]
+    else report_user_error [ Digest_result.Error.pp e (Path.external_ path) ]
 ;;
 
 let dir_contents ?(force_update = false) path =

@@ -552,7 +552,11 @@ let rec build_alias alias = Memo.exec (Lazy.force build_alias_memo) alias
 
 and build_file_digest path =
   match Path.destruct_build_dir path with
-  | `Outside path -> Fs_memo.file_digest_exn ~loc:current_rule_loc path
+  | `Outside (In_source_dir source) ->
+    Code_error.raise
+      "Rule dependencies must be build or external paths"
+      [ "path", Path.Source.to_dyn source ]
+  | `Outside (External path) -> Fs_memo.file_digest_exn ~loc:current_rule_loc path
   | `Inside path -> Memo.exec (Lazy.force build_file_memo) path >>| fst
 
 and build_directory_targets path =
@@ -1586,8 +1590,8 @@ let build_file p =
 
 let build_dir p =
   match Path.destruct_build_dir p with
-  | `Outside path ->
-    let+ (_ : Digest.t) = Fs_memo.file_digest_exn ~loc:current_rule_loc path in
+  | `Outside _ ->
+    let+ (_ : Digest.t) = build_file_digest p in
     User_error.raise
       ~needs_stack_trace:true
       [ Pp.textf "%S is not a directory." (Path.to_string p) ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796052538316,
+  "lastUpdate": 1796054058330,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -703916,6 +703916,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.2959635459,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "53047f62f049f8665a2f21dffcac05bf6e3467f5",
+          "message": "refactor(merlin): merge dot-merlin settings as a record (#17210)\n\nMerge the dot-merlin settings directly in the configuration record\ninstead of unpacking a ten-element tuple. Keep the first configuration’s\ndefaults and preserve the output order.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T23:39:53+08:00",
+          "tree_id": "1aff3d981eb9c0202f540dca4d4c0a69f8da1791",
+          "url": "https://github.com/ocaml/dune/commit/53047f62f049f8665a2f21dffcac05bf6e3467f5"
+        },
+        "date": 1796053622852,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.821285312626667,
             "unit": "seconds"
           }
         ]

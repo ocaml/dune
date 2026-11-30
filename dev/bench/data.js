@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796044076720,
+  "lastUpdate": 1796044084413,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503960,6 +503960,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.422888395213334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b9f35b033f902dbb6b6264f08ad57e6e8a0dea7d",
+          "message": "test(engine): reproduce descriptors retained after output flush errors (#17336)\n\nDemonstrate that a failed output flush leaves the underlying file\ndescriptor open.\n\nExtend the stdune `close_both` test to check the output descriptor after\n`/dev/full` rejects buffered writes. Add a cram case that redirects\nbuiltin action output to `/dev/full`: strace records one open and no\nclose after the flush fails.\n\nThis is a test-only PR recording the current buggy behavior, ahead of\nthe fix. The cram case uses Dune language 3.26 and leaves sandboxing\nenabled.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T20:48:11+08:00",
+          "tree_id": "d185ebc1584e6fa7200a0cf50c3be2f866fa5842",
+          "url": "https://github.com/ocaml/dune/commit/b9f35b033f902dbb6b6264f08ad57e6e8a0dea7d"
+        },
+        "date": 1796044083438,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5064808766466667,
             "unit": "seconds"
           }
         ]

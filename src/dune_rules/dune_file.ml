@@ -546,19 +546,13 @@ module Eval = struct
           in
           script.eval, dune_file, dynamic)
       in
-      let set_dynamic_stanzas =
-        let registry = registry (List.rev_append dune_syntax ocaml_syntax) in
-        set_dynamic_stanzas ~registry ~context
+      let registry = registry (List.rev_append dune_syntax ocaml_syntax) in
+      let finish (eval, t, dynamic) =
+        set_dynamic_stanzas t ~registry ~context ~eval ~dynamic
       in
-      let ocaml_syntax =
-        List.rev_map ocaml_syntax ~f:(fun (eval, t, dynamic) ->
-          set_dynamic_stanzas t ~eval ~dynamic)
-      in
-      let dune_syntax =
-        List.rev_map dune_syntax ~f:(fun (eval, t, dynamic) ->
-          set_dynamic_stanzas t ~eval ~dynamic)
-      in
-      List.rev_append dune_syntax ocaml_syntax
+      List.rev_append
+        (List.rev_map dune_syntax ~f:finish)
+        (List.rev_map ocaml_syntax ~f:finish)
   ;;
 end
 

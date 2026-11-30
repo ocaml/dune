@@ -171,6 +171,16 @@ type rule_execution_result =
   ; targets : Digest.t Targets.Produced.t
   }
 
+let remove_target_file path =
+  match Fpath.unlink (Path.Build.to_string path) with
+  | Success | Does_not_exist -> Ok ()
+  | Is_a_directory ->
+    (* The target may have changed from a directory to a file. *)
+    Rule_cache.Workspace_local.delete_subtree path;
+    Ok ()
+  | Error exn -> Error exn
+;;
+
 let file_selector_stack_frame_description file_selector =
   Pp.concat [ Pp.text (File_selector.to_dyn file_selector |> Dyn.to_string) ]
 ;;
@@ -765,13 +775,9 @@ and execute_rule_action
            the build directory. *)
         Rule_cache.Workspace_local.remove targets;
         let () =
-          let remove_target_file path =
-            match Fpath.unlink (Path.Build.to_string path) with
-            | Success -> ()
-            | Does_not_exist -> ()
-            | Is_a_directory ->
-              (* The target may have changed from a directory to a file. *)
-              Rule_cache.Workspace_local.delete_subtree path
+          let remove_file path =
+            match remove_target_file path with
+            | Ok () -> ()
             | Error exn ->
               Log.warn
                 "Error while removing target"
@@ -781,7 +787,7 @@ and execute_rule_action
           in
           Targets.Validated.iter
             targets
-            ~file:remove_target_file
+            ~file:remove_file
             ~dir:Rule_cache.Workspace_local.delete_subtree
         in
         let* produced_targets, dynamic_deps_stages =

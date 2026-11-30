@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796006748560,
+  "lastUpdate": 1796006972851,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -703046,6 +703046,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.37203725572,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4a2ded681f24b231399de6c65b3917bd3f3dd932",
+          "message": "refactor(rules): partition files directly by context dependence (#17345)\n\nPlain dune files are parsed once and shared across build contexts; OCaml\nscripts are evaluated separately in each context. Return that\ndistinction directly from `context_independent` instead of constructing\n`Literal` and `Script` values only to convert them to `Left` and `Right`\nwhen partitioning the files. This leaves evaluation order and behavior\nunchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T10:37:39+08:00",
+          "tree_id": "38d919abce376d9c44ca248f9bc717d06537b783",
+          "url": "https://github.com/ocaml/dune/commit/4a2ded681f24b231399de6c65b3917bd3f3dd932"
+        },
+        "date": 1796006660648,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.483410332393333,
             "unit": "seconds"
           }
         ]

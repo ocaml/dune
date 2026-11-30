@@ -20,8 +20,14 @@ let get_lock_dir_from_context ~lock_dir_path =
 let solver_env_from_system_and_context ~lock_dir_path =
   let open Fiber.O in
   let+ current_system = poll_solver_env_from_current_system () >>| Option.some
-  and+ lock_dir = get_lock_dir_from_context ~lock_dir_path in
-  Workspace.Lock_dir.combined_solver_env lock_dir ~current_system |> Solver_env.variables
+  and+ lock_dir = get_lock_dir_from_context ~lock_dir_path
+  and+ dune_version =
+    Memo.run (Source_tree.root ())
+    >>| Source_tree.Dir.project
+    >>| Dune_project.dune_version
+  in
+  Workspace.Lock_dir.combined_solver_env lock_dir ~dune_version ~current_system
+  |> Solver_env.variables
 ;;
 
 module Version_preference = struct

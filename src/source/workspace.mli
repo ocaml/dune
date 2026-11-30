@@ -13,6 +13,9 @@ module Lock_dir : sig
     ; path : Path.Source.t
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Dune_pkg.Solver_env.Variables.t option (** The "solver_env" stanza. *)
+    ; qualifiers :
+        Dune_pkg.Solver_env.Qualifiers.Value.t option Dune_pkg.Solver_env.Qualifiers.t
+      (** The "with-dev-setup", "with-doc" and "with-test" stanzas. *)
     ; unset_solver_vars : Dune_lang.Package_variable_name.Set.t option
       (** The "unset_solver_vars" stanza. *)
     ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
@@ -25,11 +28,12 @@ module Lock_dir : sig
   val equal : t -> t -> bool
   val to_dyn : t -> Dyn.t
 
-  (** [combined_solver_env t ~current_system] combines
+  (** [combined_solver_env t ~dune_version ~current_system] combines
       [current_system] with the solver environment set by the lock directory
       [t], if any. See [Dune_pkg.Solver_env.combine]. *)
   val combined_solver_env
     :  t option
+    -> dune_version:Dune_lang.Syntax.Version.t
     -> current_system:Dune_pkg.Solver_env.Variables.t option
     -> Dune_pkg.Solver_env.t
 end

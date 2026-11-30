@@ -181,9 +181,15 @@ let solve_lock_dir
       in
       Pin.DB.combine_exn workspace project_pins, lock_dir.solve_for_platforms
   in
+  let* dune_version =
+    Memo.run (Source_tree.root ())
+    >>| Source_tree.Dir.project
+    >>| Dune_project.dune_version
+  in
   let solver_env =
     Workspace.Lock_dir.combined_solver_env
       lock_dir
+      ~dune_version
       ~current_system:solver_env_from_current_system
   in
   let solve_for_platforms =

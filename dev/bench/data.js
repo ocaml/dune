@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796007932214,
+  "lastUpdate": 1796007983898,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -703162,6 +703162,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0600393438333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c7b149722a964a16b97c59e25458176fb92d980c",
+          "message": "refactor(rules): construct plain and scripted file entries in one place (#17347)\n\nPlain dune files and OCaml scripts both pass their parsed stanzas to\n`Eval.make_entry`. This keeps file construction separate from parsing\nand removes the two places that paired the file with its evaluation\nenvironment and dynamic items. Script execution and parsing stay inside\nthe existing diagnostic frame.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T10:47:17+08:00",
+          "tree_id": "93d058b5b9a10e6ee2c901b5c2dec15fbe24adb5",
+          "url": "https://github.com/ocaml/dune/commit/c7b149722a964a16b97c59e25458176fb92d980c"
+        },
+        "date": 1796007547560,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.729337667753333,
             "unit": "seconds"
           }
         ]

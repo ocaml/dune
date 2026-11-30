@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796044240136,
+  "lastUpdate": 1796044247292,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504018,6 +504018,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 53.172151753406666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "477898dc3111caefb4a4e3e1de466a36a5f5c223",
+          "message": "feat(dune): add an enabled_if stanza (#17151)\n\nAdd an `enabled_if` stanza in Dune 3.26 that can guard a group of build\nstanzas using `%{profile}` or `%{context_name}`. Dune evaluates the\ncondition per build context and only decodes the body when it is\nenabled. Source-tree directives such as `dirs` and `subdir` are not\nsupported in the body.\n\nThis lets builds skip rule plugin invocations entirely, rather than\nloading the plugin to check an `enabled_if` field on its generated\nrules.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T20:51:14+08:00",
+          "tree_id": "2f5f903f5e77956aba2d09e882fc744514db97a3",
+          "url": "https://github.com/ocaml/dune/commit/477898dc3111caefb4a4e3e1de466a36a5f5c223"
+        },
+        "date": 1796044246502,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46810816460000004,
             "unit": "seconds"
           }
         ]

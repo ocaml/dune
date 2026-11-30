@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796031227532,
+  "lastUpdate": 1796031235781,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503902,6 +503902,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 63.51075346805334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "quentin@tarides.com",
+            "name": "mefyl",
+            "username": "mefyl"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7a04a1e619cdde892c275ca27bd43fd7c27e1539",
+          "message": "Sanitize workspace and locked executables out of rules `PATH`. (#17026)\n\n## Description\n\nRemove any entry pointing to the build tree from rules `PATH`.\n\n## Related Issue and Motivation\n\nFixes #17004\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-11-30T10:13:42+01:00",
+          "tree_id": "61c6fe51ec93bcc06c87b160c24edca6cdb15ac4",
+          "url": "https://github.com/ocaml/dune/commit/7a04a1e619cdde892c275ca27bd43fd7c27e1539"
+        },
+        "date": 1796031234608,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5084874005400001,
             "unit": "seconds"
           }
         ]

@@ -185,7 +185,9 @@ module Conf = struct
       then
         Memo.run t.sign_hook
         |> Fiber.bind ~f:(function
-          | Some hook -> hook file
+          | Some hook ->
+            let* has_magic = Scheduler.async_exn (fun () -> Mach_o.has_magic file) in
+            if has_magic then hook file else Fiber.return ()
           | None -> Fiber.return ())
       else Fiber.return ()
   ;;

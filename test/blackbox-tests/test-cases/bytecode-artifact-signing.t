@@ -21,10 +21,9 @@ Use a rejecting signer that logs the output of the bytecode it receives.
   > EOF
   $ chmod +x codesign
 
-CR: Installation fails because Dune attempts to sign the bytecode.
+Installation succeeds without invoking the signer.
 
   $ PATH="$PWD:$PATH" dune install --prefix _install
-  Command exited with code 1.
-  [1]
-  $ cat codesign.log
+  $ test ! -e codesign.log
+  $ ocamlrun _install/bin/main
   =5:hello

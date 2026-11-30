@@ -174,12 +174,79 @@ let classify_stanzas ~(eval : eval) stanzas =
   loop [] [] stanzas
 ;;
 
-let parse_stanzas sexps ~file ~eval =
-  let* stanzas, warnings = decode_stanzas sexps ~file ~eval in
+let check_and_classify_stanzas ~eval stanzas =
   check_single_env_stanza stanzas;
-  let result = classify_stanzas ~eval stanzas in
+  classify_stanzas ~eval stanzas
+;;
+
+let contains_enabled_if stanzas =
+  List.exists stanzas ~f:(fun stanza ->
+    match Stanza.repr stanza with
+    | Stanzas.Enabled_if.T _ -> true
+    | _ -> false)
+;;
+
+let decode_body ~file ~eval body =
+  List.iter body ~f:(function
+    | Dune_lang.Ast.List (loc, Atom (_, A "include") :: _) ->
+      User_error.raise
+        ~loc
+        [ Pp.text "The \"include\" stanza cannot be used inside an enabled_if stanza." ]
+    | _ -> ());
+  let* stanzas, warnings = decode_stanzas ~file ~eval body in
+  let+ () = Warning_emit.Bag.emit_all warnings in
+  stanzas
+;;
+
+type conditional_stanza =
+  | Stanza of Stanza.t
+  | Enabled_if of Blang.t * conditional_stanza list Memo.Lazy.t
+
+let rec prepare_enabled_if ~file ~eval stanzas =
+  List.map stanzas ~f:(fun stanza ->
+    match Stanza.repr stanza with
+    | Stanzas.Enabled_if.T { condition; body } ->
+      let body =
+        Memo.lazy_ ~name:"decode-enabled-if-body" (fun () ->
+          decode_body ~file ~eval body >>| prepare_enabled_if ~file ~eval)
+      in
+      Enabled_if (condition, body)
+    | _ -> Stanza stanza)
+;;
+
+let prepare_stanzas sexps ~file ~eval =
+  let* stanzas, warnings = decode_stanzas ~file ~eval sexps in
+  let result =
+    if contains_enabled_if stanzas
+    then Right (prepare_enabled_if ~file ~eval stanzas)
+    else Left (check_and_classify_stanzas ~eval stanzas)
+  in
   let+ () = Warning_emit.Bag.emit_all warnings in
   result
+;;
+
+let expand_enabled_if ~(eval : eval) ~context stanzas =
+  let* expander =
+    let dir = Path.Build.append_source (Context_name.build_dir context) eval.dir in
+    Expander0.get ~dir
+  in
+  let rec expand stanzas =
+    Memo.List.concat_map stanzas ~f:(function
+      | Stanza stanza -> Memo.return [ stanza ]
+      | Enabled_if (condition, body) ->
+        Expander0.eval_blang expander condition
+        >>= (function
+         | true -> Memo.Lazy.force body >>= expand
+         | false -> Memo.return []))
+  in
+  expand stanzas >>| check_and_classify_stanzas ~eval
+;;
+
+let parse_stanzas sexps ~file ~eval ~context =
+  prepare_stanzas sexps ~file ~eval
+  >>= function
+  | Left result -> Memo.return result
+  | Right stanzas -> expand_enabled_if ~eval ~context stanzas
 ;;
 
 module Make_fold (M : Monad.S) = struct
@@ -350,11 +417,11 @@ module Script = struct
         ~suffix:(Filename.Extension.to_filename Filename.Extension.ml)
     in
     generated_dune_file |> Path.build |> Path.parent |> Option.iter ~f:Path.mkdir_p;
-    let* context = Context.DB.get context in
-    let* ocaml = Context.ocaml context in
+    let* ctx = Context.DB.get context in
+    let* ocaml = Context.ocaml ctx in
     let* () =
       Jbuild_plugin.create_plugin_wrapper
-        (Context.name context)
+        (Context.name ctx)
         ocaml.ocaml_config
         ~exec_dir:(Path.source eval.dir)
         ~plugin:(In_source_dir file)
@@ -362,7 +429,7 @@ module Script = struct
         ~target:generated_dune_file
     in
     let* () =
-      let* env = Context.host context >>= Context.installed_env in
+      let* env = Context.host ctx >>= Context.installed_env in
       let ocaml = Action.Prog.ok_exn ocaml.ocaml in
       let args =
         [ "-I"; "+compiler-libs"; Path.to_absolute_filename (Path.build wrapper) ]
@@ -382,7 +449,7 @@ module Script = struct
     Path.build generated_dune_file
     |> Io.Untracked.with_lexbuf_from_file ~f:(Dune_lang.Parser.parse ~mode:Many)
     |> List.rev_append from_parent
-    |> parse_stanzas ~file:(Some file) ~eval
+    |> parse_stanzas ~file:(Some file) ~eval ~context
   ;;
 end
 
@@ -406,6 +473,10 @@ let check_dynamic_stanza =
 ;;
 
 module Eval = struct
+  type context_dependent =
+    | Conditional of eval * conditional_stanza list
+    | Script of Script.t
+
   open Memo.O
 
   let make_entry ~(eval : eval) (stanzas, dynamic) =
@@ -424,17 +495,20 @@ module Eval = struct
     let static = Source.Dune_file.get_static_sexp dune_file in
     match Source.Dune_file.kind dune_file with
     | Plain ->
-      let+ result = parse_stanzas static ~file ~eval in
-      Either.Left (make_entry ~eval result)
+      prepare_stanzas static ~file ~eval
+      >>| (function
+       | Left result -> Left (make_entry ~eval result)
+       | Right stanzas -> Right (Conditional (eval, stanzas)))
     | Ocaml_script ->
       Memo.return
         (Right
-           { Script.eval
-           ; file =
-               (* we can't introduce ocaml syntax with [(subdir ..)] *)
-               Option.value_exn file
-           ; from_parent = static
-           })
+           (Script
+              { eval
+              ; file =
+                  (* we can't introduce ocaml syntax with [(subdir ..)] *)
+                  Option.value_exn file
+              ; from_parent = static
+              }))
   ;;
 
   let rec collect_dynamic (eval : eval) ~registry ~context include_context = function
@@ -475,7 +549,7 @@ module Eval = struct
       stanzas @ rest
 
   and collect_result eval ~registry ~context include_context ast =
-    let* stanzas, dynamic = parse_stanzas ast ~file:None ~eval in
+    let* stanzas, dynamic = parse_stanzas ast ~file:None ~eval ~context in
     let+ nested = collect_dynamic eval ~registry ~context include_context dynamic in
     stanzas @ nested
   ;;
@@ -528,14 +602,17 @@ module Eval = struct
     in
     fun context ->
       let+ dependent =
-        Memo.parallel_map dependent ~f:(fun script ->
-          Memo.push_stack_frame
-            ~human_readable_description:(fun () ->
-              Pp.textf
-                "- evaluating dune file %S in OCaml syntax"
-                (Path.Source.to_string script.file))
-            (fun () -> Script.eval_one ~context script)
-          >>| make_entry ~eval:script.eval)
+        Memo.parallel_map dependent ~f:(function
+          | Conditional (eval, stanzas) ->
+            expand_enabled_if ~eval ~context stanzas >>| make_entry ~eval
+          | Script script ->
+            Memo.push_stack_frame
+              ~human_readable_description:(fun () ->
+                Pp.textf
+                  "- evaluating dune file %S in OCaml syntax"
+                  (Path.Source.to_string script.file))
+              (fun () -> Script.eval_one ~context script)
+            >>| make_entry ~eval:script.eval)
       in
       let registry = registry (List.rev_append independent dependent) in
       let finish (eval, t, dynamic) =

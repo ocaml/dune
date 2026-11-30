@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796006541185,
+  "lastUpdate": 1796006741873,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503525,6 +503525,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.48951929348000006,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6b1631b3d47556b77cf1f9d9a3e3649490539c78",
+          "message": "refactor(rules): share the final step that attaches dynamic stanzas (#17343)\n\nPlain dune files and evaluated OCaml scripts attach dynamic stanzas\nusing the same plugin registry and build context. Replace the two\nidentical calls with a single local `finish` function, preserving the\norder of the resulting file list.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T10:31:07+08:00",
+          "tree_id": "fc8fc87e6d4b985a51c3f314fda592d116b5d05d",
+          "url": "https://github.com/ocaml/dune/commit/6b1631b3d47556b77cf1f9d9a3e3649490539c78"
+        },
+        "date": 1796006741042,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.81743761542,
             "unit": "seconds"
           }
         ]

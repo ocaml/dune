@@ -75,6 +75,23 @@ let run thunk =
     Git_test_utils.git_init_and_config_user (Path.of_string ".") >>> thunk ())
 ;;
 
+let%expect_test "run cleans up Git metadata" =
+  run Fiber.return;
+  printfn "after success: %b" (Sys.file_exists ".git");
+  (try
+     run (fun () ->
+       Fiber.of_thunk (fun () -> User_error.raise [ Pp.text "test failure" ]))
+   with
+   | Dune_util.Report_error.Already_reported -> ());
+  printfn "after failure: %b" (Sys.file_exists ".git");
+  [%expect
+    {|
+    after success: true
+    Error: test failure
+    after failure: true
+    |}]
+;;
+
 let%expect_test "downloading simple file" =
   let filename = plaintext_md in
   let port, server = serve_once ~filename in

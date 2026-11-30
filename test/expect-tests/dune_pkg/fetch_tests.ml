@@ -70,9 +70,14 @@ let run thunk =
   let config : Scheduler.Config.t =
     { concurrency = 1; print_ctrl_c_warning = false; watch_exclusions = [] }
   in
-  Scheduler.Run.go config (fun () ->
-    let open Fiber.O in
-    Git_test_utils.git_init_and_config_user (Path.of_string ".") >>> thunk ())
+  let git_dir = Path.of_string ".git" in
+  let git_dir_exists = Sys.file_exists (Path.to_string git_dir) in
+  Exn.protect
+    ~f:(fun () ->
+      Scheduler.Run.go config (fun () ->
+        let open Fiber.O in
+        Git_test_utils.git_init_and_config_user (Path.of_string ".") >>> thunk ()))
+    ~finally:(fun () -> if not git_dir_exists then Path.rm_rf git_dir)
 ;;
 
 let%expect_test "run cleans up Git metadata" =
@@ -86,9 +91,9 @@ let%expect_test "run cleans up Git metadata" =
   printfn "after failure: %b" (Sys.file_exists ".git");
   [%expect
     {|
-    after success: true
+    after success: false
     Error: test failure
-    after failure: true
+    after failure: false
     |}]
 ;;
 

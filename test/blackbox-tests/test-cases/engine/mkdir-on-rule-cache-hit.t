@@ -190,3 +190,25 @@ CR: The flush failure prevents close_out from closing the descriptor.
 
   $ grep -c 'close(.*</dev/full>' flush.trace || true
   0
+
+The action runner should close its duplicate trace descriptor if preparing the
+sandbox wrapper fails, before it can spawn a worker.
+
+  $ mkdir no-bwrap
+  $ ln -s "$(command -v dune)" no-bwrap/dune
+  $ PATH="$PWD/no-bwrap" "$(command -v strace)" -y \
+  >   -e trace=fcntl,dup,close -o runner.trace dune build --sandbox-actions \
+  >   --trace-file runner-trace.csexp @flush-error > runner.log 2>&1
+  [1]
+  $ grep -q '^Error: unable to find bwrap in PATH$' runner.log
+  $ trace_fd=$(grep -E 'F_DUPFD|^dup' runner.trace \
+  >   | sed -n 's/.* = \([0-9]*\)<.*runner-trace.csexp>$/\1/p' || true)
+
+CR: The duplicate is never closed when wrapper setup fails.
+
+  $ if [ -n "$trace_fd" ] && ! grep -q "^close($trace_fd<" runner.trace; then
+  >   echo 'trace descriptor leaked'
+  > else
+  >   echo 'no trace descriptor leak'
+  > fi
+  trace descriptor leaked

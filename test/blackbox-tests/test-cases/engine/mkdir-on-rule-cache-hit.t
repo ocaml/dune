@@ -166,3 +166,27 @@ CR: Dune does not close the captured output descriptor when spawning fails.
 
   $ grep -c 'close(.*dune_.*stdout>' spawn-exec.trace
   1
+
+A failed flush should still close the redirected output channel.
+
+  $ make_dune_project 3.26
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (alias flush-error)
+  >  (action
+  >   (no-infer
+  >    (progn
+  >     (run ln -s /dev/full sink)
+  >     (with-stdout-to sink
+  >      (progn (echo hello) (echo world)))))))
+  > EOF
+  $ strace -y -e trace=openat,close -o flush.trace dune build @flush-error > flush.log 2>&1
+  [1]
+  $ grep -q '^Error: No space left on device$' flush.log
+  $ grep -c 'openat(.*sink.*= [0-9]*</dev/full>' flush.trace
+  1
+
+CR: The flush failure prevents close_out from closing the descriptor.
+
+  $ grep -c 'close(.*</dev/full>' flush.trace || true
+  0

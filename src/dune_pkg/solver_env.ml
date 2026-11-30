@@ -1,6 +1,6 @@
 open Import
 
-module With = struct
+module Qualifiers = struct
   module Value = struct
     module T = struct
       type t =
@@ -269,42 +269,46 @@ end
 module T = struct
   type t =
     { variables : Variables.t
-    ; with_ : With.Value.t With.t
+    ; qualifiers : Qualifiers.Value.t Qualifiers.t
     }
 
-  let to_dyn { variables; with_ } =
+  let to_dyn { variables; qualifiers } =
     Dyn.record
       [ "variables", Variables.to_dyn variables
-      ; "with", Repr.to_dyn (With.repr With.Value.repr) with_
+      ; "qualifiers", Repr.to_dyn (Qualifiers.repr Qualifiers.Value.repr) qualifiers
       ]
   ;;
 
-  let equal { variables; with_ } t =
-    Variables.equal variables t.variables && With.equal With.Value.equal with_ t.with_
+  let equal { variables; qualifiers } t =
+    Variables.equal variables t.variables
+    && Qualifiers.equal Qualifiers.Value.equal qualifiers t.qualifiers
   ;;
 
-  let compare { variables; with_ } t =
+  let compare { variables; qualifiers } t =
     let open Ordering.O in
     let= () = Variables.compare variables t.variables in
-    With.compare With.Value.compare with_ t.with_
+    Qualifiers.compare Qualifiers.Value.compare qualifiers t.qualifiers
   ;;
 end
 
 include T
 include Comparable.Make (T)
 
-let hash { variables; with_ } =
-  Tuple.T2.hash Variables.hash (With.hash With.Value.hash) (variables, with_)
+let hash { variables; qualifiers } =
+  Tuple.T2.hash
+    Variables.hash
+    (Qualifiers.hash Qualifiers.Value.hash)
+    (variables, qualifiers)
 ;;
 
-let make variables with_ = { variables; with_ }
+let make variables qualifiers = { variables; qualifiers }
 
-let pp { variables; with_ } =
-  let with_ =
+let pp { variables; qualifiers } =
+  let qualifiers =
     List.filter
-      [ Package_variable_name.with_test, with_.with_test
-      ; Package_variable_name.with_doc, with_.with_doc
-      ; Package_variable_name.with_dev_setup, with_.with_dev_setup
+      [ Package_variable_name.with_test, qualifiers.with_test
+      ; Package_variable_name.with_doc, qualifiers.with_doc
+      ; Package_variable_name.with_dev_setup, qualifiers.with_dev_setup
       ]
       ~f:(fun (variable, _) -> not (Variables.mem variables variable))
   in
@@ -312,16 +316,16 @@ let pp { variables; with_ } =
     (Pp.concat
        ~sep:Pp.cut
        [ Variables.pp variables
-       ; Pp.enumerate with_ ~f:(fun (variable, value) ->
+       ; Pp.enumerate qualifiers ~f:(fun (variable, value) ->
            Pp.textf
              "%s = %s"
              (Package_variable_name.to_string variable)
-             (With.Value.to_string value))
+             (Qualifiers.Value.to_string value))
        ])
 ;;
 
 let variables t = t.variables
-let with_ t = t.with_
+let qualifiers t = t.qualifiers
 let get t = Variables.get t.variables
 let extend t variables = { t with variables = Variables.extend t.variables variables }
 
@@ -335,7 +339,7 @@ let add_sentinel_values_for_unset_platform_vars t =
 
 let without_test t =
   { variables = Variables.unset t.variables Package_variable_name.with_test
-  ; with_ = { t.with_ with with_test = With.Value.None }
+  ; qualifiers = { t.qualifiers with with_test = Qualifiers.Value.None }
   }
 ;;
 
@@ -348,7 +352,7 @@ let default_variables =
     Variables.set acc name value)
 ;;
 
-let combine ~dune_version ~current_system ~context ~with_ ~unset =
+let combine ~dune_version ~current_system ~context ~qualifiers ~unset =
   let variables =
     [ current_system; context ]
     |> List.filter_opt
@@ -359,10 +363,10 @@ let combine ~dune_version ~current_system ~context ~with_ ~unset =
     | None -> variables
     | Some unset -> Variables.unset_multi variables unset
   in
-  let default = With.default ~dune_version in
-  let { With.with_test; with_doc; with_dev_setup } = with_ in
+  let default = Qualifiers.default ~dune_version in
+  let { Qualifiers.with_test; with_doc; with_dev_setup } = qualifiers in
   { variables
-  ; with_ =
+  ; qualifiers =
       { with_test = Option.value with_test ~default:default.with_test
       ; with_doc = Option.value with_doc ~default:default.with_doc
       ; with_dev_setup = Option.value with_dev_setup ~default:default.with_dev_setup
@@ -370,7 +374,7 @@ let combine ~dune_version ~current_system ~context ~with_ ~unset =
   }
 ;;
 
-let to_env ~local { variables; with_ } variable =
+let to_env ~local { variables; qualifiers } variable =
   match Variables.to_env variables variable with
   | Some _ as value -> value
   | None ->
@@ -382,13 +386,14 @@ let to_env ~local { variables; with_ } variable =
        in
        let value =
          if Package_variable_name.equal variable_name Package_variable_name.with_test
-         then Some with_.with_test
+         then Some qualifiers.with_test
          else if Package_variable_name.equal variable_name Package_variable_name.with_doc
-         then Some with_.with_doc
+         then Some qualifiers.with_doc
          else if
            Package_variable_name.equal variable_name Package_variable_name.with_dev_setup
-         then Some with_.with_dev_setup
+         then Some qualifiers.with_dev_setup
          else None
        in
-       Option.map value ~f:(fun value -> OpamVariable.B (With.Value.to_bool value ~local)))
+       Option.map value ~f:(fun value ->
+         OpamVariable.B (Qualifiers.Value.to_bool value ~local)))
 ;;

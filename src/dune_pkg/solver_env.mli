@@ -64,7 +64,7 @@ end
 
 (** Whether and for which packages to enable dev-setup, doc and test
     qualifiers. *)
-module With : sig
+module Qualifiers : sig
   (** Which packages one of these variables applies to. *)
   module Value : sig
     type t =
@@ -100,13 +100,13 @@ end
 (** An environment in which package dependencies are solved. *)
 type t
 
-val make : Variables.t -> With.Value.t With.t -> t
+val make : Variables.t -> Qualifiers.Value.t Qualifiers.t -> t
 val equal : t -> t -> bool
 val hash : t -> int
 val compare : t -> t -> ordering
 val to_dyn : t -> Dyn.t
 val variables : t -> Variables.t
-val with_ : t -> With.Value.t With.t
+val qualifiers : t -> Qualifiers.Value.t Qualifiers.t
 val pp : t -> 'a Pp.t
 
 (** [get t name] is [Variables.get (variables t) name]. *)
@@ -126,7 +126,7 @@ val add_sentinel_values_for_unset_platform_vars : t -> t
 (** [without_test t] is [t] where "with-test" applies to no package. *)
 val without_test : t -> t
 
-(** [combine ~dune_version ~current_system ~context ~with_ ~unset] is the
+(** [combine ~dune_version ~current_system ~context ~qualifiers ~unset] is the
     combination of the default variables, [current_system] and [context] in
     increasing priority order and with variables in [unset] removed.
 
@@ -134,16 +134,16 @@ val without_test : t -> t
     - ["opam-version"], set to the version of opam vendored in Dune;
     - ["post"], set to ["true"].
 
-    The values absent from [with_] default to:
-    - {!With.Value.Local} for ["with-test"];
-    - {!With.Value.None} for ["with-doc"];
-    - {!With.Value.Local} for ["with-dev-setup"] when [dune_version] is 3.26 or
-      later, {!With.Value.None} before. *)
+    The values absent from [qualifiers] default to:
+    - {!Qualifiers.Value.Local} for ["with-test"];
+    - {!Qualifiers.Value.None} for ["with-doc"];
+    - {!Qualifiers.Value.Local} for ["with-dev-setup"] when [dune_version] is 3.26 or
+      later, {!Qualifiers.Value.None} before. *)
 val combine
   :  dune_version:Dune_lang.Syntax.Version.t
   -> current_system:Variables.t option
   -> context:Variables.t option
-  -> with_:With.Value.t option With.t
+  -> qualifiers:Qualifiers.Value.t option Qualifiers.t
   -> unset:Package_variable_name.Set.t option
   -> t
 

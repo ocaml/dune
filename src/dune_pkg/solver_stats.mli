@@ -22,7 +22,7 @@ module Expanded_variable_bindings : sig
   type t =
     { variable_values : (Package_variable_name.t * Variable_value.t) list
     ; unset_variables : Package_variable_name.t list
-    ; with_ : Solver_env.With.Value.t Solver_env.With.t
+    ; qualifiers : Solver_env.Qualifiers.Value.t Solver_env.Qualifiers.t
     }
 
   val empty : t

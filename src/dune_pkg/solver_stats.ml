@@ -33,23 +33,25 @@ module Expanded_variable_bindings = struct
   type t =
     { variable_values : (Package_variable_name.t * Variable_value.t) list
     ; unset_variables : Package_variable_name.t list
-    ; with_ : Solver_env.With.Value.t Solver_env.With.t
+    ; qualifiers : Solver_env.Qualifiers.Value.t Solver_env.Qualifiers.t
     }
 
-  (* What lockdirs which do not record [with_] were solved with. *)
-  let default_with =
-    { Solver_env.With.with_test = Solver_env.With.Value.Local
+  (* What lockdirs which do not record [qualifiers] were solved with. *)
+  let default_qualifiers =
+    { Solver_env.Qualifiers.with_test = Solver_env.Qualifiers.Value.Local
     ; with_doc = None
     ; with_dev_setup = None
     }
   ;;
 
-  let empty = { variable_values = []; unset_variables = []; with_ = default_with }
+  let empty =
+    { variable_values = []; unset_variables = []; qualifiers = default_qualifiers }
+  ;;
 
   let of_variable_set variables solver_env =
     Package_variable_name.Set.to_list variables
     |> List.fold_left
-         ~init:{ empty with with_ = Solver_env.with_ solver_env }
+         ~init:{ empty with qualifiers = Solver_env.qualifiers solver_env }
          ~f:(fun acc variable ->
            match Solver_env.get solver_env variable with
            | Some value ->
@@ -67,11 +69,13 @@ module Expanded_variable_bindings = struct
            (repeat (pair Package_variable_name.decode Variable_value.decode))
        and+ unset_variables =
          field "unset_variables" ~default:[] (repeat Package_variable_name.decode)
-       and+ with_ = field "qualifiers" ~default:default_with Solver_env.With.decode in
-       { variable_values; unset_variables; with_ })
+       and+ qualifiers =
+         field "qualifiers" ~default:default_qualifiers Solver_env.Qualifiers.decode
+       in
+       { variable_values; unset_variables; qualifiers })
   ;;
 
-  let encode { variable_values; unset_variables; with_ } =
+  let encode { variable_values; unset_variables; qualifiers } =
     let open Dune_lang.Encoder in
     (if List.is_empty variable_values
      then []
@@ -89,16 +93,19 @@ module Expanded_variable_bindings = struct
              (string "unset_variables"
               :: List.map ~f:Package_variable_name.encode unset_variables)
          ])
-    @ [ Dune_sexp.List (string "qualifiers" :: Solver_env.With.encode with_) ]
+    @ [ Dune_sexp.List (string "qualifiers" :: Solver_env.Qualifiers.encode qualifiers) ]
   ;;
 
-  let equal { variable_values; unset_variables; with_ } t =
+  let equal { variable_values; unset_variables; qualifiers } t =
     List.equal
       (Tuple.T2.equal Package_variable_name.equal Variable_value.equal)
       variable_values
       t.variable_values
     && List.equal Package_variable_name.equal unset_variables t.unset_variables
-    && Solver_env.With.equal Solver_env.With.Value.equal with_ t.with_
+    && Solver_env.Qualifiers.equal
+         Solver_env.Qualifiers.Value.equal
+         qualifiers
+         t.qualifiers
   ;;
 
   let repr =
@@ -112,20 +119,22 @@ module Expanded_variable_bindings = struct
           "unset_variables"
           Repr.(list Package_variable_name.repr)
           ~get:(fun t -> t.unset_variables)
-      ; Repr.field "with" (Solver_env.With.repr Solver_env.With.Value.repr) ~get:(fun t ->
-          t.with_)
+      ; Repr.field
+          "qualifiers"
+          (Solver_env.Qualifiers.repr Solver_env.Qualifiers.Value.repr)
+          ~get:(fun t -> t.qualifiers)
       ]
   ;;
 
   let to_dyn = Repr.to_dyn repr
 
-  let to_solver_env { variable_values; unset_variables = _; with_ } =
+  let to_solver_env { variable_values; unset_variables = _; qualifiers } =
     Solver_env.make
       (List.fold_left
          variable_values
          ~init:Solver_env.Variables.empty
          ~f:(fun acc (variable, value) -> Solver_env.Variables.set acc variable value))
-      with_
+      qualifiers
   ;;
 
   let validate_against_solver_env t solver_env =
@@ -164,29 +173,29 @@ module Expanded_variable_bindings = struct
               (Variable_value.to_string variable_value)
           ]
           ~hints));
-    let with_ = Solver_env.with_ solver_env in
+    let qualifiers = Solver_env.qualifiers solver_env in
     let validate variable_name value workspace_value =
-      if not (Solver_env.With.Value.equal value workspace_value)
+      if not (Solver_env.Qualifiers.Value.equal value workspace_value)
       then
         User_error.raise
           [ Pp.textf
               "The dependency solution relies on %S being %s but the workspace sets it \
                to %s."
               (Package_variable_name.to_string variable_name)
-              (Solver_env.With.Value.to_string value)
-              (Solver_env.With.Value.to_string workspace_value)
+              (Solver_env.Qualifiers.Value.to_string value)
+              (Solver_env.Qualifiers.Value.to_string workspace_value)
           ]
           ~hints
     in
-    validate Package_variable_name.with_test t.with_.with_test with_.with_test;
-    validate Package_variable_name.with_doc t.with_.with_doc with_.with_doc;
+    validate Package_variable_name.with_test t.qualifiers.with_test qualifiers.with_test;
+    validate Package_variable_name.with_doc t.qualifiers.with_doc qualifiers.with_doc;
     validate
       Package_variable_name.with_dev_setup
-      t.with_.with_dev_setup
-      with_.with_dev_setup
+      t.qualifiers.with_dev_setup
+      qualifiers.with_dev_setup
   ;;
 
-  let remove_platform_specific { variable_values; unset_variables; with_ } =
+  let remove_platform_specific { variable_values; unset_variables; qualifiers } =
     let is_platform_specific variable_name =
       Package_variable_name.Set.mem Package_variable_name.platform_specific variable_name
     in
@@ -194,7 +203,7 @@ module Expanded_variable_bindings = struct
         List.filter variable_values ~f:(fun (variable_name, _) ->
           not (is_platform_specific variable_name))
     ; unset_variables = List.filter unset_variables ~f:(Fun.negate is_platform_specific)
-    ; with_
+    ; qualifiers
     }
   ;;
 end

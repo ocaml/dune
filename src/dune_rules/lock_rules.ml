@@ -72,9 +72,10 @@ module Spec = struct
       ; ( "solver_env"
         , Dune_lang.to_sexp
             (Solver_env.Variables.encode (Solver_env.variables solver_env)) )
-      ; ( "with"
+      ; ( "qualifiers"
         , Dune_lang.to_sexp
-            (Dune_lang.List (Solver_env.With.encode (Solver_env.with_ solver_env))) )
+            (Dune_lang.List
+               (Solver_env.Qualifiers.encode (Solver_env.qualifiers solver_env))) )
       ; ( "platform_overlays"
         , Dune_lang.to_sexp
             (Dune_lang.Encoder.list Solver_env.Variables.encode platform_overlays) )

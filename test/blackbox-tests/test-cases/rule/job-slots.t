@@ -59,13 +59,16 @@ commands that compute job slots:
   $ dune trace cat | jq -sr '
   >   [.[] | select(.cat == "process" and .name == "start")
   >    | .args | select(.target_files != null)
-  >    | {target: (.target_files[0] | split("/") | last), job_slots}]
+  >    | {target: (.target_files[0] |
+  >        if contains("/.actions/") then "job_slots probe"
+  >        else split("/") | last end), job_slots}]
   >   | group_by(.target)[]
   >   | "\(.[0].target): \(map(.job_slots) | sort)"'
   default: [1]
-  half: [1,2]
-  run: [1,3]
-  too-many: [1,4]
+  half: [2]
+  job_slots probe: [1,1,1]
+  run: [3]
+  too-many: [4]
 
 A change of the total number of job slots does not re-run the rule or the
 job_slots command:
@@ -102,13 +105,9 @@ dependencies to the rule or trigger a rebuild:
   >  (action (with-stdout-to %{target} (bash "echo $DUNE_JOB_SLOTS"))))
   > EOF
 
-CR: Expanding job_slots in the rule's action builder adds its inferred
-dependencies to the rule digest, causing both the probe and the rule to re-run.
-
   $ dune build -j 4 ./half
-  job_slots ran
   $ cat _build/default/half
-  1
+  2
 
 When the rule needs to run again, the probe uses the new job limit and any
 updated job_slots command:
@@ -145,6 +144,19 @@ updated job_slots command:
   $ cat _build/default/refresh
   1
 
+Rebuilding again with the same job limit reuses the cached probe result, while
+changing -j (DUNE_JOBS) re-runs the probe:
+
+  $ echo fourth > input
+  $ dune build -j 3 refresh
+  $ cat _build/default/refresh
+  1
+  $ echo fifth > input
+  $ dune build -j 4 refresh
+  refresh probe ran
+  $ cat _build/default/refresh
+  1
+
 Alias rules also ignore changes to job_slots until the rule needs to run again:
 
   $ echo first > alias-input
@@ -176,11 +188,7 @@ Alias rules also ignore changes to job_slots until the rule needs to run again:
   >  (action (bash "echo \"alias action: $DUNE_JOB_SLOTS\"")))
   > EOF
 
-CR: Inferred dependencies from job_slots also invalidate cached alias rules.
-
   $ dune build -j 2 @slot-alias
-  alias probe ran
-  alias action: 1
 
   $ echo second > alias-input
   $ dune build -j 2 @slot-alias
@@ -201,33 +209,27 @@ values are rejected before the rule's action runs:
 
   $ write_slot_rule foo
   $ dune build -j 4 ./bad
-  File "dune", lines 1-4, characters 0-111:
-  1 | (rule
-  2 |  (target bad)
+  File "dune", line 3, characters 12-22:
   3 |  (job_slots (echo foo))
-  4 |  (action (with-stdout-to %{target} (bash "echo $DUNE_JOB_SLOTS"))))
+                  ^^^^^^^^^^
   Error: The job_slots command must print a positive integer, but it printed
   "foo".
   [1]
 
   $ write_slot_rule 0
   $ dune build -j 4 ./bad
-  File "dune", lines 1-4, characters 0-109:
-  1 | (rule
-  2 |  (target bad)
+  File "dune", line 3, characters 12-20:
   3 |  (job_slots (echo 0))
-  4 |  (action (with-stdout-to %{target} (bash "echo $DUNE_JOB_SLOTS"))))
+                  ^^^^^^^^
   Error: The job_slots command must print a positive integer, but it printed
   "0".
   [1]
 
   $ write_slot_rule -3
   $ dune build -j 4 ./bad
-  File "dune", lines 1-4, characters 0-110:
-  1 | (rule
-  2 |  (target bad)
+  File "dune", line 3, characters 12-21:
   3 |  (job_slots (echo -3))
-  4 |  (action (with-stdout-to %{target} (bash "echo $DUNE_JOB_SLOTS"))))
+                  ^^^^^^^^^
   Error: The job_slots command must print a positive integer, but it printed
   "-3".
   [1]
@@ -312,11 +314,7 @@ rule's inputs. Print its directory to stderr so stdout is still a slot count.
   >  (action (bash "echo \"action: $(pwd)\"; test -f rule-input")))
   > EOF
 
-CR: The probe runs in the regular build directory, where it can see the rule's
-input even though the input is not needed for the slot calculation.
-
   $ dune build @sandboxed > sandboxed.log 2>&1
   $ censor < sandboxed.log
-  job_slots: $PWD/_build/default
-  job_slots sees rule-input
-  action: $PWD/_build/.sandbox/$DIGEST/default
+  job_slots: $PWD/_build/.sandbox/$DIGEST1/default
+  action: $PWD/_build/.sandbox/$DIGEST2/default

@@ -446,6 +446,7 @@ and execute_action_for_rule
       ~loc
       ~execution_parameters
       ~sandbox_mode
+      ~job_slots
       ~(targets : Targets.Validated.t)
   : Exec_result.t Fiber.t
   =
@@ -457,7 +458,7 @@ and execute_action_for_rule
       ; can_use_sandbox_policy
       ; sandbox = _
       ; corrections
-      ; job_slots
+      ; job_slots = _
       }
     =
     props
@@ -722,6 +723,11 @@ and execute_rule_action
             Fiber.return (produced_targets, dynamic_deps_stages)
           | None ->
             (* Step IV. Execute the build action. *)
+            let* job_slots =
+              match props.job_slots with
+              | None -> Fiber.return 1
+              | Some job_slots -> Memo.run job_slots
+            in
             let* exec_result =
               execute_action_for_rule
                 ~rule_kind
@@ -731,6 +737,7 @@ and execute_rule_action
                 ~loc
                 ~execution_parameters
                 ~sandbox_mode
+                ~job_slots
                 ~targets
             in
             (* Step V. Examine produced targets and store them to the shared

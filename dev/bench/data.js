@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796051720243,
+  "lastUpdate": 1796051728894,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504076,6 +504076,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 63.56088308941333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "00fc8f14a4368e70cacc280228af0672989fb24d",
+          "message": "test(action-runner): reproduce a trace descriptor leak during setup failure (#17354)\n\nAdd a regression test for the duplicated trace descriptor left open when\naction-runner setup fails before spawning a worker.\n\nRun with `--sandbox-actions` and a PATH without `bwrap`, then inspect\nthe descriptor duplication and closes with `strace`. This records the\ncurrent leak; the fix will follow separately.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T22:54:19+08:00",
+          "tree_id": "157da9ae4f56f547067f9ac2d8acc962eb806e75",
+          "url": "https://github.com/ocaml/dune/commit/00fc8f14a4368e70cacc280228af0672989fb24d"
+        },
+        "date": 1796051727691,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5306228121133334,
             "unit": "seconds"
           }
         ]

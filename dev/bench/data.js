@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796051728894,
+  "lastUpdate": 1796052334481,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -703829,6 +703829,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8917391444200002,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ajumashukurov@gmail.com",
+            "name": "khan",
+            "username": "aikhanjum"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "612857a11fb1b253a339f909ffca2bcf9ae141ac",
+          "message": "fix(describe): accept absolute paths in `dune describe pp` (#17340)\n\nFixes #15093.\n\n`dune describe pp $PWD/bin/main.ml` crashed with an internal error,\n`\"Local.relative: received absolute path\"`, while `dune describe pp\nbin/main.ml` worked. The FILE argument went through `Path.of_string` and\nwas then joined onto the build directory with `Path.Build.relative`,\nwhich raises on an absolute path.\n\nThis resolves FILE with `Common.source_path`, the helper from #16135\nthat `dune utop`, `dune ocaml top-module` and `dune ocaml inferred-mli`\nalready use, and appends the result to the context's build directory. So\n`dune describe pp` now handles paths the way those commands do. An\nabsolute path inside the workspace works the same as the relative form.\nAn absolute path outside the workspace fails with \"Path is not a\ndescendant of the workspace root.\" instead of an internal error. A\nrelative path given from a subdirectory is resolved from that\nsubdirectory, where before it was resolved from the workspace root and\nfailed with `_build/default/bar.ml does not exist`.\n\nTests\n\n- New cram test\n`test/blackbox-tests/test-cases/absolute-paths/describe-pp-absolute.t`,\nbased on the reproduction in #15113. It uses a sed preprocessor so the\noutput shows the pp step ran, and covers a relative path, absolute paths\nto a file at the root and in a subdirectory, a relative path from a\nsubdirectory, and an absolute path outside the workspace.\n- The first commit adds the test against current behavior, where both\nabsolute paths and the outside path crash and the subdirectory case\ncan't find the file. The second commit is the fix, so its test diff\nshows the change.\n\nValidation on main a826a2cb5, macOS arm64, OCaml 5.5.0\n\n- Without the fix, the test records the crash on the same upstream\ncommit. With it, the test passes, and so do `dune runtest\ntest/blackbox-tests/test-cases/describe\ntest/blackbox-tests/test-cases/absolute-paths`.\n- `dune build @check` passes, and `dune build @fmt` passes with\nOCamlformat 0.30.0.\n- `dune build @check @runtest` fails only in\n`test/expect-tests/fsevents/fsevents_tests.ml`, where FSEvents reports\n`Unknown` instead of `Create` on this machine, and that test fails the\nsame way on an unchanged checkout of a826a2cb5.\n- On macOS, an absolute path through a symlinked directory, such as\n`/tmp/x/foo.ml` for a workspace whose physical path is `/private/tmp/x`,\nstill gets \"Path is not a descendant of the workspace root.\", because\n`Common.source_path` compares against the physical working directory.\n`dune ocaml top-module` does the same, so I left that to the shared\nhelper.\n- Linux, Windows and hosted CI were not run locally.\n\nAI assistance was used to investigate the issue, write the fix and\ntests, and run local validation.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nSigned-off-by: Aikhan Jumashukurov <117706338+aikhanj@users.noreply.github.com>\nCo-authored-by: Aikhan Jumashukurov <117706338+aikhanj@users.noreply.github.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T23:14:46+08:00",
+          "tree_id": "d897e86553dfc03509e627348a6b82e45f2a471f",
+          "url": "https://github.com/ocaml/dune/commit/612857a11fb1b253a339f909ffca2bcf9ae141ac"
+        },
+        "date": 1796052039210,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.2959635459,
             "unit": "seconds"
           }
         ]

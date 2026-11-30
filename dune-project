@@ -4,7 +4,7 @@
 ;; by running [$ dune build @opam --auto-promote].
 (name dune)
 
-(format_generated_corrections true)
+(format_generated_corrections false)
 
 (generate_opam_files true)
 (opam_file_location inside_opam_directory)

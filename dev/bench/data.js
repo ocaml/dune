@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796058457182,
+  "lastUpdate": 1796058464181,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504308,6 +504308,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 47.07867067734667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3786cd63c3bb05313c8c7f8eda535cee0d1225e0",
+          "message": "refactor(engine): use workspace rule-cache state directly (#17359)\n\nUse the rule-cache record already loaded lazily by `Workspace_cache`\ninstead of redeclaring its fields and wrapping it in a second lazy\nvalue. Cache behavior and the on-disk format are unchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T00:54:05+08:00",
+          "tree_id": "6a86a4f24b9fa4888253d7de6515277f056fd68e",
+          "url": "https://github.com/ocaml/dune/commit/3786cd63c3bb05313c8c7f8eda535cee0d1225e0"
+        },
+        "date": 1796058463228,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.44683631178000005,
             "unit": "seconds"
           }
         ]

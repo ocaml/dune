@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796017325675,
+  "lastUpdate": 1796017518493,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503757,6 +503757,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4912565570133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "941053a0b1bd755c6713ed8d9e0571bcfde6b86e",
+          "message": "refactor: add Mach-O magic recognition (#17348)\n\nRecognize thin and universal Mach-O magic values in preparation for\nfiltering artifact signing. Split from anmonteiro/dune#278.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-29T21:31:07-08:00",
+          "tree_id": "a3a9e0f68a1a668843e84047382f7170a709c6cb",
+          "url": "https://github.com/ocaml/dune/commit/941053a0b1bd755c6713ed8d9e0571bcfde6b86e"
+        },
+        "date": 1796017517915,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.09835013406666,
             "unit": "seconds"
           }
         ]

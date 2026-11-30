@@ -718,18 +718,20 @@ end = struct
          Memo.return ())
   ;;
 
+  let watch_via_parent accessed_path =
+    let path_to_watch =
+      Option.value (Path.Outside_build_dir.parent accessed_path) ~default:accessed_path
+    in
+    watch_or_record_path ~accessed_path ~path_to_watch
+  ;;
+
   let memo_for_watching_via_parent =
     Memo.create
       "fs_memo_for_watching_via_parent"
       ~input:(module Path.Outside_build_dir)
       ~initial_store_size:4096
       (fun accessed_path ->
-         let path_to_watch =
-           Option.value
-             (Path.Outside_build_dir.parent accessed_path)
-             ~default:accessed_path
-         in
-         watch_or_record_path ~accessed_path ~path_to_watch;
+         watch_via_parent accessed_path;
          Memo.return ())
   ;;
 

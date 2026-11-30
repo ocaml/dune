@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796054058330,
+  "lastUpdate": 1796054150745,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -703945,6 +703945,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.821285312626667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a0948741fa0b21b531b5143741f64bf7daa0d3d2",
+          "message": "fix(engine): run job-slot probes in their own sandbox (#17259)\n\nRun the `job_slots` probe in a separate sandbox without staging the\nrule’s inputs. Evaluate it only when the rule needs to run, and pass the\nresulting count to the rule without adding it to the cache key.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-11-30T23:43:50+08:00",
+          "tree_id": "ce667071f27f365fa733c83d0005878ebba36715",
+          "url": "https://github.com/ocaml/dune/commit/a0948741fa0b21b531b5143741f64bf7daa0d3d2"
+        },
+        "date": 1796053803489,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.29864273636,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796020172220,
+  "lastUpdate": 1796020391837,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -503815,6 +503815,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3640148883133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8c0fd448d13200a5d73fa7352243a8e806936ceb",
+          "message": "fix: skip signing non-Mach-O artifacts after substitution (#17349)\n\nSkip signing scripts and plain bytecode after artifact substitution.\nFixes the regression covered by #17338.\n\nUses the detector from #17348; split from anmonteiro/dune#278.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-11-29T22:20:30-08:00",
+          "tree_id": "4713321e97156c50c255ff72723ac8900eb84272",
+          "url": "https://github.com/ocaml/dune/commit/8c0fd448d13200a5d73fa7352243a8e806936ceb"
+        },
+        "date": 1796020390107,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 41.6226629205,
             "unit": "seconds"
           }
         ]

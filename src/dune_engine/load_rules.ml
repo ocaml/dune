@@ -547,35 +547,28 @@ type restriction =
   | Unrestricted
   | Restricted of Path.Unspecified.w Dir_set.t
 
-let source_subdirs_of_build_dir ~dir =
-  let module Source_tree = (val (Build_config.get ()).source_tree) in
-  let corresponding_source_dir =
-    match Dpath.analyse_target dir with
-    | Alias _ | Anonymous_action _ | Other _ -> Memo.return None
-    | Regular (_ctx, sub_dir) -> Source_tree.find_dir sub_dir
-  in
-  corresponding_source_dir
-  >>| function
-  | None -> Filename.Array.Set.empty
-  | Some dir -> Source_tree.Dir.sub_dir_names dir
-;;
-
 let rec load_build_directory build_dir : Loaded.t Memo.t =
   Memo.exec (Lazy.force load_build_dir_memo) build_dir
 
-and allowed_by_parent ({ Build_directory.dir; context_type; _ } as build_dir)
+and allowed_by_parent
+      ({ Build_directory.dir; context_name = _; context_type; sub_dir = _ } as build_dir)
   : restriction Memo.t
   =
   match Build_directory.parent build_dir with
   | None -> Memo.return (Restricted Dir_set.just_the_root)
   | Some parent ->
     let subdir = Path.Build.basename dir in
-    let* source_subdirs =
+    let* is_source_subdir =
       match context_type with
-      | Context_type.Empty -> Memo.return Filename.Array.Set.empty
-      | With_sources _ -> source_subdirs_of_build_dir ~dir:parent.dir
+      | Empty -> Memo.return false
+      | With_sources _ ->
+        let module Source_tree = (val (Build_config.get ()).source_tree) in
+        Source_tree.find_dir parent.sub_dir
+        >>| (function
+         | None -> false
+         | Some dir -> Filename.Array.Set.mem (Source_tree.Dir.sub_dir_names dir) subdir)
     in
-    if Filename.Array.Set.mem source_subdirs subdir
+    if is_source_subdir
     then Memo.return Unrestricted
     else
       let+ loaded = load_build_directory parent in
@@ -584,7 +577,7 @@ and allowed_by_parent ({ Build_directory.dir; context_type; _ } as build_dir)
          | Build { allowed_subdirs; _ } -> Dir_set.descend allowed_subdirs subdir
          | Under_directory_target { directory_target_ancestor } ->
            Code_error.raise
-             "Load_rules.allowed_dirs: parent is under a directory target"
+             "Load_rules.allowed_by_parent: parent is under a directory target"
              [ "dir", Path.Build.to_dyn parent.dir
              ; "subdir", Filename.to_dyn subdir
              ; "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor

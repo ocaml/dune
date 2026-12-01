@@ -220,7 +220,7 @@ let add_deps t facts ~expand_aliases =
   match t with
   | No_sandbox _ -> Fiber.return ()
   | Sandboxed t ->
-    let dirs = Dep.Facts.necessary_dirs_for_sandboxing facts in
+    let dirs = Dep.Facts.necessary_dirs_for_sandboxing facts ~expand_aliases in
     let deps = Dep.Facts.paths facts ~expand_aliases in
     Fiber.Mutex.with_lock t.mutex ~f:(fun () ->
       let open Fiber.O in

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796137792927,
+  "lastUpdate": 1796137800152,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -704699,6 +704699,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1669388309666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3f96784777495ed7edbde6335621e72eb871ce0",
+          "message": "feat(rules): require an experimental extension for job_slots (#17368)\n\nMake job-slot reservations experimental so the feature can evolve\nwithout a stable syntax commitment. Both `job_slots` forms now require\n`(using job_slots 0.1)` in `dune-project`, retaining the Dune 3.26\nminimum.\n\nDocument the opt-in and cover missing declarations and unsupported\nversions. Existing job-slot tests explicitly enable the extension.\nFollows up on #17364.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T22:55:26+08:00",
+          "tree_id": "c9ab47afb9f0febe6cd4249e1a98e9313b715cd7",
+          "url": "https://github.com/ocaml/dune/commit/a3f96784777495ed7edbde6335621e72eb871ce0"
+        },
+        "date": 1796137356826,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.847272936993333,
             "unit": "seconds"
           }
         ]

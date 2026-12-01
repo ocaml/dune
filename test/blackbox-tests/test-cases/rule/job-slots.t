@@ -318,3 +318,64 @@ rule's inputs. Print its directory to stderr so stdout is still a slot count.
   $ censor < sandboxed.log
   job_slots: $PWD/_build/.sandbox/$DIGEST1/default
   action: $PWD/_build/.sandbox/$DIGEST2/default
+
+Dune infers dependencies from the job_slots action, builds them, and stages
+them in the probe sandbox without exposing the enclosing rule's inputs or
+adding them to the enclosing rule's cache key:
+
+  $ echo v1 > rule-input
+  $ cat >probe.ml <<'EOF'
+  > let () =
+  >   if Sys.file_exists "rule-input" then prerr_endline "probe sees rule-input";
+  >   print_endline "2"
+  > EOF
+  $ cat >dune <<'EOF'
+  > (executable
+  >  (name probe)
+  >  (modules probe))
+  > (rule
+  >  (target from-exe)
+  >  (deps rule-input)
+  >  (job_slots (run ./probe.exe))
+  >  (action (with-stdout-to %{target} (bash "echo $DUNE_JOB_SLOTS"))))
+  > (rule
+  >  (target generated-slots)
+  >  (deps slots-src)
+  >  (action (copy %{deps} %{target})))
+  > (rule
+  >  (target from-cat)
+  >  (deps rule-input)
+  >  (job_slots (cat generated-slots))
+  >  (action (with-stdout-to %{target} (bash "echo $DUNE_JOB_SLOTS"))))
+  > EOF
+  $ echo 2 > slots-src
+  $ dune build -j 4 ./from-exe ./from-cat
+  $ cat _build/default/from-exe _build/default/from-cat
+  2
+  2
+
+Changing an inferred dependency of job_slots does not rebuild a cached rule:
+
+  $ cat >probe.ml <<'EOF'
+  > let () =
+  >   if Sys.file_exists "rule-input" then prerr_endline "probe sees rule-input";
+  >   print_endline "3"
+  > EOF
+  $ echo 3 > slots-src
+  $ dune build -j 4 ./from-exe ./from-cat
+  $ dune trace cat | jq -s '
+  >   [.[] | select(.cat == "process" and .name == "start"
+  >                 and .args.target_files != null)] | length'
+  0
+  $ cat _build/default/from-exe _build/default/from-cat
+  2
+  2
+
+Once the enclosing rule has a cache miss, Dune rebuilds the inferred job_slots
+dependencies and uses their updated results:
+
+  $ echo v2 > rule-input
+  $ dune build -j 4 ./from-exe ./from-cat
+  $ cat _build/default/from-exe _build/default/from-cat
+  3
+  3

@@ -89,7 +89,8 @@ let interpret_and_add_job_slots sctx ~expander job_slots action =
       let var = Env.Var.of_string "DUNE_JOBS" in
       let action =
         let open Action_builder.O in
-        let expanded =
+        let+ () = Action_builder.env_var var
+        and+ action =
           Action_unexpanded.expand_no_targets
             job_slots
             Sandbox_config.needs_sandboxing
@@ -98,11 +99,6 @@ let interpret_and_add_job_slots sctx ~expander job_slots action =
             ~deps:Bindings.empty
             ~expander
             ~what:"job_slots commands"
-        in
-        (* Expand the action without building or staging inferred input files. *)
-        let+ () = Action_builder.env_var var
-        and+ action, _ =
-          Action_builder.of_memo (Action_builder.evaluate_and_collect_deps expanded)
         in
         if Action.is_dynamic action.action
         then User_error.raise ~loc [ Pp.text "job_slots cannot use dynamic-run." ];

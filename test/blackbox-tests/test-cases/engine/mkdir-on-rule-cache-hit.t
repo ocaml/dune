@@ -45,7 +45,7 @@ CR: Dune does not close the descriptor after the action fails.
 A stdin redirection should be closed when the command fails.
 
   $ printf 'input\n' > stdin-input.txt
-  $ dune build stdin-input.txt
+  $ dune build --wait-for-filesystem-clock stdin-input.txt
   $ cat > dune <<'EOF'
   > (rule
   >  (target stdin-leaked)

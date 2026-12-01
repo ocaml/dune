@@ -37,7 +37,7 @@ Remove a file and rebuild.
 
 Remove a directory and rebuild.
 
-  $ rm -rf d2
+  $ rm -rf d1/d2
   $ build d1
   Success
   $ cat d1/a d1/b d1/d2/c

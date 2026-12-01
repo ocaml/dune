@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796138040243,
+  "lastUpdate": 1796138048530,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504714,6 +504714,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.370303766140005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "74b6d0fb83c8bf70e457ff9036d0866e815cbb6d",
+          "message": "fix(sandbox): omit alias dependency directories when expansion is disabled (#17369)\n\nWhen `expand_aliases_in_sandbox` is disabled, alias dependencies should\nstill build, but their files and directories should not be staged in the\nsandbox. Make directory staging follow the same policy as file staging.\nThe regression test from #17285 checks the sandbox layout with expansion\ndisabled and enabled.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T22:57:38+08:00",
+          "tree_id": "fe3649edc434e6e2f34888a81e2752188f74a533",
+          "url": "https://github.com/ocaml/dune/commit/74b6d0fb83c8bf70e457ff9036d0866e815cbb6d"
+        },
+        "date": 1796138047463,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4461275357066667,
             "unit": "seconds"
           }
         ]

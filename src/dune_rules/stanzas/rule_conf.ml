@@ -14,7 +14,18 @@ module Job_slots = struct
     ; action : Loc.t * Dune_lang.Action.t
     }
 
+  let syntax =
+    Dune_lang.Syntax.create
+      ~name:(Dune_lang.Syntax.Name.parse "job_slots")
+      ~desc:"job slot reservation extension"
+      ~experimental:true
+      [ (0, 1), `Since (3, 26) ]
+  ;;
+
+  let () = Dune_project.Extension.register_simple syntax (return [])
+
   let decode =
+    let* () = Dune_lang.Syntax.since syntax (0, 1) in
     let short_form =
       let+ action = located Dune_lang.Action.decode_dune_file in
       { deps = Bindings.empty; action }

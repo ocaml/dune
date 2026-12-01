@@ -3,6 +3,7 @@ emitted inside the worker are stamped with the action runner name, and process
 events routed through the worker record the worker name and pid.
 
   $ make_dune_project 3.26
+  $ echo '(using job_slots 0.1)' >> dune-project
   $ export DUNE_TRACE=action,process
   $ echo one > input
   $ cat > dune <<'EOF'

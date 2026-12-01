@@ -669,7 +669,7 @@ let validate_directory_targets ~dir ~real_directory_targets ~directory_targets =
       removing that directory. *)
 type restriction =
   | Unrestricted
-  | Restricted of Path.Unspecified.w Dir_set.t Memo.Lazy.t
+  | Restricted of Path.Unspecified.w Dir_set.t
 
 let source_subdirs_of_build_dir ~dir =
   let module Source_tree = (val (Build_config.get ()).source_tree) in
@@ -687,17 +687,16 @@ let source_subdirs_of_build_dir ~dir =
 let rec load_dir ~dir : Loaded.t Memo.t = Memo.exec (Lazy.force load_dir_memo) dir
 
 and allowed_dirs ~dir ~subdir : restriction Memo.t =
-  let+ subdirs = source_subdirs_of_build_dir ~dir in
+  let* subdirs = source_subdirs_of_build_dir ~dir in
   if Filename.Array.Set.mem subdirs subdir
-  then Unrestricted
+  then Memo.return Unrestricted
   else
+    let+ dir = load_dir ~dir:(Path.build dir) in
     Restricted
-      (Memo.Lazy.create ~name:"allowed_dirs" (fun () ->
-         load_dir ~dir:(Path.build dir)
-         >>| function
-         | External _ | Source _ -> Dir_set.just_the_root
-         | Build { allowed_subdirs; _ } -> Dir_set.descend allowed_subdirs subdir
-         | Build_under_directory_target _ -> Dir_set.empty))
+      (match dir with
+       | External _ | Source _ -> Dir_set.just_the_root
+       | Build { allowed_subdirs; _ } -> Dir_set.descend allowed_subdirs subdir
+       | Build_under_directory_target _ -> Dir_set.empty)
 
 and allowed_by_parent ~dir =
   allowed_dirs ~dir:(Path.Build.parent_exn dir) ~subdir:(Path.Build.basename dir)
@@ -708,7 +707,7 @@ and descendants_to_keep
       ~source_dirs
       rules_produced
   =
-  let* allowed_by_parent =
+  let+ allowed_by_parent =
     match context_type, Path.Source.to_string sub_dir with
     | With_sources, ".dune" ->
       (* GROSS HACK: this is to avoid a cycle as the rules for all
@@ -717,22 +716,24 @@ and descendants_to_keep
       Memo.return Unrestricted
     | _ -> allowed_by_parent ~dir
   in
-  let* () =
+  let allowed_grand_descendants_of_parent =
     match allowed_by_parent with
-    | Unrestricted -> Memo.return ()
+    | Unrestricted ->
+      (* In this case the parent isn't going to be able to create any
+           generated grand descendant directories. Rules that attempt to do
+           so may run into the [allowed_by_parent] check or will be simply
+           ignored. *)
+      Dir_set.empty
     | Restricted restriction ->
       (match Path.Build.Map.find (Rules.to_map rules_produced) dir with
-       | None -> Memo.return ()
-       | Some rules ->
-         let+ restriction = Memo.Lazy.force restriction in
-         if not (Dir_set.here restriction)
-         then
-           Code_error.raise
-             "Generated rules in a directory not allowed by the parent"
-             [ "dir", Path.Build.to_dyn dir
-             ; "rules", Rules.Dir_rules.to_dyn rules
-             ; "restriction", Dir_set.to_dyn restriction
-             ])
+       | Some rules when not (Dir_set.here restriction) ->
+         Code_error.raise
+           "Generated rules in a directory not allowed by the parent"
+           [ "dir", Path.Build.to_dyn dir
+           ; "rules", Rules.Dir_rules.to_dyn rules
+           ; "restriction", Dir_set.to_dyn restriction
+           ]
+       | _ -> restriction)
   in
   let rules_generated_in =
     Rules.to_map rules_produced
@@ -741,23 +742,13 @@ and descendants_to_keep
       | None -> acc
       | Some p -> Dir_set.union acc (Dir_set.singleton p))
   in
+  let subdirs_to_keep =
   let source_dirs_to_keep =
     Filename.Array.Set.fold source_dirs ~init:Dir_set.empty ~f:(fun path acc ->
       let path = Path.Local.relative_fname Path.Local.root path in
       Dir_set.union acc (Dir_set.singleton path))
   in
-  let subdirs_to_keep =
     Dir_set.union (Subdir_set.to_dir_set build_dir_only_sub_dirs) source_dirs_to_keep
-  in
-  let+ allowed_grand_descendants_of_parent =
-    match allowed_by_parent with
-    | Unrestricted ->
-      (* In this case the parent isn't going to be able to create any
-           generated grand descendant directories. Rules that attempt to do
-           so may run into the [allowed_by_parent] check or will be simply
-           ignored. *)
-      Memo.return Dir_set.empty
-    | Restricted restriction -> Memo.Lazy.force restriction
   in
   Dir_set.union_all
     [ rules_generated_in; subdirs_to_keep; allowed_grand_descendants_of_parent ]

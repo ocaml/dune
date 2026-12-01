@@ -37,7 +37,7 @@ changed if desired.
 
       It consists of a sequence of ``(<name> <value>)`` pairs.
 
-   .. describe:: (unset_variables <name list>)
+   .. describe:: (unset_solver_vars <name list>)
 
       A list of variables that are used in solving that are deliberately unset
       even if the solver could provide bindings for them.
@@ -78,3 +78,24 @@ changed if desired.
 
       Defines which optional package names (``depopts``) the solver should
       include when attempting to find a solution for the project.
+
+   .. describe:: (solve_for_platforms <platform list>)
+
+      .. versionadded:: 3.20
+
+      The solver finds a package solution for each of these platforms when
+      creating the lock directory. Each platform consists of a sequence of
+      ``(<name> <value>)`` pairs, as in ``solver_env``.
+
+      If not specified defaults to:
+
+      .. code:: dune
+
+         (solve_for_platforms
+          ((arch x86_64) (os linux))
+          ((arch arm64) (os linux))
+          ((arch x86_64) (os macos))
+          ((arch arm64) (os macos)))
+
+      Building on a platform that is not listed here will fail. To support
+      another platform, add it to this list and run ``dune pkg lock`` again.

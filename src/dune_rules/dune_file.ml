@@ -517,12 +517,21 @@ module Eval = struct
       let* stanzas =
         match item with
         | Dynamic_include (loc, include_file) ->
+          let path = Include_stanza.file_path include_context loc include_file in
+          if Path.Build.is_root path
+          then
+            User_error.raise
+              ~loc
+              [ Pp.textf
+                  "dynamic_include expects a file, but %S resolves to the build \
+                   directory."
+                  include_file
+              ];
           Memo.push_stack_frame
             ~human_readable_description:(fun () ->
               Pp.textf
                 "dynamic_include %s in directory %s"
-                (Include_stanza.file_path include_context loc include_file
-                 |> Path.build
+                (Path.build path
                  |> Path.drop_optional_build_context
                  |> Path.to_string_maybe_quoted)
                 (Path.Source.to_string_maybe_quoted eval.dir))

@@ -98,6 +98,7 @@ builds report the number of goals being built.
   >   dune build --display progress shared-a > shared-a-output 2>&1 &
   $ A_PID=$!
   $ with_timeout dune_cmd wait-for-file-to-appear "$A_STARTED"
+  $ : > shared-b-output
   $ INSIDE_EMACS=1 DUNE_CONFIG__THREADED_CONSOLE=disabled \
   >   dune build --display progress shared-b > shared-b-output 2>&1 &
   $ B_PID=$!

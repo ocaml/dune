@@ -458,3 +458,66 @@ let%expect_test "copy file - dst is a directory" =
     print_endline s;
     [%expect {| $DIR: Is a directory |}]
 ;;
+
+let%expect_test "compare_files streams and matches String.compare" =
+  let dir = temp_dir () in
+  let file1 = Path.relative dir "a" in
+  let file2 = Path.relative dir "b" in
+  let check label s1 s2 =
+    Io.write_file_exn file1 s1;
+    Io.write_file_exn file2 s2;
+    let expected = String.compare s1 s2 in
+    let got_path = Io.compare_files file1 file2 in
+    let got_string =
+      Io.String_path.compare_files (Path.to_string file1) (Path.to_string file2)
+    in
+    let got_text = Io.compare_text_files file1 file2 in
+    assert (Ordering.equal got_path expected);
+    assert (Ordering.equal got_string expected);
+    assert (Ordering.equal got_text expected);
+    Printf.printf "%s: %s\n" label (Ordering.to_string got_path)
+  in
+  let chunk = String.make 8192 'a' in
+  let big = String.make 150000 'a' in
+  let big_diff_end = big ^ "b" in
+  let big_diff_mid = String.make 100000 'a' ^ "b" ^ String.make 49999 'a' in
+  check "empty" "" "";
+  check "empty vs non-empty" "" "a";
+  check "non-empty vs empty" "a" "";
+  check "equal short" "abc" "abc";
+  check "lt short" "abc" "abd";
+  check "gt short" "abd" "abc";
+  check "prefix lt" "abc" "abcd";
+  check "prefix gt" "abcd" "abc";
+  check "shorter but gt" "b" "aa";
+  check "unsigned bytes" "\000\127" "\000\128";
+  check "nul prefix" "\000a" "\000b";
+  check "exact chunk equal" chunk chunk;
+  check "exact chunk prefix" chunk (chunk ^ "x");
+  check "multi-chunk equal" big big;
+  check "multi-chunk diff mid" big big_diff_mid;
+  check "multi-chunk diff mid rev" big_diff_mid big;
+  check "multi-chunk prefix" big big_diff_end;
+  Printf.printf "same file: %s\n" (Ordering.to_string (Io.compare_files file1 file1));
+  [%expect
+    {|
+    empty: =
+    empty vs non-empty: <
+    non-empty vs empty: >
+    equal short: =
+    lt short: <
+    gt short: >
+    prefix lt: <
+    prefix gt: >
+    shorter but gt: >
+    unsigned bytes: <
+    nul prefix: <
+    exact chunk equal: =
+    exact chunk prefix: <
+    multi-chunk equal: =
+    multi-chunk diff mid: <
+    multi-chunk diff mid rev: >
+    multi-chunk prefix: <
+    same file: =
+    |}]
+;;

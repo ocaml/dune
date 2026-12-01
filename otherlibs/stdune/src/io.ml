@@ -61,6 +61,55 @@ let input_zero_separated =
   fun ic -> input_loop ic None []
 ;;
 
+let compare_channels =
+  let buf_len = 8192 in
+  let mutex = Mutex0.create () in
+  let global_bufs = ref None in
+  let rec compare_bytes buf1 buf2 i1 i2 len =
+    if len = 0
+    then Ordering.Eq
+    else (
+      match Char.compare (Bytes.get buf1 i1) (Bytes.get buf2 i2) with
+      | Eq -> compare_bytes buf1 buf2 (i1 + 1) (i2 + 1) (len - 1)
+      | (Lt | Gt) as ord -> ord)
+  in
+  let rec loop buf1 buf2 ic1 ic2 pos1 len1 pos2 len2 =
+    let pos1, len1 = if pos1 = len1 then 0, input ic1 buf1 0 buf_len else pos1, len1 in
+    let pos2, len2 = if pos2 = len2 then 0, input ic2 buf2 0 buf_len else pos2, len2 in
+    match len1 = 0, len2 = 0 with
+    | true, true -> Ordering.Eq
+    | true, false -> Lt
+    | false, true -> Gt
+    | false, false ->
+      if pos1 = 0 && pos2 = 0 && len1 = buf_len && len2 = buf_len
+      then (
+        match Ordering.of_int (Bytes.compare buf1 buf2) with
+        | Eq -> loop buf1 buf2 ic1 ic2 0 0 0 0
+        | (Lt | Gt) as ord -> ord)
+      else (
+        let cmp_len = Int.min (len1 - pos1) (len2 - pos2) in
+        match compare_bytes buf1 buf2 pos1 pos2 cmp_len with
+        | Eq -> loop buf1 buf2 ic1 ic2 (pos1 + cmp_len) len1 (pos2 + cmp_len) len2
+        | (Lt | Gt) as ord -> ord)
+  in
+  fun ic1 ic2 ->
+    if Mutex0.try_lock mutex
+    then
+      Exn.protect
+        ~f:(fun () ->
+          let buf1, buf2 =
+            match !global_bufs with
+            | Some bufs -> bufs
+            | None ->
+              let bufs = Bytes.create buf_len, Bytes.create buf_len in
+              global_bufs := Some bufs;
+              bufs
+          in
+          loop buf1 buf2 ic1 ic2 0 0 0 0)
+        ~finally:(fun () -> Mutex0.unlock mutex)
+    else loop (Bytes.create buf_len) (Bytes.create buf_len) ic1 ic2 0 0 0 0
+;;
+
 let copy_channels =
   let buf_len = 65536 in
   let global_buf = Bytes.create buf_len in
@@ -406,16 +455,18 @@ struct
       loop 0 0)
   ;;
 
-  let compare_text_files fn1 fn2 =
-    let s1 = read_file_and_normalize_eols_exn fn1 in
-    let s2 = read_file_and_normalize_eols_exn fn2 in
-    String.compare s1 s2
+  let compare_files fn1 fn2 =
+    with_file_in ~binary:true fn1 ~f:(fun ic1 ->
+      with_file_in ~binary:true fn2 ~f:(fun ic2 -> compare_channels ic1 ic2))
   ;;
 
-  let compare_files fn1 fn2 =
-    let s1 = read_file_exn fn1 in
-    let s2 = read_file_exn fn2 in
-    String.compare s1 s2
+  let compare_text_files fn1 fn2 =
+    if not Stdlib.Sys.win32
+    then compare_files fn1 fn2
+    else (
+      let s1 = read_file_and_normalize_eols_exn fn1 in
+      let s2 = read_file_and_normalize_eols_exn fn2 in
+      String.compare s1 s2)
   ;;
 
   let setup_copy ?chmod ~src ~dst () =

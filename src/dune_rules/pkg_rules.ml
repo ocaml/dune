@@ -1891,11 +1891,12 @@ let rec scan_external dir =
                [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
 ;;
 
-let files ~context_name (path : Path.t) =
+let files (path : Path.t) =
   match path with
   | In_source_tree src_dir ->
-    let context_dir = Context_name.build_dir context_name in
-    let prefix = Path.build (Path.Build.append_source context_dir src_dir) in
+    let prefix =
+      Path.build (Path.Build.append_source Lock_dir.context.build_dir src_dir)
+    in
     let+ _, files = Source_deps.files prefix in
     (prefix, files), Dep.Set.of_files_set files
   | External ext_dir ->
@@ -1975,8 +1976,7 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
           let+ () = Memo.return () in
           let open Action_builder.O in
           [ Action_builder.with_no_targets
-            @@ (Action_builder.of_memo
-                  (Memo.of_thunk (fun () -> files ~context_name pkg.files_dir))
+            @@ (Action_builder.of_memo (Memo.of_thunk (fun () -> files pkg.files_dir))
                 |> Action_builder.dyn_deps
                 >>= fun (prefix, source_deps) ->
                 Path.Set.to_list_map source_deps ~f:(fun src ->

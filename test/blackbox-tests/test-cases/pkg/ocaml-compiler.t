@@ -132,9 +132,4 @@ when a dune file evaluates %{ocaml_version} in a top-level enabled_if stanza.
   >   (action (echo "enabled-ok\n"))))
   > EOF
   $ DUNE_CONFIG__SYS_OCAML_VERSION=4.14.1 dune build @sub/bar
-  Error: Dependency cycle between:
-     %{ocaml_version} at sub/dune:1
-  -> _build/_private/default/.pkg/mycaml/target/cookie
-  -> loading the OCaml compiler for context "default"
-  -> %{ocaml_version} at sub/dune:1
-  [1]
+  enabled-ok

@@ -47,7 +47,9 @@ let execution_parameters ~sandbox_actions =
       | _ :: _ :: (".pkg" | ".dev-tool") :: _ ->
         Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
       | _ -> Memo.return ep)
-    else if Context_name.equal context Fetch_rules.context.name
+    else if
+      Context_name.equal context Fetch_rules.context.name
+      || Context_name.equal context Lock_dir.context.name
     then Memo.return ep
     else (
       match source_backed_dir path with
@@ -101,6 +103,7 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
            ((Private_context.t.name, Empty)
             :: (Install.Context.install_context.name, Empty)
             :: (Fetch_rules.context.name, Empty)
+            :: (Lock_dir.context.name, With_sources { internal_dirs = Filename.Set.empty })
             :: List.map contexts ~f:(fun { Build_context.name; build_dir = _ } ->
               name, With_sources { internal_dirs = Gen_rules.internal_dirs }))))
     ~rule_generator:Gen_rules.gen_rules

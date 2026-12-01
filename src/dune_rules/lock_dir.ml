@@ -141,6 +141,11 @@ let select_lock_dir lock_dir_selection =
   Workspace.Lock_dir_selection.eval lock_dir_selection ~dir:workspace.dir ~f:expander
 ;;
 
+let context =
+  let name = Context_name.of_string "_lock" in
+  Build_context.create ~name
+;;
+
 let default_dir = "dune.lock"
 
 (* location where generated project lock dirs are stored *)

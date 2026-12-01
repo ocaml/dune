@@ -108,9 +108,7 @@ let get_dir_triage ~dir =
        let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
        let allowed_subdirs =
          [ Path.Build.basename Dpath.Build.anonymous_actions_dir ]
-         @ (Context_name.Map.keys contexts
-            |> List.map ~f:(fun name ->
-              Filename.of_string_exn (Context_name.to_string name)))
+         @ (Context_name.Map.keys contexts |> List.map ~f:Context_name.to_filename)
          |> Subdir_set.of_list
          |> Subdir_set.to_dir_set
        in

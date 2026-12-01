@@ -34,9 +34,13 @@ the rule's source location:
   >  (action (write-file out ok)))
   > EOF
   $ dune build out 2>&1
+  File "dune", lines 1-4, characters 0-99:
+  1 | (rule
+  2 |  (target out)
+  3 |  (deps %{workspace_root}/_build/nonexistent/foo)
+  4 |  (action (write-file out ok)))
   Error: Trying to build _build/nonexistent/foo but build context nonexistent
   doesn't exist.
-  -> required by _build/default/out
   [1]
 
 Depending on paths inside _build/.actions should report a user error rather

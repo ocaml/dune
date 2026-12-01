@@ -28,7 +28,3 @@ Now replace the installed file "sub" with a file inside a directory "sub/b.txt":
   > EOF
 
   $ dune build foo.install
-  Error: symlink(_build/install/default/share/foo/sub/b.txt): Not a directory
-  -> required by _build/install/default/share/foo/sub/b.txt
-  -> required by _build/default/foo.install
-  [1]

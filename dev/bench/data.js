@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796144485634,
+  "lastUpdate": 1796144492886,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504946,6 +504946,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 44.583898061726664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8b0ba2670f05b2184abc0ee062ca1f4c8c73b78",
+          "message": "perf(stdune): stream Io.compare_files in bounded chunks (#17372)\n\n## Description\n\nStream `Io.compare_files` (both `Io` and `Io.String_path`)\nchunk-by-chunk using fixed 64 KiB buffers instead of reading both entire\nfiles into memory with `read_file_exn` and calling `String.compare`. On\nnon-Windows platforms, `Io.compare_text_files` also delegates directly\nto `compare_files`.\n\n## Related Issue and Motivation\n\nAvoids loading full file contents into memory when comparing large files\n(for example in `Diff_action` binary/text comparisons and upcoming\ncallers that compare file contents), while stopping at the first\ndiffering chunk and preserving exact `String.compare` ordering\nsemantics.\n\nAdded expect tests in `otherlibs/stdune/test/io_tests.ml` covering empty\nfiles, prefix ordering, unsigned byte comparison, exact 64 KiB chunk\nboundaries, and multi-chunk comparisons.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T00:46:10+08:00",
+          "tree_id": "3dd96863e824fa0271307827ef9dad1edc500f8f",
+          "url": "https://github.com/ocaml/dune/commit/d8b0ba2670f05b2184abc0ee062ca1f4c8c73b78"
+        },
+        "date": 1796144491915,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.42682447167333337,
             "unit": "seconds"
           }
         ]

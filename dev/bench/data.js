@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796107166467,
+  "lastUpdate": 1796107173062,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504540,6 +504540,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 39.75470005790667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "85889f3e11f32ff47832909d4e27e76dd57674bb",
+          "message": "feat(rules): add compound job_slots form with deps and action fields (#17364)\n\nAllow `job_slots` to use a compound form with optional `deps` and\nrequired `action` fields. Probes can declare files, named dependencies,\nenvironment variables, or `(universe)` without adding them to the\nenclosing rule’s cache key.\n\nKeep named dependency bindings scoped separately between the rule and\nits probe. Includes documentation and coverage for dependency staging,\ncaching, variable scope, and errors. Follows up on #17360.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T14:24:28+08:00",
+          "tree_id": "3da4c9a5dc735eb17ae4037f14af281a56aa4ffb",
+          "url": "https://github.com/ocaml/dune/commit/85889f3e11f32ff47832909d4e27e76dd57674bb"
+        },
+        "date": 1796107172236,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36732237636666665,
             "unit": "seconds"
           }
         ]

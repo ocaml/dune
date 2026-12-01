@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796091332775,
+  "lastUpdate": 1796091520545,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504395,6 +504395,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4544627809933333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "faf9af7d1fdf33d26168571acbb1930ee5c8d218",
+          "message": "test(watching): avoid redirect race in rpc-build-status-line.t (#17362)\n\nFix a shell redirection race in\n`test/blackbox-tests/test-cases/watching/rpc-build-status-line.t`.\n\nWhen launching `dune build --display progress shared-b > shared-b-output\n2>&1 &`, the forked child shell creates `shared-b-output`, while the\nparent shell immediately enters the polling loop reading `<\nshared-b-output`. If the parent shell runs the first iteration before\nthe child opens the redirection, `sh` prints `shared-b-output: No such\nfile or directory` to stderr and fails the test.\n\nPre-creating `shared-b-output` with `: > shared-b-output` before\nlaunching the backgrounded build eliminates the race.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T09:58:35+08:00",
+          "tree_id": "2fd67ba75aafdf8ae394ee63d3a316ca4636e4a3",
+          "url": "https://github.com/ocaml/dune/commit/faf9af7d1fdf33d26168571acbb1930ee5c8d218"
+        },
+        "date": 1796091517959,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.72848003718,
             "unit": "seconds"
           }
         ]

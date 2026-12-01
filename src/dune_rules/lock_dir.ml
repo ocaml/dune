@@ -94,8 +94,8 @@ module Sys_vars = struct
       |> Memo.List.filter_map ~f:(fun (var, value) ->
         Memo.Lazy.force value
         >>| Option.map ~f:(fun value -> var, Variable_value.string value))
-      >>| List.fold_left ~init:Solver_env.empty ~f:(fun acc (var, value) ->
-        Solver_env.set acc var value))
+      >>| List.fold_left ~init:Solver_env.Variables.empty ~f:(fun acc (var, value) ->
+        Solver_env.Variables.set acc var value))
     |> Memo.Lazy.force
   ;;
 end
@@ -241,7 +241,9 @@ let get_with_path =
          | Some workspace_lock_dir ->
            Solver_stats.Expanded_variable_bindings.validate_against_solver_env
              lock_dir.expanded_solver_variable_bindings
-             (workspace_lock_dir.solver_env |> Option.value ~default:Solver_env.empty));
+             (workspace_lock_dir.solver_env
+              |> Option.value ~default:Solver_env.Variables.empty
+              |> Solver_env.make));
         Ok (path, lock_dir))
     |> Memo.Lazy.force)
   |> Staged.unstage

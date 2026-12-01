@@ -1,3 +1,9 @@
+(** The environment that was significant to compute a solution.
+
+    Stored in lockdirs to check whether re-locking is required. Used to
+    rehydrate the relevant subset of the {!Solver_env.t} that was used to
+    lock. *)
+
 open Import
 
 type t = { expanded_variables : Package_variable_name.Set.t }

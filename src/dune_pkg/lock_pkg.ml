@@ -623,7 +623,7 @@ let opam_package_to_lock_file_pkg_single
      platforms. [lockfile_field_choice value] creates a choice with a single
      possible value predicated by the platform this package is enabled on. *)
   let lockfile_field_choice value =
-    Lock_dir.Conditional_choice.singleton_multi [ solver_env ] value
+    Lock_dir.Conditional_choice.singleton_multi [ Solver_env.variables solver_env ] value
   in
   let build_command =
     Option.map build_command ~f:lockfile_field_choice
@@ -663,7 +663,10 @@ let opam_package_to_lock_file_pkg_single
   let depends = lockfile_field_choice depends in
   let enabled_on_platforms =
     if portable_lock_dir
-    then [ Solver_env.remove_all_except_platform_specific solver_env ]
+    then
+      [ Solver_env.Variables.remove_all_except_platform_specific
+          (Solver_env.variables solver_env)
+      ]
     else []
   in
   { Lock_dir.Pkg.build_command

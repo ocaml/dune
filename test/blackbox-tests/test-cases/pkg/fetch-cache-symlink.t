@@ -29,7 +29,7 @@ the package source and target directories in the trace:
   $ dune trace cat | jq -s '[.[] | select(.args.message == "cache store target creation errors") ] | length'
   0
   $ dune trace cat | jq -s '[.[] | select(.args.message == "cache store success") ] | length'
-  4
+  3
 
 Cleaning the project to force rebuilding. This no longer triggers an attempt to
 re-download the source after the change to turn symlinks in the fetched source

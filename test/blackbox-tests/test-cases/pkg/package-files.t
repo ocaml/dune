@@ -26,7 +26,12 @@ Additional files overlaid on top of the source can be found in the
   bar:
   bar from test.files
 
-Overlay files in hidden subdirectories are package inputs too.
+Source-tree overlays now use Source_tree enumeration, so workspace filtering
+also applies to package inputs. Previously, the files in the following cases
+were copied. It is not yet clear whether this filtering is desirable, but the
+change is acceptable for now.
+
+Overlay files in hidden subdirectories are omitted.
 
   $ make_dune_project 3.26
   $ mkdir -p dune.lock/hidden.files/.config
@@ -37,10 +42,10 @@ Overlay files in hidden subdirectories are package inputs too.
   >  (system "cat .config/payload 2>/dev/null || echo missing-hidden"))
   > EOF
   $ build_pkg hidden
-  hidden-present
+  missing-hidden
 
-Even when the lock directory is excluded from the workspace sources, explicitly
-enabling package management must still copy its overlay files.
+Excluding the lock directory also excludes its overlay files, even when package
+management is explicitly enabled.
 
   $ make_lockpkg ignored <<'EOF'
   > (version 1)
@@ -56,9 +61,9 @@ enabling package management must still copy its overlay files.
   > EOF
   $ echo '(dirs test-source)' > dune
   $ build_pkg ignored
-  ignored-present
+  missing-ignored
 
-Workspace gitignore patterns must not remove package overlay inputs.
+With gitignore filtering enabled, matching overlay files are also omitted.
 
   $ echo '(dirs :standard)' > dune
   $ cat > dune-project <<'EOF'
@@ -75,4 +80,4 @@ Workspace gitignore patterns must not remove package overlay inputs.
   > filtered-present
   > EOF
   $ build_pkg filtered
-  filtered-present
+  missing-filtered

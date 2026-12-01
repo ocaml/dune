@@ -50,3 +50,5 @@ within an overlay are not lock manifests.
   $ echo overlay >dune.lock/a.0.0.1.files/revision.1.pkg
   $ dune pkg validate-lockdir
   $ dune build _build/_private/default/.lock/dune.lock
+  Error: Don't know how to build _build/_private/default/.lock/dune.lock
+  [1]

@@ -103,7 +103,10 @@ module Package_universe = struct
     match t with
     | Dependencies ctx -> Lock_dir.get_path ctx
     | Dev_tool dev_tool ->
-      Lock_dir.dev_tool_lock_dir dev_tool |> Option.some |> Memo.return
+      Lock_dir.dev_tool_external_lock_dir dev_tool
+      |> Path.external_
+      |> Option.some
+      |> Memo.return
   ;;
 
   let lock_dir t =
@@ -373,7 +376,7 @@ module Pkg = struct
     ; info : Pkg_info.t
     ; paths : Path.t Paths.t
     ; write_paths : Path.Build.t Paths.t
-    ; files_dir : Path.Build.t
+    ; files_dir : Path.t
     ; exported_env : string Env_update.t list
     }
 
@@ -1252,7 +1255,6 @@ end = struct
           Option.some_if (Dune_pkg.Lock_dir.uses_versioned_paths lock_dir) info.version
         in
         Dune_pkg.Lock_dir.Pkg.files_dir info.name version ~lock_dir:lock_dir_path
-        |> Path.as_in_build_dir_exn
       in
       let id = Pkg.Id.gen () in
       let write_paths = Paths.make package_universe package in
@@ -1865,17 +1867,52 @@ let rec scan_contents p =
           [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
 ;;
 
-let files path =
-  let files, empty_directories = scan_contents path in
-  let to_path_set set =
-    Path.Build.Set.fold
-      set
-      ~f:(fun e acc -> Path.Set.add acc (Path.build e))
-      ~init:Path.Set.empty
-  in
-  let files = to_path_set files in
-  let empty_directories = to_path_set empty_directories in
-  Dep.Set.of_source_files ~files ~empty_directories, files
+let rec scan_external dir =
+  Fs_memo.dir_contents (Path.Outside_build_dir.External dir)
+  >>= function
+  | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
+  | Error e ->
+    Code_error.raise
+      "Failure to enumerate files"
+      [ "error", Unix_error.Detailed.to_dyn e ]
+  | Ok entries ->
+    Fs_memo.Dir_contents.to_list entries
+    |> Memo.map_reduce
+         ~empty:Path.Set.empty
+         ~combine:Path.Set.union
+         ~f:(fun (fn, (kind : File_kind.t)) ->
+           let p = Path.External.relative_fname dir fn in
+           match kind with
+           | S_REG -> Memo.return (Path.Set.singleton (Path.external_ p))
+           | S_DIR -> scan_external p
+           | otherwise ->
+             Code_error.raise
+               "Unsupported directory content"
+               [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
+;;
+
+let files ~context_name (path : Path.t) =
+  match path with
+  | In_source_tree src_dir ->
+    let context_dir = Context_name.build_dir context_name in
+    let prefix = Path.build (Path.Build.append_source context_dir src_dir) in
+    let+ _, files = Source_deps.files prefix in
+    (prefix, files), Dep.Set.of_files_set files
+  | External ext_dir ->
+    let+ files = scan_external ext_dir in
+    (Path.external_ ext_dir, files), Dep.Set.of_files_set files
+  | In_build_dir build_dir ->
+    let files, empty_directories = scan_contents build_dir in
+    let to_path_set set =
+      Path.Build.Set.fold
+        set
+        ~f:(fun e acc -> Path.Set.add acc (Path.build e))
+        ~init:Path.Set.empty
+    in
+    let files = to_path_set files in
+    let empty_directories = to_path_set empty_directories in
+    Memo.return
+      ((Path.build build_dir, files), Dep.Set.of_source_files ~files ~empty_directories)
 ;;
 
 module Prepare_source = struct
@@ -1939,14 +1976,11 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
           let open Action_builder.O in
           [ Action_builder.with_no_targets
             @@ (Action_builder.of_memo
-                  (Memo.of_thunk (fun () ->
-                     let deps, source_deps = files pkg.files_dir in
-                     Memo.return (source_deps, deps)))
+                  (Memo.of_thunk (fun () -> files ~context_name pkg.files_dir))
                 |> Action_builder.dyn_deps
-                >>= fun source_deps ->
+                >>= fun (prefix, source_deps) ->
                 Path.Set.to_list_map source_deps ~f:(fun src ->
                   let dst =
-                    let prefix = Path.build pkg.files_dir in
                     let local_path = Path.drop_prefix_exn src ~prefix in
                     Path.Build.append_local pkg.write_paths.source_dir local_path
                   in

@@ -48,3 +48,17 @@ than crashing in Load_rules:
   Internal error! Please report to https://github.com/ocaml/dune/issues,
     ("Called get_dir_triage on an anonymous action directory",
   [1]
+
+Depending on the build root itself should report a user error rather than
+crashing in Load_rules.get_rule_internal:
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias build-root-dep)
+  >  (deps %{workspace_root}/_build)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @build-root-dep 2>&1 | grep -E '^(Error:|Internal error!|  \("Path\.Local\.parent:exn)'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+    ("Path.Local.parent:exn t is root", { t = "." })
+  [1]

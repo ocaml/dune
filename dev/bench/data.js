@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796137768721,
+  "lastUpdate": 1796137792927,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504627,6 +504627,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3930637298,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dc67574f11bf6856d32569bb461ba43f03569bf7",
+          "message": "test(rules): reproduce dynamic_include targeting the build root (#17367)\n\nAt the workspace root, `(dynamic_include ..)` makes Dune try to build\nthe build directory itself as a file. Instead of a user error, Dune\nreports `Path.Local.parent:exn t is root`. The test captures that error\nand the `build-file` dependency that identifies the target, without\ndepending on backtrace line numbers. It records the bug rather than\nfixing it.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T22:54:37+08:00",
+          "tree_id": "7ba45059b6ceac7aa6a46616e747a04ffb2aee3f",
+          "url": "https://github.com/ocaml/dune/commit/dc67574f11bf6856d32569bb461ba43f03569bf7"
+        },
+        "date": 1796137790724,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.64779753871334,
             "unit": "seconds"
           }
         ]

@@ -424,23 +424,15 @@ module Normal = struct
     }
   ;;
 
-  let check_all_directory_targets_are_descendant ~of_:dir directory_targets =
-    Path.Build.Map.iteri directory_targets ~f:(fun p _loc ->
+  let check_keys_are_descendant ~of_:dir ~what map =
+    Path.Build.Map.iteri map ~f:(fun p _ ->
       if not (Path.Build.is_descendant p ~of_:dir)
       then
         Code_error.raise
-          "[gen_rules] returned directory target in a directory that is not a descendant \
-           of the directory it was called for"
-          [ "dir", Path.Build.to_dyn dir; "example", Path.Build.to_dyn p ])
-  ;;
-
-  let check_all_sub_dirs_rule_dirs_are_descendant ~of_:dir build_dir_only_sub_dirs =
-    Path.Build.Map.iteri build_dir_only_sub_dirs ~f:(fun p _ ->
-      if not (Path.Build.is_descendant p ~of_:dir)
-      then
-        Code_error.raise
-          "[gen_rules] returned sub-directories in a directory that is not a descendant \
-           of the directory it was called for"
+          (sprintf
+             "[gen_rules] returned %s in a directory that is not a descendant of the \
+              directory it was called for"
+             what)
           [ "dir", Path.Build.to_dyn dir; "example", Path.Build.to_dyn p ])
   ;;
 
@@ -463,7 +455,10 @@ module Normal = struct
                 ("Rule", [ Dyn.Record [ "targets", Targets.Validated.to_dyn r.targets ] ])
             | { rules = []; aliases } ->
               (match Alias.Name.Map.choose aliases with
-               | None -> assert false
+               | None ->
+                 Code_error.raise
+                   "Rules.to_map returned an empty Dir_rules"
+                   [ "dir", Path.Build.to_dyn p ]
                | Some (name, _) ->
                  Dyn.Variant
                    ( "Alias"
@@ -477,8 +472,8 @@ module Normal = struct
         ~of_
         { Gen_rules.Rules.build_dir_only_sub_dirs; directory_targets; rules }
     =
-    check_all_directory_targets_are_descendant ~of_ directory_targets;
-    check_all_sub_dirs_rule_dirs_are_descendant ~of_ build_dir_only_sub_dirs;
+    check_keys_are_descendant ~of_ ~what:"directory target" directory_targets;
+    check_keys_are_descendant ~of_ ~what:"sub-directories" build_dir_only_sub_dirs;
     let rules =
       Memo.lazy_ ~name:"check-rules-are-descendant" (fun () ->
         let+ rules = rules in
@@ -880,7 +875,10 @@ let get_rule_internal path =
   | Some dir ->
     load_dir ~dir:(Path.build dir)
     >>= (function
-     | External _ | Source _ -> assert false
+     | External _ | Source _ ->
+       Code_error.raise
+         "Load_rules.get_rule_internal: unexpected non-build dir"
+         [ "dir", Path.Build.to_dyn dir ]
      | Build { rules_here; _ } ->
        Memo.return
          (match Path.Build.Map.find rules_here.by_file_targets path with
@@ -889,7 +887,11 @@ let get_rule_internal path =
      | Build_under_directory_target { directory_target_ancestor } ->
        load_dir ~dir:(Path.build (Path.Build.parent_exn directory_target_ancestor))
        >>| (function
-        | External _ | Source _ | Build_under_directory_target _ -> assert false
+        | External _ | Source _ | Build_under_directory_target _ ->
+          Code_error.raise
+            "Load_rules.get_rule_internal: unexpected loaded dir for directory target \
+             ancestor"
+            [ "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor ]
         | Build { rules_here; _ } ->
           Path.Build.Map.find rules_here.by_directory_targets directory_target_ancestor))
 ;;

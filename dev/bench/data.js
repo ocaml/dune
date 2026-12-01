@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796107173062,
+  "lastUpdate": 1796120424544,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -704525,6 +704525,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4883286214000004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "quentin@tarides.com",
+            "name": "mefyl",
+            "username": "mefyl"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6aa9a7c5ce2d04f7b598f713170a28a5e0ebb37b",
+          "message": "Split solver variables out of `Solver_env.t` as `Solver_env.Variables`. (#17351)\n\nThis is the \"refactor\" part of https://github.com/ocaml/dune/pull/17123.\n\nThe solver used to be a plain map, with some behavior retrofitted on top\nof it. A set \"with-X\" variable would apply to all packages, while an\nunset one would mean local packages only. E.g. \"with-test\" is set to\nfalse by default, so the way to get it for local packages is to _remove\nit_ from the map.\n\nThis makes the semantics explicit by keeping the variable map verbatim\nand storing the with-* qualifiers on the side, with explicit meanings.\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-01T11:09:16+01:00",
+          "tree_id": "4177fdeabc9b1979e0fb2b882f377e83af6c4ce2",
+          "url": "https://github.com/ocaml/dune/commit/6aa9a7c5ce2d04f7b598f713170a28a5e0ebb37b"
+        },
+        "date": 1796120114668,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.451607271346667,
             "unit": "seconds"
           }
         ]

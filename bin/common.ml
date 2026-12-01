@@ -595,6 +595,7 @@ module Builder = struct
   type t =
     { no_build : No_build.t
     ; debug_dep_path : bool
+    ; debug_memo_cycles : bool
     ; debug_package_logs : bool
     ; wait_for_filesystem_clock : bool
     ; only_packages : Only_packages.Clflags.t
@@ -666,6 +667,17 @@ module Builder = struct
               (Some
                  "In case of error, print the dependency path from the targets on the \
                   command line to the rule that failed."))
+    and+ debug_memo_cycles =
+      Arg.(
+        value
+        & flag
+        & info
+            [ "debug-memo-cycles" ]
+            ~docs
+            ~doc:
+              (Some
+                 "Print every Memo stack frame and its input in dependency cycles and in \
+                  the dependency paths leading to them."))
     and+ debug_package_logs =
       let doc = "Always print the standard logs when building packages" in
       Arg.(
@@ -973,6 +985,7 @@ module Builder = struct
     in
     { no_build
     ; debug_dep_path
+    ; debug_memo_cycles
     ; debug_package_logs
     ; wait_for_filesystem_clock
     ; only_packages
@@ -1027,6 +1040,7 @@ module Builder = struct
         t
         { no_build
         ; debug_dep_path
+        ; debug_memo_cycles
         ; debug_package_logs
         ; wait_for_filesystem_clock
         ; only_packages
@@ -1061,6 +1075,7 @@ module Builder = struct
     =
     No_build.equal t.no_build no_build
     && Bool.equal t.debug_dep_path debug_dep_path
+    && Bool.equal t.debug_memo_cycles debug_memo_cycles
     && Bool.equal t.debug_package_logs debug_package_logs
     && Bool.equal t.wait_for_filesystem_clock wait_for_filesystem_clock
     && Only_packages.Clflags.equal t.only_packages only_packages
@@ -1352,6 +1367,7 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
     ();
   Only_packages.Clflags.set c.builder.only_packages;
   Report_error.print_memo_stacks := c.builder.debug_dep_path;
+  Report_error.debug_memo_cycles := c.builder.debug_memo_cycles;
   Clflags.report_errors_config := c.builder.report_errors_config;
   Clflags.debug_package_logs := c.builder.debug_package_logs;
   Clflags.wait_for_filesystem_clock := c.builder.wait_for_filesystem_clock;

@@ -32,15 +32,31 @@ let code_error ~loc ~dyn_without_loc =
   }
 ;;
 
+let debug_memo_cycles = ref false
+
+let format_debug_frame frame =
+  let description =
+    match Memo.Stack_frame.human_readable_description frame with
+    | Some description -> description
+    | None ->
+      (match Memo.Stack_frame.name frame with
+       | Some name -> Pp.text name
+       | None -> Pp.text "<hidden stack frame>")
+  in
+  let input = Dyn.pp (Memo.Stack_frame.input frame) in
+  Pp.box ~indent:2 Pp.O.(description ++ Pp.verbatim ":" ++ Pp.space ++ input)
+;;
+
 let get_error_from_exn = function
   | Memo.Cycle_error.E raw_cycle ->
+    let frames = Memo.Cycle_error.get raw_cycle in
     let cycle =
-      Memo.Cycle_error.get raw_cycle
-      |> List.filter_map ~f:Memo.Stack_frame.human_readable_description
+      if !debug_memo_cycles
+      then List.map frames ~f:format_debug_frame
+      else List.filter_map frames ~f:Memo.Stack_frame.human_readable_description
     in
     (match List.last cycle with
      | None ->
-       let frames = Memo.Cycle_error.get raw_cycle in
        code_error
          ~loc:None
          ~dyn_without_loc:
@@ -49,8 +65,11 @@ let get_error_from_exn = function
               ; Record [ "frames", Dyn.(list Memo.Stack_frame.to_dyn) frames ]
               ])
      | Some last ->
-       let first = List.hd cycle in
-       let cycle = if last = first then cycle else last :: cycle in
+       let cycle =
+         match cycle with
+         | first :: _ :: _ when !debug_memo_cycles || last <> first -> last :: cycle
+         | _ -> cycle
+       in
        { responsible = User
        ; msg =
            User_message.make
@@ -146,6 +165,7 @@ let format_memo_stack pps =
 ;;
 
 let make_message
+      ~exn
       { responsible; msg; has_embedded_location; needs_stack_trace }
       memo_stack
       backtrace
@@ -180,10 +200,12 @@ let make_message
                  else memo_stack)
            in
            format_memo_stack
-             (match responsible with
-              | User ->
+             (match exn, responsible with
+              | Memo.Cycle_error.E _, _ when !debug_memo_cycles ->
+                List.map memo_stack ~f:format_debug_frame
+              | _, User ->
                 List.filter_map memo_stack ~f:Memo.Stack_frame.human_readable_description
-              | Developer ->
+              | _, Developer ->
                 List.map memo_stack ~f:(fun frame ->
                   Dyn.pp (Memo.Stack_frame.to_dyn frame)))
          with
@@ -206,7 +228,7 @@ let gen_report exn backtrace =
   | Already_reported -> ()
   | _ ->
     let ({ responsible; _ } as error) = get_error_from_exn exn in
-    let msg = make_message error memo_stack backtrace in
+    let msg = make_message ~exn error memo_stack backtrace in
     let () =
       try
         Dune_trace.emit Diagnostics (fun () ->
@@ -239,5 +261,5 @@ let debug_backtraces b =
 
 let user_message { Exn_with_backtrace.exn; backtrace = _ } =
   let exn, memo_stack = unwrap_memo_error exn in
-  make_message (get_error_from_exn exn) memo_stack None
+  make_message ~exn (get_error_from_exn exn) memo_stack None
 ;;

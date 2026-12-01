@@ -665,7 +665,8 @@ module Builder = struct
             ~doc:
               (Some
                  "In case of error, print the dependency path from the targets on the \
-                  command line to the rule that failed."))
+                  command line to the rule that failed. Include internal Memo frames in \
+                  dependency paths and cycles."))
     and+ debug_package_logs =
       let doc = "Always print the standard logs when building packages" in
       Arg.(

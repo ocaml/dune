@@ -32,12 +32,23 @@ let code_error ~loc ~dyn_without_loc =
   }
 ;;
 
+let print_memo_stacks = ref false
+
+let format_frame frame =
+  match Memo.Stack_frame.human_readable_description frame with
+  | Some pp -> pp
+  | None -> Dyn.pp (Memo.Stack_frame.to_dyn frame)
+;;
+
+let format_frames frames =
+  if !print_memo_stacks
+  then List.map frames ~f:format_frame
+  else List.filter_map frames ~f:Memo.Stack_frame.human_readable_description
+;;
+
 let get_error_from_exn = function
   | Memo.Cycle_error.E raw_cycle ->
-    let cycle =
-      Memo.Cycle_error.get raw_cycle
-      |> List.filter_map ~f:Memo.Stack_frame.human_readable_description
-    in
+    let cycle = Memo.Cycle_error.get raw_cycle |> format_frames in
     (match List.last cycle with
      | None ->
        let frames = Memo.Cycle_error.get raw_cycle in
@@ -131,7 +142,6 @@ let i_must_not_crash =
 
 let report_backtraces_flag = ref false
 let report_backtraces b = report_backtraces_flag := b
-let print_memo_stacks = ref false
 let format_memo_stack = Config.make_toggle_lazy_init ~name:"memo_stack" ~default:`Enabled
 
 let format_memo_stack pps =
@@ -181,8 +191,7 @@ let make_message
            in
            format_memo_stack
              (match responsible with
-              | User ->
-                List.filter_map memo_stack ~f:Memo.Stack_frame.human_readable_description
+              | User -> format_frames memo_stack
               | Developer ->
                 List.map memo_stack ~f:(fun frame ->
                   Dyn.pp (Memo.Stack_frame.to_dyn frame)))

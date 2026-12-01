@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796139981752,
+  "lastUpdate": 1796140172776,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -704902,6 +704902,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6171996763,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "32bee242c4b17e6cf8bec159424a8f2d06205cd8",
+          "message": "fix(rules): reject dynamic includes that resolve to the build root (#17371)\n\nAt the workspace root, `(dynamic_include ..)` resolves to the build\ndirectory itself. Dune used to try to build that directory as a file and\ncrash with `Path.Local.parent:exn t is root`.\n\nReject the resolved path before requesting the file and point the error\nat the stanza. Relative includes such as `../a/dune.inc` remain valid.\nThe reproducer from #17367 now checks the user-facing error.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T23:34:55+08:00",
+          "tree_id": "12c834fd64aeb1639eb492c913d99c5e6c0d4158",
+          "url": "https://github.com/ocaml/dune/commit/32bee242c4b17e6cf8bec159424a8f2d06205cd8"
+        },
+        "date": 1796139733310,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 4.001980507086667,
             "unit": "seconds"
           }
         ]

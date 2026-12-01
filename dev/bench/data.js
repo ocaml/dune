@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796091326374,
+  "lastUpdate": 1796091332775,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504366,6 +504366,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.20117114868666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e8bd02f3f4b6667569b5b9a2f55b06dea5f2aa1",
+          "message": "test: harden tests against parallel build order and source-copy details (#17361)\n\nHarden several blackbox tests so they are independent of parallel\ntraversal order and source-copy implementation details:\n\n- Narrow build targets in `lib-collision`, `melange/module-cycle.t`, and\n`virtual-libraries/virtual-library-cycle-github2896.t` so results do not\ndepend on parallel build order.\n- Build a generated target directly in `dune-cache/config.t` instead of\nrelying on source-copy hardlink counts.\n- Add `--wait-for-filesystem-clock` to `dune build stdin-input.txt` in\n`engine/mkdir-on-rule-cache-hit.t`.\n- Verify `flush-file-watcher` ordering via trace timestamps in\n`watching/rpc-flush-file-watcher.t`.\n- Add cyclic symlink diagnostic coverage in `special_files.t/run.t`.\n- Fix the directory removal path (`rm -rf d2` -> `rm -rf d1/d2`) in\n`watching/dir-target-promotion.t`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T09:59:01+08:00",
+          "tree_id": "b586826a60184bfa613d6efcc42d6d47acf2fabb",
+          "url": "https://github.com/ocaml/dune/commit/7e8bd02f3f4b6667569b5b9a2f55b06dea5f2aa1"
+        },
+        "date": 1796091332011,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4544627809933333,
             "unit": "seconds"
           }
         ]

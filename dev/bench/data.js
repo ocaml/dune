@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796091194324,
+  "lastUpdate": 1796091262683,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -704235,6 +704235,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7618984664933337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a75581ccfed24d8fa3e38b458b9213238ab660ed",
+          "message": "feat(rules): infer dependencies from job_slots actions (#17360)\n\nInfer dependencies from `job_slots` actions so probes can run locally\nbuilt executables or read generated files. Build and stage those\ndependencies only in the probe’s own sandbox, on an enclosing-rule cache\nmiss; changing them alone does not invalidate the rule.\n\nIncludes coverage for inferred executables and files, sandbox isolation,\nand cache behavior, plus updated reference documentation. Follows up on\n#17259.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-01T10:02:48+08:00",
+          "tree_id": "70636ba368b3bec05e24d1a41cdd4cb568471fdf",
+          "url": "https://github.com/ocaml/dune/commit/a75581ccfed24d8fa3e38b458b9213238ab660ed"
+        },
+        "date": 1796090915385,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0907406424333335,
             "unit": "seconds"
           }
         ]

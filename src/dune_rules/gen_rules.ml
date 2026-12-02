@@ -753,9 +753,7 @@ let private_context ~dir components _ctx =
     let build_dir_only_sub_dirs =
       Gen_rules.Build_only_sub_dirs.singleton
         ~dir
-        (Subdir_set.of_list
-           (List.rev_map contexts ~f:(fun context_name ->
-              Filename.of_string_exn (Context_name.to_string context_name))))
+        (Subdir_set.of_list (List.rev_map contexts ~f:Context_name.to_filename))
     in
     Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
 ;;
@@ -801,7 +799,7 @@ let gen_rules ctx ~dir components =
           let+ workspace = Workspace.workspace () in
           Workspace.build_contexts workspace
           |> List.map ~f:(fun (ctx : Build_context.t) ->
-            Filename.of_string_exn (Context_name.to_string ctx.name))
+            Context_name.to_filename ctx.name)
           |> Subdir_set.of_list
         in
         Gen_rules.Build_only_sub_dirs.singleton ~dir context_dirs

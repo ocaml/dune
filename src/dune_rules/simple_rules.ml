@@ -355,14 +355,16 @@ let copy_files sctx ~dir ~expander (def : Copy_files.t) =
   (* add rules *)
   let* only_sources = Expander.eval_blang expander def.only_sources in
   let* files =
+    let matching_sources = function
+      | None -> Filename_set.empty ~dir:src_in_build
+      | Some dir ->
+        Source_tree.Dir.filenames dir
+        |> Filename_set.create ~dir:src_in_build ~filter:(fun ~basename ->
+          Glob.test glob (Filename.to_string basename))
+    in
     match only_sources, src_in_src with
-    | true, (In_source_tree _ | In_build_dir _) ->
-      (match source_dir with
-       | Some source_dir -> Source_tree.Dir.filenames source_dir
-       | None -> Filename.Array.Set.empty)
-      |> Filename_set.create ~dir:src_in_build ~filter:(fun ~basename ->
-        Glob.test glob (Filename.to_string basename))
-      |> Memo.return
+    | true, In_source_tree dir -> Source_tree.find_workspace_dir dir >>| matching_sources
+    | true, In_build_dir _ -> Memo.return (matching_sources source_dir)
     | true, External _ | false, _ ->
       Build_system.eval_pred (File_selector.of_glob ~dir:src_in_build glob)
   in

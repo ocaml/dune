@@ -474,38 +474,33 @@ type source_paths_to_ignore =
   }
 
 (* Compute source paths ignored by specific rules *)
-let source_paths_to_ignore ~dir rules : source_paths_to_ignore =
+let source_paths_to_ignore rules : source_paths_to_ignore =
   let of_filename_set set =
     Filename.Set.to_list set |> Filename.Array.Set.of_sorted_list
   in
   let rec iter ~filenames ~dirnames rules =
     match rules with
     | [] -> { filenames = of_filename_set filenames; dirnames = of_filename_set dirnames }
-    | { Rule.targets; mode; _ } :: rules when Path.Build.equal dir targets.root ->
-      let target_filenames = targets.files in
-      let target_dirnames = targets.dirs in
+    | { Rule.targets; mode; _ } :: rules ->
       (match mode with
        | Standard | Fallback -> iter ~filenames ~dirnames rules
        | Ignore_source_files ->
          iter
-           ~filenames:(Filename.Set.union filenames target_filenames)
-           ~dirnames:(Filename.Set.union dirnames target_dirnames)
+           ~filenames:(Filename.Set.union filenames targets.files)
+           ~dirnames:(Filename.Set.union dirnames targets.dirs)
            rules
        | Promote { only; _ } ->
          (* Note that the [only] predicate applies to the files inside the
               directory targets rather than to directory names themselves. *)
          let target_filenames =
            match only with
-           | None -> target_filenames
-           | Some pred ->
-             let is_promoted filename = Predicate.test pred filename in
-             Filename.Set.filter target_filenames ~f:is_promoted
+           | None -> targets.files
+           | Some pred -> Filename.Set.filter targets.files ~f:(Predicate.test pred)
          in
          iter
            ~filenames:(Filename.Set.union filenames target_filenames)
-           ~dirnames:(Filename.Set.union dirnames target_dirnames)
+           ~dirnames:(Filename.Set.union dirnames targets.dirs)
            rules)
-    | _ :: rules -> iter ~filenames ~dirnames rules
   in
   iter ~filenames:Filename.Set.empty ~dirnames:Filename.Set.empty rules
 ;;
@@ -708,17 +703,10 @@ and load_build_directory_exn
         if not (Subdir_set.is_empty build_dir_only_sub_dirs)
         then
           List.iter rules ~f:(fun ({ Rule.targets; _ } as rule) ->
-            if Path.Build.equal dir targets.root
-            then (
-              match
-                Filename.Set.find
-                  targets.files
-                  ~f:(Subdir_set.mem build_dir_only_sub_dirs)
-              with
-              | None -> ()
-              | Some target_name ->
-                report_rule_internal_dir_conflict target_name (Rule.loc rule)));
-        let source_paths_to_ignore = source_paths_to_ignore ~dir rules in
+            Filename.Set.find targets.files ~f:(Subdir_set.mem build_dir_only_sub_dirs)
+            |> Option.iter ~f:(fun target_name ->
+              report_rule_internal_dir_conflict target_name (Rule.loc rule)));
+        let source_paths_to_ignore = source_paths_to_ignore rules in
         source_files_and_dirs source_paths_to_ignore sub_dir
     in
     let copy_rules =

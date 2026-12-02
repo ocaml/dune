@@ -92,3 +92,34 @@ Both flat and path references are rendered as links:
   >   _build/default/_doc/_html/my_pkg/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.bar/Bar/index.html:<p>Flat reference: <a href="../../my_pkg.foo/Foo/index.html#val-x"><code>Foo.x</code></a>.</p><p>Module path reference: <a href="../../my_pkg.foo/Foo/index.html#val-x"><code>Foo.x</code></a>.</p><p>Page path reference: <a href="../../guide.html"><code>guide</code></a>.</p><p>Current package reference: <a href="../../guide.html"><code>guide</code></a>.</p><p>Reference to a library that is not a dependency: <a href="../../my_pkg.baz/Baz/index.html#val-z"><code>Baz.z</code></a>.</p>
   _build/default/_doc/_html/my_pkg/index.html:<p>Flat page reference: <a href="guide.html"><code>guide</code></a>.</p><p>Page path reference: <a href="guide.html"><code>guide</code></a>.</p><p>Module path reference: <a href="my_pkg.bar/Bar/index.html"><code>Bar</code></a>.</p><p>Private library reference: <a href="my_pkg.__private__.priv/Priv/index.html"><code>Priv</code></a>.</p>
+
+A private library without a package has no page tree, so it is linked without
+-P or --current-package. Its module tree is still named after the library, so
+path references to its dependencies resolve:
+
+  $ mkdir solo solo_dep
+  $ cat > solo_dep/dune <<EOF
+  > (library (name solo_dep))
+  > EOF
+  $ cat > solo_dep/solo_dep.mli <<EOF
+  > val v : int
+  > EOF
+  $ cat > solo_dep/solo_dep.ml <<EOF
+  > let v = 4
+  > EOF
+  $ cat > solo/dune <<EOF
+  > (library (name solo) (libraries solo_dep))
+  > EOF
+  $ cat > solo/solo.mli <<EOF
+  > (** Flat reference: {!Solo_dep.v}.
+  > 
+  >     Module path reference: {!/solo_dep/Solo_dep.v}. *)
+  > val w : int
+  > EOF
+  $ cat > solo/solo.ml <<EOF
+  > let w = Solo_dep.v
+  > EOF
+
+  $ dune build @doc-private
+  $ grep -o '<p>.*</p>' _build/default/_doc/_html/solo@*/Solo/index.html
+  <p>Flat reference: <a href="../../solo_dep@e3b9de2fb703/Solo_dep/index.html#val-v"><code>Solo_dep.v</code></a>.</p><p>Module path reference: <a href="../../solo_dep@e3b9de2fb703/Solo_dep/index.html#val-v"><code>Solo_dep.v</code></a>.</p>

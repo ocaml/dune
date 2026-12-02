@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796221659704,
+  "lastUpdate": 1796223037917,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -705830,6 +705830,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3760466163733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b4b1766bd5ea801b8c1531f5d484b657fca76dec",
+          "message": "fix(describe): accept absolute paths in `dune show targets` and `dune show aliases` (#17389)\n\nFixes #15103.\n\n`dune show targets $PWD` and `dune show aliases $PWD` failed with\n\"Directories outside of the project are not supported\" for a directory\ninside the workspace, while `dune show targets .` worked. The DIR\nargument went through `Path.of_string`, which classifies every absolute\npath as `External`, so it took the outside-the-project branch.\n\nThis localizes the path with `Path.Expert.try_localize_external` first,\nas the issue suggests and as `dune exec` and `dune runtest` already do.\nI used it instead of `Common.source_path`, which `dune describe pp` uses\nsince #17340, because this command also accepts `_build` paths and\n`try_localize_external` keeps them. An absolute path inside the\nworkspace now works the same as the relative form, an absolute path\nunder `_build/default` lists the same targets as `_build/default`, and a\npath outside the workspace still gets the same error.\n\nOne limit of the helper, which this PR doesn't change.\n`try_localize_external` matches the workspace root as a plain string\nprefix, so with the root at `/a/proj` the sibling `/a/project` is\ntreated as the in-workspace directory `ect`, and `$PWD//sub` raises the\ninternal error \"Local.relative: received absolute path\". `dune runtest`\nbehaves the same way today through the same helper. I can send a\nseparate fix for the helper if that's useful.\n\nTests\n\n- The two cram tests from #15112, `aliases-absolute.t` and\n`targets-absolute.t` under\n`test/blackbox-tests/test-cases/absolute-paths/`. They cover the\nworkspace root, a subdirectory given from that subdirectory with `--root\n..`, a subdirectory given from the root, and `/tmp`.\n- The first commit adds them against current behavior, where every\nabsolute path gets the outside-the-project error. The second commit is\nthe one-line fix, so its test diff shows the change.\n\nValidation on macOS arm64, OCaml 5.5.0\n\n- On main d8b0ba267, with the fix reverted both tests fail with the\noutside-the-project error, and with it both pass. The first commit\npasses on its own.\n- The `describe` cram tests, the other `absolute-paths` tests, `dune\nbuild @check` and `dune build @fmt` (OCamlformat 0.30.0) pass.\n- Rebased onto main 2a5f2d1a1 before opening. Both tests again fail with\nthe fix reverted and pass with it, and `@check` and `@fmt` pass.\n- `dune build @check @runtest` fails only in\n`test/expect-tests/fsevents/fsevents_tests.ml` and\n`test/expect-tests/dune_file_watcher/dune_file_watcher_tests_macos.ml`,\nFSEvents tests that don't build or run any code this PR touches.\n- By hand, `dune show targets $PWD/_build/default/sub` lists the same\ntargets as `dune show targets _build/default/sub`, and\n`$PWD/_build/other` gets the same \"is not in context\" error as\n`_build/other`.\n- Linux, Windows and hosted CI were not run locally.\n\nAI assistance (Claude Code) was used to investigate the issue, write the\nfix and tests, and run the validation.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-02T15:35:29+01:00",
+          "tree_id": "eac0076a75b5c8beed94c72bc3b1088584b85b15",
+          "url": "https://github.com/ocaml/dune/commit/b4b1766bd5ea801b8c1531f5d484b657fca76dec"
+        },
+        "date": 1796222600577,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8466810047933335,
             "unit": "seconds"
           }
         ]

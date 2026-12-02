@@ -784,7 +784,7 @@ let raise_on_lock_dir_out_of_sync =
           User_error.raise
             ~loc
             ~hints
-            [ Pp.text "The lock dir is not sync with your dune-project" ]
+            [ Pp.text "The lock dir is not in sync with your dune-project" ]
       else Memo.return ())
     |> Memo.Lazy.force)
   |> Staged.unstage

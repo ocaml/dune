@@ -355,21 +355,16 @@ let copy_files sctx ~dir ~expander (def : Copy_files.t) =
   (* add rules *)
   let* only_sources = Expander.eval_blang expander def.only_sources in
   let* files =
-    let dir =
-      match only_sources with
-      | true -> src_in_src
-      | false -> src_in_build
-    in
-    match only_sources, dir with
-    | true, In_build_dir _ ->
+    match only_sources, src_in_src with
+    | true, (In_source_tree _ | In_build_dir _) ->
       (match source_dir with
        | Some source_dir -> Source_tree.Dir.filenames source_dir
        | None -> Filename.Array.Set.empty)
-      |> Filename_set.create ~dir ~filter:(fun ~basename ->
+      |> Filename_set.create ~dir:src_in_build ~filter:(fun ~basename ->
         Glob.test glob (Filename.to_string basename))
       |> Memo.return
-    | true, (In_source_tree _ | External _) | false, _ ->
-      Build_system.eval_pred (File_selector.of_glob ~dir glob)
+    | true, External _ | false, _ ->
+      Build_system.eval_pred (File_selector.of_glob ~dir:src_in_build glob)
   in
   if def.syntax_version >= (3, 17) && Filename_set.is_empty files
   then User_error.raise ~loc [ Pp.textf "Does not match any files" ];

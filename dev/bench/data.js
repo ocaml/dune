@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796216996586,
+  "lastUpdate": 1796217225204,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505207,6 +505207,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4826767839600001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3b50fdfde5ac026132246389a974bff8f55ee0ce",
+          "message": "test(engine): demonstrate missing location on unknown build context dep (#17382)\n\nAdd a regression test for a rule that depends on a path in a nonexistent\nbuild context. It records that Dune reports the missing context and the\naffected target, but omits the source location of the rule.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T20:54:53+08:00",
+          "tree_id": "29415e79729a8b3424b14096225be7180818ffc2",
+          "url": "https://github.com/ocaml/dune/commit/3b50fdfde5ac026132246389a974bff8f55ee0ce"
+        },
+        "date": 1796217223426,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 43.54219979232666,
             "unit": "seconds"
           }
         ]

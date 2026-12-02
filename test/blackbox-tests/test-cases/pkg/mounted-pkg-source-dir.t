@@ -8,6 +8,18 @@ Its contents are not sources of the build.
   $ echo 'let message = "mounted"' > _source/foo.ml
   $ make_dune_source_lockpkg native foo "$PWD/_source"
 
+A workspace source-only glob should not see the mount. Without only_sources,
+copy_files can read the same file from the build directory.
+
+  $ mkdir out
+  $ echo '(copy_files (only_sources) (files ../.pkg/foo/*.ml))' > out/dune
+  $ dune build out/foo.ml
+
+  $ echo '(copy_files ../.pkg/foo/*.ml)' > out/dune
+  $ dune build out/foo.ml
+  $ cat _build/default/out/foo.ml
+  let message = "mounted"
+
 Files in the workspace directory, including ones that shadow the package's
 files and a dune file with a failing rule.
 

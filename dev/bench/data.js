@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796220599779,
+  "lastUpdate": 1796220607425,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505352,6 +505352,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 56.71627339634667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a5f2d1a14204b85541f7d0c0eb58edf2a847795",
+          "message": "refactor(odoc): generate .odoc files under parent-id folders (#17071)\n\nLibrary `.odoc` files are now generated in\n`_doc/_odoc/<pkg>/<public_name>/` instead of `.<lib>.objs/byte/`.\nPrivate libraries in a package go to\n`_doc/_odoc/<pkg>/<pkg>.__private__.<lib>/`, and libraries without a\npackage go to `_doc/_odoc/<lib>@<hash>/`. Package `.mld` pages move from\n`_doc/_odoc/pkg/<pkg>/` to `_doc/_odoc_pages/<pkg>/`.",
+          "timestamp": "2026-12-02T14:16:33+01:00",
+          "tree_id": "d0aada80063f4d53959e0a7f6b31d854c7db6856",
+          "url": "https://github.com/ocaml/dune/commit/2a5f2d1a14204b85541f7d0c0eb58edf2a847795"
+        },
+        "date": 1796220606225,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4557752692066667,
             "unit": "seconds"
           }
         ]

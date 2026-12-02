@@ -123,10 +123,7 @@ module Lock_dir = struct
          version_preference
          t.version_preference
     && Option.equal Solver_env.Variables.equal solver_env t.solver_env
-    && Solver_env.Qualifiers.equal
-         (Option.equal Bool.equal)
-         qualifiers
-         t.qualifiers
+    && Solver_env.Qualifiers.equal (Option.equal Bool.equal) qualifiers t.qualifiers
     && Option.equal Package_variable_name.Set.equal unset_solver_vars t.unset_solver_vars
     && List.equal
          (Tuple.T2.equal Loc.equal Dune_pkg.Pkg_workspace.Repository.Name.equal)
@@ -188,36 +185,34 @@ module Lock_dir = struct
         solve_for_platforms
       in
       let qualifiers =
-        Option.iter
-          qualifiers
-          ~f:(fun (_ : bool Solver_env.Qualifiers.t) ->
-            List.iter
-              [ Package_variable_name.with_test
-              ; Package_variable_name.with_doc
-              ; Package_variable_name.with_dev_setup
-              ]
-              ~f:(fun variable ->
-                Option.iter solver_env ~f:(fun (loc, solver_env) ->
-                  if Solver_env.Variables.mem solver_env variable
+        Option.iter qualifiers ~f:(fun (_ : bool Solver_env.Qualifiers.t) ->
+          List.iter
+            [ Package_variable_name.with_test
+            ; Package_variable_name.with_doc
+            ; Package_variable_name.with_dev_setup
+            ]
+            ~f:(fun variable ->
+              Option.iter solver_env ~f:(fun (loc, solver_env) ->
+                if Solver_env.Variables.mem solver_env variable
+                then
+                  User_error.raise
+                    ~loc
+                    [ Pp.textf
+                        "%S is set both in 'solver_env' and in 'qualifiers', which is \
+                         not allowed."
+                        (Package_variable_name.to_string variable)
+                    ]);
+              Option.iter unset_solver_vars ~f:(fun unset_solver_vars ->
+                List.iter unset_solver_vars ~f:(fun (loc, variable') ->
+                  if Package_variable_name.equal variable variable'
                   then
                     User_error.raise
                       ~loc
                       [ Pp.textf
-                          "%S is set both in 'solver_env' and in 'qualifiers', which is \
-                           not allowed."
+                          "%S is set in 'qualifiers' and unset in 'unset_solver_vars', \
+                           which is not allowed."
                           (Package_variable_name.to_string variable)
-                      ]);
-                Option.iter unset_solver_vars ~f:(fun unset_solver_vars ->
-                  List.iter unset_solver_vars ~f:(fun (loc, variable') ->
-                    if Package_variable_name.equal variable variable'
-                    then
-                      User_error.raise
-                        ~loc
-                        [ Pp.textf
-                            "%S is set in 'qualifiers' and unset in 'unset_solver_vars', \
-                             which is not allowed."
-                            (Package_variable_name.to_string variable)
-                        ]))));
+                      ]))));
         match qualifiers with
         | None -> Solver_env.Qualifiers.unset
         | Some qualifiers -> Solver_env.Qualifiers.map qualifiers ~f:Option.some

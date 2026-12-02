@@ -272,10 +272,7 @@ include T
 include Comparable.Make (T)
 
 let hash { variables; qualifiers } =
-  Tuple.T2.hash
-    Variables.hash
-    (Qualifiers.hash Bool.hash)
-    (variables, qualifiers)
+  Tuple.T2.hash Variables.hash (Qualifiers.hash Bool.hash) (variables, qualifiers)
 ;;
 
 let make variables qualifiers = { variables; qualifiers }
@@ -371,6 +368,5 @@ let to_env ~local { variables; qualifiers } variable =
          then Some qualifiers.with_dev_setup
          else None
        in
-       Option.map value ~f:(fun value ->
-         OpamVariable.B (value && local)))
+       Option.map value ~f:(fun value -> OpamVariable.B (value && local)))
 ;;

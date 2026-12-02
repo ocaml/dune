@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796215837732,
+  "lastUpdate": 1796216157275,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505091,6 +505091,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.45479444014666665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8d6db0a171c67de0768d4a1174c45d2b64b4d338",
+          "message": "test(engine): reproduce crash when depending on .actions paths (#17378)\n\nRecord the current internal error when a rule depends on a path under\n`_build/.actions`, both directly under that directory and at a\ncontext-specific digest path. This isolates the reproducer from the\nfollow-up fix that will turn the internal error into a user-facing\ndiagnostic.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T20:32:11+08:00",
+          "tree_id": "95d2bec2e8bb3ec6d30b9ddd85aa981967363875",
+          "url": "https://github.com/ocaml/dune/commit/8d6db0a171c67de0768d4a1174c45d2b64b4d338"
+        },
+        "date": 1796216155732,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.80376019147334,
             "unit": "seconds"
           }
         ]

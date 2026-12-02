@@ -17,10 +17,13 @@ let%expect_test "empty generated rule combinations remain deferred" =
          incr calls;
          Memo.return Rules.empty))
   in
+  let empty_with_subdirs = Gen_rules.make_empty ~dir:Path.Build.root Subdir_set.all in
   List.iter
     [ "both empty", Gen_rules.no_rules, Gen_rules.no_rules
     ; "empty left", Gen_rules.no_rules, effectful
     ; "empty right", effectful, Gen_rules.no_rules
+    ; "make_empty left", empty_with_subdirs, effectful
+    ; "make_empty right", effectful, empty_with_subdirs
     ; "same effectful record", effectful, effectful
     ]
     ~f:(fun (name, left, right) ->
@@ -32,18 +35,25 @@ let%expect_test "empty generated rule combinations remain deferred" =
           Code_error.raise "Expected a normal generated-rules result" []
       in
       let deferred = !calls = 0 in
-      let result = run rules in
+      let result =
+        match rules with
+        | None -> Rules.empty
+        | Some rules -> run rules
+      in
       printfn
-        "%s: deferred=%b calls=%d empty=%b"
+        "%s: deferred=%b has_rules=%b calls=%d empty=%b"
         name
         deferred
+        (Option.is_some rules)
         !calls
         (Path.Build.Map.is_empty (Rules.to_map result)));
   [%expect
     {|
-    both empty: deferred=true calls=0 empty=true
-    empty left: deferred=true calls=1 empty=true
-    empty right: deferred=true calls=1 empty=true
-    same effectful record: deferred=true calls=2 empty=true
+    both empty: deferred=true has_rules=false calls=0 empty=true
+    empty left: deferred=true has_rules=true calls=1 empty=true
+    empty right: deferred=true has_rules=true calls=1 empty=true
+    make_empty left: deferred=true has_rules=true calls=1 empty=true
+    make_empty right: deferred=true has_rules=true calls=1 empty=true
+    same effectful record: deferred=true has_rules=true calls=2 empty=true
     |}]
 ;;

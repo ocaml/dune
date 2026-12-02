@@ -2288,7 +2288,7 @@ let setup_rules ~components ~dir ctx =
     (* Only generate pkg rules if there is a lock dir for that context *)
     let* lock_dir_active = Lock_dir.lock_dir_active ctx in
     (match lock_dir_active with
-     | false -> Memo.return @@ Gen_rules.make (Memo.return Rules.empty)
+     | false -> Memo.return Gen_rules.no_rules
      | true ->
        let package_universe = Package_universe.Dependencies ctx in
        let* db = DB.get package_universe in
@@ -2302,10 +2302,7 @@ let setup_rules ~components ~dir ctx =
       Filename.pkg_dir_basename
       :: (if is_default then [ Filename.dev_tool_dir_basename ] else [])
     in
-    let build_dir_only_sub_dirs =
-      Gen_rules.Build_only_sub_dirs.singleton ~dir @@ Subdir_set.of_list sub_dirs
-    in
-    Memo.return @@ Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
+    Memo.return @@ Gen_rules.make_empty ~dir (Subdir_set.of_list sub_dirs)
   | _ -> Memo.return Gen_rules.no_rules
 ;;
 

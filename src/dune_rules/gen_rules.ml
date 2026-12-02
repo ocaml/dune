@@ -751,12 +751,9 @@ let private_context ~dir components _ctx =
     Gen_rules.combine layout_roots (Gen_rules.combine lock_rules pkg_rules)
   | `Root ->
     let+ contexts = Per_context.list () in
-    let build_dir_only_sub_dirs =
-      Gen_rules.Build_only_sub_dirs.singleton
-        ~dir
-        (Subdir_set.of_list (List.rev_map contexts ~f:Context_name.to_filename))
-    in
-    Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
+    Gen_rules.make_empty
+      ~dir
+      (Subdir_set.of_list (List.rev_map contexts ~f:Context_name.to_filename))
 ;;
 
 let raise_on_lock_dir_out_of_sync =
@@ -795,17 +792,13 @@ let gen_rules ctx ~dir components =
   then (
     match components with
     | [] ->
-      let+ build_dir_only_sub_dirs =
-        let+ context_dirs =
-          let+ workspace = Workspace.workspace () in
-          Workspace.build_contexts workspace
-          |> List.map ~f:(fun (ctx : Build_context.t) ->
-            Context_name.to_filename ctx.name)
-          |> Subdir_set.of_list
-        in
-        Gen_rules.Build_only_sub_dirs.singleton ~dir context_dirs
+      let+ context_dirs =
+        let+ workspace = Workspace.workspace () in
+        Workspace.build_contexts workspace
+        |> List.map ~f:(fun (ctx : Build_context.t) -> Context_name.to_filename ctx.name)
+        |> Subdir_set.of_list
       in
-      Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
+      Gen_rules.make_empty ~dir context_dirs
     | ctx :: _ ->
       let ctx = Context_name.of_string ctx in
       with_context ctx ~f:(fun sctx ->

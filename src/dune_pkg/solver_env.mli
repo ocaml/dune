@@ -62,20 +62,14 @@ module Variables : sig
   module Set : Set.S with type elt = t and type 'a map = 'a Map.t
 end
 
-(** Whether and for which packages to enable dev-setup, doc and test
-    qualifiers. *)
+(** Whether to enable dev-setup, doc and test qualifiers. Enabled qualifiers
+    only apply to local packages. *)
 module Qualifiers : sig
-  (** Which packages one of these variables applies to. *)
-  module Value : sig
-    type t =
-      | None (** Disabled globally. *)
-      | Local (** Enabled only for workspace packages. *)
+  (** Represents an enabled qualifier as ["local"] and a disabled one as
+      ["none"]. *)
+  val value_repr : bool Repr.t
 
-    val equal : t -> t -> bool
-    val repr : t Repr.t
-    val to_dyn : t -> Dyn.t
-    val to_string : t -> string
-  end
+  val value_to_string : bool -> string
 
   type 'a t =
     { with_test : 'a
@@ -91,22 +85,22 @@ module Qualifiers : sig
 
   val map : 'a t -> f:('a -> 'b) -> 'b t
 
-  (** [encode t] lists the qualifiers that are {!Value.Local} in [t]. *)
-  val encode : Value.t t -> Dune_lang.t list
+  (** [encode t] lists the qualifiers that are enabled in [t]. *)
+  val encode : bool t -> Dune_lang.t list
 
-  val decode : Value.t t Decoder.t
+  val decode : bool t Decoder.t
 end
 
 (** An environment in which package dependencies are solved. *)
 type t
 
-val make : Variables.t -> Qualifiers.Value.t Qualifiers.t -> t
+val make : Variables.t -> bool Qualifiers.t -> t
 val equal : t -> t -> bool
 val hash : t -> int
 val compare : t -> t -> ordering
 val to_dyn : t -> Dyn.t
 val variables : t -> Variables.t
-val qualifiers : t -> Qualifiers.Value.t Qualifiers.t
+val qualifiers : t -> bool Qualifiers.t
 val pp : t -> 'a Pp.t
 
 (** [get t name] is [Variables.get (variables t) name]. *)
@@ -135,15 +129,15 @@ val without_test : t -> t
     - ["post"], set to ["true"].
 
     The values absent from [qualifiers] default to:
-    - {!Qualifiers.Value.Local} for ["with-test"];
-    - {!Qualifiers.Value.None} for ["with-doc"];
-    - {!Qualifiers.Value.Local} for ["with-dev-setup"] when [dune_version] is 3.26 or
-      later, {!Qualifiers.Value.None} before. *)
+    - enabled for ["with-test"];
+    - disabled for ["with-doc"];
+    - enabled for ["with-dev-setup"] when [dune_version] is 3.26 or later,
+      disabled before. *)
 val combine
   :  dune_version:Dune_lang.Syntax.Version.t
   -> current_system:Variables.t option
   -> context:Variables.t option
-  -> qualifiers:Qualifiers.Value.t option Qualifiers.t
+  -> qualifiers:bool option Qualifiers.t
   -> unset:Package_variable_name.Set.t option
   -> t
 

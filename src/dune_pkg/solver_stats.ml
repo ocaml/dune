@@ -33,15 +33,12 @@ module Expanded_variable_bindings = struct
   type t =
     { variable_values : (Package_variable_name.t * Variable_value.t) list
     ; unset_variables : Package_variable_name.t list
-    ; qualifiers : Solver_env.Qualifiers.Value.t Solver_env.Qualifiers.t
+    ; qualifiers : bool Solver_env.Qualifiers.t
     }
 
   (* What lockdirs which do not record [qualifiers] were solved with. *)
   let default_qualifiers =
-    { Solver_env.Qualifiers.with_test = Solver_env.Qualifiers.Value.Local
-    ; with_doc = None
-    ; with_dev_setup = None
-    }
+    { Solver_env.Qualifiers.with_test = true; with_doc = false; with_dev_setup = false }
   ;;
 
   let empty =
@@ -102,10 +99,7 @@ module Expanded_variable_bindings = struct
       variable_values
       t.variable_values
     && List.equal Package_variable_name.equal unset_variables t.unset_variables
-    && Solver_env.Qualifiers.equal
-         Solver_env.Qualifiers.Value.equal
-         qualifiers
-         t.qualifiers
+    && Solver_env.Qualifiers.equal Bool.equal qualifiers t.qualifiers
   ;;
 
   let repr =
@@ -121,7 +115,7 @@ module Expanded_variable_bindings = struct
           ~get:(fun t -> t.unset_variables)
       ; Repr.field
           "qualifiers"
-          (Solver_env.Qualifiers.repr Solver_env.Qualifiers.Value.repr)
+          (Solver_env.Qualifiers.repr Solver_env.Qualifiers.value_repr)
           ~get:(fun t -> t.qualifiers)
       ]
   ;;
@@ -175,15 +169,15 @@ module Expanded_variable_bindings = struct
           ~hints));
     let qualifiers = Solver_env.qualifiers solver_env in
     let validate variable_name value workspace_value =
-      if not (Solver_env.Qualifiers.Value.equal value workspace_value)
+      if not (Bool.equal value workspace_value)
       then
         User_error.raise
           [ Pp.textf
               "The dependency solution relies on %S being %s but the workspace sets it \
                to %s."
               (Package_variable_name.to_string variable_name)
-              (Solver_env.Qualifiers.Value.to_string value)
-              (Solver_env.Qualifiers.Value.to_string workspace_value)
+              (Solver_env.Qualifiers.value_to_string value)
+              (Solver_env.Qualifiers.value_to_string workspace_value)
           ]
           ~hints
     in

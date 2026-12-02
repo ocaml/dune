@@ -13,8 +13,7 @@ module Lock_dir : sig
     ; path : Path.Source.t
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Dune_pkg.Solver_env.Variables.t option (** The "solver_env" stanza. *)
-    ; qualifiers :
-        Dune_pkg.Solver_env.Qualifiers.Value.t option Dune_pkg.Solver_env.Qualifiers.t
+    ; qualifiers : bool option Dune_pkg.Solver_env.Qualifiers.t
       (** The "with-dev-setup", "with-doc" and "with-test" stanzas. *)
     ; unset_solver_vars : Dune_lang.Package_variable_name.Set.t option
       (** The "unset_solver_vars" stanza. *)

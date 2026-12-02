@@ -23,7 +23,7 @@ module Lock_dir = struct
     ; path : Path.Source.t
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Solver_env.Variables.t option
-    ; qualifiers : Solver_env.Qualifiers.Value.t option Solver_env.Qualifiers.t
+    ; qualifiers : bool option Solver_env.Qualifiers.t
     ; unset_solver_vars : Package_variable_name.Set.t option
     ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
     ; constraints : Dune_lang.Package_dependency.t list
@@ -45,7 +45,7 @@ module Lock_dir = struct
           t.solver_env)
       ; Repr.field
           "qualifiers"
-          (Solver_env.Qualifiers.repr (Repr.option Solver_env.Qualifiers.Value.repr))
+          (Solver_env.Qualifiers.repr (Repr.option Solver_env.Qualifiers.value_repr))
           ~get:(fun t -> t.qualifiers)
       ; Repr.field
           "unset_solver_vars"
@@ -124,7 +124,7 @@ module Lock_dir = struct
          t.version_preference
     && Option.equal Solver_env.Variables.equal solver_env t.solver_env
     && Solver_env.Qualifiers.equal
-         (Option.equal Solver_env.Qualifiers.Value.equal)
+         (Option.equal Bool.equal)
          qualifiers
          t.qualifiers
     && Option.equal Package_variable_name.Set.equal unset_solver_vars t.unset_solver_vars
@@ -190,7 +190,7 @@ module Lock_dir = struct
       let qualifiers =
         Option.iter
           qualifiers
-          ~f:(fun (_ : Solver_env.Qualifiers.Value.t Solver_env.Qualifiers.t) ->
+          ~f:(fun (_ : bool Solver_env.Qualifiers.t) ->
             List.iter
               [ Package_variable_name.with_test
               ; Package_variable_name.with_doc

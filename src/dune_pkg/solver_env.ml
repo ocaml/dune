@@ -1,29 +1,9 @@
 open Import
 
 module Qualifiers = struct
-  module Value = struct
-    module T = struct
-      type t =
-        | None
-        | Local
-
-      let all = [ "none", None; "local", Local ]
-      let enum = Repr.Enum.make "solver-env-with-value" all
-      let repr = Repr.Enum.repr enum
-    end
-
-    include T
-    include Repr.Poly (T)
-
-    let to_dyn = Repr.to_dyn repr
-    let to_string = Repr.Enum.to_string enum
-
-    let to_bool t ~local =
-      match t with
-      | None -> false
-      | Local -> local
-    ;;
-  end
+  let value_enum = Repr.Enum.make "solver-env-with-value" [ "none", false; "local", true ]
+  let value_repr = Repr.Enum.repr value_enum
+  let value_to_string = Repr.Enum.to_string value_enum
 
   type 'a t =
     { with_test : 'a
@@ -69,10 +49,8 @@ module Qualifiers = struct
       ; Package_variable_name.with_doc, with_doc
       ; Package_variable_name.with_dev_setup, with_dev_setup
       ]
-      ~f:(fun (variable, value) ->
-        match value with
-        | Value.Local -> Some (Package_variable_name.encode variable)
-        | Value.None -> None)
+      ~f:(fun (variable, enabled) ->
+        Option.some_if enabled (Package_variable_name.encode variable))
   ;;
 
   let decode =
@@ -80,14 +58,14 @@ module Qualifiers = struct
     let+ qualifiers = repeat (located Package_variable_name.decode) in
     List.fold_left
       qualifiers
-      ~init:{ with_test = Value.None; with_doc = Value.None; with_dev_setup = Value.None }
+      ~init:{ with_test = false; with_doc = false; with_dev_setup = false }
       ~f:(fun t (loc, variable) ->
         if Package_variable_name.equal variable Package_variable_name.with_test
-        then { t with with_test = Value.Local }
+        then { t with with_test = true }
         else if Package_variable_name.equal variable Package_variable_name.with_doc
-        then { t with with_doc = Value.Local }
+        then { t with with_doc = true }
         else if Package_variable_name.equal variable Package_variable_name.with_dev_setup
-        then { t with with_dev_setup = Value.Local }
+        then { t with with_dev_setup = true }
         else
           User_error.raise
             ~loc
@@ -100,10 +78,9 @@ module Qualifiers = struct
   let dev_setup_enabled_since = 3, 26
 
   let default ~dune_version =
-    { with_test = Value.Local
-    ; with_doc = Value.None
-    ; with_dev_setup =
-        (if dune_version >= dev_setup_enabled_since then Value.Local else Value.None)
+    { with_test = true
+    ; with_doc = false
+    ; with_dev_setup = dune_version >= dev_setup_enabled_since
     }
   ;;
 end
@@ -269,25 +246,25 @@ end
 module T = struct
   type t =
     { variables : Variables.t
-    ; qualifiers : Qualifiers.Value.t Qualifiers.t
+    ; qualifiers : bool Qualifiers.t
     }
 
   let to_dyn { variables; qualifiers } =
     Dyn.record
       [ "variables", Variables.to_dyn variables
-      ; "qualifiers", Repr.to_dyn (Qualifiers.repr Qualifiers.Value.repr) qualifiers
+      ; "qualifiers", Repr.to_dyn (Qualifiers.repr Qualifiers.value_repr) qualifiers
       ]
   ;;
 
   let equal { variables; qualifiers } t =
     Variables.equal variables t.variables
-    && Qualifiers.equal Qualifiers.Value.equal qualifiers t.qualifiers
+    && Qualifiers.equal Bool.equal qualifiers t.qualifiers
   ;;
 
   let compare { variables; qualifiers } t =
     let open Ordering.O in
     let= () = Variables.compare variables t.variables in
-    Qualifiers.compare Qualifiers.Value.compare qualifiers t.qualifiers
+    Qualifiers.compare Bool.compare qualifiers t.qualifiers
   ;;
 end
 
@@ -297,7 +274,7 @@ include Comparable.Make (T)
 let hash { variables; qualifiers } =
   Tuple.T2.hash
     Variables.hash
-    (Qualifiers.hash Qualifiers.Value.hash)
+    (Qualifiers.hash Bool.hash)
     (variables, qualifiers)
 ;;
 
@@ -320,7 +297,7 @@ let pp { variables; qualifiers } =
            Pp.textf
              "%s = %s"
              (Package_variable_name.to_string variable)
-             (Qualifiers.Value.to_string value))
+             (Qualifiers.value_to_string value))
        ])
 ;;
 
@@ -339,7 +316,7 @@ let add_sentinel_values_for_unset_platform_vars t =
 
 let without_test t =
   { variables = Variables.unset t.variables Package_variable_name.with_test
-  ; qualifiers = { t.qualifiers with with_test = Qualifiers.Value.None }
+  ; qualifiers = { t.qualifiers with with_test = false }
   }
 ;;
 
@@ -395,5 +372,5 @@ let to_env ~local { variables; qualifiers } variable =
          else None
        in
        Option.map value ~f:(fun value ->
-         OpamVariable.B (Qualifiers.Value.to_bool value ~local)))
+         OpamVariable.B (value && local)))
 ;;

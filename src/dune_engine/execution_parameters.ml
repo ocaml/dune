@@ -40,7 +40,7 @@ type t =
   ; action_stderr_limit : Action_output_limit.t
   ; expand_aliases_in_sandbox : bool
   ; workspace_root_to_build_path_prefix_map : Workspace_root_for_build_prefix_map.t
-  ; action_project_root : Path.Local.t option
+  ; action_project_root : Path.Build.t option
   ; sandbox_actions : bool
   ; use_sandbox_policy : bool
   }
@@ -66,7 +66,7 @@ let equal
   && Workspace_root_for_build_prefix_map.equal
        workspace_root_to_build_path_prefix_map
        t.workspace_root_to_build_path_prefix_map
-  && Option.equal Path.Local.equal action_project_root t.action_project_root
+  && Option.equal Path.Build.equal action_project_root t.action_project_root
   && Bool.equal sandbox_actions t.sandbox_actions
   && Bool.equal use_sandbox_policy t.use_sandbox_policy
 ;;
@@ -107,7 +107,11 @@ let digest
    | Set root -> Digest.Manual.string d root);
   Digest.Manual.option
     d
-    ~f:(fun d root -> Digest.Manual.string d (Path.Local.to_string root))
+    ~f:(fun d root ->
+      (* The targets already identify the build context. Keep the digest of
+         the project root relative to that context. *)
+      let _, project_dir = Path.Build.split_first_component root |> Option.value_exn in
+      Digest.Manual.string d (Path.Local.to_string project_dir))
     action_project_root;
   Digest.Manual.get d
 ;;
@@ -131,7 +135,7 @@ let repr =
         ~get:(fun t -> t.workspace_root_to_build_path_prefix_map)
     ; Repr.field
         "action_project_root"
-        Repr.(option Path.Local.repr)
+        Repr.(option Path.Build.repr)
         ~get:(fun t -> t.action_project_root)
     ; Repr.field "sandbox_actions" Repr.bool ~get:(fun t -> t.sandbox_actions)
     ; Repr.field "use_sandbox_policy" Repr.bool ~get:(fun t -> t.use_sandbox_policy)

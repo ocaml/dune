@@ -19,7 +19,7 @@ module Loaded = struct
   type rules_here =
     { by_file_targets : Rule.t Path.Build.Map.t
     ; by_directory_targets : Rule.t Path.Build.Map.t
-    ; source_file_copies : Path.Outside_build_dir.t Path.Build.Map.t
+    ; source_file_copies : Path.t Path.Build.Map.t
     }
 
   let no_rules_here =
@@ -95,7 +95,7 @@ end
 module Target_producer = struct
   type t =
     | Rule of Rule.t
-    | Source_file_copy of Path.Outside_build_dir.t
+    | Source_file_copy of Path.t
 
   let describe = function
     | Rule rule ->
@@ -109,8 +109,8 @@ module Target_producer = struct
     | Source_file_copy _ -> Pp.text "file present in source tree"
   ;;
 
-  let is_source_file_copy = function
-    | Source_file_copy _ -> true
+  let copies ~src = function
+    | Source_file_copy origin -> Path.equal origin src
     | Rule _ -> false
   ;;
 end
@@ -140,19 +140,14 @@ let report_rule_src_dir_conflict dir fn (rule : Rule.t) =
 
 let report_rule_conflict fn rule' rule =
   let fn = Path.build fn in
+  let src = Path.drop_optional_build_context fn in
   User_error.raise
     [ Pp.textf "Multiple rules generated for %s:" (Path.to_string_maybe_quoted fn)
     ; Pp.enumerate ~f:Target_producer.describe [ rule'; rule ]
     ]
     ~hints:
-      (if
-         Target_producer.is_source_file_copy rule
-         || Target_producer.is_source_file_copy rule'
-       then
-         [ Pp.textf
-             "rm -f %s"
-             (Path.to_string_maybe_quoted (Path.drop_optional_build_context fn))
-         ]
+      (if Target_producer.copies ~src rule || Target_producer.copies ~src rule'
+       then [ Pp.textf "rm -f %s" (Path.to_string_maybe_quoted src) ]
        else [])
 ;;
 
@@ -227,15 +222,6 @@ let no_rule_found ~loc fn =
       ?loc
       "Build_system.no_rule_found got anonymous action path"
       [ "fn", Path.Build.to_dyn fn ]
-;;
-
-let create_source_file_copies ~dir ~copy ~non_target_source_filenames =
-  Filename.Array.Set.to_list non_target_source_filenames
-  |> List.partition_map ~f:(fun filename ->
-    let build_path = Path.Build.relative_fname dir filename in
-    match copy filename build_path with
-    | Left origin -> Left (build_path, origin)
-    | Right action -> Right (Rule.make ~targets:(Targets.File.create build_path) action))
 ;;
 
 let compile_rules ~dir ~source_dirs ~source_file_copies rules =
@@ -334,8 +320,8 @@ let compute_alias_expansions ~(collected : Rules.Dir_rules.ready) ~dir =
   Alias.Name.Map.map aliases ~f:Rules.Dir_rules.Alias_spec.to_list
 ;;
 
-let add_non_fallback_rules ~init ~dir ~source_filenames rules =
-  List.fold_left rules ~init ~f:(fun acc (rule : Rule.t) ->
+let filter_fallback_rules ~dir ~source_filenames rules =
+  List.fold_left rules ~init:[] ~f:(fun acc (rule : Rule.t) ->
     match rule.mode with
     | Standard | Promote _ | Ignore_source_files -> rule :: acc
     | Fallback ->
@@ -568,15 +554,13 @@ module Source_files_and_dirs = struct
   type t =
     { source_filenames : Filename.Array.Set.t
     ; source_dirs : Filename.Array.Set.t
-    ; source_file_copies : (Path.Build.t * Path.Outside_build_dir.t) list
-    ; copy_rules : Rule.t list
+    ; source_file_copies : (Path.Build.t * Path.t) list
     }
 
   let empty =
     { source_filenames = Filename.Array.Set.empty
     ; source_dirs = Filename.Array.Set.empty
     ; source_file_copies = []
-    ; copy_rules = []
     }
   ;;
 end
@@ -588,16 +572,16 @@ let source_files_and_dirs source_paths_to_ignore ~dir =
   >>| function
   | None -> Source_files_and_dirs.empty
   | Some source_dir ->
+    let files = Source_tree.Dir.files source_dir in
     let source_filenames =
       Filename.Array.Set.diff
-        (Source_tree.Dir.filenames source_dir)
+        (Filename_set.filenames files)
         source_paths_to_ignore.filenames
     in
-    let source_file_copies, copy_rules =
-      create_source_file_copies
-        ~dir
-        ~copy:(Source_tree.Dir.copy source_dir)
-        ~non_target_source_filenames:source_filenames
+    let backing_dir = Filename_set.dir files in
+    let source_file_copies =
+      Filename.Array.Set.to_list_map source_filenames ~f:(fun name ->
+        Path.Build.relative_fname dir name, Path.relative_fname backing_dir name)
     in
     { Source_files_and_dirs.source_filenames
     ; source_dirs =
@@ -605,7 +589,6 @@ let source_files_and_dirs source_paths_to_ignore ~dir =
           (Source_tree.Dir.sub_dir_names source_dir)
           source_paths_to_ignore.dirnames
     ; source_file_copies
-    ; copy_rules
     }
 ;;
 
@@ -769,7 +752,7 @@ and load_build_directory_exn ({ Build_directory.dir; context_type; _ } as build_
     (* Compute the set of sources and targets promoted to the source tree that
          must not be copied to the build directory. *)
     (* Take into account the source files *)
-    let* { source_filenames; source_dirs; source_file_copies; copy_rules } =
+    let* { source_filenames; source_dirs; source_file_copies } =
       match context_type with
       | Empty -> Memo.return Source_files_and_dirs.empty
       | With_sources _ ->
@@ -798,7 +781,7 @@ and load_build_directory_exn ({ Build_directory.dir; context_type; _ } as build_
         (* If there are no source files to copy, fallback rules are
              automatically kept *)
         rules
-      else add_non_fallback_rules ~init:copy_rules ~dir ~source_filenames rules
+      else filter_fallback_rules ~dir ~source_filenames rules
     in
     let* descendants_to_keep =
       descendants_to_keep build_dir build_dir_only_sub_dirs ~source_dirs rules_produced
@@ -926,7 +909,7 @@ type rule_or_source =
   | Source of Digest.t
   | Rule of Path.Build.t * Rule.t
   | Source_file_copy of
-      { src : Path.Outside_build_dir.t
+      { src : Path.t
       ; dst : Path.Build.t
       }
 

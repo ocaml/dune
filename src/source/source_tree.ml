@@ -462,16 +462,8 @@ module Dir = struct
   let logical_path t = Source_tree_file.Dir.path t.path
   let file t filename = Source_tree_file.Dir.file t.path filename
 
-  let copy t filename dst : (_, _) Either.t =
-    match Source_tree_file.File.backing_path (file t filename) with
-    | In_source_tree src -> Left (Path.Outside_build_dir.In_source_dir src)
-    | External src -> Left (Path.Outside_build_dir.External src)
-    | In_build_dir _ as src ->
-      let open Dune_engine in
-      Right
-        (Action_builder.O.( >>> )
-           (Build_system.record_deps (Dep.Set.singleton (Dep.file src)))
-           (Action_builder.return (Action.Full.make (Action.copy src dst))))
+  let files t =
+    Filename_set.create ~dir:(Source_tree_file.File.backing_path t.path) (filenames t)
   ;;
 
   let find_dir t path =

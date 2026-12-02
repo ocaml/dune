@@ -73,16 +73,9 @@ module type Source_tree = sig
     type t
 
     val sub_dir_names : t -> Filename.Array.Set.t
-    val filenames : t -> Filename.Array.Set.t
 
-    (** How a file of the directory is copied to the given build path: the
-        engine copies a file outside the build directory itself; a built
-        file is copied by the given action. *)
-    val copy
-      :  t
-      -> Filename.t
-      -> Path.Build.t
-      -> (Path.Outside_build_dir.t, Action.Full.t Action_builder.t) Either.t
+    (** Source filenames rooted at their backing directory, not the mount point. *)
+    val files : t -> Filename_set.t
   end
 
   (** The source directory that populates the given build directory, if any. *)

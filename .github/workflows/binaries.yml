@@ -28,9 +28,6 @@ jobs:
         # (`<arch>-<vendor>-<sys>-<abi>`). For Windows, `-gnu` denotes the
         # MinGW (GNU) ABI, as opposed to `-msvc`.
         include:
-          - os: macos-26-intel
-            name: x86_64-apple-darwin
-            installable: .#dune
           - os: macos-26
             name: aarch64-apple-darwin
             installable: .#dune

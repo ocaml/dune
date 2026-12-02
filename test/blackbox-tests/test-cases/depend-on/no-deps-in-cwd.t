@@ -24,6 +24,21 @@ and dune makes sure that the directory exists inside the sandbox.
   $ dune build @root --sandbox=copy
   contents
 
+Depending on a path in a non-existent build context from a rule should include
+the rule's source location:
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (target out)
+  >  (deps %{workspace_root}/_build/nonexistent/foo)
+  >  (action (write-file out ok)))
+  > EOF
+  $ dune build out 2>&1
+  Error: Trying to build _build/nonexistent/foo but build context nonexistent
+  doesn't exist.
+  -> required by _build/default/out
+  [1]
+
 Depending on paths inside _build/.actions should report a user error rather
 than crashing in Load_rules:
 

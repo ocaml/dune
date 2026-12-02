@@ -26,7 +26,7 @@ A file that will comprise the package source:
 
 Replace the path in the lockfile as it would otherwise include the sandbox
 path.
-  $ cat ${default_lock_dir}/foo.0.0.1.pkg
+  $ cat ${default_lock_dir}/foo.pkg
   (version 0.0.1)
   
   (source
@@ -54,7 +54,7 @@ Recreate the foo package with a fake port number to signal that the file will
   Dune will compute its own checksum for this source archive.
   Solution for dune.lock:
   - foo.0.0.1
-  $ cat ${default_lock_dir}/foo.0.0.1.pkg
+  $ cat ${default_lock_dir}/foo.pkg
   (version 0.0.1)
   
   (source

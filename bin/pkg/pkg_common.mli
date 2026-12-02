@@ -55,12 +55,12 @@ module Lock_dirs_arg : sig
   (** [Lock_dirs_arg.lock_dirs_of_workspace t workspace] returns the list of
       lock directories that should be considered for various operations.
 
-      The [workspace] argument is used to determine the list of all lock lock
-      directories.
+      The [workspace] argument determines declared lock directories and those
+      selected by its contexts.
 
       A user error is raised if the list of positional arguments used when
       creating [t] is not a subset of the lock directories of the workspace. *)
-  val lock_dirs_of_workspace : t -> Workspace.t -> Path.Source.t list
+  val lock_dirs_of_workspace : t -> Workspace.t -> Path.Source.t list Memo.t
 end
 
 (** [pp_packages lock_dir] returns a list of pretty-printed packages occurring in
@@ -74,10 +74,11 @@ val pp_packages : Dune_pkg.Lock_dir.Pkg.t list -> User_message.Style.t Pp.t
     otherwise, it may create a lock directory, enabling package management. *)
 val error_if_pkg_management_disabled : unit -> unit Fiber.t
 
-(** [error_if_pkg_management_not_enabled ()] raises a user error when package
-    management is not enabled (even if it *could* be enabled). Commands that
+(** [error_if_pkg_management_not_enabled ~lock_dirs] also considers existing
+    selected lock directories when checking implicit enablement. It raises a user
+    error when package management is not enabled. Commands that
     assume package management is already enabled need this stronger check, so
     that they fail cleanly and early instead of working towards an obscure
     failure when they encounter some missing resources. E.g., [dune pkg
     outdated] can only be used if package management is already enabled. *)
-val error_if_pkg_management_not_enabled : unit -> unit Fiber.t
+val error_if_pkg_management_not_enabled : lock_dirs:Path.Source.t list -> unit Fiber.t

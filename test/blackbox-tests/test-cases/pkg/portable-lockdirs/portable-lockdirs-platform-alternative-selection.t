@@ -67,9 +67,9 @@ The common package accepts either implementation:
 
 The lock directory contains the extra files of both selected alternatives:
 
-  $ cat dune.lock/linux-impl.0.0.1.files/platform.txt
+  $ cat dune.lock/linux-impl.files/platform.txt
   linux
-  $ cat dune.lock/macos-impl.0.0.1.files/platform.txt
+  $ cat dune.lock/macos-impl.files/platform.txt
   macos
 
 The lock directory selects and builds only the appropriate implementation for

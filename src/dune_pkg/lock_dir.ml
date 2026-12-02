@@ -535,13 +535,6 @@ let in_source_tree path =
   | External e -> Workspace.dev_tool_path_to_source_dir e
 ;;
 
-let package_basename package_name maybe_package_version =
-  let package_name = Package_name.to_string package_name in
-  match maybe_package_version with
-  | None -> package_name
-  | Some package_version -> package_name ^ "." ^ Package_version.to_string package_version
-;;
-
 module Pkg = struct
   type t =
     { build_command : Build_command.t Conditional_choice.t
@@ -849,18 +842,8 @@ module Pkg = struct
        @ enabled_on_platforms)
   ;;
 
-  (* More general version of [files_dir] which works on generic paths *)
-  let files_dir package_name maybe_package_version ~lock_dir =
-    (* TODO(steve): Once portable lockdirs are enabled by default, make the
-       package version non-optional *)
-    let basename = package_basename package_name maybe_package_version in
-    Path.relative lock_dir (basename ^ ".files")
-  ;;
-
-  let source_files_dir package_name maybe_package_version ~lock_dir =
-    let source = in_source_tree lock_dir in
-    let basename = package_basename package_name maybe_package_version in
-    Path.Source.relative source (basename ^ ".files")
+  let files_dir package_name ~lock_dir =
+    Path.relative lock_dir (Package_name.to_string package_name ^ ".files")
   ;;
 
   (* Combine the platform-specific parts of a pair of [t]s, raising a code
@@ -908,6 +891,47 @@ module Pkg = struct
   ;;
 end
 
+let check_no_versioned_paths ~lock_dir entries =
+  let versioned =
+    List.filter_map entries ~f:(fun (filename, (kind : Unix.file_kind)) ->
+      let name = Filename.to_string filename in
+      let basename =
+        match kind with
+        | S_REG -> String.drop_suffix name ~suffix:".pkg"
+        | S_DIR -> String.drop_suffix name ~suffix:".files"
+        | _ -> None
+      in
+      match Option.bind basename ~f:OpamPackage.of_string_opt with
+      | None -> None
+      | Some _ -> Some filename)
+    |> List.sort ~compare:Filename.compare
+  in
+  match versioned with
+  | [] -> Ok ()
+  | versioned ->
+    let lock_dir =
+      match (lock_dir : Path.t) with
+      | In_build_dir _ -> Path.source (in_source_tree lock_dir)
+      | In_source_tree _ | External _ -> lock_dir
+    in
+    Error
+      (User_error.make
+         ~loc:(Loc.in_file (Path.relative_fname lock_dir Filename.lock_dune))
+         ~hints:
+           [ Pp.concat
+               ~sep:Pp.space
+               [ Pp.text "Regenerate this lock directory with"
+               ; User_message.command
+                   (sprintf
+                      "dune pkg lock -- %s"
+                      (Filename.quote (Path.to_string lock_dir)))
+               ]
+           ]
+         [ Pp.text "Versioned package paths in lock directories are no longer supported."
+         ; Pp.enumerate versioned ~f:Filename.pp
+         ])
+;;
+
 module Repositories = struct
   type t =
     { complete : bool
@@ -954,37 +978,29 @@ module Repositories = struct
 end
 
 module Packages = struct
-  type t = Pkg.t Package_version.Map.t Package_name.Map.t
+  type t = Pkg.t Package_name.Map.t
 
-  let remove_locs = Package_name.Map.map ~f:(Package_version.Map.map ~f:Pkg.remove_locs)
-  let equal = Package_name.Map.equal ~equal:(Package_version.Map.equal ~equal:Pkg.equal)
-  let to_dyn = Package_name.Map.to_dyn (Package_version.Map.to_dyn Pkg.to_dyn)
-
-  let to_pkg_list t =
-    Package_name.Map.values t |> List.concat_map ~f:Package_version.Map.values
-  ;;
+  let remove_locs = Package_name.Map.map ~f:Pkg.remove_locs
+  let equal = Package_name.Map.equal ~equal:Pkg.equal
+  let repr = Repr.abstract (Package_name.Map.to_dyn Pkg.to_dyn)
+  let to_dyn = Repr.to_dyn repr
+  let to_pkg_list = Package_name.Map.values
 
   let of_pkg_list pkgs =
-    List.map pkgs ~f:(fun (pkg : Pkg.t) -> pkg.info.name, (pkg.info.version, pkg))
-    |> Package_name.Map.of_list_multi
-    |> Package_name.Map.map ~f:Package_version.Map.of_list_exn
+    Package_name.Map.of_list_map_exn pkgs ~f:(fun (pkg : Pkg.t) -> pkg.info.name, pkg)
   ;;
 
   (* [choose_pkg_for_platform t name ~platform] returns the package whose name
-     is [name] which is enabled on [platform], and returns [None] if either no
-     package exists whose name is [name] or if there is no version of the
-     package that is enabled on [platform]. *)
+     is [name] which is enabled on [platform], and returns [None] if the
+     package is absent or not enabled on [platform]. *)
   let choose_pkg_for_platform t name ~platform =
-    let open Option.O in
-    Package_name.Map.find t name
-    >>| Package_version.Map.values
-    >>= List.find ~f:(Pkg.is_enabled_on_platform ~platform)
+    match Package_name.Map.find t name with
+    | Some pkg when Pkg.is_enabled_on_platform pkg ~platform -> Some pkg
+    | _ -> None
   ;;
 
   let pkgs_on_platform_by_name t ~platform =
-    Package_name.Map.filter_map t ~f:(fun version_map ->
-      Package_version.Map.values version_map
-      |> List.find ~f:(Pkg.is_enabled_on_platform ~platform))
+    Package_name.Map.filter t ~f:(Pkg.is_enabled_on_platform ~platform)
   ;;
 
   let pkgs_by_platform t =
@@ -1068,10 +1084,6 @@ let to_dyn
     ]
 ;;
 
-(* CR-someday Alizter: Remove this when portable lock directories are
-   consolidated with non-portable lock directories. *)
-let uses_versioned_paths t = not (List.is_empty (snd t.solved_for_platforms))
-
 type missing_dependency =
   { dependant_package : Pkg.t
   ; dependency : Package_name.t
@@ -1110,10 +1122,6 @@ let create_latest_version
       ~solved_for_platforms
       ~portable_lock_dir
   =
-  let packages =
-    Package_name.Map.map packages ~f:(fun (pkg : Pkg.t) ->
-      Package_version.Map.singleton pkg.info.version pkg)
-  in
   (match validate_packages packages with
    | Ok () -> ()
    | Error (`Missing_dependencies missing_dependencies) ->
@@ -1261,16 +1269,11 @@ module Package_filename = struct
   let file_extension = Filename.Extension.of_string_exn ".pkg"
   let file_extension_string = Filename.Extension.to_string file_extension
 
-  let make package_name maybe_package_version =
-    (* TODO(steve): the [maybe_package_version] argument is an [_ option]
-       because if portable lockdirs is not enabled then we want to fall back to
-       the behaviour where version numbers are not included in lockfile names.
-       Make it non-optional when lockdirs become portable by default. *)
-    package_basename package_name maybe_package_version ^ file_extension_string
-    |> Filename.of_string_exn
+  let make package_name =
+    Package_name.to_string package_name ^ file_extension_string |> Filename.of_string_exn
   ;;
 
-  let to_package_name_and_version package_filename =
+  let to_package_name package_filename =
     let ext = Filename.extension package_filename in
     if
       Filename.Extension.Or_empty.is_extension ext
@@ -1281,10 +1284,7 @@ module Package_filename = struct
       let without_extension =
         Filename.remove_extension package_filename |> Filename.to_string
       in
-      match String.lsplit2 without_extension ~on:'.' with
-      | Some (left, right) ->
-        Ok (Package_name.of_string left, Some (Package_version.of_string right))
-      | None -> Ok (Package_name.of_string without_extension, None))
+      Ok (Package_name.of_string without_extension))
     else Error `Bad_extension
   ;;
 end
@@ -1294,11 +1294,7 @@ let file_contents_by_path ~portable_lock_dir t =
   :: (Packages.to_pkg_list t.packages
       |> List.map ~f:(fun (pkg : Pkg.t) ->
         let _loc, solved_for_platforms = t.solved_for_platforms in
-        let package_filename =
-          if portable_lock_dir
-          then Package_filename.make pkg.info.name (Some pkg.info.version)
-          else Package_filename.make pkg.info.name None
-        in
+        let package_filename = Package_filename.make pkg.info.name in
         ( Filename.to_string package_filename
         , Pkg.encode ~portable_lock_dir ~solved_for_platforms pkg )))
 ;;
@@ -1429,9 +1425,33 @@ module Write_disk = struct
   let prepare
         ~portable_lock_dir
         ~lock_dir_path:lock_dir_path_external
-        ~(files : File_entry.t Package_version.Map.Multi.t Package_name.Map.t)
+        ~(files : File_entry.t Package_name.Map.Multi.t)
         lock_dir
     =
+    if portable_lock_dir
+    then (
+      match
+        Packages.to_pkg_list lock_dir.packages
+        |> String.Map.of_list_map ~f:(fun (pkg : Pkg.t) ->
+          String.lowercase_ascii (Package_name.to_string pkg.info.name), pkg)
+      with
+      | Ok _ -> ()
+      | Error
+          ( _
+          , { Pkg.info = { name = first_name; version = first_version; _ }; _ }
+          , { Pkg.info = { name = second_name; version = second_version; _ }; _ } ) ->
+        User_error.raise
+          [ Pp.textf
+              "Cannot write portable lock directory %s."
+              (Path.to_string_maybe_quoted lock_dir_path_external)
+          ; Pp.textf
+              "Packages %s.%s and %s.%s have conflicting paths on case-insensitive \
+               filesystems."
+              (Package_name.to_string first_name)
+              (Package_version.to_string first_version)
+              (Package_name.to_string second_name)
+              (Package_version.to_string second_version)
+          ]);
     let lock_dir_hidden =
       (* The original lockdir path with the lockdir renamed to begin with a ".". *)
       let hidden_basename =
@@ -1458,22 +1478,16 @@ module Write_disk = struct
         (* TODO the version should be chosen based on the version of the lock
            directory we're outputting *)
         let pp = Dune_lang.Format.pp_top_sexps ~version:(3, 11) cst in
-        Format.asprintf "%a" Pp.to_fmt pp |> Io.write_file_exn path;
-        Package_name.Map.iteri files ~f:(fun package_name files_by_version ->
-          Package_version.Map.iteri files_by_version ~f:(fun package_version files ->
-            let files_dir =
-              let maybe_package_version =
-                if portable_lock_dir then Some package_version else None
-              in
-              Pkg.files_dir package_name maybe_package_version ~lock_dir:lock_dir_path
-            in
-            Path.mkdir_p files_dir;
-            List.iter files ~f:(fun { File_entry.original; local_file } ->
-              let dst = Path.append_local files_dir local_file in
-              Path.mkdir_p (Path.parent_exn dst);
-              match original with
-              | Path src -> Io.copy_file ~overwrite:true ~src ~dst ()
-              | Content content -> Io.write_file_exn dst content))));
+        Format.asprintf "%a" Pp.to_fmt pp |> Io.write_file_exn path);
+      Package_name.Map.iteri files ~f:(fun package_name files ->
+        let files_dir = Pkg.files_dir package_name ~lock_dir:lock_dir_path in
+        Path.mkdir_p files_dir;
+        List.iter files ~f:(fun { File_entry.original; local_file } ->
+          let dst = Path.append_local files_dir local_file in
+          Path.mkdir_p (Path.parent_exn dst);
+          match original with
+          | Path src -> Io.copy_file ~overwrite:true ~src ~dst ()
+          | Content content -> Io.write_file_exn dst content));
       rename_old_lock_dir_to_hidden ();
       safely_rename_lock_dir_thunk ~dst:lock_dir_path_external lock_dir_path ();
       remove_hidden_dir_if_exists ()
@@ -1543,13 +1557,10 @@ struct
         ~lock_dir_path
         ~solved_for_platforms
         package_name
-        maybe_package_version
     =
     let open Io.O in
     let pkg_file_path =
-      Path.relative_fname
-        lock_dir_path
-        (Package_filename.make package_name maybe_package_version)
+      Path.relative_fname lock_dir_path (Package_filename.make package_name)
     in
     let+ sexp =
       Io.with_lexbuf_from_file pkg_file_path ~f:(Dune_sexp.Parser.parse ~mode:Many)
@@ -1626,26 +1637,23 @@ struct
       | Some x -> true, x
       | None -> false, (Loc.none, [])
     in
+    let* entries = Io.readdir_with_kinds lock_dir_path in
+    check_no_versioned_paths ~lock_dir:lock_dir_path entries |> User_error.ok_exn;
     let+ packages =
-      Io.readdir_with_kinds lock_dir_path
-      >>| List.filter_map ~f:(fun (name, (kind : Unix.file_kind)) ->
+      List.filter_map entries ~f:(fun (filename, (kind : Unix.file_kind)) ->
         match kind with
-        | S_REG -> Package_filename.to_package_name_and_version name |> Result.to_option
+        | S_REG -> Package_filename.to_package_name filename |> Result.to_option
         | _ ->
           (* TODO *)
           None)
-      >>= Io.parallel_map ~f:(fun (package_name, maybe_package_version) ->
+      |> Io.parallel_map ~f:(fun package_name ->
         let _loc, solved_for_platforms = solved_for_platforms in
-        let+ pkg =
-          load_pkg
-            ~portable_lock_dir
-            ~version
-            ~lock_dir_path
-            ~solved_for_platforms
-            package_name
-            maybe_package_version
-        in
-        pkg)
+        load_pkg
+          ~portable_lock_dir
+          ~version
+          ~lock_dir_path
+          ~solved_for_platforms
+          package_name)
       >>| Packages.of_pkg_list
     in
     let result =

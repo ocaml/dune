@@ -29,7 +29,7 @@ standard package variable. Cases "a", "b", and "d" should be filtered:
 - b: package exists but variable is not standard
 - d: package not in solution (CR-someday Alizter: currently not filtered)
 
-  $ cat ${default_lock_dir}/foo.0.0.1.pkg
+  $ cat ${default_lock_dir}/foo.pkg
   (version 0.0.1)
   
   (depends

@@ -35,7 +35,7 @@ module Spec = struct
     }
 
   let name = "lock"
-  let version = 2
+  let version = 3
   let runs_process = false
   let can_run_in_action_runner = false
   let bimap t f g = { t with lock_dir = f t.lock_dir; target = g t.target }
@@ -319,17 +319,17 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
   Gen_rules.make ~directory_targets rules
 ;;
 
-let copy_lock_dir ~target ~lock_dir ~deps ~files =
+let copy_lock_dir ~target ~lock_dir ~deps ~files ~entries =
   let open Action_builder.O in
-  Action_builder.deps deps
-  >>> (Path.Set.to_list_map files ~f:(fun src ->
-         let dst =
-           Path.drop_prefix_exn src ~prefix:lock_dir |> Path.Build.append_local target
-         in
-         Action.progn [ Action.mkdir (Path.Build.parent_exn dst); Action.copy src dst ])
-       |> Action.concurrent
-       |> Action.Full.make
-       |> Action_builder.return)
+  (let+ () = Action_builder.deps deps in
+   Dune_pkg.Lock_dir.check_no_versioned_paths ~lock_dir entries |> User_error.ok_exn;
+   Path.Set.to_list_map files ~f:(fun src ->
+     let dst =
+       Path.drop_prefix_exn src ~prefix:lock_dir |> Path.Build.append_local target
+     in
+     Action.progn [ Action.mkdir (Path.Build.parent_exn dst); Action.copy src dst ])
+   |> Action.concurrent
+   |> Action.Full.make)
   |> Action_builder.with_targets
        ~targets:
          (Targets.create
@@ -337,12 +337,12 @@ let copy_lock_dir ~target ~lock_dir ~deps ~files =
             ~dirs:(Path.Build.Set.singleton target))
 ;;
 
-let scan_lock_directory =
+let scan_lock_directory lock_dir_path =
   let rec scan dir =
     let open Memo.O in
     Fs_memo.dir_contents dir
     >>= function
-    | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
+    | Error (ENOENT, _, _) -> Memo.return (Path.Set.empty, [])
     | Error unix_error ->
       User_error.raise
         [ Pp.textf
@@ -351,37 +351,45 @@ let scan_lock_directory =
         ; Unix_error.Detailed.pp unix_error
         ]
     | Ok entries ->
-      Fs_memo.Dir_contents.to_list entries
-      |> Memo.map_reduce
-           ~empty:Path.Set.empty
-           ~combine:Path.Set.union
-           ~f:(fun (entry, kind) ->
-             let path = Path.Outside_build_dir.relative_fname dir entry in
-             match (kind : File_kind.t) with
-             | S_REG -> Memo.return (Path.Set.singleton (Path.outside_build_dir path))
-             | S_DIR -> scan path
-             | kind ->
-               User_error.raise
-                 [ Pp.textf
-                     "Lock directory contains file %S with unsupported kind %S"
-                     (Path.Outside_build_dir.to_string_maybe_quoted path)
-                     (File_kind.to_string kind)
-                 ])
+      let entries = Fs_memo.Dir_contents.to_list entries in
+      let+ files =
+        entries
+        |> Memo.map_reduce
+             ~empty:Path.Set.empty
+             ~combine:Path.Set.union
+             ~f:(fun (entry, kind) ->
+               let path = Path.Outside_build_dir.relative_fname dir entry in
+               match (kind : File_kind.t) with
+               | S_REG -> Memo.return (Path.Set.singleton (Path.outside_build_dir path))
+               | S_DIR -> scan path >>| fst
+               | kind ->
+                 User_error.raise
+                   [ Pp.textf
+                       "Lock directory contains file %S with unsupported kind %S"
+                       (Path.Outside_build_dir.to_string_maybe_quoted path)
+                       (File_kind.to_string kind)
+                   ])
+      in
+      files, entries
   in
-  fun lock_dir_path ->
-    let+ files = scan lock_dir_path in
-    Dep.Set.of_source_files ~files ~empty_directories:Path.Set.empty, files
+  let+ files, entries = scan lock_dir_path in
+  Dep.Set.of_source_files ~files ~empty_directories:Path.Set.empty, files, entries
 ;;
 
 let setup_copy_rules ~dir:target ~lock_dir =
-  let+ deps, files = scan_lock_directory lock_dir in
+  let+ deps, files, entries = scan_lock_directory lock_dir in
   let directory_targets, rules =
     match Path.Set.is_empty files with
     | true -> Path.Build.Map.empty, Rules.empty
     | false ->
       let directory_targets = Path.Build.Map.singleton target Loc.none in
       let { Action_builder.With_targets.build; targets } =
-        copy_lock_dir ~target ~lock_dir:(Path.outside_build_dir lock_dir) ~deps ~files
+        copy_lock_dir
+          ~target
+          ~lock_dir:(Path.outside_build_dir lock_dir)
+          ~deps
+          ~files
+          ~entries
       in
       let rule = Rule.make ~targets build in
       directory_targets, Rules.of_rules [ rule ]

@@ -24,7 +24,7 @@ their filter does not evaluate to true. Dune does the same:
   Solution for dune.lock:
   - string-filter.0.0.1
 
-  $ cat ${default_lock_dir}/string-filter.0.0.1.pkg
+  $ cat ${default_lock_dir}/string-filter.pkg
   (version 0.0.1)
   
   (build

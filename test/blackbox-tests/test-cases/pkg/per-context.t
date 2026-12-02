@@ -47,16 +47,15 @@ Build both contexts
   building from foo
   version: 0.0.2
 
-Package commands currently miss paths selected only by contexts.
+Package commands also recognize paths selected only by contexts.
 
   $ dune describe pkg lock foo.lock
-  Error: The following directories are not lock directories in this workspace:
-  - foo.lock
-  This workspace contains the following lock directories:
-  - dune.lock
-  [1]
+  Contents of foo.lock:
+  - test.0.0.1
   $ dune pkg print-solver-env --all 2>&1 | grep '^Solver environment for'
+  Solver environment for lock directory bar.lock:
   Solver environment for lock directory dune.lock:
+  Solver environment for lock directory foo.lock:
 
 An unused legacy overlay must not block fetching in the selected context.
 
@@ -74,7 +73,7 @@ An unused legacy overlay must not block fetching in the selected context.
   $ dune build @@_build/default/pkg-install
   fetched source
 
-Outdated currently misses implicit enablement from the selected context's lock.
+Outdated recognizes implicit enablement from the selected context's lock.
 
   $ mock_packages=_git_source/packages
   $ mkpkg test 0.0.2
@@ -87,7 +86,5 @@ Outdated currently misses implicit enablement from the selected context's lock.
   > done
   $ make_package_project 3.21 test
   $ dune pkg outdated foo.lock
-  Error: Package management is not enabled in this project.
-  Hint: Create a lock directory with 'dune pkg lock' or add (pkg enabled) to
-  your dune-workspace file.
-  [1]
+  1/1 packages in foo.lock are outdated.
+  - test 0.0.1 < 0.0.2

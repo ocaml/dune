@@ -61,7 +61,7 @@ we intend to interpret in dune.
 Inspecting the lockfile we can see how each opam package variable was
 translated into a corresponding Dune version.
 
-  $ cat ${default_lock_dir}/testpkg.0.0.1.pkg
+  $ cat ${default_lock_dir}/testpkg.pkg
   (version 0.0.1)
   
   (build
@@ -124,59 +124,59 @@ The values here are not important, but Dune should be able to interpret the
 variables.
 
   $ build_pkg testpkg
-  File "dune.lock/testpkg.0.0.1.pkg", line 29, characters 15-35:
+  File "dune.lock/testpkg.pkg", line 29, characters 15-35:
   29 |      (run echo %{pkg-self:lib_root})
                       ^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "lib_root"
-  File "dune.lock/testpkg.0.0.1.pkg", line 30, characters 15-34:
+  File "dune.lock/testpkg.pkg", line 30, characters 15-34:
   30 |      (run echo %{pkg:foo:lib_root})
                       ^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "lib_root"
-  File "dune.lock/testpkg.0.0.1.pkg", line 31, characters 15-39:
+  File "dune.lock/testpkg.pkg", line 31, characters 15-39:
   31 |      (run echo %{pkg-self:libexec_root})
                       ^^^^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "libexec_root"
-  File "dune.lock/testpkg.0.0.1.pkg", line 32, characters 15-38:
+  File "dune.lock/testpkg.pkg", line 32, characters 15-38:
   32 |      (run echo %{pkg:foo:libexec_root})
                       ^^^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "libexec_root"
-  File "dune.lock/testpkg.0.0.1.pkg", line 39, characters 15-37:
+  File "dune.lock/testpkg.pkg", line 39, characters 15-37:
   39 |      (run echo %{pkg-self:share_root})
                       ^^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "share_root"
-  File "dune.lock/testpkg.0.0.1.pkg", line 40, characters 15-36:
+  File "dune.lock/testpkg.pkg", line 40, characters 15-36:
   40 |      (run echo %{pkg:foo:share_root})
                       ^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "share_root"
-  File "dune.lock/testpkg.0.0.1.pkg", line 47, characters 15-36:
+  File "dune.lock/testpkg.pkg", line 47, characters 15-36:
   47 |      (run echo %{pkg-self:with-test})
                       ^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-test"
-  File "dune.lock/testpkg.0.0.1.pkg", line 48, characters 15-36:
+  File "dune.lock/testpkg.pkg", line 48, characters 15-36:
   48 |      (run echo %{pkg-self:with-test})
                       ^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-test"
-  File "dune.lock/testpkg.0.0.1.pkg", line 49, characters 15-35:
+  File "dune.lock/testpkg.pkg", line 49, characters 15-35:
   49 |      (run echo %{pkg:foo:with-test})
                       ^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-test"
-  File "dune.lock/testpkg.0.0.1.pkg", line 50, characters 15-35:
+  File "dune.lock/testpkg.pkg", line 50, characters 15-35:
   50 |      (run echo %{pkg-self:with-doc})
                       ^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-doc"
-  File "dune.lock/testpkg.0.0.1.pkg", line 51, characters 15-35:
+  File "dune.lock/testpkg.pkg", line 51, characters 15-35:
   51 |      (run echo %{pkg-self:with-doc})
                       ^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-doc"
-  File "dune.lock/testpkg.0.0.1.pkg", line 52, characters 15-34:
+  File "dune.lock/testpkg.pkg", line 52, characters 15-34:
   52 |      (run echo %{pkg:foo:with-doc})
                       ^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-doc"
-  File "dune.lock/testpkg.0.0.1.pkg", line 53, characters 15-41:
+  File "dune.lock/testpkg.pkg", line 53, characters 15-41:
   53 |      (run echo %{pkg-self:with-dev-setup})
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-dev-setup"
-  File "dune.lock/testpkg.0.0.1.pkg", line 54, characters 15-40:
+  File "dune.lock/testpkg.pkg", line 54, characters 15-40:
   54 |      (run echo %{pkg:foo:with-dev-setup}))))))
                       ^^^^^^^^^^^^^^^^^^^^^^^^^
   Error: Undefined package variable "with-dev-setup"

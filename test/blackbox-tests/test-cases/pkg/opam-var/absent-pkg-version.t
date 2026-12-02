@@ -27,7 +27,7 @@ The variable resolves to empty string in string interpolation and false in
 filter context at solve time. Commands with always-false conditions are removed,
 and commands with always-true conditions have their filters removed:
 
-  $ cat dune.lock/test-version-var.0.0.1.pkg
+  $ cat dune.lock/test-version-var.pkg
   (version 0.0.1)
   
   (build

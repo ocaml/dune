@@ -77,15 +77,15 @@ Locking should be successful and it should include the additional file
 
   $ find ${default_lock_dir} | sort
   dune.lock
-  dune.lock/foo.1.2.files
-  dune.lock/foo.1.2.files/hello.txt
-  dune.lock/foo.1.2.pkg
+  dune.lock/foo.files
+  dune.lock/foo.files/hello.txt
+  dune.lock/foo.pkg
   dune.lock/lock.dune
 
 The extra-file should have the same content as the original file, we determine
 that by hashing with the checksum that we expected in the OPAM file
 
-  $ cmp -s ${default_lock_dir}/foo.1.2.files/$FILES_NAME "$FILES_FOLDER/$FILES_NAME" && echo "The contents match"
+  $ cmp -s ${default_lock_dir}/foo.files/$FILES_NAME "$FILES_FOLDER/$FILES_NAME" && echo "The contents match"
   The contents match
 
 The git repos support repo should also be able to handle unusual objects in our

@@ -34,7 +34,7 @@ Here we demonstrate that projects override their sub projects:
   Solution for dune.lock:
   - bar.dev
 
-  $ print_source "bar.dev"
+  $ print_source "bar"
   (source (fetch (url file://PWD/_bar)))
 
   $ cd ..

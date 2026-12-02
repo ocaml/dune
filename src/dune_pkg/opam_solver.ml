@@ -2066,7 +2066,7 @@ let solve_package_list packages ~context =
 module Solver_result = struct
   type t =
     { lock_dir : Lock_dir.t
-    ; files : File_entry.t Package_version.Map.Multi.t Package_name.Map.t
+    ; files : File_entry.t Package_name.Map.Multi.t
     ; pinned_packages : Package_name.Set.t
     ; num_expanded_packages : int
     }
@@ -2178,10 +2178,7 @@ let files resolved_packages =
     then None
     else (
       let package_name = OpamPackage.name package |> Package_name.of_opam_package_name in
-      let package_version =
-        OpamPackage.version package |> Package_version.of_opam_package_version
-      in
-      Some (package_name, Package_version.Map.singleton package_version entries)))
+      Some (package_name, entries)))
   |> Package_name.Map.of_list_exn
 ;;
 

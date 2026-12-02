@@ -32,7 +32,7 @@ command is currently not respected when the package is pinned.
   - opam-template.dev
   $ build_pkg opam-template
 
-  $ dune_cmd delete-between 'source' '^$' < "${default_lock_dir}/opam-template.dev.pkg"
+  $ dune_cmd delete-between 'source' '^$' < "${default_lock_dir}/opam-template.pkg"
   (version dev)
   
   (build

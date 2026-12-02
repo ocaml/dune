@@ -48,7 +48,7 @@ The SAT engine runs once across all requested platforms.
    ((arch arm64)
     (os macos)))
 
-  $ cat ${default_lock_dir}/foo.0.0.1.pkg
+  $ cat ${default_lock_dir}/foo.pkg
   (version 0.0.1)
   
   (build

@@ -18,7 +18,7 @@ let info =
 let enumerate_lock_dirs_by_path ~lock_dirs () =
   let open Memo.O in
   let+ per_contexts =
-    Workspace.workspace () >>| Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs
+    Workspace.workspace () >>= Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs
   in
   List.filter_map per_contexts ~f:(fun lock_dir_path ->
     if Fpath.exists (Path.Source.to_string lock_dir_path)

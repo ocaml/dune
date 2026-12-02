@@ -136,16 +136,23 @@ module Lock_dirs_arg = struct
        All)
   ;;
 
-  let lock_dirs_of_workspace t (workspace : Workspace.t) =
+  let lock_dirs_of_workspace t workspace =
+    let open Memo.O in
     let module Set = Path.Source.Set in
     let default_path = Dune_rules.Lock_dir.default_source_path in
-    let workspace_lock_dirs =
-      default_path
-      :: List.map workspace.lock_dirs ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-        lock_dir.path)
+    let { Workspace.lock_dirs; _ } = workspace in
+    let declared_lock_dirs =
+      default_path :: List.map lock_dirs ~f:(fun { Workspace.Lock_dir.path; _ } -> path)
       |> Set.of_list
-      |> Set.to_list
     in
+    let+ workspace_lock_dirs =
+      match t with
+      | Selected chosen_lock_dirs
+        when Set.is_subset (Set.of_list chosen_lock_dirs) ~of_:declared_lock_dirs ->
+        Memo.return declared_lock_dirs
+      | All | Selected _ -> Dune_rules.Lock_dir.lock_dirs_of_workspace workspace
+    in
+    let workspace_lock_dirs = Set.add workspace_lock_dirs default_path |> Set.to_list in
     match t with
     | All -> workspace_lock_dirs
     | Selected [] -> [ default_path ]
@@ -195,11 +202,15 @@ let error_if_pkg_management_disabled () =
         ]
 ;;
 
-let error_if_pkg_management_not_enabled () =
+let error_if_pkg_management_not_enabled ~lock_dirs =
   let open Fiber.O in
   let* () = error_if_pkg_management_disabled () in
   let+ workspace = Memo.run (Workspace.workspace ()) in
-  if not (Workspace.pkg_enabled workspace)
+  if
+    not
+      (Workspace.pkg_enabled workspace
+       || List.exists lock_dirs ~f:(fun path -> Fpath.exists (Path.Source.to_string path))
+      )
   then
     User_error.raise
       [ Pp.text "Package management is not enabled in this project." ]

@@ -25,8 +25,7 @@ Swap the locked dependency for a different version, violating the
 constraint. Validation binds the self variables the same way the solver
 does and rejects the lockdir:
 
-  $ sed -i.bak 's/1\.2\.3/9.9.9/' dune.lock/foo.1.2.3.pkg
-  $ mv dune.lock/foo.1.2.3.pkg dune.lock/foo.9.9.9.pkg
+  $ sed -i.bak 's/1\.2\.3/9.9.9/' dune.lock/foo.pkg
   $ dune pkg validate-lockdir
   Lockdir dune.lock does not contain a solution for local packages:
   File "dune-project", lines 3-6, characters 0-67:

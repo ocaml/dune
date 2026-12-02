@@ -100,7 +100,7 @@ Package which has boolean where string was expected. This should be caught while
   - with-interpolation.0.0.1
   - with-percent-sign.0.0.1
 
-  $ cat ${default_lock_dir}/standard-dune.0.0.1.pkg
+  $ cat ${default_lock_dir}/standard-dune.pkg
   (version 0.0.1)
   
   (install
@@ -114,7 +114,7 @@ Package which has boolean where string was expected. This should be caught while
        (when %{pkg-self:dev} (run dune subst))
        (run dune build -p %{pkg-self:name} -j %{jobs} @install))))))
 
-  $ cat ${default_lock_dir}/with-interpolation.0.0.1.pkg
+  $ cat ${default_lock_dir}/with-interpolation.pkg
   (version 0.0.1)
   
   (install
@@ -128,13 +128,13 @@ Package which has boolean where string was expected. This should be caught while
        (run ./configure --prefix=%{prefix} --docdir=%{doc}/ocaml)
        (run %{make} -j%{jobs}))))))
 
-  $ cat ${default_lock_dir}/with-percent-sign.0.0.1.pkg
+  $ cat ${default_lock_dir}/with-percent-sign.pkg
   (version 0.0.1)
   
   (build
    (all_platforms ((action (run printf %d 42)))))
 
-  $ cat ${default_lock_dir}/variable-types.0.0.1.pkg
+  $ cat ${default_lock_dir}/variable-types.pkg
   (version 0.0.1)
   
   (build
@@ -166,7 +166,7 @@ Package which has boolean where string was expected. This should be caught while
   - exercise-filters.0.0.1
   - foo.0.0.1
 
-  $ cat ${default_lock_dir}/exercise-filters.0.0.1.pkg
+  $ cat ${default_lock_dir}/exercise-filters.pkg
   (version 0.0.1)
   
   (build
@@ -217,7 +217,7 @@ Test that if opam filter translation is disabled the output doesn't contain any 
   - baz.0.0.1
   - exercise-filters.0.0.1
   - foo.0.0.1
-  $ cat ${default_lock_dir}/exercise-filters.0.0.1.pkg
+  $ cat ${default_lock_dir}/exercise-filters.pkg
   (version 0.0.1)
   
   (build
@@ -267,7 +267,7 @@ Test that if opam filter translation is disabled the output doesn't contain any 
   - baz.0.0.1
   - exercise-term-filters.0.0.1
   - foo.0.0.1
-  $ cat ${default_lock_dir}/exercise-term-filters.0.0.1.pkg
+  $ cat ${default_lock_dir}/exercise-term-filters.pkg
   (version 0.0.1)
   
   (build
@@ -334,7 +334,7 @@ to a dune if-statement that checks the "enable" variable (rather than the
 It's probably an error for opam packages to use the "enable" in ways that opam
 doesn't desugar but these tests are included so we can check that behaviour is
 preserved between opam and dune.
-  $ cat ${default_lock_dir}/package-conjunction-and-string-selection.0.0.1.pkg
+  $ cat ${default_lock_dir}/package-conjunction-and-string-selection.pkg
   (version 0.0.1)
   
   (build

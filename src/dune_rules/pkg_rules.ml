@@ -1256,11 +1256,8 @@ end = struct
       and+ files_dir =
         let+ lock_dir_path =
           Package_universe.lock_dir_path package_universe >>| Option.value_exn
-        and+ lock_dir = Package_universe.lock_dir package_universe in
-        let version =
-          Option.some_if (Dune_pkg.Lock_dir.uses_versioned_paths lock_dir) info.version
         in
-        Dune_pkg.Lock_dir.Pkg.files_dir info.name version ~lock_dir:lock_dir_path
+        Dune_pkg.Lock_dir.Pkg.files_dir info.name ~lock_dir:lock_dir_path
         |> Path.as_in_build_dir_exn
       in
       let id = Pkg.Id.gen () in

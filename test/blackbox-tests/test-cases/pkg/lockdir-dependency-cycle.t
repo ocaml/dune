@@ -23,7 +23,7 @@ First, a cycle between lock-dir packages. Generate a valid lockdir:
 Complete the cycle by making locked package b depend on a. Validation
 silently tolerates the cycle, deferring the failure to build time:
 
-  $ cat > dune.lock/b.0.0.1.pkg <<EOF
+  $ cat > dune.lock/b.pkg <<EOF
   > (version 0.0.1)
   > (depends (all_platforms (a)))
   > EOF

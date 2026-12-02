@@ -378,9 +378,10 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
     and+ project_pins = project_pins in
     workspace, dune_version, local_packages, project_pins
   in
-  let lock_dirs =
+  let* lock_dirs =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
-    |> List.map ~f:Path.source
+    |> Memo.run
+    >>| List.map ~f:Path.source
   in
   solve
     workspace

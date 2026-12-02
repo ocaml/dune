@@ -18,7 +18,7 @@ in the solution, its "installed" variable is false, so the argument is dropped.
   Solution for dune.lock:
   - with-always-false-arg.0.0.1
 
-  $ cat dune.lock/with-always-false-arg.0.0.1.pkg
+  $ cat dune.lock/with-always-false-arg.pkg
   (version 0.0.1)
   
   (build

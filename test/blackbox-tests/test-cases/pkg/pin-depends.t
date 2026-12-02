@@ -12,10 +12,10 @@ Demonstrate our support for pin-depends.
   >   pin-depends: [ "bar.1.0.0" "$1" ]
   > EOF
   >   dune_pkg_lock_normalized && {
-  >     local pkg="${default_lock_dir}/bar.1.0.0.pkg"
+  >     local pkg="${default_lock_dir}/bar.pkg"
   >     grep version $pkg
   >     grep -F '(dev)' $pkg
-  >     print_source "bar.1.0.0"
+  >     print_source "bar"
   >   } 
   > }
 
@@ -195,10 +195,10 @@ Pin to an HTTP archive detects wrong hash
   >  (name foo)
   >  (libraries bar))
   > EOF
-  $ dune_cmd subst "$SHA256_CHECKSUM" '92449184682b45b5f07e811fdd61d35f92449184682b45b5f07e811fdd61d35f' ${default_lock_dir}/bar.1.0.0.pkg
+  $ dune_cmd subst "$SHA256_CHECKSUM" '92449184682b45b5f07e811fdd61d35f92449184682b45b5f07e811fdd61d35f' ${default_lock_dir}/bar.pkg
   $ rm -rf already-served
   $ dune build 2>&1 | grep -v "sha256"
-  File "dune.lock/bar.1.0.0.pkg", line 7, characters 3-74:
+  File "dune.lock/bar.pkg", line 7, characters 3-74:
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   Error: Invalid checksum, got
   [1]

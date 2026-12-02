@@ -53,8 +53,8 @@ they belong to the same conflict class on different platforms.
   arch = x86_64; os = macos:
   - needs-target.0.0.1
   - target.1
-  $ test -e dune.lock/holder.0.0.1.pkg
-  $ test -e dune.lock/target.1.pkg
+  $ test -e dune.lock/holder.pkg
+  $ test -e dune.lock/target.pkg
 
 An incompatible transitive dependency must still report the actual version
 restriction rather than attributing the failure to the conflict class.

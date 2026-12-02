@@ -150,6 +150,43 @@ let empty_package name ~version =
   }
 ;;
 
+let%expect_test "portable lockdir paths collide across platforms" =
+  let packages =
+    Package_name.Map.of_list_map_exn
+      [ "Foo", "1"; "foo", "2" ]
+      ~f:(fun (name, version) ->
+        let name = Package_name.of_string name in
+        name, empty_package name ~version:(Package_version.of_string version))
+  in
+  let lock_dir =
+    Lock_dir.create_latest_version
+      packages
+      ~local_packages:[]
+      ~ocaml:None
+      ~repos:None
+      ~expanded_solver_variable_bindings:Expanded_variable_bindings.empty
+      ~solved_for_platforms:[]
+      ~portable_lock_dir:true
+  in
+  (try
+     let (_ : Lock_dir.Write_disk.t) =
+       Lock_dir.Write_disk.prepare
+         ~portable_lock_dir:true
+         ~lock_dir_path:(Path.of_string "case_collision.lock")
+         ~files:Package_name.Map.empty
+         lock_dir
+     in
+     print_endline "accepted conflicting paths"
+   with
+   | User_error.E message -> User_message.print message);
+  [%expect
+    {|
+    Error: Cannot write portable lock directory case_collision.lock.
+    Packages Foo.1 and foo.2 have conflicting paths on case-insensitive
+    filesystems.
+    |}]
+;;
+
 let%expect_test "encode/decode round trip test for lockdir with simple deps" =
   lock_dir_encode_decode_round_trip_test
     ~lock_dir_path:"simple_lock_dir"
@@ -183,43 +220,37 @@ let%expect_test "encode/decode round trip test for lockdir with simple deps" =
     ; packages =
         map
           { "bar" :
-              map
-                { "0.2.0" :
-                    { build_command = []
-                    ; install_command = []
-                    ; depends = []
-                    ; depexts = []
-                    ; info =
-                        { name = "bar"
-                        ; version = "0.2.0"
-                        ; dev = false
-                        ; avoid = false
-                        ; source = None
-                        ; extra_sources = []
-                        }
-                    ; exported_env = []
-                    ; enabled_on_platforms = []
-                    }
-                }
+              { build_command = []
+              ; install_command = []
+              ; depends = []
+              ; depexts = []
+              ; info =
+                  { name = "bar"
+                  ; version = "0.2.0"
+                  ; dev = false
+                  ; avoid = false
+                  ; source = None
+                  ; extra_sources = []
+                  }
+              ; exported_env = []
+              ; enabled_on_platforms = []
+              }
           ; "foo" :
-              map
-                { "0.1.0" :
-                    { build_command = []
-                    ; install_command = []
-                    ; depends = []
-                    ; depexts = []
-                    ; info =
-                        { name = "foo"
-                        ; version = "0.1.0"
-                        ; dev = false
-                        ; avoid = false
-                        ; source = None
-                        ; extra_sources = []
-                        }
-                    ; exported_env = []
-                    ; enabled_on_platforms = []
-                    }
-                }
+              { build_command = []
+              ; install_command = []
+              ; depends = []
+              ; depexts = []
+              ; info =
+                  { name = "foo"
+                  ; version = "0.1.0"
+                  ; dev = false
+                  ; avoid = false
+                  ; source = None
+                  ; extra_sources = []
+                  }
+              ; exported_env = []
+              ; enabled_on_platforms = []
+              }
           }
     ; ocaml = Some ("simple_lock_dir/lock.dune:3", "ocaml")
     ; repos = { complete = true; used = None }
@@ -345,98 +376,83 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
     ; packages =
         map
           { "a" :
-              map
-                { "0.1.0" :
-                    { build_command =
-                        [ { condition = [ map {} ]
-                          ; value = Action [ "progn"; [ "echo"; "hello" ] ]
-                          }
-                        ]
-                    ; install_command =
-                        [ { condition = [ map {} ]
-                          ; value = [ "system"; "echo 'world'" ]
-                          }
-                        ]
-                    ; depends = []
-                    ; depexts = []
-                    ; info =
-                        { name = "a"
-                        ; version = "0.1.0"
-                        ; dev = false
-                        ; avoid = false
-                        ; source =
-                            Some { url = "file:///tmp/a"; checksum = None }
-                        ; extra_sources =
-                            [ ("one", { url = "file:///tmp/a"; checksum = None })
-                            ; ("two",
-                               { url = "file://randomurl"; checksum = None })
-                            ]
-                        }
-                    ; exported_env = [ { op = =; var = "foo"; value = "bar" } ]
-                    ; enabled_on_platforms = []
+              { build_command =
+                  [ { condition = [ map {} ]
+                    ; value = Action [ "progn"; [ "echo"; "hello" ] ]
                     }
-                }
+                  ]
+              ; install_command =
+                  [ { condition = [ map {} ]
+                    ; value = [ "system"; "echo 'world'" ]
+                    }
+                  ]
+              ; depends = []
+              ; depexts = []
+              ; info =
+                  { name = "a"
+                  ; version = "0.1.0"
+                  ; dev = false
+                  ; avoid = false
+                  ; source = Some { url = "file:///tmp/a"; checksum = None }
+                  ; extra_sources =
+                      [ ("one", { url = "file:///tmp/a"; checksum = None })
+                      ; ("two", { url = "file://randomurl"; checksum = None })
+                      ]
+                  }
+              ; exported_env = [ { op = =; var = "foo"; value = "bar" } ]
+              ; enabled_on_platforms = []
+              }
           ; "b" :
-              map
-                { "dev" :
-                    { build_command = []
-                    ; install_command = []
-                    ; depends =
-                        [ { condition = [ map {} ]
-                          ; value =
-                              [ { loc = "complex_lock_dir/b.pkg:3"; name = "a" }
-                              ]
-                          }
-                        ]
-                    ; depexts = []
-                    ; info =
-                        { name = "b"
-                        ; version = "dev"
-                        ; dev = true
-                        ; avoid = false
-                        ; source =
-                            Some
-                              { url = "https://github.com/foo/b"
-                              ; checksum =
-                                  Some
-                                    "sha256=adfc38f14c0188a2ad80d61451d011d27ab8839b717492d7ad42f7cb911c54c3"
-                              }
-                        ; extra_sources = []
-                        }
-                    ; exported_env = []
-                    ; enabled_on_platforms = []
+              { build_command = []
+              ; install_command = []
+              ; depends =
+                  [ { condition = [ map {} ]
+                    ; value =
+                        [ { loc = "complex_lock_dir/b.pkg:3"; name = "a" } ]
                     }
-                }
+                  ]
+              ; depexts = []
+              ; info =
+                  { name = "b"
+                  ; version = "dev"
+                  ; dev = true
+                  ; avoid = false
+                  ; source =
+                      Some
+                        { url = "https://github.com/foo/b"
+                        ; checksum =
+                            Some
+                              "sha256=adfc38f14c0188a2ad80d61451d011d27ab8839b717492d7ad42f7cb911c54c3"
+                        }
+                  ; extra_sources = []
+                  }
+              ; exported_env = []
+              ; enabled_on_platforms = []
+              }
           ; "c" :
-              map
-                { "0.2" :
-                    { build_command = []
-                    ; install_command = []
-                    ; depends =
-                        [ { condition = [ map {} ]
-                          ; value =
-                              [ { loc = "complex_lock_dir/c.pkg:3"; name = "a" }
-                              ; { loc = "complex_lock_dir/c.pkg:3"; name = "b" }
-                              ]
-                          }
+              { build_command = []
+              ; install_command = []
+              ; depends =
+                  [ { condition = [ map {} ]
+                    ; value =
+                        [ { loc = "complex_lock_dir/c.pkg:3"; name = "a" }
+                        ; { loc = "complex_lock_dir/c.pkg:3"; name = "b" }
                         ]
-                    ; depexts = []
-                    ; info =
-                        { name = "c"
-                        ; version = "0.2"
-                        ; dev = false
-                        ; avoid = false
-                        ; source =
-                            Some
-                              { url = "https://github.com/foo/c"
-                              ; checksum = None
-                              }
-                        ; extra_sources = []
-                        }
-                    ; exported_env = []
-                    ; enabled_on_platforms = []
                     }
-                }
+                  ]
+              ; depexts = []
+              ; info =
+                  { name = "c"
+                  ; version = "0.2"
+                  ; dev = false
+                  ; avoid = false
+                  ; source =
+                      Some { url = "https://github.com/foo/c"; checksum = None }
+                  ; extra_sources = []
+                  }
+              ; exported_env = []
+              ; enabled_on_platforms = []
+              }
           }
     ; ocaml = Some ("complex_lock_dir/lock.dune:3", "ocaml")
     ; repos =
@@ -501,62 +517,53 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
     ; packages =
         map
           { "a" :
-              map
-                { "0.1.0" :
-                    { build_command = []
-                    ; install_command = []
-                    ; depends = []
-                    ; depexts = []
-                    ; info =
-                        { name = "a"
-                        ; version = "0.1.0"
-                        ; dev = false
-                        ; avoid = false
-                        ; source = None
-                        ; extra_sources = []
-                        }
-                    ; exported_env = []
-                    ; enabled_on_platforms = []
-                    }
-                }
+              { build_command = []
+              ; install_command = []
+              ; depends = []
+              ; depexts = []
+              ; info =
+                  { name = "a"
+                  ; version = "0.1.0"
+                  ; dev = false
+                  ; avoid = false
+                  ; source = None
+                  ; extra_sources = []
+                  }
+              ; exported_env = []
+              ; enabled_on_platforms = []
+              }
           ; "b" :
-              map
-                { "dev" :
-                    { build_command = []
-                    ; install_command = []
-                    ; depends = []
-                    ; depexts = []
-                    ; info =
-                        { name = "b"
-                        ; version = "dev"
-                        ; dev = false
-                        ; avoid = false
-                        ; source = None
-                        ; extra_sources = []
-                        }
-                    ; exported_env = []
-                    ; enabled_on_platforms = []
-                    }
-                }
+              { build_command = []
+              ; install_command = []
+              ; depends = []
+              ; depexts = []
+              ; info =
+                  { name = "b"
+                  ; version = "dev"
+                  ; dev = false
+                  ; avoid = false
+                  ; source = None
+                  ; extra_sources = []
+                  }
+              ; exported_env = []
+              ; enabled_on_platforms = []
+              }
           ; "c" :
-              map
-                { "0.2" :
-                    { build_command = []
-                    ; install_command = []
-                    ; depends = []
-                    ; depexts = []
-                    ; info =
-                        { name = "c"
-                        ; version = "0.2"
-                        ; dev = false
-                        ; avoid = false
-                        ; source = None
-                        ; extra_sources = []
-                        }
-                    ; exported_env = []
-                    ; enabled_on_platforms = []
-                    }
-                }
+              { build_command = []
+              ; install_command = []
+              ; depends = []
+              ; depexts = []
+              ; info =
+                  { name = "c"
+                  ; version = "0.2"
+                  ; dev = false
+                  ; avoid = false
+                  ; source = None
+                  ; extra_sources = []
+                  }
+              ; exported_env = []
+              ; enabled_on_platforms = []
+              }
           }
     ; ocaml = Some ("complex_lock_dir/lock.dune:3", "ocaml")
     ; repos =

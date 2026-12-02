@@ -40,5 +40,5 @@ should be pruned. On macOS, p is a regular dependency but q is inactive.
 Locking succeeds, p is retained, and q is not retained.
 
   $ dune pkg lock >/dev/null 2>&1
-  $ test -e dune.lock/p.1.pkg
-  $ test ! -e dune.lock/q.1.pkg
+  $ test -e dune.lock/p.pkg
+  $ test ! -e dune.lock/q.pkg

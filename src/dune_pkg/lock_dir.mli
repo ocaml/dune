@@ -74,15 +74,7 @@ module Pkg : sig
   val equal : t -> t -> bool
   val hash : t -> int
   val to_dyn : t -> Dyn.t
-  val files_dir : Package_name.t -> Package_version.t option -> lock_dir:Path.t -> Path.t
-
-  (** [source_files_dir p v l] returns the path of expected files dir. Might return
-      a path that does not exist. *)
-  val source_files_dir
-    :  Package_name.t
-    -> Package_version.t option
-    -> lock_dir:Path.t
-    -> Path.Source.t
+  val files_dir : Package_name.t -> lock_dir:Path.t -> Path.t
 
   (** Merge platform-specific fields from two packages. Raises a code error if
       the packages differ in non-platform-specific fields. *)
@@ -127,11 +119,6 @@ val remove_locs : t -> t
 val equal : t -> t -> bool
 val to_dyn : t -> Dyn.t
 
-(** Returns whether this lock directory uses versioned paths for package
-    files directories. Portable lock directories use versioned paths to
-    handle multiple versions of the same package. *)
-val uses_versioned_paths : t -> bool
-
 (** [create_latest_version packages ~ocaml ~repos
     ~expanded_solver_variable_bindings] raises a [Code_error] if [packages] is
     not closed under the "depends on" relationship between packages. Every
@@ -151,6 +138,13 @@ module Metadata : Dune_sexp.Versioned_file.S with type data := unit
 
 val metadata_filename : Filename.t
 
+(** Check for legacy versioned manifests and overlay directories at the root
+    of a lock directory, returning an error describing the offending entries. *)
+val check_no_versioned_paths
+  :  lock_dir:Path.t
+  -> (Filename.t * Unix.file_kind) list
+  -> (unit, User_message.t) result
+
 module Write_disk : sig
   type lock_dir := t
   type t
@@ -158,7 +152,7 @@ module Write_disk : sig
   val prepare
     :  portable_lock_dir:bool
     -> lock_dir_path:Path.t
-    -> files:File_entry.t Package_version.Map.Multi.t Package_name.Map.t
+    -> files:File_entry.t Package_name.Map.Multi.t
     -> lock_dir
     -> t
 

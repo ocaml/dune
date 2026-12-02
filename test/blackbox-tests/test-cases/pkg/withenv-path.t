@@ -15,7 +15,7 @@ Make some packages so that the test package can have dependencies:
   $ make_lockpkg hello1 <<EOF
   > (version 0.0.1)
   > EOF
-  $ make_lockpkg hello2.pkg <<EOF
+  $ make_lockpkg hello2 <<EOF
   > (version 0.0.1)
   > EOF
 

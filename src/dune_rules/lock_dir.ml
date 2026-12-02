@@ -217,8 +217,21 @@ let get_with_path =
          "read-lock-dir"
          ~input:(module Path)
          (fun path ->
-            let* () = Build_system.build_dir path in
-            Load.load path))
+            let source = Path.Outside_build_dir.In_source_dir (in_source_tree path) in
+            let* entries = Fs_memo.dir_contents source in
+            let check =
+              match entries with
+              | Error _ -> Ok ()
+              | Ok entries ->
+                check_no_versioned_paths
+                  ~lock_dir:(Path.outside_build_dir source)
+                  (Fs_memo.Dir_contents.to_list entries)
+            in
+            match check with
+            | Error error -> Memo.return (Error error)
+            | Ok () ->
+              let* () = Build_system.build_dir path in
+              Load.load path))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
     Memo.lazy_ ~name:"lock-dir-get" (fun () ->

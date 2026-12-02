@@ -38,7 +38,7 @@ Attempt to build the package the first time:
 
   $ build_pkg foo
   aaa
-  File "dune.lock/foo.dev.pkg", line 4, characters 30-36:
+  File "dune.lock/foo.pkg", line 4, characters 30-36:
   4 |  (all_platforms ((action (run ./make)))))
                                     ^^^^^^
   Error: Logs for package foo
@@ -55,7 +55,7 @@ Update the message that gets printed while building foo:
 The change to the package is picked up:
   $ build_pkg foo
   bbb
-  File "dune.lock/foo.dev.pkg", line 4, characters 30-36:
+  File "dune.lock/foo.pkg", line 4, characters 30-36:
   4 |  (all_platforms ((action (run ./make)))))
                                     ^^^^^^
   Error: Logs for package foo

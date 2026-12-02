@@ -42,21 +42,21 @@ Helper to the name and contents of each file in the lock directory separated by
 
 Print the contents of each file in the lockdir:
   $ print_all
-  dune.lock/bar.0.5.0.pkg:
+  dune.lock/bar.pkg:
   
   (version 0.5.0)
   
   
   ---
   
-  dune.lock/baz.0.1.0.pkg:
+  dune.lock/baz.pkg:
   
   (version 0.1.0)
   
   
   ---
   
-  dune.lock/foo.0.0.1.pkg:
+  dune.lock/foo.pkg:
   
   (version 0.0.1)
   
@@ -99,21 +99,21 @@ Run the solver again preferring oldest versions of dependencies:
   - foo.0.0.1
 
   $ print_all
-  dune.lock/bar.0.4.0.pkg:
+  dune.lock/bar.pkg:
   
   (version 0.4.0)
   
   
   ---
   
-  dune.lock/baz.0.1.0.pkg:
+  dune.lock/baz.pkg:
   
   (version 0.1.0)
   
   
   ---
   
-  dune.lock/foo.0.0.1.pkg:
+  dune.lock/foo.pkg:
   
   (version 0.0.1)
   

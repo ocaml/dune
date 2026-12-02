@@ -62,7 +62,7 @@ Regenerate the lockdir and validate the result.
   $ dune pkg validate-lockdir
 
 Remove a package from the lockdir.
-  $ rm ${source_lock_dir}/a.0.0.1.pkg
+  $ rm ${source_lock_dir}/a.pkg
 
 This results in an invalid lockdir due to the missing package.
   $ dune pkg validate-lockdir
@@ -87,7 +87,7 @@ Regenerate the lockdir and validate the result.
   - e.0.0.1
   $ dune pkg validate-lockdir
 
-  $ cat ${default_lock_dir}/b.0.0.2.pkg
+  $ cat ${default_lock_dir}/b.pkg
   (version 0.0.2)
 Change the version of a dependency by modifying its lockfile.
   $ make_lockpkg b <<EOF

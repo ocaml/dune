@@ -21,7 +21,7 @@ A local package that depends on linux-tool only on linux:
   - linux-tool.0.0.1
 
 The lockdir contains linux-tool, enabled on the linux platforms only:
-  $ cat ${source_lock_dir}/linux-tool.0.0.1.pkg
+  $ cat ${source_lock_dir}/linux-tool.pkg
   (version 0.0.1)
   
   (enabled_on_platforms

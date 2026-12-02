@@ -24,7 +24,7 @@ Validate the lockdir. This will succeed because dune generates valid lockdirs.
   $ dune pkg validate-lockdir
 
 Remove a package from the lockdir.
-  $ rm ${source_lock_dir}/a.0.0.1.pkg
+  $ rm ${source_lock_dir}/a.pkg
 
 Validate the lockdir. This time dune detects that a required lockfile is missing.
   $ dune pkg validate-lockdir
@@ -46,7 +46,7 @@ within an overlay are not lock manifests.
   $ touch dune.lock/notes.1.files dune.lock/.files
   $ mkdir dune.lock/backup.1.pkg dune.lock/.1.files dune.lock/notes..files
   $ mkdir dune.lock/2024.12.files 'dune.lock/notes.1!.files'
-  $ mkdir dune.lock/a.0.0.1.files
-  $ echo overlay >dune.lock/a.0.0.1.files/revision.1.pkg
+  $ mkdir dune.lock/a.files
+  $ echo overlay >dune.lock/a.files/revision.1.pkg
   $ dune pkg validate-lockdir
   $ dune build _build/_private/default/.lock/dune.lock

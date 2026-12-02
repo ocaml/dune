@@ -26,7 +26,7 @@ Solve the package using the default solver env:
   $ solve a
   Solution for dune.lock:
   - a.0.0.1
-  $ cat ${default_lock_dir}/a.0.0.1.pkg
+  $ cat ${default_lock_dir}/a.pkg
   (version 0.0.1)
   
   (build
@@ -68,7 +68,7 @@ Run the solver using the new env:
   $ solve a
   Solution for dune.lock:
   - a.0.0.1
-  $ cat ${default_lock_dir}/a.0.0.1.pkg
+  $ cat ${default_lock_dir}/a.pkg
   (version 0.0.1)
   
   (build

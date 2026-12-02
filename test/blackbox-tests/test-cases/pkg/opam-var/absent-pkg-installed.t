@@ -22,7 +22,7 @@ The installed variable resolves to "false" at solve time (matching opam
 semantics). In filter context, commands with always-false conditions are
 removed, and commands with always-true conditions have their filters removed:
 
-  $ cat dune.lock/test-installed-var.0.0.1.pkg
+  $ cat dune.lock/test-installed-var.pkg
   (version 0.0.1)
   
   (build
@@ -62,7 +62,7 @@ sugar. Therefore "enable" is undefined, and undefined variables in ternary
 context evaluate to the fallback ("no"). We could simplify this to "no" at
 solve time, but it is tricky and this pattern does not appear in practice:
 
-  $ cat dune.lock/test-enable-var.0.0.1.pkg
+  $ cat dune.lock/test-enable-var.pkg
   (version 0.0.1)
   
   (build

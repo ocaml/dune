@@ -64,7 +64,7 @@ Dev-setup dependencies of locked packages are still not locked:
 
 The doc and dev-setup build steps of locked packages are disabled:
 
-  $ grep -A 3 '^(build' ${default_lock_dir}/dep.*.pkg
+  $ grep -A 3 '^(build' ${default_lock_dir}/dep.pkg
   (build
    (all_platforms ((action (run echo build)))))
 
@@ -104,7 +104,7 @@ Or enable them for local packages, which is the default for "with-dev-setup":
   - dev-setup-dep.0.0.1
   - doc-dep.0.0.1
 
-  $ grep -A 3 '^(build' ${default_lock_dir}/dep.*.pkg
+  $ grep -A 3 '^(build' ${default_lock_dir}/dep.pkg
   (build
    (all_platforms ((action (run echo build)))))
 

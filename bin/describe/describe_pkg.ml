@@ -6,8 +6,10 @@ module Show_lock = struct
   let print_lock lock_dir_arg () =
     let open Fiber.O in
     let* lock_dir_paths =
-      Memo.run (Workspace.workspace ())
-      >>| Pkg.Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dir_arg
+      Memo.run
+        (let open Memo.O in
+         Workspace.workspace ()
+         >>= Pkg.Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dir_arg)
     in
     Fiber.parallel_map lock_dir_paths ~f:(fun lock_dir_path ->
       let lock_dir_path = Path.source lock_dir_path in
@@ -122,7 +124,8 @@ module List_locked_dependencies = struct
   ;;
 
   let enumerate_lock_dirs_by_path workspace ~lock_dirs =
-    let lock_dirs =
+    let open Memo.O in
+    let+ lock_dirs =
       Pkg.Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs workspace
     in
     List.filter_map lock_dirs ~f:(fun lock_dir_path ->
@@ -146,7 +149,7 @@ module List_locked_dependencies = struct
     let* lock_dirs_by_path, local_packages =
       let open Memo.O in
       Memo.both
-        (Workspace.workspace () >>| enumerate_lock_dirs_by_path ~lock_dirs)
+        (Workspace.workspace () >>= enumerate_lock_dirs_by_path ~lock_dirs)
         Pkg.Pkg_common.find_local_packages
       |> Memo.run
     in

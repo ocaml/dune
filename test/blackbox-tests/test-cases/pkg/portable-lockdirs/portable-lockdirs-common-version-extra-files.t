@@ -44,13 +44,13 @@ package version and omits files belonging only to rejected versions.
 Inspect the selected version and its extra files.
 
   $ ls ${default_lock_dir}
-  foo.1.files
-  foo.1.pkg
+  foo.files
+  foo.pkg
   lock.dune
-  $ cat ${default_lock_dir}/foo.1.files/version.txt
+  $ cat ${default_lock_dir}/foo.files/version.txt
   version_1
-  $ test ! -e ${default_lock_dir}/foo.1.files/rejected.txt
-  $ grep '^(version' ${default_lock_dir}/foo.1.pkg
+  $ test ! -e ${default_lock_dir}/foo.files/rejected.txt
+  $ grep '^(version' ${default_lock_dir}/foo.pkg
   (version 1)
 
 The extra files are available when building the package.
@@ -58,3 +58,16 @@ The extra files are available when building the package.
   $ build_pkg foo
   $ cat $pkg_root/foo/target/share/version.txt
   version_1
+
+Legacy versioned paths cannot be built.
+
+  $ mv ${default_lock_dir}/foo.pkg ${default_lock_dir}/foo.1.pkg
+  $ mv ${default_lock_dir}/foo.files ${default_lock_dir}/foo.1.files
+  $ build_pkg foo >error.log 2>&1
+  [1]
+  $ dune_cmd subst "['\"]dune[.]lock['\"]" "dune.lock" <error.log
+  File "dune.lock/lock.dune", line 1, characters 0-0:
+  Error: Versioned package paths in lock directories are no longer supported.
+  - foo.1.files
+  - foo.1.pkg
+  Hint: Regenerate this lock directory with 'dune pkg lock -- dune.lock'

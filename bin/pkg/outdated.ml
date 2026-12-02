@@ -5,8 +5,11 @@ let find_outdated_packages ~transitive ~lock_dirs_arg () =
   let open Fiber.O in
   let+ pps, not_founds =
     let* workspace = Memo.run (Workspace.workspace ()) in
-    Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
-    |> Fiber.parallel_map ~f:(fun lock_dir_path ->
+    let* lock_dir_paths =
+      Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace |> Memo.run
+    in
+    let* () = Pkg_common.error_if_pkg_management_not_enabled ~lock_dirs:lock_dir_paths in
+    Fiber.parallel_map lock_dir_paths ~f:(fun lock_dir_path ->
       let lock_dir_path = Path.source lock_dir_path in
       (* updating makes sense when checking for outdated packages *)
       let* repos =
@@ -78,7 +81,7 @@ let term =
   let common, config = Common.init builder in
   Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
     let open Fiber.O in
-    Pkg_common.error_if_pkg_management_not_enabled ()
+    Pkg_common.error_if_pkg_management_disabled ()
     >>> find_outdated_packages ~transitive ~lock_dirs_arg ())
 ;;
 

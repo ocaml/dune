@@ -43,5 +43,5 @@ Linux and macOS to select different branches of the disjunction.
   arch = x86_64; os = macos:
   - macos-impl.0.0.1
   $ ls dune.lock/*.pkg | sort
-  dune.lock/linux-impl.0.0.1.pkg
-  dune.lock/macos-impl.0.0.1.pkg
+  dune.lock/linux-impl.pkg
+  dune.lock/macos-impl.pkg

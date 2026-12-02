@@ -39,7 +39,7 @@ Solve the project:
   - foo.0.0.1
 
 Confirming that the build action creates the conditional file:
-  $ cat ${default_lock_dir}/foo.0.0.1.pkg
+  $ cat ${default_lock_dir}/foo.pkg
   (version 0.0.1)
   
   (build

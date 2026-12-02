@@ -16,13 +16,13 @@ Make a package with a substs and patches field field
   $ solve with-substs-and-patches
   Solution for dune.lock:
   - with-substs-and-patches.0.0.1
-  $ append_to_lockpkg with-substs-and-patches.0.0.1 <<EOF
+  $ append_to_lockpkg with-substs-and-patches <<EOF
   > (source (copy $PWD/source))
   > EOF
 
 The lockfile should contain the substitute and patch actions.
 
-  $ cat ${default_lock_dir}/with-substs-and-patches.0.0.1.pkg 
+  $ cat ${default_lock_dir}/with-substs-and-patches.pkg
   (version 0.0.1)
   
   (build

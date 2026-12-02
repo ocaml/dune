@@ -31,14 +31,14 @@ should favor the dune metadata in such a case.
   - bar.dev
   - foo.dev
 
-  $ dune_cmd delete-between 'source' '^$' < ${default_lock_dir}/bar.dev.pkg 
+  $ dune_cmd delete-between 'source' '^$' < ${default_lock_dir}/bar.pkg
   (version dev)
   
   (build
    (all_platforms ((dune))))
   
   (dev)
-  $ dune_cmd delete-between 'source' '^$' < ${default_lock_dir}/foo.dev.pkg 
+  $ dune_cmd delete-between 'source' '^$' < ${default_lock_dir}/foo.pkg
   (version dev)
   
   (build

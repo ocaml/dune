@@ -50,11 +50,4 @@ _build/default/.ppx.
   > EOF
 
   $ dune build out.txt && cat _build/default/out.txt
-  Error: Dependency cycle between:
-     Computing directory contents of _build/default
-  -> _build/default/sub/.gen.eobjs/byte/dune__exe__Gen.cmo
-  -> _build/default/sub/gen.bc
-  -> _build/default/sub/val.txt
-  -> %{read:sub/val.txt} at dune:3
-  -> Computing directory contents of _build/default
-  [1]
+  ok

@@ -6,7 +6,13 @@ open Import
 module Context_type : sig
   type t =
     | Empty
-    | With_sources
+    | With_sources of
+        { internal_dirs : Filename.Set.t
+          (** Top-level build-only subdirectories reserved by rule generation
+              (e.g. [.dune], [.ppx], [.js]). Kept during stale artifact cleanup
+              at the context root, forbidden as rule targets at the root, and
+              allowed without loading the context root first. *)
+        }
 end
 
 module Gen_rules : sig

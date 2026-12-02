@@ -594,11 +594,10 @@ and descendants_to_keep
       rules_produced
   =
   let+ allowed_by_parent =
-    match context_type, Path.Source.to_string sub_dir with
-    | With_sources, ".dune" ->
-      (* GROSS HACK: this is to avoid a cycle as the rules for all
-           directories force the generation of ".dune/configurator". We need a
-           better way to deal with such cases. *)
+    match context_type, Path.Source.parent sub_dir with
+    | With_sources { internal_dirs }, Some parent
+      when Path.Source.is_root parent
+           && Filename.Set.mem internal_dirs (Path.Build.basename dir) ->
       Memo.return Unrestricted
     | _ -> allowed_by_parent ~dir
   in
@@ -653,8 +652,16 @@ and load_build_directory_exn
     Memo.return (Loaded.Under_directory_target { directory_target_ancestor })
   | Normal { rules; build_dir_only_sub_dirs; directory_targets } ->
     let build_dir_only_sub_dirs =
-      Path.Build.Map.find build_dir_only_sub_dirs dir
-      |> Option.value ~default:Subdir_set.empty
+      let from_gen_rules =
+        Path.Build.Map.find build_dir_only_sub_dirs dir
+        |> Option.value ~default:Subdir_set.empty
+      in
+      let from_root =
+        match context_type, Path.Source.is_root sub_dir with
+        | With_sources { internal_dirs }, true -> Subdir_set.of_set internal_dirs
+        | Empty, _ | With_sources _, false -> Subdir_set.empty
+      in
+      Subdir_set.union from_gen_rules from_root
     in
     if
       not
@@ -677,7 +684,7 @@ and load_build_directory_exn
     let* { source_filenames; source_dirs } =
       match context_type with
       | Empty -> Memo.return Source_files_and_dirs.empty
-      | With_sources ->
+      | With_sources _ ->
         (* Directory targets are already checked above. *)
         if not (Subdir_set.is_empty build_dir_only_sub_dirs)
         then
@@ -719,7 +726,7 @@ and load_build_directory_exn
        ~subdirs_to_keep);
     let+ aliases =
       match context_type with
-      | With_sources -> compute_alias_expansions ~collected ~dir
+      | With_sources _ -> compute_alias_expansions ~collected ~dir
       | Empty ->
         if not (Alias.Name.Map.is_empty collected.aliases)
         then

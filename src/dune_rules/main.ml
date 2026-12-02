@@ -102,7 +102,7 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
             :: (Install.Context.install_context.name, Empty)
             :: (Fetch_rules.context.name, Empty)
             :: List.map contexts ~f:(fun { Build_context.name; build_dir = _ } ->
-              name, With_sources))))
+              name, With_sources { internal_dirs = Gen_rules.internal_dirs }))))
     ~rule_generator:Gen_rules.gen_rules
     ~implicit_default_alias
     ~execution_parameters:(execution_parameters ~sandbox_actions)

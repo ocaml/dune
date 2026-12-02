@@ -55,16 +55,16 @@ let ls_term (fetch_results : Path.Build.t -> string list Action_builder.t) =
           @@
           let open Memo.O in
           (* First check if it's a directory target *)
-          Load_rules.load_dir ~dir:(Path.build build_dir)
+          Load_rules.load_build_dir ~dir:build_dir
           >>= function
-          | Load_rules.Loaded.Build_under_directory_target _ ->
+          | Under_directory_target _ ->
             User_error.raise
               [ Pp.textf
                   "Directory %s is a directory target. This command does not support the \
                    inspection of directory targets."
                   (Path.to_string dir)
               ]
-          | External _ | Build _ | Source _ ->
+          | Build _ ->
             (* Check if directory exists in source tree or is a valid build-only directory *)
             Source_tree.find_dir src_dir
             >>= (function
@@ -76,9 +76,9 @@ let ls_term (fetch_results : Path.Build.t -> string list Action_builder.t) =
                   (* Build context root always exists *)
                   Memo.return ()
                 | Some parent_dir ->
-                  Load_rules.load_dir ~dir:(Path.build parent_dir)
+                  Load_rules.load_build_dir ~dir:parent_dir
                   >>| (function
-                   | Load_rules.Loaded.Build { allowed_subdirs; _ } ->
+                   | Build { allowed_subdirs; _ } ->
                      let subdir_set =
                        Dune_engine.Dir_set.descend
                          allowed_subdirs
@@ -89,7 +89,7 @@ let ls_term (fetch_results : Path.Build.t -> string list Action_builder.t) =
                      else
                        User_error.raise
                          [ Pp.textf "Directory %s does not exist." (Path.to_string dir) ]
-                   | _ ->
+                   | Under_directory_target _ ->
                      User_error.raise
                        [ Pp.textf "Directory %s does not exist." (Path.to_string dir) ])))
         in
@@ -118,15 +118,12 @@ let ls_term (fetch_results : Path.Build.t -> string list Action_builder.t) =
 module Aliases_cmd = struct
   let fetch_results (dir : Path.Build.t) =
     let open Action_builder.O in
-    let+ alias_targets =
-      let+ load_dir =
-        Action_builder.of_memo (Load_rules.load_dir ~dir:(Path.build dir))
-      in
-      match load_dir with
-      | Load_rules.Loaded.Build build -> Dune_engine.Alias.Name.Map.keys build.aliases
-      | _ -> []
-    in
-    List.map ~f:Dune_engine.Alias.Name.to_string alias_targets
+    Load_rules.load_build_dir ~dir
+    |> Action_builder.of_memo
+    >>| (function
+     | Build build -> Dune_engine.Alias.Name.Map.keys build.aliases
+     | Under_directory_target _ -> [])
+    >>| List.map ~f:Dune_engine.Alias.Name.to_string
   ;;
 
   let term = ls_term fetch_results
@@ -140,9 +137,11 @@ end
 module Targets_cmd = struct
   let fetch_results (dir : Path.Build.t) =
     let open Action_builder.O in
-    let+ load_dir = Action_builder.of_memo (Load_rules.load_dir ~dir:(Path.build dir)) in
-    match load_dir with
-    | Load_rules.Loaded.Build { rules_here; _ } ->
+    Load_rules.load_build_dir ~dir
+    |> Action_builder.of_memo
+    >>| function
+    | Under_directory_target _ -> []
+    | Build { rules_here; _ } ->
       let file_targets =
         Path.Build.Map.keys rules_here.by_file_targets
         |> List.filter_map ~f:(fun path ->
@@ -158,7 +157,6 @@ module Targets_cmd = struct
           else None)
       in
       List.sort ~compare:String.compare (file_targets @ dir_targets)
-    | _ -> []
   ;;
 
   let term = ls_term fetch_results

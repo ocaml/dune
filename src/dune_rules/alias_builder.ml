@@ -40,11 +40,9 @@ end
 
 let dep_on_alias_build_info_if_exists alias =
   let open Action_builder.O in
-  Load_rules.load_dir ~dir:(Path.build (Alias.dir alias))
+  Load_rules.load_build_dir ~dir:(Alias.dir alias)
   |> Action_builder.of_memo
   >>= function
-  | Source _ | External _ ->
-    Code_error.raise "Alias in a non-build dir" [ "alias", Alias.to_dyn alias ]
   | Build { aliases; allowed_subdirs; rules_here = _ } ->
     (match Alias.Name.Map.find aliases (Alias.name alias) with
      | None ->
@@ -54,7 +52,7 @@ let dep_on_alias_build_info_if_exists alias =
        let deps = Dep.Set.singleton (Dep.alias alias) in
        let+ () = Build_system.record_deps deps in
        Alias_build_info.of_dir_set ~status:Defined allowed_subdirs)
-  | Build_under_directory_target _ ->
+  | Under_directory_target _ ->
     Action_builder.return (Alias_build_info.of_dir_set ~status:Not_defined Dir_set.empty)
 ;;
 

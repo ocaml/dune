@@ -610,15 +610,17 @@ and descendants_to_keep
            ignored. *)
       Dir_set.empty
     | Restricted restriction ->
-      (match Path.Build.Map.find (Rules.to_map rules_produced) dir with
-       | Some rules when not (Dir_set.here restriction) ->
-         Code_error.raise
-           "Generated rules in a directory not allowed by the parent"
-           [ "dir", Path.Build.to_dyn dir
-           ; "rules", Rules.Dir_rules.to_dyn rules
-           ; "restriction", Dir_set.to_dyn restriction
-           ]
-       | _ -> restriction)
+      if not (Dir_set.here restriction)
+      then
+        Path.Build.Map.find (Rules.to_map rules_produced) dir
+        |> Option.iter ~f:(fun rules ->
+          Code_error.raise
+            "Generated rules in a directory not allowed by the parent"
+            [ "dir", Path.Build.to_dyn dir
+            ; "rules", Rules.Dir_rules.to_dyn rules
+            ; "restriction", Dir_set.to_dyn restriction
+            ]);
+      restriction
   in
   let rules_generated_in =
     Rules.to_map rules_produced

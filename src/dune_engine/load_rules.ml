@@ -235,7 +235,7 @@ let compile_rules ~dir ~source_dirs rules =
   let add_targets rules ~targets rule =
     Filename.Set.fold targets ~init:rules ~f:(fun target rules ->
       check_for_source_dir_conflict rule target;
-      let target = Path.Build.relative_fname rule.targets.root target in
+      let target = Path.Build.relative_fname dir target in
       Path.Build.Map.update rules target ~f:(function
         | None -> Some rule
         | Some other -> Some (report_rule_conflict target other rule)))
@@ -245,22 +245,21 @@ let compile_rules ~dir ~source_dirs rules =
       rules
       ~init:(Path.Build.Map.empty, Path.Build.Map.empty)
       ~f:(fun (by_file_targets, by_directory_targets) rule ->
-        assert (Path.Build.( = ) dir rule.Rule.targets.root);
+        if not (Path.Build.equal dir rule.Rule.targets.root)
+        then
+          Code_error.raise
+            "Load_rules.compile_rules: rule targets root does not match dir"
+            [ "dir", Path.Build.to_dyn dir
+            ; "targets_root", Path.Build.to_dyn rule.Rule.targets.root
+            ];
         ( add_targets by_file_targets ~targets:rule.targets.files rule
         , add_targets by_directory_targets ~targets:rule.targets.dirs rule ))
   in
-  (match
-     Path.Build.Map.is_empty by_file_targets, Path.Build.Map.is_empty by_directory_targets
-   with
-   | true, _ | _, true -> ()
-   | false, false ->
-     Path.Build.Map.iter2
-       by_file_targets
-       by_directory_targets
-       ~f:(fun target rule1 rule2 ->
-         match rule1, rule2 with
-         | None, _ | _, None -> ()
-         | Some rule1, Some rule2 -> report_rule_conflict target rule1 rule2));
+  if not (Path.Build.Map.is_empty by_file_targets)
+  then
+    Path.Build.Map.iteri by_directory_targets ~f:(fun target dir_rule ->
+      Path.Build.Map.find by_file_targets target
+      |> Option.iter ~f:(fun file_rule -> report_rule_conflict target file_rule dir_rule));
   { Loaded.by_file_targets; by_directory_targets }
 ;;
 

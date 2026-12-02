@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796227529066,
+  "lastUpdate": 1796227536516,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505642,6 +505642,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.31395868044667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "32270cb23c2915a3d781db21e0ec935b121b2428",
+          "message": "ci: drop the intel macos binary job (#17390)\n\nThe bump in #17342 bumped cachix-install-nix-action to v32. Nix no\nlonger supplies an x86 macos binary. We therefore drop this build.\n\nThis only affects dune's CI and not the binary distribution upstream. We\nstill have CI build coverage for x86 macos.",
+          "timestamp": "2026-12-02T16:38:55+01:00",
+          "tree_id": "92b14b7fcecc4e0382bc1da5f975e955939362ff",
+          "url": "https://github.com/ocaml/dune/commit/32270cb23c2915a3d781db21e0ec935b121b2428"
+        },
+        "date": 1796227535595,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4509542489066667,
             "unit": "seconds"
           }
         ]

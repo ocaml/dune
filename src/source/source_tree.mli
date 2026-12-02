@@ -76,12 +76,12 @@ module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) : sig
     -> Outcome.t M.t
 end
 
-val find_dir : Path.Source.t -> Dir.t option Memo.t
+val find_workspace_dir : Path.Source.t -> Dir.t option Memo.t
 
-(** The source directory of the build directory [path] of [context]: the
-    workspace directory, or, under [.pkg/<name>], the directory of that
-    package's mount. *)
-val find_build_dir : Context_name.t -> Path.Source.t -> Dir.t option Memo.t
+(** The source directory that populates the build directory: the shared
+    workspace directory, or, under [_build/<context>/.pkg/<name>], the
+    directory of that context's mount. *)
+val find_dir : Path.Build.t -> Dir.t option Memo.t
 
 (** The root of the mount of the named package in a context, if it is a
     locked package. Set by the rules. *)

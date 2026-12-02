@@ -159,7 +159,8 @@ let setup_source_files
 
 let gen_format_alias sctx (config : Format_config.t) ~version ~dialects ~expander ~dir =
   let open Action_builder.O in
-  Action_builder.of_memo (Source_tree.find_dir (Path.Build.drop_build_context_exn dir))
+  Action_builder.of_memo
+    (Source_tree.find_workspace_dir (Path.Build.drop_build_context_exn dir))
   >>= function
   | None -> Action_builder.return ()
   | Some source_dir ->

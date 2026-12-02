@@ -85,11 +85,8 @@ module type Source_tree = sig
       -> (Path.Outside_build_dir.t, Action.Full.t Action_builder.t) Either.t
   end
 
-  val find_dir : Path.Source.t -> Dir.t option Memo.t
-
-  (** The source directory that populates [sub_dir] of a context with
-      sources. *)
-  val find_build_dir : Context_name.t -> Path.Source.t -> Dir.t option Memo.t
+  (** The source directory that populates the given build directory, if any. *)
+  val find_dir : Path.Build.t -> Dir.t option Memo.t
 end
 
 (** Initialise the build system. This must be called before running the build

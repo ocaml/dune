@@ -183,9 +183,9 @@ let remove_target_file path =
 module Source_file_copy = struct
   module Digest_result = Dune_digest.Digest_result
 
-  let raise_source_file_unavailable ~src src_path exn =
+  let raise_source_file_unavailable src exn =
     let details =
-      match Digest_result.stat src_path with
+      match Digest_result.stat src with
       | Ok _ ->
         (match exn with
          | Unix.Unix_error (error, syscall, arg) ->
@@ -193,21 +193,17 @@ module Source_file_copy = struct
          | Sys_error message -> [ Pp.text message ]
          | _ -> Exn.reraise exn)
       | Error No_such_file -> []
-      | Error error -> [ Digest_result.Error.pp error src_path ]
+      | Error error -> [ Digest_result.Error.pp error src ]
       | exception Unix.Unix_error (error, syscall, arg) ->
         [ Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg) ]
     in
     User_error.raise
-      ~loc:(Loc.in_file src_path)
-      (Pp.textf "File unavailable: %s" (Path.Outside_build_dir.to_string_maybe_quoted src)
-       :: details)
+      ~loc:(Loc.in_file src)
+      (Pp.textf "File unavailable: %s" (Path.to_string_maybe_quoted src) :: details)
   ;;
 
-  let build ~src ~dst =
-    Memo.of_reproducible_fiber
-    @@
+  let filesystem_source src =
     let src_path = Path.outside_build_dir src in
-    let dst_path = Path.build dst in
     let src_stats =
       match Stat.stat (Path.to_string src_path) with
       | { kind = S_REG; _ } as stats -> stats
@@ -220,9 +216,16 @@ module Source_file_copy = struct
           ; Digest_result.Error.pp (Unexpected_kind kind) src_path
           ]
       | exception ((Unix.Unix_error _ | Sys_error _) as exn) ->
-        raise_source_file_unavailable ~src src_path exn
+        raise_source_file_unavailable src_path exn
     in
-    let cached_digest = Fs_memo.Source_file_copy_cache.find ~src ~dst ~src_stats in
+    Fs_memo.Source_file_copy_cache.Filesystem (src, src_stats)
+  ;;
+
+  let build ~source ~src ~dst =
+    Memo.of_reproducible_fiber
+    @@
+    let dst_path = Path.build dst in
+    let cached_digest = Fs_memo.Source_file_copy_cache.find ~source ~dst in
     let start = Time.now () in
     let result =
       match cached_digest with
@@ -237,17 +240,17 @@ module Source_file_copy = struct
            Io.copy_file
              ~overwrite:false
              ~chmod:(Permissions.remove Permissions.write)
-             ~src:src_path
+             ~src
              ~dst:dst_path
              ()
          with
          | () -> ()
          | exception ((Unix.Unix_error (_, _, arg) | Sys_error arg) as exn) ->
-           let src_path_string = Path.to_string src_path in
+           let src_path_string = Path.to_string src in
            if
              String.equal arg src_path_string
              || String.starts_with arg ~prefix:(src_path_string ^ ":")
-           then raise_source_file_unavailable ~src src_path exn
+           then raise_source_file_unavailable src exn
            else Exn.reraise exn);
         `Copied
     in
@@ -264,7 +267,7 @@ module Source_file_copy = struct
           User_error.raise
             [ Pp.textf
                 "Failed to copy source file %s to %s: %s"
-                (Path.Outside_build_dir.to_string_maybe_quoted src)
+                (Path.to_string_maybe_quoted src)
                 (Path.Build.to_string_maybe_quoted dst)
                 (Unix.error_message e)
             ]
@@ -287,7 +290,7 @@ module Source_file_copy = struct
                 (File_kind.to_string_hum kind)
             ]
       in
-      Fs_memo.Source_file_copy_cache.store ~src ~dst ~src_stats ~dst_stats ~dst_digest;
+      Fs_memo.Source_file_copy_cache.store ~source ~dst ~dst_stats ~dst_digest;
       dst_digest
   ;;
 end
@@ -1028,14 +1031,20 @@ and build_file_impl path =
   >>= function
   | Source digest -> Memo.return (digest, File_target)
   | Source_file_copy { src; dst } ->
-    let* () =
-      match src with
-      | In_source_dir src -> Fs_memo.track_source_file_copy ~src ~dst
-      | External _ ->
-        (* A mounted package's file outside the workspace. *)
-        build_dep (Dep.file (Path.outside_build_dir src)) >>| fun (_ : Dep.Fact.t) -> ()
+    let* source =
+      match Path.destruct_build_dir src with
+      | `Inside _ ->
+        let+ digest = build_file_digest src in
+        Fs_memo.Source_file_copy_cache.Built digest
+      | `Outside origin ->
+        let+ () =
+          match origin with
+          | In_source_dir src -> Fs_memo.track_source_file_copy ~src ~dst
+          | External _ -> build_dep (Dep.file src) >>| fun (_ : Dep.Fact.t) -> ()
+        in
+        Source_file_copy.filesystem_source origin
     in
-    let+ digest = Source_file_copy.build ~src ~dst in
+    let+ digest = Source_file_copy.build ~source ~src ~dst in
     digest, File_target
   | Rule (path, rule) ->
     let* { facts = _; targets } =

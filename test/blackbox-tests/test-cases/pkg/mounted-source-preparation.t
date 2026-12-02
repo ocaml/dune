@@ -55,10 +55,12 @@ its name, updates the mounted copy and the consumer.
   > }
   $ DUNE_TRACE=source_copy dune build "$version"
   $ copy_result
+  cached
 
   $ echo 'let value = "changed"' > _overlay/version.ml
   $ DUNE_TRACE=source_copy dune build main.exe
   $ copy_result
+  copied
   $ _build/default/main.exe
   changed
 
@@ -71,7 +73,6 @@ requires the destination copy to still exist.
   $ rm "$version"
   $ dune build "$version"
   $ test -x "$version" && cmp "$version" _overlay/version.ml
-  [1]
 
 Without the extra source at that path, the lock file wins over the snapshot.
 
@@ -87,7 +88,7 @@ file at the mount path to remove.
   $ dune build "$version"
   Error: Multiple rules generated for _build/default/.pkg/foo/version.ml:
   - _build/default/.pkg/foo/dune:2
-  - <internal location>
+  - file present in source tree
   [1]
   $ cd ..
 

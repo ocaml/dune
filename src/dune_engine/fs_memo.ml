@@ -153,29 +153,20 @@ module Cached_digest = struct
           | _ :: _ ->
             Dune_trace.emit ~buffered:true Digest (fun () ->
               Dune_trace.Event.Digest.dropped_stale_mtimes !dropped ~fs_now:now)));
-      Workspace_cache.source_file_copies ()
-      |> Path.Build.Table.iter
-           ~f:
-             (fun
-               ({ Workspace_cache.Source_file_copy.src = _
-                ; src_stats
-                ; dst_stats
-                ; dst_digest = _
-                } as data)
-             ->
-             match src_stats with
-             | None -> ()
-             | Some src_stats ->
-               let timestamp =
-                 Time.max
-                   (Stats.newest_timestamp src_stats)
-                   (Stats.newest_timestamp dst_stats)
-               in
-               (match Time.compare timestamp now with
-                | Lt -> max_timestamp := Time.max !max_timestamp timestamp
-                | Eq | Gt ->
-                  Workspace_cache.mark_dirty ();
-                  data.src_stats <- None));
+      Path.Build.Table.iter (Workspace_cache.source_file_copies ()) ~f:(fun data ->
+        match data.filesystem_source with
+        | None -> ()
+        | Some (_, src_stats) ->
+          let timestamp =
+            Time.max
+              (Stats.newest_timestamp src_stats)
+              (Stats.newest_timestamp data.dst_stats)
+          in
+          (match Time.compare timestamp now with
+           | Lt -> max_timestamp := Time.max !max_timestamp timestamp
+           | Eq | Gt ->
+             Workspace_cache.mark_dirty ();
+             data.filesystem_source <- None));
       cache.max_timestamp <- !max_timestamp
   ;;
 
@@ -389,49 +380,62 @@ module Source_file_copy_cache = struct
     |> Option.map ~f:(fun { Workspace_cache.Source_file_copy.dst_stats; _ } -> dst_stats)
   ;;
 
-  let find ~src ~dst ~src_stats =
-    match Path.Build.Table.find (Lazy.force t) dst with
-    | Some
-        { Workspace_cache.Source_file_copy.src = cached_src
-        ; src_stats = Some cached_src_stats
-        ; dst_digest
-        ; _
-        }
-      when Path.Outside_build_dir.equal src cached_src
-           && Cached_digest.Stats.equal
-                cached_src_stats
-                (Cached_digest.Stats.of_stat src_stats) -> Some dst_digest
-    | None | Some _ -> None
+  type source =
+    | Filesystem of Path.Outside_build_dir.t * Stat.t
+    | Built of Digest.t
+
+  let find ~source ~dst =
+    let open Option.O in
+    let* { Workspace_cache.Source_file_copy.filesystem_source; dst_stats; dst_digest } =
+      Path.Build.Table.find (Lazy.force t) dst
+    in
+    match source with
+    | Filesystem (src, stats) ->
+      let* cached_src, cached_stats = filesystem_source in
+      Option.some_if
+        (Path.Outside_build_dir.equal src cached_src
+         && Cached_digest.Stats.equal cached_stats (Cached_digest.Stats.of_stat stats))
+        dst_digest
+    | Built digest ->
+      Option.some_if
+        (Digest.equal digest dst_digest
+         &&
+         match Stat.stat (Path.Build.to_string dst) with
+         | { kind = S_REG; _ } as stats ->
+           Cached_digest.Stats.equal dst_stats (Cached_digest.Stats.of_stat stats)
+         | _ | (exception Unix.Unix_error _) -> false)
+        dst_digest
   ;;
 
-  let store ~src ~dst ~src_stats ~dst_stats ~dst_digest =
-    let t = Lazy.force t in
-    let src_stats = Cached_digest.Stats.of_stat src_stats in
+  let store ~source ~dst ~dst_stats ~dst_digest =
     let dst_stats = Cached_digest.Stats.of_stat dst_stats in
-    let cache = Lazy.force Cached_digest.cache in
-    cache.max_timestamp
-    <- Time.max
-         cache.max_timestamp
-         (Time.max
-            (Cached_digest.Stats.newest_timestamp src_stats)
-            (Cached_digest.Stats.newest_timestamp dst_stats));
-    Cached_digest.needs_dumping := true;
+    let filesystem_source =
+      match source with
+      | Built _ -> None
+      | Filesystem (src, stats) ->
+        let src_stats = Cached_digest.Stats.of_stat stats in
+        let cache = Lazy.force Cached_digest.cache in
+        cache.max_timestamp
+        <- Time.max
+             cache.max_timestamp
+             (Time.max
+                (Cached_digest.Stats.newest_timestamp src_stats)
+                (Cached_digest.Stats.newest_timestamp dst_stats));
+        Cached_digest.needs_dumping := true;
+        Some (src, src_stats)
+    in
     Workspace_cache.mark_dirty ();
     Path.Build.Table.set
-      t
+      (Lazy.force t)
       dst
-      { Workspace_cache.Source_file_copy.src
-      ; src_stats = Some src_stats
-      ; dst_stats
-      ; dst_digest
-      }
+      { Workspace_cache.Source_file_copy.filesystem_source; dst_stats; dst_digest }
   ;;
 
   let invalidate dst =
     match Path.Build.Table.find (Lazy.force t) dst with
-    | Some ({ src_stats = Some _; _ } as data) ->
+    | Some ({ filesystem_source = Some _; _ } as data) ->
       Workspace_cache.mark_dirty ();
-      data.src_stats <- None
+      data.filesystem_source <- None
     | None | Some _ -> ()
   ;;
 

@@ -52,8 +52,9 @@ end
 
 module Source_file_copy : sig
   type t =
-    { src : Path.Outside_build_dir.t
-    ; mutable src_stats : Fs_memo.Stats.t option
+    { mutable filesystem_source : (Path.Outside_build_dir.t * Fs_memo.Stats.t) option
+      (** Only present while the filesystem source stats can be trusted.
+          Build-backed copies use the producer's digest instead. *)
     ; dst_stats : Fs_memo.Stats.t
     ; dst_digest : Digest.t
     }

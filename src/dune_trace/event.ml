@@ -1129,10 +1129,7 @@ let source_copy ~src ~dst ~start ~stop ~result =
     | `Copied -> "copied"
   in
   let args =
-    [ "src", Arg.path (Path.outside_build_dir src)
-    ; "dst", Arg.build_path dst
-    ; "result", Arg.string result
-    ]
+    [ "src", Arg.path src; "dst", Arg.build_path dst; "result", Arg.string result ]
   in
   Event.complete ~name:"copy" ~args ~start ~dur Source_copy
 ;;

@@ -45,12 +45,33 @@ Dune configuration supplied only by extra sources is discovered natively.
   $ test ! -e _source/dune-project
   $ test ! -e _build/default/.pkg/foo/dune-project
 
-Changing an extra source invalidates the prepared view and native build.
+An unchanged prepared file is reused. Changing its contents, without changing
+its name, updates the mounted copy and the consumer.
+
+  $ version=_build/default/.pkg/foo/version.ml
+  $ copy_result() {
+  >   dune trace cat | jq -r --arg dst "$version" '
+  >     select(.cat == "source_copy" and .args.dst == $dst) | .args.result'
+  > }
+  $ DUNE_TRACE=source_copy dune build "$version"
+  $ copy_result
 
   $ echo 'let value = "changed"' > _overlay/version.ml
-  $ dune build main.exe
+  $ DUNE_TRACE=source_copy dune build main.exe
+  $ copy_result
   $ _build/default/main.exe
   changed
+
+The producer's file digest includes the executable bit. A cache hit also
+requires the destination copy to still exist.
+
+  $ chmod +x _overlay/version.ml
+  $ dune build "$version"
+  $ test -x "$version"
+  $ rm "$version"
+  $ dune build "$version"
+  $ test -x "$version" && cmp "$version" _overlay/version.ml
+  [1]
 
 Without the extra source at that path, the lock file wins over the snapshot.
 
@@ -58,6 +79,16 @@ Without the extra source at that path, the lock file wins over the snapshot.
   $ dune build main.exe
   $ _build/default/main.exe
   lock file
+
+A rule cannot claim a prepared input as its own target. There is no workspace
+file at the mount path to remove.
+
+  $ echo '(rule (write-file version.ml generated))' >> _overlay/dune
+  $ dune build "$version"
+  Error: Multiple rules generated for _build/default/.pkg/foo/version.ml:
+  - _build/default/.pkg/foo/dune:2
+  - <internal location>
+  [1]
   $ cd ..
 
 Patches apply after the overlays, without mutating the source or extra source.

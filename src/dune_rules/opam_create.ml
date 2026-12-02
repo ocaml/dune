@@ -416,7 +416,6 @@ let add_alias_rule (ctx : Build_context.t) ~profile ~project ~pkg =
   let build_dir = ctx.build_dir in
   let dir = Path.Build.append_local build_dir (Dune_project.root project) in
   let opam_path = Path.Build.append_local build_dir (Package.opam_file pkg) in
-  let source_opam_path = Pkg_rules.source_location opam_path in
   let generated_opam_path = build_path ~build_dir pkg in
   let opam_alias = Alias.make Alias0.opam ~dir in
   let* use_source_opam =
@@ -438,14 +437,14 @@ let add_alias_rule (ctx : Build_context.t) ~profile ~project ~pkg =
     | Generated_with_diff when not use_source_opam ->
       Rules.Produce.Alias.add_action
         [ opam_alias ]
-        ~loc:(Loc.in_file source_opam_path)
+        ~loc:(Loc.in_file (Pkg_rules.source_location opam_path))
         (let open Action_builder.O in
          let+ () = Action_builder.path (Path.build generated_opam_path)
          and+ () =
-           Action_builder.if_file_exists
-             source_opam_path
-             ~then_:(Action_builder.path (Path.build opam_path))
-             ~else_:(Action_builder.return ())
+           let* exists = Action_builder.of_memo (source_file_exists ~build_dir pkg) in
+           if exists
+           then Action_builder.path (Path.build opam_path)
+           else Action_builder.return ()
          in
          Action.diff (Path.build opam_path) generated_opam_path
          |> Action.Full.make

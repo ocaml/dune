@@ -644,6 +644,12 @@ let combine_with_current_stanzas =
   fun current_stanzas expected -> loop [] current_stanzas expected |> List.rev
 ;;
 
+let parse_script ~file ~conflict_markers contents =
+  Lexbuf.from_string contents ~fname:(Path.to_string file)
+  |> cram_stanzas ~conflict_markers
+  |> List.map ~f:snd
+;;
+
 let print_timeout_correction_and_fail
       ~src
       ~conflict_markers
@@ -655,11 +661,7 @@ let print_timeout_correction_and_fail
   let* () =
     let source_contents = Io.read_file_exn ~binary:false src in
     let expected =
-      let current_stanzas =
-        Lexbuf.from_string source_contents ~fname:(Path.to_string src)
-        |> cram_stanzas ~conflict_markers
-        |> List.map ~f:snd
-      in
+      let current_stanzas = parse_script ~file:src ~conflict_markers source_contents in
       combine_with_current_stanzas current_stanzas command_outputs |> compose_cram_output
     in
     let corrected_file = Path.extend_basename src ~suffix:Filename.corrected in
@@ -829,9 +831,7 @@ let run_and_produce_output
     let+ cram_to_output =
       let cram_stanzas =
         Io.read_file_exn ~binary:false script
-        |> Lexbuf.from_string ~fname:(Path.to_string script)
-        |> cram_stanzas ~conflict_markers
-        |> List.map ~f:snd
+        |> parse_script ~file:script ~conflict_markers
       in
       (* We don't want the ".cram.run.t" dir around when executing the script. *)
       Path.rm_rf (Path.parent_exn script);
@@ -970,9 +970,7 @@ module Make_script = struct
     let action { script = src; target = dst; conflict_markers } ~ectx:_ ~eenv:_ =
       let commands =
         Io.read_file_exn ~binary:false src
-        |> Lexbuf.from_string ~fname:(Path.to_string src)
-        |> cram_stanzas ~conflict_markers
-        |> List.map ~f:snd
+        |> parse_script ~file:src ~conflict_markers
         |> List.filter_map ~f:(function
           | Cram_lexer.Comment _ -> None
           | Command s -> Some s)
@@ -1016,9 +1014,7 @@ module Diff = struct
               [ Pp.textf "%s does not exist or is corrupted" (Path.to_string out) ]
         in
         let current_stanzas =
-          Lexbuf.from_string ~fname:(Path.to_string script) current
-          |> cram_stanzas ~conflict_markers:Ignore
-          |> List.map ~f:snd
+          parse_script ~file:script ~conflict_markers:Ignore current
         in
         combine_with_current_stanzas current_stanzas out
       in

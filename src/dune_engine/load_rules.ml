@@ -107,8 +107,9 @@ let get_dir_triage ~dir =
      | Regular Root ->
        let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
        let allowed_subdirs =
-         [ Path.Build.basename Dpath.Build.anonymous_actions_dir ]
-         @ (Context_name.Map.keys contexts |> List.map ~f:Context_name.to_filename)
+         Dpath.Build.anonymous_actions_dir_basename
+         :: Context_name.Map.to_list_map contexts ~f:(fun name _ ->
+           Context_name.to_filename name)
          |> Subdir_set.of_list
          |> Subdir_set.to_dir_set
        in
@@ -144,12 +145,7 @@ let report_rule_src_dir_conflict dir fn (rule : Rule.t) =
     match rule.info with
     | From_dune_file loc -> loc
     | Internal | Source_file_copy _ ->
-      let dir =
-        match Path.Build.drop_build_context dir with
-        | None -> Path.build dir
-        | Some s -> Path.source s
-      in
-      Loc.in_dir dir
+      Loc.in_dir (Path.drop_optional_build_context (Path.build dir))
   in
   User_error.raise
     ~loc

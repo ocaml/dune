@@ -743,11 +743,11 @@ and descendants_to_keep
       | Some p -> Dir_set.union acc (Dir_set.singleton p))
   in
   let subdirs_to_keep =
-  let source_dirs_to_keep =
-    Filename.Array.Set.fold source_dirs ~init:Dir_set.empty ~f:(fun path acc ->
-      let path = Path.Local.relative_fname Path.Local.root path in
-      Dir_set.union acc (Dir_set.singleton path))
-  in
+    let source_dirs_to_keep =
+      Filename.Array.Set.fold source_dirs ~init:Dir_set.empty ~f:(fun path acc ->
+        let path = Path.Local.relative_fname Path.Local.root path in
+        Dir_set.union acc (Dir_set.singleton path))
+    in
     Dir_set.union (Subdir_set.to_dir_set build_dir_only_sub_dirs) source_dirs_to_keep
   in
   Dir_set.union_all
@@ -875,22 +875,23 @@ let is_under_directory_target p =
 ;;
 
 let get_rule_internal path =
-  let dir = Path.Build.parent_exn path in
-  load_dir ~dir:(Path.build dir)
-  >>= function
-  | External _ | Source _ -> assert false
-  | Build { rules_here; _ } ->
-    Memo.return
-      (match Path.Build.Map.find rules_here.by_file_targets path with
-       | Some _ as rule -> rule
-       | None -> Path.Build.Map.find rules_here.by_directory_targets path)
-  | Build_under_directory_target { directory_target_ancestor } ->
-    load_dir ~dir:(Path.build (Path.Build.parent_exn directory_target_ancestor))
+  match Path.Build.parent path with
+  | None -> Memo.return None
+  | Some dir ->
+    load_dir ~dir:(Path.build dir)
     >>= (function
-     | External _ | Source _ | Build_under_directory_target _ -> assert false
+     | External _ | Source _ -> assert false
      | Build { rules_here; _ } ->
        Memo.return
-         (Path.Build.Map.find rules_here.by_directory_targets directory_target_ancestor))
+         (match Path.Build.Map.find rules_here.by_file_targets path with
+          | Some _ as rule -> rule
+          | None -> Path.Build.Map.find rules_here.by_directory_targets path)
+     | Build_under_directory_target { directory_target_ancestor } ->
+       load_dir ~dir:(Path.build (Path.Build.parent_exn directory_target_ancestor))
+       >>| (function
+        | External _ | Source _ | Build_under_directory_target _ -> assert false
+        | Build { rules_here; _ } ->
+          Path.Build.Map.find rules_here.by_directory_targets directory_target_ancestor))
 ;;
 
 let get_rule path =

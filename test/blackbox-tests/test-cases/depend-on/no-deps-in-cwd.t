@@ -77,7 +77,7 @@ crashing in Load_rules.get_rule_internal:
   >  (deps %{workspace_root}/_build)
   >  (action (echo ok)))
   > EOF
-  $ dune build @build-root-dep 2>&1 | grep -E '^(Error:|Internal error!|  \("Path\.Local\.parent:exn)'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Path.Local.parent:exn t is root", { t = "." })
+  $ dune build @build-root-dep 2>&1
+  Error: No rule found for _build
+  -> required by alias build-root-dep in dune:1
   [1]

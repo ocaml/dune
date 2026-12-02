@@ -36,7 +36,8 @@ module Expanded_variable_bindings = struct
     ; qualifiers : bool Solver_env.Qualifiers.t
     }
 
-  (* What lockdirs which do not record [qualifiers] were solved with. *)
+  (* The qualifiers of lockdirs with no "qualifiers" entry in their lock
+     data. *)
   let default_qualifiers =
     { Solver_env.Qualifiers.with_test = true; with_doc = false; with_dev_setup = false }
   ;;

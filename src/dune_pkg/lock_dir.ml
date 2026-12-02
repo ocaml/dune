@@ -1286,7 +1286,7 @@ type metadata =
   ; dependency_hash : (Loc.t * Local_package.Dependency_hash.t) option
   ; repos : Repositories.t
   ; expanded_solver_variable_bindings : Solver_stats.Expanded_variable_bindings.t
-  ; solved_for_platforms : (Loc.t * Solver_env.t list) option
+  ; solved_for_platforms : (Loc.t * Solver_env.Variables.t list) option
   }
 
 let decode_metadata =

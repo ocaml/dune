@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796221653582,
+  "lastUpdate": 1796221659704,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505410,6 +505410,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 40.89960412148667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d0cfb64d2b294c2ee0ae48fdd966b2a90ec2496a",
+          "message": "fix(pkg): correct the workding of lock dir out-of-sync error message (#17387)\n\nChange the error message to \"The lock dir is not in sync with your\ndune-project\", and update the test.",
+          "timestamp": "2026-12-02T15:10:54+01:00",
+          "tree_id": "19e779d288704b257df3ae358018bb677505e6db",
+          "url": "https://github.com/ocaml/dune/commit/d0cfb64d2b294c2ee0ae48fdd966b2a90ec2496a"
+        },
+        "date": 1796221659201,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.38386647212,
             "unit": "seconds"
           }
         ]

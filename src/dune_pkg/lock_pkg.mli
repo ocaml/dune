@@ -13,12 +13,10 @@ val add_self_to_filter_env
     [name] and [version] are bound as self variables and the running version
     of Dune is injected into [packages]. Only regular (non-post) dependencies
     are returned. Dune is removed from the returned list because it is a
-    pseudo-package that is not written to lockdirs. "with-test" is disabled
-    unless [with_test]. *)
+    pseudo-package that is not written to lockdirs. *)
 val local_package_dependencies
   :  Local_package.For_solver.t
   -> solver_env:Solver_env.t
-  -> with_test:bool
   -> packages:Package_version.t Package_name.Map.t
   -> dune_version:Package_version.t
   -> (Package_name.t list, Resolve_opam_formula.unsatisfied_formula) result
@@ -29,7 +27,6 @@ val local_package_dependencies
 val local_package_dependencies_with_depopts
   :  Local_package.For_solver.t
   -> solver_env:Solver_env.t
-  -> with_test:bool
   -> packages:Package_version.t Package_name.Map.t
   -> dune_version:Package_version.t
   -> (Package_name.t list, Resolve_opam_formula.unsatisfied_formula) result

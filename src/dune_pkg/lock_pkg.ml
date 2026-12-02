@@ -15,7 +15,6 @@ let add_self_to_filter_env package env variable =
 let local_package_dependencies
       (local_package : Local_package.For_solver.t)
       ~solver_env
-      ~with_test
       ~packages
       ~dune_version
   =
@@ -24,7 +23,6 @@ let local_package_dependencies
       (Package_name.to_opam_package_name local_package.name)
       (Package_version.to_opam_package_version local_package.version)
   in
-  let solver_env = if with_test then solver_env else Solver_env.without_test solver_env in
   let env =
     Solver_env.to_env solver_env ~local:true |> add_self_to_filter_env opam_package
   in
@@ -40,11 +38,10 @@ let local_package_dependencies
 let local_package_dependencies_with_depopts
       (local_package : Local_package.For_solver.t)
       ~solver_env
-      ~with_test
       ~packages
       ~dune_version
   =
-  local_package_dependencies local_package ~solver_env ~with_test ~packages ~dune_version
+  local_package_dependencies local_package ~solver_env ~packages ~dune_version
   |> Result.map ~f:(fun depends ->
     let depopts =
       List.filter_map local_package.depopts ~f:(fun (depopt : Package_dependency.t) ->

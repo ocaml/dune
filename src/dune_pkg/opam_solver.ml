@@ -2127,7 +2127,6 @@ let reject_unreachable_packages =
             Lock_pkg.local_package_dependencies_with_depopts
               pkg
               ~solver_env
-              ~with_test:true
               ~packages:pkgs_by_version
               ~dune_version
           with

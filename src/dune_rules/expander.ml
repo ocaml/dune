@@ -859,10 +859,7 @@ let visible_packages t =
       let name = Package.Id.name pkg_id in
       let+ selected =
         let+ universe = Memo.exec package_universe context in
-        Dune_pkg.Package_universe.selected_dependencies_of_local_package
-          universe
-          name
-          ~with_test:true
+        Dune_pkg.Package_universe.selected_dependencies_of_local_package universe name
       in
       Package.Name.Selection.Only (Package.Name.Set.of_list (name :: selected)))
 ;;

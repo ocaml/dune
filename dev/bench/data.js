@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796227345462,
+  "lastUpdate": 1796227353331,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505584,6 +505584,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.57359941818,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "45d96fc1f662ee40c270712e31d6b1ff7c6d4933",
+          "message": "refactor(engine): remove redundant allowed_dirs Memo.Lazy in load_rules (#17383)\n\nLoad the parent directory directly when checking a generated directory.\nThe restriction was always forced before `descendants_to_keep` returned,\nso the `allowed_dirs` memo node was only an extra step between two\n`load-dir` nodes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T23:30:05+08:00",
+          "tree_id": "1590c4961b7cd9b2614cf3c01772ece9398f881e",
+          "url": "https://github.com/ocaml/dune/commit/45d96fc1f662ee40c270712e31d6b1ff7c6d4933"
+        },
+        "date": 1796227352271,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5208157935066667,
             "unit": "seconds"
           }
         ]

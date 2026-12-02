@@ -294,7 +294,7 @@ let lock_dir_active ctx =
     get_source_path_for_context ctx
     >>= (function
      | None -> Memo.return false
-     | Some source -> Source_tree.find_dir source >>| Option.is_some)
+     | Some source -> Source_tree.find_workspace_dir source >>| Option.is_some)
 ;;
 
 let source_kind (source : Dune_pkg.Source.t) =

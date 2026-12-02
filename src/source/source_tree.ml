@@ -422,7 +422,7 @@ let gen_find_dir =
     Memo.Node.read root >>= loop on_success on_last_found (Path.Source.explode p)
 ;;
 
-let find_dir =
+let find_workspace_dir =
   gen_find_dir
     ~on_success:(fun dir -> Memo.return (Some dir))
     ~on_last_found:(fun _ -> Memo.return None)
@@ -552,17 +552,20 @@ let load_mounted ~loc ~logical_root ~backing_root ~data_only =
 let mount_root = Fdecl.create Dyn.opaque
 let set_mount_root = Fdecl.set mount_root
 
-let find_build_dir context path =
-  match Path.Source.split_first_component path with
-  | Some (pkg, rest) when Filename.equal pkg Filename.pkg_dir_basename ->
-    (match Path.Local.split_first_component rest with
-     | None -> Memo.return None
-     | Some (name, _) ->
-       (Fdecl.get mount_root) context name
-       >>= (function
+let find_dir dir =
+  match Dune_engine.Dpath.Target_dir.of_target dir with
+  | Regular Root | Anonymous_action _ | Invalid _ -> Memo.return None
+  | Regular (With_context (context, path)) ->
+    (match Path.Source.split_first_component path with
+     | Some (pkg, rest) when Filename.equal pkg Filename.pkg_dir_basename ->
+       (match Path.Local.split_first_component rest with
         | None -> Memo.return None
-        | Some root -> Dir.find_dir root (Path.Source.to_local path)))
-  | _ -> find_dir path
+        | Some (name, _) ->
+          (Fdecl.get mount_root) context name
+          >>= (function
+           | None -> Memo.return None
+           | Some root -> Dir.find_dir root (Path.Source.to_local path)))
+     | _ -> find_workspace_dir path)
 ;;
 
 module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) = struct
@@ -588,7 +591,7 @@ module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) = struct
 end
 
 let is_vendored dir =
-  find_dir dir
+  find_workspace_dir dir
   >>| function
   | None -> false
   | Some d -> Dir.status d = Vendored

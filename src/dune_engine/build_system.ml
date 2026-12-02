@@ -544,11 +544,10 @@ let load_external_dir =
 let filenames_outside_build_dir (dir : Path.Outside_build_dir.t) =
   match dir with
   | In_source_dir dir ->
-    let module Source_tree = (val (Build_config.get ()).source_tree) in
-    Source_tree.find_dir dir
-    >>| (function
-     | None -> Filename.Array.Set.empty
-     | Some dir -> Source_tree.Dir.filenames dir)
+    (* Rules only see the workspace through the build directory. *)
+    Code_error.raise
+      "Build_system: unexpected source directory listing"
+      [ "dir", Path.Source.to_dyn dir ]
   | External dir -> load_external_dir dir
 ;;
 

@@ -229,11 +229,10 @@ let no_rule_found ~loc fn =
       [ "fn", Path.Build.to_dyn fn ]
 ;;
 
-let create_source_file_copies ~dir ~ctx_dir ~copy ~non_target_source_filenames =
+let create_source_file_copies ~dir ~copy ~non_target_source_filenames =
   Filename.Array.Set.to_list non_target_source_filenames
   |> List.partition_map ~f:(fun filename ->
-    let src_path = Path.Source.relative_fname dir filename in
-    let build_path = Path.Build.append_source ctx_dir src_path in
+    let build_path = Path.Build.relative_fname dir filename in
     match copy filename build_path with
     | Left origin -> Left (build_path, origin)
     | Right action -> Right (Rule.make ~targets:(Targets.File.create build_path) action))
@@ -582,10 +581,10 @@ module Source_files_and_dirs = struct
   ;;
 end
 
-let source_files_and_dirs source_paths_to_ignore ~context_name dir =
+let source_files_and_dirs source_paths_to_ignore ~dir =
   (* Take into account the source files *)
   let module Source_tree = (val (Build_config.get ()).source_tree) in
-  Source_tree.find_build_dir context_name dir
+  Source_tree.find_dir dir
   >>| function
   | None -> Source_files_and_dirs.empty
   | Some source_dir ->
@@ -597,7 +596,6 @@ let source_files_and_dirs source_paths_to_ignore ~context_name dir =
     let source_file_copies, copy_rules =
       create_source_file_copies
         ~dir
-        ~ctx_dir:(Context_name.build_dir context_name)
         ~copy:(Source_tree.Dir.copy source_dir)
         ~non_target_source_filenames:source_filenames
     in
@@ -650,12 +648,7 @@ type restriction =
 
 let source_subdirs_of_build_dir ~dir =
   let module Source_tree = (val (Build_config.get ()).source_tree) in
-  let corresponding_source_dir =
-    match Dpath.analyse_target dir with
-    | Alias _ | Anonymous_action _ | Other _ -> Memo.return None
-    | Regular (ctx, sub_dir) -> Source_tree.find_build_dir ctx sub_dir
-  in
-  corresponding_source_dir
+  Source_tree.find_dir dir
   >>| function
   | None -> Filename.Array.Set.empty
   | Some dir -> Source_tree.Dir.sub_dir_names dir
@@ -742,8 +735,7 @@ and descendants_to_keep
   Dir_set.union_all
     [ rules_generated_in; subdirs_to_keep; allowed_grand_descendants_of_parent ]
 
-and load_build_directory_exn
-      ({ Build_directory.dir; context_name; context_type; sub_dir } as build_dir)
+and load_build_directory_exn ({ Build_directory.dir; context_type; _ } as build_dir)
   : Loaded.t Memo.t
   =
   (* Load all the rules *)
@@ -796,7 +788,7 @@ and load_build_directory_exn
               | Some target_name ->
                 report_rule_internal_dir_conflict target_name (Rule.loc rule)));
         let source_paths_to_ignore = source_paths_to_ignore ~dir rules in
-        source_files_and_dirs source_paths_to_ignore ~context_name sub_dir
+        source_files_and_dirs source_paths_to_ignore ~dir
     in
     (* Compile the rules and cleanup stale artifacts *)
     let rules =

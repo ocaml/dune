@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796216165335,
+  "lastUpdate": 1796216508936,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -705395,6 +705395,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7266577612400003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4a1f2427322e7d3d8089035b646c339f2c58a94c",
+          "message": "test(engine): reproduce crash when depending on build root (#17379)\n\nRecord the current internal error when a rule depends on `_build`\nitself. The test captures the failure before a follow-up fix turns it\ninto a user-facing diagnostic.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T20:49:35+08:00",
+          "tree_id": "1f2ef2a329114acddf5b190fe5ebbe6ece93f821",
+          "url": "https://github.com/ocaml/dune/commit/4a1f2427322e7d3d8089035b646c339f2c58a94c"
+        },
+        "date": 1796216156484,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2782767494266665,
             "unit": "seconds"
           }
         ]

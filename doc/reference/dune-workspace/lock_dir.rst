@@ -41,9 +41,10 @@ changed if desired.
 
       .. versionadded:: 3.26
 
-      The qualifiers among ``with-test``, ``with-doc`` and ``with-dev-setup``
-      whose dependencies are locked for the workspace packages. Qualifiers
-      that are not listed are disabled.
+      The list of enabled qualifiers. Supported qualifiers are ``with-test``,
+      ``with-doc`` and ``with-dev-setup``. These qualifiers determine whether
+      the qualified dependencies (see :token:`~pkg-dep:filter`) are included in
+      the lock for the local packages. Qualifiers that are not listed are disabled.
 
       If this field is absent, ``with-test`` is enabled, ``with-doc`` is
       disabled and ``with-dev-setup`` is enabled if the project's

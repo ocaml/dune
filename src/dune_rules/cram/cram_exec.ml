@@ -650,27 +650,28 @@ let parse_script ~file ~conflict_markers contents =
   |> List.map ~f:snd
 ;;
 
-let print_timeout_correction_and_fail
-      ~src
-      ~conflict_markers
-      ~timeout
-      ~sandbox
-      command_outputs
-  =
+let write_correction ~src ~current command_outputs =
+  let expected =
+    let stanzas = parse_script ~file:src ~conflict_markers:Ignore current in
+    combine_with_current_stanzas stanzas command_outputs |> compose_cram_output
+  in
+  let corrected_file = Path.extend_basename src ~suffix:Filename.corrected in
+  if String.equal current expected
+  then (
+    Path.rm_rf corrected_file;
+    None)
+  else (
+    Io.write_file_exn ~binary:false corrected_file expected;
+    Some corrected_file)
+;;
+
+let print_timeout_correction_and_fail ~src ~timeout ~sandbox command_outputs =
   let open Fiber.O in
   let* () =
-    let source_contents = Io.read_file_exn ~binary:false src in
-    let expected =
-      let current_stanzas = parse_script ~file:src ~conflict_markers source_contents in
-      combine_with_current_stanzas current_stanzas command_outputs |> compose_cram_output
-    in
-    let corrected_file = Path.extend_basename src ~suffix:Filename.corrected in
-    if String.equal source_contents expected
-    then (
-      Path.rm_rf corrected_file;
-      Fiber.return ())
-    else (
-      Io.write_file_exn ~binary:false corrected_file expected;
+    let current = Io.read_file_exn ~binary:false src in
+    match write_correction ~src ~current command_outputs with
+    | None -> Fiber.return ()
+    | Some corrected_file ->
       let+ diff = Dune_engine.Print_diff.get ~sandbox src corrected_file in
       let () =
         let source_file = Path.drop_optional_build_context_src_exn src in
@@ -680,13 +681,13 @@ let print_timeout_correction_and_fail
           ~source_file
           ~correction_file
       in
-      match diff with
-      | Error message -> Console.print_user_message message
-      | Ok diff ->
-        Dune_engine.Print_diff.Diff.print diff;
-        (* The timeout error below is printed on stderr, so flush the diff first to
+      (match diff with
+       | Error message -> Console.print_user_message message
+       | Ok diff ->
+         Dune_engine.Print_diff.Diff.print diff;
+         (* The timeout error below is printed on stderr, so flush the diff first to
            keep the correction before the error in combined output. *)
-        flush stdout)
+         flush stdout)
   in
   raise_timeout_error ~src ~timeout
 ;;
@@ -815,7 +816,6 @@ module Script = Persistent.Make (struct
   end)
 
 let run_and_produce_output
-      ~conflict_markers
       ~src
       ~env
       ~dir:cwd
@@ -831,7 +831,7 @@ let run_and_produce_output
     let+ cram_to_output =
       let cram_stanzas =
         Io.read_file_exn ~binary:false script
-        |> parse_script ~file:script ~conflict_markers
+        |> parse_script ~file:script ~conflict_markers:Ignore
       in
       (* We don't want the ".cram.run.t" dir around when executing the script. *)
       Path.rm_rf (Path.parent_exn script);
@@ -857,7 +857,7 @@ let run_and_produce_output
     List.exists commands ~f:(function
       | { metadata = Timed_out _; _ } -> true
       | _ -> false)
-  then print_timeout_correction_and_fail ~src ~conflict_markers ~timeout ~sandbox commands
+  then print_timeout_correction_and_fail ~src ~timeout ~sandbox commands
   else (
     let dst = Path.build dst in
     Path.mkdir_p (Path.parent_exn dst);
@@ -921,7 +921,6 @@ module Run = struct
           ~(eenv : Action.env)
       =
       run_and_produce_output
-        ~conflict_markers:Ignore
         ~src
         ~env:eenv.env
         ~dir
@@ -1005,24 +1004,14 @@ module Diff = struct
 
     let action { script; out } ~ectx:_ ~eenv:_ =
       let current = Io.read_file_exn ~binary:false script in
-      let combined =
-        let out =
-          match Script.load out with
-          | Some s -> s
-          | None ->
-            User_error.raise
-              [ Pp.textf "%s does not exist or is corrupted" (Path.to_string out) ]
-        in
-        let current_stanzas =
-          parse_script ~file:script ~conflict_markers:Ignore current
-        in
-        combine_with_current_stanzas current_stanzas out
+      let outputs =
+        match Script.load out with
+        | Some outputs -> outputs
+        | None ->
+          User_error.raise
+            [ Pp.textf "%s does not exist or is corrupted" (Path.to_string out) ]
       in
-      let expected = compose_cram_output combined in
-      let corrected_file = Path.extend_basename script ~suffix:Filename.corrected in
-      if String.equal current expected
-      then Path.rm_rf corrected_file
-      else Io.write_file_exn ~binary:false corrected_file expected;
+      let (_ : Path.t option) = write_correction ~src:script ~current outputs in
       Fiber.return ()
     ;;
   end

@@ -242,6 +242,7 @@ let no_rule_found ~loc fn =
     then fail fn ~loc
     else
       User_error.raise
+        ?loc
         [ Pp.textf
             "Trying to build %s but build context %s doesn't exist."
             (Path.Build.to_string_maybe_quoted fn)
@@ -254,6 +255,7 @@ let no_rule_found ~loc fn =
     else (
       let fn = Path.append_source (Path.build (Context_name.build_dir ctx)) fn' in
       User_error.raise
+        ?loc
         [ Pp.textf
             "Trying to build alias %s but build context %s doesn't exist."
             (Path.to_string_maybe_quoted fn)

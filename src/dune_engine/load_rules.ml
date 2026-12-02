@@ -357,7 +357,6 @@ module Normal = struct
     ; directory_targets = Path.Build.Map.union_exn r.directory_targets directory_targets
     ; rules =
         Memo.lazy_ ~name:"union-rules" (fun () ->
-          let open Memo.O in
           let+ r = Memo.Lazy.force r.rules
           and+ r' = Memo.Lazy.force rules in
           Rules.union r r')
@@ -428,40 +427,32 @@ type gen_rules_result =
   | Under_directory_target of { directory_target_ancestor : Path.Build.t }
   | Normal of Normal.t
 
-let combine_gen_rules_result ~parent ~child =
-  match parent with
-  | Under_directory_target { directory_target_ancestor } ->
-    Code_error.raise
-      "rules under a directory target aren't allowed"
-      [ "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor ]
-  | Normal r -> Normal (Normal.combine_exn r child)
-;;
-
-let rec call_rules_generator
-          ({ Build_directory.dir; context_name; context_type = _; sub_dir } as d)
+let call_rules_generator
+      ~parent_rules
+      { Build_directory.dir; context_name; context_type = _; sub_dir }
   =
   let sub_dir_components = Path.Source.explode sub_dir |> Filename.L.to_string in
   (Build_config.get ()).rule_generator context_name ~dir sub_dir_components
-  >>= function
-  | Rules rules -> Memo.return @@ Normal (Normal.make_rules_gen_result ~of_:dir rules)
+  >>| function
+  | Rules rules -> Normal (Normal.make_rules_gen_result ~of_:dir rules)
   | Unknown_context ->
     Code_error.raise
       "[gen_rules] did not specify rules for the context"
       [ "context_name", Context_name.to_dyn context_name ]
   | Redirect_to_parent child ->
-    (match Build_directory.parent d with
+    (match parent_rules with
      | None ->
        Code_error.raise
          "[gen_rules] returned Redirect_to_parent on a root directory"
          [ "context_name", Context_name.to_dyn context_name ]
      | Some parent ->
        let child = Normal.make_rules_gen_result ~of_:dir child in
-       let+ parent = gen_rules parent in
-       combine_gen_rules_result ~parent ~child)
+       Normal (Normal.combine_exn parent child))
+;;
 
-and gen_rules_impl d =
+let rec gen_rules_impl d =
   match Build_directory.parent d with
-  | None -> call_rules_generator d
+  | None -> call_rules_generator ~parent_rules:None d
   | Some d' ->
     gen_rules d'
     >>= (function
@@ -469,7 +460,7 @@ and gen_rules_impl d =
      | Normal rules ->
        if Path.Build.Map.mem rules.directory_targets d.dir
        then Memo.return (Under_directory_target { directory_target_ancestor = d.dir })
-       else call_rules_generator d)
+       else call_rules_generator ~parent_rules:(Some rules) d)
 
 and gen_rules x = Memo.exec (Lazy.force gen_rules_memo) x
 

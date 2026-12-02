@@ -22,6 +22,7 @@ val root : t -> Path.Source.t
 val stanza_parser : t -> dir:Path.Source.t -> Stanza.t list Decoder.t
 val generate_opam_files : t -> bool
 val set_generate_opam_files : bool -> t -> t
+val generate_compile_commands : t -> bool
 
 (** The option [use_standard_c_and_cxx_flags] enables the automatic addition of
     flags necessary to build c++ files with the active C compiler. It also

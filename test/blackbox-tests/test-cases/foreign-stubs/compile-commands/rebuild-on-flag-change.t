@@ -1,6 +1,7 @@
 Test that compile_commands.json is regenerated when flags change.
 
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
 
   $ cat >dune <<EOF
   > (library

@@ -86,6 +86,7 @@ type t =
   ; executables_implicit_empty_intf : bool
   ; accept_alternative_dune_file_name : bool
   ; generate_opam_files : bool
+  ; generate_compile_commands : bool
   ; warnings : Warning.Settings.t
   ; use_standard_c_and_cxx_flags : bool option
   ; dialects : Dialect.DB.t
@@ -141,6 +142,7 @@ let implicit_transitive_deps t ocaml_version =
 ;;
 
 let generate_opam_files t = t.generate_opam_files
+let generate_compile_commands t = t.generate_compile_commands
 let warnings t = t.warnings
 let set_generate_opam_files generate_opam_files t = { t with generate_opam_files }
 let use_standard_c_and_cxx_flags t = t.use_standard_c_and_cxx_flags
@@ -166,6 +168,7 @@ let to_dyn
       ; executables_implicit_empty_intf
       ; accept_alternative_dune_file_name
       ; generate_opam_files
+      ; generate_compile_commands
       ; warnings
       ; use_standard_c_and_cxx_flags
       ; dialects
@@ -201,6 +204,7 @@ let to_dyn
     ; "executables_implicit_empty_intf", bool executables_implicit_empty_intf
     ; "accept_alternative_dune_file_name", bool accept_alternative_dune_file_name
     ; "generate_opam_files", bool generate_opam_files
+    ; "generate_compile_commands", bool generate_compile_commands
     ; "warnings", Warning.Settings.to_dyn warnings
     ; "use_standard_c_and_cxx_flags", option bool use_standard_c_and_cxx_flags
     ; "dialects", Dialect.DB.to_dyn dialects
@@ -598,6 +602,7 @@ let infer ~dir info packages =
   ; extension_args
   ; parsing_context
   ; generate_opam_files = false
+  ; generate_compile_commands = false
   ; warnings = Warning.Settings.empty
   ; use_standard_c_and_cxx_flags = use_standard_c_and_cxx_flags_default ~lang
   ; dialects = Dialect.DB.builtin
@@ -630,6 +635,7 @@ let encode : t -> Dune_sexp.t list =
       ; executables_implicit_empty_intf
       ; accept_alternative_dune_file_name
       ; generate_opam_files
+      ; generate_compile_commands
       ; warnings = _
       ; use_standard_c_and_cxx_flags
       ; dialects
@@ -671,6 +677,7 @@ let encode : t -> Dune_sexp.t list =
     List.filter_opt
       [ flag "generate_opam_files" generate_opam_files (fun ~lang:_ ->
           not generate_opam_files)
+      ; flag "generate_compile_commands" generate_compile_commands (fun ~lang:_ -> false)
       ; (if
            Implicit_transitive_deps.Stanza.equal
              implicit_transitive_deps
@@ -976,6 +983,11 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
   and+ () = Versioned_file.no_more_lang
   and+ generate_opam_files =
     field_o_b "generate_opam_files" ~check:(Syntax.since Stanza.syntax (1, 10))
+  and+ generate_compile_commands =
+    field
+      "generate_compile_commands"
+      ~default:false
+      (Syntax.since Stanza.syntax (3, 26) >>> bool)
   and+ use_standard_c_and_cxx_flags =
     field_o_b "use_standard_c_and_cxx_flags" ~check:(Syntax.since Stanza.syntax (2, 8))
   and+ dialects =
@@ -1111,6 +1123,7 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
     ; executables_implicit_empty_intf
     ; accept_alternative_dune_file_name
     ; generate_opam_files
+    ; generate_compile_commands
     ; warnings
     ; use_standard_c_and_cxx_flags
     ; dialects

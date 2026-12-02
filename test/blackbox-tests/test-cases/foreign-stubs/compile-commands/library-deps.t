@@ -1,6 +1,7 @@
 Test that compile_commands.json includes -I flags for library dependencies.
 
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
 
 Create a library that exposes C headers:
 

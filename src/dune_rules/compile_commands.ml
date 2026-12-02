@@ -159,8 +159,8 @@ let collect_entries sctx =
 let gen_rules sctx =
   let build_dir = Super_context.context sctx |> Context.build_dir in
   let open Memo.O in
-  let* project = Dune_load.find_project ~dir:build_dir in
-  if Dune_project.dune_version project < (3, 23)
+  let* root_project = Dune_load.find_project ~dir:build_dir in
+  if not (Dune_project.generate_compile_commands root_project)
   then Memo.return ()
   else
     let* entry_builders = collect_entries sctx in

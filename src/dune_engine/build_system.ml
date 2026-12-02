@@ -665,6 +665,13 @@ and execute_action_for_rule
       | Some context -> context.build_dir
     in
     let root = Path.build (Sandbox.map_path sandbox root) in
+    let execution_parameters =
+      let project_root =
+        Execution_parameters.action_project_root execution_parameters
+        |> Option.map ~f:(Sandbox.map_path sandbox)
+      in
+      Execution_parameters.set_action_project_root project_root execution_parameters
+    in
     let execute () =
       with_locks locks ~f:(fun () ->
         let dynamic_deps_stages = ref [] in

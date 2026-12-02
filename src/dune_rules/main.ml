@@ -73,6 +73,7 @@ let execution_parameters ~sandbox_actions =
              let+ loaded_project = Partitions.find_loaded_project ~dir:path in
              Dune_project.update_execution_parameters
                (Loaded_project.project loaded_project)
+               ~project_root:(Loaded_project.output_root loaded_project)
                ep))
   in
   let memo =

@@ -178,9 +178,13 @@ val info : t -> Package_info.t
 val warnings : t -> Warning.Settings.t
 val pins : t -> Pin_stanza.Project.t
 
-(** Update the execution parameters according to what is written in the
-    [dune-project] file. *)
-val update_execution_parameters : t -> Execution_parameters.t -> Execution_parameters.t
+(** Update the execution parameters according to the [dune-project] file.
+    [project_root] is the project's root in the current build context. *)
+val update_execution_parameters
+  :  t
+  -> project_root:Path.Build.t
+  -> Execution_parameters.t
+  -> Execution_parameters.t
 
 val encode : t -> Dune_sexp.t list
 val dune_site_extension : unit Extension.t

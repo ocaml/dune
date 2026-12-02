@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796215813209,
+  "lastUpdate": 1796215821039,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505062,6 +505062,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 55.386687762073336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3ca68bcb3810046d91067da365ba71e384ed45f",
+          "message": "refactor(engine): replace module rec in load_rules with lazy memo refs (#17376)\n\nReplace the recursive `Load_rules` and `Gen_rules` modules with mutually\nrecursive functions backed by lazy memo tables. This follows the pattern\nin `build_system.ml` without changing how rules are loaded or generated.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T20:26:28+08:00",
+          "tree_id": "13ae6aed00d20a5ff3be29117cfa519d18fa5d01",
+          "url": "https://github.com/ocaml/dune/commit/a3ca68bcb3810046d91067da365ba71e384ed45f"
+        },
+        "date": 1796215819837,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.45479444014666665,
             "unit": "seconds"
           }
         ]

@@ -14,6 +14,11 @@ copy_files can read the same file from the build directory.
   $ mkdir out
   $ echo '(copy_files (only_sources) (files ../.pkg/foo/*.ml))' > out/dune
   $ dune build out/foo.ml
+  File "out/dune", line 1, characters 34-50:
+  1 | (copy_files (only_sources) (files ../.pkg/foo/*.ml))
+                                        ^^^^^^^^^^^^^^^^
+  Error: Does not match any files
+  [1]
 
   $ echo '(copy_files ../.pkg/foo/*.ml)' > out/dune
   $ dune build out/foo.ml

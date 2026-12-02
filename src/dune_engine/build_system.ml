@@ -988,15 +988,13 @@ and eval_pred_impl g =
        let only_generated_files = File_selector.only_generated_files g in
        (* We look only at [by_file_targets] because [File_selector] does not
           match directories. *)
-       Path.Build.Map.foldi
+       Filename.Map.foldi
          ~init:[]
          rules_here.by_file_targets
-         ~f:(fun path { Rule.info; _ } acc ->
+         ~f:(fun basename { Rule.info; _ } acc ->
            match info with
            | Rule.Info.Source_file_copy _ when only_generated_files -> acc
-           | _ ->
-             let basename = Path.Build.basename path in
-             if File_selector.test_basename g ~basename then basename :: acc else acc)
+           | _ -> if File_selector.test_basename g ~basename then basename :: acc else acc)
        |> List.rev
        |> Filename.Array.Set.of_sorted_list
        |> Filename_set.create ~dir
@@ -1114,8 +1112,7 @@ let file_exists fn =
     Load_rules.load_build_dir ~dir
     >>= (function
      | Build { rules_here; _ } ->
-       Memo.return
-         (Path.Build.Map.mem rules_here.by_file_targets (Path.as_in_build_dir_exn fn))
+       Memo.return (Filename.Map.mem rules_here.by_file_targets (Path.basename fn))
      | Under_directory_target { directory_target_ancestor } ->
        let+ path_map = build_directory_targets (Path.build directory_target_ancestor) in
        (* Note that in the case of directory targets, we also check if directories exist. *)
@@ -1131,8 +1128,7 @@ let files_of ~dir =
     Load_rules.load_build_dir ~dir:build_dir
     >>= (function
      | Build { rules_here; _ } ->
-       Path.Build.Map.keys rules_here.by_file_targets
-       |> List.map ~f:Path.Build.basename
+       Filename.Map.keys rules_here.by_file_targets
        |> Filename.Array.Set.of_sorted_list
        |> Filename_set.create ~dir
        |> Memo.return

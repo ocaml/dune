@@ -143,18 +143,12 @@ module Targets_cmd = struct
     | Under_directory_target _ -> []
     | Build { rules_here; _ } ->
       let file_targets =
-        Path.Build.Map.keys rules_here.by_file_targets
-        |> List.filter_map ~f:(fun path ->
-          if Path.Build.equal (Path.Build.parent_exn path) dir
-          then Some (Path.Build.basename path |> Filename.to_string)
-          else None)
+        Filename.Map.to_list_map rules_here.by_file_targets ~f:(fun fn _ ->
+          Filename.to_string fn)
       in
       let dir_targets =
-        Path.Build.Map.keys rules_here.by_directory_targets
-        |> List.filter_map ~f:(fun path ->
-          if Path.Build.equal (Path.Build.parent_exn path) dir
-          then Some ((Path.Build.basename path |> Filename.to_string) ^ Filename.dir_sep)
-          else None)
+        Filename.Map.to_list_map rules_here.by_directory_targets ~f:(fun fn _ ->
+          Filename.to_string fn ^ Filename.dir_sep)
       in
       List.sort ~compare:String.compare (file_targets @ dir_targets)
   ;;

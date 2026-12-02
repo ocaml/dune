@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796219001034,
+  "lastUpdate": 1796219282020,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505265,6 +505265,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.37541068139333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c5c17d3ec6677c4e5f1c12abc8310070fe8e6032",
+          "message": "refactor(rules): share public compiled-module directory selection (#17381)\n\nSelect the public directory accessor once for each compiled-module kind,\nthen let the existing accessor resolve the local or external path. This\nremoves duplicate matches without changing which directories are\nselected.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T20:58:15+08:00",
+          "tree_id": "882bafd8a9a25d9607658b10efc9970aaf88a013",
+          "url": "https://github.com/ocaml/dune/commit/c5c17d3ec6677c4e5f1c12abc8310070fe8e6032"
+        },
+        "date": 1796219280167,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.67936304896,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796223369097,
+  "lastUpdate": 1796224252273,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -705917,6 +705917,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8466810047933335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "793e20d772146aebb5ab5d1c2612d08a168cbffd",
+          "message": "fix(engine): show rule locations for unknown build contexts (#17385)\n\nWhen a rule depends on a target or alias in a nonexistent build context,\npoint to the rule in the error message. Update the regression test from\n#17382 to check that the location is shown.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-02T22:46:53+08:00",
+          "tree_id": "2a49c23aca983d344bb6d772f73bf9df4300e050",
+          "url": "https://github.com/ocaml/dune/commit/793e20d772146aebb5ab5d1c2612d08a168cbffd"
+        },
+        "date": 1796223812203,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7957063280666667,
             "unit": "seconds"
           }
         ]

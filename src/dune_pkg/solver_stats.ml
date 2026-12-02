@@ -169,25 +169,35 @@ module Expanded_variable_bindings = struct
           ]
           ~hints));
     let qualifiers = Solver_env.qualifiers solver_env in
-    let validate variable_name value workspace_value =
-      if not (Bool.equal value workspace_value)
-      then
-        User_error.raise
-          [ Pp.textf
-              "The dependency solution relies on %S being %s but the workspace sets it \
-               to %s."
-              (Package_variable_name.to_string variable_name)
-              (Solver_env.Qualifiers.value_to_string value)
-              (Solver_env.Qualifiers.value_to_string workspace_value)
-          ]
-          ~hints
+    let changed =
+      List.filter_map
+        [ Package_variable_name.with_test, t.qualifiers.with_test, qualifiers.with_test
+        ; Package_variable_name.with_doc, t.qualifiers.with_doc, qualifiers.with_doc
+        ; ( Package_variable_name.with_dev_setup
+          , t.qualifiers.with_dev_setup
+          , qualifiers.with_dev_setup )
+        ]
+        ~f:(fun (variable_name, value, workspace_value) ->
+          Option.some_if
+            (not (Bool.equal value workspace_value))
+            (sprintf "%S" (Package_variable_name.to_string variable_name)))
     in
-    validate Package_variable_name.with_test t.qualifiers.with_test qualifiers.with_test;
-    validate Package_variable_name.with_doc t.qualifiers.with_doc qualifiers.with_doc;
-    validate
-      Package_variable_name.with_dev_setup
-      t.qualifiers.with_dev_setup
-      qualifiers.with_dev_setup
+    match changed with
+    | [] -> ()
+    | _ :: tail ->
+      User_error.raise
+        [ Pp.textf
+            "The lock dir is not in sync with your dune-workspace %s %s."
+            (String.enumerate_and changed)
+            (if List.is_empty tail then "qualifier" else "qualifiers")
+        ]
+        ~hints:
+          [ Pp.concat
+              ~sep:Pp.space
+              [ Pp.text "Regenerate the lockdir by running"
+              ; User_message.command "dune pkg lock"
+              ]
+          ]
   ;;
 
   let remove_platform_specific { variable_values; unset_variables; qualifiers } =

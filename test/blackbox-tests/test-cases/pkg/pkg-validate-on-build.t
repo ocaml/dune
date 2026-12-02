@@ -106,3 +106,44 @@ workspace.
   $ generate_workspace > dune-workspace <<EOF
   > (unset_solver_vars os)
   > EOF
+
+Changing the qualifiers in the workspace without regenerating the lockdir is
+also an error, since the lockdir records the qualifiers it was solved with.
+  $ generate_qualifiers_workspace() {
+  >  cat <<EOF
+  > (lang dune 3.26)
+  > (pkg enabled)
+  > (lock_dir
+  >  (repositories mock)
+  >  (solver_env
+  >   (os macos))
+  >  (qualifiers $1))
+  > (context
+  >  (default
+  >   (name default)))
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > EOF
+  > }
+
+  $ generate_qualifiers_workspace "with-test with-doc" > dune-workspace
+  $ dune pkg lock
+  Solution for dune.lock:
+  - b.0.0.1
+  - bar.0.0.1
+  $ build_pkg bar
+
+  $ generate_qualifiers_workspace "with-test" > dune-workspace
+  $ build_pkg bar
+  Error: The lock dir is not in sync with your dune-workspace "with-doc"
+  qualifier.
+  Hint: Regenerate the lockdir by running 'dune pkg lock'
+  [1]
+
+  $ generate_qualifiers_workspace "with-dev-setup" > dune-workspace
+  $ build_pkg bar
+  Error: The lock dir is not in sync with your dune-workspace "with-test",
+  "with-doc" and "with-dev-setup" qualifiers.
+  Hint: Regenerate the lockdir by running 'dune pkg lock'
+  [1]

@@ -69,8 +69,6 @@ module Qualifiers : sig
       ["none"]. *)
   val value_repr : bool Repr.t
 
-  val value_to_string : bool -> string
-
   type 'a t =
     { with_test : 'a
     ; with_doc : 'a

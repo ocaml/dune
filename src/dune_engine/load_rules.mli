@@ -55,7 +55,7 @@ type is_target =
   | Yes of target_type
   | Under_directory_target_so_cannot_say
 
-val is_target : Path.t -> is_target Memo.t
+val is_target : Path.Build.t -> is_target Memo.t
 
 (** [is_under_directory_target p] returns [true] iff [p] is a descendant of one.
     Returns [true] if [p] is a directory target itself.
@@ -71,7 +71,7 @@ val is_target : Path.t -> is_target Memo.t
 
     Except that it forces less rules to be computed, thus creating less
     opportunities for creating computation cycles. *)
-val is_under_directory_target : Path.t -> bool Memo.t
+val is_under_directory_target : Path.Build.t -> bool Memo.t
 
 type rule_or_source =
   | Source of Digest.t

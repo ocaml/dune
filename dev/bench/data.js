@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796227536516,
+  "lastUpdate": 1796229705246,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -706178,6 +706178,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0090220404266668,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aed55a5a2d6221a89b04971dd307de406d1f19b6",
+          "message": "fix(engine): report a user error for dependencies on `_build` (#17384)\n\nDepending on the build root (for example, `%{workspace_root}/_build`)\nnow reports “No rule found for _build” instead of crashing with an\ninternal error. This updates the regression test added in #17379 to\nexpect the user-facing error.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T00:20:42+08:00",
+          "tree_id": "0b1cb7c751398b82c458bfb8c275dcd3bb6ff51e",
+          "url": "https://github.com/ocaml/dune/commit/aed55a5a2d6221a89b04971dd307de406d1f19b6"
+        },
+        "date": 1796229172238,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.5032309410466667,
             "unit": "seconds"
           }
         ]

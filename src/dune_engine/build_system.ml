@@ -728,6 +728,15 @@ and execute_rule_action
               | None -> Fiber.return 1
               | Some job_slots -> Memo.run job_slots
             in
+            let deps_stats () =
+              Path.Set.to_list_map
+                (Dep.Facts.paths facts ~expand_aliases:true)
+                ~f:(fun path ->
+                  match Stat.stat (Path.to_string path) with
+                  | stat -> Some stat
+                  | exception Unix.Unix_error _ -> None)
+            in
+            let stats_before = if can_go_in_shared_cache then deps_stats () else [] in
             let* exec_result =
               execute_action_for_rule
                 ~rule_kind
@@ -742,6 +751,13 @@ and execute_rule_action
             in
             (* Step V. Examine produced targets and store them to the shared
                cache if needed. *)
+            let can_go_in_shared_cache =
+              can_go_in_shared_cache
+              && List.equal
+                   (Option.equal (fun a b -> Ordering.is_eq (Stat.compare a b)))
+                   stats_before
+                   (deps_stats ())
+            in
             let* produced_targets =
               Dune_cache.Shared.examine_targets_and_store
                 ~can_go_in_shared_cache

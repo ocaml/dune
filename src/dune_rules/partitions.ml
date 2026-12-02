@@ -44,7 +44,7 @@ module Partition = struct
     ; files : files Memo.Lazy.t
     }
 
-  let make context_name projects dune_files =
+  let make context_name projects eval =
     let projects_by_output_root =
       Path.Build.Map.of_list_map_exn projects ~f:(fun project ->
         Loaded_project.output_root project, project)
@@ -55,13 +55,8 @@ module Partition = struct
           Path.Local.Map.of_list_map_exn projects ~f:(fun project ->
             Loaded_project.source_root project, project)
         in
-        let* eval =
-          Appendable_list.map dune_files ~f:(fun (dir, file) ->
-            let root = Source_tree.Dir.project dir |> Dune_project.root in
-            Path.Local.Map.find_exn projects_by_root root, dir, file)
-          |> Dune_file.eval
-        in
-        let+ dune_files = eval context_name in
+        let* eval = Memo.Lazy.force eval in
+        let+ dune_files = eval context_name projects_by_root in
         { dune_files
         ; dune_file_by_dir =
             Path.Build.Map.of_list_map_exn dune_files ~f:(fun dune_file ->
@@ -123,7 +118,24 @@ let load_mount context candidate tree =
         ~partition_root:artifact_root
         ~stanza_mask:(Some visible_packages))
   in
-  Partition.make (Context.name context) projects files
+  let eval =
+    Memo.Lazy.create ~name:"mount-dune-files-eval" (fun () ->
+      let projects_by_root =
+        Path.Local.Map.of_list_map_exn projects ~f:(fun project ->
+          Loaded_project.source_root project, project)
+      in
+      Appendable_list.map files ~f:(fun (source_dir, dune_file) ->
+        let root = Source_tree.Dir.project source_dir |> Dune_project.root in
+        let project = Path.Local.Map.find_exn projects_by_root root in
+        { Dune_file.Eval_input.project = Loaded_project.project project
+        ; source_dir
+        ; dune_file
+        ; stanza_mask = Loaded_project.stanza_mask project
+        ; vendored_warnings = Loaded_project.vendored_warnings project
+        })
+      |> Dune_file.eval)
+  in
+  Partition.make (Context.name context) projects eval
 ;;
 
 (* One node per locked package: loading a mounted package fetches its source, so
@@ -142,6 +154,35 @@ let mount =
            load_mount context candidate tree >>| Option.some)
   in
   fun context name -> Memo.exec memo (context, name)
+;;
+
+let workspace_eval =
+  Memo.lazy_ ~name:"workspace-dune-files-eval" (fun () ->
+    let* { Dune_load.dune_files; projects; mask; packages = _ } = Dune_load.load () in
+    let stanza_mask =
+      match Only_packages.enumerate mask with
+      | `All -> None
+      | `Set names -> Some names
+    in
+    let projects_by_root =
+      Path.Local.Map.of_list_map_exn projects ~f:(fun (project, dir) ->
+        Source_tree.Dir.source_path dir, (project, dir))
+    in
+    Appendable_list.map dune_files ~f:(fun (source_dir, dune_file) ->
+      let root = Source_tree.Dir.project source_dir |> Dune_project.root in
+      let project, source_tree_root = Path.Local.Map.find_exn projects_by_root root in
+      let vendored_warnings =
+        match Source_tree.Dir.status source_tree_root with
+        | Vendored -> true
+        | Normal | Data_only -> false
+      in
+      { Dune_file.Eval_input.project
+      ; source_dir
+      ; dune_file
+      ; stanza_mask
+      ; vendored_warnings
+      })
+    |> Dune_file.eval)
 ;;
 
 let workspace =
@@ -164,7 +205,7 @@ let workspace =
             ~partition_root:(Context.build_dir context)
             ~stanza_mask)
       in
-      Partition.make context_name projects workspace.dune_files)
+      Partition.make context_name projects workspace_eval)
     |> Memo.Lazy.force)
   |> Staged.unstage
 ;;

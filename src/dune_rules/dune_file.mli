@@ -15,9 +15,19 @@ val to_dyn : t -> Dyn.t
 val find_stanzas : t -> 'a Stanza.Key.t -> 'a list Memo.t
 val fold_static_stanzas : t list -> init:'acc -> f:(t -> Stanza.t -> 'acc -> 'acc) -> 'acc
 
+module Eval_input : sig
+  type t =
+    { project : Dune_project.t
+    ; source_dir : Source_tree.Dir.t
+    ; dune_file : Source.Dune_file.t
+    ; stanza_mask : Package.Name.Set.t option
+    ; vendored_warnings : bool
+    }
+end
+
 val eval
-  :  (Loaded_project.t * Source_tree.Dir.t * Source.Dune_file.t) Appendable_list.t
-  -> t list Per_context.t Memo.t
+  :  Eval_input.t Appendable_list.t
+  -> (Context_name.t -> Loaded_project.t Path.Local.Map.t -> t list Memo.t) Memo.t
 
 module Memo_fold : sig
   val fold_static_stanzas

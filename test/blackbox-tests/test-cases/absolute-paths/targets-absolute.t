@@ -65,3 +65,32 @@ fail with a clean error. This behaviour must not regress.
 
   $ dune show targets /tmp
   Error: Directories outside of the project are not supported: /tmp
+
+Absolute paths into the build directory are accepted too, and list the
+same targets as the matching source directories:
+
+  $ dune show targets $PWD/_build/default
+  dune
+  dune-project
+  simple.a
+  simple.cma
+  simple.cmxa
+  simple.cmxs
+  simple.ml-gen
+
+  $ dune show targets $PWD/_build/default/subdir
+  dune
+  subdir_lib.a
+  subdir_lib.cma
+  subdir_lib.cmxa
+  subdir_lib.cmxs
+  subdir_lib.ml-gen
+
+An absolute path into the build directory of another context gets the
+same error as the relative form:
+
+  $ dune show targets _build/other
+  Error: Directory _build/other is not in context "default".
+
+  $ dune show targets $PWD/_build/other
+  Error: Directory _build/other is not in context "default".

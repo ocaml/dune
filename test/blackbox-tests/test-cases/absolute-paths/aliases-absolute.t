@@ -43,3 +43,11 @@ fail with a clean error. This behaviour must not regress.
 
   $ dune show aliases /tmp
   Error: Directories outside of the project are not supported: /tmp
+
+Absolute paths into the build directory are accepted too:
+
+  $ dune show aliases $PWD/_build/default 2>&1 | grep -E '^(foo|bar)$'
+  foo
+
+  $ dune show aliases $PWD/_build/default/subdir 2>&1 | grep -E '^(foo|bar)$'
+  bar

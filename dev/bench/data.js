@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796209365887,
+  "lastUpdate": 1796209686407,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -504975,6 +504975,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.42682447167333337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f55dfb1ce67ce288eb930968017e52a0848108f3",
+          "message": "fix(pkg): update the type of `solved_for_platforms` (#17375)\n\nIt seems #17358 and #17351 caused a conflict. This is patch to fix it.\nThis should hopefully restore the `main` branch to a buildable state.",
+          "timestamp": "2026-12-02T11:48:24+01:00",
+          "tree_id": "1e7aadccdb1df34a94d8811382b7d0d8c2e5ee27",
+          "url": "https://github.com/ocaml/dune/commit/f55dfb1ce67ce288eb930968017e52a0848108f3"
+        },
+        "date": 1796209684879,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.019752678299994,
             "unit": "seconds"
           }
         ]

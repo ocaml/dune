@@ -110,10 +110,20 @@ let rec parse_file_includes ~stanza_parser ~allow_rule_plugins ~project ~context
     | _ -> Memo.return [ stanza ])
 ;;
 
+module Eval_input = struct
+  type t =
+    { project : Dune_project.t
+    ; source_dir : Source_tree.Dir.t
+    ; dune_file : Source.Dune_file.t
+    ; stanza_mask : Package.Name.Set.t option
+    ; vendored_warnings : bool
+    }
+end
+
 type eval =
   { project : Dune_project.t
   ; dir : Path.Local.t
-  ; loaded_project : Loaded_project.t
+  ; vendored_warnings : bool
   ; source_dir : Source_tree.Dir.t
   ; mask : Stanza.t Mask.t
   }
@@ -133,9 +143,7 @@ let check_single_env_stanza stanzas =
 
 let decode_stanzas ~file ~(eval : eval) sexps =
   let warnings =
-    Warning_emit.Context.project
-      eval.project
-      ~vendored:(Loaded_project.vendored_warnings eval.loaded_project)
+    Warning_emit.Context.project eval.project ~vendored:eval.vendored_warnings
     |> Warning_emit.Bag.create
   in
   let+ stanzas =
@@ -414,10 +422,10 @@ module Script = struct
      directory *)
   let generated_dune_files_dir = Path.Build.relative Path.Build.root ".dune"
 
-  let eval_one ~context { file; from_parent; eval } =
+  let eval_one ~context ~loaded_project { file; from_parent; eval } =
     let source_path = Source_tree_file.File.source_path file in
     let generated_dune_file =
-      Loaded_project.output_path eval.loaded_project source_path
+      Loaded_project.output_path loaded_project source_path
       |> Path.Build.append generated_dune_files_dir
     in
     let wrapper =
@@ -429,7 +437,7 @@ module Script = struct
     let plugin = Source_tree_file.File.path file in
     let* ctx = Context.DB.get context in
     let* exec_dir =
-      match Loaded_project.owner eval.loaded_project with
+      match Loaded_project.owner loaded_project with
       | None -> Memo.return (Source_tree.Dir.logical_path eval.source_dir)
       | Some package ->
         (* The script may write to its directory, so it runs in the package's
@@ -438,7 +446,7 @@ module Script = struct
         let+ () = Build_system.build_dir (Path.build root) in
         Path.drop_prefix_exn
           (Source_tree.Dir.logical_path eval.source_dir)
-          ~prefix:(Path.build (Loaded_project.partition_root eval.loaded_project))
+          ~prefix:(Path.build (Loaded_project.partition_root loaded_project))
         |> Path.append_local (Path.build root)
     in
     let* ocaml = Context.ocaml ctx in
@@ -502,10 +510,10 @@ module Eval = struct
 
   open Memo.O
 
-  let make_entry ~(eval : eval) (stanzas, dynamic) =
+  let make_entry ~(eval : eval) ~loaded_project (stanzas, dynamic) =
     let file =
       { dir = eval.dir
-      ; loaded_project = eval.loaded_project
+      ; loaded_project
       ; static_stanzas = stanzas
       ; stanzas = Memo.Lazy.of_val stanzas
       }
@@ -520,7 +528,7 @@ module Eval = struct
     | Plain ->
       prepare_stanzas static ~file ~eval
       >>| (function
-       | Left result -> Left (make_entry ~eval result)
+       | Left result -> Left (eval, result)
        | Right stanzas -> Right (Conditional (eval, stanzas)))
     | Ocaml_script ->
       Memo.return
@@ -534,7 +542,8 @@ module Eval = struct
               }))
   ;;
 
-  let rec collect_dynamic (eval : eval) ~registry ~context include_context = function
+  let rec collect_dynamic (eval : eval) ~loaded_project ~registry ~context include_context
+    = function
     | [] -> Memo.return []
     | item :: rest ->
       let* stanzas =
@@ -555,14 +564,14 @@ module Eval = struct
               Pp.textf
                 "dynamic_include %s in directory %s"
                 (path |> Pkg_rules.source_location |> Path.to_string_maybe_quoted)
-                (Loaded_project.output_path eval.loaded_project eval.dir
+                (Loaded_project.output_path loaded_project eval.dir
                  |> Pkg_rules.source_location
                  |> Path.to_string_maybe_quoted))
             (fun () ->
                let* ast, include_context =
                  Include_stanza.load_sexps ~context:include_context (loc, include_file)
                in
-               collect_result eval ~registry ~context include_context ast)
+               collect_result eval ~loaded_project ~registry ~context include_context ast)
         | Rule_plugin invocation ->
           Memo.push_stack_frame
             ~human_readable_description:(fun () ->
@@ -575,14 +584,18 @@ module Eval = struct
                    ~project:eval.project
                    invocation
                in
-               collect_result eval ~registry ~context include_context ast)
+               collect_result eval ~loaded_project ~registry ~context include_context ast)
       in
-      let+ rest = collect_dynamic eval ~registry ~context include_context rest in
+      let+ rest =
+        collect_dynamic eval ~loaded_project ~registry ~context include_context rest
+      in
       stanzas @ rest
 
-  and collect_result eval ~registry ~context include_context ast =
+  and collect_result eval ~loaded_project ~registry ~context include_context ast =
     let* stanzas, dynamic = parse_stanzas ast ~file:None ~eval ~context in
-    let+ nested = collect_dynamic eval ~registry ~context include_context dynamic in
+    let+ nested =
+      collect_dynamic eval ~loaded_project ~registry ~context include_context dynamic
+    in
     stanzas @ nested
   ;;
 
@@ -595,13 +608,19 @@ module Eval = struct
         @@ fun () ->
         let+ stanzas =
           let source_file = Path.Local.relative_fname eval.dir Source.Dune_file.fname in
-          let origin = Loaded_project.output_path eval.loaded_project source_file in
+          let origin = Loaded_project.output_path t.loaded_project source_file in
           let root =
-            Loaded_project.owner eval.loaded_project
-            |> Option.map ~f:(fun _ -> Loaded_project.partition_root eval.loaded_project)
+            Loaded_project.owner t.loaded_project
+            |> Option.map ~f:(fun _ -> Loaded_project.partition_root t.loaded_project)
           in
           let include_context = Include_stanza.in_build_file origin ~root in
-          collect_dynamic eval ~registry ~context include_context dynamic
+          collect_dynamic
+            eval
+            ~loaded_project:t.loaded_project
+            ~registry
+            ~context
+            include_context
+            dynamic
         in
         List.iter stanzas ~f:check_dynamic_stanza;
         t.static_stanzas @ stanzas
@@ -626,28 +645,45 @@ module Eval = struct
   let eval dune_files =
     let+ independent, dependent =
       Appendable_list.to_list_rev dune_files
-      |> Memo.parallel_map ~f:(fun (loaded_project, source_dir, dune_file) ->
-        let project = Loaded_project.project loaded_project in
-        let dir = Source_tree.Dir.source_path source_dir in
-        let mask = Mask.of_packages (Loaded_project.stanza_mask loaded_project) in
-        let mask = Mask.combine mask (Mask.ignore_promote project) in
-        let eval = { dir; project; loaded_project; source_dir; mask } in
-        context_independent ~eval dune_file)
+      |> Memo.parallel_map
+           ~f:
+             (fun
+               { Eval_input.project
+               ; source_dir
+               ; dune_file
+               ; stanza_mask
+               ; vendored_warnings
+               }
+             ->
+             let dir = Source_tree.Dir.source_path source_dir in
+             let mask = Mask.of_packages stanza_mask in
+             let mask = Mask.combine mask (Mask.ignore_promote project) in
+             let eval = { dir; project; vendored_warnings; source_dir; mask } in
+             context_independent ~eval dune_file)
       >>| List.partition_map ~f:Fun.id
     in
-    fun context ->
+    fun context projects_by_root ->
+      let loaded_project (eval : eval) =
+        Path.Local.Map.find_exn projects_by_root (Dune_project.root eval.project)
+      in
+      let independent =
+        List.map independent ~f:(fun (eval, result) ->
+          make_entry ~eval ~loaded_project:(loaded_project eval) result)
+      in
       let+ dependent =
         Memo.parallel_map dependent ~f:(function
           | Conditional (eval, stanzas) ->
-            expand_enabled_if ~eval ~context stanzas >>| make_entry ~eval
+            expand_enabled_if ~eval ~context stanzas
+            >>| make_entry ~eval ~loaded_project:(loaded_project eval)
           | Script script ->
+            let loaded_project = loaded_project script.eval in
             Memo.push_stack_frame
               ~human_readable_description:(fun () ->
                 Pp.textf
                   "- evaluating dune file %S in OCaml syntax"
                   (Source_tree_file.File.diagnostic_name script.file))
-              (fun () -> Script.eval_one ~context script)
-            >>| make_entry ~eval:script.eval)
+              (fun () -> Script.eval_one ~context ~loaded_project script)
+            >>| make_entry ~eval:script.eval ~loaded_project)
       in
       let registry = registry (List.rev_append independent dependent) in
       let finish (eval, t, dynamic) =

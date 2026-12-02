@@ -69,12 +69,6 @@ once, not once per context.
   Warning: no_keep_locs is a no-op. Please delete it.
   Hint: To disable this warning, add the following to your dune-project file:
   (warnings (no_keep_locs disabled))
-  File "dune", line 4, characters 1-15:
-  4 |  (no_keep_locs))
-       ^^^^^^^^^^^^^^
-  Warning: no_keep_locs is a no-op. Please delete it.
-  Hint: To disable this warning, add the following to your dune-project file:
-  (warnings (no_keep_locs disabled))
 
   $ cat _build/default/script/ctx.txt; echo
   default

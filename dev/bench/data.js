@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796230017828,
+  "lastUpdate": 1796232007060,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -706265,6 +706265,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.5032309410466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "31c3ab3c7f2b50e71be0cedd388375235b8fed56",
+          "message": "refactor(engine): deduplicate descendant checks and replace assert false in load_rules (#17392)\n\nShare the descendant check for directory targets and rule\nsubdirectories. Replace the remaining assertions in `load_rules` with\ninternal errors that report the offending path.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T01:05:44+08:00",
+          "tree_id": "2a21549504f892090a6407b8aa63c3e221aa59c7",
+          "url": "https://github.com/ocaml/dune/commit/31c3ab3c7f2b50e71be0cedd388375235b8fed56"
+        },
+        "date": 1796231566454,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7376873366333334,
             "unit": "seconds"
           }
         ]

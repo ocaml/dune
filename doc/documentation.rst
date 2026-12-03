@@ -61,6 +61,12 @@ found in:
 
   $ open _build/default/_doc/_html/index.html
 
+Each package and each of its public libraries also has a landing page, found at
+``<package>/index.html`` and ``<package>/<library>/index.html``. They list the
+pages and libraries of the package, and the modules of the library. A package
+can replace them by installing its own ``index.mld`` or
+``<library>/index.mld`` page.
+
 Documentation for private libraries may also be built with
 :doc:`/reference/aliases/doc-private`:
 

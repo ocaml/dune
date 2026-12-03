@@ -17,7 +17,6 @@
   > type t = int
   > 
   > (** A function that adds one *)
-  > val add_one : int -> int
   > let add_one x = x + 1
   > 
   > module SubModule = struct

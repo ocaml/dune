@@ -177,6 +177,7 @@ These are context sensitive:
 
   $ dune show aliases --context other_context _build/default
   Error: Directory _build/default is not in context "other_context".
+  [1]
 
   $ dune show aliases --context other_context _build/other_context
   all

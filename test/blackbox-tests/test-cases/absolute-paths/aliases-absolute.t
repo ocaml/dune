@@ -43,6 +43,7 @@ fail with a clean error. This behaviour must not regress.
 
   $ dune show aliases /tmp
   Error: Directories outside of the project are not supported: /tmp
+  [1]
 
 Absolute paths into the build directory are accepted too:
 

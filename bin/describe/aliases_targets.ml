@@ -110,7 +110,9 @@ let ls_term (fetch_results : Path.Build.t -> string list Action_builder.t) =
     ~action_runner:(Common.action_runner common)
     ~run_id:Dune_engine.Run_id.Batch
     ~request
-  >>| fun (_ : (unit, [ `Already_reported ]) result) -> ()
+  >>| function
+  | Ok () -> ()
+  | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
 ;;
 
 module Aliases_cmd = struct

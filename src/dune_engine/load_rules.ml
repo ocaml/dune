@@ -178,7 +178,9 @@ let no_rule_found ~loc fn =
   let fail () =
     User_error.raise ?loc [ Pp.textf "No rule found for %s" (Dpath.describe_target fn) ]
   in
-  let check_context ctx what =
+  match Dpath.analyse_target fn with
+  | Other _ -> fail ()
+  | Regular (ctx, _) ->
     let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
     if Context_name.Map.mem contexts ctx
     then fail ()
@@ -191,20 +193,13 @@ let no_rule_found ~loc fn =
         ?loc
         [ Pp.textf
             "Trying to build %s but build context %s doesn't exist."
-            what
+            (Path.Build.to_string_maybe_quoted fn)
             (Context_name.to_string ctx)
         ]
         ~hints:(User_message.did_you_mean (Context_name.to_string ctx) ~candidates))
-  in
-  match Dpath.analyse_target fn with
-  | Other _ -> fail ()
-  | Regular (ctx, _) -> check_context ctx (Path.Build.to_string_maybe_quoted fn)
-  | Alias (ctx, fn') ->
-    let fn = Path.append_source (Path.build (Context_name.build_dir ctx)) fn' in
-    check_context ctx (sprintf "alias %s" (Path.to_string_maybe_quoted fn))
-  | Anonymous_action _ ->
-    (* We never lookup such actions by target name, so this should be
-       unreachable *)
+  | Alias _ | Anonymous_action _ ->
+    (* We never lookup such actions by target name, and their parent is under
+       _build/.actions which load_dir rejects before no_rule_found is reached. *)
     Code_error.raise
       ?loc
       "Build_system.no_rule_found got anonymous action path"

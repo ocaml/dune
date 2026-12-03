@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796299710825,
+  "lastUpdate": 1796299718996,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506106,6 +506106,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 64.69293049926,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "479d32c39305b296b43b649f0e8502cc7b6dc94a",
+          "message": "fix: make compilation database generation opt-in (#17391)\n\nGenerating `compile_commands.json` automatically can introduce\ndependency cycles while registering workspace root rules, even in\nworkspaces without C or C++ code.\n\nDisable generation by default. With Dune language 3.26 or later,\nprojects can set `(generate_compile_commands true)` in the workspace\nroot’s `dune-project` to keep collecting entries across the workspace.\nNested projects do not control the setting.\n\nThis prevents the cycle reported in #16516 in the default configuration;\nopting in can still trigger it.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T19:48:10+08:00",
+          "tree_id": "c844f5464f3cea122d7cb384dc7b769cbb5045bc",
+          "url": "https://github.com/ocaml/dune/commit/479d32c39305b296b43b649f0e8502cc7b6dc94a"
+        },
+        "date": 1796299717913,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5651365427533334,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796272393255,
+  "lastUpdate": 1796272576599,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -706555,6 +706555,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.4192661805800006,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "96a219f178396de49c6274b7972e6791324466a8",
+          "message": "refactor(engine): skip directory lookups for non-build paths (#17394)\n\nTarget checks now return immediately for source and external paths\ninstead of loading their parent directories. Checks for paths in the\nbuild directory continue to distinguish file targets, directory targets,\nand paths beneath directory targets.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T12:21:46+08:00",
+          "tree_id": "05bcd6a51c028ffcd30a46924432ada38f7f5a62",
+          "url": "https://github.com/ocaml/dune/commit/96a219f178396de49c6274b7972e6791324466a8"
+        },
+        "date": 1796272131115,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.810150934653333,
             "unit": "seconds"
           }
         ]

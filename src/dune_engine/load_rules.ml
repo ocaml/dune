@@ -5,9 +5,9 @@ module Context_type = Build_config.Context_type
 module Build_only_sub_dirs = Gen_rules.Build_only_sub_dirs
 
 module Current_rule_loc = struct
-  let t = ref (fun () -> Memo.return None)
-  let set f = t := f
-  let get () = !t ()
+  let t = Fdecl.create Dyn.opaque
+  let set f = Fdecl.set t f
+  let get () = Fdecl.get t ()
 end
 
 let set_current_rule_loc = Current_rule_loc.set

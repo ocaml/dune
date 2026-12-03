@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796308690514,
+  "lastUpdate": 1796308698831,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506222,6 +506222,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 55.7465761192,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d0d219c4738c585db26f74a9b2576e5b37ed1fd2",
+          "message": "test: cover direct builds of the enabled compilation database (#17401)\n\nWith compilation database generation enabled, record two cases: an empty\nworkspace has no `compile_commands.json` target, and building a\n`copy_files` target alone can still hit the dependency cycle from #16516\nwithout requesting the database.\n\nThis captures the current behavior ahead of deferring foreign-source\ndiscovery to the database rule.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T22:21:30+08:00",
+          "tree_id": "7b8330a63a877a083cc950bc668149cafeb222b5",
+          "url": "https://github.com/ocaml/dune/commit/d0d219c4738c585db26f74a9b2576e5b37ed1fd2"
+        },
+        "date": 1796308697739,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5235567740600001,
             "unit": "seconds"
           }
         ]

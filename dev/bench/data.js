@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796313151176,
+  "lastUpdate": 1796313519628,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506541,6 +506541,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3368314669866666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fb94cbf0894071321ccc6b51805dc401464c39a4",
+          "message": "test(engine): reproduce silent ignore of unreadable build dir during cleanup (#17411)\n\nCapture the current behavior before fixing it: when Dune cannot read a\nbuild directory because of a permissions error, the build succeeds\nwithout reporting the error and leaves stale artifacts behind. This PR\nadds only the reproduction.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T23:36:51+08:00",
+          "tree_id": "52015c90c9a2bad2a043ce8d89770483dafc3dc0",
+          "url": "https://github.com/ocaml/dune/commit/fb94cbf0894071321ccc6b51805dc401464c39a4"
+        },
+        "date": 1796313517504,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 69.34537178444667,
             "unit": "seconds"
           }
         ]

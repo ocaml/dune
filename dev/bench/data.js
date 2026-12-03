@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796312197318,
+  "lastUpdate": 1796312204017,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506396,6 +506396,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 39.16112044048,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2df3091bf59abc3c85ae606ffb0f5f12fc06f473",
+          "message": "test(engine): reproduce Code_error for invalid context under _build/.actions (#17408)\n\nRecord the current behavior when a rule depends on a path under\n`_build/.actions` with an invalid context name. Dune reports an internal\nerror instead of a user-facing diagnostic. This PR adds only the\nreproduction; it does not change Dune’s behavior.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T23:21:14+08:00",
+          "tree_id": "cf33be88c3b0820f915e457b1311ac90ae458762",
+          "url": "https://github.com/ocaml/dune/commit/2df3091bf59abc3c85ae606ffb0f5f12fc06f473"
+        },
+        "date": 1796312203435,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3646378443533334,
             "unit": "seconds"
           }
         ]

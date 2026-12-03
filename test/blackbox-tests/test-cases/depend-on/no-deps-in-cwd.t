@@ -81,3 +81,39 @@ crashing in Load_rules.get_rule_internal:
   Error: No rule found for _build
   -> required by alias build-root-dep in dune:1
   [1]
+
+Globbing or depending on paths under an invalid build directory (_build/.foo)
+or a non-existent build context should report a user error instead of silently
+returning empty results:
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias glob-invalid-dir)
+  >  (deps (glob_files ../.foo/*))
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @glob-invalid-dir 2>&1
+  ok
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias glob-nonexistent-ctx)
+  >  (deps (glob_files ../nonexistent/*))
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @glob-nonexistent-ctx 2>&1
+  ok
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias invalid-dir-dep)
+  >  (deps %{workspace_root}/_build/.foo/bar)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @invalid-dir-dep 2>&1
+  Error: No rule found for _build/.foo/bar
+  -> required by alias invalid-dir-dep in dune:1
+  [1]
+
+  $ dune describe targets --context nonexistent 2>&1
+  

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796270642327,
+  "lastUpdate": 1796270648856,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505874,6 +505874,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 53.20095608527333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "54e62b764a73bd81c672a0bb7944f346dfd0003d",
+          "message": "test(engine): reproduce stale artifact failure when install path collides with source dir (#17395)\n\nAdd a cram test that reproduces a stale install artifact when an\ninstalled file is replaced by a directory and the install path matches a\nsource directory. The test records the current “Not a directory” failure\nso the fix can update the expected behavior separately.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T11:47:24+08:00",
+          "tree_id": "6636a4f2d252b64af93632c196afba5e122f76c0",
+          "url": "https://github.com/ocaml/dune/commit/54e62b764a73bd81c672a0bb7944f346dfd0003d"
+        },
+        "date": 1796270648092,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.45347401984666674,
             "unit": "seconds"
           }
         ]

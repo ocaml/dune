@@ -1200,7 +1200,7 @@ module Unprocessed = struct
       in
       let+ flags = flags
       and+ indexes, indexes_digest =
-        let owner = Loaded_project.owner (Scope.loaded_project scope) in
+        let owner = Scope.owner scope in
         Ocaml_index.context_indexes context ~for_ ~owner
       and+ use_hidden_includes =
         let+ ocaml = Action_builder.of_memo (Context.ocaml context) in
@@ -1242,7 +1242,7 @@ module Unprocessed = struct
       Action_builder.of_memo
         (let open Memo.O in
          Memo.List.fold_left more_src_dirs ~init:Path.Build.Map.empty ~f:(fun dirs dir ->
-           Partitions.source_tree_dir ~dir
+           Pkg_rules.source_tree_dir ~dir
            >>| function
            | None -> dirs
            | Some source_dir ->

@@ -37,7 +37,7 @@ let get_installed_binaries stanzas =
     let eval_blang = Expander0.eval_blang expander in
     let binaries_from_install ~enabled_if ~package files =
       let* unexpanded_file_bindings =
-        let* source_tree_root = Partitions.source_tree_root ~dir >>| Option.value_exn in
+        let* source_tree_root = Pkg_rules.source_tree_root ~dir >>| Option.value_exn in
         Install_entry.File.to_file_bindings_unexpanded
           files
           ~expand:expand_value
@@ -101,7 +101,7 @@ let package_binaries =
       ~input:(module Pkg_rules.Context_and_package)
       (fun (context, package) ->
          let+ binaries =
-           Partitions.dune_files_of_package context package >>= get_installed_binaries
+           Dune_file.dune_files_of_package context package >>= get_installed_binaries
          in
          Filename.Map.to_list_map binaries ~f:(fun name sources ->
            Filename.of_string_exn (Bin.strip_exe (Filename.to_string name)), sources)
@@ -138,7 +138,8 @@ let all =
     let artifacts =
       let local_bins =
         Memo.lazy_ ~name:"get_installed_binaries" (fun () ->
-          Context.name context |> Partitions.dune_files >>= get_installed_binaries)
+          Dune_file.dune_files ~root:(Context.build_dir context)
+          >>= get_installed_binaries)
       in
       Artifacts.create
         context

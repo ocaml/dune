@@ -2,15 +2,16 @@ open Import
 open Memo.O
 
 type t =
-  { loaded_project : Loaded_project.t
+  { project : Dune_project.t
+  ; root : Path.Build.t
   ; db : Lib.DB.t
   ; public_libs : Lib.DB.t
   ; rocq_db : Rocq_lib.DB.t Memo.t
   }
 
-let root t = Loaded_project.output_root t.loaded_project
-let project t = Loaded_project.project t.loaded_project
-let loaded_project t = t.loaded_project
+let root t = t.root
+let project t = t.project
+let owner t = Pkg_rules.project_owner t.project
 let libs t = t.db
 let public_libs t = t.public_libs
 let rocq_libs t = t.rocq_db
@@ -59,7 +60,7 @@ module DB = struct
 
   let find_by_dir t dir =
     let scope = Find_closest_source_dir.find_by_dir_exn t.by_dir ~dir in
-    match Loaded_project.owner scope.loaded_project with
+    match owner scope with
     | Some _ -> scope
     | None ->
       let src_dir = Dune_project.dir_in_context dir in
@@ -156,9 +157,7 @@ module DB = struct
       | Deprecated_library_name lib ->
         Memo.return (Lib.DB.Resolve_result.redirect_by_name public_libs lib)
     in
-    fun ~lib_config ~loaded_project stanzas ->
-      let project = Loaded_project.project loaded_project in
-      let root = Loaded_project.output_root loaded_project in
+    fun ~lib_config ~project ~root stanzas ->
       let by_name, by_id, _ =
         List.fold_left
           stanzas
@@ -194,7 +193,7 @@ module DB = struct
                   Library.to_lib_info conf ~expander ~dir ~lib_config |> Lib_info.of_local
                 and lib_id = Library.to_lib_id ~src_dir conf in
                 let owner =
-                  match Loaded_project.owner loaded_project with
+                  match Pkg_rules.project_owner project with
                   | Some _ as owner -> owner
                   | None ->
                     (match Library.package conf with
@@ -330,7 +329,9 @@ module DB = struct
                   |> Memo.Lazy.force
                 in
                 let root =
-                  Loaded_project.output_root (Dune_file.loaded_project dune_file)
+                  Pkg_rules.project_output_root
+                    (Dune_file.context dune_file)
+                    (Dune_file.project dune_file)
                 in
                 Some
                   ( Public_lib.name p
@@ -393,14 +394,6 @@ module DB = struct
     ;;
   end
 
-  module Context_and_owner = struct
-    type t = Context_name.t * Package.Name.t option
-
-    let to_dyn = Tuple.T2.to_dyn Context_name.to_dyn (Dyn.option Package.Name.to_dyn)
-    let equal = Tuple.T2.equal Context_name.equal (Option.equal Package.Name.equal)
-    let hash = Tuple.T2.hash Context_name.hash (Option.hash Package.Name.hash)
-  end
-
   let scopes_by_dir
         ~scopes
         ~package_scopes
@@ -414,7 +407,8 @@ module DB = struct
     =
     let stanzas_by_project_dir =
       List.map stanzas ~f:(fun (dir, stanza) ->
-        Loaded_project.output_root (Dune_file.loaded_project dir), (dir, stanza))
+        ( Pkg_rules.project_output_root (Dune_file.context dir) (Dune_file.project dir)
+        , (dir, stanza) ))
       |> Path.Build.Map.of_list_multi
     in
     let make_db_by_project_dir =
@@ -425,9 +419,9 @@ module DB = struct
           let project = Option.value_exn project in
           let stanzas = Option.value stanzas ~default:[] in
           Some (project, stanzas))
-      |> Path.Build.Map.map ~f:(fun (loaded_project, stanzas) ->
-        ( loaded_project
-        , Staged.unstage (create_db_from_stanzas stanzas ~lib_config ~loaded_project) ))
+      |> Path.Build.Map.mapi ~f:(fun root ((project, _packages), stanzas) ->
+        ( project
+        , Staged.unstage (create_db_from_stanzas stanzas ~lib_config ~project ~root) ))
     in
     let scope_db make_db owner =
       let public_libs = owner_libs owner in
@@ -435,7 +429,7 @@ module DB = struct
     in
     let db_by_project_dir =
       Path.Build.Map.map make_db_by_project_dir ~f:(fun (project, make_db) ->
-        let public_libs, db = scope_db make_db (Loaded_project.owner project) in
+        let public_libs, db = scope_db make_db (Pkg_rules.project_owner project) in
         project, public_libs, db)
     in
     let rocq_scopes =
@@ -445,20 +439,19 @@ module DB = struct
         rocq_stanzas
         ~db_by_project_dir:
           (Path.Build.Map.map db_by_project_dir ~f:(fun (project, _, db) -> project, db))
-        ~projects_by_root
+        ~projects_by_root:(Path.Build.Map.map projects_by_root ~f:fst)
     in
     let by_dir =
-      Path.Build.Map.mapi
-        db_by_project_dir
-        ~f:(fun dir (loaded_project, public_libs, db) ->
-          let rocq_db = Rocq_scope.find rocq_scopes ~dir in
-          { loaded_project; db; public_libs; rocq_db })
+      Path.Build.Map.mapi db_by_project_dir ~f:(fun root (project, public_libs, db) ->
+        let rocq_db = Rocq_scope.find rocq_scopes ~dir:root in
+        { project; root; db; public_libs; rocq_db })
     in
     let by_package =
       Path.Build.Map.to_list make_db_by_project_dir
-      |> List.concat_map ~f:(fun (dir, (project, make_db)) ->
+      |> List.concat_map ~f:(fun (dir, (_project, make_db)) ->
         let scope = Path.Build.Map.find_exn by_dir dir in
-        Loaded_project.packages project
+        Path.Build.Map.find_exn projects_by_root dir
+        |> snd
         |> Package.Name.Map.to_list_map ~f:(fun name _ ->
           let public_libs, db = scope_db make_db (Some name) in
           name, { scope with db; public_libs }))
@@ -483,57 +476,47 @@ module DB = struct
         | _ -> acc, rocq_acc)
   ;;
 
-  (* The scopes of a partition, with its public libraries: the workspace for
-     [None], or the mounted package named. Loading a mount fetches its source,
-     so only a lookup naming the package forces it. Each partition's databases
-     reach the others on demand, by package name. *)
+  (* The scopes of the source tree of a root, with its public libraries: the
+     workspace for a context's build directory, or a mounted package for its
+     mount. Loading a mount fetches its source, so only a lookup naming the
+     package forces it. Each root's databases reach the others on demand, by
+     package name. *)
   let rec partition =
     lazy
       (Memo.create
          "scope-partition"
-         ~input:(module Context_and_owner)
-         (fun (context, owner) ->
+         ~input:(module Path.Build)
+         (fun root ->
+            let context = Install.Context.of_path root |> Option.value_exn in
             let* ctx = Context_libs.get context in
-            let* loaded =
-              match owner with
-              | None -> Partitions.workspace context >>| Option.some
-              | Some package -> Partitions.mount context package
+            let+ candidates = Pkg_rules.candidates context
+            and+ dune_files = Dune_file.dune_files ~root
+            and+ projects_by_root =
+              Dune_file.projects ~root
+              >>= Memo.parallel_map ~f:(fun project ->
+                let+ packages = Pkg_rules.project_packages project in
+                Pkg_rules.project_output_root context project, (project, packages))
+              >>| Path.Build.Map.of_list_exn
             in
-            match loaded with
-            | None -> Memo.return None
-            | Some loaded ->
-              let+ candidates = Pkg_rules.candidates context
-              and+ dune_files = Partitions.Partition.dune_files loaded in
-              let scopes = Fdecl.create Dyn.opaque in
-              let stanzas, rocq_stanzas = library_related_stanzas dune_files in
-              let public = Public_libs.of_stanzas ~scopes stanzas in
-              let package_scopes = package_scopes ctx candidates in
-              let value =
-                scopes_by_dir
-                  ~scopes
-                  ~package_scopes
-                  ~lib_config:ctx.lib_config
-                  ~projects_by_root:(Partitions.Partition.projects_by_output_root loaded)
-                  ~owner_libs:(fun owner ->
-                    owner_db ctx ~package_scopes ~owner ~include_owner:true)
-                  ~instrument_with:ctx.instrument_with
-                  ctx.context
-                  stanzas
-                  rocq_stanzas
-              in
-              Fdecl.set scopes value;
-              Some (value, public)))
-
-  and partition_exn context owner =
-    Memo.exec (Lazy.force partition) (context, owner)
-    >>| function
-    | Some partition -> partition
-    | None ->
-      Code_error.raise
-        "Scope.DB: no partition"
-        [ "context", Context_name.to_dyn context
-        ; "owner", Dyn.option Package.Name.to_dyn owner
-        ]
+            let scopes = Fdecl.create Dyn.opaque in
+            let stanzas, rocq_stanzas = library_related_stanzas dune_files in
+            let public = Public_libs.of_stanzas ~scopes stanzas in
+            let package_scopes = package_scopes ctx candidates in
+            let value =
+              scopes_by_dir
+                ~scopes
+                ~package_scopes
+                ~lib_config:ctx.lib_config
+                ~projects_by_root
+                ~owner_libs:(fun owner ->
+                  owner_db ctx ~package_scopes ~owner ~include_owner:true)
+                ~instrument_with:ctx.instrument_with
+                ctx.context
+                stanzas
+                rocq_stanzas
+            in
+            Fdecl.set scopes value;
+            value, public))
 
   (* An opaque package reveals its libraries once it is installed, so looking
      in one builds it. *)
@@ -595,7 +578,7 @@ module DB = struct
         match owner with
         | None -> Memo.return None
         | Some owner ->
-          let+ packages = Partitions.package_closure_for_context context owner in
+          let+ packages = Pkg_rules.package_closure_for_context context owner in
           Some
             (if include_owner then packages else Package.Name.Set.remove packages owner))
     in
@@ -610,7 +593,8 @@ module DB = struct
       |> Option.value ~default:[]
       |> Memo.List.map ~f:(Public_libs.resolve_redirect_to public)
     in
-    let partition owner = partition_exn context owner >>| snd in
+    let public_libs root = Memo.exec (Lazy.force partition) root >>| snd in
+    let workspace_libs () = public_libs (Context_name.build_dir context) in
     let mounted_libs package =
       let* locked = Pkg_rules.find_locked context package in
       match locked with
@@ -618,8 +602,8 @@ module DB = struct
       | Some (_, `Opam) ->
         let+ eligible = eligible_opaque package in
         if eligible then `Opaque else `None
-      | Some (_, `Dune _) ->
-        let+ public = partition (Some package) in
+      | Some (candidate, `Dune _) ->
+        let+ public = public_libs (Pkg_rules.Candidate.artifact_root candidate) in
         `Native public
     in
     let candidate_names () = Pkg_rules.dependencies context >>| Package.Name.Map.keys in
@@ -658,7 +642,7 @@ module DB = struct
       >>| List.filter_opt
     in
     let resolve name =
-      let* results = partition None >>= fun public -> resolve_in public name in
+      let* results = workspace_libs () >>= fun public -> resolve_in public name in
       if List.is_non_empty results
       then Memo.return results
       else (
@@ -691,7 +675,7 @@ module DB = struct
            which says which partition defines it. *)
         let* public =
           match Pkg_rules.package_of_dir_in_context (Lib_id.Local.src_dir id) with
-          | None -> partition None >>| Option.some
+          | None -> workspace_libs () >>| Option.some
           | Some package ->
             mounted_libs package
             >>| (function
@@ -707,7 +691,7 @@ module DB = struct
     in
     let all () =
       let* workspace =
-        partition None >>| fun public -> Lib_name.Map.keys public.by_name
+        workspace_libs () >>| fun public -> Lib_name.Map.keys public.by_name
       in
       let+ locked =
         candidate_names ()
@@ -735,21 +719,9 @@ module DB = struct
     |> Lib.DB.with_package_scopes ~package_scopes
   ;;
 
-  let partition context owner = Memo.exec (Lazy.force partition) (context, owner)
-  let workspace context = partition_exn context None >>| fst
-
-  (* The partition holding a build directory: a mount with projects, or the
-     workspace. *)
-  let of_dir context dir =
-    match Pkg_rules.package_of_artifact_path dir with
-    | None -> workspace context
-    | Some package ->
-      partition context (Some package)
-      >>= (function
-       | Some (scopes, _) when not (Path.Build.Map.is_empty scopes.by_dir) ->
-         Memo.return scopes
-       | Some _ | None -> workspace context)
-  ;;
+  let of_root root = Memo.exec (Lazy.force partition) root >>| fst
+  let workspace context = of_root (Context_name.build_dir context)
+  let of_dir dir = Pkg_rules.root_of_dir dir >>= of_root
 
   let with_all context ~f =
     let+ scopes = workspace (Context.name context) in
@@ -767,8 +739,7 @@ module DB = struct
   ;;
 
   let find_by_dir dir =
-    let* context = Context.DB.by_dir dir in
-    let+ scopes = of_dir (Context.name context) dir in
+    let+ scopes = of_dir dir in
     find_by_dir scopes dir
   ;;
 
@@ -776,7 +747,7 @@ module DB = struct
     let root =
       Path.Build.append_local (Context_name.build_dir context) (Dune_project.root project)
     in
-    let+ scopes = of_dir context root in
+    let+ scopes = of_dir root in
     find_by_project_root scopes root
   ;;
 
@@ -793,8 +764,7 @@ module DB = struct
 
   let for_package (scope : scope) = function
     | None -> Memo.return scope
-    | Some _ when Option.is_some (Loaded_project.owner scope.loaded_project) ->
-      Memo.return scope
+    | Some _ when Option.is_some (owner scope) -> Memo.return scope
     | Some package ->
       let* context = Context.DB.by_dir (root scope) in
       let+ scopes = workspace (Context.name context) in
@@ -910,7 +880,7 @@ module DB = struct
         ~input:(module Pkg_rules.Context_and_package)
         (fun (ctx, pkg_name) ->
            let* public_libs = public_libs ctx
-           and* stanzas = Partitions.stanzas_of_package ctx pkg_name in
+           and* stanzas = Dune_file.stanzas_of_package ctx pkg_name in
            package_entries public_libs stanzas)
     in
     fun (ctx : Context_name.t) pkg_name ->

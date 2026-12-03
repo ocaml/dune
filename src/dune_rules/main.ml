@@ -12,7 +12,7 @@ let implicit_default_alias dir =
   | None -> Memo.return None
   | Some _ ->
     let open Memo.O in
-    Partitions.source_tree_dir ~dir
+    Pkg_rules.source_tree_dir ~dir
     >>| (function
      | None -> None
      | Some src_dir ->
@@ -66,14 +66,15 @@ let execution_parameters ~sandbox_actions =
         if opaque_package
         then Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
         else
-          Partitions.source_tree_root ~dir:path
+          Pkg_rules.source_tree_root ~dir:path
           >>= (function
            | None -> Memo.return ep
            | Some _ ->
-             let+ loaded_project = Partitions.find_loaded_project ~dir:path in
+             let+ project = Dune_file.find_project ~dir:path in
+             let context = Install.Context.of_path path |> Option.value_exn in
              Dune_project.update_execution_parameters
-               (Loaded_project.project loaded_project)
-               ~project_root:(Loaded_project.output_root loaded_project)
+               project
+               ~project_root:(Pkg_rules.project_output_root context project)
                ep))
   in
   let memo =

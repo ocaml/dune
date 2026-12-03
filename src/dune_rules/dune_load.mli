@@ -6,8 +6,7 @@
 open Import
 
 type t =
-  { dune_files : (Source_tree.Dir.t * Source.Dune_file.t) Appendable_list.t
-  ; packages : Package.t Package.Name.Map.t
+  { packages : Package.t Package.Name.Map.t
   ; projects : (Dune_project.t * Source_tree.Dir.t) list
   ; mask : Only_packages.t
   }

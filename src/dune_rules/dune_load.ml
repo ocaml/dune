@@ -2,8 +2,7 @@ open Import
 open Memo.O
 
 type t =
-  { dune_files : (Source_tree.Dir.t * Source.Dune_file.t) Appendable_list.t
-  ; packages : Package.t Package.Name.Map.t
+  { packages : Package.t Package.Name.Map.t
   ; projects : (Dune_project.t * Source_tree.Dir.t) list
   ; mask : Only_packages.t
   }
@@ -29,17 +28,12 @@ let package_enabled package =
           [ "variable", Pform.to_dyn pform ])
 ;;
 
-module Projects_and_dune_files =
-  Monoid.Product
-    (Monoid.Appendable_list (struct
-      type t = status * Dune_project.t * Source_tree.Dir.t
-    end))
-    (Monoid.Appendable_list (struct
-         type t = Source_tree.Dir.t * Source.Dune_file.t
-       end))
+module Projects = Monoid.Appendable_list (struct
+    type t = status * Dune_project.t * Source_tree.Dir.t
+  end)
 
 module Source_tree_map_reduce =
-  Source_tree.Make_map_reduce_with_progress (Memo) (Projects_and_dune_files)
+  Source_tree.Make_map_reduce_with_progress (Memo) (Projects)
 
 let load () =
   let status dir =
@@ -47,8 +41,8 @@ let load () =
     | Vendored -> `Vendored
     | Normal | Data_only -> `Regular
   in
-  let* projects, dune_files =
-    let f dir : Projects_and_dune_files.t Memo.t =
+  let* projects =
+    let f dir : Projects.t Memo.t =
       let path = Source_tree.Dir.path dir in
       (match Path.Source.split_first_component path with
        | Some (name, _) when Filename.equal name Filename.pkg_dir_basename ->
@@ -61,17 +55,10 @@ let load () =
            ]
        | Some _ | None -> ());
       let project = Source_tree.Dir.project dir in
-      let projects =
-        if Path.Local.equal (Path.Source.to_local path) (Dune_project.root project)
-        then Appendable_list.singleton (status dir, project, dir)
-        else Appendable_list.empty
-      in
-      let dune_files =
-        match Source_tree.Dir.dune_file dir with
-        | None -> Appendable_list.empty
-        | Some d -> Appendable_list.singleton (dir, d)
-      in
-      Memo.return (projects, dune_files)
+      Memo.return
+        (if Path.Local.equal (Path.Source.to_local path) (Dune_project.root project)
+         then Appendable_list.singleton (status dir, project, dir)
+         else Appendable_list.empty)
     in
     Source_tree_map_reduce.map_reduce
       ~traverse:Source_dir_status.Set.all
@@ -141,7 +128,7 @@ let load () =
         ; Pp.textf "It already belongs to package %s" (name p2)
         ]
   in
-  { dune_files; mask; packages; projects }
+  { mask; packages; projects }
 ;;
 
 let load =

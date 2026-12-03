@@ -94,6 +94,7 @@ module Mount = struct
     ; logical_root : Path.Build.t
     ; backing_root : Backing.t
     ; data_only : bool
+    ; package : Package.Name.t * Package_version.t
     }
 
   let logical_path { logical_root; _ } local = Path.Build.append_local logical_root local
@@ -199,9 +200,9 @@ end
 module Dir = struct
   include File
 
-  let mounted ~loc ~logical_root ~backing_root ~data_only =
+  let mounted ~loc ~logical_root ~backing_root ~data_only ~package =
     Mounted
-      { mount = { Mount.loc; logical_root; backing_root; data_only }
+      { mount = { Mount.loc; logical_root; backing_root; data_only; package }
       ; local = Path.Local.root
       }
   ;;
@@ -209,6 +210,11 @@ module Dir = struct
   let is_data_only_mount = function
     | Workspace _ -> false
     | Mounted { mount = { data_only; _ }; local = _ } -> data_only
+  ;;
+
+  let mount_package = function
+    | Workspace _ -> None
+    | Mounted { mount = { package; _ }; local = _ } -> Some package
   ;;
 
   let basename = function

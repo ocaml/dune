@@ -19,6 +19,6 @@ val generate : Dune_project.t -> Package.t -> template:(Path.t * string) option 
 val gen_rules
   :  Super_context.t Memo.t
   -> dir:Path.Build.t
-  -> loaded_project:Loaded_project.t option
+  -> project:Dune_project.t option
   -> src_dir:Path.Local.t
   -> Build_config.Gen_rules.t

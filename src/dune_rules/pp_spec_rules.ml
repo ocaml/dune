@@ -59,8 +59,8 @@ let get_rules sctx key =
       in
       let dir = Path.Build.append_source (Context.build_dir ctx) scope_dir in
       let+ scope = Scope.DB.find_by_dir dir
-      and+ loaded_project = Partitions.find_loaded_project ~dir in
-      pps, opaque_packages, scope, Loaded_project.partition_root loaded_project
+      and+ project = Dune_file.find_project ~dir in
+      pps, opaque_packages, scope, Pkg_rules.project_tree_root (Context.name ctx) project
   in
   let exe = Ppx_exe.ppx_exe_path root ~key in
   let* pps =

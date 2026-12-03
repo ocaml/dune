@@ -173,8 +173,7 @@ let include_dir_flags ~expander ~dir ~include_dirs =
                 ((* This branch corresponds to a source directory. We
                     track its contents recursively. *)
                  Action_builder.of_memo
-                   (Partitions.source_tree_dir
-                      ~dir:(Path.as_in_build_dir_exn include_dir))
+                   (Pkg_rules.source_tree_dir ~dir:(Path.as_in_build_dir_exn include_dir))
                  >>= function
                  | None ->
                    User_error.raise
@@ -236,7 +235,7 @@ let compilation_flags ~sctx ~dir ~expander ~loc ~(src : Foreign.Source.t) =
   let open Action_builder.O in
   let kind = Foreign.Source.language src in
   let ctx = Super_context.context sctx in
-  let* project = Action_builder.of_memo (Partitions.find_project ~dir) in
+  let* project = Action_builder.of_memo (Dune_file.find_project ~dir) in
   let* ocaml = Action_builder.of_memo (Context.ocaml ctx) in
   let+ user_flags =
     match Foreign.Source.kind src with
@@ -307,9 +306,9 @@ let build_c ~sctx ~dir ~expander ~include_flags (loc, (src : Foreign.Source.t), 
          [dune-project] file (thus defaulting to [true]), the [:standard] set of
          flags has been overridden and we are not in a vendored project *)
       let has_standard = Ordered_set_lang.Unexpanded.has_standard flags in
-      let* project = Partitions.find_project ~dir in
+      let* project = Dune_file.find_project ~dir in
       let use_standard_flags = Dune_project.use_standard_c_and_cxx_flags project in
-      let+ is_vendored = Partitions.vendored_warnings ~dir in
+      let+ is_vendored = Dune_file.vendored_warnings ~dir in
       if
         Dune_project.dune_version project >= (2, 8)
         && Option.is_none use_standard_flags

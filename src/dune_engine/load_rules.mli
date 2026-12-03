@@ -26,7 +26,7 @@ end
 val load_build_dir : dir:Path.Build.t -> Loaded.t Memo.t
 
 (** Return the rule that has the given file has target, if any *)
-val get_rule : Path.t -> Rule.t option Memo.t
+val get_rule : Path.Build.t -> Rule.t option Memo.t
 
 (** Return the definition of an alias. *)
 val get_alias_definition

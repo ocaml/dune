@@ -533,39 +533,45 @@ module Crawl = struct
          (match module_source_file m with
           | None -> Memo.return Source
           | Some file ->
-            let path = Module.File.path file in
-            Load_rules.get_rule path
-            >>= (function
+            (match Path.as_in_build_dir (Module.File.path file) with
              | None -> Memo.return Source
-             | Some rule ->
-               (* [rule.info] gives the dune file the rule is written in; a rule
+             | Some path ->
+               Load_rules.get_rule path
+               >>= (function
+                | None -> Memo.return Source
+                | Some rule ->
+                  (* [rule.info] gives the dune file the rule is written in; a rule
                   with no user-facing location (internal, or an empty loc) is
                   attributed to the stanza's own dune file. A source-file copy is
                   not really generated, so is reported as a plain source. *)
-               let mk_dune_origin dune_file =
-                 let+ deps, expanded_deps =
-                   match options.with_origin_deps_expanded, options.with_origin_deps with
-                   | false, false -> Memo.return (None, None)
-                   | false, true ->
-                     let+ _, deps =
-                       Action_builder.evaluate_and_collect_deps rule.action
-                     in
-                     Some (Dep.Set.to_list deps), None
-                   | true, with_deps ->
-                     let+ { Reflection.Rule.deps; expanded_deps; _ } =
-                       Reflection.evaluate_rule rule
-                     in
-                     let deps = if with_deps then Some (Dep.Set.to_list deps) else None in
-                     let expanded_deps = Some (Path.Set.to_list expanded_deps) in
-                     deps, expanded_deps
-                 in
-                 Dune { dune_file; deps; expanded_deps }
-               in
-               (match rule.info with
-                | From_dune_file loc when not (Loc.is_none loc) ->
-                  mk_dune_origin (dune_file_of_loc loc)
-                | From_dune_file _ | Internal -> mk_dune_origin dune_file
-                | Source_file_copy _ -> Memo.return Source))))
+                  let mk_dune_origin dune_file =
+                    let+ deps, expanded_deps =
+                      match
+                        options.with_origin_deps_expanded, options.with_origin_deps
+                      with
+                      | false, false -> Memo.return (None, None)
+                      | false, true ->
+                        let+ _, deps =
+                          Action_builder.evaluate_and_collect_deps rule.action
+                        in
+                        Some (Dep.Set.to_list deps), None
+                      | true, with_deps ->
+                        let+ { Reflection.Rule.deps; expanded_deps; _ } =
+                          Reflection.evaluate_rule rule
+                        in
+                        let deps =
+                          if with_deps then Some (Dep.Set.to_list deps) else None
+                        in
+                        let expanded_deps = Some (Path.Set.to_list expanded_deps) in
+                        deps, expanded_deps
+                    in
+                    Dune { dune_file; deps; expanded_deps }
+                  in
+                  (match rule.info with
+                   | From_dune_file loc when not (Loc.is_none loc) ->
+                     mk_dune_origin (dune_file_of_loc loc)
+                   | From_dune_file _ | Internal -> mk_dune_origin dune_file
+                   | Source_file_copy _ -> Memo.return Source)))))
   ;;
 
   (* Builds the description of a module from a module and its object directory *)

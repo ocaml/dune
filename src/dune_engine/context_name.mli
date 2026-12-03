@@ -9,6 +9,7 @@ val hash : t -> int
 val target : t -> toolchain:t -> t
 val equal : t -> t -> bool
 val compare : t -> t -> Ordering.t
+val to_filename : t -> Filename.t
 
 include Stringlike with type t := t
 module Infix : Comparator.OPS with type t = t

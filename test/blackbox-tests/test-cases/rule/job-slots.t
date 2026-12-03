@@ -22,7 +22,65 @@ The field is available since dune 3.26:
   Please update your dune-project file to have (lang dune 3.26).
   [1]
 
+The experimental extension also requires dune 3.26:
+
+  $ echo '(using job_slots 0.1)' >> dune-project
+  $ dune build ./half
+  File "dune-project", line 2, characters 17-20:
+  2 | (using job_slots 0.1)
+                       ^^^
+  Error: Version 0.1 of job slot reservation extension is not supported until
+  version 3.26 of the dune language.
+  There are no supported versions of this extension in version 3.25 of the dune
+  language.
+  
+  [1]
+
+Both forms require an explicit opt-in to the experimental extension:
+
   $ make_dune_project 3.26
+  $ dune build -j 4 ./half
+  File "dune", line 3, characters 1-45:
+  3 |  (job_slots (bash "echo $((DUNE_JOBS / 2))"))
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: 'job_slots' is available only when job_slots is enabled in the
+  dune-project or workspace file. You must enable it using (using job_slots
+  0.1) in the file.
+  Note however that job_slots is experimental and might change without notice
+  in the future.
+  [1]
+
+  $ cat >dune <<'EOF'
+  > (rule
+  >  (target half)
+  >  (job_slots (action (echo 2)))
+  >  (action (with-stdout-to %{target} (bash "echo $DUNE_JOB_SLOTS"))))
+  > EOF
+  $ dune build ./half
+  File "dune", line 3, characters 1-30:
+  3 |  (job_slots (action (echo 2)))
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: 'job_slots' is available only when job_slots is enabled in the
+  dune-project or workspace file. You must enable it using (using job_slots
+  0.1) in the file.
+  Note however that job_slots is experimental and might change without notice
+  in the future.
+  [1]
+
+Unsupported extension versions are rejected:
+
+  $ echo '(using job_slots 0.2)' >> dune-project
+  $ dune build ./half
+  File "dune-project", line 2, characters 17-20:
+  2 | (using job_slots 0.2)
+                       ^^^
+  Error: Version 0.2 of job slot reservation extension is not supported.
+  Supported versions of this extension in version 3.26 of the dune language:
+  - 0.1
+  [1]
+
+  $ make_dune_project 3.26
+  $ echo '(using job_slots 0.1)' >> dune-project
 
 A rule without the field uses one slot. Dune caps positive requests at the total
 number of job slots:

@@ -28,9 +28,6 @@ jobs:
         # (`<arch>-<vendor>-<sys>-<abi>`). For Windows, `-gnu` denotes the
         # MinGW (GNU) ABI, as opposed to `-msvc`.
         include:
-          - os: macos-26-intel
-            name: x86_64-apple-darwin
-            installable: .#dune
           - os: macos-26
             name: aarch64-apple-darwin
             installable: .#dune
@@ -46,7 +43,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # for git describe
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
       - uses: nix-community/cache-nix-action@v7
         with:
           primary-key: |

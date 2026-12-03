@@ -153,7 +153,6 @@ module External = struct
   let melange_dir t = t.public_dir.melange
   let dir t = t.public_dir.ocaml
   let obj_dir t = t.public_dir.ocaml
-  let odoc_dir t = t.public_dir.ocaml
 
   let all_obj_dirs t ~(mode : Lib_mode.t) =
     (match mode with
@@ -169,15 +168,6 @@ module External = struct
       ; Compilation_mode.Per_mode.get private_dir ~for_
       ; Compilation_mode.Per_mode.get public_cmi_dir ~for_
       ]
-  ;;
-
-  let cm_public_dir t (cm_kind : Lib_mode.Cm_kind.t) =
-    match cm_kind with
-    | Ocaml Cmx -> native_dir t
-    | Ocaml Cmo -> byte_dir t
-    | Ocaml Cmi -> public_cmi_ocaml_dir t
-    | Melange Cmj -> melange_dir t
-    | Melange Cmi -> public_cmi_melange_dir t
   ;;
 end
 
@@ -261,7 +251,6 @@ module Local = struct
   let jsoo_dir t = t.jsoo_dir
   let native_dir t = t.native_dir
   let melange_dir t = t.melange_dir
-  let odoc_dir t = t.byte_dir
 
   let all_obj_dirs t ~(mode : Lib_mode.t) =
     match mode with
@@ -322,15 +311,6 @@ module Local = struct
     | Ocaml Cmx -> native_dir t
     | Ocaml (Cmo | Cmi) -> byte_dir t
     | Melange (Cmj | Cmi) -> melange_dir t
-  ;;
-
-  let cm_public_dir t (cm_kind : Lib_mode.Cm_kind.t) =
-    match cm_kind with
-    | Ocaml Cmx -> native_dir t
-    | Ocaml Cmo -> byte_dir t
-    | Ocaml Cmi -> public_cmi_ocaml_dir t
-    | Melange Cmj -> melange_dir t
-    | Melange Cmi -> public_cmi_melange_dir t
   ;;
 end
 
@@ -446,14 +426,14 @@ let cm_dir (type path) (t : path t) cm_kind visibility : path =
   | Local_as_path l -> Path.build (Local.cm_dir l cm_kind visibility)
 ;;
 
-let cm_public_dir t cm_kind =
-  get_path
-    t
-    ~l:(fun l -> Local.cm_public_dir l cm_kind)
-    ~e:(fun e -> External.cm_public_dir e cm_kind)
+let cm_public_dir t (cm_kind : Lib_mode.Cm_kind.t) =
+  match cm_kind with
+  | Ocaml Cmx -> native_dir t
+  | Ocaml Cmo -> byte_dir t
+  | Ocaml Cmi -> public_cmi_ocaml_dir t
+  | Melange Cmj -> melange_dir t
+  | Melange Cmi -> public_cmi_melange_dir t
 ;;
-
-let odoc_dir t = get_path t ~l:Local.odoc_dir ~e:External.odoc_dir
 
 let need_dedicated_public_dir (t : Path.Build.t t) =
   match t with
@@ -608,14 +588,6 @@ module Module = struct
        - [Ocaml Cmx] -> [Ocaml Cmi] -> [byte_dir] *)
     let cmi_kind = Lib_mode.Cm_kind.cmi cm_kind in
     Option.map file ~f:(fun _ -> obj_file t m ~kind:cmi_kind ~ext)
-  ;;
-
-  let odoc t m =
-    let obj_name = Module.obj_name m in
-    let basename =
-      Module_name.Unique.artifact_filename obj_name ~ext:Filename.Extension.odoc
-    in
-    relative t (odoc_dir t) basename
   ;;
 
   module L = struct

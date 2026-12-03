@@ -11,8 +11,6 @@ module Loaded : sig
     ; by_directory_targets : Rule.t Path.Build.Map.t
     }
 
-  val no_rules_here : rules_here
-
   type build =
     { allowed_subdirs : Path.Unspecified.w Dir_set.t
     ; rules_here : rules_here
@@ -26,8 +24,6 @@ module Loaded : sig
     | External of { filenames : Filename.Array.Set.t }
     | Build of build
     | Build_under_directory_target of { directory_target_ancestor : Path.Build.t }
-
-  val no_rules : allowed_subdirs:Path.Unspecified.w Dir_set.t -> t
 end
 
 (** Load the rules for this directory. *)

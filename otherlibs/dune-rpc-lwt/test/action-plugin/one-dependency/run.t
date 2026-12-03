@@ -129,6 +129,7 @@ Reservations larger than the concurrency limit are capped before lending.
   $ cat > dune-project <<'EOF'
   > (lang dune 3.26)
   > (using action-plugin 0.1)
+  > (using job_slots 0.1)
   > EOF
   $ cat >> dune <<'EOF'
   > (rule

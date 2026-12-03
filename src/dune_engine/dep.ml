@@ -340,7 +340,7 @@ module Facts = struct
     Fact.Files.group fact_files paths
   ;;
 
-  let necessary_dirs_for_sandboxing t =
+  let necessary_dirs_for_sandboxing t ~expand_aliases =
     Map.fold t ~init:Path.Build.Set.empty ~f:(fun fact acc ->
       match (fact : Fact.t) with
       | Nothing -> acc
@@ -350,8 +350,9 @@ module Facts = struct
          | Some p ->
            let p = Path.Build.parent_exn p in
            Path.Build.Set.add acc p)
+      | Alias _ when not expand_aliases -> acc
       | File_selector { file_selector_digest = _; facts } | Alias facts ->
-        Path.Build.Set.union_all [ acc; Fact.Files.necessary_dirs_for_sandboxing facts ])
+        Path.Build.Set.union acc (Fact.Files.necessary_dirs_for_sandboxing facts))
   ;;
 
   let digest t digest ~env =

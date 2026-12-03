@@ -100,9 +100,9 @@ module Facts : sig
       original [Files.t]. *)
   val group_paths_as_fact_files : t list -> Fact.Files.t
 
-  (** directory targets and parent directories of all dependencies in the build
-      directory. Needed for sandboxing *)
-  val necessary_dirs_for_sandboxing : t -> Path.Build.Set.t
+  (** Directories needed to stage dependencies, expanding aliases only when
+      [expand_aliases] is true. *)
+  val necessary_dirs_for_sandboxing : t -> expand_aliases:bool -> Path.Build.Set.t
 
   val digest : t -> Digest.Manual.t -> env:Env.t -> unit
   val to_dyn : t -> Dyn.t

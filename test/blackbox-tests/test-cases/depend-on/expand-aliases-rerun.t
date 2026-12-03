@@ -45,9 +45,14 @@ empty directory can still affect actions that inspect the sandbox layout.
   >  (action (bash "find . | sort")))
   > EOF
 
-CR: Dune omits the files but stages their directories, including the empty one.
+  $ dune build --sandbox=hardlink @check
+  .
 
+With alias expansion enabled, both files and empty directories are staged.
+
+  $ echo '(expand_aliases_in_sandbox)' >> dune-project
   $ dune build --sandbox=hardlink @check
   .
   ./fixtures
   ./fixtures/empty
+  ./fixtures/input

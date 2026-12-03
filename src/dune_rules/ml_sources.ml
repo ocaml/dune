@@ -496,6 +496,12 @@ let modules_and_obj_dir t ~libs ~for_ =
 
 let modules t ~libs ~for_ = modules_and_obj_dir t ~libs ~for_ >>| fst
 
+let find_library t lib_id =
+  match Lib_id.Local.Map.find t.modules.libraries lib_id with
+  | Some (Origin.Library lib, _, _) -> Some lib
+  | Some _ | None -> None
+;;
+
 let virtual_modules ~lookup_vlib ~libs ~for_ ~version vlib =
   let+ modules =
     match Lib_info.modules vlib ~for_ with

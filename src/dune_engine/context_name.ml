@@ -42,3 +42,5 @@ let compare = String.compare
 
 module Infix = Comparator.Operators (String)
 module Top_closure = Top_closure.Make (String.Set) (Monad.Id)
+
+let to_filename = Filename.of_string_exn

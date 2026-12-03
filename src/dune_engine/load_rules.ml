@@ -851,18 +851,20 @@ let lookup_alias alias =
 ;;
 
 let is_under_directory_target p =
-  match Path.parent p with
+  match Path.as_in_build_dir p with
   | None -> Memo.return false
-  | Some dir ->
-    get_dir_triage ~dir
-    >>= (function
-     | Known _ -> Memo.return false
-     | Build_directory d ->
-       gen_rules d
-       >>| (function
-        | Under_directory_target _ -> true
-        | Normal { directory_targets; _ } ->
-          Path.Build.Map.mem directory_targets (Path.as_in_build_dir_exn p)))
+  | Some p ->
+    (match Path.Build.parent p with
+     | None -> Memo.return false
+     | Some dir ->
+       get_dir_triage ~dir:(Path.build dir)
+       >>= (function
+        | Known _ -> Memo.return false
+        | Build_directory d ->
+          gen_rules d
+          >>| (function
+           | Under_directory_target _ -> true
+           | Normal { directory_targets; _ } -> Path.Build.Map.mem directory_targets p)))
 ;;
 
 let get_rule_internal path =
@@ -936,19 +938,23 @@ type is_target =
   | Under_directory_target_so_cannot_say
 
 let is_target file =
-  match Path.parent file with
+  match Path.as_in_build_dir file with
   | None -> Memo.return No
-  | Some dir ->
-    load_dir ~dir
-    >>| (function
-     | External _ | Source _ -> No
-     | Build { rules_here; _ } ->
-       let file = Path.as_in_build_dir_exn file in
-       (match Path.Build.Map.find rules_here.by_file_targets file with
-        | Some _ -> Yes File
-        | None ->
-          (match Path.Build.Map.find rules_here.by_directory_targets file with
-           | Some _ -> Yes Directory
-           | None -> No))
-     | Build_under_directory_target _ -> Under_directory_target_so_cannot_say)
+  | Some file ->
+    (match Path.Build.parent file with
+     | None -> Memo.return No
+     | Some dir ->
+       load_dir ~dir:(Path.build dir)
+       >>| (function
+        | External _ | Source _ ->
+          Code_error.raise
+            "Load_rules.is_target: unexpected non-build dir"
+            [ "dir", Path.Build.to_dyn dir ]
+        | Build { rules_here; _ } ->
+          if Path.Build.Map.mem rules_here.by_file_targets file
+          then Yes File
+          else if Path.Build.Map.mem rules_here.by_directory_targets file
+          then Yes Directory
+          else No
+        | Build_under_directory_target _ -> Under_directory_target_so_cannot_say))
 ;;

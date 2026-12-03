@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796310607199,
+  "lastUpdate": 1796310636183,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -707077,6 +707077,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8543654392200004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bb6289f176f419a81a97e2bf4a61f06125fd997d",
+          "message": "test(engine): demonstrate silent empty results for invalid and unknown build dirs (#17406)\n\nCapture the current behavior before fixing it: `glob_files` silently\nsucceeds with no matches when the path points into an invalid build\ndirectory (`_build/.foo`) or an unknown build context\n(`_build/nonexistent`), rather than reporting a user error. This PR adds\nonly the reproduction.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T22:55:57+08:00",
+          "tree_id": "ebe3cfa2820f4fd2cfd0fc25c16bce0fc86306a5",
+          "url": "https://github.com/ocaml/dune/commit/bb6289f176f419a81a97e2bf4a61f06125fd997d"
+        },
+        "date": 1796310191853,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.9719295889,
             "unit": "seconds"
           }
         ]

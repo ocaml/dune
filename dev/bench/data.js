@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796303323786,
+  "lastUpdate": 1796303331523,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506164,6 +506164,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.72558353822001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dcf588a02ab433e0ecdb52604b7b2121648aa6b4",
+          "message": "refactor(engine): simplify missing-context handling in Load_rules.no_rule_found (#17399)\n\nShare the missing-context check between regular targets and aliases.\nThis preserves the existing error messages and context suggestions while\navoiding the context lookup for targets that do not need it.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T20:48:57+08:00",
+          "tree_id": "6611c416cfdfc7209f8061860a75d73b5bbd0340",
+          "url": "https://github.com/ocaml/dune/commit/dcf588a02ab433e0ecdb52604b7b2121648aa6b4"
+        },
+        "date": 1796303330653,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5064900143333334,
             "unit": "seconds"
           }
         ]

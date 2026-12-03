@@ -672,12 +672,18 @@ and allowed_dirs ~dir ~subdir : restriction Memo.t =
   if Filename.Array.Set.mem subdirs subdir
   then Memo.return Unrestricted
   else
-    let+ dir = load_dir ~dir:(Path.build dir) in
+    let+ loaded = load_dir ~dir:(Path.build dir) in
     Restricted
-      (match dir with
+      (match loaded with
        | External _ | Source _ -> Dir_set.just_the_root
        | Build { allowed_subdirs; _ } -> Dir_set.descend allowed_subdirs subdir
-       | Build_under_directory_target _ -> Dir_set.empty)
+       | Build_under_directory_target { directory_target_ancestor } ->
+         Code_error.raise
+           "Load_rules.allowed_dirs: parent is under a directory target"
+           [ "dir", Path.Build.to_dyn dir
+           ; "subdir", Filename.to_dyn subdir
+           ; "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor
+           ])
 
 and allowed_by_parent ~dir =
   allowed_dirs ~dir:(Path.Build.parent_exn dir) ~subdir:(Path.Build.basename dir)
@@ -810,7 +816,14 @@ and load_build_directory_exn
       match context_type with
       | With_sources -> compute_alias_expansions ~collected ~dir
       | Empty ->
-        (* There are no aliases in contexts without sources *)
+        if not (Alias.Name.Map.is_empty collected.aliases)
+        then
+          Code_error.raise
+            "Unexpected aliases in context without sources"
+            [ "dir", Path.Build.to_dyn dir
+            ; ( "aliases"
+              , Dyn.list Alias.Name.to_dyn (Alias.Name.Map.keys collected.aliases) )
+            ];
         Memo.return Alias.Name.Map.empty
     in
     Loaded.Build { Loaded.allowed_subdirs = descendants_to_keep; rules_here; aliases }
@@ -881,7 +894,16 @@ let get_rule_internal path =
              ancestor"
             [ "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor ]
         | Build { rules_here; _ } ->
-          Path.Build.Map.find rules_here.by_directory_targets directory_target_ancestor))
+          (match
+             Path.Build.Map.find rules_here.by_directory_targets directory_target_ancestor
+           with
+           | Some _ as rule -> rule
+           | None ->
+             Code_error.raise
+               "Load_rules.get_rule_internal: missing rule for directory target ancestor"
+               [ "path", Path.Build.to_dyn path
+               ; "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor
+               ])))
 ;;
 
 let get_rule path =

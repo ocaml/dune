@@ -52,9 +52,9 @@ than crashing in Load_rules:
   >  (deps %{workspace_root}/_build/.actions/foo)
   >  (action (echo ok)))
   > EOF
-  $ dune build @actions-root-dep 2>&1 | grep -E '^(Error:|Internal error!|  \("Called get_dir_triage)'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Called get_dir_triage on an anonymous action directory",
+  $ dune build @actions-root-dep 2>&1
+  Error: _build/.actions is an internal directory reserved by Dune.
+  -> required by alias actions-root-dep in dune:1
   [1]
 
   $ cat >dune <<EOF
@@ -63,9 +63,9 @@ than crashing in Load_rules:
   >  (deps %{workspace_root}/_build/.actions/default/0123456789abcdef0123456789abcdef)
   >  (action (echo ok)))
   > EOF
-  $ dune build @actions-digest-dep 2>&1 | grep -E '^(Error:|Internal error!|  \("Called get_dir_triage)'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Called get_dir_triage on an anonymous action directory",
+  $ dune build @actions-digest-dep 2>&1
+  Error: _build/.actions/default is an internal directory reserved by Dune.
+  -> required by alias actions-digest-dep in dune:1
   [1]
 
 Depending on the build root itself should report a user error rather than

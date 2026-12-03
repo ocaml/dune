@@ -114,13 +114,13 @@ let get_dir_triage ~dir =
          |> Subdir_set.to_dir_set
        in
        Dir_triage.Known (Loaded.no_rules ~allowed_subdirs)
-     | Anonymous_action p ->
-       let build_dir = Dpath.Target_dir.build_dir p in
-       Code_error.raise
-         "Called get_dir_triage on an anonymous action directory"
-         [ "dir", Path.Build.to_dyn build_dir ]
-     | Invalid _ ->
-       Memo.return @@ Dir_triage.Known (Loaded.no_rules ~allowed_subdirs:Dir_set.empty)
+     | Anonymous_action _ ->
+       User_error.raise
+         [ Pp.textf
+             "%s is an internal directory reserved by Dune."
+             (Path.Build.to_string_maybe_quoted dir)
+         ]
+     | Invalid _ -> Memo.return Dir_triage.no_rules
      | Regular (With_context (context_name, sub_dir)) ->
        let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
        (match Context_name.Map.find contexts context_name with

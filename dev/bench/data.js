@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796264491028,
+  "lastUpdate": 1796264711838,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505787,6 +505787,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.49610432103333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "shon.feder@gmail.com",
+            "name": "Shon",
+            "username": "shonfeder"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c09a7f16bfee000e3c487287f3d3c835bd0bba82",
+          "message": "doc(pkg): document solve_for_platforms in the lock_dir stanza (#17370)\n\n## Description\n\nAdd documentation in the `lock_dir` stanza man page for\n`solve_for_platforms`.\n\nAlso update the field name to correctly reference `unset_solver_vars`.\n(cf.\nhttps://github.com/ocaml/dune/blob/6aa9a7c5ce2d04f7b598f713170a28a5e0ebb37b/src/source/workspace.ml#L145-L146)\n\n## Related Issue and Motivation\n<!-- Why is this change required? What problem does it solve? -->\n<!-- If it closes an open issue, link to the issue here. -->\n<!-- Non-trivial contributions are expected to be preceded by an issue,\nas\n     per CONTRIBUTING.md. -->\n\n@talex5 pointed out in #17127 that `solve_for_platforms` is not\ndocumented, and I thought it was worth addressing separately. I noticed\n`unset_solver_vars` was not correctly referenced while I was adding\nthis.\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-02T21:12:16-05:00",
+          "tree_id": "e2c0c616f8712fb99e6bdcf0f20104be969a3a56",
+          "url": "https://github.com/ocaml/dune/commit/c09a7f16bfee000e3c487287f3d3c835bd0bba82"
+        },
+        "date": 1796264710125,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.131231285519995,
             "unit": "seconds"
           }
         ]

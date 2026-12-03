@@ -8,3 +8,8 @@
  (applies_to hangup-cache.t)
  (enabled_if
   (<> %{os_type} Win32)))
+
+(cram
+ (applies_to unreadable-build-dir.t)
+ (enabled_if
+  (= %{os_type} Unix)))

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796316297584,
+  "lastUpdate": 1796316572742,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506715,6 +506715,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3693460264733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a6de623f17bddb1b6ef87341bd3c6040f37a8e46",
+          "message": "refactor(engine): raise Code_error for unreachable Alias path in no_rule_found (#17416)\n\nRule lookup rejects the parent directory of any alias path under\n`_build/.actions` before it can reach `no_rule_found`. Treat that case\nas an internal error, as with anonymous actions, and inline the context\ncheck for regular targets.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T00:29:15+08:00",
+          "tree_id": "ee399bbe9853000a6b0398cd5ad7edd301d4ba9c",
+          "url": "https://github.com/ocaml/dune/commit/a6de623f17bddb1b6ef87341bd3c6040f37a8e46"
+        },
+        "date": 1796316571055,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.50516504416,
             "unit": "seconds"
           }
         ]

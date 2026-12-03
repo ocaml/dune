@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796299380660,
+  "lastUpdate": 1796299574600,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506019,6 +506019,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5089076707533333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d7dedf466ac4336d66c3c6f07b5bb36385490c65",
+          "message": "fix(engine): handle anonymous action paths in get_dir_triage and no_rule_found (#17396)\n\nReport a `No rule found` error instead of crashing when a rule depends\non a path under `_build/.actions/`. This covers both paths directly\nunder that directory and context-specific action digest paths, as\nreproduced in #17378.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T19:51:37+08:00",
+          "tree_id": "5b47b3f9613ee0e7d2b5d3aed13bc271fc8d6b07",
+          "url": "https://github.com/ocaml/dune/commit/d7dedf466ac4336d66c3c6f07b5bb36385490c65"
+        },
+        "date": 1796299574002,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.02730568022667,
             "unit": "seconds"
           }
         ]

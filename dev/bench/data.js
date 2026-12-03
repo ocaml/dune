@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796314175757,
+  "lastUpdate": 1796314456794,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506599,6 +506599,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.54772781654,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "56b75ebdcbb0045a8eaa57d11286979e48bba58c",
+          "message": "refactor(engine): remove Dir_triage wrapper in load_rules (#17400)\n\nDispatch source, external, and build paths directly in `load_dir_impl`\ninstead of wrapping their results in `Dir_triage`. Reuse\n`Build_directory.find` to check for directory targets without loading\nbuild contexts or constructing allowed subdirectories at the build root.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T23:57:23+08:00",
+          "tree_id": "45bce8d23c77708a00cd37a5deaf8ae24e7eb858",
+          "url": "https://github.com/ocaml/dune/commit/56b75ebdcbb0045a8eaa57d11286979e48bba58c"
+        },
+        "date": 1796314454728,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.53046932734667,
             "unit": "seconds"
           }
         ]

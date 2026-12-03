@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796310973478,
+  "lastUpdate": 1796311916367,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -707222,6 +707222,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.9719295889,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "05248fbaf9f96f483bbcd56dad51a281a3513126",
+          "message": "refactor(engine): use Fdecl for Load_rules.Current_rule_loc (#17410)\n\nUse `Fdecl` for `Load_rules.Current_rule_loc` so reading it before\n`Build_system` initializes it fails immediately instead of silently\nreturning `None`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T23:16:40+08:00",
+          "tree_id": "25565da6edb18ae65eb5648b4e6ba9dfe4ce99e0",
+          "url": "https://github.com/ocaml/dune/commit/05248fbaf9f96f483bbcd56dad51a281a3513126"
+        },
+        "date": 1796311475991,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8526551626866663,
             "unit": "seconds"
           }
         ]

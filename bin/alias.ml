@@ -117,8 +117,7 @@ let dep_on_alias_rec_multi_contexts ~dir:src_dir ~name ~contexts =
     let hints =
       let candidates =
         Alias.Name.Set.union_map load_dir ~f:(function
-          | Load_rules.Loaded.Build_dir.Build build ->
-            Alias.Name.Set.of_keys build.aliases
+          | Load_rules.Loaded.Build build -> Alias.Name.Set.of_keys build.aliases
           | Under_directory_target _ -> Alias.Name.Set.empty)
       in
       User_message.did_you_mean

@@ -41,9 +41,10 @@ module Target_dir = struct
       then (
         match Path.Local.split_first_component sub with
         | None -> Anonymous_action Root
-        | Some (ctx, fn) ->
-          let ctx = Context_name.of_string (Filename.to_string ctx) in
-          Anonymous_action (With_context (ctx, Path.Source.of_local fn)))
+        | Some (ctx, sub) ->
+          (match Context_name.of_string_opt (Filename.to_string ctx) with
+           | None -> Invalid fn
+           | Some ctx -> Anonymous_action (With_context (ctx, Path.Source.of_local sub))))
       else (
         match Context_name.of_string_opt (Filename.to_string name) with
         | None -> Invalid fn

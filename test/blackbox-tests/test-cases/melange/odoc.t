@@ -20,10 +20,15 @@ Works for "universal" libraries
   $ dune build @doc
 
   $ cat _build/default/_doc/_mlds/foo/index.mld
-  {0 foo index}
-  {1 Library foo}
-  The entry point of this library is the module:
-  {!module-Foo}.
+  {0 foo}
+  
+  
+  {1 API}
+  
+  {2 Library foo}
+  {!modules: Foo}
+  
+  
 
 Works for Melange-only libraries
 
@@ -37,7 +42,12 @@ Works for Melange-only libraries
   $ dune build @doc
 
   $ cat _build/default/_doc/_mlds/foo/index.mld
-  {0 foo index}
-  {1 Library foo}
-  The entry point of this library is the module:
-  {!module-Foo}.
+  {0 foo}
+  
+  
+  {1 API}
+  
+  {2 Library foo}
+  {!modules: Foo}
+  
+  

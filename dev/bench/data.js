@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796315201765,
+  "lastUpdate": 1796315209220,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506686,6 +506686,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 37.502131884006666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ae138aa92c4b0ac3c99ed58dbceacfc1d661ba9b",
+          "message": "refactor(engine): pass parent rules to the rule generator (#17398)\n\nRule generation already loads and validates the parent rules before\ninvoking the generator. Pass those rules through so `Redirect_to_parent`\ncan reuse them instead of recomputing the parent directory and repeating\nthe memo lookup. This also removes the mutual recursion between\n`call_rules_generator` and `gen_rules` without changing rule-loading\nbehavior.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T00:11:57+08:00",
+          "tree_id": "882243c507e9c83354a44ef293a3ac931c5e9571",
+          "url": "https://github.com/ocaml/dune/commit/ae138aa92c4b0ac3c99ed58dbceacfc1d661ba9b"
+        },
+        "date": 1796315208373,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3693460264733334,
             "unit": "seconds"
           }
         ]

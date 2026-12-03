@@ -2,6 +2,7 @@ Here we test the assembly language rules for stubs and foreign libraries.
 
   $ cat > dune-project <<EOF
   > (lang dune 3.26)
+  > (generate_compile_commands true)
   > EOF
 
 We build an archive from an assembly file, without mixed-language declarations

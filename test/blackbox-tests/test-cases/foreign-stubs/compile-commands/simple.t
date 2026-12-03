@@ -1,6 +1,7 @@
 Test that compile_commands.json is generated for C stubs.
 
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
 
 Create a simple library with a C stub:
 
@@ -50,7 +51,8 @@ building them just to generate the database. Cover sources in subdirectories.
 
   $ mkdir -p editor/stubs
   $ cd editor
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
   $ cat > dune <<'EOF'
   > (include_subdirs unqualified)
   > (foreign_library

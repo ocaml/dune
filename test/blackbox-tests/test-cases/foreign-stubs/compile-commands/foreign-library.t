@@ -1,6 +1,7 @@
 Test compile_commands.json with foreign_library stanzas and include directories.
 
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
 
 First, create a library that exposes headers:
 

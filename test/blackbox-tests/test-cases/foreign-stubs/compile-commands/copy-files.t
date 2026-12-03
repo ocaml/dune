@@ -2,10 +2,9 @@ Compilation database discovery must not load directory contents while
 registering root rules. Doing so creates a cycle when copy_files needs those
 root rules to discover its inputs (issue #16516).
 
-The regression affects even workspaces without foreign code. Language 3.22
-works because compilation database generation is disabled.
+With discovery off by default, the copy does not introduce a cycle.
 
-  $ make_dune_project 3.22
+  $ make_dune_project 3.26
   $ echo hello > file.txt
   $ mkdir foo
   $ echo '(copy_files ../file.txt)' > foo/dune
@@ -14,7 +13,9 @@ works because compilation database generation is disabled.
   hello
   $ test ! -f compile_commands.json
 
-  $ make_dune_project 3.23
+Opting in still triggers the cycle even though there is no foreign code.
+
+  $ echo '(generate_compile_commands true)' >> dune-project
   $ dune build foo/file.txt @check
   Error: Dependency cycle between:
      Computing directory contents of _build/default/foo
@@ -167,7 +168,6 @@ Unrelated generated files must not be inspected while collecting the database.
 Here a report rule depends on the database and produces a directory target.
 Enumerating that target for an unrelated copy_files stanza creates a cycle.
 
-  $ echo '(using directory-targets 0.1)' >> dune-project
   $ cat >> dune <<EOF
   > (rule
   >  (target (dir reports))
@@ -203,7 +203,8 @@ A workspace containing only disabled foreign stanzas currently has no
 compilation database target.
 
   $ mkdir disabled && cd disabled
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
   $ cat > dune <<EOF
   > (foreign_library
   >  (archive_name disabled)

@@ -1,6 +1,7 @@
 Test that compile_commands.json includes entries for executable stubs.
 
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
 
 Create an executable with a C stub:
 

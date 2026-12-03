@@ -1,6 +1,7 @@
 Test that compile_commands.json matches actual C compiler invocations from trace.
 
-  $ make_dune_project 3.23
+  $ make_dune_project 3.26
+  $ echo '(generate_compile_commands true)' >> dune-project
 
 Create a library with a C stub:
 

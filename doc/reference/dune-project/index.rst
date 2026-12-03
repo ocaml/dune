@@ -27,6 +27,7 @@ Additionally, they can contains the following stanzas.
   expand_aliases_in_sandbox
   explicit_js_mode
   formatting
+  generate_compile_commands
   generate_opam_files
   homepage
   implicit_transitive_deps

@@ -101,6 +101,7 @@ pages and modules reference each other:
   $ find _build/default/_doc/_html/my_pkg/my_pkg.foo -name '*.html' | sort
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/draft.html
+  _build/default/_doc/_html/my_pkg/my_pkg.foo/index.html
   $ grep -o '<p>Page.*</p>' _build/default/_doc/_html/my_pkg/index.html
   <p>Page: <a href="my_pkg.foo/draft.html"><code>draft</code></a>. Module: <a href="my_pkg.foo/Foo/index.html"><code>Foo</code></a>.</p>
   $ grep -o '<p>See.*</p>' \

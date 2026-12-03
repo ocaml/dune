@@ -30,38 +30,47 @@ landing page of a package lists its pages and libraries.
   _build/default/_doc/_html/my_pkg/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.bar/A/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.bar/B/index.html
+  _build/default/_doc/_html/my_pkg/my_pkg.bar/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
+  _build/default/_doc/_html/my_pkg/my_pkg.foo/index.html
 
 The landing page of a library:
 
   $ grep -o '<a href="[^"]*"><code>[^<]*</code>' \
   >   _build/default/_doc/_html/my_pkg/my_pkg.bar/index.html
-  grep: _build/default/_doc/_html/my_pkg/my_pkg.bar/index.html: No such file or directory
-  [2]
+  <a href="A/index.html"><code>A</code>
+  <a href="B/index.html"><code>B</code>
 
 The landing page of the package:
 
   $ cat _build/default/_doc/_mlds/my_pkg/index.mld
-  {0 my_pkg index}
-  {1 Library my_pkg.bar}
-  This library exposes the following toplevel modules:
-  {!modules:A B}
-  {1 Library my_pkg.foo}
-  The entry point of this library is the module:
-  {!module-Foo}.
+  {0 my_pkg}
+  
+  
+  
+  {!/my_pkg/guide}
+  {1 API}
+  
+  {2 Library my_pkg.bar}
+  {!modules: A B}
+  
+  {2 Library my_pkg.foo}
+  {!modules: Foo}
+  
+  
 
 The sidebar:
 
   $ grep -o '<nav class="odoc-toc odoc-global-toc">.*</nav>' \
   >   _build/default/_doc/_html/my_pkg/index.html
-  <nav class="odoc-toc odoc-global-toc"><ul><li><a href="#" class="current_unit">my_pkg index</a><ul><li><a href="guide.html">Guide</a></li><li>my_pkg.bar<ul><li><a href="my_pkg.bar/A/index.html">A</a></li><li><a href="my_pkg.bar/B/index.html">B</a></li></ul></li><li>my_pkg.foo<ul><li><a href="my_pkg.foo/Foo/index.html">Foo</a></li></ul></li></ul></li></ul></nav>
+  <nav class="odoc-toc odoc-global-toc"><ul><li><a href="#" class="current_unit">my_pkg</a><ul><li><a href="guide.html">Guide</a></li><li>Library <code>my_pkg.bar</code><ul><li><a href="my_pkg.bar/A/index.html">A</a></li><li><a href="my_pkg.bar/B/index.html">B</a></li></ul></li><li>Library <code>my_pkg.foo</code><ul><li><a href="my_pkg.foo/Foo/index.html">Foo</a></li></ul></li></ul></li></ul></nav>
 
 The landing page of the documentation:
 
   $ grep -o '<h[12][^>]*>.*</h[12]>\|<a href="[^"]*"[^>]*>[^<]*</a>' \
   >   _build/default/_doc/_html/index.html
-  <h2>OCaml package documentation</h2>
-  <a href="my_pkg/index.html">my_pkg</a>
+  <h1 id="list-of-all-packages"><a href="#list-of-all-packages" class="anchor"></a>List of all packages</h1>
+  <a href="my_pkg/index.html" title="index">my_pkg</a>
 
 A page installed at the path of the landing page of a library:
 

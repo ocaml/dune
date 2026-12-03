@@ -46,3 +46,14 @@ Build both contexts
   $ dune build @@_build/foo/pkg-install
   building from foo
   version: 0.0.2
+
+Package commands currently miss paths selected only by contexts.
+
+  $ dune describe pkg lock foo.lock
+  Error: The following directories are not lock directories in this workspace:
+  - foo.lock
+  This workspace contains the following lock directories:
+  - dune.lock
+  [1]
+  $ dune pkg print-solver-env --all 2>&1 | grep '^Solver environment for'
+  Solver environment for lock directory dune.lock:

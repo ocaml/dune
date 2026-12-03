@@ -493,11 +493,14 @@ let source_paths_to_ignore ~dir build_dir_only_sub_dirs rules : source_paths_to_
       (* Check if this rule defines any file targets that conflict with internal Dune
            directories listed in [build_dir_only_sub_dirs]. We don't check directory
            targets as these are already checked earlier. *)
-      (match
-         Filename.Set.find target_filenames ~f:(Subdir_set.mem build_dir_only_sub_dirs)
-       with
-       | None -> ()
-       | Some target_name -> report_rule_internal_dir_conflict target_name (Rule.loc rule));
+      if not (Subdir_set.is_empty build_dir_only_sub_dirs)
+      then (
+        match
+          Filename.Set.find target_filenames ~f:(Subdir_set.mem build_dir_only_sub_dirs)
+        with
+        | None -> ()
+        | Some target_name ->
+          report_rule_internal_dir_conflict target_name (Rule.loc rule));
       (match mode with
        | Standard | Fallback -> iter ~filenames ~dirnames rules
        | Ignore_source_files ->
@@ -669,12 +672,15 @@ and descendants_to_keep
       | Some p -> Dir_set.union acc (Dir_set.singleton p))
   in
   let subdirs_to_keep =
-    let source_dirs_to_keep =
-      Filename.Array.Set.fold source_dirs ~init:Dir_set.empty ~f:(fun path acc ->
-        let path = Path.Local.relative_fname Path.Local.root path in
-        Dir_set.union acc (Dir_set.singleton path))
-    in
-    Dir_set.union (Subdir_set.to_dir_set build_dir_only_sub_dirs) source_dirs_to_keep
+    if Filename.Array.Set.is_empty source_dirs
+    then Subdir_set.to_dir_set build_dir_only_sub_dirs
+    else (
+      let source_dirs =
+        Filename.Array.Set.fold source_dirs ~init:Filename.Set.empty ~f:(fun fn acc ->
+          Filename.Set.add acc fn)
+        |> Subdir_set.of_set
+      in
+      Subdir_set.union build_dir_only_sub_dirs source_dirs |> Subdir_set.to_dir_set)
   in
   Dir_set.union_all
     [ rules_generated_in; subdirs_to_keep; allowed_grand_descendants_of_parent ]
@@ -692,12 +698,17 @@ and load_build_directory_exn
       Path.Build.Map.find build_dir_only_sub_dirs dir
       |> Option.value ~default:Subdir_set.empty
     in
-    Path.Build.Map.iteri directory_targets ~f:(fun dir_target loc ->
-      let name = Path.Build.basename dir_target in
-      if
-        Path.Build.equal (Path.Build.parent_exn dir_target) dir
-        && Subdir_set.mem build_dir_only_sub_dirs name
-      then report_rule_internal_dir_conflict name loc);
+    if
+      not
+        (Subdir_set.is_empty build_dir_only_sub_dirs
+         || Path.Build.Map.is_empty directory_targets)
+    then
+      Path.Build.Map.iteri directory_targets ~f:(fun dir_target loc ->
+        let name = Path.Build.basename dir_target in
+        if
+          Path.Build.equal (Path.Build.parent_exn dir_target) dir
+          && Subdir_set.mem build_dir_only_sub_dirs name
+        then report_rule_internal_dir_conflict name loc);
     let* rules_produced = Memo.Lazy.force rules in
     let rules =
       let dir = Path.build dir in

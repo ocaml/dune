@@ -57,3 +57,6 @@ type toplevel_subdirs =
 
 val toplevel_subdirs : 'w t -> toplevel_subdirs
 val just_the_root : 'w t
+
+(** [of_subdirs s] is the set containing each immediate subdirectory in [s]. *)
+val of_subdirs : Filename.Set.t -> 'w t

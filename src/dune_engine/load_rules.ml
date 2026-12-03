@@ -42,92 +42,46 @@ module Loaded = struct
   let no_rules ~allowed_subdirs =
     Build { allowed_subdirs; rules_here = no_rules_here; aliases = Alias.Name.Map.empty }
   ;;
+
+  let empty_source = Source { filenames = Filename.Array.Set.empty }
+  let empty_build = no_rules ~allowed_subdirs:Dir_set.empty
 end
 
-module Dir_triage = struct
-  module Build_directory = struct
-    (* invariant: [dir = context_name / sub_dir] *)
-    type t =
-      { dir : Path.Build.t
-      ; context_name : Context_name.t
-      ; context_type : Context_type.t
-      ; sub_dir : Path.Source.t
-      }
-
-    (* It's ok to only compare and hash the [dir] field because of the
-       invariant. *)
-    let equal a b = Path.Build.equal a.dir b.dir
-    let hash t = Path.Build.hash t.dir
-    let to_dyn t = Path.Build.to_dyn t.dir
-
-    let parent t =
-      Option.map (Path.Source.parent t.sub_dir) ~f:(fun sub_dir ->
-        { t with dir = Path.Build.parent_exn t.dir; sub_dir })
-    ;;
-  end
-
+module Build_directory = struct
+  (* invariant: [dir = context_name / sub_dir] *)
   type t =
-    | Known of Loaded.t
-    | Build_directory of Build_directory.t
+    { dir : Path.Build.t
+    ; context_name : Context_name.t
+    ; context_type : Context_type.t
+    ; sub_dir : Path.Source.t
+    }
 
-  let empty_source = Known (Source { filenames = Filename.Array.Set.empty })
-  let no_rules = Known (Loaded.no_rules ~allowed_subdirs:Dir_set.empty)
+  (* It's ok to only compare and hash the [dir] field because of the
+     invariant. *)
+  let equal a b = Path.Build.equal a.dir b.dir
+  let hash t = Path.Build.hash t.dir
+  let to_dyn t = Path.Build.to_dyn t.dir
+
+  let parent t =
+    Option.map (Path.Source.parent t.sub_dir) ~f:(fun sub_dir ->
+      { t with dir = Path.Build.parent_exn t.dir; sub_dir })
+  ;;
+
+  let find dir =
+    match Dpath.Target_dir.of_target dir with
+    | Regular Root | Invalid _ -> Memo.return None
+    | Anonymous_action _ ->
+      User_error.raise
+        [ Pp.textf
+            "%s is an internal directory reserved by Dune."
+            (Path.Build.to_string_maybe_quoted dir)
+        ]
+    | Regular (With_context (context_name, sub_dir)) ->
+      let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
+      Option.map (Context_name.Map.find contexts context_name) ~f:(fun context_type ->
+        { dir; context_name; context_type; sub_dir })
+  ;;
 end
-
-let get_dir_triage ~dir =
-  match (dir : Path.t) with
-  | In_source_tree dir ->
-    let module Source_tree = (val (Build_config.get ()).source_tree) in
-    Source_tree.find_dir dir
-    >>| (function
-     | None -> Dir_triage.empty_source
-     | Some dir -> Dir_triage.Known (Source { filenames = Source_tree.Dir.filenames dir }))
-  | External dir_ext ->
-    let+ filenames =
-      Fs_memo.dir_contents (External dir_ext)
-      >>| function
-      | Error (Unix.ENOENT, _, _) -> Filename.Array.Set.empty
-      | Error unix_error ->
-        User_warning.emit
-          [ Pp.textf "Unable to read %s" (Path.to_string_maybe_quoted dir)
-          ; Unix_error.Detailed.pp_reason unix_error
-          ];
-        Filename.Array.Set.empty
-      | Ok filenames ->
-        Fs_memo.Dir_contents.to_list filenames
-        |> List.filter_map ~f:(fun (filename, kind) ->
-          match kind with
-          | Unix.S_DIR -> None
-          | _ -> Some filename)
-        |> Filename.Array.Set.of_list
-    in
-    Dir_triage.Known (External { filenames })
-  | In_build_dir dir ->
-    (match Dpath.Target_dir.of_target dir with
-     | Regular Root ->
-       let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
-       let allowed_subdirs =
-         Dpath.Build.anonymous_actions_dir_basename
-         :: Context_name.Map.to_list_map contexts ~f:(fun name _ ->
-           Context_name.to_filename name)
-         |> Subdir_set.of_list
-         |> Subdir_set.to_dir_set
-       in
-       Dir_triage.Known (Loaded.no_rules ~allowed_subdirs)
-     | Anonymous_action _ ->
-       User_error.raise
-         [ Pp.textf
-             "%s is an internal directory reserved by Dune."
-             (Path.Build.to_string_maybe_quoted dir)
-         ]
-     | Invalid _ -> Memo.return Dir_triage.no_rules
-     | Regular (With_context (context_name, sub_dir)) ->
-       let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
-       (match Context_name.Map.find contexts context_name with
-        | None -> Dir_triage.no_rules
-        | Some context_type ->
-          Dir_triage.Build_directory { dir; context_name; context_type; sub_dir }))
-;;
 
 let describe_rule (rule : Rule.t) =
   Pp.text
@@ -484,8 +438,7 @@ let combine_gen_rules_result ~parent ~child =
 ;;
 
 let rec call_rules_generator
-          ({ Dir_triage.Build_directory.dir; context_name; context_type = _; sub_dir } as
-           d)
+          ({ Build_directory.dir; context_name; context_type = _; sub_dir } as d)
   =
   let sub_dir_components = Path.Source.explode sub_dir |> Filename.L.to_string in
   (Build_config.get ()).rule_generator context_name ~dir sub_dir_components
@@ -496,7 +449,7 @@ let rec call_rules_generator
       "[gen_rules] did not specify rules for the context"
       [ "context_name", Context_name.to_dyn context_name ]
   | Redirect_to_parent child ->
-    (match Dir_triage.Build_directory.parent d with
+    (match Build_directory.parent d with
      | None ->
        Code_error.raise
          "[gen_rules] returned Redirect_to_parent on a root directory"
@@ -507,7 +460,7 @@ let rec call_rules_generator
        combine_gen_rules_result ~parent ~child)
 
 and gen_rules_impl d =
-  match Dir_triage.Build_directory.parent d with
+  match Build_directory.parent d with
   | None -> call_rules_generator d
   | Some d' ->
     gen_rules d'
@@ -521,7 +474,7 @@ and gen_rules_impl d =
 and gen_rules x = Memo.exec (Lazy.force gen_rules_memo) x
 
 and gen_rules_memo =
-  lazy (Memo.create ~input:(module Dir_triage.Build_directory) "gen-rules" gen_rules_impl)
+  lazy (Memo.create ~input:(module Build_directory) "gen-rules" gen_rules_impl)
 ;;
 
 let report_rule_internal_dir_conflict target_name loc =
@@ -689,7 +642,7 @@ and allowed_by_parent ~dir =
   allowed_dirs ~dir:(Path.Build.parent_exn dir) ~subdir:(Path.Build.basename dir)
 
 and descendants_to_keep
-      { Dir_triage.Build_directory.dir; context_name = _; context_type; sub_dir }
+      { Build_directory.dir; context_name = _; context_type; sub_dir }
       (build_dir_only_sub_dirs : Subdir_set.t)
       ~source_dirs
       rules_produced
@@ -741,8 +694,7 @@ and descendants_to_keep
     [ rules_generated_in; subdirs_to_keep; allowed_grand_descendants_of_parent ]
 
 and load_build_directory_exn
-      ({ Dir_triage.Build_directory.dir; context_name; context_type; sub_dir } as
-       build_dir)
+      ({ Build_directory.dir; context_name; context_type; sub_dir } as build_dir)
   =
   (* Load all the rules *)
   gen_rules build_dir
@@ -830,10 +782,50 @@ and load_build_directory_exn
 
 and load_dir_impl ~dir : Loaded.t Memo.t =
   Dune_trace.emit Debug (fun () -> Dune_trace.Event.load_dir dir);
-  get_dir_triage ~dir
-  >>= function
-  | Known l -> Memo.return l
-  | Build_directory x -> load_build_directory_exn x
+  match (dir : Path.t) with
+  | In_source_tree dir ->
+    let module Source_tree = (val (Build_config.get ()).source_tree) in
+    Source_tree.find_dir dir
+    >>| (function
+     | None -> Loaded.empty_source
+     | Some dir -> Loaded.Source { filenames = Source_tree.Dir.filenames dir })
+  | External dir_ext ->
+    let+ filenames =
+      Fs_memo.dir_contents (External dir_ext)
+      >>| function
+      | Error (Unix.ENOENT, _, _) -> Filename.Array.Set.empty
+      | Error unix_error ->
+        User_warning.emit
+          [ Pp.textf "Unable to read %s" (Path.to_string_maybe_quoted dir)
+          ; Unix_error.Detailed.pp_reason unix_error
+          ];
+        Filename.Array.Set.empty
+      | Ok filenames ->
+        Fs_memo.Dir_contents.to_list filenames
+        |> List.filter_map ~f:(fun (filename, kind) ->
+          match kind with
+          | Unix.S_DIR -> None
+          | _ -> Some filename)
+        |> Filename.Array.Set.of_list
+    in
+    Loaded.External { filenames }
+  | In_build_dir dir ->
+    if Path.Build.is_root dir
+    then
+      let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
+      let allowed_subdirs =
+        Dpath.Build.anonymous_actions_dir_basename
+        :: Context_name.Map.to_list_map contexts ~f:(fun name _ ->
+          Context_name.to_filename name)
+        |> Subdir_set.of_list
+        |> Subdir_set.to_dir_set
+      in
+      Loaded.no_rules ~allowed_subdirs
+    else
+      Build_directory.find dir
+      >>= (function
+       | None -> Memo.return Loaded.empty_build
+       | Some build_dir -> load_build_directory_exn build_dir)
 
 and load_dir_memo =
   lazy
@@ -860,10 +852,10 @@ let is_under_directory_target p =
     (match Path.Build.parent p with
      | None -> Memo.return false
      | Some dir ->
-       get_dir_triage ~dir:(Path.build dir)
+       Build_directory.find dir
        >>= (function
-        | Known _ -> Memo.return false
-        | Build_directory d ->
+        | None -> Memo.return false
+        | Some d ->
           gen_rules d
           >>| (function
            | Under_directory_target _ -> true

@@ -43,10 +43,18 @@ Before Dune 3.26, doc and dev-setup dependencies are not locked:
   Dependencies common to all supported platforms:
   - dep.0.0.1
 
-Starting with Dune 3.26, dev-setup dependencies of local packages are locked,
-but not those of locked packages:
+Starting with Dune 3.26, dev-setup dependencies of local packages are locked.
+Bumping the project to 3.26 thus requires regenerating the lock directory:
 
   $ write_project 3.26
+  $ dune build
+  Error: The lock dir is not in sync with your dune-workspace "with-dev-setup"
+  qualifier.
+  Hint: Regenerate the lockdir by running 'dune pkg lock'
+  [1]
+
+Dev-setup dependencies of locked packages are still not locked:
+
   $ dune pkg lock
   Solution for dune.lock
   

@@ -225,10 +225,13 @@ and should reuse the cached solve.
   $ dune trace cat | jq -s 'include "dune"; any(.[] | actionNames; . == "lock")'
   false
 
-Changing the lock mode must regenerate the lock directory with versioned paths.
+Changing the lock mode must regenerate the lock directory with portable metadata.
 
   $ DUNE_CONFIG__PORTABLE_LOCK_DIR=enabled dune build @pkg-install
-  $ test -f _build/_private/default/.lock/dune.lock/polled-env.0.0.1.pkg
+  $ grep '^(solved_for_platforms' _build/_private/default/.lock/dune.lock/lock.dune
+  (solved_for_platforms
+  $ dune trace cat | jq -s 'include "dune"; any(.[] | actionNames; . == "lock")'
+  true
 
 Host variables ignored by portable solving do not invalidate that solution.
 

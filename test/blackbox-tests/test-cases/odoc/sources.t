@@ -28,26 +28,30 @@ The library has an internal module, Util, which has no interface:
   _build/default/_doc/_html/my_pkg/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/index.html
+  _build/default/_doc/_html/my_pkg/src/index.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/foo.ml.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/util.ml.html
 
 The documentation of the module links to its source:
 
   $ grep -o '<a href="[^"]*" class="source_link">Source</a>' \
   >   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
-  [1]
+  <a href="../../src/my_pkg.foo/foo.ml.html" class="source_link">Source</a>
+  <a href="../../src/my_pkg.foo/foo.ml.html#val-x" class="source_link">Source</a>
 
 The source of a module links to the source of the modules it uses:
 
   $ grep -o 'href="util.ml.html[^"]*"' \
   >   _build/default/_doc/_html/my_pkg/src/my_pkg.foo/foo.ml.html
-  grep: _build/default/_doc/_html/my_pkg/src/my_pkg.foo/foo.ml.html: No such file or directory
-  [2]
+  href="util.ml.html#val-double"
 
 The sources in the JSON output:
 
   $ dune build @doc-json
   $ find _build/default/_doc/_html/my_pkg/src -name '*.json' | sort
-  find: '_build/default/_doc/_html/my_pkg/src': No such file or directory
-  [1]
+  _build/default/_doc/_html/my_pkg/src/index.html.json
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/foo.ml.html.json
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/util.ml.html.json
 
 Two modules of a library whose sources have the same name, in different
 directories:
@@ -61,15 +65,15 @@ directories:
   $ echo 'let x = 2' > bar/b/x.ml
   $ dune build @doc
   $ find _build/default/_doc/_html/my_pkg/src/my_pkg.bar -name '*.html' | sort
-  find: '_build/default/_doc/_html/my_pkg/src/my_pkg.bar': No such file or directory
-  [1]
+  _build/default/_doc/_html/my_pkg/src/my_pkg.bar/a/x.ml.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.bar/b/x.ml.html
 
 The sources of the package have a landing page:
 
   $ grep -o '<h1[^>]*>.*</h1>\|<p>.*</p>' \
   >   _build/default/_doc/_html/my_pkg/src/index.html
-  grep: _build/default/_doc/_html/my_pkg/src/index.html: No such file or directory
-  [2]
+  <h1 id="sources"><a href="#sources" class="anchor"></a>Sources</h1>
+  <p>This contains the rendered source for <code>my_pkg</code>. Use the sidebar to navigate them.</p>
 
 A page installed at the path of the landing page of the sources replaces it:
 
@@ -95,3 +99,7 @@ An asset conflicting with the source of a module:
   >  (files (foo.html as src/my_pkg.foo/foo.ml.html)))
   > EOF
   $ dune build @doc
+  Error: Package my_pkg has an asset src/my_pkg.foo/foo.ml.html that conflicts
+  with the rendered source of foo/foo.ml.
+  -> required by alias doc
+  [1]

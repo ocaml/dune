@@ -41,11 +41,13 @@ Test markdown generation with package documentation (.mld files)
   _build/default/_doc/_markdown/example/example/Example.md
   _build/default/_doc/_markdown/example/example/index.md
   _build/default/_doc/_markdown/example/index.md
+  _build/default/_doc/_markdown/example/src/index.md
   _build/default/_doc/_markdown/index.md
 
   $ ls _build/default/_doc/_markdown/example/
   example
   index.md
+  src
 
   $ dune build @doc-markdown
 
@@ -54,7 +56,9 @@ Test markdown generation with package documentation (.mld files)
   _build/default/_doc/_html/example/example/Example/index.html
   _build/default/_doc/_html/example/example/index.html
   _build/default/_doc/_html/example/index.html
+  _build/default/_doc/_html/example/src/index.html
   _build/default/_doc/_html/index.html
   _build/default/_doc/_markdown/example/example/index.md
   _build/default/_doc/_markdown/example/index.md
+  _build/default/_doc/_markdown/example/src/index.md
   _build/default/_doc/_markdown/index.md

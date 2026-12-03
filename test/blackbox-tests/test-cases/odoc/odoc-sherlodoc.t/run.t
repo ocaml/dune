@@ -6,14 +6,21 @@ This test generates documentation using odoc for a library:
 This test if `.odocl` files are generated
   $ find _build/default/_doc/_odocls -name '*.odocl' | sort -n
   _build/default/_doc/_odocls/bar/bar/bar.odocl
+  _build/default/_doc/_odocls/bar/bar/impl-bar.odocl
   _build/default/_doc/_odocls/bar/bar/page-index.odocl
   _build/default/_doc/_odocls/bar/page-index.odocl
+  _build/default/_doc/_odocls/bar/src/page-index.odocl
   _build/default/_doc/_odocls/foo/foo.byte/foo_byte.odocl
+  _build/default/_doc/_odocls/foo/foo.byte/impl-foo_byte.odocl
   _build/default/_doc/_odocls/foo/foo.byte/page-index.odocl
   _build/default/_doc/_odocls/foo/foo/foo.odocl
   _build/default/_doc/_odocls/foo/foo/foo2.odocl
+  _build/default/_doc/_odocls/foo/foo/impl-foo.odocl
+  _build/default/_doc/_odocls/foo/foo/impl-foo2.odocl
+  _build/default/_doc/_odocls/foo/foo/impl-foo3.odocl
   _build/default/_doc/_odocls/foo/foo/page-index.odocl
   _build/default/_doc/_odocls/foo/page-index.odocl
+  _build/default/_doc/_odocls/foo/src/page-index.odocl
   _build/default/_doc/_odocls/page-index.odocl
 
   $ find . -name '*.js' | sort -n
@@ -28,6 +35,7 @@ This test if `.odocl` files are generated
   /*   - ../../_odocls/bar/page-index.odocl */
   /*   - --favored ../../_odocls/bar/bar/bar.odocl */
   /*   - --favored ../../_odocls/bar/bar/page-index.odocl */
+  /*   - --favored ../../_odocls/bar/src/page-index.odocl */
   $ cat ./_build/default/_doc/_html/foo/db.js
   /* Sherlodoc DB for: */
   /*   - ../../_odocls/foo/page-index.odocl */
@@ -36,6 +44,7 @@ This test if `.odocl` files are generated
   /*   - --favored ../../_odocls/foo/foo/foo2.odocl */
   /*   - --favored ../../_odocls/foo/foo/foo.odocl */
   /*   - --favored ../../_odocls/foo/foo/page-index.odocl */
+  /*   - --favored ../../_odocls/foo/src/page-index.odocl */
 
 
 

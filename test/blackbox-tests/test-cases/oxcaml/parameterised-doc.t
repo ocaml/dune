@@ -88,14 +88,18 @@ library:
   _build/default/_doc/_odocls/project/page-index.odocl
   _build/default/_doc/_odocls/project/project.param/page-index.odocl
   _build/default/_doc/_odocls/project/project.param/param.odocl
+  _build/default/_doc/_odocls/project/project.param_impl/impl-param_impl.odocl
   _build/default/_doc/_odocls/project/project.param_impl/page-index.odocl
   _build/default/_doc/_odocls/project/project.param_impl/param_impl.odocl
+  _build/default/_doc/_odocls/project/project.plib/impl-plib.odocl
   _build/default/_doc/_odocls/project/project.plib/page-index.odocl
   _build/default/_doc/_odocls/project/project.plib/plib.odocl
+  _build/default/_doc/_odocls/project/project.user/impl-user.odocl
   _build/default/_doc/_odocls/project/project.user/page-index.odocl
   _build/default/_doc/_odocls/project/project.user/user.odocl
   _build/default/_doc/_odocls/project/project.virt/page-index.odocl
   _build/default/_doc/_odocls/project/project.virt/virt.odocl
+  _build/default/_doc/_odocls/project/src/page-index.odocl
 
 The package index lists them all:
 

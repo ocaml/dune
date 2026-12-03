@@ -55,6 +55,8 @@ The assets in the HTML output:
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/schema.svg
+  _build/default/_doc/_html/my_pkg/src/index.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/foo.ml.html
 
 References to the assets, from a page and from a module:
 
@@ -78,6 +80,8 @@ The assets in the JSON output:
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/schema.svg
+  _build/default/_doc/_html/my_pkg/src/index.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/foo.ml.html
 
 Two assets installed at the same path in the documentation:
 

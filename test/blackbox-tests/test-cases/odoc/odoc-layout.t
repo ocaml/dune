@@ -37,13 +37,18 @@ and HTML go under _doc.
   $ find _build/default -name '*.odoc' | LC_ALL=C sort
   _build/default/_doc/_odoc/my_pkg/my_pkg.__private__.priv/priv.odoc
   _build/default/_doc/_odoc/my_pkg/my_pkg.bar/bar.odoc
+  _build/default/_doc/_odoc/my_pkg/my_pkg.bar/impl-bar.odoc
   _build/default/_doc/_odoc/my_pkg/my_pkg.bar/page-index.odoc
   _build/default/_doc/_odoc/my_pkg/my_pkg.foo/foo.odoc
   _build/default/_doc/_odoc/my_pkg/my_pkg.foo/foo__A.odoc
   _build/default/_doc/_odoc/my_pkg/my_pkg.foo/foo__B.odoc
+  _build/default/_doc/_odoc/my_pkg/my_pkg.foo/impl-foo.odoc
+  _build/default/_doc/_odoc/my_pkg/my_pkg.foo/impl-foo__A.odoc
+  _build/default/_doc/_odoc/my_pkg/my_pkg.foo/impl-foo__B.odoc
   _build/default/_doc/_odoc/my_pkg/my_pkg.foo/page-index.odoc
   _build/default/_doc/_odoc/solo@e3b9de2fb703/solo.odoc
   _build/default/_doc/_odoc_pages/my_pkg/page-index.odoc
+  _build/default/_doc/_odoc_pages/my_pkg/src/page-index.odoc
   _build/default/_doc/_odoc_pages/page-index.odoc
 
   $ find _build/default/_doc/_html -name '*.html' | LC_ALL=C sort
@@ -56,15 +61,23 @@ and HTML go under _doc.
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/B/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/index.html
+  _build/default/_doc/_html/my_pkg/src/index.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.bar/bar.ml.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/a.ml.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/b.ml.html
   _build/default/_doc/_html/solo@e3b9de2fb703/Solo/index.html
 
   $ find _build/default -name '*.odocl' | LC_ALL=C sort
   _build/default/_doc/_odocls/my_pkg/my_pkg.__private__.priv/priv.odocl
   _build/default/_doc/_odocls/my_pkg/my_pkg.bar/bar.odocl
+  _build/default/_doc/_odocls/my_pkg/my_pkg.bar/impl-bar.odocl
   _build/default/_doc/_odocls/my_pkg/my_pkg.bar/page-index.odocl
   _build/default/_doc/_odocls/my_pkg/my_pkg.foo/foo.odocl
+  _build/default/_doc/_odocls/my_pkg/my_pkg.foo/impl-foo__A.odocl
+  _build/default/_doc/_odocls/my_pkg/my_pkg.foo/impl-foo__B.odocl
   _build/default/_doc/_odocls/my_pkg/my_pkg.foo/page-index.odocl
   _build/default/_doc/_odocls/my_pkg/page-index.odocl
+  _build/default/_doc/_odocls/my_pkg/src/page-index.odocl
   _build/default/_doc/_odocls/page-index.odocl
   _build/default/_doc/_odocls/solo@e3b9de2fb703/solo.odocl
 

@@ -33,6 +33,10 @@ landing page of a package lists its pages and libraries.
   _build/default/_doc/_html/my_pkg/my_pkg.bar/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/Foo/index.html
   _build/default/_doc/_html/my_pkg/my_pkg.foo/index.html
+  _build/default/_doc/_html/my_pkg/src/index.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.bar/a.ml.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.bar/b.ml.html
+  _build/default/_doc/_html/my_pkg/src/my_pkg.foo/foo.ml.html
 
 The landing page of a library:
 
@@ -63,7 +67,7 @@ The sidebar:
 
   $ grep -o '<nav class="odoc-toc odoc-global-toc">.*</nav>' \
   >   _build/default/_doc/_html/my_pkg/index.html
-  <nav class="odoc-toc odoc-global-toc"><ul><li><a href="#" class="current_unit">my_pkg</a><ul><li><a href="guide.html">Guide</a></li><li>Library <code>my_pkg.bar</code><ul><li><a href="my_pkg.bar/A/index.html">A</a></li><li><a href="my_pkg.bar/B/index.html">B</a></li></ul></li><li>Library <code>my_pkg.foo</code><ul><li><a href="my_pkg.foo/Foo/index.html">Foo</a></li></ul></li></ul></li></ul></nav>
+  <nav class="odoc-toc odoc-global-toc"><ul><li><a href="#" class="current_unit">my_pkg</a><ul><li><a href="guide.html">Guide</a></li><li>Library <code>my_pkg.bar</code><ul><li><a href="my_pkg.bar/A/index.html">A</a></li><li><a href="my_pkg.bar/B/index.html">B</a></li></ul></li><li>Library <code>my_pkg.foo</code><ul><li><a href="my_pkg.foo/Foo/index.html">Foo</a></li></ul></li><li><a href="src/index.html">Sources</a></li></ul></li></ul></nav>
 
 The landing page of the documentation:
 

@@ -49,7 +49,7 @@ let expander_for_artifacts t ~dir =
   let external_env = t.get_node dir >>= Env_node.external_env in
   let scope = Scope.DB.find_by_dir dir in
   let scope_host = scope_host ~scope t.context in
-  let+ project = Partitions.find_project ~dir in
+  let+ project = Dune_file.find_project ~dir in
   Expander.extend_env t.root_expander ~env:external_env
   |> Expander.set_scope ~dir ~project ~scope ~scope_host
 ;;
@@ -57,7 +57,7 @@ let expander_for_artifacts t ~dir =
 let expander t ~dir = t.get_expander dir
 
 let get_env_stanza ~dir =
-  Partitions.stanzas_in_dir dir
+  Dune_file.stanzas_in_dir dir
   >>= (function
    | None -> Memo.return None
    | Some dune_file ->
@@ -72,8 +72,8 @@ let get_env_stanza ~dir =
 let get_impl t dir =
   let inherit_from =
     Memo.lazy_ ~name:"inherited-environment-node" (fun () ->
-      let* project = Partitions.find_loaded_project ~dir in
-      if Path.Build.equal dir (Loaded_project.output_root project)
+      let* project = Dune_file.find_project ~dir in
+      if Dune_project.is_root project ~dir
       then Memo.Lazy.force t.default_env
       else (
         match Path.Build.parent dir with
@@ -309,7 +309,7 @@ let create ~(context : Context.t) ~(host : t option) ~packages =
            | None -> Env.remove base ~var:Env_path.var
            | Some value -> Env.add base ~var:Env_path.var ~value)
       in
-      let* stanzas = Partitions.dune_files context_name in
+      let* stanzas = Dune_file.dune_files ~root:(Context_name.build_dir context_name) in
       Site_env.add_packages_env context_name ~base stanzas packages)
     |> Memo.Lazy.force
   in
@@ -322,7 +322,7 @@ let create ~(context : Context.t) ~(host : t option) ~packages =
     in
     let scope = Scope.DB.find_by_dir (Context.build_dir context) in
     let scope_host = host_build_dir >>= Scope.DB.find_by_dir in
-    let+ project = Partitions.find_project ~dir:(Context.build_dir context) in
+    let+ project = Dune_file.find_project ~dir:(Context.build_dir context) in
     Expander.make_root ~project ~scope ~scope_host ~context ~env ~artifacts_host
   in
   (* Env node that represents the environment configured for the workspace. It

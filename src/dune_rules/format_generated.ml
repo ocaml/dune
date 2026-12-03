@@ -69,7 +69,7 @@ let source_path path =
 ;;
 
 let for_source ~dir source =
-  let* project = Partitions.find_project ~dir in
+  let* project = Dune_file.find_project ~dir in
   match Dune_project.format_generated_corrections project, source_path source with
   | false, _ | _, None -> Memo.return None
   | true, Some source_path ->

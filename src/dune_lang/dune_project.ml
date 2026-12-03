@@ -129,6 +129,8 @@ let dir_in_context dir =
     Code_error.raise "directory outside a build context" [ "dir", Path.Build.to_dyn dir ]
 ;;
 
+let is_root t ~dir = Path.Local.equal t.root (dir_in_context dir)
+
 let package_env t ~dir =
   let { exclusive_dir_packages = packages; exclusive_dirs_by_package = by_id; _ } = t in
   Package_mask.package_env ~dir ~packages ~by_id

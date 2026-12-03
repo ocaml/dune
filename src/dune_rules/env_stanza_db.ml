@@ -21,7 +21,7 @@ module Node = struct
   ;;
 
   let in_dir ~dir =
-    Partitions.stanzas_in_dir dir
+    Dune_file.stanzas_in_dir dir
     >>= function
     | None -> Memo.return None
     | Some stanzas ->
@@ -33,8 +33,8 @@ module Node = struct
 
   let rec by_dir dir =
     let parent =
-      let* project = Partitions.find_loaded_project ~dir in
-      if Path.Build.equal dir (Loaded_project.output_root project)
+      let* project = Dune_file.find_project ~dir in
+      if Dune_project.is_root project ~dir
       then by_context dir
       else (
         match Path.Build.parent dir with
@@ -139,9 +139,8 @@ module Inherit = struct
         (sprintf "%s-root" name)
         ~input:(module Path.Build)
         (fun dir ->
-           let* loaded_project = Partitions.find_loaded_project ~dir
+           let* project = Dune_file.find_project ~dir
            and* envs = Memo.Lazy.force for_context in
-           let project = Loaded_project.project loaded_project in
            let root = root context project in
            List.fold_left envs ~init:root ~f:(fun acc env -> f ~parent:acc ~dir env))
       |> Memo.exec
@@ -164,8 +163,8 @@ module Inherit = struct
               match Path.Build.parent path with
               | None -> Code_error.raise "invalid path" []
               | Some parent ->
-                let+ project = Partitions.find_loaded_project ~dir:path in
-                if Path.Build.equal (Loaded_project.output_root project) path
+                let+ project = Dune_file.find_project ~dir:path in
+                if Dune_project.is_root project ~dir:path
                 then `Root path
                 else `Parent parent
             in

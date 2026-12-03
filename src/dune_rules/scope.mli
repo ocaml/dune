@@ -8,7 +8,9 @@ type t
 
 val root : t -> Path.Build.t
 val project : t -> Dune_project.t
-val loaded_project : t -> Loaded_project.t
+
+(** The mounted package whose resolver the scope's project uses, if any. *)
+val owner : t -> Package.Name.t option
 
 (** Return the library database associated to this scope *)
 val libs : t -> Lib.DB.t

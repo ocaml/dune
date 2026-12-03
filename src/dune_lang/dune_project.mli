@@ -52,6 +52,10 @@ val display_path : t -> Path.Local.t -> Path.t
 (** A build directory's path in context: [_build/<context>/d] gives [d]. *)
 val dir_in_context : Path.Build.t -> Path.Local.t
 
+(** Whether the build directory [dir] is the root of the project in its
+    context. *)
+val is_root : t -> dir:Path.Build.t -> bool
+
 (** [dir] is in context. *)
 val stanza_parser : t -> dir:Path.Local.t -> Stanza.t list Decoder.t
 

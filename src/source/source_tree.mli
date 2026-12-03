@@ -51,12 +51,14 @@ val root : unit -> Dir.t Memo.t
 
 (** Load the tree at [logical_root] from its external or built backing. A
     [data_only] tree reads no dune file or project and keeps every
-    sub-directory. *)
+    sub-directory. The projects of the tree define [package] at its locked
+    version. *)
 val load_mounted
   :  loc:Loc.t
   -> logical_root:Path.Build.t
   -> backing_root:Source_tree_file.Backing.t
   -> data_only:bool
+  -> package:Package.Name.t * Package_version.t
   -> Dir.t Memo.t
 
 module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) : sig

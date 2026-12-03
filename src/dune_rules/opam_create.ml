@@ -371,7 +371,7 @@ let build_path ~build_dir pkg =
 
 let source_file_exists ~build_dir pkg =
   let opam_path = Path.Build.append_local build_dir (Package.opam_file pkg) in
-  let+ files = Partitions.source_files ~dir:(Path.Build.parent_exn opam_path) in
+  let+ files = Pkg_rules.source_files ~dir:(Path.Build.parent_exn opam_path) in
   Path.Build.Set.mem files opam_path
 ;;
 
@@ -508,11 +508,10 @@ let add_rules sctx project =
 
 module Gen_rules = Build_config.Gen_rules
 
-let gen_rules sctx ~dir ~loaded_project ~src_dir =
-  match loaded_project with
+let gen_rules sctx ~dir ~project ~src_dir =
+  match project with
   | None -> Gen_rules.no_rules
-  | Some loaded_project ->
-    let project = Loaded_project.visible_project loaded_project in
+  | Some project ->
     let project_root = Dune_project.root project in
     (match Path.Local.is_descendant src_dir ~of_:project_root with
      | false -> Gen_rules.no_rules

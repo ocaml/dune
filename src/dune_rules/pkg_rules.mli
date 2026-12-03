@@ -5,6 +5,17 @@ module Backing = Source_tree_file.Backing
 
 val package_of_artifact_path : Path.Build.t -> Package.Name.t option
 
+(** The mounted package a project belongs to: its root is in the package's
+    mount. Projects vendored inside a mount belong to it too. *)
+val project_owner : Dune_project.t -> Package.Name.t option
+
+(** The root of a project in a build context. *)
+val project_output_root : Context_name.t -> Dune_project.t -> Path.Build.t
+
+(** The root of the tree a project is loaded with: its context's build
+    directory, or its owner's mount. *)
+val project_tree_root : Context_name.t -> Dune_project.t -> Path.Build.t
+
 (** The same question for a directory named by its place in a context. *)
 val package_of_dir_in_context : Path.Local.t -> Package.Name.t option
 
@@ -42,6 +53,15 @@ val find_locked
   :  Context_name.t
   -> Package.Name.t
   -> (Candidate.t * [ `Opam | `Dune of Source_tree.Dir.t ]) option Memo.t
+
+(** The root of the source tree a build directory is in: the mount of a
+    package built by dune, or the build directory of the context. *)
+val root_of_dir : Path.Build.t -> Path.Build.t Memo.t
+
+(** The root of the source tree that defines a package: the build directory of
+    the context for a workspace package, the mount of a locked package built
+    by dune, and [None] otherwise. *)
+val root_of_package : Context_name.t -> Package.Name.t -> Path.Build.t option Memo.t
 
 (** The directory a package's mount copies its source from, when its source is
     mounted. *)
@@ -218,3 +238,36 @@ val setup_pkg_install_alias
   :  dir:Path.Build.t
   -> Context_name.t
   -> Build_config.Gen_rules.t
+
+(** The source directory of a build directory. The mount of a package that
+    isn't built by dune is no source: it is only data for its recipe. *)
+val source_tree_dir : dir:Path.Build.t -> Source_tree.Dir.t option Memo.t
+
+(** The source directory of the root of [dir]'s source tree. This root may
+    enclose several projects. *)
+val source_tree_root : dir:Path.Build.t -> Source_tree.Dir.t option Memo.t
+
+val source_files : dir:Path.Build.t -> Path.Build.Set.t Memo.t
+
+(** The packages whose stanzas a project keeps, [None] for all of them: those
+    selected on the command line in the workspace, and only its owner, when
+    enabled, in a mount. Build selection is separate from admitted package
+    definitions: for example, disabled packages still need their opam metadata
+    generated. *)
+val stanza_mask : Dune_project.t -> Package.Name.Set.t option Memo.t
+
+(** A mounted project with only the packages of its mask. *)
+val visible_project : Dune_project.t -> Dune_project.t Memo.t
+
+val project_packages : Dune_project.t -> Package.t Package.Name.Map.t Memo.t
+
+(** Dependency warning defaults of a project: mounted projects and vendored
+    workspace projects. *)
+val project_vendored_warnings : Dune_project.t -> bool Memo.t
+
+(** Dependency closure, over workspace and locked packages, for package search
+    narrowing. *)
+val package_closure_for_context
+  :  Context_name.t
+  -> Package.Name.t
+  -> Package.Name.Set.t Memo.t

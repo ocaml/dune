@@ -37,7 +37,6 @@ module Rule_plugin_runner = Rule_plugin_runner
 module Artifact_substitution = Artifact_substitution
 module Mach_o = Mach_o
 module Dune_load = Dune_load
-module Partitions = Partitions
 module Opam_create = Opam_create
 module Link_mode = Link_mode
 module Utop = Utop
@@ -79,6 +78,7 @@ end
 module Pkg_rules = struct
   let all_filtered_depexts = Pkg_rules.all_filtered_depexts
   let bin_paths_for_packages = Pkg_rules.bin_paths_for_packages
+  let source_tree_dir = Pkg_rules.source_tree_dir
 end
 
 module For_tests = struct

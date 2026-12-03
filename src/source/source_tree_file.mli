@@ -69,7 +69,11 @@ module Dir : sig
     -> logical_root:Path.Build.t
     -> backing_root:Backing.t
     -> data_only:bool
+    -> package:Package.Name.t * Package_version.t
     -> t
+
+  (** The locked package a mounted directory belongs to, with its version. *)
+  val mount_package : t -> (Package.Name.t * Package_version.t) option
 
   (** Whether the directory belongs to a mount read as data: no dune file or
       project is read in it, and every sub-directory is kept. *)

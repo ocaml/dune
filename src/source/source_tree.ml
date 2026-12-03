@@ -317,7 +317,12 @@ and find_dir_raw
            ~display_dir:(Source_tree_file.Dir.path path)
            ~files
            ~infer_from_opam_files:false
-           ~load_opam_file_with_contents)
+           ~load_opam_file_with_contents
+         >>| Option.map ~f:(fun project ->
+           match Source_tree_file.Dir.mount_package path with
+           | None -> project
+           | Some (package, version) ->
+             Dune_project.set_package_version project ~package ~version))
       >>| Option.value ~default:project)
   in
   contents readdir ~default_vcs ~path ~dune_file ~dirs_visited ~project ~dir_status:status
@@ -523,8 +528,10 @@ module Dir = struct
   end
 end
 
-let load_mounted ~loc ~logical_root ~backing_root ~data_only =
-  let dir = Source_tree_file.Dir.mounted ~loc ~logical_root ~backing_root ~data_only in
+let load_mounted ~loc ~logical_root ~backing_root ~data_only ~package =
+  let dir =
+    Source_tree_file.Dir.mounted ~loc ~logical_root ~backing_root ~data_only ~package
+  in
   find_dir_raw
     ~default_vcs:Ancestor_vcs
     ~path:dir

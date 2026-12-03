@@ -19,7 +19,7 @@ val make
   :  Context.t
   -> public_libs:Lib.DB.t
   -> db_by_project_dir:('a * Lib.DB.t) Path.Build.Map.t
-  -> projects_by_root:Loaded_project.t Path.Build.Map.t
+  -> projects_by_root:Dune_project.t Path.Build.Map.t
   -> (Path.Build.t * Rocq_stanza.Theory.t) list
   -> t
 

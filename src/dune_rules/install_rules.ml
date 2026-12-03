@@ -555,7 +555,7 @@ end = struct
         match kind with
         | File | Directory -> Memo.return ()
         | Source_tree ->
-          let+ dir = Partitions.source_tree_dir ~dir:entry.src in
+          let+ dir = Pkg_rules.source_tree_dir ~dir:entry.src in
           if Option.is_none dir
           then (
             let msg = Pp.text "This source directory does not exist" in
@@ -627,7 +627,7 @@ end = struct
   let package_entries (sctx, package_name) =
     let context = Super_context.context sctx in
     let ctx = Context.build_context context in
-    let* package = Partitions.find_package ctx.name package_name in
+    let* package = Dune_file.find_package ctx.name package_name in
     match package with
     | None -> Memo.return []
     | Some pkg ->
@@ -673,7 +673,7 @@ end = struct
           | Some opam_file -> file Lib opam_file "opam" :: deprecated_meta_and_dune_files
         in
         let pkg_dir = Package_paths.build_dir ctx pkg in
-        Partitions.source_tree_dir ~dir:pkg_dir
+        Pkg_rules.source_tree_dir ~dir:pkg_dir
         >>| function
         | None -> init
         | Some dir ->
@@ -691,7 +691,7 @@ end = struct
               Install.Entry.Sourced.Unexpanded.create entry :: acc)
             else acc)
       and+ entries =
-        let* stanzas = Partitions.stanzas_of_package ctx.name package_name
+        let* stanzas = Dune_file.stanzas_of_package ctx.name package_name
         and* package_db = Package_db.create ctx.name in
         List.rev stanzas
         |> Memo.parallel_map ~f:(fun (dune_file, stanza) ->
@@ -1257,7 +1257,7 @@ let packages_file_is_part_of path =
        (* A file of a mount belongs to its package when the package installs
           it. *)
        let context = Super_context.context sctx |> Context.name in
-       let* package = Partitions.find_package context name in
+       let* package = Dune_file.find_package context name in
        (match package with
         | None -> Memo.return Package.Id.Set.empty
         | Some package ->
@@ -1413,7 +1413,7 @@ let gen_package_install_file_rules sctx (package : Package.t) =
       ~f:(List.rev_map ~f:(fun (e : Install.Entry.Sourced.Expanded.t) -> e.entry.src))
     |> Action_builder.memoize "entries"
   in
-  let* dune_project = Partitions.find_project ~dir:pkg_build_dir in
+  let* dune_project = Dune_file.find_project ~dir:pkg_build_dir in
   let strict_package_deps = Dune_project.strict_package_deps dune_project in
   let packages =
     let open Action_builder.O in
@@ -1465,7 +1465,7 @@ let gen_package_install_file_rules sctx (package : Package.t) =
               (let open Memo.O in
                Package.Id.Set.to_list packages
                |> Memo.List.map ~f:(fun (pkg : Package.Id.t) ->
-                 Partitions.find_package build_context.name (Package.Id.name pkg)
+                 Dune_file.find_package build_context.name (Package.Id.name pkg)
                  >>| Option.value_exn))
           in
           ( ()

@@ -12,7 +12,7 @@ let files_with_filter dir ~filter =
     | In_source_tree dir -> Path.root, Source_tree.find_workspace_dir dir
     | otherwise ->
       let prefix_with, _ = Path.extract_build_context_dir_exn otherwise in
-      prefix_with, Partitions.source_tree_dir ~dir:(Path.as_in_build_dir_exn otherwise)
+      prefix_with, Pkg_rules.source_tree_dir ~dir:(Path.as_in_build_dir_exn otherwise)
   in
   dir
   >>= function

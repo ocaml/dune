@@ -135,6 +135,22 @@ let disable_promotion_in_package ~dir action =
   | Some _ -> Action.Full.disable_promotion action
 ;;
 
+let project_owner project = package_of_dir_in_context (Dune_project.root project)
+
+let project_output_root context project =
+  Path.Build.append_local (Context_name.build_dir context) (Dune_project.root project)
+;;
+
+let project_tree_root context project =
+  let build_dir = Context_name.build_dir context in
+  match project_owner project with
+  | None -> build_dir
+  | Some owner ->
+    Path.Build.L.relative
+      build_dir
+      [ Filename.to_string Filename.pkg_dir_basename; Package.Name.to_string owner ]
+;;
+
 let source_location path =
   match package_of_artifact_path path with
   | Some _ -> Path.build path
@@ -632,6 +648,7 @@ let prepare context candidate =
         ~logical_root
         ~backing_root
         ~data_only:false
+        ~package:(name, (Candidate.lock_pkg candidate).info.version)
     in
     let* has_dune_file =
       Scan_dune_files.map_reduce
@@ -668,6 +685,28 @@ let find_locked =
   fun context name -> Memo.exec memo (context, name)
 ;;
 
+let root_of_dir dir =
+  let context = Install.Context.of_path dir |> Option.value_exn in
+  match package_of_artifact_path dir with
+  | None -> Memo.return (Context_name.build_dir context)
+  | Some package ->
+    find_locked context package
+    >>| (function
+     | Some (candidate, `Dune _) -> Candidate.artifact_root candidate
+     | None | Some (_, `Opam) -> Context_name.build_dir context)
+;;
+
+let root_of_package context package =
+  let* packages = Dune_load.packages () in
+  if Package.Name.Map.mem packages package
+  then Memo.return (Some (Context_name.build_dir context))
+  else
+    find_locked context package
+    >>| function
+    | Some (candidate, `Dune _) -> Some (Candidate.artifact_root candidate)
+    | None | Some (_, `Opam) -> None
+;;
+
 (* A package built by its recipe is mounted as data: its dune files are not
    read, and its recipe sees every file of its source. *)
 let mount_root =
@@ -690,6 +729,7 @@ let mount_root =
                 ~logical_root:(Candidate.artifact_root candidate)
                 ~backing_root
                 ~data_only:true
+                ~package:(name, (Candidate.lock_pkg candidate).info.version)
               >>| Option.some))
   in
   fun context name -> Memo.exec memo (context, name)
@@ -3320,4 +3360,127 @@ let all_filtered_depexts context =
     Action_expander.Expander.filtered_depexts expander)
   >>| List.concat
   >>| List.sort_uniq ~compare:String.compare
+;;
+
+(* The packages whose stanzas a project keeps: those selected on the command
+   line in the workspace, and only its owner, when enabled, in a mount. *)
+let stanza_mask =
+  let memo =
+    Memo.create
+      "project-stanza-mask"
+      ~input:(module Dune_project)
+      (fun project ->
+         match project_owner project with
+         | None ->
+           Dune_load.mask ()
+           >>| Only_packages.enumerate
+           >>| (function
+            | `All -> None
+            | `Set names -> Some names)
+         | Some owner ->
+           (match
+              Package.Name.Map.find (Dune_project.including_hidden_packages project) owner
+            with
+            | None -> Memo.return false
+            | Some package -> Dune_load.package_enabled package)
+           >>| fun enabled ->
+           Some
+             (if enabled then Package.Name.Set.singleton owner else Package.Name.Set.empty))
+  in
+  Memo.exec memo
+;;
+
+let visible_packages project =
+  match project_owner project with
+  | None -> Memo.return None
+  | Some (_ : Package.Name.t) -> stanza_mask project
+;;
+
+let visible_project project =
+  visible_packages project
+  >>| function
+  | None -> project
+  | Some packages ->
+    Dune_project.filter_packages project ~f:(Package.Name.Set.mem packages)
+;;
+
+let project_packages project =
+  let packages = Dune_project.including_hidden_packages project in
+  visible_packages project
+  >>| function
+  | None -> packages
+  | Some visible ->
+    Package.Name.Map.filteri packages ~f:(fun name _ -> Package.Name.Set.mem visible name)
+;;
+
+let project_vendored_warnings project =
+  match project_owner project with
+  | Some (_ : Package.Name.t) -> Memo.return true
+  | None ->
+    Dune_project.root project
+    |> Path.Source.of_local
+    |> Source_tree.find_workspace_dir
+    >>| (function
+     | None -> false
+     | Some dir ->
+       (match Source_tree.Dir.status dir with
+        | Vendored -> true
+        | Normal | Data_only -> false))
+;;
+
+(* The source directory of a build directory. The mount of a package that isn't
+   built by dune is no source: it is only data for the package's recipe. *)
+let source_tree_dir ~dir =
+  match Install.Context.of_path dir with
+  | None -> Memo.return None
+  | Some context ->
+    let* native =
+      let* valid = Per_context.valid context in
+      if not valid
+      then Memo.return false
+      else (
+        match package_of_artifact_path dir with
+        | None -> Memo.return true
+        | Some package ->
+          find_locked context package
+          >>| (function
+           | Some (_, `Dune _) -> true
+           | None | Some (_, `Opam) -> false))
+    in
+    if native then Source_tree.find_dir dir else Memo.return None
+;;
+
+let source_tree_root ~dir = root_of_dir dir >>= fun dir -> source_tree_dir ~dir
+
+let source_files ~dir =
+  source_tree_dir ~dir
+  >>| function
+  | None -> Path.Build.Set.empty
+  | Some source_dir ->
+    Source_tree.Dir.filenames source_dir
+    |> Filename.Array.Set.to_list
+    |> Path.Build.Set.of_list_map ~f:(Path.Build.relative_fname dir)
+;;
+
+let package_closure_for_context context name =
+  let+ source_packages = Dune_load.packages ()
+  and+ managed = dependencies context in
+  let rec loop acc name =
+    if Package.Name.Set.mem acc name
+    then acc
+    else (
+      let acc = Package.Name.Set.add acc name in
+      let depends =
+        match Package.Name.Map.find managed name with
+        | Some depends -> depends
+        | None ->
+          (match Package.Name.Map.find source_packages name with
+           | None -> []
+           | Some package ->
+             Package.depends package @ Package.depopts package
+             |> List.map ~f:(fun (dep : Package_dependency.t) -> dep.name))
+      in
+      List.fold_left depends ~init:acc ~f:loop)
+  in
+  loop Package.Name.Set.empty name
 ;;

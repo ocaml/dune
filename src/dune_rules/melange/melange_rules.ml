@@ -194,7 +194,7 @@ let impl_only_modules_defined_in_this_lib ~sctx ~scope ~info lib =
           let dir = Lib_info.src_dir info |> Path.as_in_build_dir_exn in
           let* scope = Scope.DB.find_by_dir dir in
           let* stanzas =
-            Partitions.stanzas_in_dir dir
+            Dune_file.stanzas_in_dir dir
             >>= function
             | None -> Memo.return []
             | Some dune_file -> Dune_file.find_stanzas dune_file Library.key
@@ -1157,7 +1157,7 @@ let under_melange_emit_target =
          match Path.Build.parent dir with
          | None -> Memo.return None
          | Some parent ->
-           Partitions.stanzas_in_dir parent
+           Dune_file.stanzas_in_dir parent
            >>= (function
             | None -> under_melange_emit_target parent
             | Some stanzas ->
@@ -1228,7 +1228,7 @@ let setup_emit_js_rules sctx ~dir =
        Gen_rules.make ~directory_targets (Memo.return melange))
   | None ->
     (* this should probably be handled by [Dir_status] *)
-    Partitions.stanzas_in_dir dir
+    Dune_file.stanzas_in_dir dir
     >>= (function
      | None -> Memo.return Gen_rules.no_rules
      | Some dune_file ->

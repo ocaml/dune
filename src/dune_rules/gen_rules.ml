@@ -374,7 +374,7 @@ let gen_rules_group_part_or_root sctx dir_contents cctxs ~source_dir ~dir
   let+ () = gen_common_directory_rules sctx ~dir source_dir
   and+ contexts =
     (* CR-soon rgrinberg: we shouldn't have to fetch the stanzas yet again *)
-    Partitions.stanzas_in_dir dir
+    Dune_file.stanzas_in_dir dir
     >>= function
     | Some dune_file ->
       Super_context.expander sctx ~dir
@@ -403,11 +403,11 @@ let duplicate_deps =
 (* To be called once per project, when we are generating the rules for the root
    directory of the project *)
 let gen_project_rules =
-  let rules sctx loaded_project =
+  let rules sctx project =
     let* sctx = sctx in
-    let project = Loaded_project.visible_project loaded_project in
+    let* vendored = Pkg_rules.project_vendored_warnings project in
+    let* project = Pkg_rules.visible_project project in
     let dune_version = Dune_project.dune_version project in
-    let vendored = Loaded_project.vendored_warnings loaded_project in
     let+ () = Install_rules.gen_project_rules sctx project
     and+ () = Odoc.gen_project_rules sctx project
     and+ () = Odoc_new.gen_project_rules sctx project
@@ -445,7 +445,9 @@ let gen_project_rules =
              (fun () ->
                 let+ () = Memo.return () in
                 let loc =
-                  Loaded_project.output_path loaded_project project_file
+                  Path.Build.append_local
+                    (Super_context.context sctx |> Context.build_dir)
+                    project_file
                   |> Pkg_rules.source_location
                   |> Loc.in_file
                 in
@@ -470,7 +472,7 @@ let gen_project_rules =
     in
     ()
   in
-  fun sctx loaded_project -> Rules.collect_unit (fun () -> rules sctx loaded_project)
+  fun sctx project -> Rules.collect_unit (fun () -> rules sctx project)
 ;;
 
 module Automatic_subdir = struct
@@ -571,19 +573,20 @@ let gen_automatic_subdir_rules sctx ~dir ~nearest_src_dir ~src_dir =
 
 let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~components ~dir =
   let* dir_status = Dir_status.DB.get ~dir
-  and* loaded_project = Partitions.find_loaded_project ~dir in
-  let* source_tree_dir = Loaded_project.source_tree_dir loaded_project dir in
+  and* project = Dune_file.find_project ~dir in
+  let* source_tree_dir = Pkg_rules.source_tree_dir ~dir in
   match dir_status with
   | Lock_dir _ -> Memo.return Gen_rules.no_rules
   | dir_status ->
     let+ rules =
+      let* visible_project = Pkg_rules.visible_project project in
       let* nearest_src_dir =
         match source_tree_dir with
         | Some dir -> Memo.return (Some dir)
         | None ->
           (match Path.Build.parent dir with
            | None -> Memo.return None
-           | Some parent -> Loaded_project.source_tree_dir loaded_project parent)
+           | Some parent -> Pkg_rules.source_tree_dir ~dir:parent)
       in
       let+ rules =
         let+ make_rules =
@@ -619,12 +622,11 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
               let+ automatic_subdir_rules =
                 gen_automatic_subdir_rules sctx ~dir ~nearest_src_dir ~src_dir
               and+ project_rules =
-                if Path.Build.equal dir (Loaded_project.output_root loaded_project)
-                then gen_project_rules sctx loaded_project
+                if Dune_project.is_root project ~dir
+                then gen_project_rules sctx project
                 else Memo.return Rules.empty
               and+ compile_commands_rules =
-                let build_dir = Loaded_project.build_dir loaded_project in
-                if Path.Build.equal dir build_dir
+                if Path.Local.is_root src_dir
                 then
                   let* sctx = sctx in
                   if Context.merlin (Super_context.context sctx)
@@ -660,7 +662,7 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
         Opam_create.gen_rules
           sctx
           ~dir
-          ~loaded_project:(Option.map nearest_src_dir ~f:(fun _ -> loaded_project))
+          ~project:(Option.map nearest_src_dir ~f:(fun _ -> visible_project))
           ~src_dir
       in
       Gen_rules.combine opam_rules rules

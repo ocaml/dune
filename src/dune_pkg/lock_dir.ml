@@ -1260,12 +1260,15 @@ let encode_metadata
      | None -> []
      | Some ocaml -> [ list sexp [ string "ocaml"; Package_name.encode (snd ocaml) ] ])
   @ [ list sexp (string "repositories" :: Repositories.encode repos) ]
-  @ [ list
-        sexp
-        (string "expanded_solver_variable_bindings"
-         :: Solver_stats.Expanded_variable_bindings.encode
-              expanded_solver_variable_bindings)
-    ]
+  @ (if Solver_stats.Expanded_variable_bindings.is_empty expanded_solver_variable_bindings
+     then []
+     else
+       [ list
+           sexp
+           (string "expanded_solver_variable_bindings"
+            :: Solver_stats.Expanded_variable_bindings.encode
+                 expanded_solver_variable_bindings)
+       ])
   @
   if portable_lock_dir
   then (

@@ -46,6 +46,16 @@ module Expanded_variable_bindings = struct
     { variable_values = []; unset_variables = []; qualifiers = default_qualifiers }
   ;;
 
+  let is_default_qualifiers qualifiers =
+    Solver_env.Qualifiers.equal Bool.equal qualifiers default_qualifiers
+  ;;
+
+  let is_empty { variable_values; unset_variables; qualifiers } =
+    List.is_empty variable_values
+    && List.is_empty unset_variables
+    && is_default_qualifiers qualifiers
+  ;;
+
   let of_variable_set variables solver_env =
     Package_variable_name.Set.to_list variables
     |> List.fold_left
@@ -91,7 +101,11 @@ module Expanded_variable_bindings = struct
              (string "unset_variables"
               :: List.map ~f:Package_variable_name.encode unset_variables)
          ])
-    @ [ Dune_sexp.List (string "qualifiers" :: Solver_env.Qualifiers.encode qualifiers) ]
+    @
+    if is_default_qualifiers qualifiers
+    then []
+    else
+      [ Dune_sexp.List (string "qualifiers" :: Solver_env.Qualifiers.encode qualifiers) ]
   ;;
 
   let equal { variable_values; unset_variables; qualifiers } t =

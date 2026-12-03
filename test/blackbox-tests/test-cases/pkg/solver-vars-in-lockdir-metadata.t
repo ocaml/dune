@@ -174,8 +174,7 @@ stored in the lockdir metadata:
    (variable_values
     (os linux)
     (arch arm))
-   (unset_variables x)
-   (qualifiers with-test))
+   (unset_variables x))
 
 Automatic lock keys include polled solver values, not just workspace overrides.
 Changing only the system environment must update the solution.

@@ -26,6 +26,7 @@ module Expanded_variable_bindings : sig
     }
 
   val empty : t
+  val is_empty : t -> bool
   val of_variable_set : Package_variable_name.Set.t -> Solver_env.t -> t
   val decode : t Decoder.t
   val encode : t -> Dune_lang.t list

@@ -18,11 +18,7 @@ let package_install ~(context : Build_context.t) ~(pkg : Package.t) =
   |> Alias.make ~dir
 ;;
 
-let with_doc = Package_variable_name.with_doc
-
-let need_odoc_config (pkg : Package.t) =
-  pkg |> Package.depends |> List.exists ~f:(Package_dependency.has_constraint_on with_doc)
-;;
+let need_odoc_config (pkg : Package.t) = not (List.is_empty (Package.doc_depends pkg))
 
 module Package_paths = struct
   let generated_opam_file (ctx : Build_context.t) (pkg : Package.t) =
@@ -971,11 +967,8 @@ end = struct
       let action =
         let open Action_builder.O in
         let+ () = Action_builder.return () in
-        pkg
-        |> Package.depends
-        |> List.filter ~f:(Package_dependency.has_constraint_on with_doc)
-        |> List.map ~f:(fun (dep : Package_dependency.t) ->
-          Dune_lang.Package_name.to_string dep.name)
+        Package.doc_depends pkg
+        |> List.map ~f:Package.Name.to_string
         |> String.concat ~sep:" "
         |> sprintf "(packages %s)"
       in

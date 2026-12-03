@@ -74,30 +74,20 @@ Package c depends on a without :with-doc:
   $ dune build @doc
   File "../../../c/doc/index.mld", line 3, characters 6-17:
   Warning: Failed to resolve reference /a/index Path '/a/index' not found
-  File "../../../a/doc/index.mld", line 3, characters 16-27:
-  Warning: Failed to resolve reference /b/index Path '/b/index' not found
-  File "../../../b/doc/index.mld", line 7, characters 7-30:
-  Warning: Failed to resolve reference /a/img/logo.png Path '/a/img/logo.png' not found
-  File "../../../b/doc/index.mld", line 5, characters 24-41:
-  Warning: Failed to resolve reference /a/guide/intro Path '/a/guide/intro' not found
-  File "../../../b/doc/index.mld", line 3, characters 6-17:
-  Warning: Failed to resolve reference /a/index Path '/a/index' not found
-  File "b/blib.mli", line 1, characters 8-25:
-  Warning: Failed to resolve reference /a/guide/intro Path '/a/guide/intro' not found
 
 References from b to a:
 
   $ grep -o '<p>.*</p>' _build/default/_doc/_html/b/index.html
-  <p>Page: <code>/a/index</code>.</p><p>Page in a subdirectory: <code>/a/guide/intro</code>.</p><p>Asset: </p>
+  <p>Page: <a href="../a/index.html"><code>index</code></a>.</p><p>Page in a subdirectory: <a href="../a/guide/intro.html"><code>intro</code></a>.</p><p>Asset: </p>
   $ grep -o '<img [^>]*>' _build/default/_doc/_html/b/index.html
-  [1]
+  <img src="../a/img/logo.png" alt="logo.png"/>
   $ grep -o '<p>See.*</p>' _build/default/_doc/_html/b/b.lib/Blib/index.html
-  <p>See <code>/a/guide/intro</code>.</p>
+  <p>See <a href="../../../a/guide/intro.html"><code>intro</code></a>.</p>
 
 References from a back to b:
 
   $ grep -o '<p>Back.*</p>' _build/default/_doc/_html/a/index.html
-  <p>Back reference: <code>/b/index</code>.</p>
+  <p>Back reference: <a href="../b/index.html"><code>index</code></a>.</p>
 
 References from c to a, which is not a :with-doc dependency of c:
 
@@ -117,4 +107,4 @@ documentation is not built:
   > EOF
   $ dune build @doc
   $ grep -o '<p>.*</p>' _build/default/_doc/_html/c/index.html
-  <p>Page: <code>/a/index</code>.</p>
+  <p>Page: <a href="../a/index.html"><code>index</code></a>.</p>

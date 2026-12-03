@@ -126,6 +126,12 @@ root. The documentation built by ``dune build @doc`` follows the same hierarchy:
 a page installed as ``guide/intro.mld`` can be referenced as
 ``{!/foo/guide/intro}``.
 
+The documentation of a package can also reference the pages and assets of
+another package of the workspace, provided it declares a dependency on that
+package with the ``:with-doc`` filter, as in ``(depends (bar :with-doc))``.
+This is the dependency that ``dune`` lists in the ``odoc-config.sexp`` file it
+installs for the package.
+
 
 Package Entry Page
 ------------------

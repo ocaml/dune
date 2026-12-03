@@ -72,6 +72,14 @@ let deprecated_package_names t = t.deprecated_package_names
 let set_has_opam_file t has_opam_file = { t with has_opam_file }
 let version t = t.version
 let depends t = t.depends
+
+let doc_depends t =
+  List.filter_map t.depends ~f:(fun (dep : Package_dependency.t) ->
+    Option.some_if
+      (Package_dependency.has_constraint_on Package_variable_name.with_doc dep)
+      dep.name)
+;;
+
 let conflicts t = t.conflicts
 let depopts t = t.depopts
 let tags t = t.tags

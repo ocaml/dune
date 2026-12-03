@@ -31,6 +31,11 @@ val hash : t -> int
 val set_has_opam_file : t -> opam_file -> t
 val version : t -> Package_version.t option
 val depends : t -> Package_dependency.t list
+
+(** The dependencies marked with [:with-doc], whose documentation the
+    documentation of the package may reference. *)
+val doc_depends : t -> Name.t list
+
 val conflicts : t -> Package_dependency.t list
 val depopts : t -> Package_dependency.t list
 val tags : t -> string list

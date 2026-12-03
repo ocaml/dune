@@ -504,18 +504,21 @@ let odoc_include_flags ctx requires =
         :: List.concat_map paths ~f:(fun dir -> [ Command.Args.A "-I"; Path dir ])))
 ;;
 
-let odoc_link_flags ctx pkg requires =
+let odoc_link_flags ctx pkg ~doc_deps requires =
   Resolve.args
     (let open Resolve.O in
      let+ libs = requires in
      let tree name dir = Command.Args.Concat (":", [ A name; Path (Path.build dir) ]) in
+     let page_tree p =
+       [ Command.Args.A "-P"; tree (Package.Name.to_string p) (Paths.odocs ctx (Pkg p)) ]
+     in
      let pkg_flags =
        match pkg with
        | None -> []
        | Some p ->
-         let name = Package.Name.to_string p in
-         let dir = Paths.odocs ctx (Pkg p) in
-         [ Command.Args.A "-P"; tree name dir; A "--current-package"; A name ]
+         page_tree p
+         @ [ Command.Args.A "--current-package"; A (Package.Name.to_string p) ]
+         @ List.concat_map doc_deps ~f:page_tree
      in
      let lib_flags, lib_dirs =
        (* Instances of a parameterised library share its odoc directory *)
@@ -531,7 +534,7 @@ let odoc_link_flags ctx pkg requires =
      Command.Args.S (odoc_files_in_dirs dirs :: (pkg_flags @ List.concat lib_flags)))
 ;;
 
-let link_odoc_rules sctx (odoc_file : Artifact.t) ~pkg ~pages ~requires =
+let link_odoc_rules sctx (odoc_file : Artifact.t) ~pkg ~doc_deps ~page_odocs ~requires =
   let ctx = Super_context.context sctx in
   let deps = Dep.deps ctx pkg requires in
   let dir = Path.build (Path.Build.parent_exn (Artifact.odocl_file ctx odoc_file)) in
@@ -542,8 +545,8 @@ let link_odoc_rules sctx (odoc_file : Artifact.t) ~pkg ~pages ~requires =
       "link"
       ~quiet:false
       ~flags_for:(Some (Artifact.flags_for odoc_file))
-      [ odoc_link_flags ctx pkg requires
-      ; Hidden_deps (Dune_engine.Dep.Set.of_files (List.map pages ~f:Path.build))
+      [ odoc_link_flags ctx pkg ~doc_deps requires
+      ; Hidden_deps (Dune_engine.Dep.Set.of_files (List.map page_odocs ~f:Path.build))
       ; A "-o"
       ; Target (Artifact.odocl_file ctx odoc_file)
       ; Dep (Path.build (Artifact.odoc_file odoc_file))
@@ -1008,6 +1011,28 @@ let package_odocs sctx pkg =
   @ List.map assets ~f:(fun asset -> Artifact.odoc_file (asset_artifact ctx ~pkg asset))
 ;;
 
+(* The [:with-doc] dependencies of [pkg] that are other packages of the
+   workspace. odoc rejects a page tree given twice with [-P]. *)
+let doc_deps pkg =
+  let+ packages = Dune_load.packages () in
+  match Package.Name.Map.find packages pkg with
+  | None -> []
+  | Some package ->
+    Package.doc_depends package
+    |> List.filter ~f:(fun dep ->
+      (not (Package.Name.equal dep pkg)) && Package.Name.Map.mem packages dep)
+    |> Package.Name.Set.of_list
+    |> Package.Name.Set.to_list
+;;
+
+(* The [:with-doc] dependencies of [pkg] and the odoc files that its links may
+   reference: the pages and assets of [pkg] and of these dependencies. *)
+let page_trees sctx pkg =
+  let* doc_deps = doc_deps pkg in
+  let+ page_odocs = Memo.List.concat_map (pkg :: doc_deps) ~f:(package_odocs sctx) in
+  doc_deps, page_odocs
+;;
+
 let setup_lib_odocl_rules_def =
   let module Input = struct
     module Super_context = Super_context.As_memo_key
@@ -1031,13 +1056,13 @@ let setup_lib_odocl_rules_def =
   let f (sctx, lib, requires) =
     let* odocs = odoc_artefacts sctx (Lib lib) in
     let pkg = Lib_info.package (Lib.Local.info lib) in
-    let* pages =
+    let* doc_deps, page_odocs =
       match pkg with
-      | None -> Memo.return []
-      | Some pkg -> package_odocs sctx pkg
+      | None -> Memo.return ([], [])
+      | Some pkg -> page_trees sctx pkg
     in
     Memo.parallel_iter odocs ~f:(fun odoc ->
-      link_odoc_rules sctx ~pkg ~pages ~requires odoc)
+      link_odoc_rules sctx ~pkg ~doc_deps ~page_odocs ~requires odoc)
   in
   Memo.With_implicit_output.create
     "setup_library_odocls_rules"
@@ -1113,11 +1138,11 @@ let setup_pkg_odocl_rules_def =
         let ctx = Super_context.context sctx in
         package_assets sctx pkg >>| List.map ~f:(asset_artifact ctx ~pkg)
       in
-      let* pages = package_odocs sctx pkg in
+      let* doc_deps, page_odocs = page_trees sctx pkg in
       let pkg = Some pkg in
       let+ () =
         Memo.parallel_iter (pkg_odocs @ assets) ~f:(fun odoc ->
-          link_odoc_rules sctx ~pkg ~pages ~requires odoc)
+          link_odoc_rules sctx ~pkg ~doc_deps ~page_odocs ~requires odoc)
       in
       pkg_odocs
     and* lib_odocs =

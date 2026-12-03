@@ -67,6 +67,13 @@ pages and libraries of the package, and the modules of the library. A package
 can replace them by installing its own ``index.mld`` or
 ``<library>/index.mld`` page.
 
+The source code of the modules of these libraries is rendered at
+``<package>/src/<library>/<file>.ml.html``, and the documentation of each module
+links to it. Building the documentation thus compiles the implementations of the
+modules. The sources of a package have a landing page at
+``<package>/src/index.html``, which a package can replace by installing its own
+``src/index.mld`` page.
+
 Documentation for private libraries may also be built with
 :doc:`/reference/aliases/doc-private`:
 

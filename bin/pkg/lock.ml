@@ -160,6 +160,7 @@ let pp_solve_error (message, platforms) =
 
 let solve_lock_dir
       workspace
+      ~dune_version
       ~local_packages
       ~project_pins
       ~print_perf_stats
@@ -180,11 +181,6 @@ let solve_lock_dir
         |> Pin.DB.Workspace.extract ~names:lock_dir.pins
       in
       Pin.DB.combine_exn workspace project_pins, lock_dir.solve_for_platforms
-  in
-  let* dune_version =
-    Memo.run (Source_tree.root ())
-    >>| Source_tree.Dir.project
-    >>| Dune_project.dune_version
   in
   let solver_env =
     Workspace.Lock_dir.combined_solver_env
@@ -288,6 +284,7 @@ let solve_lock_dir
 
 let solve
       workspace
+      ~dune_version
       ~local_packages
       ~project_pins
       ~solver_env_from_current_system
@@ -312,6 +309,7 @@ let solve
             Fiber.parallel_map progress_indicator ~f:(fun { lockdir_path; state } ->
               solve_lock_dir
                 workspace
+                ~dune_version
                 ~local_packages
                 ~project_pins
                 ~print_perf_stats
@@ -370,14 +368,15 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
   let open Fiber.O in
   let* solver_env_from_current_system =
     poll_solver_env_from_current_system () >>| Option.some
-  and* workspace, local_packages, project_pins =
+  and* workspace, dune_version, local_packages, project_pins =
     Memo.run
     @@
     let open Memo.O in
     let+ workspace = Workspace.workspace ()
+    and+ dune_version = Source_tree.root_dune_version ()
     and+ local_packages = find_local_packages
     and+ project_pins = project_pins in
-    workspace, local_packages, project_pins
+    workspace, dune_version, local_packages, project_pins
   in
   let lock_dirs =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
@@ -385,6 +384,7 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
   in
   solve
     workspace
+    ~dune_version
     ~local_packages
     ~project_pins
     ~solver_env_from_current_system

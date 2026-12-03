@@ -24,11 +24,12 @@ let print_solver_env_for_lock_dir
 
 let print_solver_env ~lock_dirs_arg =
   let open Fiber.O in
-  let+ workspace = Memo.run (Workspace.workspace ())
-  and+ dune_version =
-    Memo.run (Source_tree.root ())
-    >>| Source_tree.Dir.project
-    >>| Dune_project.dune_version
+  let+ workspace, dune_version =
+    Memo.run
+      (let open Memo.O in
+       let+ workspace = Workspace.workspace ()
+       and+ dune_version = Source_tree.root_dune_version () in
+       workspace, dune_version)
   and+ solver_env_from_current_system =
     Dune_pkg.Sys_poll.make ~path:(Env_path.path Stdune.Env.initial)
     |> Dune_pkg.Sys_poll.solver_env_from_current_system

@@ -415,6 +415,7 @@ let find_excluded_ancestor path =
 ;;
 
 let root () = Memo.Node.read root
+let root_dune_version () = root () >>| Dir0.project >>| Dune_project.dune_version
 
 let files_of path =
   find_dir path

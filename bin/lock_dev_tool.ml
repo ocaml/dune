@@ -81,7 +81,8 @@ let solve ~dev_tool ~local_packages =
     | `Enabled ->
       Workspace.add_repo workspace Dune_pkg.Pkg_workspace.Repository.binary_packages
     | `Disabled -> workspace
-  and* compiler_pins = compiler_pins in
+  and* compiler_pins = compiler_pins
+  and* dune_version = Source_tree.root_dune_version () in
   (* as we want to write to the source, we're using the source lock dir here *)
   let lock_dir =
     Dune_rules.Lock_dir.dev_tool_external_lock_dir dev_tool |> Path.external_
@@ -89,6 +90,7 @@ let solve ~dev_tool ~local_packages =
   Memo.of_reproducible_fiber
   @@ Pkg.Lock.solve
        workspace
+       ~dune_version
        ~local_packages
        ~project_pins:compiler_pins
        ~solver_env_from_current_system

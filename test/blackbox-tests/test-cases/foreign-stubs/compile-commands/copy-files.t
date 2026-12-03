@@ -13,10 +13,19 @@ With discovery off by default, the copy does not introduce a cycle.
   hello
   $ test ! -f compile_commands.json
 
+Even when enabled, a workspace without stanzas has no database target.
+
+  $ mkdir empty
+  $ cp dune-project empty/
+  $ echo '(generate_compile_commands true)' >> empty/dune-project
+  $ (cd empty && dune build compile_commands.json)
+  Error: Don't know how to build compile_commands.json
+  [1]
+
 Opting in still triggers the cycle even though there is no foreign code.
 
   $ echo '(generate_compile_commands true)' >> dune-project
-  $ dune build foo/file.txt @check
+  $ dune build foo/file.txt
   Error: Dependency cycle between:
      Computing directory contents of _build/default/foo
   -> { dir = In_build_dir "default"

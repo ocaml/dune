@@ -221,43 +221,33 @@ let remove_old_sub_dirs_in_anonymous_actions_dir ~dir ~(subdirs_to_keep : Subdir
 ;;
 
 let no_rule_found ~loc fn =
-  let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
-  let fail fn ~loc =
+  let fail () =
     User_error.raise ?loc [ Pp.textf "No rule found for %s" (Dpath.describe_target fn) ]
   in
-  let hints ctx =
-    let candidates =
-      Context_name.Map.to_list_map contexts ~f:(fun name _ -> Context_name.to_string name)
-    in
-    User_message.did_you_mean (Context_name.to_string ctx) ~candidates
-  in
-  match Dpath.analyse_target fn with
-  | Other _ -> fail fn ~loc
-  | Regular (ctx, _) ->
+  let check_context ctx what =
+    let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
     if Context_name.Map.mem contexts ctx
-    then fail fn ~loc
-    else
+    then fail ()
+    else (
+      let candidates =
+        Context_name.Map.to_list_map contexts ~f:(fun name _ ->
+          Context_name.to_string name)
+      in
       User_error.raise
         ?loc
         [ Pp.textf
             "Trying to build %s but build context %s doesn't exist."
-            (Path.Build.to_string_maybe_quoted fn)
+            what
             (Context_name.to_string ctx)
         ]
-        ~hints:(hints ctx)
+        ~hints:(User_message.did_you_mean (Context_name.to_string ctx) ~candidates))
+  in
+  match Dpath.analyse_target fn with
+  | Other _ -> fail ()
+  | Regular (ctx, _) -> check_context ctx (Path.Build.to_string_maybe_quoted fn)
   | Alias (ctx, fn') ->
-    if Context_name.Map.mem contexts ctx
-    then fail fn ~loc
-    else (
-      let fn = Path.append_source (Path.build (Context_name.build_dir ctx)) fn' in
-      User_error.raise
-        ?loc
-        [ Pp.textf
-            "Trying to build alias %s but build context %s doesn't exist."
-            (Path.to_string_maybe_quoted fn)
-            (Context_name.to_string ctx)
-        ]
-        ~hints:(hints ctx))
+    let fn = Path.append_source (Path.build (Context_name.build_dir ctx)) fn' in
+    check_context ctx (sprintf "alias %s" (Path.to_string_maybe_quoted fn))
   | Anonymous_action _ ->
     (* We never lookup such actions by target name, so this should be
        unreachable *)

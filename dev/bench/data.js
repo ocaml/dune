@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796312240842,
+  "lastUpdate": 1796312248470,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506454,6 +506454,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.21721306429333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e64ae594b5b1d283395ed766662f95b27d88f2a3",
+          "message": "refactor(engine): raise Code_error instead of silent fallbacks in load_rules (#17407)\n\nMake `Load_rules` report internal invariant violations instead of\nsilently treating them as ordinary lookup results. Report an unexpected\ndirectory-target parent, aliases in a context without sources, or a\nmissing rule for a directory target ancestor. Valid rule lookups are\nunchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T23:24:41+08:00",
+          "tree_id": "de139e82d039f9bee6ac660ad54ecec9373b5a66",
+          "url": "https://github.com/ocaml/dune/commit/e64ae594b5b1d283395ed766662f95b27d88f2a3"
+        },
+        "date": 1796312241394,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 40.38636764839333,
             "unit": "seconds"
           }
         ]

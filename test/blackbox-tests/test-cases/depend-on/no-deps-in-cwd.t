@@ -68,6 +68,17 @@ than crashing in Load_rules:
   -> required by alias actions-digest-dep in dune:1
   [1]
 
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias actions-invalid-ctx-dep)
+  >  (deps %{workspace_root}/_build/.actions/.bad/foo)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @actions-invalid-ctx-dep 2>&1 | grep -E '^(Error:|Internal error!|  \("Invalid Context_name)'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+    ("Invalid Context_name.t", { s = ".bad" })
+  [1]
+
 Depending on the build root itself should report a user error rather than
 crashing in Load_rules.get_rule_internal:
 

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796272684331,
+  "lastUpdate": 1796272691338,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -505932,6 +505932,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 55.69119395814666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f2895da68e63b87f4dea8e63940e96ccf4bdda82",
+          "message": "refactor(engine): remove unused Loaded exports and clean up load_rules (#17397)\n\nRemove the unused `Loaded` exports and reuse existing helpers to build\nthe root subdirectory set and report source-directory conflicts. This is\nan internal refactor with no behavior change.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-03T12:20:59+08:00",
+          "tree_id": "257b5d3ed00bf03e591ca0b38777a15c55e001c9",
+          "url": "https://github.com/ocaml/dune/commit/f2895da68e63b87f4dea8e63940e96ccf4bdda82"
+        },
+        "date": 1796272690354,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46967557930666665,
             "unit": "seconds"
           }
         ]

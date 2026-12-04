@@ -384,6 +384,36 @@ module Normal = struct
           ]))
   ;;
 
+  let validate_directory_targets ~dir ~real_directory_targets ~directory_targets =
+    if
+      not
+        (Path.Build.Map.equal real_directory_targets directory_targets ~equal:(fun _ _ ->
+           (* The locations should match if the declaration knows which
+                 rule will generate the directory, but it's not necessary
+                 as the rule's actual location has higher priority. *)
+           true))
+    then (
+      let mismatched_directories =
+        let error message loc =
+          Dyn.record [ "message", Dyn.string message; "loc", Loc.to_dyn_hum loc ]
+        in
+        Path.Build.Map.merge
+          real_directory_targets
+          directory_targets
+          ~f:(fun _ generated declared ->
+            match generated, declared with
+            | None, None | Some _, Some _ -> None
+            | Some loc, None -> Some (error "not declared" loc)
+            | None, Some loc -> Some (error "not generated" loc))
+      in
+      Code_error.raise
+        "gen_rules returned a set of directory targets that doesn't match the set of \
+         directory targets from returned rules"
+        [ "dir", Path.Build.to_dyn dir
+        ; "mismatched_directories", Path.Build.Map.to_dyn Fun.id mismatched_directories
+        ])
+  ;;
+
   let make_rules_gen_result
         ~of_
         { Gen_rules.Rules.build_dir_only_sub_dirs; directory_targets; rules }
@@ -394,6 +424,10 @@ module Normal = struct
       Memo.lazy_ ~name:"check-rules-are-descendant" (fun () ->
         let+ rules = rules in
         check_all_rules_are_descendant ~of_ rules;
+        validate_directory_targets
+          ~dir:of_
+          ~real_directory_targets:(Rules.directory_targets rules)
+          ~directory_targets;
         rules)
     in
     { build_dir_only_sub_dirs; directory_targets; rules }
@@ -504,36 +538,6 @@ let source_files_and_dirs ~rules dir =
         Filename.Array.Set.diff filenames ignored_filenames
     ; source_dirs = Filename.Array.Set.diff dirnames ignored_dirnames
     }
-;;
-
-let validate_directory_targets ~dir ~real_directory_targets ~directory_targets =
-  if
-    not
-      (Path.Build.Map.equal real_directory_targets directory_targets ~equal:(fun _ _ ->
-         (* The locations should match if the declaration knows which
-               rule will generate the directory, but it's not necessary
-               as the rule's actual location has higher priority. *)
-         true))
-  then (
-    let mismatched_directories =
-      let error message loc =
-        Dyn.record [ "message", Dyn.string message; "loc", Loc.to_dyn_hum loc ]
-      in
-      Path.Build.Map.merge
-        real_directory_targets
-        directory_targets
-        ~f:(fun _ generated declared ->
-          match generated, declared with
-          | None, None | Some _, Some _ -> None
-          | Some loc, None -> Some (error "not declared" loc)
-          | None, Some loc -> Some (error "not generated" loc))
-    in
-    Code_error.raise
-      "gen_rules returned a set of directory targets that doesn't match the set of \
-       directory targets from returned rules"
-      [ "dir", Path.Build.to_dyn dir
-      ; "mismatched_directories", Path.Build.Map.to_dyn Fun.id mismatched_directories
-      ])
 ;;
 
 (** A directory is only allowed to be generated if its parent knows about it.
@@ -713,10 +717,6 @@ and load_build_directory_exn
       descendants_to_keep build_dir build_dir_only_sub_dirs ~source_dirs rules_produced
     in
     let rules_here = compile_rules ~dir ~source_dirs rules in
-    validate_directory_targets
-      ~dir
-      ~real_directory_targets:(Rules.directory_targets rules_produced)
-      ~directory_targets;
     (let subdirs_to_keep = Subdir_set.of_dir_set descendants_to_keep in
      remove_old_artifacts ~dir ~rules_here ~subdirs_to_keep;
      remove_old_sub_dirs_in_anonymous_actions_dir

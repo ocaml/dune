@@ -9,10 +9,7 @@ let of_set set = These set
 
 let to_dir_set = function
   | All -> Dir_set.universal
-  | These s ->
-    Filename.Set.fold s ~init:Dir_set.empty ~f:(fun path acc ->
-      let path = Path.Local.relative_fname Path.Local.root path in
-      Dir_set.union acc (Dir_set.singleton path))
+  | These s -> Dir_set.of_subdirs s
 ;;
 
 let of_dir_set d =
@@ -23,6 +20,11 @@ let of_dir_set d =
 
 let of_list l = These (Filename.Set.of_list l)
 let empty = These Filename.Set.empty
+
+let is_empty = function
+  | All -> false
+  | These s -> Filename.Set.is_empty s
+;;
 
 let mem t dir =
   match t with

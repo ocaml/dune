@@ -131,6 +131,17 @@ let just_the_root =
   Nontrivial { here = true; default = false; exceptions = Filename.Map.empty }
 ;;
 
+let of_subdirs s =
+  if Filename.Set.is_empty s
+  then Empty
+  else
+    Nontrivial
+      { here = false
+      ; default = false
+      ; exceptions = Filename.Set.to_map s ~f:(fun _ -> just_the_root)
+      }
+;;
+
 let subtree' = of_subtree_gen universal
 let singleton' = of_subtree_gen just_the_root
 let subtree p = subtree' (Path.Local_gen.explode p)

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796406943042,
+  "lastUpdate": 1796406950379,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -508310,6 +508310,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.675084280940005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f127ba877f90cf6f52ac78c890c93df7558a532c",
+          "message": "refactor(engine): check fallback rule targets directly against source_filenames (#17452)\n\nCheck fallback rule targets directly against the source filenames\ninstead of converting each target set to a list and then to an array\nset. The behavior is unchanged when all, none, or only some targets are\npresent.\n\nDrop the redundant directory check: rule lookup already indexes each\nrule by its target root.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T01:23:48+08:00",
+          "tree_id": "65c41f41905e2e629e434099474767d8d9f76f4c",
+          "url": "https://github.com/ocaml/dune/commit/f127ba877f90cf6f52ac78c890c93df7558a532c"
+        },
+        "date": 1796406949421,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.44848025844000006,
             "unit": "seconds"
           }
         ]

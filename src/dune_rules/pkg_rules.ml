@@ -2500,8 +2500,7 @@ module Copy_source = struct
   include Action_ext.Make (Spec)
 end
 
-let execute ~expander ~write_paths ~source ~build ~install =
-  let copies = Action_builder.map source ~f:Action.Full.make in
+let execute ~expander ~write_paths ~build ~install =
   let install_dirs =
     match install with
     | [] -> []
@@ -2525,17 +2524,13 @@ let execute ~expander ~write_paths ~source ~build ~install =
     |> Action.Full.make
     |> Action_builder.With_targets.return
   in
-  Action_builder.progn
-    ((Action_builder.with_no_targets copies :: build)
-     @ install_dirs
-     @ install
-     @ [ finish ])
+  Action_builder.progn (build @ install_dirs @ install @ [ finish ])
   |> Action_builder.With_targets.map ~f:(fun action ->
     Action.Full.add_env (Value_list_env.to_env expander.env) action
     |> Action.Full.add_sandbox Sandbox_config.needs_sandboxing)
 ;;
 
-let execute_recipe ~uses_dune ~build ~install ~expander ~write_paths ~source =
+let execute_recipe ~uses_dune ~build ~install ~expander ~write_paths =
   let { Action_expander.Expander.paths; _ } = expander in
   let expand action =
     let+ action = Action_expander.expand action ~expander in
@@ -2559,7 +2554,7 @@ let execute_recipe ~uses_dune ~build ~install ~expander ~write_paths ~source =
     | None -> Memo.return []
     | Some action -> expand action >>| List.singleton
   in
-  let action = execute ~expander ~write_paths ~source ~build ~install in
+  let action = execute ~expander ~write_paths ~build ~install in
   (* Non-relocatable toolchains install directly to a shared cache. *)
   if uses_dune || not (Path.is_in_build_dir paths.prefix)
   then Action_builder.With_targets.map action ~f:Action.Full.disable_sandbox_policy
@@ -2874,8 +2869,9 @@ let recipe_rule universe candidate ~build ~source ~inputs =
     let* expander = expander in
     let* action =
       Action_builder.of_memo
-        (execute_recipe ~uses_dune ~build ~install ~expander ~write_paths ~source)
+        (execute_recipe ~uses_dune ~build ~install ~expander ~write_paths)
     in
+    let* () = source in
     let* () =
       if depends_on_dune
       then Action_builder.deps (Dep.Set.singleton (Lazy.force dune_dep))
@@ -2915,18 +2911,14 @@ let gen_mounted_rule context candidate ~dependencies =
   let source =
     let open Action_builder.O in
     match backing with
-    | None -> Action_builder.return (Action.mkdir (Candidate.paths candidate).source_dir)
+    | None -> Action_builder.return ()
     | Some backing ->
       let* { Source_input.files; directories = _ } =
         Action_builder.of_memo (listing ~loc:(Candidate.source_loc candidate) backing)
       in
-      let+ () =
-        List.map files ~f:(fun (_, local) ->
-          Path.build
-            (Path.Build.append_local (Candidate.paths candidate).source_dir local))
-        |> Action_builder.paths
-      in
-      Action.progn []
+      List.map files ~f:(fun (_, local) ->
+        Path.build (Path.Build.append_local (Candidate.paths candidate).source_dir local))
+      |> Action_builder.paths
   in
   let inputs =
     let open Action_builder.O in
@@ -2964,7 +2956,7 @@ let gen_dev_tool_rule tool name =
     let build = remaining_build candidate preparation in
     let* source =
       match preparation with
-      | None -> Memo.return (Action_builder.return (Action.mkdir source_dir))
+      | None -> Memo.return (Action_builder.return ())
       | Some preparation ->
         let+ () =
           prepared_source_rule
@@ -2972,9 +2964,7 @@ let gen_dev_tool_rule tool name =
             ~target:source_dir
             ~patches:(Preparation.patches preparation)
         in
-        let open Action_builder.O in
-        let+ () = Action_builder.path (Path.build source_dir) in
-        Action.progn []
+        Action_builder.path (Path.build source_dir)
     in
     let inputs =
       let open Action_builder.O in

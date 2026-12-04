@@ -902,12 +902,11 @@ let stanzas_of_package context package =
 
 let vendored_warnings ~dir =
   let* project = find_project ~dir in
-  let* vendored = Pkg_rules.project_vendored_warnings project in
-  if vendored
-  then Memo.return true
-  else
+  match Pkg_rules.project_owner project with
+  | Some (_ : Package.Name.t) -> Memo.return true
+  | None ->
     Pkg_rules.source_tree_dir ~dir
-    >>| function
-    | None -> false
-    | Some d -> Source_tree.Dir.status d = Vendored
+    >>| (function
+     | None -> false
+     | Some d -> Source_tree.Dir.status d = Vendored)
 ;;

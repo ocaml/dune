@@ -52,7 +52,8 @@ The same project, no longer vendored, gets both warnings:
   [1]
 
 The same sub-directory, vendored again, but existing on disk and declared
-data-only in the vendored project:
+data-only in the vendored project. A data-only directory is not vendored, as
+on main, so both warnings are reported:
 
   $ cat > dune <<EOF
   > (vendored_dirs vendor)
@@ -62,3 +63,18 @@ data-only in the vendored project:
   > (data_only_dirs gen)
   > EOF
   $ dune build vendor/lib/gen/foo.cma
+  File "vendor/lib/dune", line 8, characters 37-41:
+  8 |   (foreign_stubs (language c) (names stub) (flags -O2))))
+                                           ^^^^
+  Warning: The flag set for these foreign sources overrides the `:standard` set
+  of flags. However the flags in this standard set are still added to the
+  compiler arguments by Dune. This might cause unexpected issues. You can
+  disable this warning by defining the option `(use_standard_c_and_cxx_flags
+  <bool>)` in your `dune-project` file. Setting this option to `true` will
+  effectively prevent Dune from silently adding c-flags to the compiler
+  arguments which is the new recommended behaviour.
+  File "vendor/lib/gen/foo.ml", line 1, characters 6-7:
+  1 | let f x = 1
+            ^
+  Error (warning 27 [unused-var-strict]): unused variable x.
+  [1]

@@ -427,18 +427,10 @@ module Script = struct
     generated_dune_file |> Path.build |> Path.parent |> Option.iter ~f:Path.mkdir_p;
     let plugin = Source_tree_file.File.path file in
     let* ctx = Context.DB.get context in
+    (* The script may write to its directory, so in a mounted package it runs
+       in the package's private copy of the source and not in the fetched one. *)
     let* exec_dir =
-      match Pkg_rules.project_owner eval.project with
-      | None -> Memo.return (Source_tree.Dir.logical_path eval.source_dir)
-      | Some package ->
-        (* The script may write to its directory, so it runs in the package's
-           private copy of the source and not in the fetched one. *)
-        let root = Pkg_rules.prepared_source context package in
-        let+ () = Build_system.build_dir (Path.build root) in
-        Path.drop_prefix_exn
-          (Source_tree.Dir.logical_path eval.source_dir)
-          ~prefix:(Path.build (Pkg_rules.project_tree_root context eval.project))
-        |> Path.append_local (Path.build root)
+      Pkg_rules.exec_dir context (Source_tree.Dir.source_path eval.source_dir)
     in
     let* ocaml = Context.ocaml ctx in
     let* () =

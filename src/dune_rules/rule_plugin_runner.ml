@@ -295,17 +295,7 @@ module Registry = struct
       let prog = Path.to_absolute_filename (Path.build executable) in
       (* A plugin of a mounted package runs in the package's private copy of
          its source, as its dune files in OCaml syntax do. *)
-      let* cwd =
-        match Pkg_rules.package_of_dir_in_context definition_dir with
-        | None -> Memo.return (Path.source (Path.Source.of_local definition_dir))
-        | Some package ->
-          let root = Pkg_rules.prepared_source (Context.name host) package in
-          let+ () = Build_system.build_dir (Path.build root) in
-          (match Path.Local.explode definition_dir with
-           | _ :: _ :: rest ->
-             Path.Build.L.relative root (Filename.L.to_string rest) |> Path.build
-           | _ -> Path.build root)
-      in
+      let* cwd = Pkg_rules.exec_dir (Context.name host) definition_dir in
       let* env = Context.installed_env host in
       get_process ~key ~name:definition_name ~prog ~cwd ~env |> Memo.of_reproducible_fiber
     in

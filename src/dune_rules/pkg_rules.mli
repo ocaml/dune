@@ -90,6 +90,11 @@ val root_of_package : Context_name.t -> Package.Name.t -> Path.Build.t option Me
     run there and not in the fetched source, which is shared between packages. *)
 val prepared_source : Context_name.t -> Package.Name.t -> Path.Build.t
 
+(** The directory a script or rule plugin defined in [dir] runs in: [dir] in
+    the workspace, or its place in the [prepared_source] of the mounted package
+    it belongs to, which is built first. *)
+val exec_dir : Context_name.t -> Path.Local.t -> Path.t Memo.t
+
 module Dependency : sig
   type t
 

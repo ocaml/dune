@@ -115,13 +115,15 @@ end
 
 module Backing = Source_tree_file.Backing
 
-let package_of_dir_in_context dir =
-  match Path.Local.explode dir |> Filename.L.to_string with
-  | root :: name :: _
-    when String.equal root (Filename.to_string Filename.pkg_dir_basename) ->
-    Package.Name.of_string_opt name
+let split_dir_in_context dir =
+  match Path.Local.explode dir with
+  | root :: name :: rest when Filename.equal root Filename.pkg_dir_basename ->
+    Package.Name.of_string_opt (Filename.to_string name)
+    |> Option.map ~f:(fun package -> package, rest)
   | _ -> None
 ;;
+
+let package_of_dir_in_context dir = Option.map (split_dir_in_context dir) ~f:fst
 
 let package_of_artifact_path path =
   match Path.Build.split_first_component path with
@@ -677,6 +679,15 @@ let prepared_source context name =
     ; Package.Name.to_string name
     ; "source"
     ]
+;;
+
+let exec_dir context dir =
+  match split_dir_in_context dir with
+  | None -> Memo.return (Path.source (Path.Source.of_local dir))
+  | Some (package, rest) ->
+    let root = prepared_source context package in
+    let+ () = Build_system.build_dir (Path.build root) in
+    Path.Build.L.relative root (Filename.L.to_string rest) |> Path.build
 ;;
 
 (* How a package's source reaches its mount. *)

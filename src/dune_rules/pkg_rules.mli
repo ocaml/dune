@@ -217,6 +217,18 @@ val find_opaque
   -> Package.Name.t
   -> (Path.Build.t * Dependency.t Action_builder.t) option Memo.t
 
+(** Resolve workspace and opaque providers, then materialize their outputs
+    through [Install_layout]. *)
+val materialize : Context_name.t -> Package.Name.Set.t -> Layout.t Action_builder.t
+
+(** Materialize an owner's recipe dependency closure in dependency order and
+    return its direct dependencies. Workspace and locked providers contribute
+    through the same materialiser variables. *)
+val materialize_dependencies
+  :  Context_name.t
+  -> Package.Name.t
+  -> (Package.Name.Set.t * Layout.t) Action_builder.t
+
 (* CR-someday Alizter: These prefixes would be [Path.Build.t] if not for
    the "toolchain" mechanism, which installs outside the build directory. *)
 

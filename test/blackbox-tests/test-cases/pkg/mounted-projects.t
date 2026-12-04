@@ -166,10 +166,32 @@ keeps vendored packages and the build succeeds.
   -> required by _build/default/.pkg/bundle/bundle.cma
   [1]
 
+A vendored project may define the mounted package's own name. A standalone
+build of the tree rejects the duplicate package; the mount crashes.
+
+  $ rm _bundle/vendor/vendored_support.ml
+  $ (cd _bundle/vendor && make_dune_project_with_package 3.25 bundle)
+  $ echo '(library (name helper))' > _bundle/vendor/dune
+  $ touch _bundle/vendor/helper.ml
+  $ cat > _bundle/dune <<'EOF'
+  > (vendored_dirs vendor)
+  > (library (public_name bundle))
+  > EOF
+  $ dune build _build/default/.pkg/bundle/bundle.cma 2>&1 \
+  >   | sed -n '/Description/,+1p'
+  Description:
+    ("Map.of_list_exn", { key = "bundle" })
+  [1]
+  $ (cd _bundle && make_lockdir && dune build --root . bundle.cma)
+  Error: The package "bundle" is defined more than once:
+  - vendor/dune-project:2
+  - dune-project:2
+  [1]
+  $ rm -r _bundle/dune.lock _bundle/_build
+
 Without the vendored package the library builds.
 
   $ rm -r _bundle/vendor
-  $ echo '(library (public_name bundle))' > _bundle/dune
   $ dune build _build/default/.pkg/bundle/bundle.cma
 
 A disabled package in a vendored project must not leave a missing package scope.

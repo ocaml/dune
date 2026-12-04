@@ -33,7 +33,13 @@ module Expanded : sig
   type nonrec 'src t = ('src, kind) t
 
   val set_src : _ t -> 'src -> 'src t
-  val add_install_prefix : 'src t -> paths:Path.t Paths.t -> prefix:Path.t -> 'src t
+
+  val add_install_prefix
+    :  'src t
+    -> paths:Path.Local.t Paths.t
+    -> prefix:Path.Local.t
+    -> 'src t
+
   val gen_install_file : Path.t t list -> string
   val load_install_file : Path.t -> (Path.Local.t -> Path.t) -> Path.t t list
 end

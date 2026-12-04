@@ -219,12 +219,11 @@ module Expanded = struct
   let add_install_prefix t ~paths ~prefix =
     let opam_will_install_in_this_dir = Paths.get paths t.section in
     let i_want_to_install_the_file_as =
-      relative_installed_path t ~paths
-      |> Path.as_in_source_tree_exn
-      |> Path.append_source prefix
+      Path.Local.relative opam_will_install_in_this_dir (Dst.to_string t.dst)
+      |> Path.Local.append prefix
     in
     let dst =
-      Path.reach i_want_to_install_the_file_as ~from:opam_will_install_in_this_dir
+      Path.Local.reach i_want_to_install_the_file_as ~from:opam_will_install_in_this_dir
     in
     { t with dst = Dst.explicit dst }
   ;;

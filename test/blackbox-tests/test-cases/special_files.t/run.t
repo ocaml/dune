@@ -37,6 +37,6 @@ Other stat failures retain the source-copy diagnostic.
   $ dune build src/loop
   File "src/loop", line 1, characters 0-0:
   Error: File unavailable: src/loop
-  Cyclic symbolic link
+  stat(src/loop): Too many levels of symbolic links
   [1]
   $ rm src/loop

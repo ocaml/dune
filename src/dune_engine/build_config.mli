@@ -6,7 +6,12 @@ open Import
 module Context_type : sig
   type t =
     | Empty
-    | With_sources
+    | With_sources of
+        { build_only_sub_dirs : Filename.Set.t
+          (** Reserved root subtrees with no workspace sources. Their rule
+              generators can be called without loading the workspace root's
+              rule declarations, which may need targets from these subtrees. *)
+        }
 end
 
 module Gen_rules : sig
@@ -68,10 +73,13 @@ module type Source_tree = sig
     type t
 
     val sub_dir_names : t -> Filename.Array.Set.t
-    val filenames : t -> Filename.Array.Set.t
+
+    (** Source filenames rooted at their backing directory, not the mount point. *)
+    val files : t -> Filename_set.t
   end
 
-  val find_dir : Path.Source.t -> Dir.t option Memo.t
+  (** The source directory that populates the given build directory, if any. *)
+  val find_dir : Path.Build.t -> Dir.t option Memo.t
 end
 
 (** Initialise the build system. This must be called before running the build

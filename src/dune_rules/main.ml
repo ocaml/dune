@@ -10,9 +10,9 @@ type build_system =
 let implicit_default_alias dir =
   match Path.Build.drop_build_context dir with
   | None -> Memo.return None
-  | Some src_dir ->
+  | Some _ ->
     let open Memo.O in
-    Source_tree.find_dir src_dir
+    Pkg_rules.source_tree_dir ~dir
     >>| (function
      | None -> None
      | Some src_dir ->
@@ -31,7 +31,8 @@ let execution_parameters ~sandbox_actions =
     | Regular (With_context (context, source))
     | Anonymous_action (With_context (context, source)) ->
       (match Install.Context.analyze_path context source with
-       | Normal (_, source) -> Some source
+       | Normal (context, source) ->
+         Some (Path.Build.append_source (Context_name.build_dir context) source)
        | Install _ | Invalid -> None)
     | Regular Root | Anonymous_action Root | Invalid _ -> None
   in
@@ -53,8 +54,28 @@ let execution_parameters ~sandbox_actions =
       match source_backed_dir path with
       | None -> Memo.return ep
       | Some path ->
-        let+ dir = Source_tree.nearest_dir path in
-        Dune_project.update_execution_parameters (Source_tree.Dir.project dir) ep)
+        let* opaque_package =
+          match Pkg_rules.package_of_artifact_path path with
+          | None -> Memo.return false
+          | Some name ->
+            Pkg_rules.find_locked context name
+            >>| (function
+             | Some (_, `Opam) -> true
+             | None | Some (_, `Dune _) -> false)
+        in
+        if opaque_package
+        then Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
+        else
+          Pkg_rules.source_tree_root ~dir:path
+          >>= (function
+           | None -> Memo.return ep
+           | Some _ ->
+             let+ project = Dune_file.find_project ~dir:path in
+             let context = Install.Context.of_path path |> Option.value_exn in
+             Dune_project.update_execution_parameters
+               project
+               ~project_root:(Pkg_rules.project_output_root context project)
+               ep))
   in
   let memo =
     let module Input = struct
@@ -102,7 +123,10 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
             :: (Install.Context.install_context.name, Empty)
             :: (Fetch_rules.context.name, Empty)
             :: List.map contexts ~f:(fun { Build_context.name; build_dir = _ } ->
-              name, With_sources))))
+              ( name
+              , With_sources
+                  { build_only_sub_dirs = Filename.Set.singleton Filename.pkg_dir_basename
+                  } )))))
     ~rule_generator:Gen_rules.gen_rules
     ~implicit_default_alias
     ~execution_parameters:(execution_parameters ~sandbox_actions)

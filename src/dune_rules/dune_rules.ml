@@ -78,6 +78,7 @@ end
 module Pkg_rules = struct
   let all_filtered_depexts = Pkg_rules.all_filtered_depexts
   let bin_paths_for_packages = Pkg_rules.bin_paths_for_packages
+  let source_tree_dir = Pkg_rules.source_tree_dir
 end
 
 module For_tests = struct

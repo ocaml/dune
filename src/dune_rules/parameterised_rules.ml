@@ -40,13 +40,14 @@ let add_ocaml_rule ~sctx ~obj_dir ~mode ~ocaml args =
   let dir = Obj_dir.cm_dir obj_dir kind Public in
   Ocaml_toolchain.compiler ocaml mode
   |> Memo.Result.iter ~f:(fun compiler ->
+    let compiler_dep = Context.compiler_dep (Super_context.context sctx) in
     Command.run
       ~sandbox:Sandbox_config.needs_sandboxing
       ~forbid_action_runner:true
       (Ok compiler)
       ~dir:(Path.build dir)
       ~env:(Ocaml_runtime_env.toolchain sctx ~dir Env.empty)
-      args
+      (Command.Args.hidden_deps_dyn compiler_dep :: args)
     |> Super_context.add_rule ~dir sctx)
 ;;
 
@@ -349,7 +350,7 @@ let instantiate_jsoo ~sctx lib s_config =
   let build_dir = Context.build_dir ctx in
   let lib = Lib.Parameterised.for_instance ~build_dir ~ext_lib:None lib in
   let obj_dir = Lib_info.obj_dir (Lib.info lib) |> Obj_dir.as_local_exn in
-  Memo.parallel_iter Js_of_ocaml.Mode.all ~f:(fun mode ->
+  Memo.parallel_iter (Jsoo_rules.Config.modes config) ~f:(fun mode ->
     build_jsoo ~sctx ~obj_dir ~dir:build_dir ~lib ~mode ~config:(Some config))
 ;;
 
@@ -403,8 +404,8 @@ let has_rules fn =
 ;;
 
 let find_scope ~sctx encoded_scope =
-  let project_root = Parameterised_name.Scope.decode encoded_scope in
   let context = Super_context.context sctx in
+  let project_root = Parameterised_name.Scope.decode encoded_scope in
   Scope.DB.find_by_project_root context project_root
 ;;
 

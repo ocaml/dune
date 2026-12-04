@@ -159,7 +159,8 @@ let setup_source_files
 
 let gen_format_alias sctx (config : Format_config.t) ~version ~dialects ~expander ~dir =
   let open Action_builder.O in
-  Action_builder.of_memo (Source_tree.find_dir (Path.Build.drop_build_context_exn dir))
+  Action_builder.of_memo
+    (Source_tree.find_workspace_dir (Path.Build.drop_build_context_exn dir))
   >>= function
   | None -> Action_builder.return ()
   | Some source_dir ->
@@ -198,7 +199,7 @@ let setup_alias sctx ~dir =
     let format =
       let open Action_builder.O in
       let expander = Super_context.expander sctx ~dir in
-      let* project = Action_builder.of_memo (Dune_load.find_project ~dir) in
+      let* project = Action_builder.of_memo (Dune_file.find_project ~dir) in
       let dialects = Dune_project.dialects project in
       let version = Dune_project.dune_version project in
       gen_format_alias sctx config ~version ~dialects ~expander ~dir

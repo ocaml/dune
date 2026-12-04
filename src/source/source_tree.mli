@@ -34,9 +34,32 @@ module Dir : sig
   val project : t -> Dune_project.t
 
   val to_dyn : t -> Dyn.t
+  val source_path : t -> Path.Local.t
+
+  (** The logical directory used by source semantics. *)
+  val logical_path : t -> Path.t
+
+  val file : t -> Filename.t -> Source_tree_file.File.t
+
+  (** The filenames rooted at the directory the files are read from. *)
+  val files : t -> Filename_set.t
+
+  val find_dir : t -> Path.Local.t -> t option Memo.t
 end
 
 val root : unit -> Dir.t Memo.t
+
+(** Load the tree at [logical_root] from its external or built backing. A
+    [data_only] tree reads no dune file or project and keeps every
+    sub-directory. The projects of the tree define [package] at its locked
+    version. *)
+val load_mounted
+  :  loc:Loc.t
+  -> logical_root:Path.Build.t
+  -> backing_root:Source_tree_file.Backing.t
+  -> data_only:bool
+  -> package:Package.Name.t * Package_version.t
+  -> Dir.t Memo.t
 
 module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) : sig
   (** Traverse starting from the root and report progress in the status line *)
@@ -47,7 +70,16 @@ module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) : sig
     -> Outcome.t M.t
 end
 
-val find_dir : Path.Source.t -> Dir.t option Memo.t
+val find_workspace_dir : Path.Source.t -> Dir.t option Memo.t
+
+(** The source directory that populates the build directory: the shared
+    workspace directory, or, under [_build/<context>/.pkg/<name>], the
+    directory of that context's mount. *)
+val find_dir : Path.Build.t -> Dir.t option Memo.t
+
+(** The root of the mount of the named package in a context, if it is a
+    locked package. Set by the rules. *)
+val set_mount_root : (Context_name.t -> Filename.t -> Dir.t option Memo.t) -> unit
 
 (** [find_excluded_ancestor path] is the ancestor of [path] that was excluded by
     a dirs stanza, if any. *)
@@ -56,8 +88,6 @@ val find_excluded_ancestor : Path.Source.t -> (Path.Source.t * Loc.t) option Mem
 (** [nearest_dir t fn] returns the directory with the longest path that is an
     ancestor of [fn]. *)
 val nearest_dir : Path.Source.t -> Dir.t Memo.t
-
-val files_of : Path.Source.t -> Path.Source.Set.t Memo.t
 
 (** [true] iff the path is a vendored directory *)
 val is_vendored : Path.Source.t -> bool Memo.t

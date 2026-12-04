@@ -23,13 +23,15 @@ disabling the download of the source a second time.
 
   $ build_pkg test
 
-We see no cache store errors and the cache store events for the fetched dir,
-the package source and target directories in the trace:
+We see no cache store errors and the cache store events for the lock directory
+copy, the fetched dir and the package's install directory in the trace. The
+package's source files reach its mount through the engine's copy table, which
+does not store in the cache:
 
   $ dune trace cat | jq -s '[.[] | select(.args.message == "cache store target creation errors") ] | length'
   0
   $ dune trace cat | jq -s '[.[] | select(.args.message == "cache store success") ] | length'
-  4
+  3
 
 Cleaning the project to force rebuilding. This no longer triggers an attempt to
 re-download the source after the change to turn symlinks in the fetched source

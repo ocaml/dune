@@ -3,7 +3,7 @@ open Import
 module Context_type = struct
   type t =
     | Empty
-    | With_sources
+    | With_sources of { build_only_sub_dirs : Filename.Set.t }
 end
 
 module Gen_rules = struct
@@ -90,10 +90,10 @@ module type Source_tree = sig
     type t
 
     val sub_dir_names : t -> Filename.Array.Set.t
-    val filenames : t -> Filename.Array.Set.t
+    val files : t -> Filename_set.t
   end
 
-  val find_dir : Path.Source.t -> Dir.t option Memo.t
+  val find_dir : Path.Build.t -> Dir.t option Memo.t
 end
 
 type t =

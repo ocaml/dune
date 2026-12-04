@@ -66,7 +66,7 @@ let ls_term (fetch_results : Path.Build.t -> string list Action_builder.t) =
               ]
           | Build _ ->
             (* Check if directory exists in source tree or is a valid build-only directory *)
-            Source_tree.find_dir src_dir
+            Source_tree.find_workspace_dir src_dir
             >>= (function
              | Some _ -> Memo.return () (* Exists in source tree *)
              | None ->
@@ -144,6 +144,7 @@ module Targets_cmd = struct
     | Build { rules_here; _ } ->
       let file_targets =
         Path.Build.Map.keys rules_here.by_file_targets
+        @ Path.Build.Map.keys rules_here.source_file_copies
         |> List.filter_map ~f:(fun path ->
           if Path.Build.equal (Path.Build.parent_exn path) dir
           then Some (Path.Build.basename path |> Filename.to_string)

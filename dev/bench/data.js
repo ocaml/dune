@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796356821353,
+  "lastUpdate": 1796356829102,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507208,6 +507208,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 54.18641410842667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6a303970c2b8de6d31fb2f1a1dc67ee8153f8ed3",
+          "message": "refactor(engine): move source and external dir loading out of Load_rules (#17423)\n\nKeep `Load_rules` focused on build directories. `Build_system` now gets\nsource filenames from `Source_tree` and external filenames from\n`Fs_memo`; `Load_rules` no longer exposes a general directory loader.\nFile selection and existence checks keep the same behavior.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T11:43:26+08:00",
+          "tree_id": "291b327f4edb561b485a26e460dc571d7b822b95",
+          "url": "https://github.com/ocaml/dune/commit/6a303970c2b8de6d31fb2f1a1dc67ee8153f8ed3"
+        },
+        "date": 1796356828108,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4745341913466667,
             "unit": "seconds"
           }
         ]

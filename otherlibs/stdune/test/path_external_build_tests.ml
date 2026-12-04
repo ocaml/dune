@@ -48,3 +48,28 @@ let%expect_test "reach_for_running build from source" =
   |> print_endline;
   [%expect {| /external-build/foo/bar |}]
 ;;
+
+let try_localize_external s =
+  match Path.Expert.try_localize_external (Path.of_string s) with
+  | p -> Path.to_dyn p |> Dyn.to_string |> print_endline
+  | exception Code_error.E e ->
+    Code_error.to_dyn_without_loc e |> Dyn.to_string |> print_endline
+;;
+
+let%expect_test "try_localize_external" =
+  try_localize_external "/workspace/src";
+  try_localize_external "/workspace//src";
+  try_localize_external "/workspace///";
+  try_localize_external "/workspace2/src";
+  try_localize_external "/external-build/default";
+  try_localize_external "/external-build2/default";
+  [%expect
+    {|
+    In_source_tree "src"
+    ("Local.relative: received absolute path", { t = "."; path = "/src" })
+    ("Local.relative: received absolute path", { t = "."; path = "//" })
+    In_source_tree "2/src"
+    In_build_dir "default"
+    In_build_dir "2/default"
+    |}]
+;;

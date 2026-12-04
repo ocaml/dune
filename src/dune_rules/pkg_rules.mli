@@ -4,6 +4,10 @@ open Import
 
 val package_of_artifact_path : Path.Build.t -> Package.Name.t option
 
+(** The prefix a build path's artifacts are installed under: the locked
+    package's install layout, or the workspace install directory. *)
+val install_prefix : Context_name.t -> Path.Build.t -> Path.Build.t
+
 (** The mounted package a project belongs to: its root is in the package's
     mount. Projects vendored inside a mount belong to it too. *)
 val project_owner : Dune_project.t -> Package.Name.t option

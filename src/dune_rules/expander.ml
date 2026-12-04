@@ -419,17 +419,11 @@ let file_of_lib db context ~loc ~lib ~file =
         let package = Lib_name.package_name name in
         (* Why do we return the install path? *)
         let+ context = Resolve.Memo.lift_memo @@ context >>| Context.name in
-        match
-          Lib_info.src_dir info
-          |> Path.as_in_build_dir
-          |> Option.bind ~f:Pkg_rules.package_of_artifact_path
-        with
-        | None -> Install.Context.lib_dir ~context ~package
-        | Some locked ->
-          (* The workspace install directory holds workspace packages only. *)
-          Path.Build.L.relative
-            (Install_layout.root context (Package.Name.Set.singleton locked))
-            [ "lib"; Package.Name.to_string package ]
+        Path.Build.L.relative
+          (Pkg_rules.install_prefix
+             context
+             (Path.as_in_build_dir_exn (Lib_info.src_dir info)))
+          [ "lib"; Package.Name.to_string package ]
       in
       Path.build (Path.Build.append_local pkg_root subdir)
   in

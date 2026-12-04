@@ -129,6 +129,14 @@ let package_of_artifact_path path =
   | Some (_, dir) -> package_of_dir_in_context dir
 ;;
 
+let install_prefix context path =
+  match package_of_artifact_path path with
+  | None -> Install.Context.dir ~context
+  | Some locked ->
+    (* The workspace install directory holds workspace packages only. *)
+    Install_layout.root context (Package.Name.Set.singleton locked)
+;;
+
 let disable_promotion_in_package ~dir action =
   match package_of_artifact_path dir with
   | None -> action

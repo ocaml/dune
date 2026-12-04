@@ -177,13 +177,7 @@ let binary t ?hint ?(where = Original_path) ~dir ~loc name =
      | Install_dir ->
        let context = Context.name t.context in
        let install_dir =
-         match Pkg_rules.package_of_artifact_path dir with
-         | None -> Install.Context.bin_dir ~context
-         | Some locked ->
-           (* The workspace install directory holds workspace packages only. *)
-           Path.Build.relative
-             (Install_layout.root context (Package.Name.Set.singleton locked))
-             "bin"
+         Path.Build.relative (Pkg_rules.install_prefix context dir) "bin"
        in
        Memo.return @@ Ok (Path.build @@ Path.Build.append_local install_dir dst)
      | Original_path -> origin_original_path origin >>| Result.ok)

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796398289922,
+  "lastUpdate": 1796398434382,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507643,6 +507643,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5198698261066667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ef7b078120b6388c99cea0121bb65eef1f8f240c",
+          "message": "fix(rules): handle invalid and unknown sub-contexts under install and _private (#17430)\n\nReport a normal user-facing error instead of an internal error when a\npath under `_build/install` or `_build/_private` names an invalid or\nunknown sub-context.\n\nThis follows up on the regression tests in #17427.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:17:59+08:00",
+          "tree_id": "2947363d38d8869184211351c494a99225c99b0e",
+          "url": "https://github.com/ocaml/dune/commit/ef7b078120b6388c99cea0121bb65eef1f8f240c"
+        },
+        "date": 1796398430893,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 46.01154494342668,
             "unit": "seconds"
           }
         ]

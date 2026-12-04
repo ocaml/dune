@@ -76,7 +76,6 @@ type t =
   ; info : Package_info.t
   ; packages : Package.t Package.Name.Map.t
   ; exclusive_dir_packages : Package_id.t Path.Local.Map.t (* Keys in context. *)
-  ; exclusive_dirs_by_package : Path.t Package_id.Map.t (* Display paths. *)
   ; display_root : Path.t (* Where [root] is, for messages. *)
   ; stanza_parser : Stanza.t list Decoder.t
   ; project_file : Path.Local.t option (* In context. *)
@@ -132,8 +131,8 @@ let dir_in_context dir =
 let is_root t ~dir = Path.Local.equal t.root (dir_in_context dir)
 
 let package_env t ~dir =
-  let { exclusive_dir_packages = packages; exclusive_dirs_by_package = by_id; _ } = t in
-  Package_mask.package_env ~dir ~packages ~by_id
+  let { exclusive_dir_packages = packages; _ } = t in
+  Package_mask.package_env ~dir ~packages
 ;;
 
 let stanza_parser t ~dir =
@@ -200,7 +199,6 @@ let to_dyn
       ; opam_file_location
       ; including_hidden_packages = _
       ; exclusive_dir_packages = _
-      ; exclusive_dirs_by_package = _
       ; display_root = _
       }
   =
@@ -594,11 +592,7 @@ let make_exclusive_dir_packages ~root ~display_root packages =
       |> Option.map ~f:(fun (loc, dir) -> loc, dir, Package.id package))
     |> Path.Local.Map.of_list_map ~f:(fun (_loc, dir, id) -> dir, id)
   with
-  | Ok by_dir ->
-    ( by_dir
-    , Path.Local.Map.to_list by_dir
-      |> Package_id.Map.of_list_map_exn ~f:(fun (dir, id) ->
-        id, display ~root ~display_root dir) )
+  | Ok by_dir -> by_dir
   | Error (dir, (loc, _, _), (_, _, id)) ->
     User_error.raise
       ~loc
@@ -625,7 +619,7 @@ let infer ~dir ~display_dir info packages =
   let expand_aliases_in_sandbox = expand_aliases_in_sandbox_default ~lang in
   let root = dir in
   let opam_file_location = opam_file_location_default ~lang in
-  let exclusive_dir_packages, exclusive_dirs_by_package =
+  let exclusive_dir_packages =
     make_exclusive_dir_packages ~root ~display_root:display_dir packages
   in
   { name
@@ -660,7 +654,6 @@ let infer ~dir ~display_dir info packages =
   ; opam_file_location
   ; including_hidden_packages = packages
   ; exclusive_dir_packages
-  ; exclusive_dirs_by_package
   ; display_root = display_dir
   }
 ;;
@@ -707,7 +700,6 @@ let encode : t -> Dune_sexp.t list =
       ; opam_file_location = _
       ; including_hidden_packages = _
       ; exclusive_dir_packages = _
-      ; exclusive_dirs_by_package = _
       ; display_root = _
       } ->
   let open Encoder in
@@ -1157,7 +1149,7 @@ let parse ~dir ~display_dir ~(lang : Lang.Instance.t) ~file =
         ~default:(expand_aliases_in_sandbox_default ~lang)
     in
     let root = dir in
-    let exclusive_dir_packages, exclusive_dirs_by_package =
+    let exclusive_dir_packages =
       make_exclusive_dir_packages ~root ~display_root:display_dir packages
     in
     let dialects =
@@ -1202,7 +1194,6 @@ let parse ~dir ~display_dir ~(lang : Lang.Instance.t) ~file =
     ; opam_file_location
     ; including_hidden_packages = packages
     ; exclusive_dir_packages
-    ; exclusive_dirs_by_package
     ; display_root = display_dir
     }
 ;;

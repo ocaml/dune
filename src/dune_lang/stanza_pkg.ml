@@ -46,11 +46,48 @@ let default_exn ~loc project stanza =
   | Error msg -> raise (User_error.E { msg with loc = Some loc })
 ;;
 
+let validate project (mask : Package_mask.t) ~loc (pkg : Package_id.t) =
+  match mask with
+  | Inside_package pkg' ->
+    if Ordering.is_eq (Package_id.compare pkg pkg')
+    then Ok ()
+    else
+      Error
+        (User_error.make
+           ~loc
+           [ Pp.textf
+               "Package %s may not be defined here"
+               (Package_name.to_string pkg.name)
+           ; Pp.textf
+               "The only package that can be defined in this directory is %s because the \
+                directory of this stanza is exclusive to this package"
+               (Package_name.to_string pkg'.name)
+           ])
+  | Forbidden_packages by_dir ->
+    (match
+       Path.Local.Map.to_list by_dir
+       |> List.find_map ~f:(fun (dir, id) ->
+         Option.some_if (Ordering.is_eq (Package_id.compare id pkg)) dir)
+     with
+     | None -> Ok ()
+     | Some dir ->
+       Error
+         (User_error.make
+            ~loc
+            [ Pp.textf
+                "Package %s may not be defined here"
+                (Package_name.to_string pkg.name)
+            ; Pp.textf
+                "That package must exist in %s"
+                (Dune_project.display_path project dir |> Path.to_string_maybe_quoted)
+            ]))
+;;
+
 let resolve (project : Dune_project.t) mask (loc, name) =
   let packages = Dune_project.including_hidden_packages project in
   match Package.Name.Map.find packages name with
   | Some pkg ->
-    (match Package_mask.validate mask ~loc (Package.id pkg) with
+    (match validate project mask ~loc (Package.id pkg) with
      | Ok () -> Ok pkg
      | Error e -> Error e)
   | None ->

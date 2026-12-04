@@ -111,15 +111,15 @@ let dep_on_alias_rec_multi_contexts ~dir:src_dir ~name ~contexts =
         let dir =
           Source_tree.Dir.path dir
           |> Path.Build.append_source (Context_name.build_dir ctx)
-          |> Path.build
         in
-        Action_builder.of_memo @@ Load_rules.load_dir ~dir)
+        Action_builder.of_memo @@ Load_rules.load_build_dir ~dir)
     in
     let hints =
       let candidates =
         Alias.Name.Set.union_map load_dir ~f:(function
-          | Load_rules.Loaded.Build build -> Alias.Name.Set.of_keys build.aliases
-          | _ -> Alias.Name.Set.empty)
+          | Load_rules.Loaded.Build_dir.Build build ->
+            Alias.Name.Set.of_keys build.aliases
+          | Under_directory_target _ -> Alias.Name.Set.empty)
       in
       User_message.did_you_mean
         (Alias.Name.to_string name)

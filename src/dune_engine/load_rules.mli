@@ -17,6 +17,12 @@ module Loaded : sig
     ; aliases : (Loc.t * Rules.Dir_rules.Alias_spec.item) list Alias.Name.Map.t
     }
 
+  module Build_dir : sig
+    type t =
+      | Build of build
+      | Under_directory_target of { directory_target_ancestor : Path.Build.t }
+  end
+
   (* CR-someday amokhov: Switch to [Filename_set.Source.t] and [Filename_set.External.t]
      or something similar to avoid handling filename sets unanchored to their directory. *)
   type t =
@@ -28,6 +34,9 @@ end
 
 (** Load the rules for this directory. *)
 val load_dir : dir:Path.t -> Loaded.t Memo.t
+
+(** Load the rules for a build directory. *)
+val load_build_dir : dir:Path.Build.t -> Loaded.Build_dir.t Memo.t
 
 (** Return the rule that has the given file has target, if any *)
 val get_rule : Path.t -> Rule.t option Memo.t

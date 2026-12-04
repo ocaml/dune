@@ -55,17 +55,15 @@ let all_direct_targets dir =
       ~traverse:Source_dir_status.Set.all
       ~trace_event_name:"All direct targets"
       ~f:(fun dir ->
-        Dune_engine.Load_rules.load_dir
-          ~dir:
-            (Path.build (Path.Build.append_source build_dir (Source_tree.Dir.path dir)))
+        Dune_engine.Load_rules.load_build_dir
+          ~dir:(Path.Build.append_source build_dir (Source_tree.Dir.path dir))
         >>| function
-        | External _ | Source _ -> All_targets.empty
         | Build { rules_here; _ } ->
           All_targets.combine
             (Path.Build.Map.map rules_here.by_file_targets ~f:(fun _ -> Target_type.File))
             (Path.Build.Map.map rules_here.by_directory_targets ~f:(fun _ ->
                Target_type.Directory))
-        | Build_under_directory_target _ -> All_targets.empty))
+        | Under_directory_target _ -> All_targets.empty))
   >>| All_targets.reduce
 ;;
 

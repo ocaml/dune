@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796404445818,
+  "lastUpdate": 1796405254960,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -709919,6 +709919,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.373680830546667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dcd6cde11b7a6251a4c3ebd816f8b9abf7229148",
+          "message": "refactor(engine): simplify file-vs-dir conflict check in compile_rules (#17440)\n\nCheck each directory target against the file-target map instead of\nscanning both maps. Use the compilation directory to resolve target\npaths and report a mismatched rule root as an internal error.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T00:46:42+08:00",
+          "tree_id": "aaa5e7afecf261809d496a3cf2c9b4aa2c6cfeae",
+          "url": "https://github.com/ocaml/dune/commit/dcd6cde11b7a6251a4c3ebd816f8b9abf7229148"
+        },
+        "date": 1796404941985,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.2448271682666667,
             "unit": "seconds"
           }
         ]

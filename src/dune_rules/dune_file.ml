@@ -111,16 +111,6 @@ let rec parse_file_includes ~stanza_parser ~allow_rule_plugins ~project ~context
     | _ -> Memo.return [ stanza ])
 ;;
 
-module Eval_input = struct
-  type t =
-    { project : Dune_project.t
-    ; source_dir : Source_tree.Dir.t
-    ; dune_file : Source.Dune_file.t
-    ; stanza_mask : Package.Name.Set.t option
-    ; vendored_warnings : bool
-    }
-end
-
 type eval =
   { project : Dune_project.t
   ; dir : Path.Local.t
@@ -612,30 +602,12 @@ module Eval = struct
   ;;
 end
 
-module Decoded = struct
-  type t =
-    | Independent of eval * (Stanza.t list * dynamic list)
-    | Dependent of Eval.context_dependent
-end
-
-let decode { Eval_input.project; source_dir; dune_file; stanza_mask; vendored_warnings } =
-  let dir = Source_tree.Dir.source_path source_dir in
-  let mask = Mask.of_packages stanza_mask in
-  let mask = Mask.combine mask (Mask.ignore_promote project) in
-  let eval = { dir; project; vendored_warnings; source_dir; mask } in
-  Eval.context_independent ~eval dune_file
-  >>| function
-  | Left (eval, result) -> Decoded.Independent (eval, result)
-  | Right dependent -> Dependent dependent
-;;
-
-let eval_static (decoded : Decoded.t) ~context =
-  match decoded with
-  | Independent (eval, result) -> Memo.return (eval, result)
-  | Dependent (Conditional (eval, stanzas)) ->
+let eval_static ~context = function
+  | Left (eval, result) -> Memo.return (eval, result)
+  | Right (Eval.Conditional (eval, stanzas)) ->
     let+ result = expand_enabled_if ~eval ~context stanzas in
     eval, result
-  | Dependent (Script script) ->
+  | Right (Script script) ->
     Memo.push_stack_frame
       ~human_readable_description:(fun () ->
         Pp.textf
@@ -784,7 +756,16 @@ let decode_in_source_dir source_dir dune_file =
   let project = Source_tree.Dir.project source_dir in
   let* stanza_mask = Pkg_rules.stanza_mask project
   and* vendored_warnings = Pkg_rules.project_vendored_warnings project in
-  decode { Eval_input.project; source_dir; dune_file; stanza_mask; vendored_warnings }
+  let mask = Mask.combine (Mask.of_packages stanza_mask) (Mask.ignore_promote project) in
+  let eval =
+    { dir = Source_tree.Dir.source_path source_dir
+    ; project
+    ; vendored_warnings
+    ; source_dir
+    ; mask
+    }
+  in
+  Eval.context_independent ~eval dune_file
 ;;
 
 (* The context-independent decoding of a workspace dune file, shared by all

@@ -316,9 +316,6 @@ let universe_candidates =
          let+ lock_dir = Package_universe.lock_dir universe
          and+ lock_dir_path = Package_universe.lock_dir_path universe >>| Option.value_exn
          and+ platform = Lock_dir.Sys_vars.solver_env in
-         Log.info
-           "Package source candidates"
-           [ "universe", Package_universe.to_dyn universe ];
          let root, source_dir, install_dir =
            match universe with
            | Dependencies context ->
@@ -441,13 +438,6 @@ let listing =
     match contents with
     | Ok contents -> contents
     | Error error -> Backing.unreadable ~loc root error
-;;
-
-let source candidate =
-  let* root = Candidate.source_root candidate in
-  match root with
-  | None -> Memo.return { Source_input.files = []; directories = [] }
-  | Some root -> listing ~loc:(Candidate.source_loc candidate) root
 ;;
 
 module Package_action = Dune_lang.Action
@@ -706,7 +696,7 @@ let preparation_of_candidate candidates candidate =
     match root with
     | None -> Memo.return None
     | Some dir ->
-      let+ input = source candidate in
+      let+ input = listing ~loc:(Candidate.source_loc candidate) dir in
       if List.is_empty input.files
       then None
       else Some { Preparation.source = Plain dir; native }
@@ -737,25 +727,23 @@ type locked =
   | Opaque of Candidate.t
   | Not_locked
 
+let load_mounted candidate ~backing_root ~data_only =
+  Source_tree.load_mounted
+    ~loc:(Candidate.source_loc candidate)
+    ~logical_root:(Candidate.artifact_root candidate)
+    ~backing_root
+    ~data_only
+    ~package:(Candidate.name candidate, (Candidate.lock_pkg candidate).info.version)
+;;
+
 let prepare context candidate =
   let name = Candidate.name candidate in
-  Log.info
-    "Prepare package sources"
-    [ "context", Context_name.to_dyn context; "package", Package.Name.to_dyn name ];
   let* preparation = preparation context name in
   match preparation with
   | None | Some { native = false; source = _ } -> Memo.return (Opaque candidate)
   | Some ({ native = true; source = _ } as preparation) ->
     let backing_root = mount_backing context name preparation in
-    let logical_root = Candidate.artifact_root candidate in
-    let* tree =
-      Source_tree.load_mounted
-        ~loc:(Candidate.source_loc candidate)
-        ~logical_root
-        ~backing_root
-        ~data_only:false
-        ~package:(name, (Candidate.lock_pkg candidate).info.version)
-    in
+    let* tree = load_mounted candidate ~backing_root ~data_only:false in
     let* has_dune_file =
       Scan_dune_files.map_reduce
         tree
@@ -828,12 +816,10 @@ let mount_root =
            >>= (function
             | None -> Memo.return None
             | Some preparation ->
-              Source_tree.load_mounted
-                ~loc:(Candidate.source_loc candidate)
-                ~logical_root:(Candidate.artifact_root candidate)
+              load_mounted
+                candidate
                 ~backing_root:(mount_backing context name preparation)
                 ~data_only:true
-                ~package:(name, (Candidate.lock_pkg candidate).info.version)
               >>| Option.some))
   in
   fun context name -> Memo.exec memo (context, name)
@@ -2687,7 +2673,14 @@ let dune_dep =
    sources laid over it. *)
 let candidate_source_input candidate =
   let open Action_builder.O in
-  let* source = Action_builder.of_memo (source candidate) in
+  let* source =
+    Action_builder.of_memo
+      (let open Memo.O in
+       Candidate.source_root candidate
+       >>= function
+       | None -> Memo.return { Source_input.files = []; directories = [] }
+       | Some root -> listing ~loc:(Candidate.source_loc candidate) root)
+  in
   let { Candidate.files_dir; _ } = candidate in
   let+ files =
     Action_builder.of_memo
@@ -3115,7 +3108,7 @@ let compiler_tool_dep context prog =
            if
              List.exists compiler ~f:(fun (pkg : Pkg.t) ->
                Package.Name.equal pkg.info.name package)
-           then compiler_dep context
+           then Pkg.deps context compiler
            else Action_builder.return ())
      | Some _ | None -> Action_builder.return ())
 ;;
@@ -3494,6 +3487,7 @@ let materialize_ordered context names =
   let open Action_builder.O in
   let packages = Package.Name.Set.of_list names in
   let prefix = Install_layout.root context packages |> Path.build in
+  let* workspace = Action_builder.of_memo (Dune_load.packages ()) in
   let* dependencies =
     Action_builder.List.map names ~f:(fun name ->
       let* locked = Action_builder.of_memo (find_locked context name) in
@@ -3512,12 +3506,7 @@ let materialize_ordered context names =
              ~exported_env)
       | Not_locked ->
         (* Not locked, so a workspace package. *)
-        let* package =
-          Action_builder.of_memo
-            (let open Memo.O in
-             Dune_load.packages () >>| fun packages -> Package.Name.Map.find packages name)
-        in
-        (match package with
+        (match Package.Name.Map.find workspace name with
          | None ->
            User_error.raise
              [ Pp.textf "Package %s does not exist" (Package.Name.to_string name) ]

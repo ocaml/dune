@@ -128,8 +128,6 @@ module DB = struct
   end
 
   let create_db_from_stanzas =
-    (* Here, [parent] is always the public_libs DB. Check the call to
-       [create_db_from_stanzas] below. *)
     let resolve_found_or_redirect ~scopes ~root ~owner ~public_libs fr =
       match (fr : Found_or_redirect.t) with
       | Redirect { loc; to_; enabled; _ } ->

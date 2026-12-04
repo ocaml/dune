@@ -12,6 +12,10 @@ val install_prefix : Context_name.t -> Path.Build.t -> Path.Build.t
     mount. Projects vendored inside a mount belong to it too. *)
 val project_owner : Dune_project.t -> Package.Name.t option
 
+(** The package a directory of a project belongs to: the project's owner, or
+    the package the directory is exclusive to. *)
+val owning_package : Dune_project.t -> dir:Path.Local.t -> Package.Name.t option
+
 (** The root of a project in a build context. *)
 val project_output_root : Context_name.t -> Dune_project.t -> Path.Build.t
 

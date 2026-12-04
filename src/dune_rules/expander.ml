@@ -857,14 +857,9 @@ let visible_packages t =
   let* lock_dir_active = Pkg_rules.lock_dir_active context in
   if not lock_dir_active
   then Memo.return Package.Name.Selection.All
-  else
-    let* project = Dune_file.find_project ~dir:t.dir in
+  else (
     let dir = Dune_project.dir_in_context t.dir in
-    match
-      Option.first_some
-        (Pkg_rules.project_owner project)
-        (Dune_project.exclusive_package t.project ~dir |> Option.map ~f:Package.Id.name)
-    with
+    match Pkg_rules.owning_package t.project ~dir with
     | None -> Memo.return Package.Name.Selection.All
     | Some name ->
       let+ closure = Pkg_rules.package_closure_for_context context name
@@ -875,7 +870,7 @@ let visible_packages t =
         (Package.Name.Set.filter closure ~f:(fun dep ->
            match Package.Name.Map.find reverse dep with
            | None -> true
-           | Some reached -> not (Package.Name.Set.mem reached name)))
+           | Some reached -> not (Package.Name.Set.mem reached name))))
 ;;
 
 let expand_pform_macro

@@ -145,6 +145,12 @@ let disable_promotion_in_package ~dir action =
 
 let project_owner project = package_of_dir_in_context (Dune_project.root project)
 
+let owning_package project ~dir =
+  match project_owner project with
+  | Some _ as owner -> owner
+  | None -> Dune_project.exclusive_package project ~dir |> Option.map ~f:Package.Id.name
+;;
+
 let project_output_root context project =
   Path.Build.append_local (Context_name.build_dir context) (Dune_project.root project)
 ;;

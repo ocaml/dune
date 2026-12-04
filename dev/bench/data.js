@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796352110140,
+  "lastUpdate": 1796352116304,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506802,6 +506802,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 37.122123915053336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7b2afdf72bc9058ddeafdae131927626c961f1f5",
+          "message": "build: generate ShellCheck rules with a Fiber plugin (#17137)\n\nReplace the repeated ShellCheck stanzas with a Fiber-based rule plugin.\nEach invocation accepts a list of scripts and generates a `runtest` rule\nguarded by `%{bin-available:shellcheck}`. Group scripts into one\ninvocation per directory; keep the `bash -n` checks unchanged.\n\nEnable the plugin in the `dev` profile, keeping release and bootstrap\nbuilds independent of its dependencies. Provision `ppx_optcomp` in the\nCI build environments. The Nix test shell supplies ShellCheck;\nenvironments without it skip the generated checks.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T10:27:28+08:00",
+          "tree_id": "e41bdb8b0a0f2fc0cc9536a56b53084f02caf128",
+          "url": "https://github.com/ocaml/dune/commit/7b2afdf72bc9058ddeafdae131927626c961f1f5"
+        },
+        "date": 1796352115482,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3710974138066667,
             "unit": "seconds"
           }
         ]

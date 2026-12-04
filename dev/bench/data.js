@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796400847218,
+  "lastUpdate": 1796400855376,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507962,6 +507962,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 52.09347333801333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "853f1c011790865c26077110f780a4077d222013",
+          "message": "refactor(engine): skip source filtering in build-only directories (#17435)\n\nSkip scanning rules for source paths to ignore when a build directory\nhas no corresponding source directory. Source filtering is unchanged for\ndirectories that do have a source counterpart.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:46:26+08:00",
+          "tree_id": "4a2fb5bfcb6becd6ba48beb98b00e55db2f9cb97",
+          "url": "https://github.com/ocaml/dune/commit/853f1c011790865c26077110f780a4077d222013"
+        },
+        "date": 1796400854086,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.45932879437333335,
             "unit": "seconds"
           }
         ]

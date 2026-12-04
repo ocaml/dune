@@ -925,23 +925,26 @@ and build_file_impl path =
     let target =
       Path.Build.drop_build_context_exn path |> Path.Source.to_string_maybe_quoted
     in
-    let matching_dirs =
-      Filename.Set.to_list_map rule.targets.dirs ~f:(fun dir ->
-        (* CR-someday rleshchinskiy: This test can probably be simplified. *)
-        let dir = Path.Build.relative_fname rule.targets.root dir in
-        match Path.Build.is_descendant path ~of_:dir with
-        | true -> [ dir ]
-        | false -> [])
-      |> List.concat
-    in
     let matching_target =
-      match matching_dirs with
-      | [ dir ] ->
+      match
+        let open Option.O in
+        let* dir, _ =
+          Path.Build.local path
+          |> Path.Local.descendant ~of_:(Path.Build.local rule.targets.root)
+          |> Option.bind ~f:Path.Local.split_first_component
+        in
+        Option.some_if
+          (Filename.Set.mem rule.targets.dirs dir)
+          (Path.Build.relative_fname rule.targets.root dir)
+      with
+      | Some dir ->
         Path.Build.drop_build_context_exn dir |> Path.Source.to_string_maybe_quoted
-      | [] | _ :: _ ->
+      | None ->
         Code_error.raise
-          "Multiple matching directory targets"
-          [ "targets", Targets.Validated.to_dyn rule.targets ]
+          "No matching directory target"
+          [ "path", Path.Build.to_dyn path
+          ; "targets", Targets.Validated.to_dyn rule.targets
+          ]
     in
     User_error.raise
       ~loc:(Rule.loc rule)

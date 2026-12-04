@@ -819,7 +819,7 @@ let is_under_directory_target p =
         | Normal { directory_targets; _ } -> Path.Build.Map.mem directory_targets p))
 ;;
 
-let get_rule_internal path =
+let get_rule path =
   match Path.Build.parent path with
   | None -> Memo.return None
   | Some dir ->
@@ -835,8 +835,7 @@ let get_rule_internal path =
        >>| (function
         | Under_directory_target _ ->
           Code_error.raise
-            "Load_rules.get_rule_internal: unexpected loaded dir for directory target \
-             ancestor"
+            "Load_rules.get_rule: unexpected loaded dir for directory target ancestor"
             [ "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor ]
         | Build { rules_here; _ } ->
           (match
@@ -851,12 +850,6 @@ let get_rule_internal path =
                ])))
 ;;
 
-let get_rule path =
-  match Path.as_in_build_dir path with
-  | None -> Memo.return None
-  | Some path -> get_rule_internal path
-;;
-
 type rule_or_source =
   | Source of Digest.t
   | Rule of Path.Build.t * Rule.t
@@ -867,7 +860,7 @@ let get_rule_or_source path =
     let+ digest = Fs_memo.file_digest_exn ~loc:Current_rule_loc.get path in
     Source digest
   | `Inside path ->
-    get_rule_internal path
+    get_rule path
     >>= (function
      | Some rule -> Memo.return (Rule (path, rule))
      | None ->

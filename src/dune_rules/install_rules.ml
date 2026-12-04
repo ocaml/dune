@@ -1265,7 +1265,7 @@ let package_deps (pkg : Package.t) files =
     then loop_deps rules_seen fn
     else Memo.return (pkgs, rules_seen)
   and loop_deps rules_seen fn =
-    Load_rules.get_rule (Path.build fn)
+    Load_rules.get_rule fn
     >>= function
     | None -> Memo.return (Package.Id.Set.empty, rules_seen)
     | Some rule ->

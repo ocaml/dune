@@ -31,8 +31,8 @@ directory of the stanza in the context, here the mount.
   $ node _build/default/.pkg/foo/out/.pkg/foo/main.js
   42
 
-Promoting the output of a mounted stanza that emits a public library is
-refused.
+A mounted stanza that asks for promotion builds its output in the mount
+and promotes nothing, as other promote rules in a mount.
 
   $ cat > _source/dune <<'EOF2'
   > (melange.emit
@@ -42,6 +42,8 @@ refused.
   >  (libraries lib))
   > EOF2
   $ dune build @_build/default/.pkg/foo/melange
-  File "_build/default/.pkg/foo", line 1, characters 0-0:
-  Error: Promotion is not supported for mounted package sources.
-  [1]
+  $ find _build/default/.pkg/foo/out -name '*.js' | sort
+  _build/default/.pkg/foo/out/.pkg/foo/main.js
+  _build/default/.pkg/foo/out/node_modules/foo.lib/lib.js
+  $ find . -name '*.js' -not -path './_build/*' | sort
+  $ dune promotion list

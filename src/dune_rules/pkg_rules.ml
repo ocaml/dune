@@ -652,27 +652,28 @@ let prepared_source context name =
 
 (* How a package's source reaches its mount. *)
 module Preparation = struct
-  type t =
-    | Opaque (** The package has no source to mount. *)
-    | Plain of
-        { dir : Backing.t
-        ; native : bool
-        } (** The external or fetched directory is used as it is. *)
+  type source =
+    | Plain of Backing.t (** The external or fetched directory is used as it is. *)
     | Prepared of
         { patches : (Loc.t * Path.Local.t) list
         ; rest : Package_action.t list
-        ; native : bool
         }
     (** [prepared_source] holds the fetched source with the package's lock
         directory files and extra sources added, then [patches] applied.
-        [rest] is what remains of the build action after those patches.
-        [native] is false when [rest] still transforms the source, so a dune
-        project found in it cannot be loaded before the recipe has run. *)
+        [rest] is what remains of the build action after those patches. *)
 
-  let patches = function
-    | Opaque -> None
-    | Plain _ -> Some []
-    | Prepared { patches; rest = _; native = _ } -> Some patches
+  (** [native] is false when the remaining build action still transforms the
+      source, so a dune project found in it cannot be loaded before the recipe
+      has run. *)
+  type t =
+    { source : source
+    ; native : bool
+    }
+
+  let patches { source; native = _ } =
+    match source with
+    | Plain _ -> []
+    | Prepared { patches; rest = _ } -> patches
   ;;
 end
 
@@ -699,14 +700,16 @@ let preparation_of_candidate candidates candidate =
     has_files
     || List.is_non_empty lock_pkg.info.extra_sources
     || List.is_non_empty patches
-  then Memo.return (Preparation.Prepared { patches; rest; native })
+  then Memo.return (Some { Preparation.source = Prepared { patches; rest }; native })
   else
     let* root = Candidate.source_root candidate in
     match root with
-    | None -> Memo.return Preparation.Opaque
+    | None -> Memo.return None
     | Some dir ->
       let+ input = source candidate in
-      if List.is_empty input.files then Preparation.Opaque else Plain { dir; native }
+      if List.is_empty input.files
+      then None
+      else Some { Preparation.source = Plain dir; native }
 ;;
 
 let preparation =
@@ -718,18 +721,15 @@ let preparation =
          let* candidates = candidates context in
          match Package.Name.Map.find candidates name with
          | None -> Memo.return None
-         | Some candidate -> preparation_of_candidate candidates candidate >>| Option.some)
+         | Some candidate -> preparation_of_candidate candidates candidate)
   in
   fun context name -> Memo.exec memo (context, name)
 ;;
 
-let mount_backing context name =
-  preparation context name
-  >>| function
-  | None | Some Opaque -> None
-  | Some (Plain { dir; native = _ }) -> Some dir
-  | Some (Prepared { patches = _; rest = _; native = _ }) ->
-    Some (Backing.Build (prepared_source context name))
+let mount_backing context name { Preparation.source; native = _ } =
+  match source with
+  | Plain dir -> dir
+  | Prepared { patches = _; rest = _ } -> Backing.Build (prepared_source context name)
 ;;
 
 let prepare context candidate =
@@ -737,12 +737,11 @@ let prepare context candidate =
   Log.info
     "Prepare package sources"
     [ "context", Context_name.to_dyn context; "package", Package.Name.to_dyn name ];
-  let* preparation = preparation context name >>| Option.value_exn in
-  let* backing = mount_backing context name in
-  match preparation, backing with
-  | (Opaque | Plain { native = false; _ } | Prepared { native = false; _ }), _ | _, None
-    -> Memo.return `Opam
-  | (Plain { native = true; _ } | Prepared { native = true; _ }), Some backing_root ->
+  let* preparation = preparation context name in
+  match preparation with
+  | None | Some { native = false; source = _ } -> Memo.return `Opam
+  | Some ({ native = true; source = _ } as preparation) ->
+    let backing_root = mount_backing context name preparation in
     let logical_root = Candidate.artifact_root candidate in
     let* tree =
       Source_tree.load_mounted
@@ -822,14 +821,14 @@ let mount_root =
          | None -> Memo.return None
          | Some (_, `Dune tree) -> Memo.return (Some tree)
          | Some (candidate, `Opam) ->
-           mount_backing context name
+           preparation context name
            >>= (function
             | None -> Memo.return None
-            | Some backing_root ->
+            | Some preparation ->
               Source_tree.load_mounted
                 ~loc:(Candidate.source_loc candidate)
                 ~logical_root:(Candidate.artifact_root candidate)
-                ~backing_root
+                ~backing_root:(mount_backing context name preparation)
                 ~data_only:true
                 ~package:(name, (Candidate.lock_pkg candidate).info.version)
               >>| Option.some))
@@ -2753,7 +2752,7 @@ let gen_prepared_source_rules context ~dir components =
     let name = Package.Name.of_string name in
     let+ candidate = find_candidate context name
     and+ preparation = preparation context name in
-    (match candidate, Option.bind preparation ~f:Preparation.patches with
+    (match candidate, Option.map preparation ~f:Preparation.patches with
      | Some candidate, Some patches ->
        let target = prepared_source context name in
        Gen_rules.make
@@ -2907,15 +2906,15 @@ let recipe_rule universe candidate ~build ~source ~inputs =
    prepared source already has the recipe's leading patches applied. *)
 let remaining_build candidate (preparation : Preparation.t option) =
   match preparation, Candidate.build candidate |> Option.map ~f:relocate_build with
-  | Some (Prepared { rest; patches = _; native = _ }), Some (Action _) ->
+  | Some { source = Prepared { rest; patches = _ }; native = _ }, Some (Action _) ->
     Some (Build_command.Action (Progn rest))
   | _, build -> build
 ;;
 
 let gen_mounted_rule context candidate ~dependencies =
   let name = Candidate.name candidate in
-  let* preparation = preparation context name
-  and* backing = mount_backing context name in
+  let* preparation = preparation context name in
+  let backing = Option.map preparation ~f:(mount_backing context name) in
   let build = remaining_build candidate preparation in
   let source =
     let open Action_builder.O in
@@ -2966,12 +2965,17 @@ let gen_dev_tool_rule tool name =
     let { Paths.source_dir; _ } = Candidate.paths candidate in
     let* pkg = Resolve.resolve Loc.none (Candidate.name candidate) universe
     and* preparation = preparation_of_candidate candidates candidate in
-    let build = remaining_build candidate (Some preparation) in
+    let build = remaining_build candidate preparation in
     let* source =
-      match Preparation.patches preparation with
+      match preparation with
       | None -> Memo.return (Action_builder.return (Action.mkdir source_dir))
-      | Some patches ->
-        let+ () = prepared_source_rule candidate ~target:source_dir ~patches in
+      | Some preparation ->
+        let+ () =
+          prepared_source_rule
+            candidate
+            ~target:source_dir
+            ~patches:(Preparation.patches preparation)
+        in
         let open Action_builder.O in
         let+ () = Action_builder.path (Path.build source_dir) in
         Action.progn []

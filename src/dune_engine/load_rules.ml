@@ -487,28 +487,16 @@ type source_paths_to_ignore =
   }
 
 (* Compute source paths ignored by specific rules *)
-let source_paths_to_ignore ~dir build_dir_only_sub_dirs rules : source_paths_to_ignore =
+let source_paths_to_ignore ~dir rules : source_paths_to_ignore =
   let of_filename_set set =
     Filename.Set.to_list set |> Filename.Array.Set.of_sorted_list
   in
   let rec iter ~filenames ~dirnames rules =
     match rules with
     | [] -> { filenames = of_filename_set filenames; dirnames = of_filename_set dirnames }
-    | ({ Rule.targets; mode; _ } as rule) :: rules when Path.Build.equal dir targets.root
-      ->
+    | { Rule.targets; mode; _ } :: rules when Path.Build.equal dir targets.root ->
       let target_filenames = targets.files in
       let target_dirnames = targets.dirs in
-      (* Check if this rule defines any file targets that conflict with internal Dune
-           directories listed in [build_dir_only_sub_dirs]. We don't check directory
-           targets as these are already checked earlier. *)
-      if not (Subdir_set.is_empty build_dir_only_sub_dirs)
-      then (
-        match
-          Filename.Set.find target_filenames ~f:(Subdir_set.mem build_dir_only_sub_dirs)
-        with
-        | None -> ()
-        | Some target_name ->
-          report_rule_internal_dir_conflict target_name (Rule.loc rule));
       (match mode with
        | Standard | Fallback -> iter ~filenames ~dirnames rules
        | Ignore_source_files ->
@@ -732,9 +720,21 @@ and load_build_directory_exn
       match context_type with
       | Empty -> Memo.return Source_files_and_dirs.empty
       | With_sources ->
-        let source_paths_to_ignore =
-          source_paths_to_ignore ~dir build_dir_only_sub_dirs rules
-        in
+        (* Directory targets are already checked above. *)
+        if not (Subdir_set.is_empty build_dir_only_sub_dirs)
+        then
+          List.iter rules ~f:(fun ({ Rule.targets; _ } as rule) ->
+            if Path.Build.equal dir targets.root
+            then (
+              match
+                Filename.Set.find
+                  targets.files
+                  ~f:(Subdir_set.mem build_dir_only_sub_dirs)
+              with
+              | None -> ()
+              | Some target_name ->
+                report_rule_internal_dir_conflict target_name (Rule.loc rule)));
+        let source_paths_to_ignore = source_paths_to_ignore ~dir rules in
         source_files_and_dirs source_paths_to_ignore sub_dir
     in
     let copy_rules =

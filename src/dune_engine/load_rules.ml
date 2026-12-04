@@ -368,35 +368,33 @@ module Normal = struct
   ;;
 
   let check_all_rules_are_descendant ~of_:dir rules =
-    match
-      Path.Build.Map.find_key (Rules.to_map rules) ~f:(fun p ->
-        not (Path.Build.is_descendant p ~of_:dir))
-    with
-    | None -> ()
-    | Some p ->
-      let dir_rules = Rules.find rules (Path.build p) |> Rules.Dir_rules.consume in
-      Code_error.raise
-        "[gen_rules] returned rules in a directory that is not a descendant of the \
-         directory it was called for"
-        [ "dir", Path.Build.to_dyn dir
-        ; ( "example"
-          , match dir_rules with
-            | { rules = r :: _; _ } ->
-              Dyn.Variant
-                ("Rule", [ Dyn.Record [ "targets", Targets.Validated.to_dyn r.targets ] ])
-            | { rules = []; aliases } ->
-              (match Alias.Name.Map.choose aliases with
-               | None ->
-                 Code_error.raise
-                   "Rules.to_map returned an empty Dir_rules"
-                   [ "dir", Path.Build.to_dyn p ]
-               | Some (name, _) ->
-                 Dyn.Variant
-                   ( "Alias"
-                   , [ Dyn.Record
-                         [ "dir", Path.Build.to_dyn p; "name", Alias.Name.to_dyn name ]
-                     ] )) )
-        ]
+    Path.Build.Map.iteri (Rules.to_map rules) ~f:(fun p dir_rules ->
+      if not (Path.Build.is_descendant p ~of_:dir)
+      then (
+        let dir_rules = Rules.Dir_rules.consume dir_rules in
+        Code_error.raise
+          "[gen_rules] returned rules in a directory that is not a descendant of the \
+           directory it was called for"
+          [ "dir", Path.Build.to_dyn dir
+          ; ( "example"
+            , match dir_rules with
+              | { rules = r :: _; _ } ->
+                Dyn.Variant
+                  ( "Rule"
+                  , [ Dyn.Record [ "targets", Targets.Validated.to_dyn r.targets ] ] )
+              | { rules = []; aliases } ->
+                (match Alias.Name.Map.choose aliases with
+                 | None ->
+                   Code_error.raise
+                     "Rules.to_map returned an empty Dir_rules"
+                     [ "dir", Path.Build.to_dyn p ]
+                 | Some (name, _) ->
+                   Dyn.Variant
+                     ( "Alias"
+                     , [ Dyn.Record
+                           [ "dir", Path.Build.to_dyn p; "name", Alias.Name.to_dyn name ]
+                       ] )) )
+          ]))
   ;;
 
   let make_rules_gen_result
@@ -696,10 +694,7 @@ and load_build_directory_exn
           && Subdir_set.mem build_dir_only_sub_dirs name
         then report_rule_internal_dir_conflict name loc);
     let* rules_produced = Memo.Lazy.force rules in
-    let rules =
-      let dir = Path.build dir in
-      Rules.find rules_produced dir
-    in
+    let rules = Rules.find rules_produced dir in
     let collected = Rules.Dir_rules.consume rules in
     let rules = collected.rules in
     (* Compute the set of sources and targets promoted to the source tree that

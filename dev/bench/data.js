@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796404045427,
+  "lastUpdate": 1796404244157,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -709774,6 +709774,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2005046903200003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0ca4ac71de6fb744085552e272edd691197586fc",
+          "message": "refactor(engine): remove unused Gen_rules.Unknown_context variant (#17444)\n\nTop-level contexts are already validated by Build_directory.find before\nrule_generator is called, and no rule generator returns Unknown_context\nanymore.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T00:37:39+08:00",
+          "tree_id": "b6701d057aedcd63633f954a1e82507eae1ac5d4",
+          "url": "https://github.com/ocaml/dune/commit/0ca4ac71de6fb744085552e272edd691197586fc"
+        },
+        "date": 1796403921185,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.373680830546667,
             "unit": "seconds"
           }
         ]

@@ -54,28 +54,23 @@ let execution_parameters ~sandbox_actions =
       match source_backed_dir path with
       | None -> Memo.return ep
       | Some path ->
-        let* opaque_package =
+        let* locked =
           match Pkg_rules.package_of_artifact_path path with
-          | None -> Memo.return false
-          | Some name ->
-            Pkg_rules.find_locked context name
-            >>| (function
-             | Opaque _ -> true
-             | Native _ | Not_locked -> false)
+          | None -> Memo.return Pkg_rules.Not_locked
+          | Some name -> Pkg_rules.find_locked context name
         in
-        if opaque_package
-        then Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
-        else
-          Pkg_rules.source_tree_root ~dir:path
-          >>= (function
-           | None -> Memo.return ep
-           | Some _ ->
-             let+ project = Dune_file.find_project ~dir:path in
-             let context = Install.Context.of_path path |> Option.value_exn in
-             Dune_project.update_execution_parameters
-               project
-               ~project_root:(Pkg_rules.project_output_root context project)
-               ep))
+        (match locked with
+         | Opaque _ -> Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
+         | Native _ | Not_locked ->
+           Per_context.valid context
+           >>= (function
+            | false -> Memo.return ep
+            | true ->
+              let+ project = Dune_file.find_project ~dir:path in
+              Dune_project.update_execution_parameters
+                project
+                ~project_root:(Pkg_rules.project_output_root context project)
+                ep)))
   in
   let memo =
     let module Input = struct

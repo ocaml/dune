@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796352501863,
+  "lastUpdate": 1796352563727,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -707947,6 +707947,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.620815844286667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bb335e73afbe15b46aea8ae96067e28df55f7c1",
+          "message": "perf(engine): avoid repeated Dir_set.union and empty conflict scans in load_rules (#17417)\n\nBuild the set of immediate subdirectories directly instead of repeatedly\nunioning singleton sets during rule loading. Skip internal-directory\nconflict scans when there are no internal subdirectories to check.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T10:37:55+08:00",
+          "tree_id": "87fcc8825e427c19ba09849bc294578ed05b632c",
+          "url": "https://github.com/ocaml/dune/commit/5bb335e73afbe15b46aea8ae96067e28df55f7c1"
+        },
+        "date": 1796352251130,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3522024117866667,
             "unit": "seconds"
           }
         ]

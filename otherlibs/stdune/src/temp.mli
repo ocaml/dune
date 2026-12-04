@@ -87,3 +87,16 @@ module Monad (M : sig
     -> f:(Path.t Or_exn.t -> 'a M.t)
     -> 'a M.t
 end
+
+module String_path : sig
+  (** [temp_file_fd ?perm ~dir ~prefix ~suffix ()] creates a new temporary file
+      in [dir] and returns its path and open write-only descriptor. Unlike
+      [create], the file is not registered for automatic cleanup on exit. *)
+  val temp_file_fd
+    :  ?perm:Permissions.Mode.t
+    -> dir:string
+    -> prefix:string
+    -> suffix:string
+    -> unit
+    -> string * Fd.t
+end

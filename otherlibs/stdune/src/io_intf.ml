@@ -11,9 +11,13 @@ module type S = sig
 
   val with_file_in : ?binary:bool (* default true *) -> path -> f:(in_channel -> 'a) -> 'a
 
+  (** When [atomic] is [true] (default [false]), write to a temporary file
+      ignored by Dune in the destination directory and rename it into place
+      once closed. On failure, the destination is left untouched. *)
   val with_file_out
     :  ?binary:bool (* default true *)
     -> ?perm:Permissions.Mode.t
+    -> ?atomic:bool (* default false *)
     -> path
     -> f:(out_channel -> 'a)
     -> 'a
@@ -31,20 +35,32 @@ module type S = sig
       [max_size] or [Sys.max_string_length], or ends before its reported size. *)
   val read_file_if_small : path -> max_size:int -> (string option, exn) result
 
+  (** When [atomic] is [true] (default [false]), write to a temporary file
+      ignored by Dune in the destination directory and rename it into place
+      once closed. On failure, the destination is left untouched. *)
   val write_file
     :  ?binary:bool
     -> ?perm:Permissions.Mode.t
+    -> ?atomic:bool
     -> path
     -> string
     -> (unit, exn) result
 
-  val write_file_exn : ?binary:bool -> ?perm:Permissions.Mode.t -> path -> string -> unit
+  val write_file_exn
+    :  ?binary:bool
+    -> ?perm:Permissions.Mode.t
+    -> ?atomic:bool
+    -> path
+    -> string
+    -> unit
+
   val compare_files : path -> path -> Ordering.t
   val compare_text_files : path -> path -> Ordering.t
 
   val write_lines
     :  ?binary:bool
     -> ?perm:Permissions.Mode.t
+    -> ?atomic:bool
     -> path
     -> string list
     -> unit

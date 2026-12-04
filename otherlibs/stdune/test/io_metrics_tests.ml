@@ -50,6 +50,24 @@ let%expect_test "IO metrics are attributed to the operation being measured" =
     ; file_read_time_changed = false
     ; directory_read_time_changed = false
     }
+    |}];
+  measure_write (fun () -> Io.write_file_exn ~atomic:true file "atomic");
+  [%expect
+    {|
+    { file_write_count = 1
+    ; file_write_time_changed = true
+    ; file_read_time_changed = false
+    ; directory_read_time_changed = false
+    }
+    |}];
+  measure_write (fun () -> Io.write_lines ~atomic:true file [ "one"; "two" ]);
+  [%expect
+    {|
+    { file_write_count = 1
+    ; file_write_time_changed = true
+    ; file_read_time_changed = false
+    ; directory_read_time_changed = false
+    }
     |}]
 ;;
 

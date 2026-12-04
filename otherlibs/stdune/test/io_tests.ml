@@ -521,3 +521,159 @@ let%expect_test "compare_files streams and matches String.compare" =
     same file: =
     |}]
 ;;
+
+let sorted_entries dir =
+  match Path.readdir_unsorted dir with
+  | Ok entries ->
+    List.map entries ~f:Filename.to_string |> List.sort ~compare:String.compare
+  | Error error -> Unix_error.Detailed.raise error
+;;
+
+let%expect_test "atomic write_file, write_lines, and String_path round trip" =
+  let dir = Temp.create Dir ~prefix:"io-atomic" ~suffix:"test" in
+  List.iter [ true; false ] ~f:(fun binary ->
+    Printf.printf "binary: %b\n" binary;
+    let file = Path.relative dir (Printf.sprintf "file-%b" binary) in
+    let filename = Path.to_string file in
+    let contents = "hello\n\000world\n" in
+    let perm = Permissions.Mode.of_int 0o600 in
+    Io.write_file ~binary ~perm ~atomic:true file contents |> Result.ok_exn;
+    let read = Io.String_path.read_file ~binary filename |> Result.ok_exn in
+    Printf.printf "round trip: %b\n" (String.equal contents read);
+    Printf.printf
+      "permissions respected: %b\n"
+      (Sys.win32 || Int.equal (Unix.stat filename).st_perm 0o600);
+    Io.String_path.write_file ~binary ~perm ~atomic:true filename "updated"
+    |> Result.ok_exn;
+    Printf.printf "updated: %S\n" (Io.read_file ~binary file |> Result.ok_exn));
+  let lines_file = Path.relative dir "lines" in
+  Io.write_lines ~atomic:true lines_file [ "first"; "second" ];
+  Printf.printf "lines: %S\n" (Io.read_file_exn lines_file);
+  let ro_file = Path.relative dir "readonly" in
+  Io.write_file_exn
+    ~perm:(Permissions.Mode.create ~user:Permissions.read ())
+    ~atomic:true
+    ro_file
+    "old";
+  Io.write_file_exn ~atomic:true ro_file "new";
+  Printf.printf "readonly overwritten: %S\n" (Io.read_file_exn ro_file);
+  let prev_cwd = Sys.getcwd () in
+  Exn.protect
+    ~finally:(fun () -> Sys.chdir prev_cwd)
+    ~f:(fun () ->
+      Sys.chdir (Path.to_string dir);
+      Io.String_path.write_file_exn ~atomic:true "bare" "relative";
+      Printf.printf "bare: %S\n" (Io.String_path.read_file_exn "bare"));
+  Printf.printf "entries: %s\n" (String.concat ~sep:", " (sorted_entries dir));
+  [%expect
+    {|
+    binary: true
+    round trip: true
+    permissions respected: true
+    updated: "updated"
+    binary: false
+    round trip: true
+    permissions respected: true
+    updated: "updated"
+    lines: "first\nsecond\n"
+    readonly overwritten: "new"
+    bare: "relative"
+    entries: bare, file-false, file-true, lines, readonly
+    |}]
+;;
+
+let%expect_test "atomic with_file_out stages in an ignored sibling temp file" =
+  let dir = Temp.create Dir ~prefix:"io-atomic-out" ~suffix:"test" in
+  let file = Path.relative dir "target" in
+  Io.write_file_exn file "original";
+  let result =
+    Io.with_file_out ~atomic:true file ~f:(fun oc ->
+      output_string oc "staged";
+      flush oc;
+      let temp_entries =
+        sorted_entries dir
+        |> List.filter ~f:(fun name -> not (String.equal name "target"))
+      in
+      Printf.printf "during write target: %S\n" (Io.read_file_exn file);
+      Printf.printf "temp count: %d\n" (List.length temp_entries);
+      Printf.printf
+        "temp ignored by dune: %b\n"
+        (List.for_all temp_entries ~f:(String.starts_with ~prefix:".#"));
+      "done")
+  in
+  Printf.printf "result: %S\n" result;
+  Printf.printf "after write target: %S\n" (Io.read_file_exn file);
+  Printf.printf "entries: %s\n" (String.concat ~sep:", " (sorted_entries dir));
+  (match
+     Io.with_file_out ~atomic:true file ~f:(fun oc ->
+       output_string oc "partial";
+       flush oc;
+       raise Exit)
+   with
+   | () -> print_endline "unexpected success"
+   | exception Exit -> print_endline "exception propagated");
+  Printf.printf "after failure target: %S\n" (Io.read_file_exn file);
+  Printf.printf "entries: %s\n" (String.concat ~sep:", " (sorted_entries dir));
+  [%expect
+    {|
+    during write target: "original"
+    temp count: 1
+    temp ignored by dune: true
+    result: "done"
+    after write target: "staged"
+    entries: target
+    exception propagated
+    after failure target: "staged"
+    entries: target
+    |}]
+;;
+
+let%test_unit "atomic write replaces without disturbing open readers" =
+  if not Sys.win32
+  then (
+    let dir = Temp.create Dir ~prefix:"io-atomic-replace" ~suffix:"test" in
+    let file = Path.relative dir "data" in
+    Io.write_file_exn file "before\n";
+    let before_ino = (Unix.stat (Path.to_string file)).st_ino in
+    Io.with_file_in file ~f:(fun ic ->
+      Io.write_file_exn ~atomic:true file "after\n";
+      assert (String.equal (input_line ic) "before"));
+    assert (String.equal (Io.read_file_exn file) "after\n");
+    let after_ino = (Unix.stat (Path.to_string file)).st_ino in
+    assert (not (Int.equal before_ino after_ino)))
+;;
+
+let%expect_test "atomic writes report errors and leave no temporary files" =
+  let dir = Temp.create Dir ~prefix:"io-atomic-err" ~suffix:"test" in
+  let missing = Path.relative dir "missing/file" in
+  let subdir = Path.relative dir "subdir" in
+  Path.mkdir_p subdir;
+  let print_error = function
+    | Ok _ -> print_endline "unexpected success"
+    | Error (Unix.Unix_error _) -> print_endline "Unix_error"
+    | Error (Sys_error _) -> print_endline "Sys_error"
+    | Error exn -> print_endline (Printexc.to_string exn)
+  in
+  List.iter [ true; false ] ~f:(fun binary ->
+    Printf.printf "binary: %b\n" binary;
+    Io.write_file ~binary ~atomic:true missing "contents" |> print_error;
+    Io.write_file ~binary ~atomic:true subdir "contents" |> print_error;
+    match
+      Io.with_file_out ~binary ~atomic:true subdir ~f:(fun oc -> output_string oc "x")
+    with
+    | () -> print_endline "unexpected success"
+    | exception exn -> print_error (Error exn));
+  Printf.printf "entries: %s\n" (String.concat ~sep:", " (sorted_entries dir));
+  [%expect
+    {|
+    binary: true
+    Unix_error
+    Unix_error
+    Unix_error
+    binary: false
+    Unix_error
+    Unix_error
+    Unix_error
+    entries: subdir
+    |}]
+;;

@@ -63,7 +63,7 @@ module Make (D : Desc) = struct
 
   let dump =
     let dump file v =
-      Io.with_file_out file ~f:(fun oc ->
+      Io.with_file_out ~atomic:true file ~f:(fun oc ->
         output_string oc magic;
         match Marshal.to_channel oc v ~sharing:D.sharing with
         | s -> s

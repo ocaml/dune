@@ -76,21 +76,15 @@ loading. Directory inspection also exercises install rule generation.
   > (context default)
   > EOF
 
-  $ dune describe targets --context install _build/install/missing 2> error.log
+  $ dune describe targets --context install _build/install/missing
+  Error: Directory _build/install/missing does not exist.
   [1]
-  $ awk '/^Description:/{printing=1;next} /^Raised/{printing=0} printing' error.log
-    ("[gen_rules] did not specify rules for the context",
-     { context_name = "install" })
 
-  $ dune build _build/_private/missing/target 2> error.log
+  $ dune build _build/_private/missing/target
+  Error: Don't know how to build _build/_private/missing/target
   [1]
-  $ awk '/^Description:/{printing=1;next} /^Raised/{printing=0} printing' error.log
-    ("[gen_rules] did not specify rules for the context",
-     { context_name = "_private" })
 
-  $ dune build _build/_private/log/target 2> error.log
+  $ dune build _build/_private/log/target
+  Error: Don't know how to build _build/_private/log/target
   [1]
-  $ awk '/^Description:/{printing=1;next} /^Raised/{printing=0} printing' error.log
-    ("[gen_rules] did not specify rules for the context",
-     { context_name = "_private" })
 

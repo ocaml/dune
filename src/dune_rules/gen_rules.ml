@@ -710,13 +710,6 @@ let gen_rules ctx sctx ~dir components : Gen_rules.t Memo.t =
      | Jsoo_archive_rules.Rules rules -> Gen_rules.make (Memo.return rules) |> Memo.return)
 ;;
 
-let with_context ctx ~f =
-  Super_context.find ctx
-  >>= function
-  | None -> Memo.return Gen_rules.Unknown_context
-  | Some ctx -> f ctx
-;;
-
 let analyze_private_context_path components =
   match components with
   | [] -> Memo.return `Root
@@ -733,7 +726,7 @@ let analyze_private_context_path components =
 let private_context ~dir components _ctx =
   analyze_private_context_path components
   >>= function
-  | `Invalid_context -> Memo.return Gen_rules.Unknown_context
+  | `Invalid_context -> Memo.return Gen_rules.no_rules
   | `Valid (_, ".binaries" :: rest) -> Memo.return (Bin_layout.gen_rules ~dir rest)
   | `Valid (ctx, ".packages" :: rest) -> Install_layout.gen_rules ctx ~dir rest
   | `Valid (ctx, components) ->
@@ -807,14 +800,20 @@ let gen_rules ctx ~dir components =
       in
       Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
     | ctx :: _ ->
-      let ctx = Context_name.of_string ctx in
-      with_context ctx ~f:(fun sctx ->
-        let+ subdirs, rules = Install_rules.symlink_rules sctx ~dir in
-        let directory_targets = Rules.directory_targets rules in
-        Gen_rules.make
-          ~build_dir_only_sub_dirs:(Gen_rules.Build_only_sub_dirs.singleton ~dir subdirs)
-          ~directory_targets
-          (Memo.return rules)))
+      (match Context_name.of_string_opt ctx with
+       | None -> Memo.return Gen_rules.no_rules
+       | Some ctx ->
+         Super_context.find ctx
+         >>= (function
+          | None -> Memo.return Gen_rules.no_rules
+          | Some sctx ->
+            let+ subdirs, rules = Install_rules.symlink_rules sctx ~dir in
+            let directory_targets = Rules.directory_targets rules in
+            Gen_rules.make
+              ~build_dir_only_sub_dirs:
+                (Gen_rules.Build_only_sub_dirs.singleton ~dir subdirs)
+              ~directory_targets
+              (Memo.return rules))))
   else if Context_name.equal ctx Private_context.t.name
   then private_context ~dir components ctx
   else if Context_name.equal ctx Fetch_rules.context.name

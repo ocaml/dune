@@ -309,7 +309,9 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
       Source_tree.find_dir src_in_src
       >>= (function
        | Some _ -> Memo.return true
-       | None -> Load_rules.is_under_directory_target src_in_build)
+       | None ->
+         Path.Build.append_source (Context.build_dir context) src_in_src
+         |> Load_rules.is_under_directory_target)
   in
   if not exists_or_generated
   then

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796352116304,
+  "lastUpdate": 1796352501863,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -707918,6 +707918,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.2592804518599996,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6bdc594f5928380ea3d9c438288ecdb466395a8e",
+          "message": "fix(engine): handle invalid context names under _build/.actions in Dpath (#17414)\n\nWhen a rule depends on a path under `_build/.actions` with an invalid\ncontext name, Dune now reports that no rule was found instead of raising\nan internal error.\n\nThis fixes the behavior recorded by the regression test in #17408.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T10:38:39+08:00",
+          "tree_id": "a7ab1fe0bfc6cb768b16f3db2c8a28ae24cd384b",
+          "url": "https://github.com/ocaml/dune/commit/6bdc594f5928380ea3d9c438288ecdb466395a8e"
+        },
+        "date": 1796352249992,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.620815844286667,
             "unit": "seconds"
           }
         ]

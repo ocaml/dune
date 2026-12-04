@@ -49,7 +49,6 @@ module Gen_rules : sig
 
   type t =
     | Rules of Rules.t
-    | Unknown_context
     | Redirect_to_parent of Rules.t
 
   val make

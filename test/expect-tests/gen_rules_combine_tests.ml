@@ -28,7 +28,7 @@ let%expect_test "empty generated rule combinations remain deferred" =
       let rules =
         match Gen_rules.combine left right with
         | Rules { rules; _ } -> rules
-        | Unknown_context | Redirect_to_parent _ ->
+        | Redirect_to_parent _ ->
           Code_error.raise "Expected a normal generated-rules result" []
       in
       let deferred = !calls = 0 in

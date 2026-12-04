@@ -58,7 +58,6 @@ module Gen_rules = struct
 
   type t =
     | Rules of Rules.t
-    | Unknown_context
     | Redirect_to_parent of Rules.t
 
   let no_rules = Rules Rules.empty
@@ -76,7 +75,6 @@ module Gen_rules = struct
 
   let combine x y =
     match x, y with
-    | Unknown_context, _ | _, Unknown_context -> Unknown_context
     | Rules x, Rules y -> Rules (Rules.combine_exn x y)
     | Rules x, Redirect_to_parent y
     | Redirect_to_parent x, Rules y

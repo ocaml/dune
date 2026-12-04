@@ -220,6 +220,7 @@ module Candidate = struct
 
   let lock_pkg t = t.lock_pkg
   let artifact_root t = t.artifact_root
+  let install_dir t = Path.Build.relative t.artifact_root "_install"
   let depends t = t.depends
   let build t = t.build
   let install t = t.install
@@ -828,9 +829,12 @@ module Paths = struct
 
   let install_paths t = Lazy.force t.install_paths
   let install_roots t = Lazy.force t.install_roots
-  let target_dir t = t.target_dir
 end
 
+(* Selected lock packages use the context's [.pkg/<name>] subtree. Source
+   snapshots are prepared independently in [_fetch]; opaque recipes install
+   under [_install] within the package mount. Dev tools and their unshared
+   dependencies retain their private package directories. *)
 let candidate_paths candidate =
   Paths.of_root
     (Candidate.name candidate)
@@ -1067,6 +1071,9 @@ module Layout = struct
 
   let dependencies { dependencies; _ } = dependencies
 
+  (* Materialize selected providers and register dependencies on installed
+     files, without applying exports. Preserve the supplied order for applying
+     exports. *)
   let materialize context dependencies =
     let open Action_builder.O in
     let packages =
@@ -2841,8 +2848,7 @@ let find_opaque context name =
   match locked with
   | None | Some (_, `Dune _) -> Memo.return None
   | Some (candidate, `Opam) ->
-    let root = (candidate_paths candidate).target_dir in
-    Memo.return (Some (root, dependency context candidate))
+    Memo.return (Some (Candidate.install_dir candidate, dependency context candidate))
 ;;
 
 (* The rule building a package by its recipe. [source] depends on the package's

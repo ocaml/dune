@@ -800,7 +800,7 @@ let gen_opam_package_rules context ~dir candidate rest =
   match rest with
   | _ :: _ -> Memo.return no_rules
   | [] ->
-    let target_dir = Pkg_rules.candidate_paths candidate |> Pkg_rules.Paths.target_dir in
+    let target_dir = Pkg_rules.Candidate.install_dir candidate in
     let rules =
       Dune_engine.Rules.collect_unit (fun () ->
         let* () =

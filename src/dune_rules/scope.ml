@@ -560,11 +560,7 @@ module DB = struct
     let rec package_scopes =
       lazy
         (Package.Name.Map.mapi candidates ~f:(fun name candidate ->
-           let root =
-             Pkg_rules.candidate_paths candidate
-             |> Pkg_rules.Paths.target_dir
-             |> Path.build
-           in
+           let root = Path.build (Pkg_rules.Candidate.install_dir candidate) in
            root, owner_db ctx ~package_scopes ~owner:(Some name) ~include_owner:true))
     in
     package_scopes

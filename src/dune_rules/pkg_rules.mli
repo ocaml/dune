@@ -1,7 +1,6 @@
 (** rules for packages built by dune *)
 
 open Import
-module Backing = Source_tree_file.Backing
 
 val package_of_artifact_path : Path.Build.t -> Package.Name.t option
 
@@ -43,9 +42,11 @@ module Candidate : sig
   type t
 
   val name : t -> Package.Name.t
-  val lock_pkg : t -> Dune_pkg.Lock_dir.Pkg.t
-  val source_loc : t -> Loc.t
   val artifact_root : t -> Path.Build.t
+
+  (** Where the recipe of a package of the context's lock directory
+      installs it. *)
+  val install_dir : t -> Path.Build.t
 end
 
 (** The packages of the context's lock directory when it is active, otherwise
@@ -73,60 +74,20 @@ val root_of_dir : Path.Build.t -> Path.Build.t Memo.t
     by dune, and [None] otherwise. *)
 val root_of_package : Context_name.t -> Package.Name.t -> Path.Build.t option Memo.t
 
-(** The directory a package's mount copies its source from, when its source is
-    mounted. *)
-val mount_backing : Context_name.t -> Package.Name.t -> Backing.t option Memo.t
-
 (** A private copy of a mounted package's source, with its leading patches
     applied. Programs that run in the source, such as dune files in OCaml syntax,
     run there and not in the fetched source, which is shared between packages. *)
 val prepared_source : Context_name.t -> Package.Name.t -> Path.Build.t
 
-(** Selected lock packages use the context's [.pkg/<name>] subtree. Source
-    snapshots are prepared independently in [_fetch]; opaque recipes install
-    under [_install] within the package mount. Dev tools and their unshared
-    dependencies retain their private package directories. *)
-
-module Paths : sig
-  type 'a t
-
-  val of_root
-    :  Package.Name.t
-    -> root:'a
-    -> source_dir:string
-    -> install_dir:string
-    -> relative:('a -> string -> 'a)
-    -> 'a t
-
-  val map_path : 'a t -> f:('a -> 'b) -> 'b t
-  val target_dir : 'a t -> 'a
-end
-
-val candidate_paths : Candidate.t -> Path.Build.t Paths.t
-
 module Dependency : sig
   type t
 
   val lib_root : t -> Path.t
-
-  (** The package's dependency in a shared install layout at [prefix]. *)
-  val native
-    :  Path.t Paths.t
-    -> prefix:Path.t
-    -> variables:OpamVariable.variable_contents Package_variable_name.Map.t
-    -> exported_env:String_with_vars.t Dune_lang.Action.Env_update.t list
-    -> t
-
   val install_entries : t -> Path.t Install.Entry.Expanded.t list
 end
 
 module Layout : sig
   type t
-
-  (** Materialize selected providers and register dependencies on installed
-      files, without applying exports. Preserve the supplied order for applying
-      exports. *)
-  val materialize : Context_name.t -> Dependency.t list -> t Action_builder.t
 end
 
 (** The layout's standard paths, with the package exports applied in order. *)
@@ -219,8 +180,6 @@ val find_package
   :  Context_name.t
   -> Package.Name.t
   -> (Package.Name.Set.t * unit Action_builder.t) option Memo.t
-
-val dependency : Context_name.t -> Candidate.t -> Dependency.t Action_builder.t
 
 val find_opaque
   :  Context_name.t

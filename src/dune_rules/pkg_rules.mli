@@ -16,7 +16,13 @@ val project_output_root : Context_name.t -> Dune_project.t -> Path.Build.t
     directory, or its owner's mount. *)
 val project_tree_root : Context_name.t -> Dune_project.t -> Path.Build.t
 
-(** The same question for a directory named by its place in a context. *)
+(** The root of the tree a directory, named by its place in a context, is
+    loaded with: the context's build directory, or the mount of the package
+    it is in. *)
+val tree_root_of_dir : Context_name.t -> Path.Local.t -> Path.Build.t
+
+(** The mounted package a directory, named by its place in a context, is
+    in. *)
 val package_of_dir_in_context : Path.Local.t -> Package.Name.t option
 
 (** Nothing in a locked package is promoted. *)

@@ -8,7 +8,7 @@ module Key : sig
   module Decoded : sig
     type t = private
       { pps : Lib_name.t list
-      ; scope_dir : Path.Source.t
+      ; scope_dir : Path.Local.t
       ; opaque_packages : Package.Name.t Lib_name.Map.t
       }
 
@@ -23,13 +23,13 @@ end = struct
   module Decoded = struct
     type t =
       { pps : Lib_name.t list
-      ; scope_dir : Path.Source.t
+      ; scope_dir : Path.Local.t
       ; opaque_packages : Package.Name.t Lib_name.Map.t
       }
 
     let equal x y =
       List.equal Lib_name.equal x.pps y.pps
-      && Path.Source.equal x.scope_dir y.scope_dir
+      && Path.Local.equal x.scope_dir y.scope_dir
       && Lib_name.Map.equal ~equal:Package.Name.equal x.opaque_packages y.opaque_packages
     ;;
 
@@ -45,11 +45,11 @@ end = struct
               (Package.Name.to_string package))
         |> String.enumerate_and
       in
-      sprintf "%s (in scope: %s)" s (Path.Source.to_string_maybe_quoted scope_dir)
+      sprintf "%s (in scope: %s)" s (Path.Local.to_string_maybe_quoted scope_dir)
     ;;
 
     let of_libs ~context libs ~scope:consumer_scope =
-      let* opaque_packages =
+      let+ opaque_packages =
         Memo.List.filter_map libs ~f:(fun lib ->
           match Lib_info.package (Lib.info lib) with
           | None -> Memo.return None
@@ -68,16 +68,14 @@ end = struct
          List.sort libs ~compare)
         |> List.map ~f:Lib.name
       in
-      let+ scope_dir =
+      let scope_dir =
         match Lib.L.project_root libs with
-        | Some dir -> Memo.return (Path.Source.of_local dir)
+        | Some dir -> dir
         | None ->
           let project = Scope.project consumer_scope in
-          Memo.return
-            (match Pkg_rules.project_owner project with
-             | None -> Path.Source.root
-             | Some (_ : Package.Name.t) ->
-               Path.Source.of_local (Dune_project.root project))
+          (match Pkg_rules.project_owner project with
+           | None -> Path.Local.root
+           | Some (_ : Package.Name.t) -> Dune_project.root project)
       in
       { pps; scope_dir; opaque_packages }
     ;;
@@ -91,7 +89,7 @@ end = struct
         Repr.(
           triple
             (list Lib_name.repr)
-            Path.Source.repr
+            Path.Local.repr
             (list (pair Lib_name.repr Package.Name.repr)))
         (pps, scope_dir, Lib_name.Map.to_list opaque_packages)
     in
@@ -128,13 +126,9 @@ let ppx_driver_exe (ctx : Context.t) ~scope libs =
   (* Make sure to compile ppx.exe for the compiling host. See: #2252, #2286 and
      #3698 *)
   let* host = Context.host ctx in
-  let* decoded = Key.Decoded.of_libs ~context:(Context.name host) libs ~scope in
+  let+ decoded = Key.Decoded.of_libs ~context:(Context.name host) libs ~scope in
   let key = Digest.to_string (Key.encode decoded) in
-  let+ project =
-    Dune_file.find_project
-      ~dir:(Path.Build.append_source (Context.build_dir host) decoded.scope_dir)
-  in
-  ppx_exe_path (Pkg_rules.project_tree_root (Context.name host) project) ~key
+  ppx_exe_path (Pkg_rules.tree_root_of_dir (Context.name host) decoded.scope_dir) ~key
 ;;
 
 let get_ppx_exe ctx ~scope pps =

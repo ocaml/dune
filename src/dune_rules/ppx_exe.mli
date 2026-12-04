@@ -8,7 +8,7 @@ module Key : sig
   module Decoded : sig
     type t = private
       { pps : Lib_name.t list
-      ; scope_dir : Path.Source.t
+      ; scope_dir : Path.Local.t
       ; opaque_packages : Package.Name.t Lib_name.Map.t
       }
   end

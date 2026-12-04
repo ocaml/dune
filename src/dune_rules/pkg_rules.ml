@@ -141,14 +141,18 @@ let project_output_root context project =
   Path.Build.append_local (Context_name.build_dir context) (Dune_project.root project)
 ;;
 
-let project_tree_root context project =
+let tree_root_of_dir context dir =
   let build_dir = Context_name.build_dir context in
-  match project_owner project with
+  match package_of_dir_in_context dir with
   | None -> build_dir
   | Some owner ->
     Path.Build.L.relative
       build_dir
       [ Filename.to_string Filename.pkg_dir_basename; Package.Name.to_string owner ]
+;;
+
+let project_tree_root context project =
+  tree_root_of_dir context (Dune_project.root project)
 ;;
 
 let source_location path =

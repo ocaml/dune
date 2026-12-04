@@ -57,10 +57,10 @@ let get_rules sctx key =
       let { Ppx_exe.Key.Decoded.pps; scope_dir; opaque_packages } =
         Ppx_exe.Key.decode key
       in
-      let dir = Path.Build.append_source (Context.build_dir ctx) scope_dir in
-      let+ scope = Scope.DB.find_by_dir dir
-      and+ project = Dune_file.find_project ~dir in
-      pps, opaque_packages, scope, Pkg_rules.project_tree_root (Context.name ctx) project
+      let+ scope =
+        Scope.DB.find_by_dir (Path.Build.append_local (Context.build_dir ctx) scope_dir)
+      in
+      pps, opaque_packages, scope, Pkg_rules.tree_root_of_dir (Context.name ctx) scope_dir
   in
   let exe = Ppx_exe.ppx_exe_path root ~key in
   let* pps =

@@ -60,8 +60,8 @@ let execution_parameters ~sandbox_actions =
           | Some name ->
             Pkg_rules.find_locked context name
             >>| (function
-             | Some (_, `Opam) -> true
-             | None | Some (_, `Dune _) -> false)
+             | Opaque _ -> true
+             | Native _ | Not_locked -> false)
         in
         if opaque_package
         then Memo.return (Execution_parameters.set_use_sandbox_policy true ep)

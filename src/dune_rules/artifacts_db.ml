@@ -120,10 +120,10 @@ let native_bins context ~packages name =
     let* declared = Pkg_rules.declared_packages context packages in
     Package.Name.Set.to_list declared
     |> Memo.List.concat_map ~f:(fun package ->
-      let* locked = Pkg_rules.find_locked context package in
-      match locked with
-      | None | Some (_, `Opam) -> Memo.return []
-      | Some (_, `Dune _) ->
+      Pkg_rules.find_locked context package
+      >>= function
+      | Opaque _ | Not_locked -> Memo.return []
+      | Native _ ->
         let+ binaries = package_binaries context package in
         Filename.Map.find binaries name
         |> Option.map ~f:Appendable_list.to_list

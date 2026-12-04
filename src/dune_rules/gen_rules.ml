@@ -889,11 +889,11 @@ let gen_rules ctx ~dir components =
     let* () = raise_on_lock_dir_out_of_sync ctx in
     match components with
     | ".pkg" :: name :: rest ->
-      let* locked = Pkg_rules.find_locked ctx (Package.Name.of_string name) in
-      (match locked with
-       | Some (_, `Dune _) -> gen_rules ctx (Super_context.find_exn ctx) ~dir rest
-       | None -> Memo.return Gen_rules.no_rules
-       | Some (candidate, `Opam) -> gen_opam_package_rules ctx ~dir candidate rest)
+      Pkg_rules.find_locked ctx (Package.Name.of_string name)
+      >>= (function
+       | Native _ -> gen_rules ctx (Super_context.find_exn ctx) ~dir rest
+       | Not_locked -> Memo.return Gen_rules.no_rules
+       | Opaque candidate -> gen_opam_package_rules ctx ~dir candidate rest)
     | [ ".pkg" ] ->
       let+ locked = Pkg_rules.dependencies ctx in
       Package.Name.Map.keys locked

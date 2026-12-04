@@ -732,6 +732,11 @@ let mount_backing context name { Preparation.source; native = _ } =
   | Prepared { patches = _; rest = _ } -> Backing.Build (prepared_source context name)
 ;;
 
+type locked =
+  | Native of Candidate.t * Source_tree.Dir.t
+  | Opaque of Candidate.t
+  | Not_locked
+
 let prepare context candidate =
   let name = Candidate.name candidate in
   Log.info
@@ -739,7 +744,7 @@ let prepare context candidate =
     [ "context", Context_name.to_dyn context; "package", Package.Name.to_dyn name ];
   let* preparation = preparation context name in
   match preparation with
-  | None | Some { native = false; source = _ } -> Memo.return `Opam
+  | None | Some { native = false; source = _ } -> Memo.return (Opaque candidate)
   | Some ({ native = true; source = _ } as preparation) ->
     let backing_root = mount_backing context name preparation in
     let logical_root = Candidate.artifact_root candidate in
@@ -767,7 +772,7 @@ let prepare context candidate =
              | None -> Memo.return false
              | Some package -> Dune_load.package_enabled package))
     in
-    Memo.return (if has_dune_file then `Dune tree else `Opam)
+    Memo.return (if has_dune_file then Native (candidate, tree) else Opaque candidate)
 ;;
 
 let find_locked =
@@ -776,12 +781,10 @@ let find_locked =
       "locked-package"
       ~input:(module Context_and_package)
       (fun (context, name) ->
-         let* candidate = find_candidate context name in
-         match candidate with
-         | None -> Memo.return None
-         | Some candidate ->
-           let+ build = prepare context candidate in
-           Some (candidate, build))
+         find_candidate context name
+         >>= function
+         | None -> Memo.return Not_locked
+         | Some candidate -> prepare context candidate)
   in
   fun context name -> Memo.exec memo (context, name)
 ;;
@@ -793,8 +796,8 @@ let root_of_dir dir =
   | Some package ->
     find_locked context package
     >>| (function
-     | Some (candidate, `Dune _) -> Candidate.artifact_root candidate
-     | None | Some (_, `Opam) -> Context_name.build_dir context)
+     | Native (candidate, _) -> Candidate.artifact_root candidate
+     | Opaque _ | Not_locked -> Context_name.build_dir context)
 ;;
 
 let root_of_package context package =
@@ -804,8 +807,8 @@ let root_of_package context package =
   else
     find_locked context package
     >>| function
-    | Some (candidate, `Dune _) -> Some (Candidate.artifact_root candidate)
-    | None | Some (_, `Opam) -> None
+    | Native (candidate, _) -> Some (Candidate.artifact_root candidate)
+    | Opaque _ | Not_locked -> None
 ;;
 
 (* A package built by its recipe is mounted as data: its dune files are not
@@ -818,9 +821,9 @@ let mount_root =
       (fun (context, name) ->
          find_locked context name
          >>= function
-         | None -> Memo.return None
-         | Some (_, `Dune tree) -> Memo.return (Some tree)
-         | Some (candidate, `Opam) ->
+         | Not_locked -> Memo.return None
+         | Native (_, tree) -> Memo.return (Some tree)
+         | Opaque candidate ->
            preparation context name
            >>= (function
             | None -> Memo.return None
@@ -1154,9 +1157,9 @@ module Pkg = struct
     | Dependencies context ->
       find_locked context t.info.name
       >>| (function
-       | Some (_, `Dune _) -> `Dune
-       | Some (_, `Opam) -> `Opam
-       | None ->
+       | Native _ -> `Dune
+       | Opaque _ -> `Opam
+       | Not_locked ->
          Code_error.raise
            "mounted package is not locked"
            [ "package", Package.Name.to_dyn t.info.name ])
@@ -2833,11 +2836,11 @@ let dependency context candidate =
 ;;
 
 let find_opaque context name =
-  let* locked = find_locked context name in
-  match locked with
-  | None | Some (_, `Dune _) -> Memo.return None
-  | Some (candidate, `Opam) ->
-    Memo.return (Some (Candidate.install_dir candidate, dependency context candidate))
+  find_locked context name
+  >>| function
+  | Native _ | Not_locked -> None
+  | Opaque candidate ->
+    Some (Candidate.install_dir candidate, dependency context candidate)
 ;;
 
 (* The rule building a package by its recipe. [source] depends on the package's
@@ -3444,8 +3447,8 @@ let source_tree_dir ~dir =
         | Some package ->
           find_locked context package
           >>| (function
-           | Some (_, `Dune _) -> true
-           | None | Some (_, `Opam) -> false))
+           | Native _ -> true
+           | Opaque _ | Not_locked -> false))
     in
     if native then Source_tree.find_dir dir else Memo.return None
 ;;
@@ -3495,8 +3498,8 @@ let materialize_ordered context names =
     Action_builder.List.map names ~f:(fun name ->
       let* locked = Action_builder.of_memo (find_locked context name) in
       match locked with
-      | Some (candidate, `Opam) -> dependency context candidate
-      | Some (candidate, `Dune _) ->
+      | Opaque candidate -> dependency context candidate
+      | Native (candidate, _) ->
         let { Dune_pkg.Lock_dir.Pkg.info; exported_env; _ } =
           Candidate.lock_pkg candidate
         in
@@ -3507,7 +3510,7 @@ let materialize_ordered context names =
              ~prefix
              ~variables:(Dune_pkg.Lock_dir.Pkg_info.variables info)
              ~exported_env)
-      | None ->
+      | Not_locked ->
         (* Not locked, so a workspace package. *)
         let* package =
           Action_builder.of_memo

@@ -592,13 +592,13 @@ module DB = struct
     let public_libs root = Memo.exec (Lazy.force partition) root >>| snd in
     let workspace_libs () = public_libs (Context_name.build_dir context) in
     let mounted_libs package =
-      let* locked = Pkg_rules.find_locked context package in
-      match locked with
-      | None -> Memo.return `None
-      | Some (_, `Opam) ->
+      Pkg_rules.find_locked context package
+      >>= function
+      | Not_locked -> Memo.return `None
+      | Opaque _ ->
         let+ eligible = eligible_opaque package in
         if eligible then `Opaque else `None
-      | Some (candidate, `Dune _) ->
+      | Native (candidate, _) ->
         let+ public = public_libs (Pkg_rules.Candidate.artifact_root candidate) in
         `Native public
     in
@@ -621,8 +621,8 @@ module DB = struct
         |> Memo.List.filter ~f:(fun name ->
           Pkg_rules.find_locked context name
           >>| function
-          | Some (_, `Opam) -> true
-          | Some (_, `Dune _) | None -> false)
+          | Opaque _ -> true
+          | Native _ | Not_locked -> false)
     in
     let search name packages =
       Memo.parallel_map packages ~f:(fun package ->

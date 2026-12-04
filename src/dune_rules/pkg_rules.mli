@@ -57,13 +57,16 @@ val candidates : Context_name.t -> Candidate.t Package.Name.Map.t Memo.t
     without dune. Reading it touches no package source. *)
 val dependencies : Context_name.t -> Package.Name.t list Package.Name.Map.t Memo.t
 
-(** A locked package and how it is built: by its recipe, or by dune from the
-    dune files of its mounted source. [None] when the package is not locked.
-    Asking prepares the package's source. *)
-val find_locked
-  :  Context_name.t
-  -> Package.Name.t
-  -> (Candidate.t * [ `Opam | `Dune of Source_tree.Dir.t ]) option Memo.t
+(** How a package is built: by dune from the dune files of its mounted source,
+    by its recipe, or not locked at all. *)
+type locked =
+  | Native of Candidate.t * Source_tree.Dir.t
+  (** Built by dune; the tree is its mounted source. *)
+  | Opaque of Candidate.t (** Built by its recipe; its source is mounted as data. *)
+  | Not_locked (** Not in the context's lock directory. *)
+
+(** Asking prepares the package's source. *)
+val find_locked : Context_name.t -> Package.Name.t -> locked Memo.t
 
 (** The root of the source tree a build directory is in: the mount of a
     package built by dune, or the build directory of the context. *)

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796400029200,
+  "lastUpdate": 1796400294572,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -709484,6 +709484,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1913020797200002,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d04c3af0ceb8ef747437cb98dc37e5b07075ee03",
+          "message": "refactor(rules): share the local object directory layout (#17439)\n\nLibrary and non-library targets use the same object subdirectory layout.\nBuild it in one place while keeping a dedicated constructor for\npreprocessing, which uses the same directory for all outputs. No\nbehavior change.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:42:41+08:00",
+          "tree_id": "6ac0eb1d80b995dbceabc4cb29b14959867918b3",
+          "url": "https://github.com/ocaml/dune/commit/d04c3af0ceb8ef747437cb98dc37e5b07075ee03"
+        },
+        "date": 1796399836629,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.07990766584,
             "unit": "seconds"
           }
         ]

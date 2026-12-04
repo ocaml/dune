@@ -425,10 +425,6 @@ let call_rules_generator
   (Build_config.get ()).rule_generator context_name ~dir sub_dir_components
   >>| function
   | Rules rules -> Normal (Normal.make_rules_gen_result ~of_:dir rules)
-  | Unknown_context ->
-    Code_error.raise
-      "[gen_rules] did not specify rules for the context"
-      [ "context_name", Context_name.to_dyn context_name ]
   | Redirect_to_parent child ->
     (match parent_rules with
      | None ->

@@ -3582,3 +3582,24 @@ let materialize_dependencies context owner =
   let+ layout = materialize_ordered context ordered in
   direct, layout
 ;;
+
+let gen_opam_package_rules context ~dir candidate rest =
+  match rest with
+  | _ :: _ -> Memo.return Gen_rules.no_rules
+  | [] ->
+    let target_dir = Candidate.install_dir candidate in
+    let rules =
+      Rules.collect_unit (fun () ->
+        let* () =
+          Rules.Produce.Alias.add_deps
+            (Alias.make Alias0.all ~dir)
+            (Action_builder.path (Path.build target_dir))
+        in
+        let dependencies = materialize_dependencies context (Candidate.name candidate) in
+        gen_mounted_rule context candidate ~dependencies)
+    in
+    Memo.return
+      (Gen_rules.make
+         ~directory_targets:(Path.Build.Map.singleton target_dir Loc.none)
+         rules)
+;;

@@ -793,31 +793,6 @@ let private_context ~dir components _ctx =
     Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
 ;;
 
-(* Rules for locked packages built by their recipe. *)
-let gen_opam_package_rules context ~dir candidate rest =
-  let open Build_config.Gen_rules in
-  let name = Pkg_rules.Candidate.name candidate in
-  match rest with
-  | _ :: _ -> Memo.return no_rules
-  | [] ->
-    let target_dir = Pkg_rules.Candidate.install_dir candidate in
-    let rules =
-      Dune_engine.Rules.collect_unit (fun () ->
-        let* () =
-          Dune_engine.Rules.Produce.Alias.add_deps
-            (Alias.make Alias0.all ~dir)
-            (Action_builder.path (Path.build target_dir))
-        in
-        let dependencies = Pkg_rules.materialize_dependencies context name in
-        Pkg_rules.gen_mounted_rule context candidate ~dependencies)
-    in
-    Memo.return
-      (Rules
-         (Rules.create
-            ~directory_targets:(Path.Build.Map.singleton target_dir Loc.none)
-            rules))
-;;
-
 let raise_on_lock_dir_out_of_sync =
   Per_context.create_by_name ~name:"check-lock-dir" (fun ctx ->
     Memo.lazy_ ~name:"check-lock-dir" (fun () ->
@@ -893,7 +868,7 @@ let gen_rules ctx ~dir components =
       >>= (function
        | Native _ -> gen_rules ctx (Super_context.find_exn ctx) ~dir rest
        | Not_locked -> Memo.return Gen_rules.no_rules
-       | Opaque candidate -> gen_opam_package_rules ctx ~dir candidate rest)
+       | Opaque candidate -> Pkg_rules.gen_opam_package_rules ctx ~dir candidate rest)
     | [ ".pkg" ] ->
       let+ locked = Pkg_rules.dependencies ctx in
       Package.Name.Map.keys locked

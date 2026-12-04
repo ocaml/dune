@@ -111,11 +111,13 @@ val gen_prepared_source_rules
   -> string list
   -> Build_config.Gen_rules.t Memo.t
 
-val gen_mounted_rule
+(** Rules for a locked package built by its recipe. *)
+val gen_opam_package_rules
   :  Context_name.t
+  -> dir:Path.Build.t
   -> Candidate.t
-  -> dependencies:(Package.Name.Set.t * Layout.t) Action_builder.t
-  -> unit Memo.t
+  -> string list
+  -> Build_config.Gen_rules.t Memo.t
 
 (** For each locked package whose dependency closure reaches the workspace, the
     workspace packages it reaches. *)
@@ -192,14 +194,6 @@ val find_opaque
 (** Resolve workspace and opaque providers, then materialize their outputs
     through [Install_layout]. *)
 val materialize : Context_name.t -> Package.Name.Set.t -> Layout.t Action_builder.t
-
-(** Materialize an owner's recipe dependency closure in dependency order and
-    return its direct dependencies. Workspace and locked providers contribute
-    through the same materialiser variables. *)
-val materialize_dependencies
-  :  Context_name.t
-  -> Package.Name.t
-  -> (Package.Name.Set.t * Layout.t) Action_builder.t
 
 (* CR-someday Alizter: These prefixes would be [Path.Build.t] if not for
    the "toolchain" mechanism, which installs outside the build directory. *)

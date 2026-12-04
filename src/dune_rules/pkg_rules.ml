@@ -455,6 +455,16 @@ let listing =
     | Error error -> Backing.unreadable ~loc root error
 ;;
 
+(* The files of the package in its lock directory; the directory is absent
+   when there are none. *)
+let lock_dir_files candidate =
+  let { Candidate.files_dir; _ } = candidate in
+  Build_system.directory_target_contents_opt ~dir:files_dir
+  >>= function
+  | None -> Memo.return { Source_input.files = []; directories = [] }
+  | Some _ -> listing ~loc:(Candidate.source_loc candidate) (Backing.Build files_dir)
+;;
+
 module Package_action = Dune_lang.Action
 
 let default_package_variable ~present name =
@@ -2562,52 +2572,6 @@ let rule ?loc { Action_builder.With_targets.build; targets } =
   Rule.make ~info:(Rule.Info.of_loc_opt loc) ~targets build |> Rules.Produce.rule
 ;;
 
-let rec scan_contents p =
-  let module P = Path.Build in
-  let dir_contents =
-    match Readdir.read_directory_with_kinds (P.to_string p) with
-    | Error (Unix.ENOENT, _, _) ->
-      (* Directory doesn't exist - package has no extra files *)
-      []
-    | Ok dir_contents -> dir_contents
-    | Error e ->
-      Code_error.raise
-        "Failure to enumerate files"
-        [ "error", Unix_error.Detailed.to_dyn e ]
-  in
-  List.fold_left
-    dir_contents
-    ~init:(P.Set.empty, P.Set.empty)
-    ~f:(fun (files, empty_directories) (file_name, file_kind) ->
-      let p = P.relative_fname p file_name in
-      match (file_kind : Unix.file_kind) with
-      | S_REG -> P.Set.add files p, empty_directories
-      | S_DIR ->
-        let recursive_files, recursive_empty_dir = scan_contents p in
-        (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
-         | true, true ->
-           recursive_files, P.Set.union empty_directories recursive_empty_dir
-         | true, false -> files, P.Set.union empty_directories recursive_empty_dir
-         | false, _ -> P.Set.union files recursive_files, empty_directories)
-      | otherwise ->
-        Code_error.raise
-          "Unsupported directory content"
-          [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
-;;
-
-let files path =
-  let files, empty_directories = scan_contents path in
-  let to_path_set set =
-    Path.Build.Set.fold
-      set
-      ~f:(fun e acc -> Path.Set.add acc (Path.build e))
-      ~init:Path.Set.empty
-  in
-  let files = to_path_set files in
-  let empty_directories = to_path_set empty_directories in
-  Dep.Set.of_source_files ~files ~empty_directories, files
-;;
-
 module Prepare_source = struct
   module A = Action_ext.Make (struct
       type ('path, 'target) t = 'path
@@ -2672,18 +2636,12 @@ let candidate_source_input candidate =
        | None -> Memo.return { Source_input.files = []; directories = [] }
        | Some root -> listing ~loc:(Candidate.source_loc candidate) root)
   in
-  let { Candidate.files_dir; _ } = candidate in
-  let+ files =
-    Action_builder.of_memo
-      (Memo.of_thunk (fun () ->
-         let deps, files = files files_dir in
-         Memo.return (files, deps)))
-    |> Action_builder.dyn_deps
+  let+ { Source_input.files = lock_dir_files; directories = _ } =
+    Action_builder.of_memo (lock_dir_files candidate)
   in
   let files =
     source.Source_input.files
-    @ Path.Set.to_list_map files ~f:(fun src ->
-      src, Path.drop_prefix_exn src ~prefix:(Path.build files_dir))
+    @ lock_dir_files
     @ List.map
         (Candidate.lock_pkg candidate).info.extra_sources
         ~f:(fun (local, source) ->

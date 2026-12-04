@@ -66,7 +66,7 @@
  (deps %{bin:menhir}))
 
 (cram
- (applies_to doc-new-with-locked-lib.t)
+ (applies_to doc-new-with-locked-lib.t workspace-dep-library-listing.t)
  (deps %{bin:odoc}))
 
 (cram

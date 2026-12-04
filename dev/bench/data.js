@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796398441277,
+  "lastUpdate": 1796398568250,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507701,6 +507701,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.39406659868666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "752bf5dc5aba5834fc876c7bf26e15be0e26c421",
+          "message": "doc: clarify copy_files glob syntax (#17432)\n\nReorganizes and clarifies `doc/reference/dune/copy_files.rst` so glob\nrules, restrictions, version requirements, and examples are easy to\nscan.\n\n### What changed\n\n| Section | Update |\n| --- | --- |\n| **Syntax & short form** | Pairs `(copy_files <glob>)` with the long\nform (since Dune 2.7), normalizes code-block indentation, and removes\nduplicated short-form blocks |\n| **`<glob>` semantics** | Explains the `<dir>/<basename-glob>` split,\nnotes `<dir>` cannot be the current directory, and documents variable\nexpansion (`%{project_root}`) and absolute paths (since Dune 2.7) |\n| **Restrictions note** | Clarifies `(glob_files ...)` /\n`(glob_files_rec ...)` are not accepted and recursive copying is\nunsupported |\n| **Optional fields** | Adds version annotations (`alias`/`mode` 2.7,\n`enabled_if` 2.8, `only_sources` 3.14), documents the `(only_sources)`\nshorthand (defaults to `true` when omitted, `false` when absent), and\nadds an example |\n| **`copy_files#`** | Notes inline that `copy_files#` inserts a line\ndirective referencing the original source file |\n\nDocs-only change; no code or behavior changes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:15:49+08:00",
+          "tree_id": "123e91d97041776e40c9464a9525ec2a52577791",
+          "url": "https://github.com/ocaml/dune/commit/752bf5dc5aba5834fc876c7bf26e15be0e26c421"
+        },
+        "date": 1796398565901,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.96908180326667,
             "unit": "seconds"
           }
         ]

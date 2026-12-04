@@ -217,10 +217,10 @@ let copy_source_action ~src_path ~build_path : Action.Full.t Action_builder.t =
     src_path
 ;;
 
-let create_copy_rules ~dir ~ctx_dir ~non_target_source_filenames =
+let create_copy_rules ~sub_dir ~dir ~non_target_source_filenames =
   Filename.Array.Set.to_list_map non_target_source_filenames ~f:(fun filename ->
-    let src_path = Path.Source.relative_fname dir filename in
-    let build_path = Path.Build.append_source ctx_dir src_path in
+    let src_path = Path.Source.relative_fname sub_dir filename in
+    let build_path = Path.Build.relative_fname dir filename in
     Rule.make
       ~info:(Source_file_copy src_path)
       ~targets:(Targets.File.create build_path)
@@ -657,7 +657,7 @@ and descendants_to_keep
     [ rules_generated_in; subdirs_to_keep; allowed_grand_descendants_of_parent ]
 
 and load_build_directory_exn
-      ({ Build_directory.dir; context_name; context_type; sub_dir } as build_dir)
+      ({ Build_directory.dir; context_name = _; context_type; sub_dir } as build_dir)
   : Loaded.t Memo.t
   =
   (* Load all the rules *)
@@ -701,13 +701,6 @@ and load_build_directory_exn
               report_rule_internal_dir_conflict target_name (Rule.loc rule)));
         source_files_and_dirs ~rules sub_dir
     in
-    let copy_rules =
-      let ctx_dir = Context_name.build_dir context_name in
-      create_copy_rules
-        ~dir:sub_dir
-        ~ctx_dir
-        ~non_target_source_filenames:source_filenames
-    in
     (* Compile the rules and cleanup stale artifacts *)
     let rules =
       (* Filter out fallback rules *)
@@ -716,7 +709,11 @@ and load_build_directory_exn
         (* If there are no source files to copy, fallback rules are
              automatically kept *)
         rules
-      else add_non_fallback_rules ~init:copy_rules ~dir ~source_filenames rules
+      else (
+        let copy_rules =
+          create_copy_rules ~sub_dir ~dir ~non_target_source_filenames:source_filenames
+        in
+        add_non_fallback_rules ~init:copy_rules ~dir ~source_filenames rules)
     in
     let* descendants_to_keep =
       descendants_to_keep build_dir build_dir_only_sub_dirs ~source_dirs rules_produced

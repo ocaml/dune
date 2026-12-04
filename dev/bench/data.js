@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796406950379,
+  "lastUpdate": 1796407225471,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -710180,6 +710180,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2045491460866664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "547c50d97d050fd967b5ce346feead7348e2e37f",
+          "message": "test(engine): cover file events after overflow and trace failures (#17450)\n\nAdds two blackbox regression tests covering watch-mode invalidation and\naction-trace error reporting:\n\n| Test | Scenario verified |\n| --- | --- |\n| `watching/queue-overflow.t` | A file-content dependency (`first.in` ->\n`content.out`) stays connected and rebuilds after a simulated\nfile-watcher queue overflow, not just directory-listing dependencies |\n| `trace/action-traces/invalid-trace.t` | When an action fails *and*\nwrites an invalid action trace, both the action failure\n(`action-failed`) and the trace error (`Error: invalid action trace in`)\nare reported |\n\nTest-only change; no production code changes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T01:30:41+08:00",
+          "tree_id": "8e5b5596f7d4b40bcb382172f464ae7a71a0c40a",
+          "url": "https://github.com/ocaml/dune/commit/547c50d97d050fd967b5ce346feead7348e2e37f"
+        },
+        "date": 1796406867189,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2782389076666667,
             "unit": "seconds"
           }
         ]

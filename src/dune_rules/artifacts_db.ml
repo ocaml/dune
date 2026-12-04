@@ -38,6 +38,8 @@ let get_installed_binaries ~(context : Context.t) stanzas =
       let* unexpanded_file_bindings =
         Install_entry.File.to_file_bindings_unexpanded files ~expand:expand_value ~dir
       in
+      let install_paths = Install.Paths.prefix_relative ~package in
+      let bin = Install.Paths.get install_paths Bin in
       Memo.List.map unexpanded_file_bindings ~f:(fun fb ->
         let+ p =
           File_binding_expand.destination_relative_to_install_path
@@ -46,12 +48,24 @@ let get_installed_binaries ~(context : Context.t) stanzas =
             ~expand:expand_str
             ~expand_partial:expand_str_partial
         in
-        let dst = Install.Entry.Dst.local p in
-        if Path.Local.is_root (Path.Local.parent_exn dst)
-        then (
-          let origin = { Artifacts.binding = fb; dir; dst; enabled_if; package } in
-          Some (Path.Local.basename dst, origin))
-        else None)
+        (* Only direct children of bin are binaries. Destinations escaping the
+           prefix are reported with the install rules of their package. *)
+        match Install.Entry.resolve_dst install_paths Bin ~site:None p with
+        | Error (`Escapes_prefix | `Prefix_root) -> None
+        | Ok path ->
+          (match Path.Local.parent path with
+           | Some parent when Path.Local.equal parent bin ->
+             let name = Path.Local.basename path in
+             let origin =
+               { Artifacts.binding = fb
+               ; dir
+               ; dst = Path.Local.relative_fname Path.Local.root name
+               ; enabled_if
+               ; package = Some package
+               }
+             in
+             Some (name, origin)
+           | Some _ | None -> None))
       >>| List.filter_opt
       >>| Filename.Map.of_list_reduce ~f:(fun _ y ->
         (* CR-someday rgrinberg: we shouldn't allow duplicate bindings, but where's the
@@ -64,8 +78,7 @@ let get_installed_binaries ~(context : Context.t) stanzas =
       match Stanza.repr stanza with
       | Install_conf.T { section = _loc, Section Bin; files; enabled_if; package; _ } ->
         let enabled_if = eval_blang enabled_if in
-        let package = Some (Package.name package) in
-        binaries_from_install ~enabled_if ~package files
+        binaries_from_install ~enabled_if ~package:(Package.name package) files
       | Executables.T
           ({ install_conf = Some { section = _loc, Section Bin; files; package; _ }; _ }
            as exes) ->
@@ -79,8 +92,7 @@ let get_installed_binaries ~(context : Context.t) stanzas =
              | false -> Memo.return false
              | true -> available_exes ~dir exes)
         in
-        let package = Some (Package.name package) in
-        binaries_from_install ~enabled_if ~package files
+        binaries_from_install ~enabled_if ~package:(Package.name package) files
       | _ -> Memo.return Filename.Map.empty)
     >>| Filename.Map.union_all ~f:merge)
   >>| Filename.Map.union_all ~f:merge

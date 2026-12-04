@@ -3,23 +3,56 @@ open Memo.O
 module Entry = Install.Entry
 module Dst = Entry.Dst
 
-let make_with_site (section : Section_with_site.t) ?dst get_section ~kind src =
+let resolve_dst ~loc ~(kind : Entry.Unexpanded.kind) paths section ~site dst =
+  match Entry.resolve_dst paths section ~site dst, kind with
+  | Ok path, _ -> Ok path
+  | Error `Prefix_root, Source_tree -> Ok Path.Local.root
+  | Error `Prefix_root, (File | Directory) ->
+    Error
+      (User_error.make
+         ~loc
+         [ Pp.textf
+             "The destination path %s points to the installation prefix root."
+             (String.maybe_quoted (Dst.to_string dst))
+         ])
+  | Error `Escapes_prefix, _ ->
+    Error
+      (User_error.make
+         ~loc
+         [ Pp.textf
+             "The destination path %s escapes the installation prefix."
+             (String.maybe_quoted (Dst.to_string dst))
+         ])
+;;
+
+let make_with_site
+      (section : Section_with_site.t)
+      ~package
+      ~loc
+      ?dst
+      get_section
+      ~kind
+      src
+  =
   match section with
-  | Section section -> Memo.return (Entry.Unexpanded.make section ?dst ~kind src)
-  | Site { pkg; site; loc } ->
-    let+ section = get_section ~loc ~pkg ~site in
-    let dst =
-      let dst = Entry.adjust_dst' ~src ~dst ~section in
-      Dst.prepend_local (Path.Local.of_string (Site.to_string site)) dst
-    in
-    let (section : Section.t), dst =
-      let dst_with_pkg_prefix =
-        Dst.prepend_local (Path.Local.of_string (Package.Name.to_string pkg)) dst
-      in
-      match section with
-      | Lib -> Lib_root, dst_with_pkg_prefix
-      | Libexec -> Libexec_root, dst_with_pkg_prefix
-      | Share -> Share_root, dst_with_pkg_prefix
+  | Section section ->
+    let entry = Entry.Unexpanded.make section ?dst ~kind src in
+    resolve_dst
+      ~loc
+      ~kind
+      (Install.Paths.prefix_relative ~package)
+      section
+      ~site:None
+      entry.dst
+    |> Result.map ~f:(fun (_ : Path.Local.t) -> entry)
+    |> Memo.return
+  | Site { pkg; site; loc = site_loc } ->
+    let+ site_section = get_section ~loc:site_loc ~pkg ~site in
+    let (section : Section.t) =
+      match (site_section : Section.t) with
+      | Lib -> Lib_root
+      | Libexec -> Libexec_root
+      | Share -> Share_root
       | Etc | Doc ->
         User_error.raise [ Pp.textf "Can't have site in etc and doc for opam" ]
       | Lib_root
@@ -30,9 +63,21 @@ let make_with_site (section : Section_with_site.t) ?dst get_section ~kind src =
       | Share_root
       | Stublibs
       | Man
-      | Misc -> section, dst
+      | Misc -> site_section
     in
-    Entry.Unexpanded.make_with_dst section dst ~kind ~src
+    let paths = Install.Paths.prefix_relative ~package:pkg in
+    resolve_dst
+      ~loc
+      ~kind
+      paths
+      site_section
+      ~site:(Some (Path.Local.of_string (Site.to_string site)))
+      (Entry.adjust_dst' ~src ~dst ~section:site_section)
+    |> Result.map ~f:(fun path ->
+      let dst =
+        Dst.explicit (Path.Local.reach path ~from:(Install.Paths.get paths section))
+      in
+      Entry.Unexpanded.make_with_dst section dst ~kind ~src)
 ;;
 
 module Entry_with_site = struct

@@ -107,10 +107,27 @@ let check_runtime_deps_relative_path local_path ~loc ~lib_info =
 ;;
 
 module Stanzas_to_entries : sig
-  val stanzas_to_entries
-    :  Super_context.t
-    -> Install.Entry.Sourced.Unexpanded.t list Package.Name.Map.t Memo.t
+  type t
+
+  val stanzas_to_entries : Super_context.t -> t Memo.t
+
+  (** The entries of a package. Raises the first error found in the install
+      entries of that package. *)
+  val package_entries : t -> Package.Name.t -> Install.Entry.Sourced.Unexpanded.t list
+
+  (** The entries of all packages, leaving out invalid entries. *)
+  val valid_entries : t -> Install.Entry.Sourced.Unexpanded.t list Package.Name.Map.t
+
+  (** The entries of all packages. Raises the first error of any package. *)
+  val all_entries : t -> Install.Entry.Sourced.Unexpanded.t list Package.Name.Map.t
 end = struct
+  (* Invalid install entries are kept apart rather than raised, so that they
+     only fail the computations that consume the entries of their package. *)
+  type t =
+    { entries : Install.Entry.Sourced.Unexpanded.t list Package.Name.Map.t
+    ; errors : User_message.t list Package.Name.Map.t
+    }
+
   let lib_ppxs ctx ~scope ~(lib : Library.t) =
     match lib.kind with
     | Virtual | Parameter | Dune_file (Normal | Ppx_deriver _) -> Memo.return []
@@ -543,50 +560,59 @@ end = struct
       let src = File_binding.Expanded.src fb in
       let dst = File_binding.Expanded.dst fb in
       let loc = File_binding.Expanded.src_loc fb in
-      let* entry =
-        Install_entry_with_site.make_with_site
-          (snd install_conf.section)
-          ?dst
-          (Package_db.section_of_site package_db)
-          ~kind
-          src
-      in
-      let+ () =
-        match kind with
-        | File | Directory -> Memo.return ()
-        | Source_tree ->
-          let src = Path.Build.drop_build_context_exn entry.src in
-          let+ dir = Source_tree.find_dir src in
-          if Option.is_none dir
-          then (
-            let msg = Pp.text "This source directory does not exist" in
-            User_error.raise ~loc [ msg ])
-      in
-      Install.Entry.Sourced.Unexpanded.create ~loc entry
+      Install_entry_with_site.make_with_site
+        (snd install_conf.section)
+        ~package:(Package.name install_conf.package)
+        ~loc:
+          (match File_binding.Expanded.dst_with_loc fb with
+           | Some (loc, _) -> loc
+           | None -> loc)
+        ?dst
+        (Package_db.section_of_site package_db)
+        ~kind
+        src
+      >>= function
+      | Error message -> Memo.return (Error message)
+      | Ok entry ->
+        let* () =
+          File_binding_expand.validate_for_install_stanza
+            fb
+            ~relative_dst_path_starts_with_parent_error_when:
+              (match kind with
+               | File | Directory -> `Deprecation_warning_from_3_11
+               | Source_tree ->
+                 (* Installing source trees was added in the same dune version
+                    that deprecated destinations starting with "..", so there
+                    is no deprecation period for them. *)
+                 `Always_error)
+        in
+        let+ () =
+          match kind with
+          | File | Directory -> Memo.return ()
+          | Source_tree ->
+            let src = Path.Build.drop_build_context_exn entry.src in
+            let+ dir = Source_tree.find_dir src in
+            if Option.is_none dir
+            then (
+              let msg = Pp.text "This source directory does not exist" in
+              User_error.raise ~loc [ msg ])
+        in
+        Ok (Install.Entry.Sourced.Unexpanded.create ~loc entry)
     in
     let+ files =
       Install_entry.File.to_file_bindings_expanded install_conf.files ~expand ~dir
       >>= Memo.List.map ~f:(make_entry ~kind:File)
     and+ files_from_dirs =
-      Install_entry.Dir.to_file_bindings_expanded
-        install_conf.dirs
-        ~expand
-        ~dir
-        ~relative_dst_path_starts_with_parent_error_when:`Deprecation_warning_from_3_11
+      Install_entry.Dir.to_file_bindings_expanded install_conf.dirs ~expand ~dir
       >>= Memo.List.map ~f:(make_entry ~kind:Directory)
     and+ source_trees =
-      (* There's no deprecation warning when a relative destination path
-         starts with a parent in this feature. It's safe to raise an error in
-         this case as installing source trees was added in the same dune version
-         that we deprecated starting a destination install path with "..". *)
-      Install_entry.Dir.to_file_bindings_expanded
-        install_conf.source_trees
-        ~expand
-        ~dir
-        ~relative_dst_path_starts_with_parent_error_when:`Always_error
+      Install_entry.Dir.to_file_bindings_expanded install_conf.source_trees ~expand ~dir
       >>= Memo.List.map ~f:(make_entry ~kind:Source_tree)
     in
-    List.rev_concat [ files; files_from_dirs; source_trees ]
+    List.concat [ files; files_from_dirs; source_trees ]
+    |> List.partition_map ~f:(function
+      | Ok entry -> Left entry
+      | Error message -> Right message)
   ;;
 
   let stanza_to_entries ~package_db ~sctx ~dir ~scope ~expander stanza =
@@ -598,24 +624,27 @@ end = struct
     >>= function
     | None -> Memo.return None
     | Some (stanza, package) ->
-      let+ entries =
+      let+ entries, errors =
+        let without_errors entries = entries, [] in
         match Stanza.repr stanza with
         | Install_conf.T i | Executables.T { install_conf = Some i; _ } ->
           entries_of_install_stanza ~dir ~expander ~package_db i
         | Library.T lib ->
           let sub_dir = Library.sub_dir lib in
           let* dir_contents = Dir_contents.get sctx ~dir in
-          lib_install_files sctx ~scope ~dir ~sub_dir lib ~dir_contents
-        | Rocq_stanza.Theory.T theory -> Rocq_rules.install_rules ~sctx ~dir theory
+          lib_install_files sctx ~scope ~dir ~sub_dir lib ~dir_contents >>| without_errors
+        | Rocq_stanza.Theory.T theory ->
+          Rocq_rules.install_rules ~sctx ~dir theory >>| without_errors
         | Documentation.T stanza ->
           let* dir_contents = Dir_contents.get sctx ~dir in
           let+ mld_contents = Dir_contents.mlds ~stanza dir_contents in
-          doc_install_files ~loc:stanza.loc mld_contents
-        | Plugin.T t -> Plugin_rules.install_rules ~sctx ~package_db ~dir t
-        | _ -> Memo.return []
+          doc_install_files ~loc:stanza.loc mld_contents |> without_errors
+        | Plugin.T t ->
+          Plugin_rules.install_rules ~sctx ~package_db ~dir t >>| without_errors
+        | _ -> Memo.return ([], [])
       in
       let name = Package.Id.name package in
-      Some (name, entries)
+      Some (name, entries, errors)
   ;;
 
   module Package_map_traversals = Memo.Map (Package.Name.Map)
@@ -698,23 +727,36 @@ end = struct
         named_entries :: acc)
       |> Memo.all_concurrently
     in
-    List.fold_left entries ~init ~f:(fun acc named_entries ->
-      match named_entries with
-      | None -> acc
-      | Some (name, entries) -> Package.Name.Map.Multi.add_all acc name entries)
-    |> Package.Name.Map.map ~f:(fun entries ->
-      (* Sort entries so that the ordering in [dune-package] is independent
+    let entries, errors =
+      (* [entries] lists the stanzas in reverse order. Restore the order so
+         that the first error reported for a package is the first one in its
+         dune files. *)
+      List.fold_left
+        (List.rev entries)
+        ~init:(init, Package.Name.Map.empty)
+        ~f:(fun (entries_acc, errors_acc) named_entries ->
+          match named_entries with
+          | None -> entries_acc, errors_acc
+          | Some (name, entries, errors) ->
+            ( Package.Name.Map.Multi.add_all entries_acc name entries
+            , Package.Name.Map.Multi.add_all errors_acc name errors ))
+    in
+    let entries =
+      Package.Name.Map.map entries ~f:(fun entries ->
+        (* Sort entries so that the ordering in [dune-package] is independent
          of Dune's current implementation. *)
-      (* jeremiedimino: later on, we group this list by section and sort
+        (* jeremiedimino: later on, we group this list by section and sort
          each section. It feels like we should just do this here once and
          for all. *)
-      List.sort
-        entries
-        ~compare:
-          (fun
-            (a : Install.Entry.Sourced.Unexpanded.t)
-            (b : Install.Entry.Sourced.Unexpanded.t)
-          -> Install.Entry.Unexpanded.compare a.entry b.entry))
+        List.sort
+          entries
+          ~compare:
+            (fun
+              (a : Install.Entry.Sourced.Unexpanded.t)
+              (b : Install.Entry.Sourced.Unexpanded.t)
+            -> Install.Entry.Unexpanded.compare a.entry b.entry))
+    in
+    { entries; errors }
   ;;
 
   let stanzas_to_entries =
@@ -725,6 +767,24 @@ end = struct
         stanzas_to_entries
     in
     Memo.exec memo
+  ;;
+
+  let check_package { errors; entries = _ } package =
+    match Package.Name.Map.Multi.find errors package with
+    | [] -> ()
+    | message :: _ -> raise (User_error.E message)
+  ;;
+
+  let package_entries t package =
+    check_package t package;
+    Package.Name.Map.Multi.find t.entries package
+  ;;
+
+  let valid_entries { entries; errors = _ } = entries
+
+  let all_entries t =
+    Package.Name.Map.iteri t.errors ~f:(fun package _ -> check_package t package);
+    t.entries
   ;;
 end
 
@@ -854,8 +914,8 @@ end = struct
         Lib_name.Map.add_exn acc name x)
     in
     let+ files =
-      let+ map = Stanzas_to_entries.stanzas_to_entries sctx in
-      Package.Name.Map.Multi.find map pkg_name
+      let+ t = Stanzas_to_entries.stanzas_to_entries sctx in
+      Stanzas_to_entries.package_entries t pkg_name
       |> List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         let kind =
           match e.entry.kind with
@@ -1125,11 +1185,8 @@ let symlink_installed_artifacts_to_build_install
   Memo.parallel_map entries ~f:(fun (s : Install.Entry.Sourced.Unexpanded.t) ->
     let entry = s.entry in
     let dst =
-      let relative =
-        Install.Entry.relative_installed_path entry ~paths:install_paths
-        |> Path.as_in_source_tree_exn
-      in
-      Path.Build.append_source install_dir relative
+      Install.Entry.resolved_dst_exn entry ~paths:install_paths
+      |> Path.Build.append_local install_dir
     in
     let loc =
       match s.source with
@@ -1182,8 +1239,8 @@ let promote_install_file (ctx : Context.t) =
 ;;
 
 let install_entries sctx package =
-  let+ packages = Stanzas_to_entries.stanzas_to_entries sctx in
-  Package.Name.Map.Multi.find packages package
+  let+ t = Stanzas_to_entries.stanzas_to_entries sctx in
+  Stanzas_to_entries.package_entries t package
 ;;
 
 let () =
@@ -1197,14 +1254,14 @@ let packages =
   let f sctx =
     let* packages = Dune_load.packages () in
     let packages = Package.Name.Map.values packages in
-    let+ l =
-      Memo.parallel_map packages ~f:(fun (pkg : Package.t) ->
-        Package.name pkg
-        |> install_entries sctx
-        >>| List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
-          e.entry.src, Package.id pkg))
+    (* Invalid entries are reported by the rules of their own package. *)
+    let+ entries =
+      Stanzas_to_entries.stanzas_to_entries sctx >>| Stanzas_to_entries.valid_entries
     in
-    List.rev_concat l
+    List.rev_concat_map packages ~f:(fun (pkg : Package.t) ->
+      Package.Name.Map.Multi.find entries (Package.name pkg)
+      |> List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
+        e.entry.src, Package.id pkg))
     |> Path.Build.Map.of_list_fold ~init:Package.Id.Set.empty ~f:Package.Id.Set.add
   in
   let memo =
@@ -1232,10 +1289,7 @@ let packages_file_is_part_of path =
 ;;
 
 let symlinked_entries sctx package =
-  let install_paths =
-    let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-    Install.Paths.make ~relative:Path.relative ~package ~roots
-  in
+  let install_paths = Install.Paths.prefix_relative ~package in
   let build_context = Super_context.context sctx |> Context.build_context in
   install_entries sctx package
   >>= symlink_installed_artifacts_to_build_install build_context ~install_paths
@@ -1361,10 +1415,6 @@ end)
 
 let gen_package_install_file_rules sctx (package : Package.t) =
   let package_name = Package.name package in
-  let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-  let install_paths =
-    Install.Paths.make ~relative:Path.relative ~package:package_name ~roots
-  in
   let entries = Action_builder.of_memo (symlinked_entries sctx package_name >>| fst) in
   let context = Super_context.context sctx in
   let build_context = Context.build_context context in
@@ -1451,9 +1501,10 @@ let gen_package_install_file_rules sctx (package : Package.t) =
         match findlib_toolchain with
         | None -> entries
         | Some toolchain ->
+          let install_paths = Install.Paths.prefix_relative ~package:package_name in
           let prefix =
             let toolchain = Context_name.to_string toolchain in
-            Path.of_string (toolchain ^ "-sysroot")
+            Path.Local.of_string (toolchain ^ "-sysroot")
           in
           List.rev_map entries ~f:(fun (e : Install.Entry.Sourced.Expanded.t) ->
             { e with
@@ -1563,20 +1614,27 @@ let gen_install_alias sctx (package : Package.t) =
     Rules.Produce.Alias.add_deps install_alias (Action_builder.path install_file))
 ;;
 
-let stanzas_to_entries = Stanzas_to_entries.stanzas_to_entries
+let stanzas_to_entries sctx =
+  Stanzas_to_entries.stanzas_to_entries sctx >>| Stanzas_to_entries.all_entries
+;;
 
 let resolve_package_install_file ~loc sctx ~pkg ~section ~file =
-  let+ entries = Stanzas_to_entries.stanzas_to_entries sctx in
-  match Package.Name.Map.find entries pkg with
-  | None ->
+  let+ t = Stanzas_to_entries.stanzas_to_entries sctx in
+  match Stanzas_to_entries.package_entries t pkg with
+  | [] ->
     User_error.raise
       ~loc
       [ Pp.textf "Package %s has no install entries." (Package.Name.to_string pkg) ]
-  | Some entries ->
+  | entries ->
+    let install_paths = Install.Paths.prefix_relative ~package:pkg in
+    let section_dir = Install.Paths.get install_paths section in
     let in_section =
       List.filter_map entries ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         if Section.equal e.entry.section section
-        then Some (Install.Entry.Dst.local e.entry.dst, e.entry.src)
+        then
+          Install.Entry.resolved_dst_exn e.entry ~paths:install_paths
+          |> Path.Local.descendant ~of_:section_dir
+          |> Option.map ~f:(fun dst -> dst, e.entry.src)
         else None)
     in
     (match

@@ -74,8 +74,16 @@ let build_mlds_map stanzas ~dir ~files expander =
     let from_mld_files = from_mld_files (Lazy.force mlds) doc dir in
     let+ from_files =
       let expand = Expander.No_deps.expand expander ~mode:Single in
-      Install_entry.File.to_file_bindings_expanded doc.files ~expand ~dir
-      >>| of_file_bindings
+      let* fbs = Install_entry.File.to_file_bindings_expanded doc.files ~expand ~dir in
+      let+ () =
+        Memo.parallel_iter
+          fbs
+          ~f:
+            (File_binding_expand.validate_for_install_stanza
+               ~relative_dst_path_starts_with_parent_error_when:
+                 `Deprecation_warning_from_3_11)
+      in
+      of_file_bindings fbs
     in
     let mlds = from_mld_files @ from_files in
     let mlds = mlds |> Set.of_list |> Set.to_list in

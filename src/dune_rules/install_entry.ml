@@ -48,17 +48,6 @@ module Glob_files_with_optional_prefix = struct
   ;;
 end
 
-let validate_file_bindings file_bindings ~relative_dst_path_starts_with_parent_error_when =
-  let+ () =
-    Memo.parallel_iter
-      file_bindings
-      ~f:
-        (File_binding_expand.validate_for_install_stanza
-           ~relative_dst_path_starts_with_parent_error_when)
-  in
-  file_bindings
-;;
-
 module File = struct
   module Without_include = struct
     type t =
@@ -171,16 +160,11 @@ module File = struct
   ;;
 
   let to_file_bindings_expanded ts ~expand ~dir =
-    let* file_bindings_expanded =
-      expand_includes ts ~expand ~dir
-      |> Memo.bind
-           ~f:
-             (Memo.List.concat_map ~f:(fun (entry, dune_syntax) ->
-                Without_include.to_file_bindings_expanded ~expand ~dir ~dune_syntax entry))
-    in
-    validate_file_bindings
-      file_bindings_expanded
-      ~relative_dst_path_starts_with_parent_error_when:`Deprecation_warning_from_3_11
+    expand_includes ts ~expand ~dir
+    |> Memo.bind
+         ~f:
+           (Memo.List.concat_map ~f:(fun (entry, dune_syntax) ->
+              Without_include.to_file_bindings_expanded ~expand ~dir ~dune_syntax entry))
   ;;
 end
 
@@ -195,26 +179,16 @@ module Dir = struct
 
   type t = File_binding.Unexpanded.t Recursive_include.t
 
-  let to_file_bindings_expanded
-        ts
-        ~expand
-        ~(dir : Path.Build.t)
-        ~relative_dst_path_starts_with_parent_error_when
-    =
-    let* file_bindings_expanded =
-      Memo.List.concat_map
-        ts
-        ~f:(Recursive_include.expand_include ~expand ~dir:(Path.build dir))
-      >>= Memo.List.map
-            ~f:
-              (File_binding_expand.expand
-                 ~dir
-                 ~f:
-                   (expand_with_check_for_local_path ~expand:(fun s ->
-                      expand s >>| Value.to_string ~dir:(Path.build dir))))
-    in
-    validate_file_bindings
-      file_bindings_expanded
-      ~relative_dst_path_starts_with_parent_error_when
+  let to_file_bindings_expanded ts ~expand ~(dir : Path.Build.t) =
+    Memo.List.concat_map
+      ts
+      ~f:(Recursive_include.expand_include ~expand ~dir:(Path.build dir))
+    >>= Memo.List.map
+          ~f:
+            (File_binding_expand.expand
+               ~dir
+               ~f:
+                 (expand_with_check_for_local_path ~expand:(fun s ->
+                    expand s >>| Value.to_string ~dir:(Path.build dir))))
   ;;
 end

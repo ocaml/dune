@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796403742798,
+  "lastUpdate": 1796403749701,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -508020,6 +508020,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.79805499698666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "49ae5322cc04b2c87b558096d8e78733d09c0531",
+          "message": "refactor(cram): extract script parsing (#17446)\n\nExtracts a local `parse_script ~file ~conflict_markers contents` helper\nin\n`src/dune_rules/cram/cram_exec.ml` (**−4 lines net**, no behavior\nchange)\nto deduplicate 4 identical `Lexbuf.from_string |> cram_stanzas |>\nList.map ~f:snd`\npipelines while preserving each call site's `conflict_markers` policy.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T00:35:07+08:00",
+          "tree_id": "1d067c05675e202842967095e39e42c43fae4fd7",
+          "url": "https://github.com/ocaml/dune/commit/49ae5322cc04b2c87b558096d8e78733d09c0531"
+        },
+        "date": 1796403748944,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4437795702733334,
             "unit": "seconds"
           }
         ]

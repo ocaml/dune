@@ -22,17 +22,14 @@ A directory next to the workspace whose name starts with the workspace's
 name is outside the workspace:
 
   $ dune test --root proj $PWD/project
-  running the tests in proj/ect
+  Entering directory 'proj'
+  Error: This path is outside the workspace:
+  $TESTCASE_ROOT/project
+  Leaving directory 'proj'
+  [1]
 
 A doubled separator after the workspace root still names a directory in the
 workspace:
 
   $ dune test --root proj $PWD/proj//sub 2>&1 | sed '/Raised at/q'
-  Entering directory 'proj'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Local.relative: received absolute path", { t = "."; path = "/sub" })
-  Raised at Stdune__Code_error.raise in file
-  [1]
+  running the tests in proj/sub

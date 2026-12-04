@@ -66,10 +66,10 @@ let%expect_test "try_localize_external" =
   [%expect
     {|
     In_source_tree "src"
-    ("Local.relative: received absolute path", { t = "."; path = "/src" })
-    ("Local.relative: received absolute path", { t = "."; path = "//" })
-    In_source_tree "2/src"
+    In_source_tree "src"
+    In_source_tree "."
+    External "/workspace2/src"
     In_build_dir "default"
-    In_build_dir "2/default"
+    External "/external-build2/default"
     |}]
 ;;

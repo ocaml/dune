@@ -189,6 +189,9 @@ end
 module Candidate = struct
   type t =
     { lock_pkg : Dune_pkg.Lock_dir.Pkg.t
+    ; depends : Dune_pkg.Lock_dir.Dependency.t list
+    ; build : Build_command.t option
+    ; install : Dune_lang.Action.t option
     ; files_dir : Path.Build.t
     ; artifact_root : Path.Build.t
     }
@@ -217,17 +220,14 @@ module Candidate = struct
 
   let lock_pkg t = t.lock_pkg
   let artifact_root t = t.artifact_root
-
-  let depends t ~platform =
-    Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform t.lock_pkg.depends ~platform
-    |> Option.value ~default:[]
-  ;;
+  let depends t = t.depends
+  let build t = t.build
+  let install t = t.install
 
   let dependencies t =
-    let+ platform = Lock_dir.Sys_vars.solver_env in
-    depends t ~platform
-    |> Package.Name.Set.of_list_map ~f:(fun (dep : Dune_pkg.Lock_dir.Dependency.t) ->
-      dep.name)
+    Package.Name.Set.of_list_map
+      t.depends
+      ~f:(fun (dep : Dune_pkg.Lock_dir.Dependency.t) -> dep.name)
   ;;
 end
 
@@ -268,7 +268,16 @@ let universe_candidates =
            let artifact_root =
              Path.Build.relative root (Package.Name.to_string lock_pkg.info.name)
            in
-           { Candidate.lock_pkg; files_dir; artifact_root }))
+           let choose choice =
+             Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform choice ~platform
+           in
+           { Candidate.lock_pkg
+           ; depends = choose lock_pkg.depends |> Option.value ~default:[]
+           ; build = choose lock_pkg.build_command
+           ; install = choose lock_pkg.install_command
+           ; files_dir
+           ; artifact_root
+           }))
   in
   Memo.exec memo
 ;;
@@ -283,18 +292,13 @@ let candidates context =
 let dependencies =
   Per_context.create_by_name ~name:"mounted-package-dependencies" (fun context ->
     Memo.lazy_ ~name:"mounted-package-dependencies" (fun () ->
-      let* candidates = candidates context in
-      (* Polling the platform runs commands; do not without a lock dir. *)
-      if Package.Name.Map.is_empty candidates
-      then Memo.return Package.Name.Map.empty
-      else
-        let+ platform = Lock_dir.Sys_vars.solver_env in
-        Package.Name.Map.map candidates ~f:(fun candidate ->
-          Candidate.depends candidate ~platform
-          |> List.filter_map ~f:(fun (dep : Dune_pkg.Lock_dir.Dependency.t) ->
-            Option.some_if
-              (not (Package.Name.equal dep.name Dune_pkg.Dune_dep.name))
-              dep.name)))
+      let+ candidates = candidates context in
+      Package.Name.Map.map candidates ~f:(fun candidate ->
+        Candidate.depends candidate
+        |> List.filter_map ~f:(fun (dep : Dune_pkg.Lock_dir.Dependency.t) ->
+          Option.some_if
+            (not (Package.Name.equal dep.name Dune_pkg.Dune_dep.name))
+            dep.name)))
     |> Memo.Lazy.force)
   |> Staged.unstage
 ;;
@@ -410,8 +414,8 @@ let resolve_package_variable
   in
   match Package.Name.Map.find candidates package with
   | None ->
-    let+ packages = Dune_load.packages ()
-    and+ direct = Candidate.dependencies candidate in
+    let+ packages = Dune_load.packages () in
+    let direct = Candidate.dependencies candidate in
     if Package.Name.Set.mem direct package && Package.Name.Map.mem packages package
     then Requires_package_build
     else (
@@ -586,7 +590,7 @@ module Preparation = struct
 end
 
 let preparation_of_candidate candidates candidate =
-  let* direct = Candidate.dependencies candidate in
+  let direct = Candidate.dependencies candidate in
   let candidates =
     Package.Name.Map.filteri candidates ~f:(fun name _ ->
       Package.Name.equal name (Candidate.name candidate)
@@ -594,12 +598,9 @@ let preparation_of_candidate candidates candidate =
   in
   let* platform = Lock_dir.Sys_vars.solver_env in
   let lock_pkg = Candidate.lock_pkg candidate in
-  let build =
-    Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform
-      lock_pkg.build_command
-      ~platform
+  let* patches, rest, native =
+    leading_patches candidates candidate platform (Candidate.build candidate)
   in
-  let* patches, rest, native = leading_patches candidates candidate platform build in
   let* has_files =
     Build_system.directory_target_contents_opt ~dir:candidate.Candidate.files_dir
     >>| function
@@ -1966,11 +1967,10 @@ end = struct
       let ({ Lock_dir.Pkg.info; exported_env; depexts; _ } as pkg) =
         Candidate.lock_pkg candidate
       in
-      let* platform = Lock_dir.Sys_vars.solver_env in
       (* Lock packages may depend on workspace packages, which are not in the
          lock directory. *)
       let* depends =
-        Candidate.depends candidate ~platform
+        Candidate.depends candidate
         |> List.filter ~f:(fun (dep : Dune_pkg.Lock_dir.Dependency.t) ->
           Package.Name.Map.mem candidates dep.name)
         |> Memo.parallel_map ~f:(fun { Dune_pkg.Lock_dir.Dependency.name; loc } ->
@@ -2850,12 +2850,9 @@ let find_opaque context name =
    variables the recipe can read, every dependency, and the environment they
    make. *)
 let recipe_rule universe candidate ~build ~source ~inputs =
-  let ({ Lock_dir.Pkg.info; install_command; _ } as lock_pkg) =
-    Candidate.lock_pkg candidate
-  in
+  let ({ Lock_dir.Pkg.info; _ } as lock_pkg) = Candidate.lock_pkg candidate in
   let write_paths = write_paths universe candidate in
-  let* depends = Candidate.dependencies candidate
-  and* platform = Lock_dir.Sys_vars.solver_env in
+  let depends = Candidate.dependencies candidate in
   let depends_on_dune = Package.Name.Set.mem depends Dune_pkg.Dune_dep.name in
   let uses_dune =
     depends_on_dune
@@ -2864,10 +2861,7 @@ let recipe_rule universe candidate ~build ~source ~inputs =
     | Some Build_command.Dune -> true
     | Some (Action _) | None -> false
   in
-  let install =
-    Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform install_command ~platform
-    |> Option.map ~f:relocate
-  in
+  let install = Candidate.install candidate |> Option.map ~f:relocate in
   let expander =
     let open Action_builder.O in
     let+ { Pkg.paths; _ }, direct, dependencies, env = inputs in
@@ -2915,14 +2909,8 @@ let recipe_rule universe candidate ~build ~source ~inputs =
 
 (* What remains of a package's build command once its source is prepared: a
    prepared source already has the recipe's leading patches applied. *)
-let remaining_build candidate (preparation : Preparation.t option) ~platform =
-  match
-    ( preparation
-    , Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform
-        (Candidate.lock_pkg candidate).build_command
-        ~platform
-      |> Option.map ~f:relocate_build )
-  with
+let remaining_build candidate (preparation : Preparation.t option) =
+  match preparation, Candidate.build candidate |> Option.map ~f:relocate_build with
   | Some (Prepared { rest; patches = _; native = _ }), Some (Action _) ->
     Some (Build_command.Action (Progn rest))
   | _, build -> build
@@ -2930,10 +2918,9 @@ let remaining_build candidate (preparation : Preparation.t option) ~platform =
 
 let gen_mounted_rule context candidate ~dependencies =
   let name = Candidate.name candidate in
-  let* platform = Lock_dir.Sys_vars.solver_env
-  and* preparation = preparation context name
+  let* preparation = preparation context name
   and* backing = mount_backing context name in
-  let build = remaining_build candidate preparation ~platform in
+  let build = remaining_build candidate preparation in
   let source =
     let open Action_builder.O in
     match backing with
@@ -2980,11 +2967,10 @@ let gen_dev_tool_rule tool name =
   match Package.Name.Map.find candidates name with
   | None -> Memo.return ()
   | Some candidate ->
-    let* platform = Lock_dir.Sys_vars.solver_env in
     let { Paths.source_dir; _ } = write_paths universe candidate in
     let* pkg = Resolve.resolve Loc.none (Candidate.name candidate) universe
     and* preparation = preparation_of_candidate candidates candidate in
-    let build = remaining_build candidate (Some preparation) ~platform in
+    let build = remaining_build candidate (Some preparation) in
     let* source =
       match Preparation.patches preparation with
       | None -> Memo.return (Action_builder.return (Action.mkdir source_dir))

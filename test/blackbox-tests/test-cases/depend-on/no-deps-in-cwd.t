@@ -93,6 +93,69 @@ crashing in Load_rules.get_rule_internal:
   -> required by alias build-root-dep in dune:1
   [1]
 
+Depending on paths under _build/install or _build/_private with an invalid or
+non-existent sub-context should report a user error instead of raising an
+internal error:
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias install-invalid-ctx-dep)
+  >  (deps %{workspace_root}/_build/install/.bad/foo)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @install-invalid-ctx-dep 2>&1 | sed '/^Raised at /,$d'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  Description:
+    ("Invalid Context_name.t", { s = ".bad" })
+  [1]
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias install-unknown-ctx-dep)
+  >  (deps %{workspace_root}/_build/install/nonexistent/foo)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @install-unknown-ctx-dep 2>&1 | sed '/^Raised at /,$d'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  Description:
+    ("[gen_rules] did not specify rules for the context",
+     { context_name = "install" })
+  [1]
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias private-invalid-ctx-dep)
+  >  (deps %{workspace_root}/_build/_private/.bad/foo)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @private-invalid-ctx-dep 2>&1 | sed '/^Raised at /,$d'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  Description:
+    ("[gen_rules] did not specify rules for the context",
+     { context_name = "_private" })
+  [1]
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias private-unknown-ctx-dep)
+  >  (deps %{workspace_root}/_build/_private/nonexistent/foo)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @private-unknown-ctx-dep 2>&1 | sed '/^Raised at /,$d'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  Description:
+    ("[gen_rules] did not specify rules for the context",
+     { context_name = "_private" })
+  [1]
+
 Globbing or depending on paths under an invalid build directory (_build/.foo)
 or a non-existent build context should report a user error instead of silently
 returning empty results:

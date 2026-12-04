@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796405449211,
+  "lastUpdate": 1796405669789,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -710006,6 +710006,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.2448271682666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1b3a359230f8a42ace792104782b781fcdceeae",
+          "message": "refactor(engine): simplify source-copy rule creation (#17438)\n\nBuild source-copy targets directly from the destination directory\ninstead of reconstructing the path from the context root. Skip creating\ncopy rules when there are no source files to copy. This follows up on\n#17425 without changing which files are copied.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T00:53:59+08:00",
+          "tree_id": "a3a319afb337643b780476e6efd5e1085082b2ef",
+          "url": "https://github.com/ocaml/dune/commit/c1b3a359230f8a42ace792104782b781fcdceeae"
+        },
+        "date": 1796405220857,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.77104971792,
             "unit": "seconds"
           }
         ]

@@ -518,21 +518,19 @@ module Source_files_and_dirs = struct
   ;;
 end
 
-let source_files_and_dirs source_paths_to_ignore dir =
-  (* Take into account the source files *)
-  let+ source_filenames, source_dirs =
-    let+ filenames, dirnames =
-      let module Source_tree = (val (Build_config.get ()).source_tree) in
-      Source_tree.find_dir dir
-      >>| function
-      | None -> Filename.Array.Set.empty, Filename.Array.Set.empty
-      | Some dir -> Source_tree.Dir.filenames dir, Source_tree.Dir.sub_dir_names dir
-    in
-    ( Filename.Array.Set.diff filenames source_paths_to_ignore.filenames
-    , Filename.Array.Set.diff dirnames source_paths_to_ignore.dirnames )
-  in
-  (* Compile the rules and cleanup stale artifacts *)
-  { Source_files_and_dirs.source_filenames; source_dirs }
+let source_files_and_dirs ~rules dir =
+  let module Source_tree = (val (Build_config.get ()).source_tree) in
+  Source_tree.find_dir dir
+  >>| function
+  | None -> Source_files_and_dirs.empty
+  | Some dir ->
+    let filenames = Source_tree.Dir.filenames dir in
+    let dirnames = Source_tree.Dir.sub_dir_names dir in
+    let to_ignore = source_paths_to_ignore rules in
+    { Source_files_and_dirs.source_filenames =
+        Filename.Array.Set.diff filenames to_ignore.filenames
+    ; source_dirs = Filename.Array.Set.diff dirnames to_ignore.dirnames
+    }
 ;;
 
 let validate_directory_targets ~dir ~real_directory_targets ~directory_targets =
@@ -706,8 +704,7 @@ and load_build_directory_exn
             Filename.Set.find targets.files ~f:(Subdir_set.mem build_dir_only_sub_dirs)
             |> Option.iter ~f:(fun target_name ->
               report_rule_internal_dir_conflict target_name (Rule.loc rule)));
-        let source_paths_to_ignore = source_paths_to_ignore rules in
-        source_files_and_dirs source_paths_to_ignore sub_dir
+        source_files_and_dirs ~rules sub_dir
     in
     let copy_rules =
       let ctx_dir = Context_name.build_dir context_name in

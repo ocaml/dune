@@ -33,26 +33,15 @@ module Loaded = struct
     ; aliases : (Loc.t * Rules.Dir_rules.Alias_spec.item) list Alias.Name.Map.t
     }
 
-  module Build_dir = struct
-    type t =
-      | Build of build
-      | Under_directory_target of { directory_target_ancestor : Path.Build.t }
-
-    let no_rules ~allowed_subdirs =
-      Build
-        { allowed_subdirs; rules_here = no_rules_here; aliases = Alias.Name.Map.empty }
-    ;;
-
-    let empty = no_rules ~allowed_subdirs:Dir_set.empty
-  end
-
   type t =
-    | Source of { filenames : Filename.Array.Set.t }
-    | External of { filenames : Filename.Array.Set.t }
     | Build of build
-    | Build_under_directory_target of { directory_target_ancestor : Path.Build.t }
+    | Under_directory_target of { directory_target_ancestor : Path.Build.t }
 
-  let empty_source = Source { filenames = Filename.Array.Set.empty }
+  let no_rules ~allowed_subdirs =
+    Build { allowed_subdirs; rules_here = no_rules_here; aliases = Alias.Name.Map.empty }
+  ;;
+
+  let empty = no_rules ~allowed_subdirs:Dir_set.empty
 end
 
 module Build_directory = struct
@@ -603,7 +592,7 @@ let source_subdirs_of_build_dir ~dir =
   | Some dir -> Source_tree.Dir.sub_dir_names dir
 ;;
 
-let rec load_build_dir ~dir : Loaded.Build_dir.t Memo.t =
+let rec load_build_dir ~dir : Loaded.t Memo.t =
   Memo.exec (Lazy.force load_build_dir_memo) dir
 
 and allowed_dirs ~dir ~subdir : restriction Memo.t =
@@ -683,13 +672,13 @@ and descendants_to_keep
 
 and load_build_directory_exn
       ({ Build_directory.dir; context_name; context_type; sub_dir } as build_dir)
-  : Loaded.Build_dir.t Memo.t
+  : Loaded.t Memo.t
   =
   (* Load all the rules *)
   gen_rules build_dir
   >>= function
   | Under_directory_target { directory_target_ancestor } ->
-    Memo.return (Loaded.Build_dir.Under_directory_target { directory_target_ancestor })
+    Memo.return (Loaded.Under_directory_target { directory_target_ancestor })
   | Normal { rules; build_dir_only_sub_dirs; directory_targets } ->
     let build_dir_only_sub_dirs =
       Path.Build.Map.find build_dir_only_sub_dirs dir
@@ -784,10 +773,9 @@ and load_build_directory_exn
             ];
         Memo.return Alias.Name.Map.empty
     in
-    Loaded.Build_dir.Build
-      { Loaded.allowed_subdirs = descendants_to_keep; rules_here; aliases }
+    Loaded.Build { Loaded.allowed_subdirs = descendants_to_keep; rules_here; aliases }
 
-and load_build_dir_impl dir : Loaded.Build_dir.t Memo.t =
+and load_build_dir_impl dir : Loaded.t Memo.t =
   Dune_trace.emit Debug (fun () -> Dune_trace.Event.load_dir (Path.build dir));
   if Path.Build.is_root dir
   then
@@ -799,65 +787,15 @@ and load_build_dir_impl dir : Loaded.Build_dir.t Memo.t =
       |> Subdir_set.of_list
       |> Subdir_set.to_dir_set
     in
-    Loaded.Build_dir.no_rules ~allowed_subdirs
+    Loaded.no_rules ~allowed_subdirs
   else
     Build_directory.find dir
     >>= function
-    | None -> Memo.return Loaded.Build_dir.empty
+    | None -> Memo.return Loaded.empty
     | Some build_dir -> load_build_directory_exn build_dir
 
 and load_build_dir_memo =
   lazy (Memo.create "load-dir" ~input:(module Path.Build) load_build_dir_impl)
-;;
-
-let load_external_dir =
-  let memo =
-    Memo.create
-      "load-external-dir"
-      ~input:(module Path.External)
-      (fun dir_ext ->
-         Dune_trace.emit Debug (fun () ->
-           Dune_trace.Event.load_dir (Path.external_ dir_ext));
-         let+ filenames =
-           Fs_memo.dir_contents (External dir_ext)
-           >>| function
-           | Error (Unix.ENOENT, _, _) -> Filename.Array.Set.empty
-           | Error unix_error ->
-             User_warning.emit
-               [ Pp.textf
-                   "Unable to read %s"
-                   (Path.to_string_maybe_quoted (Path.external_ dir_ext))
-               ; Unix_error.Detailed.pp_reason unix_error
-               ];
-             Filename.Array.Set.empty
-           | Ok filenames ->
-             Fs_memo.Dir_contents.to_list filenames
-             |> List.filter_map ~f:(fun (filename, kind) ->
-               match kind with
-               | Unix.S_DIR -> None
-               | _ -> Some filename)
-             |> Filename.Array.Set.of_list
-         in
-         Loaded.External { filenames })
-  in
-  Memo.exec memo
-;;
-
-let load_dir ~dir : Loaded.t Memo.t =
-  match (dir : Path.t) with
-  | In_source_tree dir ->
-    let module Source_tree = (val (Build_config.get ()).source_tree) in
-    Source_tree.find_dir dir
-    >>| (function
-     | None -> Loaded.empty_source
-     | Some dir -> Loaded.Source { filenames = Source_tree.Dir.filenames dir })
-  | External dir_ext -> load_external_dir dir_ext
-  | In_build_dir dir ->
-    load_build_dir ~dir
-    >>| (function
-     | Build b -> Loaded.Build b
-     | Under_directory_target { directory_target_ancestor } ->
-       Loaded.Build_under_directory_target { directory_target_ancestor })
 ;;
 
 let lookup_alias alias =

@@ -388,6 +388,47 @@ let execution_parameters ~dir =
     Code_error.raise "invalid dir for rule execution" [ "dir", Path.Build.to_dyn dir ]
 ;;
 
+let load_external_dir =
+  let memo =
+    Memo.create
+      "load-external-dir"
+      ~input:(module Path.External)
+      (fun dir_ext ->
+         Dune_trace.emit Debug (fun () ->
+           Dune_trace.Event.load_dir (Path.external_ dir_ext));
+         Fs_memo.dir_contents (External dir_ext)
+         >>| function
+         | Error (Unix.ENOENT, _, _) -> Filename.Array.Set.empty
+         | Error unix_error ->
+           User_warning.emit
+             [ Pp.textf
+                 "Unable to read %s"
+                 (Path.to_string_maybe_quoted (Path.external_ dir_ext))
+             ; Unix_error.Detailed.pp_reason unix_error
+             ];
+           Filename.Array.Set.empty
+         | Ok filenames ->
+           Fs_memo.Dir_contents.to_list filenames
+           |> List.filter_map ~f:(fun (filename, kind) ->
+             match kind with
+             | Unix.S_DIR -> None
+             | _ -> Some filename)
+           |> Filename.Array.Set.of_list)
+  in
+  Memo.exec memo
+;;
+
+let filenames_outside_build_dir (dir : Path.Outside_build_dir.t) =
+  match dir with
+  | In_source_dir dir ->
+    let module Source_tree = (val (Build_config.get ()).source_tree) in
+    Source_tree.find_dir dir
+    >>| (function
+     | None -> Filename.Array.Set.empty
+     | Some dir -> Source_tree.Dir.filenames dir)
+  | External dir -> load_external_dir dir
+;;
+
 let rec build_alias alias = Memo.exec (Lazy.force build_alias_memo) alias
 and build_file_digest path = Memo.exec (Lazy.force build_file_memo) path >>| fst
 
@@ -936,45 +977,45 @@ and build_alias_impl alias =
 
 and eval_pred_impl g =
   let dir = File_selector.dir g in
-  (* CR-soon amokhov: Change [Load_rules.load_dir] to return [Filename_set.t]s to save
-     a bunch of set/list operations and reduce code duplication. *)
-  Load_rules.load_dir ~dir
-  >>= function
-  | Source { filenames } | External { filenames } ->
+  match Path.destruct_build_dir dir with
+  | `Outside outside_dir ->
+    let+ filenames = filenames_outside_build_dir outside_dir in
     Filename_set.create ~dir ~filter:(File_selector.test_basename g) filenames
-    |> Memo.return
-  | Build { rules_here; _ } ->
-    let only_generated_files = File_selector.only_generated_files g in
-    (* We look only at [by_file_targets] because [File_selector] does not
-       match directories. *)
-    Path.Build.Map.foldi
-      ~init:[]
-      rules_here.by_file_targets
-      ~f:(fun path { Rule.info; _ } acc ->
-        match info with
-        | Rule.Info.Source_file_copy _ when only_generated_files -> acc
-        | _ ->
-          let basename = Path.Build.basename path in
-          if File_selector.test_basename g ~basename then basename :: acc else acc)
-    |> List.rev
-    |> Filename.Array.Set.of_sorted_list
-    |> Filename_set.create ~dir
-    |> Memo.return
-  | Build_under_directory_target { directory_target_ancestor = _ } ->
-    (* To evaluate a glob in a generated directory, we have no choice but to build the
-       whole directory and examine its contents. *)
-    let+ path_map = build_directory_targets dir in
-    (match Targets.Produced.find_dir path_map (Path.as_in_build_dir_exn dir) with
-     | Some files_and_digests ->
-       Filename_set.create
-         ~dir
-         ~filter:(File_selector.test_basename g)
-         (Filename.Array.Map.keys files_and_digests)
-     | None ->
-       (* CR-soon amokhov: I think this case should be an error. If the directory target
-          doesn't contain the requested dir, we will currently create an empty directory
-          in the sandbox, as if it actually existed. *)
-       Filename_set.empty ~dir)
+  | `Inside build_dir ->
+    Load_rules.load_build_dir ~dir:build_dir
+    >>= (function
+     | Build { rules_here; _ } ->
+       let only_generated_files = File_selector.only_generated_files g in
+       (* We look only at [by_file_targets] because [File_selector] does not
+          match directories. *)
+       Path.Build.Map.foldi
+         ~init:[]
+         rules_here.by_file_targets
+         ~f:(fun path { Rule.info; _ } acc ->
+           match info with
+           | Rule.Info.Source_file_copy _ when only_generated_files -> acc
+           | _ ->
+             let basename = Path.Build.basename path in
+             if File_selector.test_basename g ~basename then basename :: acc else acc)
+       |> List.rev
+       |> Filename.Array.Set.of_sorted_list
+       |> Filename_set.create ~dir
+       |> Memo.return
+     | Under_directory_target { directory_target_ancestor = _ } ->
+       (* To evaluate a glob in a generated directory, we have no choice but to build the
+          whole directory and examine its contents. *)
+       let+ path_map = build_directory_targets dir in
+       (match Targets.Produced.find_dir path_map build_dir with
+        | Some files_and_digests ->
+          Filename_set.create
+            ~dir
+            ~filter:(File_selector.test_basename g)
+            (Filename.Array.Map.keys files_and_digests)
+        | None ->
+          (* CR-soon amokhov: I think this case should be an error. If the directory target
+             doesn't contain the requested dir, we will currently create an empty directory
+             in the sandbox, as if it actually existed. *)
+          Filename_set.empty ~dir))
 
 and build_file_selector_memo =
   lazy
@@ -1065,39 +1106,44 @@ let () =
    the results of both [Action_builder.static_deps] and [Action_builder.exec]
    are cached. *)
 let file_exists fn =
-  Load_rules.load_dir ~dir:(Path.parent_exn fn)
-  >>= function
-  | Source { filenames } | External { filenames } ->
-    Filename.Array.Set.mem filenames (Path.basename fn) |> Memo.return
-  | Build { rules_here; _ } ->
-    Memo.return
-      (Path.Build.Map.mem rules_here.by_file_targets (Path.as_in_build_dir_exn fn))
-  | Build_under_directory_target { directory_target_ancestor } ->
-    let+ path_map = build_directory_targets (Path.build directory_target_ancestor) in
-    (* Note that in the case of directory targets, we also check if directories exist. *)
-    Targets.Produced.mem_any path_map (Path.as_in_build_dir_exn fn)
+  match Path.destruct_build_dir (Path.parent_exn fn) with
+  | `Outside dir ->
+    let+ filenames = filenames_outside_build_dir dir in
+    Filename.Array.Set.mem filenames (Path.basename fn)
+  | `Inside dir ->
+    Load_rules.load_build_dir ~dir
+    >>= (function
+     | Build { rules_here; _ } ->
+       Memo.return
+         (Path.Build.Map.mem rules_here.by_file_targets (Path.as_in_build_dir_exn fn))
+     | Under_directory_target { directory_target_ancestor } ->
+       let+ path_map = build_directory_targets (Path.build directory_target_ancestor) in
+       (* Note that in the case of directory targets, we also check if directories exist. *)
+       Targets.Produced.mem_any path_map (Path.as_in_build_dir_exn fn))
 ;;
 
 let files_of ~dir =
-  Load_rules.load_dir ~dir
-  >>= function
-  | Source { filenames } | External { filenames } ->
-    Memo.return (Filename_set.create ~dir filenames)
-  | Build { rules_here; _ } ->
-    Path.Build.Map.keys rules_here.by_file_targets
-    |> List.map ~f:Path.Build.basename
-    |> Filename.Array.Set.of_sorted_list
-    |> Filename_set.create ~dir
-    |> Memo.return
-  | Build_under_directory_target { directory_target_ancestor } ->
-    let+ path_map = build_directory_targets (Path.build directory_target_ancestor) in
-    let filenames =
-      let dir = Path.as_in_build_dir_exn dir in
-      match Targets.Produced.find_dir path_map dir with
-      | Some files -> Filename.Array.Map.keys files
-      | None -> Filename.Array.Set.empty
-    in
+  match Path.destruct_build_dir dir with
+  | `Outside outside_dir ->
+    let+ filenames = filenames_outside_build_dir outside_dir in
     Filename_set.create ~dir filenames
+  | `Inside build_dir ->
+    Load_rules.load_build_dir ~dir:build_dir
+    >>= (function
+     | Build { rules_here; _ } ->
+       Path.Build.Map.keys rules_here.by_file_targets
+       |> List.map ~f:Path.Build.basename
+       |> Filename.Array.Set.of_sorted_list
+       |> Filename_set.create ~dir
+       |> Memo.return
+     | Under_directory_target { directory_target_ancestor } ->
+       let+ path_map = build_directory_targets (Path.build directory_target_ancestor) in
+       let filenames =
+         match Targets.Produced.find_dir path_map build_dir with
+         | Some files -> Filename.Array.Map.keys files
+         | None -> Filename.Array.Set.empty
+       in
+       Filename_set.create ~dir filenames)
 ;;
 
 let caused_by_cancellation (exn : Exn_with_backtrace.t) =

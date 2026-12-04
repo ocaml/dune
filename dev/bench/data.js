@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796356829102,
+  "lastUpdate": 1796382430634,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -708527,6 +708527,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2979011682666672,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e5061d897a574a3953e7b20002309fbac1dec5d9",
+          "message": "refactor(engine): narrow Load_rules.get_rule to Path.Build.t (#17424)\n\nRestrict `Load_rules.get_rule` to `Path.Build.t`. Callers that accept\ngeneral paths now handle source and external paths before looking up a\nrule, preserving behavior while making the build-path-only contract\nexplicit.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T18:55:34+08:00",
+          "tree_id": "d908608d825657dbdf97e3b628d35b7f4084ff55",
+          "url": "https://github.com/ocaml/dune/commit/e5061d897a574a3953e7b20002309fbac1dec5d9"
+        },
+        "date": 1796382079503,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2000727008600003,
             "unit": "seconds"
           }
         ]

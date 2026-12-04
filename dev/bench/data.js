@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796407512566,
+  "lastUpdate": 1796426182743,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -710267,6 +710267,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2782389076666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "quentin@tarides.com",
+            "name": "mefyl",
+            "username": "mefyl"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "11b45b36df6b3724c49eb965512478dfde8d87fb",
+          "message": "Add the `qualifiers` field to `lock_dir` in `dune-workspace`. (#17352)\n\nThis is the user-facing part of\nhttps://github.com/ocaml/dune/pull/17123.\n\nGive user a simple knob to enable or disable with-* qualifiers for\nworkspace packages.\n\nFixes #17000\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-05T00:04:47+01:00",
+          "tree_id": "5c5edb83a3bfb0a5071a9068b9a821e14bccd486",
+          "url": "https://github.com/ocaml/dune/commit/11b45b36df6b3724c49eb965512478dfde8d87fb"
+        },
+        "date": 1796425831472,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0468252578333335,
             "unit": "seconds"
           }
         ]

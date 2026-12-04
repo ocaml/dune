@@ -19,14 +19,21 @@ operating system to exhaust its event queue.
   >   (with-stdout-to
   >    all.out
   >    (echo "%{deps}"))))
+  > (rule
+  >  (alias default)
+  >  (target content.out)
+  >  (deps first.in)
+  >  (action (copy first.in content.out)))
   > EOF
 
-  $ : > first.in
+  $ echo before > first.in
   $ start_dune
   $ build .
   Success
   $ cat _build/default/all.out
   ./first.in
+  $ cat _build/default/content.out
+  before
 
 The RPC returns after the build triggered by the simulated overflow finishes.
 
@@ -41,5 +48,15 @@ forwarded build observes the new input.
   Success
   $ cat _build/default/all.out
   ./first.in ./second.in
+
+File-content dependencies must also remain connected after the overflow, not just
+queries for directory contents.
+
+  $ echo after > first.in
+  $ with_timeout dune rpc flush-file-watcher --wait
+  $ build content.out
+  Success
+  $ cat _build/default/content.out
+  after
 
   $ stop_dune_quiet

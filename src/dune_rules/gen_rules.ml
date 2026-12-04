@@ -808,7 +808,7 @@ let gen_opam_package_rules context ~dir candidate rest =
             (Alias.make Alias0.all ~dir)
             (Action_builder.path (Path.build target_dir))
         in
-        let dependencies = Package_layout.materialize_dependencies context name in
+        let dependencies = Pkg_rules.materialize_dependencies context name in
         Pkg_rules.gen_mounted_rule context candidate ~dependencies)
     in
     Memo.return

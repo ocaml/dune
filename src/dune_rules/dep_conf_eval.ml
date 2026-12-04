@@ -462,7 +462,7 @@ and combined_package_deps_builder expander pkgs =
       if Package.Name.Set.is_empty local_package_names
       then Action_builder.return Env.empty
       else
-        let* layout = Package_layout.materialize context.name local_package_names in
+        let* layout = Pkg_rules.materialize context.name local_package_names in
         Pkg_rules.layout_env layout
     in
     if Package.Name.Set.is_empty lockdir_package_names

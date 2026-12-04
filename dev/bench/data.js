@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796355262319,
+  "lastUpdate": 1796355462462,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -708353,6 +708353,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7633634711733333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "02aaf323cd1e9c0197eac48e14e595e89bc67ae0",
+          "message": "refactor(engine): simplify rule processing in load_build_directory_exn (#17402)\n\nRules looked up for a build directory already have that directory as\ntheir target root, so fallback filtering and source exclusion no longer\nneed to check it. Check for file targets that conflict with internal\nDune directories separately from source exclusion, and only build copy\nrules when there are source files to copy. No behavior change is\nintended.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T11:23:01+08:00",
+          "tree_id": "fccfbe227a6c7a5e0ea179ab70606b8920c23da5",
+          "url": "https://github.com/ocaml/dune/commit/02aaf323cd1e9c0197eac48e14e595e89bc67ae0"
+        },
+        "date": 1796355020173,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.336436195373334,
             "unit": "seconds"
           }
         ]

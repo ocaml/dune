@@ -3,7 +3,7 @@ open Memo.O
 
 type t =
   { packages : Package.t Package.Name.Map.t
-  ; projects : (Dune_project.t * Source_tree.Dir.t) list
+  ; projects : Dune_project.t list
   ; mask : Only_packages.t
   }
 
@@ -29,7 +29,7 @@ let package_enabled package =
 ;;
 
 module Projects = Monoid.Appendable_list (struct
-    type t = status * Dune_project.t * Source_tree.Dir.t
+    type t = status * Dune_project.t
   end)
 
 module Source_tree_map_reduce =
@@ -57,7 +57,7 @@ let load () =
       let project = Source_tree.Dir.project dir in
       Memo.return
         (if Path.Local.equal (Path.Source.to_local path) (Dune_project.root project)
-         then Appendable_list.singleton (status dir, project, dir)
+         then Appendable_list.singleton (status dir, project)
          else Appendable_list.empty)
     in
     Source_tree_map_reduce.map_reduce
@@ -70,7 +70,7 @@ let load () =
     Memo.List.fold_left
       projects
       ~init:(Package.Name.Map.empty, Package.Name.Set.empty)
-      ~f:(fun (acc_packages, vendored) (status, (project : Dune_project.t), _) ->
+      ~f:(fun (acc_packages, vendored) (status, (project : Dune_project.t)) ->
         let+ packages =
           let packages = Dune_project.including_hidden_packages project in
           let+ disabled =
@@ -106,7 +106,7 @@ let load () =
   let packages =
     Package.Name.Map.map ~f:fst all_packages |> Only_packages.filter_packages mask
   in
-  let projects = List.rev_map projects ~f:(fun (_, project, dir) -> project, dir) in
+  let projects = List.rev_map projects ~f:snd in
   let (_ : Package.Name.t Path.Local.Map.t) =
     match
       Package.Name.Map.values all_packages
@@ -147,6 +147,6 @@ let packages () =
 ;;
 
 let projects () =
-  let+ t = load () in
-  List.map t.projects ~f:fst
+  let+ { projects; _ } = load () in
+  projects
 ;;

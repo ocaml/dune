@@ -369,8 +369,7 @@ let build_path ~build_dir pkg =
   | Exists _ | Generated -> opam_path
 ;;
 
-let source_file_exists ~build_dir pkg =
-  let opam_path = Path.Build.append_local build_dir (Package.opam_file pkg) in
+let source_file_exists opam_path =
   let+ files = Pkg_rules.source_files ~dir:(Path.Build.parent_exn opam_path) in
   Path.Build.Set.mem files opam_path
 ;;
@@ -419,9 +418,7 @@ let add_alias_rule (ctx : Build_context.t) ~profile ~project ~pkg =
   let generated_opam_path = build_path ~build_dir pkg in
   let opam_alias = Alias.make Alias0.opam ~dir in
   let* use_source_opam =
-    if Profile.is_release profile
-    then source_file_exists ~build_dir pkg
-    else Memo.return false
+    if Profile.is_release profile then source_file_exists opam_path else Memo.return false
   in
   let aliases = [ Alias.make Alias0.install ~dir; Alias.make Alias0.runtest ~dir ] in
   let* () =
@@ -441,7 +438,7 @@ let add_alias_rule (ctx : Build_context.t) ~profile ~project ~pkg =
         (let open Action_builder.O in
          let+ () = Action_builder.path (Path.build generated_opam_path)
          and+ () =
-           let* exists = Action_builder.of_memo (source_file_exists ~build_dir pkg) in
+           let* exists = Action_builder.of_memo (source_file_exists opam_path) in
            if exists
            then Action_builder.path (Path.build opam_path)
            else Action_builder.return ()

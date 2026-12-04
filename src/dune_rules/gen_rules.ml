@@ -416,18 +416,16 @@ let gen_project_rules =
       let version = 2, 8 in
       match Dune_project.allow_approximate_merlin project with
       | None -> Memo.return ()
-      | Some _ when dune_version < version -> Memo.return ()
+      | Some _ when vendored || dune_version < version -> Memo.return ()
       | Some loc ->
-        let+ () = Memo.return () in
-        if not vendored
-        then
-          Dune_lang.Syntax.Warning.deprecated_in
-            ~extra_info:
-              "It is useless since the Merlin configurations are not ambiguous anymore."
-            loc
-            Stanza.syntax
-            version
-            ~what:"This field"
+        Dune_lang.Syntax.Warning.deprecated_in
+          ~extra_info:
+            "It is useless since the Merlin configurations are not ambiguous anymore."
+          loc
+          Stanza.syntax
+          version
+          ~what:"This field"
+        |> Memo.return
     and+ () =
       match Dune_project_name.name (Dune_project.name project) with
       | Some _ -> Memo.return ()

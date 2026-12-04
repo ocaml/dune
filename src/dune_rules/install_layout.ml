@@ -157,17 +157,14 @@ let entries =
   fun context packages -> Memo.exec memo (context, packages)
 ;;
 
-let files context_name packages =
-  let open Memo.O in
-  let+ entries, _ = entries context_name packages in
-  Path.Build.Map.to_list entries
-  |> List.map ~f:(fun (dst, (package, (entry : _ Install.Entry.Expanded.t))) ->
-    package, (entry.section, Path.build dst))
-;;
-
 let deps context_name packages =
   let open Action_builder.O in
-  let* files = Action_builder.of_memo (files context_name packages) in
+  let* entries, _ = Action_builder.of_memo (entries context_name packages) in
+  let files =
+    Path.Build.Map.to_list entries
+    |> List.map ~f:(fun (dst, (package, (entry : _ Install.Entry.Expanded.t))) ->
+      package, (entry.section, Path.build dst))
+  in
   let+ () = Action_builder.paths (List.map files ~f:(fun (_, (_, path)) -> path)) in
   Package.Name.Map.of_list_multi files
   |> Package.Name.Map.map ~f:Section.Map.of_list_multi

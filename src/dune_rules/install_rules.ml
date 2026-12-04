@@ -39,7 +39,7 @@ module Package_paths = struct
     | Generated | Generated_with_diff ->
       let+ use_source_opam =
         if Profile.is_release (Context.profile context)
-        then Opam_create.source_file_exists ~build_dir:ctx.build_dir pkg
+        then Opam_create.source_file_exists build_opam_file
         else Memo.return false
       in
       Some (if use_source_opam then build_opam_file else generated_opam_file ctx pkg)
@@ -1642,18 +1642,15 @@ let resolve_package_install_file ~loc sctx ~pkg ~section ~file =
 
 let gen_project_rules sctx project =
   let* () = meta_and_dune_package_rules sctx project in
-  Dune_project.packages project
-  |> Dune_lang.Package_name.Map.to_seq
-  |> Memo.parallel_iter_seq ~f:(fun (_name, package) ->
-    let build_context = Super_context.context sctx |> Context.build_context in
-    match
-      Package_paths.build_dir build_context package |> Pkg_rules.package_of_artifact_path
-    with
-    | Some _ ->
-      (* A locked package is not installed in the workspace install
-         directory, so it has no install file. *)
-      Memo.return ()
-    | None ->
+  match Pkg_rules.project_owner project with
+  | Some _ ->
+    (* A locked package is not installed in the workspace install
+       directory, so it has no install file. *)
+    Memo.return ()
+  | None ->
+    Dune_project.packages project
+    |> Dune_lang.Package_name.Map.to_seq
+    |> Memo.parallel_iter_seq ~f:(fun (_name, package) ->
       let* () = gen_package_install_file_rules sctx package in
       gen_install_alias sctx package)
 ;;

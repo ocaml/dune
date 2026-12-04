@@ -5,14 +5,6 @@
 
 open Import
 
-type t =
-  { packages : Package.t Package.Name.Map.t
-  ; projects : (Dune_project.t * Source_tree.Dir.t) list
-  ; mask : Only_packages.t
-  }
-
-val load : unit -> t Memo.t
-
 (** Evaluate package availability without constructing a build context. *)
 val package_enabled : Package.t -> bool Memo.t
 

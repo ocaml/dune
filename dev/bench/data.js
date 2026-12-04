@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796353321274,
+  "lastUpdate": 1796353327920,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -506976,6 +506976,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.710123660853334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fed131297739a44233bc224eabac258d9839ffef",
+          "message": "fix(describe): exit non-zero on errors in dune describe aliases and targets (#17415)\n\n`dune describe aliases` and `dune describe targets` (also available\nunder `dune show`) could print an error but still exit successfully.\nReturn exit status 1 for these errors so scripts can detect failures\nwithout parsing the diagnostic output.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T10:43:02+08:00",
+          "tree_id": "79a0d7798512a6746af03541b7e609f487e12d5e",
+          "url": "https://github.com/ocaml/dune/commit/fed131297739a44233bc224eabac258d9839ffef"
+        },
+        "date": 1796353327029,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4258447392266667,
             "unit": "seconds"
           }
         ]

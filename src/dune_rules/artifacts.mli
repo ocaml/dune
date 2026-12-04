@@ -58,7 +58,8 @@ val create
 (** Restrict [binary] and [binary_available] to the binaries installed by
     [visible_packages], whether they come from a workspace package or from the
     lock directory. Programs found on the ambient [PATH] and binaries bound by
-    [(env (binaries ...))] are unaffected. *)
+    [(env (binaries ...))] are unaffected. It replaces any packages added by
+    [add_package_deps], so it must be called first. *)
 val set_visible_packages : t -> visible_packages:Package.Name.Selection.t -> t
 
 val add_package_deps : t -> Package.Name.Set.t -> t

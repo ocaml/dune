@@ -186,6 +186,79 @@ module Source_input = struct
     }
 end
 
+(* Selected lock packages use the context's [.pkg/<name>] subtree. Source
+   snapshots are prepared independently in [_fetch]; opaque recipes install
+   under [_install] within the package mount. Dev tools and their unshared
+   dependencies retain their private package directories. *)
+module Paths = struct
+  (* The [paths] of a package are the information about the artifacts
+     that we know {e without} executing any commands. *)
+  type 'a t =
+    { source_dir : 'a
+    ; target_dir : 'a
+    ; name : Package.Name.t
+    ; install_roots : 'a Install.Roots.t Lazy.t
+    ; install_paths : 'a Install.Paths.t Lazy.t
+    ; prefix : 'a
+    }
+
+  let map_path t ~f =
+    { t with
+      source_dir = f t.source_dir
+    ; target_dir = f t.target_dir
+    ; install_roots = Lazy.map ~f:(Install.Roots.map ~f) t.install_roots
+    ; install_paths = Lazy.map ~f:(Install.Paths.map ~f) t.install_paths
+    ; prefix = f t.prefix
+    }
+  ;;
+
+  let install_roots ~target_dir ~relative =
+    Install.Roots.opam_from_prefix ~relative target_dir
+  ;;
+
+  let install_paths roots package ~relative = Install.Paths.make ~relative ~package ~roots
+
+  let of_root name ~root ~source_dir ~install_dir ~relative =
+    let source_dir = relative root source_dir in
+    let target_dir = relative root install_dir in
+    let install_roots = lazy (install_roots ~target_dir ~relative) in
+    let install_paths = lazy (install_paths (Lazy.force install_roots) name ~relative) in
+    { source_dir; target_dir; name; install_paths; install_roots; prefix = target_dir }
+  ;;
+
+  let with_prefix t prefix =
+    let roots = lazy (install_roots ~target_dir:prefix ~relative:Path.relative) in
+    { t with
+      target_dir = prefix
+    ; prefix
+    ; install_roots = roots
+    ; install_paths =
+        lazy (install_paths (Lazy.force roots) t.name ~relative:Path.relative)
+    }
+  ;;
+
+  let make_install_cookie target_dir ~relative = relative target_dir "cookie"
+
+  let install_cookie' target_dir =
+    make_install_cookie target_dir ~relative:Path.Build.relative
+  ;;
+
+  let install_cookie t = make_install_cookie t.target_dir ~relative:Path.relative
+
+  let install_file t =
+    Path.Build.relative
+      t.source_dir
+      (sprintf "%s.install" (Package.Name.to_string t.name))
+  ;;
+
+  let config_file t =
+    Path.Build.relative t.source_dir (sprintf "%s.config" (Package.Name.to_string t.name))
+  ;;
+
+  let install_paths t = Lazy.force t.install_paths
+  let install_roots t = Lazy.force t.install_roots
+end
+
 module Candidate = struct
   type t =
     { lock_pkg : Dune_pkg.Lock_dir.Pkg.t
@@ -194,6 +267,7 @@ module Candidate = struct
     ; install : Dune_lang.Action.t option
     ; files_dir : Path.Build.t
     ; artifact_root : Path.Build.t
+    ; paths : Path.Build.t Paths.t
     }
 
   let name t = t.lock_pkg.info.name
@@ -220,7 +294,8 @@ module Candidate = struct
 
   let lock_pkg t = t.lock_pkg
   let artifact_root t = t.artifact_root
-  let install_dir t = Path.Build.relative t.artifact_root "_install"
+  let paths t = t.paths
+  let install_dir t = t.paths.Paths.target_dir
   let depends t = t.depends
   let build t = t.build
   let install t = t.install
@@ -244,13 +319,15 @@ let universe_candidates =
          Log.info
            "Package source candidates"
            [ "universe", Package_universe.to_dyn universe ];
-         let root =
+         let root, source_dir, install_dir =
            match universe with
            | Dependencies context ->
-             Path.Build.relative_fname
-               (Context_name.build_dir context)
-               Filename.pkg_dir_basename
-           | Dev_tool tool -> Pkg_dev_tool.universe_install_path tool
+             ( Path.Build.relative_fname
+                 (Context_name.build_dir context)
+                 Filename.pkg_dir_basename
+             , "."
+             , "_install" )
+           | Dev_tool tool -> Pkg_dev_tool.universe_install_path tool, "source", "target"
          in
          Dune_pkg.Lock_dir.packages_on_platform lock_dir ~platform
          |> Package.Name.Map.map ~f:(fun (lock_pkg : Dune_pkg.Lock_dir.Pkg.t) ->
@@ -269,6 +346,14 @@ let universe_candidates =
            let artifact_root =
              Path.Build.relative root (Package.Name.to_string lock_pkg.info.name)
            in
+           let paths =
+             Paths.of_root
+               lock_pkg.info.name
+               ~root:artifact_root
+               ~source_dir
+               ~install_dir
+               ~relative:Path.Build.relative
+           in
            let choose choice =
              Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform choice ~platform
            in
@@ -278,6 +363,7 @@ let universe_candidates =
            ; install = choose lock_pkg.install_command
            ; files_dir
            ; artifact_root
+           ; paths
            }))
   in
   Memo.exec memo
@@ -760,88 +846,6 @@ let () =
         ~f:(fun { Build_context.name; build_dir = _ } -> Context_name.equal name context)
     then mount_root context (Package.Name.of_string (Filename.to_string name))
     else Memo.return None)
-;;
-
-module Paths = struct
-  (* The [paths] of a package are the information about the artifacts
-     that we know {e without} executing any commands. *)
-  type 'a t =
-    { source_dir : 'a
-    ; target_dir : 'a
-    ; name : Package.Name.t
-    ; install_roots : 'a Install.Roots.t Lazy.t
-    ; install_paths : 'a Install.Paths.t Lazy.t
-    ; prefix : 'a
-    }
-
-  let map_path t ~f =
-    { t with
-      source_dir = f t.source_dir
-    ; target_dir = f t.target_dir
-    ; install_roots = Lazy.map ~f:(Install.Roots.map ~f) t.install_roots
-    ; install_paths = Lazy.map ~f:(Install.Paths.map ~f) t.install_paths
-    ; prefix = f t.prefix
-    }
-  ;;
-
-  let install_roots ~target_dir ~relative =
-    Install.Roots.opam_from_prefix ~relative target_dir
-  ;;
-
-  let install_paths roots package ~relative = Install.Paths.make ~relative ~package ~roots
-
-  let of_root name ~root ~source_dir ~install_dir ~relative =
-    let source_dir = relative root source_dir in
-    let target_dir = relative root install_dir in
-    let install_roots = lazy (install_roots ~target_dir ~relative) in
-    let install_paths = lazy (install_paths (Lazy.force install_roots) name ~relative) in
-    { source_dir; target_dir; name; install_paths; install_roots; prefix = target_dir }
-  ;;
-
-  let with_prefix t prefix =
-    let roots = lazy (install_roots ~target_dir:prefix ~relative:Path.relative) in
-    { t with
-      target_dir = prefix
-    ; prefix
-    ; install_roots = roots
-    ; install_paths =
-        lazy (install_paths (Lazy.force roots) t.name ~relative:Path.relative)
-    }
-  ;;
-
-  let make_install_cookie target_dir ~relative = relative target_dir "cookie"
-
-  let install_cookie' target_dir =
-    make_install_cookie target_dir ~relative:Path.Build.relative
-  ;;
-
-  let install_cookie t = make_install_cookie t.target_dir ~relative:Path.relative
-
-  let install_file t =
-    Path.Build.relative
-      t.source_dir
-      (sprintf "%s.install" (Package.Name.to_string t.name))
-  ;;
-
-  let config_file t =
-    Path.Build.relative t.source_dir (sprintf "%s.config" (Package.Name.to_string t.name))
-  ;;
-
-  let install_paths t = Lazy.force t.install_paths
-  let install_roots t = Lazy.force t.install_roots
-end
-
-(* Selected lock packages use the context's [.pkg/<name>] subtree. Source
-   snapshots are prepared independently in [_fetch]; opaque recipes install
-   under [_install] within the package mount. Dev tools and their unshared
-   dependencies retain their private package directories. *)
-let candidate_paths candidate =
-  Paths.of_root
-    (Candidate.name candidate)
-    ~root:(Candidate.artifact_root candidate)
-    ~source_dir:"."
-    ~install_dir:"_install"
-    ~relative:Path.Build.relative
 ;;
 
 module Install_cookie = struct
@@ -1934,18 +1938,6 @@ let is_compiler_version_relocatable (info : Pkg_info.t) =
   | Eq | Gt -> true
 ;;
 
-let write_paths (universe : Package_universe.t) candidate =
-  match universe with
-  | Dependencies _ -> candidate_paths candidate
-  | Dev_tool _ ->
-    Paths.of_root
-      (Candidate.name candidate)
-      ~root:(Candidate.artifact_root candidate)
-      ~source_dir:"source"
-      ~install_dir:"target"
-      ~relative:Path.Build.relative
-;;
-
 module rec Resolve : sig
   val resolve : Loc.t -> Package.Name.t -> Package_universe.t -> Pkg.t Memo.t
 end = struct
@@ -1985,9 +1977,7 @@ end = struct
       in
       let id = Pkg.Id.gen () in
       let paths =
-        let paths =
-          Paths.map_path (write_paths package_universe candidate) ~f:Path.build
-        in
+        let paths = Paths.map_path (Candidate.paths candidate) ~f:Path.build in
         if
           (not (Pkg_toolchain.is_compiler_package_with_toolchains_enabled info.name))
           || is_compiler_version_relocatable info
@@ -2857,7 +2847,7 @@ let find_opaque context name =
    make. *)
 let recipe_rule universe candidate ~build ~source ~inputs =
   let ({ Lock_dir.Pkg.info; _ } as lock_pkg) = Candidate.lock_pkg candidate in
-  let write_paths = write_paths universe candidate in
+  let write_paths = Candidate.paths candidate in
   let depends = Candidate.dependencies candidate in
   let depends_on_dune = Package.Name.Set.mem depends Dune_pkg.Dune_dep.name in
   let uses_dune =
@@ -2930,7 +2920,7 @@ let gen_mounted_rule context candidate ~dependencies =
   let source =
     let open Action_builder.O in
     match backing with
-    | None -> Action_builder.return (Action.mkdir (candidate_paths candidate).source_dir)
+    | None -> Action_builder.return (Action.mkdir (Candidate.paths candidate).source_dir)
     | Some backing ->
       let* { Source_input.files; directories = _ } =
         Action_builder.of_memo (listing ~loc:(Candidate.source_loc candidate) backing)
@@ -2938,7 +2928,7 @@ let gen_mounted_rule context candidate ~dependencies =
       let+ () =
         List.map files ~f:(fun (_, local) ->
           Path.build
-            (Path.Build.append_local (candidate_paths candidate).source_dir local))
+            (Path.Build.append_local (Candidate.paths candidate).source_dir local))
         |> Action_builder.paths
       in
       Action.progn []
@@ -2973,7 +2963,7 @@ let gen_dev_tool_rule tool name =
   match Package.Name.Map.find candidates name with
   | None -> Memo.return ()
   | Some candidate ->
-    let { Paths.source_dir; _ } = write_paths universe candidate in
+    let { Paths.source_dir; _ } = Candidate.paths candidate in
     let* pkg = Resolve.resolve Loc.none (Candidate.name candidate) universe
     and* preparation = preparation_of_candidate candidates candidate in
     let build = remaining_build candidate (Some preparation) in
@@ -3005,7 +2995,7 @@ let gen_dev_tool_rule tool name =
 
 let setup_rules ~components ~dir ctx =
   (* Note that the path components in the following patterns must
-     correspond to the paths returned by [write_paths]. The string
+     correspond to the paths in [Candidate.t]. The string
      ".dev-tool" is hardcoded into several patterns, and must match
      the value of [Pkg_dev_tool.install_path_base_dir_name]. *)
   assert (String.equal Pkg_dev_tool.install_path_base_dir_name ".dev-tool");
@@ -3506,7 +3496,7 @@ let materialize_ordered context names =
         let { Dune_pkg.Lock_dir.Pkg.info; exported_env; _ } =
           Candidate.lock_pkg candidate
         in
-        let paths = candidate_paths candidate |> Paths.map_path ~f:Path.build in
+        let paths = Candidate.paths candidate |> Paths.map_path ~f:Path.build in
         Action_builder.return
           (Dependency.native
              paths

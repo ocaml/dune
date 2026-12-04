@@ -316,7 +316,7 @@ let build_path_without_corrected_suffix path =
   Path.Build.relative_fname parent basename
 ;;
 
-let register_corrected_file_promotions t ~promotion ~deps =
+let register_corrected_file_promotions t ~deps =
   find_corrected_files t ~deps
   |> Fiber.parallel_iter ~f:(fun file2 ->
     let (_ : Path.Build.t option), file2_without_sandbox =
@@ -324,11 +324,16 @@ let register_corrected_file_promotions t ~promotion ~deps =
     in
     let file1 = build_path_without_corrected_suffix file2_without_sandbox |> Path.build in
     Diff_action.exec
-      ~promotion
       ~sandbox:None
       ~patch_back:(Some (Path.build t.dir))
       t.loc
-      { Diff.file1; file2; optional = false; mode = Text; directory_diffs = false })
+      { Diff.file1
+      ; file2
+      ; optional = false
+      ; mode = Text
+      ; directory_diffs = false
+      ; promote = true
+      })
 ;;
 
 let create_real
@@ -386,8 +391,7 @@ let rename_optional_file ~src ~dst =
      | () -> ())
 ;;
 
-let register_snapshot_promotion t (targets : Targets.Validated.t) ~promotion ~old_snapshot
-  =
+let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot =
   let new_snapshot = snapshot t in
   (* Same as promotion: make the file writable when copying to the source
      tree. *)
@@ -435,7 +439,6 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~promotion ~ol
        Fiber.parallel_iter !diffs ~f:(fun path ->
          let source = Path.drop_optional_sandbox_root path in
          Diff_action.exec
-           ~promotion
            ~sandbox:None
            ~patch_back:(Some (Path.build t.dir))
            t.loc
@@ -444,10 +447,11 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~promotion ~ol
            ; optional = true
            ; mode = Text
            ; directory_diffs = true
+           ; promote = true
            }))
     (fun () ->
        Fiber.parallel_iter !deletes ~f:(fun (what, path) ->
-         if promotion then Diff_promotion.register_delete what path;
+         Diff_promotion.register_delete what path;
          let what =
            match what with
            | `File -> "File"
@@ -468,11 +472,7 @@ let hint_delete_dir =
   ]
 ;;
 
-let move_real_targets_to_build_dir
-      t
-      ~promotion
-      ~skip_files
-      ~(targets : Targets.Validated.t)
+let move_real_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t)
   : unit Fiber.t
   =
   let open Fiber.O in
@@ -480,12 +480,12 @@ let move_real_targets_to_build_dir
   let* () =
     match t.corrections with
     | Ignore -> Fiber.return ()
-    | Produce -> register_corrected_file_promotions t ~promotion ~deps:t.deps
+    | Produce -> register_corrected_file_promotions t ~deps:t.deps
   in
   let+ () =
     match t.snapshot with
     | None -> Fiber.return ()
-    | Some old_snapshot -> register_snapshot_promotion t targets ~promotion ~old_snapshot
+    | Some old_snapshot -> register_snapshot_promotion t targets ~old_snapshot
   in
   let () =
     Targets.Validated.iter
@@ -523,10 +523,10 @@ let move_real_targets_to_build_dir
     Dune_trace.Event.sandbox `Extract ~start ~stop ~queued:None t.loc ~dir:t.dir)
 ;;
 
-let move_targets_to_build_dir t ~promotion ~skip_files ~(targets : Targets.Validated.t) =
+let move_targets_to_build_dir t ~skip_files ~(targets : Targets.Validated.t) =
   match t with
   | No_sandbox _ -> Fiber.return ()
-  | Sandboxed t -> move_real_targets_to_build_dir t ~promotion ~skip_files ~targets
+  | Sandboxed t -> move_real_targets_to_build_dir t ~skip_files ~targets
 ;;
 
 let failed_to_delete_sandbox dir reason =

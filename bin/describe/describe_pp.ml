@@ -74,7 +74,6 @@ let execute_pp_action ~sctx file pp_file dump_file =
     ; rule_loc = Loc.none
     ; execution_parameters
     ; sandbox = None
-    ; promotion = true
     ; action
     ; job_slots = 1
     }

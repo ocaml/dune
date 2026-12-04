@@ -32,8 +32,14 @@ val tree_root_of_dir : Context_name.t -> Path.Local.t -> Path.Build.t
     in. *)
 val package_of_dir_in_context : Path.Local.t -> Package.Name.t option
 
-(** Nothing in a locked package is promoted. *)
-val disable_promotion_in_package : dir:Path.Build.t -> Action.Full.t -> Action.Full.t
+(** Nothing in a locked package is promoted: its diffs do not promote, the
+    corrections of its sandboxes are ignored and an action that patches back
+    into the source tree fails with an error at [loc]. *)
+val disable_promotion_in_package
+  :  loc:Loc.t
+  -> dir:Path.Build.t
+  -> Action.Full.t Action_builder.t
+  -> Action.Full.t Action_builder.t
 
 (** Where the source of a build path of a context is: the workspace, or the
     path itself inside a mounted package. *)

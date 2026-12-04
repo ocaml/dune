@@ -624,7 +624,7 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
                    ; Dune_sexp.atom_or_quoted_string (Path.to_string path)
                    ]))
          ])
-  | Diff { optional; file1; file2; mode; directory_diffs } ->
+  | Diff { optional; file1; file2; mode; directory_diffs; promote = _ } ->
     A.with_expander (fun expander ->
       (let+ file1 = E.dep_if_exists file1
        and+ () = E.source_tree_if_directory file1

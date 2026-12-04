@@ -67,16 +67,16 @@ let source_root file =
   Path.as_in_build_dir_exn file |> Path.Build.drop_build_context_maybe_sandboxed_exn
 ;;
 
-let promotion_annotation source_file =
+let promotion source_file =
   { User_message.Diff_annot.in_source = source_file
   ; in_build = Diff_promotion.File.in_staging_area source_file
   }
 ;;
 
-let run_change loc ~promotion ~patch_back ~sandbox (mode : Diff.Mode.t) = function
+let run_change loc ~patch_back ~sandbox ~promote (mode : Diff.Mode.t) = function
   | Message messages -> User_error.raise ~loc messages
   | File_diff { source_file; file1; file2 } ->
-    let promotion = Option.some_if promotion (promotion_annotation source_file) in
+    let promotion = Option.some_if promote (promotion source_file) in
     (match mode with
      | Text ->
        Print_diff.print
@@ -255,7 +255,7 @@ let plan_tree_diff ({ mode; source_root; _ } as t) =
   { changes = List.rev changes; promotions = List.rev promotions }
 ;;
 
-let plan_diff loc { Diff.optional; file1; file2; mode; directory_diffs } =
+let plan_diff loc { Diff.optional; file1; file2; mode; directory_diffs; promote = _ } =
   let source_kind = kind_of_path ~loc file1 in
   let target_kind = kind_of_path ~loc (Path.build file2) in
   (match source_kind, target_kind with
@@ -279,10 +279,9 @@ let plan_diff loc { Diff.optional; file1; file2; mode; directory_diffs } =
 
 let exec_plan
       loc
-      ~promotion
       ~patch_back
       ~sandbox
-      { Diff.optional; mode; file1; file2; _ }
+      { Diff.optional; mode; promote; file1; file2; _ }
       ({ changes; promotions } : plan)
   =
   match changes with
@@ -298,18 +297,18 @@ let exec_plan
       (fun () ->
          Fiber.parallel_iter
            changes
-           ~f:(run_change loc ~promotion ~patch_back ~sandbox mode))
+           ~f:(run_change loc ~patch_back ~sandbox ~promote mode))
       ~finally:(fun () ->
         match optional with
         | false ->
-          if promotion && in_source_or_target && not target_is_copied_from_source_tree
+          if promote && in_source_or_target && not target_is_copied_from_source_tree
           then register_promotions `Copy promotions
         | true ->
-          if promotion && in_source_or_target
+          if promote && in_source_or_target
           then register_promotions `Move promotions
           else remove_intermediate_target file2)
 ;;
 
-let exec ~promotion ~sandbox loc ~patch_back diff =
-  exec_plan loc ~promotion ~patch_back ~sandbox diff (plan_diff loc diff)
+let exec ~sandbox loc ~patch_back diff =
+  exec_plan loc ~patch_back ~sandbox diff (plan_diff loc diff)
 ;;

@@ -73,8 +73,8 @@ Neither manual nor automatic promotion can override these boundaries.
   $ cat expected
   workspace
 
-Sandbox corrections and patch-back changes report failures without registering
-promotions, including file deletion and creation.
+Sandbox corrections in a mount are discarded: the rule builds, nothing is
+registered and the package's sources are untouched.
 
   $ echo original > _source/check.txt
   $ cat >> _source/dune <<'EOF'
@@ -94,16 +94,50 @@ promotions, including file deletion and creation.
   >    (system "rm check.txt; echo fresh > new-file")
   >    (write-file %{target} done))))
   > EOF
-  $ check --auto-promote _build/default/.pkg/foo/corrected-ok
-  +corrected
+  $ dune build --auto-promote _build/default/.pkg/foo/corrected-ok
+  $ dune promotion list
+  $ cat _build/default/.pkg/foo/check.txt _source/check.txt
+  original
+  original
+  $ test ! -e .pkg
+
+A mount has no source tree to patch back into, so a rule requesting it fails
+when built. The other rules of the directory are unaffected.
+
+  $ dune build --auto-promote _build/default/.pkg/foo/patched-ok
+  File "_build/default/.pkg/foo/dune", lines 31-37, characters 0-179:
+  Error: (sandbox patch_back_source_tree) is not supported in the sources of a
+  locked package.
   [1]
-  $ dune build --auto-promote _build/default/.pkg/foo/patched-ok > patch-back-output 2>&1
-  [1]
-  $ grep -q 'should be deleted' patch-back-output
-  $ grep -q 'new-file' patch-back-output
-  $ grep -q '^+fresh' patch-back-output
+  $ echo changed > _source/check.txt
+  $ dune build _build/default/.pkg/foo/corrected-ok
+  $ cat _build/default/.pkg/foo/check.txt
+  changed
   $ dune promotion list
   $ test ! -e .pkg
+  $ test ! -e new-file
+
+The same holds for an alias-only rule.
+
+  $ cat >> _source/dune <<'EOF'
+  > (rule
+  >  (alias patched)
+  >  (deps check.txt (sandbox patch_back_source_tree))
+  >  (action (system "rm check.txt")))
+  > EOF
+  $ dune build @_build/default/.pkg/foo/patched
+  File "_build/default/.pkg/foo/dune", lines 38-41, characters 0-108:
+  Error: (sandbox patch_back_source_tree) is not supported in the sources of a
+  locked package.
+  [1]
+  $ dune promotion list
+  $ cat _source/check.txt
+  changed
+
+The diffs of a mounted rule are marked as non-promoting.
+
+  $ dune rules _build/default/.pkg/foo/checked | grep promote
+      (diff? (promote false) missing missing.corrected)
 
 An alias-only action in the mount has no target to request, but its failing
 diff must still be reported without registering or applying a promotion.

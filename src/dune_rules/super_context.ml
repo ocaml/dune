@@ -158,9 +158,9 @@ let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~conte
   Non_rec.Rec.env_tree ()
 ;;
 
-let extend_action_env t ~dir action =
+let extend_action_env t ~loc ~dir action =
   let open Action_builder.O in
-  let+ (action : Action.Full.t) = action
+  let+ (action : Action.Full.t) = Pkg_rules.disable_promotion_in_package ~loc ~dir action
   and+ env, local_bin_dirs =
     Action_builder.of_memo
       (let open Memo.O in
@@ -185,17 +185,16 @@ let extend_action_env t ~dir action =
      added last: a binary staged by [(deps (package ...))] must not shadow one
      the user bound explicitly. *)
   let env = Env_path.cons_multi env ~dirs:local_bin_dirs in
-  let action = Pkg_rules.disable_promotion_in_package ~dir action in
   Action.Full.add_env env action
 ;;
 
 let execute_action_stdout t ~loc ~dir action =
-  let action = extend_action_env t ~dir action in
+  let action = extend_action_env t ~loc ~dir action in
   Rule.Anonymous_action.make ~loc ~dir action |> Build_system.execute_action_stdout
 ;;
 
-let extend_action t ~dir action =
-  extend_action_env t ~dir action
+let extend_action t ~loc ~dir action =
+  extend_action_env t ~loc ~dir action
   |> Action_builder.map ~f:(fun action ->
     Action.Full.map action ~f:(function
       | Chdir _ as a -> a
@@ -203,7 +202,7 @@ let extend_action t ~dir action =
 ;;
 
 let make_rule t ?mode ?loc ~dir { Action_builder.With_targets.build; targets } =
-  let build = extend_action t build ~dir in
+  let build = extend_action t build ~loc:(Option.value loc ~default:Loc.none) ~dir in
   let mode =
     (* Nothing in a locked package is promoted. *)
     match mode, Pkg_rules.package_of_artifact_path dir with
@@ -227,7 +226,7 @@ let add_rule_get_targets t ?mode ?loc ~dir build =
 let add_rules t ?loc ~dir builds = Memo.parallel_iter builds ~f:(add_rule ?loc t ~dir)
 
 let add_alias_action t aliases ~dir ~loc action =
-  let build = extend_action t action ~dir in
+  let build = extend_action t action ~loc ~dir in
   Rules.Produce.Alias.add_action aliases ~loc build
 ;;
 

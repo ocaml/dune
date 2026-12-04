@@ -136,10 +136,6 @@ module Full : sig
         (** Whether spawned processes can be subject to an additional sandbox policy. *)
       ; sandbox : Sandbox_config.t
       ; corrections : Corrections.t option
-      ; promotion : bool
-        (** Whether the diffs this action runs may register promotions: its
-            diff actions and the sandbox's corrections. When [false] a
-            mismatch still fails. *)
       ; job_slots : int Memo.t option
         (** The number of slots to reserve, computed only on a cache miss. *)
       }
@@ -174,8 +170,11 @@ module Full : sig
   val add_sandbox : Sandbox_config.t -> t -> t
   val add_can_go_in_shared_cache : bool -> t -> t
   val disable_sandbox_policy : t -> t
-  val disable_promotion : t -> t
   val add_corrections : Corrections.t -> t -> t
+
+  (** Replace the corrections setting of the action. *)
+  val set_corrections : Corrections.t -> t -> t
+
   val add_job_slots : int Memo.t -> t -> t
 
   include Monoid with type t := t

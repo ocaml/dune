@@ -179,12 +179,7 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     Fiber.return ()
   | Pipe (outputs, l) -> exec_pipe ~ectx ~eenv outputs l
   | Diff diff ->
-    Diff_action.exec
-      ~promotion:ectx.promotion
-      ~sandbox:ectx.sandbox
-      ~patch_back:None
-      ectx.rule_loc
-      diff
+    Diff_action.exec ~sandbox:ectx.sandbox ~patch_back:None ectx.rule_loc diff
   | Extension (module A) ->
     let metadata =
       { ectx.metadata with can_run_in_action_runner = A.Spec.can_run_in_action_runner }
@@ -290,7 +285,6 @@ type input =
   ; rule_loc : Loc.t
   ; execution_parameters : Execution_parameters.t
   ; sandbox : Process.Sandbox.t option
-  ; promotion : bool
   ; action : Action.t
   ; job_slots : int
   }
@@ -302,7 +296,6 @@ let exec
       ; rule_loc
       ; execution_parameters
       ; sandbox
-      ; promotion
       ; action = t
       ; job_slots
       }
@@ -316,13 +309,7 @@ let exec
     let metadata =
       Process_metadata.create ~purpose:(Process_metadata.Build_job targets) ()
     in
-    { root
-    ; metadata = { metadata with job_slots }
-    ; sandbox
-    ; rule_loc
-    ; promotion
-    ; build_deps
-    }
+    { root; metadata = { metadata with job_slots }; sandbox; rule_loc; build_deps }
   and eenv =
     let env =
       match

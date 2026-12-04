@@ -50,7 +50,8 @@ module DB = struct
   type scope = t
 
   (* The scopes of one partition of a context: the workspace, or one mounted
-     package. *)
+     package. [by_package] is empty for a mounted package, whose projects all
+     belong to it. *)
   type t =
     { by_dir : scope Path.Build.Map.t
     ; by_package : scope Package.Name.Map.t
@@ -441,13 +442,16 @@ module DB = struct
     in
     let by_package =
       Path.Build.Map.to_list make_db_by_project_dir
-      |> List.concat_map ~f:(fun (dir, (_project, make_db)) ->
-        let scope = Path.Build.Map.find_exn by_dir dir in
-        Path.Build.Map.find_exn projects_by_root dir
-        |> snd
-        |> Package.Name.Map.to_list_map ~f:(fun name _ ->
-          let public_libs, db = scope_db make_db (Some name) in
-          name, { scope with db; public_libs }))
+      |> List.concat_map ~f:(fun (dir, (project, make_db)) ->
+        match Pkg_rules.project_owner project with
+        | Some (_ : Package.Name.t) -> []
+        | None ->
+          let scope = Path.Build.Map.find_exn by_dir dir in
+          Path.Build.Map.find_exn projects_by_root dir
+          |> snd
+          |> Package.Name.Map.to_list_map ~f:(fun name _ ->
+            let public_libs, db = scope_db make_db (Some name) in
+            name, { scope with db; public_libs }))
       |> Package.Name.Map.of_list_exn
     in
     { by_dir; by_package }

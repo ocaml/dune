@@ -307,6 +307,21 @@ module Candidate = struct
   ;;
 end
 
+let relocate action =
+  let string_with_vars =
+    String_with_vars.map_loc ~f:Dune_pkg.Lock_dir.loc_in_source_tree
+  in
+  let slang = Slang.map_loc ~f:Dune_pkg.Lock_dir.loc_in_source_tree in
+  let blang = Slang.Blang.map_loc ~f:Dune_pkg.Lock_dir.loc_in_source_tree in
+  Dune_lang.Action.map action ~string_with_vars ~slang ~blang
+;;
+
+let relocate_build b =
+  match (b : Build_command.t) with
+  | Dune -> Build_command.Dune
+  | Action a -> Build_command.Action (relocate a)
+;;
+
 let universe_candidates =
   let memo =
     Memo.create
@@ -356,8 +371,8 @@ let universe_candidates =
            in
            { Candidate.lock_pkg
            ; depends = choose lock_pkg.depends |> Option.value ~default:[]
-           ; build = choose lock_pkg.build_command
-           ; install = choose lock_pkg.install_command
+           ; build = choose lock_pkg.build_command |> Option.map ~f:relocate_build
+           ; install = choose lock_pkg.install_command |> Option.map ~f:relocate
            ; files_dir
            ; artifact_root
            ; paths
@@ -1426,10 +1441,6 @@ module Action_expander = struct
     ;;
 
     let eval_slangs_located t slangs =
-      let slangs =
-        List.map slangs ~f:(fun slang ->
-          Slang.map_loc slang ~f:Dune_pkg.Lock_dir.loc_in_source_tree)
-      in
       Slang_expand.eval_multi_located slangs ~dir:t.paths.source_dir ~f:(slang_expander t)
     ;;
 
@@ -1895,21 +1906,6 @@ let layout_env { Layout.context; root; dependencies } =
     in
     List.fold_left updates ~init:env ~f:Env_update.set)
   >>| Value_list_env.to_env
-;;
-
-let relocate action =
-  let string_with_vars =
-    String_with_vars.map_loc ~f:Dune_pkg.Lock_dir.loc_in_source_tree
-  in
-  let slang = Slang.map_loc ~f:Dune_pkg.Lock_dir.loc_in_source_tree in
-  let blang = Slang.Blang.map_loc ~f:Dune_pkg.Lock_dir.loc_in_source_tree in
-  Dune_lang.Action.map action ~string_with_vars ~slang ~blang
-;;
-
-let relocate_build b =
-  match (b : Build_command.t) with
-  | Dune -> Build_command.Dune
-  | Action a -> Build_command.Action (relocate a)
 ;;
 
 let is_relocatable_compiler_marker name =
@@ -2731,7 +2727,7 @@ let prepared_source_rule candidate ~target ~patches =
   |> rule
        ~loc:
          (match patches with
-          | (loc, _) :: _ -> Dune_pkg.Lock_dir.loc_in_source_tree loc
+          | (loc, _) :: _ -> loc
           | [] -> Loc.none)
 ;;
 
@@ -2847,7 +2843,7 @@ let recipe_rule universe candidate ~build ~source ~inputs =
     | Some Build_command.Dune -> true
     | Some (Action _) | None -> false
   in
-  let install = Candidate.install candidate |> Option.map ~f:relocate in
+  let install = Candidate.install candidate in
   let expander =
     let open Action_builder.O in
     let+ { Pkg.paths; _ }, direct, dependencies, env = inputs in
@@ -2897,7 +2893,7 @@ let recipe_rule universe candidate ~build ~source ~inputs =
 (* What remains of a package's build command once its source is prepared: a
    prepared source already has the recipe's leading patches applied. *)
 let remaining_build candidate (preparation : Preparation.t option) =
-  match preparation, Candidate.build candidate |> Option.map ~f:relocate_build with
+  match preparation, Candidate.build candidate with
   | Some { source = Prepared { rest; patches = _ }; native = _ }, Some (Action _) ->
     Some (Build_command.Action (Progn rest))
   | _, build -> build

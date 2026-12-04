@@ -24,7 +24,7 @@ the lock directory in the source tree, as for a recipe without a patch.
   > EOF
 
   $ build_pkg test
-  File "_build/_private/default/.lock/dune.lock/test.pkg", line 6, characters 14-22:
+  File "dune.lock/test.pkg", line 6, characters 14-22:
   6 |   (write-file /outside foo)))
                     ^^^^^^^^
   Error: write-file /outside is outside the build directory. This is not

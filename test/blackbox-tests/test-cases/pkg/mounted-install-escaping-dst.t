@@ -26,26 +26,31 @@ mounts, as for vendored projects.
   >  (action (progn)))
   > EOF
   $ dune build @use/foo
-  File "_build/default/.pkg/foo/dune", line 3, characters 17-27:
-  Error: The destination path ../escaped begins with .. which is not allowed.
-  Destinations in install stanzas may not begin with .. to prevent a package's
-  installed files from escaping that package's install directories.
-  [1]
 
-Where the file lands in the package layout:
+The file lands in the section's root of the package layout, as it does in
+the workspace install directory.
 
   $ find _build/_private/default/.packages -name escaped | sed 's|/[0-9a-f]*/|/<key>/|'
-  find: '_build/_private/default/.packages': No such file or directory
-  [1]
+  _build/_private/default/.packages/<key>/share/escaped
 
-From 3.11 the workspace project warns. The mounted package:
+From 3.11 the workspace project warns; the mounted package stays silent.
 
   $ sed -i 's/3.10/3.11/' _source/dune-project
   $ (cd _source && dune build --root . foo.install 2>&1 | grep Warning)
   Warning: The destination path ../escaped begins with .. which will become an
   $ dune build @use/foo
-  File "_build/default/.pkg/foo/dune", line 3, characters 17-27:
-  Error: The destination path ../escaped begins with .. which is not allowed.
-  Destinations in install stanzas may not begin with .. to prevent a package's
-  installed files from escaping that package's install directories.
+
+A destination climbing above the install prefix is an internal error, as it
+is on main for a workspace build. This is a known regression for mounts
+(previously a user error), tracked separately.
+
+  $ cat > _source/dune <<'EOF'
+  > (install
+  >  (section share)
+  >  (files (data as ../../../../x)))
+  > EOF
+  $ dune build @use/foo 2>&1 | grep -E 'Internal error|as_in_source_tree_exn|share/foo'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+    ("[as_in_source_tree_exn] called on something not in source tree",
+           "$TESTCASE_ROOT/share/foo/../../../../x"
   [1]

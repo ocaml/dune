@@ -4,7 +4,7 @@ behaviour of each feature is covered by the test named with it.
 
   $ make_lockdir
   $ make_named_package_project main 3.25 foo
-  $ mkdir -p _source/docs/nested _source/stubs/inc _source/escape
+  $ mkdir -p _source/docs/nested _source/stubs/inc
   $ (cd _source && make_dune_project_with_package 3.25 foo)
   $ make_dune_source_lockpkg native foo "$PWD/_source"
   $ mount=$pkg_root/foo
@@ -92,23 +92,6 @@ opened from the workspace root.
   $ rm _source/stubs/sub/stub.c
   $ dune build $mount/stubs/stubs.cma
 
-An install destination that escapes the package. A workspace project gets a
-deprecation warning (stanzas/install/start-install-dst-with-parent-error.t);
-for a mounted package it is an error.
-
-  $ cat > _source/escape/dune <<'EOF'
-  > (install
-  >  (section share)
-  >  (files (data as ../escaped)))
-  > EOF
-  $ echo data > _source/escape/data
-  $ dune build @use/foo 2>&1
-  File "_build/default/.pkg/foo/escape/dune", line 3, characters 17-27:
-  Error: The destination path ../escaped begins with .. which is not allowed.
-  Destinations in install stanzas may not begin with .. to prevent a package's
-  installed files from escaping that package's install directories.
-  [1]
-
 An alias dependency on an alias that is not defined, and on a directory that
 does not exist. The workspace messages name the workspace directory; the
 mounted messages name the mounted directory's build path.
@@ -161,10 +144,8 @@ the build paths.
 A public library whose melange runtime dependencies escape its directory. The
 workspace hint names the workspace directory
 (melange/installed-library-with-runtime-deps-nested-errors.t); the mounted
-hint names the build path. The escaping install stanza above is removed so
-the package can be installed again.
+hint names the build path.
 
-  $ rm _source/escape/dune
   $ echo '(using melange 1.0)' >> _source/dune-project
   $ mkdir -p _source/mel/src
   $ echo 'function f() {}' > _source/mel/runtime.js

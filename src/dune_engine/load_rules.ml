@@ -797,20 +797,11 @@ let get_rule path =
                ])))
 ;;
 
-type rule_or_source =
-  | Source of Digest.t
-  | Rule of Path.Build.t * Rule.t
-
-let get_rule_or_source path =
-  match Path.destruct_build_dir path with
-  | `Outside path ->
-    let+ digest = Fs_memo.file_digest_exn ~loc:Current_rule_loc.get path in
-    Source digest
-  | `Inside path ->
-    get_rule path
-    >>= (function
-     | Some rule -> Memo.return (Rule (path, rule))
-     | None -> no_rule_found path)
+let get_rule_exn path =
+  get_rule path
+  >>= function
+  | Some rule -> Memo.return rule
+  | None -> no_rule_found path
 ;;
 
 let get_alias_definition alias =

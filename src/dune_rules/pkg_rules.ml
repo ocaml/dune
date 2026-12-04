@@ -3494,8 +3494,9 @@ let materialize_ordered context names =
         (* Not locked, so a workspace package. *)
         (match Package.Name.Map.find workspace name with
          | None ->
-           User_error.raise
-             [ Pp.textf "Package %s does not exist" (Package.Name.to_string name) ]
+           Code_error.raise
+             "materialize_ordered: package neither locked nor in the workspace"
+             [ "name", Package.Name.to_dyn name ]
          | Some package ->
            let version =
              Package.version package |> Option.value ~default:Dune_pkg.Package_version.dev

@@ -11,7 +11,7 @@ let%expect_test "directory rule unions preserve emission identity and order" =
         ~targets:(Targets.File.create (Path.Build.relative dir name))
         (Action_builder.return Action.Full.empty)
     in
-    rule, Rules.find (Rules.of_rules [ rule ]) (Path.build dir)
+    rule, Rules.find (Rules.of_rules [ rule ]) dir
   in
   let first, first_rules = emission "first" in
   let second, second_rules = emission "second" in
@@ -31,7 +31,7 @@ let%expect_test "directory rule unions preserve emission identity and order" =
   check "same map" (union all all) [ first; second; third ];
   check "shared singleton" (union all second_rules) [ first; second; third ];
   check "non-singleton right" (union second_rules all) [ first; second; third ];
-  let another_emission = Rules.find (Rules.of_rules [ first ]) (Path.build dir) in
+  let another_emission = Rules.find (Rules.of_rules [ first ]) dir in
   check
     "distinct emissions of one rule"
     (union first_rules another_emission)

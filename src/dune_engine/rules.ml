@@ -211,12 +211,9 @@ let collect_unit f =
 let to_map x = (x : t :> Dir_rules.t Path.Build.Map.t)
 
 let find t p =
-  match Path.as_in_build_dir p with
+  match Path.Build.Map.find t p with
+  | Some dir_rules -> (dir_rules : Dir_rules.Nonempty.t :> Dir_rules.t)
   | None -> Dir_rules.empty
-  | Some p ->
-    (match Path.Build.Map.find t p with
-     | Some dir_rules -> (dir_rules : Dir_rules.Nonempty.t :> Dir_rules.t)
-     | None -> Dir_rules.empty)
 ;;
 
 let prefix_rules prefix ~f =

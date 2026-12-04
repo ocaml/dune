@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796388507487,
+  "lastUpdate": 1796388514087,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507382,6 +507382,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 41.271735128066666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "02ede28ee95a160b037546427933c5bd5d521c50",
+          "message": "refactor(engine): narrow Rules.find to Path.Build.t (#17428)\n\nMake `Rules.find` take a `Path.Build.t` directly: every caller already\nhad a build path and only wrapped it for `Rules.find` to unwrap. Check\ndescendant directories using the rule map’s entries directly, avoiding a\nsecond lookup.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T20:35:36+08:00",
+          "tree_id": "606f721b4e3e9effbdff1d063b8c4e518f199cba",
+          "url": "https://github.com/ocaml/dune/commit/02ede28ee95a160b037546427933c5bd5d521c50"
+        },
+        "date": 1796388513290,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.33932216938,
             "unit": "seconds"
           }
         ]

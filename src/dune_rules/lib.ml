@@ -2336,11 +2336,11 @@ module DB = struct
 
   type t = db
 
-  let create ~parent ~resolve ~resolve_lib_id ~all ~instrument_with () =
+  let create ~parent ~package_scopes ~resolve ~resolve_lib_id ~all ~instrument_with () =
     let rec t =
       lazy
         { parent
-        ; package_scopes = lazy Package.Name.Map.empty
+        ; package_scopes
         ; resolve
         ; resolve_lib_id
         ; all = Memo.lazy_ ~name:"library-db-all" all
@@ -2382,6 +2382,7 @@ module DB = struct
       create
         ()
         ~parent
+        ~package_scopes:(lazy Package.Name.Map.empty)
         ~resolve
         ~resolve_lib_id:(fun lib_id ->
           let open Memo.O in
@@ -2392,7 +2393,6 @@ module DB = struct
   ;;
 
   let with_parent t ~parent = { t with parent }
-  let with_package_scopes t ~package_scopes = { t with package_scopes }
 
   let from_findlib context findlib =
     let open Memo.O in

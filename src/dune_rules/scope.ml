@@ -265,11 +265,11 @@ module DB = struct
         Lib.DB.create
           ()
           ~parent:(Some public_libs)
+          ~package_scopes
           ~resolve
           ~resolve_lib_id
           ~all:(fun () -> Lib_name.Map.keys by_name |> Memo.return)
-          ~instrument_with
-        |> Lib.DB.with_package_scopes ~package_scopes)
+          ~instrument_with)
   ;;
 
   type redirect_to =
@@ -555,7 +555,7 @@ module DB = struct
       ~include_owner
 
   (* Transitive libraries installed by an opaque package are checked in that
-     package's own database; see [Lib.DB.with_package_scopes]. *)
+     package's own database; see [Lib.DB.create]. *)
   and package_scopes ctx candidates =
     let rec package_scopes =
       lazy
@@ -712,11 +712,11 @@ module DB = struct
     Lib.DB.create
       ()
       ~parent:(Some ctx.installed_libs)
+      ~package_scopes
       ~resolve
       ~resolve_lib_id
       ~all
       ~instrument_with:ctx.instrument_with
-    |> Lib.DB.with_package_scopes ~package_scopes
   ;;
 
   let of_root root = Memo.exec (Lazy.force partition) root >>| fst

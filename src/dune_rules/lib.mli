@@ -140,14 +140,6 @@ module DB : sig
 
   val with_parent : t -> parent:t option -> t
 
-  (** Check transitive libraries from these producer roots in their owning
-      package's scope, without forcing unrelated providers in the consumer's
-      scope. Libraries outside those roots retain the ordinary overlap checks. *)
-  val with_package_scopes
-    :  t
-    -> package_scopes:(Path.t * t) Package.Name.Map.t Lazy.t
-    -> t
-
   (** Create a library database from a specified list of library paths. A
       library path is a path to a "lib" directory such as those found in the
       OCAMLPATH variable or the "path" field of findlib.conf. *)
@@ -181,9 +173,15 @@ module DB : sig
       When a library is not found, it is looked up in the parent database if
       any.
 
-      [all] returns the list of names of libraries available in this database. *)
+      [all] returns the list of names of libraries available in this database.
+
+      Transitive libraries from the roots in [package_scopes] are checked in
+      their owning package's scope, without forcing unrelated providers in
+      this database. Libraries outside those roots retain the ordinary overlap
+      checks. *)
   val create
     :  parent:t option
+    -> package_scopes:(Path.t * t) Package.Name.Map.t Lazy.t
     -> resolve:(Lib_name.t -> Resolve_result.t list Memo.t)
     -> resolve_lib_id:(Lib_id.t -> Resolve_result.t Memo.t)
     -> all:(unit -> Lib_name.t list Memo.t)

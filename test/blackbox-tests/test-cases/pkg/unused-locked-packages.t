@@ -67,3 +67,21 @@ tree. A locked package that cannot be fetched is not asked for.
   > EOF
   $ dune build _build/install/default/lib/ws/META
   $ test ! -d _build/_fetch
+
+A locked package whose mounted source defines its package twice is not loaded
+either.
+
+  $ mkdir -p _dup/vendor
+  $ (cd _dup && make_dune_project_with_package 3.25 dup)
+  $ (cd _dup/vendor && make_dune_project_with_package 3.25 dup)
+  $ echo '(vendored_dirs vendor)' > _dup/dune
+  $ make_dune_source_lockpkg native dup "$PWD/_dup"
+  $ dune build ./x
+
+Asking for it reports the duplicate.
+
+  $ dune build @_build/default/.pkg/dup/default
+  Error: The package "dup" is defined more than once:
+  - _build/default/.pkg/dup/vendor/dune-project:2
+  - _build/default/.pkg/dup/dune-project:2
+  [1]

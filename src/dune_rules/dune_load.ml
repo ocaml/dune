@@ -28,6 +28,14 @@ let package_enabled package =
           [ "variable", Pform.to_dyn pform ])
 ;;
 
+let duplicate_package name a b =
+  User_error.raise
+    [ Pp.textf "The package %S is defined more than once:" (Package.Name.to_string name)
+    ; Pp.textf "- %s" (Loc.to_file_colon_line (Package.loc a))
+    ; Pp.textf "- %s" (Loc.to_file_colon_line (Package.loc b))
+    ]
+;;
+
 module Projects = Monoid.Appendable_list (struct
     type t = status * Dune_project.t
   end)
@@ -92,13 +100,7 @@ let load () =
         in
         let acc_packages =
           Package.Name.Map.union acc_packages packages ~f:(fun name (a, _) (b, _) ->
-            User_error.raise
-              [ Pp.textf
-                  "The package %S is defined more than once:"
-                  (Package.Name.to_string name)
-              ; Pp.textf "- %s" (Loc.to_file_colon_line (Package.loc a))
-              ; Pp.textf "- %s" (Loc.to_file_colon_line (Package.loc b))
-              ])
+            duplicate_package name a b)
         in
         acc_packages, vendored)
   in

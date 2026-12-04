@@ -166,8 +166,8 @@ keeps vendored packages and the build succeeds.
   -> required by _build/default/.pkg/bundle/bundle.cma
   [1]
 
-A vendored project may define the mounted package's own name. A standalone
-build of the tree rejects the duplicate package; the mount crashes.
+A vendored project may not define the mounted package's own name, as in a
+standalone build of the tree.
 
   $ rm _bundle/vendor/vendored_support.ml
   $ (cd _bundle/vendor && make_dune_project_with_package 3.25 bundle)
@@ -177,10 +177,10 @@ build of the tree rejects the duplicate package; the mount crashes.
   > (vendored_dirs vendor)
   > (library (public_name bundle))
   > EOF
-  $ dune build _build/default/.pkg/bundle/bundle.cma 2>&1 \
-  >   | sed -n '/Description/,+1p'
-  Description:
-    ("Map.of_list_exn", { key = "bundle" })
+  $ dune build _build/default/.pkg/bundle/bundle.cma
+  Error: The package "bundle" is defined more than once:
+  - _build/default/.pkg/bundle/vendor/dune-project:2
+  - _build/default/.pkg/bundle/dune-project:2
   [1]
   $ (cd _bundle && make_lockdir && dune build --root . bundle.cma)
   Error: The package "bundle" is defined more than once:

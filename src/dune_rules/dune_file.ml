@@ -681,7 +681,16 @@ let scan =
                    | None -> Appendable_list.empty
                    | Some (_ : Source.Dune_file.t) -> Appendable_list.singleton dir ))
          in
-         { projects = Appendable_list.to_list projects
+         let projects = Appendable_list.to_list projects in
+         let (_ : Package.t Package.Name.Map.t) =
+           List.fold_left
+             (List.rev projects)
+             ~init:Package.Name.Map.empty
+             ~f:(fun acc project ->
+               Dune_project.including_hidden_packages project
+               |> Package.Name.Map.union acc ~f:Dune_load.duplicate_package)
+         in
+         { projects
          ; dune_file_dirs =
              Appendable_list.to_list_rev dune_file_dirs
              |> List.map ~f:(fun dir ->

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796398575265,
+  "lastUpdate": 1796398606085,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -709310,6 +709310,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.247610446613333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1938e4f3cf6cf2525de2a4508564d65341cf1d10",
+          "message": "test(digest): characterize interference between digest builders (#17436)\n\nAdd expect tests that record how interleaved manual builders and nested\ndigest calls interfere with one another. The tests capture current\nbehavior so a follow-up change can verify that builders preserve\nindependent state.\n\nAdd microbenchmarks for manual and representation hashing to measure the\ncost of that follow-up.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:19:12+08:00",
+          "tree_id": "9370fb88ce867473721542f404c6785f385e6d76",
+          "url": "https://github.com/ocaml/dune/commit/1938e4f3cf6cf2525de2a4508564d65341cf1d10"
+        },
+        "date": 1796398348039,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.727838565966667,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796354933614,
+  "lastUpdate": 1796355253442,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507063,6 +507063,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.45727931952666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3d07d2a3d3fd1b15095ed4635a0730d6431ae3d",
+          "message": "refactor(engine): narrow Load_rules.is_target and is_under_directory_target to Path.Build.t (#17419)\n\nMake `Load_rules.is_target` and `Load_rules.is_under_directory_target`\naccept `Path.Build.t` directly. Callers already know they have build\npaths, so the rule loader no longer needs to unwrap them or handle\nnon-build paths.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T11:14:29+08:00",
+          "tree_id": "89a00796ab7d50709b53129744749d21b4d86b34",
+          "url": "https://github.com/ocaml/dune/commit/a3d07d2a3d3fd1b15095ed4635a0730d6431ae3d"
+        },
+        "date": 1796355251799,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.74422012796668,
             "unit": "seconds"
           }
         ]

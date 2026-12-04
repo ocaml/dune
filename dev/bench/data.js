@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796397940626,
+  "lastUpdate": 1796398011787,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -708991,6 +708991,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1968395919933337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dadc24ab32282679089981d4c0c7f32e2c757081",
+          "message": "test(trace): exercise allocation snapshots at a high sample rate (#17434)\n\nExtends `test/blackbox-tests/test-cases/trace/alloc.t` to run a traced\nbuild\nat `rate=1` and verify that both `build` and `exit` allocation summary\nevents\nare emitted without profiler reentrancy issues.\n\n### What is tested\n\n```sh\nDUNE_TRACE_ALLOC=\"rate=1,stack=1,top=1\" dune build --trace-file high-rate.csexp prog.exe\n```\n\n| Check | Role |\n| --- | --- |\n| `rate=1` | Samples every allocated word, forcing snapshot allocations\ninside profiler hooks |\n| `stack=1`, `top=1` | Keeps output minimal while exercising stack\ncapture and snapshot emission |\n| `dune trace cat --trace-file high-rate.csexp` | Confirms `build` and\n`exit` `alloc` summaries are emitted with `sampling_rate: 1` |\n\nTest-only change; no production code changes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:12:22+08:00",
+          "tree_id": "28d60c52d9322995d50f92b7aa4e60a3192871fd",
+          "url": "https://github.com/ocaml/dune/commit/dadc24ab32282679089981d4c0c7f32e2c757081"
+        },
+        "date": 1796397760535,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6173211679333335,
             "unit": "seconds"
           }
         ]

@@ -2996,17 +2996,12 @@ let setup_rules ~components ~dir ctx =
     Gen_rules.make ~directory_targets:(Rules.directory_targets rules) (Memo.return rules)
   | true, ([ ".dev-tool" ] | [ ".dev-tool"; _ ]) ->
     Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return
-  | _, ".pkg" :: _ :: _ ->
-    Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
   | true, ".dev-tool" :: _ :: _ :: _ :: _ ->
     Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
-  | is_default, [] ->
-    let sub_dirs =
-      Filename.pkg_dir_basename
-      :: (if is_default then [ Filename.dev_tool_dir_basename ] else [])
-    in
+  | true, [] ->
     let build_dir_only_sub_dirs =
-      Gen_rules.Build_only_sub_dirs.singleton ~dir @@ Subdir_set.of_list sub_dirs
+      Gen_rules.Build_only_sub_dirs.singleton ~dir
+      @@ Subdir_set.of_list [ Filename.dev_tool_dir_basename ]
     in
     Memo.return @@ Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
   | _ -> Memo.return Gen_rules.no_rules

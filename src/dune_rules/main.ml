@@ -45,7 +45,7 @@ let execution_parameters ~sandbox_actions =
     if Context_name.equal context Private_context.t.name
     then (
       match Path.Build.explode path |> Filename.L.to_string with
-      | _ :: _ :: (".pkg" | ".dev-tool") :: _ ->
+      | _ :: _ :: ".dev-tool" :: _ ->
         Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
       | _ -> Memo.return ep)
     else if Context_name.equal context Fetch_rules.context.name

@@ -23,7 +23,7 @@ https://github.com/ocaml/ocaml/blob/5087cbb24c35b9115cd01e1e8fbc0a4936dace9f/run
 On any other non-linux Unix, the runtime will try searching in the path for the
 ocaml executable if invoked with a bare name (e.g., [ocamlopt]) with a fallback
 to the unaltered `argv[0]` if the invocation has the form of a path (such as
-[../_private/default/.pkg/.../target/bin/ocamlc.opt]), and this can again end up
+[_build/default/.pkg/.../_install/bin/ocamlc.opt]), and this can again end up
 with an unresolved symlink. To find the stdlib from a relative path, the runtime
 just takes the directory of the executable path it derives and appends the
 relative directory for the default Stdlib

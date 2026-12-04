@@ -32,11 +32,13 @@ module Loaded = struct
     | Build of build
     | Under_directory_target of { directory_target_ancestor : Path.Build.t }
 
-  let no_rules ~allowed_subdirs =
-    Build { allowed_subdirs; rules_here = no_rules_here; aliases = Alias.Name.Map.empty }
+  let empty =
+    Build
+      { allowed_subdirs = Dir_set.empty
+      ; rules_here = no_rules_here
+      ; aliases = Alias.Name.Map.empty
+      }
   ;;
-
-  let empty = no_rules ~allowed_subdirs:Dir_set.empty
 end
 
 module Build_directory = struct
@@ -554,38 +556,38 @@ let source_subdirs_of_build_dir ~dir =
   | Some dir -> Source_tree.Dir.sub_dir_names dir
 ;;
 
-let rec load_build_dir ~dir : Loaded.t Memo.t =
-  Memo.exec (Lazy.force load_build_dir_memo) dir
+let rec load_build_directory build_dir : Loaded.t Memo.t =
+  Memo.exec (Lazy.force load_build_dir_memo) build_dir
 
-and allowed_dirs ~context_type ~parent_dir ~subdir : restriction Memo.t =
-  let* source_subdirs =
-    match context_type with
-    | Context_type.Empty -> Memo.return Filename.Array.Set.empty
-    | With_sources _ -> source_subdirs_of_build_dir ~dir:parent_dir
-  in
-  if Filename.Array.Set.mem source_subdirs subdir
-  then Memo.return Unrestricted
-  else
-    let+ loaded = load_build_dir ~dir:parent_dir in
-    Restricted
-      (match loaded with
-       | Build { allowed_subdirs; _ } -> Dir_set.descend allowed_subdirs subdir
-       | Under_directory_target { directory_target_ancestor } ->
-         Code_error.raise
-           "Load_rules.allowed_dirs: parent is under a directory target"
-           [ "dir", Path.Build.to_dyn parent_dir
-           ; "subdir", Filename.to_dyn subdir
-           ; "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor
-           ])
-
-and allowed_by_parent ~context_type ~dir =
-  allowed_dirs
-    ~context_type
-    ~parent_dir:(Path.Build.parent_exn dir)
-    ~subdir:(Path.Build.basename dir)
+and allowed_by_parent ({ Build_directory.dir; context_type; _ } as build_dir)
+  : restriction Memo.t
+  =
+  match Build_directory.parent build_dir with
+  | None -> Memo.return (Restricted Dir_set.just_the_root)
+  | Some parent ->
+    let subdir = Path.Build.basename dir in
+    let* source_subdirs =
+      match context_type with
+      | Context_type.Empty -> Memo.return Filename.Array.Set.empty
+      | With_sources _ -> source_subdirs_of_build_dir ~dir:parent.dir
+    in
+    if Filename.Array.Set.mem source_subdirs subdir
+    then Memo.return Unrestricted
+    else
+      let+ loaded = load_build_directory parent in
+      Restricted
+        (match loaded with
+         | Build { allowed_subdirs; _ } -> Dir_set.descend allowed_subdirs subdir
+         | Under_directory_target { directory_target_ancestor } ->
+           Code_error.raise
+             "Load_rules.allowed_dirs: parent is under a directory target"
+             [ "dir", Path.Build.to_dyn parent.dir
+             ; "subdir", Filename.to_dyn subdir
+             ; "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor
+             ])
 
 and descendants_to_keep
-      { Build_directory.dir; context_name = _; context_type; sub_dir }
+      ({ Build_directory.dir; context_name = _; context_type; sub_dir } as build_dir)
       (build_dir_only_sub_dirs : Subdir_set.t)
       ~source_dirs
       rules_produced
@@ -596,7 +598,7 @@ and descendants_to_keep
       when Path.Source.is_root parent
            && Filename.Set.mem internal_dirs (Path.Build.basename dir) ->
       Memo.return Unrestricted
-    | _ -> allowed_by_parent ~context_type ~dir
+    | _ -> allowed_by_parent build_dir
   in
   let allowed_grand_descendants_of_parent =
     match allowed_by_parent with
@@ -739,27 +741,22 @@ and load_build_directory_exn
     in
     Loaded.Build { Loaded.allowed_subdirs = descendants_to_keep; rules_here; aliases }
 
-and load_build_dir_impl dir : Loaded.t Memo.t =
-  Dune_trace.emit Debug (fun () -> Dune_trace.Event.load_dir (Path.build dir));
-  if Path.Build.is_root dir
-  then
-    let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
-    let allowed_subdirs =
-      Dpath.Build.anonymous_actions_dir_basename
-      :: Context_name.Map.to_list_map contexts ~f:(fun name _ ->
-        Context_name.to_filename name)
-      |> Subdir_set.of_list
-      |> Subdir_set.to_dir_set
-    in
-    Loaded.no_rules ~allowed_subdirs
-  else
-    Build_directory.find dir
-    >>= function
-    | None -> Memo.return Loaded.empty
-    | Some build_dir -> load_build_directory_exn build_dir
-
 and load_build_dir_memo =
-  lazy (Memo.create "load-dir" ~input:(module Path.Build) load_build_dir_impl)
+  lazy
+    (Memo.create
+       "load-dir"
+       ~input:(module Build_directory)
+       (fun build_dir ->
+          Dune_trace.emit Debug (fun () ->
+            Dune_trace.Event.load_dir (Path.build build_dir.dir));
+          load_build_directory_exn build_dir))
+;;
+
+let load_build_dir ~dir : Loaded.t Memo.t =
+  Build_directory.find dir
+  >>= function
+  | None -> Memo.return Loaded.empty
+  | Some build_dir -> load_build_directory build_dir
 ;;
 
 let lookup_alias alias =

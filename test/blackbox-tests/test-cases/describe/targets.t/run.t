@@ -69,6 +69,7 @@ We cannot see inside directory targets
   $ dune show targets d
   Error: Directory d is a directory target. This command does not support the
   inspection of directory targets.
+  [1]
 
 Build-only directories that don't exist in the source tree, like .simple.objs
 (Dune's internal object directory for the `simple` library), can now be
@@ -84,11 +85,13 @@ And we error on non-existent directories
 
   $ dune show targets non-existent
   Error: Directory non-existent does not exist.
+  [1]
 
 We error if we are in the wrong context
 
   $ dune show targets _build/other_context
   Error: Directory _build/other_context is not in context "default".
+  [1]
 
   $ cat > dune-workspace << EOF
   > (lang dune 3.9)
@@ -99,3 +102,4 @@ We error if we are in the wrong context
 
   $ dune show targets --context other_context _build/default
   Error: Directory _build/default is not in context "other_context".
+  [1]

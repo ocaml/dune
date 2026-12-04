@@ -134,4 +134,5 @@ directory-target diagnostic. Neither package should be built.
   $ dune describe targets --context _private "$target" 2>&1 | censor
   Error:
   stat($PWD/../query-source/loop): Too many levels of symbolic links
+  [1]
   $ test ! -d "$target"

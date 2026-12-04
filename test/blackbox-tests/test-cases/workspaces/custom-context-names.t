@@ -77,6 +77,7 @@ loading. Directory inspection also exercises install rule generation.
   > EOF
 
   $ dune describe targets --context install _build/install/missing 2> error.log
+  [1]
   $ awk '/^Description:/{printing=1;next} /^Raised/{printing=0} printing' error.log
     ("[gen_rules] did not specify rules for the context",
      { context_name = "install" })

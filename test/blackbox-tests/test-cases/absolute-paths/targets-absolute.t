@@ -65,6 +65,7 @@ fail with a clean error. This behaviour must not regress.
 
   $ dune show targets /tmp
   Error: Directories outside of the project are not supported: /tmp
+  [1]
 
 Absolute paths into the build directory are accepted too, and list the
 same targets as the matching source directories:
@@ -91,6 +92,8 @@ same error as the relative form:
 
   $ dune show targets _build/other
   Error: Directory _build/other is not in context "default".
+  [1]
 
   $ dune show targets $PWD/_build/other
   Error: Directory _build/other is not in context "default".
+  [1]

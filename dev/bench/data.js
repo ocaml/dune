@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796397224431,
+  "lastUpdate": 1796397231524,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507498,6 +507498,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 44.99823839565334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "70443d94825dde674516cbca4b3688e0805349f2",
+          "message": "refactor(engine): simplify source discovery and copy-rule creation (#17425)\n\nCheck whether a source directory exists before computing which paths to\nignore. Rules are already indexed by target root, so source filtering\nand internal directory conflict validation no longer need to check the\nroot again.\n\nCreate copy-rule targets directly from the build directory, and only\ncreate copy rules when there are source files to copy.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T22:59:38+08:00",
+          "tree_id": "265f2f95f0fed1ebe84a3fab65e68403913bca9f",
+          "url": "https://github.com/ocaml/dune/commit/70443d94825dde674516cbca4b3688e0805349f2"
+        },
+        "date": 1796397230573,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4194389917466667,
             "unit": "seconds"
           }
         ]

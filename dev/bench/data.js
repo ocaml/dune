@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796382704742,
+  "lastUpdate": 1796388018419,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -708614,6 +708614,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2000727008600003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "46d94c44a82195565727da0ea4f014a554d31e43",
+          "message": "test(rules): reproduce Code_error for invalid sub-contexts under install and _private (#17427)\n\nAdd a cram test that captures the internal errors Dune currently reports\nfor dependencies under `_build/install` and `_build/_private` when the\nsub-context is invalid or does not exist. This establishes the baseline\nfor changing those failures into user-facing diagnostics.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T20:25:52+08:00",
+          "tree_id": "f1367380303c25cffc8cae1890ded51f981d54e8",
+          "url": "https://github.com/ocaml/dune/commit/46d94c44a82195565727da0ea4f014a554d31e43"
+        },
+        "date": 1796387582003,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1129237187066665,
             "unit": "seconds"
           }
         ]

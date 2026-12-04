@@ -283,35 +283,26 @@ let compute_alias_expansions ~(collected : Rules.Dir_rules.ready) ~dir =
   Alias.Name.Map.map aliases ~f:Rules.Dir_rules.Alias_spec.to_list
 ;;
 
-let add_non_fallback_rules ~init ~dir ~source_filenames rules =
+let add_non_fallback_rules ~init ~source_filenames rules =
+  let is_source_file = Filename.Array.Set.mem source_filenames in
   List.fold_left rules ~init ~f:(fun acc (rule : Rule.t) ->
     match rule.mode with
     | Standard | Promote _ | Ignore_source_files -> rule :: acc
     | Fallback ->
-      let source_filenames_for_targets =
-        if not (Filename.Set.is_empty rule.targets.dirs)
-        then
-          Code_error.raise
-            "Unexpected directory target in a Fallback rule"
-            [ "targets", Targets.Validated.to_dyn rule.targets ];
-        if Path.Build.equal dir rule.targets.root
-        then
-          rule.targets.files |> Filename.Set.to_list |> Filename.Array.Set.of_sorted_list
-        else Filename.Array.Set.empty
-      in
-      if Filename.Array.Set.is_subset source_filenames_for_targets ~of_:source_filenames
+      if not (Filename.Set.is_empty rule.targets.dirs)
+      then
+        Code_error.raise
+          "Unexpected directory target in a Fallback rule"
+          [ "targets", Targets.Validated.to_dyn rule.targets ];
+      if Filename.Set.for_all rule.targets.files ~f:is_source_file
       then (* All targets are present *)
         acc
-      else if
-        Filename.Array.Set.are_disjoint source_filenames_for_targets source_filenames
+      else if not (Filename.Set.exists rule.targets.files ~f:is_source_file)
       then (* No target is present *)
         rule :: acc
       else (
-        let absent_targets =
-          Filename.Array.Set.diff source_filenames_for_targets source_filenames
-        in
-        let present_targets =
-          Filename.Array.Set.diff source_filenames_for_targets absent_targets
+        let present_targets, absent_targets =
+          Filename.Set.partition rule.targets.files ~f:is_source_file
         in
         let dir = Path.source (Path.Build.drop_build_context_exn rule.targets.root) in
         User_error.raise
@@ -324,14 +315,12 @@ let add_non_fallback_rules ~init ~dir ~source_filenames rules =
           ; Pp.text "The following targets are present:"
           ; Pp.enumerate
               ~f:Path.pp
-              (Filename.Array.Set.to_list_map
-                 present_targets
-                 ~f:(Path.relative_fname dir))
+              (Filename.Set.to_list_map present_targets ~f:(Path.relative_fname dir))
           ; Pp.nop
           ; Pp.text "The following targets are not:"
           ; Pp.enumerate
               ~f:Path.pp
-              (Filename.Array.Set.to_list_map absent_targets ~f:(Path.relative_fname dir))
+              (Filename.Set.to_list_map absent_targets ~f:(Path.relative_fname dir))
           ]))
 ;;
 
@@ -713,7 +702,7 @@ and load_build_directory_exn
         let copy_rules =
           create_copy_rules ~sub_dir ~dir ~non_target_source_filenames:source_filenames
         in
-        add_non_fallback_rules ~init:copy_rules ~dir ~source_filenames rules)
+        add_non_fallback_rules ~init:copy_rules ~source_filenames rules)
     in
     let* descendants_to_keep =
       descendants_to_keep build_dir build_dir_only_sub_dirs ~source_dirs rules_produced

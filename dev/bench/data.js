@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796390026250,
+  "lastUpdate": 1796390033967,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507440,6 +507440,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 52.7650873104,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4f4275dd15af13b836afe2050077f1a300c7e5e4",
+          "message": "test(install): reproduce internal error when destination escapes prefix (#17431)\n\nRecord the current behavior when an `install` stanza destination\n(`files`, `dirs`, or `glob_files` `with_prefix`) climbs above the\ninstallation prefix: Dune crashes with an internal\n`as_in_source_tree_exn` error instead of reporting a user error.\nDestinations that climb out of a section directory while staying inside\nthe installation prefix succeed. This PR adds only the reproduction,\nahead of #17429.",
+          "timestamp": "2026-12-04T13:51:22+01:00",
+          "tree_id": "24d670d3fd15450267cd1468125918e6185d30c3",
+          "url": "https://github.com/ocaml/dune/commit/4f4275dd15af13b836afe2050077f1a300c7e5e4"
+        },
+        "date": 1796390032836,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4765164347400001,
             "unit": "seconds"
           }
         ]

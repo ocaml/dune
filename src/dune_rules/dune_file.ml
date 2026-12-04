@@ -843,6 +843,7 @@ let stanzas_in_dir dir =
   | Some context ->
     if Path.Build.is_descendant dir ~of_:(Context_name.build_dir context)
     then
+      (* Skips a memo node per build-only directory, such as [.objs]. *)
       source_dune_file ~dir
       >>= function
       | None -> Memo.return None

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796353964176,
+  "lastUpdate": 1796354236361,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507005,6 +507005,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4258447392266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e969bcca6e0014505ee8c1b42dfc93d56264eae4",
+          "message": "refactor(engine): key load-dir memo on Path.Build.t and expose load_build_dir (#17413)\n\nKey the rule loader’s memo table on build paths and expose\n`load_build_dir`. Build-only callers no longer need to wrap paths or\nhandle impossible source and external cases.\n\nSource lookups now go directly through `Source_tree.find_dir` without a\nsecond cache. External directory listings remain memoized separately.\nThe `load-dir` debug event now covers only build and external\ndirectories.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T10:51:22+08:00",
+          "tree_id": "9bca2a91021c40091c8c8aa792afd45667001a13",
+          "url": "https://github.com/ocaml/dune/commit/e969bcca6e0014505ee8c1b42dfc93d56264eae4"
+        },
+        "date": 1796354234323,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.79273350584666,
             "unit": "seconds"
           }
         ]

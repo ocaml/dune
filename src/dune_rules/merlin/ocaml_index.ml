@@ -202,7 +202,7 @@ let project_rule sctx project =
       let dir = Path.Build.append_local (Context.build_dir ctx) root in
       Alias.make Alias0.ocaml_index ~dir
     in
-    let owner = Pkg_rules.package_of_dir_in_context root in
+    let owner = Pkg_rules.project_owner project in
     Rules.Produce.Alias.add_deps
       ocaml_index_alias
       (let open Action_builder.O in

@@ -35,9 +35,7 @@ let format_config ~dir =
   let+ value =
     Env_stanza_db.value_opt ~dir ~f:(fun (config : Dune_env.config) ->
       Memo.return config.format_config)
-  and+ default =
-    Scope.DB.find_by_dir dir >>| Scope.project >>| Dune_project.format_config
-  in
+  and+ default = Dune_file.find_project ~dir >>| Dune_project.format_config in
   Option.value value ~default
 ;;
 

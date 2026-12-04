@@ -59,10 +59,9 @@ let rocq_scopes_by_dir
             |> Rocq_lib.DB.create_from_rocqlib_stanzas ~parent ~find_db))
 ;;
 
-let rocq_stanzas_by_project_dir context projects_by_root rocq_stanzas =
-  List.map rocq_stanzas ~f:(fun (dir, stanza) ->
-    let project = Find_closest_source_dir.find_by_dir_exn projects_by_root ~dir in
-    Pkg_rules.project_output_root (Context.name context) project, (dir, stanza))
+let rocq_stanzas_by_project_dir context rocq_stanzas =
+  List.map rocq_stanzas ~f:(fun (dir, (stanza : Rocq_stanza.Theory.t)) ->
+    Pkg_rules.project_output_root (Context.name context) stanza.project, (dir, stanza))
   |> Path.Build.Map.of_list_multi
 ;;
 
@@ -71,7 +70,7 @@ let make context ~public_libs ~db_by_project_dir ~projects_by_root rocq_stanzas 
       Memo.lazy_ ~name:"rocq-scopes" (fun () ->
         let+ public_theories = public_theories context public_libs rocq_stanzas in
         let rocq_stanzas_by_project_dir =
-          rocq_stanzas_by_project_dir context projects_by_root rocq_stanzas
+          rocq_stanzas_by_project_dir context rocq_stanzas
         in
         rocq_scopes_by_dir
           db_by_project_dir

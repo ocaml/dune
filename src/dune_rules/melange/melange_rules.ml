@@ -449,14 +449,13 @@ let compute_promote_in_source ~promote_in_source ~project ~dir ~mode ~output ~sr
            in
            Path.reach ~from:dst_dir into_dir
          | Public_library { lib_dir; output_dir; target_dir = _ } ->
-           let root = Dune_project.root project in
-           if Option.is_some (Pkg_rules.package_of_dir_in_context root)
+           if Option.is_some (Pkg_rules.project_owner project)
            then
              User_error.raise
                ~loc:(Loc.in_dir dir)
                [ Pp.text "Promotion is not supported for mounted package sources." ];
            let into_dir =
-             let root = Path.Source.of_local root in
+             let root = Path.Source.of_local (Dune_project.root project) in
              let into_dir = Path.Source.append_local root output_dir in
              let segment = Path.drop_prefix_exn src_dir ~prefix:lib_dir in
              Path.Source.append_local into_dir segment

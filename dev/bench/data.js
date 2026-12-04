@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796398850285,
+  "lastUpdate": 1796399752403,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -709397,6 +709397,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.727838565966667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cbda3ccbfa700c8285a50376aee62f08345e5f6d",
+          "message": "test(tui): cover headless drawing colors (#17437)\n\nAdd headless tests that compare TUI drawing output against images styled\ndirectly with Notty. They cover 8-bit and 24-bit foreground and\nbackground colors, named ANSI colors, text attributes, and user-message\nstyles without requiring a terminal.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:40:50+08:00",
+          "tree_id": "bbd1695f16656b9f8f5b6684594e1a8311e1da0b",
+          "url": "https://github.com/ocaml/dune/commit/cbda3ccbfa700c8285a50376aee62f08345e5f6d"
+        },
+        "date": 1796399401249,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1913020797200002,
             "unit": "seconds"
           }
         ]

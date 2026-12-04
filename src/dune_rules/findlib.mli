@@ -39,7 +39,7 @@ val create_with_paths : paths:Path.t list -> Context_name.t -> t Memo.t
 
 (** Search this producer's installed metadata. *)
 val create_for_package
-  :  Context_name.t
+  :  lib_config:Lib_config.t
   -> package:Package.Name.t
   -> lib_root:Path.t
   -> t Memo.t

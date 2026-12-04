@@ -365,7 +365,6 @@ module DB = struct
       { context : Context.t
       ; installed_libs : Lib.DB.t
       ; lib_config : Lib_config.t
-      ; instrument_with : Lib_name.t list
       }
 
     let get =
@@ -382,11 +381,7 @@ module DB = struct
             then Lib.DB.of_paths context ~paths:[ lib_config.stdlib_dir ]
             else Lib.DB.installed context
           in
-          { context
-          ; installed_libs
-          ; lib_config
-          ; instrument_with = Context.instrument_with context
-          })
+          { context; installed_libs; lib_config })
         |> Memo.Lazy.force)
       |> Staged.unstage
     ;;
@@ -398,7 +393,6 @@ module DB = struct
         ~lib_config
         ~projects_by_root
         ~owner_libs
-        ~instrument_with
         context
         stanzas
         rocq_stanzas
@@ -423,6 +417,7 @@ module DB = struct
     in
     let scope_db make_db owner =
       let public_libs = owner_libs owner in
+      let instrument_with = Context.instrument_with context in
       public_libs, make_db ~scopes ~owner ~public_libs ~instrument_with ~package_scopes
     in
     let db_by_project_dir =
@@ -508,7 +503,6 @@ module DB = struct
                 ~projects_by_root
                 ~owner_libs:(fun owner ->
                   owner_db ctx ~package_scopes ~owner ~include_owner:true)
-                ~instrument_with:ctx.instrument_with
                 ctx.context
                 stanzas
                 rocq_stanzas
@@ -530,8 +524,13 @@ module DB = struct
             | Some (_, dependency) ->
               let* dependency, _ = Action_builder.evaluate_and_collect_facts dependency in
               let lib_root = Pkg_rules.Dependency.lib_root dependency in
-              let* findlib = Findlib.create_for_package context ~package:name ~lib_root in
               let* ctx = Context_libs.get context in
+              let* findlib =
+                Findlib.create_for_package
+                  ~lib_config:ctx.lib_config
+                  ~package:name
+                  ~lib_root
+              in
               let* ocaml = Context.ocaml ctx.context in
               let+ parent = package_db context name ~include_owner:false in
               let db =
@@ -539,7 +538,7 @@ module DB = struct
                   findlib
                   ~has_bigarray_library:(Ocaml.Version.has_bigarray_library ocaml.version)
                   ~parent:(Some parent)
-                  ~instrument_with:ctx.instrument_with
+                  ~instrument_with:(Context.instrument_with ctx.context)
               in
               Some (findlib, db)))
 
@@ -710,7 +709,7 @@ module DB = struct
       ~resolve
       ~resolve_lib_id
       ~all
-      ~instrument_with:ctx.instrument_with
+      ~instrument_with:(Context.instrument_with ctx.context)
   ;;
 
   let of_root root = Memo.exec (Lazy.force partition) root >>| fst

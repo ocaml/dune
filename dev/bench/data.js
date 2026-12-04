@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796398238877,
+  "lastUpdate": 1796398246715,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -507614,6 +507614,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 54.75059596995334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "084bfd1e71b8e193a32334e687ecf9f841b0c1d2",
+          "message": "fix(stdune): validate UTF-8 before JSON encoding (#17433)\n\n`Json.quote_characters_to_buf` previously checked only the leading byte\nclass and continuation-byte prefix (`0x80..0xbf`), letting overlong\nsequences, UTF-16 surrogates, and code points above `U+10FFFF` pass\nthrough verbatim into JSON strings.\n\n### Fix (`otherlibs/stdune/src/json.ml`)\n\nReplace the hand-rolled continuation-byte checks with OCaml stdlib's\n`Stdlib.String.get_utf_8_uchar` (matching `dune_sexp/escape.ml`):\n- ASCII (`0x20..0x7f`) stays on the single-byte fast path.\n- Valid multi-byte UTF-8 advances by `Uchar.utf_decode_length`.\n- Invalid bytes fall through to the existing U+FFFD (`\\xef\\xbf\\xbd`)\n  replacement path.\n\n| Newly rejected UTF-8 form | Example | Before | After |\n| --- | --- | --- | --- |\n| 2-byte overlong | `\\xc0\\x80` | `22 c0 80 22` | `22 ef bf bd ef bf bd\n22` |\n| 3-byte overlong | `\\xe0\\x80\\x80` | `22 e0 80 80 22` | `22 (ef bf bd)×3\n22` |\n| UTF-16 surrogate | `\\xed\\xa0\\x80` | `22 ed a0 80 22` | `22 (ef bf\nbd)×3 22` |\n| Above `U+10FFFF` | `\\xf4\\x90\\x80\\x80` | `22 f4 90 80 80 22` | `22 (ef\nbf bd)×4 22` |\n| Invalid 4-byte leader | `\\xf5\\x80\\x80\\x80` | `22 f5 80 80 80 22` | `22\n(ef bf bd)×4 22` |\n\n### Tests (`otherlibs/stdune/test/json_tests.ml`)\n\n- Flips the existing invalid-UTF-8 expect test to verify U+FFFD\nreplacement.\n- Adds boundary tests for valid 2-, 3-, and 4-byte UTF-8 sequences.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-04T23:11:55+08:00",
+          "tree_id": "44031801c526ba58bf22bcd9201eb23f26851f22",
+          "url": "https://github.com/ocaml/dune/commit/084bfd1e71b8e193a32334e687ecf9f841b0c1d2"
+        },
+        "date": 1796398245709,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5198698261066667,
             "unit": "seconds"
           }
         ]

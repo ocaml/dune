@@ -13,8 +13,6 @@ let copy_substring s buf start pos =
 ;;
 
 let rec quote_characters_to_buf s buf n start pos =
-  (* check if a character is a valid utf-8 continuation byte *)
-  let is_cb i = i < n && Char.code s.[i] land 0xc0 = 0x80 [@@inline] in
   if pos < n
   then (
     match s.[pos] with
@@ -28,16 +26,14 @@ let rec quote_characters_to_buf s buf n start pos =
     | '\000' .. '\031' as c ->
       escape s buf n start pos (Printf.sprintf "\\u%04x" (Char.code c))
     | '\032' .. '\127' -> quote_characters_to_buf s buf n start (pos + 1)
-    (* Check for valid UTF-8 *)
-    | '\xc0' .. '\xdf' when is_cb (pos + 1) ->
-      quote_characters_to_buf s buf n start (pos + 2)
-    | '\xe0' .. '\xef' when is_cb (pos + 1) && is_cb (pos + 2) ->
-      quote_characters_to_buf s buf n start (pos + 3)
-    | '\xf0' .. '\xf7' when is_cb (pos + 1) && is_cb (pos + 2) && is_cb (pos + 3) ->
-      quote_characters_to_buf s buf n start (pos + 4)
-    (* Replace unrepresentable bytes by the Unicode replacement character (0xFFFD),
-         encoded in UTF-8 *)
-    | _ -> escape s buf n start pos "\xef\xbf\xbd")
+    | _ ->
+      let decode = Stdlib.String.get_utf_8_uchar s pos in
+      if Uchar.utf_decode_is_valid decode
+      then quote_characters_to_buf s buf n start (pos + Uchar.utf_decode_length decode)
+      else
+        (* Replace unrepresentable bytes by the Unicode replacement character
+           (0xFFFD), encoded in UTF-8 *)
+        escape s buf n start pos "\xef\xbf\xbd")
   else copy_substring s buf start pos
 
 and escape s buf n start pos e =

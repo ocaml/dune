@@ -30,12 +30,7 @@ let loc_filename_arg_for_pp ~input_path ~loc_filename =
   if Path.equal input_path loc_filename
   then Command.Args.empty
   else (
-    let loc_filename =
-      match Path.as_in_build_dir loc_filename with
-      | Some file when Option.is_some (Pkg_rules.package_of_artifact_path file) ->
-        loc_filename
-      | _ -> Path.drop_optional_build_context_maybe_sandboxed loc_filename
-    in
+    let loc_filename = Pkg_rules.source_location_of_path loc_filename in
     S [ A "-loc-filename"; A (Path.to_string loc_filename) ])
 ;;
 

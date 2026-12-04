@@ -1013,10 +1013,7 @@ module Unprocessed = struct
         (fun (sctx, lib, for_) ->
            Dir_contents.modules_of_local_lib sctx lib ~for_
            >>| Modules.source_dirs
-           >>| Path.Set.map ~f:(fun dir ->
-             match Path.as_in_build_dir dir with
-             | Some dir -> Pkg_rules.source_location dir
-             | None -> dir))
+           >>| Path.Set.map ~f:Pkg_rules.source_location_of_path)
     in
     fun sctx lib ~for_ -> Memo.exec local (sctx, lib, for_)
   ;;

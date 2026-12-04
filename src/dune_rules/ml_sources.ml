@@ -1511,10 +1511,7 @@ let make
                   match module_ with
                   | Leaf m ->
                     let path = Module.Source.files m |> List.hd |> Module.File.path in
-                    (match Path.as_in_build_dir path with
-                     | Some path -> Pkg_rules.source_location path
-                     | None -> path)
-                    |> Path.to_string_maybe_quoted
+                    Pkg_rules.source_location_of_path path |> Path.to_string_maybe_quoted
                   | Map _ ->
                     Code_error.raise
                       "Module group was already inserted"

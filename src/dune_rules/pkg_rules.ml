@@ -161,6 +161,16 @@ let source_location path =
   | None -> Path.Build.drop_build_context_exn path |> Path.source
 ;;
 
+let source_location_of_path path =
+  match Path.as_in_build_dir path with
+  | None -> path
+  | Some build ->
+    let _, build = Path.Build.split_sandbox_root build in
+    (match package_of_artifact_path build with
+     | Some _ -> Path.build build
+     | None -> Path.drop_optional_build_context_maybe_sandboxed path)
+;;
+
 module Context_and_package = struct
   type t = Context_name.t * Package.Name.t
 

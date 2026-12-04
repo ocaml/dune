@@ -32,6 +32,10 @@ val disable_promotion_in_package : dir:Path.Build.t -> Action.Full.t -> Action.F
     path itself inside a mounted package. *)
 val source_location : Path.Build.t -> Path.t
 
+(** [source_location] for any path, ignoring a sandbox. Paths outside the
+    build directory are their own source location. *)
+val source_location_of_path : Path.t -> Path.t
+
 (** A memo key for a package in a context. *)
 module Context_and_package : Memo.Input with type t = Context_name.t * Package.Name.t
 

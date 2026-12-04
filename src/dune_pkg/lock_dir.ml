@@ -1,5 +1,4 @@
 open Import
-module Digest_feed = Dune_digest.Feed
 
 module Solver_env_disjunction = struct
   (* A disjunction of solver envs consisting of only platform-specific solver variables. *)
@@ -16,7 +15,6 @@ module Solver_env_disjunction = struct
   let normalize t = List.sort t ~compare:Solver_env.Variables.compare
   let equal a b = List.equal Solver_env.Variables.equal (normalize a) (normalize b)
   let hash t = List.hash Solver_env.Variables.hash (normalize t)
-  let repr = Repr.view (Repr.list Solver_env.Variables.repr) ~to_:normalize
 
   let encode t =
     let open Encoder in
@@ -52,14 +50,6 @@ module Conditional = struct
 
   let hash { condition; value } ~f =
     Tuple.T2.hash Solver_env_disjunction.hash f (condition, value)
-  ;;
-
-  let repr value_repr =
-    Repr.record
-      "lock-dir-conditional"
-      [ Repr.field "condition" Solver_env_disjunction.repr ~get:(fun t -> t.condition)
-      ; Repr.field "value" value_repr ~get:(fun t -> t.value)
-      ]
   ;;
 
   let to_dyn value_to_dyn { condition; value } =
@@ -113,7 +103,6 @@ module Conditional_choice = struct
   let singleton_all_platforms value = singleton Solver_env.Variables.empty value
   let equal value_equal = List.equal (Conditional.equal value_equal)
   let hash t ~f = List.hash (Conditional.hash ~f) t
-  let repr value_repr = Repr.list (Conditional.repr value_repr)
   let map ~f = List.map ~f:(Conditional.map ~f)
   let to_dyn value_to_dyn = Dyn.list (Conditional.to_dyn value_to_dyn)
 
@@ -361,18 +350,6 @@ module Build_command = struct
     | Action a -> Dyn.variant "Action" [ Action.to_dyn a ]
   ;;
 
-  let repr =
-    Repr.variant
-      "lock-dir-build-command"
-      [ Repr.case0 "Dune" ~test:(function
-          | Dune -> true
-          | Action _ -> false)
-      ; Repr.case "Action" Action.repr ~proj:(function
-          | Dune -> None
-          | Action action -> Some action)
-      ]
-  ;;
-
   module Fields = struct
     let dune = "dune"
     let action = "action"
@@ -448,14 +425,6 @@ module Dependency = struct
     Dyn.record [ "loc", Loc.to_dyn_hum loc; "name", Package_name.to_dyn name ]
   ;;
 
-  let repr =
-    Repr.record
-      "lock-dir-dependency"
-      [ Repr.field "loc" Loc.repr ~get:(fun t -> t.loc)
-      ; Repr.field "name" Package_name.repr ~get:(fun t -> t.name)
-      ]
-  ;;
-
   let decode =
     let open Decoder in
     let+ loc, name = located Package_name.decode in
@@ -470,7 +439,6 @@ module Dependencies = struct
 
   let equal = List.equal Dependency.equal
   let remove_locs = List.map ~f:Dependency.remove_locs
-  let repr = Repr.list Dependency.repr
   let to_dyn = Dyn.list Dependency.to_dyn
   let encode t = Dune_lang.List (List.map t ~f:Dependency.encode)
 end
@@ -538,7 +506,6 @@ module Depexts = struct
        { external_package_names; enabled_if = `Always })
   ;;
 
-  let repr = Repr.view Dune_sexp.repr ~to_:encode
   let remove_locs t = { t with enabled_if = Enabled_if.remove_locs t.enabled_if }
 end
 
@@ -629,30 +596,6 @@ module Pkg = struct
       , exported_env
       , Solver_env_disjunction.hash enabled_on_platforms )
   ;;
-
-  let repr =
-    Repr.record
-      "lock-dir-pkg"
-      [ Repr.field
-          "build_command"
-          (Conditional_choice.repr Build_command.repr)
-          ~get:(fun t -> t.build_command)
-      ; Repr.field "install_command" (Conditional_choice.repr Action.repr) ~get:(fun t ->
-          t.install_command)
-      ; Repr.field "depends" (Conditional_choice.repr Dependencies.repr) ~get:(fun t ->
-          t.depends)
-      ; Repr.field "depexts" (Repr.list Depexts.repr) ~get:(fun t -> t.depexts)
-      ; Repr.field "info" Pkg_info.repr ~get:(fun t -> t.info)
-      ; Repr.field
-          "exported_env"
-          (Repr.list (Action.Env_update.repr String_with_vars.repr))
-          ~get:(fun t -> t.exported_env)
-      ; Repr.field "enabled_on_platforms" Solver_env_disjunction.repr ~get:(fun t ->
-          t.enabled_on_platforms)
-      ]
-  ;;
-
-  let digest_feed hasher t = Digest_feed.repr repr hasher t
 
   let remove_locs
         { build_command

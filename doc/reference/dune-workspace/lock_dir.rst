@@ -44,6 +44,22 @@ changed if desired.
 
       The variables here cannot overlap with those defined in ``solver_env``.
 
+   .. describe:: (qualifiers <qualifier list>)
+
+      .. versionadded:: 3.26
+
+      The list of enabled qualifiers. Supported qualifiers are ``with-test``,
+      ``with-doc`` and ``with-dev-setup``. These qualifiers determine whether
+      the qualified dependencies (see :token:`~pkg-dep:filter`) are included in
+      the lock for the local packages. Qualifiers that are not listed are disabled.
+
+      If this field is absent, ``with-test`` is enabled, ``with-doc`` is
+      disabled and ``with-dev-setup`` is enabled if the project's
+      ``(lang dune)`` is 3.26 or later, disabled otherwise.
+
+      This field cannot be combined with any of these variables in
+      ``solver_env`` or ``unset_solver_vars``.
+
    .. describe:: (pins <name list>)
 
       .. versionadded:: 3.15

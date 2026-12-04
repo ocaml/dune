@@ -2,7 +2,7 @@ On systems with Landlock, package build and install commands cannot overwrite
 an installed dependency artifact outside the sandbox.
 
   $ make_lockdir
-  $ make_dune_project 3.25
+  $ make_dune_project 3.26
   $ cat > dune-workspace <<EOF
   > (lang dune 3.20)
   > (pkg enabled)

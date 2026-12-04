@@ -122,7 +122,11 @@ let%expect_test "encode/decode round trip test for lockdir with no deps" =
     ; ocaml = None
     ; repos = { complete = true; used = None }
     ; expanded_solver_variable_bindings =
-        { variable_values = []; unset_variables = [] }
+        { variable_values = []
+        ; unset_variables = []
+        ; qualifiers =
+            { with-test = local; with-doc = none; with-dev-setup = none }
+        }
     ; solved_for_platforms = ("<none>:1", [])
     }
     |}]
@@ -162,6 +166,7 @@ let%expect_test "encode/decode round trip test for lockdir with simple deps" =
            { Expanded_variable_bindings.variable_values =
                [ Package_variable_name.os, Variable_value.string "linux" ]
            ; unset_variables = [ Package_variable_name.os_family ]
+           ; qualifiers = Expanded_variable_bindings.empty.qualifiers
            }
          ~solved_for_platforms:[]
          ~portable_lock_dir:false
@@ -221,6 +226,8 @@ let%expect_test "encode/decode round trip test for lockdir with simple deps" =
     ; expanded_solver_variable_bindings =
         { variable_values = [ ("os", "linux") ]
         ; unset_variables = [ "os-family" ]
+        ; qualifiers =
+            { with-test = local; with-doc = none; with-dev-setup = none }
         }
     ; solved_for_platforms = ("<none>:1", [])
     }
@@ -437,7 +444,11 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
         ; used = Some [ opam_repo_serializable "https://github.com/ocaml/dune" ]
         }
     ; expanded_solver_variable_bindings =
-        { variable_values = []; unset_variables = [] }
+        { variable_values = []
+        ; unset_variables = []
+        ; qualifiers =
+            { with-test = local; with-doc = none; with-dev-setup = none }
+        }
     ; solved_for_platforms = ("<none>:1", [])
     }
     |}]
@@ -557,7 +568,11 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
               ]
         }
     ; expanded_solver_variable_bindings =
-        { variable_values = []; unset_variables = [] }
+        { variable_values = []
+        ; unset_variables = []
+        ; qualifiers =
+            { with-test = local; with-doc = none; with-dev-setup = none }
+        }
     ; solved_for_platforms = ("<none>:1", [])
     }
     |}]

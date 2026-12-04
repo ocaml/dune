@@ -1,5 +1,90 @@
 open Import
 
+module Qualifiers = struct
+  let value_enum = Repr.Enum.make "solver-env-with-value" [ "none", false; "local", true ]
+  let value_repr = Repr.Enum.repr value_enum
+  let value_to_string = Repr.Enum.to_string value_enum
+
+  type 'a t =
+    { with_test : 'a
+    ; with_doc : 'a
+    ; with_dev_setup : 'a
+    }
+
+  let repr a =
+    Repr.record
+      "solver-env-with"
+      [ Repr.field "with-test" a ~get:(fun t -> t.with_test)
+      ; Repr.field "with-doc" a ~get:(fun t -> t.with_doc)
+      ; Repr.field "with-dev-setup" a ~get:(fun t -> t.with_dev_setup)
+      ]
+  ;;
+
+  let equal equal { with_test; with_doc; with_dev_setup } t =
+    equal with_test t.with_test
+    && equal with_doc t.with_doc
+    && equal with_dev_setup t.with_dev_setup
+  ;;
+
+  let compare compare { with_test; with_doc; with_dev_setup } t =
+    let open Ordering.O in
+    let= () = compare with_test t.with_test in
+    let= () = compare with_doc t.with_doc in
+    compare with_dev_setup t.with_dev_setup
+  ;;
+
+  let hash hash { with_test; with_doc; with_dev_setup } =
+    Tuple.T3.hash hash hash hash (with_test, with_doc, with_dev_setup)
+  ;;
+
+  let unset = { with_test = None; with_doc = None; with_dev_setup = None }
+
+  let map { with_test; with_doc; with_dev_setup } ~f =
+    { with_test = f with_test; with_doc = f with_doc; with_dev_setup = f with_dev_setup }
+  ;;
+
+  let encode { with_test; with_doc; with_dev_setup } =
+    List.filter_map
+      [ Package_variable_name.with_test, with_test
+      ; Package_variable_name.with_doc, with_doc
+      ; Package_variable_name.with_dev_setup, with_dev_setup
+      ]
+      ~f:(fun (variable, enabled) ->
+        Option.some_if enabled (Package_variable_name.encode variable))
+  ;;
+
+  let decode =
+    let open Decoder in
+    let+ qualifiers = repeat (located Package_variable_name.decode) in
+    List.fold_left
+      qualifiers
+      ~init:{ with_test = false; with_doc = false; with_dev_setup = false }
+      ~f:(fun t (loc, variable) ->
+        if Package_variable_name.equal variable Package_variable_name.with_test
+        then { t with with_test = true }
+        else if Package_variable_name.equal variable Package_variable_name.with_doc
+        then { t with with_doc = true }
+        else if Package_variable_name.equal variable Package_variable_name.with_dev_setup
+        then { t with with_dev_setup = true }
+        else
+          User_error.raise
+            ~loc
+            [ Pp.textf "Unknown qualifier %S." (Package_variable_name.to_string variable)
+            ])
+  ;;
+
+  (* The Dune language version from which "with-dev-setup" applies to local
+     packages by default. *)
+  let dev_setup_enabled_since = 3, 26
+
+  let default ~dune_version =
+    { with_test = true
+    ; with_doc = false
+    ; with_dev_setup = dune_version >= dev_setup_enabled_since
+    }
+  ;;
+end
+
 module Variables = struct
   module T = struct
     type t = Variable_value.t Package_variable_name.Map.t
@@ -35,24 +120,6 @@ module Variables = struct
       Variable_value.equal value of_)
   ;;
 
-  let validate t ~loc =
-    match Package_variable_name.Map.find t Package_variable_name.with_test with
-    | Some v ->
-      if Variable_value.equal v Variable_value.true_
-      then
-        User_error.raise
-          ?loc
-          [ Pp.textf
-              "Setting the %S solver variable to 'true' is not currently supported. Dune \
-               already uses %S for local packages, but it cannot be applied to \
-               transitive dependencies."
-              Package_variable_name.(to_string with_test)
-              Package_variable_name.(to_string with_test)
-          ]
-      else ()
-    | None -> ()
-  ;;
-
   let encode t =
     let open Encoder in
     Package_variable_name.Map.to_list t
@@ -65,9 +132,7 @@ module Variables = struct
       located (repeat (pair Package_variable_name.decode Variable_value.decode))
     in
     match Package_variable_name.Map.of_list bindings with
-    | Ok t ->
-      validate t ~loc:(Some loc);
-      t
+    | Ok t -> t
     | Error (duplicate_key, a, b) ->
       User_error.raise
         ~loc
@@ -79,12 +144,7 @@ module Variables = struct
         ]
   ;;
 
-  let set t variable_name variable_value =
-    let t = Package_variable_name.Map.set t variable_name variable_value in
-    validate t ~loc:None;
-    t
-  ;;
-
+  let set = Package_variable_name.Map.set
   let get = Package_variable_name.Map.find
   let mem = Package_variable_name.Map.mem
   let extend a b = Package_variable_name.Map.superpose b a
@@ -184,43 +244,89 @@ module Variables = struct
 end
 
 module T = struct
-  type t = { variables : Variables.t }
+  type t =
+    { variables : Variables.t
+    ; qualifiers : bool Qualifiers.t
+    }
 
-  let to_dyn { variables } = Dyn.record [ "variables", Variables.to_dyn variables ]
-  let equal { variables } t = Variables.equal variables t.variables
-  let compare { variables } t = Variables.compare variables t.variables
+  let to_dyn { variables; qualifiers } =
+    Dyn.record
+      [ "variables", Variables.to_dyn variables
+      ; "qualifiers", Repr.to_dyn (Qualifiers.repr Qualifiers.value_repr) qualifiers
+      ]
+  ;;
+
+  let equal { variables; qualifiers } t =
+    Variables.equal variables t.variables
+    && Qualifiers.equal Bool.equal qualifiers t.qualifiers
+  ;;
+
+  let compare { variables; qualifiers } t =
+    let open Ordering.O in
+    let= () = Variables.compare variables t.variables in
+    Qualifiers.compare Bool.compare qualifiers t.qualifiers
+  ;;
 end
 
 include T
 include Comparable.Make (T)
 
-let hash { variables } = Variables.hash variables
-let make variables = { variables }
-let pp { variables } = Variables.pp variables
+let hash { variables; qualifiers } =
+  Tuple.T2.hash Variables.hash (Qualifiers.hash Bool.hash) (variables, qualifiers)
+;;
+
+let make variables qualifiers = { variables; qualifiers }
+
+let pp { variables; qualifiers } =
+  let qualifiers =
+    List.filter
+      [ Package_variable_name.with_test, qualifiers.with_test
+      ; Package_variable_name.with_doc, qualifiers.with_doc
+      ; Package_variable_name.with_dev_setup, qualifiers.with_dev_setup
+      ]
+      ~f:(fun (variable, _) -> not (Variables.mem variables variable))
+  in
+  Pp.vbox
+    (Pp.concat
+       ~sep:Pp.cut
+       [ Variables.pp variables
+       ; Pp.enumerate qualifiers ~f:(fun (variable, value) ->
+           Pp.textf
+             "%s = %s"
+             (Package_variable_name.to_string variable)
+             (Qualifiers.value_to_string value))
+       ])
+;;
+
 let variables t = t.variables
+let qualifiers t = t.qualifiers
 let get t = Variables.get t.variables
-let extend t variables = { variables = Variables.extend t.variables variables }
+let extend t variables = { t with variables = Variables.extend t.variables variables }
 
 let unset_multi t variable_names =
-  { variables = Variables.unset_multi t.variables variable_names }
+  { t with variables = Variables.unset_multi t.variables variable_names }
 ;;
 
 let add_sentinel_values_for_unset_platform_vars t =
-  { variables = Variables.add_sentinel_values_for_unset_platform_vars t.variables }
+  { t with variables = Variables.add_sentinel_values_for_unset_platform_vars t.variables }
+;;
+
+let without_test t =
+  { variables = Variables.unset t.variables Package_variable_name.with_test
+  ; qualifiers = { t.qualifiers with with_test = false }
+  }
 ;;
 
 let default_variables =
   [ ( Package_variable_name.opam_version
     , OpamVersion.to_string OpamVersion.current |> Variable_value.string )
-  ; Package_variable_name.with_doc, Variable_value.false_
-  ; Package_variable_name.with_dev_setup, Variable_value.false_
   ; Package_variable_name.post, Variable_value.true_
   ]
   |> List.fold_left ~init:Variables.empty ~f:(fun acc (name, value) ->
     Variables.set acc name value)
 ;;
 
-let combine ~current_system ~context ~unset =
+let combine ~dune_version ~current_system ~context ~qualifiers ~unset =
   let variables =
     [ current_system; context ]
     |> List.filter_opt
@@ -231,7 +337,36 @@ let combine ~current_system ~context ~unset =
     | None -> variables
     | Some unset -> Variables.unset_multi variables unset
   in
-  { variables }
+  let default = Qualifiers.default ~dune_version in
+  let { Qualifiers.with_test; with_doc; with_dev_setup } = qualifiers in
+  { variables
+  ; qualifiers =
+      { with_test = Option.value with_test ~default:default.with_test
+      ; with_doc = Option.value with_doc ~default:default.with_doc
+      ; with_dev_setup = Option.value with_dev_setup ~default:default.with_dev_setup
+      }
+  }
 ;;
 
-let to_env { variables } = Variables.to_env variables
+let to_env ~local { variables; qualifiers } variable =
+  match Variables.to_env variables variable with
+  | Some _ as value -> value
+  | None ->
+    (match OpamVariable.Full.scope variable with
+     | Self | Package _ -> None
+     | Global ->
+       let variable_name =
+         OpamVariable.Full.variable variable |> Package_variable_name.of_opam
+       in
+       let value =
+         if Package_variable_name.equal variable_name Package_variable_name.with_test
+         then Some qualifiers.with_test
+         else if Package_variable_name.equal variable_name Package_variable_name.with_doc
+         then Some qualifiers.with_doc
+         else if
+           Package_variable_name.equal variable_name Package_variable_name.with_dev_setup
+         then Some qualifiers.with_dev_setup
+         else None
+       in
+       Option.map value ~f:(fun value -> OpamVariable.B (value && local)))
+;;

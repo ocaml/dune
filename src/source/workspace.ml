@@ -23,6 +23,7 @@ module Lock_dir = struct
     ; path : Path.Source.t
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Solver_env.Variables.t option
+    ; qualifiers : bool option Solver_env.Qualifiers.t
     ; unset_solver_vars : Package_variable_name.Set.t option
     ; repositories : (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
     ; constraints : Dune_lang.Package_dependency.t list
@@ -42,6 +43,10 @@ module Lock_dir = struct
           ~get:(fun t -> t.version_preference)
       ; Repr.field "solver_env" (Repr.option Solver_env.Variables.repr) ~get:(fun t ->
           t.solver_env)
+      ; Repr.field
+          "qualifiers"
+          (Solver_env.Qualifiers.repr (Repr.option Solver_env.Qualifiers.value_repr))
+          ~get:(fun t -> t.qualifiers)
       ; Repr.field
           "unset_solver_vars"
           (Repr.option (Repr.abstract Package_variable_name.Set.to_dyn))
@@ -73,6 +78,7 @@ module Lock_dir = struct
         ; path
         ; version_preference
         ; solver_env
+        ; qualifiers
         ; unset_solver_vars
         ; repositories
         ; constraints
@@ -86,6 +92,7 @@ module Lock_dir = struct
       , path
       , version_preference
       , solver_env
+      , qualifiers
       , unset_solver_vars
       , repositories
       , constraints
@@ -99,6 +106,7 @@ module Lock_dir = struct
         ; path
         ; version_preference
         ; solver_env
+        ; qualifiers
         ; unset_solver_vars
         ; repositories
         ; constraints
@@ -115,6 +123,7 @@ module Lock_dir = struct
          version_preference
          t.version_preference
     && Option.equal Solver_env.Variables.equal solver_env t.solver_env
+    && Solver_env.Qualifiers.equal (Option.equal Bool.equal) qualifiers t.qualifiers
     && Option.equal Package_variable_name.Set.equal unset_solver_vars t.unset_solver_vars
     && List.equal
          (Tuple.T2.equal Loc.equal Dune_pkg.Pkg_workspace.Repository.Name.equal)
@@ -142,6 +151,10 @@ module Lock_dir = struct
         let+ path = field ~default:"dune.lock" "path" string in
         Path.Source.relative dir path
       and+ solver_env = field_o "solver_env" (located Solver_env.Variables.decode)
+      and+ qualifiers =
+        field_o
+          "qualifiers"
+          (Dune_lang.Syntax.since Stanza.syntax (3, 26) >>> Solver_env.Qualifiers.decode)
       and+ unset_solver_vars =
         field_o "unset_solver_vars" (repeat (located Package_variable_name.decode))
       and+ version_preference =
@@ -171,6 +184,39 @@ module Lock_dir = struct
               ];
         solve_for_platforms
       in
+      let qualifiers =
+        Option.iter qualifiers ~f:(fun (_ : bool Solver_env.Qualifiers.t) ->
+          List.iter
+            [ Package_variable_name.with_test
+            ; Package_variable_name.with_doc
+            ; Package_variable_name.with_dev_setup
+            ]
+            ~f:(fun variable ->
+              Option.iter solver_env ~f:(fun (loc, solver_env) ->
+                if Solver_env.Variables.mem solver_env variable
+                then
+                  User_error.raise
+                    ~loc
+                    [ Pp.textf
+                        "%S is set both in 'solver_env' and in 'qualifiers', which is \
+                         not allowed."
+                        (Package_variable_name.to_string variable)
+                    ]);
+              Option.iter unset_solver_vars ~f:(fun unset_solver_vars ->
+                List.iter unset_solver_vars ~f:(fun (loc, variable') ->
+                  if Package_variable_name.equal variable variable'
+                  then
+                    User_error.raise
+                      ~loc
+                      [ Pp.textf
+                          "%S is set in 'qualifiers' and unset in 'unset_solver_vars', \
+                           which is not allowed."
+                          (Package_variable_name.to_string variable)
+                      ]))));
+        match qualifiers with
+        | None -> Solver_env.Qualifiers.unset
+        | Some qualifiers -> Solver_env.Qualifiers.map qualifiers ~f:Option.some
+      in
       let solver_env = Option.map solver_env ~f:snd in
       Option.iter solver_env ~f:(fun solver_env ->
         Option.iter
@@ -193,6 +239,7 @@ module Lock_dir = struct
       { loc
       ; path
       ; solver_env
+      ; qualifiers
       ; unset_solver_vars
       ; version_preference
       ; repositories = repositories_of_ordered_set repositories
@@ -205,10 +252,15 @@ module Lock_dir = struct
     fields decode
   ;;
 
-  let combined_solver_env t ~current_system =
+  let combined_solver_env t ~dune_version ~current_system =
     Solver_env.combine
+      ~dune_version
       ~current_system
       ~context:(Option.bind t ~f:(fun t -> t.solver_env))
+      ~qualifiers:
+        (match t with
+         | None -> Solver_env.Qualifiers.unset
+         | Some t -> t.qualifiers)
       ~unset:(Option.bind t ~f:(fun t -> t.unset_solver_vars))
   ;;
 end

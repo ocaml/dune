@@ -46,10 +46,9 @@ let version_by_package_name ~platform local_packages (lock_dir : Lock_dir.t) =
       ]
 ;;
 
-let lock_dir_filter_env t =
+let lock_dir_solver_env t =
   Solver_stats.Expanded_variable_bindings.to_solver_env
     t.lock_dir.expanded_solver_variable_bindings
-  |> Solver_env.to_env
 ;;
 
 let unsatisfied_dependencies_error
@@ -78,11 +77,14 @@ let local_dependencies t name ~with_test ~include_depopts =
     then Lock_pkg.local_package_dependencies_with_depopts
     else Lock_pkg.local_package_dependencies
   in
+  let solver_env =
+    let solver_env = lock_dir_solver_env t in
+    if with_test then solver_env else Solver_env.without_test solver_env
+  in
   match
     resolve
       (Local_package.for_solver local_package)
-      ~env:(lock_dir_filter_env t)
-      ~with_test
+      ~solver_env
       ~packages:t.version_by_package_name
       ~dune_version:(Package_version.of_opam_package_version Dune_dep.version)
   with
@@ -95,8 +97,8 @@ let concrete_dependencies_of_local_package t name ~with_test =
   local_dependencies t name ~with_test ~include_depopts:false
 ;;
 
-let selected_dependencies_of_local_package t name ~with_test =
-  local_dependencies t name ~with_test ~include_depopts:true
+let selected_dependencies_of_local_package t name =
+  local_dependencies t name ~with_test:true ~include_depopts:true
 ;;
 
 let all_non_local_dependencies_of_local_packages t =

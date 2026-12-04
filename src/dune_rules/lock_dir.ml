@@ -235,15 +235,14 @@ let get_with_path =
       >>= function
       | Error e -> Memo.return (Error e)
       | Ok lock_dir ->
-        let+ workspace_lock_dir = get_workspace_lock_dir ctx in
-        (match workspace_lock_dir with
-         | None -> ()
-         | Some workspace_lock_dir ->
-           Solver_stats.Expanded_variable_bindings.validate_against_solver_env
-             lock_dir.expanded_solver_variable_bindings
-             (workspace_lock_dir.solver_env
-              |> Option.value ~default:Solver_env.Variables.empty
-              |> Solver_env.make));
+        let+ workspace_lock_dir = get_workspace_lock_dir ctx
+        and+ dune_version = Source_tree.root_dune_version () in
+        Solver_stats.Expanded_variable_bindings.validate_against_solver_env
+          lock_dir.expanded_solver_variable_bindings
+          (Workspace.Lock_dir.combined_solver_env
+             workspace_lock_dir
+             ~dune_version
+             ~current_system:None);
         Ok (path, lock_dir))
     |> Memo.Lazy.force)
   |> Staged.unstage

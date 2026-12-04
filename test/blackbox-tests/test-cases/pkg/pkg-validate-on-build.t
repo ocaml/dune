@@ -73,9 +73,9 @@ about the value of a variable.
   Error: The dependency solution relies on the assignment of the solver
   variable "os" to "macos" but the solver environment in the workspace would
   assign it the value "linux".
-  Hint: This can happen if the "solver_env" for the lockdir in the
-  dune-workspace file has changed since generating the lockdir. Regenerate the
-  lockdir by running:
+  Hint: This can happen if the "solver_env" or the "with-*" fields for the
+  lockdir in the dune-workspace file have changed. Regenerate the lockdir by
+  running:
   Hint: 'dune pkg lock'
   [1]
 
@@ -91,9 +91,9 @@ used during solving is later given a value in the workspace file:
   Error: The dependency solution relies on the variable "custom" not being
   assigned a value but the solver environment in the workspace would assign it
   the value "foo".
-  Hint: This can happen if the "solver_env" for the lockdir in the
-  dune-workspace file has changed since generating the lockdir. Regenerate the
-  lockdir by running:
+  Hint: This can happen if the "solver_env" or the "with-*" fields for the
+  lockdir in the dune-workspace file have changed. Regenerate the lockdir by
+  running:
   Hint: 'dune pkg lock'
   [1]
 
@@ -106,3 +106,44 @@ workspace.
   $ generate_workspace > dune-workspace <<EOF
   > (unset_solver_vars os)
   > EOF
+
+Changing the qualifiers in the workspace without regenerating the lockdir is
+also an error, since the lockdir records the qualifiers it was solved with.
+  $ generate_qualifiers_workspace() {
+  >  cat <<EOF
+  > (lang dune 3.26)
+  > (pkg enabled)
+  > (lock_dir
+  >  (repositories mock)
+  >  (solver_env
+  >   (os macos))
+  >  (qualifiers $1))
+  > (context
+  >  (default
+  >   (name default)))
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > EOF
+  > }
+
+  $ generate_qualifiers_workspace "with-test with-doc" > dune-workspace
+  $ dune pkg lock
+  Solution for dune.lock:
+  - b.0.0.1
+  - bar.0.0.1
+  $ build_pkg bar
+
+  $ generate_qualifiers_workspace "with-test" > dune-workspace
+  $ build_pkg bar
+  Error: The lock dir is not in sync with your dune-workspace "with-doc"
+  qualifier.
+  Hint: Regenerate the lockdir by running 'dune pkg lock'
+  [1]
+
+  $ generate_qualifiers_workspace "with-dev-setup" > dune-workspace
+  $ build_pkg bar
+  Error: The lock dir is not in sync with your dune-workspace "with-test",
+  "with-doc" and "with-dev-setup" qualifiers.
+  Hint: Regenerate the lockdir by running 'dune pkg lock'
+  [1]

@@ -28,11 +28,7 @@ val create_unvalidated
     solver variables of the lockdir, and its optional dependencies present in
     the universe. Raises a [User_error] if the formula can't be satisfied from
     the universe. *)
-val selected_dependencies_of_local_package
-  :  t
-  -> Package_name.t
-  -> with_test:bool
-  -> Package_name.t list
+val selected_dependencies_of_local_package : t -> Package_name.t -> Package_name.t list
 
 val dependency_digest
   :  Local_package.t Package_name.Map.t

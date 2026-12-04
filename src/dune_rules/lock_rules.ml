@@ -72,6 +72,10 @@ module Spec = struct
       ; ( "solver_env"
         , Dune_lang.to_sexp
             (Solver_env.Variables.encode (Solver_env.variables solver_env)) )
+      ; ( "qualifiers"
+        , Dune_lang.to_sexp
+            (Dune_lang.List
+               (Solver_env.Qualifiers.encode (Solver_env.qualifiers solver_env))) )
       ; ( "platform_overlays"
         , Dune_lang.to_sexp
             (Dune_lang.Encoder.list Solver_env.Variables.encode platform_overlays) )
@@ -240,6 +244,7 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
               |> Memo.of_non_reproducible_fiber))
        and+ solver_env_from_current_system =
          Action_builder.of_memo Lock_dir.Sys_vars.solver_env
+       and+ dune_version = Action_builder.of_memo (Source_tree.root_dune_version ())
        and+ pins =
          (* CR-soon Alizter: This pin logic (extracting workspace pins,
             combining with project pins) is duplicated in bin/pkg/lock.ml. The
@@ -275,6 +280,7 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
        let solver_env =
          Workspace.Lock_dir.combined_solver_env
            lock_dir
+           ~dune_version
            ~current_system:(Some solver_env_from_current_system)
        in
        let portable_lock_dir =

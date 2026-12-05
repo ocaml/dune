@@ -16,15 +16,16 @@ end
     [name@key] where [key] identifies its project if it is private. *)
 val lib_unique_name : Lib.t -> string
 
-(** Package of the library if it has one, its unique name otherwise. *)
-val pkg_or_lnu : Lib.t -> string
-
 (** {1 Parent ID}
 
     See odoc's [driver.mld]. *)
 
 (** Parent id of the pages of a package: [pkg]. *)
 val pkg_parent_id : Package.Name.t -> string
+
+(** Parent id of the pages of a package in the directory [dir] of its
+    documentation: [pkg/dir]. *)
+val pkg_page_parent_id : Package.Name.t -> dir:Path.Local.t -> string
 
 (** Parent id of the modules of a library:
     - [pkg/pkg.foo] for a public library [pkg.foo];

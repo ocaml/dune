@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796484002157,
+  "lastUpdate": 1796484390001,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -712268,6 +712268,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.9314092471666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d2d82e146e4374b62c87b5235cf101f6f09db7b",
+          "message": "refactor(engine): simplify matching directory target lookup in build_file_impl (#17468)\n\nWhen a rule does not produce a requested path inside a directory target,\nlook up the first path component relative to the rule root instead of\nscanning every directory target. Directory targets are single names\nrelative to that root, so at most one can match. The user-facing\ndiagnostic is unchanged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T23:17:12+08:00",
+          "tree_id": "c27f598e6bfb805ec805f1053a63f62abf39afcc",
+          "url": "https://github.com/ocaml/dune/commit/5d2d82e146e4374b62c87b5235cf101f6f09db7b"
+        },
+        "date": 1796484143776,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6182215662133337,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796482798712,
+  "lastUpdate": 1796483664280,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -712181,6 +712181,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.340450109333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9c8be12ceb28045842003cca4502bcd4018cf58f",
+          "message": "refactor(rules): use the compilation context directly for unused libraries (#17153)\n\nGenerate unused-library rules directly from the compilation context\ninstead of forwarding its fields through a one-use helper. Read the\nremaining fields only when there are compiled units to inspect.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T22:59:49+08:00",
+          "tree_id": "41f9537cf10836d95224edef3db88f72cb0dcca4",
+          "url": "https://github.com/ocaml/dune/commit/9c8be12ceb28045842003cca4502bcd4018cf58f"
+        },
+        "date": 1796483213118,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.9314092471666666,
             "unit": "seconds"
           }
         ]

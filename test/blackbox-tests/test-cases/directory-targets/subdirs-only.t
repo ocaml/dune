@@ -18,3 +18,6 @@ properly promoted.
   $ dune build foo
   $ ls foo/bar/baz/qux
   file2
+  $ dune clean
+  $ test ! -e foo/bar/file1
+  $ test ! -e foo/bar/baz/qux/file2

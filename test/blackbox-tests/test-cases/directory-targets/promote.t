@@ -166,3 +166,57 @@ directory target must see the regenerated files rather than stale source copies.
   $ dune build @consumer/check
   v2
   v2
+
+With (promote (only <glob>)), only matching files inside the directory target
+are promoted into the source tree, while non-matching files remain buildable
+from the directory target even after the source directory exists.
+
+  $ cd ..
+  $ mkdir promote-only; cd promote-only
+  $ make_directory_targets_project 3.0
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (mode (promote (only *.txt)))
+  >  (deps src (sandbox always))
+  >  (targets (dir dir))
+  >  (action
+  >   (bash "mkdir -p dir/sub; cat src > dir/keep.txt; cat src > dir/skip.bin; cat src > dir/sub/keep.txt")))
+  > EOF
+  $ echo v1 > src
+  $ dune build dir
+  $ find dir -type f | sort
+  dir/keep.txt
+  dir/sub/keep.txt
+  $ cat _build/default/dir/skip.bin
+  v1
+
+  $ echo v2 > src
+  $ dune build dir/skip.bin
+  $ cat _build/default/dir/skip.bin dir/keep.txt dir/sub/keep.txt
+  v2
+  v2
+  v2
+  $ test ! -e dir/skip.bin
+
+With --ignore-promoted-rules, once the promoted directory target exists in the
+source tree, Dune falls back to the promoted source files instead of running
+the rule.
+
+  $ cd ..
+  $ mkdir ignore-promoted; cd ignore-promoted
+  $ make_directory_targets_project 3.0
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (mode promote)
+  >  (deps (sandbox always))
+  >  (targets (dir dir))
+  >  (action
+  >   (bash "echo running-rule; mkdir -p dir/sub; echo generated > dir/a; echo nested > dir/sub/b")))
+  > EOF
+  $ dune build dir
+  running-rule
+  $ echo from-source > dir/a
+  $ dune build --ignore-promoted-rules dir/a dir/sub/b
+  $ cat _build/default/dir/a _build/default/dir/sub/b
+  from-source
+  nested

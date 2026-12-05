@@ -207,16 +207,16 @@ and redirect_out_atomic t ~ectx ~eenv fn =
 and redirect_in t ~ectx ~eenv inputs fn = redirect t ~ectx ~eenv ~in_:(inputs, fn) ()
 
 and redirect t ~ectx ~eenv ?in_ ?out () =
-  let stdin_from, release_in =
+  let stdin_from, redirected_in =
     match in_ with
-    | None -> eenv.stdin_from, ignore
+    | None -> eenv.stdin_from, None
     | Some (Stdin, fn) ->
       let in_ = Process.Io.file fn Process.Io.In in
-      in_, fun () -> Process.Io.release in_
+      in_, Some in_
   in
-  let stdout_to, stderr_to, release_out =
+  let stdout_to, stderr_to, redirected_out =
     match out with
-    | None -> eenv.stdout_to, eenv.stderr_to, ignore
+    | None -> eenv.stdout_to, eenv.stderr_to, None
     | Some (outputs, fn, perm) ->
       let out = Process.Io.file fn Process.Io.Out ~perm:(File_perm.to_unix_perm perm) in
       let stdout_to, stderr_to =
@@ -225,11 +225,18 @@ and redirect t ~ectx ~eenv ?in_ ?out () =
         | Stderr -> eenv.stdout_to, out
         | Outputs -> out, out
       in
-      stdout_to, stderr_to, fun () -> Process.Io.release out
+      stdout_to, stderr_to, Some out
   in
-  let+ () = exec t ~ectx ~eenv:{ eenv with stdin_from; stdout_to; stderr_to } in
-  release_in ();
-  release_out ()
+  Fiber.finalize_now
+    (fun () ->
+       let+ () = exec t ~ectx ~eenv:{ eenv with stdin_from; stdout_to; stderr_to } in
+       Option.iter redirected_in ~f:Process.Io.ensure_opened;
+       Option.iter redirected_out ~f:Process.Io.ensure_opened)
+    ~finally:(fun () ->
+      Exn.try_all
+        [ (fun () -> Option.iter redirected_in ~f:Process.Io.release)
+        ; (fun () -> Option.iter redirected_out ~f:Process.Io.release)
+        ])
 
 and exec_list ts ~ectx ~eenv : unit Fiber.t =
   match ts with

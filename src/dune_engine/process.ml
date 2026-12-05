@@ -307,7 +307,14 @@ module Io = struct
       t.status <- Closed;
       if Lazy.is_val t.channel
       then close_channel (Lazy.force t.channel)
-      else Fd.close (Lazy.force t.fd)
+      else if Lazy.is_val t.fd
+      then Fd.close (Lazy.force t.fd)
+  ;;
+
+  let ensure_opened t =
+    match t.status with
+    | Closed | Keep_open -> ()
+    | Close_after_exec -> ignore (Lazy.force t.fd : Fd.t)
   ;;
 
   let multi_use t = { t with status = Keep_open }

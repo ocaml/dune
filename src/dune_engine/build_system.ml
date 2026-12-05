@@ -902,10 +902,12 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
 (* A rule can have multiple targets but calls to [execute_rule] are memoized,
    so the rule will be executed only once. *)
 and build_file_impl path =
-  Load_rules.get_rule_or_source path
-  >>= function
-  | Source digest -> Memo.return (digest, File_target)
-  | Rule (path, rule) ->
+  match Path.destruct_build_dir path with
+  | `Outside path ->
+    let+ digest = Fs_memo.file_digest_exn ~loc:current_rule_loc path in
+    digest, File_target
+  | `Inside path ->
+    let* rule = Load_rules.get_rule_exn path in
     let* { facts = _; targets } =
       Memo.push_stack_frame
         (fun () -> execute_rule rule)
@@ -951,6 +953,22 @@ and build_file_impl path =
              matching_target
              target
          ])
+
+and current_rule_loc () =
+  Memo.get_call_stack ()
+  >>| List.find_map ~f:(fun frame ->
+    match
+      Memo.Stack_frame.as_instance_of
+        frame
+        ~of_:(Memo.Table.spec (Lazy.force execute_rule_memo))
+    with
+    | Some r -> Some (Rule.loc r)
+    | None ->
+      Memo.Stack_frame.as_instance_of
+        frame
+        ~of_:(Memo.Table.spec (Lazy.force execute_anonymous_action_memo))
+      |> Option.bind ~f:(fun (x : Anonymous_action.t) ->
+        Option.some_if (not @@ Loc.is_none x.loc) x.loc))
 
 and dep_on_anonymous_action anon =
   Action_builder.record_success
@@ -1074,26 +1092,7 @@ and execute_rule_memo =
 ;;
 
 let execute_action_stdout anon = execute_anonymous_action anon ~capture_stdout:true
-
-let () =
-  Load_rules.set_current_rule_loc (fun () ->
-    let+ stack = Memo.get_call_stack () in
-    List.find_map stack ~f:(fun frame ->
-      match
-        Memo.Stack_frame.as_instance_of
-          frame
-          ~of_:(Memo.Table.spec (Lazy.force execute_rule_memo))
-      with
-      | Some r -> Some (Rule.loc r)
-      | None ->
-        Option.bind
-          (Memo.Stack_frame.as_instance_of
-             frame
-             ~of_:(Memo.Table.spec (Lazy.force execute_anonymous_action_memo)))
-          ~f:(fun (x : Anonymous_action.t) ->
-            let loc = x.loc in
-            Option.some_if (not @@ Loc.is_none loc) loc)))
-;;
+let () = Load_rules.set_current_rule_loc current_rule_loc
 
 (* Here we are doing a O(log |S|) lookup in a set S of files in the build
    directory [dir]. We could memoize these lookups, but it doesn't seem to be

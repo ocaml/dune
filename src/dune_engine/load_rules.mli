@@ -60,8 +60,6 @@ val is_target : Path.Build.t -> is_target Memo.t
     opportunities for creating computation cycles. *)
 val is_under_directory_target : Path.Build.t -> bool Memo.t
 
-type rule_or_source =
-  | Source of Digest.t
-  | Rule of Path.Build.t * Rule.t
-
-val get_rule_or_source : Path.t -> rule_or_source Memo.t
+(** Return the rule that has the given file as target, raising a user error if
+    none exists. *)
+val get_rule_exn : Path.Build.t -> Rule.t Memo.t

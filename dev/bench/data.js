@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796481732497,
+  "lastUpdate": 1796481739319,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509528,6 +509528,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 46.57667666363333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2f24d9667e76ad2cab17f03d3ed84ae4ab32785",
+          "message": "refactor(cram): share correction generation (#17380)\n\nCompleted and timed-out cram tests now use the same code to compute and\nwrite corrections. Timeout handling still displays the partial diff,\nregisters it for promotion, and fails the test. The user-written\n`(cram)` action also drops internal parameters that never vary.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T22:27:31+08:00",
+          "tree_id": "6a9b7be3067615ad1ba3c1b926b3d152991f3207",
+          "url": "https://github.com/ocaml/dune/commit/b2f24d9667e76ad2cab17f03d3ed84ae4ab32785"
+        },
+        "date": 1796481738482,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4263425220733334,
             "unit": "seconds"
           }
         ]

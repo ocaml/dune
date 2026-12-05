@@ -134,6 +134,7 @@ val executables_implicit_empty_intf : t -> bool
 val accept_alternative_dune_file_name : t -> bool
 val strict_package_deps : t -> bool
 val cram : t -> bool
+val gitignore : t -> bool
 val info : t -> Package_info.t
 val warnings : t -> Warning.Settings.t
 val pins : t -> Pin_stanza.Project.t

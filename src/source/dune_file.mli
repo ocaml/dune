@@ -32,7 +32,12 @@ module Files : sig
   type t
 
   val default : t
-  val eval : t -> files:Filename.Array.Set.t -> Filename.Array.Set.t
+
+  val eval
+    :  t
+    -> gitignore:Gitignore.Stack.t
+    -> files:Filename.Array.Set.t
+    -> Filename.Array.Set.t
 end
 
 val files : t -> Files.t
@@ -44,6 +49,7 @@ val load
   :  dir:Path.Source.t
   -> Source_dir_status.t
   -> Dune_project.t
+  -> gitignore:Gitignore.Stack.t
   -> files:Filename.Array.Set.t
   -> parent:t option
   -> t option Memo.t

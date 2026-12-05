@@ -98,6 +98,7 @@ module Physical_input = struct
     ; dune_file : Dune_file.t option
     ; status : Source_dir_status.t
     ; project : Dune_project.t
+    ; gitignore : Gitignore.Stack.t
     }
 
   let repr = Repr.view Path.Source.repr ~to_:(fun { path; _ } -> path)
@@ -141,6 +142,27 @@ let error_unable_to_load ~path unix_error =
     ]
 ;;
 
+let gitignore_filename = Filename.of_string ".gitignore" |> Option.value_exn
+
+let load_gitignore_memo =
+  Memo.create
+    "source-tree-gitignore"
+    ~input:(module Path.Source)
+    ~cutoff:Gitignore.equal
+    (fun path -> Fs_memo.file_contents (In_source_dir path) >>| Gitignore.parse)
+;;
+
+let extend_gitignore ~project ~dir ~files stack =
+  if not (Dune_project.gitignore project)
+  then Memo.return Gitignore.Stack.empty
+  else if Filename.Array.Set.mem files gitignore_filename
+  then
+    Path.Source.relative_fname dir gitignore_filename
+    |> Memo.exec load_gitignore_memo
+    >>| Gitignore.Stack.add stack
+  else Memo.return stack
+;;
+
 let rec physical
           ~project
           ~default_vcs
@@ -149,10 +171,11 @@ let rec physical
           ~dirs
           ~sub_dirs
           ~dune_file
+          ~gitignore
           ~parent_status
   =
   let status_map =
-    Source_dir_status.Spec.eval sub_dirs ~dirs:(Filename.Array.Map.keys dirs)
+    Source_dir_status.Spec.eval sub_dirs ~gitignore ~dirs:(Filename.Array.Map.keys dirs)
   in
   Filename.Array.Map.filter_mapi dirs ~f:(fun fn file ->
     match eval_status ~status_map ~parent_status fn with
@@ -160,6 +183,7 @@ let rec physical
     | Some dir_status ->
       let path = Path.Source.relative_fname dir fn in
       let dirs_visited = Dirs_visited.add dirs_visited path file in
+      let gitignore = Gitignore.Stack.descend gitignore ~dir:(Filename.to_string fn) in
       Some
         { Dir0.sub_dir_status = dir_status
         ; sub_dir_as_t =
@@ -171,6 +195,7 @@ let rec physical
               ; dune_file
               ; status = dir_status
               ; project
+              ; gitignore
               }
             |> Memo.Node.read
         })
@@ -182,7 +207,9 @@ and virtual_ ~project ~sub_dirs ~parent_status ~dune_file ~init ~path =
     (* There's no files to read for virtual directories, but we still record
        their entries *)
     let dirs = Dune_file.sub_dirnames df in
-    let status_map = Source_dir_status.Spec.eval sub_dirs ~dirs in
+    let status_map =
+      Source_dir_status.Spec.eval sub_dirs ~gitignore:Gitignore.Stack.empty ~dirs
+    in
     let virtual_dirs =
       Filename.Array.Set.to_list_map dirs ~f:(fun fn ->
         match eval_status ~status_map ~parent_status fn with
@@ -216,17 +243,20 @@ and contents
       ~dune_file
       ~dirs_visited
       ~project
+      ~gitignore
       ~(dir_status : Source_dir_status.t)
   =
   let files = Dir_contents.files readdir in
-  let+ dune_file = Dune_file.load ~dir:path dir_status project ~files ~parent:dune_file in
+  let+ dune_file =
+    Dune_file.load ~dir:path dir_status project ~gitignore ~files ~parent:dune_file
+  in
   let files =
     let predicate =
       match dune_file with
       | None -> Dune_file.Files.default
       | Some dune_file -> Dune_file.files dune_file
     in
-    Dune_file.Files.eval predicate ~files
+    Dune_file.Files.eval predicate ~gitignore ~files
   in
   let vcs = Dir0.Vcs.get_vcs ~default:default_vcs ~readdir ~path in
   let sub_dirs =
@@ -244,6 +274,7 @@ and contents
         ~dirs:(Dir_contents.dirs readdir)
         ~sub_dirs
         ~dune_file
+        ~gitignore
         ~parent_status:dir_status
     in
     virtual_ ~project ~sub_dirs ~parent_status:dir_status ~dune_file ~path ~init:dirs
@@ -257,6 +288,7 @@ and find_dir_raw
       ~status
       ~dirs_visited
       ~project
+      ~gitignore
       ~path
       ~basename
   : Dir0.t Memo.t
@@ -288,7 +320,18 @@ and find_dir_raw
             ~f:(Only_packages.filter_packages_in_project ~vendored:(status = Vendored))
       >>| Option.value ~default:project
   in
-  contents readdir ~default_vcs ~path ~dune_file ~dirs_visited ~project ~dir_status:status
+  let* gitignore =
+    extend_gitignore ~project ~dir:path ~files:(Dir_contents.files readdir) gitignore
+  in
+  contents
+    readdir
+    ~default_vcs
+    ~path
+    ~dune_file
+    ~dirs_visited
+    ~project
+    ~gitignore
+    ~dir_status:status
 
 and physical_node =
   lazy
@@ -302,6 +345,7 @@ and physical_node =
             ; dune_file
             ; status
             ; project
+            ; gitignore
             } ->
           find_dir_raw
             ~default_vcs
@@ -311,7 +355,8 @@ and physical_node =
             ~dirs_visited
             ~dune_file
             ~status
-            ~project)
+            ~project
+            ~gitignore)
      |> Staged.unstage)
 
 and virtual_node =
@@ -328,7 +373,8 @@ and virtual_node =
             ~dune_file
             ~status
             ~dirs_visited:Dirs_visited.empty
-            ~project)
+            ~project
+            ~gitignore:Gitignore.Stack.empty)
      |> Staged.unstage)
 ;;
 
@@ -355,6 +401,13 @@ let root =
      | None -> Dune_project.anonymous ~dir:path Package_info.empty Package.Name.Map.empty)
     >>| Only_packages.filter_packages_in_project ~vendored:(dir_status = Vendored)
   in
+  let* gitignore =
+    extend_gitignore
+      ~project
+      ~dir:path
+      ~files:(Dir_contents.files readdir)
+      Gitignore.Stack.empty
+  in
   let* dirs_visited =
     Dir_contents.File.of_source_path path
     >>| function
@@ -368,6 +421,7 @@ let root =
     ~dune_file:None
     ~dirs_visited
     ~project
+    ~gitignore
     ~dir_status
 ;;
 

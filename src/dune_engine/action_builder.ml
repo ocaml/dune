@@ -63,7 +63,7 @@ module T = struct
     | Record :
         { res : 'a
         ; deps : Dep.Set.t
-        ; f : Dep.t -> Dep.Fact.t Memo.t
+        ; facts : Dep.Facts.t Memo.t
         }
         -> 'a t
     | Record_success : unit Memo.t -> unit t
@@ -105,7 +105,7 @@ module T = struct
   let all xs = All xs
   let all_unit xs = All_unit xs
   let of_memo memo = Of_memo memo
-  let record res deps ~f = Record { res; deps; f }
+  let record res deps ~facts = Record { res; deps; facts }
   let record_success memo = Record_success memo
   let exec_memo m i = Exec_memo (m, i)
   let goal t = Goal t
@@ -245,12 +245,12 @@ let rec eval : type a m. a t -> m eval_mode -> (a * m) Memo.t =
     let* x = memo in
     let+ y, deps = eval (f1 x) mode in
     f2 y, deps
-  | Record { res; deps; f } ->
+  | Record { res; deps; facts } ->
     (match mode with
      | Lazy -> Memo.return (res, deps)
      | Eager ->
        let open Memo.O in
-       let+ facts = Dep.Map.parallel_map deps ~f:(fun dep () -> f dep) in
+       let+ facts = facts in
        res, facts)
   | Record_success memo ->
     (match mode with
@@ -357,13 +357,14 @@ module Expert = struct
   let record_dep_on_source_file_exn res ~loc (src_path : Path.Source.t) =
     let path : Path.t = Path.source src_path in
     let dep = Dep.file path in
-    let f _ =
-      let open Memo.O in
-      let+ digest =
-        Fs_memo.file_digest_exn ~loc (Path.Outside_build_dir.In_source_dir src_path)
-      in
-      Dep.Fact.file path digest
+    let facts =
+      Memo.of_thunk (fun () ->
+        let open Memo.O in
+        let+ digest =
+          Fs_memo.file_digest_exn ~loc (Path.Outside_build_dir.In_source_dir src_path)
+        in
+        Dep.Facts.singleton dep (Dep.Fact.file path digest))
     in
-    record res (Dep.Set.singleton dep) ~f
+    record res (Dep.Set.singleton dep) ~facts
   ;;
 end

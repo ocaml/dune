@@ -57,8 +57,10 @@ val goal : 'a t -> 'a t
     build rule dependencies. *)
 val of_memo : 'a Memo.t -> 'a t
 
-(** Record the given set as dependencies of the action produced by the action builder. *)
-val record : 'a -> Dep.Set.t -> f:(Dep.t -> Dep.Fact.t Memo.t) -> 'a t
+(** Record the given set as dependencies of the action produced by the action builder.
+    Consider passing [Memo.of_thunk] for [facts] to delay forcing the computation until
+    the action builder is evaluated eagerly. *)
+val record : 'a -> Dep.Set.t -> facts:Dep.Facts.t Memo.t -> 'a t
 
 (** Record a given Memo computation as a "dependency" of the action builder, i.e., require
     that it must succeed. Consider passing [Memo.of_thunk] to delay forcing the computation

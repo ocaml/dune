@@ -893,9 +893,13 @@ module Lifecycle = struct
     ; active_sessions : (Session.Id.t, active_session) Table.t
     }
 
+  let active_where = ref None
+  let current_where () = !active_where
+
   let create ~root ~where ~registry:registry_mode ~server =
     let registry = Rpc_registry.create ~root ~where registry_mode in
     Rpc_registry.register registry;
+    active_where := Some where;
     { registry; server; active_sessions = Table.create (module Session.Id) 16 }
   ;;
 
@@ -915,7 +919,9 @@ module Lifecycle = struct
          Fiber.finalize
            (fun () -> Csexp_rpc.Server.stop t.server)
            ~finally:(fun () -> close_all t.active_sessions))
-      ~finally:(fun () -> Rpc_registry.cleanup t.registry)
+      ~finally:(fun () ->
+        active_where := None;
+        Rpc_registry.cleanup t.registry)
   ;;
 
   let run t handler =

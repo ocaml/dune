@@ -178,9 +178,13 @@ let exec ~(ectx : context) ~(eenv : env) prog args =
   Server.with_active ~ectx (fun action_id active_action ->
     let env =
       let where =
-        match Root.Rpc.Where.default () with
-        | `Unix path -> `Unix (Path.to_absolute_filename (Path.of_string path))
-        | where -> where
+        match Root.Rpc.Server.Lifecycle.current_where () with
+        | None ->
+          User_error.raise
+            ~loc:ectx.rule_loc
+            [ Pp.text "Dune RPC server is not running." ]
+        | Some (`Unix path) -> `Unix (Path.to_absolute_filename (Path.of_string path))
+        | Some (`Ip _ as where) -> where
       in
       Dune_rpc.Where.add_to_env where eenv.env
       |> Env.add

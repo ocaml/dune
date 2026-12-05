@@ -67,8 +67,7 @@ succeed while plugin runners see no active RPC server.
   > EOF
   $ dune build --root plugin_test plugin/fake_plugin.exe
 
-When RPC cannot start, action plugins currently spawn the executable against the
-unbound default address instead of failing before spawning it:
+When RPC cannot start, action plugins fail before spawning the executable:
 
   $ rm -rf plugin_test/_build/.rpc
   $ : > plugin_test/_build/.rpc
@@ -83,21 +82,18 @@ unbound default address instead of failing before spawning it:
   1 | (rule
   2 |  (target out)
   3 |  (action (dynamic-run ../plugin/fake_plugin.exe)))
-  fake plugin spawned
+  Error: Dune RPC server is not running.
   Leaving directory 'plugin_test'
   [1]
 
-Rule plugins likewise spawn the executable against the unbound default address:
+Rule plugins likewise fail before spawning the executable:
 
   $ cat > plugin_test/use/dune <<'EOF'
   > (plugin.fake)
   > EOF
   $ dune build --root plugin_test use
   Entering directory 'plugin_test'
-  File "use/dune", line 1, characters 0-13:
-  1 | (plugin.fake)
-      ^^^^^^^^^^^^^
-  Error: Rule plugin "fake" exited with code 1.
-  fake plugin spawned
+  Error: Dune RPC server is not running.
+  -> required by rule plugin fake
   Leaving directory 'plugin_test'
   [1]

@@ -430,7 +430,11 @@ let filenames_outside_build_dir (dir : Path.Outside_build_dir.t) =
 ;;
 
 let rec build_alias alias = Memo.exec (Lazy.force build_alias_memo) alias
-and build_file_digest path = Memo.exec (Lazy.force build_file_memo) path >>| fst
+
+and build_file_digest path =
+  match Path.destruct_build_dir path with
+  | `Outside path -> Fs_memo.file_digest_exn ~loc:current_rule_loc path
+  | `Inside path -> Memo.exec (Lazy.force build_file_memo) path >>| fst
 
 and build_directory_targets path =
   let+ (_ : Digest.t), kind = Memo.exec (Lazy.force build_file_memo) path in
@@ -441,7 +445,7 @@ and build_directory_targets path =
       ~needs_stack_trace:true
       [ Pp.textf
           "%S is not a directory."
-          (Path.to_string (Path.drop_optional_build_context path))
+          (Path.to_string (Path.drop_optional_build_context (Path.build path)))
       ]
 
 and eval_pred file_selector = Memo.exec (Lazy.force eval_pred_memo) file_selector
@@ -902,57 +906,52 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
 (* A rule can have multiple targets but calls to [execute_rule] are memoized,
    so the rule will be executed only once. *)
 and build_file_impl path =
-  match Path.destruct_build_dir path with
-  | `Outside path ->
-    let+ digest = Fs_memo.file_digest_exn ~loc:current_rule_loc path in
-    digest, File_target
-  | `Inside path ->
-    let* rule = Load_rules.get_rule_exn path in
-    let* { facts = _; targets } =
-      Memo.push_stack_frame
-        (fun () -> execute_rule rule)
-        ~human_readable_description:(fun () ->
-          Pp.text (Path.to_string_maybe_quoted (Path.build path)))
-    in
-    (match Targets.Produced.find_any targets path with
-     | Some (Left digest) -> Memo.return (digest, File_target)
-     | Some (Right contents) ->
-       let digest = Targets.Produced.digest_dir_contents contents in
-       Memo.return (digest, Dir_target { targets })
-     | None ->
-       (* CR-someday amokhov: The most important reason we end up here is
+  let* rule = Load_rules.get_rule_exn path in
+  let* { facts = _; targets } =
+    Memo.push_stack_frame
+      (fun () -> execute_rule rule)
+      ~human_readable_description:(fun () ->
+        Pp.text (Path.to_string_maybe_quoted (Path.build path)))
+  in
+  match Targets.Produced.find_any targets path with
+  | Some (Left digest) -> Memo.return (digest, File_target)
+  | Some (Right contents) ->
+    let digest = Targets.Produced.digest_dir_contents contents in
+    Memo.return (digest, Dir_target { targets })
+  | None ->
+    (* CR-someday amokhov: The most important reason we end up here is
         [No_such_file]. I think some of the outcomes above are impossible
         but some others will benefit from a better error. To be refined. *)
-       let target =
-         Path.Build.drop_build_context_exn path |> Path.Source.to_string_maybe_quoted
-       in
-       let matching_dirs =
-         Filename.Set.to_list_map rule.targets.dirs ~f:(fun dir ->
-           (* CR-someday rleshchinskiy: This test can probably be simplified. *)
-           let dir = Path.Build.relative_fname rule.targets.root dir in
-           match Path.Build.is_descendant path ~of_:dir with
-           | true -> [ dir ]
-           | false -> [])
-         |> List.concat
-       in
-       let matching_target =
-         match matching_dirs with
-         | [ dir ] ->
-           Path.Build.drop_build_context_exn dir |> Path.Source.to_string_maybe_quoted
-         | [] | _ :: _ ->
-           Code_error.raise
-             "Multiple matching directory targets"
-             [ "targets", Targets.Validated.to_dyn rule.targets ]
-       in
-       User_error.raise
-         ~loc:(Rule.loc rule)
-         ~needs_stack_trace:true
-         [ Pp.textf
-             "This rule defines a directory target %S that matches the requested path %S \
-              but the rule's action didn't produce it"
-             matching_target
-             target
-         ])
+    let target =
+      Path.Build.drop_build_context_exn path |> Path.Source.to_string_maybe_quoted
+    in
+    let matching_dirs =
+      Filename.Set.to_list_map rule.targets.dirs ~f:(fun dir ->
+        (* CR-someday rleshchinskiy: This test can probably be simplified. *)
+        let dir = Path.Build.relative_fname rule.targets.root dir in
+        match Path.Build.is_descendant path ~of_:dir with
+        | true -> [ dir ]
+        | false -> [])
+      |> List.concat
+    in
+    let matching_target =
+      match matching_dirs with
+      | [ dir ] ->
+        Path.Build.drop_build_context_exn dir |> Path.Source.to_string_maybe_quoted
+      | [] | _ :: _ ->
+        Code_error.raise
+          "Multiple matching directory targets"
+          [ "targets", Targets.Validated.to_dyn rule.targets ]
+    in
+    User_error.raise
+      ~loc:(Rule.loc rule)
+      ~needs_stack_trace:true
+      [ Pp.textf
+          "This rule defines a directory target %S that matches the requested path %S \
+           but the rule's action didn't produce it"
+          matching_target
+          target
+      ]
 
 and current_rule_loc () =
   Memo.get_call_stack ()
@@ -1020,7 +1019,7 @@ and eval_pred_impl g =
      | Under_directory_target { directory_target_ancestor = _ } ->
        (* To evaluate a glob in a generated directory, we have no choice but to build the
           whole directory and examine its contents. *)
-       let+ path_map = build_directory_targets dir in
+       let+ path_map = build_directory_targets build_dir in
        (match Targets.Produced.find_dir path_map build_dir with
         | Some files_and_digests ->
           Filename_set.create
@@ -1066,10 +1065,9 @@ and eval_pred_memo =
 
 and build_file_memo =
   lazy
-    (Memo.create_with_store
+    (Memo.create
        "build-file"
-       ~store:(module Path.Table)
-       ~input:(module Path)
+       ~input:(module Path.Build)
        ~cutoff:(Tuple.T2.equal Digest.equal target_kind_equal)
        build_file_impl)
 
@@ -1113,7 +1111,7 @@ let file_exists fn =
      | Build { rules_here; _ } ->
        Memo.return (Filename.Map.mem rules_here.by_file_targets (Path.basename fn))
      | Under_directory_target { directory_target_ancestor } ->
-       let+ path_map = build_directory_targets (Path.build directory_target_ancestor) in
+       let+ path_map = build_directory_targets directory_target_ancestor in
        (* Note that in the case of directory targets, we also check if directories exist. *)
        Targets.Produced.mem_any path_map (Path.as_in_build_dir_exn fn))
 ;;
@@ -1132,7 +1130,7 @@ let files_of ~dir =
        |> Filename_set.create ~dir
        |> Memo.return
      | Under_directory_target { directory_target_ancestor } ->
-       let+ path_map = build_directory_targets (Path.build directory_target_ancestor) in
+       let+ path_map = build_directory_targets directory_target_ancestor in
        let filenames =
          match Targets.Produced.find_dir path_map build_dir with
          | Some files -> Filename.Array.Map.keys files
@@ -1418,8 +1416,15 @@ let build_file p =
 ;;
 
 let build_dir p =
-  let+ (_ : Digest.t Targets.Produced.t) = build_directory_targets p in
-  ()
+  match Path.destruct_build_dir p with
+  | `Outside path ->
+    let+ (_ : Digest.t) = Fs_memo.file_digest_exn ~loc:current_rule_loc path in
+    User_error.raise
+      ~needs_stack_trace:true
+      [ Pp.textf "%S is not a directory." (Path.to_string p) ]
+  | `Inside path ->
+    let+ (_ : Digest.t Targets.Produced.t) = build_directory_targets path in
+    ()
 ;;
 
 (* CR-someday amokhov: Try running [Io.read_file] in a separate thread. *)

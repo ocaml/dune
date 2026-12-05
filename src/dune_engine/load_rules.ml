@@ -61,19 +61,37 @@ module Build_directory = struct
       { t with dir = Path.Build.parent_exn t.dir; sub_dir })
   ;;
 
-  let find dir =
+  let find dir : t option Memo.t =
     match Dpath.Target_dir.of_target dir with
-    | Regular Root | Invalid _ -> Memo.return None
-    | Anonymous_action _ ->
+    | Regular Root -> Memo.return None
+    | Anonymous_action _ | Invalid _ ->
+      let+ loc = Current_rule_loc.get () in
       User_error.raise
+        ?loc
         [ Pp.textf
             "%s is an internal directory reserved by Dune."
             (Path.Build.to_string_maybe_quoted dir)
         ]
     | Regular (With_context (context_name, sub_dir)) ->
-      let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
-      Option.map (Context_name.Map.find contexts context_name) ~f:(fun context_type ->
-        { dir; context_name; context_type; sub_dir })
+      let* contexts = Memo.Lazy.force (Build_config.get ()).contexts in
+      (match Context_name.Map.find contexts context_name with
+       | Some context_type ->
+         Memo.return (Some { dir; context_name; context_type; sub_dir })
+       | None ->
+         let+ loc = Current_rule_loc.get () in
+         let candidates =
+           Context_name.Map.to_list_map contexts ~f:(fun name _ ->
+             Context_name.to_string name)
+         in
+         User_error.raise
+           ?loc
+           [ Pp.textf
+               "Trying to load %s but build context %s doesn't exist."
+               (Path.Build.to_string_maybe_quoted dir)
+               (Context_name.to_string context_name)
+           ]
+           ~hints:
+             (User_message.did_you_mean (Context_name.to_string context_name) ~candidates))
   ;;
 end
 
@@ -168,36 +186,9 @@ let remove_old_sub_dirs_in_anonymous_actions_dir ~dir ~(subdirs_to_keep : Subdir
       | _ -> ())
 ;;
 
-let no_rule_found ~loc fn =
-  let fail () =
-    User_error.raise ?loc [ Pp.textf "No rule found for %s" (Dpath.describe_target fn) ]
-  in
-  match Dpath.analyse_target fn with
-  | Other _ -> fail ()
-  | Regular (ctx, _) ->
-    let+ contexts = Memo.Lazy.force (Build_config.get ()).contexts in
-    if Context_name.Map.mem contexts ctx
-    then fail ()
-    else (
-      let candidates =
-        Context_name.Map.to_list_map contexts ~f:(fun name _ ->
-          Context_name.to_string name)
-      in
-      User_error.raise
-        ?loc
-        [ Pp.textf
-            "Trying to build %s but build context %s doesn't exist."
-            (Path.Build.to_string_maybe_quoted fn)
-            (Context_name.to_string ctx)
-        ]
-        ~hints:(User_message.did_you_mean (Context_name.to_string ctx) ~candidates))
-  | Alias _ | Anonymous_action _ ->
-    (* We never lookup such actions by target name, and their parent is under
-       _build/.actions which load_dir rejects before no_rule_found is reached. *)
-    Code_error.raise
-      ?loc
-      "Build_system.no_rule_found got anonymous action path"
-      [ "fn", Path.Build.to_dyn fn ]
+let no_rule_found fn =
+  let+ loc = Current_rule_loc.get () in
+  User_error.raise ?loc [ Pp.textf "No rule found for %s" (Dpath.describe_target fn) ]
 ;;
 
 let copy_source_action ~src_path ~build_path : Action.Full.t Action_builder.t =
@@ -819,9 +810,7 @@ let get_rule_or_source path =
     get_rule path
     >>= (function
      | Some rule -> Memo.return (Rule (path, rule))
-     | None ->
-       let* loc = Current_rule_loc.get () in
-       no_rule_found ~loc path)
+     | None -> no_rule_found path)
 ;;
 
 let get_alias_definition alias =

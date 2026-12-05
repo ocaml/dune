@@ -39,7 +39,7 @@ the rule's source location:
   2 |  (target out)
   3 |  (deps %{workspace_root}/_build/nonexistent/foo)
   4 |  (action (write-file out ok)))
-  Error: Trying to build _build/nonexistent/foo but build context nonexistent
+  Error: Trying to load _build/nonexistent but build context nonexistent
   doesn't exist.
   [1]
 
@@ -75,7 +75,7 @@ than crashing in Load_rules:
   >  (action (echo ok)))
   > EOF
   $ dune build @actions-invalid-ctx-dep 2>&1
-  Error: No rule found for _build/.actions/.bad/foo
+  Error: _build/.actions/.bad is an internal directory reserved by Dune.
   -> required by alias actions-invalid-ctx-dep in dune:1
   [1]
 
@@ -152,7 +152,13 @@ returning empty results:
   >  (action (echo ok)))
   > EOF
   $ dune build @glob-invalid-dir 2>&1
-  ok
+  Error: _build/.foo is an internal directory reserved by Dune.
+  -> required by { dir = In_build_dir ".foo"
+     ; predicate = Element (Glob "*")
+     ; only_generated_files = false
+     }
+  -> required by alias glob-invalid-dir in dune:1
+  [1]
 
   $ cat >dune <<EOF
   > (rule
@@ -161,7 +167,14 @@ returning empty results:
   >  (action (echo ok)))
   > EOF
   $ dune build @glob-nonexistent-ctx 2>&1
-  ok
+  Error: Trying to load _build/nonexistent but build context nonexistent
+  doesn't exist.
+  -> required by { dir = In_build_dir "nonexistent"
+     ; predicate = Element (Glob "*")
+     ; only_generated_files = false
+     }
+  -> required by alias glob-nonexistent-ctx in dune:1
+  [1]
 
   $ cat >dune <<EOF
   > (rule
@@ -170,9 +183,11 @@ returning empty results:
   >  (action (echo ok)))
   > EOF
   $ dune build @invalid-dir-dep 2>&1
-  Error: No rule found for _build/.foo/bar
+  Error: _build/.foo is an internal directory reserved by Dune.
   -> required by alias invalid-dir-dep in dune:1
   [1]
 
   $ dune describe targets --context nonexistent 2>&1
-  
+  Error: Trying to load _build/nonexistent but build context nonexistent
+  doesn't exist.
+  [1]

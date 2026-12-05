@@ -419,3 +419,22 @@ let%expect_test "csexp server stop after serve releases tcp port" =
   print_endline "rebound";
   [%expect {| rebound |}]
 ;;
+
+let%expect_test "csexp server close_listening closes and unlinks unix socket" =
+  let tmp_dir = temp_rpc_dir () in
+  let sock_path = Path.to_string (Path.relative tmp_dir "close.sock") in
+  let addr = Unix.ADDR_UNIX sock_path in
+  let s = server addr in
+  printfn "exists before: %b" (Fpath.exists sock_path);
+  Server.close_listening s;
+  printfn "exists after: %b" (Fpath.exists sock_path);
+  let s2 = server addr in
+  Server.close_listening s2;
+  print_endline "rebound";
+  [%expect
+    {|
+    exists before: true
+    exists after: false
+    rebound
+    |}]
+;;

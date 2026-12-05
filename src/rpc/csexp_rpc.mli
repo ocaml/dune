@@ -52,6 +52,9 @@ module Server : sig
       clients can connect. *)
   val stop : t -> unit Fiber.t
 
+  (** Synchronously close a server before [serve] has been called. *)
+  val close_listening : t -> unit
+
   (** [serve t] accepts clients from [t]. It must be called at most once. *)
   val serve : t -> Session.t Fiber.Stream.In.t Fiber.t
 

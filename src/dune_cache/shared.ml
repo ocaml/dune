@@ -289,7 +289,14 @@ module File_restore = struct
 
   let copy ~src ~dst =
     (try Io.copy_file ~overwrite:true ~src ~dst () with
-     | Sys_error _ -> raise_notrace (E Not_found_in_cache));
+     | Sys_error _ ->
+       Fpath.unlink_no_err (Path.to_string dst);
+       raise_notrace (E Not_found_in_cache)
+     | exn ->
+       (* A copy that fails partway leaves a partial target behind, and the
+          caller only unwinds the targets that were copied successfully. *)
+       Fpath.unlink_no_err (Path.to_string dst);
+       raise_notrace (E (Error exn)));
     let src = Path.to_string src in
     match Unix.stat src with
     | exception Unix.Unix_error _ -> ()

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796451055438,
+  "lastUpdate": 1796451380892,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509093,6 +509093,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43879753379333336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9474a046bd32c74d84389f09058019c4b7cee478",
+          "message": "fix(engine): report non-ENOENT errors when reading build dirs for cleanup (#17459)\n\nDune now reports permission and I/O errors when it cannot read a build\ndirectory during stale artifact cleanup, rather than silently leaving\nstale artifacts behind. A missing build directory is still ignored\nbecause it may not have been created yet.\n\nThis fixes the behavior reproduced in #17411.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T13:53:09+08:00",
+          "tree_id": "88d12e516f0c70a04ab73d40cc573a930cd99a4e",
+          "url": "https://github.com/ocaml/dune/commit/9474a046bd32c74d84389f09058019c4b7cee478"
+        },
+        "date": 1796451379529,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.06550495433999,
             "unit": "seconds"
           }
         ]

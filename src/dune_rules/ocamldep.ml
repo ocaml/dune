@@ -93,7 +93,6 @@ let read_immediate_deps_words ~sandbox ~sctx ~obj_dir ~ml_kind unit =
     |> Memo.map ~f:(fun output ->
       Some (String.split_lines output |> parse_deps_exn ~file:source_path))
     |> Action_builder.of_memo
-    |> Action_builder.memoize "Ocamldep.read_immediate_deps_words"
 ;;
 
 let read_immediate_deps_of ~sandbox ~sctx ~obj_dir ~modules ~ml_kind unit =

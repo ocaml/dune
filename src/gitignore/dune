@@ -1,0 +1,8 @@
+(library
+ (name gitignore)
+ (libraries stdune re)
+ (synopsis "Internal Dune library, do not use!"))
+
+(ocamllex
+ (modules pattern_lexer)
+ (flags -ml))

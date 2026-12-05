@@ -26,6 +26,19 @@ let exists fn =
   | _ -> true
 ;;
 
+let is_executable fn =
+  if Sys.win32
+  then exists fn
+  else (
+    let path = Path.to_string fn in
+    match Unix.access path [ X_OK ] with
+    | exception Unix.Unix_error _ -> false
+    | () ->
+      (match Unix.stat path with
+       | { st_kind = S_REG; _ } -> true
+       | _ | (exception Unix.Unix_error _) -> false))
+;;
+
 let add_exe prog =
   if String.ends_with ~suffix:exe (String.lowercase prog) then prog else prog ^ exe
 ;;
@@ -40,5 +53,5 @@ let which ~path prog =
   let prog = add_exe prog in
   List.find_map path ~f:(fun dir ->
     let fn = Path.relative dir prog in
-    Option.some_if (exists fn) fn)
+    Option.some_if (is_executable fn) fn)
 ;;

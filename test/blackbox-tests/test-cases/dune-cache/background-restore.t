@@ -41,7 +41,7 @@ a file now but may be a directory in a stale build directory.
   >   echo "exec bit: $(dune_cmd stat permissions _build/default/tool)"
   >   cat _build/default/d
   >   cat _build/default/many/f1 _build/default/many/f32
-  >   ls _build/default/many | wc -l
+  >   ls _build/default/many | wc -l | tr -d " "
   >   dune trace cat | jq -s '[ .[] | select(.cat == "cache" and .args.reason? == "not found in cache") ] | length'
   >   dune trace cat | jq -s '[ .[] | select(.cat == "cache" and .name == "hit") ] | length > 33'
   >   dune trace cat | jq -s '[ .[] | select(.cat == "cache" and .name == "hit" and .args.background == true) ] | length > 33'

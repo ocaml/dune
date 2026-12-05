@@ -111,10 +111,7 @@ let background_file_system_operations_in_rule_execution =
 ;;
 
 let background_cache_restore =
-  make
-    ~name:"background_cache_restore"
-    ~of_string:Toggle.of_string
-    ~default:`Disabled
+  make ~name:"background_cache_restore" ~of_string:Toggle.of_string ~default:`Disabled
 ;;
 
 let threaded_console =

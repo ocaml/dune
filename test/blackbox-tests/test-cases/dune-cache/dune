@@ -1,3 +1,11 @@
 (cram
  (applies_to dedup.t mode-hardlink.t)
  (alias runtest-windows))
+
+; The test injects the failure with ulimit -f. On macOS the copy from the
+; cache is not stopped by that limit, so the restore does not fail there.
+
+(cram
+ (applies_to partial-copy.t)
+ (enabled_if
+  (= %{system} linux)))

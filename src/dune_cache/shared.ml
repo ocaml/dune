@@ -358,10 +358,7 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
    [background_cache_restore] they run in the scheduler's thread pool, so
    that several rules restore while the main thread keeps deciding which rules
    to run next. [Io.copy_file] releases the runtime lock while it copies. *)
-let restore_throttle =
-  lazy
-    (Fiber.Throttle.create 2)
-;;
+let restore_throttle = lazy (Fiber.Throttle.create 2)
 
 let restore_artifacts_maybe_async ~mode ~rule_digest ~target_dir =
   match Stdune.Config.(get background_cache_restore), (mode : Mode.t) with

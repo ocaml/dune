@@ -582,7 +582,7 @@ let%expect_test "atomic write_file, write_lines, and String_path round trip" =
     |}]
 ;;
 
-let%expect_test "atomic with_file_out stages in an ignored sibling temp file" =
+let%expect_test "atomic with_file_out stages safely and preserves target on failure" =
   let dir = Temp.create Dir ~prefix:"io-atomic-out" ~suffix:"test" in
   let file = Path.relative dir "target" in
   Io.write_file_exn file "original";
@@ -594,11 +594,14 @@ let%expect_test "atomic with_file_out stages in an ignored sibling temp file" =
         sorted_entries dir
         |> List.filter ~f:(fun name -> not (String.equal name "target"))
       in
+      let valid_staging =
+        match temp_entries with
+        | [] -> true
+        | [ name ] -> String.starts_with ~prefix:".#" name
+        | _ -> false
+      in
       Printf.printf "during write target: %S\n" (Io.read_file_exn file);
-      Printf.printf "temp count: %d\n" (List.length temp_entries);
-      Printf.printf
-        "temp ignored by dune: %b\n"
-        (List.for_all temp_entries ~f:(String.starts_with ~prefix:".#"));
+      Printf.printf "staging invisible or ignored: %b\n" valid_staging;
       "done")
   in
   Printf.printf "result: %S\n" result;
@@ -617,8 +620,7 @@ let%expect_test "atomic with_file_out stages in an ignored sibling temp file" =
   [%expect
     {|
     during write target: "original"
-    temp count: 1
-    temp ignored by dune: true
+    staging invisible or ignored: true
     result: "done"
     after write target: "staged"
     entries: target
@@ -626,6 +628,37 @@ let%expect_test "atomic with_file_out stages in an ignored sibling temp file" =
     after failure target: "staged"
     entries: target
     |}]
+;;
+
+let%test_unit "linux atomic with_file_out creates no directory entry while writing" =
+  match Platform.OS.value with
+  | Linux ->
+    let dir = Temp.create Dir ~prefix:"io-atomic-linux" ~suffix:"test" in
+    let file = Path.relative dir "fresh" in
+    Io.with_file_out ~atomic:true file ~f:(fun oc ->
+      output_string oc "first";
+      flush oc;
+      assert (List.is_empty (sorted_entries dir)));
+    assert (String.equal (Io.read_file_exn file) "first");
+    assert (Poly.equal (sorted_entries dir) [ "fresh" ]);
+    Io.with_file_out ~atomic:true file ~f:(fun oc ->
+      output_string oc "second";
+      flush oc;
+      assert (Poly.equal (sorted_entries dir) [ "fresh" ]));
+    assert (String.equal (Io.read_file_exn file) "second");
+    assert (Poly.equal (sorted_entries dir) [ "fresh" ]);
+    let aborted = Path.relative dir "aborted" in
+    (match
+       Io.with_file_out ~atomic:true aborted ~f:(fun oc ->
+         output_string oc "never";
+         flush oc;
+         assert (Poly.equal (sorted_entries dir) [ "fresh" ]);
+         raise Exit)
+     with
+     | () -> Code_error.raise "expected Exit" []
+     | exception Exit -> ());
+    assert (Poly.equal (sorted_entries dir) [ "fresh" ])
+  | _ -> ()
 ;;
 
 let%test_unit "atomic write replaces without disturbing open readers" =

@@ -89,6 +89,13 @@ module Monad (M : sig
 end
 
 module String_path : sig
+  val try_paths
+    :  dir:string
+    -> prefix:string
+    -> suffix:string
+    -> f:(string -> ('a, [ `Retry ]) result)
+    -> 'a
+
   (** [temp_file_fd ?perm ~dir ~prefix ~suffix ()] creates a new temporary file
       in [dir] and returns its path and open write-only descriptor. Unlike
       [create], the file is not registered for automatic cleanup on exit. *)

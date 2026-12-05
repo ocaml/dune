@@ -201,8 +201,12 @@ let with_temp_file_fd ?(perm = Permissions.Mode.private_file) ~dir ~prefix ~suff
 ;;
 
 module String_path = struct
+  let try_paths ~dir ~prefix ~suffix ~f =
+    try_paths_gen 1000 ~relative:Filename.concat ~dir ~prefix ~suffix ~f
+  ;;
+
   let temp_file_fd ?(perm = Permissions.Mode.private_file) ~dir ~prefix ~suffix () =
-    try_paths_gen 1000 ~relative:Filename.concat ~dir ~prefix ~suffix ~f:(fun path ->
+    try_paths ~dir ~prefix ~suffix ~f:(fun path ->
       open_temp_file_fd ~perm path |> Result.map ~f:(fun fd -> path, fd))
   ;;
 end

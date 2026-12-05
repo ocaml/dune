@@ -102,3 +102,67 @@ Test cleaning up unexpected files and directories in directory targets.
   [1]
   $ ls dir/subdir | grep unexpected
   [1]
+
+Building files directly inside an already-promoted directory target must still
+run the rule rather than copying stale promoted files from the source tree.
+
+  $ cd ..
+  $ mkdir inside-build; cd inside-build
+  $ make_directory_targets_project 3.0
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (mode promote)
+  >  (deps src (sandbox always))
+  >  (targets (dir dir))
+  >  (action
+  >   (bash "mkdir -p dir/subdir; cat src > dir/b; cat src > dir/subdir/d")))
+  > EOF
+  $ echo v1 > src
+  $ dune build dir
+  $ cat dir/b dir/subdir/d
+  v1
+  v1
+
+  $ echo v2 > src
+  $ touch dir/stale
+  $ dune build dir/b
+  $ cat _build/default/dir/b dir/b
+  v2
+  v2
+  $ test ! -e dir/stale
+
+  $ echo v3 > src
+  $ dune build dir/subdir/d
+  $ cat _build/default/dir/subdir/d dir/subdir/d
+  v3
+  v3
+
+Rules in another directory depending on files inside an already-promoted
+directory target must see the regenerated files rather than stale source copies.
+
+  $ cd ..
+  $ mkdir cross-dir-dep; cd cross-dir-dep
+  $ make_directory_targets_project 3.0
+  $ mkdir producer consumer
+  $ cat > producer/dune <<'EOF'
+  > (rule
+  >  (mode promote)
+  >  (deps src (sandbox always))
+  >  (targets (dir dir))
+  >  (action
+  >   (bash "mkdir -p dir/subdir; cat src > dir/b; cat src > dir/subdir/d")))
+  > EOF
+  $ cat > consumer/dune <<'EOF'
+  > (rule
+  >  (alias check)
+  >  (deps ../producer/dir/b ../producer/dir/subdir/d)
+  >  (action (run cat %{deps})))
+  > EOF
+  $ echo v1 > producer/src
+  $ dune build @consumer/check
+  v1
+  v1
+  $ echo v2 > producer/src
+  $ dune build @consumer/check
+  v2
+  v2

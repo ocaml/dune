@@ -87,7 +87,8 @@ module T = struct
   let repr =
     Repr.record
       "rule"
-      [ Repr.field "id" (Repr.abstract Id.to_dyn) ~get:(fun t -> t.id)
+      [ Repr.field "targets" (Repr.abstract Targets.Validated.to_dyn) ~get:(fun t ->
+          t.targets)
       ; Repr.field "info" Info.repr ~get:(fun t -> t.info)
       ]
   ;;

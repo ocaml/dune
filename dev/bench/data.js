@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796438208857,
+  "lastUpdate": 1796438485335,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -508571,6 +508571,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4568799476733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "73b1b565cdd00a11564cd92d87a388b3fd83b3e1",
+          "message": "refactor(engine): check Dir_set.here before Rules lookup in descendants_to_keep (#17441)\n\nCheck `Dir_set.here` before looking up generated rules in\n`descendants_to_keep`. This skips the lookup when the directory is\nallowed and preserves the existing error when rules are generated in a\ndisallowed directory.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T10:23:30+08:00",
+          "tree_id": "5a9ac67cbc4afcdc0b8cf3044e35697608ed4abf",
+          "url": "https://github.com/ocaml/dune/commit/73b1b565cdd00a11564cd92d87a388b3fd83b3e1"
+        },
+        "date": 1796438483670,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.51324227129333,
             "unit": "seconds"
           }
         ]

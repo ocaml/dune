@@ -25,7 +25,6 @@ rule.
   creating output dir
   {"dir":"_build/default"}
   {"dir":"_build/default/.dune"}
-  {"dir":"_build"}
   $ find _build/default/output
   _build/default/output
   _build/default/output/a
@@ -39,7 +38,6 @@ output/
   {"dir":"_build/default/output/a"}
   {"dir":"_build/default"}
   {"dir":"_build/default/.dune"}
-  {"dir":"_build"}
   $ find _build/default/output
   _build/default/output
   _build/default/output/a
@@ -73,7 +71,6 @@ Now we try loading the rules in output/a and make sure that nothing is deleted:
   {"dir":"_build/default/output"}
   {"dir":"_build/default"}
   {"dir":"_build/default/.dune"}
-  {"dir":"_build"}
 
   $ find _build/default/output
   _build/default/output

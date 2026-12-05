@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796469770824,
+  "lastUpdate": 1796469779056,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509354,6 +509354,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 63.00077193182667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "51fad8768cf39f40719dd485c6026fac1b86d55e",
+          "message": "test(directory-targets): reproduce include_subdirs walking into promoted dir targets (#17467)\n\nAdd a regression test in\n`test/blackbox-tests/test-cases/directory-targets/dir-contents.t`\ndemonstrating that `Dir_status.collect_group` walks into promoted\ndirectory targets under `(include_subdirs unqualified)`.\n\nBecause `Source_tree` sees the promoted directory on disk as an ordinary\nsource directory and `Dir_status.collect_group` walks\n`Source_tree.Dir.sub_dirs` without excluding directory targets:\n\n- On the first build (before `generated/` exists in the source tree),\n`dune build @all` succeeds and only compiles `foo.ml`.\n- After `dune build generated` promotes `generated/bad.ml` to disk, a\nsubsequent `dune build @all` pulls `generated/bad.ml` into library\n`foo`'s module set and fails to compile it.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T19:02:48+08:00",
+          "tree_id": "e0eef3e1f388713b0103f56daf2775991b22d8d7",
+          "url": "https://github.com/ocaml/dune/commit/51fad8768cf39f40719dd485c6026fac1b86d55e"
+        },
+        "date": 1796469777863,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.52054555506,
             "unit": "seconds"
           }
         ]

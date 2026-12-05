@@ -1105,7 +1105,7 @@ type t =
   { builder : Builder.t
   ; root : Workspace_root.t
   ; build_loop : Dune_engine.Build_loop.t
-  ; rpc : [ `Allow of Dune_rpc_impl.Server.t Lazy.t | `Forbid_builds ]
+  ; rpc : [ `Allow of Dune_rpc_impl.Server.t Fiber.t | `Forbid_builds ]
   ; action_runner : Dune_engine.Action_runner.t option Lazy.t
   }
 
@@ -1117,13 +1117,7 @@ let x t = t.builder.workspace_config.x
 let file_watcher t = t.builder.file_watcher
 let sandbox_actions t = t.builder.sandbox_actions
 let prefix_target t s = t.root.reach_from_root_prefix ^ s
-
-let rpc t =
-  match t.rpc with
-  | `Forbid_builds -> `Forbid_builds
-  | `Allow rpc -> `Allow (Lazy.force rpc)
-;;
-
+let rpc t = t.rpc
 let watch_exclusions t = t.builder.watch_exclusions
 
 (* To avoid needless recompilations under Windows, where the case of
@@ -1248,7 +1242,9 @@ let action_runner t =
   if action_runner_requested t
   then (
     match t.rpc with
-    | `Allow rpc -> ignore (Lazy.force rpc : Dune_rpc_impl.Server.t)
+    | `Allow _ ->
+      if not (Lazy.is_val t.action_runner)
+      then Code_error.raise "action runner requested before RPC server started" []
     | `Forbid_builds -> Code_error.raise "action runners require the dune RPC server" []);
   Lazy.force t.action_runner
 ;;
@@ -1411,8 +1407,8 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
     if c.builder.allow_builds
     then
       `Allow
-        (lazy
-          (let rpc_build =
+        (Fiber.of_thunk (fun () ->
+           let rpc_build =
              lazy
                (match rpc_build with
                 | `Disabled -> Dune_rpc_impl.Server.Disabled

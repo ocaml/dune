@@ -27,6 +27,8 @@ let await_action_runner common =
 ;;
 
 let run_with_rpc_server server f =
+  let open Fiber.O in
+  let* server = server in
   Fiber.fork_and_join_unit
     (fun () -> Dune_rpc_impl.Server.run server)
     (fun () -> Fiber.finalize f ~finally:(fun () -> Dune_rpc_impl.Server.stop server))

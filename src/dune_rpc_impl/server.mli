@@ -40,7 +40,7 @@ val create
   -> action_runner:Dune_engine.Action_runner.t option
   -> required:bool
   -> Watch_mode_config.t
-  -> t
+  -> t Fiber.t
 
 val run : t -> unit Fiber.t
 val stop : t -> unit Fiber.t

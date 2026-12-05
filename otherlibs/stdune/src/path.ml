@@ -998,12 +998,24 @@ let is_broken_symlink = function
 
 module Expert = struct
   let drop_absolute_prefix ~prefix p =
-    match
-      String.drop_prefix ~prefix:(Outside_build_dir.to_absolute_filename prefix) p
-    with
+    let prefix = Outside_build_dir.to_absolute_filename prefix in
+    match String.drop_prefix ~prefix p with
     | None -> None
     | Some "" -> Some Local.root
-    | Some p -> Some (Local.of_string (if is_dir_sep p.[0] then String.drop p 1 else p))
+    | Some p ->
+      let at_separator =
+        is_dir_sep p.[0]
+        ||
+        match String.last prefix with
+        | Some c -> is_dir_sep c
+        | None -> false
+      in
+      if not at_separator
+      then None
+      else (
+        match String.findi p ~f:(fun c -> not (is_dir_sep c)) with
+        | None -> Some Local.root
+        | Some i -> Some (Local.of_string (String.drop p i)))
   ;;
 
   let try_localize_external ext =

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796449200052,
+  "lastUpdate": 1796449472840,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -711224,6 +711224,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4805708524866668,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0803a2fb4a72eca98ebd7862643f6c51e2e96233",
+          "message": "refactor(sexp): share the backslash escape writer (#17462)\n\nShare the backslash and escape-code writes in `Escape.escape_to` without\nchanging the output. Pass the destination buffer and integer offset\nexplicitly so the helper doesn't capture the mutable offset. OCaml 5.5.2\ninlines it without an annotation.\n\nOn arm64, the native `Escape.quoted` microbenchmark matched the parent's\nallocations and stayed within 1% of its timings on the tested inputs\nthat require escaping.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T13:32:02+08:00",
+          "tree_id": "cd52e1444c1734e367f143a26463e9546af0ffeb",
+          "url": "https://github.com/ocaml/dune/commit/0803a2fb4a72eca98ebd7862643f6c51e2e96233"
+        },
+        "date": 1796449116119,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.12467163074,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796482588534,
+  "lastUpdate": 1796482792661,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509615,6 +509615,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5141787470933333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6b66c16af9407d630804267088a2218e03d318fe",
+          "message": "feat(stdune): add optional atomic writes to Io (#17466)\n\nAdd an optional `?atomic` argument (default `false`) to `Stdune.Io`\n`with_file_out`, `write_file`, `write_file_exn`, and `write_lines` (and\ntheir `String_path` counterparts).\n\nWhen enabled, writes stage data in a unique sibling temporary file\ncreated via `Temp.String_path.temp_file_fd` (`.#dune_<hex>_tmp`) in the\ndestination directory and rename it into place with `Fpath.rename_exn`\nafter closing the descriptor or channel. The `.#` prefix matches the\ntemporary-file pattern ignored by Dune's source tree, file watcher, and\npackage rules. On any write, flush, close, or rename error, the\ntemporary file is unlinked and the destination is left untouched.\n\nAdopts `~atomic:true` for files that are polled concurrently or\npersisted across crashes:\n- RPC TCP endpoint markers (`_build/.rpc/dune`)\n- RPC registry entries (and skips `.#` temporary files in\n`Dune_rpc.Registry.Poll`)\n- `Persistent.Make.dump` state files (`.db`, `.to-promote`,\n`.merlin-conf`, etc.)\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T22:45:29+08:00",
+          "tree_id": "2991650d6848afffcf6ef9d8a37daa4c063ca4fe",
+          "url": "https://github.com/ocaml/dune/commit/6b66c16af9407d630804267088a2218e03d318fe"
+        },
+        "date": 1796482789757,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 37.95258040178666,
             "unit": "seconds"
           }
         ]

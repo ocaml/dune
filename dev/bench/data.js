@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796442782426,
+  "lastUpdate": 1796442930339,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -710963,6 +710963,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.27327682516,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "90b4fcc54048e9a4c5b53bc0901c873cbffc78dc",
+          "message": "refactor(engine): use Build_directory in allowed_by_parent (#17458)\n\nUse the context and source-relative path already tracked by\n`Build_directory` instead of re-parsing the parent build path. Inline\n`allowed_dirs` into its only caller.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T11:38:41+08:00",
+          "tree_id": "ff62a966555998617884c60101d0cf29322ff2d4",
+          "url": "https://github.com/ocaml/dune/commit/90b4fcc54048e9a4c5b53bc0901c873cbffc78dc"
+        },
+        "date": 1796442479374,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8796979096599995,
             "unit": "seconds"
           }
         ]

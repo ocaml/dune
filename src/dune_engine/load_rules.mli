@@ -7,8 +7,8 @@ val set_current_rule_loc : (unit -> Loc.t option Memo.t) -> unit
 
 module Loaded : sig
   type rules_here =
-    { by_file_targets : Rule.t Path.Build.Map.t
-    ; by_directory_targets : Rule.t Path.Build.Map.t
+    { by_file_targets : Rule.t Filename.Map.t
+    ; by_directory_targets : Rule.t Filename.Map.t
     }
 
   type build =

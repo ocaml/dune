@@ -13,18 +13,13 @@ end
 let set_current_rule_loc = Current_rule_loc.set
 
 module Loaded = struct
-  (* CR-someday amokhov: Loaded rules are relative to the directory passed to [load_dir],
-     so these maps should probably be indexed by [Filename.t]s rather than [Path.t]s. We
-     could add [Filename_map.t] anchored to a specific directory like [Filename_set.t]. *)
   type rules_here =
-    { by_file_targets : Rule.t Path.Build.Map.t
-    ; by_directory_targets : Rule.t Path.Build.Map.t
+    { by_file_targets : Rule.t Filename.Map.t
+    ; by_directory_targets : Rule.t Filename.Map.t
     }
 
   let no_rules_here =
-    { by_file_targets = Path.Build.Map.empty
-    ; by_directory_targets = Path.Build.Map.empty
-    }
+    { by_file_targets = Filename.Map.empty; by_directory_targets = Filename.Map.empty }
   ;;
 
   type build =
@@ -145,16 +140,16 @@ let remove_old_artifacts
   | Error _ -> ()
   | Ok files ->
     List.iter files ~f:(fun (fn, kind) ->
-      let path = Path.Build.relative_fname dir fn in
       let path_is_a_target =
-        Path.Build.Map.mem rules_here.by_file_targets path
-        || Path.Build.Map.mem rules_here.by_directory_targets path
+        Filename.Map.mem rules_here.by_file_targets fn
+        || Filename.Map.mem rules_here.by_directory_targets fn
       in
       if not path_is_a_target
       then (
         match kind with
         | Unix.S_DIR -> remove_subdir_if_stale ~dir ~subdirs_to_keep fn
         | _ ->
+          let path = Path.Build.relative_fname dir fn in
           let () = Rule_cache.Workspace_local.remove_target path in
           Fpath.unlink_exn (Path.Build.to_string path)))
 ;;
@@ -232,18 +227,20 @@ let compile_rules ~dir ~source_dirs rules =
     if Filename.Array.Set.mem source_dirs target
     then report_rule_src_dir_conflict dir (Filename.to_string target) rule
   in
+  let report_conflict target rule1 rule2 =
+    report_rule_conflict (Path.Build.relative_fname dir target) rule1 rule2
+  in
   let add_targets rules ~targets rule =
     Filename.Set.fold targets ~init:rules ~f:(fun target rules ->
       check_for_source_dir_conflict rule target;
-      let target = Path.Build.relative_fname dir target in
-      Path.Build.Map.update rules target ~f:(function
+      Filename.Map.update rules target ~f:(function
         | None -> Some rule
-        | Some other -> Some (report_rule_conflict target other rule)))
+        | Some other -> report_conflict target other rule))
   in
   let by_file_targets, by_directory_targets =
     List.fold_left
       rules
-      ~init:(Path.Build.Map.empty, Path.Build.Map.empty)
+      ~init:(Filename.Map.empty, Filename.Map.empty)
       ~f:(fun (by_file_targets, by_directory_targets) rule ->
         if not (Path.Build.equal dir rule.Rule.targets.root)
         then
@@ -255,11 +252,11 @@ let compile_rules ~dir ~source_dirs rules =
         ( add_targets by_file_targets ~targets:rule.targets.files rule
         , add_targets by_directory_targets ~targets:rule.targets.dirs rule ))
   in
-  if not (Path.Build.Map.is_empty by_file_targets)
+  if not (Filename.Map.is_empty by_file_targets)
   then
-    Path.Build.Map.iteri by_directory_targets ~f:(fun target dir_rule ->
-      Path.Build.Map.find by_file_targets target
-      |> Option.iter ~f:(fun file_rule -> report_rule_conflict target file_rule dir_rule));
+    Filename.Map.iteri by_directory_targets ~f:(fun target dir_rule ->
+      Filename.Map.find by_file_targets target
+      |> Option.iter ~f:(fun file_rule -> report_conflict target file_rule dir_rule));
   { Loaded.by_file_targets; by_directory_targets }
 ;;
 
@@ -787,10 +784,11 @@ let get_rule path =
     load_build_dir ~dir
     >>= (function
      | Build { rules_here; _ } ->
+       let basename = Path.Build.basename path in
        Memo.return
-         (match Path.Build.Map.find rules_here.by_file_targets path with
+         (match Filename.Map.find rules_here.by_file_targets basename with
           | Some _ as rule -> rule
-          | None -> Path.Build.Map.find rules_here.by_directory_targets path)
+          | None -> Filename.Map.find rules_here.by_directory_targets basename)
      | Under_directory_target { directory_target_ancestor } ->
        load_build_dir ~dir:(Path.Build.parent_exn directory_target_ancestor)
        >>| (function
@@ -800,7 +798,8 @@ let get_rule path =
             [ "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor ]
         | Build { rules_here; _ } ->
           (match
-             Path.Build.Map.find rules_here.by_directory_targets directory_target_ancestor
+             Path.Build.basename directory_target_ancestor
+             |> Filename.Map.find rules_here.by_directory_targets
            with
            | Some _ as rule -> rule
            | None ->
@@ -855,9 +854,10 @@ let is_target file =
     load_build_dir ~dir
     >>| (function
      | Build { rules_here; _ } ->
-       if Path.Build.Map.mem rules_here.by_file_targets file
+       let basename = Path.Build.basename file in
+       if Filename.Map.mem rules_here.by_file_targets basename
        then Yes File
-       else if Path.Build.Map.mem rules_here.by_directory_targets file
+       else if Filename.Map.mem rules_here.by_directory_targets basename
        then Yes Directory
        else No
      | Under_directory_target _ -> Under_directory_target_so_cannot_say)

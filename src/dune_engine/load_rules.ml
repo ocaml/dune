@@ -567,25 +567,32 @@ let source_subdirs_of_build_dir ~dir =
 let rec load_build_dir ~dir : Loaded.t Memo.t =
   Memo.exec (Lazy.force load_build_dir_memo) dir
 
-and allowed_dirs ~dir ~subdir : restriction Memo.t =
-  let* subdirs = source_subdirs_of_build_dir ~dir in
-  if Filename.Array.Set.mem subdirs subdir
+and allowed_dirs ~context_type ~parent_dir ~subdir : restriction Memo.t =
+  let* source_subdirs =
+    match context_type with
+    | Context_type.Empty -> Memo.return Filename.Array.Set.empty
+    | With_sources _ -> source_subdirs_of_build_dir ~dir:parent_dir
+  in
+  if Filename.Array.Set.mem source_subdirs subdir
   then Memo.return Unrestricted
   else
-    let+ loaded = load_build_dir ~dir in
+    let+ loaded = load_build_dir ~dir:parent_dir in
     Restricted
       (match loaded with
        | Build { allowed_subdirs; _ } -> Dir_set.descend allowed_subdirs subdir
        | Under_directory_target { directory_target_ancestor } ->
          Code_error.raise
            "Load_rules.allowed_dirs: parent is under a directory target"
-           [ "dir", Path.Build.to_dyn dir
+           [ "dir", Path.Build.to_dyn parent_dir
            ; "subdir", Filename.to_dyn subdir
            ; "directory_target_ancestor", Path.Build.to_dyn directory_target_ancestor
            ])
 
-and allowed_by_parent ~dir =
-  allowed_dirs ~dir:(Path.Build.parent_exn dir) ~subdir:(Path.Build.basename dir)
+and allowed_by_parent ~context_type ~dir =
+  allowed_dirs
+    ~context_type
+    ~parent_dir:(Path.Build.parent_exn dir)
+    ~subdir:(Path.Build.basename dir)
 
 and descendants_to_keep
       { Build_directory.dir; context_name = _; context_type; sub_dir }
@@ -599,7 +606,7 @@ and descendants_to_keep
       when Path.Source.is_root parent
            && Filename.Set.mem internal_dirs (Path.Build.basename dir) ->
       Memo.return Unrestricted
-    | _ -> allowed_by_parent ~dir
+    | _ -> allowed_by_parent ~context_type ~dir
   in
   let allowed_grand_descendants_of_parent =
     match allowed_by_parent with

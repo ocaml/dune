@@ -137,14 +137,12 @@ source. A watch server must discard the old ocamldep command in that case.
   $ configure '(preprocess (staged_pps select_ppx))'
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build x.exe
-  Failure
-  [1]
+  Success
+  $ _build/default/x.exe
+  second
   $ stop_dune_quiet
-  $ grep -o 'Error: The module Second is an alias for module .*which is missing' .#dune-output
-  Error: The module Second is an alias for module Dune__exe__Second, which is missing
-  $ test ! -e _build/default/.x.eobjs/byte/dune__exe__Second.cmi
 
-A fresh build from those same files discovers `Second` and prints `second`.
+A fresh build from those same files also discovers `Second`.
 
   $ dune exec --build-dir _fresh --sandbox hardlink --cache disabled ./x.exe
   second

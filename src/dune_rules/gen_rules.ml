@@ -583,26 +583,7 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
               ~jsoo_enabled:Jsoo_rules.jsoo_enabled
               ~dir
           in
-          let allowed_subdirs =
-            let automatic = Automatic_subdir.subdirs components in
-            let toplevel =
-              match components with
-              | _ :: _ -> Filename.Set.empty
-              | [] ->
-                (* XXX sync this list with the pattern matches above. It's quite ugly
-                   we need this, we should rewrite this code to avoid this. *)
-                Filename.Set.of_list
-                  [ Filename.js_dir_basename
-                  ; Filename.doc_dir_basename
-                  ; Filename.doc_new_dir_basename
-                  ; Filename.ppx_dir_basename
-                  ; Filename.dune_dir_basename
-                  ; Filename.topmod_dir_basename
-                  ; Filename.of_string_exn Dune_lang.Oxcaml.parameterised_dir
-                  ]
-            in
-            Filename.Set.union automatic toplevel
-          in
+          let allowed_subdirs = Automatic_subdir.subdirs components in
           fun rules ->
             let rules =
               let+ automatic_subdir_rules =
@@ -650,6 +631,19 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
       Gen_rules.combine opam_rules rules
     and+ melange_rules = Melange_rules.setup_emit_js_rules sctx ~dir in
     Gen_rules.combine melange_rules rules
+;;
+
+(* CR-someday rgrinberg: Move all of these directories into a private context *)
+let internal_dirs =
+  Filename.Set.of_list
+    [ Filename.js_dir_basename
+    ; Filename.doc_dir_basename
+    ; Filename.doc_new_dir_basename
+    ; Filename.ppx_dir_basename
+    ; Filename.dune_dir_basename
+    ; Filename.topmod_dir_basename
+    ; Filename.of_string_exn Dune_lang.Oxcaml.parameterised_dir
+    ]
 ;;
 
 (* Once [gen_rules] has decided what to do with the directory, it should end

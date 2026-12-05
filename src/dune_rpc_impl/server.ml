@@ -549,16 +549,7 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
       and server =
         Path.mkdir_p (Path.build (Path.Build.parent_exn socket_file));
         match Csexp_rpc.Server.create [ Where.to_socket where ] ~backlog:100 with
-        | Ok s ->
-          (match where with
-           | `Ip _ ->
-             Io.write_file_exn
-               ~atomic:true
-               (Path.build socket_file)
-               (Where.to_string where)
-           | `Unix _ -> ());
-          at_exit (fun () -> Fpath.unlink_no_err (Path.Build.to_string socket_file));
-          s
+        | Ok s -> s
         | Error `Already_in_use ->
           User_error.raise
             [ Pp.textf
@@ -567,7 +558,22 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
                 (Path.Build.to_string_maybe_quoted (Where.rpc_socket_file ()))
             ]
       in
-      Some (Rpc.Server.Lifecycle.create ~handler ~root ~where ~registry ~server)
+      match
+        (match where with
+         | `Ip _ ->
+           Io.write_file_exn ~atomic:true (Path.build socket_file) (Where.to_string where)
+         | `Unix _ -> ());
+        let lifecycle =
+          Rpc.Server.Lifecycle.create ~handler ~root ~where ~registry ~server
+        in
+        at_exit (fun () -> Fpath.unlink_no_err (Path.Build.to_string socket_file));
+        Some lifecycle
+      with
+      | res -> res
+      | exception exn ->
+        Csexp_rpc.Server.close_listening server;
+        Fpath.unlink_no_err (Path.Build.to_string socket_file);
+        Exn.reraise exn
     with
     | Unix.Unix_error (error, syscall, _) when not required ->
       Log.info

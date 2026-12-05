@@ -532,6 +532,15 @@ module Server = struct
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop)
   ;;
 
+  let close_listening t =
+    match t.state with
+    | `Closed -> ()
+    | `Serving _ -> Code_error.raise "cannot synchronously close a serving server" []
+    | `Listening { Transport.sockets; _ } ->
+      t.state <- `Closed;
+      List.iter sockets ~f:close_bound_socket_sync
+  ;;
+
   let socket_name ((addr, fd) : Unix.sockaddr * Fd.t) =
     match addr with
     | ADDR_UNIX _ -> addr

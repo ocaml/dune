@@ -309,14 +309,44 @@ let write_fd (fd : Fd.t) content =
   res
 ;;
 
-let with_atomic_temp_file ~perm path ~f =
+module Atomic_tmpfile = struct
+  external has_o_tmpfile : unit -> bool = "stdune_has_o_tmpfile"
+  external open_tmpfile : string -> int -> Unix.file_descr = "stdune_open_tmpfile"
+  external link_fd : Unix.file_descr -> string -> unit = "stdune_link_fd"
+
+  let available = lazy (has_o_tmpfile () && Fpath.exists "/proc/self/fd")
+
+  let open_ ~perm ~dir =
+    if not (Lazy.force available)
+    then None
+    else (
+      match open_tmpfile dir (Permissions.Mode.to_int perm) with
+      | fd -> Some (Fd.unsafe_of_unix_file_descr fd)
+      | exception Unix.Unix_error ((EOPNOTSUPP | EISDIR | EINVAL), _, _) -> None)
+  ;;
+
+  let link_into_place fd ~dir ~dst =
+    let raw_fd = Fd.unsafe_to_unix_file_descr fd in
+    match link_fd raw_fd dst with
+    | () -> ()
+    | exception Unix.Unix_error (EEXIST, _, _) ->
+      let temp_path =
+        Temp.String_path.try_paths ~dir ~prefix:".#dune" ~suffix:"tmp" ~f:(fun path ->
+          match link_fd raw_fd path with
+          | () -> Ok path
+          | exception Unix.Unix_error (EEXIST, _, _) -> Error `Retry)
+      in
+      (match Fpath.rename_exn temp_path dst with
+       | () -> ()
+       | exception exn ->
+         Fpath.unlink_no_err temp_path;
+         Exn.reraise exn)
+  ;;
+end
+
+let with_named_atomic_temp_file ~perm ~dir path ~f =
   let temp_path, fd =
-    Temp.String_path.temp_file_fd
-      ~perm
-      ~dir:(Filename.dirname path)
-      ~prefix:".#dune"
-      ~suffix:"tmp"
-      ()
+    Temp.String_path.temp_file_fd ~perm ~dir ~prefix:".#dune" ~suffix:"tmp" ()
   in
   match
     let res = f fd in
@@ -330,16 +360,34 @@ let with_atomic_temp_file ~perm path ~f =
 ;;
 
 let write_file_atomic ~perm ~path ~data =
-  with_atomic_temp_file ~perm path ~f:(fun fd ->
+  let dir = Filename.dirname path in
+  match Atomic_tmpfile.open_ ~perm ~dir with
+  | Some fd ->
     Exn.protectx fd ~finally:Fd.close ~f:(fun fd ->
-      Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data |> Result.ok_exn))
+      Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data |> Result.ok_exn;
+      Atomic_tmpfile.link_into_place fd ~dir ~dst:path)
+  | None ->
+    with_named_atomic_temp_file ~perm ~dir path ~f:(fun fd ->
+      Exn.protectx fd ~finally:Fd.close ~f:(fun fd ->
+        Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data |> Result.ok_exn))
 ;;
 
 let with_file_out_atomic ~binary ~perm path ~f =
-  with_atomic_temp_file ~perm path ~f:(fun fd ->
+  let dir = Filename.dirname path in
+  match Atomic_tmpfile.open_ ~perm ~dir with
+  | Some fd ->
     let oc = Fd.to_out_channel fd in
     Stdlib.set_binary_mode_out oc binary;
-    Exn.protectx oc ~finally:close_out ~f)
+    Exn.protectx oc ~finally:close_out ~f:(fun oc ->
+      let res = f oc in
+      flush oc;
+      Atomic_tmpfile.link_into_place fd ~dir ~dst:path;
+      res)
+  | None ->
+    with_named_atomic_temp_file ~perm ~dir path ~f:(fun fd ->
+      let oc = Fd.to_out_channel fd in
+      Stdlib.set_binary_mode_out oc binary;
+      Exn.protectx oc ~finally:close_out ~f)
 ;;
 
 module Make (Path : sig

@@ -34,7 +34,8 @@
    copyfile_stubs
    signal_stubs
    string_stubs
-   time_stubs)))
+   time_stubs
+   tmpfile_stubs)))
 
 (rule
  (target spawn_flags.sexp)

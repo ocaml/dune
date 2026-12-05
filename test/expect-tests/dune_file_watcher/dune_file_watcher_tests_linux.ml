@@ -44,3 +44,33 @@ let%expect_test _ =
     { path = In_source_tree "d/w/y"; kind = File_changed }
     |}]
 ;;
+
+let%expect_test "atomic writes with O_TMPFILE do not emit spurious watcher events" =
+  let watcher, try_to_get_events =
+    create_watcher
+      ~watch_exclusions:Dune_scheduler.File_watcher.standard_watch_exclusions
+      ()
+  in
+  let (_ : _) = Fpath.mkdir_p "atomic" in
+  (match Dune_scheduler.File_watcher.add_watch watcher (Path.of_string "atomic") with
+   | Error _ -> Code_error.raise "add_watch failed" []
+   | Ok () -> ());
+  (match
+     Io.with_file_out ~atomic:true (Path.of_string "atomic/aborted") ~f:(fun oc ->
+       output_string oc "partial";
+       raise Exit)
+   with
+   | () -> Code_error.raise "expected Exit" []
+   | exception Exit -> ());
+  Io.write_file_exn ~atomic:true (Path.of_string "atomic/target") "first";
+  Io.write_file_exn ~atomic:true (Path.of_string "atomic/target") "second";
+  Stdio.Out_channel.write_all "atomic/done" ~data:"done";
+  print_events ~try_to_get_events ~expected:4;
+  [%expect
+    {|
+    { path = In_source_tree "atomic/target"; kind = Created }
+    { path = In_source_tree "atomic/target"; kind = Created }
+    { path = In_source_tree "atomic/done"; kind = Created }
+    { path = In_source_tree "atomic/done"; kind = File_changed }
+    |}]
+;;

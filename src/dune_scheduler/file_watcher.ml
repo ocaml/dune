@@ -363,6 +363,8 @@ let standard_watch_exclusions =
   ; {|~$|}
   ; {|^#[^#]*#$|}
   ; {|/#[^#]*#$|}
+  ; {|^#[0-9]+$|} (* Linux O_TMPFILE synthetic inotify names (#<inode>). *)
+  ; {|/#[0-9]+$|}
   ; {|^4913$|} (* https://github.com/neovim/neovim/issues/3460 *)
   ; {|/4913$|}
   ; {|/.git|}
@@ -390,6 +392,11 @@ let%expect_test "watch exclusion patterns" =
   test "#file#";
   test "dir/#file#";
   test "dir/#subdir#/file";
+  test "#12345";
+  test "dir/#12345";
+  test "#12345.ml";
+  test "foo#12345";
+  test "#foo";
   test ".#file";
   test ".#foobar.ml";
   test "dir/.#file";
@@ -408,6 +415,11 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(#file#) = true
     should_exclude(dir/#file#) = true
     should_exclude(dir/#subdir#/file) = false
+    should_exclude(#12345) = true
+    should_exclude(dir/#12345) = true
+    should_exclude(#12345.ml) = false
+    should_exclude(foo#12345) = false
+    should_exclude(#foo) = false
     should_exclude(.#file) = true
     should_exclude(.#foobar.ml) = true
     should_exclude(dir/.#file) = true

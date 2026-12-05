@@ -36,6 +36,9 @@ val background_sandboxes : Toggle.t t
 (** Run file operations when executing rules in background threads *)
 val background_file_system_operations_in_rule_execution : Toggle.t t
 
+(** Restore the targets of rules from the shared cache in background threads *)
+val background_cache_restore : Toggle.t t
+
 (** Whether to use the threaded console. *)
 val threaded_console : Toggle.t t
 

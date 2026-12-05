@@ -1027,7 +1027,7 @@ module Action = struct
 end
 
 module Cache = struct
-  let shared what ~rule_digest ~head =
+  let shared ?(background = false) what ~rule_digest ~head =
     let now = Time.now () in
     let name =
       match what with
@@ -1039,7 +1039,7 @@ module Cache = struct
       @
       match what with
       | `Miss reason -> [ "reason", Arg.string reason ]
-      | `Hit -> []
+      | `Hit -> if background then [ "background", Arg.bool true ] else []
     in
     Event.instant ~args ~name now Cache
   ;;

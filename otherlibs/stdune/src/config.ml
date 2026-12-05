@@ -110,6 +110,13 @@ let background_file_system_operations_in_rule_execution =
     ~default:`Disabled
 ;;
 
+let background_cache_restore =
+  make
+    ~name:"background_cache_restore"
+    ~of_string:Toggle.of_string
+    ~default:`Disabled
+;;
+
 let threaded_console =
   make ~name:"threaded_console" ~of_string:Toggle.of_string ~default:background_default
 ;;

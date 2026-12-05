@@ -354,12 +354,33 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
       result)
 ;;
 
+(* Restoring a rule's targets is many small file operations. With
+   [background_cache_restore] they run in the scheduler's thread pool, so
+   that several rules restore while the main thread keeps deciding which rules
+   to run next. [Io.copy_file] releases the runtime lock while it copies. *)
+let restore_throttle =
+  lazy
+    (Fiber.Throttle.create 2)
+;;
+
+let restore_artifacts_maybe_async ~mode ~rule_digest ~target_dir =
+  match Stdune.Config.(get background_cache_restore), (mode : Mode.t) with
+  | `Disabled, _ | `Enabled, Hardlink ->
+    Fiber.return (restore_artifacts ~mode ~rule_digest ~target_dir, false)
+  | `Enabled, Copy ->
+    Fiber.Throttle.run (Lazy.force restore_throttle) ~size:1 ~f:(fun () ->
+      Dune_scheduler.Scheduler.async_exn (fun () ->
+        restore_artifacts ~mode ~rule_digest ~target_dir, true))
+;;
+
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
   : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
   let open Fiber.O in
-  let+ () = Fiber.return () in
-  match restore_artifacts ~mode ~rule_digest ~target_dir:targets.root with
+  let+ restored, background =
+    restore_artifacts_maybe_async ~mode ~rule_digest ~target_dir:targets.root
+  in
+  match restored with
   | Not_found_in_cache -> Hit_or_miss.Miss Miss_reason.Not_found_in_cache
   | Error exn -> Miss (Error (Printexc.to_string exn))
   | Restored artifacts ->
@@ -370,6 +391,7 @@ let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Vali
     Dune_trace.emit ~buffered:true Cache (fun () ->
       let head = Targets.Validated.head targets in
       Dune_trace.Event.Cache.shared
+        ~background
         `Hit
         ~rule_digest:(Dune_digest.to_string rule_digest)
         ~head);

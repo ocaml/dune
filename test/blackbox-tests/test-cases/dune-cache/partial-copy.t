@@ -35,3 +35,12 @@ The failed restore left nothing behind.
   $ dune_cmd exists _build/default/big
   false
 
+
+The same with the restore in a background thread.
+
+  $ rm -rf _build
+  $ (trap '' XFSZ; ulimit -f 1024; DUNE_CONFIG__BACKGROUND_CACHE_RESTORE=enabled SECOND_RUN=1 dune build ./big 2>&1 | grep -c 'exit 1')
+  1
+  [1]
+  $ dune_cmd exists _build/default/big
+  false

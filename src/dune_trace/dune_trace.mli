@@ -288,7 +288,8 @@ module Event : sig
 
   module Cache : sig
     val shared
-      :  [ `Miss of string | `Hit ]
+      :  ?background:bool
+      -> [ `Miss of string | `Hit ]
       -> rule_digest:string
       -> head:Path.Build.t
       -> t

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796438492057,
+  "lastUpdate": 1796439526339,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -710615,6 +710615,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2939139585999997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "393a090df6430a5c7b52672cad5bf1c8d4c2ad05",
+          "message": "fix(install): clean up stale files when install paths match source directories (#17420)\n\nWhen an install path coincides with a source directory, Dune can skip\ncleaning up the old installed file. Replacing that file with a directory\nthen fails with “Not a directory”. Only consult the source tree for\nbuild contexts that actually have sources, so install paths still get\ncleaned up.\n\nThe regression test from #17395 now succeeds.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T10:43:26+08:00",
+          "tree_id": "6d03daaef551d7c65a043aafbc67dc77b31b9d0f",
+          "url": "https://github.com/ocaml/dune/commit/393a090df6430a5c7b52672cad5bf1c8d4c2ad05"
+        },
+        "date": 1796439061296,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.38235512358,
             "unit": "seconds"
           }
         ]

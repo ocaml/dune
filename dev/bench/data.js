@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796462489444,
+  "lastUpdate": 1796462757592,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509209,6 +509209,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43682092889333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e29a15bbaa10aa9a759609a91473d098c04389c9",
+          "message": "perf(engine): key build-file memo on Path.Build.t (#17463)\n\nSource and external file digests are already memoized by `Fs_memo`. Send\nthose lookups directly to `Fs_memo.file_digest_exn` to avoid allocating\na second memo node for each path. The build-file memo and\ndirectory-target lookup now take `Path.Build.t`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T17:09:42+08:00",
+          "tree_id": "7c66ebab5f16b0d6698630ebebc0a2603932e327",
+          "url": "https://github.com/ocaml/dune/commit/e29a15bbaa10aa9a759609a91473d098c04389c9"
+        },
+        "date": 1796462755877,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.121856208926665,
             "unit": "seconds"
           }
         ]

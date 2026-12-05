@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796441017243,
+  "lastUpdate": 1796441323155,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -508687,6 +508687,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4781212347066666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1fc366d970481628b2afb205c4dddac81a1fc1c3",
+          "message": "refactor(engine): simplify source_paths_to_ignore and skip empty diffs in load_rules (#17453)\n\nSimplify how the rule loader collects ignored source paths. Skip\nscanning rules when a source directory has no entries, and skip set\nconversion and subtraction when either set is empty.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T11:06:49+08:00",
+          "tree_id": "580b3df02d2ec4307334e384f74c87a80afa2819",
+          "url": "https://github.com/ocaml/dune/commit/1fc366d970481628b2afb205c4dddac81a1fc1c3"
+        },
+        "date": 1796441321627,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 59.56633594863334,
             "unit": "seconds"
           }
         ]

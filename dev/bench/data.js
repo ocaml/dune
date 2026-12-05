@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796436559533,
+  "lastUpdate": 1796436884012,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -508455,6 +508455,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4295385144533334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "40bb91d66bd2082827f9e9ab1374d15fc1437dba",
+          "message": "refactor(engine): index Loaded.rules_here maps by Filename.t (#17455)\n\nEvery target in `Loaded.rules_here` is a direct child of the loaded\ndirectory. Key the file and directory target maps by `Filename.t` so\nrule compilation and stale-artifact cleanup can avoid constructing a\nfull build path for each target. Callers that need full paths\nreconstruct them from the loaded directory.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T09:54:47+08:00",
+          "tree_id": "715006ffca608f806c0af62f3aa51dde1b803d35",
+          "url": "https://github.com/ocaml/dune/commit/40bb91d66bd2082827f9e9ab1374d15fc1437dba"
+        },
+        "date": 1796436882433,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.701562814813336,
             "unit": "seconds"
           }
         ]

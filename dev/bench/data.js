@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796469465492,
+  "lastUpdate": 1796469471629,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509296,6 +509296,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 44.784535297813335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a26781dc3313504a2ce2a55323d9f3abb48b11cd",
+          "message": "test(directory-targets): expand coverage for promoted directory targets (#17461)\n\nExisting promoted directory target tests only build the top-level\ndirectory target or a sibling file target in its parent directory. This\nPR adds test coverage for loading, building, globbing, inspecting, and\ncleaning paths inside already-promoted directory targets once they exist\nin the source tree.\n\n| File | Case | What it exercises |\n| :--- | :--- | :--- |\n| `test/blackbox-tests/test-cases/directory-targets/promote.t` | Direct\nCLI builds inside promoted dir (`dir/b`, `dir/subdir/d`) | Top-level and\nnested target resolution via `Under_directory_target` after inputs\nchange and `dir/` already exists in the source tree |\n| `test/blackbox-tests/test-cases/directory-targets/promote.t` |\nCross-directory rule deps (`../producer/dir/b`,\n`../producer/dir/subdir/d`) | Rule dependency resolution from a sibling\ndirectory into an already-promoted directory target on rebuild |\n|\n`test/blackbox-tests/test-cases/directory-targets/glob-inside-directory-target.t`\n| `(glob_files promoted/*.txt)` and `(glob_files promoted/sub/*.txt)` |\n`eval_pred` loading top-level and nested subdirs of an already-promoted\ndirectory target while ignoring stale source files |\n| `test/blackbox-tests/test-cases/directory-targets/copy-files.t` |\n`(copy_files ../a/promoted/*)` | `Simple_rules.copy_files` when\n`Source_tree.find_dir` returns `Some` for an already-promoted directory\ntarget whose generated file list changes |\n| `test/blackbox-tests/test-cases/directory-targets/promote.t` | `(mode\n(promote (only *.txt)))` | Partial file promotion inside a directory\ntarget while unpromoted files (`dir/skip.bin`) remain buildable once\nsource `dir/` exists |\n| `test/blackbox-tests/test-cases/directory-targets/promote.t` |\n`--ignore-promoted-rules` | Falling back to promoted source files\n(`dir/a`, `dir/sub/b`) when promoted rules are disabled |\n| `test/blackbox-tests/test-cases/directory-targets/subdirs-only.t` |\n`(mode (promote (until-clean)))` + `dune clean` | Cleanup of nested\nfiles promoted with `until-clean` |\n|\n`test/blackbox-tests/test-cases/directory-targets/loading-inside-directory-target.t`\n| `dune rules promoted/a/` | Rule inspection inside a nested subdir of\nan already-promoted directory target returns the directory-target rule\n(not source copies) and preserves `_build` |\n|\n`test/blackbox-tests/test-cases/directory-targets/loading-inside-directory-target.t`\n| `dune describe targets promoted` and `dune build @@promoted/default` |\nTarget inspection rejects the promoted directory target, and\nnon-recursive alias lookup sees no implicit default alias inside it |\n\n---------\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T19:03:54+08:00",
+          "tree_id": "952faf96094c2623cebbe33e4b019deca6a11493",
+          "url": "https://github.com/ocaml/dune/commit/a26781dc3313504a2ce2a55323d9f3abb48b11cd"
+        },
+        "date": 1796469470877,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3901421259866667,
             "unit": "seconds"
           }
         ]

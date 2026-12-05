@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796441330625,
+  "lastUpdate": 1796441762209,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -710789,6 +710789,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.4970917424200003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ce126e487c67c460041fb5af915b676472a35dda",
+          "message": "refactor(engine): key load_build_dir_memo on Build_directory.t (#17454)\n\nMove `Build_directory.find` outside `load_build_dir_memo` so the memo\nonly caches valid build directories (matching `gen_rules_memo`, which\nalready uses `Build_directory` as its `Memo` input):\n\n```\nload_build_dir ~dir\n  Build_directory d -> Memo.exec load_build_dir_memo d\n  None (incl. root) -> Loaded.empty\n```\n\n`allowed_by_parent` now uses `Build_directory.parent` directly: context\nroots return `Restricted Dir_set.just_the_root` without loading\n`_build`, and subdirectories call `load_build_directory` on their parent\ndirectly instead of re-running `Build_directory.find` (allowing\n`allowed_dirs` to be inlined).\n\nBecause `allowed_by_parent` was the only reader of `allowed_subdirs` for\n`_build` itself, drop the `Path.Build.is_root` special case and\n`Loaded.no_rules` and return static `Loaded.empty` for `_build`.\n\nPrepares for #17422 by keeping `Build_directory.find` (and error\nreporting for invalid or unknown build directories) outside\n`load_build_dir_memo`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T11:21:27+08:00",
+          "tree_id": "837f35df785fd899c15aaa7494ae3d0b374230bc",
+          "url": "https://github.com/ocaml/dune/commit/ce126e487c67c460041fb5af915b676472a35dda"
+        },
+        "date": 1796441312554,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8101480781866663,
             "unit": "seconds"
           }
         ]

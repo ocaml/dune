@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796477698694,
+  "lastUpdate": 1796477704349,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509412,6 +509412,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 38.96612647083333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8b72b513df9232264992fae6d5f8deb05534fb38",
+          "message": "refactor(cram): share correction generation (#17451)\n\nExtracts a shared `write_correction ~src ~current command_outputs`\nhelper\nin `src/dune_rules/cram/cram_exec.ml` and removes the constant\n`~conflict_markers` plumbing (the only caller, `Run.action`, always\npassed\n`Ignore`).\n\n### Shared flow\n\n```text\nwrite_correction ~src ~current command_outputs\n  -> parse_script ~conflict_markers:Ignore\n  -> combine_with_current_stanzas |> compose_cram_output\n  -> equal? -> remove stale .corrected, return None\n  -> diff?  -> write .corrected, return Some corrected_file\n```\n\n| Caller | Uses `write_correction` for | Remaining caller-specific logic\n|\n| --- | --- | --- |\n| `Diff.action` | Writing/removing `.corrected` after normal test\ncompletion | Loads serialized `Script.t` outputs |\n| `print_timeout_correction_and_fail` | Writing/removing `.corrected` on\ntimeout | Prints diff, registers promotion, and raises timeout error |\n\nPure refactor; no behavior change.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T21:20:25+08:00",
+          "tree_id": "793b0852d0462924b736fa44c35f7fa5c1ed30af",
+          "url": "https://github.com/ocaml/dune/commit/8b72b513df9232264992fae6d5f8deb05534fb38"
+        },
+        "date": 1796477703767,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.38080197563333334,
             "unit": "seconds"
           }
         ]

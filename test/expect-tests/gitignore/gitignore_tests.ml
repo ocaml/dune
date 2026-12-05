@@ -70,6 +70,32 @@ let write_file path content =
     Stdlib.Out_channel.output_string oc content)
 ;;
 
+let git_status_classify ~dir =
+  let visible = ref [] in
+  let ignored = ref [] in
+  run_git
+    ~dir
+    [ "-c"
+    ; "core.excludesFile=/dev/null"
+    ; "-c"
+    ; "core.quotepath=false"
+    ; "status"
+    ; "--porcelain=v1"
+    ; "--ignored=traditional"
+    ; "-uall"
+    ; "-z"
+    ]
+  |> split_nul
+  |> List.iter ~f:(fun entry ->
+    match String.drop_prefix entry ~prefix:"?? " with
+    | Some p -> if not (is_gitignore_path p) then visible := p :: !visible
+    | None ->
+      (match String.drop_prefix entry ~prefix:"!! " with
+       | Some p -> if not (is_gitignore_path p) then ignored := p :: !ignored
+       | None -> ()));
+  List.sort !visible ~compare:String.compare, List.sort !ignored ~compare:String.compare
+;;
+
 let git_classify ~gitignores ~files =
   let dir = Temp.create Dir ~prefix:"dune_gitignore_test" ~suffix:"" in
   Exn.protect
@@ -86,41 +112,7 @@ let git_classify ~gitignores ~files =
         let full = Path.relative dir rel_file in
         Path.mkdir_p (Path.parent_exn full);
         write_file full "");
-      let base_args =
-        [ "-c"
-        ; "core.excludesFile=/dev/null"
-        ; "-c"
-        ; "core.quotepath=false"
-        ; "ls-files"
-        ; "--others"
-        ; "--exclude-standard"
-        ; "-z"
-        ]
-      in
-      let visible =
-        run_git ~dir base_args
-        |> split_nul
-        |> List.filter ~f:(fun p -> not (is_gitignore_path p))
-        |> List.sort ~compare:String.compare
-      in
-      let ignored =
-        run_git
-          ~dir
-          [ "-c"
-          ; "core.excludesFile=/dev/null"
-          ; "-c"
-          ; "core.quotepath=false"
-          ; "ls-files"
-          ; "--others"
-          ; "--ignored"
-          ; "--exclude-standard"
-          ; "-z"
-          ]
-        |> split_nul
-        |> List.filter ~f:(fun p -> not (is_gitignore_path p))
-        |> List.sort ~compare:String.compare
-      in
-      visible, ignored)
+      git_status_classify ~dir)
 ;;
 
 module Tree = struct
@@ -877,4 +869,250 @@ let%expect_test "API: to_re, match_entry, equal, empty" =
     match_entry dir (is_dir=true) = Ignored
     match_entry sub/dir (is_dir=true) = Ignored
     |}]
+;;
+
+let standard_ocaml_probes =
+  [ "src/main.ml"
+  ; "src/main.mli"
+  ; "src/main.cmo"
+  ; "src/main.cmi"
+  ; "src/main.cmx"
+  ; "src/main.cmxa"
+  ; "src/main.cmxs"
+  ; "src/main.cma"
+  ; "src/main.o"
+  ; "src/main.a"
+  ; "src/main.annot"
+  ; "src/main.cmt"
+  ; "src/main.cmti"
+  ; "src/main.ml~"
+  ; "src/.#main.ml"
+  ; "src/main.swp"
+  ; "src/main.swo"
+  ; "src/dune"
+  ; "dune"
+  ; "dune-project"
+  ; "Makefile"
+  ; "foo.opam"
+  ; "foo.install"
+  ; ".merlin"
+  ; ".DS_Store"
+  ; "setup.ml"
+  ; "config.status"
+  ; "result"
+  ; "a.out"
+  ; "main.exe"
+  ; "main.bc"
+  ; "main.bc.js"
+  ; "test/run.log"
+  ; "test/tmp.tmp"
+  ; "test/old.bak"
+  ; "_build/default/main.exe"
+  ; "_opam/bin/ocaml"
+  ; "doc/_html/index.html"
+  ; "node_modules/pkg/index.js"
+  ; ".vscode/settings.json"
+  ; "sub/.hidden.o"
+  ]
+;;
+
+let is_valid_segment s =
+  let len = String.length s in
+  len > 0
+  && (not (String.equal s "."))
+  && (not (String.equal s ".."))
+  && (not (String.equal s ".git"))
+  && (not (String.equal s ".gitignore"))
+  && (not (Char.equal s.[len - 1] ' '))
+  && (not (Char.equal s.[len - 1] '.'))
+  && String.for_all s ~f:(fun c ->
+    let code = Char.code c in
+    code >= 32
+    && code < 127
+    &&
+    match c with
+    | '/' | '\\' | '<' | '>' | ':' | '"' | '|' | '?' | '*' -> false
+    | _ -> true)
+;;
+
+let normalize_probe_path p =
+  let segs =
+    String.split_on_char p ~sep:'/' |> List.filter ~f:(fun s -> not (String.is_empty s))
+  in
+  if List.is_empty segs || List.length segs > 6
+  then None
+  else if List.for_all segs ~f:is_valid_segment
+  then Some (String.concat ~sep:"/" segs)
+  else None
+;;
+
+let materialize_pattern ~star_repl ~dstar_repl pat =
+  let len = String.length pat in
+  let buf = Buffer.create len in
+  let rec loop i =
+    if i >= len
+    then Buffer.contents buf
+    else (
+      match pat.[i] with
+      | '\\' when i + 1 < len ->
+        Buffer.add_char buf pat.[i + 1];
+        loop (i + 2)
+      | '*' ->
+        if i + 1 < len && Char.equal pat.[i + 1] '*'
+        then (
+          Buffer.add_string buf dstar_repl;
+          loop (i + 2))
+        else (
+          Buffer.add_string buf star_repl;
+          loop (i + 1))
+      | '?' ->
+        Buffer.add_char buf 'q';
+        loop (i + 1)
+      | '[' ->
+        (match String.index_from_opt pat (i + 1) ']' with
+         | None ->
+           Buffer.add_char buf '[';
+           loop (i + 1)
+         | Some close ->
+           let inner = String.sub pat ~pos:(i + 1) ~len:(close - i - 1) in
+           let ch =
+             if String.is_empty inner
+             then 'a'
+             else if Char.equal inner.[0] '!' || Char.equal inner.[0] '^'
+             then 'z'
+             else if
+               String.length inner >= 2
+               && Char.equal inner.[0] '['
+               && Char.equal inner.[1] ':'
+             then '0'
+             else if Char.equal inner.[0] '\\' && String.length inner >= 2
+             then inner.[1]
+             else if Char.equal inner.[0] '/'
+             then 'a'
+             else inner.[0]
+           in
+           Buffer.add_char buf ch;
+           loop (close + 1))
+      | c ->
+        Buffer.add_char buf c;
+        loop (i + 1))
+  in
+  loop 0
+;;
+
+let synthesize_probes content =
+  let candidates = ref standard_ocaml_probes in
+  let add p =
+    match normalize_probe_path p with
+    | None -> ()
+    | Some p -> candidates := p :: !candidates
+  in
+  String.split_on_char content ~sep:'\n'
+  |> List.iter ~f:(fun raw ->
+    let line = String.trim raw in
+    if (not (String.is_empty line)) && not (Char.equal line.[0] '#')
+    then (
+      let line = Option.value (String.drop_prefix line ~prefix:"!") ~default:line in
+      let dir_only, line =
+        match String.drop_suffix line ~suffix:"/" with
+        | Some s -> true, s
+        | None -> false, line
+      in
+      let line = Option.value (String.drop_prefix line ~prefix:"/") ~default:line in
+      if not (String.is_empty line)
+      then (
+        let p1 = materialize_pattern ~star_repl:"foo" ~dstar_repl:"d1/d2" line in
+        let p2 = materialize_pattern ~star_repl:".dot" ~dstar_repl:"" line in
+        if dir_only
+        then (
+          add (p1 ^ "/inside.ml");
+          add ("nested/" ^ p1 ^ "/inside.ml");
+          add ("file_probe/" ^ p1))
+        else (
+          add p1;
+          add p2;
+          add ("nested/" ^ p1);
+          add ("dir_probe/" ^ p1 ^ "/inside.ml")))));
+  (* Remove file/directory collisions: if a path is an ancestor directory of
+     another path, drop the plain file entry with the same name. *)
+  let unique = String.Set.of_list !candidates |> String.Set.to_list in
+  let dir_prefixes =
+    List.fold_left unique ~init:String.Set.empty ~f:(fun acc path ->
+      let rec add_ancestors from acc =
+        match String.index_from_opt path from '/' with
+        | None -> acc
+        | Some slash ->
+          let anc = String.sub path ~pos:0 ~len:slash in
+          add_ancestors (slash + 1) (String.Set.add acc anc)
+      in
+      add_ancestors 0 acc)
+  in
+  List.filter unique ~f:(fun p -> not (String.Set.mem dir_prefixes p))
+;;
+
+let clean_worktree dir =
+  match Sys.readdir (Path.to_string dir) with
+  | entries ->
+    Array.iter entries ~f:(fun name ->
+      if not (String.equal name ".git")
+      then Path.rm_rf ~allow_external:true (Path.relative dir name))
+;;
+
+let%expect_test "real-world OCaml .gitignore corpus validated against git" =
+  let dir = Temp.create Dir ~prefix:"dune_gitignore_corpus" ~suffix:"" in
+  let total_repos = ref 0 in
+  let total_files = ref 0 in
+  let total_ignored = ref 0 in
+  let mismatches = ref [] in
+  Exn.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    ~f:(fun () ->
+      ignore (run_git ~dir [ "init"; "-q" ] : string);
+      List.iter Ocaml_corpus.all ~f:(fun (repo, content) ->
+        incr total_repos;
+        clean_worktree dir;
+        let files = synthesize_probes content in
+        total_files := !total_files + List.length files;
+        write_file (Path.relative dir ".gitignore") content;
+        List.iter files ~f:(fun rel_file ->
+          let full = Path.relative dir rel_file in
+          Path.mkdir_p (Path.parent_exn full);
+          write_file full "");
+        let git_vis, git_ign = git_status_classify ~dir in
+        total_ignored := !total_ignored + List.length git_ign;
+        let our_vis, our_ign = our_classify ~gitignores:[ "", content ] ~files in
+        let gi = Gitignore.parse content in
+        let single_vis, single_ign =
+          List.partition files ~f:(fun path ->
+            not (Gitignore.is_ignored gi ~path ~is_dir:false))
+        in
+        let single_vis = List.sort single_vis ~compare:String.compare in
+        let single_ign = List.sort single_ign ~compare:String.compare in
+        if
+          not
+            (List.equal String.equal git_vis our_vis
+             && List.equal String.equal git_ign our_ign
+             && List.equal String.equal git_vis single_vis
+             && List.equal String.equal git_ign single_ign)
+        then (
+          let git_ign_s = String.Set.of_list git_ign in
+          let our_ign_s = String.Set.of_list our_ign in
+          let only_git = String.Set.diff git_ign_s our_ign_s |> String.Set.to_list in
+          let only_our = String.Set.diff our_ign_s git_ign_s |> String.Set.to_list in
+          mismatches := (repo, only_git, only_our) :: !mismatches)));
+  Printf.printf
+    "Validated %d OCaml .gitignore files (%d paths: %d ignored, %d visible): %d mismatches\n"
+    !total_repos
+    !total_files
+    !total_ignored
+    (!total_files - !total_ignored)
+    (List.length !mismatches);
+  List.iter (List.rev !mismatches) ~f:(fun (repo, only_git, only_our) ->
+    Printf.printf
+      "MISMATCH in %s:\n  git-only ignored: [%s]\n  our-only ignored: [%s]\n"
+      repo
+      (String.concat ~sep:"; " only_git)
+      (String.concat ~sep:"; " only_our));
+  [%expect
+    {| Validated 105 OCaml .gitignore files (20346 paths: 12307 ignored, 8039 visible): 0 mismatches |}]
 ;;

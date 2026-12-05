@@ -621,7 +621,7 @@ and descendants_to_keep
     |> Path.Build.Map.foldi ~init:Dir_set.empty ~f:(fun p _ acc ->
       match Path.Local_gen.descendant ~of_:dir p with
       | None -> acc
-      | Some p -> Dir_set.union acc (Dir_set.singleton p))
+      | Some p -> Dir_set.add acc p)
   in
   let subdirs_to_keep =
     if Filename.Array.Set.is_empty source_dirs

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796442774743,
+  "lastUpdate": 1796442782426,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -508832,6 +508832,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 52.79511534070667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "767d2dc759dcc124d86642aa48a739624960369a",
+          "message": "perf(engine): validate directory targets once per rule generator result (#17457)\n\nLoading a directory currently recomputes the set of generated directory\ntargets, even when several directories share the same rule generator\nresult. Validate the declared targets when the memoized result is first\nforced so directories that redirect to a parent reuse its validation.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T11:33:03+08:00",
+          "tree_id": "aedc372afcf5c09cb21a064e61e3c53f7a710e85",
+          "url": "https://github.com/ocaml/dune/commit/767d2dc759dcc124d86642aa48a739624960369a"
+        },
+        "date": 1796442781211,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4579593248,
             "unit": "seconds"
           }
         ]

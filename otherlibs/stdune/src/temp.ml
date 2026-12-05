@@ -4,14 +4,14 @@ type what =
 
 let prng = lazy (Random.State.make_self_init ())
 
-let try_paths n ~dir ~prefix ~suffix ~f =
+let try_paths_gen n ~relative ~dir ~prefix ~suffix ~f =
   assert (n > 0);
   let prefix = if prefix = "" then "" else prefix ^ "_" in
   let suffix = if suffix = "" then "" else "_" ^ suffix in
   let rec loop n =
     let path =
       let rnd = Random.State.bits (Lazy.force prng) land 0xFFFFFF in
-      Path.relative dir (Printf.sprintf "%s%06x%s" prefix rnd suffix)
+      relative dir (Printf.sprintf "%s%06x%s" prefix rnd suffix)
     in
     match f path with
     | Ok res -> res
@@ -23,19 +23,25 @@ let try_paths n ~dir ~prefix ~suffix ~f =
   loop n
 ;;
 
+let try_paths n ~dir ~prefix ~suffix ~f =
+  try_paths_gen n ~relative:Path.relative ~dir ~prefix ~suffix ~f
+;;
+
 let tmp_files = ref Path.Set.empty
 let tmp_dirs = ref Path.Set.empty
 
-let create_temp_file_fd ~perm path =
+let open_temp_file_fd ~perm path =
   match
     Unix.openfile
-      (Path.to_string path)
+      path
       [ O_WRONLY; O_CREAT; O_EXCL; O_CLOEXEC; O_SHARE_DELETE ]
       (Permissions.Mode.to_int perm)
   with
   | fd -> Ok (Fd.unsafe_of_unix_file_descr fd)
   | exception Unix.Unix_error (EEXIST, _, _) -> Error `Retry
 ;;
+
+let create_temp_file_fd ~perm path = open_temp_file_fd ~perm (Path.to_string path)
 
 let create_temp_file ?(perms = Permissions.Mode.private_file) path =
   create_temp_file_fd ~perm:perms path |> Result.map ~f:Fd.close
@@ -193,3 +199,10 @@ let with_temp_file_fd ?(perm = Permissions.Mode.private_file) ~dir ~prefix ~suff
           ~f:(fun () -> Fd.close fd)
           ~finally:(fun () -> Fpath.unlink_no_err (Path.to_string path)))
 ;;
+
+module String_path = struct
+  let temp_file_fd ?(perm = Permissions.Mode.private_file) ~dir ~prefix ~suffix () =
+    try_paths_gen 1000 ~relative:Filename.concat ~dir ~prefix ~suffix ~f:(fun path ->
+      open_temp_file_fd ~perm path |> Result.map ~f:(fun fd -> path, fd))
+  ;;
+end

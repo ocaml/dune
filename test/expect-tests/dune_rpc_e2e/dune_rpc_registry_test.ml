@@ -202,3 +202,35 @@ let%expect_test "turn on dune watch and wait until the connection is listed" =
     $PATH/dune build --root . --passive-watch-mode returned 130
     [PASS] found . at unix:path=%24CWD/_build/.rpc/dune |}]
 ;;
+
+let%expect_test "poll ignores temporary dot-hash files in the registry directory" =
+  let module IO = struct
+    let stat _ = Fiber.return (Ok (`Mtime 1.0))
+    let scandir _ = Fiber.return (Ok [ "."; ".."; ".#dune_123456_tmp" ])
+    let read_file path = Fiber.return (Error (Failure ("unexpected read: " ^ path)))
+  end
+  in
+  let module Poll = Registry.Poll (Fiber) (IO) in
+  let case () =
+    let config =
+      Registry.Config.create
+        (Xdg.create
+           ~env:(function
+             | "XDG_RUNTIME_DIR" -> Some "."
+             | _ -> None)
+           ())
+    in
+    let registry = Registry.create config in
+    let+ refresh = Poll.poll registry in
+    match refresh with
+    | Error exn -> raise exn
+    | Ok refresh ->
+      printfn
+        "added=%d removed=%d errored=%d"
+        (List.length (Registry.Refresh.added refresh))
+        (List.length (Registry.Refresh.removed refresh))
+        (List.length (Registry.Refresh.errored refresh))
+  in
+  run case;
+  [%expect {| added=0 removed=0 errored=0 |}]
+;;

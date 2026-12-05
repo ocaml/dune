@@ -180,7 +180,8 @@ struct
       let++ results =
         let** contents = IO.scandir dir in
         let contents =
-          List.filter contents ~f:(fun fname -> fname <> "." && fname <> "..")
+          List.filter contents ~f:(fun fname ->
+            fname <> "." && fname <> ".." && not (String.starts_with ~prefix:".#" fname))
         in
         let+ res =
           Fiber.parallel_map contents ~f:(fun fname ->

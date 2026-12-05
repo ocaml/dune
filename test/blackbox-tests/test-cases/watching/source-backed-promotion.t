@@ -33,12 +33,8 @@ in _build.
   $ stop_dune > /dev/null
   $ cd ..
 
-Current behavior: promotion into an existing source path suppresses the file
-watcher event for that source path. The source file is updated, but an existing
-source-copy target depending on it remains stale after that promotion. Watch
-mode may execute the source-copy rule one or more times around the promotion,
-so the test avoids asserting the exact run log and only checks that promotion
-happened.
+Promoting into an existing source path must refresh its build copy and
+consumers in the same watch session.
 
   $ mkdir promote-and-source-copy
   $ cd promote-and-source-copy
@@ -57,8 +53,10 @@ happened.
   new
   $ build result
   Success
+  $ cat _build/default/data; echo
+  new
   $ cat _build/default/result
-  old
+  new
   $ if grep -q '^promote$' runs; then echo promote; else echo missing; fi
   promote
   $ stop_dune > /dev/null

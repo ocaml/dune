@@ -871,9 +871,18 @@ module Lifecycle = struct
     ; active_sessions : (Session.Id.t, served_session) Table.t
     }
 
+  let active_where = ref None
+  let current_where () = !active_where
+
+  let cleanup t =
+    active_where := None;
+    Rpc_registry.cleanup t.registry
+  ;;
+
   let create ~handler ~root ~where ~registry:registry_mode ~server =
     let registry = Rpc_registry.create ~root ~where registry_mode in
     Rpc_registry.register registry;
+    active_where := Some where;
     { handler; registry; server; active_sessions = Table.create (module Session.Id) 16 }
   ;;
 
@@ -901,7 +910,7 @@ module Lifecycle = struct
         ~finally:(fun () ->
           Fiber.finalize_now
             (fun () -> close_all t.active_sessions)
-            ~finally:(fun () -> Rpc_registry.cleanup t.registry))
+            ~finally:(fun () -> cleanup t))
     in
     let section =
       Console.Status_line.add_section (Live (fun () -> pp_active_sessions t))
@@ -915,6 +924,6 @@ module Lifecycle = struct
       (fun () ->
          let* () = Csexp_rpc.Server.stop t.server in
          close_all t.active_sessions)
-      ~finally:(fun () -> Rpc_registry.cleanup t.registry)
+      ~finally:(fun () -> cleanup t)
   ;;
 end

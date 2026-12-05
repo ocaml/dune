@@ -14,4 +14,6 @@ Private libraries attached to packages shouldn't be displayed in the index
 
   $ dune build @doc
   $ cat _build/default/_doc/_mlds/foo/index.mld
-  {0 foo index}
+  {0 foo}
+  
+  

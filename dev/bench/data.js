@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796481514611,
+  "lastUpdate": 1796481669707,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509441,6 +509441,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.38080197563333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "76f771199db4a214866b1004792695795703120c",
+          "message": "fix(ocamldep): use the current preprocessing configuration in watch mode (#17448)\n\n`Ocamldep.read_immediate_deps_words` cached builders in a process-global\n`Table` keyed only by `(source_path, ml_kind)`. When a `dune` file's\npreprocessing configuration changed in watch mode, the cached builder\nkept\nrunning `ocamldep` with the stale PPX configuration.\n\n### Fix (`src/dune_rules/ocamldep.ml`; **−36 lines net**)\n\n```text\nBefore:\n  (source_path, ml_kind) -> global Table -> stale builder across dune-file edits\n\nAfter:\n  ocamldep_action ~sandbox ~sctx ~dir ~ml_kind unit\n    -> Build_system.execute_action_stdout  (deduplicates identical actions by digest)\n    -> Action_builder.memoize\n```\n\nFlips the existing watch-mode regression test in\n`test/blackbox-tests/test-cases/watching/changing-module-dependencies.t`\nfrom `Failure [1]` to `Success`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T22:24:51+08:00",
+          "tree_id": "ceea5ab2c43c8b1a213e0f91ab64aedcf8bacf12",
+          "url": "https://github.com/ocaml/dune/commit/76f771199db4a214866b1004792695795703120c"
+        },
+        "date": 1796481667380,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 50.99136100360666,
             "unit": "seconds"
           }
         ]

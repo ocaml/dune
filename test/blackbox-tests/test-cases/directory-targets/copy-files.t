@@ -52,3 +52,39 @@ Copy from a generated directory somewhere else
   x
   y
   z
+
+Copy from an already-promoted directory target
+----------------------------------------------
+
+When a promoted directory target already exists in the source tree,
+copy_files must still copy the regenerated directory target contents rather
+than stale promoted files.
+
+  $ mkdir promoted-copy; cd promoted-copy
+  $ make_directory_targets_project 3.0
+  $ mkdir a b
+  $ cat >a/dune <<'EOF'
+  > (rule
+  >  (mode promote)
+  >  (deps spec (sandbox always))
+  >  (target (dir promoted))
+  >  (action
+  >   (bash "mkdir promoted; for f in $(cat spec); do echo $f > promoted/$f; done")))
+  > EOF
+  $ cat >b/dune <<'EOF'
+  > (copy_files ../a/promoted/*)
+  > EOF
+  $ echo "keep old" > a/spec
+  $ dune build b
+  $ ls _build/default/b | sort
+  keep
+  old
+
+  $ echo "keep fresh" > a/spec
+  $ echo stale > a/promoted/stale
+  $ dune build b
+  $ ls _build/default/b | sort
+  fresh
+  keep
+  $ test ! -e a/promoted/old
+  $ test ! -e a/promoted/stale

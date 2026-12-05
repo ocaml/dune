@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796443263570,
+  "lastUpdate": 1796444426783,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -711050,6 +711050,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8796979096599995,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d7ed9615f58e6df8763c4c5b2f1d83569b23be01",
+          "message": "fix(engine): report invalid build directories and unknown build contexts (#17422)\n\nGlobs and directory lookups targeting a reserved build directory or an\nunknown build context now report a user error instead of silently\nreturning no matches. Direct file lookups in an unknown context still\nreport the full target path.\n\nThis follows up on the regression tests in #17406.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T12:06:05+08:00",
+          "tree_id": "b752bc9241b394ee4bc968d07f5becb9a8f05b94",
+          "url": "https://github.com/ocaml/dune/commit/d7ed9615f58e6df8763c4c5b2f1d83569b23be01"
+        },
+        "date": 1796443983294,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.730865223,
             "unit": "seconds"
           }
         ]

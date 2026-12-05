@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796485888188,
+  "lastUpdate": 1796485894196,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509876,6 +509876,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 41.53366558645333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eb67404eac2e1a2ad9d47cc3c4254379e4c2321c",
+          "message": "perf(stdune): use Linux O_TMPFILE for atomic Io writes (#17471)\n\nOn Linux, stage atomic `Stdune.Io` writes in an anonymous `O_TMPFILE`\ndescriptor in the destination directory instead of creating a named\nsibling file up front, then materialize it with\n`linkat(\"/proc/self/fd/<fd>\", dst, AT_SYMLINK_FOLLOW)`:\n\n- New files appear atomically via a single `linkat` without creating a\ntemporary directory entry.\n- Overwrites avoid creating any directory entry while writing/flushing\n(so crashes or errors leave nothing behind) and only briefly link a\n`.#dune_<hex>_tmp` sibling to rename over the existing target on\n`EEXIST`.\n- Falls back automatically to named sibling temporary files when `/proc`\nis unavailable or the filesystem does not support `O_TMPFILE`\n(`EOPNOTSUPP`, `EISDIR`, `EINVAL`).\n- Excludes Linux `O_TMPFILE` synthetic inotify names (`#<digits>`) in\n`File_watcher.standard_watch_exclusions` so closing an `O_TMPFILE`\ndescriptor does not emit spurious `File_changed` events.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T23:35:42+08:00",
+          "tree_id": "9801662940316095e3dc1023781cced5b486f0b8",
+          "url": "https://github.com/ocaml/dune/commit/eb67404eac2e1a2ad9d47cc3c4254379e4c2321c"
+        },
+        "date": 1796485893343,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.34918901483333337,
             "unit": "seconds"
           }
         ]

@@ -76,3 +76,47 @@ Now we try loading the rules in output/a and make sure that nothing is deleted:
   _build/default/output
   _build/default/output/a
   _build/default/output/a/b
+
+Once a promoted directory target already exists in the source tree, inspecting
+rules, targets, or aliases inside it must still treat it as a directory target
+rather than a source directory.
+
+  $ mkdir promoted-inspect; cd promoted-inspect
+  $ make_directory_targets_project 3.4
+  $ cat >dune <<'EOF'
+  > (rule
+  >  (mode promote)
+  >  (deps (sandbox always))
+  >  (targets (dir promoted))
+  >  (action (bash "mkdir -p promoted/a && echo ok > promoted/a/b")))
+  > EOF
+  $ dune build promoted
+  $ dune rules --root . --format=json promoted/a/ | jq .
+  [
+    {
+      "deps": [],
+      "targets": {
+        "files": [],
+        "directories": [
+          "_build/default/promoted"
+        ]
+      },
+      "context": "default",
+      "action": [
+        "chdir",
+        "_build/default",
+        [
+          "bash",
+          "mkdir -p promoted/a && echo ok > promoted/a/b"
+        ]
+      ]
+    }
+  ]
+  $ test -f _build/default/promoted/a/b
+  $ dune describe targets promoted 2>&1
+  Error: Directory promoted is a directory target. This command does not
+  support the inspection of directory targets.
+  [1]
+  $ dune build @@promoted/default 2>&1
+  Error: No rule found for alias promoted/default
+  [1]

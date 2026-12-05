@@ -81,3 +81,33 @@ raise an internal error.
   [1]
   $ grep -F 'Error:' build.log
   Error: "tree/root.txt" is not a directory.
+
+Globs inside an already-promoted directory target must evaluate the generated
+directory target rather than reading stale promoted files from the source tree.
+
+  $ mkdir promoted-glob; cd promoted-glob
+  $ make_directory_targets_project 3.0
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (mode promote)
+  >  (deps value (sandbox always))
+  >  (targets (dir promoted))
+  >  (action
+  >   (bash "mkdir -p promoted/sub; cat value > promoted/top.txt; cat value > promoted/sub/nested.txt")))
+  > (rule
+  >  (alias check)
+  >  (deps (glob_files promoted/*.txt) (glob_files promoted/sub/*.txt))
+  >  (action (run cat %{deps})))
+  > EOF
+  $ echo v1 > value
+  $ dune build @check
+  v1
+  v1
+  $ echo v2 > value
+  $ echo stale-top > promoted/stale.txt
+  $ echo stale-nested > promoted/sub/stale.txt
+  $ dune build @check
+  v2
+  v2
+  $ test ! -e promoted/stale.txt
+  $ test ! -e promoted/sub/stale.txt

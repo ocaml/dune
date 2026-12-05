@@ -21,6 +21,6 @@
  (deps %{bin:nice} %{bin:awk} %{bin:strace}))
 
 (cram
- (applies_to bash-path-lookup.t)
+ (applies_to bash-path-lookup.t action-unix-errors.t)
  (enabled_if
   (= %{os_type} Unix)))

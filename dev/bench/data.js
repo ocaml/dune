@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796444755392,
+  "lastUpdate": 1796448982955,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -711137,6 +711137,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.730865223,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "521adbc0faca8776614ecaf69ca82136b478947f",
+          "message": "refactor(engine): replace Load_rules.get_rule_or_source with get_rule_exn (#17460)\n\nMove source-file digesting into `Build_system.build_file_impl`, where\npaths are classified. `Load_rules.get_rule_exn` now takes a build path\nand either returns its rule or raises the existing no-rule error, so\n`Load_rules` no longer needs to distinguish rules from source files.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T13:23:51+08:00",
+          "tree_id": "87f9ca50e39be68a55bb42106d56790da917ed14",
+          "url": "https://github.com/ocaml/dune/commit/521adbc0faca8776614ecaf69ca82136b478947f"
+        },
+        "date": 1796448662940,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4805708524866668,
             "unit": "seconds"
           }
         ]

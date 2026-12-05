@@ -50,7 +50,21 @@ val bin_paths_for_packages
     of the lock directory of [context]. *)
 val compiler_bin_paths : Context_name.t -> Path.t list Memo.t
 
+(** The combined environment of the lock directory of the context: the
+    variables set by the packages' [(exported_env ...)] together with the
+    variables derived from their install layout (e.g. [OCAMLPATH]). *)
 val exported_env : Context_name.t -> Env.t Memo.t
+
+(** [exported_vars ~packages context] are the variables that [packages] set
+    explicitly with [(exported_env ...)]. Actions run with these values, so
+    callers add them as [Env] dependencies of those rules; otherwise a change
+    to an export would not invalidate them. Unlike {!exported_env}, the
+    variables derived from the install layout are not included. *)
+val exported_vars
+  :  packages:Package.Name.Selection.t
+  -> Context_name.t
+  -> Env.Var.Set.t Memo.t
+
 val project_ocamlpath : Context_name.t -> Path.t list Memo.t
 val dev_tool_ocamlpath : Dune_pkg.Dev_tool.t -> Path.t list Memo.t
 val find_package : Context_name.t -> Package.Name.t -> unit Action_builder.t option Memo.t

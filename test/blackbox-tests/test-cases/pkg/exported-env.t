@@ -47,10 +47,10 @@ also receives standard install paths and the shell environment.
 
   $ dune rules --format=json "$(get_build_pkg_dir usetest)/target" \
   >   | jq -c '[.[].deps[] | .Env? // empty] | sort'
-  []
+  ["BAR","FOO"]
 
-Changing FOO should update the installed consumer. Known regression: without
-an environment dependency, only a fresh build sees the new value.
+Changing FOO rebuilds the installed consumer, so the incremental build agrees
+with a fresh one.
 
   $ make_lockpkg test <<EOF
   > (version 0.0.1)
@@ -63,14 +63,11 @@ an environment dependency, only a fresh build sees the new value.
   $ build_pkg usetest > /dev/null 2>&1
   $ target=$(get_build_pkg_dir usetest)/target
   $ cat "$target/environment"
-  bar/1.2.3
+  baz/1.2.3
   $ fresh=_fresh/${target#_build/}
   $ dune build --build-dir _fresh "$fresh" > /dev/null 2>&1
   $ cat "$fresh/environment"
   baz/1.2.3
-  $ dune rules --format=json "$target" \
-  >   | jq '.[] | .deps | index({Env: "FOO"}) != null'
-  false
 
 Changing the package version also invalidates the build.
 
@@ -105,12 +102,31 @@ declaring it as an input.
   $ cat _build/default/workspace-output _build/default/implicit-output
   baz
   baz
+
+Only the packages' explicit exports are tracked, not the variables derived
+from their install layout.
+
   $ dune rules --format=json workspace-output \
-  >   | jq '.[] | .deps | index({Env: "FOO"}) != null'
-  false
+  >   | jq -c '[.[].deps[] | .Env? // empty] | sort'
+  ["BAR","FOO"]
   $ dune rules --format=json implicit-output \
-  >   | jq '.[] | .deps | index({Env: "FOO"}) != null'
-  false
+  >   | jq -c '[.[].deps[] | .Env? // empty] | sort'
+  ["BAR","FOO"]
+
+Changing FOO rebuilds both rules in the same build directory.
+
+  $ make_lockpkg test <<EOF
+  > (version 0.0.1)
+  > (exported_env
+  >  (= FOO qux)
+  >  (= BAR xxx)
+  >  (+= BAR yyy)
+  >  (:= BAR zzz))
+  > EOF
+  $ dune build workspace-output implicit-output
+  $ cat _build/default/workspace-output _build/default/implicit-output
+  qux
+  qux
 
 An explicit declaration distinguishes a present environment dependency
 from an absent one.
@@ -177,10 +193,17 @@ The action receives all three exports, but declares no environment reads.
 PATH here includes an explicit host export, not just installation paths.
 
   $ dune rules --format=json _build/target/exports |
-  >   jq -c '.[] | .deps | { host: (index({Env: "HOST_ONLY"}) != null),
-  >                         target: (index({Env: "TARGET_ONLY"}) != null),
-  >                         path: (index({Env: "PATH"}) != null) }'
-  {"host":false,"target":false,"path":false}
+  >   jq -c '[.[].deps[] | .Env? // empty] | sort'
+  ["HOST_ONLY","PATH","TARGET_ONLY"]
+
+Changing the host's export rebuilds the target rule.
+
+  $ dune_cmd subst 'HOST_ONLY host' 'HOST_ONLY changed' < host.lock/provider.pkg > updated.pkg
+  $ mv updated.pkg host.lock/provider.pkg
+  $ dune build _build/target/exports
+  $ cat _build/target/exports
+  changed/target
+  host-path
 
 A later host export can clear a merged binding on Windows. Explicit package
 dependencies still supply their selected exports.
@@ -192,16 +215,15 @@ dependencies still supply their selected exports.
   > EOF
   $ dune build _build/target/exports
   $ cat _build/target/exports
-  host/target
+  changed/target
   host-path
   $ dune rules --format=json _build/target/exports |
-  >   jq -c '.[] | .deps | { host: (index({Env: "HOST_ONLY"}) != null),
-  >                         path: (index({Env: "PATH"}) != null) }'
-  {"host":false,"path":false}
+  >   jq -c '[.[].deps[] | .Env? // empty] | sort'
+  ["HOST_ONLY","PATH","TARGET_ONLY"]
 
-With no owning package, the directory sees all host packages. The suppressor
-clears their PATH. Neither the implicit action nor an explicit dependency on
-the suppressor should track the inherited PATH.
+An action only gets the PATH of the packages it depends on. The suppressor
+clears the host's PATH, so neither the implicit action nor an explicit
+dependency on the suppressor tracks the inherited PATH.
 
   $ make_dune_project 3.26
   $ rm target.lock/provider.pkg
@@ -225,7 +247,8 @@ the suppressor should track the inherited PATH.
   >   jq '.[] | .deps | index({Env: "PATH"}) != null'
   false
 
-Removing the suppressor leaves the host as the only source of package bins.
+Removing the suppressor does not add host package bins to the implicit
+action's PATH, so it still sees the ambient PATH and tracks nothing.
 
   $ rm host.lock/suppressor.pkg
   $ dune build _build/target/implicit-path
@@ -235,7 +258,7 @@ Removing the suppressor leaves the host as the only source of package bins.
   >   jq '.[] | .deps | index({Env: "PATH"}) != null'
   false
 
-Moving the same package to the target leaves no package PATH to track.
+Moving the same package to the target changes nothing for the implicit action.
 
   $ mv host.lock/provider.pkg target.lock/
   $ dune build _build/target/implicit-path
@@ -269,8 +292,8 @@ export from dune.lock.
   $ cat _build/sw.tc/implicit-output
   ambient
   $ dune rules --format=json _build/sw.tc/implicit-output |
-  >   jq '.[] | .deps | index({Env: "FOO"}) != null'
-  false
+  >   jq -c '[.[].deps[] | .Env? // empty] | sort'
+  []
 
 Conversely, an explicitly selected lock context injects FOO even when package
 management is disabled. The rule does not declare an environment read.
@@ -282,7 +305,7 @@ management is disabled. The rule does not declare an environment read.
   > EOF
   $ dune build implicit-output
   $ cat _build/default/implicit-output
-  baz
+  qux
   $ dune rules --format=json implicit-output |
-  >   jq '.[] | .deps | index({Env: "FOO"}) != null'
-  false
+  >   jq -c '[.[].deps[] | .Env? // empty] | sort'
+  ["BAR","FOO"]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796460782638,
+  "lastUpdate": 1796460789223,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509180,6 +509180,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 47.180587183726665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3dac8fb260f138a6688ac32195558b45ed68f4e5",
+          "message": "test(stdune): cover PATH lookup with non-executables and special files (#17465)\n\nAdds a Unix cram test\n(`test/blackbox-tests/test-cases/actions/bash-path-lookup.t`)\nexercising `Stdune.Bin.which` end-to-end via `(action (bash ...))` when\nan\nearlier `PATH` directory shadows `bash`.\n\n### Current behavior recorded on `main`\n\n| Earlier `PATH` entry | Expected (POSIX/Linux shell) | Current behavior\non `main` |\n| --- | --- | --- |\n| Non-executable file (`0644`) | Skip -> run real `bash` (`ok`) | Picks\nit -> `execve: Permission denied` `[1]` |\n| Symlink to `0644` file | Skip -> run real `bash` (`ok`) | Picks it ->\n`execve: Permission denied` `[1]` |\n| Executable FIFO (`0755`) | Skip -> run real `bash` (`ok`) | Picks it\n-> `execve: Permission denied` `[1]` |\n| Executable directory (`0755`) | Skip -> run real `bash` (`ok`) |\nSkipped (`ok`) |\n| Broken symlink | Skip -> run real `bash` (`ok`) | Skipped (`ok`) |\n| Symlink to executable script | Select -> run script (`from-symlink`) |\nSelected (`from-symlink`) |\n\nTest-only baseline preceding #17464.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T16:38:30+08:00",
+          "tree_id": "e3c0da016bcf454b539ba8d0be3464a2095d5353",
+          "url": "https://github.com/ocaml/dune/commit/3dac8fb260f138a6688ac32195558b45ed68f4e5"
+        },
+        "date": 1796460788283,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43682092889333335,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796481484915,
+  "lastUpdate": 1796481514611,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -711891,6 +711891,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.74181162604,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "945b21df5de5d20a3e510b2c3411ca6d3a2bb97b",
+          "message": "fix(stdune): skip non-executables during PATH lookup (#17464)\n\n`Bin.which` previously returned the first non-directory match found via\n`Unix.stat`, allowing a non-executable file earlier in `PATH` to shadow\na\nreal executable later in `PATH`:\n\n```text\nPATH = [ first/, second/ ]\n  first/tool  (0644)  ->  Before: selected (bug)  |  After: skipped\n  second/tool (0755)  ->  Before: never reached   |  After: selected\n```\n\n### Platform behavior (`otherlibs/stdune/src/bin.ml`)\n\nMatches standard Linux shell `PATH` lookup (`command -v` / `which` /\n`bash`):\n\n| Platform | Check in `Bin.which` |\n| --- | --- |\n| **Unix** | `Unix.access path [ X_OK ]` succeeds **and** `Unix.stat`\nresolves to a regular file (`S_REG`) |\n| **Windows** | `exists fn` (unchanged; execute bit is not used) |\n\n### Tests\n\n- Flips `\"PATH lookup skips non-executable files\"` in\n  `otherlibs/stdune/test/proc_linux_tests.ml` from\n  `selected non-executable candidate` -> `selected executable`.\n- Flips the `0644` file, symlink to `0644` file, and `0755` FIFO cases\nin\n`test/blackbox-tests/test-cases/actions/bash-path-lookup.t` (#17465)\nfrom\n  `execve(...): Permission denied` `[1]` -> `ok`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T22:24:08+08:00",
+          "tree_id": "24364c156747de3c6ff9cea24808884416139718",
+          "url": "https://github.com/ocaml/dune/commit/945b21df5de5d20a3e510b2c3411ca6d3a2bb97b"
+        },
+        "date": 1796481066648,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7358310376933326,
             "unit": "seconds"
           }
         ]

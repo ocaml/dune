@@ -89,9 +89,10 @@ module Process = struct
     in
     let env =
       let where =
-        match Rpc_transport.Where.default () with
-        | `Unix path -> `Unix (Path.reach (Path.of_string path) ~from:cwd)
-        | where -> where
+        match Rpc_server.Lifecycle.current_where () with
+        | None -> User_error.raise [ Pp.text "Dune RPC server is not running." ]
+        | Some (`Unix path) -> `Unix (Path.reach (Path.of_string path) ~from:cwd)
+        | Some (`Ip _ as where) -> where
       in
       Rpc.Where.add_to_env where env
       |> Env.add

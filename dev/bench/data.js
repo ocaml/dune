@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796484390001,
+  "lastUpdate": 1796484529290,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -712297,6 +712297,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6182215662133337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c5b35c8a55312f4383743e17394e442c2dcc684",
+          "message": "perf(ocamldep): drop redundant per-caller memoization (#17470)\n\nFollow-up to #17448. Drop the per-caller memo cell created for each\n`ocamldep` scan. The transitive-dependency memo already shares the\nresult for the normal compilation path, and the anonymous-action memo\nstill deduplicates execution. The scan continues to use the current\npreprocessing configuration.\n\nOn the 800-module synthetic watch workload, allocation traces across\nthree paired sessions of 16 stanza edits showed 9.4 million fewer minor\nwords allocated and 5.9 million fewer words promoted per session. The\nlive heap after a full GC fell from 334 MiB to 309 MiB, and neither\nversion launched `ocamldep` during the measured rebuilds.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-05T23:11:36+08:00",
+          "tree_id": "40fa1754ec8a55f9b26fb56fafeed993cbec3c3d",
+          "url": "https://github.com/ocaml/dune/commit/5c5b35c8a55312f4383743e17394e442c2dcc684"
+        },
+        "date": 1796484071950,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.085909261253333,
             "unit": "seconds"
           }
         ]

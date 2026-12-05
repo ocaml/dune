@@ -449,41 +449,31 @@ let report_rule_internal_dir_conflict target_name loc =
     ]
 ;;
 
-type source_paths_to_ignore =
-  { filenames : Filename.Array.Set.t
-  ; dirnames : Filename.Array.Set.t
-  }
-
 (* Compute source paths ignored by specific rules *)
-let source_paths_to_ignore rules : source_paths_to_ignore =
+let source_paths_to_ignore rules =
+  let filenames, dirnames =
+    List.fold_left
+      rules
+      ~init:(Filename.Set.empty, Filename.Set.empty)
+      ~f:(fun ((filenames, dirnames) as acc) { Rule.targets; mode; _ } ->
+        match mode with
+        | Standard | Fallback -> acc
+        | Ignore_source_files | Promote { only = None; _ } ->
+          ( Filename.Set.union filenames targets.files
+          , Filename.Set.union dirnames targets.dirs )
+        | Promote { only = Some pred; _ } ->
+          (* Note that the [only] predicate applies to the files inside the
+             directory targets rather than to directory names themselves. *)
+          let target_filenames =
+            Filename.Set.filter targets.files ~f:(Predicate.test pred)
+          in
+          ( Filename.Set.union filenames target_filenames
+          , Filename.Set.union dirnames targets.dirs ))
+  in
   let of_filename_set set =
     Filename.Set.to_list set |> Filename.Array.Set.of_sorted_list
   in
-  let rec iter ~filenames ~dirnames rules =
-    match rules with
-    | [] -> { filenames = of_filename_set filenames; dirnames = of_filename_set dirnames }
-    | { Rule.targets; mode; _ } :: rules ->
-      (match mode with
-       | Standard | Fallback -> iter ~filenames ~dirnames rules
-       | Ignore_source_files ->
-         iter
-           ~filenames:(Filename.Set.union filenames targets.files)
-           ~dirnames:(Filename.Set.union dirnames targets.dirs)
-           rules
-       | Promote { only; _ } ->
-         (* Note that the [only] predicate applies to the files inside the
-              directory targets rather than to directory names themselves. *)
-         let target_filenames =
-           match only with
-           | None -> targets.files
-           | Some pred -> Filename.Set.filter targets.files ~f:(Predicate.test pred)
-         in
-         iter
-           ~filenames:(Filename.Set.union filenames target_filenames)
-           ~dirnames:(Filename.Set.union dirnames targets.dirs)
-           rules)
-  in
-  iter ~filenames:Filename.Set.empty ~dirnames:Filename.Set.empty rules
+  of_filename_set filenames, of_filename_set dirnames
 ;;
 
 module Source_files_and_dirs = struct
@@ -507,10 +497,10 @@ let source_files_and_dirs ~rules dir =
   | Some dir ->
     let filenames = Source_tree.Dir.filenames dir in
     let dirnames = Source_tree.Dir.sub_dir_names dir in
-    let to_ignore = source_paths_to_ignore rules in
+    let ignored_filenames, ignored_dirnames = source_paths_to_ignore rules in
     { Source_files_and_dirs.source_filenames =
-        Filename.Array.Set.diff filenames to_ignore.filenames
-    ; source_dirs = Filename.Array.Set.diff dirnames to_ignore.dirnames
+        Filename.Array.Set.diff filenames ignored_filenames
+    ; source_dirs = Filename.Array.Set.diff dirnames ignored_dirnames
     }
 ;;
 

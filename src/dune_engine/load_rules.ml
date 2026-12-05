@@ -18,10 +18,6 @@ module Loaded = struct
     ; by_directory_targets : Rule.t Filename.Map.t
     }
 
-  let no_rules_here =
-    { by_file_targets = Filename.Map.empty; by_directory_targets = Filename.Map.empty }
-  ;;
-
   type build =
     { allowed_subdirs : Path.Unspecified.w Dir_set.t
     ; rules_here : rules_here
@@ -31,14 +27,6 @@ module Loaded = struct
   type t =
     | Build of build
     | Under_directory_target of { directory_target_ancestor : Path.Build.t }
-
-  let empty =
-    Build
-      { allowed_subdirs = Dir_set.empty
-      ; rules_here = no_rules_here
-      ; aliases = Alias.Name.Map.empty
-      }
-  ;;
 end
 
 module Build_directory = struct
@@ -61,10 +49,9 @@ module Build_directory = struct
       { t with dir = Path.Build.parent_exn t.dir; sub_dir })
   ;;
 
-  let find dir : t option Memo.t =
+  let find dir : t Memo.t =
     match Dpath.Target_dir.of_target dir with
-    | Regular Root -> Memo.return None
-    | Anonymous_action _ | Invalid _ ->
+    | Regular Root | Anonymous_action _ | Invalid _ ->
       let+ loc = Current_rule_loc.get () in
       User_error.raise
         ?loc
@@ -75,8 +62,7 @@ module Build_directory = struct
     | Regular (With_context (context_name, sub_dir)) ->
       let* contexts = Memo.Lazy.force (Build_config.get ()).contexts in
       (match Context_name.Map.find contexts context_name with
-       | Some context_type ->
-         Memo.return (Some { dir; context_name; context_type; sub_dir })
+       | Some context_type -> Memo.return { dir; context_name; context_type; sub_dir }
        | None ->
          let+ loc = Current_rule_loc.get () in
          let candidates =
@@ -744,10 +730,7 @@ and load_build_dir_memo =
 ;;
 
 let load_build_dir ~dir : Loaded.t Memo.t =
-  Build_directory.find dir
-  >>= function
-  | None -> Memo.return Loaded.empty
-  | Some build_dir -> load_build_directory build_dir
+  Build_directory.find dir >>= load_build_directory
 ;;
 
 let lookup_alias alias =
@@ -757,23 +740,28 @@ let lookup_alias alias =
   | Under_directory_target _ -> None
 ;;
 
+let parent_build_dir path =
+  match Path.Build.parent path with
+  | Some dir when not (Path.Build.is_root dir) -> Some dir
+  | None | Some _ -> None
+;;
+
 let is_under_directory_target p =
-  match Path.Build.parent p with
+  match parent_build_dir p with
   | None -> Memo.return false
   | Some dir ->
     Build_directory.find dir
-    >>= (function
-     | None -> Memo.return false
-     | Some d ->
-       gen_rules d
-       >>| (function
-        | Under_directory_target _ -> true
-        | Normal { directory_targets; _ } -> Path.Build.Map.mem directory_targets p))
+    >>= gen_rules
+    >>| (function
+     | Under_directory_target _ -> true
+     | Normal { directory_targets; _ } -> Path.Build.Map.mem directory_targets p)
 ;;
 
 let get_rule path =
-  match Path.Build.parent path with
-  | None -> Memo.return None
+  match parent_build_dir path with
+  | None ->
+    let+ (_ : Build_directory.t) = Build_directory.find path in
+    None
   | Some dir ->
     load_build_dir ~dir
     >>= (function
@@ -831,7 +819,7 @@ type is_target =
   | Under_directory_target_so_cannot_say
 
 let is_target file =
-  match Path.Build.parent file with
+  match parent_build_dir file with
   | None -> Memo.return No
   | Some dir ->
     load_build_dir ~dir

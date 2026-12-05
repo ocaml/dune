@@ -89,7 +89,7 @@ crashing in Load_rules.get_rule_internal:
   >  (action (echo ok)))
   > EOF
   $ dune build @build-root-dep 2>&1
-  Error: No rule found for _build
+  Error: _build is an internal directory reserved by Dune.
   -> required by alias build-root-dep in dune:1
   [1]
 
@@ -203,7 +203,13 @@ falling through to a generic missing-rule error:
   >  (action (echo ok)))
   > EOF
   $ dune build @glob-build-root 2>&1
-  ok
+  Error: _build is an internal directory reserved by Dune.
+  -> required by { dir = In_build_dir "."
+     ; predicate = Element (Glob "*")
+     ; only_generated_files = false
+     }
+  -> required by alias glob-build-root in dune:1
+  [1]
 
   $ cat >dune <<EOF
   > (rule
@@ -212,7 +218,7 @@ falling through to a generic missing-rule error:
   >  (action (echo ok)))
   > EOF
   $ dune build @build-root-log-dep 2>&1
-  Error: No rule found for _build/log
+  Error: _build/log is an internal directory reserved by Dune.
   -> required by alias build-root-log-dep in dune:1
   [1]
 
@@ -223,7 +229,7 @@ falling through to a generic missing-rule error:
   >  (action (echo ok)))
   > EOF
   $ dune build @build-root-db-dep 2>&1
-  Error: No rule found for _build/.db
+  Error: _build/.db is an internal directory reserved by Dune.
   -> required by alias build-root-db-dep in dune:1
   [1]
 

@@ -143,6 +143,43 @@ let%expect_test "manual hashing inside a representation" =
   [%expect {| representation preserved: true |}]
 ;;
 
+let%expect_test "buffered sexp digest matches repr" =
+  let cases =
+    [ Sexp.Atom ""
+    ; Atom "atom\000\255"
+    ; List []
+    ; List [ Atom "nested"; List [ Atom ""; List [] ] ]
+    ; List (List.init 4096 ~f:(fun i -> Sexp.Atom (Int.to_string i)))
+    ; Atom (String.make 32740 'x')
+    ; Atom (String.make 32761 'y')
+    ; List [ Atom (String.make 40000 'z'); List [ Atom "tail" ] ]
+    ]
+  in
+  let digest feed value =
+    let manual = Digest.Manual.create () in
+    Digest.Manual.int manual (-42);
+    Digest.Manual.string manual (String.make 32740 'p');
+    feed manual value;
+    Digest.Manual.repr manual Repr.bool true;
+    Digest.Manual.string manual "suffix";
+    Digest.Manual.get manual
+  in
+  List.iter cases ~f:(fun value ->
+    let expected = digest (fun d -> Digest.Manual.repr d Sexp.repr) value in
+    let actual = digest Digest.Manual.sexp value in
+    print_endline (Bool.to_string (Digest.equal expected actual)));
+  [%expect
+    {|
+    true
+    true
+    true
+    true
+    true
+    true
+    true
+    true |}]
+;;
+
 let%expect_test "manual digest handle rejects reuse after get or reset" =
   let check f =
     match f () with

@@ -191,3 +191,49 @@ returning empty results:
   Error: Trying to load _build/nonexistent but build context nonexistent
   doesn't exist.
   [1]
+
+Globbing or depending on files directly in the build root (_build) should
+report a reserved-directory error instead of silently matching nothing or
+falling through to a generic missing-rule error:
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias glob-build-root)
+  >  (deps (glob_files ../*))
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @glob-build-root 2>&1
+  ok
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias build-root-log-dep)
+  >  (deps %{workspace_root}/_build/log)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @build-root-log-dep 2>&1
+  Error: No rule found for _build/log
+  -> required by alias build-root-log-dep in dune:1
+  [1]
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias build-root-db-dep)
+  >  (deps %{workspace_root}/_build/.db)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @build-root-db-dep 2>&1
+  Error: No rule found for _build/.db
+  -> required by alias build-root-db-dep in dune:1
+  [1]
+
+Building a build context directory directly from the CLI still builds its
+default alias:
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias default)
+  >  (action (echo built-default)))
+  > EOF
+  $ dune build _build/default 2>&1
+  built-default

@@ -16,10 +16,6 @@ module Map = struct
     f data_only t.data_only && f vendored t.vendored && f normal t.normal
   ;;
 
-  let map { data_only; vendored; normal } ~f =
-    { data_only = f data_only; vendored = f vendored; normal = f normal }
-  ;;
-
   let merge x y ~f =
     { data_only = f x.data_only y.data_only
     ; vendored = f x.vendored y.vendored
@@ -101,9 +97,10 @@ module Spec = struct
   type t = Predicate_lang.Glob.t Map.t
   type input = (Loc.t * Predicate_lang.Glob.t) option Map.t
 
+  let standard_dirs = Predicate_lang.Glob.of_glob (Glob.of_string "[!._]*")
+
   let default : t =
-    let standard_dirs = Predicate_lang.Glob.of_glob (Glob.of_string "[!._]*") in
-    { Map.normal = standard_dirs
+    { Map.normal = Predicate_lang.standard
     ; data_only = Predicate_lang.false_
     ; vendored = Predicate_lang.false_
     }
@@ -116,18 +113,29 @@ module Spec = struct
       | Some (_loc, s) -> s)
   ;;
 
-  let eval (t : t) ~dirs : Per_dir.t =
+  let eval (t : t) ~gitignore ~dirs : Per_dir.t =
     (* This function defines the unexpected behavior of: (dirs foo)
        (data_only_dirs bar)
 
        In this setup, bar is actually ignored rather than being data only. Because
        it was excluded from the total set of directories. *)
-    let f =
-      Map.merge t default ~f:(fun pred standard ->
-        Predicate_lang.Glob.test pred ~standard)
-    in
     Filename.Array.Set.fold dirs ~init:Filename.Map.empty ~f:(fun dir acc ->
-      match Map.map f ~f:(fun pred -> pred (Filename.to_string dir)) |> Set.to_list with
+      let name = Filename.to_string dir in
+      let normal_standard =
+        if Gitignore.Stack.is_ignored gitignore ~name ~is_dir:true
+        then Predicate_lang.false_
+        else standard_dirs
+      in
+      let statuses =
+        { Map.normal = Predicate_lang.Glob.test t.normal ~standard:normal_standard name
+        ; data_only =
+            Predicate_lang.Glob.test t.data_only ~standard:Predicate_lang.false_ name
+        ; vendored =
+            Predicate_lang.Glob.test t.vendored ~standard:Predicate_lang.false_ name
+        }
+        |> Set.to_list
+      in
+      match statuses with
       | [] -> acc
       | statuses ->
         (* If a directory has a status other than [Normal], then the [Normal]

@@ -353,6 +353,12 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
+  ; { path = "src/gitignore"
+    ; main_module_name = Some "Gitignore"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
   ; { path = "src/source"
     ; main_module_name = Some "Source"
     ; include_subdirs = No

@@ -151,39 +151,46 @@ let remove_subdir_if_stale ~dir ~subdirs_to_keep fn =
   then Rule_cache.Workspace_local.delete_subtree (Path.Build.relative_fname dir fn)
 ;;
 
+let readdir_build_dir_for_cleanup dir =
+  match Path.Untracked.readdir_unsorted_with_kinds (Path.build dir) with
+  | Ok files -> files
+  | Error (Unix.ENOENT, _, _) -> []
+  | Error unix_error ->
+    User_error.raise
+      [ Pp.textf "Unable to read directory %s" (Path.Build.to_string_maybe_quoted dir)
+      ; Unix_error.Detailed.pp_reason unix_error
+      ]
+;;
+
 let remove_old_artifacts
       ~dir
       ~(rules_here : Loaded.rules_here)
       ~(subdirs_to_keep : Subdir_set.t)
   =
-  match Path.Untracked.readdir_unsorted_with_kinds (Path.build dir) with
-  | Error _ -> ()
-  | Ok files ->
-    List.iter files ~f:(fun (fn, kind) ->
-      let path_is_a_target =
-        Filename.Map.mem rules_here.by_file_targets fn
-        || Filename.Map.mem rules_here.by_directory_targets fn
-      in
-      if not path_is_a_target
-      then (
-        match kind with
-        | Unix.S_DIR -> remove_subdir_if_stale ~dir ~subdirs_to_keep fn
-        | _ ->
-          let path = Path.Build.relative_fname dir fn in
-          let () = Rule_cache.Workspace_local.remove_target path in
-          Fpath.unlink_exn (Path.Build.to_string path)))
+  readdir_build_dir_for_cleanup dir
+  |> List.iter ~f:(fun (fn, kind) ->
+    let path_is_a_target =
+      Filename.Map.mem rules_here.by_file_targets fn
+      || Filename.Map.mem rules_here.by_directory_targets fn
+    in
+    if not path_is_a_target
+    then (
+      match kind with
+      | Unix.S_DIR -> remove_subdir_if_stale ~dir ~subdirs_to_keep fn
+      | _ ->
+        let path = Path.Build.relative_fname dir fn in
+        let () = Rule_cache.Workspace_local.remove_target path in
+        Fpath.unlink_exn (Path.Build.to_string path)))
 ;;
 
 (* We don't remove files in there as we don't know upfront if they are stale or
    not. *)
 let remove_old_sub_dirs_in_anonymous_actions_dir ~dir ~(subdirs_to_keep : Subdir_set.t) =
-  match Path.Untracked.readdir_unsorted_with_kinds (Path.build dir) with
-  | Error _ -> ()
-  | Ok files ->
-    List.iter files ~f:(fun (fn, kind) ->
-      match kind with
-      | Unix.S_DIR -> remove_subdir_if_stale ~dir ~subdirs_to_keep fn
-      | _ -> ())
+  readdir_build_dir_for_cleanup dir
+  |> List.iter ~f:(fun (fn, kind) ->
+    match kind with
+    | Unix.S_DIR -> remove_subdir_if_stale ~dir ~subdirs_to_keep fn
+    | _ -> ())
 ;;
 
 let no_rule_found fn =

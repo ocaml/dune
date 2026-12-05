@@ -12,6 +12,9 @@ reading a build directory instead of silently skipping cleanup:
   $ chmod 000 _build/default/sub
 
   $ dune build @sub/check
+  Error: Unable to read directory _build/default/sub
+  Reason: opendir(_build/default/sub): Permission denied
+  [1]
 
   $ chmod 755 _build/default/sub
   $ test -e _build/default/sub/stale && echo "stale artifact still present"

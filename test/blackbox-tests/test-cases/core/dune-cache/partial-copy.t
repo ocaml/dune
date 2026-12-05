@@ -26,14 +26,16 @@ so the output shows whether it ran.
 
   $ rm -rf _build
   $ (trap '' XFSZ; ulimit -f 1024; SECOND_RUN=1 dune build ./big)
-  Error: sendfile(): File too large
-  -> required by _build/default/big
+  File "dune", lines 1-4, characters 0-124:
+  1 | (rule
+  2 |  (target big)
+  3 |  (action
+  4 |   (system "if [ -z \"$SECOND_RUN\" ]; then head -c 2097152 /dev/zero > big; else exit 1; fi")))
+  Command exited with code 1.
   [1]
 
-The failed copy stops the build instead of counting as a cache miss, and the
-partial target stays in the build directory.
+The failed copy counts as a cache miss, the rule runs again, and no partial
+target stays in the build directory.
 
   $ dune_cmd exists _build/default/big
-  true
-  $ dune_cmd stat size _build/default/big
-  1048576
+  false

@@ -106,6 +106,13 @@ let check_runtime_deps_relative_path local_path ~loc ~lib_info =
   | Some _ -> ()
 ;;
 
+let local_install_paths ~package =
+  let roots =
+    Install.Roots.opam_from_prefix Path.Local.root ~relative:Path.Local.relative
+  in
+  Install.Paths.make ~relative:Path.Local.relative ~package ~roots
+;;
+
 module Stanzas_to_entries : sig
   val stanzas_to_entries
     :  Super_context.t
@@ -536,9 +543,33 @@ end = struct
       String.starts_with ~prefix fn)
   ;;
 
+  let check_dst_within_install_dir (entry : _ Install.Entry.t) ~install_paths ~loc =
+    let section_dir = Install.Paths.get install_paths entry.section in
+    let dst = Install.Entry.Dst.to_string entry.dst in
+    match Path.Local.relative_result section_dir dst with
+    | Ok path when not (Path.Local.is_root path) -> ()
+    | Ok _ ->
+      User_error.raise
+        ~loc
+        [ Pp.textf
+            "The destination path %s points to the installation prefix root."
+            (String.maybe_quoted dst)
+        ]
+    | Error `Outside_the_workspace ->
+      User_error.raise
+        ~loc
+        [ Pp.textf
+            "The destination path %s escapes the installation prefix."
+            (String.maybe_quoted dst)
+        ]
+  ;;
+
   let entries_of_install_stanza ~dir ~expander ~package_db (install_conf : Install_conf.t)
     =
     let expand = Expander.No_deps.expand expander ~mode:Single in
+    let install_paths =
+      local_install_paths ~package:(Package.name install_conf.package)
+    in
     let make_entry ~kind fb =
       let src = File_binding.Expanded.src fb in
       let dst = File_binding.Expanded.dst fb in
@@ -551,6 +582,13 @@ end = struct
           ~kind
           src
       in
+      check_dst_within_install_dir
+        entry
+        ~install_paths
+        ~loc:
+          (match File_binding.Expanded.dst_with_loc fb with
+           | Some (loc, _) -> loc
+           | None -> loc);
       let+ () =
         match kind with
         | File | Directory -> Memo.return ()
@@ -1126,10 +1164,11 @@ let symlink_installed_artifacts_to_build_install
     let entry = s.entry in
     let dst =
       let relative =
-        Install.Entry.relative_installed_path entry ~paths:install_paths
-        |> Path.as_in_source_tree_exn
+        Path.Local.relative
+          (Install.Paths.get install_paths entry.section)
+          (Install.Entry.Dst.to_string entry.dst)
       in
-      Path.Build.append_source install_dir relative
+      Path.Build.append_local install_dir relative
     in
     let loc =
       match s.source with
@@ -1232,10 +1271,7 @@ let packages_file_is_part_of path =
 ;;
 
 let symlinked_entries sctx package =
-  let install_paths =
-    let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-    Install.Paths.make ~relative:Path.relative ~package ~roots
-  in
+  let install_paths = local_install_paths ~package in
   let build_context = Super_context.context sctx |> Context.build_context in
   install_entries sctx package
   >>= symlink_installed_artifacts_to_build_install build_context ~install_paths
@@ -1361,10 +1397,6 @@ end)
 
 let gen_package_install_file_rules sctx (package : Package.t) =
   let package_name = Package.name package in
-  let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-  let install_paths =
-    Install.Paths.make ~relative:Path.relative ~package:package_name ~roots
-  in
   let entries = Action_builder.of_memo (symlinked_entries sctx package_name >>| fst) in
   let context = Super_context.context sctx in
   let build_context = Context.build_context context in
@@ -1451,9 +1483,10 @@ let gen_package_install_file_rules sctx (package : Package.t) =
         match findlib_toolchain with
         | None -> entries
         | Some toolchain ->
+          let install_paths = local_install_paths ~package:package_name in
           let prefix =
             let toolchain = Context_name.to_string toolchain in
-            Path.of_string (toolchain ^ "-sysroot")
+            Path.Local.of_string (toolchain ^ "-sysroot")
           in
           List.rev_map entries ~f:(fun (e : Install.Entry.Sourced.Expanded.t) ->
             { e with

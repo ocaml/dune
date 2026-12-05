@@ -57,8 +57,10 @@ let compute_entries context_name root packages =
   Package.Name.Set.to_list packages
   |> Memo.parallel_map ~f:(fun pkg ->
     let install_paths =
-      let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-      Install.Paths.make ~relative:Path.relative ~package:pkg ~roots
+      let roots =
+        Install.Roots.opam_from_prefix Path.Local.root ~relative:Path.Local.relative
+      in
+      Install.Paths.make ~relative:Path.Local.relative ~package:pkg ~roots
     in
     let+ entries = get_entries context_name pkg in
     List.filter_map entries ~f:(fun (s : Install.Entry.Sourced.Unexpanded.t) ->
@@ -67,10 +69,11 @@ let compute_entries context_name root packages =
       | Install.Entry.Unexpanded.Source_tree -> None
       | File | Directory ->
         let relative =
-          Install.Entry.relative_installed_path entry ~paths:install_paths
-          |> Path.as_in_source_tree_exn
+          Path.Local.relative
+            (Install.Paths.get install_paths entry.section)
+            (Install.Entry.Dst.to_string entry.dst)
         in
-        let dst = Path.Build.append_source root relative in
+        let dst = Path.Build.append_local root relative in
         let expanded =
           Install.Entry.Expanded.set_src
             (Install.Entry.Unexpanded.expand entry)

@@ -22,7 +22,10 @@ A missing input file fails even when the action does not read from stdin.
   > EOF
 
   $ dune build --root . @missing-stdin 2>&1 | censor
+  File "dune", lines 2-4, characters 0-84:
+  2 | (rule
+  3 |  (alias missing-stdin)
+  4 |  (action (no-infer (with-stdin-from missing (progn)))))
   Error:
   open(_build/.sandbox/$DIGEST/default/missing): No such file or directory
-  -> required by alias missing-stdin in dune:2
   [1]

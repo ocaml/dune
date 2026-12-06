@@ -26,3 +26,20 @@ failure.
   exit 1
 
   $ ! with_timeout_quiet dune rpc ping >/dev/null 2>&1
+
+If RPC setup fails after binding (for example, when registering in
+XDG_RUNTIME_DIR fails), eager watch mode continues without RPC. Currently the
+bound socket is left behind on disk:
+
+  $ rm -f _build/.rpc
+  $ : > poisoned_runtime
+  $ OUTPUT=$(mktemp)
+  $ XDG_RUNTIME_DIR="$PWD/poisoned_runtime" dune build --watch x >"$OUTPUT" 2>&1 &
+  $ DUNE_PID=$!
+
+  $ wait_for_file_with_timeout _build/default/x
+  $ file_status _build/.rpc/dune
+  _build/.rpc/dune exists
+
+  $ kill "$DUNE_PID"
+  $ wait_for_dune_exit_with_timeout || true

@@ -91,15 +91,9 @@ let%expect_test "try_localize_external" =
 let%expect_test "try_localize_external with colons" =
   try_localize_external "/workspace:foo";
   try_localize_external "/workspace/:foo";
-  let expected =
-    if Sys.win32 || Sys.cygwin
-    then "In_source_tree \"foo\"\nIn_source_tree \"foo\""
-    else "External \"/workspace:foo\"\nIn_source_tree \":foo\""
-  in
-  let actual = String.trim [%expect.output] in
-  if not (String.equal actual expected)
-  then
-    Code_error.raise
-      "output mismatch"
-      [ "expected", String expected; "got", String actual ]
+  [%expect
+    {|
+    External "/workspace:foo"
+    In_source_tree ":foo"
+    |}]
 ;;

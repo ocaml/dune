@@ -15,7 +15,7 @@
 
 (cram
  (deps %{bin:md5sum})
- (applies_to ocamlformat-patch-extra-files.t))
+ (applies_to ocamlformat-patch-extra-files.t ocamlformat-patch-fails.t))
 
 (rule
  (alias runtest)

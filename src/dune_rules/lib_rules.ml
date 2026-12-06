@@ -638,6 +638,7 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
       | Melange -> lib.buildable.melange_preprocess
     in
     Merlin.make
+      ~direct_requires:(Lib.Compile.direct_requires compile_info ~for_)
       ~requires_compile:(Compilation_context.requires_compile cctx)
       ~requires_hidden:(Compilation_context.requires_hidden cctx)
       ~stdlib_dir:lib_config.stdlib_dir

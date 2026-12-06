@@ -904,6 +904,143 @@ module Write = struct
   ;;
 end
 
+let compilation_mode_to_string = function
+  | Compilation_mode.Ocaml -> "ocaml"
+  | Melange -> "melange"
+;;
+
+module Write_project_db = struct
+  type payload =
+    { ctx : Context_name.t
+    ; mode : Compilation_mode.t
+    ; project_root : Path.Source.t
+    ; context_info : Merlin_db.Context_info.t
+    ; indexes : Path.t list
+    ; dialects : Merlin_db.Dialect_info.t
+    ; digest : Digest.t
+    }
+
+  module Spec = struct
+    type (_, _) t = payload
+
+    let name = "write-merlin-db-project"
+    let version = 1
+    let runs_process = false
+    let can_run_in_action_runner = false
+    let is_useful_to_memoize = false
+    let bimap t _path _target = t
+
+    let encode { ctx; mode; project_root; digest; _ } _path _target : Sexp.t =
+      List
+        [ Atom (Context_name.to_string ctx)
+        ; Atom (compilation_mode_to_string mode)
+        ; Atom (Path.Source.to_string project_root)
+        ; Atom (Digest.to_string digest)
+        ]
+    ;;
+
+    let action
+          { ctx; mode; project_root; context_info; indexes; dialects; digest = _ }
+          ~ectx:_
+          ~eenv:_
+      =
+      Merlin_db.write_project
+        (Merlin_db.default_rw ())
+        ~ctx
+        ~mode
+        ~project_root
+        ~context_info
+        ~indexes
+        ~dialects;
+      Fiber.return ()
+    ;;
+  end
+
+  module A = Action_ext.Make (Spec)
+
+  let action ~ctx ~mode ~project_root ~context_info ~indexes ~indexes_digest ~dialects =
+    let digest =
+      let d = Digest.Manual.create () in
+      Merlin_db.Context_info.digest d context_info;
+      Digest.Manual.digest d indexes_digest;
+      Merlin_db.Dialect_info.digest d dialects;
+      Digest.Manual.get d
+    in
+    A.action { ctx; mode; project_root; context_info; indexes; dialects; digest }
+    |> Action.Full.make
+         ~can_go_in_shared_cache:false
+         ~sandbox:Sandbox_config.no_sandboxing
+  ;;
+end
+
+module Write_stanza_db = struct
+  type payload =
+    { ctx : Context_name.t
+    ; dir : Path.Source.t
+    ; ident : string
+    ; melange_stdlib_dir : Path.t option
+    ; libs : (Compilation_mode.t * string * Merlin_db.Lib_entry.t) list
+    ; stanza : Merlin_db.Stanza.t
+    ; digest : Digest.t
+    }
+
+  module Spec = struct
+    type (_, _) t = payload
+
+    let name = "write-merlin-db-stanza"
+    let version = 1
+    let runs_process = false
+    let can_run_in_action_runner = false
+    let is_useful_to_memoize = false
+    let bimap t _path _target = t
+
+    let encode { ctx; dir; ident; digest; _ } _path _target : Sexp.t =
+      List
+        [ Atom (Context_name.to_string ctx)
+        ; Atom (Path.Source.to_string dir)
+        ; Atom ident
+        ; Atom (Digest.to_string digest)
+        ]
+    ;;
+
+    let action
+          { ctx; dir; ident; melange_stdlib_dir; libs; stanza; digest = _ }
+          ~ectx:_
+          ~eenv:_
+      =
+      Merlin_db.write_stanza
+        (Merlin_db.default_rw ())
+        ~ctx
+        ~dir
+        ~ident
+        ~melange_stdlib_dir
+        ~libs
+        ~stanza;
+      Fiber.return ()
+    ;;
+  end
+
+  module A = Action_ext.Make (Spec)
+
+  let action ~ctx ~dir ~ident ~melange_stdlib_dir ~libs ~stanza =
+    let digest =
+      let d = Digest.Manual.create () in
+      Merlin_db.Stanza.digest d stanza;
+      Digest.Manual.option d melange_stdlib_dir ~f:(fun d p ->
+        Digest.Manual.string d (Path.to_string p));
+      Digest.Manual.list d libs ~f:(fun d (mode, key, entry) ->
+        Digest.Manual.string d (compilation_mode_to_string mode);
+        Digest.Manual.string d key;
+        Merlin_db.Lib_entry.digest d entry);
+      Digest.Manual.get d
+    in
+    A.action { ctx; dir; ident; melange_stdlib_dir; libs; stanza; digest }
+    |> Action.Full.make
+         ~can_go_in_shared_cache:false
+         ~sandbox:Sandbox_config.no_sandboxing
+  ;;
+end
+
 let obj_dir_of_lib kind mode obj_dir =
   (match kind, mode with
    | `Private, Compilation_mode.Ocaml -> Obj_dir.byte_dir
@@ -919,6 +1056,7 @@ module Unprocessed = struct
      for its elaboration by [process]. *)
   type config =
     { stdlib_dir : Path.t
+    ; direct_requires : Lib.t list Resolve.Memo.t
     ; requires_compile : Lib.t list Resolve.Memo.t
     ; requires_hidden : Lib.t list Resolve.Memo.t
     ; flags : string list Action_builder.t
@@ -926,6 +1064,7 @@ module Unprocessed = struct
         Preprocess.Without_instrumentation.t Preprocess.t Module_reference.Per_item.t
     ; preprocessor_deps : Dep_conf.t list
     ; libname : Lib_name.Local.t option
+    ; obj_dir : Path.Build.t Obj_dir.t
     ; objs_dirs : Path.Set.t
     ; extensions : string option Ml_kind.Dict.t list
     ; readers : string Nonempty_list.t String.Map.t
@@ -940,6 +1079,7 @@ module Unprocessed = struct
     }
 
   let make
+        ~direct_requires
         ~requires_compile
         ~requires_hidden
         ~stdlib_dir
@@ -969,12 +1109,14 @@ module Unprocessed = struct
     let config =
       { stdlib_dir
       ; for_
+      ; direct_requires
       ; requires_compile
       ; requires_hidden
       ; flags
       ; preprocess
       ; preprocessor_deps
       ; libname
+      ; obj_dir
       ; objs_dirs
       ; extensions
       ; readers
@@ -1193,6 +1335,52 @@ module Unprocessed = struct
     Action_builder.of_memo dirs
   ;;
 
+  let eval_preprocessor_deps ~expander = function
+    | [] -> Action_builder.return ((), Some Path.Set.empty)
+    | _ :: _ as preprocessor_deps ->
+      let open Action_builder.O in
+      let env, _sandbox =
+        Dep_conf_eval.unnamed
+          Sandbox_config.no_special_requirements
+          ~expander
+          preprocessor_deps
+      in
+      let* _, deps =
+        Action_builder.of_memo (Action_builder.evaluate_and_collect_deps env)
+      in
+      if
+        Dep.Set.for_all deps ~f:(function
+          | File _ | File_selector _ -> true
+          | Env _ | Alias _ | Universe -> false)
+      then ppx_deps_of_builder (Action_builder.ignore env)
+      else Action_builder.return ((), None)
+  ;;
+
+  let with_melange_lib ~context ~expander ~for_ libs =
+    let open Memo.O in
+    match for_ with
+    | Compilation_mode.Ocaml -> Memo.return libs
+    | Melange ->
+      let* scope = Scope.DB.find_by_dir (Expander.dir expander) in
+      Lib.DB.find (Scope.libs scope) (Lib_name.of_string "melange")
+      >>= (function
+       | None -> Memo.return libs
+       | Some lib ->
+         let+ melange_libs =
+           let* linking =
+             let+ ocaml = Context.ocaml context in
+             Dune_project.implicit_transitive_deps (Scope.project scope) ocaml.version
+             |> Dune_project.Implicit_transitive_deps.to_bool
+           in
+           Lib.closure [ lib ] ~linking ~for_
+           |> Resolve.Memo.peek
+           >>| function
+           | Ok libs -> libs
+           | Error _ -> []
+         in
+         List.concat [ libs; melange_libs ])
+  ;;
+
   let process
         ({ modules
          ; ident = _
@@ -1201,7 +1389,9 @@ module Unprocessed = struct
              ; extensions
              ; readers
              ; flags
+             ; obj_dir = _
              ; objs_dirs
+             ; direct_requires = _
              ; requires_compile
              ; requires_hidden
              ; preprocess = _
@@ -1219,26 +1409,7 @@ module Unprocessed = struct
     let open Action_builder.O in
     let context = Super_context.context sctx in
     let* pp_config, pp_config_deps = pp_config_and_deps t context ~expander in
-    let* (), preprocessor_deps =
-      match preprocessor_deps with
-      | [] -> Action_builder.return ((), Some Path.Set.empty)
-      | _ :: _ ->
-        let env, _sandbox =
-          Dep_conf_eval.unnamed
-            Sandbox_config.no_special_requirements
-            ~expander
-            preprocessor_deps
-        in
-        let* _, deps =
-          Action_builder.of_memo (Action_builder.evaluate_and_collect_deps env)
-        in
-        if
-          Dep.Set.for_all deps ~f:(function
-            | File _ | File_selector _ -> true
-            | Env _ | Alias _ | Universe -> false)
-        then ppx_deps_of_builder (Action_builder.ignore env)
-        else Action_builder.return ((), None)
-    in
+    let* (), preprocessor_deps = eval_preprocessor_deps ~expander preprocessor_deps in
     let pp_deps = Processed.union_pp_deps pp_config_deps preprocessor_deps in
     let+ config, indexes_digest =
       let* stdlib_dir =
@@ -1254,37 +1425,12 @@ module Unprocessed = struct
            | stdlib_dir :: _ -> Some stdlib_dir)
       in
       let* requires_compile =
-        let* requires_compile =
-          Resolve.Memo.peek requires_compile
-          |> Memo.map ~f:(Result.value ~default:[])
-          |> Action_builder.of_memo
-        in
-        match for_ with
-        | Ocaml -> Action_builder.return requires_compile
-        | Melange ->
-          Action_builder.of_memo
-            (let open Memo.O in
-             let* scope = Scope.DB.find_by_dir (Expander.dir expander) in
-             let libs = Scope.libs scope in
-             Lib.DB.find libs (Lib_name.of_string "melange")
-             >>= function
-             | None -> Memo.return requires_compile
-             | Some lib ->
-               let+ libs =
-                 let* linking =
-                   let+ ocaml = Context.ocaml context in
-                   Dune_project.implicit_transitive_deps
-                     (Scope.project scope)
-                     ocaml.version
-                   |> Dune_project.Implicit_transitive_deps.to_bool
-                 in
-                 Lib.closure [ lib ] ~linking ~for_
-                 |> Resolve.Memo.peek
-                 >>| function
-                 | Ok libs -> libs
-                 | Error _ -> []
-               in
-               List.concat [ requires_compile; libs ])
+        Action_builder.of_memo
+          (let open Memo.O in
+           let* requires_compile =
+             Resolve.Memo.peek requires_compile >>| Result.value ~default:[]
+           in
+           with_melange_lib ~context ~expander ~for_ requires_compile)
       in
       let+ flags = flags
       and+ indexes, indexes_digest = Ocaml_index.context_indexes context ~for_
@@ -1396,13 +1542,244 @@ module Unprocessed = struct
       }
     , indexes_digest )
   ;;
+
+  let local_lib_key ~src_dir name =
+    "L:" ^ Path.Source.to_string src_dir ^ "\000" ^ Lib_name.to_string name
+  ;;
+
+  let lib_key_of_lib lib =
+    let info = Lib.info lib in
+    let name = Lib_info.name info in
+    match Lib.Local.of_lib lib with
+    | None -> "E:" ^ Lib_name.to_string name
+    | Some local_lib ->
+      let src_dir =
+        Lib.Local.obj_dir local_lib |> Obj_dir.dir |> Path.Build.drop_build_context_exn
+      in
+      local_lib_key ~src_dir name
+  ;;
+
+  let make_lib_entry ~for_ ~obj_dir ~src_dirs ~requires =
+    let cmi_kind : Lib_mode.Cm_kind.t =
+      match for_ with
+      | Compilation_mode.Ocaml -> Ocaml Cmi
+      | Melange -> Melange Cmi
+    in
+    let public_obj_dir = obj_dir_of_lib `Public for_ obj_dir in
+    let cmt_dir =
+      let cmt_dir = Obj_dir.cm_dir obj_dir cmi_kind Public in
+      if Path.equal public_obj_dir cmt_dir then None else Some cmt_dir
+    in
+    { Merlin_db.Lib_entry.public_obj_dir; cmt_dir; src_dirs; requires }
+  ;;
+
+  let merlin_db_alias_of_lib lib =
+    match Lib.Local.of_lib lib with
+    | None -> Memo.return None
+    | Some local_lib ->
+      let info = Lib.Local.info local_lib in
+      (match Lib_info.kind info with
+       | Parameter -> Memo.return None
+       | Dune_file _ | Virtual ->
+         let dir = Obj_dir.dir (Lib.Local.obj_dir local_lib) in
+         let+ scope = Scope.DB.find_by_dir dir in
+         if Dune_project.merlin_db (Scope.project scope)
+         then
+           Some
+             (Merlin_ident.merlin_alias dir (Merlin_ident.for_lib (Lib_info.name info)))
+         else None)
+  ;;
+
+  let direct_libs_for_db t ~context ~expander =
+    let open Memo.O in
+    let { direct_requires; for_; _ } = t.config in
+    let* direct_libs = Resolve.Memo.peek direct_requires >>| Result.value ~default:[] in
+    with_melange_lib ~context ~expander ~for_ direct_libs
+  ;;
+
+  (* Walk only dependencies that do not have their own merlin-db alias (i.e.
+     external/installed libraries, parameter libraries, or local libraries in a
+     project with [(merlin_db disable)]). Stops immediately at any local
+     merlin-db library and collects its alias instead. *)
+  let collect_non_db_libs_and_aliases sctx ~for_ direct_libs =
+    let open Memo.O in
+    let rec loop visited entries aliases = function
+      | [] -> Memo.return (entries, aliases)
+      | lib :: rest ->
+        let key = lib_key_of_lib lib in
+        if String.Set.mem visited key
+        then loop visited entries aliases rest
+        else (
+          let visited = String.Set.add visited key in
+          merlin_db_alias_of_lib lib
+          >>= function
+          | Some alias -> loop visited entries (alias :: aliases) rest
+          | None ->
+            let info = Lib.info lib in
+            let obj_dir = Lib_info.obj_dir info in
+            let* src_dirs =
+              match Lib.Local.of_lib lib with
+              | None -> Memo.return [ Lib_info.src_dir info ]
+              | Some local_lib -> local_src_dirs sctx local_lib ~for_ >>| Path.Set.to_list
+            in
+            let* deps =
+              Lib.requires lib ~for_ |> Resolve.Memo.peek >>| Result.value ~default:[]
+            in
+            let requires = List.map deps ~f:lib_key_of_lib in
+            let entry = make_lib_entry ~for_ ~obj_dir ~src_dirs ~requires in
+            loop
+              visited
+              ((for_, key, entry) :: entries)
+              aliases
+              (List.rev_append deps rest))
+    in
+    loop String.Set.empty [] [] direct_libs
+  ;;
+
+  let process_for_db
+        ({ modules
+         ; ident
+         ; config =
+             { stdlib_dir = _
+             ; extensions = _
+             ; readers = _
+             ; flags
+             ; obj_dir
+             ; objs_dirs
+             ; direct_requires = _
+             ; requires_compile = _
+             ; requires_hidden = _
+             ; preprocess = _
+             ; preprocessor_deps
+             ; libname = _
+             ; for_
+             ; parameters
+             }
+         } as t)
+        sctx
+        ~dir
+        ~project
+        ~more_src_dirs
+        ~expander
+        ~deps_lazy
+    =
+    let open Action_builder.O in
+    let context = Super_context.context sctx in
+    let project_root = Dune_project.root project in
+    let* pp_config, pp_config_deps = pp_config_and_deps t context ~expander in
+    let* (), preprocessor_deps = eval_preprocessor_deps ~expander preprocessor_deps in
+    let pp_deps = Processed.union_pp_deps pp_config_deps preprocessor_deps in
+    let* melange_stdlib_dir =
+      match for_ with
+      | Ocaml -> Action_builder.return None
+      | Melange ->
+        Action_builder.of_memo
+          (let open Memo.O in
+           Melange_binary.where sctx ~loc:None ~dir
+           >>| function
+           | [] -> None
+           | stdlib_dir :: _ -> Some stdlib_dir)
+    in
+    let+ flags = flags
+    and+ implicit_transitive_deps =
+      Action_builder.of_memo
+        (let open Memo.O in
+         let+ ocaml = Context.ocaml context in
+         Dune_project.implicit_transitive_deps project ocaml.version)
+    and+ direct_requires, non_db_libs, _aliases =
+      Action_builder.of_memo (Memo.Lazy.force deps_lazy)
+    in
+    let parameters = Resolve.peek parameters |> Result.value ~default:[] in
+    let modules_without_vlib = Modules.With_vlib.drop_vlib modules in
+    let collect_own_src_dirs = Option.is_some (Merlin_ident.lib_name ident) in
+    let module_entries, own_src_dirs =
+      Modules.fold
+        modules_without_vlib
+        ~init:([], Path.Set.empty)
+        ~f:(fun m (init, src_dirs) ->
+          let src_dirs =
+            if not collect_own_src_dirs
+            then src_dirs
+            else (
+              let add_source acc kind =
+                match Module.source m ~ml_kind:kind with
+                | None -> acc
+                | Some f ->
+                  let dir =
+                    Module.File.path f
+                    |> Path.parent_exn
+                    |> Path.drop_optional_build_context
+                  in
+                  Path.Set.add acc dir
+              in
+              add_source (add_source src_dirs Impl) Intf)
+          in
+          let sources =
+            let source kind =
+              match Module.source m ~ml_kind:kind with
+              | None -> None
+              | Some source ->
+                let path = Module.File.original_path source |> Path.as_in_build_dir_exn in
+                Some { Merlin_db.Source.path; kind }
+            in
+            match source Impl, source Intf with
+            | None, None -> []
+            | Some source, None | None, Some source -> [ source ]
+            | ( Some ({ path = impl; _ } as impl_source)
+              , Some ({ path = intf; _ } as intf_source) ) ->
+              (match Path.Build.compare impl intf with
+               | Eq -> [ impl_source ]
+               | Lt -> [ impl_source; intf_source ]
+               | Gt -> [ intf_source; impl_source ])
+          in
+          match sources with
+          | [] -> init, src_dirs
+          | _ :: _ ->
+            let module_path = Module.path m in
+            let unit_name = Module_name.Unique.to_string (Module.obj_name m) in
+            let opens = Modules.With_vlib.local_open modules m in
+            ( { Merlin_db.Module_entry.opens; module_path; unit_name; sources } :: init
+            , src_dirs ))
+    in
+    let own_lib =
+      match Merlin_ident.lib_name ident with
+      | None -> []
+      | Some name ->
+        let src_dir = Path.Build.drop_build_context_exn dir in
+        let key = local_lib_key ~src_dir name in
+        let entry =
+          make_lib_entry
+            ~for_
+            ~obj_dir:(Obj_dir.of_local obj_dir)
+            ~src_dirs:(Path.Set.to_list own_src_dirs)
+            ~requires:direct_requires
+        in
+        [ for_, key, entry ]
+    in
+    let stanza_entry =
+      { Merlin_db.Stanza_entry.for_
+      ; project_root
+      ; obj_dir = Path.Set.choose_exn objs_dirs
+      ; more_src_dirs
+      ; direct_requires
+      ; implicit_transitive_deps
+      ; flags
+      ; parameters
+      ; pp_config
+      ; pp_deps
+      ; modules = module_entries
+      }
+    in
+    let libs = List.rev_append own_lib non_db_libs in
+    stanza_entry, libs, melange_stdlib_dir
+  ;;
 end
 
 type group = Unprocessed.t Nonempty_list.t
 
 let group ~default ~alternatives = (default :: alternatives : group)
 
-let dot_merlin sctx ~dir ~more_src_dirs ~expander (default :: alternatives : group) =
+let dot_merlin_file sctx ~dir ~more_src_dirs ~expander (default :: alternatives : group) =
   let { Unprocessed.ident; _ } = default in
   let merlin_file = Merlin_ident.merlin_file_path dir ident in
   let* () =
@@ -1426,6 +1803,181 @@ let dot_merlin sctx ~dir ~more_src_dirs ~expander (default :: alternatives : gro
     |> Action_builder.with_file_targets ~file_targets:[ merlin_file ]
   in
   Super_context.add_rule sctx ~dir action
+;;
+
+let dot_merlin_db
+      sctx
+      ~dir
+      ~project
+      ~more_src_dirs
+      ~expander
+      (default :: alternatives : group)
+  =
+  let { Unprocessed.ident; _ } = default in
+  let ctx = Super_context.context sctx in
+  let ctx_name = Context.name ctx in
+  let src_dir = Path.Build.drop_build_context_exn dir in
+  let project_root = Dune_project.root project in
+  let project_build_dir = Path.Build.append_source (Context.build_dir ctx) project_root in
+  let merlin_alias = Merlin_ident.merlin_alias dir ident in
+  let all_configs = default :: alternatives in
+  let make_deps_lazy cfg =
+    ( cfg
+    , Memo.lazy_ ~name:"merlin-db-direct-deps" (fun () ->
+        let open Memo.O in
+        let* direct_libs = Unprocessed.direct_libs_for_db cfg ~context:ctx ~expander in
+        let direct_keys = List.map direct_libs ~f:Unprocessed.lib_key_of_lib in
+        let+ non_db_libs, aliases =
+          Unprocessed.collect_non_db_libs_and_aliases
+            sctx
+            ~for_:cfg.Unprocessed.config.for_
+            direct_libs
+        in
+        direct_keys, non_db_libs, aliases) )
+  in
+  let default_pair = make_deps_lazy default in
+  let alt_pairs = List.map alternatives ~f:make_deps_lazy in
+  let deps_lazies = default_pair :: alt_pairs in
+  let modes =
+    let has_ocaml =
+      List.exists all_configs ~f:(fun t ->
+        Compilation_mode.equal t.Unprocessed.config.for_ Ocaml)
+    in
+    let has_melange =
+      List.exists all_configs ~f:(fun t ->
+        Compilation_mode.equal t.Unprocessed.config.for_ Melange)
+    in
+    List.filter_opt
+      [ Option.some_if has_ocaml Compilation_mode.Ocaml
+      ; Option.some_if has_melange Compilation_mode.Melange
+      ]
+  in
+  let project_deps =
+    List.map modes ~f:(fun mode ->
+      Dep.alias (Merlin_ident.merlin_project_alias project_build_dir mode))
+  in
+  let* () =
+    Rules.Produce.Alias.add_deps
+      merlin_alias
+      (let open Action_builder.O in
+       let* deps =
+         Action_builder.of_memo
+           (let open Memo.O in
+            let+ dep_aliases =
+              match deps_lazies with
+              | [ (_, deps_lazy) ] ->
+                let+ _, _, aliases = Memo.Lazy.force deps_lazy in
+                [ aliases ]
+              | _ ->
+                Memo.parallel_map deps_lazies ~f:(fun (_, deps_lazy) ->
+                  let+ _, _, aliases = Memo.Lazy.force deps_lazy in
+                  aliases)
+            in
+            List.fold_left dep_aliases ~init:project_deps ~f:(fun acc aliases ->
+              List.fold_left aliases ~init:acc ~f:(fun acc a -> Dep.alias a :: acc))
+            |> Dep.Set.of_list)
+       in
+       Action_builder.deps deps)
+  in
+  let* () =
+    Rules.Produce.Alias.add_deps
+      (Alias.make Alias0.check ~dir)
+      (Action_builder.dep (Dep.alias merlin_alias))
+  in
+  let action =
+    let open Action_builder.O in
+    let process (configuration, deps_lazy) =
+      Unprocessed.process_for_db
+        configuration
+        sctx
+        ~dir
+        ~project
+        ~more_src_dirs
+        ~expander
+        ~deps_lazy
+    in
+    let+ default = process default_pair
+    and+ alternatives = List.map alt_pairs ~f:process |> Action_builder.all in
+    let all = Nonempty_list.(default :: alternatives) in
+    let stanza = Nonempty_list.map all ~f:(fun (s, _, _) -> s) in
+    let melange_stdlib_dir =
+      Nonempty_list.to_list all |> List.find_map ~f:(fun (_, _, mel_dir) -> mel_dir)
+    in
+    let libs =
+      Nonempty_list.to_list all
+      |> List.fold_left ~init:String.Map.empty ~f:(fun acc (_, libs, _) ->
+        List.fold_left libs ~init:acc ~f:(fun acc (mode, key, entry) ->
+          let map_key = compilation_mode_to_string mode ^ "\000" ^ key in
+          String.Map.set acc map_key (mode, key, entry)))
+      |> String.Map.values
+    in
+    Write_stanza_db.action
+      ~ctx:ctx_name
+      ~dir:src_dir
+      ~ident:(Merlin_ident.to_string ident)
+      ~melange_stdlib_dir
+      ~libs
+      ~stanza
+  in
+  Rules.Produce.Alias.add_action [ merlin_alias ] ~loc:Loc.none action
+;;
+
+let dot_merlin sctx ~dir ~more_src_dirs ~expander group =
+  let* scope = Scope.DB.find_by_dir dir in
+  let project = Scope.project scope in
+  if Dune_project.merlin_db project
+  then dot_merlin_db sctx ~dir ~project ~more_src_dirs ~expander group
+  else dot_merlin_file sctx ~dir ~more_src_dirs ~expander group
+;;
+
+let gen_project_rules sctx project =
+  let ctx = Super_context.context sctx in
+  Memo.when_
+    (Context.merlin ctx && Dune_project.merlin_db project)
+    (fun () ->
+       let ctx_name = Context.name ctx in
+       let project_root = Dune_project.root project in
+       let project_build_dir =
+         Path.Build.append_source (Context.build_dir ctx) project_root
+       in
+       let dialects_db = Dune_project.dialects project in
+       let add_mode mode =
+         let alias = Merlin_ident.merlin_project_alias project_build_dir mode in
+         let { Dialect.DB.extensions; readers } =
+           Dialect.DB.for_merlin dialects_db ~for_:mode
+         in
+         let dialects = { Merlin_db.Dialect_info.extensions; readers } in
+         let action =
+           let open Action_builder.O in
+           let+ ocaml = Action_builder.of_memo (Context.ocaml ctx)
+           and+ indexes, indexes_digest = Ocaml_index.context_indexes ctx ~for_:mode in
+           let use_hidden_includes =
+             Ocaml.Version.supports_hidden_includes ocaml.version
+           in
+           let context_info =
+             let ocaml_stdlib_dir =
+               match mode with
+               | Compilation_mode.Ocaml -> Some ocaml.lib_config.stdlib_dir
+               | Melange -> None
+             in
+             { Merlin_db.Context_info.ocaml_stdlib_dir
+             ; melange_stdlib_dir = None
+             ; use_hidden_includes
+             }
+           in
+           Write_project_db.action
+             ~ctx:ctx_name
+             ~mode
+             ~project_root
+             ~context_info
+             ~indexes
+             ~indexes_digest
+             ~dialects
+         in
+         Rules.Produce.Alias.add_action [ alias ] ~loc:Loc.none action
+       in
+       let* () = add_mode Compilation_mode.Ocaml in
+       add_mode Compilation_mode.Melange)
 ;;
 
 let add_rules sctx ~dir ~more_src_dirs ~expander group =

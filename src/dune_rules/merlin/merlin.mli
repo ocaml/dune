@@ -58,7 +58,8 @@ module Processed : sig
 end
 
 val make
-  :  requires_compile:Lib.t list Resolve.Memo.t
+  :  direct_requires:Lib.t list Resolve.Memo.t
+  -> requires_compile:Lib.t list Resolve.Memo.t
   -> requires_hidden:Lib.t list Resolve.Memo.t
   -> stdlib_dir:Path.t
   -> flags:Ocaml_flags.t
@@ -91,6 +92,10 @@ val add_rules
   -> expander:Expander.t
   -> group
   -> unit Memo.t
+
+(** Add project-level rules for writing shared merlin DB metadata when
+    [(merlin_db enable)] is set in [dune-project]. *)
+val gen_project_rules : Super_context.t -> Dune_project.t -> unit Memo.t
 
 val pp_config
   :  t

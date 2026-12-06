@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796527282806,
+  "lastUpdate": 1796528953754,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -712877,6 +712877,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.3552610908199996,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ajumashukurov@gmail.com",
+            "name": "khan",
+            "username": "aikhanjum"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "31a53fe62efda2261884e99f7e5ed5d93562f23f",
+          "message": "fix(stdune): localize absolute paths only at a directory boundary (#17426)\n\n`Path.Expert.try_localize_external` strips the workspace root, or an\nabsolute build directory, from the front of an absolute path with a\nplain string prefix match. `dune runtest`, `dune exec`, `dune init` and\n`dune show targets` all go through it, and the prefix match causes two\nbugs.\n\n- A sibling directory whose name starts with the root's name is treated\nas a path inside the workspace. With the root at `$PWD/proj`, `dune test\n--root proj $PWD/project` runs the tests in `proj/ect` and exits 0.\n- Only one separator after the root is dropped, so `dune test --root\nproj $PWD/proj//sub` raises the internal error \"Local.relative: received\nabsolute path\".\n\nThis is the helper limit I mentioned in #17389. #12230 tracks absolute\npath support across commands, and several of them use this helper.\n\nThe fix only strips the prefix when what follows it is empty or starts\nwith a separator, or when the prefix itself ends with one (a root of\n`/`), and then drops every leading separator. A path inside the\nworkspace always falls in one of those cases, so nothing that was\nlocalized before stops being localized. A sibling path now stays\nexternal and gets the usual \"outside the workspace\" error.\n\nTests\n\n- An expect test in\n`otherlibs/stdune/test/path_external_build_tests.ml`, which already sets\nthe root to `/workspace` and an external build directory.\n`/workspace2/src` and `/external-build2/default` now stay external,\n`/workspace//src` localizes to `src` and `/workspace///` to the root.\n- A cram test, `absolute-paths/root-name-prefix.t`, with the two `dune\ntest` cases above.\n- The first commit adds both against current behavior, and the second\ncommit is the fix, so its test diff shows the change.\n\nValidation on macOS arm64, OCaml 5.5.0\n\n- On main 6a303970c, with the fix reverted both tests fail with the old\noutput, and with it both pass. The first commit passes on its own.\n- `dune build @check` and `dune build @fmt` (OCamlformat 0.30.0) pass.\n- `dune build @check @runtest` fails in four files, three of which fail\nthe same way without the fix. Those are `fsevents_tests.ml` and\n`dune_file_watcher_tests_macos.ml` (FSEvents event kinds and counts, the\npaths in them still localize the same) and\n`merlin/opam-context-merlin-config-github4125.t` (its cross context\npicks up my global opam switch). The fourth, `signal-exit-code.t`,\nprinted the macOS SIGCHLD warning during the full run and passes on its\nown with the fix. The full run was before I added the `/workspace///`\ncase, which only touches the stdune test.\n- Linux, Windows and hosted CI were not run locally.\n\nAI assistance (Claude Code) was used to investigate the issue, write the\nfix and tests, and run the validation.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nSigned-off-by: Aikhan Jumashukurov <117706338+aikhanj@users.noreply.github.com>\nCo-authored-by: Aikhan Jumashukurov <117706338+aikhanj@users.noreply.github.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-06T11:34:41+08:00",
+          "tree_id": "055f13b313bb44ad573556b17ef748f469ab2ac6",
+          "url": "https://github.com/ocaml/dune/commit/31a53fe62efda2261884e99f7e5ed5d93562f23f"
+        },
+        "date": 1796528508134,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.9695629797466663,
             "unit": "seconds"
           }
         ]

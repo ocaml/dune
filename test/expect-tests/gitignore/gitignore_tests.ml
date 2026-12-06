@@ -178,7 +178,9 @@ let our_classify ~gitignores ~files =
   List.sort !visible ~compare:String.compare, List.sort !ignored ~compare:String.compare
 ;;
 
-let check_tree ?(show = false) ~gitignores ~files () =
+let format_list xs = "[" ^ String.concat ~sep:"; " (List.map xs ~f:String.escaped) ^ "]"
+
+let verify_against_git ~gitignores ~files =
   let git_vis, git_ign = git_classify ~gitignores ~files in
   let our_vis, our_ign = our_classify ~gitignores ~files in
   let root_check_ok =
@@ -199,37 +201,45 @@ let check_tree ?(show = false) ~gitignores ~files () =
     List.equal String.equal git_vis our_vis
     && List.equal String.equal git_ign our_ign
     && root_check_ok
-  then
-    if show
-    then
-      Printf.printf
-        "MATCH\n  ignored: [%s]\n  visible: [%s]\n"
-        (String.concat ~sep:"; " (List.map git_ign ~f:String.escaped))
-        (String.concat ~sep:"; " (List.map git_vis ~f:String.escaped))
-    else print_endline "OK"
+  then Ok (git_vis, git_ign)
   else (
     Printf.printf "MISMATCH!\n";
-    Printf.printf
-      "  git ignored: [%s]\n"
-      (String.concat ~sep:"; " (List.map git_ign ~f:String.escaped));
-    Printf.printf
-      "  our ignored: [%s]\n"
-      (String.concat ~sep:"; " (List.map our_ign ~f:String.escaped));
-    Printf.printf
-      "  git visible: [%s]\n"
-      (String.concat ~sep:"; " (List.map git_vis ~f:String.escaped));
-    Printf.printf
-      "  our visible: [%s]\n"
-      (String.concat ~sep:"; " (List.map our_vis ~f:String.escaped));
+    Printf.printf "  git ignored: %s\n" (format_list git_ign);
+    Printf.printf "  our ignored: %s\n" (format_list our_ign);
+    Printf.printf "  git visible: %s\n" (format_list git_vis);
+    Printf.printf "  our visible: %s\n" (format_list our_vis);
     if not root_check_ok
-    then Printf.printf "  (single-file is_ignored also mismatched!)\n")
+    then Printf.printf "  (single-file is_ignored also mismatched!)\n";
+    Error ())
 ;;
 
-let check ?show pattern files = check_tree ?show ~gitignores:[ "", pattern ] ~files ()
+(* Validate against git and print both ignored and visible lists. *)
+let check_tree ~gitignores ~files =
+  match verify_against_git ~gitignores ~files with
+  | Error () -> ()
+  | Ok (vis, ign) ->
+    Printf.printf "ignored: %s\nvisible: %s\n" (format_list ign) (format_list vis)
+;;
+
+let check_rules rules files = check_tree ~gitignores:[ "", rules ] ~files
+
+(* Validate a concise single- or multi-line pattern against git and print
+   a compact one-line summary of the ignored files. *)
+let check_case pattern files =
+  let label =
+    pattern
+    |> String.split_on_char ~sep:'\n'
+    |> List.filter ~f:(fun s -> not (String.is_empty s))
+    |> List.map ~f:(fun s -> String.escaped s)
+    |> String.concat ~sep:" ; "
+  in
+  match verify_against_git ~gitignores:[ "", pattern ] ~files with
+  | Error () -> Printf.printf "  (for pattern: %s)\n" label
+  | Ok (_vis, ign) -> Printf.printf "%-20s => %s\n" label (format_list ign)
+;;
 
 let%expect_test "basic patterns, extensions, and dotfiles" =
-  check
-    ~show:true
+  check_rules
     "*.o\n*.cmo\nexact.txt\n"
     [ "a.o"
     ; "sub/b.o"
@@ -242,9 +252,8 @@ let%expect_test "basic patterns, extensions, and dotfiles" =
     ];
   [%expect
     {|
-    MATCH
-      ignored: [.hidden.o; a.o; exact.txt; sub/b.o; sub/deep/c.cmo; sub/exact.txt]
-      visible: [a.ml; not_exact.txt]
+    ignored: [.hidden.o; a.o; exact.txt; sub/b.o; sub/deep/c.cmo; sub/exact.txt]
+    visible: [a.ml; not_exact.txt]
     |}]
 ;;
 
@@ -269,8 +278,7 @@ let%expect_test "comments, blank lines, bom, crlf, and trailing spaces" =
       ; "eof_cr\r"
       ]
   in
-  check
-    ~show:true
+  check_rules
     content
     [ "# comment"
     ; "#hash"
@@ -295,25 +303,23 @@ let%expect_test "comments, blank lines, bom, crlf, and trailing spaces" =
     ];
   [%expect
     {|
-    MATCH
-      ignored: [\t;   #indented; !bang; #hash; bar ; baz\\; eof_cr; foo; inline #not-a-comment; qux\\ ; sp    ]
-      visible: [# comment; bar; baz\\ ; eof_cr\r; foo ; inline; keep; qux\\; sp   ]
+    ignored: [\t;   #indented; !bang; #hash; bar ; baz\\; eof_cr; foo; inline #not-a-comment; qux\\ ; sp    ]
+    visible: [# comment; bar; baz\\ ; eof_cr\r; foo ; inline; keep; qux\\; sp   ]
     |}]
 ;;
 
 let%expect_test "negation, precedence, and allowlist" =
-  check
-    ~show:true
+  (* Last matching rule wins *)
+  check_rules
     "*.log\n!keep.log\nkeep.log\n!keep.log\n"
     [ "a.log"; "keep.log"; "sub/keep.log"; "sub/a.log"; "x.txt" ];
   [%expect
     {|
-    MATCH
-      ignored: [a.log; sub/a.log]
-      visible: [keep.log; sub/keep.log; x.txt]
+    ignored: [a.log; sub/a.log]
+    visible: [keep.log; sub/keep.log; x.txt]
     |}];
-  check
-    ~show:true
+  (* Allowlist pattern: ignore everything, re-include dirs and specific files *)
+  check_rules
     "*\n!*/\n!*.ml\n!dune\nsecret.ml\n"
     [ "a.ml"
     ; "secret.ml"
@@ -326,251 +332,200 @@ let%expect_test "negation, precedence, and allowlist" =
     ];
   [%expect
     {|
-    MATCH
-      ignored: [README.md; secret.ml; src/secret.ml; src/temp.tmp]
-      visible: [a.ml; dune; src/b.ml; src/dune]
+    ignored: [README.md; secret.ml; src/secret.ml; src/temp.tmp]
+    visible: [a.ml; dune; src/b.ml; src/dune]
     |}];
-  (* Multiple alternating polarity blocks *)
-  check
+  (* Multiple alternating polarity blocks and edge-case bangs *)
+  check_case
     "*\n!a*\n!b*\nab*\n!abc\nabcd\n"
     [ "a"; "aa"; "ab"; "abc"; "abcd"; "b"; "bb"; "c" ];
-  [%expect {| OK |}];
-  (* Double bang, empty bang, negated hash *)
-  check "*\n!!bang\n!\n!#hash\n" [ "!bang"; "bang"; "#hash"; "other" ];
-  [%expect {| OK |}]
+  check_case "*\n!!bang\n!\n!#hash\n" [ "!bang"; "bang"; "#hash"; "other" ];
+  check_case
+    "*\n! foo\n  !bar\n!baz   \n!qux\\   \n!\\!bang\n!\\\n"
+    [ "foo"; " foo"; "  !bar"; "!bar"; "baz"; "baz "; "qux"; "qux "; "!bang"; "other" ];
+  [%expect
+    {|
+    * ; !a* ; !b* ; ab* ; !abc ; abcd => [ab; abcd; c]
+    * ; !!bang ; ! ; !#hash => [bang; other]
+    * ; ! foo ;   !bar ; !baz    ; !qux\\    ; !\\!bang ; !\\ => [  !bar; !bar; baz ; foo; other; qux]
+    |}]
 ;;
 
 let%expect_test "directories, anchoring, and trailing slashes" =
   (* Dir-only matches dirs anywhere, not files *)
-  check ~show:true "build/\n" [ "build"; "sub/build/a"; "sub/deep/build/b"; "other/x" ];
+  check_rules "build/\n" [ "build"; "sub/build/a"; "sub/deep/build/b"; "other/x" ];
   [%expect
     {|
-    MATCH
-      ignored: [sub/build/a; sub/deep/build/b]
-      visible: [build; other/x]
+    ignored: [sub/build/a; sub/deep/build/b]
+    visible: [build; other/x]
     |}];
-  (* Anchored dir-only *)
-  check ~show:true "/build/\n" [ "build/a"; "sub/build/b" ];
+  (* Anchored dir-only and anchored files via leading or interior / *)
+  check_rules "/build/\n" [ "build/a"; "sub/build/b" ];
   [%expect
     {|
-    MATCH
-      ignored: [build/a]
-      visible: [sub/build/b]
+    ignored: [build/a]
+    visible: [sub/build/b]
     |}];
-  (* Anchored file via leading / or interior / *)
-  check
-    ~show:true
+  check_rules
     "/root.txt\na/b.txt\n/c/d.txt\n"
     [ "root.txt"; "sub/root.txt"; "a/b.txt"; "x/a/b.txt"; "c/d.txt"; "x/c/d.txt" ];
   [%expect
     {|
-    MATCH
-      ignored: [a/b.txt; c/d.txt; root.txt]
-      visible: [sub/root.txt; x/a/b.txt; x/c/d.txt]
+    ignored: [a/b.txt; c/d.txt; root.txt]
+    visible: [sub/root.txt; x/a/b.txt; x/c/d.txt]
     |}];
-  (* Cannot re-include file inside ignored directory *)
-  check ~show:true "dir/\n!dir/keep\n" [ "dir/keep"; "dir/other"; "keep" ];
+  (* Cannot re-include a file inside an ignored directory unless the dir is
+     un-ignored first *)
+  check_rules "dir/\n!dir/keep\n" [ "dir/keep"; "dir/other"; "keep" ];
   [%expect
     {|
-    MATCH
-      ignored: [dir/keep; dir/other]
-      visible: [keep]
+    ignored: [dir/keep; dir/other]
+    visible: [keep]
     |}];
-  (* Un-ignoring directory before re-including child *)
-  check ~show:true "*\n!dir/\n!dir/keep\n" [ "a"; "dir/keep"; "dir/other" ];
+  check_rules "*\n!dir/\n!dir/keep\n" [ "a"; "dir/keep"; "dir/other" ];
   [%expect
     {|
-    MATCH
-      ignored: [a; dir/other]
-      visible: [dir/keep]
+    ignored: [a; dir/other]
+    visible: [dir/keep]
     |}];
-  (* Un-ignoring dir with and without trailing slash *)
-  check "dir\n!dir/\n" [ "dir/a"; "other" ];
-  [%expect {| OK |}];
-  check "dir/\n!dir\n" [ "dir/a"; "other" ];
-  [%expect {| OK |}];
-  (* Unanchored negation inside dir/* vs dir/ *)
-  check "sub/*\n!a\n" [ "sub/a"; "sub/b"; "a" ];
-  [%expect {| OK |}];
-  check "sub/\n!a\n" [ "sub/a"; "a" ];
-  [%expect {| OK |}];
-  (* Degenerate slashes *)
-  check "/\n" [ "a"; "sub/b" ];
-  [%expect {| OK |}];
-  check "//\n" [ "a"; "sub/b" ];
-  [%expect {| OK |}];
-  check "foo//\n" [ "foo/a"; "sub/foo/a" ];
-  [%expect {| OK |}];
-  check "//foo\n" [ "foo"; "a/foo" ];
-  [%expect {| OK |}];
-  check "a//b\n" [ "a/b" ];
-  [%expect {| OK |}];
-  check "foo\\/\n" [ "foo/a"; "sub/foo/a" ];
-  [%expect {| OK |}];
-  check "a\\/b\n" [ "a/b"; "sub/a/b" ];
-  [%expect {| OK |}];
-  check "dir/   \n" [ "dir/a"; "other/a" ];
-  [%expect {| OK |}];
-  check "dir\\ /\n" [ "dir /a"; "dir/a" ];
-  [%expect {| OK |}];
-  check "a\\\\/\n" [ "a\\/x"; "a/x" ];
-  [%expect {| OK |}]
+  (* Un-ignoring dirs with/without trailing slash, and dir/* vs dir/ *)
+  check_case "dir\n!dir/\n" [ "dir/a"; "other" ];
+  check_case "dir/\n!dir\n" [ "dir/a"; "other" ];
+  check_case "sub/*\n!a\n" [ "sub/a"; "sub/b"; "a" ];
+  check_case "sub/\n!a\n" [ "sub/a"; "a" ];
+  [%expect
+    {|
+    dir ; !dir/          => []
+    dir/ ; !dir          => []
+    sub/* ; !a           => [sub/b]
+    sub/ ; !a            => [sub/a]
+    |}];
+  (* Degenerate, escaped, and space-adjacent slashes *)
+  check_case "/\n" [ "a"; "sub/b" ];
+  check_case "//\n" [ "a"; "sub/b" ];
+  check_case "foo//\n" [ "foo/a"; "sub/foo/a" ];
+  check_case "//foo\n" [ "foo"; "a/foo" ];
+  check_case "a//b\n" [ "a/b" ];
+  check_case "foo\\/\n" [ "foo/a"; "sub/foo/a" ];
+  check_case "a\\/b\n" [ "a/b"; "sub/a/b" ];
+  check_case "dir/   \n" [ "dir/a"; "other/a" ];
+  check_case "dir\\ /\n" [ "dir /a"; "dir/a" ];
+  check_case "a\\\\/\n" [ "a\\/x"; "a/x" ];
+  [%expect
+    {|
+    /                    => []
+    //                   => []
+    foo//                => []
+    //foo                => []
+    a//b                 => []
+    foo\\/               => []
+    a\\/b                => [a/b]
+    dir/                 => [dir/a]
+    dir\\ /              => [dir /a]
+    a\\\\/               => [a\\/x]
+    |}]
 ;;
 
 let%expect_test "double asterisk patterns" =
-  check ~show:true "**/foo\n" [ "foo"; "a/foo"; "a/b/foo"; "afoo" ];
+  check_rules "**/foo\n" [ "foo"; "a/foo"; "a/b/foo"; "afoo" ];
   [%expect
     {|
-    MATCH
-      ignored: [a/b/foo; a/foo; foo]
-      visible: [afoo]
+    ignored: [a/b/foo; a/foo; foo]
+    visible: [afoo]
     |}];
-  check ~show:true "**/foo\n" [ "foo/bar"; "a/foo/bar"; "afoo/bar" ];
+  check_rules "**/foo\n" [ "foo/bar"; "a/foo/bar"; "afoo/bar" ];
   [%expect
     {|
-    MATCH
-      ignored: [a/foo/bar; foo/bar]
-      visible: [afoo/bar]
+    ignored: [a/foo/bar; foo/bar]
+    visible: [afoo/bar]
     |}];
   (* bar/** ignores contents of bar, NOT bar itself, so !bar/keep works *)
-  check
-    ~show:true
+  check_rules
     "bar/**\n!bar/keep\n"
     [ "bar/x"; "bar/sub/y"; "bar/keep"; "sub/bar/x"; "other" ];
   [%expect
     {|
-    MATCH
-      ignored: [bar/sub/y; bar/x]
-      visible: [bar/keep; other; sub/bar/x]
+    ignored: [bar/sub/y; bar/x]
+    visible: [bar/keep; other; sub/bar/x]
     |}];
-  check "bar/**\n" [ "bar"; "other" ];
-  [%expect {| OK |}];
-  (* a/**/b *)
-  check ~show:true "a/**/b\n" [ "a/b"; "a/x/b"; "a/x/y/b"; "sub/a/b"; "ab"; "ax/b" ];
+  check_rules "a/**/b\n" [ "a/b"; "a/x/b"; "a/x/y/b"; "sub/a/b"; "ab"; "ax/b" ];
   [%expect
     {|
-    MATCH
-      ignored: [a/b; a/x/b; a/x/y/b]
-      visible: [ab; ax/b; sub/a/b]
+    ignored: [a/b; a/x/b; a/x/y/b]
+    visible: [ab; ax/b; sub/a/b]
     |}];
-  (* Variants of ** *)
-  check "a/**/\n" [ "a/x"; "a/b/x"; "a/b/c/x" ];
-  [%expect {| OK |}];
-  check "a/**/b/\n" [ "a/b/x"; "a/c/b/x"; "a/d" ];
-  [%expect {| OK |}];
-  check "a/**/b/\n" [ "a/b"; "a/c/b" ];
-  [%expect {| OK |}];
-  check "**/\n" [ "a"; "sub/b"; "sub/deep/c" ];
-  [%expect {| OK |}];
-  check "/**/\n" [ "a"; "sub/b"; "sub/deep/c" ];
-  [%expect {| OK |}];
-  check "/**\n" [ "a"; "sub/b" ];
-  [%expect {| OK |}];
-  check "**\n" [ "a"; "sub/b" ];
-  [%expect {| OK |}];
-  check "**/**\n" [ "a"; "sub/b"; "sub/deep/c" ];
-  [%expect {| OK |}];
-  check "*/**\n" [ "x"; "a/x"; "a/b/x" ];
-  [%expect {| OK |}];
-  check "/**/foo\n" [ "foo"; "a/foo"; "a/b/foo" ];
-  [%expect {| OK |}];
-  check "**/a/**\n" [ "a/x"; "x/a/y"; "x/y/a/z/w"; "b" ];
-  [%expect {| OK |}];
-  check "**/a/**/b/**\n" [ "a/b/c"; "x/a/b/c"; "a/y/b/c/d"; "x/a/y/z/b/c/d"; "a/e" ];
-  [%expect {| OK |}];
-  check "a/**/**/b\n" [ "a/b"; "a/x/b"; "a/x/y/b" ];
-  [%expect {| OK |}];
-  (* Triple stars *)
-  check "a/***/b\n" [ "a/b"; "a/x/b"; "a/x/y/b" ];
-  [%expect {| OK |}];
-  check "***/foo\n" [ "foo"; "a/foo"; "a/b/foo" ];
-  [%expect {| OK |}];
-  check "bar/***\n" [ "bar/x"; "bar/d/y"; "other" ];
-  [%expect {| OK |}];
-  (* Non-segment ** must not cross / *)
-  check "a**b\n" [ "ab"; "axb"; "a/b"; "a/x/b"; "sub/axb" ];
-  [%expect {| OK |}];
-  check "foo/**bar\n" [ "foo/bar"; "foo/xbar"; "foo/x/bar"; "foo/x/ybar"; "sub/foo/bar" ];
-  [%expect {| OK |}];
-  check "foo**/bar\n" [ "foo/bar"; "foox/bar"; "foo/x/bar"; "foox/y/bar" ];
-  [%expect {| OK |}];
-  (* Escaped stars *)
-  check "a\\*b\n" [ "a*b"; "axb" ];
-  [%expect {| OK |}];
-  check "a\\**b\n" [ "a*b"; "a*xb"; "axb" ];
-  [%expect {| OK |}];
-  check "a/\\**/b\n" [ "a/b"; "a/*/b"; "a/*x/b"; "a/x/b" ];
-  [%expect {| OK |}]
+  (* Variants of **, ***, non-segment **, and escaped stars *)
+  check_case "bar/**\n" [ "bar"; "other" ];
+  check_case "a/**/\n" [ "a/x"; "a/b/x"; "a/b/c/x" ];
+  check_case "a/**/b/\n" [ "a/b/x"; "a/c/b/x"; "a/d" ];
+  check_case "a/**/b/\n" [ "a/b"; "a/c/b" ];
+  check_case "**/\n" [ "a"; "sub/b"; "sub/deep/c" ];
+  check_case "/**/\n" [ "a"; "sub/b"; "sub/deep/c" ];
+  check_case "/**\n" [ "a"; "sub/b" ];
+  check_case "**\n" [ "a"; "sub/b" ];
+  check_case "**/**\n" [ "a"; "sub/b"; "sub/deep/c" ];
+  check_case "*/**\n" [ "x"; "a/x"; "a/b/x" ];
+  check_case "/**/foo\n" [ "foo"; "a/foo"; "a/b/foo" ];
+  check_case "**/a/**\n" [ "a/x"; "x/a/y"; "x/y/a/z/w"; "b" ];
+  check_case "**/a/**/b/**\n" [ "a/b/c"; "x/a/b/c"; "a/y/b/c/d"; "x/a/y/z/b/c/d"; "a/e" ];
+  check_case "a/**/**/b\n" [ "a/b"; "a/x/b"; "a/x/y/b" ];
+  check_case "a/***/b\n" [ "a/b"; "a/x/b"; "a/x/y/b" ];
+  check_case "***/foo\n" [ "foo"; "a/foo"; "a/b/foo" ];
+  check_case "bar/***\n" [ "bar/x"; "bar/d/y"; "other" ];
+  check_case "a**b\n" [ "ab"; "axb"; "a/b"; "a/x/b"; "sub/axb" ];
+  check_case
+    "foo/**bar\n"
+    [ "foo/bar"; "foo/xbar"; "foo/x/bar"; "foo/x/ybar"; "sub/foo/bar" ];
+  check_case "foo**/bar\n" [ "foo/bar"; "foox/bar"; "foo/x/bar"; "foox/y/bar" ];
+  check_case "a\\*b\n" [ "a*b"; "axb" ];
+  check_case "a\\**b\n" [ "a*b"; "a*xb"; "axb" ];
+  check_case "a/\\**/b\n" [ "a/b"; "a/*/b"; "a/*x/b"; "a/x/b" ];
+  [%expect
+    {|
+    bar/**               => []
+    a/**/                => [a/b/c/x; a/b/x]
+    a/**/b/              => [a/b/x; a/c/b/x]
+    a/**/b/              => []
+    **/                  => [sub/b; sub/deep/c]
+    /**/                 => [sub/b; sub/deep/c]
+    /**                  => [a; sub/b]
+    **                   => [a; sub/b]
+    **/**                => [a; sub/b; sub/deep/c]
+    */**                 => [a/b/x; a/x]
+    /**/foo              => [a/b/foo; a/foo; foo]
+    **/a/**              => [a/x; x/a/y; x/y/a/z/w]
+    **/a/**/b/**         => [a/b/c; a/y/b/c/d; x/a/b/c; x/a/y/z/b/c/d]
+    a/**/**/b            => [a/b; a/x/b; a/x/y/b]
+    a/***/b              => [a/b; a/x/b; a/x/y/b]
+    ***/foo              => [a/b/foo; a/foo; foo]
+    bar/***              => [bar/d/y; bar/x]
+    a**b                 => [ab; axb; sub/axb]
+    foo/**bar            => [foo/bar; foo/xbar]
+    foo**/bar            => [foo/bar; foox/bar]
+    a\\*b                => [a*b]
+    a\\**b               => [a*b; a*xb]
+    a/\\**/b             => [a/*/b; a/*x/b]
+    |}]
 ;;
 
-let%expect_test "wildcards, escapes, and leading dots" =
-  check
+let%expect_test "wildcards, escapes, regex literals, and UTF-8" =
+  (* Wildcards match leading dots, never cross '/' *)
+  check_case
     "*.txt\n?foo\n[!x]bar\n"
     [ ".foo.txt"; ".foo"; "afoo"; "a/.foo.txt"; "a/.foo"; ".bar"; "xbar"; "ybar" ];
-  [%expect {| OK |}];
-  check "a?b\n" [ "axb"; "a/b"; "ab" ];
-  [%expect {| OK |}];
-  check "a*b\n" [ "ab"; "axb"; "a/b" ];
-  [%expect {| OK |}];
-  check "\\a\\b\n" [ "ab"; "\\a\\b" ];
-  [%expect {| OK |}];
-  check "foo\\\n" [ "foo"; "foo\\" ];
-  [%expect {| OK |}];
-  check "foo\\\\\n" [ "foo"; "foo\\" ];
-  [%expect {| OK |}]
-;;
-
-let%expect_test "bracket expressions and POSIX character classes" =
-  check "[a-c]\n" [ "a"; "b"; "c"; "d" ];
-  [%expect {| OK |}];
-  check "[!a-c]\n" [ "a"; "d"; "x/d" ];
-  [%expect {| OK |}];
-  check "[^a-c]\n" [ "a"; "d"; "x/d" ];
-  [%expect {| OK |}];
-  check "a[!x]b\n" [ "ayb"; "axb"; "a/b" ];
-  [%expect {| OK |}];
-  check "[]a]\n" [ "]"; "a"; "b" ];
-  [%expect {| OK |}];
-  check "[!]]\n" [ "]"; "a" ];
-  [%expect {| OK |}];
-  check "[a-]\n[-b]\n" [ "a"; "b"; "-"; "c" ];
-  [%expect {| OK |}];
-  check "[a-c-f]\n" [ "a"; "b"; "c"; "d"; "e"; "f"; "-" ];
-  [%expect {| OK |}];
-  check "[\\]]\n[a\\-c]\n[\\\\]\n" [ "]"; "a"; "-"; "b"; "c"; "\\" ];
-  [%expect {| OK |}];
-  check "[a-\\d]\n" [ "a"; "b"; "c"; "d"; "\\" ];
-  [%expect {| OK |}];
-  check "[a/b]\n" [ "a"; "b"; "sub/a"; "x/b" ];
-  [%expect {| OK |}];
-  check "[z-a]\n" [ "z"; "a"; "m"; "-" ];
-  [%expect {| OK |}];
-  check "[z-a1]\n" [ "z"; "a"; "1"; "-" ];
-  [%expect {| OK |}];
-  check "[!z-a]\n" [ "z"; "a"; "m"; "1" ];
-  [%expect {| OK |}];
-  (* Malformed brackets match nothing *)
-  check "[a-z\n" [ "a"; "[a-z" ];
-  [%expect {| OK |}];
-  check "[]\n" [ "a"; "[]" ];
-  [%expect {| OK |}];
-  check "[!]\n" [ "a"; "!" ];
-  [%expect {| OK |}];
-  check "[a-\n" [ "a"; "-" ];
-  [%expect {| OK |}];
-  (* Literal '[' inside bracket *)
-  check "[[a]\n" [ "["; "a"; "b" ];
-  [%expect {| OK |}];
-  check "[[:a]\n" [ "["; ":"; "a"; "b" ];
-  [%expect {| OK |}];
-  check "[[:digit]\n" [ "["; ":"; "d"; "1"; "[[:digit]" ];
-  [%expect {| OK |}];
-  check "[[:alpha:]a-z]\n" [ "a"; "Z"; "0"; "_" ];
-  [%expect {| OK |}];
-  check "[a[:digit:]b]\n" [ "a"; "b"; "5"; "c" ];
-  [%expect {| OK |}];
-  (* Regex metacharacters must be literal *)
-  check
+  check_case "a?b\n" [ "axb"; "a/b"; "ab" ];
+  check_case "a*b\n" [ "ab"; "axb"; "a/b" ];
+  check_case "a/*/b\n" [ "a/b"; "a/x/b"; "a/x/y/b" ];
+  check_case "/*\n!a/\n!a/keep\n" [ "root"; "a/keep"; "a/other" ];
+  (* Backslash escapes *)
+  check_case "\\a\\b\n" [ "ab"; "\\a\\b" ];
+  check_case "foo\\\n" [ "foo"; "foo\\" ];
+  check_case "foo\\\\\n" [ "foo"; "foo\\" ];
+  check_case
+    "\\[a-z\\]\n\\*foo\nfoo\\*\n\\?bar\nfoo\\ bar\n\\   \n"
+    [ "[a-z]"; "a"; "*foo"; "xfoo"; "foo*"; "foox"; "?bar"; "xbar"; "foo bar"; " "; "  " ];
+  (* Regex metacharacters must be treated literally *)
+  check_case
     "foo+bar.txt\n(a|b).ml\na{1,2}\n^start$\na.b\n"
     [ "foo+bar.txt"
     ; "foooobar.txt"
@@ -585,25 +540,80 @@ let%expect_test "bracket expressions and POSIX character classes" =
     ; "a.b"
     ; "axb"
     ];
-  [%expect {| OK |}];
-  (* Escaped wildcards, spaces, and negation interactions *)
-  check
-    "\\[a-z\\]\n\\*foo\nfoo\\*\n\\?bar\nfoo\\ bar\n\\   \n"
-    [ "[a-z]"; "a"; "*foo"; "xfoo"; "foo*"; "foox"; "?bar"; "xbar"; "foo bar"; " "; "  " ];
-  [%expect {| OK |}];
-  check
-    "*\n! foo\n  !bar\n!baz   \n!qux\\   \n!\\!bang\n!\\\n"
-    [ "foo"; " foo"; "  !bar"; "!bar"; "baz"; "baz "; "qux"; "qux "; "!bang"; "other" ];
-  [%expect {| OK |}];
-  (* Single-segment star patterns and anchored /* *)
-  check "a/*/b\n" [ "a/b"; "a/x/b"; "a/x/y/b" ];
-  [%expect {| OK |}];
-  check "/*\n!a/\n!a/keep\n" [ "root"; "a/keep"; "a/other" ];
-  [%expect {| OK |}];
   (* UTF-8 bytes and case sensitivity *)
-  check "Foo\ncafé.txt\n*.λ\n?a\n" [ "Foo"; "foo"; "FOO"; "café.txt"; "x.λ"; "éa"; "xa" ];
-  [%expect {| OK |}];
-  (* All 12 POSIX classes + negation + unknown + UTF-8 *)
+  check_case
+    "Foo\ncafé.txt\n*.λ\n?a\n"
+    [ "Foo"; "foo"; "FOO"; "café.txt"; "x.λ"; "éa"; "xa" ];
+  [%expect
+    {|
+    *.txt ; ?foo ; [!x]bar => [.bar; .foo; .foo.txt; a/.foo; a/.foo.txt; afoo; ybar]
+    a?b                  => [axb]
+    a*b                  => [ab; axb]
+    a/*/b                => [a/x/b]
+    /* ; !a/ ; !a/keep   => [root]
+    \\a\\b               => [ab]
+    foo\\                => []
+    foo\\\\              => [foo\\]
+    \\[a-z\\] ; \\*foo ; foo\\* ; \\?bar ; foo\\ bar ; \\    => [ ; *foo; ?bar; [a-z]; foo bar; foo*]
+    foo+bar.txt ; (a|b).ml ; a{1,2} ; ^start$ ; a.b => [(a|b).ml; ^start$; a.b; a{1,2}; foo+bar.txt]
+    Foo ; caf\195\169.txt ; *.\206\187 ; ?a => [Foo; caf\195\169.txt; x.\206\187; xa]
+    |}]
+;;
+
+let%expect_test "bracket expressions and POSIX character classes" =
+  (* Ranges, negation, leading ']' and '-', escapes, and inverted ranges *)
+  check_case "[a-c]\n" [ "a"; "b"; "c"; "d" ];
+  check_case "[!a-c]\n" [ "a"; "d"; "x/d" ];
+  check_case "[^a-c]\n" [ "a"; "d"; "x/d" ];
+  check_case "a[!x]b\n" [ "ayb"; "axb"; "a/b" ];
+  check_case "[]a]\n" [ "]"; "a"; "b" ];
+  check_case "[!]]\n" [ "]"; "a" ];
+  check_case "[a-]\n[-b]\n" [ "a"; "b"; "-"; "c" ];
+  check_case "[a-c-f]\n" [ "a"; "b"; "c"; "d"; "e"; "f"; "-" ];
+  check_case "[\\]]\n[a\\-c]\n[\\\\]\n" [ "]"; "a"; "-"; "b"; "c"; "\\" ];
+  check_case "[a-\\d]\n" [ "a"; "b"; "c"; "d"; "\\" ];
+  check_case "[a/b]\n" [ "a"; "b"; "sub/a"; "x/b" ];
+  check_case "[z-a]\n" [ "z"; "a"; "m"; "-" ];
+  check_case "[z-a1]\n" [ "z"; "a"; "1"; "-" ];
+  check_case "[!z-a]\n" [ "z"; "a"; "m"; "1" ];
+  (* Malformed brackets match nothing *)
+  check_case "[a-z\n" [ "a"; "[a-z" ];
+  check_case "[]\n" [ "a"; "[]" ];
+  check_case "[!]\n" [ "a"; "!" ];
+  check_case "[a-\n" [ "a"; "-" ];
+  (* Literal '[' inside bracket and combined classes *)
+  check_case "[[a]\n" [ "["; "a"; "b" ];
+  check_case "[[:a]\n" [ "["; ":"; "a"; "b" ];
+  check_case "[[:digit]\n" [ "["; ":"; "d"; "1"; "[[:digit]" ];
+  check_case "[[:alpha:]a-z]\n" [ "a"; "Z"; "0"; "_" ];
+  check_case "[a[:digit:]b]\n" [ "a"; "b"; "5"; "c" ];
+  [%expect
+    {|
+    [a-c]                => [a; b; c]
+    [!a-c]               => [d; x/d]
+    [^a-c]               => [d; x/d]
+    a[!x]b               => [ayb]
+    []a]                 => []; a]
+    [!]]                 => [a]
+    [a-] ; [-b]          => [-; a; b]
+    [a-c-f]              => [-; a; b; c; f]
+    [\\]] ; [a\\-c] ; [\\\\] => [-; \\; ]; a; c]
+    [a-\\d]              => [a; b; c; d]
+    [a/b]                => [a; b]
+    [z-a]                => [z]
+    [z-a1]               => [1; z]
+    [!z-a]               => [1; a; m]
+    [a-z                 => []
+    []                   => []
+    [!]                  => []
+    [a-                  => []
+    [[a]                 => [[; a]
+    [[:a]                => [:; [; a]
+    [[:digit]            => [:; [; d]
+    [[:alpha:]a-z]       => [Z; a]
+    [a[:digit:]b]        => [5; a; b]
+    |}];
+  (* All 12 POSIX classes + negation + range-after-class + unknown + UTF-8 *)
   let sample_chars =
     [ "a"; "Z"; "0"; "9"; "f"; "F"; "g"; " "; "\t"; "_"; "!"; "~"; "é"; "λ" ]
   in
@@ -623,29 +633,28 @@ let%expect_test "bracket expressions and POSIX character classes" =
     ; "[[:digit:]-z]\n"
     ; "[[:unknown:]]\n"
     ]
-    ~f:(fun pat -> check pat sample_chars);
+    ~f:(fun pat -> check_case pat sample_chars);
   [%expect
     {|
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
+    [[:alnum:]]          => [0; 9; F; Z; a; f; g]
+    [[:alpha:]]          => [F; Z; a; f; g]
+    [[:blank:]]          => [\t;  ]
+    [[:digit:]]          => [0; 9]
+    [[:graph:]]          => [!; 0; 9; F; Z; _; a; f; g; ~]
+    [[:lower:]]          => [a; f; g]
+    [[:print:]]          => [ ; !; 0; 9; F; Z; _; a; f; g; ~]
+    [[:punct:]]          => [!; _; ~]
+    [[:space:]]          => [\t;  ]
+    [[:upper:]]          => [F; Z]
+    [[:xdigit:]]         => [0; 9; F; a; f]
+    [![:digit:]]         => [\t;  ; !; F; Z; _; a; f; g; ~]
+    [[:digit:]-z]        => [0; 9]
+    [[:unknown:]]        => []
     |}]
 ;;
 
 let%expect_test "nested .gitignore files" =
   check_tree
-    ~show:true
     ~gitignores:
       [ "", "*.log\n*.tmp\nignored_dir/\n"
       ; "sub", "!keep.log\n/local_only\n*.bak\n"
@@ -667,20 +676,21 @@ let%expect_test "nested .gitignore files" =
       ; "sub/deep/y.tmp"
       ; "sub/deep/z.bak"
       ; "ignored_dir/cannot_revive"
-      ]
-    ();
+      ];
   [%expect
     {|
-    MATCH
-      ignored: [a.log; ignored_dir/cannot_revive; keep.log; sub/a.log; sub/deep/keep.log; sub/deep/z.bak; sub/local_only; sub/x.bak; sub/x.tmp]
-      visible: [local_only; sub/deep/local_only; sub/deep/y.tmp; sub/keep.log; x.bak]
+    ignored: [a.log; ignored_dir/cannot_revive; keep.log; sub/a.log; sub/deep/keep.log; sub/deep/z.bak; sub/local_only; sub/x.bak; sub/x.tmp]
+    visible: [local_only; sub/deep/local_only; sub/deep/y.tmp; sub/keep.log; x.bak]
     |}];
   (* Empty / comment-only child .gitignore preserves parent rules *)
   check_tree
     ~gitignores:[ "", "*.log\n"; "sub", "# only a comment\n\n" ]
-    ~files:[ "a.log"; "sub/b.log"; "sub/ok.ml" ]
-    ();
-  [%expect {| OK |}];
+    ~files:[ "a.log"; "sub/b.log"; "sub/ok.ml" ];
+  [%expect
+    {|
+    ignored: [a.log; sub/b.log]
+    visible: [sub/ok.ml]
+    |}];
   (* Anchored negation in child vs parent rules *)
   check_tree
     ~gitignores:
@@ -694,9 +704,12 @@ let%expect_test "nested .gitignore files" =
       ; "sub/drop.txt"
       ; "a/b/c"
       ; "a/b/d"
-      ]
-    ();
-  [%expect {| OK |}];
+      ];
+  [%expect
+    {|
+    ignored: [root.o; sub/deep/keep.o; sub/drop.txt; sub/other.o]
+    visible: [a/b/c; a/b/d; sub/keep.o; sub/keep.txt]
+    |}];
   (* Deeply nested multi-level override chain *)
   check_tree
     ~gitignores:
@@ -714,9 +727,12 @@ let%expect_test "nested .gitignore files" =
       ; "a/b/c/generated_1.ml"
       ; "a/b/c/generated_keep.ml"
       ; "a/b/c/other.txt"
-      ]
-    ();
-  [%expect {| OK |}]
+      ];
+  [%expect
+    {|
+    ignored: [a/b/c/generated_1.ml; a/b/c/other.txt; a/b/generated_1.ml; a/foo.txt; root.ml]
+    visible: [a/b/bar.ml; a/b/c/generated_keep.ml; a/foo.ml]
+    |}]
 ;;
 
 let%expect_test "combinatorial matrix validated against git" =
@@ -752,20 +768,18 @@ let%expect_test "combinatorial matrix validated against git" =
     ; "sub/*\n!sub/deep/\n!sub/deep/*\n*.o\n"
     ]
   in
-  List.iter rulesets ~f:(fun rules -> check rules files);
-  [%expect
-    {|
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    OK
-    |}]
+  let mismatches =
+    List.fold_left rulesets ~init:0 ~f:(fun acc rules ->
+      match verify_against_git ~gitignores:[ "", rules ] ~files with
+      | Ok _ -> acc
+      | Error () -> acc + 1)
+  in
+  Printf.printf
+    "Validated %d rulesets across %d paths: %d mismatches\n"
+    (List.length rulesets)
+    (List.length files)
+    mismatches;
+  [%expect {| Validated 10 rulesets across 16 paths: 0 mismatches |}]
 ;;
 
 let%expect_test "realistic multi-rule .gitignore" =
@@ -799,8 +813,7 @@ doc/_html/**
 /result-*
 |}
   in
-  check
-    ~show:true
+  check_rules
     realistic
     [ "_build/default/foo.exe"
     ; "src/a.ml"
@@ -825,9 +838,8 @@ doc/_html/**
     ];
   [%expect
     {|
-    MATCH
-      ignored: [.DS_Store; .scratch/ws/foo.ml; _build/default/foo.exe; doc/_html/index.html; foo.install; result; result-2; src/.#foo.ml; src/a.cmi; src/a.cmo; src/a.o; src/foo.ml~; src/foo.swo; web/node_modules/pkg/index.js]
-      visible: [doc/_html/README.md; keep.install; src/a.ml; src/keep.install; sub/.scratch/keep.ml; sub/result]
+    ignored: [.DS_Store; .scratch/ws/foo.ml; _build/default/foo.exe; doc/_html/index.html; foo.install; result; result-2; src/.#foo.ml; src/a.cmi; src/a.cmo; src/a.o; src/foo.ml~; src/foo.swo; web/node_modules/pkg/index.js]
+    visible: [doc/_html/README.md; keep.install; src/a.ml; src/keep.install; sub/.scratch/keep.ml; sub/result]
     |}]
 ;;
 
@@ -1109,10 +1121,10 @@ let%expect_test "real-world OCaml .gitignore corpus validated against git" =
     (List.length !mismatches);
   List.iter (List.rev !mismatches) ~f:(fun (repo, only_git, only_our) ->
     Printf.printf
-      "MISMATCH in %s:\n  git-only ignored: [%s]\n  our-only ignored: [%s]\n"
+      "MISMATCH in %s:\n  git-only ignored: %s\n  our-only ignored: %s\n"
       repo
-      (String.concat ~sep:"; " only_git)
-      (String.concat ~sep:"; " only_our));
+      (format_list only_git)
+      (format_list only_our));
   [%expect
     {| Validated 105 OCaml .gitignore files (20346 paths: 12307 ignored, 8039 visible): 0 mismatches |}]
 ;;

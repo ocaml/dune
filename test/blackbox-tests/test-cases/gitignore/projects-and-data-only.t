@@ -1,8 +1,8 @@
-Test ``(gitignore enabled|disabled)`` with nested projects, ``data_only_dirs``,
-and ``vendored_dirs``.
+How ``(gitignore enable|disable)`` interacts with ``data_only_dirs``,
+``vendored_dirs``, ``.t`` cram directories, and nested ``dune-project`` files.
 
-1. Root project has ``(gitignore enabled)``, including inside ``data_only``
-(and ``.t`` cram test) and ``vendored`` directories.
+1. Root project with ``(gitignore enable)``: filtering applies inside
+``data_only``, ``.t`` cram, and ``vendored`` directories.
 
   $ cat >dune-project <<EOF
   > (lang dune 3.26)
@@ -29,9 +29,10 @@ and ``vendored_dirs``.
   mytest.t/run.t
   vendor/keep.txt
 
-2. Nested project opting out (default is disabled):
+2. Nested project opting out (default is ``disable``): parent ``.gitignore``
+rules do not apply inside it.
 
-  $ mkdir -p sub_opt_out sub_opt_in
+  $ mkdir sub_opt_out
   $ cat >sub_opt_out/dune-project <<EOF
   > (lang dune 3.26)
   > EOF
@@ -43,9 +44,16 @@ and ``vendored_dirs``.
   >  (action
   >   (bash "find -L . -type f | LC_ALL=C sort")))
   > EOF
+  $ dune build @sub_opt_out/list
+  ./dune
+  ./dune-project
+  ./keep.txt
+  ./not_ignored.tmp
 
-3. Nested project also opting in inherits parent ``.gitignore`` and adds its own:
+3. Nested project also opting in: inherits the parent's ``.gitignore`` rules
+and layers its own ``.gitignore`` on top.
 
+  $ mkdir sub_opt_in
   $ cat >sub_opt_in/dune-project <<EOF
   > (lang dune 3.26)
   > (gitignore enable)
@@ -61,19 +69,15 @@ and ``vendored_dirs``.
   >  (action
   >   (bash "find -L . -type f | LC_ALL=C sort")))
   > EOF
-
-  $ dune build @sub_opt_out/list
-  ./dune
-  ./dune-project
-  ./keep.txt
-  ./not_ignored.tmp
   $ dune build @sub_opt_in/list
   ./.gitignore
   ./dune
   ./dune-project
   ./keep.txt
 
-4. Root project disabled, nested project opting in:
+4. Root project disabled, nested project opting in: the root ``.gitignore`` is
+not loaded, so ``from_parent.tmp`` becomes visible in ``sub_opt_in``, while
+``sub_opt_in/.gitignore`` still ignores ``from_child.local``.
 
   $ cat >dune-project <<EOF
   > (lang dune 3.26)

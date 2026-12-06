@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796566182499,
+  "lastUpdate": 1796566189636,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510572,6 +510572,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 55.478198800406666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c950f1616c15b957e4ef3416399234cc7ff72c5e",
+          "message": "test(cache): reproduce a missing file output after an equal optional diff (#17487)\n\nAdd a cram test in\n`test/blackbox-tests/test-cases/directory-targets/cache-file-and-dir.t`\nshowing that an unsandboxed `(diff? expected stamp)` rule consumes\nanother\nrule's build target (`_build/default/stamp`) when equal, leaving the\nworkspace rule cache thinking `stamp` still exists on disk so a\nsubsequent\n`dune build stamp tree` reports success with `stamp` still missing.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T21:49:45+08:00",
+          "tree_id": "d31f2df04757bf95353dcfc4554be8ed8a9f4831",
+          "url": "https://github.com/ocaml/dune/commit/c950f1616c15b957e4ef3416399234cc7ff72c5e"
+        },
+        "date": 1796566188760,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46177328581999993,
             "unit": "seconds"
           }
         ]

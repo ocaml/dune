@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796527275669,
+  "lastUpdate": 1796527282806,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510108,6 +510108,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 55.19349159577333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "61e25bc6d327188bfbde6a480d30b1b92c162878",
+          "message": "fix(engine): report rule locations for failing actions (#15076)\n\nWhen a built-in action (such as `copy`, `write-file`, `rename`,\n`symlink`,\nor a stream redirection) fails with `Unix.Unix_error` or `Sys_error`,\nDune\npreviously reported only the raw OS error without the failing rule's\nsource\nlocation:\n\n```text\nBefore:\n  Error:\n  open(_build/.sandbox/$DIGEST/default/f.json): Permission denied\n  -> required by _build/default/f.json\n\nAfter:\n  File \"dune\", lines 1-5, characters 0-93:\n  1 | (rule\n  2 |  (target f.json)\n  3 |  (action\n  4 |   (with-stdout-to %{target}\n  5 |    (copy sub/file.json f.json))))\n  Error:\n  open(_build/.sandbox/$DIGEST/default/f.json): Permission denied\n```\n\n### Change (`src/dune_engine/action_exec.ml`)\n\n- Attach `rule_loc` to `Unix.Unix_error` and `Sys_error` exceptions once\nat\n  the `Action_exec.exec` boundary (leaving `Memo.Error.E` untouched so\n  dependency failures are never misattributed).\n- Also pass `~loc:ectx.rule_loc` in `Copy`'s `on_unsupported` error.\n\n### Tests\n\n- Flips all 3 cases (`with-stdout-to`, `copy`, `write-file`) in\n`test/blackbox-tests/test-cases/actions/action-unix-errors.t` (#17478)\nfrom\n  unlocated errors to located rule errors.\n- Updates `test/blackbox-tests/test-cases/actions/with-stdin-from.t` and\n`test/blackbox-tests/test-cases/pkg/source-with-directory-symlink.t` to\n  expect the newly reported rule locations.\n\nFixes #11506.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T11:00:55+08:00",
+          "tree_id": "1ad9bc37d192da5b891ae73cddb8c10b4ad752f2",
+          "url": "https://github.com/ocaml/dune/commit/61e25bc6d327188bfbde6a480d30b1b92c162878"
+        },
+        "date": 1796527281895,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43605685996000004,
             "unit": "seconds"
           }
         ]

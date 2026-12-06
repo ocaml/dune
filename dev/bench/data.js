@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796555317096,
+  "lastUpdate": 1796558299301,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -713225,6 +713225,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2757637902266663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e1359671b7294984764f7138a2f4b67ba57a5ac",
+          "message": "test(stdune): expand try_localize_external test coverage (#17486)\n\nFollow-up to #17426 expanding test coverage for\n`Path.Expert.try_localize_external` to demonstrate current behavior\nbefore #17481:\n\n- Add expect tests in\n`otherlibs/stdune/test/path_external_build_tests.ml` for exact root and\nexternal build directory matches, single trailing separators, sibling\nexact matches, doubled/trailing separators under an external build\ndirectory, and colons after the prefix (showing the current\nWindows/Cygwin behavior where `is_dir_sep` treats `':'` as a separator).\n- Remove the leftover `sed` pipe from\n`test/blackbox-tests/test-cases/absolute-paths/root-name-prefix.t` and\nadd a case with an external build directory ending in a separator.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T19:46:45+08:00",
+          "tree_id": "0ee2a1c7f955412154b7e08dc0c05d84e77b5c2a",
+          "url": "https://github.com/ocaml/dune/commit/4e1359671b7294984764f7138a2f4b67ba57a5ac"
+        },
+        "date": 1796557946464,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0549909283866667,
             "unit": "seconds"
           }
         ]

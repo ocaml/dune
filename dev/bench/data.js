@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796577463698,
+  "lastUpdate": 1796577471322,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511094,6 +511094,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.05569826567333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "66697cd38c8b65711810c5b97bca9ed3b067f814",
+          "message": "test(project-root-env): verify sandboxed project root in each context (#17494)\n\nStrengthen the sandboxed `DUNE_PROJECT_ROOT` test so the rule asserts\n`$DUNE_PROJECT_ROOT/sub` matches `$PWD` in addition to reading\n`$DUNE_PROJECT_ROOT/dune-project`, covering both a standalone build and\na two-context (`default` and `alt`) workspace.",
+          "timestamp": "2026-12-06T17:45:26+01:00",
+          "tree_id": "a2fd97112547846a88e675f81acadc36d27b7e30",
+          "url": "https://github.com/ocaml/dune/commit/66697cd38c8b65711810c5b97bca9ed3b067f814"
+        },
+        "date": 1796577470423,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5031464062133334,
             "unit": "seconds"
           }
         ]

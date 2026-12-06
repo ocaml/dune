@@ -73,3 +73,20 @@ First run of 'dune fmt' is supposed to format the fail.
 The foo.ml file is now formatted with the patched version of ocamlformat.
   $ cat foo.ml
   formatted with version 0.26.2
+
+The dev tool's source in _build is not patched; the recipe applies the patch
+in its sandbox:
+  $ source=_build/_private/default/.dev-tool/ocamlformat/ocamlformat
+  $ grep "let version" $source/source/ocamlformat.ml
+  let version = "0.1"
+
+Rebuilding the dev tool after deleting its install leaves its source as it
+was; the patch is not applied a second time:
+  $ rm -rf $source/target
+  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ test -d $source/target && echo rebuilt
+  rebuilt
+  $ grep "let version" $source/source/ocamlformat.ml
+  let version = "0.1"
+  $ cat foo.ml
+  formatted with version 0.26.2

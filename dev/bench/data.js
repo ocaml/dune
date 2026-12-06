@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796553998422,
+  "lastUpdate": 1796554322396,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510195,6 +510195,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.44974846995333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "490b5e3e651dd9077acd3d6ddc426fd5b7a1eadf",
+          "message": "fix(digest): isolate interleaved manual digest state (#17482)\n\n## Description\n\nGive each `Digest.Manual.t` handle its own BLAKE3 hasher and 32 KiB\nscratch buffer instead of sharing `Hasher.singleton` and\n`Hasher.Scratch`:\n\n- Use a zero-allocation primary slot (`primary` + `primary_in_use`) for\nthe common non-nested case and a fallback pool for nested/interleaved\nhandles.\n- Make handles single-use (consumed by `get` or `reset`) and mark\nreleased handles with `pos = buffer_length + 1` so accidental reuse\ntraps in `flush` (`Code_error`) with no extra hot-path check.\n- Update the interference expect tests added in #17436 (which now\npreserve independent state) and the affected `Dep.Set.digest` snapshot\nin `command_tests.ml`, and add coverage for buffer reuse and rejecting\nreuse after `get`/`reset`.\n\n## Related Issue and Motivation\n\nFollow-up to #17436. Previously, `Digest.Manual.t` was `unit` backed by\n`Hasher.singleton` and a shared scratch buffer, so interleaving two\nmanual builders or calling `Digest.string` / `Digest.repr` / a nested\n`Digest.Manual` while a builder was open flushed and reset the outer\nhasher state.\n\nBecause the common path reuses the primary slot directly with no wrapper\nallocation or mutex, `bench/micro/digest_bench.ml` stays at `3.00w`\n(`manual:1` `202.4ns` -> `205.0ns`, `manual:128` `10.73us` -> `10.85us`)\nand `@check` null builds are unchanged within noise.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T18:32:10+08:00",
+          "tree_id": "e19938615b40433bf33532e50a28f6eac61864af",
+          "url": "https://github.com/ocaml/dune/commit/490b5e3e651dd9077acd3d6ddc426fd5b7a1eadf"
+        },
+        "date": 1796554321021,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.606850509359994,
             "unit": "seconds"
           }
         ]

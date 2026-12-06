@@ -237,3 +237,17 @@ default alias:
   > EOF
   $ dune build _build/default 2>&1
   built-default
+
+Depending directly on a valid build context root should report a missing rule
+for the context root rather than blaming _build:
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (alias context-root-dep)
+  >  (deps .)
+  >  (action (echo ok)))
+  > EOF
+  $ dune build @context-root-dep 2>&1
+  Error: No rule found for .
+  -> required by alias context-root-dep in dune:1
+  [1]

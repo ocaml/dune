@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796524961430,
+  "lastUpdate": 1796525237719,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509963,6 +509963,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.35492432791333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3fe34521362662a15615741842efc84f24a0192d",
+          "message": "refactor(action-builder): record deferred fact computations directly (#17472)\n\nReplace the per-dependency callback `~f:(Dep.t -> Dep.Fact.t Memo.t)` in\n`Action_builder.record` with a direct `~facts:Dep.Facts.t Memo.t`\ncomputation:\n\n| Mode | Before (`~f`) | After (`~facts`) |\n| --- | --- | --- |\n| `Lazy` | returns `(res, deps)` | returns `(res, deps)` (`facts`\nunforced) |\n| `Eager` | `Dep.Map.parallel_map deps ~f` inside `Action_builder` |\nevaluates `facts` directly |\n\nThis removes callback indirection from `Action_builder`:\n\n- `Build_system.record_deps` delegates directly to `build_deps deps` via\n  `Memo.of_thunk`.\n- `Expert.record_dep_on_source_file_exn` builds `Dep.Facts.singleton`\n  directly instead of mapping over a singleton `Dep.Set.t`.\n- `Action_builder.record` documents using `Memo.of_thunk` to preserve\nlazy\n  evaluation, matching `record_success`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T10:27:34+08:00",
+          "tree_id": "3ddfbb27cee19dd7d69c069967c7ea9b92b0f511",
+          "url": "https://github.com/ocaml/dune/commit/3fe34521362662a15615741842efc84f24a0192d"
+        },
+        "date": 1796525235463,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.497204927026665,
             "unit": "seconds"
           }
         ]

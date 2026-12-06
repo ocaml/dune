@@ -6,6 +6,8 @@
 
 (format_generated_corrections false)
 
+(gitignore enable)
+
 (generate_opam_files true)
 (opam_file_location inside_opam_directory)
 

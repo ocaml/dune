@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796524809674,
+  "lastUpdate": 1796524815450,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -509934,6 +509934,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 36.99097808293333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "330d8ee0b77392058f82b093cccf3914d5888045",
+          "message": "test(actions): demonstrate missing rule locations on action errors (#17478)\n\nAdd a cram test covering Unix and system errors raised while executing\nbuilt-in actions:\n\n1. Redirected stdout (`with-stdout-to`) failing to open a read-only\ntarget\n   copied from the sandbox (#11506).\n2. A `copy` action failing when its destination is an existing\ndirectory.\n3. A `write-file` action failing when its destination is an existing\n   directory.\n\nCurrently none of these report the `File \"dune\", lines ...` rule\nlocation.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T10:25:57+08:00",
+          "tree_id": "7aa969f24dffac035fe3fdf796f703da7ca6a1c1",
+          "url": "https://github.com/ocaml/dune/commit/330d8ee0b77392058f82b093cccf3914d5888045"
+        },
+        "date": 1796524814914,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.35492432791333334,
             "unit": "seconds"
           }
         ]

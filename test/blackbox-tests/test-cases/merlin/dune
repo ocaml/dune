@@ -3,7 +3,7 @@
  (alias all-merlin-tests))
 
 (cram
- (applies_to suffix.t granularity.t)
+ (applies_to suffix.t granularity.t merlin-db.t merlin-db-features.t)
  (deps %{bin:merlin_configurations}))
 
 (cram

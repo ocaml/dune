@@ -35,7 +35,7 @@
 (executable
  (name merlin_configurations)
  (modules merlin_configurations)
- (libraries stdune dune_rules dune_lang ocaml))
+ (libraries stdune dune_engine dune_rules dune_lang ocaml))
 
 (executable
  (name refmt)

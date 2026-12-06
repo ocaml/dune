@@ -21,17 +21,14 @@ module Processed : sig
 
   val to_dyn : t -> Dyn.t
 
-  module Pp_kind : sig
-    type t =
-      | Pp
-      | Ppx
-  end
+  module Pp_kind = Merlin_db.Pp_kind
 
-  type pp_flag
+  type pp_flag = Merlin_db.pp_flag
 
   val pp_kind : pp_flag -> Pp_kind.t
   val pp_args : pp_flag -> string
   val load_file : Path.t -> (t, string) result
+  val of_db_entry : Merlin_db.Resolved.t -> t
 
   type file_configuration =
     { mode : Compilation_mode.t
@@ -46,11 +43,13 @@ module Processed : sig
   val print_file : Path.t -> unit
 
   val print_files : output_format -> Path.t list -> unit
+  val print_configs : output_format -> (t, string) result list -> unit
 
   (** [print_generic_dot_merlin paths] will merge the given configurations and
       print the resulting configuration in dot-merlin syntax. *)
   val print_generic_dot_merlin : Path.t list -> unit
 
+  val print_generic_dot_merlin_configs : (t, string) result list -> unit
   val get : t -> file:Path.Build.t -> Sexp.t option
 
   (** Unlike [get], this omits matches whose source kind or copy destination is

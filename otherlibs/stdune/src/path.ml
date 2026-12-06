@@ -997,38 +997,50 @@ let is_broken_symlink = function
 ;;
 
 module Expert = struct
+  let is_path_sep =
+    if Sys.win32 || Sys.cygwin
+    then
+      function
+      | '/' | '\\' -> true
+      | _ -> false
+    else Char.equal '/'
+  ;;
+
   let drop_absolute_prefix ~prefix p =
-    let prefix = Outside_build_dir.to_absolute_filename prefix in
-    match String.drop_prefix ~prefix p with
-    | None -> None
-    | Some "" -> Some Local.root
-    | Some p ->
-      let at_separator =
-        is_dir_sep p.[0]
-        ||
-        match String.last prefix with
-        | Some c -> is_dir_sep c
-        | None -> false
-      in
-      if not at_separator
-      then None
-      else (
-        match String.findi p ~f:(fun c -> not (is_dir_sep c)) with
-        | None -> Some Local.root
-        | Some i -> Some (Local.of_string (String.drop p i)))
+    let prefix = External.to_string prefix in
+    if not (String.starts_with ~prefix p)
+    then None
+    else (
+      let prefix_len = String.length prefix in
+      let len = String.length p in
+      if Int.equal prefix_len len
+      then Some Local.root
+      else if
+        is_path_sep p.[prefix_len]
+        || ((not (Int.equal prefix_len 0)) && is_path_sep prefix.[prefix_len - 1])
+      then (
+        let rec drop_seps i =
+          if Int.equal i len
+          then Some Local.root
+          else if is_path_sep p.[i]
+          then drop_seps (i + 1)
+          else Some (Local.of_string (String.drop p i))
+        in
+        drop_seps prefix_len)
+      else None)
   ;;
 
   let try_localize_external ext =
     let p = External.to_string ext in
     match Fdecl.get Build.build_dir with
     | External s ->
-      (match drop_absolute_prefix ~prefix:(External s) p with
+      (match drop_absolute_prefix ~prefix:s p with
        | Some s -> Some (in_build_dir (Build.of_local s))
        | None ->
-         drop_absolute_prefix ~prefix:(In_source_dir Source0.root) p
+         drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
          |> Option.map ~f:(fun s -> in_source_tree (Source0.of_local s)))
     | In_source_dir _ ->
-      drop_absolute_prefix ~prefix:(In_source_dir Source0.root) p
+      drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
       |> Option.map ~f:make_local_path
   ;;
 

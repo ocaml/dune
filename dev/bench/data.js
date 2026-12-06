@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796559073195,
+  "lastUpdate": 1796559079280,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510456,6 +510456,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 38.992884971353334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dcfd95b4a08abee6291393578e728ec78747c569",
+          "message": "test(engine): cover direct dep on context root . (#17483)\n\nAdd an explicit (deps .) test in no-deps-in-cwd.t to ensure depending on\na valid build context root continues to report No rule found for .\nrather\nthan a reserved-directory error for _build.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T19:56:54+08:00",
+          "tree_id": "d21aa8459c0397aaa81e2dec89afb262cf978f74",
+          "url": "https://github.com/ocaml/dune/commit/dcfd95b4a08abee6291393578e728ec78747c569"
+        },
+        "date": 1796559078712,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36137366187333336,
             "unit": "seconds"
           }
         ]

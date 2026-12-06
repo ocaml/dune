@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796555309784,
+  "lastUpdate": 1796555317096,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510340,6 +510340,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 54.12737658424667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9e368b39e19c4d2c611f1bfed07faf47a23ddcf3",
+          "message": "fix(rpc-lwt): discover RPC server address in example client (#17479)\n\nUpdate `otherlibs/dune-rpc-lwt/examples/rpc_client/rpc_client.ml` to\ndiscover the running Dune RPC server with `Dune_rpc_lwt.V1.Where.get\n~env:Sys.getenv_opt ~build_dir:\"_build\"` instead of hardcoding\n`Dune_rpc_lwt.V1.Where.default`.\n\nThis makes the example respect `DUNE_RPC`, read published\n`_build/.rpc/dune` endpoints (required on Windows once ephemeral ports\nare used), and report a clear error when no server is running.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>\nCo-authored-by: Yauheni Kharlamov <kharlamov.project@gmail.com>",
+          "timestamp": "2026-12-06T18:46:29+08:00",
+          "tree_id": "2618974745f60dfdd5fd3537ea877f9ef453f44d",
+          "url": "https://github.com/ocaml/dune/commit/9e368b39e19c4d2c611f1bfed07faf47a23ddcf3"
+        },
+        "date": 1796555316163,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4758457572133334,
             "unit": "seconds"
           }
         ]

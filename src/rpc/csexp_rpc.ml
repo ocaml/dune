@@ -518,15 +518,18 @@ module Server = struct
     let* () = Fiber.return () in
     match t.state with
     | `Closed -> Fiber.return ()
-    | `Listening _ | `Serving _ ->
+    | `Listening { Transport.sockets; _ } ->
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
-      let* () =
-        match t.state with
-        | `Closed -> Fiber.return ()
-        | `Listening transport | `Serving transport -> Transport.stop transport
-      in
-      let+ () = Fiber.return () in
+      t.state <- `Closed;
+      List.iter sockets ~f:close_bound_socket_sync;
+      Dune_trace.emit Rpc (fun () ->
+        Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop);
+      Fiber.return ()
+    | `Serving transport ->
+      Dune_trace.emit Rpc (fun () ->
+        Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
+      let+ () = Transport.stop transport in
       t.state <- `Closed;
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop)

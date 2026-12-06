@@ -113,6 +113,7 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     let mkdir ~src:_ ~dst = Path.mkdir_p dst in
     let on_unsupported ~src kind =
       User_error.raise
+        ~loc:ectx.rule_loc
         [ Pp.textf
             "Failed to copy %s of kind %S while executing a copy action"
             (Path.to_string_maybe_quoted src)
@@ -350,5 +351,20 @@ let exec
     ; exit_codes = Predicate.create (Int.equal 0)
     }
   in
+  let attach_rule_loc (exn : Exn_with_backtrace.t) =
+    match exn.exn with
+    | Unix.Unix_error (error, syscall, arg) ->
+      { exn with
+        exn =
+          User_error.E
+            (User_error.make
+               ~loc:rule_loc
+               [ Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg) ])
+      }
+    | Sys_error msg ->
+      { exn with exn = User_error.E (User_error.make ~loc:rule_loc [ Pp.text msg ]) }
+    | _ -> exn
+  in
   Fiber.collect_errors (fun () -> exec t ~ectx ~eenv)
+  >>| Result.map_error ~f:(List.map ~f:attach_rule_loc)
 ;;

@@ -25,6 +25,7 @@
   dune_vcs
   fiber
   install
+  lmdb
   memo
   ocaml
   ocaml_config

@@ -1445,4 +1445,7 @@ let read_file =
 
 let state = State.t
 let errors = State.errors
-let record_deps (deps : Dep.Set.t) = Action_builder.record () deps ~f:build_dep
+
+let record_deps (deps : Dep.Set.t) =
+  Action_builder.record () deps ~facts:(Memo.of_thunk (fun () -> build_deps deps))
+;;

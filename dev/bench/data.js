@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796577302679,
+  "lastUpdate": 1796577379142,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511007,6 +511007,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5171599759600002,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c50d96043240ecbd97eb512be0302764709292b1",
+          "message": "test(vendor): cover warnings in a vendored project's generated subdir (#17496)\n\nAdd a cram test covering warning suppression in a generated `(subdir\n...)` inside a vendored project: OCaml and foreign-stub flag warnings\nare disabled when the directory does not exist on disk, appear once the\nproject is no longer vendored, and also appear when the directory exists\non disk and is marked `data_only_dirs`.",
+          "timestamp": "2026-12-06T17:44:52+01:00",
+          "tree_id": "59b2eb0e9c34a01ee3b1cab7e9605176d6c3e264",
+          "url": "https://github.com/ocaml/dune/commit/c50d96043240ecbd97eb512be0302764709292b1"
+        },
+        "date": 1796577375678,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 54.196703718213335,
             "unit": "seconds"
           }
         ]

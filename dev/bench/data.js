@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796569562364,
+  "lastUpdate": 1796569568756,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510746,6 +510746,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 40.427289371546664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ab794d8d0374676e48e8153cda42d9310d7f13a7",
+          "message": "feat(source): automatically ignore source files according to .gitignore (#17469)\n\nAdds an opt-in `(gitignore enable|disable)` toggle to `dune-project`\n(available since Dune 3.26, disabled by default) so Dune can skip source\nfiles and directories matching `.gitignore` files in the source tree.\n\n- Introduces an internal `gitignore` library that parses `.gitignore`\nsyntax (BOM, CRLF, comments, unescaped trailing spaces, `!` negations,\ndir-only `/`, anchoring, `*`/`?`/`**`, escapes, bracket expressions, and\nASCII POSIX classes) and compiles an entire `.gitignore` file into a\nsingle `Re.t` using `Re.first` + `Re.mark` (with a `Re.execp` fast path\nwhen no negations are present), plus `Gitignore.Stack` for nested\n`.gitignore` hierarchies.\n- Wires `.gitignore` loading into `Source_tree` via `Fs_memo`, applying\nacross projects that opt in (including `data_only` and `vendored`\nsubdirectories, respecting nested `dune-project` overrides) while\nreading only `.gitignore` files inside the source tree for\nreproducibility.\n- Refines `:standard` for both `(dirs ...)` and `(files ...)` so\ngitignored entries can still be explicitly re-included in `dune` files.\n- Adds git-validated expect tests for the `gitignore` library\n(differentially checked against `git ls-files`), blackbox cram tests for\nDune integration, and `dune-project` reference documentation.\n\nFixes #16896\n\n---------\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T22:51:29+08:00",
+          "tree_id": "0de3155d3d69023a8fb307a4272c8c8ac491b289",
+          "url": "https://github.com/ocaml/dune/commit/ab794d8d0374676e48e8153cda42d9310d7f13a7"
+        },
+        "date": 1796569567896,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.34447483769333337,
             "unit": "seconds"
           }
         ]

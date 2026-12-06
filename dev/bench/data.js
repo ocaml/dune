@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796566044603,
+  "lastUpdate": 1796566051629,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510514,6 +510514,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 50.883593517466664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e081e0d2d3e90b67da2e6c6493cd5daa5dc4429",
+          "message": "test(rpc): demonstrate socket leak when RPC setup fails (#17490)\n\nExtend the RPC startup cram test to show that eager watch mode still\nbuilds when server registration fails after binding, but leaves the Unix\nsocket on disk. This records the current behavior separately from the\nfix in #17477.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T21:51:07+08:00",
+          "tree_id": "7a87648cbe5fa0c1e8b845e21a7c71a4ca1a6523",
+          "url": "https://github.com/ocaml/dune/commit/0e081e0d2d3e90b67da2e6c6493cd5daa5dc4429"
+        },
+        "date": 1796566050771,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5125587752933334,
             "unit": "seconds"
           }
         ]

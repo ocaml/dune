@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796567381119,
+  "lastUpdate": 1796568655853,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -713660,6 +713660,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7348344458400002,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a625156d227c28d1d910e2d4e53d9009d3c400aa",
+          "message": "feat(cli): add --debug-memo-cycles (#17377)\n\nAdd `--debug-memo-cycles` to show every Memo stack frame and its input,\nboth in a dependency cycle and in the dependency path leading to it. The\nnew flag works independently of `--debug-dependency-path`, whose\nbehavior is unchanged.\n\nShow rule targets instead of sequential IDs in `execute-rule` frame\ninputs so the output identifies the rule.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T22:39:14+08:00",
+          "tree_id": "f4625013ef9dbb948f8c35427789682d354fd6d3",
+          "url": "https://github.com/ocaml/dune/commit/a625156d227c28d1d910e2d4e53d9009d3c400aa"
+        },
+        "date": 1796568299608,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1539359948666665,
             "unit": "seconds"
           }
         ]

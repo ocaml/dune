@@ -263,8 +263,7 @@ let gen_rules sctx t ~dir ~scope =
           let target =
             Path.Build.extend_basename source ~suffix:Filename.cinaps_corrected
           in
-          let source = Path.build source in
-          let diff = Action.diff ~optional:true source target in
+          let diff = Action.diff ~optional:true (Path.build source) target in
           Format_generated.format_diff sctx ~dir ~source ~target ~diff)
         |> Action_builder.all
       in

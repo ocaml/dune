@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796569568756,
+  "lastUpdate": 1796576245057,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -713834,6 +713834,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4992580454266666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "10b9f8bd80188397d4a59b2089389663cb688bef",
+          "message": "test(workspaces): verify plain dune files decode once across contexts (#17495)\n\nAdd a cram test verifying that building in two contexts emits a plain\n`dune` file's decode warning (`no_keep_locs`) only once, suppresses the\nsame warning in a vendored workspace project, and still expands\n`dynamic_include` separately per context.",
+          "timestamp": "2026-12-06T17:42:42+01:00",
+          "tree_id": "08e9f4a92b723acfa7aaad74a7f12303ce8c1121",
+          "url": "https://github.com/ocaml/dune/commit/10b9f8bd80188397d4a59b2089389663cb688bef"
+        },
+        "date": 1796575886689,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1979847269799997,
             "unit": "seconds"
           }
         ]

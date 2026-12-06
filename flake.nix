@@ -28,18 +28,11 @@
         system: framePointerSupport:
         nixpkgs.legacyPackages.${system}.appendOverlays [
           (self: super: {
-            ocamlPackages = super.ocaml-ng.ocamlPackages_5_5.overrideScope (
+            ocamlPackages = super.ocaml-ng.ocamlPackages_5_5_no_flambda.overrideScope (
               oself: osuper: {
                 ocaml = osuper.ocaml.override {
-                  flambdaSupport = false;
                   inherit framePointerSupport;
                 };
-                odoc-parser = osuper.odoc-parser.overrideAttrs (old: {
-                  doCheck = false;
-                });
-                odoc = osuper.odoc.overrideAttrs (old: {
-                  doCheck = false;
-                });
                 # Templates the cross-compiled dune binary used by
                 # `windows-static`. Lives at the top-level scope so
                 # `nix-overlays`' cross-overlay sees it during scope

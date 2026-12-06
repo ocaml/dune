@@ -161,6 +161,7 @@ Among other things, dune-configurator allows one to:
  (dir otherlibs/dune-rules-plugin)
  (synopsis "Transport-independent API for writing Dune rule plugins")
  (depends
+  (ocaml (>= 5.4))
   (dune-rpc (= :version))
   (csexp (>= 1.5.0)))
  (description "Experimental API for generating Dune rules from plugins."))
@@ -170,6 +171,7 @@ Among other things, dune-configurator allows one to:
  (dir otherlibs/dune-rules-plugin-lwt)
  (synopsis "API for writing Dune rule plugins using Lwt")
  (depends
+  (ocaml (>= 5.4))
   (dune-rules-plugin (= :version))
   (dune-rpc-lwt (= :version))
   (lwt (>= 5.6.0))

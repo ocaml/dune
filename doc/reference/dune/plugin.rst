@@ -38,7 +38,8 @@ For Lwt, the executable should link the ``dune-rules-plugin-lwt`` library and
 call ``Dune_rules_plugin_lwt.run`` with an asynchronous callback. The caller owns
 the event loop and can run the returned promise with ``Lwt_main.run``. The
 ``dune-rules-plugin`` library provides ``Dune_rules_plugin.Make`` for other fiber
-and RPC client implementations and has no Lwt dependency.
+and RPC client implementations and has no Lwt dependency. Both libraries require
+OCaml 5.4 or later.
 
 Callbacks use the canonical ``Stdune.Dune_sexp.t`` type, re-exported as
 ``Dune_rules_plugin.Sexp``. Use ``Sexp.atom`` to construct validated atoms.

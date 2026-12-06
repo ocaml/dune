@@ -17,83 +17,6 @@ module Hasher = struct
   type t = Blake3_mini.t
 
   let singleton = lazy (Blake3_mini.create ())
-
-  module Scratch = struct
-    let buf = Bytes.create 32768
-    let len = Bytes.length buf
-    let pos = ref 0
-
-    let flush () =
-      if !pos > 0
-      then (
-        Blake3_mini.feed_bytes ~pos:0 ~len:!pos (Lazy.force singleton) buf;
-        pos := 0)
-    ;;
-  end
-
-  let feed_manual_string s =
-    let length = String.length s in
-    if length > Scratch.len
-    then (
-      Scratch.flush ();
-      Blake3_mini.feed_string ~pos:0 ~len:length (Lazy.force singleton) s)
-    else (
-      let pos = !Scratch.pos in
-      let pos =
-        if pos + length > Scratch.len
-        then (
-          Scratch.flush ();
-          0)
-        else pos
-      in
-      Bytes.unsafe_blit_string ~src:s ~src_pos:0 ~dst:Scratch.buf ~dst_pos:pos ~len:length;
-      Scratch.pos := pos + length)
-  ;;
-
-  let feed_manual_int i =
-    let pos = !Scratch.pos in
-    let pos =
-      if pos + 8 > Scratch.len
-      then (
-        Scratch.flush ();
-        0)
-      else pos
-    in
-    Stdlib.Bytes.set_int64_le Scratch.buf pos (Int64.of_int i);
-    Scratch.pos := pos + 8
-  ;;
-
-  let feed_manual_sized_string s =
-    let length = String.length s in
-    let pos = !Scratch.pos in
-    if length <= Scratch.len - pos - 8
-    then (
-      Stdlib.Bytes.set_int64_le Scratch.buf pos (Int64.of_int length);
-      Bytes.unsafe_blit_string
-        ~src:s
-        ~src_pos:0
-        ~dst:Scratch.buf
-        ~dst_pos:(pos + 8)
-        ~len:length;
-      Scratch.pos := pos + 8 + length)
-    else (
-      feed_manual_int length;
-      feed_manual_string s)
-  ;;
-
-  let feed_manual_bool b =
-    let pos = !Scratch.pos in
-    let pos =
-      if pos = Scratch.len
-      then (
-        Scratch.flush ();
-        0)
-      else pos
-    in
-    Bytes.unsafe_set Scratch.buf pos (if b then '\001' else '\000');
-    Scratch.pos := pos + 1
-  ;;
-
   let singleton_in_use = ref false
 
   let with_singleton f x =
@@ -107,9 +30,6 @@ module Hasher = struct
       let hasher = Lazy.force singleton in
       singleton_in_use := true;
       match
-        (* [Manual] shares this hasher, so preserve the ordering of pending input
-           before using it for a nested digest computation. *)
-        Scratch.flush ();
         f hasher x;
         Blake3_mini.digest hasher
       with
@@ -119,7 +39,6 @@ module Hasher = struct
         digest
       | exception exn ->
         let exn = Exn_with_backtrace.capture exn in
-        Scratch.pos := 0;
         Blake3_mini.reset hasher;
         singleton_in_use := false;
         Exn_with_backtrace.reraise exn)
@@ -397,18 +316,106 @@ module Feed = struct
 end
 
 module Manual = struct
-  type t = unit
+  type t =
+    { hasher : Blake3_mini.t
+    ; buffer : Bytes.t
+    ; mutable pos : int
+    }
 
-  let create () = ()
-  let bool () = Hasher.feed_manual_bool
-  let int () = Hasher.feed_manual_int
-  let string () s = Hasher.feed_manual_sized_string s
+  let buffer_length = 32768
+  let released_pos = buffer_length + 1
 
-  let string_with_separator () left ~separator right =
-    int () (String.length left + String.length separator + String.length right);
-    Hasher.feed_manual_string left;
-    Hasher.feed_manual_string separator;
-    Hasher.feed_manual_string right
+  let make_state () =
+    { hasher = Blake3_mini.create (); buffer = Bytes.create buffer_length; pos = 0 }
+  ;;
+
+  let primary = make_state ()
+  let primary_in_use = ref false
+  let pool = ref []
+
+  let create () =
+    if not !primary_in_use
+    then (
+      primary_in_use := true;
+      primary.pos <- 0;
+      primary)
+    else (
+      match !pool with
+      | t :: rest ->
+        pool := rest;
+        t.pos <- 0;
+        t
+      | [] -> make_state ())
+  ;;
+
+  let release t =
+    if t.pos <= buffer_length
+    then (
+      Blake3_mini.reset t.hasher;
+      t.pos <- released_pos;
+      if Stdlib.( == ) t primary then primary_in_use := false else pool := t :: !pool)
+  ;;
+
+  let flush t =
+    if t.pos > buffer_length
+    then Code_error.raise "Digest.Manual handle used after get or reset" [];
+    if t.pos > 0
+    then (
+      Blake3_mini.feed_bytes ~pos:0 ~len:t.pos t.hasher t.buffer;
+      t.pos <- 0)
+  ;;
+
+  let feed_string t value =
+    let length = String.length value in
+    if length > buffer_length
+    then (
+      flush t;
+      Blake3_mini.feed_string ~pos:0 ~len:length t.hasher value)
+    else (
+      if t.pos + length > buffer_length then flush t;
+      Bytes.unsafe_blit_string
+        ~src:value
+        ~src_pos:0
+        ~dst:t.buffer
+        ~dst_pos:t.pos
+        ~len:length;
+      t.pos <- t.pos + length)
+  ;;
+
+  let int t value =
+    if t.pos + 8 > buffer_length then flush t;
+    Stdlib.Bytes.set_int64_le t.buffer t.pos (Int64.of_int value);
+    t.pos <- t.pos + 8
+  ;;
+
+  let bool t value =
+    if t.pos >= buffer_length then flush t;
+    Bytes.unsafe_set t.buffer t.pos (if value then '\001' else '\000');
+    t.pos <- t.pos + 1
+  ;;
+
+  let string t value =
+    let length = String.length value in
+    if length <= buffer_length - t.pos - 8
+    then (
+      Stdlib.Bytes.set_int64_le t.buffer t.pos (Int64.of_int length);
+      Bytes.unsafe_blit_string
+        ~src:value
+        ~src_pos:0
+        ~dst:t.buffer
+        ~dst_pos:(t.pos + 8)
+        ~len:length;
+      t.pos <- t.pos + 8 + length)
+    else (
+      int t length;
+      feed_string t value)
+  ;;
+
+  let string_with_separator t left ~separator right =
+    int t (String.length left + String.length separator + String.length right);
+    feed_string t left;
+    feed_string t separator;
+    feed_string t right
   ;;
 
   let option t ~f = function
@@ -423,28 +430,28 @@ module Manual = struct
     List.iter xs ~f:(f t)
   ;;
 
-  let repr () repr value =
-    Hasher.Scratch.flush ();
-    feed_repr (Lazy.force Hasher.singleton) Hasher.Scratch.buf repr value
+  let repr t repr value =
+    flush t;
+    feed_repr t.hasher t.buffer repr value
   ;;
 
-  let digest () s =
-    let s = Blake3_mini.Digest.to_binary s in
-    Hasher.feed_manual_string s
+  let digest t value = feed_string t (Blake3_mini.Digest.to_binary value)
+
+  let get t =
+    match
+      flush t;
+      Blake3_mini.digest t.hasher
+    with
+    | digest ->
+      release t;
+      digest
+    | exception exn ->
+      let exn = Exn_with_backtrace.capture exn in
+      release t;
+      Exn_with_backtrace.reraise exn
   ;;
 
-  let get () =
-    Hasher.Scratch.flush ();
-    let hasher = Lazy.force Hasher.singleton in
-    let res = Blake3_mini.digest hasher in
-    Blake3_mini.reset hasher;
-    res
-  ;;
-
-  let reset () =
-    Hasher.Scratch.pos := 0;
-    Blake3_mini.reset (Lazy.force Hasher.singleton)
-  ;;
+  let reset = release
 end
 
 let string s = Feed.compute_digest Feed.string s

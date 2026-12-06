@@ -50,8 +50,8 @@ let%expect_test "dependency set digest encoding" =
     alias: 404f27abc43904a90df236b530f225b5
     selector: 6ef1a176ddddab81b386615e9de8b744
     universe: 846333980f613b6bffc8021457063c93
-    all: 7468558d36373d40865356e5a37c8257
-    reversed: 7468558d36373d40865356e5a37c8257
+    all: 1f2f766e7ab1d232850a4b730a11446c
+    reversed: 1f2f766e7ab1d232850a4b730a11446c
     |}]
 ;;
 

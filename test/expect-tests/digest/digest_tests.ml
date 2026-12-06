@@ -101,8 +101,8 @@ let%expect_test "manual builders have independent input streams" =
   printfn "right preserved: %b" (Digest.equal actual_right expected_right);
   [%expect
     {|
-    left preserved: false
-    right preserved: false
+    left preserved: true
+    right preserved: true
     |}]
 ;;
 
@@ -121,8 +121,8 @@ let%expect_test "ordinary hashing inside a manual digest" =
   printfn "outer preserved: %b" (Digest.equal actual_outer expected_outer);
   [%expect
     {|
-    inner preserved: false
-    outer preserved: false
+    inner preserved: true
+    outer preserved: true
     |}]
 ;;
 
@@ -140,7 +140,50 @@ let%expect_test "manual hashing inside a representation" =
   in
   let actual = Digest.repr Repr.(pair int nested) (99, value) in
   printfn "representation preserved: %b" (Digest.equal actual expected);
-  [%expect {| representation preserved: false |}]
+  [%expect {| representation preserved: true |}]
+;;
+
+let%expect_test "manual digest handle rejects reuse after get or reset" =
+  let check f =
+    match f () with
+    | () -> print_endline "unexpected success"
+    | exception Code_error.E _ -> print_endline "code error"
+  in
+  let handle = Digest.Manual.create () in
+  Digest.Manual.string handle "first";
+  ignore (Digest.Manual.get handle : Digest.t);
+  check (fun () -> Digest.Manual.string handle "second");
+  check (fun () -> Digest.Manual.bool handle true);
+  check (fun () -> ignore (Digest.Manual.get handle : Digest.t));
+  Digest.Manual.reset handle;
+  let handle2 = Digest.Manual.create () in
+  Digest.Manual.string handle2 "aborted";
+  Digest.Manual.reset handle2;
+  check (fun () -> Digest.Manual.int handle2 1);
+  [%expect
+    {|
+    code error
+    code error
+    code error
+    code error
+    |}]
+;;
+
+let%expect_test "manual digest buffers are reused" =
+  let digest value =
+    let manual = Digest.Manual.create () in
+    Digest.Manual.int manual value;
+    Digest.Manual.get manual
+  in
+  ignore (digest 0 : Digest.t);
+  let count = 10000 in
+  let before = Gc.allocated_bytes () in
+  for i = 1 to count do
+    ignore (digest i : Digest.t)
+  done;
+  let allocated = Gc.allocated_bytes () -. before in
+  print_endline (Bool.to_string (allocated < Stdlib.float_of_int count *. 1024.));
+  [%expect {| true |}]
 ;;
 
 let%expect_test "repr digest distinguishes option cases" =

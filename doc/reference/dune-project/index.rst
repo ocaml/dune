@@ -29,6 +29,7 @@ Additionally, they can contains the following stanzas.
   formatting
   generate_compile_commands
   generate_opam_files
+  gitignore
   homepage
   implicit_transitive_deps
   license

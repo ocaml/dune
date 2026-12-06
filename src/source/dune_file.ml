@@ -62,15 +62,27 @@ module Dir_map = struct
 
       let default = None
 
-      let eval t ~files =
+      let eval t ~gitignore ~files =
         match t with
-        | None -> files
+        | None ->
+          if Gitignore.Stack.is_empty gitignore
+          then files
+          else
+            Filename.Array.Set.filter files ~f:(fun filename ->
+              not
+                (Gitignore.Stack.is_ignored
+                   gitignore
+                   ~name:(Filename.to_string filename)
+                   ~is_dir:false))
         | Some (_, glob) ->
           Filename.Array.Set.filter files ~f:(fun filename ->
-            Predicate_lang.Glob.test
-              glob
-              ~standard:Predicate_lang.true_
-              (Filename.to_string filename))
+            let name = Filename.to_string filename in
+            let standard =
+              if Gitignore.Stack.is_ignored gitignore ~name ~is_dir:false
+              then Predicate_lang.false_
+              else Predicate_lang.true_
+            in
+            Predicate_lang.Glob.test glob ~standard name)
       ;;
     end
 
@@ -584,15 +596,22 @@ let ensure_dune_project_file_exists =
     | Error -> impl ~is_error:true project
 ;;
 
-let load ~dir (status : Source_dir_status.t) project ~files ~parent =
+let load ~dir (status : Source_dir_status.t) project ~gitignore ~files ~parent =
+  let has_file fn =
+    Filename.Array.Set.mem files fn
+    && not
+         (Gitignore.Stack.is_ignored
+            gitignore
+            ~name:(Filename.to_string fn)
+            ~is_dir:false)
+  in
   let file =
     if status = Data_only
     then None
     else if
-      Dune_project.accept_alternative_dune_file_name project
-      && Filename.Array.Set.mem files alternative_fname
+      Dune_project.accept_alternative_dune_file_name project && has_file alternative_fname
     then Some alternative_fname
-    else if Filename.Array.Set.mem files fname
+    else if has_file fname
     then Some fname
     else None
   in

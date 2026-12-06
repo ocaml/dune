@@ -1,0 +1,3 @@
+(cram
+ (applies_to git-parity)
+ (deps %{bin:git}))

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796576245057,
+  "lastUpdate": 1796576442708,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -713863,6 +713863,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1979847269799997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "def4d0c9feba32f5ba4b25a73a0da117f42c6f1f",
+          "message": "test(pkg): cover rebuilds on lock-directory .files changes (#17497)\n\nAdd a cram test verifying that editing a file in a locked package's\n`.files` overlay directory, adding a new file to it, and removing the\ndirectory each rebuild the package with the updated contents.",
+          "timestamp": "2026-12-06T17:43:28+01:00",
+          "tree_id": "b613de6667b44181aaec84f584733724aa7aff01",
+          "url": "https://github.com/ocaml/dune/commit/def4d0c9feba32f5ba4b25a73a0da117f42c6f1f"
+        },
+        "date": 1796576119166,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4758284214800006,
             "unit": "seconds"
           }
         ]

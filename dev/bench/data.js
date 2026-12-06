@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796525245339,
+  "lastUpdate": 1796525637963,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -712703,6 +712703,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.3859460837933333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "728a83568a01514530d704e92adf492f3cf6a81c",
+          "message": "test(engine): cover direct and glob deps in build root _build (#17480)\n\nAdd regression tests in\n`test/blackbox-tests/test-cases/depend-on/no-deps-in-cwd.t` covering\ndirect and glob dependencies in the build root (`_build`):\n\n- `(glob_files ../*)` currently silently succeeds with zero matches\n- direct dependencies on `_build/log` and `_build/.db` currently report\ngeneric `No rule found` errors\n- `dune build _build/default` from the CLI continues to build the\n`default` alias\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T10:40:43+08:00",
+          "tree_id": "0e89f99dac033c4f3f8ea840616ce5dde0036f91",
+          "url": "https://github.com/ocaml/dune/commit/728a83568a01514530d704e92adf492f3cf6a81c"
+        },
+        "date": 1796525280902,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.129149087133333,
             "unit": "seconds"
           }
         ]

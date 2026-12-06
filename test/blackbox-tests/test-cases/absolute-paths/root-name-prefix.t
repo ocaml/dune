@@ -31,5 +31,12 @@ name is outside the workspace:
 A doubled separator after the workspace root still names a directory in the
 workspace:
 
-  $ dune test --root proj $PWD/proj//sub 2>&1 | sed '/Raised at/q'
+  $ dune test --root proj $PWD/proj//sub
+  running the tests in proj/sub
+
+An external build directory with a trailing separator still localizes paths
+inside it:
+
+  $ mkdir -p ext-build
+  $ dune test --root proj --build-dir $PWD/ext-build/ $PWD/ext-build/default/sub
   running the tests in proj/sub

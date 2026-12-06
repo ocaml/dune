@@ -57,19 +57,49 @@ let try_localize_external s =
 ;;
 
 let%expect_test "try_localize_external" =
+  try_localize_external "/workspace";
+  try_localize_external "/workspace/";
   try_localize_external "/workspace/src";
   try_localize_external "/workspace//src";
   try_localize_external "/workspace///";
+  try_localize_external "/workspace2";
   try_localize_external "/workspace2/src";
+  try_localize_external "/external-build";
   try_localize_external "/external-build/default";
+  try_localize_external "/external-build//default";
+  try_localize_external "/external-build///";
+  try_localize_external "/external-build2";
   try_localize_external "/external-build2/default";
   [%expect
     {|
+    In_source_tree "."
+    In_source_tree "."
     In_source_tree "src"
     In_source_tree "src"
     In_source_tree "."
+    External "/workspace2"
     External "/workspace2/src"
+    In_build_dir "."
     In_build_dir "default"
+    In_build_dir "default"
+    In_build_dir "."
+    External "/external-build2"
     External "/external-build2/default"
     |}]
+;;
+
+let%expect_test "try_localize_external with colons" =
+  try_localize_external "/workspace:foo";
+  try_localize_external "/workspace/:foo";
+  let expected =
+    if Sys.win32 || Sys.cygwin
+    then "In_source_tree \"foo\"\nIn_source_tree \"foo\""
+    else "External \"/workspace:foo\"\nIn_source_tree \":foo\""
+  in
+  let actual = String.trim [%expect.output] in
+  if not (String.equal actual expected)
+  then
+    Code_error.raise
+      "output mismatch"
+      [ "expected", String expected; "got", String actual ]
 ;;

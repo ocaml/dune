@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796577142163,
+  "lastUpdate": 1796577294757,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510949,6 +510949,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4978503454,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dcf8e4e01de26de9c9fead10fd629b4d55866fbd",
+          "message": "test(pkg): record failing dev-tool patch error without location (#17499)\n\nAdd a cram test recording the current error when a dev tool's patch\nfails to apply during `dune fmt`: Dune reports the hunk mismatch without\npointing to the patch's location in the dev tool's lock file.",
+          "timestamp": "2026-12-06T17:43:58+01:00",
+          "tree_id": "e0c257d014a2996c79b3e32cc544394718ad54d5",
+          "url": "https://github.com/ocaml/dune/commit/dcf8e4e01de26de9c9fead10fd629b4d55866fbd"
+        },
+        "date": 1796577292237,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.55480529870666,
             "unit": "seconds"
           }
         ]

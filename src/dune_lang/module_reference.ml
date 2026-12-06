@@ -181,4 +181,43 @@ module Per_item = struct
   ;;
 
   let explicit_references t = fst (enumerate t) |> List.map ~f:fst
+
+  module Mode = struct
+    type t = mode =
+      | Legacy
+      | Path
+  end
+
+  let to_mapping t =
+    let references, values = enumerate t in
+    match values with
+    | [] -> Code_error.raise "Module_reference.Per_item.to_mapping: empty values" []
+    | default :: rest ->
+      let by_index =
+        List.fold_left references ~init:Int.Map.empty ~f:(fun acc (reference, index) ->
+          Int.Map.add_multi acc index (reference.mode, reference.path))
+      in
+      let mappings =
+        List.mapi rest ~f:(fun i value ->
+          let keys =
+            Int.Map.find by_index (i + 1) |> Option.value ~default:[] |> List.rev
+          in
+          keys, value)
+      in
+      default, mappings
+  ;;
+
+  let of_mapping ~default mappings =
+    let mappings =
+      List.map mappings ~f:(fun (keys, value) ->
+        let keys = List.map keys ~f:(fun (mode, path) -> make ~loc:Loc.none ~mode path) in
+        keys, value)
+    in
+    match Base.of_mapping mappings ~default with
+    | Ok t -> t
+    | Error (reference, _, _) ->
+      Code_error.raise
+        "Module_reference.Per_item.of_mapping: duplicate module reference"
+        [ "reference", Dyn.string (to_string reference) ]
+  ;;
 end

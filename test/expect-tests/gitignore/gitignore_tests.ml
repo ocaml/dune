@@ -33,15 +33,28 @@ let read_all ic =
   loop ()
 ;;
 
-let run_git ~dir args =
+let run_git ~dir ~stdin command args =
   let git = Lazy.force git_bin in
-  let argv = Array.of_list (git :: "-C" :: Path.to_string dir :: args) in
+  let argv =
+    Array.of_list
+      (git
+       :: "-C"
+       :: Path.to_string dir
+       :: "-c"
+       :: "core.ignoreCase=false"
+       :: "-c"
+       :: "core.excludesFile=/dev/null"
+       :: command
+       :: args)
+  in
   let ic, oc, ec = Unix.open_process_args_full git argv (Lazy.force clean_env) in
+  output_string oc stdin;
   close_out oc;
   let stdout = read_all ic in
   let stderr = read_all ec in
   match Unix.close_process_full (ic, oc, ec) with
   | Unix.WEXITED 0 -> stdout
+  | Unix.WEXITED 1 when String.equal command "check-ignore" -> stdout
   | status ->
     let code =
       match status with
@@ -52,7 +65,7 @@ let run_git ~dir args =
     Printf.ksprintf
       failwith
       "git %s failed (%s): %s"
-      (String.concat ~sep:" " args)
+      (String.concat ~sep:" " (command :: args))
       code
       stderr
 ;;
@@ -61,39 +74,22 @@ let split_nul s =
   String.split_on_char s ~sep:'\000' |> List.filter ~f:(fun x -> not (String.is_empty x))
 ;;
 
-let is_gitignore_path p =
-  String.equal p ".gitignore" || String.ends_with ~suffix:"/.gitignore" p
-;;
-
 let write_file path content =
   Stdlib.Out_channel.with_open_bin (Path.to_string path) (fun oc ->
     Stdlib.Out_channel.output_string oc content)
 ;;
 
-let git_status_classify ~dir =
-  let visible = ref [] in
-  let ignored = ref [] in
-  run_git
-    ~dir
-    [ "-c"
-    ; "core.excludesFile=/dev/null"
-    ; "-c"
-    ; "core.quotepath=false"
-    ; "status"
-    ; "--porcelain=v1"
-    ; "--ignored=traditional"
-    ; "-uall"
-    ; "-z"
-    ]
-  |> split_nul
-  |> List.iter ~f:(fun entry ->
-    match String.drop_prefix entry ~prefix:"?? " with
-    | Some p -> if not (is_gitignore_path p) then visible := p :: !visible
-    | None ->
-      (match String.drop_prefix entry ~prefix:"!! " with
-       | Some p -> if not (is_gitignore_path p) then ignored := p :: !ignored
-       | None -> ()));
-  List.sort !visible ~compare:String.compare, List.sort !ignored ~compare:String.compare
+let git_check_ignore ~dir ~files =
+  let ignored =
+    let stdin =
+      List.map files ~f:(fun path -> "./" ^ path ^ "\000") |> String.concat ~sep:""
+    in
+    run_git ~dir ~stdin "check-ignore" [ "--no-index"; "--stdin"; "-z" ]
+    |> split_nul
+    |> String.Set.of_list
+  in
+  let files = List.sort files ~compare:String.compare in
+  List.partition files ~f:(fun path -> not (String.Set.mem ignored ("./" ^ path)))
 ;;
 
 let git_classify ~gitignores ~files =
@@ -101,18 +97,14 @@ let git_classify ~gitignores ~files =
   Exn.protect
     ~finally:(fun () -> Temp.destroy Dir dir)
     ~f:(fun () ->
-      ignore (run_git ~dir [ "init"; "-q" ] : string);
+      ignore (run_git ~dir ~stdin:"" "init" [ "-q" ] : string);
       List.iter gitignores ~f:(fun (rel_dir, content) ->
         let target_dir =
           if String.is_empty rel_dir then dir else Path.relative dir rel_dir
         in
         Path.mkdir_p target_dir;
         write_file (Path.relative target_dir ".gitignore") content);
-      List.iter files ~f:(fun rel_file ->
-        let full = Path.relative dir rel_file in
-        Path.mkdir_p (Path.parent_exn full);
-        write_file full "");
-      git_status_classify ~dir)
+      git_check_ignore ~dir ~files)
 ;;
 
 module Tree = struct
@@ -1062,14 +1054,6 @@ let synthesize_probes content =
   List.filter unique ~f:(fun p -> not (String.Set.mem dir_prefixes p))
 ;;
 
-let clean_worktree dir =
-  match Sys.readdir (Path.to_string dir) with
-  | entries ->
-    Array.iter entries ~f:(fun name ->
-      if not (String.equal name ".git")
-      then Path.rm_rf ~allow_external:true (Path.relative dir name))
-;;
-
 let%expect_test "real-world OCaml .gitignore corpus validated against git" =
   let dir = Temp.create Dir ~prefix:"dune_gitignore_corpus" ~suffix:"" in
   let total_repos = ref 0 in
@@ -1079,18 +1063,13 @@ let%expect_test "real-world OCaml .gitignore corpus validated against git" =
   Exn.protect
     ~finally:(fun () -> Temp.destroy Dir dir)
     ~f:(fun () ->
-      ignore (run_git ~dir [ "init"; "-q" ] : string);
+      ignore (run_git ~dir ~stdin:"" "init" [ "-q" ] : string);
       List.iter Ocaml_corpus.all ~f:(fun (repo, content) ->
         incr total_repos;
-        clean_worktree dir;
         let files = synthesize_probes content in
         total_files := !total_files + List.length files;
         write_file (Path.relative dir ".gitignore") content;
-        List.iter files ~f:(fun rel_file ->
-          let full = Path.relative dir rel_file in
-          Path.mkdir_p (Path.parent_exn full);
-          write_file full "");
-        let git_vis, git_ign = git_status_classify ~dir in
+        let git_vis, git_ign = git_check_ignore ~dir ~files in
         total_ignored := !total_ignored + List.length git_ign;
         let our_vis, our_ign = our_classify ~gitignores:[ "", content ] ~files in
         let gi = Gitignore.parse content in

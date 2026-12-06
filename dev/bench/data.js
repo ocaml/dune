@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796576653241,
+  "lastUpdate": 1796576854608,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510891,6 +510891,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36320702500000007,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "da2e663b34254c39de392035005277ed9a85c496",
+          "message": "test(pkg): verify rebuilding a patched dev tool does not repatch its source (#17498)\n\nExtend the patched `ocamlformat` dev-tool cram test to confirm that the\npatch is applied only in the build sandbox, leaving the staged source\nunpatched so deleting the installed target and rebuilding succeeds\nwithout trying to apply the patch a second time.",
+          "timestamp": "2026-12-06T17:43:09+01:00",
+          "tree_id": "43f3183aaba188b1590f58eb92bba0cf02cc71a8",
+          "url": "https://github.com/ocaml/dune/commit/da2e663b34254c39de392035005277ed9a85c496"
+        },
+        "date": 1796576852455,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.15880322728666,
             "unit": "seconds"
           }
         ]

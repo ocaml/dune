@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796567373505,
+  "lastUpdate": 1796567381119,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510630,6 +510630,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 61.899661333786675,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "deba05b43e2f2b1875b914e81490f33acb830f2e",
+          "message": "fix(stdune): improve Path.Expert.drop_absolute_prefix (#17481)\n\nFollow-up to #17426 (builds on #17486) improving\n`Path.Expert.drop_absolute_prefix`:\n\n- Check only `'/'` and `'\\\\'` (on Windows/Cygwin) as directory\nseparators instead of `is_dir_sep`, which also matches `':'`. This\nprevents paths like `/workspace:foo` from matching a directory boundary\nand `/workspace/:foo` from losing its leading `':'` on Windows/Cygwin,\nunifying the colon expect test from #17486 across platforms.\n- Match with `String.starts_with` and scan separators by index instead\nof allocating an intermediate substring via `String.drop_prefix`.\n- Pass `External.t` directly to `drop_absolute_prefix` instead of\nround-tripping through `Outside_build_dir.to_absolute_filename`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T22:09:42+08:00",
+          "tree_id": "145fc63310fc567282cddd1f895ea3cc22441fee",
+          "url": "https://github.com/ocaml/dune/commit/deba05b43e2f2b1875b914e81490f33acb830f2e"
+        },
+        "date": 1796567380053,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5068648515733334,
             "unit": "seconds"
           }
         ]

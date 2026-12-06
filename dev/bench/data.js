@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796555209284,
+  "lastUpdate": 1796555216313,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -510282,6 +510282,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 53.48836973124,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "74149576415fc53c4d489c6c96e2b4760e064bfe",
+          "message": "perf(digest): buffer S-expression hashing (#17484)\n\n## Description\n\nAdd `Digest.Manual.sexp` to hash `Sexp.t` values through the 32 KiB\nmanual digest scratch buffer using the exact same wire encoding as\n`Digest.Manual.repr d Sexp.repr`, and switch `Action.digest`'s\n`Action.Ext` encoding to use it.\n\nIncludes expect tests verifying identical digests to `Digest.Manual.repr\nd Sexp.repr` across nested lists, empty atoms/lists, large lists, and\nscratch-buffer boundary crossings.\n\n## Related Issue and Motivation\n\n`Action.digest` previously hashed encoded `Action.Ext` S-expressions via\n`Digest.Manual.repr d Sexp.repr`, which flushes the scratch buffer and\nissues a C call into BLAKE3 for every tag, length, and atom node in the\nS-expression. Routing `Sexp.t` directly through `Digest.Manual`'s\nscratch buffer batches those writes into bulk feeds while preserving the\nexact existing digest encoding.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-06T18:45:24+08:00",
+          "tree_id": "c62fa274abfceb80ccff40578717de8fa71507ba",
+          "url": "https://github.com/ocaml/dune/commit/74149576415fc53c4d489c6c96e2b4760e064bfe"
+        },
+        "date": 1796555215514,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46052809435333336,
             "unit": "seconds"
           }
         ]

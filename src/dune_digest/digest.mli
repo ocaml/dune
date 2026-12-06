@@ -50,6 +50,11 @@ module Manual : sig
   val option : t -> f:(t -> 'a -> unit) -> 'a option -> unit
   val list : t -> f:(t -> 'a -> unit) -> 'a list -> unit
   val repr : t -> 'a Repr.t -> 'a -> unit
+
+  (** Feed the same representation as [repr t Sexp.repr], using the buffer for
+      atoms and list metadata. *)
+  val sexp : t -> Sexp.t -> unit
+
   val digest : t -> digest -> unit
   val get : t -> digest
 

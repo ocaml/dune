@@ -430,6 +430,21 @@ module Manual = struct
     List.iter xs ~f:(f t)
   ;;
 
+  let rec sexp t = function
+    | Sexp.Atom value ->
+      int t 11;
+      string t "Atom";
+      bool t true;
+      int t 4;
+      string t value
+    | List values ->
+      int t 11;
+      string t "List";
+      bool t true;
+      int t 6;
+      list t ~f:sexp values
+  ;;
+
   let repr t repr value =
     flush t;
     feed_repr t.hasher t.buffer repr value

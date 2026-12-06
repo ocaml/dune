@@ -137,9 +137,8 @@ let digest =
         ~dir
         (module A : Ext.Instance with type target = Path.Build.t and type path = Path.t)
     =
-    repr
+    sexp
       d
-      Sexp.repr
       (A.Spec.encode
          A.v
          (fun p -> Sexp.Atom (Path.reach p ~from:dir))

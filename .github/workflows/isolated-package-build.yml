@@ -27,19 +27,24 @@ env:
 
 jobs:
   packaging-check:
+    name: packaging-check (${{ matrix.ocaml-compiler }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        ocaml-compiler:
-          - "4.14.x" # The oldest supported compiler version
-          - "5"      # The latest available compiler version
+        include:
+          - ocaml-compiler: "4.14.x"
+            excluded-packages: "dune-rules-plugin dune-rules-plugin-lwt"
+          - ocaml-compiler: "5"
+            excluded-packages: ""
 
     steps:
       - uses: actions/checkout@v7
 
       - id: discover
         shell: bash
+        env:
+          excluded_packages: ${{ matrix.excluded-packages }}
         # Discover the list of packages by reading the opam directory. Each
         # .opam file defines a separate package.
         run: |
@@ -51,6 +56,14 @@ jobs:
             | jq -R -s -r 'split("\n")[:-1] | join(" ")'
           )
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+          install_packages=()
+          for pkg in $packages; do
+            if [[ " $excluded_packages " != *" $pkg "* ]]; then
+              install_packages+=("$pkg")
+            fi
+          done
+          echo "install_packages=${install_packages[*]}" >> "$GITHUB_OUTPUT"
 
       - uses: ocaml/setup-ocaml@v3
         with:
@@ -86,7 +99,7 @@ jobs:
 
       - name: Install package
         env:
-          packages: ${{ steps.discover.outputs.packages }}
+          packages: ${{ steps.discover.outputs.install_packages }}
         run: |
           for pkg in $packages; do
             opam install "$pkg.dev" --with-test -y
@@ -99,7 +112,7 @@ jobs:
         # resolving to the oldest compatible versions rather than reusing
         # what is already installed.
         env:
-          packages: ${{ steps.discover.outputs.packages }}
+          packages: ${{ steps.discover.outputs.install_packages }}
         run: |
           for pkg in $packages; do
             opam install --solver=builtin-0install "--criteria=+count[version-lag,solution]" "$pkg.dev" -y

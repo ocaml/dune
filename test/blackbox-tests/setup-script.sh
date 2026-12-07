@@ -1137,10 +1137,6 @@ make_promotion_test_project() {
     cat >> dune <<-'EOF'
 	
 	(rule
-	 (with-stdout-to c.actual
-	  (echo "C actual\n")))
-	
-	(rule
 	 (alias runtest)
 	 (action
 	  (diff? c.expected c.actual)))

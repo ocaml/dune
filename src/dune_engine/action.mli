@@ -109,6 +109,9 @@ val is_dynamic : t -> bool
 (** Checks if executing the action may spawn a process. *)
 val runs_process : t -> bool
 
+(** Collects the second operand of all optional [diff?] actions. *)
+val optional_diff_targets : t -> Path.Build.t list
+
 (** Re-root all the paths in the action to their sandbox version *)
 val sandbox : t -> Sandbox.t -> t
 

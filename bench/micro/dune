@@ -9,6 +9,12 @@
  (libraries dune_bench core_bench.inline_benchmarks))
 
 (executable
+ (name action_bench)
+ (allow_overlapping_dependencies)
+ (modules action_bench)
+ (libraries stdune fiber dune_engine targets core_bench))
+
+(executable
  (name memo_bench_main)
  (allow_overlapping_dependencies)
  (modules memo_bench_main)

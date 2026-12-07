@@ -25,3 +25,54 @@ Additional files overlaid on top of the source can be found in the
   foo from test.files
   bar:
   bar from test.files
+
+Overlay files in hidden subdirectories are package inputs too.
+
+  $ make_dune_project 3.26
+  $ mkdir -p dune.lock/hidden.files/.config
+  $ echo hidden-present > dune.lock/hidden.files/.config/payload
+  $ make_lockpkg hidden <<'EOF'
+  > (version 1)
+  > (build
+  >  (system "cat .config/payload 2>/dev/null || echo missing-hidden"))
+  > EOF
+  $ build_pkg hidden
+  hidden-present
+
+Even when the lock directory is excluded from the workspace sources, explicitly
+enabling package management must still copy its overlay files.
+
+  $ make_lockpkg ignored <<'EOF'
+  > (version 1)
+  > (build
+  >  (system "cat payload 2>/dev/null || echo missing-ignored"))
+  > EOF
+  $ make_lockpkg_file ignored payload <<'EOF'
+  > ignored-present
+  > EOF
+  $ cat > dune-workspace <<'EOF'
+  > (lang dune 3.26)
+  > (pkg enabled)
+  > EOF
+  $ echo '(dirs test-source)' > dune
+  $ build_pkg ignored
+  ignored-present
+
+Workspace gitignore patterns must not remove package overlay inputs.
+
+  $ echo '(dirs :standard)' > dune
+  $ cat > dune-project <<'EOF'
+  > (lang dune 3.26)
+  > (gitignore enable)
+  > EOF
+  $ echo '*.patch' > .gitignore
+  $ make_lockpkg filtered <<'EOF'
+  > (version 1)
+  > (build
+  >  (system "cat payload.patch 2>/dev/null || echo missing-filtered"))
+  > EOF
+  $ make_lockpkg_file filtered payload.patch <<'EOF'
+  > filtered-present
+  > EOF
+  $ build_pkg filtered
+  filtered-present

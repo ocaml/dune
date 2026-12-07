@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796665081607,
+  "lastUpdate": 1796665284076,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511877,6 +511877,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3747791141266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "604c22f0f366346fc3d7f2771c1ac8f087366f48",
+          "message": "test(jsoo): show shared artifacts built by another compiler (#17523)\n\nAdd a cram test recording the current separate-compilation behavior when\nan executable selects its own `js_of_ocaml` via `(env (_ (binaries\n...)))`. Using fake compiler scripts so it runs without `node` or\n`js_of_ocaml`, the test inspects the build trace to show that shared\nartifacts (the stdlib, runtime, and local library archives) are still\nbuilt by the compiler from the directory where they live rather than the\nexecutable's compiler. This captures the baseline behavior ahead of a\nfollow-up fix.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-07T18:26:02+01:00",
+          "tree_id": "b53f6bb0099c979889d775565f78ce719bafd328",
+          "url": "https://github.com/ocaml/dune/commit/604c22f0f366346fc3d7f2771c1ac8f087366f48"
+        },
+        "date": 1796665283477,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.60234512856667,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796659679792,
+  "lastUpdate": 1796663856293,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -715313,6 +715313,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1595495926533332,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f209f966805c233fdcf6479df4157cdcc27f3f2",
+          "message": "test(install): cover source_trees at and above the install prefix (#17522)\n\nRecord current behavior for `install` stanza `source_trees` entries\nrelative to the installation prefix: targeting the prefix root installs\nfiles directly under the prefix, while climbing above the prefix fails\nwith an internal `as_in_source_tree_exn` error. This extends the\nbaseline test from #17431 ahead of #17429.",
+          "timestamp": "2026-12-07T18:03:18+01:00",
+          "tree_id": "ee9b50840f96279039b5fe705073e61a6a262eeb",
+          "url": "https://github.com/ocaml/dune/commit/7f209f966805c233fdcf6479df4157cdcc27f3f2"
+        },
+        "date": 1796663535466,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.5267780902733334,
             "unit": "seconds"
           }
         ]

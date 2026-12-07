@@ -1,4 +1,5 @@
 (cram
+ (applies_to * \ compiler-identity.t)
  (deps
   %{bin:node}
   %{bin:js_of_ocaml}

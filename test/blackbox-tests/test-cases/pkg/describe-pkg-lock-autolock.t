@@ -17,7 +17,7 @@ Test `dune describe pkg lock` with autolocking (no committed lock dir).
 Before any build there is no lock dir, so describe reports it can't find a
 lockfile:
   $ dune describe pkg lock
-  Error: dune.lock/lock.dune: No such file or directory
+  Error: Lock directory dune.lock does not exist.
   [1]
 
 Trigger autolocking with a build:
@@ -26,5 +26,5 @@ Trigger autolocking with a build:
 After the build the lockdir is still not read because the command is looking for
 a lockfile in the source directory:
   $ dune describe pkg lock
-  Error: dune.lock/lock.dune: No such file or directory
+  Error: Lock directory dune.lock does not exist.
   [1]

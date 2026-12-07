@@ -17,16 +17,10 @@ let info =
 
 let enumerate_lock_dirs_by_path ~lock_dirs () =
   let open Memo.O in
-  let+ per_contexts =
-    Workspace.workspace () >>| Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs
-  in
-  List.filter_map per_contexts ~f:(fun lock_dir_path ->
-    if Fpath.exists (Path.Source.to_string lock_dir_path)
-    then (
-      match Lock_dir.read_disk_exn (Path.source lock_dir_path) with
-      | lock_dir -> Some (Ok (lock_dir_path, lock_dir))
-      | exception User_error.E e -> Some (Error (lock_dir_path, `Parse_error e)))
-    else None)
+  Workspace.workspace ()
+  >>| Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs
+  >>| List.filter ~f:(fun (lock_dir_path, _) ->
+    Fpath.exists (Path.to_string lock_dir_path))
 ;;
 
 let validate_lock_dirs ~lock_dirs () =
@@ -42,9 +36,8 @@ let validate_lock_dirs ~lock_dirs () =
   else
     let+ universes =
       Fiber.parallel_map lock_dirs_by_path ~f:(function
-        | Error (p, e) -> Fiber.return (Some (Path.source p, e))
-        | Ok (lock_dir_path, lock_dir) ->
-          let lock_dir_path = Path.source lock_dir_path in
+        | lock_dir_path, Error e -> Fiber.return (Some (lock_dir_path, `Parse_error e))
+        | lock_dir_path, Ok lock_dir ->
           let+ platform = solver_env_from_system_and_context ~lock_dir_path in
           (match Package_universe.create ~platform local_packages lock_dir with
            | Ok _ -> None

@@ -167,6 +167,29 @@ module Lock_dirs_arg = struct
           ; Pp.enumerate workspace_lock_dirs ~f
           ])
   ;;
+
+  let read_lock_dirs t workspace =
+    lock_dirs_of_workspace t workspace
+    |> List.filter_map ~f:(fun lock_dir_path ->
+      let lock_dir_path = Path.source lock_dir_path in
+      if Fpath.exists (Path.to_string lock_dir_path)
+      then (
+        match Lock_dir.read_disk_exn lock_dir_path with
+        | lock_dir -> Some (lock_dir_path, Ok lock_dir)
+        | exception User_error.E e -> Some (lock_dir_path, Error e))
+      else (
+        match t with
+        | All -> None
+        | Selected _ ->
+          let message =
+            User_error.make
+              [ Pp.textf
+                  "Lock directory %s does not exist."
+                  (Path.to_string_maybe_quoted lock_dir_path)
+              ]
+          in
+          Some (lock_dir_path, Error message)))
+  ;;
 end
 
 let error_if_pkg_management_disabled () =

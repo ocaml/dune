@@ -5,9 +5,8 @@ let find_outdated_packages ~transitive ~lock_dirs_arg () =
   let open Fiber.O in
   let+ pps, not_founds =
     let* workspace = Memo.run (Workspace.workspace ()) in
-    Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
-    |> Fiber.parallel_map ~f:(fun lock_dir_path ->
-      let lock_dir_path = Path.source lock_dir_path in
+    Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs_arg workspace
+    |> Fiber.parallel_map ~f:(fun (lock_dir_path, lock_dir) ->
       (* updating makes sense when checking for outdated packages *)
       let* repos =
         Dune_pkg.Opam_repo.resolve_repositories
@@ -15,7 +14,7 @@ let find_outdated_packages ~transitive ~lock_dirs_arg () =
           ~repositories:(repositories_of_lock_dir workspace ~lock_dir_path)
       and+ local_packages = Memo.run find_local_packages
       and+ platform = solver_env_from_system_and_context ~lock_dir_path in
-      let lock_dir = Dune_pkg.Lock_dir.read_disk_exn lock_dir_path in
+      let lock_dir : Dune_pkg.Lock_dir.t = User_error.ok_exn lock_dir in
       let packages =
         Dune_pkg.Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform
       in

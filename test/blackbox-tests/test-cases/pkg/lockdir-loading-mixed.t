@@ -83,10 +83,11 @@ unreadable lock directory:
   >  (repositories mock))
   > EOF
 
-Outdated fails on missing and unreadable lock directories:
+Outdated fails on a named missing lock directory and on unreadable ones, but
+skips missing lock directories when all are selected:
 
   $ dune pkg outdated good.lock missing.lock
-  Error: missing.lock/lock.dune: No such file or directory
+  Error: Lock directory missing.lock does not exist.
   [1]
 
   $ dune pkg outdated --all
@@ -98,14 +99,12 @@ Outdated fails on missing and unreadable lock directories:
   21 | garbage
        ^^^^^^^
   Error: S-expression of the form (<name> <values>...) expected
-  Error: dune.lock/lock.dune: No such file or directory
-  Error: missing.lock/lock.dune: No such file or directory
   [1]
 
-Describe pkg lock also fails on missing and unreadable lock directories:
+Describe pkg lock behaves the same way:
 
   $ dune describe pkg lock good.lock missing.lock
-  Error: missing.lock/lock.dune: No such file or directory
+  Error: Lock directory missing.lock does not exist.
   [1]
 
   $ dune describe pkg lock --all
@@ -117,6 +116,4 @@ Describe pkg lock also fails on missing and unreadable lock directories:
   21 | garbage
        ^^^^^^^
   Error: S-expression of the form (<name> <values>...) expected
-  Error: dune.lock/lock.dune: No such file or directory
-  Error: missing.lock/lock.dune: No such file or directory
   [1]

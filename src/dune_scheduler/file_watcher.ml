@@ -401,6 +401,26 @@ let%expect_test "watch exclusion patterns" =
   test ".#foobar.ml";
   test "dir/.#file";
   test "dir/.#subdir/file";
+  test ".git";
+  test ".git/HEAD";
+  test "dir/.git";
+  test "dir/.git/HEAD";
+  test ".gitignore";
+  test "dir/.gitignore";
+  test "dir/.gitattributes";
+  test "dir/.github/ci.yml";
+  test "dir/xgit";
+  test ".hg";
+  test "dir/.hg";
+  test "dir/.hg/dirstate";
+  test "dir/.hgignore";
+  test "dir/xhg";
+  test "_opam/foo";
+  test "_opam_foo";
+  test "dir/_opam.ml";
+  test "_esy/foo";
+  test "_esy_foo";
+  test "dir/_esy.ml";
   [%expect
     {|
     should_exclude(file.ml) = false
@@ -424,6 +444,26 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(.#foobar.ml) = true
     should_exclude(dir/.#file) = true
     should_exclude(dir/.#subdir/file) = true
+    should_exclude(.git) = false
+    should_exclude(.git/HEAD) = false
+    should_exclude(dir/.git) = true
+    should_exclude(dir/.git/HEAD) = true
+    should_exclude(.gitignore) = false
+    should_exclude(dir/.gitignore) = true
+    should_exclude(dir/.gitattributes) = true
+    should_exclude(dir/.github/ci.yml) = true
+    should_exclude(dir/xgit) = true
+    should_exclude(.hg) = false
+    should_exclude(dir/.hg) = true
+    should_exclude(dir/.hg/dirstate) = true
+    should_exclude(dir/.hgignore) = true
+    should_exclude(dir/xhg) = true
+    should_exclude(_opam/foo) = true
+    should_exclude(_opam_foo) = true
+    should_exclude(dir/_opam.ml) = true
+    should_exclude(_esy/foo) = true
+    should_exclude(_esy_foo) = true
+    should_exclude(dir/_esy.ml) = true
     |}]
 ;;
 

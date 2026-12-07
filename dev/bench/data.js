@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796658473703,
+  "lastUpdate": 1796658854755,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511645,6 +511645,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5022431818800001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a5a782f7cdb1359f0be5984cffb1b3046446bda3",
+          "message": "fix(engine): reject unsandboxed diff? on build targets and source files (#17488)\n\n`(diff? file1 file2)` assumes `file2` is an untracked intermediate file\nproduced by the same rule, so it unlinks `file2` on equality and renames\nit\ninto `_build/.to-promote` on mismatch. When executed in an unsandboxed\nrule\nwhere `file2` is actually a build target of another rule (or a source\nfile),\n`diff?` silently deletes or moves another rule's output out of\n`_build/`,\nleaving the workspace rule cache pointing at a missing file.\n\n### Change\n\n- Add `Action.optional_diff_targets` in `src/dune_engine/action.ml{,i}`\nto\n  collect `file2` from all `Diff { optional = true; ... }` nodes.\n- In `Build_system.execute_rule_action`\n(`src/dune_engine/build_system.ml`),\nwhen `sandbox_mode = None`, check each `file2` with\n`Load_rules.get_rule`\nand raise a `User_error` (distinguishing source files from build\ntargets)\n  pointing users to `(diff ...)` or sandboxing.\n\nSandboxed rules and unsandboxed rules without `diff?` incur no extra\nMemo\nwork.\n\n### Tests\n\n- Flips the unsandboxed `(diff? expected stamp)` repro in\n\n`test/blackbox-tests/test-cases/directory-targets/cache-file-and-dir.t`:\n  `@check` now fails fast and leaves `_build/default/stamp` intact.\n- Updates `test/blackbox-tests/test-cases/promote/corrections.t` (which\npreviously documented this as a known bug; `--sandbox copy` still\npasses).\n- Removes unused separate `(rule (with-stdout-to *.actual ...))` stanzas\nin\n  `test/blackbox-tests/setup-script.sh` and\n  `test/blackbox-tests/test-cases/promote/promotion-show.t`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-07T23:27:07+08:00",
+          "tree_id": "b2e79d0a7505e65664acca42865699e8a5ab9989",
+          "url": "https://github.com/ocaml/dune/commit/a5a782f7cdb1359f0be5984cffb1b3046446bda3"
+        },
+        "date": 1796658853031,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 74.29243715134668,
             "unit": "seconds"
           }
         ]

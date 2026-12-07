@@ -67,6 +67,11 @@ let make ~relative ~package ~(roots : _ Roots.t) =
   }
 ;;
 
+let prefix_relative ~package =
+  let roots = Roots.opam_from_prefix Path.Local.root ~relative:Path.Local.relative in
+  make ~relative:Path.Local.relative ~package ~roots
+;;
+
 let get t (section : Section.t) =
   match section with
   | Lib -> t.lib

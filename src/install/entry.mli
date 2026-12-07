@@ -33,7 +33,13 @@ module Expanded : sig
   type nonrec 'src t = ('src, kind) t
 
   val set_src : _ t -> 'src -> 'src t
-  val add_install_prefix : 'src t -> paths:Path.t Paths.t -> prefix:Path.t -> 'src t
+
+  val add_install_prefix
+    :  'src t
+    -> paths:Path.Local.t Paths.t
+    -> prefix:Path.Local.t
+    -> 'src t
+
   val gen_install_file : Path.t t list -> string
   val load_install_file : Path.t -> (Path.Local.t -> Path.t) -> Path.t t list
 end
@@ -84,3 +90,26 @@ val adjust_dst
 val adjust_dst' : src:Path.Build.t -> dst:string option -> section:Section.t -> Dst.t
 val map_dst : ('src, 'kind) t -> f:(Dst.t -> Dst.t) -> ('src, 'kind) t
 val relative_installed_path : _ t -> paths:Path.t Paths.t -> Path.t
+
+(** [resolve_dst paths section ~site dst] is where [dst], the destination of an
+    entry of [section] as written, is installed relative to the installation
+    prefix. [paths] are the install paths of the entry's package relative to
+    the prefix, see {!Paths.prefix_relative}. When [site] is [Some dir], [dst]
+    is relative to the site directory [dir] of [section] rather than to
+    [section] itself.
+
+    [dst] is resolved against the full section or site directory before any
+    normalisation, so it may leave that directory as long as it stays inside
+    the prefix. It is an error for [dst] to escape the prefix or to resolve to
+    the prefix root. *)
+val resolve_dst
+  :  Path.Local.t Paths.t
+  -> Section.t
+  -> site:Path.Local.t option
+  -> Dst.t
+  -> (Path.Local.t, [ `Escapes_prefix | `Prefix_root ]) result
+
+(** [resolve_dst] for an entry whose destination is known not to escape the
+    installation prefix. A destination at the prefix root, which is only
+    accepted for source trees, resolves to [Path.Local.root]. *)
+val resolved_dst_exn : _ t -> paths:Path.Local.t Paths.t -> Path.Local.t

@@ -1361,10 +1361,6 @@ end)
 
 let gen_package_install_file_rules sctx (package : Package.t) =
   let package_name = Package.name package in
-  let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-  let install_paths =
-    Install.Paths.make ~relative:Path.relative ~package:package_name ~roots
-  in
   let entries = Action_builder.of_memo (symlinked_entries sctx package_name >>| fst) in
   let context = Super_context.context sctx in
   let build_context = Context.build_context context in
@@ -1451,9 +1447,10 @@ let gen_package_install_file_rules sctx (package : Package.t) =
         match findlib_toolchain with
         | None -> entries
         | Some toolchain ->
+          let install_paths = Install.Paths.prefix_relative ~package:package_name in
           let prefix =
             let toolchain = Context_name.to_string toolchain in
-            Path.of_string (toolchain ^ "-sysroot")
+            Path.Local.of_string (toolchain ^ "-sysroot")
           in
           List.rev_map entries ~f:(fun (e : Install.Entry.Sourced.Expanded.t) ->
             { e with

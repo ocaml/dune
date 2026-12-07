@@ -187,6 +187,28 @@ let compare_entry
 
 let relative_installed_path t ~paths = Dst.install_path paths t.section t.dst
 
+let resolve_dst paths section ~site dst =
+  let dir =
+    let section_dir = Paths.get paths section in
+    match site with
+    | None -> section_dir
+    | Some site -> Path.Local.append section_dir site
+  in
+  match Path.Local.relative_result dir (Dst.to_string dst) with
+  | Error `Outside_the_workspace -> Error `Escapes_prefix
+  | Ok path -> if Path.Local.is_root path then Error `Prefix_root else Ok path
+;;
+
+let resolved_dst_exn t ~paths =
+  match resolve_dst paths t.section ~site:None t.dst with
+  | Ok path -> path
+  | Error `Prefix_root -> Path.Local.root
+  | Error `Escapes_prefix ->
+    Code_error.raise
+      "install destination escapes the installation prefix"
+      [ "section", Section.to_dyn t.section; "dst", Dst.to_dyn t.dst ]
+;;
+
 module Expanded = struct
   type kind =
     | File
@@ -219,12 +241,10 @@ module Expanded = struct
   let add_install_prefix t ~paths ~prefix =
     let opam_will_install_in_this_dir = Paths.get paths t.section in
     let i_want_to_install_the_file_as =
-      relative_installed_path t ~paths
-      |> Path.as_in_source_tree_exn
-      |> Path.append_source prefix
+      resolved_dst_exn t ~paths |> Path.Local.append prefix
     in
     let dst =
-      Path.reach i_want_to_install_the_file_as ~from:opam_will_install_in_this_dir
+      Path.Local.reach i_want_to_install_the_file_as ~from:opam_will_install_in_this_dir
     in
     { t with dst = Dst.explicit dst }
   ;;

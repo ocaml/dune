@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796648086799,
+  "lastUpdate": 1796648095554,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511384,6 +511384,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 63.24737023803999,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "11c67a2ace6bf6d7116873c415fd4505103afb0c",
+          "message": "fix(watch): anchor and escape .git, .hg, _opam, and _esy watch exclusions (#17507)\n\nFix the default file-watcher exclusions in\n`File_watcher.standard_watch_exclusions` (reproduced in #17506, reported\nin #17501):\n\n- Escape the leading dot and anchor on path-segment boundaries for\n`.git` and `.hg` (`^\\.git(/|$)`, `/\\.git(/|$)`, `^\\.hg(/|$)`,\n`/\\.hg(/|$)`), so watch mode no longer drops events for files such as\n`.gitignore`, `.gitattributes`, `.github/...`, `.hgignore`, or\n`dir/xgit`.\n- Anchor `_opam` and `_esy` on path-segment boundaries (`^_opam(/|$)`,\n`/_opam(/|$)`, `^_esy(/|$)`, `/_esy(/|$)`) so names merely prefixed with\n`_opam` or `_esy` are not excluded.\n- Flips the watch-mode test in `watching-dot-files.t` and the unit\nexpect test in `src/dune_scheduler/file_watcher.ml` to pass.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-07T20:34:41+08:00",
+          "tree_id": "fff5d12f08124baf1f5158c1082494b164e8dafd",
+          "url": "https://github.com/ocaml/dune/commit/11c67a2ace6bf6d7116873c415fd4505103afb0c"
+        },
+        "date": 1796648094336,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5085432216266668,
             "unit": "seconds"
           }
         ]

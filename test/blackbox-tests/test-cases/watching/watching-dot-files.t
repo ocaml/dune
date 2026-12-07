@@ -46,7 +46,7 @@ Same but in a sub-directory (the exclude regexp used to be sensitive to that):
   $ stop_dune_quiet
 
 Files starting with ``.git`` in a sub-directory (such as ``.gitignore``) are
-currently dropped by the default ``/.git`` watch exclusion:
+not dropped by the default ``.git`` watch exclusion:
 
   $ cat > test/dune <<EOF
   > (rule
@@ -67,6 +67,6 @@ currently dropped by the default ``/.git`` watch exclusion:
   $ build test/y
   Success
   $ cat _build/default/test/y
-  1
+  2
 
   $ stop_dune_quiet

@@ -354,10 +354,10 @@ let create_should_exclude_predicate ~watch_exclusions =
 ;;
 
 let standard_watch_exclusions =
-  [ {|^_opam|}
-  ; {|/_opam|}
-  ; {|^_esy|}
-  ; {|/_esy|}
+  [ {|^_opam(/|$)|}
+  ; {|/_opam(/|$)|}
+  ; {|^_esy(/|$)|}
+  ; {|/_esy(/|$)|}
   ; {|^\.#.*|} (* Such files can be created by Emacs and also Dune itself. *)
   ; {|/\.#.*|}
   ; {|~$|}
@@ -367,8 +367,10 @@ let standard_watch_exclusions =
   ; {|/#[0-9]+$|}
   ; {|^4913$|} (* https://github.com/neovim/neovim/issues/3460 *)
   ; {|/4913$|}
-  ; {|/.git|}
-  ; {|/.hg|}
+  ; {|^\.git(/|$)|}
+  ; {|/\.git(/|$)|}
+  ; {|^\.hg(/|$)|}
+  ; {|/\.hg(/|$)|}
   ; {|:/windows|}
   ]
 ;;
@@ -444,26 +446,26 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(.#foobar.ml) = true
     should_exclude(dir/.#file) = true
     should_exclude(dir/.#subdir/file) = true
-    should_exclude(.git) = false
-    should_exclude(.git/HEAD) = false
+    should_exclude(.git) = true
+    should_exclude(.git/HEAD) = true
     should_exclude(dir/.git) = true
     should_exclude(dir/.git/HEAD) = true
     should_exclude(.gitignore) = false
-    should_exclude(dir/.gitignore) = true
-    should_exclude(dir/.gitattributes) = true
-    should_exclude(dir/.github/ci.yml) = true
-    should_exclude(dir/xgit) = true
-    should_exclude(.hg) = false
+    should_exclude(dir/.gitignore) = false
+    should_exclude(dir/.gitattributes) = false
+    should_exclude(dir/.github/ci.yml) = false
+    should_exclude(dir/xgit) = false
+    should_exclude(.hg) = true
     should_exclude(dir/.hg) = true
     should_exclude(dir/.hg/dirstate) = true
-    should_exclude(dir/.hgignore) = true
-    should_exclude(dir/xhg) = true
+    should_exclude(dir/.hgignore) = false
+    should_exclude(dir/xhg) = false
     should_exclude(_opam/foo) = true
-    should_exclude(_opam_foo) = true
-    should_exclude(dir/_opam.ml) = true
+    should_exclude(_opam_foo) = false
+    should_exclude(dir/_opam.ml) = false
     should_exclude(_esy/foo) = true
-    should_exclude(_esy_foo) = true
-    should_exclude(dir/_esy.ml) = true
+    should_exclude(_esy_foo) = false
+    should_exclude(dir/_esy.ml) = false
     |}]
 ;;
 

@@ -57,3 +57,37 @@ Package commands currently miss paths selected only by contexts.
   [1]
   $ dune pkg print-solver-env --all 2>&1 | grep '^Solver environment for'
   Solver environment for lock directory dune.lock:
+
+An unused legacy overlay must not block fetching in the selected context.
+
+  $ mkdir _git_source
+  $ echo 'fetched source' >_git_source/payload
+  $ git -C _git_source init --quiet
+  $ git -C _git_source add payload
+  $ git -C _git_source commit --quiet -m source
+  $ cat >foo.lock/test.pkg <<EOF
+  > (version 0.0.1)
+  > (source (fetch (url "git+file://$PWD/_git_source")))
+  > (build (run cat payload))
+  > EOF
+  $ mkdir bar.lock/test.0.0.2.files
+  $ dune build @@_build/default/pkg-install
+  fetched source
+
+Outdated currently misses implicit enablement from the selected context's lock.
+
+  $ mock_packages=_git_source/packages
+  $ mkpkg test 0.0.2
+  $ git -C _git_source add packages
+  $ git -C _git_source commit --quiet -m repository
+  $ git -C _git_source branch relocatable
+  $ export GIT_CONFIG_GLOBAL="$PWD/gitconfig"
+  $ for repo in ocaml/opam-repository ocaml-dune/opam-overlays ocaml-dune/opam-repository-relocatable; do
+  >   git -C _git_source config --global --add "url.file://$PWD/_git_source.insteadOf" "https://github.com/$repo.git"
+  > done
+  $ make_package_project 3.21 test
+  $ dune pkg outdated foo.lock
+  Error: Package management is not enabled in this project.
+  Hint: Create a lock directory with 'dune pkg lock' or add (pkg enabled) to
+  your dune-workspace file.
+  [1]

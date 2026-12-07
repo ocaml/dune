@@ -126,6 +126,14 @@ Try setting the os to one which doesn't have a corresponding lockdir:
   Error: None of the conditions matched so no lockdir could be chosen.
   [1]
 
+Explicitly declared and default locks do not need a matching context.
+
+  $ DUNE_CONFIG__OS=windows dune pkg print-solver-env dune.linux.lock dune.lock 2>&1 | grep '^Solver environment for'
+  Solver environment for lock directory dune.linux.lock:
+  Solver environment for lock directory dune.lock:
+  $ DUNE_CONFIG__OS=windows dune pkg print-solver-env 2>&1 | grep '^Solver environment for'
+  Solver environment for lock directory dune.lock:
+
 Test that cond statements can have a default value:
   $ cat >dune-workspace <<EOF
   > (lang dune 3.13)

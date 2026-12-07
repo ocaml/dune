@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796667618892,
+  "lastUpdate": 1796667939595,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511993,6 +511993,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4451384458066667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8aceb68798be8c43d0ca86df38a6c1cf5d52a325",
+          "message": "test(pkg): cover lockdir discovery and build isolation (#17527)\n\nExpand package lock-directory cram tests to verify that explicitly\ndeclared and default lock directories remain selectable when no context\ncondition matches, that fetching in one context is not blocked by an\nunused legacy versioned `.files` overlay in another context, and that\n`.files` directories with invalid opam package-name or version stems are\nignored during validation and lockdir builds. Also record the current\nfailure where `dune pkg outdated` misses implicit package-management\nenablement from a context-selected lock directory.",
+          "timestamp": "2026-12-07T19:05:45+01:00",
+          "tree_id": "ef9097e8f4f6bb97365b7ee4aafe09623d61b649",
+          "url": "https://github.com/ocaml/dune/commit/8aceb68798be8c43d0ca86df38a6c1cf5d52a325"
+        },
+        "date": 1796667937833,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.77367049859333,
             "unit": "seconds"
           }
         ]

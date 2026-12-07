@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796611344235,
+  "lastUpdate": 1796611350225,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511152,6 +511152,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 41.81152168903333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eb652280d9c53919a5ace83d1121a47916768287",
+          "message": "chore: enable .gitignore filtering in dune-project (#17491)\n\nEnable `(gitignore enable)` in Dune's own `dune-project` (following\n#17469) so Dune dogfoods `.gitignore`-based source filtering on its own\nrepository.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-07T10:29:29+08:00",
+          "tree_id": "16a463570ea51ee933bdeba6a775476b23ec8e40",
+          "url": "https://github.com/ocaml/dune/commit/eb652280d9c53919a5ace83d1121a47916768287"
+        },
+        "date": 1796611349525,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3622469346333333,
             "unit": "seconds"
           }
         ]

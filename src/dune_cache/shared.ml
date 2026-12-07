@@ -174,17 +174,17 @@ let compute_digests_in ~temp_dir ~targets
     | [] -> assert false)
 ;;
 
-(* Step III of [store_skipping_metadata]. *)
+(* Step III of [store_skipping_metadata].
+
+   Also returns the stats of the targets as they end up in the build directory:
+   a target replaced by a hardlink to an existing cache entry gets the stats of
+   that entry. *)
 let store_to_cache_from ~temp_dir ~mode artifacts =
-  Targets.Produced.foldi
-    artifacts
-    ~init:Store_result.empty
-    ~f:(fun target digest results ->
-      match digest with
-      | None ->
-        (* No digest means [target] is a directory, simply ignore it. *)
-        results
-      | Some (file_digest, (_ : Stat.t)) ->
+  let stored =
+    Targets.Produced.mapi
+      artifacts
+      ~d:(fun _ -> ())
+      ~f:(fun target (file_digest, stats) ->
         let path_in_temp_dir = Path.append_local temp_dir target in
         let path_in_cache = Lazy.force (Layout.file_path ~file_digest) in
         let store_using_hardlinks () =
@@ -207,6 +207,10 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
                link_even_if_there_are_too_many_links_already
                  ~src:path_in_cache
                  ~dst:path_in_temp_dir;
+               (* [path_in_temp_dir] is about to replace the target: stat it
+                  before it appears in the build directory. The rename below
+                  keeps its inode. *)
+               let linked_stats = Stat.stat (Path.to_string path_in_temp_dir) in
                (* Now we can simply rename the temporary file into the target,
                     knowing that the original target remains in place if the
                     renaming fails.
@@ -219,12 +223,13 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
                     temporary directory later. *)
                Fpath.rename_exn
                  (Path.to_string path_in_temp_dir)
-                 (Path.to_string path_in_build_dir)
+                 (Path.to_string path_in_build_dir);
+               linked_stats
              with
-             | exception e -> Store_result.Error e
-             | () -> Already_present)
-          | exception e -> Error e
-          | () -> Stored
+             | exception e -> Store_result.Error e, stats
+             | linked_stats -> Already_present, linked_stats)
+          | exception e -> Error e, stats
+          | () -> Stored, stats
         in
         let store_using_test_and_rename () =
           (* CR-someday amokhov: There is a race here. If [path_in_cache] is
@@ -239,12 +244,22 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
              | exception e -> Error e
              | () -> Stored)
         in
-        let result =
+        let result, stats =
           match (mode : Mode.t) with
           | Hardlink -> store_using_hardlinks ()
-          | Copy -> store_using_test_and_rename ()
+          | Copy -> store_using_test_and_rename (), stats
         in
-        Store_result.combine results result)
+        result, (file_digest, stats))
+  in
+  let result =
+    Targets.Produced.foldi stored ~init:Store_result.empty ~f:(fun _ stored results ->
+      match stored with
+      | None ->
+        (* [None] means a directory, simply ignore it. *)
+        results
+      | Some (result, (_ : Digest.t * Stat.t)) -> Store_result.combine results result)
+  in
+  result, Targets.Produced.map stored ~f:snd
 ;;
 
 let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
@@ -262,7 +277,7 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
          >>| (function
           | Error exn -> Store_artifacts_result.Error exn
           | Ok artifacts ->
-            let result = store_to_cache_from ~temp_dir ~mode artifacts in
+            let result, artifacts = store_to_cache_from ~temp_dir ~mode artifacts in
             Store_artifacts_result.of_store_result ~artifacts result)))
 ;;
 

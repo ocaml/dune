@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796644044020,
+  "lastUpdate": 1796644323107,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511297,6 +511297,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43939269001333336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "421a4a2917750b8345a01111e165c936ed7d23f8",
+          "message": "test(watch): reproduce missed .gitignore edits (#17506)\n\nTest-only reproduction of the watch-mode bug reported in #17501, without\ndepending on `(gitignore enable)`.\n\n- Adds a plain `(deps .gitignore)` watch-mode test in\n`test/blackbox-tests/test-cases/watching/watching-dot-files.t`\ndemonstrating that edits to `test/.gitignore` are silently dropped by\nthe default `/.git` watch exclusion.\n- Adds unit cases to `src/dune_scheduler/file_watcher.ml` covering the\nover-broad `.git`, `.hg`, `_opam`, and `_esy` exclusion regexes\n(unescaped `.` and missing path-segment boundaries).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>\nCo-authored-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-07T19:35:15+08:00",
+          "tree_id": "cea45598bd73a940045dfacba155dd0a6246e5f4",
+          "url": "https://github.com/ocaml/dune/commit/421a4a2917750b8345a01111e165c936ed7d23f8"
+        },
+        "date": 1796644320772,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.11043131841999,
             "unit": "seconds"
           }
         ]

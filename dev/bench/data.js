@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796657816007,
+  "lastUpdate": 1796657823926,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511616,6 +511616,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 61.82649373167333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "15274909b407799a193e784219a4807789a65a46",
+          "message": "test(pkg): assert lock-mode invalidation through metadata and traces (#17512)\n\nCheck lock-directory regeneration when switching to portable mode via\n`(solved_for_platforms` in `lock.dune` and a `\"lock\"` action in `dune\ntrace cat`, instead of relying on the presence of a versioned `.pkg`\nfilename. This directly asserts both the lock action rerun and the\nupdated portable metadata without tying the test to lockfile naming\nconventions.",
+          "timestamp": "2026-12-07T16:16:58+01:00",
+          "tree_id": "0fad99e2cddea0bea4c583262de8c8af8c177025",
+          "url": "https://github.com/ocaml/dune/commit/15274909b407799a193e784219a4807789a65a46"
+        },
+        "date": 1796657822837,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5022431818800001,
             "unit": "seconds"
           }
         ]

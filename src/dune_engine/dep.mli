@@ -100,6 +100,10 @@ module Facts : sig
       original [Files.t]. *)
   val group_paths_as_fact_files : t list -> Fact.Files.t
 
+  (** Digests of the files depended on directly, not through aliases or file
+      selectors. *)
+  val file_digests : t -> Digest.t Path.Map.t
+
   (** Directories needed to stage dependencies, expanding aliases only when
       [expand_aliases] is true. *)
   val necessary_dirs_for_sandboxing : t -> expand_aliases:bool -> Path.Build.Set.t

@@ -9,6 +9,14 @@ let config = ref Config.Disabled
 
 open Import
 
+let file_in_cache file_digest =
+  match !config with
+  | Disabled -> None
+  | Enabled _ ->
+    let path = Lazy.force (Layout.file_path ~file_digest) in
+    if Fpath.exists (Path.to_string path) then Some path else None
+;;
+
 module Store_artifacts_result = struct
   type t =
     | Stored of Digest.t Targets.Produced.t

@@ -23,7 +23,7 @@ command is currently not respected when the package is pinned.
   > (package (allow_empty) (name opam-template))
   > EOF
 
-  $ cat >$dir/opam-template.template <<EOF
+  $ cat >$dir/opam-template.opam.template <<EOF
   > build: [ "echo" "run" "this" ]
   > EOF
 
@@ -31,6 +31,24 @@ command is currently not respected when the package is pinned.
   Solution for dune.lock:
   - opam-template.dev
   $ build_pkg opam-template
+
+  $ dune_cmd delete-between 'source' '^$' < "${default_lock_dir}/opam-template.dev.pkg"
+  (version dev)
+  
+  (build
+   (all_platforms ((dune))))
+  
+  (dev)
+
+A template that only sets the install command keeps the default dune build:
+
+  $ cat >$dir/opam-template.opam.template <<EOF
+  > install: [ "echo" "install" "this" ]
+  > EOF
+
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - opam-template.dev
 
   $ dune_cmd delete-between 'source' '^$' < "${default_lock_dir}/opam-template.dev.pkg"
   (version dev)

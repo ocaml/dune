@@ -164,7 +164,6 @@ val hash : t -> int
 val pkg_enabled : t -> bool
 
 val find_lock_dir : t -> Path.t -> Lock_dir.t option
-val add_repo : t -> Dune_pkg.Pkg_workspace.Repository.t -> t
 val default_repositories : Dune_pkg.Pkg_workspace.Repository.t list
 
 module Clflags : sig

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796685112206,
+  "lastUpdate": 1796685684706,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -715951,6 +715951,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 18.14950143722,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "277a0bf083210d3044433ef3b511d3983186c68c",
+          "message": "refactor(pkg): remove handling of install prefixes outside `_build` (#17531)\n\nRemove handling of install prefixes outside `_build`, which only\ntoolchain\ncompilers used. Those were removed in #17132, so a package's install\nprefix is\nnow always its target directory inside `_build`.\n\n- `Install_action`: drop the always-`None` `prefix_outside_build_dir`\nfield\n  and its branch. Bump the action version, since the encoding changed.\n- `build_rule`: drop the sandbox exception for prefixes outside the\nbuild\n  directory. That condition is now always false.\n- `Paths`: drop `prefix`, which was always `target_dir`. `%{prefix}`\nexpands\n  to `target_dir`.\n- `package_prefixes` returns `Path.Build.t`, which resolves its\n\"toolchain\"\n  CR-someday comment.\n\nNo behaviour change, so no changelog entry.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-08T00:06:52+01:00",
+          "tree_id": "9368d92b46de0cf282c3b598453dd2c893e796af",
+          "url": "https://github.com/ocaml/dune/commit/277a0bf083210d3044433ef3b511d3983186c68c"
+        },
+        "date": 1796685231942,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.735204444993333,
             "unit": "seconds"
           }
         ]

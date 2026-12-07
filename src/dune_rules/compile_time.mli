@@ -13,5 +13,4 @@ open Import
 (** Enable or disable using package management to install dev tools. *)
 val lock_dev_tools : Toggle.t Config.t
 
-val bin_dev_tools : Toggle.t Config.t
 val portable_lock_dir : Toggle.t Config.t

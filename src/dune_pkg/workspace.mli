@@ -10,7 +10,6 @@ module Repository : sig
   val upstream : t
   val overlay : t
   val relocatable : t
-  val binary_packages : t
   val decode : t Decoder.t
 
   module Name : sig

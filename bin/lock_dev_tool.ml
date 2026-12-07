@@ -75,12 +75,7 @@ let solve ~dev_tool ~local_packages =
     Pkg.Pkg_common.poll_solver_env_from_current_system ()
     |> Memo.of_reproducible_fiber
     >>| Option.some
-  and* workspace =
-    let+ workspace = Workspace.workspace () in
-    match Config.get Dune_rules.Compile_time.bin_dev_tools with
-    | `Enabled ->
-      Workspace.add_repo workspace Dune_pkg.Pkg_workspace.Repository.binary_packages
-    | `Disabled -> workspace
+  and* workspace = Workspace.workspace ()
   and* compiler_pins = compiler_pins
   and* dune_version = Source_tree.root_dune_version () in
   (* as we want to write to the source, we're using the source lock dir here *)

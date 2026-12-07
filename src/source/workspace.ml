@@ -930,8 +930,6 @@ let find_lock_dir t path =
   List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
 ;;
 
-let add_repo t repo = { t with repos = repo :: t.repos }
-
 (* Why do we even have a separate versioned file here if we're using the same
    syntax as the dune project? *)
 include Dune_lang.Versioned_file.Make (struct

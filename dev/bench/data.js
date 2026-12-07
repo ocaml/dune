@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796683587400,
+  "lastUpdate": 1796685112206,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -715922,6 +715922,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.771953657153334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c766e2add781ab17ad15189d1bcef4668d72530d",
+          "message": "refactor(pkg): remove the legacy compiler toolchain cache (#17132)\n\nInstall locked compilers in `_build` like other packages. Relocatable\ncompilers\ndon't need a separate user-wide prefix, which could collide across\nprojects\nwith different dependency closures. Non-relocatable compiler packages no\nlonger have a fallback.\n\nOxCaml is now relocatable.\n\nFixes #17085.\nRefs #17060.",
+          "timestamp": "2026-12-07T23:04:20+01:00",
+          "tree_id": "e2b3b61ea6e117b4ade539d32bdcb21a7f58ba0c",
+          "url": "https://github.com/ocaml/dune/commit/c766e2add781ab17ad15189d1bcef4668d72530d"
+        },
+        "date": 1796683114367,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 18.14950143722,
             "unit": "seconds"
           }
         ]

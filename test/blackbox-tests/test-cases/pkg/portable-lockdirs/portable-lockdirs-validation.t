@@ -38,3 +38,14 @@ Validate the lockdir. This time dune detects that a required lockfile is missing
   Error: Some lockdirs do not contain solutions for local packages:
   - dune.lock
   [1]
+
+Unrelated files and directories are ignored. Versioned-looking files nested
+within an overlay are not lock manifests.
+
+  $ dune pkg lock >/dev/null 2>&1
+  $ touch dune.lock/notes.1.files dune.lock/.files
+  $ mkdir dune.lock/backup.1.pkg dune.lock/.1.files dune.lock/notes..files
+  $ mkdir dune.lock/a.0.0.1.files
+  $ echo overlay >dune.lock/a.0.0.1.files/revision.1.pkg
+  $ dune pkg validate-lockdir
+  $ dune build _build/_private/default/.lock/dune.lock

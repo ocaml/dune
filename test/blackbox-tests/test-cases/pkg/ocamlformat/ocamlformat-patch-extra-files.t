@@ -1,14 +1,4 @@
-'dune fmt' produces lock files inside the dev tool lock directory before it starts building
-ocamlformat and its dependencies during the same run of the "dune fmt" command. The source tree is
-loaded before the lock files are produced, this is why any 'patch' file inside
-the dev tool lock dir is not copied inside the 'build' directory when a rule depends on it.
-
-The issue was that there is a rule that depends on an 'patch' file in order to copy the file
-inside '_private/default/..' directory, since the file could not be copied, the rule is not activated.
-So it fails when 'dune' trying to apply the patch. After any follwing run of 'dune fmt', it works
-because the 'patch' file is already present.
-
-The issue is now fixed.
+`dune tools install` can lock and build a tool with a patch in the same run.
 
   $ mkrepo
 
@@ -57,10 +47,11 @@ Make the ocamlformat opam package which uses a patch:
 Make a project that uses the fake ocamlformat:
   $ make_project_with_dev_tool_lockdir
 
-First run of 'dune fmt' is supposed to format the fail.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+Install the tool and check that formatting uses the patched version.
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.26.2
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -83,7 +74,7 @@ in its sandbox:
 Rebuilding the dev tool after deleting its install leaves its source as it
 was; the patch is not applied a second time:
   $ rm -rf $source/target
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   $ test -d $source/target && echo rebuilt
   rebuilt
   $ grep "let version" $source/source/ocamlformat.ml

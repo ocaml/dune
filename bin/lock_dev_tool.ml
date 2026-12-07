@@ -2,13 +2,6 @@ open Import
 module Lock_dir = Dune_pkg.Lock_dir
 module Pin = Dune_pkg.Pin
 
-let is_enabled =
-  lazy
-    (match Config.get Dune_rules.Compile_time.lock_dev_tools with
-     | `Enabled -> true
-     | `Disabled -> false)
-;;
-
 (* Returns a version constraint accepting (almost) all versions whose prefix is
    the given version. This allows alternative distributions of packages to be
    chosen, such as choosing "ocamlformat.0.26.2+binary" when .ocamlformat

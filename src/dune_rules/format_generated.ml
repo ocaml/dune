@@ -22,11 +22,8 @@ let ocamlformat_flag = function
 ;;
 
 let ocamlformat_dev_tool_lock_dir_exists () =
-  match Config.get Compile_time.lock_dev_tools with
-  | `Enabled -> Memo.return true
-  | `Disabled ->
-    let path = Lock_dir.dev_tool_external_lock_dir Ocamlformat in
-    Fs_memo.dir_exists (Path.Outside_build_dir.External path)
+  let path = Lock_dir.dev_tool_external_lock_dir Ocamlformat in
+  Fs_memo.dir_exists (Path.Outside_build_dir.External path)
 ;;
 
 let ocamlformat_config_deps ~dir =

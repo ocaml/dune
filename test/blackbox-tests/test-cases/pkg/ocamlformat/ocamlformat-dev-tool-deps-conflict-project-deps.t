@@ -87,12 +87,13 @@ It shows that the project uses printer.2.0
   $ dune exec -- foo
   Hello World!
 
-Format foo.ml, "dune fmt" uses printer.1.0 instead. There is no conflict with different
-versions of the same dependency.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+Install the dev tool and format foo.ml. The formatter uses printer.1.0 without
+conflicting with the version used by the project.
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.26.2
   - printer.1.0
+  $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

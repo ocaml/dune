@@ -27,9 +27,10 @@ Initial file:
 
 This should choose the 0.24+foo version:
   $ echo "version=0.24" > .ocamlformat
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.24+foo
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -42,12 +43,13 @@ This should choose the 0.24+foo version:
   let () = print_endline "Hello, world"
   (* formatted with fake ocamlformat 0.24+foo *)
 
-This should choose the 0.24+bar version:
+This should choose the 0.25+bar version:
   $ echo "version=0.25" > .ocamlformat
   $ rm -r "${dev_tool_lock_dir}"
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.25+bar
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -65,7 +67,7 @@ This should choose the 0.24+bar version:
 This should fail as there is no version matching 0.24.1:
   $ echo "version=0.24.1" > .ocamlformat
   $ rm -r "${dev_tool_lock_dir}"
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune tools install ocamlformat
   Error: Unable to solve dependencies for the following lock directories:
   Lock directory _build/.dev-tools.locks/ocamlformat:
   Couldn't solve the package dependency formula.

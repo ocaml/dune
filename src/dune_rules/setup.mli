@@ -12,6 +12,5 @@ val library_path : string list
 (** Where to install files. All the directories are absolute path *)
 val roots : string option Install.Roots.t
 
-val lock_dev_tool : Toggle.t
 val portable_lock_dir : Toggle.t
 val prefix : string option

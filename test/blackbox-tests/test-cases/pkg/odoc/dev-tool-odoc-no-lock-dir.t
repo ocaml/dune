@@ -1,7 +1,6 @@
-Exercise the behaviour of "dune ocaml doc" when run in a
-dune project with no lockdir.
+Installing odoc requires a compiler even if the project has no source lock dir.
 
-Use a mock repository so auto-locking does not access the network.
+Use a mock repository so project locking does not access the network.
 
   $ mkrepo
   $ setup_odoc_workspace
@@ -14,10 +13,10 @@ Use a mock repository so auto-locking does not access the network.
   >  (allow_empty))
   > EOF
 
-Auto-locking finds a solution, but it contains no compiler.
+Project locking finds a solution, but it contains no compiler.
 
   $ test ! -e dune.lock
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune ocaml doc
+  $ dune tools install odoc
   Error: No compiler declared in the lockfile
   Hint: Add a dependency on a compiler to one of the packages in dune-project
   and then run 'dune build'

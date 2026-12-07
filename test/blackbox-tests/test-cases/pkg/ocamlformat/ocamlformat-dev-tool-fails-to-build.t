@@ -1,5 +1,4 @@
-With a faulty version of OCamlFormat, "dune fmt" is supposed to stop with the
-build error of "ocamlformat".
+Installing a faulty version of OCamlFormat reports its build error.
 
   $ mkrepo
 
@@ -11,7 +10,7 @@ Make dune-project that uses the mocked dev-tool opam-reposiotry.
   $ make_project_with_dev_tool_lockdir
 
 It fails during the build because of missing OCamlFormat module.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.26.4
   File "_build/.dev-tools.locks/ocamlformat/ocamlformat.pkg", line 4, characters 6-10:

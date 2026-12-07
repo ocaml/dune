@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796657306590,
+  "lastUpdate": 1796657313613,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -714849,6 +714849,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2424679446533333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a08a48ed55dc025d5aae143789f52cc44b93ab4f",
+          "message": "test(pkg): cover lock dir loading with valid, invalid, and missing dirs (#17515)\n\nAdd a cram test exercising `dune pkg validate-lockdir` and `dune\ndescribe pkg list-locked-dependencies` on a workspace with one valid,\none unreadable, and one missing lock directory. This pins down that both\ncommands skip missing lock directories while applying their respective\nerror policies to unreadable ones: validation reports the parse error\nand fails, whereas `describe` warns and still lists dependencies from\nthe readable lock directory.",
+          "timestamp": "2026-12-07T16:14:07+01:00",
+          "tree_id": "b448b836bc48eda1c89df2dd8befb1ede8eed2f8",
+          "url": "https://github.com/ocaml/dune/commit/a08a48ed55dc025d5aae143789f52cc44b93ab4f"
+        },
+        "date": 1796656862776,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7562353154133334,
             "unit": "seconds"
           }
         ]

@@ -643,7 +643,7 @@ let create_with_paths ~paths context_name =
   let* prefixes = Pkg_rules.package_prefixes (Context.name context) in
   let package_of_dir dir =
     List.find_map prefixes ~f:(fun (prefix, package) ->
-      match Path.drop_prefix dir ~prefix with
+      match Path.drop_prefix dir ~prefix:(Path.build prefix) with
       | None -> None
       | Some _ -> Some package)
   in

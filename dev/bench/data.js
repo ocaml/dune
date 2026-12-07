@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796635271835,
+  "lastUpdate": 1796635279847,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511210,6 +511210,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.71359093912667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93a80f0bffdf784302e098c4ca0d780959a638b7",
+          "message": "build: require OCaml 5.4 for rule plugin packages (#17500)\n\nAdd an `ocaml >= 5.4` lower bound to `dune-rules-plugin` and\n`dune-rules-plugin-lwt`, and document the requirement alongside the\nunreleased rule plugin feature. Their interfaces resolve module aliases\nacross libraries, which needs hidden include support for isolated opam\nbuilds. Skip installing these two packages in the OCaml 4.14 isolated\npackaging check while keeping them tested on OCaml 5 and all other\npackages on OCaml 4.14.",
+          "timestamp": "2026-12-07T10:01:11+01:00",
+          "tree_id": "3ceb801a03be1015c48a8b13315e8a9b1c2a965c",
+          "url": "https://github.com/ocaml/dune/commit/93a80f0bffdf784302e098c4ca0d780959a638b7"
+        },
+        "date": 1796635279052,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5138658755733334,
             "unit": "seconds"
           }
         ]

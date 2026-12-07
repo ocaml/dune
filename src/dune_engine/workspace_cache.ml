@@ -61,6 +61,15 @@ module Fs_memo = struct
     let perm t = get t perm_offset
     let dev t = get t dev_offset
     let ino t = get t ino_offset
+    let equal = String.equal
+
+    let equal_ignoring_ctime a b =
+      Ordering.is_eq (Time.compare (mtime a) (mtime b))
+      && Int.equal (size a) (size b)
+      && Int.equal (perm a) (perm b)
+      && Int.equal (dev a) (dev b)
+      && Int.equal (ino a) (ino b)
+    ;;
 
     let repr =
       Repr.record

@@ -34,6 +34,13 @@ module Fs_memo : sig
     val perm : t -> Unix.file_perm
     val dev : t -> int
     val ino : t -> int
+    val equal : t -> t -> bool
+
+    (** Like {!equal} but ignoring ctime, which hardlinking changes.
+
+     Prevents false positive with shared cache in hardlink mode. *)
+    val equal_ignoring_ctime : t -> t -> bool
+
     val repr : t Repr.t
   end
 

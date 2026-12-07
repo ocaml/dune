@@ -44,4 +44,4 @@ Currently, it does:
   $ touch gate
   $ dune build ./y
   $ cat _build/default/y
-  bye
+  hello

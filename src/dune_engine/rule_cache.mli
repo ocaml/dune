@@ -32,6 +32,19 @@ module Workspace_local : sig
     -> targets_digest:Digest.t
     -> unit
 
+  module Dep_check : sig
+    type t =
+      | Unchanged
+      | Changed
+      | Not_recorded
+      (** Neither a recorded target nor a recorded source file, for instance a
+          directory target. *)
+  end
+
+  (** Whether a dependency still has the content of the digest recorded for it
+      in the workspace cache. *)
+  val check_dep : Path.t -> Dep_check.t
+
   val remove : Targets.Validated.t -> unit
   val remove_target : Path.Build.t -> unit
 

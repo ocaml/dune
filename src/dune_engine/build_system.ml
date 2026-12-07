@@ -376,6 +376,18 @@ let target_kind_equal a b =
   | File_target, Dir_target _ | Dir_target _, File_target -> false
 ;;
 
+(** [files_of_directory ~dir targets] is the subset of [targets] that live under
+    [dir].
+
+    Used to extract the relevant targets from a rule that produces a
+    directory. *)
+let files_of_directory_target ~dir (targets : _ Targets.Produced.t) =
+  Targets.Produced.all_files_seq targets
+  |> Seq.filter_map ~f:(fun (file, _) ->
+    let file = Path.Build.append_local targets.root file in
+    Option.some_if (Path.Build.is_descendant file ~of_:dir) file)
+;;
+
 let process_sandbox_base =
   lazy (Process.Sandbox.create_base ~action_trace_root:(Action_trace.root ()))
 ;;
@@ -482,6 +494,32 @@ and build_dep : Dep.t -> Dep.Fact.t Memo.t = function
     Memo.return Dep.Fact.nothing
 
 and build_deps deps = Dep.Map.parallel_map deps ~f:(fun dep () -> build_dep dep)
+
+and deps_unchanged facts =
+  Memo.List.for_all
+    (Path.Set.to_list (Dep.Facts.paths facts ~expand_aliases:true))
+    ~f:dep_unchanged
+
+and dep_unchanged path =
+  match Rule_cache.Workspace_local.check_dep path with
+  | Unchanged -> Memo.return true
+  | Changed -> Memo.return false
+  | Not_recorded ->
+    (match Path.as_in_build_dir path with
+     | None -> Memo.return false
+     | Some dir ->
+       (* Only the files of a directory target are recorded. *)
+       let+ (_ : Digest.t), kind = Memo.exec (Lazy.force build_file_memo) path in
+       (match kind with
+        | File_target -> false
+        | Dir_target { targets } ->
+          files_of_directory_target ~dir targets
+          |> Seq.fold_left ~init:true ~f:(fun unchanged file ->
+            unchanged
+            &&
+            match Rule_cache.Workspace_local.check_dep (Path.build file) with
+            | Unchanged -> true
+            | Changed | Not_recorded -> false)))
 
 and execute_action_for_rule
       ~rule_kind
@@ -786,7 +824,14 @@ and execute_rule_action
                 ~targets
             in
             (* Step V. Examine produced targets and store them to the shared
-               cache if needed. *)
+               cache if needed. The rule digest was computed from the digests
+               recorded for the dependencies: if one of them changed since, the
+               outputs do not match that digest and must not be shared. *)
+            let* can_go_in_shared_cache =
+              match can_go_in_shared_cache with
+              | false -> Fiber.return false
+              | true -> Memo.run (deps_unchanged facts)
+            in
             let* produced_targets =
               Dune_cache.Shared.examine_targets_and_store
                 ~can_go_in_shared_cache

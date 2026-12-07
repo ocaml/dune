@@ -87,6 +87,52 @@ module Workspace_local = struct
       targets
   ;;
 
+  module Dep_check = struct
+    type t =
+      | Unchanged
+      | Changed
+      | Not_recorded
+  end
+
+  (* Stats differing from the recorded ones do not mean the content changed: the
+     file may have been rewritten with the same content, so it is hashed again.
+     If a target's content is unchanged, its record gets the new stats so that
+     it is not hashed again next time. *)
+  let check_dep path : Dep_check.t =
+    let has_digest path (stat : Stat.t) ~digest =
+      match Dune_digest.Digest_result.path_with_stats ~allow_dirs:true path stat with
+      | Ok current -> Digest.equal current digest
+      | Error _ -> false
+    in
+    let module Stats = Workspace_cache.Fs_memo.Stats in
+    match Stat.stat (Path.to_string path) with
+    | exception Unix.Unix_error _ -> Changed
+    | stat ->
+      let stats = Stats.of_stat stat in
+      (match Path.as_in_build_dir path with
+       | Some build_path ->
+         (match Database.digest build_path with
+          | None -> Not_recorded
+          | Some record ->
+            if Stats.equal_ignoring_ctime record.stats stats
+            then Unchanged
+            else if has_digest path stat ~digest:record.digest
+            then (
+              let t = Workspace_cache.rule_cache () in
+              Workspace_cache.mark_dirty ();
+              Path.Build.Table.set t.digests build_path { record with stats };
+              Unchanged)
+            else Changed)
+       | None ->
+         let { Workspace_cache.Fs_memo.table; _ } = Workspace_cache.fs_memo () in
+         (match Path.Table.find table path with
+          | None -> Not_recorded
+          | Some { contents = digest; stats = recorded; stats_checked = _ } ->
+            if Stats.equal recorded stats || has_digest path stat ~digest
+            then Unchanged
+            else Changed))
+  ;;
+
   module Miss_reason = struct
     type t =
       | No_previous_record

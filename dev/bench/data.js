@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796663856293,
+  "lastUpdate": 1796663933808,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -715342,6 +715342,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.5267780902733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7657e144a9b754c80cf1b05e6f22a5af34f71613",
+          "message": "test(pkg): cover missing and invalid lock dirs in outdated and describe pkg lock (#17521)\n\nExtend the mixed lock-directory cram test to also exercise `dune pkg\noutdated` and `dune describe pkg lock` with explicit lock directory\narguments and `--all`. Unlike `validate-lockdir` and `describe pkg\nlist-locked-dependencies`, both commands fail on missing as well as\nunreadable lock directories and report all parse and missing-file errors\nunder `--all`, including for the default `dune.lock`.",
+          "timestamp": "2026-12-07T18:03:47+01:00",
+          "tree_id": "96ea5e2f707f53d3a3cac9bae53ed8b7e96b5939",
+          "url": "https://github.com/ocaml/dune/commit/7657e144a9b754c80cf1b05e6f22a5af34f71613"
+        },
+        "date": 1796663607698,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.409516935113334,
             "unit": "seconds"
           }
         ]

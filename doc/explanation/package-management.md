@@ -146,10 +146,9 @@ Dune uses three repositories by default, in order of priority:
   work within Dune Package Management upstream. Check the
   [compatibility](#compatibility) section for details.
 * `relocatable` refers to the `relocatable` branch of
-  [dra27/opam-repository](https://github.com/dra27/opam-repository/tree/relocatable),
-  which provides a relocatable version of the OCaml compiler. This allows the
-  compiler to be built and cached independently of the project's build
-  directory.
+  [ocaml-dune/opam-repository-relocatable](https://github.com/ocaml-dune/opam-repository-relocatable/tree/relocatable),
+  which provides relocatable compiler packages for older OCaml releases.
+  Their build artifacts can be shared across workspaces.
 * `upstream` refers to the default branch of `opam-repository`, which contains
   all the publicly released packages.
 
@@ -208,6 +207,10 @@ The results of the rules are stored in the project's `_build` directory and
 managed automatically by Dune. Thus, when cleaning the build directory, the
 installed packages are cleaned as well and will be reinstalled at the next
 build.
+
+Dune builds and installs compiler packages like other packages. Compilers
+installed this way must be relocatable. With the default repositories,
+`dune pkg lock` can select relocatable builds of older OCaml versions.
 
 ## External System Dependencies (depexts)
 
@@ -269,9 +272,7 @@ On Linux systems with Landlock support, Dune restricts filesystem writes by
 build and install commands it runs directly, rather than through the action
 runner. This applies to packages that neither use Dune's built-in package build
 command nor declare a dependency on Dune. These commands can write to their
-build sandbox but cannot overwrite installed artifacts outside it. This
-restriction does not apply to packages that install directly into the shared
-toolchain cache.
+build sandbox but cannot overwrite installed artifacts outside it.
 :::
 
 To comply with these restrictions the usual solution is to use relative paths,

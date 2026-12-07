@@ -410,14 +410,10 @@ module Pkg = struct
   ;;
 
   let install_roots t =
-    let default_install_roots = Paths.install_roots t.paths in
-    match Pkg_toolchain.is_compiler_package_with_toolchains_enabled t.info.name with
-    | false -> default_install_roots
-    | true ->
-      (* Compiler packages store their libraries in a subdirectory named "ocaml". *)
-      { default_install_roots with
-        lib_root = Path.relative default_install_roots.lib_root "ocaml"
-      }
+    let roots = Paths.install_roots t.paths in
+    if Dune_pkg.Dev_tool.is_compiler_package t.info.name
+    then { roots with lib_root = Path.relative roots.lib_root "ocaml" }
+    else roots
   ;;
 
   (* Given a list of packages, construct an env containing variables
@@ -1234,27 +1230,6 @@ end = struct
     | Action a -> Build_command.Action (relocate a)
   ;;
 
-  let is_relocatable_compiler_marker name =
-    let relocatable_compiler = Package.Name.of_string "relocatable-compiler" in
-    let relocatable = Package.Name.of_string "relocatable" in
-    Package.Name.equal name relocatable_compiler || Package.Name.equal name relocatable
-  ;;
-
-  let has_relocatable_compiler_marker (info : Pkg_info.t) depends =
-    is_relocatable_compiler_marker info.name
-    || Pkg.top_closure depends
-       |> List.exists ~f:(fun (pkg : Pkg.t) ->
-         is_relocatable_compiler_marker pkg.info.name)
-  ;;
-
-  let is_compiler_version_relocatable (info : Pkg_info.t) =
-    Pkg_toolchain.is_compiler_package_with_toolchains_enabled info.name
-    &&
-    match Package_version.compare info.version (Package_version.of_string "5.5.0") with
-    | Lt -> false
-    | Eq | Gt -> true
-  ;;
-
   let resolve_impl { Input.db; package; universe = package_universe } =
     match Package.Name.Map.find db.pkg_table package with
     | None -> Memo.return None
@@ -1267,7 +1242,7 @@ end = struct
             ; exported_env
             ; depexts
             ; enabled_on_platforms = _
-            } as pkg
+            }
         ; deps
         ; has_dune_dep
         } ->
@@ -1294,36 +1269,7 @@ end = struct
       let install_command = Option.map install_command ~f:relocate in
       let build_command = choose_for_current_platform build_command in
       let build_command = Option.map build_command ~f:relocate_build in
-      let paths =
-        let paths = Paths.map_path write_paths ~f:Path.build in
-        if
-          (not (Pkg_toolchain.is_compiler_package_with_toolchains_enabled info.name))
-          || is_compiler_version_relocatable info
-          || has_relocatable_compiler_marker info depends
-        then paths
-        else (
-          (* Modify the environment as well as build and install commands for
-             the compiler package. The specific changes are:
-             - setting the prefix in the build environment to inside the user's
-               toolchain directory
-             - changing the install command so that the
-               package is installed with the DESTDIR variable set to a
-               temporary directory, and the result is then moved to the user's
-               toolchain directory
-             - if a matching version of the compiler is
-               already installed in the user's toolchain directory then the
-               build and install commands are replaced with no-ops
-             *)
-          let prefix = Pkg_toolchain.installation_prefix pkg in
-          let install_roots =
-            Pkg_toolchain.install_roots ~prefix
-            |> Install.Roots.map ~f:Path.outside_build_dir
-          in
-          { paths with
-            prefix = Path.outside_build_dir prefix
-          ; install_roots = Lazy.from_val install_roots
-          })
-      in
+      let paths = Paths.map_path write_paths ~f:Path.build in
       let t =
         { Pkg.id
         ; build_command

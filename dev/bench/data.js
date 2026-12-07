@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796665290654,
+  "lastUpdate": 1796666519318,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -715574,6 +715574,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4846717577466664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c2607bb539194426ef5128e9a6d6428f0fbda5e0",
+          "message": "test(install): cover prefix-root, _build, and internal .. destinations (#17524)\n\nRecord current behavior for additional `install` stanza destinations\naround the installation prefix: file, directory, and depth-1 section\npaths resolving to the prefix root fail with a `Scheme` internal error,\nwhile depth-1 escapes, `_build` targets inside the prefix, and internal\n`..` segments (with or without repeated slashes) under default warnings\nfail with `as_in_source_tree_exn`. This extends the baseline coverage\nfrom #17431 and #17522 ahead of #17429.",
+          "timestamp": "2026-12-07T18:47:35+01:00",
+          "tree_id": "92a0feb7a9732f7950b9d8e19a56974ed04d27d3",
+          "url": "https://github.com/ocaml/dune/commit/c2607bb539194426ef5128e9a6d6428f0fbda5e0"
+        },
+        "date": 1796666138864,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.3996595820933333,
             "unit": "seconds"
           }
         ]

@@ -27,6 +27,7 @@ module Fs_memo : sig
       -> ino:int
       -> t
 
+    val of_stat : Stat.t -> t
     val mtime : t -> Time.t
     val ctime : t -> Time.t
     val size : t -> int
@@ -61,6 +62,7 @@ module Rule_cache : sig
 
   type digest =
     { digest : Digest.t
+    ; stats : Fs_memo.Stats.t (* The target's stats when [digest] was recorded. *)
     ; siblings : Digest.t Targets.Produced.t
     ; generation : int
     }

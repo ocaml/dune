@@ -59,16 +59,7 @@ module Cached_digest = struct
     let repr = Workspace_cache.Fs_memo.Stats.repr
     let mtime = Workspace_cache.Fs_memo.Stats.mtime
     let to_dyn = Repr.to_dyn repr
-
-    let of_stat (stat : Stat.t) : t =
-      Workspace_cache.Fs_memo.Stats.create
-        ~mtime:stat.mtime
-        ~ctime:stat.ctime
-        ~size:stat.size
-        ~perm:stat.perm
-        ~dev:stat.dev
-        ~ino:stat.ino
-    ;;
+    let of_stat = Workspace_cache.Fs_memo.Stats.of_stat
 
     include Repr.Poly (struct
         type nonrec t = t

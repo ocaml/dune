@@ -11,8 +11,8 @@ open Import
 
 module Store_artifacts_result = struct
   type t =
-    | Stored of Digest.t Targets.Produced.t
-    | Already_present of Digest.t Targets.Produced.t
+    | Stored of (Digest.t * Stat.t) Targets.Produced.t
+    | Already_present of (Digest.t * Stat.t) Targets.Produced.t
     | Error of exn
     | Will_not_store_due_to_non_determinism of Sexp.t
 
@@ -52,12 +52,20 @@ end
 
 module Target = struct
   type t =
-    | File of { executable : bool }
+    | File of
+        { executable : bool
+        ; stats : Stat.t
+        }
     | Directory
 
   let executable = function
-    | File { executable } -> executable
+    | File { executable; stats = _ } -> executable
     | Directory -> Code_error.raise "Target.executable called on directory target" []
+  ;;
+
+  let stats = function
+    | File { executable = _; stats } -> stats
+    | Directory -> Code_error.raise "Target.stats called on directory target" []
   ;;
 
   let create path =
@@ -69,7 +77,10 @@ module Target = struct
         path
         (Permissions.remove Permissions.write mode |> Permissions.Mode.to_int);
       let executable = Permissions.test Permissions.execute mode in
-      Some (File { executable })
+      (* Taken before the target is hashed, see [File_digest.refresh_async]. *)
+      (match Stat.stat path with
+       | stats -> Some (File { executable; stats })
+       | exception Unix.Unix_error _ -> None)
     | { Unix.st_kind = Unix.S_DIR; st_perm; _ } ->
       let mode = Permissions.Mode.of_int st_perm in
       (* Adding "executable" permissions to directories mean we can traverse them. *)
@@ -114,9 +125,10 @@ let link_even_if_there_are_too_many_links_already ~src ~dst =
         Fpath.link src (Path.to_string dst))
 ;;
 
-let store_metadata ~mode ~rule_digest (artifacts : Digest.t Targets.Produced.t) =
+let store_metadata ~mode ~rule_digest (artifacts : (Digest.t * Stat.t) Targets.Produced.t)
+  =
   Targets.Produced.to_list_map artifacts ~f:(fun target digest ->
-    { Artifacts.Metadata_entry.path = target; digest })
+    { Artifacts.Metadata_entry.path = target; digest = Option.map digest ~f:fst })
   |> Artifacts.Metadata_file.store ~mode ~rule_digest
 ;;
 
@@ -147,13 +159,16 @@ let store_targets_to ~temp_dir ~(targets : _ Targets.Produced.t) ~mode : unit Or
 (* Step II of [store_skipping_metadata].
 
      Computing digests can be slow, so we do that in parallel. *)
-let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t Fiber.t =
+let compute_digests_in ~temp_dir ~targets
+  : (Digest.t * Stat.t) Targets.Produced.t Or_exn.t Fiber.t
+  =
   let open Fiber.O in
   Fiber.collect_errors (fun () ->
     Targets.Produced.parallel_map targets ~f:(fun path target ->
       let executable = Target.executable target in
       let file = Path.append_local temp_dir path in
-      Dune_digest.file_with_executable_bit ~executable file))
+      let+ digest = Dune_digest.file_with_executable_bit ~executable file in
+      digest, Target.stats target))
   >>| Result.map_error ~f:(function
     | exn :: _ -> exn.Exn_with_backtrace.exn
     | [] -> assert false)
@@ -169,7 +184,7 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
       | None ->
         (* No digest means [target] is a directory, simply ignore it. *)
         results
-      | Some file_digest ->
+      | Some (file_digest, (_ : Stat.t)) ->
         let path_in_temp_dir = Path.append_local temp_dir target in
         let path_in_cache = Lazy.force (Layout.file_path ~file_digest) in
         let store_using_hardlinks () =
@@ -259,7 +274,7 @@ let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.
 ;;
 
 module File_restore = struct
-  exception E of Digest.t Targets.Produced.t Restore_result.t
+  exception E of (Digest.t * Stat.t) Targets.Produced.t Restore_result.t
 
   module Unwind : sig
     type t
@@ -298,7 +313,15 @@ module File_restore = struct
        | Unix.Unix_error _ -> ())
   ;;
 
-  let create_all_or_none (mode : Mode.t) (artifacts : _ Targets.Produced.t) =
+  let stat path =
+    match Stat.stat (Path.to_string path) with
+    | stats -> stats
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
+      raise_notrace (E Not_found_in_cache)
+    | exception exn -> raise_notrace (E (Error exn))
+  ;;
+
+  let create_all_or_none (mode : Mode.t) (artifacts : Digest.t Targets.Produced.t) =
     let unwind = Unwind.make () in
     let rec mk_dir (dir : Path.Local.t) =
       (match Path.Local.parent dir with
@@ -314,12 +337,25 @@ module File_restore = struct
       let target = Path.Build.append_local artifacts.root file in
       let dst = Path.build target in
       let src = Lazy.force (Layout.file_path ~file_digest) in
-      (match mode with
-       | Hardlink -> hardlink ~src ~dst
-       | Copy -> copy ~src ~dst);
-      Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target))
+      let stats =
+        match mode with
+        | Hardlink ->
+          (* The target shares its inode with [src]: stat it before the target
+             appears in the build directory, so that any later change to the
+             target is noticed. *)
+          let stats = stat src in
+          hardlink ~src ~dst;
+          stats
+        | Copy ->
+          (* The copy gets a new inode, so it can only be stat-ed once it is in
+             the build directory. A change in between goes unnoticed. *)
+          copy ~src ~dst;
+          stat dst
+      in
+      Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target));
+      file_digest, stats
     in
-    try Targets.Produced.iteri artifacts ~f:mk_file ~d:mk_dir with
+    try Targets.Produced.mapi artifacts ~f:mk_file ~d:mk_dir with
     | exn ->
       Unwind.unwind unwind;
       reraise exn
@@ -335,10 +371,7 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
         ~f:(fun { Artifacts.Metadata_entry.path; digest } -> path, digest)
       |> Targets.Produced.of_files target_dir
     in
-    try
-      File_restore.create_all_or_none mode artifacts;
-      Restored artifacts
-    with
+    try Restored (File_restore.create_all_or_none mode artifacts) with
     | File_restore.E result ->
       (* If [result] is [Not_found_in_cache] then one of the entries mentioned in
            the metadata is missing. The trimmer will eventually delete such "broken"
@@ -348,7 +381,7 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
 ;;
 
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
-  : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
+  : ((Digest.t * Stat.t) Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
   let open Fiber.O in
   let+ () = Fiber.return () in
@@ -383,7 +416,7 @@ let lookup_impl ~rule_digest ~targets =
 ;;
 
 let lookup ~can_go_in_shared_cache ~rule_digest ~targets
-  : Digest.t Targets.Produced.t option Fiber.t
+  : (Digest.t * Stat.t) Targets.Produced.t option Fiber.t
   =
   let open Fiber.O in
   (if can_go_in_shared_cache
@@ -413,7 +446,7 @@ let lookup ~can_go_in_shared_cache ~rule_digest ~targets
    [None] because we don't want this to be a catastrophic error. We simply log
    this incident and continue without saving the rule to the shared cache. *)
 let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
-  : Digest.t Targets.Produced.t option Fiber.t
+  : (Digest.t * Stat.t) Targets.Produced.t option Fiber.t
   =
   let open Fiber.O in
   let hex = Digest.to_string rule_digest in
@@ -477,9 +510,19 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
 ;;
 
 module File_digest = struct
+  (* The returned [Stat.t] is taken before hashing: if the file changes in
+     between, the stats will not match the file anymore and it will be
+     considered stale. *)
   let refresh_async stats path =
-    let path = Path.build path in
-    Digest_result.path_with_unix_stats_async ~allow_dirs:false path stats
+    match Stat.stat (Path.Build.to_string path) with
+    | exception Unix.Unix_error (ENOENT, _, _) ->
+      Fiber.return (Error Digest_result.Error.No_such_file)
+    | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn))
+    | stat ->
+      let+ digest =
+        Digest_result.path_with_unix_stats_async ~allow_dirs:false (Path.build path) stats
+      in
+      Result.map digest ~f:(fun digest -> digest, stat)
   ;;
 
   let refresh path =
@@ -510,7 +553,7 @@ module File_digest = struct
 end
 
 let compute_target_digests_or_raise_error ~loc ~produced_targets
-  : Digest.t Targets.Produced.t Fiber.t
+  : (Digest.t * Stat.t) Targets.Produced.t Fiber.t
   =
   let open Fiber.O in
   let* () = Fiber.return () in
@@ -582,7 +625,7 @@ let examine_targets_and_store
       ~loc
       ~rule_digest
       ~(produced_targets : unit Targets.Produced.t)
-  : Digest.t Targets.Produced.t Fiber.t
+  : (Digest.t * Stat.t) Targets.Produced.t Fiber.t
   =
   match !config with
   | Enabled { storage_mode = mode; reproducibility_check = _ } when can_go_in_shared_cache

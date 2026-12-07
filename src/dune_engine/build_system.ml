@@ -796,6 +796,7 @@ and execute_rule_action
             in
             Fiber.return (produced_targets, exec_result.dynamic_deps_stages)
         in
+        let digests = Targets.Produced.map produced_targets ~f:fst in
         (* For file-only rules the target names are already in [rule_digest].
            Paths inside directory targets are only known after execution. *)
         Rule_cache.Workspace_local.store
@@ -803,8 +804,8 @@ and execute_rule_action
           ~head_target:(Targets.Validated.head targets)
           ~rule_digest
           ~dynamic_deps_stages
-          ~targets_digest:(Targets.Produced.digest produced_targets);
-        Fiber.return produced_targets
+          ~targets_digest:(Targets.Produced.digest digests);
+        Fiber.return digests
     in
     let+ () =
       match mode, !Clflags.promote with

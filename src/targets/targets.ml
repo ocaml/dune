@@ -536,6 +536,25 @@ module Produced = struct
     aux Path.Local.root contents
   ;;
 
+  let mapi { root; contents } ~f ~d =
+    let rec aux path { files; subdirs } =
+      let files =
+        Filename.Array.Map.mapi files ~f:(fun file_name payload ->
+          f (Path.Local.relative_fname path file_name) payload)
+      in
+      let subdirs =
+        Filename.Array.Map.mapi subdirs ~f:(fun dir_name dir_contents ->
+          let dir = Path.Local.relative_fname path dir_name in
+          d dir;
+          aux dir dir_contents)
+      in
+      { files; subdirs }
+    in
+    { root; contents = aux Path.Local.root contents }
+  ;;
+
+  let map t ~f = mapi t ~f:(fun _ payload -> f payload) ~d:(fun _ -> ())
+
   module Filename_traversal = Fiber.Make_parallel_map (Filename.Array.Map)
 
   let parallel_map { root; contents } ~f =

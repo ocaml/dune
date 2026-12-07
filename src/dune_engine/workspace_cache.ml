@@ -51,6 +51,10 @@ module Fs_memo = struct
       Bytes.unsafe_to_string t
     ;;
 
+    let of_stat { Stat.mtime; ctime; size; perm; dev; ino; kind = _ } =
+      create ~mtime ~ctime ~size ~perm ~dev ~ino
+    ;;
+
     let mtime t = Time.of_ns (get t mtime_offset)
     let ctime t = Time.of_ns (get t ctime_offset)
     let size t = get t size_offset
@@ -178,6 +182,7 @@ module Rule_cache = struct
 
   type digest =
     { digest : Digest.t
+    ; stats : Fs_memo.Stats.t
     ; siblings : Digest.t Targets.Produced.t
     ; generation : int
     }
@@ -186,6 +191,7 @@ module Rule_cache = struct
     Repr.record
       "rule-cache-workspace-local-digest"
       [ Repr.field "digest" digest_repr ~get:(fun t -> t.digest)
+      ; Repr.field "stats" Fs_memo.Stats.repr ~get:(fun t -> t.stats)
       ; Repr.field "siblings" (Repr.abstract Targets.Produced.to_dyn) ~get:(fun t ->
           t.siblings)
       ; Repr.field "generation" Repr.int ~get:(fun t -> t.generation)
@@ -247,7 +253,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 5
+    let version = 6
     let sharing = true
     let repr = repr
   end)

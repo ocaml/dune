@@ -9,20 +9,20 @@ module Workspace_local = struct
       Path.Table.find t.rules path
     ;;
 
-    let set path e (targets : _ Targets.Produced.t) =
+    let set path e (targets : (Digest.t * Stat.t) Targets.Produced.t) =
       let t = Workspace_cache.rule_cache () in
       Workspace_cache.mark_dirty ();
       Path.Table.set t.rules path e;
-      let set_digest p digest =
-        let digest =
+      let siblings = Targets.Produced.map targets ~f:fst in
+      Targets.Produced.iter_files targets ~f:(fun p (digest, stats) ->
+        Path.Build.Table.set
+          t.digests
+          (Path.Build.append_local targets.root p)
           { Workspace_cache.Rule_cache.digest
-          ; siblings = targets
+          ; stats = Workspace_cache.Fs_memo.Stats.of_stat stats
+          ; siblings
           ; generation = t.generation
-          }
-        in
-        Path.Build.Table.set t.digests (Path.Build.append_local targets.root p) digest
-      in
-      Targets.Produced.iteri targets ~f:set_digest ~d:(fun _ -> ())
+          })
     ;;
 
     let remove (targets : Targets.Validated.t) =

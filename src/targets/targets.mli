@@ -143,13 +143,17 @@ module Produced : sig
 
   val foldi : 'a t -> init:'acc -> f:(Path.Local.t -> 'a option -> 'acc -> 'acc) -> 'acc
   val to_list_map : 'a t -> f:(Path.Local.t -> 'a option -> 'b) -> 'b list
-  val iter_files : 'a t -> f:(Path.Local.t -> 'a -> unit) -> unit
-  val iter_dirs : 'a t -> f:(Path.Local.t -> unit) -> unit
+  val map : 'a t -> f:('a -> 'b) -> 'b t
 
   (** Iterate on all [f]iles & [d]irs in the targets.
       All [Path.Local.t]s are relative to [t.root]. *)
+  val mapi : 'a t -> f:(Path.Local.t -> 'a -> 'b) -> d:(Path.Local.t -> unit) -> 'b t
+
+  (** Like {!mapi}, without the return value. *)
   val iteri : 'a t -> f:(Path.Local.t -> 'a -> unit) -> d:(Path.Local.t -> unit) -> unit
 
+  val iter_files : 'a t -> f:(Path.Local.t -> 'a -> unit) -> unit
+  val iter_dirs : 'a t -> f:(Path.Local.t -> unit) -> unit
   val parallel_map : 'a t -> f:(Path.Local.t -> 'a -> 'b Fiber.t) -> 'b t Fiber.t
 
   (** Digest file names, file digests, and the directory structure. *)

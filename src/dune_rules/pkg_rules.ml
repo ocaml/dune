@@ -123,7 +123,6 @@ module Paths = struct
     ; name : Package.Name.t
     ; install_roots : 'a Install.Roots.t Lazy.t
     ; install_paths : 'a Install.Paths.t Lazy.t
-    ; prefix : 'a
     }
 
   let map_path t ~f =
@@ -133,7 +132,6 @@ module Paths = struct
     ; extra_sources = f t.extra_sources
     ; install_roots = Lazy.map ~f:(Install.Roots.map ~f) t.install_roots
     ; install_paths = Lazy.map ~f:(Install.Paths.map ~f) t.install_paths
-    ; prefix = f t.prefix
     }
   ;;
 
@@ -149,14 +147,7 @@ module Paths = struct
     let extra_sources = relative root "extra_source" in
     let install_roots = lazy (install_roots ~target_dir ~relative) in
     let install_paths = lazy (install_paths (Lazy.force install_roots) name ~relative) in
-    { source_dir
-    ; target_dir
-    ; extra_sources
-    ; name
-    ; install_paths
-    ; install_roots
-    ; prefix = target_dir
-    }
+    { source_dir; target_dir; extra_sources; name; install_paths; install_roots }
   ;;
 
   let extra_source t extra_source = Path.append_local t.extra_sources extra_source
@@ -544,7 +535,7 @@ module Action_expander = struct
       | Sys_ocaml_version ->
         sys_poll_var (fun { sys_ocaml_version; _ } -> sys_ocaml_version)
       | Build -> Memo.return [ Value.Dir paths.source_dir ]
-      | Prefix -> Memo.return [ Value.Dir paths.prefix ]
+      | Prefix -> Memo.return [ Value.Dir paths.target_dir ]
       | User -> Memo.return [ Value.String (Unix.getlogin ()) ]
       | Jobs -> Memo.return [ Value.Jobs !Clflags.concurrency ]
       | Arch -> sys_poll_var (fun { arch; _ } -> arch)
@@ -1335,28 +1326,18 @@ module Install_action = struct
         config_file : 'path
       ; (* where we are supposed to put the installed artifacts *)
         target_dir : 'target
-      ; (* if the package's installation prefix is outside the build
-           dir, it's stored here and will be used instead of [target_dir]
-           as the location of insntalled artifacts *)
-        prefix_outside_build_dir : Path.Outside_build_dir.t option
       ; (* does the package have its own install command? *)
         install_action : [ `Has_install_action | `No_install_action ]
       ; package : Package.Name.t
       }
 
     let name = "install-file-run"
-    let version = 1
+    let version = 2
     let runs_process = false
     let can_run_in_action_runner = false
 
     let bimap
-          ({ install_file
-           ; config_file
-           ; target_dir
-           ; prefix_outside_build_dir = _
-           ; install_action = _
-           ; package = _
-           } as t)
+          ({ install_file; config_file; target_dir; install_action = _; package = _ } as t)
           f
           g
       =
@@ -1370,13 +1351,7 @@ module Install_action = struct
     let is_useful_to_memoize = true
 
     let encode
-          { install_file
-          ; config_file
-          ; target_dir
-          ; prefix_outside_build_dir
-          ; install_action
-          ; package
-          }
+          { install_file; config_file; target_dir; install_action; package }
           path
           target
       : Sexp.t
@@ -1385,13 +1360,6 @@ module Install_action = struct
         [ path install_file
         ; path config_file
         ; target target_dir
-        ; (match
-             Option.map
-               prefix_outside_build_dir
-               ~f:Path.Outside_build_dir.to_string_maybe_quoted
-           with
-           | None -> List []
-           | Some s -> List [ Atom s ])
         ; Atom (Package.Name.to_string package)
         ; Atom
             (match install_action with
@@ -1636,13 +1604,7 @@ module Install_action = struct
     ;;
 
     let action
-          { package
-          ; install_file
-          ; config_file
-          ; target_dir
-          ; prefix_outside_build_dir
-          ; install_action
-          }
+          { package; install_file; config_file; target_dir; install_action }
           ~ectx:_
           ~eenv:_
       =
@@ -1650,24 +1612,13 @@ module Install_action = struct
       let* () = Fiber.return () in
       let* files =
         let from_install_action =
-          let target_dir =
-            (* If the package used a prefix that was outside the build
-               directory (as is the case with toolchains), parse the
-               installed sections from that location. Otherwise parse the
-               installed sections from the package's location within the
-               build directory. *)
-            match prefix_outside_build_dir with
-            | Some prefix_outside_build_dir ->
-              Path.outside_build_dir prefix_outside_build_dir
-            | None -> Path.build target_dir
-          in
           match install_action with
           | `No_install_action -> Section.Map.empty
           | `Has_install_action ->
             let install_paths =
               Paths.of_root
                 package
-                ~root:(Path.parent_exn target_dir)
+                ~root:(Path.parent_exn (Path.build target_dir))
                 ~relative:Path.relative
               |> Paths.install_paths
             in
@@ -1739,12 +1690,11 @@ module Install_action = struct
 
   module A = Action_ext.Make (Spec)
 
-  let action (p : Path.Build.t Paths.t) install_action ~prefix_outside_build_dir =
+  let action (p : Path.Build.t Paths.t) install_action =
     A.action
       { Spec.install_file = Path.build @@ Paths.install_file p
       ; config_file = Path.build @@ Paths.config_file p
       ; target_dir = p.target_dir
-      ; prefix_outside_build_dir
       ; install_action
       ; package = p.name
       }
@@ -2056,13 +2006,11 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
       copy_action, build_action, install_action
     in
     let install_file_action =
-      let prefix_outside_build_dir = Path.as_outside_build_dir pkg.paths.prefix in
       Install_action.action
         pkg.write_paths
         (match Action_expander.install_command context_name pkg with
          | None -> `No_install_action
          | Some _ -> `Has_install_action)
-        ~prefix_outside_build_dir
       |> Action.Full.make
       |> Action_builder.return
       |> Action_builder.with_no_targets
@@ -2114,10 +2062,7 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
       | Some (Action _) | None -> false
     in
     let action = Action.Full.add_sandbox Sandbox_config.needs_sandboxing action in
-    (* Non-relocatable toolchains install directly to a shared cache. *)
-    if uses_dune || not (Path.is_in_build_dir pkg.paths.prefix)
-    then Action.Full.disable_sandbox_policy action
-    else action)
+    if uses_dune then Action.Full.disable_sandbox_policy action else action)
 ;;
 
 let gen_rules ({ DB.pkg_table; _ } as db) ~package_universe package =
@@ -2444,8 +2389,9 @@ let package_prefixes ctx =
   | false -> Memo.return []
   | true ->
     all_project_deps ctx
-    >>| List.map ~f:(fun { Pkg.info = { name; _ }; paths = { Paths.prefix; _ }; _ } ->
-      prefix, name)
+    >>| List.map
+          ~f:(fun { Pkg.info = { name; _ }; write_paths = { Paths.target_dir; _ }; _ } ->
+            target_dir, name)
 ;;
 
 let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =

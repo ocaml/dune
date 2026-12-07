@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796657313613,
+  "lastUpdate": 1796657402389,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511413,6 +511413,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5085432216266668,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "083cb592e8781687e6719c12a8d82c8cc1934a3d",
+          "message": "test(pkg): reproduce context-only lockdir lookup failures (#17513)\n\nAdd cram test cases recording that package CLI commands miss lock\ndirectories configured only inside `(context ...)` stanzas in\n`dune-workspace`. Even though builds resolve `foo.lock` and `bar.lock`\nper context, `dune describe pkg lock foo.lock` rejects `foo.lock` as\nunknown and `dune pkg print-solver-env --all` only reports `dune.lock`.",
+          "timestamp": "2026-12-07T16:14:54+01:00",
+          "tree_id": "6aa7dcad40686d9468a896e5a9edd8cbd8945309",
+          "url": "https://github.com/ocaml/dune/commit/083cb592e8781687e6719c12a8d82c8cc1934a3d"
+        },
+        "date": 1796657400559,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 40.11224870192,
             "unit": "seconds"
           }
         ]

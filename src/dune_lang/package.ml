@@ -57,6 +57,7 @@ type t =
   ; sites : Section.t Site.Map.t
   ; allow_empty : bool
   ; original_opam_file : original_opam_file option
+  ; opam_template : original_opam_file option
   ; exclusive_dir : (Loc.t * Path.Source.t) option
   ; duplicate_dep_warnings : User_message.t list
   }
@@ -80,6 +81,8 @@ let info t = t.info
 let description t = t.description
 let id t = t.id
 let original_opam_file t = t.original_opam_file
+let opam_template t = t.opam_template
+let set_opam_template t opam_template = { t with opam_template = Some opam_template }
 let set_inside_opam_dir t ~dir = { t with opam_file = Name.file t.id.name ~dir }
 let set_version_and_info t ~version ~info = { t with version; info }
 let exclusive_dir t = t.exclusive_dir
@@ -104,6 +107,7 @@ let encode
       ; allow_empty
       ; opam_file = _
       ; original_opam_file = _
+      ; opam_template = _
       ; exclusive_dir
       ; duplicate_dep_warnings = _
       ; enabled_if
@@ -266,6 +270,7 @@ let decode =
        ; allow_empty
        ; opam_file
        ; original_opam_file = None
+       ; opam_template = None
        ; exclusive_dir
        ; duplicate_dep_warnings
        ; enabled_if
@@ -297,6 +302,7 @@ let to_dyn
       ; allow_empty
       ; opam_file = _
       ; original_opam_file = _
+      ; opam_template = _
       ; exclusive_dir = _
       ; duplicate_dep_warnings = _
       ; enabled_if
@@ -364,6 +370,7 @@ let create
   ; allow_empty
   ; opam_file = Name.file name ~dir
   ; original_opam_file
+  ; opam_template = None
   ; exclusive_dir =
       Option.map contents_basename ~f:(fun (loc, s) ->
         loc, Path.Source.relative_fname dir s)

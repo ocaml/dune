@@ -143,7 +143,7 @@ end
 
 module Scan_project = struct
   type t =
-    read:(Path.Source.t -> string Fiber.t)
+    read:(Path.Source.t -> string option Fiber.t)
     -> files:Filename.Array.Set.t
     -> (DB.t * Dune_lang.Package.t Package_name.Map.t) option Fiber.t
 
@@ -166,16 +166,7 @@ module Scan_project = struct
         >>| Filename.Map.keys
         >>| Filename.Array.Set.of_sorted_list
       in
-      let read path =
-        let path = Path.Source.to_local path in
-        Mount.read mount path
-        >>| function
-        | Some s -> s
-        | None ->
-          Code_error.raise
-            "expected file to exist"
-            [ "path", Path.Local.to_dyn path; "url", OpamUrl.to_dyn url ]
-      in
+      let read path = Mount.read mount (Path.Source.to_local path) in
       t ~read ~files)
   ;;
 end

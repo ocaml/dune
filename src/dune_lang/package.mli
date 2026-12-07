@@ -77,4 +77,10 @@ val create
   -> t
 
 val original_opam_file : t -> original_opam_file option
+
+(** The contents of the [<package>.opam.template] file, if any. Only set for
+    packages defined in [dune-project] that have their opam file generated. *)
+val opam_template : t -> original_opam_file option
+
+val set_opam_template : t -> original_opam_file -> t
 val duplicate_dep_warnings : t -> User_message.t list

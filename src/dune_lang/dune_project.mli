@@ -170,7 +170,7 @@ val load
   -> t option Memo.t
 
 val gen_load
-  :  read:(Path.Source.t -> string Memo.t)
+  :  read:(Path.Source.t -> string option Memo.t)
   -> dir:Path.Source.t
   -> files:Filename.Array.Set.t
   -> infer_from_opam_files:bool

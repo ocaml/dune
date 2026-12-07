@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796657494545,
+  "lastUpdate": 1796657582808,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511471,6 +511471,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3841210334933333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8d0acfa916a81299aa7d89e1a6b9eb6b68387df2",
+          "message": "test(pkg): cover ignored lock directory entries (#17511)\n\nCover unrelated files and directories in a portable lock\ndirectory—including files ending in `.files`, directories with `.pkg` or\nmalformed `.files` names, and `.pkg`-named files nested inside a\npackage's `.files` overlay—to ensure `dune pkg validate-lockdir` and\nbuilding `_build/_private/default/.lock/dune.lock` ignore them rather\nthan treating them as lock manifests.",
+          "timestamp": "2026-12-07T16:16:19+01:00",
+          "tree_id": "db2bfb92f9598f4eb9f26fa9896c84e44d66ad9c",
+          "url": "https://github.com/ocaml/dune/commit/8d0acfa916a81299aa7d89e1a6b9eb6b68387df2"
+        },
+        "date": 1796657579511,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.40351708484667,
             "unit": "seconds"
           }
         ]

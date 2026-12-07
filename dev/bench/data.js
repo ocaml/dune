@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796683578689,
+  "lastUpdate": 1796683587400,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -512138,6 +512138,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 63.187870776506664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b08d1e4cdc38b95260abc1e067378325997f5ff8",
+          "message": "refactor(pkg): remove bin_dev_tools toggle (#17530)\n\n## Description\n\nRemove the experimental `--bin-dev-tools` configure flag and the\nmatching\n`bin_dev_tools` config toggle (`DUNE_CONFIG__BIN_DEV_TOOLS`). When\nenabled, it\nadded the `ocaml-binary-packages` repository to the workspace when\nsolving dev\ntool lock directories.\n\nAlso removes `Pkg_workspace.Repository.binary_packages` and\n`Workspace.add_repo`, which had no other users.\n\n## Motivation\n\nThe toggle was disabled by default, marked as not to be relied on by\npackagers, and had no test coverage.\n\nNo changelog entry: the flag was experimental and undocumented.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-07T23:25:59+01:00",
+          "tree_id": "03c6a189a102596411912d97ec9a80047bdc1bd9",
+          "url": "https://github.com/ocaml/dune/commit/b08d1e4cdc38b95260abc1e067378325997f5ff8"
+        },
+        "date": 1796683586107,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.53994312856,
             "unit": "seconds"
           }
         ]

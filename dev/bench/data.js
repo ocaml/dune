@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796659400671,
+  "lastUpdate": 1796659670907,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -511703,6 +511703,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.6449745063466668,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e7b44fd8e8d28d24eb212ad9713ce3d58d3de3d",
+          "message": "test(pkg): cover selected package extra files (#17517)\n\nExpand the portable lock-directory extra-files test to check the full\nlock directory layout, confirm that an extra file unique to a rejected\npackage version is omitted from the selected package's `.files`\ndirectory, and verify that `(version 1)` is recorded. Also build the\nlocked package to verify that the selected version's extra files are\navailable at build time.",
+          "timestamp": "2026-12-07T16:45:26+01:00",
+          "tree_id": "c3f9579d32c20d32bf9b3ca97be31548cc7225bd",
+          "url": "https://github.com/ocaml/dune/commit/4e7b44fd8e8d28d24eb212ad9713ce3d58d3de3d"
+        },
+        "date": 1796659668932,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.34960799727333,
             "unit": "seconds"
           }
         ]

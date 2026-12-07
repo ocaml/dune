@@ -791,7 +791,7 @@ and execute_rule_action
             ~file:remove_target_file
             ~dir:Rule_cache.Workspace_local.delete_subtree
         in
-        let* produced_targets, dynamic_deps_stages =
+        let* produced_targets, dynamic_deps_stages, deps_unchanged =
           (* Step III. Try to restore artifacts from the shared cache. *)
           Dune_cache.Shared.lookup ~can_go_in_shared_cache ~rule_digest ~targets
           >>= function
@@ -803,7 +803,7 @@ and execute_rule_action
                is precisely the reason why we don't store dynamic actions in
                the shared cache. *)
             let dynamic_deps_stages = [] in
-            Fiber.return (produced_targets, dynamic_deps_stages)
+            Fiber.return (produced_targets, dynamic_deps_stages, true)
           | None ->
             (* Step IV. Execute the build action. *)
             let* job_slots =
@@ -826,30 +826,40 @@ and execute_rule_action
             (* Step V. Examine produced targets and store them to the shared
                cache if needed. The rule digest was computed from the digests
                recorded for the dependencies: if one of them changed since, the
-               outputs do not match that digest and must not be shared. *)
-            let* can_go_in_shared_cache =
+               outputs do not match that digest and must not be shared.
+
+               FIXME: The dependencies are only checked for results that could
+               be shared. *)
+            let* deps_unchanged =
               match can_go_in_shared_cache with
-              | false -> Fiber.return false
+              | false -> Fiber.return true
               | true -> Memo.run (deps_unchanged facts)
             in
             let* produced_targets =
               Dune_cache.Shared.examine_targets_and_store
-                ~can_go_in_shared_cache
+                ~can_go_in_shared_cache:(can_go_in_shared_cache && deps_unchanged)
                 ~loc
                 ~rule_digest
                 ~produced_targets:exec_result.produced_targets
             in
-            Fiber.return (produced_targets, exec_result.dynamic_deps_stages)
+            Fiber.return
+              (produced_targets, exec_result.dynamic_deps_stages, deps_unchanged)
         in
         let digests = Targets.Produced.map produced_targets ~f:fst in
         (* For file-only rules the target names are already in [rule_digest].
-           Paths inside directory targets are only known after execution. *)
-        Rule_cache.Workspace_local.store
-          ~targets:produced_targets
-          ~head_target:(Targets.Validated.head targets)
-          ~rule_digest
-          ~dynamic_deps_stages
-          ~targets_digest:(Targets.Produced.digest digests);
+           Paths inside directory targets are only known after execution.
+
+           If the dependencies changed while the rule ran, its outputs do not
+           match [rule_digest]: do not record them, so that the next build runs
+           the rule again. *)
+        if deps_unchanged
+        then
+          Rule_cache.Workspace_local.store
+            ~targets:produced_targets
+            ~head_target:(Targets.Validated.head targets)
+            ~rule_digest
+            ~dynamic_deps_stages
+            ~targets_digest:(Targets.Produced.digest digests);
         Fiber.return digests
     in
     let+ () =

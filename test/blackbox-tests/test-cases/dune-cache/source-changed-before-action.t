@@ -53,4 +53,4 @@ Currently, it does not: [y] was recorded as built from the original content of
   $ touch gate
   $ dune build --root ws ./y
   $ cat ws/_build/default/y
-  B
+  A

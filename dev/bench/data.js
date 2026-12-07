@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796667947842,
+  "lastUpdate": 1796683180544,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -715748,6 +715748,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.72670007538,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2bc3cab42509fe8e3ff60f829af9b532a26f2c64",
+          "message": "test(pkg): reproduce platform-filtered dependency rejection in portable locks (#17505)\n\nAdd a cram test reproducing a bug where `dune pkg validate-lockdir` and\n`dune describe pkg list-locked-dependencies` reject a platform-filtered\ndependency of a local package (such as `(= :os linux)`) in a portable\nlockdir on Linux. Because portable lockdirs strip platform variables\nfrom the lock's solver environment, evaluating the local package's\ndependency filters against it treats the dependency as unsatisfied and\nreports the locked package as unreachable. The test records the current\nfailing behaviour; the fix will follow in a separate PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-07T23:18:38+01:00",
+          "tree_id": "baa7b1943cac76f187ceb7d44b9bfda5d6a8e7ac",
+          "url": "https://github.com/ocaml/dune/commit/2bc3cab42509fe8e3ff60f829af9b532a26f2c64"
+        },
+        "date": 1796682821632,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0574206370866666,
             "unit": "seconds"
           }
         ]

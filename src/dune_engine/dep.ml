@@ -327,6 +327,16 @@ module Facts = struct
       | Alias facts -> if expand_aliases then Path.Set.union acc facts.files else acc)
   ;;
 
+  let for_all_paths t ~expand_aliases ~f =
+    Map.for_all t ~f:(fun (fact : Fact.t) ->
+      match fact with
+      | Nothing -> true
+      | File (path, _digest) -> f path
+      | File_selector { file_selector_digest = _; facts } ->
+        Path.Set.for_all facts.files ~f
+      | Alias facts -> (not expand_aliases) || Path.Set.for_all facts.files ~f)
+  ;;
+
   let group_paths_as_fact_files ts =
     let fact_files, paths =
       List.fold_left ts ~init:([], Path.Map.empty) ~f:(fun acc t ->

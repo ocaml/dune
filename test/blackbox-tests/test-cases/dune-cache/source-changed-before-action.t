@@ -7,8 +7,9 @@ rule copying them cannot be held up at the right moment. A file outside the
 workspace is read directly by the rule depending on it, and dune treats it like
 a source file, so it stands in for one here.
 
-  $ export DUNE_CACHE=enabled
-  $ export DUNE_CACHE_ROOT=$PWD/cache
+The shared cache is disabled: the build directory must not depend on it.
+
+  $ export DUNE_CACHE=disabled
   $ export GATE=$PWD/gate
   $ export SRC=$PWD/src
 
@@ -44,9 +45,6 @@ Save [src] with new content while [z] is blocked on the gate.
   B
 
 Put the original content back. The next build must rebuild [y] from it.
-
-Currently, it does not: [y] was recorded as built from the original content of
-[src], so it is considered up to date and keeps the new content.
 
   $ echo A > src
   $ rm gate

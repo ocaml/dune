@@ -95,6 +95,10 @@ module Facts : sig
   (** Return all file paths, expanding aliases if [expand_aliases = true]. *)
   val paths : t -> expand_aliases:bool -> Path.Set.t
 
+  (** Whether [f] holds for all the paths returned by [paths], without building
+      the set. A path may be visited more than once. *)
+  val for_all_paths : t -> expand_aliases:bool -> f:(Path.t -> bool) -> bool
+
   (** Create a single [Fact.Files.t] from all the paths contained in a list of
       fact maps. Does so while preserving as much sharing as possible with the
       original [Files.t]. *)

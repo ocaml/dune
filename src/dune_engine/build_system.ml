@@ -388,6 +388,20 @@ let files_of_directory_target ~dir (targets : _ Targets.Produced.t) =
     Option.some_if (Path.Build.is_descendant file ~of_:dir) file)
 ;;
 
+(* Whether the dependencies outside the build directory, source and external
+   files, still have the content of the digests recorded for them. Source files
+   are mostly read by the rules copying them into the build directory, so this
+   only stats a few files per rule. *)
+let sources_unchanged facts =
+  Dep.Facts.for_all_paths facts ~expand_aliases:true ~f:(fun path ->
+    match Path.as_in_build_dir path with
+    | Some (_ : Path.Build.t) -> true
+    | None ->
+      (match Rule_cache.Workspace_local.check_dep path with
+       | Unchanged -> true
+       | Changed | Not_recorded -> false))
+;;
+
 let process_sandbox_base =
   lazy (Process.Sandbox.create_base ~action_trace_root:(Action_trace.root ()))
 ;;
@@ -828,11 +842,13 @@ and execute_rule_action
                recorded for the dependencies: if one of them changed since, the
                outputs do not match that digest and must not be shared.
 
-               FIXME: The dependencies are only checked for results that could
-               be shared. *)
+               All dependencies are checked for results that could be shared.
+               Otherwise, only the source and external files are, which is
+               cheap: the files in the build directory can only change if they
+               are modified from outside dune. *)
             let* deps_unchanged =
               match can_go_in_shared_cache with
-              | false -> Fiber.return true
+              | false -> Fiber.return (sources_unchanged facts)
               | true -> Memo.run (deps_unchanged facts)
             in
             let* produced_targets =

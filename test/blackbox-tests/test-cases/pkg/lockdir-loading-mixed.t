@@ -1,7 +1,8 @@
-Commands that load every selected lock directory skip missing ones and
-handle unreadable ones according to their own error policy. Exercise
-validate-lockdir and describe pkg list-locked-dependencies against a
-workspace with one valid, one invalid and one missing lock directory.
+Commands that load every selected lock directory handle missing and
+unreadable ones according to their own error policy. Exercise
+validate-lockdir, describe pkg list-locked-dependencies, pkg outdated and
+describe pkg lock against a workspace with valid, invalid and missing lock
+directories.
 
   $ mkrepo
   $ mkpkg foo 1.0
@@ -66,3 +67,56 @@ from the readable one:
   - Immediate dependencies of local package x.dev
     - foo.1.0
     
+
+Outdated resolves repositories for each lock directory. Configure the
+default dune.lock, which --all always selects, so it uses only the mock
+repository instead of the default network repositories. Also add a second
+unreadable lock directory:
+
+  $ cp -r bad.lock bad2.lock
+  $ cat >> dune-workspace <<EOF
+  > (lock_dir
+  >  (path dune.lock)
+  >  (repositories mock))
+  > (lock_dir
+  >  (path bad2.lock)
+  >  (repositories mock))
+  > EOF
+
+Outdated fails on missing and unreadable lock directories:
+
+  $ dune pkg outdated good.lock missing.lock
+  Error: missing.lock/lock.dune: No such file or directory
+  [1]
+
+  $ dune pkg outdated --all
+  File "bad.lock/lock.dune", line 21, characters 0-7:
+  21 | garbage
+       ^^^^^^^
+  Error: S-expression of the form (<name> <values>...) expected
+  File "bad2.lock/lock.dune", line 21, characters 0-7:
+  21 | garbage
+       ^^^^^^^
+  Error: S-expression of the form (<name> <values>...) expected
+  Error: dune.lock/lock.dune: No such file or directory
+  Error: missing.lock/lock.dune: No such file or directory
+  [1]
+
+Describe pkg lock also fails on missing and unreadable lock directories:
+
+  $ dune describe pkg lock good.lock missing.lock
+  Error: missing.lock/lock.dune: No such file or directory
+  [1]
+
+  $ dune describe pkg lock --all
+  File "bad.lock/lock.dune", line 21, characters 0-7:
+  21 | garbage
+       ^^^^^^^
+  Error: S-expression of the form (<name> <values>...) expected
+  File "bad2.lock/lock.dune", line 21, characters 0-7:
+  21 | garbage
+       ^^^^^^^
+  Error: S-expression of the form (<name> <values>...) expected
+  Error: dune.lock/lock.dune: No such file or directory
+  Error: missing.lock/lock.dune: No such file or directory
+  [1]

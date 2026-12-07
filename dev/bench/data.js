@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796635279847,
+  "lastUpdate": 1796642297391,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -714530,6 +714530,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.773481371366667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "89d39a3d4e9311746f6b6345dbc580517fca9b9c",
+          "message": "test(gitignore): fix macOS comparisons with Git (#17503)\n\nFix macOS gitignore test failures by querying paths with `git\ncheck-ignore` and case-sensitive matching, avoiding case-colliding files\non disk. Follow-up to #17469.\n\n01a24d19-1509-7911-9497-1bd6815ed803\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-07T19:03:21+08:00",
+          "tree_id": "909f5415176c630294f8ecf2cf4cbeb0b846b2c9",
+          "url": "https://github.com/ocaml/dune/commit/89d39a3d4e9311746f6b6345dbc580517fca9b9c"
+        },
+        "date": 1796641836152,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1548191157,
             "unit": "seconds"
           }
         ]

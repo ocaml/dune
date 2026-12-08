@@ -59,26 +59,20 @@ let repositories_of_workspace (workspace : Workspace.t) =
   |> Dune_pkg.Pkg_workspace.Repository.Name.Map.of_list_exn
 ;;
 
-let constraints_of_workspace (workspace : Workspace.t) ~lock_dir_path =
-  match Workspace.find_lock_dir workspace lock_dir_path with
-  | None -> []
-  | Some lock_dir -> lock_dir.constraints
-;;
-
-let depopts_of_workspace (workspace : Workspace.t) ~lock_dir_path =
-  match Workspace.find_lock_dir workspace lock_dir_path with
-  | None -> []
-  | Some lock_dir -> lock_dir.depopts |> List.map ~f:snd
-;;
-
-let repositories_of_lock_dir workspace ~lock_dir_path =
-  match Workspace.find_lock_dir workspace lock_dir_path with
+let repositories_of_lock_dir_config (workspace : Workspace.t) lock_dir =
+  match (lock_dir : Workspace.Lock_dir.t option) with
   | Some lock_dir -> lock_dir.repositories
   | None ->
     List.map workspace.repos ~f:(fun repo ->
       let name = Dune_pkg.Pkg_workspace.Repository.name repo in
       let loc = Loc.none in
       loc, name)
+;;
+
+let repositories_of_lock_dir workspace ~lock_dir_path =
+  repositories_of_lock_dir_config
+    workspace
+    (Workspace.find_lock_dir workspace lock_dir_path)
 ;;
 
 let find_local_packages =

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796763597878,
+  "lastUpdate": 1796763793281,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513617,6 +513617,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.49263513111999996,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "43b34a0917244a4b946e1a37d5df34185a1da291",
+          "message": "test(pkg): drop duplicate-workspace.t (#17573)\n\nRemoves `pkg/bin-narrowing/duplicate-workspace.t`: the \"A name installed\nby two workspace packages\" case in `deps-bin-pform.t` covers the same\nsetup and also checks the `PATH` route.\n\nSplit out of #16995.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-08T21:46:51+01:00",
+          "tree_id": "dd0c4016d0bb0613d4d5481bc01395ca1a47e9d8",
+          "url": "https://github.com/ocaml/dune/commit/43b34a0917244a4b946e1a37d5df34185a1da291"
+        },
+        "date": 1796763792429,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.47364964415333,
             "unit": "seconds"
           }
         ]

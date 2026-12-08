@@ -36,12 +36,6 @@ let loc_filename_arg_for_pp ~input_path ~loc_filename =
       ]
 ;;
 
-let pp_corrected_path m ~ml_kind ~suffix =
-  pp_input_path m ~ml_kind
-  |> Path.as_in_build_dir_exn
-  |> Path.Build.extend_basename ~suffix
-;;
-
 let get_rules sctx key =
   let ctx = Super_context.context sctx in
   let build_context = Context.build_context ctx in
@@ -70,14 +64,14 @@ let gen_rules sctx components =
 ;;
 
 let correction_diff sctx ~dir ~source ~target =
-  let diff = Action.diff ~optional:true source target in
+  let diff = Action.diff ~optional:true (Path.build source) target in
   Format_generated.format_diff sctx ~dir ~source ~target ~diff
 ;;
 
 let promote_correction sctx ~dir (m : Module.t) build ~suffix ~ml_kind =
   let open Action_builder.O in
-  let source = pp_input_path m ~ml_kind in
-  let target = pp_corrected_path m ~ml_kind ~suffix in
+  let source = pp_input_path m ~ml_kind |> Path.as_in_build_dir_exn in
+  let target = Path.Build.extend_basename source ~suffix in
   let+ action = build
   and+ diff = correction_diff sctx ~dir ~source ~target in
   Action.Full.reduce [ action; diff ]
@@ -86,10 +80,7 @@ let promote_correction sctx ~dir (m : Module.t) build ~suffix ~ml_kind =
 let promote_correction_with_target sctx ~dir source build ~suffix =
   let target = Path.Build.extend_basename source ~suffix in
   Action_builder.progn
-    [ build
-    ; correction_diff sctx ~dir ~source:(Path.build source) ~target
-      |> Action_builder.with_no_targets
-    ]
+    [ build; correction_diff sctx ~dir ~source ~target |> Action_builder.with_no_targets ]
 ;;
 
 let sandbox_of_setting = function

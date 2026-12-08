@@ -22,7 +22,7 @@ val ocamlformat_config_deps : source:Path.t -> unit Action_builder.t
 val format_diff
   :  Super_context.t
   -> dir:Path.Build.t
-  -> source:Path.t
+  -> source:Path.Build.t
   -> target:Path.Build.t
   -> diff:Action.t
   -> Action.Full.t Action_builder.t

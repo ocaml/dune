@@ -65,15 +65,12 @@ let dialect_formatter config ~dialects source =
   kind, format
 ;;
 
-let source_path path =
-  match Path.as_in_source_tree path with
-  | Some path -> Some path
-  | None -> Path.as_in_build_dir path |> Option.bind ~f:Path.Build.drop_build_context
-;;
-
 let for_source ~dir source =
   let* project = Dune_load.find_project ~dir in
-  match Dune_project.format_generated_corrections project, source_path source with
+  match
+    ( Dune_project.format_generated_corrections project
+    , Path.Build.drop_build_context source )
+  with
   | false, _ | _, None -> Memo.return None
   | true, Some source_path ->
     Fs_memo.file_exists (Path.Outside_build_dir.In_source_dir source_path)
@@ -88,7 +85,10 @@ let for_source ~dir source =
            (Format_config.includes config Format_config.Language.Dune)
            (Dune (Dune_project.dune_version project))
        else
-         dialect_formatter config ~dialects:(Dune_project.dialects project) source
+         dialect_formatter
+           config
+           ~dialects:(Dune_project.dialects project)
+           (Path.build source)
          |> Option.bind ~f:(function
            | kind, Dialect.Format.Ocamlformat -> Some (Ocamlformat kind)
            | _, Action _ -> None))
@@ -101,7 +101,7 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
     [ ocamlformat_flag kind
     ; "--inplace"
     ; "--name"
-    ; Path.reach source ~from:(Path.build cwd)
+    ; Path.reach (Path.build source) ~from:(Path.build cwd)
     ; Filename.to_string (Path.Build.basename target)
     ]
   in
@@ -111,7 +111,7 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
   in
   let* ocamlformat_is_locked =
     Action_builder.of_memo (ocamlformat_dev_tool_lock_dir_exists ())
-  and* () = ocamlformat_config_deps ~source in
+  and* () = ocamlformat_config_deps ~source:(Path.build source) in
   if ocamlformat_is_locked
   then (
     let path = Path.build (Pkg_dev_tool.exe_path Ocamlformat) in

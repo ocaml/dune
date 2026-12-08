@@ -458,11 +458,11 @@ include Sub_system.Register_end_point (struct
            | _ :: _ ->
              let+ diffs =
                List.map promotion_targets ~f:(fun source ->
+                 let source = Path.as_in_build_dir_exn source in
                  let target =
-                   Path.as_in_build_dir_exn source
-                   |> Path.Build.extend_basename ~suffix:Filename.corrected
+                   Path.Build.extend_basename source ~suffix:Filename.corrected
                  in
-                 let diff = Action.diff ~optional:true source target in
+                 let diff = Action.diff ~optional:true (Path.build source) target in
                  Format_generated.format_diff sctx ~dir ~source ~target ~diff)
                |> Action_builder.all
              in

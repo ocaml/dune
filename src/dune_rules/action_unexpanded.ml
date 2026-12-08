@@ -613,35 +613,30 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
                    ]))
          ])
   | Diff { optional; file1; file2; mode; directory_diffs } ->
-    A.with_expander (fun expander ->
-      (let+ file1 = E.dep_if_exists file1
-       and+ () = E.source_tree_if_directory file1
-       and+ file2 =
-         if optional
-         then E.consume_file file2
-         else
-           let+ p = E.dep file2 in
-           Expander0.as_in_build_dir p ~loc:(String_with_vars.loc file2) ~what:"File"
-       in
-       file1, file2)
-      |> A.bind_action_builder ~f:(fun (file1, file2) ->
-        let diff = Action.diff ~optional ~mode ~directory_diffs file1 file2 in
-        match format_generated_diffs, optional, mode with
-        | Format sctx, true, Text ->
-          let source_dir =
-            Path.as_in_build_dir file1
-            |> Option.map ~f:Path.Build.parent_exn
-            |> Option.value ~default:(Expander.dir expander)
-          in
-          Format_generated.format_diff
-            sctx
-            ~dir:source_dir
-            ~source:file1
-            ~target:file2
-            ~diff
-        | (Do_not_format | Format _), _, _ ->
-          Action_builder.return (Action.Full.make diff))
-      |> Memo.return)
+    (let+ file1 = E.dep_if_exists file1
+     and+ () = E.source_tree_if_directory file1
+     and+ file2 =
+       if optional
+       then E.consume_file file2
+       else
+         let+ p = E.dep file2 in
+         Expander0.as_in_build_dir p ~loc:(String_with_vars.loc file2) ~what:"File"
+     in
+     file1, file2)
+    |> A.bind_action_builder ~f:(fun (file1, file2) ->
+      let diff = Action.diff ~optional ~mode ~directory_diffs file1 file2 in
+      match format_generated_diffs, optional, mode with
+      | Format sctx, true, Text ->
+        (match
+           let open Option.O in
+           let* source = Path.as_in_build_dir file1 in
+           let+ source_dir = Path.Build.parent source in
+           source_dir, source
+         with
+         | Some (source_dir, source) ->
+           Format_generated.format_diff sctx ~dir:source_dir ~source ~target:file2 ~diff
+         | None -> Action_builder.return (Action.Full.make diff))
+      | (Do_not_format | Format _), _, _ -> Action_builder.return (Action.Full.make diff))
   | No_infer t -> A.no_infer (expand t)
   | Pipe (outputs, l) ->
     let+ l = A.all (List.map l ~f:expand) in

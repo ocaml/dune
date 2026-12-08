@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796773099411,
+  "lastUpdate": 1796774050852,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -718648,6 +718648,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1924905823799996,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a5cb5a560ab875cb91fdfaf397fdb6f2d74c42e",
+          "message": "test(pkg): a locked compiler's tools need its whole installation (#17577)\n\nRecords the current behaviour with a compiler from a lock directory: a\nrule running one of its tools depends only on the tool, so the\nrelocatable compiler's `ocaml` and `ocamlmklib` launchers fail in a\nsandbox without the runtime installed next to them. The fix is in\n#17571.\n\nSplit out of #16995.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-09T00:39:37+01:00",
+          "tree_id": "624fe3de92b69e46930e3f6260341049667ce11a",
+          "url": "https://github.com/ocaml/dune/commit/2a5cb5a560ab875cb91fdfaf397fdb6f2d74c42e"
+        },
+        "date": 1796773596052,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7319628145199997,
             "unit": "seconds"
           }
         ]

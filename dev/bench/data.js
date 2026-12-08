@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796772732419,
+  "lastUpdate": 1796772821154,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -718561,6 +718561,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1650815808933337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1fd3ef778aee8fe09e8b0cdb43ea62aadc648533",
+          "message": "test: a package directory outside its project (#17576)\n\nRecords the current behaviour of a package's `(dir <path>)` pointing\noutside its nested project: `..`, `../other` and `../sub2` are silently\naccepted, and an absolute path such as `/tmp` gives an internal error.\nThe fix is in #17572.\n\nSplit out of #16995.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-09T00:21:50+01:00",
+          "tree_id": "a0fd0c078197be59a3049d18b26d39e6d8a8427f",
+          "url": "https://github.com/ocaml/dune/commit/1fd3ef778aee8fe09e8b0cdb43ea62aadc648533"
+        },
+        "date": 1796772461150,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1924905823799996,
             "unit": "seconds"
           }
         ]

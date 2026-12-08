@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796771201706,
+  "lastUpdate": 1796771476715,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513791,6 +513791,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43108826857333343,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "00d33cb90da8a8b6998ab2f62d3a414440008cd1",
+          "message": "feat(nix): use cached OCaml with opt-in frame pointers (#17502)\n\nUse the cached `ocamlPackages_5_5_no_flambda` package set for the\ndefault shell and keep `.#fp` for profiling.\n\nBuilds on #17475 and nix-ocaml/nix-overlays#2864.\n\n01a24c32-09b0-7433-84ad-8cc35fde6212",
+          "timestamp": "2026-12-08T14:54:34-08:00",
+          "tree_id": "59936017418fe4c16a01be22db716ebc8a781687",
+          "url": "https://github.com/ocaml/dune/commit/00d33cb90da8a8b6998ab2f62d3a414440008cd1"
+        },
+        "date": 1796771474824,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.554293652519995,
             "unit": "seconds"
           }
         ]

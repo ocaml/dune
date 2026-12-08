@@ -249,3 +249,26 @@ let%expect_test "drawing titled borders clips titles and preserves multiline con
     |║second  ║|
     |╚════════╝| |}]
 ;;
+
+let%expect_test "nested message styles (currently ignored)" =
+  let actual =
+    Drawing.pp_to_image
+      ~w:80
+      (Pp.tag
+         User_message.Style.Error
+         (Pp.concat
+            [ Pp.verbatim "before"
+            ; Pp.tag User_message.Style.Warning (Pp.verbatim "inside")
+            ; Pp.verbatim "after"
+            ]))
+  in
+  let expected =
+    I.hcat
+      [ I.string A.(st bold ++ fg red) "before"
+      ; I.string A.(st bold ++ fg magenta) "inside"
+      ; I.string A.(st bold ++ fg red) "after"
+      ]
+  in
+  printfn "nested style preserved: %b" (String.equal (render actual) (render expected));
+  [%expect {| nested style preserved: false |}]
+;;

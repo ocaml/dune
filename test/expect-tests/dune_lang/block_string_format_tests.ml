@@ -10,15 +10,22 @@ let parsed_value input =
 ;;
 
 (* Print the formatted input, and report if formatting changes the parsed
-   value, leaves trailing whitespace, or is not idempotent. Expect blocks
-   ignore blank lines and trailing whitespace, so check them here. *)
+   value, is not idempotent, or adds whitespace that expect blocks would hide:
+   whitespace-only lines, or anything but a single final newline. Trailing
+   whitespace inside a block line is part of its value. *)
 let test version input =
   let formatted = Dune_lang.Format.format_string ~version input in
   print_string formatted;
   if not (String.equal (parsed_value input) (parsed_value formatted))
   then print_endline "Error: formatting changed the parsed value";
-  if List.exists (String.split_lines formatted) ~f:(String.ends_with ~suffix:" ")
-  then print_endline "Error: trailing whitespace";
+  if
+    List.exists (String.split_lines formatted) ~f:(fun line ->
+      (not (String.is_empty line)) && String.for_all line ~f:(Char.equal ' '))
+  then print_endline "Error: whitespace-only line";
+  if
+    (not (String.ends_with ~suffix:"\n" formatted))
+    || String.ends_with ~suffix:"\n\n" formatted
+  then print_endline "Error: output does not end in a single newline";
   let reformatted = Dune_lang.Format.format_string ~version formatted in
   if not (String.equal formatted reformatted)
   then Printf.printf "Error: formatting is not idempotent:\n%s" reformatted
@@ -229,4 +236,121 @@ let%expect_test "dune lang 3.25" =
       "\> %{y}
 )|};
   [%expect {| (echo "%{x}\n\%{y}\n") |}]
+;;
+
+let%expect_test "trailing spaces in block lines" =
+  test (3, 26) "\"\\> foo  \n\"\\| bar \n";
+  [%expect {| "foo  \nbar \n" |}]
+;;
+
+let%expect_test "nested singleton lists without block strings" =
+  test (2, 7) "(x (((a b) (c d))))";
+  test (3, 25) "(x (((a b) (c d))))";
+  test (3, 26) "(x (((a b) (c d))))";
+  [%expect
+    {|
+    (x (((a b) (c d))))
+    (x (((a b) (c d))))
+    (x (((a b) (c d))))
+    |}]
+;;
+
+let%expect_test "long nested singleton list before 2.8" =
+  test
+    (2, 7)
+    "((((a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n \
+     o p q r s t u v w x y z))))";
+  [%expect
+    {|
+    ((((a
+        b
+        c
+        d
+        e
+        f
+        g
+        h
+        i
+        j
+        k
+        l
+        m
+        n
+        o
+        p
+        q
+        r
+        s
+        t
+        u
+        v
+        w
+        x
+        y
+        z
+        a
+        b
+        c
+        d
+        e
+        f
+        g
+        h
+        i
+        j
+        k
+        l
+        m
+        n
+        o
+        p
+        q
+        r
+        s
+        t
+        u
+        v
+        w
+        x
+        y
+        z))))
+    |}]
+;;
+
+let%expect_test "comment in a nested singleton list" =
+  test
+    (3, 26)
+    {|(a ((b ; c
+ d)))|};
+  [%expect {| (a ((b d))) |}]
+;;
+
+let%expect_test "escapes in an escaped line" =
+  test (3, 26) "\"\\| \\x41\\065 \\\"q\\\" \\010\\x0a \\t\\\\ \\%{x}\n";
+  [%expect {| "AA \"q\" \n\n \t\\ \%{x}\n" |}]
+;;
+
+let%expect_test "carriage returns in block lines" =
+  test (3, 26) "(a \"\\> one\rtwo\n)";
+  test (3, 26) "(a \"\\> crlf\r\n\"\\| esc\\\r\n\"\\> tail\r\n)";
+  [%expect
+    {|
+    (a "one\rtwo\n")
+    (a "crlf\r\nesctail\r\n")
+    |}]
+;;
+
+let%expect_test "block lines ending in a line continuation" =
+  test (3, 26) "(a \"\\| foo\\\n \"\\| bar\\\n b)";
+  test (3, 26) "(a \"\\| foo\\\n\n \"\\| bar\n)";
+  [%expect
+    {|
+    (a "foobar" b)
+    (a "foo" "bar\n")
+    |}]
+;;
+
+let%expect_test "empty, blank and tab-indented lines" =
+  test (3, 26) "(a \"\\|\n\"\\> \n\"\\| \tx\t\n)";
+  [%expect {| (a "\n\n\tx\t\n") |}]
 ;;

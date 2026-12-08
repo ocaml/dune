@@ -26,8 +26,15 @@ module
   >    (generated_entry_point C)))
   > EOF
 
-  $ dune build 2>&1 | grep link_many -m 1 -A 2
-    ("link_many: unable to find module",
-     { main_module_name = "Libzstd__type_gen"
-     ; modules =
+  $ dune build
+  File "dune", line 3, characters 10-26:
+  3 |  (modules Type_description)
+                ^^^^^^^^^^^^^^^^
+  Error: The (ctypes) field needs the following modules, but they are excluded
+  by the (modules) field:
+  - Libzstd__type_gen
+  - Libzstd__c_generated_types
+  - Types_generated
+  - C
+  Hint: Add these modules to the (modules) field.
   [1]

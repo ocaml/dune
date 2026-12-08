@@ -42,7 +42,19 @@ Reproduction case for https://github.com/ocaml/dune/issues/12018
   > EOF
 
   $ LIBEX=$(realpath "$PWD/libexample")
-  $ DYLD_LIBRARY_PATH="$LIBEX" LD_LIBRARY_PATH="$LIBEX" PKG_CONFIG_PATH="$LIBEX/pkgconfig" PKG_CONFIG_ARGN="--define-prefix" dune exec ./foo.exe 2>&1 | grep -A 1 'Description:'
-  Description:
-    ("link_many: unable to find module",
+  $ DYLD_LIBRARY_PATH="$LIBEX" LD_LIBRARY_PATH="$LIBEX" PKG_CONFIG_PATH="$LIBEX/pkgconfig" PKG_CONFIG_ARGN="--define-prefix" dune exec ./foo.exe
+  File "dune", line 3, characters 10-13:
+  3 |  (modules foo)
+                ^^^
+  Error: The (ctypes) field needs the following modules, but they are excluded
+  by the (modules) field:
+  - Function_description
+  - Type_description
+  - Libexample__function_gen__Function_description__Functions
+  - Libexample__c_generated_functions__Function_description__Functions
+  - Libexample__type_gen
+  - Libexample__c_generated_types
+  - Types_generated
+  - C
+  Hint: Add these modules to the (modules) field.
   [1]

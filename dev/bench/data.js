@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796692972024,
+  "lastUpdate": 1796693119297,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716415,6 +716415,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.24478931928,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "31e9de0430eac81da18105c3406cad85053b16ce",
+          "message": "test(install): cover destinations across packages and lookups (#17537)\n\nRecord current multi-package and lookup behavior for `install`\ndestinations that leave their section or escape the prefix. Covers how\nan escaping destination in one package blocks another package's\n`.install` file (while leaving its `dune-package` file unaffected), and\nhow an in-prefix destination leaving its section causes `%{pkg:...}`\nlookups in the workspace as well as `%{pkg:...}` and `(package ...)`\nlookups from an installed prefix to fail.\n\nRefs #17429",
+          "timestamp": "2026-12-08T01:53:50+01:00",
+          "tree_id": "bf61ec4d9363d863c410e76eaff409b8f2c1e58d",
+          "url": "https://github.com/ocaml/dune/commit/31e9de0430eac81da18105c3406cad85053b16ce"
+        },
+        "date": 1796692663215,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.77993268058,
             "unit": "seconds"
           }
         ]

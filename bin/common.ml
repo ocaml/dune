@@ -417,17 +417,44 @@ let display_term =
              ~doc:(Some "Same as $(b,--display verbose)"))
      in
      Option.some_if verbose Dune_config.Display.verbose)
-    Arg.(
-      let doc =
-        let all = Display.all |> List.map ~f:fst |> String.enumerate_or in
-        sprintf
-          "Control the display mode of Dune. See $(b,dune-config\\(5\\)) for more \
-           details. Valid values for this option are %s."
-          all
-      in
-      value
-      & opt (some (enum Display.all)) None
-      & info [ "display" ] ~docs:copts_sect ~docv:"MODE" ~doc:(Some doc))
+    (let+ display =
+       Arg.(
+         let doc =
+           let all = Display.all |> List.map ~f:fst |> String.enumerate_or in
+           sprintf
+             "Control the display mode of Dune. See $(b,dune-config\\(5\\)) for more \
+              details. Valid values for this option are %s."
+             all
+         in
+         let conv =
+           let enum_conv = enum Display.all in
+           let parser s =
+             if String.equal s "tui"
+             then Ok `Tui
+             else Result.map (Arg.Conv.parser enum_conv s) ~f:(fun d -> `Display d)
+           in
+           let pp fmt = function
+             | `Tui -> Format.pp_print_string fmt "tui"
+             | `Display d -> Arg.Conv.pp enum_conv fmt d
+           in
+           let completion =
+             Arg.Completion.make (fun _ ~token ->
+               Ok
+                 (List.filter_map Display.all ~f:(fun (s, _) ->
+                    Option.some_if
+                      (String.starts_with ~prefix:token s)
+                      (Arg.Completion.string s))))
+           in
+           Arg.Conv.make ~docv:"MODE" ~parser ~pp ~completion ()
+         in
+         value
+         & opt (some conv) None
+         & info [ "display" ] ~docs:copts_sect ~docv:"MODE" ~doc:(Some doc))
+     in
+     match display with
+     | None -> None
+     | Some (`Display d) -> Some d
+     | Some `Tui -> User_error.raise [ Pp.text Display.tui_removed_message ])
 ;;
 
 let shared_with_config_file ~allow_pkg_flag =

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796699836958,
+  "lastUpdate": 1796712423406,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716908,6 +716908,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0911358990666664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4adaec16ba020610c714f0142f1d2e63de972a12",
+          "message": "refactor(rules): restrict Format_generated.format_diff to build paths (#17492)\n\nFormat_generated.format_diff previously accepted Path.t for source even\nthough Cinaps, inline tests, and PPX callers already have Path.Build.t\nand sandboxing ocamlformat_action rejects source-tree paths.\n\nNarrow format_diff to source:Path.Build.t, drop the\nPath.as_in_source_tree\nbranch in Format_generated, and guard Path.as_in_build_dir at the diff?\ncall site in Action_unexpanded.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-08T14:32:27+08:00",
+          "tree_id": "bff35a375354726271177b6e44e38ed208dbee4a",
+          "url": "https://github.com/ocaml/dune/commit/4adaec16ba020610c714f0142f1d2e63de972a12"
+        },
+        "date": 1796711967832,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.727173140946667,
             "unit": "seconds"
           }
         ]

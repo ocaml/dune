@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796695966115,
+  "lastUpdate": 1796696494359,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716647,6 +716647,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8426566286,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad3ee96f5122bea39bed9e2606be2e926bcb3b90",
+          "message": "test(pkg): preserve overlays excluded from workspace sources (#17520)\n\nAdd coverage for the current handling of package `.files` overlays:\n\n- Files in hidden subdirectories.\n- Files in an excluded lock directory when package management is\nexplicitly enabled.\n- Files matched by `.gitignore` with `(gitignore enable)`.\n\nThis establishes a baseline for evaluating the lock-directory refactor\nin #17493. It adds tests only; no implementation behavior changes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-08T09:56:18+08:00",
+          "tree_id": "7695a0c4391658dc15773685de12dc04078cae76",
+          "url": "https://github.com/ocaml/dune/commit/ad3ee96f5122bea39bed9e2606be2e926bcb3b90"
+        },
+        "date": 1796696121067,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2813080480066668,
             "unit": "seconds"
           }
         ]

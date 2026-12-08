@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796697043779,
+  "lastUpdate": 1796697050242,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -512718,6 +512718,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 37.40116024641333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f6e2364a7bbc25cf279f0b3754fff686dc1d0a9c",
+          "message": "test(tui): demonstrate lost nested message styles (#17518)\n\nA warning nested inside an error should use its own color, then restore\nthe\nouter error style. Record that the current renderer drops the nested\ntag.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-08T10:15:18+08:00",
+          "tree_id": "2af18a3c0465f950f05954726edab8005c1bed38",
+          "url": "https://github.com/ocaml/dune/commit/f6e2364a7bbc25cf279f0b3754fff686dc1d0a9c"
+        },
+        "date": 1796697049347,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36390310233999995,
             "unit": "seconds"
           }
         ]

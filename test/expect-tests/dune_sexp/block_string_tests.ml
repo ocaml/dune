@@ -158,3 +158,24 @@ let%expect_test "abstract: block string with pform" =
   print_abstract_csts input;
   [%expect {| template "\"hello %{name}\\n\"" |}]
 ;;
+
+let%expect_test "parse: quoted string after a lexing error in a block string" =
+  (match
+     Dune_sexp.Parser.parse_string
+       ~fname:"test"
+       ~mode:Many
+       {|"\| a
+"\|b
+|}
+   with
+   | _ -> print_endline "parsed"
+   | exception User_error.E _ -> print_endline "error");
+  Dune_sexp.Parser.parse_string ~fname:"test" ~mode:Many {|"foo"|}
+  |> List.iter ~f:(fun ast ->
+    print_endline (Dune_sexp.Ast.remove_locs ast |> Dune_sexp.to_dyn |> Dyn.to_string));
+  [%expect
+    {|
+    error
+    "foo"
+    |}]
+;;

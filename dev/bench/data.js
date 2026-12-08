@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796761879335,
+  "lastUpdate": 1796762140315,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513443,6 +513443,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36144571942000003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2cf4d6444f38189841c09e3dfbf8b879449a425",
+          "message": "test(pkg): show crash with an OCaml 4.x compiler built in _build (#17568)\n\n## Description\n\nAdds a cram test reproducing an internal error when a locked OCaml 4.x\ncompiler installs its standard library inside the package's target\ndirectory in `_build`:\n\n```\n(\"as_outside_build_dir_exn\",\n { path = In_build_dir \"_private/default/.pkg/mycaml/target/lib/ocaml/bigarray.cma\" })\nCalled from Dune_findlib__Meta.pre_ocaml_5_builtins\nCalled from Dune_rules__Findlib.DB.create\n```\n\nThe test uses a fake 4.14.1 compiler package whose `ocamlc -config`\nreports a `standard_library` inside its own install target. The test\nrecords the current crash; the fix follows in a separate PR.\n\n## Related Issue and Motivation\n\nReproduces #17567.\n\nThis affects real projects: with dune 3.25.0, locking `ocaml = 4.14.3`\nfrom the default `relocatable` repository and running `dune build`\ncrashes the same way. I bisected it to 410c1f18c97a (\"fix(lib_config):\ntry to localize the stdlib_dir\", from #16374): the stdlib path is now\nclassified as `In_build_dir`, and the pre-OCaml 5 builtin detection in\n`src/dune_findlib/meta.ml` only accepts paths outside `_build`. 5.x\ncompilers are unaffected because they ship META files and skip that\ncode. Since #17132, non-relocatable 4.x compilers also install into\n`_build` and hit the same crash.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-08T21:20:25+01:00",
+          "tree_id": "2e89fcf80ce5a6b6a61d15f1a101f337b6ed36c5",
+          "url": "https://github.com/ocaml/dune/commit/b2cf4d6444f38189841c09e3dfbf8b879449a425"
+        },
+        "date": 1796762138356,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 50.42992043222,
             "unit": "seconds"
           }
         ]

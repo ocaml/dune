@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796699829601,
+  "lastUpdate": 1796699836958,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -512776,6 +512776,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.41450237583334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "61db394ef6331ae476696cae08443ea05c8a3234",
+          "message": "test(describe): cover discovered cram tests (#17545)\n\nExtend `test/blackbox-tests/test-cases/describe/describe-tests.t` to\ncover\ndirectory cram tests (`dirtest.t/run.t`), multiple `(cram (package\n...))`\nstanzas, cram tests without an explicit `(cram ...)` stanza, and broken\ndirectory cram tests missing `run.t`.\n\nRecords the current behavior of `dune describe tests`, which reports\neach\n`(cram ...)` stanza as a single generic `(name cram)` entry targeting\n`@<dir>/runtest` and omits `.t` tests without a `(cram ...)` stanza.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-08T11:00:55+08:00",
+          "tree_id": "ac70f61a6764170ba6045bfb4d0982749a00797e",
+          "url": "https://github.com/ocaml/dune/commit/61db394ef6331ae476696cae08443ea05c8a3234"
+        },
+        "date": 1796699835869,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4570366732666667,
             "unit": "seconds"
           }
         ]

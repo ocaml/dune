@@ -19,7 +19,8 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
 
       Optional when the group declares a single tool, in which case the group
       is named after that tool. Required otherwise. Two groups may not share a
-      name.
+      name. A group named after the package of a builtin dev tool, such as
+      ``ocamlformat`` or ``ocaml-lsp-server``, replaces that dev tool.
 
    .. describe:: (tools <dep-specification> ...)
 

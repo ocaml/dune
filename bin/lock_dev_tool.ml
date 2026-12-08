@@ -284,12 +284,6 @@ let lock_ocamlformat () =
   lock_dev_tool_at_version Ocamlformat version
 ;;
 
-let lock_dev_tool dev_tool =
-  match (dev_tool : Dune_pkg.Dev_tool.t) with
-  | Ocamlformat -> lock_ocamlformat ()
-  | other -> lock_dev_tool_at_version other None
-;;
-
 (* A tool group inheriting [context] must use the version locked by [context]
    of its compiler and of the [shared_packages], and of everything these
    depend on. This is expressed as conflicts with every other version, so that
@@ -360,4 +354,26 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
       ~conflicts
   in
   solve ~name ~lock_dir_config ~project_pins ~local_package
+;;
+
+(* A tool group named after a builtin dev tool replaces it. Like the builtin,
+   it is only locked when its lock dir is missing. *)
+let lock_dev_tool dev_tool =
+  let open Memo.O in
+  let name = Dune_pkg.Dev_tool.tool_name dev_tool in
+  let* workspace = Workspace.workspace () in
+  match
+    List.find workspace.tool_groups ~f:(fun group ->
+      String.equal (Workspace.Tool_group.name group) name)
+  with
+  | Some group ->
+    let* lock_dir_exists =
+      Dune_engine.Fs_memo.dir_exists
+        (Path.Outside_build_dir.External (Dune_rules.Lock_dir.tool_external_lock_dir name))
+    in
+    if lock_dir_exists then Memo.return () else lock_tool_group group
+  | None ->
+    (match (dev_tool : Dune_pkg.Dev_tool.t) with
+     | Ocamlformat -> lock_ocamlformat ()
+     | other -> lock_dev_tool_at_version other None)
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796728655536,
+  "lastUpdate": 1796728699655,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513095,6 +513095,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5019776041066667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4b98bd887ccc1a89a27bdaba98b70beedac9d5f2",
+          "message": "test(dune_lang): show how block strings are formatted (#17542)\n\nAdd expect tests recording current `Dune_lang.Format.format_string`\nbehavior for block strings at language versions 3.25 and 3.26, verifying\nsemantic preservation and idempotence on each case. Covers escaped, raw,\nmixed, empty, consecutive, and nested blocks alongside pforms, escape\nsequences, line continuations, CRLF endings, missing trailing newlines,\nand double quotes, all currently emitted as ordinary quoted strings.\n\nRefs #13758",
+          "timestamp": "2026-12-08T11:57:54+01:00",
+          "tree_id": "fb1579714c8f374ac2e3d86b08d0816fdae489ee",
+          "url": "https://github.com/ocaml/dune/commit/4b98bd887ccc1a89a27bdaba98b70beedac9d5f2"
+        },
+        "date": 1796728697264,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.868807918419996,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796772448226,
+  "lastUpdate": 1796772725486,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513849,6 +513849,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4700354267733333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "337ef954fe30a4dfffebae97ababb531cd6e5719",
+          "message": "Report modules excluded by (modules) (#17570)\n\n## Description\n\nWhen a `(modules ...)` field leaves out the stub generator modules of\n`(ctypes)`, dune fails with the internal error `link_many: unable to\nfind module`. It now reports the missing modules at the `(modules)`\nfield:\n\n```\nError: The (ctypes) field needs the following modules, but they are excluded\nby the (modules) field:\n- Libc__function_gen__Function_description__Functions\n- Libc__c_generated_functions__Function_description__Functions\n- Libc__type_gen\n- Libc__c_generated_types\n- Types_generated\n- C\nHint: Add these modules to the (modules) field.\n```\n\nThe error is raised only when a generator module is missing, which\nalways crashed before. Leaving out unused generated modules, such as\n`C`, still builds. The list includes every missing generated module,\nplus the functor modules when they are defined in the same directory, so\nadding what it lists gives a working build.\n\n## Related Issue and Motivation\n\n- Fixes #10285\n- Fixes #12018\n\nThe first commit reproduces the library case from #10285. The second\nadds the check, which flips that test and the existing\n`exclude-generated-module.t` and\n`generated-entry-point-linking-gh12018.t`.\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-09T00:15:34+01:00",
+          "tree_id": "1614ba578fec61e2d18f703d233067bb5392a325",
+          "url": "https://github.com/ocaml/dune/commit/337ef954fe30a4dfffebae97ababb531cd6e5719"
+        },
+        "date": 1796772723850,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.93755926273334,
             "unit": "seconds"
           }
         ]

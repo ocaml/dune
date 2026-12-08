@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796738115346,
+  "lastUpdate": 1796738123364,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513182,6 +513182,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.09543124604,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e6cbf3612003e388d151f37bff8d92a08e3e546",
+          "message": "test(dune_sexp): parse after a lexing error in a block string (#17558)\n\nAdd an expect test checking that `Dune_sexp.Parser.parse_string` parses\na subsequent quoted string cleanly after a lexing error in a multi-line\nblock string (a continuation line missing a space after `\"\\|`). This\nguards against lexer state leaking across parses when lexing fails\nmid-token.\n\nRefs #13758",
+          "timestamp": "2026-12-08T14:35:27+01:00",
+          "tree_id": "a41e8568829e2a0fb8775341a363fd9c4c4ab264",
+          "url": "https://github.com/ocaml/dune/commit/7e6cbf3612003e388d151f37bff8d92a08e3e546"
+        },
+        "date": 1796738122469,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5071268017466668,
             "unit": "seconds"
           }
         ]

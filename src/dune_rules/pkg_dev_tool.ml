@@ -13,15 +13,11 @@ let install_path_base =
        ])
 ;;
 
-let universe_install_path t =
-  Path.Build.relative
-    (Lazy.force install_path_base)
-    (Package.Name.to_string @@ package_name t)
-;;
+let universe_install_path name = Path.Build.relative (Lazy.force install_path_base) name
 
 let exe_path t =
   Path.Build.L.relative
-    (universe_install_path t)
+    (universe_install_path (tool_name t))
     (Package.Name.to_string (package_name t)
      :: "target"
      :: exe_path_components_within_package t)

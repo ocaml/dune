@@ -83,6 +83,8 @@ let package_name = function
   | Merlin -> Package_name.of_string "merlin"
 ;;
 
+let tool_name t = Package_name.to_string (package_name t)
+
 let of_package_name package_name =
   match Package_name.to_string package_name with
   | "ocamlformat" -> Ocamlformat

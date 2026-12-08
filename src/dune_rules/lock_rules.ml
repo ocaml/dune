@@ -404,13 +404,9 @@ let setup_lock_rules_with_source (workspace : Workspace.t) ~dir ~lock_dir =
   | `Generated -> Memo.return (setup_lock_rules ~dir ~lock_dir)
 ;;
 
-let setup_dev_tool_lock_rules ~dir dev_tool =
-  let package_name = Dev_tool.package_name dev_tool in
-  let dev_tool_name = Dune_lang.Package_name.to_string package_name in
-  let dir = Path.Build.relative dir dev_tool_name in
-  let lock_dir =
-    Path.Outside_build_dir.External (dev_tool |> Lock_dir.dev_tool_external_lock_dir)
-  in
+let setup_tool_lock_rules ~dir name =
+  let dir = Path.Build.relative dir name in
+  let lock_dir = Path.Outside_build_dir.External (Lock_dir.tool_external_lock_dir name) in
   setup_copy_rules ~dir ~lock_dir
 ;;
 
@@ -428,8 +424,8 @@ let setup_rules ~components ~dir =
   | ".lock" :: _ :: _ -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
   | [ ".dev-tool-locks" ] ->
     Memo.List.fold_left Dev_tool.all ~init:empty ~f:(fun rules dev_tool ->
-      let+ dev_tool_rules = setup_dev_tool_lock_rules ~dir dev_tool in
-      Gen_rules.combine rules dev_tool_rules)
+      let+ tool_rules = setup_tool_lock_rules ~dir (Dev_tool.tool_name dev_tool) in
+      Gen_rules.combine rules tool_rules)
   | [] ->
     let sub_dirs = [ Filename.lock_dir_basename; Filename.dev_tool_locks_dir_basename ] in
     let build_dir_only_sub_dirs =

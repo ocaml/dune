@@ -5,10 +5,15 @@ type t =
   | Dune of Dune_lang.Syntax.Version.t
   | Ocamlformat of Ml_kind.t
 
-let rec subdirs_until_root dir =
-  match Path.parent dir with
-  | None -> [ dir ]
-  | Some parent -> dir :: subdirs_until_root parent
+let subdirs_until_root dir =
+  let ctx_dir, sub_dir = Path.Build.extract_build_context_dir_exn dir in
+  let rec loop sub_dir =
+    let p = Path.build (Path.Build.append_source ctx_dir sub_dir) in
+    match Path.Source.parent sub_dir with
+    | None -> [ p ]
+    | Some parent -> p :: loop parent
+  in
+  loop sub_dir
 ;;
 
 let ocamlformat_flag = function
@@ -24,9 +29,9 @@ let ocamlformat_dev_tool_lock_dir_exists () =
     Fs_memo.dir_exists (Path.Outside_build_dir.External path)
 ;;
 
-let ocamlformat_config_deps ~source =
+let ocamlformat_config_deps ~dir =
   let names = [ ".ocamlformat"; ".ocamlformat-ignore"; ".ocamlformat-enable" ] in
-  subdirs_until_root (Path.parent_exn source)
+  subdirs_until_root dir
   |> List.concat_map ~f:(fun dir -> List.map names ~f:(Path.relative dir))
   |> Action_builder.paths_existing
 ;;
@@ -111,7 +116,7 @@ let ocamlformat_action ~expander ~dir ~source ~target kind =
   in
   let* ocamlformat_is_locked =
     Action_builder.of_memo (ocamlformat_dev_tool_lock_dir_exists ())
-  and* () = ocamlformat_config_deps ~source:(Path.build source) in
+  and* () = ocamlformat_config_deps ~dir:(Path.Build.parent_exn source) in
   if ocamlformat_is_locked
   then (
     let path = Path.build (Pkg_dev_tool.exe_path Ocamlformat) in

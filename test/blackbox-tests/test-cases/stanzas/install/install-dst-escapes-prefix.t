@@ -210,9 +210,8 @@ in the sysroot of a findlib toolchain:
     ("[as_in_source_tree_exn] called on something not in source tree",
      { t = In_build_dir "x" })
   [1]
-  $ find _build/_private/default/.packages -path '*/_build/x' \
+  $ find _build/_private/default/.packages -path '*/_build/x' 2>/dev/null \
   >   | sed 's/[0-9a-f]\{32\}/$DIGEST/'
-  find: '_build/_private/default/.packages': No such file or directory
   [1]
   $ mkdir -p etc/findlib.conf.d
   $ touch etc/findlib.conf etc/findlib.conf.d/foo.conf

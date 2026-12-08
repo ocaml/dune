@@ -41,7 +41,7 @@ The template is only part of the opam file when opam files are generated:
   Solution for dune.lock:
   - bar.0.0.1
 
-Templates inside the opam/ directory are not read:
+Templates inside the opam/ directory:
 
   $ cat > dune-project <<EOF
   > (lang dune 3.13)
@@ -79,6 +79,35 @@ The template of a dune project pinned with the (pin) stanza is respected too:
   Solution for dune.lock:
   - bar.0.0.1
   - foo.dev
+
+Templates inside the opam/ directory of a pinned project:
+
+  $ cat > _foo/dune-project <<EOF
+  > (lang dune 3.13)
+  > (generate_opam_files true)
+  > (opam_file_location inside_opam_directory)
+  > (package
+  >  (name foo)
+  >  (allow_empty)
+  >  (depends bar))
+  > EOF
+  $ mkdir _foo/opam
+  $ mv _foo/foo.opam.template _foo/opam/
+
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - bar.0.0.1
+  - foo.dev
+
+  $ rm -r _foo/opam
+  $ cat > _foo/dune-project <<EOF
+  > (lang dune 3.13)
+  > (generate_opam_files true)
+  > (package
+  >  (name foo)
+  >  (allow_empty)
+  >  (depends bar))
+  > EOF
 
 A template may set opam-version itself:
 

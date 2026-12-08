@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796738123364,
+  "lastUpdate": 1796744173524,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -717517,6 +717517,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.778984644633334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2087dfd94a767f756c7a1facf2f4b45e62bf05da",
+          "message": "refactor(rules): stop ocamlformat config lookup at context root (#17485)\n\nFormat_generated.subdirs_until_root walked Path.parent all the way to\nPath.Build.root (_build), probing _build/.ocamlformat,\n_build/.ocamlformat-ignore, and _build/.ocamlformat-enable.\n\nRestrict Format_generated.ocamlformat_config_deps to dir:Path.Build.t\nand Format_generated.format_diff to source:Path.Build.t so lookup walks\nPath.Source.parent and stays within the build context with no non-build\nfallback.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-08T23:21:54+08:00",
+          "tree_id": "d9051f90f5c9ec45910b223417b5bb89b7e01080",
+          "url": "https://github.com/ocaml/dune/commit/2087dfd94a767f756c7a1facf2f4b45e62bf05da"
+        },
+        "date": 1796743732468,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.8224005230733327,
             "unit": "seconds"
           }
         ]

@@ -10,7 +10,7 @@ Demonstrate the build command we construct for different types of projects:
   > (generate_opam_files true)
   > (package (name template)  (allow_empty))
   > EOF
-  $ cat >_template/mixed.opam.template <<EOF
+  $ cat >_template/template.opam.template <<EOF
   > build: [ "echo" "template" ]
   > EOF
 

@@ -18,7 +18,6 @@ EOF
   mkdir -p vendor/pp/src
   mkdir -p vendor/re/src
   mkdir -p vendor/spawn/src
-  mkdir -p vendor/uutf
 
   mkdir bin
 
@@ -35,7 +34,6 @@ module Spawn = Spawn
 module Re = Re
 module Csexp = Csexp
 module Pp = Pp
-module Uutf = Uutf
 EOF
 }
 

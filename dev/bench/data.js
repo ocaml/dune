@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796762148018,
+  "lastUpdate": 1796762595511,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -717952,6 +717952,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.043565179073333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42f9368082695093f13ea858e759c410b8545f24",
+          "message": "perf(dune_sexp): lex runs of plain characters in quoted strings at once (#17566)\n\n## Description\n\nThe sexp lexer handles every character of a quoted string with a\nseparate lexer call. This PR adds a `quoted_text+` rule to\n`quoted_string` in `otherlibs/stdune/src/dune_sexp/lexer.mll`. The rule\nmatches a run of characters that stand for themselves (anything but `\"`,\n`\\`, `%`, `\\n` and `\\r`) as one lexeme. Escapes, pforms and newlines\nstill go through the existing rules, so values, locations and errors are\nunchanged.\n\n## Benchmark\n\nParsing with `Dune_sexp.Parser.parse_string`, release build, compared\nwith the parent commit. Method: 10 interleaved rounds pinned to one\ncore, median of paired per-round ratios, allocation from `Gc.counters`,\nand user-space instructions from `perf stat`.\n\n| Input | Mode | Time | Minor words | Instructions |\n|---|---|---|---|---|\n| Quoted-string-heavy (5 MB) | AST (`Many`) | **-55.4%** | **-72.4%** |\n**-49.2%** |\n| Quoted-string-heavy (5 MB) | CST | **-52.5%** | **-70.7%** |\n**-46.2%** |\n| 20 MB synthetic dune file | AST / CST | -2.4% / -1.0% | -7.0% / -6.2%\n| -1.87% / -1.59% |\n| The dune repo's 1884 dune files | AST / CST | +0.2% / +1.8% | -2.8% /\n-2.5% | -1.46% / -0.05% |\n| Comment- and block-string-heavy | AST / CST | within ±0.5% | 0% | 0% |\n\nOn the repo's dune files, the CST timing moves with fewer instructions\nand less allocation, so it's code-layout noise. Comment- and\nblock-string-heavy input doesn't reach the new rule, and executes\nexactly the same instructions as before.\n\nEnd to end, the gain isn't measurable: parsing all dune files of the\ndune repo is about 3 ms of a 4.5 s warm `dune rules -r @check`.\n\nValues, locations and error messages are byte-identical to the parent\ncommit on 66 tricky inputs, 22 of them errors. Each input was checked in\nAST mode, in CST mode, and with the lexbuf refilled one byte at a time.\nThe inputs include lone CR, CRLF, a lone `%`, escapes, pforms, escaped\nnewlines, unterminated strings, non-ASCII, and a 10 000-character\nstring.\n\nNo changelog entry, as this is an implementation-only change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-08T21:33:05+01:00",
+          "tree_id": "f7450e7e32a8e712bfca91c9f7c54d914a081000",
+          "url": "https://github.com/ocaml/dune/commit/42f9368082695093f13ea858e759c410b8545f24"
+        },
+        "date": 1796762318727,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.69296937562,
             "unit": "seconds"
           }
         ]

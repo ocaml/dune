@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796766079354,
+  "lastUpdate": 1796766351808,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513733,6 +513733,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.38592176988666677,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "99fe90f2dca5092c91d08a715aaf6a4a188bdd76",
+          "message": "test(ctypes): reproduce internal error with (modules) in a library (#17575)\n\n## Description\n\nA library with a (ctypes) field whose (modules) field lists only the\nhand-written modules fails with \"link_many: unable to find module\"\n(#10285), the library counterpart of #12018.\n\n## Related Issue and Motivation\n\nThis is a preparation of the actual fix in PR #17570, as requested by\n@Alizter in comment\nhttps://github.com/ocaml/dune/pull/17570#issuecomment-7531289223 .\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [ ] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [ ] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-08T22:19:45+01:00",
+          "tree_id": "d26f5a4cb1aca8bb132a1b5c3ef9a313d1f857a8",
+          "url": "https://github.com/ocaml/dune/commit/99fe90f2dca5092c91d08a715aaf6a4a188bdd76"
+        },
+        "date": 1796766349742,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.557000902986665,
             "unit": "seconds"
           }
         ]

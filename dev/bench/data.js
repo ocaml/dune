@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796690781259,
+  "lastUpdate": 1796690957523,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716154,6 +716154,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.180760421186667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3c8c06826254e82721984caec73f0bb239bc5ae",
+          "message": "test(workspaces): escape the install prefix in stanza-loading-errors (#17538)\n\nChange the invalid `bin` install destination in\n`stanza-loading-errors.t` from `../tool` to `../../tool`. `../tool`\nstays inside the installation prefix and only fails today because binary\nindexing rejects leading `..`, whereas `../../tool` escapes the prefix\nand keeps the test exercising an invalid install destination.\n\nRefs #17429",
+          "timestamp": "2026-12-08T01:36:32+01:00",
+          "tree_id": "73a8122cc5cb22e4a219f05ed56b34408e43d040",
+          "url": "https://github.com/ocaml/dune/commit/a3c8c06826254e82721984caec73f0bb239bc5ae"
+        },
+        "date": 1796690596269,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2070500154466663,
             "unit": "seconds"
           }
         ]

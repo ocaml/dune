@@ -42,16 +42,7 @@ standard library inside its own target directory:
   > EOF
 
   $ dune build @foo 2>&1 | head -n 8
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("as_outside_build_dir_exn",
-     { path =
-         In_build_dir
-           "_private/default/.pkg/mycaml/target/lib/ocaml/bigarray.cma"
-  [1]
+  ok
 
   $ dune installed-libraries 2>&1 | grep -E 'bigarray|graphics|num'
-           "_private/default/.pkg/mycaml/target/lib/ocaml/bigarray.cma"
-  [1]
+  bigarray      (version: [distributed with OCaml])

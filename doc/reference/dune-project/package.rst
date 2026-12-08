@@ -36,9 +36,9 @@ is used when generating OPAM files (see :doc:`generate_opam_files`).
 
       .. versionadded:: 3.21
 
-      Assign this package its own directory, relative to the project root.
-      Stanzas belonging to the package must be in that directory or its
-      descendants.
+      Assign this package its own directory, relative to the project root. The
+      directory must be inside the project. Stanzas belonging to the package
+      must be in that directory or its descendants.
 
       The directory is exclusive to the package: no other package can use the
       same directory, and stanzas in it cannot belong to another package.

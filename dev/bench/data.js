@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796762840881,
+  "lastUpdate": 1796762927006,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -718039,6 +718039,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.69296937562,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e5464ccad0283625672c44e6f67d4eb157d337b",
+          "message": "perf(stdune): compare file names last in Loc.of_lexbuf checks (#17565)\n\n## Description\n\nEvery token location built by the sexp parser goes through\n`Position.equal` and `Loc.is_file_only` in\n`otherlibs/stdune/src/lexbuf.ml`. Both compared the file names first,\nwhich means a string comparison per token, usually against `\"<none>\"`.\nThis PR reorders the `&&` operands so the integer fields are compared\nfirst, and the string comparison is usually skipped. It's a pure\nreordering of side-effect-free comparisons, so behaviour is unchanged.\n\n## Benchmark\n\nParsing with `Dune_sexp.Parser.parse_string`, release build, compared\nwith the parent commit. Method: 10 interleaved rounds pinned to one\ncore, median of paired per-round ratios, allocation from `Gc.counters`,\nand user-space instructions from `perf stat`.\n\n| Input | Mode | Time | Minor words | Instructions |\n|---|---|---|---|---|\n| The dune repo's 1884 dune files | AST (`Many`) | -2.5% | 0% | -2.83% |\n| The dune repo's 1884 dune files | CST | -2.8% | 0% | -2.68% |\n| 20 MB synthetic dune file | AST / CST | -0.8% / -1.1% | 0% | -0.82% /\n-0.72% |\n| Comment-heavy (5 MB) | AST / CST | -1.7% / -1.5% | 0% | -0.98% /\n-0.61% |\n| Quoted-string-heavy (5 MB) | AST / CST | +2.3% / +1.9% | 0% | -0.37% /\n-0.35% |\n\nOn the quoted-string-heavy input, the slight slowdown comes with fewer\ninstructions and identical allocation. On a different base the same\nchange measured -3.4% there, so it's code-layout noise.\n\nEnd to end, the gain isn't measurable: parsing all dune files of the\ndune repo is about 3 ms of a 4.5 s warm `dune rules -r @check`.\n\nLocations, values and error messages are byte-identical to the parent\ncommit on 66 tricky inputs, 22 of them errors. Each input was checked in\nAST mode, in CST mode, and with the lexbuf refilled one byte at a time.\n\nNo changelog entry, as this is an implementation-only change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-08T21:34:19+01:00",
+          "tree_id": "7b3afac7f07ed9ab9563b763c861a4f33c2e35fc",
+          "url": "https://github.com/ocaml/dune/commit/7e5464ccad0283625672c44e6f67d4eb157d337b"
+        },
+        "date": 1796762471275,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.729140258493333,
             "unit": "seconds"
           }
         ]

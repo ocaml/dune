@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796722166212,
+  "lastUpdate": 1796722493225,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -512863,6 +512863,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5054375753400001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c4cff43f7be85bf6f82e91ac2c2893bbebdb9ec4",
+          "message": "perf(action): create copy destination parents once (#16827)\n\nCreate the destination parent once per copy action instead of once per\nfile.\n\nDepends on #16841.",
+          "timestamp": "2026-12-08T10:14:39+01:00",
+          "tree_id": "3c1b3bc036a08c17202384b9457b277bdb13eafe",
+          "url": "https://github.com/ocaml/dune/commit/c4cff43f7be85bf6f82e91ac2c2893bbebdb9ec4"
+        },
+        "date": 1796722491787,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.05911048338666,
             "unit": "seconds"
           }
         ]

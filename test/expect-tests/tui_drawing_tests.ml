@@ -14,6 +14,16 @@ let render image =
   Buffer.contents buffer
 ;;
 
+let print_image image =
+  let width, height = I.width image, I.height image in
+  printfn "%dx%d" width height;
+  for row = 0 to height - 1 do
+    let buffer = Buffer.create 128 in
+    Notty.Render.to_buffer buffer Notty.Cap.dumb (0, row) (width, 1) image;
+    printfn "|%s|" (Buffer.contents buffer)
+  done
+;;
+
 let%expect_test "8-bit drawing colors: palette, cube, and grayscale boundaries" =
   let colors =
     A.
@@ -143,4 +153,99 @@ let%expect_test "drawing preserves named ANSI colors and text attributes" =
   in
   printfn "%b" matches;
   [%expect {| true |}]
+;;
+
+let%expect_test "drawing expands tabs in every formatting box" =
+  let pp =
+    Pp.concat
+      ~sep:(Pp.char '|')
+      [ Pp.seq (Pp.char '!') (Pp.char '?')
+      ; Pp.char '\t'
+      ; Pp.verbatim "a\t界"
+      ; Pp.char '.'
+      ]
+  in
+  List.iter
+    [ Pp.box pp; Pp.vbox pp; Pp.hbox pp; Pp.hvbox pp; Pp.hovbox pp ]
+    ~f:(fun pp -> print_image (Drawing.pp_to_image ~w:80 pp));
+  print_image (Drawing.pp_to_image ~w:80 (Pp.hbox (Pp.text "x\ty")));
+  print_image (Drawing.pp_to_image ~w:80 Pp.nop);
+  [%expect
+    {|
+    13x1
+    |!?|  |a  界|.|
+    13x1
+    |!?|  |a  界|.|
+    13x1
+    |!?|  |a  界|.|
+    13x1
+    |!?|  |a  界|.|
+    13x1
+    |!?|  |a  界|.|
+    4x1
+    |x  y|
+    0x1
+    ||
+    |}]
+;;
+
+let%expect_test "drawing wraps break hints at narrow widths" =
+  let pp = Pp.concat ~sep:Pp.space [ Pp.verbatim "one"; Pp.verbatim "two" ] in
+  print_image (Drawing.pp_to_image ~w:4 (Pp.hvbox pp));
+  print_image (Drawing.pp_to_image ~w:80 (Pp.vbox pp));
+  print_image (Drawing.pp_to_image ~w:4 (Pp.hbox pp));
+  print_image
+    (Drawing.pp_to_image
+       ~w:80
+       (Pp.seq (Pp.verbatim "one") (Pp.seq Pp.newline (Pp.verbatim "two"))));
+  [%expect
+    {|
+    3x2
+    |one|
+    |two|
+    3x2
+    |one|
+    |two|
+    7x1
+    |one two|
+    3x2
+    |one|
+    |two| |}]
+;;
+
+let%expect_test "drawing horizontal rules at zero, one, and several cells" =
+  List.iter [ 0; 1; 3 ] ~f:(fun w ->
+    print_image (Drawing.horizontal_rule ~attr:A.empty ~w));
+  [%expect
+    {|
+    0x1
+    ||
+    1x1
+    |―|
+    3x1
+    |―――| |}]
+;;
+
+let%expect_test "drawing titled borders clips titles and preserves multiline content" =
+  List.iter
+    [ I.empty; I.string A.empty "x" ]
+    ~f:(fun image ->
+      print_image
+        (Drawing.box_with_title ~attr:A.empty ~title:"wide" ~title_attr:A.empty image));
+  let image = I.vcat [ I.string A.empty "abcdefgh"; I.string A.empty "second" ] in
+  print_image (Drawing.box_with_title ~attr:A.empty ~title:"Hi" ~title_attr:A.empty image);
+  [%expect
+    {|
+    2x2
+    |id|
+    |╚╝|
+    3x3
+    |wid|
+    |║x║|
+    |╚═╝|
+    10x4
+    |╔═╡ Hi ╞═╗|
+    |║abcdefgh║|
+    |║second  ║|
+    |╚════════╝| |}]
 ;;

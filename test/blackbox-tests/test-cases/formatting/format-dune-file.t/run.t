@@ -89,23 +89,38 @@ The same file, but in the current version:
     (action
      (run %{project_root}/src/let-syntax/pp.exe %{input-file}))))
 
-In multi-line strings, newlines are escaped, but their syntax is not preserved.
+For dune-lang 3.26, multi-line block strings are escaped and their syntax is
+not preserved:
 
-  $ dune format-dune-file <<EOF
+  $ dune format-dune-file --dune-version 3.26 <<EOF
   > (echo "\> multi
   >       "\> line
   >       "\> string
   >       "\| string
   > )
-  > 
+  > EOF
+  (echo "multi\nline\nstring\nstring\n")
+
+For older versions, multi-line strings are escaped:
+
+  $ dune format-dune-file --dune-version 3.25 <<EOF
+  > (echo "\> multi
+  >       "\> line
+  >       "\> string
+  >       "\| string
+  > )
+  > EOF
+  (echo "multi\nline\nstring\nstring\n")
+
+Regular quoted strings with embedded newlines are always escaped:
+
+  $ dune format-dune-file <<EOF
   > (echo "\
   > multi
   > line
   > string
   > ")
   > EOF
-  (echo "multi\nline\nstring\nstring\n")
-  
   (echo "multi\nline\nstring\n")
 
 Comments are preserved.
@@ -309,3 +324,46 @@ within Dune is always the directory directly containing the file.
    bbbbbbbbbbbbb
    ccccccccccccccccc
    dddddddddddddddddd)
+
+Block strings in long bash commands (3.26) lose their line breaks:
+
+  $ dune format-dune-file --dune-version 3.26 <<EOF
+  > (rule
+  >  (targets jumptbl.h)
+  >  (mode fallback)
+  >  (deps
+  >   (:h instruct.h))
+  >  (action
+  >   (with-stdout-to
+  >    %{targets}
+  >    (bash "\> cat "%{h}" | tr -d '\r' |
+  >          "\>   sed -n -e '/^  /s/ \([A-Z]\)/ \&\&lbl_\1/gp' -e '/^}/q'
+  > ))))
+  > EOF
+  (rule
+   (targets jumptbl.h)
+   (mode fallback)
+   (deps
+    (:h instruct.h))
+   (action
+    (with-stdout-to
+     %{targets}
+     (bash
+      "cat \"\%{h}\" | tr -d '\\r' |\n  sed -n -e '/^  /s/ \\([A-Z]\\)/ \\&\\&lbl_\\1/gp' -e '/^}/q'\n"))))
+
+A block string that ends in a line continuation has no final newline, and fits
+on one line:
+
+  $ dune format-dune-file --dune-version 3.26 <<'EOF'
+  > (echo "\| foo\
+  > )
+  > EOF
+  (echo "foo")
+
+Unescaped double quotes in a block string line:
+
+  $ dune format-dune-file --dune-version 3.26 <<'EOF'
+  > (echo "\| say "hi"
+  > )
+  > EOF
+  (echo "say \"hi\"\n")

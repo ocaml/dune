@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796688478910,
+  "lastUpdate": 1796690781259,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716125,6 +716125,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.79849342762,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c7cf28449bc5231116282238d167dc6284d76c5",
+          "message": "test(pkg): show opam/ templates in pinned projects are ignored (#17536)\n\nExtend the `pin-depends` opam template cram test to cover a dune project\npinned via `(pin)` with `(opam_file_location inside_opam_directory)` and\nits template under `opam/`. Currently `dune pkg lock` ignores the\ntemplate's `pin-depends` entry and locks the repository version instead;\nthe existing workspace `opam/` heading is also reworded neutrally to\nmatch.\n\nRefs #17009",
+          "timestamp": "2026-12-08T01:34:23+01:00",
+          "tree_id": "b30df44479dced4a430402861a19b3e87080861d",
+          "url": "https://github.com/ocaml/dune/commit/5c7cf28449bc5231116282238d167dc6284d76c5"
+        },
+        "date": 1796690510977,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.180760421186667,
             "unit": "seconds"
           }
         ]

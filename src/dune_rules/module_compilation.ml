@@ -625,7 +625,12 @@ let ocamlc_i_action ~impl_deps ~alias cctx (m : Module.t) =
         ; Command.Ml_kind.flag Impl
         ; Dep src
         ; Hidden_deps (Dep.Set.of_files (Option.to_list original))
-        ; Hidden_deps (Dep.Set.of_files [ ocaml.lib_config.stdlib_dir ])
+        ; Hidden_deps
+            (Dep.Set.singleton
+               (Dep.file_selector
+                  (File_selector.of_glob
+                     ~dir:ocaml.lib_config.stdlib_dir
+                     (Glob.of_string "*.cmi"))))
         ]
 ;;
 

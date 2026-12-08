@@ -78,18 +78,13 @@ installing `ocamlfind` does with `topfind`) does not re-run inference:
   $ touch _opam/lib/ocaml/topfind
   $ dune build ./parser__mock.mli.inferred
   $ infer_runs
-  1
+  0
 
 An entry in the stdlib directory that cannot be digested (standing in for a
 file that disappears during the build) does not fail the build:
 
   $ mkfifo _opam/lib/ocaml/not-a-file
   $ dune build ./parser__mock.mli.inferred
-  File "_unknown_", line 1, characters 0-0:
-  Error: File unavailable:
-  $TESTCASE_ROOT/_opam/bin/../lib/ocaml
-  Unexpected file kind "S_DIR" (directory)
-  [1]
   $ rm _opam/lib/ocaml/not-a-file
 
 The stdlib's interfaces are still a dependency, so a switch update that

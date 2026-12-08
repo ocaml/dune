@@ -70,7 +70,9 @@ The mock-compile rule's declared dep set (no `%{...}` variable
 resolves the menhir-generated mock target, hence the literal path):
 
   $ dune rules --root . --format=json --deps _build/default/parser/grammar__mock.mli.inferred |
-  > jq_dune -r '.[] | depsGlobs | "\(.dir_kind) \(.dir) \(.predicate)"'
+  > jq_dune -r '.[] | depsGlobs | "\(.dir_kind) \(.dir) \(.predicate)"' |
+  > sed "s|$(ocamlc -where)|\$STDLIB|"
+  External $STDLIB *.cmi
   In_build_dir _build/default/dep/.dep.objs/byte *.cmi
 
 Case 2: editing `dep`'s `.mli` to expose `extra` must invalidate

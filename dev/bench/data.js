@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796723122875,
+  "lastUpdate": 1796723520935,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -717169,6 +717169,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3661653128333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "07246a7cb0bfcb15308252d50d0b15cb1d3f5a1d",
+          "message": "test(pkg): expand opam template build and pin-stanza coverage (#17544)\n\nRecord that a malformed `<package>.opam.template` already fails `dune\nbuild` with a parse error even though `dune pkg lock` currently ignores\nit. Also fix a misnamed template file (`mixed.opam.template` instead of\n`template.opam.template`) in the pinned dune-project build-command test\nso the template case is actually exercised, and clarify that a\ntemplate's `build` command is intentionally unused for pinned dune\nprojects because Dune builds them itself.\n\nRefs #17009",
+          "timestamp": "2026-12-08T10:39:33+01:00",
+          "tree_id": "3fe03f16a46a6d44b6e1903d0bd8a3da843e7c2f",
+          "url": "https://github.com/ocaml/dune/commit/07246a7cb0bfcb15308252d50d0b15cb1d3f5a1d"
+        },
+        "date": 1796723157930,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1198417392933333,
             "unit": "seconds"
           }
         ]

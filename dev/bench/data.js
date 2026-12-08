@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796693449186,
+  "lastUpdate": 1796695637060,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716560,6 +716560,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.77993268058,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd7110cb5a3f4294550a77184796042cbf9302ed",
+          "message": "test(tui): cover drawing layout and borders (#17519)\n\nCheck tab expansion through pretty-printing boxes, Unicode cell widths,\nnarrow wrapping, zero-width rules, and clipped titles on empty and\nmultiline\nborders using rendered images rather than a terminal.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-08T09:50:43+08:00",
+          "tree_id": "2c8d5c1ecec0e7b878b71cb7a35c55325d4167e5",
+          "url": "https://github.com/ocaml/dune/commit/fd7110cb5a3f4294550a77184796042cbf9302ed"
+        },
+        "date": 1796695185808,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8426566286,
             "unit": "seconds"
           }
         ]

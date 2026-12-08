@@ -146,32 +146,33 @@ let path_prefix =
 let default_path = Path.Build.relative path_prefix default_dir |> Path.build
 let default_source_path = Path.Source.(relative root default_dir)
 
-let dev_tool_to_path_segment dev_tool =
-  dev_tool |> Dev_tool.package_name |> Package_name.to_string |> Path.Local.of_string
-;;
-
 (* This function returns the lock dir that is created outside the build system. *)
-let dev_tool_external_lock_dir dev_tool =
+let tool_external_lock_dir name =
   let external_root =
     Path.Build.root |> Path.build |> Path.to_absolute_filename |> Path.External.of_string
   in
-  let dev_tools_path = Path.External.relative external_root ".dev-tools.locks" in
-  let dev_tool_segment = dev_tool_to_path_segment dev_tool in
-  Path.External.append_local dev_tools_path dev_tool_segment
+  Path.External.relative (Path.External.relative external_root ".dev-tools.locks") name
+;;
+
+let dev_tool_external_lock_dir dev_tool =
+  tool_external_lock_dir (Dev_tool.tool_name dev_tool)
+;;
+
+let tool_names () =
+  let+ workspace = Workspace.workspace () in
+  List.map Dev_tool.all ~f:Dev_tool.tool_name
+  @ List.map workspace.tool_groups ~f:Workspace.Tool_group.name
+  |> String.Set.of_list
 ;;
 
 (* This function returns the lock dir location where the build system can create
    the lock directory. This is where lock files should be loaded from and it
    is populated either by copy rules or the solver running. *)
-let dev_tool_lock_dir dev_tool =
-  (* dev tools always live in default *)
+let tool_lock_dir name =
+  (* tools always live in default *)
   let ctx_name = Context_name.default |> Context_name.to_string in
-  let dev_tool_segment = dev_tool_to_path_segment dev_tool in
-  let lock_dir =
-    Path.Build.L.relative Private_context.t.build_dir [ ctx_name; ".dev-tool-locks" ]
-  in
-  let lock_dir = Path.Build.append_local lock_dir dev_tool_segment in
-  Path.build lock_dir
+  Path.Build.L.relative Private_context.t.build_dir [ ctx_name; ".dev-tool-locks"; name ]
+  |> Path.build
 ;;
 
 let lock_dir_of_source p =
@@ -251,10 +252,10 @@ let get_with_path =
 let get ctx = get_with_path ctx >>| Result.map ~f:snd
 let get_exn ctx = get ctx >>| User_error.ok_exn
 
-let of_dev_tool dev_tool =
-  let path = dev_tool |> dev_tool_external_lock_dir |> Path.external_ in
+let of_tool name =
+  let path = tool_external_lock_dir name |> Path.external_ in
   (* Ensure the internal lock dir is built so copy rules run *)
-  let* () = Build_system.build_dir (dev_tool_lock_dir dev_tool) in
+  let* () = Build_system.build_dir (tool_lock_dir name) in
   Load.load_exn path
 ;;
 

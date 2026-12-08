@@ -36,7 +36,7 @@ let lock_and_build_dev_tool ~common ~config builder dev_tool =
     Scheduler_setup.no_build_no_rpc ~config (fun () ->
       let* () = Lock_dev_tool.lock_dev_tool dev_tool |> Memo.run in
       let path = dev_tool_exe_path dev_tool in
-      Rpc.Rpc_common.build_file ~config ~lock_held_by builder path)
+      Rpc.Rpc_common.build_files ~config ~lock_held_by builder [ path ])
   | Ok () ->
     Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
       build_dev_tool_directly dev_tool)
@@ -94,16 +94,89 @@ let which_command dev_tool =
   Cmd.v info term
 ;;
 
-let install_command dev_tool =
-  let exe_name = Pkg_dev_tool.exe_name dev_tool in
+(* Lock the tool [name], a tool group declared in the workspace or else a
+   builtin dev tool, and return the paths to build to install it. *)
+let lock_tool name =
+  let open Memo.O in
+  let* workspace = Workspace.workspace () in
+  match
+    List.find workspace.tool_groups ~f:(fun group ->
+      String.equal (Workspace.Tool_group.name group) name)
+  with
+  | Some group ->
+    let+ () = Lock_dev_tool.lock_tool_group group in
+    List.map
+      group.tools
+      ~f:(fun (_, { Dune_lang.Package_dependency.name = package; _ }) ->
+        Path.build (Pkg_dev_tool.package_target_dir name package))
+  | None ->
+    (match
+       List.find Pkg_dev_tool.all ~f:(fun dev_tool ->
+         String.equal (Pkg_dev_tool.exe_name dev_tool) name)
+     with
+     | Some dev_tool ->
+       let+ () = Lock_dev_tool.lock_dev_tool dev_tool in
+       [ dev_tool_exe_path dev_tool ]
+     | None ->
+       User_error.raise
+         [ Pp.textf "%S is neither a tool group nor a builtin tool." name ]
+         ~hints:[ Pp.text "Declare it with a (tool_group ...) stanza in dune-workspace." ])
+;;
+
+(* Lock the tools [names], all the tool groups declared in the workspace when
+   there are none, and return the paths to build to install them. *)
+let lock_tools names =
+  let open Memo.O in
+  let* names =
+    match names with
+    | _ :: _ -> Memo.return names
+    | [] ->
+      let+ workspace = Workspace.workspace () in
+      List.map workspace.tool_groups ~f:Workspace.Tool_group.name
+  in
+  Memo.List.map names ~f:lock_tool >>| List.concat
+;;
+
+let install_command =
   let term =
-    let+ builder = Common.Builder.term in
+    let+ builder = Common.Builder.term
+    and+ names =
+      Arg.(
+        value
+        & pos_all string []
+        & info
+            []
+            ~docv:"TOOL"
+            ~doc:
+              (Some
+                 "The tool groups or builtin tools to install. Without any, all the tool \
+                  groups declared in the workspace are installed."))
+    in
     let common, config = Common.init builder in
-    lock_and_build_dev_tool ~common ~config builder dev_tool
+    match Global_lock.lock () with
+    | Error lock_held_by ->
+      Scheduler_setup.no_build_no_rpc ~config (fun () ->
+        let open Fiber.O in
+        let* paths = Memo.run (lock_tools names) in
+        Rpc.Rpc_common.build_files ~config ~lock_held_by builder paths)
+    | Ok () ->
+      Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
+        let open Fiber.O in
+        let+ result =
+          Build.run_build_system
+            ~action_runner:None
+            ~run_id:Dune_engine.Run_id.Batch
+            ~request:(fun _build_system ->
+              let open Action_builder.O in
+              Action_builder.of_memo (lock_tools names) >>= Action_builder.paths)
+        in
+        match result with
+        | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
+        | Ok () -> ())
   in
   let info =
-    let doc = sprintf "Install %s as a dev tool" exe_name in
-    Cmd.info exe_name ~doc
+    let doc = "Install tool groups declared in the workspace, or builtin tools." in
+    Cmd.info "install" ~doc
   in
   Cmd.v info term
 ;;
@@ -146,13 +219,29 @@ let env_command =
             ~doc:(Some "Print command for the fish shell rather than POSIX shells"))
     in
     let _common, config = Common.init builder in
-    let lock_dir_bin_dirs =
+    let lock_dir_bin_dirs, tool_group_bin_dirs =
       Scheduler_setup.no_build_no_rpc ~config (fun () ->
         Memo.run
-          (Dune_rules.Pkg_rules.bin_paths_for_packages
-             ~packages:Package.Name.Selection.All
-             Context_name.default))
+          (let open Memo.O in
+           let+ lock_dir_bin_dirs =
+             Dune_rules.Pkg_rules.bin_paths_for_packages
+               ~packages:Package.Name.Selection.All
+               Context_name.default
+           and+ workspace = Workspace.workspace () in
+           let tool_group_bin_dirs =
+             List.concat_map workspace.tool_groups ~f:(fun group ->
+               let name = Workspace.Tool_group.name group in
+               List.map
+                 group.tools
+                 ~f:(fun (_, { Dune_lang.Package_dependency.name = package; _ }) ->
+                   Path.build
+                     (Path.Build.relative
+                        (Pkg_dev_tool.package_target_dir name package)
+                        "bin")))
+           in
+           lock_dir_bin_dirs, tool_group_bin_dirs))
     in
+    let dev_tool_bin_dirs = tool_group_bin_dirs @ dev_tool_bin_dirs in
     if fish
     then (
       let space_separated_paths =

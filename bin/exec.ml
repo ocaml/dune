@@ -257,7 +257,7 @@ let build_prog_via_rpc_if_necessary ~dir ~config ~no_rebuild builder lock_held_b
         if Fpath.exists (Path.to_string path)
         then Fiber.return ()
         else program_not_built_yet prog
-      else Rpc.Rpc_common.build_file ~config ~lock_held_by builder path
+      else Rpc.Rpc_common.build_files ~config ~lock_held_by builder [ path ]
     in
     Path.to_absolute_filename path
   | Absolute ->

@@ -53,15 +53,15 @@ module Variable = struct
 end
 
 module Package_universe = struct
-  (* A context or dev tool owns the targets for every package in its lock. *)
+  (* A context or tool owns the targets for every package in its lock. *)
   type t =
     | Dependencies of Context_name.t
-    | Dev_tool of Dune_pkg.Dev_tool.t
+    | Tool of string
 
   let equal a b =
     match a, b with
     | Dependencies a, Dependencies b -> Context_name.equal a b
-    | Dev_tool a, Dev_tool b -> Dune_pkg.Dev_tool.equal a b
+    | Tool a, Tool b -> String.equal a b
     | _ -> false
   ;;
 
@@ -69,7 +69,7 @@ module Package_universe = struct
     match t with
     | Dependencies context_name ->
       Tuple.T2.hash Int.hash Context_name.hash (0, context_name)
-    | Dev_tool dev_tool -> Tuple.T2.hash Int.hash Dune_pkg.Dev_tool.hash (1, dev_tool)
+    | Tool name -> Tuple.T2.hash Int.hash String.hash (1, name)
   ;;
 
   let repr =
@@ -80,12 +80,9 @@ module Package_universe = struct
           (Repr.view Repr.string ~to_:Context_name.to_string)
           ~proj:(function
           | Dependencies context -> Some context
-          | Dev_tool _ -> None)
-      ; Repr.case
-          "Dev_tool"
-          (Repr.view Package.Name.repr ~to_:Dune_pkg.Dev_tool.package_name)
-          ~proj:(function
-          | Dev_tool tool -> Some tool
+          | Tool _ -> None)
+      ; Repr.case "Tool" Repr.string ~proj:(function
+          | Tool name -> Some name
           | Dependencies _ -> None)
       ]
   ;;
@@ -94,22 +91,21 @@ module Package_universe = struct
 
   let context_name = function
     | Dependencies context_name -> context_name
-    | Dev_tool _ ->
-      (* Dev tools can only be built in the default context. *)
+    | Tool _ ->
+      (* Tools can only be built in the default context. *)
       Context_name.default
   ;;
 
   let lock_dir_path t =
     match t with
     | Dependencies ctx -> Lock_dir.get_path ctx
-    | Dev_tool dev_tool ->
-      Lock_dir.dev_tool_lock_dir dev_tool |> Option.some |> Memo.return
+    | Tool name -> Lock_dir.tool_lock_dir name |> Option.some |> Memo.return
   ;;
 
   let lock_dir t =
     match t with
     | Dependencies ctx -> Lock_dir.get_exn ctx
-    | Dev_tool dev_tool -> Lock_dir.of_dev_tool dev_tool
+    | Tool name -> Lock_dir.of_tool name
   ;;
 end
 
@@ -163,7 +159,7 @@ module Paths = struct
         Path.Build.L.relative
           Private_context.t.build_dir
           [ Context_name.to_string ctx; ".pkg" ]
-      | Dev_tool dev_tool -> Pkg_dev_tool.universe_install_path dev_tool
+      | Tool name -> Pkg_dev_tool.universe_install_path name
     in
     let root = Path.Build.relative universe_root (Package.Name.to_string name) in
     of_root name ~root ~relative:Path.Build.relative
@@ -1157,7 +1153,7 @@ module DB = struct
         (fun universe ->
            let* () =
              match (universe : Package_universe.t) with
-             | Dev_tool _ -> Memo.return ()
+             | Tool _ -> Memo.return ()
              | Dependencies ctx ->
                Per_context.valid ctx
                >>= (function
@@ -2167,11 +2163,11 @@ let setup_rules ~components ~dir ctx =
      the value of [Pkg_dev_tool.install_path_base_dir_name]. *)
   assert (String.equal Pkg_dev_tool.install_path_base_dir_name ".dev-tool");
   match Context_name.is_default ctx, components with
-  | true, [ ".dev-tool"; dev_tool_package_name ] ->
-    let dev_tool =
-      Package.Name.of_string dev_tool_package_name |> Pkg_dev_tool.of_package_name
-    in
-    let package_universe = Package_universe.Dev_tool dev_tool in
+  | true, [ ".dev-tool"; name ] ->
+    let* names = Lock_dir.tool_names () in
+    if not (String.Set.mem names name)
+    then User_error.raise [ Pp.textf "No such dev tool: %s" name ];
+    let package_universe = Package_universe.Tool name in
     let* db = DB.get package_universe in
     setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
   | true, [ ".dev-tool" ] -> Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return
@@ -2309,7 +2305,7 @@ let ocamlpath universe =
 ;;
 
 let project_ocamlpath context = ocamlpath (Dependencies context)
-let dev_tool_ocamlpath dev_tool = ocamlpath (Dev_tool dev_tool)
+let dev_tool_ocamlpath dev_tool = ocamlpath (Tool (Dune_pkg.Dev_tool.tool_name dev_tool))
 let lock_dir_active = Lock_dir.lock_dir_active
 let lock_dir_path = Lock_dir.get_path
 
@@ -2320,7 +2316,7 @@ let dev_tool_env tool =
       "lock directory environment for dev tools %S"
       (Package.Name.to_string package_name))
   @@ fun () ->
-  let package_universe = Package_universe.Dev_tool tool in
+  let package_universe = Package_universe.Tool (Dune_pkg.Dev_tool.tool_name tool) in
   let* db = DB.get package_universe in
   let+ pkg = Resolve.resolve db Loc.none package_name package_universe in
   Pkg.exported_env pkg

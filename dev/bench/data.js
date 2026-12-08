@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796748680238,
+  "lastUpdate": 1796748900528,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513385,6 +513385,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.44783572039333336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "962e266b05f34a73878b9a2bfff6e1f86e9e7b4a",
+          "message": "refactor(dune_sexp): use a GADT for the parser's output mode (#17554)\n\nReplace `Dune_sexp.Parser`'s internal `Encoded` layer, which smuggled\ncomments through `Ast.t` using a sentinel `Template.t` and decoded them\nin a post-pass, with a GADT selecting `Ast.t` or `Cst.t` output\ndirectly. This lets the shared parsing loop build CST-only nodes\nnatively while preserving existing parsing behavior and the public\n`Dune_sexp.Parser` interface.\n\nRefs #13758",
+          "timestamp": "2026-12-08T17:13:04+01:00",
+          "tree_id": "37684700befc264554fa757296023490f43acbcd",
+          "url": "https://github.com/ocaml/dune/commit/962e266b05f34a73878b9a2bfff6e1f86e9e7b4a"
+        },
+        "date": 1796748899581,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.194358478446674,
             "unit": "seconds"
           }
         ]

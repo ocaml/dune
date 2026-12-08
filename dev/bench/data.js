@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796723116252,
+  "lastUpdate": 1796723122875,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -512950,6 +512950,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 38.99652345112667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "36569446689342164f5b9ebecada7cc804d88bb5",
+          "message": "test(install): don't depend on find's error message (#17552)\n\n## Description\n\n`install-dst-escapes-prefix.t` records the error `find` prints for a\nmissing `_build/_private/default/.packages` directory. GNU find quotes\nthe path while BSD find on macOS doesn't, so the test fails on macOS on\nmain:\n\n```\n-  find: '_build/_private/default/.packages': No such file or directory\n+  find: _build/_private/default/.packages: No such file or directory\n```\n\nDiscard `find`'s stderr and keep only its exit code.\n\n## Related Issue and Motivation\n\nThe macOS job of main's CI fails since #17540 (e.g.\nhttps://github.com/ocaml/dune/actions/runs/48003071108).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-08T10:30:19+01:00",
+          "tree_id": "3f1e7382a6d29aca8caeba3395538bffa5744adf",
+          "url": "https://github.com/ocaml/dune/commit/36569446689342164f5b9ebecada7cc804d88bb5"
+        },
+        "date": 1796723121996,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.37190587212,
             "unit": "seconds"
           }
         ]

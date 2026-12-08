@@ -70,7 +70,11 @@ let ocamldep_action ~sandbox ~sctx ~dir ~ml_kind unit =
       ~dir:(Path.build (Context.build_dir context))
       ~sandbox
       ~env
-      ~forbid_action_runner
+        (* If -strict is not supported, we add a Cat after ocamldep, which
+           triggers the same bug as
+           https://github.com/ocaml/dune/pull/17273. Until fixed, forbid the
+           action runner. *)
+      ~forbid_action_runner:(forbid_action_runner || not strict_supported)
       ocamldep
       [ A "-modules"
       ; (if strict_supported then A "-strict" else Command.Args.empty)

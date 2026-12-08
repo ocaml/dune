@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796692574062,
+  "lastUpdate": 1796692972024,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716386,6 +716386,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.203166665726666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2d3cb549a7ca2c7ef4e4957e52fac9e8076fd925",
+          "message": "test(install): cover more destinations climbing out of their section (#17540)\n\nExtend the `install` destination baseline tests to record current\nbehavior for `_build` destinations in package layouts and findlib\ntoolchain sysroots, literal backslash filenames on Unix, multiple\nescaping destinations (including `dune describe package-entries`), `bin`\nand `site` destinations leaving their section, and `..` warnings in\n`install` and `documentation` stanzas.\n\nRefs #17429",
+          "timestamp": "2026-12-08T01:54:40+01:00",
+          "tree_id": "ead3285e828b99f078c35fe46ba13551614f2abe",
+          "url": "https://github.com/ocaml/dune/commit/2d3cb549a7ca2c7ef4e4957e52fac9e8076fd925"
+        },
+        "date": 1796692609873,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.24478931928,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796747056096,
+  "lastUpdate": 1796747208718,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -717691,6 +717691,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.19920545292,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8ed5cde410cfe5e98a2ce34818842a5e7b8ad7db",
+          "message": "test(dune_lang): expand block-string and nested-list formatting tests (#17562)\n\nExpand the `Dune_lang.Format.format_string` expect tests to pin current\nformatting of nested singleton lists (including a long pre-2.8 list and\none containing a comment) alongside additional block-string cases:\ntrailing spaces, escapes, carriage returns, line continuations, and\nempty, blank, or tab-indented lines. Also narrow the test helper's\nwhitespace check to whitespace-only lines and the final newline so\ntrailing spaces that belong to a block line's value are allowed.\n\nRefs #13758",
+          "timestamp": "2026-12-08T17:13:36+01:00",
+          "tree_id": "07e93d2a5f50bd7ff617c009aaea93efbb9799ff",
+          "url": "https://github.com/ocaml/dune/commit/8ed5cde410cfe5e98a2ce34818842a5e7b8ad7db"
+        },
+        "date": 1796746842916,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.16323488234,
             "unit": "seconds"
           }
         ]

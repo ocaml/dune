@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796764149456,
+  "lastUpdate": 1796764356189,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513675,6 +513675,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36794792362666673,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "75d4da088c83c6673e2731768eb9bed7a3d73846",
+          "message": "fix(findlib): check stdlib files inside _build for 4.x builtins (#17569)\n\n## Description\n\nDepends on #17568 (the regression test); only the last commit is new\nhere.\n\nThe pre-OCaml 5 builtin detection in `src/dune_findlib/meta.ml` checks\nfor `bigarray.cma`, `graphics.cma` and `nums.cma` in the stdlib with\n`Fs_memo.file_exists (Path.as_outside_build_dir_exn ...)`. When package\nmanagement builds the compiler, its stdlib is in the package's target\ndirectory in `_build`, so this raised an internal error. The checks now\nuse `Fs.file_exists`, which also handles build paths (the same function\nfindlib uses to find META files in package targets).\n\nThe test from #17568 now builds successfully, and `dune\ninstalled-libraries` lists `bigarray` from the in-`_build` stdlib.\n\n## Related Issue and Motivation\n\nFixes #17567.\n\nRegression in 3.25.0 from 410c1f18c97a (#16374), which classifies a\nstdlib under `_build` as `In_build_dir`. Using a relocatable 4.x\ncompiler from the default `relocatable` repository (e.g. `ocaml =\n4.14.3`) crashed on `dune build`. I bisected it: `d4faa437912a` builds\nthat compiler and project fine, and `410c1f18c97a` crashes. Since\n#17132, non-relocatable 4.x compilers are affected too.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-08T21:57:39+01:00",
+          "tree_id": "74b287e76fc32d2a5602dd2accfc3a1960a51d49",
+          "url": "https://github.com/ocaml/dune/commit/75d4da088c83c6673e2731768eb9bed7a3d73846"
+        },
+        "date": 1796764355580,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 40.06613135871333,
             "unit": "seconds"
           }
         ]

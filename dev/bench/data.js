@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796728647524,
+  "lastUpdate": 1796728655536,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -513066,6 +513066,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 62.18026524107333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e3a1de5b077258f143cc348256eecc954a946df1",
+          "message": "test(dune_sexp): show how block strings are parsed (#17541)\n\nAdd expect tests recording how `Dune_sexp.Parser` currently parses\nescaped (`\"\\|`) and raw (`\"\\>`) block strings into CST nodes and how\n`Dune_sexp.Cst.abstract` converts them into quoted strings or templates.\nCovers multi-line and empty blocks, blocks inside lists, mixed\nescaped/raw lines, pforms, and `\\n` handling in escaped versus raw\nlines.\n\nRefs #13758",
+          "timestamp": "2026-12-08T11:57:26+01:00",
+          "tree_id": "9d33fbf12f74ca4dba9c11110c1581bd74e9fa1a",
+          "url": "https://github.com/ocaml/dune/commit/e3a1de5b077258f143cc348256eecc954a946df1"
+        },
+        "date": 1796728654265,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5019776041066667,
             "unit": "seconds"
           }
         ]

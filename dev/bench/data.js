@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796686012574,
+  "lastUpdate": 1796688141958,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -716038,6 +716038,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.735204444993333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62c7cf7ac13407cea0b67e7892d7c441e600a7fc",
+          "message": "test(pkg): show pin-depends in opam templates is ignored (#17532)\n\nAdd a cram test recording that `dune pkg lock` currently ignores\n`pin-depends` entries in `<package>.opam.template` for packages defined\nin `dune-project` with `(generate_opam_files true)`, both in the\nworkspace and in dune projects pinned via `(pin)`. It also covers the\nnegative cases where opam file generation is disabled or the template\nlives in `opam/`.\n\nRefs #17009",
+          "timestamp": "2026-12-08T00:47:53+01:00",
+          "tree_id": "acc3fa27becec451dfa27d6b6271c613345183e0",
+          "url": "https://github.com/ocaml/dune/commit/62c7cf7ac13407cea0b67e7892d7c441e600a7fc"
+        },
+        "date": 1796687693184,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.79849342762,
             "unit": "seconds"
           }
         ]

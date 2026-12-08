@@ -109,10 +109,13 @@ let
           ctypes
           cinaps
           integers
+          lwd
           lwt
           mdx
           menhir
           merlin
+          nottui
+          notty-community
           ocaml-index
           ocaml-lsp
           odoc

@@ -86,8 +86,11 @@ in
   ox = makeDuneDevShell {
     excludeTestNativeBuildInputs = [ "opam" ];
     excludeOcamlLibs = [
+      "lwd"
       "mdx"
       "merlin"
+      "nottui"
+      "notty-community"
       "ocaml-index"
       "ocaml-lsp-server"
       "ppx_quick_test"

@@ -1,0 +1,13 @@
+open Import
+
+type t =
+  { ui : Ui.t Lwd.t
+  ; toggle : unit -> unit
+  }
+
+val make
+  :  helper_attr:A.t
+  -> divider_attr:A.t
+  -> help_screen_lines:string list
+  -> term_size:(int * int) Lwd.t
+  -> t

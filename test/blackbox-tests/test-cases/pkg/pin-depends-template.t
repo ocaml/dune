@@ -121,7 +121,7 @@ A template may set opam-version itself:
   - bar.0.0.1
   - foo.dev
 
-A malformed template is reported:
+A malformed template:
 
   $ cat > dune-project <<EOF
   > (lang dune 3.13)
@@ -130,9 +130,21 @@ A malformed template is reported:
   >  (name main)
   >  (allow_empty))
   > EOF
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  (no dependencies to lock)
   $ cat > main.opam.template <<EOF
   > pin-depends: [ "bar.1.0.0"
   > EOF
+
+It breaks the build:
+
+  $ dune build
+  File "_build/default/main.opam.template", line 2, characters 0-0:
+  Error: Parse error
+  [1]
+
+And locking:
 
   $ dune_pkg_lock_normalized
   Solution for dune.lock:

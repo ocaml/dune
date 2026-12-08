@@ -1,5 +1,5 @@
-A user may set the build command using the opam template feature. This build
-command is currently not respected when the package is pinned.
+A user may set the build command using the opam template feature. Dune builds
+pinned dune projects itself, so this build command is not used.
 
   $ mkrepo
   $ add_mock_repo_if_needed

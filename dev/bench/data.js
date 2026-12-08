@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796744435593,
+  "lastUpdate": 1796746773164,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -717604,6 +717604,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.8224005230733327,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6e86df8d2e8b4f5239dd608f13baa86c6f01217e",
+          "message": "fix(engine): reject direct and glob dependencies in build root _build (#17561)\n\nBuild_directory.find previously mapped Regular Root (_build) to None and\nload_build_dir returned Loaded.empty, so (glob_files ../*) silently\nmatched zero files and direct dependencies on _build or _build/<file>\nfell through to generic No rule found errors.\n\nRaise the reserved-directory user error for Regular Root in\nBuild_directory.find alongside Anonymous_action and Invalid:\n\n- Build_directory.find now returns t Memo.t (no option) and Loaded.empty\n/ Loaded.no_rules_here are removed.\n- load_build_dir simplifies to Build_directory.find dir >>=\nload_build_directory.\n- parent_build_dir returns None when the parent is _build so is_target\nand is_under_directory_target leave CLI targets like dune build\n_build/default working, while get_rule delegates root and context-root\nvalidation to Build_directory.find.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T00:03:44+08:00",
+          "tree_id": "9fc217a5e9074131bf891efe8ad20143b8bfd4d9",
+          "url": "https://github.com/ocaml/dune/commit/6e86df8d2e8b4f5239dd608f13baa86c6f01217e"
+        },
+        "date": 1796746415281,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.19920545292,
             "unit": "seconds"
           }
         ]

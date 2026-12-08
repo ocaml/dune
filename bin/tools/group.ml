@@ -12,13 +12,6 @@ let exec =
     Tools_common.exec_command
 ;;
 
-let install =
-  subcommand
-    ~prefix:"install"
-    ~doc:"Command group for installing wrapped tools."
-    Tools_common.install_command
-;;
-
 let which =
   subcommand
     ~prefix:"which"
@@ -28,4 +21,7 @@ let which =
 
 let doc = "Command group for wrapped tools."
 let info = Cmd.info ~doc "tools"
-let group = Cmd.group info [ exec; install; which; Tools_common.env_command ]
+
+let group =
+  Cmd.group info [ exec; Tools_common.install_command; which; Tools_common.env_command ]
+;;

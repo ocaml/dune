@@ -158,6 +158,13 @@ let dev_tool_external_lock_dir dev_tool =
   tool_external_lock_dir (Dev_tool.tool_name dev_tool)
 ;;
 
+let tool_names () =
+  let+ workspace = Workspace.workspace () in
+  List.map Dev_tool.all ~f:Dev_tool.tool_name
+  @ List.map workspace.tool_groups ~f:Workspace.Tool_group.name
+  |> String.Set.of_list
+;;
+
 (* This function returns the lock dir location where the build system can create
    the lock directory. This is where lock files should be loaded from and it
    is populated either by copy rules or the solver running. *)

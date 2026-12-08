@@ -3,9 +3,8 @@ tool_group
 
 .. warning::
 
-   This stanza is unreleased and a work in progress. It is parsed and validated,
-   but tools declared with it are not yet locked, built, or runnable. It may
-   change without notice.
+   This stanza is unreleased and a work in progress. It may change without
+   notice.
 
 Declares developer tools that are managed by Dune's package management but are
 not dependencies of the project, such as ``ocamlformat`` or
@@ -18,7 +17,9 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
 
    .. describe:: (name <string>)
 
-      Optional. Two groups may not share a name.
+      Optional when the group declares a single tool, in which case the group
+      is named after that tool. Required otherwise. Two groups may not share a
+      name.
 
    .. describe:: (tools <dep-specification> ...)
 
@@ -37,20 +38,26 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
 
    .. describe:: (inherit ...)
 
-      Build the tools as an extension of the package environment of an existing
-      context.
+      Solve the tools with the configuration of an existing context's lock
+      directory, using the versions locked by that context for its compiler
+      and the shared packages.
 
       .. describe:: (context <name>)
 
          Required. The :doc:`context` whose lock directory the tools are
-         solved on top of. It must be a default context, not an opam one.
+         solved against. It must be a default context, not an opam one.
 
       .. describe:: (shared_packages <name> ...)
 
-         Optional. The tools must re-use these packages from the inherited
-         context, along with everything these packages depend on. At least one
-         package is required when the field is present. When the field is
-         omitted, Dune re-uses the context's packages where possible.
+         Optional. The tools must use the versions locked by the inherited
+         context of these packages, along with everything these packages
+         depend on. At least one package is required when the field is present.
+         The context's compiler is always shared.
+
+``dune tools install <name> ...`` locks and builds the given groups, and
+``dune tools install`` all of them. Each group's lock directory is written to
+``_build/.dev-tools.locks/<name>``, and is solved again on every install.
+``dune tools env`` makes the groups' executables available in ``PATH``.
 
 Example:
 
@@ -62,5 +69,6 @@ Example:
     (lock_dir))
 
    (tool_group
+    (name dev)
     (tools (ocaml-lsp-server (>= 1.27.0)) utop)
     (inherit (context default)))

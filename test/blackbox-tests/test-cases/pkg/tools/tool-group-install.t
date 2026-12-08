@@ -26,45 +26,39 @@ Installing tool groups with `dune tools install`.
 A group is installed by name:
 
   $ dune tools install foo
-  Usage: dune tools install [--help] COMMAND …
-  dune: unknown command 'foo'. Must be one of 'dune-release', 'ocaml-index',
-        'ocamlearlybird', 'ocamlformat', 'ocamllsp', 'ocamlmerlin', 'odig',
-        'odoc', 'opam-publish' or 'utop'
-  [1]
+  Solution for _build/.dev-tools.locks/foo:
+  - foo.0.0.1
 
 Its binaries are made available by `dune tools env`:
 
   $ (eval $(dune tools env) && foo)
-  foo: command not found
-  [127]
+  hello from foo
 
 Several groups can be installed at once:
 
   $ dune tools install foo other
-  Usage: dune tools install [--help] COMMAND …
-  dune: unknown command 'foo'. Must be one of 'dune-release', 'ocaml-index',
-        'ocamlearlybird', 'ocamlformat', 'ocamllsp', 'ocamlmerlin', 'odig',
-        'odoc', 'opam-publish' or 'utop'
-  [1]
+  Solution for _build/.dev-tools.locks/foo:
+  - foo.0.0.1
+  Solution for _build/.dev-tools.locks/other:
+  - bar.0.0.1
+  - baz.0.0.1
 
   $ (eval $(dune tools env) && bar && baz)
-  bar: command not found
-  [127]
+  hello from bar
+  hello from baz
 
 Without arguments, every declared group is installed:
 
   $ dune tools install
-  Usage: dune tools install [--help] COMMAND …
-  dune: required COMMAND name is missing, must be one of 'dune-release',
-        'ocaml-index', 'ocamlearlybird', 'ocamlformat', 'ocamllsp',
-        'ocamlmerlin', 'odig', 'odoc', 'opam-publish' or 'utop'
-  [1]
+  Solution for _build/.dev-tools.locks/foo:
+  - foo.0.0.1
+  Solution for _build/.dev-tools.locks/other:
+  - bar.0.0.1
+  - baz.0.0.1
 
 Only declared groups and builtin tools can be installed:
 
   $ dune tools install nosuch
-  Usage: dune tools install [--help] COMMAND …
-  dune: unknown command 'nosuch'. Must be one of 'dune-release', 'ocaml-index',
-        'ocamlearlybird', 'ocamlformat', 'ocamllsp', 'ocamlmerlin', 'odig',
-        'odoc', 'opam-publish' or 'utop'
+  Error: "nosuch" is neither a tool group nor a builtin tool.
+  Hint: Declare it with a (tool_group ...) stanza in dune-workspace.
   [1]

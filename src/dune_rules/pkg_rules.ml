@@ -2164,9 +2164,9 @@ let setup_rules ~components ~dir ctx =
   assert (String.equal Pkg_dev_tool.install_path_base_dir_name ".dev-tool");
   match Context_name.is_default ctx, components with
   | true, [ ".dev-tool"; name ] ->
-    let (_ : Pkg_dev_tool.t) =
-      Package.Name.of_string name |> Pkg_dev_tool.of_package_name
-    in
+    let* names = Lock_dir.tool_names () in
+    if not (String.Set.mem names name)
+    then User_error.raise [ Pp.textf "No such dev tool: %s" name ];
     let package_universe = Package_universe.Tool name in
     let* db = DB.get package_universe in
     setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)

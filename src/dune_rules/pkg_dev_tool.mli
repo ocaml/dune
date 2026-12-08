@@ -8,5 +8,9 @@ val install_path_base_dir_name : string
     name *)
 val universe_install_path : string -> Path.Build.t
 
+(** The directory where the given package of the tool with the given name is
+    installed *)
+val package_target_dir : string -> Package.Name.t -> Path.Build.t
+
 (** The path to the executable for running the given dev tool *)
 val exe_path : t -> Path.Build.t

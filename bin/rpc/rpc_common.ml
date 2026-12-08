@@ -336,10 +336,11 @@ let wrap_build_outcome_exn ~print_on_success build_outcome =
      | _ -> print_err_warn counts)
 ;;
 
-let build_file ~config ~lock_held_by builder path =
-  let target =
-    Dune_lang.Dep_conf.File
-      (Dune_lang.String_with_vars.make_text Loc.none (Path.to_string path))
+let build_files ~config ~lock_held_by builder paths =
+  let targets =
+    List.map paths ~f:(fun path ->
+      Dune_lang.Dep_conf.File
+        (Dune_lang.String_with_vars.make_text Loc.none (Path.to_string path)))
   in
   let open Fiber.O in
   fire_request_with_progress
@@ -349,6 +350,6 @@ let build_file ~config ~lock_held_by builder path =
     ~config
     builder
     Dune_rpc_impl.Decl.build
-    (prepare_targets [ target ])
+    (prepare_targets targets)
   >>| wrap_build_outcome_exn ~print_on_success:false
 ;;

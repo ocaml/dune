@@ -154,11 +154,11 @@ let add_sources sources (lockdir : Dune_pkg.Lock_dir.t) =
 
 let all_sources () =
   let* init =
+    let* names = Lock_dir.tool_names () in
     Memo.List.fold_left
-      Dune_pkg.Dev_tool.all
+      (String.Set.to_list names)
       ~init:Path.Build.Map.empty
-      ~f:(fun acc dev_tool ->
-        let name = Dune_pkg.Dev_tool.tool_name dev_tool in
+      ~f:(fun acc name ->
         let dir = Lock_dir.tool_external_lock_dir name in
         let exists =
           (* Note we use [Fpath.exists] here rather than [Fs_memo] because a

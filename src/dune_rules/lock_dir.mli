@@ -22,6 +22,10 @@ val tool_external_lock_dir : string -> Path.External.t
 
 val dev_tool_external_lock_dir : Dune_pkg.Dev_tool.t -> Path.External.t
 
+(** The names of the tools that can be locked and built: the builtin dev tools
+    and the tool groups declared in the workspace *)
+val tool_names : unit -> String.Set.t Memo.t
+
 (** Returns the path to the lock_dir that will be used to build the tool with
     the given name *)
 val tool_lock_dir : string -> Path.t

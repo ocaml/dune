@@ -43,15 +43,15 @@ packages.
 Without shared packages, only the compiler is the context's:
 
   $ dune tools install foo
-  Usage: dune tools install [--help] COMMAND …
-  dune: unknown command 'foo'. Must be one of 'dune-release', 'ocaml-index',
-        'ocamlearlybird', 'ocamlformat', 'ocamllsp', 'ocamlmerlin', 'odig',
-        'odoc', 'opam-publish' or 'utop'
-  [1]
+  Solution for _build/.dev-tools.locks/foo:
+  - bar.2
+  - foo.0.0.1
+  - ocaml.5.2.0
+  - ocaml-base-compiler.5.2.0
+  - ocaml-compiler.5.2.0
 
   $ (eval $(dune tools env) && foo)
-  foo: command not found
-  [127]
+  hello from foo
 
 With shared packages, those are the context's too:
 
@@ -72,8 +72,9 @@ With shared packages, those are the context's too:
   > EOF
 
   $ dune tools install foo
-  Usage: dune tools install [--help] COMMAND …
-  dune: unknown command 'foo'. Must be one of 'dune-release', 'ocaml-index',
-        'ocamlearlybird', 'ocamlformat', 'ocamllsp', 'ocamlmerlin', 'odig',
-        'odoc', 'opam-publish' or 'utop'
-  [1]
+  Solution for _build/.dev-tools.locks/foo:
+  - bar.1
+  - foo.0.0.1
+  - ocaml.5.2.0
+  - ocaml-base-compiler.5.2.0
+  - ocaml-compiler.5.2.0

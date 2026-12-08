@@ -34,29 +34,16 @@ let relaxed_version_constraint_of_version version =
     ]
 ;;
 
-(* The solver satisfies dependencies for local packages, but dev tools
-   are not local packages. As a workaround, create an empty local package
-   which depends on the dev tool package. *)
-let make_local_package_wrapping_dev_tool ~dev_tool ~dev_tool_version ~extra_dependencies
+(* The solver satisfies dependencies for local packages, but tools are not
+   local packages. As a workaround, create an empty local package which
+   depends on the tool packages. *)
+let make_local_package_wrapping_tools ~name ~dependencies ~conflicts
   : Dune_pkg.Local_package.t
   =
-  let dev_tool_pkg_name = Dune_pkg.Dev_tool.package_name dev_tool in
-  let dependency =
-    let open Dune_lang in
-    let open Package_dependency in
-    let constraint_ =
-      Option.map dev_tool_version ~f:relaxed_version_constraint_of_version
-    in
-    { name = dev_tool_pkg_name; constraint_ }
-  in
-  let local_package_name =
-    Package_name.of_string (Package_name.to_string dev_tool_pkg_name ^ "_dev_tool_wrapper")
-  in
-  { Dune_pkg.Local_package.name = local_package_name
+  { Dune_pkg.Local_package.name = Package_name.of_string name
   ; version = Dune_pkg.Lock_dir.Pkg_info.default_version
-  ; dependencies =
-      Dune_pkg.Dependency_formula.of_dependencies (dependency :: extra_dependencies)
-  ; conflicts = []
+  ; dependencies = Dune_pkg.Dependency_formula.of_dependencies dependencies
+  ; conflicts
   ; depopts = []
   ; pins = Package_name.Map.empty
   ; conflict_class = []
@@ -69,28 +56,29 @@ let make_local_package_wrapping_dev_tool ~dev_tool ~dev_tool_version ~extra_depe
    This allows dev tools to use the same pinned compiler as the main project. *)
 let compiler_pins = Memo.O.(Pkg.Lock.project_pins >>| Pin.DB.filter_compilers)
 
-let solve ~dev_tool ~local_packages =
+(* Solve the tool [name] into its lock dir, solving [local_package] with
+   [lock_dir_config]. *)
+let solve ~name ~lock_dir_config ~project_pins ~local_package =
   let open Memo.O in
   let* solver_env_from_current_system =
     Pkg.Pkg_common.poll_solver_env_from_current_system ()
     |> Memo.of_reproducible_fiber
     >>| Option.some
   and* workspace = Workspace.workspace ()
-  and* compiler_pins = compiler_pins
   and* dune_version = Source_tree.root_dune_version () in
-  (* as we want to write to the source, we're using the source lock dir here *)
-  let lock_dir =
-    Dune_rules.Lock_dir.dev_tool_external_lock_dir dev_tool |> Path.external_
+  let lock_dir = Dune_rules.Lock_dir.tool_external_lock_dir name |> Path.external_ in
+  let local_packages =
+    Package_name.Map.singleton local_package.Dune_pkg.Local_package.name local_package
   in
   Memo.of_reproducible_fiber
   @@ Pkg.Lock.solve
        workspace
        ~dune_version
        ~local_packages
-       ~project_pins:compiler_pins
+       ~project_pins
        ~solver_env_from_current_system
        ~version_preference:None
-       ~lock_dirs:[ lock_dir, Workspace.find_lock_dir workspace lock_dir ]
+       ~lock_dirs:[ lock_dir, lock_dir_config ]
        ~print_perf_stats:false
        ~portable_lock_dir:false
 ;;
@@ -267,15 +255,27 @@ let lock_dev_tool_at_version dev_tool version =
   in
   if need_to_solve
   then
-    let* extra_dependencies = extra_dependencies dev_tool in
-    let local_pkg =
-      make_local_package_wrapping_dev_tool
-        ~dev_tool
-        ~dev_tool_version:version
-        ~extra_dependencies
+    let* extra_dependencies = extra_dependencies dev_tool
+    and* workspace = Workspace.workspace ()
+    and* compiler_pins = compiler_pins in
+    let name = Dune_pkg.Dev_tool.tool_name dev_tool in
+    let local_package =
+      let dependency =
+        { Dune_lang.Package_dependency.name = Dune_pkg.Dev_tool.package_name dev_tool
+        ; constraint_ = Option.map version ~f:relaxed_version_constraint_of_version
+        }
+      in
+      make_local_package_wrapping_tools
+        ~name:(name ^ "_dev_tool_wrapper")
+        ~dependencies:(dependency :: extra_dependencies)
+        ~conflicts:[]
     in
-    let local_packages = Package_name.Map.singleton local_pkg.name local_pkg in
-    solve ~dev_tool ~local_packages
+    let lock_dir_config =
+      Dune_rules.Lock_dir.tool_external_lock_dir name
+      |> Path.external_
+      |> Workspace.find_lock_dir workspace
+    in
+    solve ~name ~lock_dir_config ~project_pins:compiler_pins ~local_package
   else Memo.return ()
 ;;
 
@@ -288,4 +288,76 @@ let lock_dev_tool dev_tool =
   match (dev_tool : Dune_pkg.Dev_tool.t) with
   | Ocamlformat -> lock_ocamlformat ()
   | other -> lock_dev_tool_at_version other None
+;;
+
+(* A tool group inheriting [context] must use the version locked by [context]
+   of its compiler and of the [shared_packages], and of everything these
+   depend on. This is expressed as conflicts with every other version, so that
+   the packages the tools do not need are not added to their solution. *)
+let inherited_conflicts (group : Workspace.Tool_group.t) ~context ~shared_packages =
+  let open Memo.O in
+  let+ lock_dir = Dune_rules.Lock_dir.get_exn context
+  and+ platform =
+    Pkg.Pkg_common.poll_solver_env_from_current_system () |> Memo.of_reproducible_fiber
+  in
+  let roots =
+    let shared = List.map shared_packages ~f:snd in
+    match lock_dir.ocaml with
+    | None -> shared
+    | Some (_, compiler) -> compiler :: shared
+  in
+  match
+    Lock_dir.transitive_dependency_closure
+      lock_dir
+      ~platform
+      (Package_name.Set.of_list roots)
+  with
+  | Error (`Missing_packages missing) ->
+    User_error.raise
+      ~loc:group.loc
+      [ Pp.textf
+          "The following shared packages are not in the lock directory of context %S: %s"
+          (Context_name.to_string context)
+          (Package_name.Set.to_list missing
+           |> List.map ~f:Package_name.to_string
+           |> String.concat ~sep:", ")
+      ]
+  | Ok closure ->
+    let packages = Lock_dir.packages_on_platform lock_dir ~platform in
+    Package_name.Set.to_list closure
+    |> List.filter_map ~f:(fun name ->
+      Package_name.Map.find packages name
+      |> Option.map ~f:(fun (pkg : Lock_dir.Pkg.t) ->
+        { Dune_lang.Package_dependency.name
+        ; constraint_ =
+            Some (Uop (Neq, String_literal (Package_version.to_string pkg.info.version)))
+        }))
+;;
+
+let lock_tool_group (group : Workspace.Tool_group.t) =
+  let open Memo.O in
+  let name = Workspace.Tool_group.name group in
+  let* lock_dir_config, conflicts, project_pins =
+    match group.lock_dir with
+    | Lock_dir lock_dir -> Memo.return (Some lock_dir, [], Pin.DB.empty)
+    | Inherit { context = _, context; shared_packages } ->
+      let+ conflicts =
+        inherited_conflicts
+          group
+          ~context
+          ~shared_packages:(Option.value shared_packages ~default:[])
+      and+ lock_dir_config =
+        let+ workspace = Workspace.workspace ()
+        and+ path = Dune_rules.Lock_dir.get_path context in
+        Option.bind path ~f:(Workspace.find_lock_dir workspace)
+      and+ compiler_pins = compiler_pins in
+      lock_dir_config, conflicts, compiler_pins
+  in
+  let local_package =
+    make_local_package_wrapping_tools
+      ~name:(name ^ "_tool_group")
+      ~dependencies:(List.map group.tools ~f:snd)
+      ~conflicts
+  in
+  solve ~name ~lock_dir_config ~project_pins ~local_package
 ;;

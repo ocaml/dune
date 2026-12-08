@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796692279982,
+  "lastUpdate": 1796692566818,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -512399,6 +512399,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.45766043842000004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "524b61c21a313ee33889e96c9fbabb6b9d739e66",
+          "message": "test(fmt): show how format-dune-file handles block strings (#17543)\n\nExpand the `dune format-dune-file` cram tests to record current\nblock-string formatting across language versions 3.25 and 3.26,\nseparately from regular quoted strings with embedded newlines. Also\ncover block strings in long `bash` actions, trailing line continuations,\nand unescaped double quotes, all of which currently collapse into\nescaped quoted strings.\n\nRefs #13758",
+          "timestamp": "2026-12-08T01:50:05+01:00",
+          "tree_id": "7d2074241bd3dd528e7b0e9995c17260b5487d7c",
+          "url": "https://github.com/ocaml/dune/commit/524b61c21a313ee33889e96c9fbabb6b9d739e66"
+        },
+        "date": 1796692565058,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.977045484613335,
             "unit": "seconds"
           }
         ]

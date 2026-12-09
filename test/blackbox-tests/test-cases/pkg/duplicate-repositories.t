@@ -55,8 +55,8 @@ Defining the same default repository twice also produces the same error:
   [1]
 
 
-The relocatable compiler repository is also a default repository, so its name
-cannot be used for a user-defined repository either:
+The relocatable compiler repository is no longer a default repository, so its
+name can be used for a user-defined repository:
 
   $ cat > dune-workspace <<EOF
   > (lang dune 3.11)
@@ -66,9 +66,3 @@ cannot be used for a user-defined repository either:
   > EOF
 
   $ dune build
-  File "dune-workspace", line 4, characters 6-32:
-  4 |  (url "git+file//my-relocatable"))
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  Error: Repository "relocatable" is a default repository and cannot be
-  redefined.
-  [1]

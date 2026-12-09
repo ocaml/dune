@@ -80,9 +80,8 @@ Outdated currently misses implicit enablement from the selected context's lock.
   $ mkpkg test 0.0.2
   $ git -C _git_source add packages
   $ git -C _git_source commit --quiet -m repository
-  $ git -C _git_source branch relocatable
   $ export GIT_CONFIG_GLOBAL="$PWD/gitconfig"
-  $ for repo in ocaml/opam-repository ocaml-dune/opam-overlays ocaml-dune/opam-repository-relocatable; do
+  $ for repo in ocaml/opam-repository ocaml-dune/opam-overlays; do
   >   git -C _git_source config --global --add "url.file://$PWD/_git_source.insteadOf" "https://github.com/$repo.git"
   > done
   $ make_package_project 3.21 test

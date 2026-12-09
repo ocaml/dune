@@ -28,11 +28,11 @@ module Progress_indicator = struct
     end
 
     type t =
-      { lockdir_path : Path.t
+      { lock_dir : Workspace.Lock_dir.t
       ; state : State.t option ref
       }
 
-    let create lockdir_path = { lockdir_path; state = ref None }
+    let create lock_dir = { lock_dir; state = ref None }
   end
 
   (* The progress indicator for the entire lock operation, which may
@@ -42,10 +42,12 @@ module Progress_indicator = struct
   let pp (t : t) =
     (* Only display the first non-done lockdir state, since the status
        line can only consist of a single line. *)
-    List.find_map t ~f:(fun { Per_lockdir.lockdir_path; state } ->
+    List.find_map t ~f:(fun { Per_lockdir.lock_dir; state } ->
       Option.map !state ~f:(fun state ->
         Pp.concat
-          [ Pp.textf "Locking %s: " (Path.to_string_maybe_quoted lockdir_path)
+          [ Pp.textf
+              "Locking %s: "
+              (Path.to_string_maybe_quoted (Workspace.Lock_dir.path lock_dir))
           ; Per_lockdir.State.pp state
           ]))
     |> Option.value ~default:Pp.nop
@@ -292,21 +294,16 @@ let solve
      lockdir would fail then no side effect takes place. *)
   (let+ errors, solutions =
      let progress_indicator =
-       List.map lock_dirs ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-         ( Progress_indicator.Per_lockdir.create (Workspace.Lock_dir.path lock_dir)
-         , lock_dir ))
+       List.map lock_dirs ~f:Progress_indicator.Per_lockdir.create
      in
-     let overlay = Progress_indicator.add_overlay (List.map progress_indicator ~f:fst) in
+     let overlay = Progress_indicator.add_overlay progress_indicator in
      let+ result =
        Fiber.finalize_now
          ~finally:(fun () -> Console.Status_line.remove_overlay overlay)
          (fun () ->
             Fiber.parallel_map
               progress_indicator
-              ~f:
-                (fun
-                  ({ Progress_indicator.Per_lockdir.lockdir_path = _; state }, lock_dir)
-                ->
+              ~f:(fun { Progress_indicator.Per_lockdir.lock_dir; state } ->
                 solve_lock_dir
                   workspace
                   ~dune_version

@@ -205,10 +205,6 @@ jobs:
             cache-prefix: "ocaml-variants.4.14.5-ocaml-option-32bit"
             os: ubuntu-latest
             apt_update: true
-          ## macos (Apple Silicon)
-          - ocaml-compiler: 4.14.x
-            cache-prefix: 4.14.x
-            os: macos-latest
 
     runs-on: ${{ matrix.os }}
 

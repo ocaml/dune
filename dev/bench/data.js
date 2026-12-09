@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796841813281,
+  "lastUpdate": 1796841821144,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515270,6 +515270,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 52.70483403814001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4d2a64593f7dc34090a823a83608c6a5b6f649eb",
+          "message": "ci: save workflow caches only from main (#17623)\n\nRestrict `cache-nix-action` and explicit `actions/cache/save` steps to\n`main`, without changing restores, so PR and merge-queue runs don't fill\nthe repository's cache budget with ref-scoped entries. `setup-ocaml@v3`\ncannot disable saving separately from restoring, so its\n`v3-setup-ocaml-opam-*` caches are still saved from PRs.",
+          "timestamp": "2026-12-09T19:19:06+01:00",
+          "tree_id": "e011c1010dc8edfdb74fcd83a83bb1b24bc10576",
+          "url": "https://github.com/ocaml/dune/commit/4d2a64593f7dc34090a823a83608c6a5b6f649eb"
+        },
+        "date": 1796841820132,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4519361333866667,
             "unit": "seconds"
           }
         ]

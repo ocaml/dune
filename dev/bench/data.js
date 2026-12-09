@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796831333452,
+  "lastUpdate": 1796835754197,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -719605,6 +719605,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.369090062686667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9f18360b818686ba54fcb68dee4f03a63798f16b",
+          "message": "chore(vendor): remove unused vendored uutf (#17591)\n\n## Description\n\nRemove the unused vendored copy of `uutf` (`vendor/uutf/`),\n`vendor/update-uutf.sh`, and the stale `uutf` entries in\n`test/blackbox-tests/test-cases/boot/helpers.sh`. Nothing in the\nrepository depends on vendored `uutf`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-10T00:43:31+08:00",
+          "tree_id": "82482a580a9afe04267a271ff24a961e3dbdc97b",
+          "url": "https://github.com/ocaml/dune/commit/9f18360b818686ba54fcb68dee4f03a63798f16b"
+        },
+        "date": 1796835393423,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.08444104704,
             "unit": "seconds"
           }
         ]

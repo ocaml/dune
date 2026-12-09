@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796830536682,
+  "lastUpdate": 1796830544350,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514400,6 +514400,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 52.23357708932,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1689c18bb30b19024128255b3f6aa65539d85de1",
+          "message": "feat(lmdb): expose Map_resized exception (#17588)\n\nExpose `MDB_MAP_RESIZED` as `Lmdb.Map_resized` alongside `Lmdb.Map_full`\n(with `Printexc` printers for both) so readers and concurrent writers\ncan catch map resizes and call `Lmdb.Env.set_map_size env 0` to adopt\nthe updated map size without relying on raw error codes.\n\nAlso adds a unit expect test in `test/expect-tests/lmdb/lmdb_tests.ml`\nexercising writer `Map_full` growth, concurrent reader `Map_resized`,\nand `set_map_size ro 0` recovery.\n\nExtracted from #17560.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T23:17:39+08:00",
+          "tree_id": "57823570944569fe189cb95815a75e29c17c7fa2",
+          "url": "https://github.com/ocaml/dune/commit/1689c18bb30b19024128255b3f6aa65539d85de1"
+        },
+        "date": 1796830543510,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.48220153366666674,
             "unit": "seconds"
           }
         ]

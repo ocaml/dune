@@ -119,6 +119,7 @@ jobs:
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           gc-max-store-size-linux: 2G
+          save: ${{ github.ref == 'refs/heads/main' }}
       - run: nix develop -i .#bootstrap-check_4_14 -c make release
 
   build:
@@ -253,7 +254,7 @@ jobs:
 
       - name: Save cache when not Windows
         uses: actions/cache/save@v6
-        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
+        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows' && github.ref == 'refs/heads/main'
         with:
           path: |
             ~/.opam
@@ -262,7 +263,7 @@ jobs:
 
       - name: Save cache when Windows
         uses: actions/cache/save@v6
-        if: steps.opam-cache-windows.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        if: steps.opam-cache-windows.outputs.cache-hit != 'true' && runner.os == 'Windows' && github.ref == 'refs/heads/main'
         with:
           path: |
             ~/.opam
@@ -281,6 +282,7 @@ jobs:
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           gc-max-store-size-linux: 5G
+          save: ${{ github.ref == 'refs/heads/main' }}
       - run: nix develop .#rocq -c make test-rocq
 
   rocq-native:
@@ -295,6 +297,7 @@ jobs:
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           gc-max-store-size-linux: 5G
+          save: ${{ github.ref == 'refs/heads/main' }}
       - run: nix develop .#rocq-native -c make test-rocq-native
 
   wasm:
@@ -347,7 +350,7 @@ jobs:
 
       - name: Save cache when not Windows
         uses: actions/cache/save@v6
-        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
+        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows' && github.ref == 'refs/heads/main'
         with:
           path: |
             ~/.opam
@@ -378,6 +381,7 @@ jobs:
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           gc-max-store-size-linux: 2G
+          save: ${{ github.ref == 'refs/heads/main' }}
       - name: Build and test with OxCaml
         run: nix develop -i .#ox -c make test-ox
 

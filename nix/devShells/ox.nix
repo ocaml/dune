@@ -49,9 +49,11 @@ in
   # `main` branch. Doubles as the trunk-build smoke test:
   # `.github/workflows/revdeps-dev-build.yml` runs
   #   nix develop .#ox-minimal-trunk --impure -c true
-  # which forces the trunk compiler to build while keeping the rest
-  # of the closure to the same minimal set as `ox-minimal`. Requires
-  # `--impure` because the fetchGit ref moves.
+  # to build the trunk compiler, then
+  #   nix develop .#ox-minimal-trunk --impure -c make test-bootstrap
+  # to bootstrap Dune with it, keeping the rest of the closure to the
+  # same minimal set as `ox-minimal`. Requires `--impure` because the
+  # fetchGit ref moves.
   ox-minimal-trunk = makeDuneDevShell {
     includeTestDeps = false;
     packageOverrides =

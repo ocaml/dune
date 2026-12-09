@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796841523463,
+  "lastUpdate": 1796841531436,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515212,6 +515212,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 54.70708105707333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3060369c41320398eae056010c02669c4b476225",
+          "message": "chore(test): drop redundant expect-test dependencies (#17597)\n\nRemove explicit expect-test dependencies that are already supplied by\nthe PPX or made available through hidden includes on OCaml 5.2 and\nlater. Keep `base` explicitly listed where tests use it directly.",
+          "timestamp": "2026-12-09T19:12:07+01:00",
+          "tree_id": "83156b8ff9fe33c9a355d513a1381b25ed8adc36",
+          "url": "https://github.com/ocaml/dune/commit/3060369c41320398eae056010c02669c4b476225"
+        },
+        "date": 1796841530423,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4746824561333334,
             "unit": "seconds"
           }
         ]

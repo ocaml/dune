@@ -46,7 +46,7 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
       .. describe:: (context <name>)
 
          Required. The :doc:`context` whose lock directory the tools are
-         solved against. It must be a default context, not an opam one.
+         solved against. It must be a ``default`` context, not an ``opam`` one.
 
       .. describe:: (shared_packages <name> ...)
 

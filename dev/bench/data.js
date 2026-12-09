@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796839018688,
+  "lastUpdate": 1796839074530,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514951,6 +514951,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4955443228933334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4be18821b5c69cc1465576cb9b2d7b29d6e62e4a",
+          "message": "ci: drop the standalone OxCaml bootstrap job (#17604)\n\nRemove the separate OxCaml release build from CI. The Nix OxCaml test\njob still builds Dune with OxCaml before running the tests.",
+          "timestamp": "2026-12-09T18:19:37+01:00",
+          "tree_id": "ec569ecd990f8e57cb36ca12613a96a08931800c",
+          "url": "https://github.com/ocaml/dune/commit/4be18821b5c69cc1465576cb9b2d7b29d6e62e4a"
+        },
+        "date": 1796839070849,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.717175305779996,
             "unit": "seconds"
           }
         ]

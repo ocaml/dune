@@ -29,14 +29,11 @@ Test that shows what happens when dune.lock is ignored.
   > (lang dune 3.26)
   > EOF
 
-Forcing a sandbox mode also applies it to the rule that stages dune.lock.
-That rule currently depends directly on files in the source tree.
+Building a package with --sandbox=copy works because lock-directory files are
+staged through build-dir copies rather than depending directly on source-tree
+paths.
 
-  $ dune build --sandbox=copy "$(get_build_pkg_dir test)/target" > build.log 2>&1
-  [1]
-  $ grep -F "we don't depend on paths from the source" build.log
-    ("we don't depend on paths from the source", {})
-  $ grep -Fq '_private/default/.lock/dune.lock' build.log
+  $ dune build --sandbox=copy "$(get_build_pkg_dir test)/target"
 
 Building test works when the dune.lock is visible to dune.
 

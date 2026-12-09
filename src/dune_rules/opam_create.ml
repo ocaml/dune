@@ -432,24 +432,20 @@ let add_alias_rule (ctx : Build_context.t) ~profile ~project ~pkg =
   let* () =
     match Package.has_opam_file pkg with
     | Generated_with_diff when not use_source_opam ->
-      let loc = Loc.in_file (Pkg_rules.source_location opam_path) in
-      let action =
-        let open Action_builder.O in
-        let+ () = Action_builder.path (Path.build generated_opam_path)
-        and+ () =
-          let* exists = Action_builder.of_memo (source_file_exists opam_path) in
-          if exists
-          then Action_builder.path (Path.build opam_path)
-          else Action_builder.return ()
-        in
-        Action.diff (Path.build opam_path) generated_opam_path
-        |> Action.Full.make
-        |> Action.Full.add_sandbox Sandbox_config.needs_sandboxing
-      in
       Rules.Produce.Alias.add_action
         [ opam_alias ]
-        ~loc
-        (Pkg_rules.disable_promotion_in_package ~loc ~dir action)
+        ~loc:(Loc.in_file (Pkg_rules.source_location opam_path))
+        (let open Action_builder.O in
+         let+ () = Action_builder.path (Path.build generated_opam_path)
+         and+ () =
+           let* exists = Action_builder.of_memo (source_file_exists opam_path) in
+           if exists
+           then Action_builder.path (Path.build opam_path)
+           else Action_builder.return ()
+         in
+         Action.diff (Path.build opam_path) generated_opam_path
+         |> Action.Full.make
+         |> Action.Full.add_sandbox Sandbox_config.needs_sandboxing)
     | Exists _ | Generated | Generated_with_diff -> Memo.return ()
   in
   Memo.parallel_iter aliases ~f:(fun alias ->

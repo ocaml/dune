@@ -765,7 +765,9 @@ and execute_action_for_rule
   in
   Sandbox.with_
     ~mode:sandbox_mode
-    (Option.value ~default:Ignore corrections)
+    (if Execution_parameters.promotion execution_parameters
+     then Option.value ~default:Ignore corrections
+     else Ignore)
     ~rule_loc:loc
     ~dirs:sandbox_dirs
     ~deps
@@ -822,6 +824,16 @@ and execute_rule_action
       props.sandbox
       ~sandboxing_preference:config.sandboxing_preference
   in
+  (match sandbox_mode with
+   | Some Patch_back_source_tree
+     when not (Execution_parameters.promotion execution_parameters) ->
+     User_error.raise
+       ~loc
+       [ Pp.text
+           "(sandbox patch_back_source_tree) is not supported in the sources of a locked \
+            package."
+       ]
+   | _ -> ());
   let* () =
     match sandbox_mode with
     | Some _ -> Memo.return ()

@@ -133,62 +133,6 @@ let install_prefix path =
     Install_layout.root context (Package.Name.Set.singleton locked)
 ;;
 
-let rec without_promotion : Action.t -> Action.t = function
-  | Diff diff -> Diff { diff with promote = false }
-  | With_accepted_exit_codes (codes, t) ->
-    With_accepted_exit_codes (codes, without_promotion t)
-  | Chdir (dir, t) -> Chdir (dir, without_promotion t)
-  | Setenv (var, value, t) -> Setenv (var, value, without_promotion t)
-  | Redirect_out (outputs, fn, perm, t) ->
-    Redirect_out (outputs, fn, perm, without_promotion t)
-  | Redirect_out_atomic (fn, t) -> Redirect_out_atomic (fn, without_promotion t)
-  | Redirect_in (inputs, fn, t) -> Redirect_in (inputs, fn, without_promotion t)
-  | Ignore (outputs, t) -> Ignore (outputs, without_promotion t)
-  | If_file_exists (p, t) -> If_file_exists (p, without_promotion t)
-  | Progn l -> Progn (List.map l ~f:without_promotion)
-  | Concurrent l -> Concurrent (List.map l ~f:without_promotion)
-  | Pipe (outputs, l) -> Pipe (outputs, List.map l ~f:without_promotion)
-  | ( Run _
-    | Echo _
-    | Cat _
-    | Copy _
-    | Symlink _
-    | Hardlink _
-    | System _
-    | Bash _
-    | Write_file _
-    | Rename _
-    | Remove_tree _
-    | Mkdir _
-    | Extension _ ) as t -> t
-;;
-
-let disable_promotion_in_package ~loc ~dir action =
-  match package_of_artifact_path dir with
-  | None -> action
-  | Some _ ->
-    let open Action_builder.O in
-    let* (action : Action.Full.t) = action in
-    (match Sandbox_mode.Set.is_patch_back_source_tree_only action.props.sandbox with
-     | true ->
-       (* A package has no source tree to patch back into. *)
-       Action_builder.fail
-         { fail =
-             (fun () ->
-               User_error.raise
-                 ~loc
-                 [ Pp.text
-                     "(sandbox patch_back_source_tree) is not supported in the sources \
-                      of a locked package."
-                 ])
-         }
-     | false ->
-       (* The corrections a sandbox collects would be promoted. *)
-       Action.Full.map action ~f:without_promotion
-       |> Action.Full.set_corrections Ignore
-       |> Action_builder.return)
-;;
-
 let owning_package project ~dir =
   match Dune_load.project_owner project with
   | Some _ as owner -> owner

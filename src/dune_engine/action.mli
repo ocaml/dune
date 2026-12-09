@@ -174,10 +174,6 @@ module Full : sig
   val add_can_go_in_shared_cache : bool -> t -> t
   val disable_sandbox_policy : t -> t
   val add_corrections : Corrections.t -> t -> t
-
-  (** Replace the corrections setting of the action. *)
-  val set_corrections : Corrections.t -> t -> t
-
   val add_job_slots : int Memo.t -> t -> t
 
   include Monoid with type t := t

@@ -23,18 +23,16 @@ module Diff = struct
     { optional : bool
     ; mode : Mode.t
     ; directory_diffs : bool
-    ; promote : bool
     ; file1 : 'path
     ; file2 : 'target
     }
 
-  let to_dyn path target { optional; mode; directory_diffs; promote; file1; file2 } =
+  let to_dyn path target { optional; mode; directory_diffs; file1; file2 } =
     let open Dyn in
     record
       [ "optional", bool optional
       ; "mode", Mode.to_dyn mode
       ; "directory_diffs", bool directory_diffs
-      ; "promote", bool promote
       ; "file1", path file1
       ; "file2", target file2
       ]

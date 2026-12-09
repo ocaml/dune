@@ -50,10 +50,13 @@ let execution_parameters ~sandbox_actions =
         | Install _ | Invalid -> Memo.return ep
         | Normal (context, source) ->
           let path = Path.Build.append_source (Context_name.build_dir context) source in
-          let* locked =
+          let* ep, locked =
             match Pkg_rules.package_of_artifact_path path with
-            | None -> Memo.return Pkg_rules.Not_locked
-            | Some name -> Pkg_rules.find_locked context name
+            | None -> Memo.return (ep, Pkg_rules.Not_locked)
+            | Some name ->
+              (* A locked package has no source tree to promote into. *)
+              let+ locked = Pkg_rules.find_locked context name in
+              Execution_parameters.set_promotion false ep, locked
           in
           (match locked with
            | Opaque _ -> Memo.return (Execution_parameters.set_use_sandbox_policy true ep)

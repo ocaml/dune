@@ -766,7 +766,6 @@ let setup_output_diff_rule ~loc ~dir ~sctx ~rocq_lang_version ~rocq_sources rocq
       ; optional = false
       ; mode = Text
       ; directory_diffs = true
-      ; promote = true
       }
     in
     let alias_dir = Path.Build.parent_exn expected in

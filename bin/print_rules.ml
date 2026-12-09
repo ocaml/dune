@@ -97,21 +97,13 @@ let rec encode_action ~dir (t : Action.t) : Dune_lang.t =
   | Mkdir x -> List [ atom "mkdir"; target x ]
   | Pipe (outputs, l) ->
     List (atom (sprintf "pipe-%s" (Outputs.to_string outputs)) :: List.map l ~f:encode)
-  | Diff { optional; file1; file2; mode; directory_diffs = _; promote } ->
-    let name =
-      match mode, optional with
-      | Binary, _ ->
-        assert (not optional);
-        "cmp"
-      | Text, false -> "diff"
-      | Text, true -> "diff?"
-    in
-    let no_promote =
-      match promote with
-      | true -> []
-      | false -> [ List [ atom "promote"; atom "false" ] ]
-    in
-    List ((atom name :: no_promote) @ [ path file1; target file2 ])
+  | Diff { optional; file1; file2; mode = Binary; directory_diffs = _ } ->
+    assert (not optional);
+    List [ atom "cmp"; path file1; target file2 ]
+  | Diff { optional = false; file1; file2; mode = _; directory_diffs = _ } ->
+    List [ atom "diff"; path file1; target file2 ]
+  | Diff { optional = true; file1; file2; mode = _; directory_diffs = _ } ->
+    List [ atom "diff?"; path file1; target file2 ]
   | Extension (module A) ->
     let ext =
       A.Spec.encode

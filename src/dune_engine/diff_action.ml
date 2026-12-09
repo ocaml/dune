@@ -255,7 +255,7 @@ let plan_tree_diff ({ mode; source_root; _ } as t) =
   { changes = List.rev changes; promotions = List.rev promotions }
 ;;
 
-let plan_diff loc { Diff.optional; file1; file2; mode; directory_diffs; promote = _ } =
+let plan_diff loc { Diff.optional; file1; file2; mode; directory_diffs } =
   let source_kind = kind_of_path ~loc file1 in
   let target_kind = kind_of_path ~loc (Path.build file2) in
   (match source_kind, target_kind with
@@ -281,7 +281,8 @@ let exec_plan
       loc
       ~patch_back
       ~sandbox
-      { Diff.optional; mode; promote; file1; file2; _ }
+      ~promote
+      { Diff.optional; mode; file1; file2; _ }
       ({ changes; promotions } : plan)
   =
   match changes with
@@ -309,6 +310,6 @@ let exec_plan
           else remove_intermediate_target file2)
 ;;
 
-let exec ~sandbox loc ~patch_back diff =
-  exec_plan loc ~patch_back ~sandbox diff (plan_diff loc diff)
+let exec ~sandbox ~promote loc ~patch_back diff =
+  exec_plan loc ~patch_back ~sandbox ~promote diff (plan_diff loc diff)
 ;;

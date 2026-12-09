@@ -134,11 +134,6 @@ The same holds for an alias-only rule.
   $ cat _source/check.txt
   changed
 
-The diffs of a mounted rule are marked as non-promoting.
-
-  $ dune rules _build/default/.pkg/foo/checked | grep promote
-      (diff? (promote false) missing missing.corrected)
-
 Cram tests of a mounted package are never run, whether requested through the
 mount or through the workspace.
 

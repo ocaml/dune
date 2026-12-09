@@ -22,7 +22,6 @@ let test_kind ~dir dir_contents name ext =
       ; optional = false
       ; mode = Text
       ; directory_diffs = true
-      ; promote = true
       }
   else `Regular
 ;;

@@ -1134,21 +1134,24 @@ module Unprocessed = struct
     let context = Super_context.context sctx in
     let* pp_config, pp_config_deps = pp_config_and_deps t context ~expander in
     let* (), preprocessor_deps =
-      let env, _sandbox =
-        Dep_conf_eval.unnamed
-          Sandbox_config.no_special_requirements
-          ~expander
-          preprocessor_deps
-      in
-      let* _, deps =
-        Action_builder.of_memo (Action_builder.evaluate_and_collect_deps env)
-      in
-      if
-        Dep.Set.for_all deps ~f:(function
-          | File _ | File_selector _ -> true
-          | Env _ | Alias _ | Universe -> false)
-      then ppx_deps_of_builder (Action_builder.ignore env)
-      else Action_builder.return ((), None)
+      match preprocessor_deps with
+      | [] -> Action_builder.return ((), Some Path.Set.empty)
+      | _ :: _ ->
+        let env, _sandbox =
+          Dep_conf_eval.unnamed
+            Sandbox_config.no_special_requirements
+            ~expander
+            preprocessor_deps
+        in
+        let* _, deps =
+          Action_builder.of_memo (Action_builder.evaluate_and_collect_deps env)
+        in
+        if
+          Dep.Set.for_all deps ~f:(function
+            | File _ | File_selector _ -> true
+            | Env _ | Alias _ | Universe -> false)
+        then ppx_deps_of_builder (Action_builder.ignore env)
+        else Action_builder.return ((), None)
     in
     let pp_deps = Processed.union_pp_deps pp_config_deps preprocessor_deps in
     let+ config, indexes_digest =

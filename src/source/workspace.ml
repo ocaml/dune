@@ -135,6 +135,20 @@ module Lock_dir = struct
     && List.equal Solver_env.Variables.equal solve_for_platforms t.solve_for_platforms
   ;;
 
+  let path { path; _ } =
+    let build_as_source = Path.build_dir |> Path.to_string |> Path.Source.of_string in
+    match Path.Source.descendant path ~of_:build_as_source with
+    | Some local ->
+      (match Path.Source.explode local |> Filename.L.to_string with
+       | ".dev-tools.locks" :: _ ->
+         Path.External.relative
+           (Path.to_absolute_filename Path.build_dir |> Path.External.of_string)
+           (Path.Source.to_string local)
+         |> Path.external_
+       | _ -> Path.source path)
+    | None -> Path.source path
+  ;;
+
   let decode ~dir =
     let repositories_of_ordered_set ordered_set =
       Dune_lang.Ordered_set_lang.eval
@@ -1088,6 +1102,24 @@ let source_path_of_lock_dir_path path =
 let find_lock_dir t path =
   let path = source_path_of_lock_dir_path path in
   List.find t.lock_dirs ~f:(fun lock_dir -> Path.Source.equal lock_dir.path path)
+;;
+
+let lock_dir t path =
+  match find_lock_dir t path with
+  | Some lock_dir -> lock_dir
+  | None ->
+    { Lock_dir.loc = Loc.none
+    ; path = source_path_of_lock_dir_path path
+    ; version_preference = None
+    ; solver_env = None
+    ; qualifiers = Solver_env.Qualifiers.unset
+    ; unset_solver_vars = None
+    ; repositories = List.map t.repos ~f:(fun repo -> Loc.none, Repository.name repo)
+    ; constraints = []
+    ; pins = []
+    ; depopts = []
+    ; solve_for_platforms = Solver_env.Variables.popular_platform_envs
+    }
 ;;
 
 (* Why do we even have a separate versioned file here if we're using the same

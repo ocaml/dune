@@ -19,14 +19,6 @@ val repositories_of_workspace
   :  Workspace.t
   -> Dune_pkg.Pkg_workspace.Repository.t Dune_pkg.Pkg_workspace.Repository.Name.Map.t
 
-(** The repositories a lock dir with the given configuration is solved
-    against: those of the configuration, or all the workspace's repositories
-    without one. *)
-val repositories_of_lock_dir_config
-  :  Workspace.t
-  -> Workspace.Lock_dir.t option
-  -> (Loc.t * Dune_pkg.Pkg_workspace.Repository.Name.t) list
-
 val repositories_of_lock_dir
   :  Workspace.t
   -> lock_dir_path:Path.t

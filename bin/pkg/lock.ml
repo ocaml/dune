@@ -167,37 +167,32 @@ let solve_lock_dir
       ~portable_lock_dir
       version_preference
       solver_env_from_current_system
-      (lock_dir_path, (lock_dir : Workspace.Lock_dir.t option))
+      (lock_dir : Workspace.Lock_dir.t)
       progress_state
   =
   let open Fiber.O in
-  let project_pins, solve_for_platforms =
-    match lock_dir with
-    | None -> project_pins, Solver_env.Variables.popular_platform_envs
-    | Some lock_dir ->
-      let workspace =
-        Pin.DB.Workspace.of_stanza workspace.pins
-        |> Pin.DB.Workspace.extract ~names:lock_dir.pins
-      in
-      Pin.DB.combine_exn workspace project_pins, lock_dir.solve_for_platforms
+  let lock_dir_path = Workspace.Lock_dir.path lock_dir in
+  let project_pins =
+    let workspace =
+      Pin.DB.Workspace.of_stanza workspace.pins
+      |> Pin.DB.Workspace.extract ~names:lock_dir.pins
+    in
+    Pin.DB.combine_exn workspace project_pins
   in
   let solver_env =
     Workspace.Lock_dir.combined_solver_env
-      lock_dir
+      (Some lock_dir)
       ~dune_version
       ~current_system:solver_env_from_current_system
   in
   let solve_for_platforms =
-    let solver_env_from_context =
-      Option.bind lock_dir ~f:(fun lock_dir -> lock_dir.solver_env)
-    in
     match portable_lock_dir with
     | true ->
-      (match solver_env_from_context with
+      (match lock_dir.solver_env with
        | Some solver_env_from_context ->
-         List.map solve_for_platforms ~f:(fun platform_env ->
+         List.map lock_dir.solve_for_platforms ~f:(fun platform_env ->
            Solver_env.Variables.extend solver_env_from_context platform_env)
-       | None -> solve_for_platforms)
+       | None -> lock_dir.solve_for_platforms)
     | false -> []
   in
   let time_start = Time.now () in
@@ -211,7 +206,7 @@ let solve_lock_dir
     := Some (Progress_indicator.Per_lockdir.State.Updating_repos repo_names);
     Dune_pkg.Opam_repo.resolve_repositories
       ~available_repos:repo_map
-      ~repositories:(repositories_of_lock_dir_config workspace lock_dir)
+      ~repositories:lock_dir.repositories
   in
   let* pins = Pin.Project.resolve project_pins in
   let time_solve_start = Time.now () in
@@ -228,20 +223,13 @@ let solve_lock_dir
       ~platform_overlays
       (Pkg_common.Version_preference.choose
          ~from_arg:version_preference
-         ~from_context:
-           (Option.bind lock_dir ~f:(fun lock_dir -> lock_dir.version_preference)))
+         ~from_context:lock_dir.version_preference)
       repos
       ~pins
       ~local_packages:
         (Package_name.Map.map local_packages ~f:Dune_pkg.Local_package.for_solver)
-      ~constraints:
-        (Option.map lock_dir ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-           lock_dir.constraints)
-         |> Option.value ~default:[])
-      ~selected_depopts:
-        (Option.map lock_dir ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
-           List.map lock_dir.depopts ~f:snd)
-         |> Option.value ~default:[])
+      ~constraints:lock_dir.constraints
+      ~selected_depopts:(List.map lock_dir.depopts ~f:snd)
       ~portable_lock_dir
   in
   match result with
@@ -304,8 +292,9 @@ let solve
      lockdir would fail then no side effect takes place. *)
   (let+ errors, solutions =
      let progress_indicator =
-       List.map lock_dirs ~f:(fun (path, lock_dir) ->
-         Progress_indicator.Per_lockdir.create path, lock_dir)
+       List.map lock_dirs ~f:(fun (lock_dir : Workspace.Lock_dir.t) ->
+         ( Progress_indicator.Per_lockdir.create (Workspace.Lock_dir.path lock_dir)
+         , lock_dir ))
      in
      let overlay = Progress_indicator.add_overlay (List.map progress_indicator ~f:fst) in
      let+ result =
@@ -316,7 +305,8 @@ let solve
               progress_indicator
               ~f:
                 (fun
-                  ({ Progress_indicator.Per_lockdir.lockdir_path; state }, lock_dir) ->
+                  ({ Progress_indicator.Per_lockdir.lockdir_path = _; state }, lock_dir)
+                ->
                 solve_lock_dir
                   workspace
                   ~dune_version
@@ -326,7 +316,7 @@ let solve
                   ~portable_lock_dir
                   version_preference
                   solver_env_from_current_system
-                  (lockdir_path, lock_dir)
+                  lock_dir
                   state))
      in
      List.partition_map result ~f:Result.to_either
@@ -390,9 +380,7 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
   in
   let lock_dirs =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
-    |> List.map ~f:(fun path ->
-      let path = Path.source path in
-      path, Workspace.find_lock_dir workspace path)
+    |> List.map ~f:(fun path -> Workspace.lock_dir workspace (Path.source path))
   in
   solve
     workspace

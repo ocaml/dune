@@ -7,10 +7,14 @@ module Pin_stanza := Dune_lang.Pin_stanza
 module Lib_name := Dune_lang.Lib_name
 
 module Lock_dir : sig
-  (** A parsed "lock_dir" stanza. *)
+  (** A lock directory, either implicit or parsed from a "lock_dir" stanza. *)
   type t =
     { loc : Loc.t
     ; path : Path.Source.t
+      (** The path to the lock directory.
+
+          CR-someday: this may NOT be in the source tree but in the build tree
+          instead, and we do all sorts of gymnastics to work around this.  *)
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Dune_pkg.Solver_env.Variables.t option (** The "solver_env" stanza. *)
     ; qualifiers : bool option Dune_pkg.Solver_env.Qualifiers.t
@@ -26,6 +30,10 @@ module Lock_dir : sig
 
   val equal : t -> t -> bool
   val to_dyn : t -> Dyn.t
+
+  (** The location of the lock directory on disk. Tool lock directories are
+      under the build directory, outside the source tree. *)
+  val path : t -> Path.t
 
   (** [combined_solver_env t ~dune_version ~current_system] combines
       [current_system] with the solver environment set by the lock directory
@@ -202,6 +210,11 @@ val hash : t -> int
 val pkg_enabled : t -> bool
 
 val find_lock_dir : t -> Path.t -> Lock_dir.t option
+
+(** [lock_dir t path] is the "lock_dir" stanza for [path], or the default
+    configuration when there is none. *)
+val lock_dir : t -> Path.t -> Lock_dir.t
+
 val default_repositories : Dune_pkg.Pkg_workspace.Repository.t list
 
 module Clflags : sig

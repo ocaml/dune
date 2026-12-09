@@ -56,9 +56,9 @@ let make_local_package_wrapping_tools ~name ~dependencies ~conflicts
    This allows dev tools to use the same pinned compiler as the main project. *)
 let compiler_pins = Memo.O.(Pkg.Lock.project_pins >>| Pin.DB.filter_compilers)
 
-(* Solve the tool [name] into its lock dir, solving [local_package] with
-   [lock_dir_config]. *)
-let solve ~name ~lock_dir_config ~project_pins ~local_package =
+(* Solve the tool [name] into its lock dir, solving [local_package] with the
+   settings of [lock_dir_config]. *)
+let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_package =
   let open Memo.O in
   let* solver_env_from_current_system =
     Pkg.Pkg_common.poll_solver_env_from_current_system ()
@@ -66,7 +66,13 @@ let solve ~name ~lock_dir_config ~project_pins ~local_package =
     >>| Option.some
   and* workspace = Workspace.workspace ()
   and* dune_version = Source_tree.root_dune_version () in
-  let lock_dir = Dune_rules.Lock_dir.tool_external_lock_dir name |> Path.external_ in
+  let lock_dir =
+    let path =
+      Dune_rules.Lock_dir.tool_external_lock_dir name
+      |> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir
+    in
+    { lock_dir_config with path }
+  in
   let local_packages =
     Package_name.Map.singleton local_package.Dune_pkg.Local_package.name local_package
   in
@@ -78,7 +84,7 @@ let solve ~name ~lock_dir_config ~project_pins ~local_package =
        ~project_pins
        ~solver_env_from_current_system
        ~version_preference:None
-       ~lock_dirs:[ lock_dir, lock_dir_config ]
+       ~lock_dirs:[ lock_dir ]
        ~print_perf_stats:false
        ~portable_lock_dir:false
 ;;
@@ -273,7 +279,7 @@ let lock_dev_tool_at_version dev_tool version =
     let lock_dir_config =
       Dune_rules.Lock_dir.tool_external_lock_dir name
       |> Path.external_
-      |> Workspace.find_lock_dir workspace
+      |> Workspace.lock_dir workspace
     in
     solve ~name ~lock_dir_config ~project_pins:compiler_pins ~local_package
   else Memo.return ()
@@ -333,7 +339,7 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
   let name = Workspace.Tool_group.name group in
   let* lock_dir_config, conflicts, project_pins =
     match group.lock_dir with
-    | Lock_dir lock_dir -> Memo.return (Some lock_dir, [], Pin.DB.empty)
+    | Lock_dir lock_dir -> Memo.return (lock_dir, [], Pin.DB.empty)
     | Inherit { context = _, context; shared_packages } ->
       let+ conflicts =
         inherited_conflicts
@@ -343,7 +349,8 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
       and+ lock_dir_config =
         let+ workspace = Workspace.workspace ()
         and+ path = Dune_rules.Lock_dir.get_path context in
-        Option.bind path ~f:(Workspace.find_lock_dir workspace)
+        Option.value path ~default:Dune_rules.Lock_dir.default_path
+        |> Workspace.lock_dir workspace
       and+ compiler_pins = compiler_pins in
       lock_dir_config, conflicts, compiler_pins
   in

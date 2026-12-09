@@ -59,7 +59,11 @@ let promote_file =
   in
   let completion =
     Cmdliner.Arg.Completion.make ~context:Common.Builder.term (fun ctx ~token ->
-      let builder = Option.value ctx ~default:Common.Builder.default in
+      let builder =
+        match ctx with
+        | Some b -> b
+        | None -> Common.Builder.default ()
+      in
       Ok (candidates ~builder ~token))
   in
   Cmdliner.Arg.Conv.make ~docv:"FILE" ~parser ~pp ~completion ()

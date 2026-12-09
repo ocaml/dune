@@ -160,8 +160,7 @@ jobs:
         # dune-project, opam/dune.opam.template and bootstrap.ml
         #
         # CR Alizter: Move build-only matrix entries (no run_tests) to
-        # dedicated nix jobs. Some are already covered (e.g. 4.14 ubuntu by
-        # nix-build-4-14). The 32-bit entry may need to stay opam-based.
+        # dedicated nix jobs. The 32-bit entry may need to stay opam-based.
         #
         # We don't run tests on all versions of the Windows environment and on
         # 4.02.x and 4.07.x in other environments
@@ -196,10 +195,6 @@ jobs:
             cache-prefix: ocaml-compiler.5.5.2-system-mingw
             run_tests: true
           # OCaml 4:
-          ## ubuntu (x86)
-          - ocaml-compiler: 4.14.x
-            cache-prefix: 4.14.x
-            os: ubuntu-latest
           ## ubuntu (x86-32)
           - ocaml-compiler: "ocaml-variants.4.14.5+options,ocaml-option-32bit"
             cache-prefix: "ocaml-variants.4.14.5-ocaml-option-32bit"

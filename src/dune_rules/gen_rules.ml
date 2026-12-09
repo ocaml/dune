@@ -717,35 +717,6 @@ let analyze_private_context_path components =
         | false -> `Invalid_context))
 ;;
 
-let private_context ~dir components _ctx =
-  analyze_private_context_path components
-  >>= function
-  | `Invalid_context -> Memo.return Gen_rules.no_rules
-  | `Valid (_, ".binaries" :: rest) -> Memo.return (Bin_layout.gen_rules ~dir rest)
-  | `Valid (ctx, ".packages" :: rest) -> Install_layout.gen_rules ctx ~dir rest
-  | `Valid (ctx, components) ->
-    let+ lock_rules = Lock_rules.setup_rules ~dir ~components
-    and+ pkg_rules = Pkg_rules.setup_rules ctx ~dir ~components in
-    let layout_roots =
-      match components with
-      | [] ->
-        Gen_rules.make_empty
-          ~dir
-          (Subdir_set.of_list
-             [ Filename.of_string_exn ".packages"; Filename.of_string_exn ".binaries" ])
-      | _ -> Gen_rules.no_rules
-    in
-    Gen_rules.combine layout_roots (Gen_rules.combine lock_rules pkg_rules)
-  | `Root ->
-    let+ contexts = Per_context.list () in
-    let build_dir_only_sub_dirs =
-      Gen_rules.Build_only_sub_dirs.singleton
-        ~dir
-        (Subdir_set.of_list (List.rev_map contexts ~f:Context_name.to_filename))
-    in
-    Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
-;;
-
 let raise_on_lock_dir_out_of_sync =
   Per_context.create_by_name ~name:"check-lock-dir" (fun ctx ->
     Memo.lazy_ ~name:"check-lock-dir" (fun () ->
@@ -775,6 +746,40 @@ let raise_on_lock_dir_out_of_sync =
       else Memo.return ())
     |> Memo.Lazy.force)
   |> Staged.unstage
+;;
+
+let private_context ~dir components _ctx =
+  analyze_private_context_path components
+  >>= function
+  | `Invalid_context -> Memo.return Gen_rules.no_rules
+  | `Valid (_, ".binaries" :: rest) -> Memo.return (Bin_layout.gen_rules ~dir rest)
+  | `Valid (ctx, ".packages" :: rest) -> Install_layout.gen_rules ctx ~dir rest
+  | `Valid (ctx, components) ->
+    let* () =
+      match components with
+      | ".pkg" :: _ -> raise_on_lock_dir_out_of_sync ctx
+      | _ -> Memo.return ()
+    in
+    let+ lock_rules = Lock_rules.setup_rules ~dir ~components
+    and+ pkg_rules = Pkg_rules.setup_rules ctx ~dir ~components in
+    let layout_roots =
+      match components with
+      | [] ->
+        Gen_rules.make_empty
+          ~dir
+          (Subdir_set.of_list
+             [ Filename.of_string_exn ".packages"; Filename.of_string_exn ".binaries" ])
+      | _ -> Gen_rules.no_rules
+    in
+    Gen_rules.combine layout_roots (Gen_rules.combine lock_rules pkg_rules)
+  | `Root ->
+    let+ contexts = Per_context.list () in
+    let build_dir_only_sub_dirs =
+      Gen_rules.Build_only_sub_dirs.singleton
+        ~dir
+        (Subdir_set.of_list (List.rev_map contexts ~f:Context_name.to_filename))
+    in
+    Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
 ;;
 
 let gen_rules ctx ~dir components =

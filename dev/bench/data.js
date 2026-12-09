@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796830781288,
+  "lastUpdate": 1796830789933,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514516,6 +514516,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 61.63522845341999,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f93cc603a569792b8f7418ad8cc21c4879a1847",
+          "message": "perf(merlin): skip dep evaluation when preprocessor_deps is empty (#17590)\n\nShort-circuit empty `preprocessor_deps` in `Merlin.Unprocessed.process`\nso stanzas without `preprocessor_deps` (the common case) skip\n`Dep_conf_eval.unnamed`, `Action_builder.evaluate_and_collect_deps`, and\n`ppx_deps_of_builder`.\n\nExtracted from #17560.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T23:19:46+08:00",
+          "tree_id": "1e8b5452c7b5d99b9b58e2ad9cabc71a70c5902d",
+          "url": "https://github.com/ocaml/dune/commit/0f93cc603a569792b8f7418ad8cc21c4879a1847"
+        },
+        "date": 1796830789069,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4993627211933333,
             "unit": "seconds"
           }
         ]

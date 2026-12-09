@@ -833,8 +833,8 @@ module Unprocessed = struct
      for its elaboration by [process]. *)
   type config =
     { stdlib_dir : Path.t
-    ; requires_compile : Lib.t list Resolve.t
-    ; requires_hidden : Lib.t list Resolve.t
+    ; requires_compile : Lib.t list Resolve.Memo.t
+    ; requires_hidden : Lib.t list Resolve.Memo.t
     ; flags : string list Action_builder.t
     ; preprocess :
         Preprocess.Without_instrumentation.t Preprocess.t Module_reference.Per_item.t
@@ -1168,8 +1168,10 @@ module Unprocessed = struct
            | stdlib_dir :: _ -> Some stdlib_dir)
       in
       let* requires_compile =
-        let requires_compile =
-          Resolve.peek requires_compile |> Result.value ~default:[]
+        let* requires_compile =
+          Resolve.Memo.peek requires_compile
+          |> Memo.map ~f:(Result.value ~default:[])
+          |> Action_builder.of_memo
         in
         match for_ with
         | Ocaml -> Action_builder.return requires_compile
@@ -1206,7 +1208,11 @@ module Unprocessed = struct
       and+ deps_src_dirs, deps_obj_dirs, deps_cmt_dirs =
         add_lib_dirs sctx ~for_ requires_compile
       and+ hidden_src_dirs, hidden_obj_dirs, hidden_cmt_dirs =
-        let requires_hidden = Resolve.peek requires_hidden |> Result.value ~default:[] in
+        let* requires_hidden =
+          Resolve.Memo.peek requires_hidden
+          |> Memo.map ~f:(Result.value ~default:[])
+          |> Action_builder.of_memo
+        in
         add_lib_dirs sctx ~for_ requires_hidden
       in
       let parameters = Resolve.peek parameters |> Result.value ~default:[] in

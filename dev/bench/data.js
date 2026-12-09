@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796775174288,
+  "lastUpdate": 1796795622768,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -718822,6 +718822,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1994253548800002,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e6e58de7270159204aee3196f4fb96ee92ea5245",
+          "message": "fix: defer compilation database source discovery (#17404)\n\nWith compilation database generation enabled, discovering foreign\nsources during rule registration can cause a dependency cycle when\n`copy_files` or `enabled_if` queries the workspace root. Defer discovery\nuntil `compile_commands.json` is requested, and skip stanzas that cannot\ncontribute entries.\n\nWhen generation is enabled but there are no entries,\n`compile_commands.json` now contains `[]` rather than being absent.\n\nFixes #16516.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T13:42:27+08:00",
+          "tree_id": "b30d58fa50a1836749df06f167be4d11a649525b",
+          "url": "https://github.com/ocaml/dune/commit/e6e58de7270159204aee3196f4fb96ee92ea5245"
+        },
+        "date": 1796795310101,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.16673022044,
             "unit": "seconds"
           }
         ]

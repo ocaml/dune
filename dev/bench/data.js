@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796839879094,
+  "lastUpdate": 1796839974712,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -720417,6 +720417,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.89251310318,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ed9fb304267d3ca584a95c3fe386528b9fa35c61",
+          "message": "ci: drop the macOS Nix bootstrap (#17601)\n\nRemove the macOS leg of the Nix bootstrap job. The macOS test job\nalready bootstraps Dune, and the binaries workflow still builds the\nmacOS Nix derivation.",
+          "timestamp": "2026-12-09T18:24:09+01:00",
+          "tree_id": "73a2a704b6e3529517be40022552332059af916c",
+          "url": "https://github.com/ocaml/dune/commit/ed9fb304267d3ca584a95c3fe386528b9fa35c61"
+        },
+        "date": 1796839507478,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 4.04904523892,
             "unit": "seconds"
           }
         ]

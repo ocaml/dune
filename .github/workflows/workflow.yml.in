@@ -287,40 +287,9 @@ jobs:
     name: Wasm_of_ocaml Tests
     runs-on: ubuntu-latest
     steps:
-      - name: Install Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: latest
-
-      - name: Set-up Binaryen
-        uses: Aandreba/setup-binaryen@v1.0.0
-        with:
-          token: ${{ github.token }}
-
-      - name: Checkout Code
-        uses: actions/checkout@v7
-
-      - name: Use OCaml 5.2.x
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: 5.2.x
-
-      - name: Install faked binaryen-bin package
-        # The binaries have already been downloaded
-        run: opam install --fake binaryen-bin
-
-      - name: Install Wasm_of_ocaml
-        run: |
-          opam install wasm_of_ocaml-compiler.6.3.2 csexp pp re spawn uutf \
-            ppx_expect ppx_optcomp
-
-      - name: Set Git User
-        run: |
-          git config --global user.name github-actions[bot]
-          git config --global user.email github-actions[bot]@users.noreply.github.com
-
-      - name: Run Tests
-        run: opam exec -- make test-wasm
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix develop -i -c make test-wasm
 
   cygwin:
     name: Bootstrap on Cygwin

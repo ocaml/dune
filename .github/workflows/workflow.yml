@@ -126,14 +126,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # CR Alizter: Move build-only matrix entries (the trunk and 32-bit
-        # entries, which have no run_tests) to dedicated nix jobs. The 32-bit
-        # entry may need to stay opam-based.
+        # CR Alizter: The 32-bit entry is the only build-only entry (no
+        # run_tests). Move it to a dedicated nix job if possible; it may need
+        # to stay opam-based.
         include:
-          # OCaml trunk:
-          - ocaml-compiler: ocaml-variants.5.7.0+trunk
-            cache-prefix: ocaml-variants.5.7.0+trunk
-            os: ubuntu-latest
           # OCaml 5:
           ## ubuntu (x86)
           - ocaml-compiler: 5.5.x

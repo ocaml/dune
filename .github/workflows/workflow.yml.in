@@ -27,10 +27,6 @@ permissions:
 
 jobs:
 
-#
-# Stage 1
-#
-
   nix-build:
     name: Bootstrap with OCaml 5.5
     strategy:
@@ -122,14 +118,8 @@ jobs:
           gc-max-store-size-linux: 2G
       - run: nix develop -i .#bootstrap-check_4_14 -c make release
 
-#
-# Stage 2
-#
-
   build:
     name: Build (opam)
-    # we only start building our other jobs, once our main tests have passed
-    needs: nix-test
     strategy:
       fail-fast: false
       matrix:
@@ -287,7 +277,6 @@ jobs:
 
   rocq:
     name: Rocq Tests
-    needs: nix-build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -302,7 +291,6 @@ jobs:
 
   rocq-native:
     name: Rocq Tests (native)
-    needs: nix-build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -317,7 +305,6 @@ jobs:
 
   wasm:
     name: Wasm_of_ocaml Tests
-    needs: nix-build
     runs-on: ubuntu-latest
     steps:
       - name: Install Node
@@ -387,7 +374,6 @@ jobs:
 
   nix-oxcaml:
     name: OxCaml Tests (Nix)
-    needs: nix-build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -405,7 +391,6 @@ jobs:
 
   build-microbench:
     name: Build microbenchmarks
-    needs: nix-build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -1,17 +1,40 @@
-name: CI
+# This template generates two workflows (see ci/update_version.ml):
+# workflow.yml runs on pull requests and the merge queue, and workflow-main.yml
+# runs on main. Lines starting with %%PR%% or %%MAIN%%, and blocks between
+# %%BEGIN PR%% or %%BEGIN MAIN%% and %%END%%, only appear in that variant.
+#
+# Pull requests run with read-only permissions and only restore caches. The
+# cache service enforces `cache-mode: read` for every action, including
+# ocaml/setup-ocaml, which cannot disable its own saves. `cache-mode` only
+# accepts a static value, so it cannot depend on the branch and requires a
+# separate workflow. The main workflow keeps the default cache mode, populates
+# the caches and prunes the ones it no longer uses.
+
+%%PR%%name: CI
+%%MAIN%%name: CI (main)
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
+%%PR%%  pull_request:
+%%PR%%    types: [opened, synchronize, reopened, edited]
+%%PR%%  merge_group:
+%%MAIN%%  push:
+%%MAIN%%    branches:
+%%MAIN%%      - main
+%%BEGIN MAIN%%
   workflow_dispatch:
-  merge_group:
+    inputs:
+      dry_run:
+        description: Only print which caches prune-caches would delete
+        type: boolean
+        default: true
+%%END%%
+
+%%PR%%cache-mode: read
 
 concurrency:
   group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+%%PR%%  cancel-in-progress: true
+%%MAIN%%  cancel-in-progress: false
 
 env:
   # Keep Git maintenance in the foreground to avoid a race in opam 2.5.
@@ -109,26 +132,58 @@ jobs:
         os:
           - ubuntu-latest
     runs-on: ${{ matrix.os }}
+%%BEGIN MAIN%%
     permissions:
       contents: read
       actions: write
+%%END%%
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
       - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
         with:
           primary-key: |
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+%%PR%%          save: false
+%%BEGIN MAIN%%
           gc-max-store-size-linux: 1G
           save: ${{ github.ref == 'refs/heads/main' }}
           purge: ${{ github.ref == 'refs/heads/main' }}
           purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
           purge-created: 0
           purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+%%END%%
+%%PR%%      - run: nix develop -i .#bootstrap-check_4_14 -c make release
+%%BEGIN MAIN%%
       - run: >-
           nix develop -i .#bootstrap-check_4_14
           --profile "$RUNNER_TEMP/nix-shell-profile" -c make release
+%%END%%
 
   build:
     name: Build (opam)
@@ -238,50 +293,114 @@ jobs:
   rocq:
     name: Rocq Tests
     runs-on: ubuntu-latest
+%%BEGIN MAIN%%
     permissions:
       contents: read
       actions: write
+%%END%%
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
       - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
         with:
           primary-key: |
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+%%PR%%          save: false
+%%BEGIN MAIN%%
           gc-max-store-size-linux: 5G
           save: ${{ github.ref == 'refs/heads/main' }}
           purge: ${{ github.ref == 'refs/heads/main' }}
           purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
           purge-created: 0
           purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+%%END%%
+%%PR%%      - run: nix develop .#rocq -c make test-rocq
+%%BEGIN MAIN%%
       - run: >-
           nix develop .#rocq --profile "$RUNNER_TEMP/nix-shell-profile"
           -c make test-rocq
+%%END%%
 
   rocq-native:
     name: Rocq Tests (native)
     runs-on: ubuntu-latest
+%%BEGIN MAIN%%
     permissions:
       contents: read
       actions: write
+%%END%%
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
       - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
         with:
           primary-key: |
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+%%PR%%          save: false
+%%BEGIN MAIN%%
           gc-max-store-size-linux: 5G
           save: ${{ github.ref == 'refs/heads/main' }}
           purge: ${{ github.ref == 'refs/heads/main' }}
           purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
           purge-created: 0
           purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+%%END%%
+%%PR%%      - run: nix develop .#rocq-native -c make test-rocq-native
+%%BEGIN MAIN%%
       - run: >-
           nix develop .#rocq-native --profile "$RUNNER_TEMP/nix-shell-profile"
           -c make test-rocq-native
+%%END%%
 
   wasm:
     name: Wasm_of_ocaml Tests
@@ -306,27 +425,59 @@ jobs:
   nix-oxcaml:
     name: OxCaml Tests (Nix)
     runs-on: ubuntu-latest
+%%BEGIN MAIN%%
     permissions:
       contents: read
       actions: write
+%%END%%
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
       - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
         with:
           primary-key: |
             nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+%%PR%%          save: false
+%%BEGIN MAIN%%
           gc-max-store-size-linux: 8G
           save: ${{ github.ref == 'refs/heads/main' }}
           purge: ${{ github.ref == 'refs/heads/main' }}
           purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
           purge-created: 0
           purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+%%END%%
       - name: Build and test with OxCaml
+%%PR%%        run: nix develop -i .#ox -c make test-ox
+%%BEGIN MAIN%%
         run: >-
           nix develop -i .#ox --profile "$RUNNER_TEMP/nix-shell-profile"
           -c make test-ox
+%%END%%
 
   build-microbench:
     name: Build microbenchmarks
@@ -335,3 +486,101 @@ jobs:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
       - run: nix develop .#microbench -c make dune build bench/micro
+%%BEGIN MAIN%%
+
+  # Delete the caches main no longer uses, which would otherwise pile up until
+  # the cache budget is exhausted. Every caching job restores and/or saves its
+  # entry, which bumps its last access time. Once all jobs are done, delete
+  # every entry outside main, and every entry on main that was neither created
+  # nor accessed since the first attempt of this run started and was last
+  # accessed more than GRACE_SECONDS ago. The grace period protects entries
+  # that other workflows on main use (e.g. bench.yml) and those of jobs that
+  # failed before restoring; superseded Nix entries are removed earlier by the
+  # "Make room" steps and cache-nix-action's purge.
+  prune-caches:
+    name: Prune caches
+    needs:
+      - nix-build
+      - nix-test
+      - nix-build-trunk
+      - fmt
+      - diff-on-checkout
+      - doc
+      - bootstrap
+      - nix-build-4-14
+      - build
+      - rocq
+      - rocq-native
+      - wasm
+      - cygwin
+      - nix-oxcaml
+      - build-microbench
+    if: >-
+      ${{ !cancelled()
+      && github.repository == 'ocaml/dune'
+      && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      # A cancelled or skipped job may not have touched its entry.
+      INCOMPLETE: >-
+        ${{ contains(needs.*.result, 'cancelled')
+        || contains(needs.*.result, 'skipped') }}
+      # Allowance for clock skew between the run start and cache timestamps.
+      MARGIN_SECONDS: 120
+      GRACE_SECONDS: 86400
+    steps:
+      - name: Delete caches not used by this run
+        run: |
+          set -euo pipefail
+          if [ "$INCOMPLETE" = true ]; then
+            echo "Some jobs were cancelled or skipped, not pruning caches."
+            exit 0
+          fi
+          # Use the first attempt: re-running failed jobs resets
+          # run_started_at, but the jobs that already succeeded keep their
+          # results without touching their entries again.
+          started=$(gh api \
+            "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/1" \
+            -q .run_started_at)
+          cutoff=$(( $(date -d "$started" +%s) - MARGIN_SECONDS ))
+          grace=$(( $(date +%s) - GRACE_SECONDS ))
+          echo "First attempt started at $started."
+          echo "Keeping main entries used since $(date -ud "@$cutoff" -Is)"
+          echo "or last accessed after $(date -ud "@$grace" -Is)."
+          caches=$(gh cache list --limit 1000 \
+            --json id,key,ref,sizeInBytes,createdAt,lastAccessedAt)
+          total=$(jq '[.[].sizeInBytes] | add // 0' <<<"$caches")
+          doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
+            def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
+            .[]
+            | select(.ref != "refs/heads/main"
+                     or ((.createdAt | ts) < $cutoff
+                         and (.lastAccessedAt | ts) < $cutoff
+                         and (.lastAccessedAt | ts) < $grace))
+            | [.id, .sizeInBytes, .key, .ref, .createdAt, .lastAccessedAt]
+            | @tsv' <<<"$caches")
+          verb="Deleting"
+          if [ "$DRY_RUN" = true ]; then verb="Would delete"; fi
+          freed=0
+          while IFS=$'\t' read -r id size key ref created accessed; do
+            [ -n "$id" ] || continue
+            echo "$verb $key"
+            echo "  ref=$ref size=$size created=$created"
+            echo "  last-accessed=$accessed"
+            if [ "$DRY_RUN" = true ]; then
+              freed=$((freed + size))
+            elif gh cache delete "$id"; then
+              freed=$((freed + size))
+            else
+              echo "::warning::Failed to delete cache $id ($key)"
+            fi
+          done <<<"$doomed"
+          echo "Freed: $freed bytes ($((freed / 1048576)) MiB)"
+          left=$((total - freed))
+          echo "Remaining: $left bytes ($((left / 1048576)) MiB)"
+%%END%%

@@ -1,0 +1,545 @@
+# This file is auto-generated from workflow.yml.in (main variant). Edit workflow.yml.in instead
+# This template generates two workflows (see ci/update_version.ml):
+# workflow.yml runs on pull requests and the merge queue, and workflow-main.yml
+# runs on main. Lines starting with %%PR%% or %%MAIN%%, and blocks between
+# %%BEGIN PR%% or %%BEGIN MAIN%% and %%END%%, only appear in that variant.
+#
+# Pull requests run with read-only permissions and only restore caches. The
+# cache service enforces `cache-mode: read` for every action, including
+# ocaml/setup-ocaml, which cannot disable its own saves. `cache-mode` only
+# accepts a static value, so it cannot depend on the branch and requires a
+# separate workflow. The main workflow keeps the default cache mode, populates
+# the caches and prunes the ones it no longer uses.
+
+name: CI (main)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only print which caches prune-caches would delete
+        type: boolean
+        default: true
+
+
+concurrency:
+  group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
+  cancel-in-progress: false
+
+env:
+  # Keep Git maintenance in the foreground to avoid a race in opam 2.5.
+  # See https://github.com/ocaml/opam/issues/7031.
+  GIT_CONFIG_COUNT: "2"
+  GIT_CONFIG_KEY_0: gc.autoDetach
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: maintenance.autoDetach
+  GIT_CONFIG_VALUE_1: "false"
+
+permissions:
+  contents: read
+
+jobs:
+
+  nix-build:
+    name: Bootstrap with OCaml 5.5
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix build
+
+  nix-test:
+    name: Tests (Nix)
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix develop -i -s CI true -c make test
+
+  nix-build-trunk:
+    name: Bootstrap with OCaml trunk (Nix)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix build .#dune-trunk
+
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix develop .#fmt -c make fmt-preview
+
+  diff-on-checkout:
+    name: Ensure no files with CRLF line endings are committed to the repo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: git diff --exit-code
+
+  doc:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix develop .#doc -c make doc
+        env:
+          LC_ALL: C
+
+  bootstrap:
+    # Please keep the OCaml version of the .#bootstrap-check shell in sync with
+    # the lower bound in opam/dune.opam.template and boot/bootstrap.ml
+    name: Bootstrap with OCaml 4.02
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
+
+  nix-build-4-14:
+    name: Bootstrap with OCaml 4.14
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
+        with:
+          primary-key: |
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+          gc-max-store-size-linux: 1G
+          save: ${{ github.ref == 'refs/heads/main' }}
+          purge: ${{ github.ref == 'refs/heads/main' }}
+          purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
+          purge-created: 0
+          purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+      - run: >-
+          nix develop -i .#bootstrap-check_4_14
+          --profile "$RUNNER_TEMP/nix-shell-profile" -c make release
+
+  build:
+    name: Build (opam)
+    strategy:
+      fail-fast: false
+      matrix:
+        # CR Alizter: The 32-bit entry is the only build-only entry (no
+        # run_tests). Move it to a dedicated nix job if possible; it may need
+        # to stay opam-based.
+        include:
+          # OCaml 5:
+          ## ubuntu (x86)
+          - ocaml-compiler: 5.5.x
+            os: ubuntu-latest
+            run_tests: true
+          ## macos (Apple Silicon)
+          - ocaml-compiler: 5.5.x
+            os: macos-latest
+            run_tests: true
+          ## MSVC
+          - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
+            os: windows-latest
+            run_tests: true
+          ## mingw
+          - ocaml-compiler: ocaml-base-compiler.5.5.2,system-mingw
+            os: windows-latest
+            run_tests: true
+          # OCaml 4:
+          ## ubuntu (x86-32)
+          - ocaml-compiler: "ocaml-variants.4.14.5+options,ocaml-option-32bit"
+            os: ubuntu-latest
+            apt_update: true
+
+    runs-on: ${{ matrix.os }}
+
+    # Use bash on all platforms so that multi-line `run:` scripts exit on the
+    # first failing command. PowerShell (the Windows default) only propagates
+    # the exit code of the last command in a script, masking earlier failures.
+    # PowerShell's $ErrorActionPreference = 'Stop' only catches cmdlet errors,
+    # not non-zero exit codes from native/external commands like opam or make.
+    # See: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_preference_variables#erroractionpreference
+    # and: https://github.com/actions/runner/issues/1528
+    # https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#defaultsrunshell
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # The 32 bit gcc/g++ packages are by default out-of-date so we need to
+      # manually update our package listing.
+      - name: Update apt package listing
+        if: ${{ matrix.apt_update == true }}
+        run: sudo apt update
+
+      - name: Use OCaml ${{ matrix.ocaml-compiler }}
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: ${{ matrix.ocaml-compiler }}
+
+      # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
+      - run: |
+          opam pin -n . --with-version=3.26.0
+          opam install dune --deps-only
+
+      - name: Install system deps on macOS
+        run: brew install coreutils pkg-config file
+        if: ${{ matrix.os == 'macos-latest' }}
+
+      # dune doesn't have any additional dependencies so we can build it right
+      # away this makes it possible to see build errors as soon as possible
+      - run: opam exec -- make release
+
+      - name: Install deps
+        run: |
+          # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
+          # MSVC. Pin before the unreleased basement dependency was added.
+          # Remove when v0.18 is released.
+          opam pin add ocaml_intrinsics_kernel https://github.com/janestreet/ocaml_intrinsics_kernel.git#15f3a84aa61b2508ffd8599a323e7f63af81f524 --no-action
+          # CR-soon Alizter: base v0.17 doesn't compile on MSVC.
+          # Pin to fork with cherry-picked fix. Remove when merged upstream.
+          # See: https://github.com/LexiFi/base/tree/fix_windows
+          opam pin add base https://github.com/Alizter/base.git#fix_windows_v0.17 --no-action
+          # CR-soon Alizter: time_now v0.17 passes GCC-specific C flags that
+          # break MSVC. Pin to fork with fix. Remove when merged upstream.
+          opam pin add time_now https://github.com/Alizter/time_now.git#fix_msvc_v0.17 --no-action
+          opam install . --deps-only --with-test
+          opam exec -- make dev-deps
+        if: ${{ matrix.run_tests }}
+
+      - name: Install OCamlFormat
+        run: |
+          opam exec -- make install-ocamlformat
+          opam exec -- ocamlformat --version
+        if: ${{ matrix.run_tests }}
+
+      - name: Run test suite on Unix
+        run: opam exec -- make test
+        if: ${{ matrix.os != 'windows-latest' && matrix.run_tests }}
+
+      - name: Run test suite on Win32
+        run: opam exec -- make test-windows
+        if: ${{ matrix.os == 'windows-latest' && matrix.run_tests }}
+
+  rocq:
+    name: Rocq Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
+        with:
+          primary-key: |
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+          gc-max-store-size-linux: 5G
+          save: ${{ github.ref == 'refs/heads/main' }}
+          purge: ${{ github.ref == 'refs/heads/main' }}
+          purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
+          purge-created: 0
+          purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+      - run: >-
+          nix develop .#rocq --profile "$RUNNER_TEMP/nix-shell-profile"
+          -c make test-rocq
+
+  rocq-native:
+    name: Rocq Tests (native)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
+        with:
+          primary-key: |
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+          gc-max-store-size-linux: 5G
+          save: ${{ github.ref == 'refs/heads/main' }}
+          purge: ${{ github.ref == 'refs/heads/main' }}
+          purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
+          purge-created: 0
+          purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+      - run: >-
+          nix develop .#rocq-native --profile "$RUNNER_TEMP/nix-shell-profile"
+          -c make test-rocq-native
+
+  wasm:
+    name: Wasm_of_ocaml Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix develop -i -c make test-wasm
+
+  cygwin:
+    name: Bootstrap on Cygwin
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Cygwin
+        uses: cygwin/cygwin-install-action@v7
+        with:
+          packages: ocaml gcc-core make
+      - name: Build Dune
+        run: make release
+
+  nix-oxcaml:
+    name: OxCaml Tests (Nix)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: nix-community/cache-nix-action@v7
+        id: nix-cache
+        with:
+          primary-key: |
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+          gc-max-store-size-linux: 8G
+          save: ${{ github.ref == 'refs/heads/main' }}
+          purge: ${{ github.ref == 'refs/heads/main' }}
+          purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
+          purge-created: 0
+          purge-primary-key: never
+      # cache-nix-action purges superseded entries with this job's prefix only
+      # after saving the new one, so on a key change (e.g. a flake.lock bump)
+      # the old and new entries would coexist and the save could be refused
+      # for exceeding the repository's cache budget. The restore above has
+      # already copied any old entry into the local store, so delete it now.
+      - name: Make room for the new cache
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.hit-primary-key != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
+            --json id,key,sizeInBytes \
+            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
+          while IFS=$'\t' read -r id key size; do
+            echo "Deleting $key ($size bytes)"
+            gh cache delete "$id" \
+              || echo "::warning::Failed to delete cache $id ($key)"
+          done
+      - name: Build and test with OxCaml
+        run: >-
+          nix develop -i .#ox --profile "$RUNNER_TEMP/nix-shell-profile"
+          -c make test-ox
+
+  build-microbench:
+    name: Build microbenchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: nix develop .#microbench -c make dune build bench/micro
+
+  # Delete the caches main no longer uses, which would otherwise pile up until
+  # the cache budget is exhausted. Every caching job restores and/or saves its
+  # entry, which bumps its last access time. Once all jobs are done, delete
+  # every entry outside main, and every entry on main that was neither created
+  # nor accessed since the first attempt of this run started and was last
+  # accessed more than GRACE_SECONDS ago. The grace period protects entries
+  # that other workflows on main use (e.g. bench.yml) and those of jobs that
+  # failed before restoring; superseded Nix entries are removed earlier by the
+  # "Make room" steps and cache-nix-action's purge.
+  prune-caches:
+    name: Prune caches
+    needs:
+      - nix-build
+      - nix-test
+      - nix-build-trunk
+      - fmt
+      - diff-on-checkout
+      - doc
+      - bootstrap
+      - nix-build-4-14
+      - build
+      - rocq
+      - rocq-native
+      - wasm
+      - cygwin
+      - nix-oxcaml
+      - build-microbench
+    if: >-
+      ${{ !cancelled()
+      && github.repository == 'ocaml/dune'
+      && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      # A cancelled or skipped job may not have touched its entry.
+      INCOMPLETE: >-
+        ${{ contains(needs.*.result, 'cancelled')
+        || contains(needs.*.result, 'skipped') }}
+      # Allowance for clock skew between the run start and cache timestamps.
+      MARGIN_SECONDS: 120
+      GRACE_SECONDS: 86400
+    steps:
+      - name: Delete caches not used by this run
+        run: |
+          set -euo pipefail
+          if [ "$INCOMPLETE" = true ]; then
+            echo "Some jobs were cancelled or skipped, not pruning caches."
+            exit 0
+          fi
+          # Use the first attempt: re-running failed jobs resets
+          # run_started_at, but the jobs that already succeeded keep their
+          # results without touching their entries again.
+          started=$(gh api \
+            "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/1" \
+            -q .run_started_at)
+          cutoff=$(( $(date -d "$started" +%s) - MARGIN_SECONDS ))
+          grace=$(( $(date +%s) - GRACE_SECONDS ))
+          echo "First attempt started at $started."
+          echo "Keeping main entries used since $(date -ud "@$cutoff" -Is)"
+          echo "or last accessed after $(date -ud "@$grace" -Is)."
+          caches=$(gh cache list --limit 1000 \
+            --json id,key,ref,sizeInBytes,createdAt,lastAccessedAt)
+          total=$(jq '[.[].sizeInBytes] | add // 0' <<<"$caches")
+          doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
+            def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
+            .[]
+            | select(.ref != "refs/heads/main"
+                     or ((.createdAt | ts) < $cutoff
+                         and (.lastAccessedAt | ts) < $cutoff
+                         and (.lastAccessedAt | ts) < $grace))
+            | [.id, .sizeInBytes, .key, .ref, .createdAt, .lastAccessedAt]
+            | @tsv' <<<"$caches")
+          verb="Deleting"
+          if [ "$DRY_RUN" = true ]; then verb="Would delete"; fi
+          freed=0
+          while IFS=$'\t' read -r id size key ref created accessed; do
+            [ -n "$id" ] || continue
+            echo "$verb $key"
+            echo "  ref=$ref size=$size created=$created"
+            echo "  last-accessed=$accessed"
+            if [ "$DRY_RUN" = true ]; then
+              freed=$((freed + size))
+            elif gh cache delete "$id"; then
+              freed=$((freed + size))
+            else
+              echo "::warning::Failed to delete cache $id ($key)"
+            fi
+          done <<<"$doomed"
+          echo "Freed: $freed bytes ($((freed / 1048576)) MiB)"
+          left=$((total - freed))
+          echo "Remaining: $left bytes ($((left / 1048576)) MiB)"

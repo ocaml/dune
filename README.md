@@ -8,8 +8,8 @@
 [![Contributors][contributors-badge]][contributors]
 
 [logo]: doc/assets/imgs/dune_logo_459x116.png
-[workflow]: https://github.com/ocaml/dune/actions/workflows/workflow.yml
-[workflow-badge]: https://img.shields.io/github/actions/workflow/status/ocaml/dune/workflow.yml?label=CI&logo=github
+[workflow]: https://github.com/ocaml/dune/actions/workflows/workflow-main.yml
+[workflow-badge]: https://img.shields.io/github/actions/workflow/status/ocaml/dune/workflow-main.yml?label=CI&logo=github
 [release]: https://github.com/ocaml/dune/releases/latest
 [release-badge]: https://img.shields.io/github/v/release/ocaml/dune?label=release
 [license]: https://github.com/ocaml/dune/blob/main/LICENSE.md

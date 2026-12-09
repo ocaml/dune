@@ -16,6 +16,10 @@ on:
       - 'opam/*.opam'
   workflow_dispatch:
 
+# Only restore caches. The cache service enforces this for every action,
+# including ocaml/setup-ocaml, which cannot disable its own saves.
+cache-mode: read
+
 env:
   # Keep Git maintenance in the foreground to avoid a race in opam 2.5.
   # See https://github.com/ocaml/opam/issues/7031.

@@ -1,0 +1,39 @@
+name: Update OCaml trunk
+
+on:
+  schedule:
+    - cron: '0 5 * * 1' # Every Monday at 5:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Update the ocaml-trunk flake input
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: nixbuild/nix-quick-install-action@v35
+
+      - name: Update ocaml-trunk
+        id: update
+        run: |
+          nix flake update ocaml-trunk
+          rev=$(nix flake metadata --json | jq -r '.locks.nodes."ocaml-trunk".locked.rev')
+          echo "rev=${rev:0:12}" >> "$GITHUB_OUTPUT"
+
+      - name: Create PR
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-ocaml-trunk
+          title: "nix: update OCaml trunk to ${{ steps.update.outputs.rev }}"
+          body: |
+            Weekly update of the `ocaml-trunk` flake input used by the
+            "Bootstrap with OCaml trunk (Nix)" job.
+          commit-message: |
+            nix: update OCaml trunk to ${{ steps.update.outputs.rev }}
+
+            Signed-off-by: Ali Caglayan <alizter@gmail.com>

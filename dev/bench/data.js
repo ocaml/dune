@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796836846873,
+  "lastUpdate": 1796836854204,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514690,6 +514690,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 45.96419447266666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "08af5ba9b3d08a5b8f3b616e7713df47e72dff31",
+          "message": "test(digest): cover external files in digest trace and digest-db tests (#17594)\n\nAdd external-file coverage to\n`test/blackbox-tests/test-cases/digest-cache/debug-option.t` and\n`test/blackbox-tests/test-cases/internal/digest-db.t` so digest tracing\nand `dune internal digest-db` dump/check behavior remain tested\nindependently of source-tree file digests (split out in preparation for\n#16747).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-10T01:06:38+08:00",
+          "tree_id": "bdd0eae2dfc75b5cca1b4d8f4f7f9a81ba7b85e9",
+          "url": "https://github.com/ocaml/dune/commit/08af5ba9b3d08a5b8f3b616e7713df47e72dff31"
+        },
+        "date": 1796836853244,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.42692734414000005,
             "unit": "seconds"
           }
         ]

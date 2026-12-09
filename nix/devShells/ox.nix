@@ -1,12 +1,11 @@
-# OxCaml-related devShells: `bootstrap-ox`, `ox-minimal`,
-# `ox-minimal-trunk`, and `ox`. All consume `nix/oxcaml.nix` for the
-# compiler + package-set wiring; only `ox-minimal-trunk` is impure
-# (needs `--impure` because of fetchGit main).
+# OxCaml-related devShells: `ox-minimal`, `ox-minimal-trunk`, and
+# `ox`. All consume `nix/oxcaml.nix` for the compiler + package-set
+# wiring; only `ox-minimal-trunk` is impure (needs `--impure` because
+# of fetchGit main).
 {
   pkgs,
   makeDuneDevShell,
   sourceDune,
-  INSIDE_NIX,
 }:
 
 let
@@ -32,18 +31,6 @@ let
   });
 in
 {
-  bootstrap-ox = pkgs.mkShell {
-    inherit INSIDE_NIX;
-    buildInputs = [
-      pkgs.gnumake
-      oxcaml-setup.compiler
-    ];
-    meta.description = ''
-      Provides a minimal shell environment with OxCaml in order to
-      test the bootstrapping script.
-    '';
-  };
-
   ox-minimal = makeDuneDevShell {
     includeTestDeps = false;
     packageOverrides =

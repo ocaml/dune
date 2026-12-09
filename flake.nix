@@ -340,10 +340,8 @@
                 pkgs
                 makeDuneDevShell
                 sourceDune
-                INSIDE_NIX
                 ;
             })
-            bootstrap-ox
             ox-minimal
             ox-minimal-trunk
             ox

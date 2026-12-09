@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796816096423,
+  "lastUpdate": 1796822849233,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -719083,6 +719083,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4810731266799997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "quentin@tarides.com",
+            "name": "mefyl",
+            "username": "mefyl"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "758bb7d7db6bc5fbbd7b3f1bd88b2f57e66674b8",
+          "message": "Check lock dir staleness in `dune exec`. (#17582)\n\n## Description\n\n`dune exec` now reports the lock dir being out of sync.\n\n## Related Issue and Motivation\n\nWhile fiddling with the qualified tools demo I noticed that changing a\ntool dependency version and running it with `dune exec` would not report\nthat it's out of date. There may have been a reason for that (not\nslowing down `dune exec` ?) but the check seems extremely cheap.\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-09T14:15:31+01:00",
+          "tree_id": "1159040ea493f5b4a563139710c6c2177262428d",
+          "url": "https://github.com/ocaml/dune/commit/758bb7d7db6bc5fbbd7b3f1bd88b2f57e66674b8"
+        },
+        "date": 1796822488023,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.16331999866,
             "unit": "seconds"
           }
         ]

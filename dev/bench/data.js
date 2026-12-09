@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796838127120,
+  "lastUpdate": 1796838691464,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -720040,6 +720040,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2050656712466665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6358e205cd2eef37546224a610fb772c84892219",
+          "message": "ci: drop the OCaml 4.14 opam build on Ubuntu (#17600)\n\nDrop the duplicate 64-bit Ubuntu opam build for OCaml 4.14. The Nix\nbootstrap still covers 4.14 on Linux, and the separate 32-bit opam build\nstays.",
+          "timestamp": "2026-12-09T18:17:20+01:00",
+          "tree_id": "d43d8e361c01c6a701d15b0f3009f33333df24d0",
+          "url": "https://github.com/ocaml/dune/commit/6358e205cd2eef37546224a610fb772c84892219"
+        },
+        "date": 1796838232017,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.759795217466667,
             "unit": "seconds"
           }
         ]

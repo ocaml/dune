@@ -19,12 +19,7 @@
   dune_engine
   dune_scheduler
   dune_rpc_impl
-  unix
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+  unix)
  (preprocess
   (pps ppx_expect)))
 
@@ -35,19 +30,7 @@
   (deps
    (package dune)
    (env_var LC_ALL)))
- (libraries
-  fiber
-  stdune
-  re
-  rpc
-  dune_rpc_e2e
-  dune_rpc
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries fiber stdune re rpc dune_rpc_e2e dune_rpc)
  (preprocess
   (pps ppx_expect)))
 
@@ -67,13 +50,7 @@
   rpc
   fiber
   xdg
-  unix
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+  unix)
  (preprocess
   (pps ppx_expect)))
 
@@ -85,18 +62,6 @@
   (enabled_if false)
   (deps
    (package dune)))
- (libraries
-  fiber
-  stdune
-  rpc
-  dune_rpc_e2e
-  dune_rpc
-  unix
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries fiber stdune rpc dune_rpc_e2e dune_rpc unix)
  (preprocess
   (pps ppx_expect)))

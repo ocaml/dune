@@ -7,16 +7,6 @@
     (= %{system} macosx)))
   (deps
    (sandbox always)))
- (libraries
-  unix
-  dune_scheduler
-  stdune
-  threads.posix
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries unix dune_scheduler stdune threads.posix)
  (preprocess
   (pps ppx_expect)))

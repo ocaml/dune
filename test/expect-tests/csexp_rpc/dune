@@ -12,10 +12,4 @@
   unix
   threads.posix
   fiber
-  dune_tests_common
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config))
+  dune_tests_common))

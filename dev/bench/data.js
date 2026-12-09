@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796795938598,
+  "lastUpdate": 1796815875930,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -718996,6 +718996,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.930075812326667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "34f7d63c305064e87920d3cdfbe00c614252e1b6",
+          "message": "refactor(engine): key execution parameters only by build directory (#17583)\n\n## Description\n\nDerive the build context directly from `Path.Build.t` inside\n`Dune_rules.Main.execution_parameters` and remove the redundant\n`Context_name.t` argument from `Build_config.execution_parameters`.\n\nThis eliminates the custom `(Context_name.t * Path.Build.t)` memo input\nmodule in `src/dune_rules/main.ml`, keying the\n`\"execution-parameters-of-dir\"` memo table directly on `Path.Build`,\nwhile preserving special-context policies (`Private_context`,\n`Fetch_rules`, `Lock_dir`) and invalid-directory checks in\n`Build_system.execution_parameters`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T19:19:51+08:00",
+          "tree_id": "02515075892a36cdb5664f112f33578f25a8092c",
+          "url": "https://github.com/ocaml/dune/commit/34f7d63c305064e87920d3cdfbe00c614252e1b6"
+        },
+        "date": 1796815550043,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4810731266799997,
             "unit": "seconds"
           }
         ]

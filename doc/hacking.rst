@@ -302,6 +302,80 @@ branch (with the working ``revdeps`` output), while ``BISECT_HEAD`` points to
 the commit being tested. The Dune source is fetched from GitHub for each
 bisect step.
 
+CI Caching
+==========
+
+The GitHub Actions caches of the repository share a budget of about 10 GB.
+Entries are immutable: saving a newer key with the same prefix does not
+replace the old entry, so stale entries accumulate until something deletes
+them. Keep this in mind when editing ``.github/workflows``.
+
+Only ``main`` Saves
+-------------------
+
+Every ``nix-community/cache-nix-action`` step uses
+``save: ${{ github.ref == 'refs/heads/main' }}``. Pull requests and merge
+queue runs only restore. A cache saved by a pull request can only be reused by
+that same pull request, so saving it would waste budget.
+
+The exception is ``ocaml/setup-ocaml@v3``. Its ``cache`` input turns restore
+and save off together, so it still saves on pull requests when its key misses.
+The janitor (see below) cleans these entries up. There is no separate opam
+dependency cache.
+
+Nix Jobs With a Cached Shell
+----------------------------
+
+``nix-build-4-14``, ``rocq``, ``rocq-native`` and ``nix-oxcaml`` cache their
+dev shell. Each of them:
+
+- runs ``nix develop ... --profile "$RUNNER_TEMP/nix-shell-profile"``, which
+  makes the shell's closure a GC root. Otherwise the action's pre-save GC
+  (``gc-max-store-size-linux``) deletes it and the saved cache is useless;
+- sets ``gc-max-store-size-linux`` large enough to hold the rooted closure;
+- purges older entries with the same prefix on main (``purge``,
+  ``purge-prefixes``, ``purge-created: 0``, ``purge-primary-key: never``).
+  This needs job-level ``permissions: actions: write``.
+
+Jobs Without an Actions Cache
+-----------------------------
+
+Jobs whose shells come from public binary caches (for instance ``nix-test``)
+do not use the Actions cache, and neither does ``binaries.yml``. Prefer this
+for new Nix jobs, unless they build something expensive from source, as the
+OxCaml and Rocq shells do.
+
+The Janitor
+-----------
+
+``.github/workflows/cache-janitor.yml`` deletes:
+
+- entries on refs other than ``main``;
+- on ``main``, all but the newest entry of each key family (the key minus its
+  trailing 64-hex hash). ``setup-ocaml`` entries are exempt because they share
+  one prefix;
+- ``main`` entries not accessed for ``MAX_IDLE_DAYS``.
+
+It runs when CI completes on ``main``, daily, and on ``workflow_dispatch``.
+Manual runs are dry runs by default.
+
+Adding a Cached Job
+-------------------
+
+- Use a key made of a prefix unique to the job (end Nix prefixes with ``--``)
+  and a content hash.
+- Save only on ``main``.
+- Root what you cache.
+- Add the purge settings.
+- Check the resulting size against the budget.
+
+Inspect usage with ``gh cache list -R ocaml/dune`` or at
+https://github.com/ocaml/dune/actions/caches.
+
+If saves fail with "cache is now read only", the repository's cache size limit
+was raised above 10 GB and has hit its spending budget. A maintainer with admin
+rights must check Settings > Actions > General > Cache settings.
+
 Releasing Dune
 ==============
 

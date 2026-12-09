@@ -68,7 +68,6 @@ jobs:
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
-          dune-cache: true
           opam-pin: false
 
       - name: Lint current package metadata

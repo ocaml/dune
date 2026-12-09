@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796837256423,
+  "lastUpdate": 1796837398839,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514719,6 +514719,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.42692734414000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6a5b17bc19fc6a8128eeede7997122e47d5a03cd",
+          "message": "test(tui): add regression tests for drawing sanitization, degenerate scrollbox, and help focus (#17596)\n\n## Description\n\nAdd expect tests in `test/expect-tests/tui_drawing_tests.ml` and\n`test/expect-tests/tui_widgets_tests.ml` demonstrating three bugs in\n`src/dune_tui` (alongside the existing failing tests for nested `Pp`\nstyles and `Scrollbox` caching):\n\n- Control characters in `Drawing.pp_to_image` raise `Invalid_argument\n\"Notty: control char: ...\"`.\n- `Scrollbox` behavior on degenerate `(0, 0)` / `(1, 1)` viewports.\n- `Help_box` layered over a background pane leaks keypresses (e.g.\n`'m'`) to the background instead of intercepting them and dismissing the\noverlay.\n\nThe corresponding fixes will follow in a separate PR once these tests\nare merged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-10T01:09:11+08:00",
+          "tree_id": "dc1787c262e84c614cf8c7b69546d1bcbb4deb6c",
+          "url": "https://github.com/ocaml/dune/commit/6a5b17bc19fc6a8128eeede7997122e47d5a03cd"
+        },
+        "date": 1796837396394,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.27651380535334,
             "unit": "seconds"
           }
         ]

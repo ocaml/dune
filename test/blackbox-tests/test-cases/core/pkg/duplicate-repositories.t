@@ -54,3 +54,21 @@ Defining the same default repository twice also produces the same error:
   Error: Repository "upstream" is a default repository and cannot be redefined.
   [1]
 
+
+The relocatable compiler repository is also a default repository, so its name
+cannot be used for a user-defined repository either:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.11)
+  > (repository
+  >  (name relocatable)
+  >  (url "git+file//my-relocatable"))
+  > EOF
+
+  $ dune build
+  File "dune-workspace", line 4, characters 6-32:
+  4 |  (url "git+file//my-relocatable"))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Repository "relocatable" is a default repository and cannot be
+  redefined.
+  [1]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796795622768,
+  "lastUpdate": 1796795680266,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -718851,6 +718851,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.16673022044,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ded3454c604cb3f1ca7cd0d5598059279b9d04f1",
+          "message": "refactor(pkg): read source and dev-tool lock directories directly (#17493)\n\nRead source-tree and dev-tool lock metadata directly through Fs_memo\ninstead of copying whole lock directories into private directory\ntargets. Generated lock directories continue to use build rules.\n\nThe stack contains three commits:\n\n1. Remove the unused `Lock_dir.default_path` definition and interface\nentry.\n2. Refactor source-tree and dev-tool lock-directory reads. This records\nthe compiler-overlay cycle introduced by using ordinary context copies.\n3. Fix that cycle by staging source-tree `.files` overlays through a\ndedicated `_lock` context, keeping package inputs sandboxable without\nloading workspace rules that may need the locked compiler while\nevaluating `%{ocaml_version}`.\n\nThe stack also fixes building locked packages with an explicitly\nselected sandbox mode.\n\nSource-tree overlays now follow workspace filtering. Compared with the\nbaseline tests merged in #17520, hidden, excluded, and gitignored\noverlay files are omitted. Whether this filtering is preferable remains\nundecided, but the change is acceptable for now; the tests explicitly\ndocument that assessment.",
+          "timestamp": "2026-12-09T13:40:13+08:00",
+          "tree_id": "58b9f46ca7f8ccdf888e24cbb0184792af413212",
+          "url": "https://github.com/ocaml/dune/commit/ded3454c604cb3f1ca7cd0d5598059279b9d04f1"
+        },
+        "date": 1796795227108,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.930075812326667,
             "unit": "seconds"
           }
         ]

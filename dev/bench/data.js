@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796826317593,
+  "lastUpdate": 1796826324689,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514342,6 +514342,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 41.75457392082667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "79277308e461702975f044938414f7a5745f1746",
+          "message": "fix(trace): use Gc.counters for exact allocation deltas (#17585)\n\n## Description\n\nUse `Gc.counters ()` instead of `Gc.quick_stat ()` in\n`Dune_trace.Alloc.gc_counters`.\n\n`Gc.quick_stat ()` only updates `minor_words` at minor GC collections,\nso short builds that allocate less than a minor heap (256 KiWords) can\nreport `exact.minor_words = 0` (making\n`test/blackbox-tests/test-cases/trace/alloc.t` sensitive to startup\nallocation alignment). `Gc.counters ()` includes uncollected words in\nthe current minor heap and avoids aggregating all 17 `Gc.stat` fields\nacross domains.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T22:11:31+08:00",
+          "tree_id": "54e9d99f419ea40e9bf5bd3613efa3a7540e9d16",
+          "url": "https://github.com/ocaml/dune/commit/79277308e461702975f044938414f7a5745f1746"
+        },
+        "date": 1796826323572,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.34712216275333335,
             "unit": "seconds"
           }
         ]

@@ -50,15 +50,19 @@ The lock directory is reported as out of sync when building:
   Hint: run dune pkg lock
   [1]
 
-CR-someday: the stale lock directory is not reported when running the tool,
-and the previously locked version is silently used:
+It is also reported when running the tool:
 
   $ dune exec ocamlformat
-  ocamlformat 0.28.0
+  File "dune.lock/lock.dune", line 1, characters 0-0:
+  Error: The lock dir is not in sync with your dune-project
+  Hint: run dune pkg lock
+  [1]
 
-The same happens when the tool has not been built yet: the stale version is
-built from the out-of-sync lock directory:
+Even when the tool has not been built yet:
 
   $ rm -rf _build
   $ dune exec ocamlformat
-  ocamlformat 0.28.0
+  File "dune.lock/lock.dune", line 1, characters 0-0:
+  Error: The lock dir is not in sync with your dune-project
+  Hint: run dune pkg lock
+  [1]

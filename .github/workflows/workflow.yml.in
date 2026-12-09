@@ -273,7 +273,17 @@ jobs:
           key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
 
   rocq:
-    name: Rocq Tests
+    name: Rocq Tests (${{ matrix.shell }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two shells provide different builds of rocq-core and
+        # rocq-stdlib, so they can't be combined into one shell.
+        include:
+          - shell: rocq
+            target: test-rocq
+          - shell: rocq-native
+            target: test-rocq-native
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -281,24 +291,10 @@ jobs:
       - uses: nix-community/cache-nix-action@v7
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
+            nix-${{ runner.os }}-${{ matrix.shell }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-${{ matrix.shell }}--
           gc-max-store-size-linux: 5G
-      - run: nix develop .#rocq -c make test-rocq
-
-  rocq-native:
-    name: Rocq Tests (native)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 5G
-      - run: nix develop .#rocq-native -c make test-rocq-native
+      - run: nix develop .#${{ matrix.shell }} -c make ${{ matrix.target }}
 
   wasm:
     name: Wasm_of_ocaml Tests

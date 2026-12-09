@@ -143,7 +143,6 @@ let path_prefix =
   Path.Build.L.relative Private_context.t.build_dir [ ctx_name; ".lock" ]
 ;;
 
-let default_path = Path.Build.relative path_prefix default_dir |> Path.build
 let default_source_path = Path.Source.(relative root default_dir)
 
 let dev_tool_to_path_segment dev_tool =

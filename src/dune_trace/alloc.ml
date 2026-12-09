@@ -294,11 +294,8 @@ type gc_counters =
   }
 
 let gc_counters () =
-  let stat = Gc.quick_stat () in
-  { minor_words = stat.minor_words
-  ; major_words = stat.major_words
-  ; promoted_words = stat.promoted_words
-  }
+  let minor_words, promoted_words, major_words = Gc.counters () in
+  { minor_words; major_words; promoted_words }
 ;;
 
 type t =

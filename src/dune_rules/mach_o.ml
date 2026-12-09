@@ -76,55 +76,59 @@ let requires_signature =
   in
   fun path ->
     Io.with_file_in ~binary:true path ~f:(fun ic ->
-      let length = Stdlib.LargeFile.in_channel_length ic in
-      if Int64.compare length 4L < 0
-      then false
-      else (
-        match Magic.decode (int32 Big (read path ic ~length 0L 4) 0) with
-        | None -> false
-        | Some (Thin (byte_order, header_size)) ->
-          thin_requires_signature byte_order (read path ic ~length 0L header_size)
-        | Some (Fat (byte_order, arch_size)) ->
-          (* fat_header.nfat_arch is at byte 4; entries follow the 8-byte header.
+      let magic =
+        match really_input_string ic 4 with
+        | bytes -> Magic.decode (String.get_int32_be bytes 0)
+        | exception End_of_file -> None
+      in
+      match magic with
+      | None -> false
+      | Some magic ->
+        let length = Stdlib.LargeFile.in_channel_length ic in
+        (match magic with
+         | Thin (byte_order, header_size) ->
+           thin_requires_signature byte_order (read path ic ~length 0L header_size)
+         | Fat (byte_order, arch_size) ->
+           (* fat_header.nfat_arch is at byte 4; entries follow the 8-byte header.
              Both fat_arch layouts have their offset field at byte 8.
              As in sigtool's Commands::checkRequiresSignature, any slice can
              require signing:
              https://github.com/nix-community/sigtool/blob/v0.2.3/commands.cpp
           *)
-          let count = uint32 byte_order (read path ic ~length 0L 8) 4 in
-          let arch_size64 = Int64.of_int arch_size in
-          let table_size = Int64.mul count arch_size64 in
-          check_range path ~length ~offset:8L ~size:table_size;
-          if Int64.equal count 0L then invalid path "empty architecture table";
-          let rec loop remaining entry_offset =
-            if Int64.equal remaining 0L
-            then false
-            else (
-              let entry = read path ic ~length entry_offset arch_size in
-              let offset =
-                match arch_size with
-                | 20 -> uint32 byte_order entry 8
-                | _ -> int64 byte_order entry 8
-              in
-              let magic = read path ic ~length offset 4 in
-              let requires_signature =
-                match Magic.decode (int32 Big magic 0) with
-                | Some (Thin (byte_order, header_size)) ->
-                  thin_requires_signature
-                    byte_order
-                    (read path ic ~length offset header_size)
-                | _ ->
-                  (* cctools' misc/lipo.c accepts archive slices in universal
+           let count = uint32 byte_order (read path ic ~length 0L 8) 4 in
+           let arch_size64 = Int64.of_int arch_size in
+           let table_size = Int64.mul count arch_size64 in
+           check_range path ~length ~offset:8L ~size:table_size;
+           if Int64.equal count 0L then invalid path "empty architecture table";
+           let rec loop remaining entry_offset =
+             if Int64.equal remaining 0L
+             then false
+             else (
+               let entry = read path ic ~length entry_offset arch_size in
+               let offset =
+                 match arch_size with
+                 | 20 -> uint32 byte_order entry 8
+                 | _ -> int64 byte_order entry 8
+               in
+               let magic = read path ic ~length offset 4 in
+               let requires_signature =
+                 match Magic.decode (int32 Big magic 0) with
+                 | Some (Thin (byte_order, header_size)) ->
+                   thin_requires_signature
+                     byte_order
+                     (read path ic ~length offset header_size)
+                 | _ ->
+                   (* cctools' misc/lipo.c accepts archive slices in universal
                      static libraries, identified by <ar.h>'s ARMAG (8 bytes,
                      including the newline). *)
-                  if
-                    String.equal magic "!<ar"
-                    && String.equal (read path ic ~length offset 8) "!<arch>\n"
-                  then false
-                  else invalid path "invalid Mach-O slice"
-              in
-              requires_signature
-              || loop (Int64.pred remaining) (Int64.add entry_offset arch_size64))
-          in
-          loop count 8L))
+                   if
+                     String.equal magic "!<ar"
+                     && String.equal (read path ic ~length offset 8) "!<arch>\n"
+                   then false
+                   else invalid path "invalid Mach-O slice"
+               in
+               requires_signature
+               || loop (Int64.pred remaining) (Int64.add entry_offset arch_size64))
+           in
+           loop count 8L))
 ;;

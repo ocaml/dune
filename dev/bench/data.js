@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796845039099,
+  "lastUpdate": 1796845047096,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515386,6 +515386,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 53.415592679380005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2f73bfa3085b51518b1d8fdb9ea7e41a9853753e",
+          "message": "ci: drop opam cache steps that never hit (#17625)\n\nRemove the custom opam caches from the build and wasm jobs: the restore\nand save keys never matched, and `setup-ocaml` already caches opam. Drop\nthe deprecated `dune-cache` input from isolated package builds so they\nstop saving a new cache entry on every run.",
+          "timestamp": "2026-12-09T20:03:44+01:00",
+          "tree_id": "9c92adfd8d1841ddc856e229c536ff4833fa20bf",
+          "url": "https://github.com/ocaml/dune/commit/2f73bfa3085b51518b1d8fdb9ea7e41a9853753e"
+        },
+        "date": 1796845046133,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49472805006,
             "unit": "seconds"
           }
         ]

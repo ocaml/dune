@@ -26,6 +26,11 @@ env:
 permissions:
   contents: read
 
+# Only main writes caches; pull requests and the merge queue only restore.
+# Enforced by the cache service, so it also covers ocaml/setup-ocaml, which
+# cannot disable its own saves.
+cache-mode: ${{ github.ref == 'refs/heads/main' && 'write' || 'read' }}
+
 jobs:
 
   nix-build:

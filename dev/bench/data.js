@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796839384357,
+  "lastUpdate": 1796839879094,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -720388,6 +720388,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.164190661173334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d616a208551bd9f5ca4eb59a2fb7055ad84c1b5c",
+          "message": "ci: drop the local opam switch job (#17602)\n\nRemove the costly local-switch install job from the main workflow. The\nisolated package workflow still checks per-package opam installs when\npackage files change and before releases.",
+          "timestamp": "2026-12-09T18:23:26+01:00",
+          "tree_id": "a9e51b92814435866840d80a8debae6d91c9b81f",
+          "url": "https://github.com/ocaml/dune/commit/d616a208551bd9f5ca4eb59a2fb7055ad84c1b5c"
+        },
+        "date": 1796839418920,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.89251310318,
             "unit": "seconds"
           }
         ]

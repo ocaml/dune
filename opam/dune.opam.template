@@ -3,8 +3,9 @@ build: [
   ["./_boot/dune.exe" "build" "dune.install" "--release" "--profile" "dune-bootstrap" "-j" jobs]
 ]
 depends: [
-  # Please keep the lower bound in sync with .github/workflows/workflow.yml,
-  # dune-project and min_ocaml_version in bootstrap.ml
+  # Please keep the 4.02 lower bound in sync with the header comment of
+  # boot/bootstrap.ml and the OCaml version of the .#bootstrap-check shell in
+  # flake.nix (used by the bootstrap job in .github/workflows/workflow.yml.in)
   ("ocaml" {>= "4.14"} | ("ocaml" {>= "4.02" & < "4.14~~"} & "ocamlfind-secondary" & "ocaml-secondary-compiler" {>= "4.14"}))
   "base-unix"
   "base-threads"

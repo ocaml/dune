@@ -92,6 +92,8 @@ jobs:
           LC_ALL: C
 
   bootstrap:
+    # Please keep the OCaml version of the .#bootstrap-check shell in sync with
+    # the lower bound in opam/dune.opam.template and boot/bootstrap.ml
     name: Bootstrap with OCaml 4.02
     strategy:
       fail-fast: false
@@ -134,14 +136,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Please keep the list in sync with the minimal version of OCaml in
-        # dune-project, opam/dune.opam.template and bootstrap.ml
-        #
-        # CR Alizter: Move build-only matrix entries (no run_tests) to
-        # dedicated nix jobs. The 32-bit entry may need to stay opam-based.
-        #
-        # We don't run tests on all versions of the Windows environment and on
-        # 4.02.x and 4.07.x in other environments
+        # CR Alizter: Move build-only matrix entries (the trunk and 32-bit
+        # entries, which have no run_tests) to dedicated nix jobs. The 32-bit
+        # entry may need to stay opam-based.
         include:
           # OCaml trunk:
           - ocaml-compiler: ocaml-variants.5.7.0+trunk

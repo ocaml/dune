@@ -133,7 +133,13 @@ jobs:
 
   build:
     name: Build (opam)
-    strategy:
+    # setup-ocaml cannot disable its cache saves separately from restores,
+    # and cache-mode does not accept expressions, so the job is split in two:
+    # this copy runs everywhere except main and only restores caches;
+    # build-main below runs on main and may save them.
+    if: github.ref != 'refs/heads/main'
+    cache-mode: read
+    strategy: &build-strategy
       fail-fast: false
       matrix:
         # CR Alizter: The 32-bit entry is the only build-only entry (no
@@ -173,11 +179,11 @@ jobs:
     # See: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_preference_variables#erroractionpreference
     # and: https://github.com/actions/runner/issues/1528
     # https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#defaultsrunshell
-    defaults:
+    defaults: &build-defaults
       run:
         shell: bash
 
-    steps:
+    steps: &build-steps
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -235,6 +241,15 @@ jobs:
       - name: Run test suite on Win32
         run: opam exec -- make test-windows
         if: ${{ matrix.os == 'windows-latest' && matrix.run_tests }}
+
+  build-main:
+    name: Build (opam)
+    if: github.ref == 'refs/heads/main'
+    cache-mode: write
+    strategy: *build-strategy
+    runs-on: ${{ matrix.os }}
+    defaults: *build-defaults
+    steps: *build-steps
 
   rocq:
     name: Rocq Tests

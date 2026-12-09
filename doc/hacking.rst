@@ -255,11 +255,14 @@ We have the following shells for specific tasks:
 - ``nix develop .#slim-melange``: same as above, but additionally includes the
   ``melange`` and ``mel`` packages
 - Building documentation requires ``nix develop .#doc``.
-- For running the Rocq tests, you can use ``nix develop .#rocq``. There are
-  two classes of tests:
+- For running the Rocq tests, there are two classes of tests, each with its own
+  shell:
 
-  + ``make test-rocq``: these work well on a regular Dune opam dev switch
-  + ``make test-rocq-native``: these require the Rocq native compiler to run, and thus need OCaml 4.x
+  + ``nix develop .#rocq -c make test-rocq``: these work well on a regular Dune
+    opam dev switch
+  + ``nix develop .#rocq-native -c make test-rocq-native``: these require a
+    Rocq built with the native compiler (``-native-compiler yes``), which only
+    the ``rocq-native`` shell provides. The ``rocq`` shell cannot run them.
 
 Testing Reverse Dependencies
 ============================

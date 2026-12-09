@@ -287,3 +287,78 @@ let%expect_test "single scrollbars and cross-axis scrollbar visibility" =
     |      |
     |}]
 ;;
+
+let%expect_test "scrollbox on degenerate viewports" =
+  List.iter
+    [ Ui.empty, (0, 0)
+    ; Ui.empty, (1, 1)
+    ; Ui.atom (I.string A.empty "abcdef"), (0, 0)
+    ; Ui.atom (I.vcat [ I.string A.empty "abcdef"; I.string A.empty "ghijkl" ]), (1, 1)
+    ]
+    ~f:(fun (body, size) ->
+      let root =
+        Lwd.observe (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return body))
+      in
+      let renderer = Renderer.make () in
+      let rec stabilize () =
+        let { Scrollbox.ui; _ } = Lwd.quick_sample root in
+        Renderer.update renderer size ui;
+        if Lwd.is_damaged root then stabilize () else Renderer.image renderer
+      in
+      (match stabilize () with
+       | image -> printfn "%dx%d" (I.width image) (I.height image)
+       | exception exn -> printfn "raised: %s" (Printexc.to_string exn));
+      Lwd.quick_release root);
+  [%expect
+    {|
+    0x0
+    1x1
+    0x0
+    1x1 |}]
+;;
+
+let%expect_test "help overlay intercepts keys over background pane (currently leaks)" =
+  let bg_count = ref 0 in
+  let background =
+    Ui.atom (I.string A.empty "background")
+    |> Ui.keyboard_area (function
+      | `ASCII 'm', _ ->
+        incr bg_count;
+        `Handled
+      | _ -> `Unhandled)
+  in
+  let help =
+    Help_box.make
+      ~helper_attr:A.empty
+      ~divider_attr:A.empty
+      ~help_screen_lines:[ "Help goes here" ]
+      ~width:40
+      ~height:12
+  in
+  let root =
+    Lwd.observe
+      (Lwd.map help ~f:(fun { Help_box.ui; toggle } -> Ui.zcat [ background; ui ], toggle))
+  in
+  let renderer = Renderer.make () in
+  let draw () =
+    let ui, toggle = Lwd.quick_sample root in
+    Renderer.update renderer (40, 12) ui;
+    toggle
+  in
+  let toggle = draw () in
+  toggle ();
+  let _toggle = draw () in
+  ignore (Renderer.dispatch_key renderer (`ASCII 'm', []));
+  let _toggle = draw () in
+  let help_still_visible =
+    not (String.equal (String.trim (plain_image (Renderer.image renderer))) "background")
+  in
+  printfn
+    "background handled 'm': %d, help still visible: %b"
+    !bg_count
+    help_still_visible;
+  (* Clean up global help_box state *)
+  if help_still_visible then toggle ();
+  Lwd.quick_release root;
+  [%expect {| background handled 'm': 1, help still visible: true |}]
+;;

@@ -272,3 +272,10 @@ let%expect_test "nested message styles (currently ignored)" =
   printfn "nested style preserved: %b" (String.equal (render actual) (render expected));
   [%expect {| nested style preserved: false |}]
 ;;
+
+let%expect_test "control characters in pp_to_image (currently crash)" =
+  (match Drawing.pp_to_image ~w:80 (Pp.verbatim "ok\x1b[31mred\x00end") with
+   | image -> print_image image
+   | exception Invalid_argument msg -> printfn "raised: %s" msg);
+  [%expect {| raised: Notty: control char: U+1B, "ok\027[31mred\000end" |}]
+;;

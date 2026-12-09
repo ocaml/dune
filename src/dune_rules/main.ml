@@ -78,25 +78,28 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
       ~conf
       ()
   in
+  let contexts =
+    Memo.lazy_ ~name:"build-context-types" (fun () ->
+      let open Memo.O in
+      let+ contexts = Workspace.workspace () >>| Workspace.build_contexts in
+      let open Build_config.Context_type in
+      Context_name.Map.of_list_exn
+        ((Private_context.t.name, Empty)
+         :: (Install.Context.install_context.name, Empty)
+         :: (Fetch_rules.context.name, Empty)
+         :: (Lock_dir.context.name, With_sources { internal_dirs = Filename.Set.empty })
+         :: List.map contexts ~f:(fun { Build_context.name; build_dir = _ } ->
+           name, With_sources { internal_dirs = Gen_rules.internal_dirs })))
+  in
   Build_config.set
-    ~sandboxing_preference
-    ~promote_source
-    ~contexts:
-      (Memo.lazy_ ~name:"build-context-types" (fun () ->
-         let open Memo.O in
-         let+ contexts = Workspace.workspace () >>| Workspace.build_contexts in
-         let open Build_config.Context_type in
-         Context_name.Map.of_list_exn
-           ((Private_context.t.name, Empty)
-            :: (Install.Context.install_context.name, Empty)
-            :: (Fetch_rules.context.name, Empty)
-            :: (Lock_dir.context.name, With_sources { internal_dirs = Filename.Set.empty })
-            :: List.map contexts ~f:(fun { Build_context.name; build_dir = _ } ->
-              name, With_sources { internal_dirs = Gen_rules.internal_dirs }))))
-    ~rule_generator:Gen_rules.gen_rules
-    ~implicit_default_alias
-    ~execution_parameters:(execution_parameters ~sandbox_actions)
-    ~source_tree:(module Source_tree)
+    { Build_config.contexts
+    ; sandboxing_preference
+    ; promote_source
+    ; rule_generator = Gen_rules.gen_rules
+    ; implicit_default_alias
+    ; execution_parameters = execution_parameters ~sandbox_actions
+    ; source_tree = (module Source_tree)
+    }
 ;;
 
 let get () =

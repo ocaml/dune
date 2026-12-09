@@ -457,7 +457,7 @@ let source_file_copy_matches ~src_path ~dst_path ~src_perm ~src_size ~dst_perm ~
 ;;
 
 let source_file_copy_is_up_to_date ~src ~dst =
-  let src_path = Path.source src in
+  let src_path = Path.outside_build_dir src in
   let dst_path = Path.build dst in
   let dst_stats =
     match Source_file_copy_cache.dst_stats dst with
@@ -745,8 +745,11 @@ module Watcher : sig
      a lot smaller than the number of files. *)
   val watch : try_to_watch_via_parent:bool -> Path.Outside_build_dir.t -> unit Memo.t
 
-  (* Track a source file copied to [dst] without digesting the source file. *)
-  val track_source_file_copy : src:Path.Source.t -> dst:Path.Build.t -> unit Memo.t
+  (* Track a source or external file copied to [dst] without digesting it. *)
+  val track_source_file_copy
+    :  src:Path.Outside_build_dir.t
+    -> dst:Path.Build.t
+    -> unit Memo.t
 
   (* Invalidate a path after receiving an event from the file watcher. *)
   val invalidate : Path.Outside_build_dir.t -> Memo.Invalidation.t
@@ -866,14 +869,14 @@ end = struct
          Memo.return ())
   ;;
 
-  let source_file_copy_targets = Path.Source.Table.create 128
+  let source_file_copy_targets = Path.Outside_build_dir.Table.create 128
 
   let memo_for_source_file_copies =
     Memo.create
       "fs_memo_for_source_file_copies"
-      ~input:(module Path.Source)
+      ~input:(module Path.Outside_build_dir)
       (fun src ->
-         watch_via_parent (In_source_dir src);
+         watch_via_parent src;
          Memo.return ())
   ;;
 
@@ -891,11 +894,11 @@ end = struct
     | No_file_watcher -> Memo.return ()
     | Waiting_for_file_watcher _ | File_watcher _ ->
       let targets =
-        match Path.Source.Table.find source_file_copy_targets src with
+        match Path.Outside_build_dir.Table.find source_file_copy_targets src with
         | None -> Path.Build.Set.singleton dst
         | Some targets -> Path.Build.Set.add targets dst
       in
-      Path.Source.Table.set source_file_copy_targets src targets;
+      Path.Outside_build_dir.Table.set source_file_copy_targets src targets;
       Memo.exec memo_for_source_file_copies src
   ;;
 
@@ -922,22 +925,19 @@ end = struct
       Path_changed (Path.outside_build_dir path)
     in
     let source_file_copies =
-      match path with
-      | Path.Outside_build_dir.External _ -> Memo.Invalidation.empty
-      | In_source_dir src ->
-        (match Path.Source.Table.find source_file_copy_targets src with
-         | None -> Memo.Invalidation.empty
-         | Some targets ->
-           (* Avoid returning an invalidation for content-preserving events (e.g.
-              promotions rewriting identical contents or [touch]): any non-empty
-              invalidation cancels an in-progress watch build and restarts it. *)
-           if
-             Path.Build.Set.for_all targets ~f:(fun dst ->
-               source_file_copy_is_up_to_date ~src ~dst)
-           then Memo.Invalidation.empty
-           else (
-             Path.Build.Set.iter targets ~f:Source_file_copy_cache.invalidate;
-             Memo.Node.invalidate (Memo.node memo_for_source_file_copies src) ~reason))
+      match Path.Outside_build_dir.Table.find source_file_copy_targets path with
+      | None -> Memo.Invalidation.empty
+      | Some targets ->
+        (* Avoid returning an invalidation for content-preserving events (e.g.
+           promotions rewriting identical contents or [touch]): any non-empty
+           invalidation cancels an in-progress watch build and restarts it. *)
+        if
+          Path.Build.Set.for_all targets ~f:(fun dst ->
+            source_file_copy_is_up_to_date ~src:path ~dst)
+        then Memo.Invalidation.empty
+        else (
+          Path.Build.Set.iter targets ~f:Source_file_copy_cache.invalidate;
+          Memo.Node.invalidate (Memo.node memo_for_source_file_copies path) ~reason)
     in
     match update_all path with
     | `Skipped | `Unchanged -> source_file_copies

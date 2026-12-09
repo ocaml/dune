@@ -270,7 +270,7 @@ module Source_file_copy = struct
   ;;
 
   let build ~src ~dst =
-    let* () = Fs_memo.track_source_file_copy ~src ~dst in
+    let* () = Fs_memo.track_source_file_copy ~src:(In_source_dir src) ~dst in
     Memo.of_reproducible_fiber
     @@
     let src_stats = stat_source src in

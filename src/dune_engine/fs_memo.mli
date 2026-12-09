@@ -42,8 +42,12 @@ val path_kind
   :  Path.Outside_build_dir.t
   -> (File_kind.t, Unix_error.Detailed.t) result Memo.t
 
-(** Track a source file copied into the build directory without digesting it. *)
-val track_source_file_copy : src:Path.Source.t -> dst:Path.Build.t -> unit Memo.t
+(** Track a source or external file copied into the build directory without
+    digesting it. *)
+val track_source_file_copy
+  :  src:Path.Outside_build_dir.t
+  -> dst:Path.Build.t
+  -> unit Memo.t
 
 (** Destination metadata remains valid until Dune removes or overwrites the
     copy. Source invalidation only discards source freshness information. *)

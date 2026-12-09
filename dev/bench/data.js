@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796830544350,
+  "lastUpdate": 1796830715402,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514429,6 +514429,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.48220153366666674,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "88c525134499a78f63e2989c8da774628e078887",
+          "message": "refactor(engine): initialize build configuration from its record (#17584)\n\n## Description\n\nReplace the labeled `Build_config.set` arguments with `val set : t ->\nunit`, making `Build_config.t` a regular record instead of `private` and\nremoving the duplicated field list from the interface and\nimplementation.\n\n`Build_config.set` still appends\n`Sandbox_mode.all_except_patch_back_source_tree` to\n`sandboxing_preference` before storing the configuration.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T23:23:25+08:00",
+          "tree_id": "361870333b78b3189b747a395663c24cfbcb6342",
+          "url": "https://github.com/ocaml/dune/commit/88c525134499a78f63e2989c8da774628e078887"
+        },
+        "date": 1796830714141,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 41.81687073223333,
             "unit": "seconds"
           }
         ]

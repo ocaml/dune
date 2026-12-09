@@ -277,10 +277,18 @@ module Tool_group = struct
 
   type t =
     { loc : Loc.t
-    ; name : (Loc.t * string) option
+    ; name : name
     ; tools : (Loc.t * Dune_lang.Package_dependency.t) list
     ; lock_dir : lock_dir
     }
+
+  and name =
+    { implicit : bool
+    ; loc : Loc.t
+    ; name : string
+    }
+
+  let name { name = { name; _ }; _ } = name
 
   let inherit_repr =
     Repr.record
@@ -298,8 +306,7 @@ module Tool_group = struct
     Repr.record
       "tool-group"
       [ Repr.field "loc" Loc.repr ~get:(fun t -> t.loc)
-      ; Repr.field "name" (Repr.option Repr.string) ~get:(fun t ->
-          Option.map t.name ~f:snd)
+      ; Repr.field "name" Repr.string ~get:(fun t -> name t)
       ; Repr.field
           "tools"
           (Repr.list (Repr.abstract Dune_lang.Package_dependency.to_dyn))
@@ -330,9 +337,13 @@ module Tool_group = struct
          t.shared_packages
   ;;
 
+  let name_equal { implicit; loc; name } t =
+    Bool.equal implicit t.implicit && Loc.equal loc t.loc && String.equal name t.name
+  ;;
+
   let equal { loc; name; tools; lock_dir } t =
     Loc.equal loc t.loc
-    && Option.equal (Tuple.T2.equal Loc.equal String.equal) name t.name
+    && name_equal name t.name
     && List.equal
          (Tuple.T2.equal Loc.equal Dune_lang.Package_dependency.equal)
          tools
@@ -387,20 +398,21 @@ module Tool_group = struct
                   Inherit { context; shared_packages }) )
            ]
        in
+       let name =
+         match name with
+         | Some (loc, name) -> { implicit = false; loc; name }
+         | None ->
+           (match tools with
+            | [ (loc, { Dune_lang.Package_dependency.name; _ }) ] ->
+              { implicit = true; loc; name = Package.Name.to_string name }
+            | _ ->
+              Code_error.raise
+                "Tool_group.name: anonymous group with several tools"
+                [ ( "tools"
+                  , Dyn.list Dune_lang.Package_dependency.to_dyn (List.map tools ~f:snd) )
+                ])
+       in
        { loc; name; tools; lock_dir })
-  ;;
-
-  let name { name; tools; _ } =
-    match name with
-    | Some (_, name) -> name
-    | None ->
-      (match tools with
-       | [ (_, { Dune_lang.Package_dependency.name; _ }) ] -> Package.Name.to_string name
-       | _ ->
-         Code_error.raise
-           "Tool_group.name: anonymous group with several tools"
-           [ "tools", Dyn.list Dune_lang.Package_dependency.to_dyn (List.map tools ~f:snd)
-           ])
   ;;
 end
 
@@ -1286,17 +1298,17 @@ let check_no_duplicate_tool_group_names (tool_groups : Tool_group.t list) =
       (name, { Tool_group.loc = loc1; name = name1; _ }, { loc = loc2; name = name2; _ })
     ->
     let hints =
-      match name1, name2 with
-      | Some _, Some _ -> []
-      | _ ->
+      if name1.implicit || name2.implicit
+      then
         [ Pp.text
             "A group without a (name ...) field is named after its tool. Give one of \
              these groups an explicit name."
         ]
+      else []
     in
     User_error.raise
-      ~loc:loc2
       ~hints
+      ~loc:loc2
       [ Pp.textf "Tool group %S is declared multiple times:" name
       ; Pp.enumerate ~f:Loc.pp_file_colon_line [ loc1; loc2 ]
       ]
@@ -1344,17 +1356,6 @@ let check_no_duplicate_tools (tool_groups : Tool_group.t list) =
   Context_name.Map.of_list_multi inherited
   |> Context_name.Map.iteri ~f:(fun context tools ->
     check (Some context) (isolated @ List.concat tools))
-;;
-
-let check_anonymous_groups_have_one_tool (tool_groups : Tool_group.t list) =
-  List.iter tool_groups ~f:(fun (group : Tool_group.t) ->
-    match group.name, group.tools with
-    | Some _, _ | None, [ _ ] -> ()
-    | None, _ ->
-      User_error.raise
-        ~loc:group.loc
-        [ Pp.text "A tool group with more than one tool must have a name." ]
-        ~hints:[ Pp.text "Add a (name <string>) field to the group." ])
 ;;
 
 let check_tool_groups_contexts contexts (tool_groups : Tool_group.t list) =
@@ -1512,7 +1513,6 @@ let step1 ~(lang : Lang.Instance.t) clflags =
            else None
        in
        check_lock_dirs_no_dupes lock_dirs;
-       check_anonymous_groups_have_one_tool tool_groups;
        check_no_duplicate_tool_group_names tool_groups;
        check_no_duplicate_tools tool_groups;
        check_tool_groups_contexts contexts tool_groups;

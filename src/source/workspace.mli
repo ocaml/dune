@@ -54,16 +54,23 @@ module Tool_group : sig
 
   type t =
     { loc : Loc.t
-    ; name : (Loc.t * string) option
+    ; name : name (** The name of the tool. *)
     ; tools : (Loc.t * Dune_lang.Package_dependency.t) list
     ; lock_dir : lock_dir
+    }
+
+  and name =
+    { implicit : bool
+      (** Whether the name was explicitely set via a "name" field.  Anonymous tool group
+          must contain a single tool and implicitly take its name. *)
+    ; loc : Loc.t (** Location of the name definition, implicit or explicit. *)
+    ; name : string (** Name. *)
     }
 
   val equal : t -> t -> bool
   val to_dyn : t -> Dyn.t
 
-  (** The group's [name] field, or the name of its only tool when the field is
-      absent. Anonymous groups with several tools are rejected at load time. *)
+  (** The group's [name]. *)
   val name : t -> string
 end
 

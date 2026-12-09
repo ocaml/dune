@@ -701,6 +701,9 @@ exception Not_found
 exception Map_full
 (** Raised when memory map is full *)
 
+exception Map_resized
+(** Raised when database contents grew beyond this environment's memory map size *)
+
 exception Error of int
 (** Other errors are reported with [Invalid_arg s] or [Error n]. *)
 

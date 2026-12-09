@@ -1372,7 +1372,7 @@ let check_tool_groups_contexts contexts (tool_groups : Tool_group.t list) =
            ~loc
            [ Pp.textf
                "Context %S is an opam context and inheriting from an opam context is not \
-                supported yet."
+                supported."
                (Context_name.to_string name)
            ]
        | None ->

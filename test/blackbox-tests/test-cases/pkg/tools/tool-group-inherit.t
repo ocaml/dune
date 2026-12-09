@@ -75,7 +75,7 @@ An opam context has no lock directory to inherit:
   6 |  (inherit (context foo)))
                          ^^^
   Error: Context "foo" is an opam context and inheriting from an opam context
-  is not supported yet.
+  is not supported.
   [1]
 
 inherit and lock_dir are mutually exclusive:

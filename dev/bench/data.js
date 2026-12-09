@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796774379523,
+  "lastUpdate": 1796774858638,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -718735,6 +718735,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7319628145199997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3d95312a32107f266a636ae7a7f03252b3861243",
+          "message": "fix: reject a package directory outside its project (#17572)\n\n\nA package's `(dir <path>)` in a nested project could name a directory\noutside that project, e.g. `(dir ../other)`; this is now a user error. A\nroot project is unaffected, since `../x` there already errors as outside\nthe workspace. No lang gating is needed: on main such a package could\nnot own any stanza. Absolute paths now give the same user error instead\nof an internal error.\n\nSplit out of #16995.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-09T00:54:23+01:00",
+          "tree_id": "053f3dfd49e78a1909a8742963e0c63879db7e3f",
+          "url": "https://github.com/ocaml/dune/commit/3d95312a32107f266a636ae7a7f03252b3861243"
+        },
+        "date": 1796774495114,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1994253548800002,
             "unit": "seconds"
           }
         ]

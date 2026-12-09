@@ -55,7 +55,7 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
          depend on. At least one package is required when the field is present.
          The context's compiler is always shared.
 
-``dune tools install <name> ...`` locks and builds the given groups, and
+``dune tools install <name> ...`` locks and builds the named groups, and
 ``dune tools install`` all of them. Each group's lock directory is written to
 ``_build/.dev-tools.locks/<name>``, and is solved again on every install.
 ``dune tools env`` makes the groups' executables available in ``PATH``.

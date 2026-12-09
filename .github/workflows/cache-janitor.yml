@@ -15,7 +15,7 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796860336245,
+  "lastUpdate": 1796860343981,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515502,6 +515502,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 53.939238510386666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bdb02ef84f30d83392e2664187704dcc8340c1a9",
+          "message": "ci: run one benchmark at a time on main (#17630)\n\nRun at most one benchmark workflow at a time on `main`. When several\npushes arrive during a run, let that run finish and keep only the latest\npush pending so bursts of merges don’t build up a benchmark backlog.",
+          "timestamp": "2026-12-10T00:31:45+01:00",
+          "tree_id": "ad6bd0d3cb696d7c1e18ca9d119b4084dc1af92d",
+          "url": "https://github.com/ocaml/dune/commit/bdb02ef84f30d83392e2664187704dcc8340c1a9"
+        },
+        "date": 1796860342781,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4195886571466667,
             "unit": "seconds"
           }
         ]

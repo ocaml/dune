@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796837591878,
+  "lastUpdate": 1796837600339,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514806,6 +514806,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 64.73423484569332,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "78e9cda7291d250cd5c4350bd5f166e90b0f4d08",
+          "message": "test(config): demonstrate startup crash on invalid user config (#17592)\n\n## Description\n\nAdd a cram test\n(`test/blackbox-tests/test-cases/config/invalid-user-config-startup.t`)\ndemonstrating that an invalid user config file\n(`$XDG_CONFIG_HOME/dune/config`) crashes Dune during module\ninitialization (`Common.Builder.default`) with an uncaught `Code_error`,\neven for `dune --version` and `dune build --no-config`.\n\nThe fix making `Common.Builder.default` lazy will follow in a separate\nPR once this test is merged.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-10T01:07:46+08:00",
+          "tree_id": "b1fbd9e8d8ee3ee6f388bda5733b4af29133d82a",
+          "url": "https://github.com/ocaml/dune/commit/78e9cda7291d250cd5c4350bd5f166e90b0f4d08"
+        },
+        "date": 1796837599419,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5538516949066666,
             "unit": "seconds"
           }
         ]

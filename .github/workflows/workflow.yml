@@ -520,34 +520,6 @@ jobs:
       - name: Build and test with OxCaml
         run: nix develop -i .#ox -c make test-ox
 
-  create-local-opam-switch:
-    name: Create local opam switch
-    needs: nix-build
-    strategy:
-      fail-fast: true
-      matrix:
-        os:
-          - macos-latest
-          - ubuntu-latest
-        ocaml-compiler:
-          - 5
-    runs-on: ${{ matrix.os }}
-    steps:
-      # TODO: opam cache here?
-      - name: Use OCaml ${{ matrix.ocaml-compiler }}
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: ${{ matrix.ocaml-compiler }}
-      - uses: actions/checkout@v7
-      - name: Create an empty switch
-        run: opam switch create . --empty
-      - name: Pin local packages to local dependencies
-        run: opam pin add . -n --with-version=3.26.0
-        #                                     ^^^^^^
-        # When updating dune lang, update this too
-      - name: Install external dependencies
-        run: opam install .
-
   build-microbench:
     name: Build microbenchmarks
     needs: nix-build

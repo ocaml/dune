@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796831129063,
+  "lastUpdate": 1796831326381,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -514545,6 +514545,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4993627211933333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "981100a8a25774d42edf88d20c630ea480c7d47b",
+          "message": "refactor(merlin): make requires_compile and requires_hidden lazy in Merlin.make (#17589)\n\nChange `Merlin.make` to accept `requires_compile` and `requires_hidden`\nas `Lib.t list Resolve.Memo.t`, deferring forcing them until\n`Merlin.Unprocessed.process` (and into the foreign-stub branches in\n`lib_rules` / `exe_rules`).\n\nThis avoids eagerly resolving transitive library closures during\ndirectory rule loading (`gen_rules`) when Merlin rules are not evaluated\n(e.g., non-merlin contexts or builds that do not produce\n`.merlin-conf`).\n\nExtracted from #17560.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-09T23:31:26+08:00",
+          "tree_id": "adb3c56d5f04b5135ae624913d0a495e13f1c489",
+          "url": "https://github.com/ocaml/dune/commit/981100a8a25774d42edf88d20c630ea480c7d47b"
+        },
+        "date": 1796831325501,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 37.765300230726666,
             "unit": "seconds"
           }
         ]

@@ -123,8 +123,8 @@ let lock_tool name =
          ~hints:[ Pp.text "Declare it with a (tool_group ...) stanza in dune-workspace." ])
 ;;
 
-(* Lock the tools [names], all the tool groups declared in the workspace when
-   there are none, and return the paths to build to install them. *)
+(* Lock the tools [names], or all the tool groups declared in the workspace when
+   [names] is empty, and return the build paths needed to install them. *)
 let lock_tools names =
   let open Memo.O in
   let* names =

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796845047096,
+  "lastUpdate": 1796848159503,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -720852,6 +720852,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1927760936866663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "44ee0f904b13e59d3ed0a8deddc1c04cac7e9e70",
+          "message": "ci: run the wasm_of_ocaml tests in Nix (#17621)\n\nRun `make test-wasm` in the default Nix dev shell instead of installing\nNode, Binaryen, and the compiler separately in CI. The shell comes from\nthe public binary caches, as in the `nix-test` job, so the job uses no\nActions cache.\n\nThe Nix shell provides `wasm_of_ocaml-compiler` 6.5.0 instead of the\npreviously pinned 6.3.2, so the wasmoo expectations are updated from the\nCI diff: installs now include `_link_info.wasm`, and wasm artifacts live\nunder `effects=jspi` instead of `default`.",
+          "timestamp": "2026-12-09T21:13:04+01:00",
+          "tree_id": "fa6ca3c7c2a501454d47c3c77fcf5f657c887d17",
+          "url": "https://github.com/ocaml/dune/commit/44ee0f904b13e59d3ed0a8deddc1c04cac7e9e70"
+        },
+        "date": 1796847605409,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.515729830393333,
             "unit": "seconds"
           }
         ]

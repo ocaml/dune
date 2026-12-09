@@ -5,19 +5,6 @@
  (inline_tests
   (deps
    (package dune)))
- (libraries
-  dune_rpc
-  unix
-  csexp
-  stdune
-  lwt
-  lwt.unix
-  dune_rpc_lwt
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries dune_rpc unix csexp stdune lwt lwt.unix dune_rpc_lwt)
  (preprocess
   (pps ppx_expect)))

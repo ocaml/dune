@@ -13,16 +13,7 @@
   (deps
    (source_tree ../unit-tests/findlib-db)
    (source_tree ../unit-tests/toolchain.d)))
- (libraries
-  stdune
-  dune_tests_common
-  unix
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries stdune dune_tests_common unix)
  (preprocess
   (pps ppx_expect)))
 

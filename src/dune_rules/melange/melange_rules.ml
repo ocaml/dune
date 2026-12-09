@@ -624,8 +624,6 @@ let setup_emit_cmj_rules
       Memo.when_ (Compilation_context.bin_annot cctx) (fun () ->
         Ocaml_index.cctx_rules cctx)
     in
-    let* requires_compile = Compilation_context.requires_compile cctx in
-    let* requires_hidden = Compilation_context.requires_hidden cctx in
     let stdlib_dir = (Compilation_context.ocaml cctx).lib_config.stdlib_dir in
     let+ () =
       let emit_and_libs_deps =
@@ -654,8 +652,8 @@ let setup_emit_cmj_rules
     in
     ( cctx
     , Merlin.make
-        ~requires_compile
-        ~requires_hidden
+        ~requires_compile:(Compilation_context.requires_compile cctx)
+        ~requires_hidden:(Compilation_context.requires_hidden cctx)
         ~stdlib_dir
         ~flags
         ~modules

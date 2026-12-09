@@ -59,8 +59,8 @@ module Processed : sig
 end
 
 val make
-  :  requires_compile:Lib.t list Resolve.t
-  -> requires_hidden:Lib.t list Resolve.t
+  :  requires_compile:Lib.t list Resolve.Memo.t
+  -> requires_hidden:Lib.t list Resolve.Memo.t
   -> stdlib_dir:Path.t
   -> flags:Ocaml_flags.t
   -> preprocess:

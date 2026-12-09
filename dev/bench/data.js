@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796839101400,
+  "lastUpdate": 1796839178028,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515009,6 +515009,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3720323672466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "63d6e3b185538c2e941586d2e97c5cfb141cfc06",
+          "message": "ci: run the OxCaml tests only in Nix (#17605)\n\nRemove the opam-based OxCaml test job to avoid running the same cram\nsuite twice. The Nix job still runs the suite with its required tools.",
+          "timestamp": "2026-12-09T18:18:57+01:00",
+          "tree_id": "f9758acd138f27768c3003bb9e91b37a2e2fd4fa",
+          "url": "https://github.com/ocaml/dune/commit/63d6e3b185538c2e941586d2e97c5cfb141cfc06"
+        },
+        "date": 1796839174697,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 55.201892652379996,
             "unit": "seconds"
           }
         ]

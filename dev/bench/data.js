@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796837600339,
+  "lastUpdate": 1796837847709,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -719953,6 +719953,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.9234629660199993,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "887cd1a8967e489d7441a888b3c9e2f21a94fdd7",
+          "message": "ci: drop the OCaml 4.14 macOS build (#17598)\n\nDrop the OCaml 4.14 macOS CI job to reduce duplicate coverage. The Nix\nbootstrap and 32-bit Linux jobs still cover OCaml 4.14, and macOS\nremains covered on OCaml 5.5.",
+          "timestamp": "2026-12-09T18:16:24+01:00",
+          "tree_id": "754b91a08cf2169710095cfc1f16f12a2d17542c",
+          "url": "https://github.com/ocaml/dune/commit/887cd1a8967e489d7441a888b3c9e2f21a94fdd7"
+        },
+        "date": 1796837483099,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2050656712466665,
             "unit": "seconds"
           }
         ]

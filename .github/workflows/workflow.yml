@@ -134,28 +134,23 @@ jobs:
           # OCaml 5:
           ## ubuntu (x86)
           - ocaml-compiler: 5.5.x
-            cache-prefix: 5.5.x
             os: ubuntu-latest
             run_tests: true
           ## macos (Apple Silicon)
           - ocaml-compiler: 5.5.x
-            cache-prefix: 5.5.x
             os: macos-latest
             run_tests: true
           ## MSVC
           - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
             os: windows-latest
-            cache-prefix: ocaml-compiler.5.5.2-system-msvc
             run_tests: true
           ## mingw
           - ocaml-compiler: ocaml-base-compiler.5.5.2,system-mingw
             os: windows-latest
-            cache-prefix: ocaml-compiler.5.5.2-system-mingw
             run_tests: true
           # OCaml 4:
           ## ubuntu (x86-32)
           - ocaml-compiler: "ocaml-variants.4.14.5+options,ocaml-option-32bit"
-            cache-prefix: "ocaml-variants.4.14.5-ocaml-option-32bit"
             os: ubuntu-latest
             apt_update: true
 
@@ -187,26 +182,6 @@ jobs:
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
-
-      - name: Load opam cache when not Windows
-        if: runner.os != 'Windows'
-        id: opam-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
-
-      - name: Load opam cache when Windows
-        if: runner.os == 'Windows'
-        id: opam-cache-windows
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
 
       # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
       - run: |
@@ -251,24 +226,6 @@ jobs:
       - name: Run test suite on Win32
         run: opam exec -- make test-windows
         if: ${{ matrix.os == 'windows-latest' && matrix.run_tests }}
-
-      - name: Save cache when not Windows
-        uses: actions/cache/save@v6
-        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows' && github.ref == 'refs/heads/main'
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
-
-      - name: Save cache when Windows
-        uses: actions/cache/save@v6
-        if: steps.opam-cache-windows.outputs.cache-hit != 'true' && runner.os == 'Windows' && github.ref == 'refs/heads/main'
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
 
   rocq:
     name: Rocq Tests
@@ -321,15 +278,6 @@ jobs:
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: 5.2.x
-      - name: Load opam cache when not Windows
-        if: runner.os != 'Windows'
-        id: opam-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-wasm-${{ hashFiles('**/*.opam') }}
 
       - name: Install faked binaryen-bin package
         # The binaries have already been downloaded
@@ -347,15 +295,6 @@ jobs:
 
       - name: Run Tests
         run: opam exec -- make test-wasm
-
-      - name: Save cache when not Windows
-        uses: actions/cache/save@v6
-        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows' && github.ref == 'refs/heads/main'
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-wasm-${{ hashFiles('**/*.opam') }}
 
   cygwin:
     name: Bootstrap on Cygwin

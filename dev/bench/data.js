@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796839376115,
+  "lastUpdate": 1796839384357,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515096,6 +515096,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 51.77267877269333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7769f9efdfc16a75108b246ab5eca6f94b585094",
+          "message": "ci: drop the utop dev tool job (#17603)\n\nRemove the costly end-to-end job that installs utop from the live opam\nrepository. This drops dedicated coverage of installing utop as a dev\ntool; generic dev-tool tests and tests using an already installed utop\nremain.",
+          "timestamp": "2026-12-09T18:20:35+01:00",
+          "tree_id": "8c182d56cd88877fb6f17200822f73e10ff6bef2",
+          "url": "https://github.com/ocaml/dune/commit/7769f9efdfc16a75108b246ab5eca6f94b585094"
+        },
+        "date": 1796839382918,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5055330195200001,
             "unit": "seconds"
           }
         ]

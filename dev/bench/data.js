@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796841945064,
+  "lastUpdate": 1796842176222,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515299,6 +515299,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4519361333866667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "638c4e8bcf5730923da19faf6f5bca7744425f85",
+          "message": "ci: stop caching the Nix store in the binaries workflow (#17624)\n\nRemove the Nix store cache from the binaries workflow. Now that the\nworkflow runs only on pushes to `main` or by manual dispatch, its caches\nare rarely reused and took up about 2.8 GB of Actions cache space,\nevicting caches used by PR checks. Follow-up to #17623.",
+          "timestamp": "2026-12-09T19:25:39+01:00",
+          "tree_id": "008c910e213a60ccdb35560d57637f1677f78ac3",
+          "url": "https://github.com/ocaml/dune/commit/638c4e8bcf5730923da19faf6f5bca7744425f85"
+        },
+        "date": 1796842174347,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 43.75011099058,
             "unit": "seconds"
           }
         ]

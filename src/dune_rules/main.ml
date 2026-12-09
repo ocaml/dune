@@ -26,54 +26,41 @@ let implicit_default_alias dir =
 ;;
 
 let execution_parameters ~sandbox_actions =
-  let source_backed_dir path =
-    match Dpath.Target_dir.of_target path with
-    | Regular (With_context (context, source))
-    | Anonymous_action (With_context (context, source)) ->
-      (match Install.Context.analyze_path context source with
-       | Normal (_, source) -> Some source
-       | Install _ | Invalid -> None)
-    | Regular Root | Anonymous_action Root | Invalid _ -> None
-  in
-  let f context path =
+  let f path =
     let open Memo.O in
     let* ep = Execution_parameters.default in
     let ep =
       if sandbox_actions then Execution_parameters.set_sandbox_actions true ep else ep
     in
-    if Context_name.equal context Private_context.t.name
-    then (
-      match Path.Build.explode path |> Filename.L.to_string with
-      | _ :: _ :: (".pkg" | ".dev-tool") :: _ ->
-        Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
-      | _ -> Memo.return ep)
-    else if
-      Context_name.equal context Fetch_rules.context.name
-      || Context_name.equal context Lock_dir.context.name
-    then Memo.return ep
-    else (
-      match source_backed_dir path with
-      | None -> Memo.return ep
-      | Some path ->
-        let+ dir = Source_tree.nearest_dir path in
-        Dune_project.update_execution_parameters (Source_tree.Dir.project dir) ep)
+    match Dpath.Target_dir.of_target path with
+    | Regular (With_context (context, source))
+    | Anonymous_action (With_context (context, source)) ->
+      if Context_name.equal context Private_context.t.name
+      then (
+        match Path.Build.explode path |> Filename.L.to_string with
+        | _ :: _ :: (".pkg" | ".dev-tool") :: _ ->
+          Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
+        | _ -> Memo.return ep)
+      else if
+        Context_name.equal context Fetch_rules.context.name
+        || Context_name.equal context Lock_dir.context.name
+      then Memo.return ep
+      else (
+        match Install.Context.analyze_path context source with
+        | Normal (_, source) ->
+          let+ dir = Source_tree.nearest_dir source in
+          Dune_project.update_execution_parameters (Source_tree.Dir.project dir) ep
+        | Install _ | Invalid -> Memo.return ep)
+    | Regular Root | Anonymous_action Root | Invalid _ -> Memo.return ep
   in
   let memo =
-    let module Input = struct
-      type t = Context_name.t * Path.Build.t
-
-      let hash = Tuple.T2.hash Context_name.hash Path.Build.hash
-      let equal = Tuple.T2.equal Context_name.equal Path.Build.equal
-      let to_dyn = Tuple.T2.to_dyn Context_name.to_dyn Path.Build.to_dyn
-    end
-    in
     Memo.create
       "execution-parameters-of-dir"
-      ~input:(module Input)
+      ~input:(module Path.Build)
       ~cutoff:Execution_parameters.equal
-      (fun (ctx, path) -> f ctx path)
+      f
   in
-  fun context ~dir -> Memo.exec memo (context, dir)
+  fun ~dir -> Memo.exec memo dir
 ;;
 
 let init ~sandbox_actions ~sandboxing_preference () : unit =

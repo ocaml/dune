@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796921229218,
+  "lastUpdate": 1796921498267,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516185,6 +516185,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3392786102333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "43d6d745e11c385ad8924ae590c9c73b48295622",
+          "message": "test: use a fake ocamlformat in lint-format-config.t (#17675)\n\n`lint-format-config.t` used the real `ocamlformat`. What it checks is\ndune's part of formatting lint corrections: ocamlformat runs from the\nsource file's directory, with `--name <source>`, and every\n`.ocamlformat` from there up to the root is available to it\n(`src/dune_rules/format_generated.ml`). Which configuration OCamlFormat\nthen picks is OCamlFormat's own behaviour.\n\nThe test now writes a fake `ocamlformat` that reports the directory it\nruns in, its arguments, and the `.ocamlformat` files it can see:\n\n```\nocamlformat in lib/subdir with: --impl --inplace --name add.ml add.ml.lint-corrected\n  lib/subdir/.ocamlformat: disable = true\n  ./.ocamlformat: profile = conventional\n```\n\nA second step changes the nested config and checks that the formatter\nreruns and sees it. This still covers #17330 (the nested config ignored\nwhen `include_subdirs` puts the library stanza in a parent directory),\nand the test no longer depends on the real ocamlformat.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T17:33:52+01:00",
+          "tree_id": "af23394f20b0b788ed5874c5ff0e4a593a4a02d7",
+          "url": "https://github.com/ocaml/dune/commit/43d6d745e11c385ad8924ae590c9c73b48295622"
+        },
+        "date": 1796921496700,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.582276627093336,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4428400231266667,
             "unit": "seconds"
           }
         ]

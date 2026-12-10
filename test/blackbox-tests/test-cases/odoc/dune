@@ -16,3 +16,7 @@
  (applies_to odoc-new-sherlodoc.t odoc-no-sherlodoc.t odoc-sherlodoc.t)
  (deps
   (source_tree simple-project)))
+
+(cram
+ (applies_to doc-new-with-locked-lib.t)
+ (setup_scripts ../pkg/helpers.sh))

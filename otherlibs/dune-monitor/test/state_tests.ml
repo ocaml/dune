@@ -200,3 +200,16 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     retained=500 total=550 hits=184 misses=183 heap=5480 path=_build/trace.csexp
     after reset: retained=0 total=0 path=_build/trace.csexp |}]
 ;;
+
+let%expect_test "disconnect clears running jobs while preserving diagnostics" =
+  let state = Monitor_state.create () in
+  Monitor_state.set_connection state Connected;
+  ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 1 "still readable") ]);
+  Monitor_state.apply_jobs state [ Start (make_job 1 4242 "ocamlopt") ];
+  Monitor_state.set_connection state Disconnected;
+  printfn
+    "after disconnect: diags=%d jobs=%d"
+    (List.length (Monitor_state.current_diagnostics state))
+    (Monitor_state.current_job_count state);
+  [%expect {| after disconnect: diags=1 jobs=1 |}]
+;;

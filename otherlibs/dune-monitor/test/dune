@@ -40,9 +40,36 @@
   (<> %{ocaml-config:os_type} Win32))
  (libraries dune_monitor stdune))
 
+(executable
+ (name pty_driver)
+ (modules pty_driver)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries stdune unix)
+ (foreign_stubs
+  (language c)
+  (names pty_stubs)))
+
 (cram
  (applies_to :whole_subtree)
  (timeout 60))
+
+(cram
+ (applies_to terminal-lifecycle.t)
+ (package dune-monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (deps
+  (package dune-monitor)
+  ./pty_driver.exe))
+
+(cram
+ (applies_to cli-non-tty.t)
+ (package dune-monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (deps
+  (package dune-monitor)))
 
 (cram
  (applies_to trace-schema.t)

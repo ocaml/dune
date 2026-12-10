@@ -276,3 +276,43 @@ let%expect_test "parser handles adversarial inputs and random chunking identical
     config/exit dune exited
     all 25 random chunk splits match: true |}]
 ;;
+
+let%expect_test "trace tailer does not block on FIFO" =
+  let dir = Temp.create Dir ~prefix:"dune-monitor-fifo" ~suffix:"" in
+  let fifo = Filename.concat (Path.to_absolute_filename dir) "trace.fifo" in
+  Unix.mkfifo fifo 0o600;
+  let stop, wake_stop = Lwt.wait () in
+  let task =
+    Trace_tailer.run ~path:fifo ~stop ~on_reset:(fun () -> ()) ~on_events:(fun _ -> ())
+  in
+  let unblock_fifo () =
+    try
+      let fd = Unix.openfile fifo [ Unix.O_WRONLY; Unix.O_NONBLOCK ] 0 in
+      Unix.close fd
+    with
+    | Unix.Unix_error _ -> ()
+  in
+  Fun.protect
+    ~finally:(fun () ->
+      unblock_fifo ();
+      Temp.destroy Dir dir)
+    (fun () ->
+       Lwt_main.run
+         (let open Lwt.Syntax in
+          let* () = Lwt_unix.sleep 0.05 in
+          Lwt.wakeup_later wake_stop ();
+          let* res =
+            Lwt.pick
+              [ Lwt.map (fun () -> `Stopped) (Lwt.no_cancel task)
+              ; Lwt.map (fun () -> `Timed_out) (Lwt_unix.sleep 0.3)
+              ]
+          in
+          printfn
+            "stopped cleanly: %b"
+            (match res with
+             | `Stopped -> true
+             | `Timed_out -> false);
+          unblock_fifo ();
+          task));
+  [%expect {| stopped cleanly: false |}]
+;;

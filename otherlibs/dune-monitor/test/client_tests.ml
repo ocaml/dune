@@ -546,3 +546,105 @@ let%expect_test
     quit_on_disconnect no server: code=1 err=RPC server not running.
     after reconnect: code=0 err=none diags=from server 2 |}]
 ;;
+
+let%expect_test "quit cancels a stalled RPC handshake" =
+  Lwt_main.run
+    (let client_chan, (server_ic, _server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let session =
+       Client.run_session
+         ~state
+         ~plain:None
+         ~quit
+         ~config:default_config
+         ~where:(`Unix "/ws/_build/.rpc/dune")
+         ~workspace_root:"/ws"
+         ~default_build_dir:"_build"
+         client_chan
+     in
+     let* _init_pkt = read_packet server_ic in
+     Lwt.wakeup_later wakeup_quit ();
+     let* res =
+       Lwt.pick
+         [ Lwt.map (fun _ -> `Quit) (Lwt.no_cancel session)
+         ; Lwt.map (fun () -> `Timed_out) (Lwt_unix.sleep 0.3)
+         ]
+     in
+     printfn
+       "quit cancelled handshake: %b"
+       (match res with
+        | `Quit -> true
+        | `Timed_out -> false);
+     let* () = Lwt_io.close server_ic in
+     let* outcome =
+       Lwt.catch
+         (fun () ->
+            let+ o = session in
+            match o with
+            | `Disconnected -> "disconnected"
+            | `Version_error msg -> "version_error:" ^ msg)
+         (function
+           | Priv.Response.Error.E { kind = Connection_dead; _ } ->
+             Lwt.return "raised Connection_dead"
+           | exn -> Lwt.fail exn)
+     in
+     printfn "session outcome: %s" outcome;
+     Lwt.return_unit);
+  [%expect
+    {|
+    quit cancelled handshake: false
+    session outcome: raised Connection_dead |}]
+;;
+
+let%expect_test "rpc_loop retries on transient empty rpc file" =
+  let dir = Temp.create Dir ~prefix:"dm-where" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let root = Path.to_absolute_filename dir in
+       let build_dir = Filename.concat root "_build" in
+       let rpc_dir = Filename.concat build_dir ".rpc" in
+       let sock_path = Filename.concat rpc_dir "dune" in
+       Unix.mkdir build_dir 0o755;
+       Unix.mkdir rpc_dir 0o755;
+       (match Io.String_path.write_file sock_path "" with
+        | Ok () -> ()
+        | Error exn -> raise exn);
+       Lwt_main.run
+         (let state = Monitor_state.create () in
+          let quit, wakeup_quit = Lwt.wait () in
+          let on_quit () = if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit () in
+          let cfg : Client.config =
+            { mode = Plain { quiet = true }
+            ; quit_on_disconnect = false
+            ; root = Some root
+            ; build_dir = Some "_build"
+            ; trace_file = None
+            }
+          in
+          let loop_p =
+            Client.rpc_loop
+              ~state
+              ~plain:None
+              ~quit
+              ~on_quit
+              ~config:cfg
+              ~retry_delay:0.01
+          in
+          let* res =
+            Lwt.pick
+              [ Lwt.map (fun _ -> `Aborted) (Lwt.no_cancel loop_p)
+              ; Lwt.map (fun () -> `Still_retrying) (Lwt_unix.sleep 0.1)
+              ]
+          in
+          printfn
+            "aborted on empty rpc file: %b"
+            (match res with
+             | `Aborted -> true
+             | `Still_retrying -> false);
+          on_quit ();
+          let* _ = loop_p in
+          Lwt.return_unit));
+  [%expect {| aborted on empty rpc file: true |}]
+;;

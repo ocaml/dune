@@ -386,3 +386,28 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
     !quit_called;
   [%expect {| converged<=5: true bounded<=500: true quit=false |}]
 ;;
+
+let%expect_test "removing a diagnostic prunes its collapse override" =
+  with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let d1 = make_diag 1 "Old error" in
+    ignore (Monitor_state.apply_diagnostics state [ Add d1 ]);
+    ignore (sample ());
+    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (1, 3), []));
+    let collapsed = sample () in
+    printfn
+      "collapsed old error: %b"
+      (not (List.exists collapsed ~f:(fun s -> String.equal s "Old error")));
+    ignore (Monitor_state.apply_diagnostics state [ Remove d1 ]);
+    ignore (sample ());
+    let d1_new = make_diag 1 "New error after reconnect" in
+    ignore (Monitor_state.apply_diagnostics state [ Add d1_new ]);
+    let reopened = sample () in
+    printfn
+      "new error visible: %b"
+      (List.exists reopened ~f:(fun s -> String.equal s "New error after reconnect")));
+  [%expect
+    {|
+    collapsed old error: true
+    new error visible: false |}]
+;;

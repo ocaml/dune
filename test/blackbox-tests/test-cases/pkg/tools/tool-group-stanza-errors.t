@@ -81,3 +81,23 @@ Unknown fields are rejected:
         ^^^^^^^^
   Error: Unknown field "binaries"
   [1]
+
+Group names must be valid tool names:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (name foo/bar)
+  >  (tools ocamlformat)
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 7-14:
+  4 |  (name foo/bar)
+             ^^^^^^^
+  Error: "foo/bar" is an invalid tool name.
+  Tool names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: foo_bar would be a correct tool name
+  [1]

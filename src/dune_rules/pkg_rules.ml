@@ -56,12 +56,12 @@ module Package_universe = struct
   (* A context or tool owns the targets for every package in its lock. *)
   type t =
     | Dependencies of Context_name.t
-    | Tool of string
+    | Tool of Dune_pkg.Tool_name.t
 
   let equal a b =
     match a, b with
     | Dependencies a, Dependencies b -> Context_name.equal a b
-    | Tool a, Tool b -> String.equal a b
+    | Tool a, Tool b -> Dune_pkg.Tool_name.equal a b
     | _ -> false
   ;;
 
@@ -69,7 +69,7 @@ module Package_universe = struct
     match t with
     | Dependencies context_name ->
       Tuple.T2.hash Int.hash Context_name.hash (0, context_name)
-    | Tool name -> Tuple.T2.hash Int.hash String.hash (1, name)
+    | Tool name -> Tuple.T2.hash Int.hash Dune_pkg.Tool_name.hash (1, name)
   ;;
 
   let repr =
@@ -81,7 +81,7 @@ module Package_universe = struct
           ~proj:(function
           | Dependencies context -> Some context
           | Tool _ -> None)
-      ; Repr.case "Tool" Repr.string ~proj:(function
+      ; Repr.case "Tool" (Repr.abstract Dune_pkg.Tool_name.to_dyn) ~proj:(function
           | Tool name -> Some name
           | Dependencies _ -> None)
       ]
@@ -2165,9 +2165,12 @@ let setup_rules ~components ~dir ctx =
   match Context_name.is_default ctx, components with
   | true, [ ".dev-tool"; name ] ->
     let* names = Lock_dir.tool_names () in
-    if not (String.Set.mem names name)
-    then User_error.raise [ Pp.textf "No such dev tool: %s" name ];
-    let package_universe = Package_universe.Tool name in
+    let tool_name =
+      match Dune_pkg.Tool_name.of_string_opt name with
+      | Some tool_name when Dune_pkg.Tool_name.Set.mem names tool_name -> tool_name
+      | _ -> User_error.raise [ Pp.textf "No such dev tool: %s" name ]
+    in
+    let package_universe = Package_universe.Tool tool_name in
     let* db = DB.get package_universe in
     setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
   | true, [ ".dev-tool" ] -> Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return

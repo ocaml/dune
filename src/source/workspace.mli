@@ -72,14 +72,14 @@ module Tool_group : sig
       (** Whether the name was explicitely set via a "name" field.  Anonymous tool group
           must contain a single tool and implicitly take its name. *)
     ; loc : Loc.t (** Location of the name definition, implicit or explicit. *)
-    ; name : string (** Name. *)
+    ; name : Dune_pkg.Tool_name.t (** Name. *)
     }
 
   val equal : t -> t -> bool
   val to_dyn : t -> Dyn.t
 
   (** The group's [name]. *)
-  val name : t -> string
+  val name : t -> Dune_pkg.Tool_name.t
 end
 
 module Lock_dir_selection : sig

@@ -272,7 +272,7 @@ let lock_dev_tool_at_version dev_tool version =
         }
       in
       make_local_package_wrapping_tools
-        ~name:(name ^ "_dev_tool_wrapper")
+        ~name:(Dune_pkg.Tool_name.to_string name ^ "_dev_tool_wrapper")
         ~dependencies:(dependency :: extra_dependencies)
         ~conflicts:[]
     in
@@ -357,7 +357,7 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
   in
   let local_package =
     make_local_package_wrapping_tools
-      ~name:(name ^ "_tool_group")
+      ~name:(Dune_pkg.Tool_name.to_string name ^ "_tool_group")
       ~dependencies:(List.map group.tools ~f:snd)
       ~conflicts
   in
@@ -372,7 +372,7 @@ let lock_dev_tool dev_tool =
   let* workspace = Workspace.workspace () in
   match
     List.find workspace.tool_groups ~f:(fun group ->
-      String.equal (Workspace.Tool_group.name group) name)
+      Dune_pkg.Tool_name.equal (Workspace.Tool_group.name group) name)
   with
   | Some group ->
     let* lock_dir_exists =

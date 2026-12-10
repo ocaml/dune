@@ -156,7 +156,7 @@ let all_sources () =
   let* init =
     let* names = Lock_dir.tool_names () in
     Memo.List.fold_left
-      (String.Set.to_list names)
+      (Dune_pkg.Tool_name.Set.to_list names)
       ~init:Path.Build.Map.empty
       ~f:(fun acc name ->
         let dir = Lock_dir.tool_external_lock_dir name in

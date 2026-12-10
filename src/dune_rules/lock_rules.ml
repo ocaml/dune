@@ -405,7 +405,7 @@ let setup_lock_rules_with_source (workspace : Workspace.t) ~dir ~lock_dir =
 ;;
 
 let setup_tool_lock_rules ~dir name =
-  let dir = Path.Build.relative dir name in
+  let dir = Path.Build.relative dir (Dune_pkg.Tool_name.to_string name) in
   let lock_dir = Path.Outside_build_dir.External (Lock_dir.tool_external_lock_dir name) in
   setup_copy_rules ~dir ~lock_dir
 ;;
@@ -424,9 +424,12 @@ let setup_rules ~components ~dir =
   | ".lock" :: _ :: _ -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
   | [ ".dev-tool-locks" ] ->
     let* names = Lock_dir.tool_names () in
-    Memo.List.fold_left (String.Set.to_list names) ~init:empty ~f:(fun rules name ->
-      let+ tool_rules = setup_tool_lock_rules ~dir name in
-      Gen_rules.combine rules tool_rules)
+    Memo.List.fold_left
+      (Dune_pkg.Tool_name.Set.to_list names)
+      ~init:empty
+      ~f:(fun rules name ->
+        let+ tool_rules = setup_tool_lock_rules ~dir name in
+        Gen_rules.combine rules tool_rules)
   | [] ->
     let sub_dirs = [ Filename.lock_dir_basename; Filename.dev_tool_locks_dir_basename ] in
     let build_dir_only_sub_dirs =

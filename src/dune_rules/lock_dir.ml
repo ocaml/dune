@@ -151,7 +151,9 @@ let tool_external_lock_dir name =
   let external_root =
     Path.Build.root |> Path.build |> Path.to_absolute_filename |> Path.External.of_string
   in
-  Path.External.relative (Path.External.relative external_root ".dev-tools.locks") name
+  Path.External.relative
+    (Path.External.relative external_root ".dev-tools.locks")
+    (Dune_pkg.Tool_name.to_string name)
 ;;
 
 let dev_tool_external_lock_dir dev_tool =
@@ -162,7 +164,7 @@ let tool_names () =
   let+ workspace = Workspace.workspace () in
   List.map Dev_tool.all ~f:Dev_tool.tool_name
   @ List.map workspace.tool_groups ~f:Workspace.Tool_group.name
-  |> String.Set.of_list
+  |> Dune_pkg.Tool_name.Set.of_list
 ;;
 
 (* This function returns the lock dir location where the build system can create
@@ -171,7 +173,9 @@ let tool_names () =
 let tool_lock_dir name =
   (* tools always live in default *)
   let ctx_name = Context_name.default |> Context_name.to_string in
-  Path.Build.L.relative Private_context.t.build_dir [ ctx_name; ".dev-tool-locks"; name ]
+  Path.Build.L.relative
+    Private_context.t.build_dir
+    [ ctx_name; ".dev-tool-locks"; Dune_pkg.Tool_name.to_string name ]
   |> Path.build
 ;;
 

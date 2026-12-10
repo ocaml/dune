@@ -101,14 +101,15 @@ let lock_tool name =
   let* workspace = Workspace.workspace () in
   match
     List.find workspace.tool_groups ~f:(fun group ->
-      String.equal (Workspace.Tool_group.name group) name)
+      String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
   with
   | Some group ->
+    let tool_name = Workspace.Tool_group.name group in
     let+ () = Lock_dev_tool.lock_tool_group group in
     List.map
       group.tools
       ~f:(fun (_, { Dune_lang.Package_dependency.name = package; _ }) ->
-        Path.build (Pkg_dev_tool.package_target_dir name package))
+        Path.build (Pkg_dev_tool.package_target_dir tool_name package))
   | None ->
     (match
        List.find Pkg_dev_tool.all ~f:(fun dev_tool ->
@@ -132,7 +133,8 @@ let lock_tools names =
     | _ :: _ -> Memo.return names
     | [] ->
       let+ workspace = Workspace.workspace () in
-      List.map workspace.tool_groups ~f:Workspace.Tool_group.name
+      List.map workspace.tool_groups ~f:(fun group ->
+        Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
   in
   Memo.List.map names ~f:lock_tool >>| List.concat
 ;;

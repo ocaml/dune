@@ -18,7 +18,7 @@ val package_name : t -> Package_name.t
 
 (** The name under which the tool is locked and built, which is also the name
     of the tool group that overrides it. *)
-val tool_name : t -> string
+val tool_name : t -> Tool_name.t
 
 val of_package_name : Package_name.t -> t
 val exe_name : t -> string

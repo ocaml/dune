@@ -299,7 +299,7 @@ module Tool_group = struct
   and name =
     { implicit : bool
     ; loc : Loc.t
-    ; name : string
+    ; name : Dune_pkg.Tool_name.t
     }
 
   let name { name = { name; _ }; _ } = name
@@ -320,7 +320,7 @@ module Tool_group = struct
     Repr.record
       "tool-group"
       [ Repr.field "loc" Loc.repr ~get:(fun t -> t.loc)
-      ; Repr.field "name" Repr.string ~get:(fun t -> name t)
+      ; Repr.field "name" (Repr.abstract Dune_pkg.Tool_name.to_dyn) ~get:(fun t -> name t)
       ; Repr.field
           "tools"
           (Repr.list (Repr.abstract Dune_lang.Package_dependency.to_dyn))
@@ -352,7 +352,9 @@ module Tool_group = struct
   ;;
 
   let name_equal { implicit; loc; name } t =
-    Bool.equal implicit t.implicit && Loc.equal loc t.loc && String.equal name t.name
+    Bool.equal implicit t.implicit
+    && Loc.equal loc t.loc
+    && Dune_pkg.Tool_name.equal name t.name
   ;;
 
   let equal { loc; name; tools; lock_dir } t =
@@ -372,7 +374,7 @@ module Tool_group = struct
   let decode ~dir =
     fields
       (let+ loc = loc
-       and+ name = field_o "name" (located string)
+       and+ name = field_o "name" Dune_pkg.Tool_name.decode_loc
        and+ tools =
          let+ loc, tools =
            located @@ field "tools" (repeat (located Dune_lang.Package_dependency.decode))
@@ -418,7 +420,7 @@ module Tool_group = struct
          | None ->
            (match tools with
             | [ (loc, { Dune_lang.Package_dependency.name; _ }) ] ->
-              { implicit = true; loc; name = Package.Name.to_string name }
+              { implicit = true; loc; name = Dune_pkg.Tool_name.of_package_name name }
             | _ ->
               Code_error.raise
                 "Tool_group.name: anonymous group with several tools"
@@ -1322,7 +1324,7 @@ let check_lock_dirs_no_dupes lock_dirs =
 
 let check_no_duplicate_tool_group_names (tool_groups : Tool_group.t list) =
   match
-    String.Map.of_list_map tool_groups ~f:(fun (group : Tool_group.t) ->
+    Dune_pkg.Tool_name.Map.of_list_map tool_groups ~f:(fun (group : Tool_group.t) ->
       Tool_group.name group, group.loc)
   with
   | Ok _ -> ()
@@ -1341,7 +1343,9 @@ let check_no_duplicate_tool_group_names (tool_groups : Tool_group.t list) =
     User_error.raise
       ~hints
       ~loc:loc2
-      [ Pp.textf "Tool group %S is declared multiple times:" name
+      [ Pp.textf
+          "Tool group %S is declared multiple times:"
+          (Dune_pkg.Tool_name.to_string name)
       ; Pp.enumerate ~f:Loc.pp_file_colon_line [ loc1; loc2 ]
       ]
 ;;

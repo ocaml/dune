@@ -6,7 +6,7 @@ type t := Dune_pkg.Lock_dir.t
 val get_with_path : Context_name.t -> (Path.t * t, User_message.t) result Memo.t
 val get : Context_name.t -> (t, User_message.t) result Memo.t
 val get_exn : Context_name.t -> t Memo.t
-val of_tool : string -> t Memo.t
+val of_tool : Dune_pkg.Tool_name.t -> t Memo.t
 val lock_dir_active : Context_name.t -> bool Memo.t
 val get_path : Context_name.t -> Path.t option Memo.t
 
@@ -18,17 +18,17 @@ val default_source_path : Path.Source.t
 
 (** The location outside the build system where the lock dir of the tool with
     the given name is written *)
-val tool_external_lock_dir : string -> Path.External.t
+val tool_external_lock_dir : Dune_pkg.Tool_name.t -> Path.External.t
 
 val dev_tool_external_lock_dir : Dune_pkg.Dev_tool.t -> Path.External.t
 
 (** The names of the tools that can be locked and built: the builtin dev tools
     and the tool groups declared in the workspace *)
-val tool_names : unit -> String.Set.t Memo.t
+val tool_names : unit -> Dune_pkg.Tool_name.Set.t Memo.t
 
 (** Returns the path to the lock_dir that will be used to build the tool with
     the given name *)
-val tool_lock_dir : string -> Path.t
+val tool_lock_dir : Dune_pkg.Tool_name.t -> Path.t
 
 val select_lock_dir : Workspace.Lock_dir_selection.t -> Path.Source.t Memo.t
 

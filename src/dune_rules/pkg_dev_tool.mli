@@ -6,11 +6,11 @@ val install_path_base_dir_name : string
 (** The path to the package universe inside the _build directory
     containing the package dependency closure of the tool with the given
     name *)
-val universe_install_path : string -> Path.Build.t
+val universe_install_path : Dune_pkg.Tool_name.t -> Path.Build.t
 
 (** The directory where the given package of the tool with the given name is
     installed *)
-val package_target_dir : string -> Package.Name.t -> Path.Build.t
+val package_target_dir : Dune_pkg.Tool_name.t -> Package.Name.t -> Path.Build.t
 
 (** The path to the executable for running the given dev tool *)
 val exe_path : t -> Path.Build.t

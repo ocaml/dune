@@ -16,33 +16,31 @@ A relative path works:
   $ dune_cmd exists _build/default/sub/target
   false
 
-An absolute path pointing at the same directory is rejected, as if it were
-outside the workspace:
+An absolute path pointing at the same directory works identically to the
+relative form:
 
   $ dune build sub/target
   $ dune clean $PWD/sub
-  Error:
-  $TESTCASE_ROOT/sub
-  is not inside the build directory or the source tree
-  [1]
   $ dune_cmd exists _build/default/sub/target
-  true
+  false
 
-The same call from a subdirectory is silently ignored. (INSIDE_DUNE is unset
-because it disables workspace auto-detection.)
+The same call from a subdirectory also resolves. (INSIDE_DUNE is unset because
+it disables workspace auto-detection.)
 
   $ dune build sub/target
   $ (cd sub && unset INSIDE_DUNE && dune clean $PWD)
   $ dune_cmd exists _build/default/sub/target
-  true
+  false
 
-So is an absolute path into the build directory:
+So does an absolute path into the build directory:
 
   $ dune build sub/target
   $ (unset INSIDE_DUNE && dune clean $PWD/_build/default/sub)
   $ dune_cmd exists _build/default/sub/target
-  true
+  false
 
-An absolute path outside the workspace is silently ignored too:
+An absolute path outside the workspace is an error:
 
   $ (unset INSIDE_DUNE && dune clean /tmp)
+  Error: /tmp is not inside the build directory or the source tree
+  [1]

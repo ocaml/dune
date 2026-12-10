@@ -220,15 +220,16 @@ let help_box =
     ; "Press 'm' to expand / collapse all messages"
     ]
   in
-  let* width, height = Lwd.get term_size in
-  Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~width ~height
+  Help_box.make
+    ~helper_attr
+    ~divider_attr
+    ~help_screen_lines
+    ~term_size:(Lwd.get term_size)
 ;;
 
 (* The status bar shows the build status and includes a help button. *)
 let status_bar =
-  let* w, _ = Lwd.get term_size in
-  let+ help_button =
-    let+ { toggle; _ } = help_box in
+  let help_button =
     let image =
       I.hcat
         [ I.uchar helper_attr (Uchar.of_char '[') 1 1
@@ -236,23 +237,22 @@ let status_bar =
         ; I.uchar helper_attr (Uchar.of_char ']') 1 1
         ]
     in
-    Button.of_ (Ui.atom image) toggle
-  and+ status =
-    Lwd.get status_line
-    >>| function
+    Button.of_ (Ui.atom image) help_box.toggle
+  in
+  let+ w, _ = Lwd.get term_size
+  and+ status = Lwd.get status_line in
+  let status =
+    match status with
     | None -> I.empty
     | Some message -> Drawing.pp_to_image ~w message
   in
   let status =
     I.hcat [ I.char helper_attr ' ' 1 1; status; I.char helper_attr ' ' 1 1 ]
   in
-  let hsnap_or_leave ~width img =
-    if I.width img < width then I.hsnap ~align:`Middle width img else img
-  in
   Ui.zcat
     [ Ui.atom
       @@ I.zcat
-           [ hsnap_or_leave ~width:w status
+           [ Drawing.hsnap_or_leave ~width:w status
            ; Drawing.horizontal_rule ~attr:helper_attr ~w
            ]
     ; help_button
@@ -264,8 +264,8 @@ let status_bar =
    - A status bar
    - A message viewer *)
 let document =
-  let* { ui = help_box; toggle = handle_help } = help_box in
-  let+ status_bar = status_bar
+  let+ help_ui = help_box.ui
+  and+ status_bar = status_bar
   and+ message_viewer = Message_viewer.ui in
   let keyboard_handler = function
     (* When we encounter q we make sure to quit by signaling termination. *)
@@ -275,11 +275,11 @@ let document =
       `Handled
     (* Toggle help screen *)
     | `ASCII '?', _ ->
-      handle_help ();
+      help_box.toggle ();
       `Handled
     | _ -> `Unhandled
   in
-  Ui.zcat [ Ui.vcat [ status_bar; message_viewer ]; help_box ]
+  Ui.zcat [ Ui.vcat [ status_bar; message_viewer ]; help_ui ]
   |> Ui.keyboard_area keyboard_handler
 ;;
 

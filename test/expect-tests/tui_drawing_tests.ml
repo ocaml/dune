@@ -250,7 +250,7 @@ let%expect_test "drawing titled borders clips titles and preserves multiline con
     |╚════════╝| |}]
 ;;
 
-let%expect_test "nested message styles (currently ignored)" =
+let%expect_test "nested message styles" =
   let actual =
     Drawing.pp_to_image
       ~w:80
@@ -270,12 +270,18 @@ let%expect_test "nested message styles (currently ignored)" =
       ]
   in
   printfn "nested style preserved: %b" (String.equal (render actual) (render expected));
-  [%expect {| nested style preserved: false |}]
+  [%expect {| nested style preserved: true |}]
 ;;
 
-let%expect_test "control characters in pp_to_image (currently crash)" =
-  (match Drawing.pp_to_image ~w:80 (Pp.verbatim "ok\x1b[31mred\x00end") with
-   | image -> print_image image
-   | exception Invalid_argument msg -> printfn "raised: %s" msg);
-  [%expect {| raised: Notty: control char: U+1B, "ok\027[31mred\000end" |}]
+let%expect_test "control characters and invalid UTF-8 are sanitized" =
+  let raw = "a\x1bb\x00c\x7fd\xc2\x85e\xfff\ng" in
+  let sanitized = Drawing.sanitize_string raw in
+  printfn "%S" sanitized;
+  ignore (I.string A.empty sanitized);
+  print_image (Drawing.pp_to_image ~w:80 (Pp.verbatim "ok\x1b[31mred\x00end"));
+  [%expect
+    {|
+    "a b c d e\239\191\189f g"
+    14x1
+    |ok [31mred end| |}]
 ;;

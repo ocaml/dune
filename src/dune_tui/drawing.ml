@@ -81,53 +81,96 @@ let attr_of_ansi_color_style (s : Ansi_color.Style.t) =
   | `Underline -> A.(st underline)
 ;;
 
-let attr_of_user_message_style fmt t (pp : User_message.Style.t Pp.t) : unit =
-  let attr =
-    match (t : User_message.Style.t) with
-    | Loc -> A.(st bold)
-    | Error -> A.(st bold ++ fg red)
-    | Warning -> A.(st bold ++ fg magenta)
-    | Kwd -> A.(st bold ++ fg blue)
-    | Id -> A.(st bold ++ fg yellow)
-    | Prompt -> A.(st bold ++ fg green)
-    | Hint -> A.(st italic ++ fg white)
-    | Details -> A.(st dim ++ fg white)
-    | Ok -> A.(st italic ++ fg green)
-    | Debug -> A.(st underline ++ fg lightcyan)
-    | Success -> A.(st bold ++ fg green)
-    | Ansi_styles l ->
-      List.fold_left ~init:A.empty l ~f:(fun attr s ->
-        A.(attr ++ attr_of_ansi_color_style s))
-  in
-  Notty.I.pp_attr attr Pp.to_fmt fmt pp
+let attr_of_style (t : User_message.Style.t) =
+  match t with
+  | Loc -> A.(st bold)
+  | Error -> A.(st bold ++ fg red)
+  | Warning -> A.(st bold ++ fg magenta)
+  | Kwd -> A.(st bold ++ fg blue)
+  | Id -> A.(st bold ++ fg yellow)
+  | Prompt -> A.(st bold ++ fg green)
+  | Hint -> A.(st italic ++ fg white)
+  | Details -> A.(st dim ++ fg white)
+  | Ok -> A.(st italic ++ fg green)
+  | Debug -> A.(st underline ++ fg lightcyan)
+  | Success -> A.(st bold ++ fg green)
+  | Ansi_styles l ->
+    List.fold_left ~init:A.empty l ~f:(fun attr s ->
+      A.(attr ++ attr_of_ansi_color_style s))
 ;;
 
-let detab_pp =
-  let detab str = String.split_on_char ~sep:'\t' str |> String.concat ~sep:"  " in
-  let rec detab_pp_ast ast : 'a Pp.Ast.t =
+let is_control_uchar u =
+  let code = Uchar.to_int u in
+  code < 0x20 || (code >= 0x7f && code <= 0x9f)
+;;
+
+let sanitize_string ~preserve_newline ~expand_tab s =
+  let len = String.length s in
+  let buf = Buffer.create len in
+  let rec loop i =
+    if i >= len
+    then Buffer.contents buf
+    else (
+      let d = String.get_utf_8_uchar s i in
+      let n = Uchar.utf_decode_length d in
+      if Uchar.utf_decode_is_valid d
+      then (
+        let u = Uchar.utf_decode_uchar d in
+        let code = Uchar.to_int u in
+        if expand_tab && code = Char.code '\t'
+        then Buffer.add_string buf "  "
+        else if preserve_newline && code = Char.code '\n'
+        then Buffer.add_char buf '\n'
+        else if is_control_uchar u
+        then Buffer.add_char buf ' '
+        else Buffer.add_utf_8_uchar buf u)
+      else Buffer.add_utf_8_uchar buf Uchar.rep;
+      loop (i + n))
+  in
+  loop 0
+;;
+
+let sanitize_pp =
+  let sanitize_verbatim = sanitize_string ~preserve_newline:true ~expand_tab:true in
+  let sanitize_char c =
+    match c with
+    | '\t' -> Pp.Ast.Verbatim "  "
+    | '\n' -> Char '\n'
+    | c when Char.code c < 0x20 || Char.code c = 0x7f -> Char ' '
+    | c -> Char c
+  in
+  let rec sanitize_ast ast : 'a Pp.Ast.t =
     match (ast : 'a Pp.Ast.t) with
     | Nop -> Nop
-    | Seq (x, y) -> Seq (detab_pp_ast x, detab_pp_ast y)
-    | Concat (x, l) -> Concat (detab_pp_ast x, List.map ~f:detab_pp_ast l)
-    | Box (i, x) -> Box (i, detab_pp_ast x)
-    | Vbox (i, x) -> Vbox (i, detab_pp_ast x)
-    | Hbox x -> Hbox (detab_pp_ast x)
-    | Hvbox (i, x) -> Hvbox (i, detab_pp_ast x)
-    | Hovbox (i, x) -> Hovbox (i, detab_pp_ast x)
-    | Verbatim s -> Verbatim (detab s)
-    | Char '\t' -> Verbatim "  "
-    | Char x -> Char x
+    | Seq (x, y) -> Seq (sanitize_ast x, sanitize_ast y)
+    | Concat (x, l) -> Concat (sanitize_ast x, List.map ~f:sanitize_ast l)
+    | Box (i, x) -> Box (i, sanitize_ast x)
+    | Vbox (i, x) -> Vbox (i, sanitize_ast x)
+    | Hbox x -> Hbox (sanitize_ast x)
+    | Hvbox (i, x) -> Hvbox (i, sanitize_ast x)
+    | Hovbox (i, x) -> Hovbox (i, sanitize_ast x)
+    | Verbatim s -> Verbatim (sanitize_verbatim s)
+    | Char c -> sanitize_char c
     | Break (fits, breaks) -> Break (fits, breaks)
     | Newline -> Newline
-    | Text s -> Text (detab s)
-    | Tag (t, x) -> Tag (t, detab_pp_ast x)
+    | Text s -> Text (sanitize_verbatim s)
+    | Tag (t, x) -> Tag (t, sanitize_ast x)
   in
-  fun pp -> Pp.to_ast pp |> detab_pp_ast |> Pp.of_ast
+  fun pp -> Pp.to_ast pp |> sanitize_ast |> Pp.of_ast
+;;
+
+let sanitize_string s = sanitize_string ~preserve_newline:false ~expand_tab:false s
+
+let hsnap_or_leave ~width img =
+  if I.width img < width then I.hsnap ~align:`Middle width img else img
 ;;
 
 let pp_to_image ~w pp =
-  detab_pp pp
-  |> Notty.I.strf ~w "%a" (Pp.to_fmt_with_tags ~tag_handler:attr_of_user_message_style)
+  let rec tag_handler fmt t pp =
+    let attr = attr_of_style t in
+    Notty.I.pp_attr attr (Pp.to_fmt_with_tags ~tag_handler) fmt pp
+  in
+  sanitize_pp pp |> Notty.I.strf ~w "%a" (Pp.to_fmt_with_tags ~tag_handler)
 ;;
 
 module Unicode = struct

@@ -33,36 +33,39 @@ let scroll visible offset ~set ~dir =
 ;;
 
 let scrollbar visible total offset ~set ~render ~mouse_position ~join =
-  let prefix = offset * visible / total in
-  let suffix = (total - offset - visible) * visible / total in
-  let handle = visible - prefix - suffix in
-  let mouse_handler ~x ~y = function
-    | `Left ->
-      let position = mouse_position ~x ~y in
-      if position < prefix
-      then (
-        set (offset - max 1 (visible / scrollbar_click_step));
-        `Handled)
-      else if position > prefix + handle
-      then (
-        set (offset + max 1 (visible / scrollbar_click_step));
-        `Handled)
-      else
-        `Grab
-          ( (fun ~x ~y ->
-              let position' = mouse_position ~x ~y in
-              set (offset + ((position' - position) * total / visible)))
-          , fun ~x:_ ~y:_ -> () )
-    | `Scroll dir ->
-      scroll visible offset ~set ~dir;
-      `Handled
-    | _ -> `Unhandled
-  in
-  Ui.mouse_area
-    mouse_handler
-    (join
-       (render prefix scrollbar_bg)
-       (join (render handle scrollbar_fg) (render suffix scrollbar_bg)))
+  if visible <= 0 || total <= 0
+  then Ui.empty
+  else (
+    let prefix = offset * visible / total in
+    let suffix = (total - offset - visible) * visible / total in
+    let handle = visible - prefix - suffix in
+    let mouse_handler ~x ~y = function
+      | `Left ->
+        let position = mouse_position ~x ~y in
+        if position < prefix
+        then (
+          set (offset - max 1 (visible / scrollbar_click_step));
+          `Handled)
+        else if position >= prefix + handle
+        then (
+          set (offset + max 1 (visible / scrollbar_click_step));
+          `Handled)
+        else
+          `Grab
+            ( (fun ~x ~y ->
+                let position' = mouse_position ~x ~y in
+                set (offset + ((position' - position) * total / visible)))
+            , fun ~x:_ ~y:_ -> () )
+      | `Scroll dir ->
+        scroll visible offset ~set ~dir;
+        `Handled
+      | _ -> `Unhandled
+    in
+    Ui.mouse_area
+      mouse_handler
+      (join
+         (render prefix scrollbar_bg)
+         (join (render handle scrollbar_fg) (render suffix scrollbar_bg))))
 ;;
 
 let hscrollbar visible total offset ~set =
@@ -107,17 +110,24 @@ let make (state_var : State.t Lwd.var) t =
   let compose_bars body (state : State.t) =
     let bw, bh = Ui.layout_width body, Ui.layout_height body in
     (* Logic to determine which scroll bar should be visible *)
-    let hvisible = state.width < bw
-    and vvisible = state.height < bh in
-    let hvisible = hvisible || (vvisible && state.width = bw) in
-    let vvisible = vvisible || (hvisible && state.height = bh) in
+    let hvisible = bw > 0 && state.width < bw
+    and vvisible = bh > 0 && state.height < bh in
+    let hvisible = hvisible || (vvisible && bw > 0 && state.width = bw) in
+    let vvisible = vvisible || (hvisible && bh > 0 && state.height = bh) in
     (* Compute size and offsets based on visibility *)
-    let state_w = decr_if state.width vvisible in
-    let state_h = decr_if state.height hvisible in
+    let state_w = max 0 (decr_if state.width vvisible) in
+    let state_h = max 0 (decr_if state.height hvisible) in
     let state_x = adjust_offset state_w bw state.x in
     let state_y = adjust_offset state_h bh state.y in
     (* Composite visible scroll bars *)
-    let crop b = Ui.resize ~sw:1 ~sh:1 ~w:0 ~h:0 (Ui.shift_area state_x state_y b) in
+    let crop b =
+      Ui.resize
+        ~sw:1
+        ~sh:1
+        ~w:0
+        ~h:0
+        (Ui.shift_area state_x state_y (Ui.join_z Ui.empty b))
+    in
     let set_vscroll y =
       let state = Lwd.peek state_var in
       if state.y <> y then Lwd.set state_var { state with y }

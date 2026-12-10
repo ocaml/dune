@@ -2,6 +2,14 @@ open Import
 
 (** Miscellaneous drawing utilities for [Notty.I.t]. *)
 
+(** Replace C0/C1 control characters and invalid UTF-8 sequences so a string can
+    be safely passed to [Notty.I.string]. *)
+val sanitize_string : string -> string
+
+(** Horizontally center [img] to [width] if it is narrower than [width],
+    otherwise leave it unchanged. *)
+val hsnap_or_leave : width:int -> I.t -> I.t
+
 (** [Drawing.pp_to_image pp] converts a [pp] to a [I.t] converting the
     [User_message.Style.t] tags into appropriate Notty [A.t]s. *)
 val pp_to_image : w:int -> User_message.Style.t Pp.t -> I.t

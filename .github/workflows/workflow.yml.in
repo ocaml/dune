@@ -55,21 +55,33 @@ jobs:
       - uses: nixbuild/nix-quick-install-action@v35
       - run: nix develop -i -s CI true -c make test
 
-  nix-build-trunk:
-    name: Bootstrap with OCaml trunk (Nix)
+  # Checks that each run one command in a Nix dev shell.
+  nix-check:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Bootstrap with OCaml trunk (Nix)
+            run: nix build .#dune-trunk
+          - name: Format
+            run: nix develop .#fmt -c make fmt-preview
+          - name: Documentation
+            run: LC_ALL=C nix develop .#doc -c make doc
+          # Please keep the OCaml version of the .#bootstrap-check shell in
+          # sync with the lower bound in opam/dune.opam.template and
+          # boot/bootstrap.ml
+          - name: Bootstrap with OCaml 4.02
+            run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
+          - name: Bootstrap with OCaml 4.14
+            run: nix develop -i .#bootstrap-check_4_14 -c make release
+          - name: Build microbenchmarks
+            run: nix develop .#microbench -c make dune build bench/micro
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
-      - run: nix build .#dune-trunk
-
-  fmt:
-    name: Format
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix-shell
-      - run: nix develop .#fmt -c make fmt-preview
+      - run: ${{ matrix.run }}
 
   diff-on-checkout:
     name: Ensure no files with CRLF line endings are committed to the repo
@@ -77,44 +89,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: git diff --exit-code
-
-  doc:
-    name: Documentation
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix-shell
-      - run: nix develop .#doc -c make doc
-        env:
-          LC_ALL: C
-
-  bootstrap:
-    # Please keep the OCaml version of the .#bootstrap-check shell in sync with
-    # the lower bound in opam/dune.opam.template and boot/bootstrap.ml
-    name: Bootstrap with OCaml 4.02
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix-shell
-      - run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
-
-  nix-build-4-14:
-    name: Bootstrap with OCaml 4.14
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix-shell
-      - run: nix develop -i .#bootstrap-check_4_14 -c make release
 
   build:
     name: Build (opam)
@@ -233,14 +207,6 @@ jobs:
           packages: ocaml gcc-core make
       - name: Build Dune
         run: make release
-
-  build-microbench:
-    name: Build microbenchmarks
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/nix-shell
-      - run: nix develop .#microbench -c make dune build bench/micro
 %%BEGIN MAIN%%
 
   # Populate the caches that the nix-shard jobs restore, keyed by dev shell.
@@ -351,16 +317,11 @@ jobs:
     name: Prune caches
     needs:
       - nix-test
-      - nix-build-trunk
-      - fmt
+      - nix-check
       - diff-on-checkout
-      - doc
-      - bootstrap
-      - nix-build-4-14
       - build
       - nix-shard
       - cygwin
-      - build-microbench
       - nix-cache
     if: >-
       ${{ !cancelled()

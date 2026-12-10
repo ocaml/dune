@@ -310,7 +310,7 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
             ignore
               (Monitor_state.apply_diagnostics
                  state
-                 [ Add (make_diag id (Printf.sprintf "err %d" step)) ])
+                 [ Add (make_diag id (Printf.sprintf "err %d\nline2" step)) ])
           | 1 ->
             let id = 1 + next_int 6 in
             ignore (Monitor_state.apply_diagnostics state [ Remove (make_diag id "") ])

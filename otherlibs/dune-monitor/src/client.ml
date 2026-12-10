@@ -171,109 +171,142 @@ let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_buil
     Dune_rpc.Private.Initialize.Request.create
       ~id:(Dune_rpc.Private.Id.make (Csexp.Atom "monitor_cmd"))
   in
-  Lwt.catch
-    (fun () ->
-       Lwt.finalize
-         (fun () ->
-            Rpc_client.connect chan init ~f:(fun client ->
-              Monitor_state.clear_rpc_state state;
-              let* reported_build_dir = query_build_dir client in
-              let actual_build_dir =
-                resolve_actual_build_dir
-                  ~where
-                  ~workspace_root
-                  ~fallback:default_build_dir
-                  reported_build_dir
-              in
-              Monitor_state.set_connection state Connected;
-              Option.iter plain ~f:Plain.print_status;
-              let session_done, wakeup_session = Lwt.wait () in
-              let finish_session () =
-                if Lwt.is_sleeping session_done then Lwt.wakeup_later wakeup_session ()
-              in
-              let disconnected_watcher =
-                let* () =
-                  Lwt.pick
-                    [ Lwt.protected (Rpc_client.disconnected client)
-                    ; Lwt.no_cancel quit
-                    ; Lwt.no_cancel session_done
-                    ]
-                in
-                finish_session ();
-                Lwt.return_unit
-              in
-              let trace_task =
-                match config.mode with
-                | Plain _ -> Lwt.return_unit
-                | Tui ->
-                  let trace_path =
-                    match config.trace_file with
-                    | Some path -> path
-                    | None ->
-                      (match Sys.getenv_opt "DUNE_TRACE_FILE" with
-                       | Some path -> path
-                       | None -> Filename.concat actual_build_dir "trace.csexp")
-                  in
-                  Monitor_state.set_trace_path state (Some trace_path);
-                  Trace_tailer.run
-                    ~path:trace_path
-                    ~stop:session_done
-                    ~on_reset:(fun () -> Monitor_state.reset_trace state)
-                    ~on_events:(fun evs -> Monitor_state.add_trace_events state evs)
-              in
-              let module Sub = Dune_rpc.Private.Public.Sub in
-              let progress_task =
-                poll_loop
-                  ~quit
-                  ~session_done
-                  ~finish_session
-                  ~client
-                  ~sub:Sub.progress
-                  ~on_payload:(fun p ->
-                    Monitor_state.set_progress state p;
-                    Option.iter plain ~f:Plain.print_status)
-              in
-              let diagnostics_task =
-                poll_loop
-                  ~quit
-                  ~session_done
-                  ~finish_session
-                  ~client
-                  ~sub:Sub.diagnostic
-                  ~on_payload:(fun events ->
-                    match Monitor_state.apply_diagnostics state events with
-                    | `Add_only diags ->
-                      Option.iter plain ~f:(fun p -> Plain.print_diagnostics p diags)
-                    | `Refresh -> Option.iter plain ~f:Plain.refresh)
-              in
-              let jobs_task =
-                poll_loop
-                  ~quit
-                  ~session_done
-                  ~finish_session
-                  ~client
-                  ~sub:Sub.running_jobs
-                  ~on_payload:(fun events ->
-                    Monitor_state.set_now state (Unix.gettimeofday ());
-                    Monitor_state.apply_jobs state events;
-                    Option.iter plain ~f:Plain.print_status)
-              in
-              let* results = Lwt.all [ progress_task; diagnostics_task; jobs_task ] in
-              finish_session ();
-              let* () = Lwt.join [ disconnected_watcher; trace_task ] in
-              let first_error =
-                List.find_map results ~f:(function
-                  | Error msg -> Some msg
-                  | Ok () -> None)
-              in
-              match first_error with
-              | Some msg -> Lwt.return (`Version_error msg)
-              | None -> Lwt.return `Disconnected))
-         (fun () -> close_chan chan))
-    (function
-      | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ | Sys_error _ ->
-        Lwt.return `Disconnected
-      | exn -> Lwt.fail exn)
+  let session_exited, wakeup_exited = Lwt.wait () in
+  let finish_exited () =
+    if Lwt.is_sleeping session_exited then Lwt.wakeup_later wakeup_exited ()
+  in
+  let quit_closer =
+    let* res =
+      Lwt.pick
+        [ Lwt.map (fun () -> `Quit) (Lwt.no_cancel quit)
+        ; Lwt.map (fun () -> `Done) (Lwt.no_cancel session_exited)
+        ]
+    in
+    match res with
+    | `Quit -> close_chan chan
+    | `Done -> Lwt.return_unit
+  in
+  let* result =
+    Lwt.catch
+      (fun () ->
+         Lwt.finalize
+           (fun () ->
+              Rpc_client.connect chan init ~f:(fun client ->
+                if not (Lwt.is_sleeping quit)
+                then Lwt.return `Disconnected
+                else (
+                  Monitor_state.clear_rpc_state state;
+                  let* reported_build_dir = query_build_dir client in
+                  if not (Lwt.is_sleeping quit)
+                  then Lwt.return `Disconnected
+                  else (
+                    let actual_build_dir =
+                      resolve_actual_build_dir
+                        ~where
+                        ~workspace_root
+                        ~fallback:default_build_dir
+                        reported_build_dir
+                    in
+                    Monitor_state.set_connection state Connected;
+                    Option.iter plain ~f:Plain.print_status;
+                    let session_done, wakeup_session = Lwt.wait () in
+                    let finish_session () =
+                      if Lwt.is_sleeping session_done
+                      then Lwt.wakeup_later wakeup_session ()
+                    in
+                    let disconnected_watcher =
+                      let* () =
+                        Lwt.pick
+                          [ Lwt.protected (Rpc_client.disconnected client)
+                          ; Lwt.no_cancel quit
+                          ; Lwt.no_cancel session_done
+                          ]
+                      in
+                      finish_session ();
+                      Lwt.return_unit
+                    in
+                    let trace_task =
+                      match config.mode with
+                      | Plain _ -> Lwt.return_unit
+                      | Tui ->
+                        let trace_path =
+                          match config.trace_file with
+                          | Some path -> path
+                          | None ->
+                            (match Sys.getenv_opt "DUNE_TRACE_FILE" with
+                             | Some path -> path
+                             | None -> Filename.concat actual_build_dir "trace.csexp")
+                        in
+                        Monitor_state.set_trace_path state (Some trace_path);
+                        Trace_tailer.run
+                          ~path:trace_path
+                          ~stop:session_done
+                          ~on_reset:(fun () -> Monitor_state.reset_trace state)
+                          ~on_events:(fun evs -> Monitor_state.add_trace_events state evs)
+                    in
+                    let module Sub = Dune_rpc.Private.Public.Sub in
+                    let progress_task =
+                      poll_loop
+                        ~quit
+                        ~session_done
+                        ~finish_session
+                        ~client
+                        ~sub:Sub.progress
+                        ~on_payload:(fun p ->
+                          Monitor_state.set_progress state p;
+                          Option.iter plain ~f:Plain.print_status)
+                    in
+                    let diagnostics_task =
+                      poll_loop
+                        ~quit
+                        ~session_done
+                        ~finish_session
+                        ~client
+                        ~sub:Sub.diagnostic
+                        ~on_payload:(fun events ->
+                          match Monitor_state.apply_diagnostics state events with
+                          | `Add_only diags ->
+                            Option.iter plain ~f:(fun p ->
+                              Plain.print_diagnostics p diags)
+                          | `Refresh -> Option.iter plain ~f:Plain.refresh)
+                    in
+                    let jobs_task =
+                      poll_loop
+                        ~quit
+                        ~session_done
+                        ~finish_session
+                        ~client
+                        ~sub:Sub.running_jobs
+                        ~on_payload:(fun events ->
+                          Monitor_state.set_now state (Unix.gettimeofday ());
+                          Monitor_state.apply_jobs state events;
+                          Option.iter plain ~f:Plain.print_status)
+                    in
+                    let* results =
+                      Lwt.all [ progress_task; diagnostics_task; jobs_task ]
+                    in
+                    finish_session ();
+                    let* () = Lwt.join [ disconnected_watcher; trace_task ] in
+                    let first_error =
+                      List.find_map results ~f:(function
+                        | Error msg -> Some msg
+                        | Ok () -> None)
+                    in
+                    match first_error with
+                    | Some msg -> Lwt.return (`Version_error msg)
+                    | None -> Lwt.return `Disconnected))))
+           (fun () ->
+              finish_exited ();
+              close_chan chan))
+      (function
+        | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ | Sys_error _
+        | Dune_rpc.Private.Response.Error.E { kind = Connection_dead; _ } ->
+          Lwt.return `Disconnected
+        | exn -> Lwt.fail exn)
+  in
+  finish_exited ();
+  let* () = quit_closer in
+  Lwt.return result
 ;;
 
 let connect_opt where =
@@ -282,7 +315,8 @@ let connect_opt where =
        let+ chan = Dune_rpc_lwt.V1.connect_chan where in
        Some chan)
     (function
-      | Unix.Unix_error ((ECONNREFUSED | ENOENT | EPIPE | ECONNRESET), _, _) ->
+      | Unix.Unix_error
+          ((ECONNREFUSED | ENOENT | EPIPE | ECONNRESET | ETIMEDOUT | ENOTSOCK), _, _) ->
         Lwt.return_none
       | exn -> Lwt.fail exn)
 ;;
@@ -291,8 +325,13 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
   let workspace_root, build_dir = resolve_root_and_build_dir config in
   let where_env =
     if Option.is_some config.root || Option.is_some config.build_dir
-    then fun _ -> None
+    then fun var -> if String.equal var "DUNE_RPC" then None else Sys.getenv_opt var
     else Sys.getenv_opt
+  in
+  let is_transient_where_error = function
+    | Unix.Unix_error ((ENOENT | ENOTDIR), _, _) -> true
+    | Dune_rpc.Private.Where.E (Invalid_where _) -> Option.is_none (where_env "DUNE_RPC")
+    | _ -> false
   in
   let rec loop attempt =
     if not (Lwt.is_sleeping quit)
@@ -300,7 +339,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
     else
       let* where_res = Where.get ~env:where_env ~build_dir in
       match where_res with
-      | Error (Unix.Unix_error ((ENOENT | ENOTDIR), _, _)) ->
+      | Error exn when is_transient_where_error exn ->
         if config.quit_on_disconnect
         then (
           on_quit ();

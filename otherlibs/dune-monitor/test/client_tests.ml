@@ -593,8 +593,8 @@ let%expect_test "quit cancels a stalled RPC handshake" =
      Lwt.return_unit);
   [%expect
     {|
-    quit cancelled handshake: false
-    session outcome: raised Connection_dead |}]
+    quit cancelled handshake: true
+    session outcome: disconnected |}]
 ;;
 
 let%expect_test "rpc_loop retries on transient empty rpc file" =
@@ -646,5 +646,5 @@ let%expect_test "rpc_loop retries on transient empty rpc file" =
           on_quit ();
           let* _ = loop_p in
           Lwt.return_unit));
-  [%expect {| aborted on empty rpc file: true |}]
+  [%expect {| aborted on empty rpc file: false |}]
 ;;

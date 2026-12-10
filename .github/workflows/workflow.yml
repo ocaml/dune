@@ -242,14 +242,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # No public substituter has Rocq, which takes minutes to build, so this
+      # job caches the store paths missing from those as an unsigned binary
+      # cache and substitutes everything else. Nix runs in single-user mode
+      # here, so it accepts the unsigned paths of a substituter marked trusted.
+      # Its nix-cache-info has no Priority line, so Nix's default substituter
+      # priority applies to it.
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+        with:
+          nix_conf: |
+            extra-substituters = file://${{ runner.temp }}/nix-cache?trusted=1
+      - uses: actions/cache/restore@v6
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
+          path: ${{ runner.temp }}/nix-cache
+          key: nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-keys: nix-${{ runner.os }}-${{ github.job }}--
       - run: nix develop .#rocq -c make test-rocq
 
   rocq-native:
@@ -257,14 +265,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # No public substituter has Rocq, which takes minutes to build, so this
+      # job caches the store paths missing from those as an unsigned binary
+      # cache and substitutes everything else. Nix runs in single-user mode
+      # here, so it accepts the unsigned paths of a substituter marked trusted.
+      # Its nix-cache-info has no Priority line, so Nix's default substituter
+      # priority applies to it.
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+        with:
+          nix_conf: |
+            extra-substituters = file://${{ runner.temp }}/nix-cache?trusted=1
+      - uses: actions/cache/restore@v6
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
+          path: ${{ runner.temp }}/nix-cache
+          key: nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-keys: nix-${{ runner.os }}-${{ github.job }}--
       - run: nix develop .#rocq-native -c make test-rocq-native
 
   wasm:

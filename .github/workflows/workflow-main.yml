@@ -283,28 +283,61 @@ jobs:
       actions: write
     steps:
       - uses: actions/checkout@v7
+      # No public substituter has Rocq, which takes minutes to build, so this
+      # job caches the store paths missing from those as an unsigned binary
+      # cache and substitutes everything else. Nix runs in single-user mode
+      # here, so it accepts the unsigned paths of a substituter marked trusted.
+      # Its nix-cache-info has no Priority line, so Nix's default substituter
+      # priority applies to it.
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+        with:
+          nix_conf: |
+            extra-substituters = file://${{ runner.temp }}/nix-cache?trusted=1
+      - uses: actions/cache/restore@v6
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 5G
-          save: ${{ github.ref == 'refs/heads/main' }}
-          purge: ${{ github.ref == 'refs/heads/main' }}
-          purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
-          purge-created: 0
-          purge-primary-key: never
-      # cache-nix-action purges superseded entries with this job's prefix only
-      # after saving the new one, so on a key change (e.g. a flake.lock bump)
-      # the old and new entries would coexist and the save could be refused
-      # for exceeding the repository's cache budget. The restore above has
-      # already copied any old entry into the local store, so delete it now.
+          path: ${{ runner.temp }}/nix-cache
+          key: nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-keys: nix-${{ runner.os }}-${{ github.job }}--
+      - run: >-
+          nix develop .#rocq --profile "$RUNNER_TEMP/nix-shell-profile"
+          -c make test-rocq
+      # Copy the shell's closure, then keep only the paths that carry no
+      # signature: those built here or substituted from this cache. This
+      # runs before the old entries are deleted so that a failure here
+      # leaves them in place.
+      - name: Export the unsigned store paths
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          CACHE: ${{ runner.temp }}/nix-cache
+          PROFILE: ${{ runner.temp }}/nix-shell-profile
+        run: |
+          rm -rf "$CACHE"
+          nix copy --to "file://$CACHE?compression=zstd" "$PROFILE"
+          cd "$CACHE"
+          nix path-info -r --json --json-format 2 "$PROFILE" |
+            jq -r '.info | to_entries[]
+              | select(.value.signatures != [])
+              | .key[0:32] + ".narinfo"' |
+            xargs -r rm
+          sed -n 's/^URL: //p' *.narinfo | sort > "$RUNNER_TEMP/nars"
+          find nar -type f | sort | comm -23 - "$RUNNER_TEMP/nars" | xargs -r rm
+          ls *.narinfo
+          du -sh .
+          size=$(du -sm . | cut -f1)
+          if [ "$size" -gt 500 ]; then
+            echo "::error::Exported cache is $size MB, over the 500 MB limit"
+            exit 1
+          fi
+      # The cache budget refuses saves that exceed it, so delete the
+      # superseded entries with this job's prefix before saving the new one.
       - name: Make room for the new cache
         if: >-
           github.ref == 'refs/heads/main'
-          && steps.nix-cache.outputs.hit-primary-key != 'true'
+          && steps.nix-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -319,9 +352,13 @@ jobs:
             gh cache delete "$id" \
               || echo "::warning::Failed to delete cache $id ($key)"
           done
-      - run: >-
-          nix develop .#rocq --profile "$RUNNER_TEMP/nix-shell-profile"
-          -c make test-rocq
+      - uses: actions/cache/save@v6
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/nix-cache
+          key: ${{ steps.nix-cache.outputs.cache-primary-key }}
 
   rocq-native:
     name: Rocq Tests (native)
@@ -331,28 +368,61 @@ jobs:
       actions: write
     steps:
       - uses: actions/checkout@v7
+      # No public substituter has Rocq, which takes minutes to build, so this
+      # job caches the store paths missing from those as an unsigned binary
+      # cache and substitutes everything else. Nix runs in single-user mode
+      # here, so it accepts the unsigned paths of a substituter marked trusted.
+      # Its nix-cache-info has no Priority line, so Nix's default substituter
+      # priority applies to it.
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+        with:
+          nix_conf: |
+            extra-substituters = file://${{ runner.temp }}/nix-cache?trusted=1
+      - uses: actions/cache/restore@v6
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 5G
-          save: ${{ github.ref == 'refs/heads/main' }}
-          purge: ${{ github.ref == 'refs/heads/main' }}
-          purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
-          purge-created: 0
-          purge-primary-key: never
-      # cache-nix-action purges superseded entries with this job's prefix only
-      # after saving the new one, so on a key change (e.g. a flake.lock bump)
-      # the old and new entries would coexist and the save could be refused
-      # for exceeding the repository's cache budget. The restore above has
-      # already copied any old entry into the local store, so delete it now.
+          path: ${{ runner.temp }}/nix-cache
+          key: nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-keys: nix-${{ runner.os }}-${{ github.job }}--
+      - run: >-
+          nix develop .#rocq-native --profile "$RUNNER_TEMP/nix-shell-profile"
+          -c make test-rocq-native
+      # Copy the shell's closure, then keep only the paths that carry no
+      # signature: those built here or substituted from this cache. This
+      # runs before the old entries are deleted so that a failure here
+      # leaves them in place.
+      - name: Export the unsigned store paths
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          CACHE: ${{ runner.temp }}/nix-cache
+          PROFILE: ${{ runner.temp }}/nix-shell-profile
+        run: |
+          rm -rf "$CACHE"
+          nix copy --to "file://$CACHE?compression=zstd" "$PROFILE"
+          cd "$CACHE"
+          nix path-info -r --json --json-format 2 "$PROFILE" |
+            jq -r '.info | to_entries[]
+              | select(.value.signatures != [])
+              | .key[0:32] + ".narinfo"' |
+            xargs -r rm
+          sed -n 's/^URL: //p' *.narinfo | sort > "$RUNNER_TEMP/nars"
+          find nar -type f | sort | comm -23 - "$RUNNER_TEMP/nars" | xargs -r rm
+          ls *.narinfo
+          du -sh .
+          size=$(du -sm . | cut -f1)
+          if [ "$size" -gt 500 ]; then
+            echo "::error::Exported cache is $size MB, over the 500 MB limit"
+            exit 1
+          fi
+      # The cache budget refuses saves that exceed it, so delete the
+      # superseded entries with this job's prefix before saving the new one.
       - name: Make room for the new cache
         if: >-
           github.ref == 'refs/heads/main'
-          && steps.nix-cache.outputs.hit-primary-key != 'true'
+          && steps.nix-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -367,9 +437,13 @@ jobs:
             gh cache delete "$id" \
               || echo "::warning::Failed to delete cache $id ($key)"
           done
-      - run: >-
-          nix develop .#rocq-native --profile "$RUNNER_TEMP/nix-shell-profile"
-          -c make test-rocq-native
+      - uses: actions/cache/save@v6
+        if: >-
+          github.ref == 'refs/heads/main'
+          && steps.nix-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/nix-cache
+          key: ${{ steps.nix-cache.outputs.cache-primary-key }}
 
   wasm:
     name: Wasm_of_ocaml Tests

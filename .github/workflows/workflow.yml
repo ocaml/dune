@@ -38,19 +38,6 @@ permissions:
 
 jobs:
 
-  nix-build:
-    name: Bootstrap with OCaml 5.5
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix build
-
   nix-test:
     name: Tests (Nix)
     strategy:

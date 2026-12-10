@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796908576243,
+  "lastUpdate": 1796915402923,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721863,6 +721863,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.340263112326667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1c183cd46d8d25abd461b85a8d8dd2f626cfaac",
+          "message": "refactor(lmdb): rename Map_full to Full and Map_resized to Resized (#17660)\n\nMatch upstream `Drup/ocaml-lmdb` commit\n`5bf9b8904b879cfb694941b629c8745a0463a48a` (per @madroach's comment on\n#17588):\n\n- Rename `Lmdb.Map_full` to `Lmdb.Full` (keeping `Lmdb.Map_full` as a\ndeprecated alias in `lmdb.mli`/`lmdb.ml`).\n- Rename `Lmdb.Map_resized` to `Lmdb.Resized`.\n- Rename the C stub callback identifiers to `\"LmdbFull\"` /\n`\"LmdbResized\"` and update `Printexc` printers to `\"Lmdb.Full\"` /\n`\"Lmdb.Resized\"`.\n- Update `test/expect-tests/lmdb/lmdb_tests.ml` accordingly.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-10T22:56:54+08:00",
+          "tree_id": "38cadf01331d084fa1e854632c972e9def38d071",
+          "url": "https://github.com/ocaml/dune/commit/c1c183cd46d8d25abd461b85a8d8dd2f626cfaac"
+        },
+        "date": 1796915030787,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.163879177093333,
             "unit": "seconds"
           }
         ]

@@ -56,21 +56,17 @@ let compute_entries context_name root packages =
   let get_entries = Fdecl.get entry_resolver_fdecl in
   Package.Name.Set.to_list packages
   |> Memo.parallel_map ~f:(fun pkg ->
-    let install_paths =
-      let roots = Install.Roots.opam_from_prefix Path.root ~relative:Path.relative in
-      Install.Paths.make ~relative:Path.relative ~package:pkg ~roots
-    in
+    let install_paths = Install.Paths.prefix_relative ~package:pkg in
     let+ entries = get_entries context_name pkg in
     List.filter_map entries ~f:(fun (s : Install.Entry.Sourced.Unexpanded.t) ->
       let entry = s.entry in
       match entry.kind with
       | Install.Entry.Unexpanded.Source_tree -> None
       | File | Directory ->
-        let relative =
-          Install.Entry.relative_installed_path entry ~paths:install_paths
-          |> Path.as_in_source_tree_exn
+        let dst =
+          Install.Entry.resolved_dst_exn entry ~paths:install_paths
+          |> Path.Build.append_local root
         in
-        let dst = Path.Build.append_source root relative in
         let expanded =
           Install.Entry.Expanded.set_src
             (Install.Entry.Unexpanded.expand entry)

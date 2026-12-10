@@ -66,24 +66,9 @@ let validate_for_install_stanza t ~relative_dst_path_starts_with_parent_error_wh
 ;;
 
 let destination_relative_to_install_path t ~section ~expand ~expand_partial =
-  let* src = expand_partial (File_binding.Unexpanded.src t)
-  and+ dst_loc_opt =
-    File_binding.Unexpanded.dst t
-    |> Memo.Option.map ~f:(fun dst ->
-      let loc = String_with_vars.loc dst in
-      let+ dst = expand dst in
-      dst, loc)
-  in
-  let+ () =
-    Memo.Option.iter dst_loc_opt ~f:(fun (dst, loc) ->
-      let dir = File_binding.Unexpanded.dir t in
-      validate_dst_for_install_stanza
-        ~relative_dst_path_starts_with_parent_error_when:`Deprecation_warning_from_3_11
-        ~loc
-        ~dst
-        ~dir)
-  in
-  Install.Entry.adjust_dst ~section ~src ~dst:(Option.map dst_loc_opt ~f:fst)
+  let+ src = expand_partial (File_binding.Unexpanded.src t)
+  and+ dst = File_binding.Unexpanded.dst t |> Memo.Option.map ~f:expand in
+  Install.Entry.adjust_dst ~section ~src ~dst
 ;;
 
 let expand t ~dir ~f =

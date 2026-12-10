@@ -725,10 +725,15 @@ let env_macro t source macro_invocation =
 
 let resolve_installed_pkg_file ~loc (pkg : Dune_package.t) ~section ~file =
   let candidates =
+    let install_paths = Install.Paths.prefix_relative ~package:pkg.name in
+    let section_dir = Install.Paths.get install_paths section in
     List.concat_map pkg.files ~f:(fun (s, paths) ->
       if Section.equal s section
       then
-        List.map paths ~f:(fun (p : Dune_package.path) -> Install.Entry.Dst.local p.dst)
+        List.filter_map paths ~f:(fun (p : Dune_package.path) ->
+          match Install.Entry.resolve_dst install_paths section ~site:None p.dst with
+          | Ok path -> Path.Local.descendant path ~of_:section_dir
+          | Error (`Escapes_prefix | `Prefix_root) -> None)
       else [])
   in
   match List.mem candidates file ~equal:Path.Local.equal with

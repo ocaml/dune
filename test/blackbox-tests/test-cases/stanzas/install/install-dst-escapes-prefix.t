@@ -28,16 +28,11 @@ One more level escapes the installation prefix:
   >  (section share)
   >  (files (x as ../../../x)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/foo/../../../x"
-     })
+  $ dune build foo.install
+  File "dune", line 3, characters 14-24:
+  3 |  (files (x as ../../../x)))
+                    ^^^^^^^^^^
+  Error: The destination path ../../../x escapes the installation prefix.
   [1]
 
 Same with a (dirs ...) entry:
@@ -50,16 +45,11 @@ Same with a (dirs ...) entry:
   >  (section share)
   >  (dirs (d as ../../../d)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/foo/../../../d"
-     })
+  $ dune build foo.install
+  File "dune", line 6, characters 13-23:
+  6 |  (dirs (d as ../../../d)))
+                   ^^^^^^^^^^
+  Error: The destination path ../../../d escapes the installation prefix.
   [1]
 
 Same with a glob prefix:
@@ -69,16 +59,11 @@ Same with a glob prefix:
   >  (section share)
   >  (files (glob_files (x with_prefix ../../..))))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/foo/../../../x"
-     })
+  $ dune build foo.install
+  File "dune", line 3, characters 35-43:
+  3 |  (files (glob_files (x with_prefix ../../..))))
+                                         ^^^^^^^^
+  Error: The destination path ../../../x escapes the installation prefix.
   [1]
 
 A source tree can install its contents directly at the prefix root:
@@ -100,16 +85,11 @@ A source tree escaping the installation prefix:
   >  (section lib)
   >  (source_trees (data as ./../../..)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/lib/foo/../../.."
-     })
+  $ dune build foo.install
+  File "dune", line 3, characters 24-34:
+  3 |  (source_trees (data as ./../../..)))
+                              ^^^^^^^^^^
+  Error: The destination path ./../../.. escapes the installation prefix.
   [1]
 
 Destinations resolving directly to the installation prefix root:
@@ -119,13 +99,11 @@ Destinations resolving directly to the installation prefix root:
   >  (section share)
   >  (files (x as ../..)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Scheme attempted to generate rules in a directory it promised not to touch",
-     { directories = [ In_build_dir "install" ] })
+  $ dune build foo.install
+  File "dune", line 3, characters 14-19:
+  3 |  (files (x as ../..)))
+                    ^^^^^
+  Error: The destination path ../.. points to the installation prefix root.
   [1]
 
   $ cat >dune <<EOF
@@ -136,13 +114,11 @@ Destinations resolving directly to the installation prefix root:
   >  (section share)
   >  (dirs (d as ../..)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Scheme attempted to generate rules in a directory it promised not to touch",
-     { directories = [ In_build_dir "install" ] })
+  $ dune build foo.install
+  File "dune", line 6, characters 13-18:
+  6 |  (dirs (d as ../..)))
+                   ^^^^^
+  Error: The destination path ../.. points to the installation prefix root.
   [1]
 
 A depth-1 section hits the prefix root with one level and escapes with two:
@@ -152,13 +128,11 @@ A depth-1 section hits the prefix root with one level and escapes with two:
   >  (section share_root)
   >  (files (x as ..)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("Scheme attempted to generate rules in a directory it promised not to touch",
-     { directories = [ In_build_dir "install" ] })
+  $ dune build foo.install
+  File "dune", line 3, characters 14-16:
+  3 |  (files (x as ..)))
+                    ^^
+  Error: The destination path .. points to the installation prefix root.
   [1]
 
   $ cat >dune <<EOF
@@ -166,16 +140,11 @@ A depth-1 section hits the prefix root with one level and escapes with two:
   >  (section share_root)
   >  (files (x as ../../x)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/../../x"
-     })
+  $ dune build foo.install
+  File "dune", line 3, characters 14-21:
+  3 |  (files (x as ../../x)))
+                    ^^^^^^^
+  Error: The destination path ../../x escapes the installation prefix.
   [1]
 
 Climbing into a directory named _build inside the prefix:
@@ -185,14 +154,7 @@ Climbing into a directory named _build inside the prefix:
   >  (section share)
   >  (files (x as ../../_build/x)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t = In_build_dir "x" })
-  [1]
+  $ dune build foo.install
 
 The same destination in the package layout used by (deps (package ...)) and
 in the sysroot of a findlib toolchain:
@@ -202,31 +164,15 @@ in the sysroot of a findlib toolchain:
   >  (deps (package foo))
   >  (action (with-stdout-to out (echo ok))))
   > EOF
-  $ dune build out 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t = In_build_dir "x" })
-  [1]
+  $ dune build out
   $ find _build/_private/default/.packages -path '*/_build/x' 2>/dev/null \
   >   | sed 's/[0-9a-f]\{32\}/$DIGEST/'
-  [1]
+  _build/_private/default/.packages/$DIGEST/_build/x
   $ mkdir -p etc/findlib.conf.d
   $ touch etc/findlib.conf etc/findlib.conf.d/foo.conf
-  $ OCAMLFIND_CONF=$PWD/etc/findlib.conf dune build @install -x foo 2>&1 \
-  >   | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t = In_build_dir "x" })
-  [1]
+  $ OCAMLFIND_CONF=$PWD/etc/findlib.conf dune build @install -x foo
   $ grep _build/x _build/default.foo/foo-foo.install
-  grep: _build/default.foo/foo-foo.install: No such file or directory
-  [2]
+    "_build/install/default.foo/_build/x" {"../../foo-sysroot/_build/x"}
 
 Backslashes are not directory separators on Unix, so this destination is a
 single file name inside the section directory:
@@ -247,23 +193,19 @@ also when describing the entries of the package:
   >  (section share)
   >  (files (x as ../../../x) (x as ../../../y)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/foo/../../../x"
-     })
+  $ dune build foo.install
+  File "dune", line 3, characters 14-24:
+  3 |  (files (x as ../../../x) (x as ../../../y)))
+                    ^^^^^^^^^^
+  Error: The destination path ../../../x escapes the installation prefix.
   [1]
-  $ dune describe package-entries 2>&1 | sed '/^Raised at/,$d' \
+  $ dune describe package-entries \
   >   | grep -E '\(dst|Error'
-        (dst META)
-        (dst dune-package)
-        (dst ../../../x)
-        (dst ../../../y)
+  File "dune", line 3, characters 14-24:
+  3 |  (files (x as ../../../x) (x as ../../../y)))
+                    ^^^^^^^^^^
+  Error: The destination path ../../../x escapes the installation prefix.
+  [1]
 
 Binaries are the direct children of the bin directory. A bin destination
 escaping the prefix does not break unrelated targets:
@@ -274,11 +216,12 @@ escaping the prefix does not break unrelated targets:
   >  (files (x as ./../../x)))
   > (rule (with-stdout-to y (echo y)))
   > EOF
-  $ dune build y 2>&1 | sed '/^Raised at/,$d'
-  Error: path outside the workspace: ./../../x from .
-  [1]
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Error: path outside the workspace: ./../../x from .
+  $ dune build y
+  $ dune build foo.install
+  File "dune", line 3, characters 14-23:
+  3 |  (files (x as ./../../x)))
+                    ^^^^^^^^^
+  Error: The destination path ./../../x escapes the installation prefix.
   [1]
 
 A bin destination leaving and re-entering bin is a binary:
@@ -289,9 +232,8 @@ A bin destination leaving and re-entering bin is a binary:
   >  (files (x as ./../bin/x)))
   > (rule (with-stdout-to y (echo %{bin:x})))
   > EOF
-  $ dune build y 2>&1 | sed '/^Raised at/,$d' && cat _build/default/y
-  Error: path outside the workspace: ./../bin/x from .
-  [1]
+  $ dune build y && cat _build/default/y
+  ./x
 
 Site destinations are resolved against the site directory. They may leave it
 while staying inside the prefix:
@@ -309,22 +251,20 @@ while staying inside the prefix:
   >  (section (site (foo data)))
   >  (files (x as ../../../x)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d' \
+  $ dune build foo.install \
   >   && grep '"x"\|/x"' _build/default/foo.install
-  Error: path outside the workspace: ../../../x from data
-  -> required by Computing installable artifacts for package foo
-  -> required by _build/default/foo.install
-  [1]
+    "_build/install/default/x" {"../x"}
 
   $ cat >dune <<EOF
   > (install
   >  (section (site (foo root_data)))
   >  (files (x as ./../../../x)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Error: path outside the workspace: ./../../../x from root_data
-  -> required by Computing installable artifacts for package foo
-  -> required by _build/default/foo.install
+  $ dune build foo.install
+  File "dune", line 3, characters 14-26:
+  3 |  (files (x as ./../../../x)))
+                    ^^^^^^^^^^^^
+  Error: The destination path ./../../../x escapes the installation prefix.
   [1]
 
 Internal .. segments and repeated slashes with default warnings:
@@ -340,16 +280,11 @@ Internal .. segments and repeated slashes with default warnings:
   >  (section share)
   >  (files (x as a/../../../../x)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/foo/a/../../../../x"
-     })
+  $ dune build foo.install
+  File "dune", line 3, characters 14-29:
+  3 |  (files (x as a/../../../../x)))
+                    ^^^^^^^^^^^^^^^
+  Error: The destination path a/../../../../x escapes the installation prefix.
   [1]
 
   $ cat >dune <<EOF
@@ -357,16 +292,11 @@ Internal .. segments and repeated slashes with default warnings:
   >  (section share)
   >  (files (x as a//../../../../x)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/foo/a//../../../../x"
-     })
+  $ dune build foo.install
+  File "dune", line 3, characters 14-30:
+  3 |  (files (x as a//../../../../x)))
+                    ^^^^^^^^^^^^^^^^
+  Error: The destination path a//../../../../x escapes the installation prefix.
   [1]
 
 The warning for destinations beginning with .. is only given for accepted
@@ -377,34 +307,11 @@ destinations, once:
   >  (section share)
   >  (files (x as ../../../x)))
   > EOF
-  $ dune build 2>&1 | sed '/^Raised at/,$d'
+  $ dune build
   File "dune", line 3, characters 14-24:
   3 |  (files (x as ../../../x)))
                     ^^^^^^^^^^
-  Warning: The destination path ../../../x begins with .. which will become an
-  error in a future version of Dune. Destinations of files in install stanzas
-  beginning with .. will be disallowed to prevent a package's installed files
-  from escaping that package's install directories.
-  Hint: To disable this warning, add the following to your dune-project file:
-  (warnings (escaping_paths_in_install_stanza disabled))
-  File "dune", line 3, characters 14-24:
-  3 |  (files (x as ../../../x)))
-                    ^^^^^^^^^^
-  Warning: The destination path ../../../x begins with .. which will become an
-  error in a future version of Dune. Destinations of files in install stanzas
-  beginning with .. will be disallowed to prevent a package's installed files
-  from escaping that package's install directories.
-  Hint: To disable this warning, add the following to your dune-project file:
-  (warnings (escaping_paths_in_install_stanza disabled))
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("[as_in_source_tree_exn] called on something not in source tree",
-     { t =
-         External
-           "$TESTCASE_ROOT/share/foo/../../../x"
-     })
+  Error: The destination path ../../../x escapes the installation prefix.
   [1]
 
   $ cat >dune <<EOF
@@ -413,7 +320,7 @@ destinations, once:
   >  (files (x as ../../x)))
   > EOF
   $ dune build 2>&1 | grep -c Warning
-  2
+  1
 
 The files of a documentation stanza also check for destinations beginning
 with ..:
@@ -424,7 +331,7 @@ with ..:
   >  (mld_files)
   >  (files (a.mld as ../a.mld)))
   > EOF
-  $ dune build foo.install 2>&1 | sed '/^Raised at/,$d'
+  $ dune build foo.install
   File "dune", line 3, characters 18-26:
   3 |  (files (a.mld as ../a.mld)))
                         ^^^^^^^^

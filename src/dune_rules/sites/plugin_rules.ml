@@ -50,6 +50,8 @@ let install_rules ~sctx ~package_db ~dir ({ name; site = loc, (pkg, site); _ } a
     let meta = meta_file ~dir t in
     let+ entry =
       Install_entry_with_site.make_with_site
+        ~package:(Package.name t.package)
+        ~loc
         ~dst:
           (sprintf
              "%s/%s"
@@ -60,5 +62,7 @@ let install_rules ~sctx ~package_db ~dir ({ name; site = loc, (pkg, site); _ } a
         ~kind:File
         meta
     in
-    [ Install.Entry.Sourced.Unexpanded.create ~loc entry ])
+    match entry with
+    | Ok entry -> [ Install.Entry.Sourced.Unexpanded.create ~loc entry ]
+    | Error message -> raise (User_error.E message))
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796926556098,
+  "lastUpdate": 1796926885551,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516287,6 +516287,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3748608057866667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d21df96d5ddb38371ece17b74561f1b317cda86a",
+          "message": "test: define a runtest alias per external-project test directory (#17680)\n\nDefine the `@runtest-<shard>` aliases for the tests of external projects\nin the top-level `dune` file, each covering one existing directory under\n`test/blackbox-tests/test-cases`:\n\n| alias | directory |\n|---|---|\n| `runtest-melange` | `melange/` |\n| `runtest-js` | `jsoo/` |\n| `runtest-wasm` | `wasmoo/` (gated by `DUNE_WASM_TEST`) |\n| `runtest-rocq`, `runtest-rocq-native` | `rocq/`, `rocq/rocq-native/`\n(gated) |\n| `runtest-odoc`, `runtest-menhir`, `runtest-ctypes`, `runtest-utop`,\n`runtest-cinaps`, `runtest-oxcaml` | the directory of the same name |\n| `runtest-mdx` | `stanzas/mdx-stanza/` |\n\nThe per-directory `(alias runtest-...)` fields in melange, jsoo, wasmoo,\nrocq and rocq-native are removed. `dune runtest` is unchanged. New make\ntargets: `test-odoc`, `test-menhir`, `test-ctypes`, `test-utop`,\n`test-mdx`, `test-cinaps`; `test-ox` now builds `@runtest-oxcaml`.\nExisting targets keep their names, so CI is unchanged.\n\nBehaviour change: a directory alias covers all its tests, so\n`@runtest-js` now also runs `jsoo/compiler-identity.t` (which needs no\nextra tool).\n\nA core shard and the Linux-only CI matrix for these shards come later.\n\nVerified: `dune build @check @fmt`; each `@runtest-<shard>` builds (rocq\nand OxCaml are gated off here; wasm with `DUNE_WASM_TEST=enable`); an\ninjected failure in a utop test is reported by `@runtest-utop`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T18:56:59+01:00",
+          "tree_id": "6c485ba4ab4a16f1220f8e3785b543c83f3a2e7d",
+          "url": "https://github.com/ocaml/dune/commit/d21df96d5ddb38371ece17b74561f1b317cda86a"
+        },
+        "date": 1796926884340,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.46474684154,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5304259015266667,
             "unit": "seconds"
           }
         ]

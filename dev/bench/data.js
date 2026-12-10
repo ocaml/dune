@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796915675370,
+  "lastUpdate": 1796916609182,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721926,6 +721926,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.163879177093333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4abd59e5e5e1f447f8f171c46831de0e832f6bd3",
+          "message": "fix(rpc-lwt): close socket fd when connect_chan fails (#17665)\n\nCloses the socket file descriptor in `Dune_rpc_lwt.V1.connect_chan` when\n`Lwt_unix.connect` raises an exception (for example `ECONNREFUSED`\nagainst a stale Unix socket or `ENOENT`).\n\nPreviously, failed connection attempts leaked the socket descriptor\nbecause the exception bypassed `Lwt_io.of_fd`. Clients polling for a\nrunning RPC server could accumulate leaked FDs until hitting `EMFILE`.\n\nBuilds on the regression test in #17664 and flips `fd reused: false` to\n`true`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-10T23:09:26+08:00",
+          "tree_id": "3724e3b415ac91b71c3fce5ae51bb8ca7289bd8e",
+          "url": "https://github.com/ocaml/dune/commit/4abd59e5e5e1f447f8f171c46831de0e832f6bd3"
+        },
+        "date": 1796916331703,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.69518244766,
             "unit": "seconds"
           }
         ]

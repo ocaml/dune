@@ -135,6 +135,22 @@ module Lock_dir = struct
     && List.equal Solver_env.Variables.equal solve_for_platforms t.solve_for_platforms
   ;;
 
+  (* The configuration of an empty "lock_dir" stanza. *)
+  let default ~loc ~dir =
+    { loc
+    ; path = Path.Source.relative dir "dune.lock"
+    ; solver_env = None
+    ; qualifiers = Solver_env.Qualifiers.unset
+    ; unset_solver_vars = None
+    ; version_preference = None
+    ; repositories = List.map default_repositories ~f:(fun d -> loc, Repository.name d)
+    ; constraints = []
+    ; pins = []
+    ; depopts = []
+    ; solve_for_platforms = Solver_env.Variables.popular_platform_envs
+    }
+  ;;
+
   let path { path; _ } =
     let build_as_source = Path.build_dir |> Path.to_string |> Path.Source.of_string in
     match Path.Source.descendant path ~of_:build_as_source with
@@ -393,9 +409,10 @@ module Tool_group = struct
          tools
        and+ lock_dir =
          fields_mutually_exclusive
+           ~default:None
            [ ( "lock_dir"
              , let+ lock_dir = Lock_dir.decode ~dir in
-               Lock_dir lock_dir )
+               Some (Lock_dir lock_dir) )
            ; ( "inherit"
              , fields
                  (let+ context = field "context" (located Context_name.decode)
@@ -417,8 +434,13 @@ module Tool_group = struct
                             ];
                       packages)
                   in
-                  Inherit { context; shared_packages }) )
+                  Some (Inherit { context; shared_packages })) )
            ]
+       in
+       let lock_dir =
+         match lock_dir with
+         | Some lock_dir -> lock_dir
+         | None -> Lock_dir (Lock_dir.default ~loc ~dir)
        in
        let name =
          match name with

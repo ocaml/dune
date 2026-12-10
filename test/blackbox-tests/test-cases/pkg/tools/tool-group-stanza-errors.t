@@ -4,7 +4,7 @@ Error cases in the (tool_group ...) stanza itself.
   > (lang dune 3.25)
   > EOF
 
-The tools field is required, and so is exactly one of lock_dir or inherit:
+The tools field is required:
 
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
@@ -18,17 +18,14 @@ The tools field is required, and so is exactly one of lock_dir or inherit:
   Error: Field "tools" is missing
   [1]
 
+Without lock_dir or inherit, the group is solved as with an empty lock_dir:
+
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (using unreleased 0.1)
   > (tool_group (tools ocamlformat))
   > EOF
   $ dune build
-  File "dune-workspace", line 3, characters 0-32:
-  3 | (tool_group (tools ocamlformat))
-      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  Error: fields lock_dir, inherit are all missing (exactly one is needed)
-  [1]
 
 A group must declare at least one tool:
 

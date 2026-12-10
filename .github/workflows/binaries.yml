@@ -1,9 +1,32 @@
 name: Binaries
 
+# Build the release binaries nightly, and on main only when a change can
+# affect them.
 on:
+  schedule:
+    - cron: "0 3 * * *"
   push:
     branches:
       - main
+    paths:
+      - .github/workflows/binaries.yml
+      - bin/**
+      - boot/**
+      - configure
+      - doc/dune
+      - doc/dune.inc
+      - dune-file
+      - dune-project
+      - editor-integration/**
+      - flake.lock
+      - flake.nix
+      - Makefile
+      - nix/**
+      - opam/**
+      - otherlibs/**
+      - plugin/**
+      - src/**
+      - vendor/**
   workflow_dispatch:
     inputs:
       upload:

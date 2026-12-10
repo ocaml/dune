@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796868856663,
+  "lastUpdate": 1796869868944,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721548,6 +721548,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7289908858,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "90a8e244b1430e3985b1978e69bb184dd8637854",
+          "message": "ci: key Nix caches on the dev shell derivations (#17645)\n\nKey the rocq, rocq-native and nix-oxcaml Nix caches on the derivation of\nthe dev shell each job uses, instead of `hashFiles('**/*.nix',\n'**/flake.lock')`.\n\n- **Main** (the only workflow that saves): each job evaluates\n`.#devShells.x86_64-linux.<shell>.drvPath` after installing Nix (~3–4 s)\nand uses its hash as the primary key.\n- **Pull requests** evaluate nothing: they restore main's latest entry\nby prefix through a never-saved `…--restore-only` key, with `save:\nfalse`. Only main decides whether to save, so only main needs the exact\nkey; `nix develop` still evaluates the PR's checkout and fetches what it\nlacks.\n\nMeasured locally: bumping only `ocaml-trunk` in `flake.lock`, editing\ncomments in `nix/`, or editing dune sources leave all drvPaths\nunchanged; changing `nix/oxcaml.json` changes only `ox`; changing the\nocamlformat version changes `ox`, `rocq`, `rocq-native`.\n\nAlso:\n- \"Make room\" now runs after the tests, just before cache-nix-action's\nsuccess-only save, so a failing test no longer deletes the fallback\nwithout replacing it.\n- `prune-caches` runs only if every job succeeded (`success()`), so a\nred main run prunes nothing.\n- `workflow_dispatch` is removed from the main workflow: its only use\nwas the prune dry run, and a dispatch on another ref would have run\nsetup-ocaml without `cache-mode: read`.\n\nReviewed with gpt-6.2-astra (three rounds).\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T03:08:52+01:00",
+          "tree_id": "dba9ad35cf5afc67f4d323073bedc9e8cdddf0d7",
+          "url": "https://github.com/ocaml/dune/commit/90a8e244b1430e3985b1978e69bb184dd8637854"
+        },
+        "date": 1796869307974,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.671933321193334,
             "unit": "seconds"
           }
         ]

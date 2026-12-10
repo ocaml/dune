@@ -73,13 +73,13 @@ let lib_unique_name lib =
   | Private (project, _) -> Scope_key.to_string name project
 ;;
 
-let pkg_or_lnu lib =
-  match Lib_info.package (Lib.info lib) with
-  | Some p -> Package.Name.to_string p
-  | None -> lib_unique_name lib
-;;
-
 let pkg_parent_id pkg = Package.Name.to_string pkg
+
+let pkg_page_parent_id pkg ~dir =
+  if Path.Local.is_root dir
+  then pkg_parent_id pkg
+  else sprintf "%s/%s" (pkg_parent_id pkg) (Path.Local.to_string dir)
+;;
 
 let lib_parent_id lib =
   let lib = Lib.Local.to_lib lib in

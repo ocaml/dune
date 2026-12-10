@@ -49,13 +49,6 @@ jobs:
       - name: Set up Nix
         uses: nixbuild/nix-quick-install-action@v35
 
-      - name: Cache Nix store
-        uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: nix-${{ runner.os }}-nix-build--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-nix-build--
-          save: false
-
       - name: Build Dune
         run: nix build
 

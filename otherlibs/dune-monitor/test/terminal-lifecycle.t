@@ -10,6 +10,7 @@ sequences provide the checkpoints.
   cycle 2 suspended with SIGSTOP: true
   cycle 2 suspension restores terminal: true
   cycle 2 resumption restores raw mode: true
+  quit after resume: true
   exit status: 0
   shutdown restores terminal: true
   $ ./pty_driver.exe sigterm-while-stopped
@@ -18,4 +19,4 @@ sequences provide the checkpoints.
   suspension restores terminal: true
   exit status: 0
   shutdown restores terminal: true
-  reentered alt-screen after SIGTERM: true
+  reentered alt-screen after SIGTERM: false

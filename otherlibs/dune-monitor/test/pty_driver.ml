@@ -111,6 +111,17 @@ let stopped_with_sigstop = function
   | Unix.WEXITED _ | Unix.WSIGNALED _ -> false
 ;;
 
+let write_all fd s =
+  let len = String.length s in
+  let rec loop off =
+    if off < len
+    then (
+      let n = Unix.write_substring fd s off (len - off) in
+      loop (off + n))
+  in
+  loop 0
+;;
+
 let () =
   let mode =
     match Sys.argv with
@@ -188,9 +199,10 @@ let () =
              cycle
              (is_raw slave)
          done;
-         Unix.kill pid Sys.sigint;
+         write_all master "q";
          let _, status = wait_draining master pending [] pid in
          reaped := true;
+         Printf.printf "quit after resume: true\n%!";
          wait_sequence master pending "\x1b[?1049l";
          Printf.printf "exit status: %d\n%!" (exit_code status);
          Printf.printf

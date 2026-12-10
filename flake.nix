@@ -207,6 +207,15 @@
                 # Runs completion/powershell.t. Prebuilt binary, ~290 MiB closure.
                 pkgs.powershell
               ]
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+                # sandbox-exec is part of macOS and not packaged in nixpkgs.
+                # Link the host binary so the sandbox-actions tests run
+                # under nix develop -i. Impure: relies on the host's /usr/bin.
+                (pkgs.runCommandLocal "sandbox-exec" { } ''
+                  mkdir -p $out/bin
+                  ln -s /usr/bin/sandbox-exec $out/bin/sandbox-exec
+                '')
+              ]
               ++ (with pkgs.ocamlPackages; [
                 core_bench
                 js_of_ocaml

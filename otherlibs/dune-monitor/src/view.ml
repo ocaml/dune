@@ -63,6 +63,12 @@ module Diagnostics_view = struct
     let toggle_all t =
       { default_hidden = not t.default_hidden; overrides = Diagnostic_id_set.empty }
     ;;
+
+    let prune t active_ids =
+      if Diagnostic_id_set.is_empty t.overrides
+      then t
+      else { t with overrides = Diagnostic_id_set.inter t.overrides active_ids }
+    ;;
   end
 
   let synopsis_of_image ~attr ~t_width message =
@@ -80,11 +86,23 @@ module Diagnostics_view = struct
   ;;
 
   let make ~state ~term_size =
-    let collapse = Lwd.var Collapse_state.empty in
+    let collapse = ref Collapse_state.empty in
+    let collapse_version = Lwd.var 0 in
+    let update_collapse f =
+      collapse := f !collapse;
+      Lwd.set collapse_version (Lwd.peek collapse_version + 1)
+    in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let message_images =
       let+ diags = Monitor_state.diagnostics state
       and+ w, _ = term_size in
+      let active_ids =
+        List.fold_left
+          diags
+          ~init:Diagnostic_id_set.empty
+          ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id_set.add acc d.id)
+      in
+      collapse := Collapse_state.prune !collapse active_ids;
       let w = max 20 w in
       List.map diags ~f:(fun diag ->
         let msg = Diagnostic.to_user_message diag in
@@ -92,8 +110,9 @@ module Diagnostics_view = struct
     in
     let image =
       let+ messages = message_images
-      and+ collapse_state = Lwd.get collapse
+      and+ _ = Lwd.get collapse_version
       and+ t_width, _ = term_size in
+      let collapse_state = !collapse in
       match messages with
       | [] -> Ui.atom (I.string dim_attr "No diagnostics.")
       | messages ->
@@ -136,7 +155,7 @@ module Diagnostics_view = struct
             in
             let mouse_handler ~x ~y = function
               | `Left when 0 <= x && x < 3 && y = 0 ->
-                Lwd.set collapse (Collapse_state.toggle_one (Lwd.peek collapse) id);
+                update_collapse (fun c -> Collapse_state.toggle_one c id);
                 `Handled
               | _ -> `Unhandled
             in
@@ -161,7 +180,7 @@ module Diagnostics_view = struct
     let keyboard_handler key =
       match key with
       | `ASCII 'm', _ ->
-        Lwd.set collapse (Collapse_state.toggle_all (Lwd.peek collapse));
+        update_collapse Collapse_state.toggle_all;
         `Handled
       | key -> scroll_keyboard_handler ~vscroll ~hscroll key
     in

@@ -409,5 +409,5 @@ let%expect_test "removing a diagnostic prunes its collapse override" =
   [%expect
     {|
     collapsed old error: true
-    new error visible: false |}]
+    new error visible: true |}]
 ;;

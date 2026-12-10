@@ -202,6 +202,12 @@ jobs:
         run: brew install coreutils pkg-config file
         if: ${{ matrix.os == 'macos-latest' }}
 
+      # opam defaults to one build job fewer than the CPU count, which is 2 on
+      # the 3-vCPU macOS runner. Use every CPU for the dependency builds.
+      - name: Use all CPUs for opam on macOS
+        run: echo "OPAMJOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+        if: ${{ matrix.os == 'macos-latest' }}
+
       # dune doesn't have any additional dependencies so we can build it right
       # away this makes it possible to see build errors as soon as possible
       - run: opam exec -- make release

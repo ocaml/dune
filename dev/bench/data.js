@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796941475815,
+  "lastUpdate": 1796945065766,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722871,6 +722871,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4789447255066666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c8963a4fd9b4bfe24f716088ae38a31ddb42699c",
+          "message": "ci: upload the Dune trace of each job as an artifact (#17721)\n\nUpload `_build/trace.csexp` at the end of every job that runs Dune:\n`nix-test`, `nix-check`, the opam `build` matrix, `nix-shard` and\n`cygwin`. A small composite action, `.github/actions/upload-trace`,\nnames each artifact `dune-trace-<job>-<matrix index>`, runs even when\nthe job fails (`!cancelled()`), ignores jobs without a trace, and keeps\nit for 7 days.\n\nThe default trace categories include every process and cram test with\nits timing, so a slow or failing run can be inspected with `dune trace\ncat | jq ...` (see `doc/hacking.rst`) without reproducing it. The\nimmediate use: macOS core tests take 18.7 min in the Nix shell against\n12.9 min with opam, and the traces show where.\n\nChecked: the generated workflows match the template; YAML parses;\nactionlint reports only the existing `cache-mode` key.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T00:12:08+01:00",
+          "tree_id": "55a9c060c50b2ba0d18b2aa19cf8a2e44a726bda",
+          "url": "https://github.com/ocaml/dune/commit/c8963a4fd9b4bfe24f716088ae38a31ddb42699c"
+        },
+        "date": 1796944703385,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.052112951733333,
             "unit": "seconds"
           }
         ]

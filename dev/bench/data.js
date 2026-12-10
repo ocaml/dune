@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796940180176,
+  "lastUpdate": 1796941279287,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722808,6 +722808,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.149603646813333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a6f6898474ab0366b1b90222f8ea0b0bf8627c3b",
+          "message": "test: group artifact signing cram tests (#17714)\n\nGroup the signing cram tests and their dependencies under\n`test/blackbox-tests/test-cases/core/artifact-substitution/`, preserving\ntheir contents and platform gates.\n\nFollow-up to #17710, using the core test layout from #17709.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-10T14:09:09-08:00",
+          "tree_id": "e293c28d98f35255b936295f71230a65bdb2f159",
+          "url": "https://github.com/ocaml/dune/commit/a6f6898474ab0366b1b90222f8ea0b0bf8627c3b"
+        },
+        "date": 1796940949514,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4789447255066666,
             "unit": "seconds"
           }
         ]

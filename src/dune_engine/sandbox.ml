@@ -178,7 +178,18 @@ let rec is_covered paths path =
   | Some parent -> is_covered paths parent
 ;;
 
-let link_deps t ~deps =
+(* In symlink mode, link a dependency to its entry in the shared cache when
+   there is one, rather than to the build directory: the cache entry holds the
+   immutable contents, shielding from edition or deletion in the build
+   directory. *)
+let file_in_cache t ~digests path =
+  match t.mode with
+  | Copy | Hardlink | Patch_back_source_tree -> None
+  | Symlink ->
+    Path.Map.find digests path |> Option.bind ~f:Dune_cache.Shared.file_in_cache
+;;
+
+let link_deps t ~deps ~digests =
   let link = Staged.unstage (link_function ~mode:t.mode) in
   Path.Set.iter deps ~f:(fun path ->
     match Path.as_in_build_dir path with
@@ -194,7 +205,11 @@ let link_deps t ~deps =
     | Some p ->
       (match Path.parent path with
        | Some parent when is_covered deps parent -> ()
-       | None | Some _ -> link path (Path.build (map_real_path t p))))
+       | None | Some _ ->
+         let dst = Path.build (map_real_path t p) in
+         (match file_in_cache t ~digests path with
+          | Some src -> Io.portable_symlink ~overwrite:false ~src ~dst
+          | None -> link path dst)))
 ;;
 
 let unlinked_deps t deps =
@@ -228,7 +243,7 @@ let add_deps t facts ~expand_aliases =
         maybe_async (fun () ->
           create_dirs t dirs;
           let unlinked = unlinked_deps t deps in
-          link_deps t ~deps:unlinked;
+          link_deps t ~deps:unlinked ~digests:(Dep.Facts.file_digests facts);
           t.snapshot
           <- Option.map t.snapshot ~f:(fun snapshot ->
                Path.Set.fold unlinked ~init:snapshot ~f:(fun path snapshot ->
@@ -336,6 +351,7 @@ let create_real
       ~rule_loc
       ~dirs
       ~deps
+      ~digests
       ~rule_dir
       ~rule_digest
   =
@@ -360,7 +376,7 @@ let create_real
       Path.rm_rf (Path.build sandbox_dir);
       create_dir t rule_dir;
       create_dirs t dirs;
-      link_deps t ~deps)
+      link_deps t ~deps ~digests)
   in
   Dune_trace.emit ~buffered:true Sandbox (fun () ->
     Dune_trace.Event.sandbox `Create ~start ~stop ~queued t.loc ~dir:t.dir);
@@ -551,7 +567,18 @@ let destroy = function
       Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir)
 ;;
 
-let with_ ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest ~targets ~f =
+let with_
+      ~mode
+      corrections
+      ~rule_loc
+      ~dirs
+      ~deps
+      ~digests
+      ~rule_dir
+      ~rule_digest
+      ~targets
+      ~f
+  =
   match mode with
   | None ->
     let open Fiber.O in
@@ -569,7 +596,15 @@ let with_ ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest ~target
     with_live_sandbox_slot ~f:(fun () ->
       let open Fiber.O in
       let* sandbox =
-        create_real ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest
+        create_real
+          ~mode
+          corrections
+          ~rule_loc
+          ~dirs
+          ~deps
+          ~digests
+          ~rule_dir
+          ~rule_digest
       in
       let sandbox = Sandboxed sandbox in
       (* CR-someday rgrinberg: Dynamic actions may discover dependencies

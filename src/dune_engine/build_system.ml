@@ -621,6 +621,7 @@ and execute_action_for_rule
     ~rule_loc:loc
     ~dirs:sandbox_dirs
     ~deps
+    ~digests:(Dep.Facts.file_digests facts)
     ~rule_dir:targets.root
     ~rule_digest
     ~targets

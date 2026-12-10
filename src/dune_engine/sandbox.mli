@@ -21,6 +21,7 @@ val with_
   -> rule_loc:Loc.t
   -> dirs:Path.Build.Set.t
   -> deps:Path.Set.t
+  -> digests:Digest.t Path.Map.t
   -> rule_dir:Path.Build.t
   -> rule_digest:Digest.t
   -> targets:Targets.Validated.t

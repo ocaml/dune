@@ -123,13 +123,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+      - name: Compute the cache key
+        id: nix-key
+        run: >-
+          echo "key=nix-$RUNNER_OS-$GITHUB_JOB--${{ hashFiles('flake.nix',
+          'flake.lock', 'nix/**', '.ocamlformat') }}" >> "$GITHUB_OUTPUT"
+      - uses: nix-community/cache-nix-action/restore@v7
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
+          primary-key: ${{ steps.nix-key.outputs.key }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
       - run: nix develop -i .#bootstrap-check_4_14 -c make release
 
   build:
@@ -243,13 +246,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+      - name: Compute the cache key
+        id: nix-key
+        run: >-
+          echo "key=nix-$RUNNER_OS-$GITHUB_JOB--${{ hashFiles('flake.nix',
+          'flake.lock', 'nix/**', '.ocamlformat') }}" >> "$GITHUB_OUTPUT"
+      - uses: nix-community/cache-nix-action/restore@v7
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
+          primary-key: ${{ steps.nix-key.outputs.key }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
       - run: nix develop .#rocq -c make test-rocq
 
   rocq-native:
@@ -258,13 +264,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+      - name: Compute the cache key
+        id: nix-key
+        run: >-
+          echo "key=nix-$RUNNER_OS-$GITHUB_JOB--${{ hashFiles('flake.nix',
+          'flake.lock', 'nix/**', '.ocamlformat') }}" >> "$GITHUB_OUTPUT"
+      - uses: nix-community/cache-nix-action/restore@v7
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
+          primary-key: ${{ steps.nix-key.outputs.key }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
       - run: nix develop .#rocq-native -c make test-rocq-native
 
   wasm:
@@ -293,13 +302,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+      - name: Compute the cache key
+        id: nix-key
+        run: >-
+          echo "key=nix-$RUNNER_OS-$GITHUB_JOB--${{ hashFiles('flake.nix',
+          'flake.lock', 'nix/**', '.ocamlformat') }}" >> "$GITHUB_OUTPUT"
+      - uses: nix-community/cache-nix-action/restore@v7
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
+          primary-key: ${{ steps.nix-key.outputs.key }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
       - name: Build and test with OxCaml
         run: nix develop -i .#ox -c make test-ox
 

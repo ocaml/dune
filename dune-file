@@ -61,7 +61,7 @@
 (alias
  (name runtest-mdx)
  (deps
-  (alias_rec test/blackbox-tests/test-cases/stanzas/mdx-stanza/runtest)))
+  (alias_rec test/blackbox-tests/test-cases/mdx/runtest)))
 
 (alias
  (name runtest-cinaps)

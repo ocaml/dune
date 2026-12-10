@@ -8,7 +8,7 @@
 
 (cram
  (applies_to write-error.t)
- (deps ../../utils/fail_trace_write.so)
+ (deps ../../../utils/fail_trace_write.so)
  ;; Its intentional timeouts take about 25 seconds per run.
  (enabled_if false))
 

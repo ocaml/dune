@@ -135,7 +135,7 @@ with stable labels. Distinct digests get distinct labels:
 .. _timer tests:
    https://github.com/ocaml/dune/blob/main/test/expect-tests/timer_tests.ml
 .. _Cram test examples:
-   https://github.com/ocaml/dune/tree/main/test/blackbox-tests/test-cases/cram
+   https://github.com/ocaml/dune/tree/main/test/blackbox-tests/test-cases/core/cram
 
 When running Dune inside tests, the ``INSIDE_DUNE`` environment variable is set.
 This has the following effects:

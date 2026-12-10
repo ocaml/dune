@@ -1,6 +1,8 @@
 (env
  (_
-  (binaries ../../utils/action_plugin_helper.exe ../../utils/ocamlformat.exe)))
+  (binaries
+   ../../../utils/action_plugin_helper.exe
+   ../../../utils/ocamlformat.exe)))
 
 (cram
  (applies_to fmt-test.t)

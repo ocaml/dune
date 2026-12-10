@@ -1,12 +1,12 @@
 
 function init_bootstrap() {
   mkdir boot
-  cp ../../../../boot/types.ml boot/types.ml
-  cp ../../../../boot/duneboot.ml boot/duneboot.ml
-  cp ../../../../boot/pps.mll boot/pps.mll
-  cp ../../../../boot/pps.mli boot/pps.mli
+  cp ../../../../../boot/types.ml boot/types.ml
+  cp ../../../../../boot/duneboot.ml boot/duneboot.ml
+  cp ../../../../../boot/pps.mll boot/pps.mll
+  cp ../../../../../boot/pps.mli boot/pps.mli
   mkdir -p src/ocaml
-  cp ../../../../src/ocaml/compiler_gc.ml src/ocaml/compiler_gc.ml
+  cp ../../../../../src/ocaml/compiler_gc.ml src/ocaml/compiler_gc.ml
 
   cat > dune-project <<EOF
 (lang dune 3.21)

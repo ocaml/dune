@@ -19,4 +19,4 @@
 
 (cram
  (applies_to doc-new-with-locked-lib.t)
- (setup_scripts ../pkg/helpers.sh))
+ (setup_scripts ../core/pkg/helpers.sh))

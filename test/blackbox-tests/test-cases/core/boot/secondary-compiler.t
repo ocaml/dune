@@ -42,7 +42,7 @@ Exercise the secondary path without requiring an old compiler in the test switch
   >   let ocaml_version = "4.13.1"
   > end
   > EOF
-  $ cat ../../../../boot/bootstrap.ml >> bootstrap.ml
+  $ cat ../../../../../boot/bootstrap.ml >> bootstrap.ml
   $ if ocaml bootstrap.ml --boot-dir "build dir" >bootstrap.log 2>&1; then
   >   tr -d '\r' <bootstrap.log | grep '^secondary compiler invoked$'
   > else

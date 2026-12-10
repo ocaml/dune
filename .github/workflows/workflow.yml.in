@@ -584,7 +584,7 @@ jobs:
   # accessed more than GRACE_SECONDS ago. The grace period protects entries
   # that other workflows on main use (e.g. bench.yml) and those of jobs that
   # failed before restoring; superseded Nix entries are removed earlier by the
-  # "Make room" steps.
+  # "Make room" steps. Report the remaining entries in the job summary.
   prune-caches:
     name: Prune caches
     needs:
@@ -641,15 +641,17 @@ jobs:
           echo "Keeping main entries used since $(date -ud "@$cutoff" -Is)"
           echo "or last accessed after $(date -ud "@$grace" -Is)."
           caches=$(gh cache list --limit 1000 \
-            --json id,key,ref,sizeInBytes,createdAt,lastAccessedAt)
+            --json id,key,ref,sizeInBytes,createdAt,lastAccessedAt \
+            | jq --argjson cutoff "$cutoff" --argjson grace "$grace" '
+              def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
+              map(.doomed = (.ref != "refs/heads/main"
+                or ((.createdAt | ts) < $cutoff
+                    and (.lastAccessedAt | ts) < $cutoff
+                    and (.lastAccessedAt | ts) < $grace)))')
           total=$(jq '[.[].sizeInBytes] | add // 0' <<<"$caches")
-          doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
-            def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
+          doomed=$(jq -r '
             .[]
-            | select(.ref != "refs/heads/main"
-                     or ((.createdAt | ts) < $cutoff
-                         and (.lastAccessedAt | ts) < $cutoff
-                         and (.lastAccessedAt | ts) < $grace))
+            | select(.doomed)
             | [.id, .sizeInBytes, .key, .ref, .createdAt, .lastAccessedAt]
             | @tsv' <<<"$caches")
           verb="Deleting"
@@ -671,4 +673,14 @@ jobs:
           echo "Freed: $freed bytes ($((freed / 1048576)) MiB)"
           left=$((total - freed))
           echo "Remaining: $left bytes ($((left / 1048576)) MiB)"
+          {
+            echo "| Remaining cache | Ref | MB | Last accessed |"
+            echo "| --- | --- | ---: | --- |"
+            jq -r '
+              map(select(.doomed | not))
+              | sort_by(-.sizeInBytes)[]
+              | "| `\(.key)` | \(.ref) | \(.sizeInBytes / 1e6 | round)"
+                + " | \(.lastAccessedAt) |"' <<<"$caches"
+            echo "| **Total** | | **$((left / 1000000))** | |"
+          } >> "$GITHUB_STEP_SUMMARY"
 %%END%%

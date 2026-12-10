@@ -95,6 +95,9 @@ index: $(BIN)
 test: $(BIN)
 	$(BIN) runtest
 
+test-core: $(BIN)
+	$(BIN) build @runtest-core
+
 test-windows: $(BIN)
 	$(BIN) build @runtest-windows
 

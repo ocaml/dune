@@ -9,6 +9,26 @@
    ; Workaround for #6607
    (CLICOLOR_FORCE 0))))
 
+; Every test that is not part of a shard below. Run it with
+; `dune build @runtest-core`. Blackbox tests live in
+; test/blackbox-tests/test-cases/core; the shards are its siblings.
+
+(alias
+ (name runtest-core)
+ (deps
+  (alias_rec .github/runtest)
+  (alias_rec boot/runtest)
+  (alias_rec doc/runtest)
+  (alias_rec example/runtest)
+  (alias_rec otherlibs/runtest)
+  (alias_rec src/runtest)
+  (alias_rec test/expect-tests/runtest)
+  (alias_rec test/unit-tests/runtest)
+  (alias runtest)
+  (alias test/blackbox-tests/runtest)
+  (alias_rec test/blackbox-tests/utils/runtest)
+  (alias_rec test/blackbox-tests/test-cases/core/runtest)))
+
 ; Tests of the integration with an external project, one directory per
 ; project. Run a shard with `dune build @runtest-<shard>`; they are also part
 ; of @runtest, except where the directory gates them (Rocq, wasm, OxCaml).

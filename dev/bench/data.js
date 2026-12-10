@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796868529046,
+  "lastUpdate": 1796868848682,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515821,6 +515821,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.46315476093333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e5401d012df87f39ec87640d5fc9feaeadb54539",
+          "message": "ci: update the OCaml trunk flake input weekly (#17646)\n\nAdd a weekly workflow that bumps only the `ocaml-trunk` flake input and\nopens a PR. `nix-build-trunk` is now the only trunk build and is only as\nfresh as that input. With derivation-based Nix cache keys, this bump\ndoesn't re-key any cached shell.\n\nNote: PRs opened with the default `GITHUB_TOKEN` don't trigger other\nworkflows, so CI on the generated PR has to be started by hand\n(close/reopen or push) unless a PAT or app token is configured.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T02:38:53+01:00",
+          "tree_id": "fdebd391d76ba4af7fea70c412cc942deecd05ba",
+          "url": "https://github.com/ocaml/dune/commit/e5401d012df87f39ec87640d5fc9feaeadb54539"
+        },
+        "date": 1796868847075,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.73130817727333,
             "unit": "seconds"
           }
         ]

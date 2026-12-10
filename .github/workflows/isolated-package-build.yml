@@ -2,16 +2,15 @@ name: Packaging check
 # Check every sub-package within Dune builds in isolation. This is similar to
 # the opam-repo-ci job to check packaging in isolation, for example:
 # https://opam.ci.ocaml.org/github/ocaml/opam-repository/commit/a95df9014bc79103fde668cf2adbe6680fd2f9cf/variant/compilers,5.0,fs-io.3.21.0~alpha3,tests
+#
+# It runs on main only, to tell developers that packaging is broken. It does
+# not run on pull requests: it takes about 40 minutes and must not block them.
 
 on:
   workflow_call:
   push:
     branches:
       - main
-    paths:
-      - 'opam/*.opam'
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
     paths:
       - 'opam/*.opam'
   workflow_dispatch:

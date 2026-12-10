@@ -407,15 +407,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PREFIX: nix-${{ runner.os }}-${{ matrix.job }}--
-        run: |
-          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
-            --json id,key,sizeInBytes \
-            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
-          while IFS=$'\t' read -r id key size; do
-            echo "Deleting $key ($size bytes)"
-            gh cache delete "$id" \
-              || echo "::warning::Failed to delete cache $id ($key)"
-          done
+        run: ci/delete-caches.sh "$PREFIX"
       - uses: actions/cache/save@v6
         if: steps.lookup.outputs.cache-hit != 'true'
         with:
@@ -478,6 +470,7 @@ jobs:
       && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -486,62 +479,9 @@ jobs:
       MARGIN_SECONDS: 120
       GRACE_SECONDS: 86400
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: ci
       - name: Delete caches not used by this run
-        run: |
-          set -euo pipefail
-          # Use the first attempt: re-running failed jobs resets
-          # run_started_at, but the jobs that already succeeded keep their
-          # results without touching their entries again.
-          started=$(gh api \
-            "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/1" \
-            -q .run_started_at)
-          cutoff=$(( $(date -d "$started" +%s) - MARGIN_SECONDS ))
-          grace=$(( $(date +%s) - GRACE_SECONDS ))
-          echo "First attempt started at $started."
-          echo "Keeping main entries used since $(date -ud "@$cutoff" -Is)"
-          echo "or last accessed after $(date -ud "@$grace" -Is)."
-          caches=$(gh cache list --limit 1000 \
-            --json id,key,ref,sizeInBytes,createdAt,lastAccessedAt)
-          total=$(jq '[.[].sizeInBytes] | add // 0' <<<"$caches")
-          doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
-            def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
-            .[]
-            | select(.ref != "refs/heads/main"
-                     or ((.createdAt | ts) < $cutoff
-                         and (.lastAccessedAt | ts) < $cutoff
-                         and (.lastAccessedAt | ts) < $grace))
-            | [.id, .sizeInBytes, .key, .ref, .createdAt, .lastAccessedAt]
-            | @tsv' <<<"$caches")
-          freed=0
-          deleted=()
-          while IFS=$'\t' read -r id size key ref created accessed; do
-            [ -n "$id" ] || continue
-            echo "Deleting $key"
-            echo "  ref=$ref size=$size created=$created"
-            echo "  last-accessed=$accessed"
-            if gh cache delete "$id"; then
-              freed=$((freed + size))
-              deleted+=("$id")
-            else
-              echo "::warning::Failed to delete cache $id ($key)"
-            fi
-          done <<<"$doomed"
-          echo "Freed: $freed bytes ($((freed / 1048576)) MiB)"
-          left=$((total - freed))
-          echo "Remaining: $left bytes ($((left / 1048576)) MiB)"
-          deleted_ids=$(printf '%s\n' "${deleted[@]}" | jq -s .)
-          jq -r --argjson deleted "$deleted_ids" '
-            def mib: . / 1048576 | floor;
-            def cell: tostring | gsub("\\|"; "\\|");
-            map(select(.id as $id | $deleted | index($id) | not))
-            | sort_by(-.sizeInBytes)
-            | "### Remaining caches",
-              "",
-              "| Key | Ref | Size (MiB) | Last accessed |",
-              "| --- | --- | ---: | --- |",
-              (.[] | "| \(.key | cell) | \(.ref | cell)"
-                     + " | \(.sizeInBytes | mib)"
-                     + " | \(.lastAccessedAt | cell) |"),
-              "| **Total** | | **\(map(.sizeInBytes) | add // 0 | mib)** | |"
-          ' <<<"$caches" >> "$GITHUB_STEP_SUMMARY"
+        run: ci/prune-caches.sh
 %%END%%

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796864446206,
+  "lastUpdate": 1796865332755,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721287,6 +721287,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1603169291333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3a4ec53c63a158ab81bb2513ed43f34e5fbc393b",
+          "message": "test: run Merlin tests inside Nix (#17642)\n\nRemove the `INSIDE_NIX` guards from `merlin/dialect.t` and\n`melange/merlin.t` now that their expected output no longer depends on\ninstallation paths. Stub `opam` in\n`opam-context-merlin-config-github4125.t` so it can also run in Nix\nwithout an initialized opam switch.\n\n---------\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T01:59:01+01:00",
+          "tree_id": "4b34f92189d5b11580dde0da83cb2d115951d1f1",
+          "url": "https://github.com/ocaml/dune/commit/3a4ec53c63a158ab81bb2513ed43f34e5fbc393b"
+        },
+        "date": 1796864870373,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8136998820666665,
             "unit": "seconds"
           }
         ]

@@ -1,6 +1,6 @@
 open Stdune
 
-let%expect_test "reader catches Map_resized and recovers via set_map_size 0" =
+let%expect_test "reader catches Resized and recovers via set_map_size 0" =
   let dir = Temp.create Dir ~prefix:"lmdb-resize-test-" ~suffix:"" in
   let path = Path.to_string dir in
   let initial_size = 64 * 1024 in
@@ -35,7 +35,7 @@ let%expect_test "reader catches Map_resized and recovers via set_map_size 0" =
     | None -> failwith "ro txn aborted"
   in
   let payload = String.make (16 * 1024) 'a' in
-  let saw_map_full = ref false in
+  let saw_full = ref false in
   let rec write_all () =
     match
       Lmdb.Txn.go Lmdb.Rw rw (fun txn ->
@@ -45,17 +45,17 @@ let%expect_test "reader catches Map_resized and recovers via set_map_size 0" =
     with
     | Some () -> ()
     | None -> failwith "write aborted"
-    | exception Lmdb.Map_full ->
-      saw_map_full := true;
+    | exception Lmdb.Full ->
+      saw_full := true;
       let cur = (Lmdb.Env.info rw).map_size in
       Lmdb.Env.set_map_size rw (cur * 2);
       write_all ()
   in
   write_all ();
-  Printf.printf "saw Map_full: %b\n" !saw_map_full;
+  Printf.printf "saw Full: %b\n" !saw_full;
   (match Lmdb.Txn.go Lmdb.Ro ro (fun txn -> Lmdb.Map.get ro_map ~txn "k15") with
-   | _ -> print_endline "unexpectedly succeeded without Map_resized"
-   | exception (Lmdb.Map_resized as exn) ->
+   | _ -> print_endline "unexpectedly succeeded without Resized"
+   | exception (Lmdb.Resized as exn) ->
      Printf.printf "caught: %s\n" (Printexc.to_string exn);
      Lmdb.Env.set_map_size ro 0;
      (match Lmdb.Txn.go Lmdb.Ro ro (fun txn -> Lmdb.Map.get ro_map ~txn "k15") with
@@ -65,8 +65,8 @@ let%expect_test "reader catches Map_resized and recovers via set_map_size 0" =
   Lmdb.Env.close rw;
   [%expect
     {|
-    saw Map_full: true
-    caught: Lmdb.Map_resized
+    saw Full: true
+    caught: Lmdb.Resized
     recovered len: 16384
     |}]
 ;;

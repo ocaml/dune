@@ -698,11 +698,14 @@ exception Exists
 exception Not_found
 (** Raised when searching for non-existing key *)
 
-exception Map_full
+exception Full
 (** Raised when memory map is full *)
 
-exception Map_resized
-(** Raised when database contents grew beyond this environment's memory map size *)
+exception Map_full
+(** @deprecated Since 1.1.4. Same as Full *)
+
+exception Resized
+(** Raised when database contents grew beyond this environment's memory map *)
 
 exception Error of int
 (** Other errors are reported with [Invalid_arg s] or [Error n]. *)

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796924788350,
+  "lastUpdate": 1796925413215,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722241,6 +722241,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.9596513750933333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e890a84d396475c23b96247e5b5e4c863f931c4f",
+          "message": "test: move mdx tests into test-cases/stanzas/mdx-stanza (#17698)\n\nMoves `package-materialization/mdx-rule.t` into\n`test-cases/stanzas/mdx-stanza/`. It runs `ocaml-mdx` without declaring\nit; `mdx-stanza/dune`'s directory-wide stanza depends on `(package\nmdx)`. That stanza is disabled on macOS (#10874), so this test now is\ntoo, like the other mdx tests.\n\nPure move: the test contents are unchanged.\n\nVerification: `dune build @fmt`, each moved test at its new path,\n`@runtest` of the destination and source directories, and\n`repository-lint.t` all pass with no promotion needed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T18:28:40+01:00",
+          "tree_id": "4dcd2a8485a435eadf025412875825db20335d68",
+          "url": "https://github.com/ocaml/dune/commit/e890a84d396475c23b96247e5b5e4c863f931c4f"
+        },
+        "date": 1796925159783,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.5797972567933334,
             "unit": "seconds"
           }
         ]

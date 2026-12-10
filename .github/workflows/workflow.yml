@@ -127,7 +127,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           save: false
       - run: nix develop -i .#bootstrap-check_4_14 -c make release
@@ -247,7 +247,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           save: false
       - run: nix develop .#rocq -c make test-rocq
@@ -262,7 +262,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           save: false
       - run: nix develop .#rocq-native -c make test-rocq-native
@@ -297,7 +297,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           save: false
       - name: Build and test with OxCaml

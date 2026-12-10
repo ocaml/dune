@@ -144,7 +144,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
 %%PR%%          save: false
 %%BEGIN MAIN%%
@@ -305,7 +305,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
 %%PR%%          save: false
 %%BEGIN MAIN%%
@@ -361,7 +361,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
 %%PR%%          save: false
 %%BEGIN MAIN%%
@@ -437,7 +437,7 @@ jobs:
         id: nix-cache
         with:
           primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', '.ocamlformat') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
 %%PR%%          save: false
 %%BEGIN MAIN%%

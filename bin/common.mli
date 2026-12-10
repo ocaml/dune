@@ -11,7 +11,7 @@ val build_loop : t -> Dune_engine.Build_loop.t
 
 val rpc
   :  t
-  -> [ `Allow of Dune_rpc_impl.Server.t
+  -> [ `Allow of Dune_rpc_impl.Server.t Fiber.t
        (** Will run rpc if in watch mode and acquire the build lock *)
      | `Forbid_builds (** Promise not to build anything. For now, this isn't checked *)
      ]

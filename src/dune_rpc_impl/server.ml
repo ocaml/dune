@@ -539,41 +539,56 @@ let handler (t : t Fdecl.t) : unit Handler.t =
 ;;
 
 let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
+  let* () = Fiber.return () in
   Global_lock.lock_exn ();
   let t = Fdecl.create Dyn.opaque in
   let socket_file = Where.rpc_socket_file () in
   Fpath.unlink_no_err (Path.Build.to_string socket_file);
-  let lifecycle =
-    try
-      let handler = Rpc.Server.make (handler t)
-      and server =
-        Path.mkdir_p (Path.build (Path.Build.parent_exn socket_file));
-        match Csexp_rpc.Server.create [ Where.to_socket where ] ~backlog:100 with
-        | Ok s ->
-          (match where with
-           | `Ip _ ->
-             Io.write_file_exn
-               ~atomic:true
-               (Path.build socket_file)
-               (Where.to_string where)
-           | `Unix _ -> ());
-          at_exit (fun () -> Fpath.unlink_no_err (Path.Build.to_string socket_file));
-          s
-        | Error `Already_in_use ->
-          User_error.raise
-            [ Pp.textf
-                "Dune rpc is already running in this workspace. If this is not the case, \
-                 please delete %s"
-                (Path.Build.to_string_maybe_quoted (Where.rpc_socket_file ()))
-            ]
-      in
-      Some (Rpc.Server.Lifecycle.create ~handler ~root ~where ~registry ~server)
-    with
+  let handle_error exn =
+    match exn.Exn_with_backtrace.exn with
     | Unix.Unix_error (error, syscall, _) when not required ->
       Log.info
         "RPC server unavailable"
         [ "syscall", Dyn.string syscall; "error", Dyn.string (Unix.error_message error) ];
       None
+    | _ -> Exn_with_backtrace.reraise exn
+  in
+  let+ lifecycle =
+    let handler = Rpc.Server.make (handler t) in
+    match
+      Path.mkdir_p (Path.build (Path.Build.parent_exn socket_file));
+      match Csexp_rpc.Server.create [ Where.to_socket where ] ~backlog:100 with
+      | Ok s -> s
+      | Error `Already_in_use ->
+        User_error.raise
+          [ Pp.textf
+              "Dune rpc is already running in this workspace. If this is not the case, \
+               please delete %s"
+              (Path.Build.to_string_maybe_quoted (Where.rpc_socket_file ()))
+          ]
+    with
+    | exception exn -> Fiber.return (handle_error (Exn_with_backtrace.capture exn))
+    | server ->
+      (match
+         (match where with
+          | `Ip _ ->
+            Io.write_file_exn
+              ~atomic:true
+              (Path.build socket_file)
+              (Where.to_string where)
+          | `Unix _ -> ());
+         let lifecycle =
+           Rpc.Server.Lifecycle.create ~handler ~root ~where ~registry ~server
+         in
+         at_exit (fun () -> Fpath.unlink_no_err (Path.Build.to_string socket_file));
+         Some lifecycle
+       with
+       | res -> Fiber.return res
+       | exception exn ->
+         let exn = Exn_with_backtrace.capture exn in
+         let+ () = Csexp_rpc.Server.stop server in
+         Fpath.unlink_no_err (Path.Build.to_string socket_file);
+         handle_error exn)
   in
   let server = { lifecycle; action_runner; watch_mode; clients = Clients.empty } in
   let res = { server; build } in

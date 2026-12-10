@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796939081469,
+  "lastUpdate": 1796939911904,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722745,6 +722745,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7913628595066666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "885752afa24afe7519891e888fead65ef58f4863",
+          "message": "test: add @runtest-core (#17712)\n\nFollow-up to #17709 (merged), which moved the core blackbox tests to\n`test-cases/core`.\n\nAdd `@runtest-core` to the root `dune-file`, next to the shard aliases,\nand `make test-core`. It covers every test outside the external-project\nshards: `.github`, `boot`, `doc`, `example`, `otherlibs`, `src`,\n`test/expect-tests`, `test/unit-tests`, the root's and\n`test/blackbox-tests`' own checks, `test/blackbox-tests/utils`, and\n`test-cases/core`. `vendor` is left out (only the unused-libs lint).\n`@runtest` still runs everything.\n\n`repository-lint.t` checks that every cram test in the repository\nbelongs to exactly one of `@runtest-core` and the shard aliases (#17709\nalready pins the entries of `test-cases`). It checks the placement of\n`.t` files, not coverage of every `runtest` rule.\n\nVerified: `dune build @check @fmt` and `repository-lint.t`;\n`@runtest-core` was run on the previous version of this stack, and a\nfailure injected into a shard test was reported only by that shard's\nalias.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T22:46:10+01:00",
+          "tree_id": "c9a858f97026c87c01edbdd9c9de992f8ccf52d4",
+          "url": "https://github.com/ocaml/dune/commit/885752afa24afe7519891e888fead65ef58f4863"
+        },
+        "date": 1796939537864,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.149603646813333,
             "unit": "seconds"
           }
         ]

@@ -1,6 +1,6 @@
 Compilation using jsoo
 
-  $ fixture=../../js-compiler-fixtures/technologic
+  $ fixture=../../../utils/js-compiler-fixtures/technologic
   $ mkdir bin
   $ cp "$fixture/common/bin/"* "$fixture/js/bin/"* bin/
   $ cp "$fixture/common/lib/"* "$fixture/js/lib/"* lib/

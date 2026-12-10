@@ -7,13 +7,13 @@
 (cram
  (applies_to simple.t no-check-prim.t)
  (deps
-  (source_tree ../js-compiler-fixtures/technologic/common)
-  (source_tree ../js-compiler-fixtures/technologic/wasm)))
+  (source_tree ../../utils/js-compiler-fixtures/technologic/common)
+  (source_tree ../../utils/js-compiler-fixtures/technologic/wasm)))
 
 (cram
  (applies_to jsoo-config.t)
  (deps
-  (source_tree ../js-compiler-fixtures/config)))
+  (source_tree ../../utils/js-compiler-fixtures/config)))
 
 (cram
  (applies_to build-info.t)

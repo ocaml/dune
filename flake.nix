@@ -200,7 +200,13 @@
               (with pkgs; [
                 # dev tools
                 ccls
+                # Runs completion/zsh.t.
+                zsh
               ])
+              ++ pkgs.lib.optionals (pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.powershell) [
+                # Runs completion/powershell.t. Prebuilt binary, ~290 MiB closure.
+                pkgs.powershell
+              ]
               ++ (with pkgs.ocamlPackages; [
                 core_bench
                 js_of_ocaml

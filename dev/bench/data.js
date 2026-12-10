@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796902777242,
+  "lastUpdate": 1796908300006,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721800,6 +721800,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1998734309066665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2f8f606540ec8dfb6a23fffae9fef79b2f8b9e81",
+          "message": "ci: cache only unsubstitutable Nix store paths per shell (#17650)\n\nCache only the Nix store paths that no public substituter serves, one\nentry per dev shell, instead of whole store snapshots.\n\n| shell | old entry | new entry (measured / estimated) |\n|---|---|---|\n| rocq | 1.63 GB | ~222 MB (rocq, its stdlib, dune source, shell env) |\n| rocq-native | 1.63 GB | ~235 MB |\n| ox (nix-oxcaml) | 3.28 GB | ~1.6–2.0 GB (estimate; OxCaml compiler and\nlibraries) |\n\n- **Populate (main only):** one generic `nix-cache` matrix job over the\nshells. For each: evaluate the shell's derivation, look up\n`nix-Linux-<job>--bin1-<drv hash>`, and on a miss build the shell,\nexport the unsubstitutable paths with `ci/nix-export-binary-cache.sh`\n(batched lookups against cache.nixos.org and the flake's substituters;\nlookup errors fail; 20% floor; per-shell size cap), make room, save, and\nverify with a lookup-only restore (a refused save is reported, not\nfatal, so `prune-caches` can still free space). It runs no tests. Adding\na cached shell is one matrix entry.\n- **Use (PR and main, identical):** test jobs restore the latest\n`…--bin1-` entry for their job and warm the shell with `nix develop …\n--option extra-substituters file://…?trusted=1 -c true` (that one\ncommand only; `continue-on-error`, so a bad entry can't skip tests),\nthen run the tests as before. No Nix config or extra substituter\nelsewhere.\n- The maintenance logic is in scripts, not inline YAML:\n`ci/nix-export-binary-cache.sh` (export), `ci/delete-caches.sh` (make\nroom) and `ci/prune-caches.sh` (`prune-caches`, now with a sparse\ncheckout of `ci/`). `prune-caches` behaves as before (checked against\nthe inline version with a stubbed `gh`).\n- `prune-caches` waits for `nix-cache` and writes a table of the\nremaining caches to the job summary.\n\nWhy the warm-up uses a one-command substituter rather than importing\npaths directly: a partial closure can't be registered until its\nreferences are valid, and those come from the public caches. An explicit\n\"fetch references, then `nix copy`\" importer was tested too (same time,\n~37-line script); a gpt-6.2-astra comparison preferred this form because\nit asks Nix for the current checkout's shell rather than everything in a\npossibly older entry.\n\nFirst main run to check: the real OxCaml export size vs its cap, runner\ndisk during export, and that test jobs substitute from the `file://`\ncache.",
+          "timestamp": "2026-12-10T13:59:22+01:00",
+          "tree_id": "9eb5c6be58052e1453e93fd80ca0ff3419109cfc",
+          "url": "https://github.com/ocaml/dune/commit/2f8f606540ec8dfb6a23fffae9fef79b2f8b9e81"
+        },
+        "date": 1796907933809,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.340263112326667,
             "unit": "seconds"
           }
         ]

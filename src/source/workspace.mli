@@ -80,6 +80,10 @@ module Tool_group : sig
 
   (** The group's [name]. *)
   val name : t -> Dune_pkg.Tool_name.t
+
+  (** Whether the tools of the group can be used from the given context: a
+      group that inherits a context is only usable from that context. *)
+  val usable_from : t -> Context_name.t -> bool
 end
 
 module Lock_dir_selection : sig

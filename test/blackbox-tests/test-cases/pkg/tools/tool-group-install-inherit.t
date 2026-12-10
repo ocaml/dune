@@ -78,3 +78,43 @@ With shared packages, those are the context's too:
   - ocaml.5.2.0
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
+
+A group inheriting another context is only usable from that context, so
+`dune tools env` leaves it out:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > (lock_dir
+  >  (path other.lock)
+  >  (repositories mock))
+  > (context (default))
+  > (context (default (name other) (lock_dir other.lock)))
+  > (tool_group
+  >  (tools foo)
+  >  (inherit (context other)))
+  > EOF
+
+  $ dune pkg lock other.lock
+  Solution for other.lock
+  
+  Dependencies common to all supported platforms:
+  - bar.1
+  - ocaml.5.2.0
+  - ocaml-base-compiler.5.2.0
+  - ocaml-compiler.5.2.0
+  $ dune tools install foo
+  Solution for _build/.dev-tools.locks/foo:
+  - bar.2
+  - foo.0.0.1
+  - ocaml.5.2.0
+  - ocaml-base-compiler.5.2.0
+  - ocaml-compiler.5.2.0
+  $ (eval $(dune tools env) && command -v foo || echo "foo is not in PATH")
+  foo is not in PATH

@@ -58,7 +58,9 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
 ``dune tools install <name> ...`` locks and builds the named groups, and
 ``dune tools install`` all of them. Each group's lock directory is written to
 ``_build/.dev-tools.locks/<name>``, and is solved again on every install.
-``dune tools env`` makes the groups' executables available in ``PATH``.
+``dune tools env`` makes the groups' executables available in ``PATH``. A group
+that inherits a context is only usable from that context, so ``dune tools env``
+leaves out the groups that inherit a context other than ``default``.
 
 Example:
 

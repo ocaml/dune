@@ -231,7 +231,10 @@ let env_command =
                Context_name.default
            and+ workspace = Workspace.workspace () in
            let tool_group_bin_dirs =
-             List.concat_map workspace.tool_groups ~f:(fun group ->
+             (* This environment is the default context's. *)
+             List.filter workspace.tool_groups ~f:(fun group ->
+               Workspace.Tool_group.usable_from group Context_name.default)
+             |> List.concat_map ~f:(fun group ->
                let name = Workspace.Tool_group.name group in
                List.map
                  group.tools

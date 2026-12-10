@@ -304,6 +304,12 @@ module Tool_group = struct
 
   let name { name = { name; _ }; _ } = name
 
+  let usable_from { lock_dir; _ } context =
+    match lock_dir with
+    | Lock_dir _ -> true
+    | Inherit { context = _, inherited; _ } -> Context_name.equal inherited context
+  ;;
+
   let inherit_repr =
     Repr.record
       "inherit"

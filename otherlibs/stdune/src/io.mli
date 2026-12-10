@@ -1,7 +1,10 @@
 (** IO operations. *)
 
 val close_in : in_channel -> unit
+
+(** Close the channel even if flushing fails, preserving the flush exception. *)
 val close_out : out_channel -> unit
+
 val close_both : in_channel * out_channel -> unit
 val input_lines : in_channel -> string list
 val copy_channels : in_channel -> out_channel -> unit

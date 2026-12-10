@@ -101,7 +101,16 @@ let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let active_tab t = Lwd.get t.active_tab
 let now t = Lwd.get t.now
-let set_connection t conn = Lwd.set t.connection conn
+
+let set_connection t conn =
+  (match (conn : Connection.t) with
+   | Disconnected ->
+     t.jobs_map <- Job_id_map.empty;
+     Lwd.set t.jobs []
+   | Waiting _ | Connected -> ());
+  Lwd.set t.connection conn
+;;
+
 let set_progress t progress = Lwd.set t.progress progress
 
 let apply_diagnostics t events =
@@ -220,6 +229,7 @@ let waiting_for_file_system_changes message =
 
 let had_errors count =
   match count with
+  | 0 -> Pp.verbatim "Build failed"
   | 1 -> Pp.verbatim "Had 1 error"
   | n -> Pp.textf "Had %d errors" n
 ;;

@@ -131,6 +131,15 @@
  (deps %{bin:cc} %{bin:codesign}))
 
 (cram
+ (applies_to artifact-signing-sigtool.t)
+ (enabled_if
+  (and
+   (= %{system} macosx)
+   (= %{architecture} arm64)
+   %{bin-available:sigtool}))
+ (deps %{bin:cc} %{bin:sigtool}))
+
+(cram
  (applies_to symlink-scan-cycle-github764.t)
  (enabled_if
   (<> %{ocaml-config:system} win)))

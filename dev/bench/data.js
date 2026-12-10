@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796886471934,
+  "lastUpdate": 1796902495796,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721737,6 +721737,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1590062307066664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1bfe1e6ca0a037f5b81bbafff13b412b087f1939",
+          "message": "fix(clean): accept absolute paths in `dune clean` (#17652)\n\n`dune clean` ignores absolute paths. `dune clean sub` removes\n`_build/default/sub`, but `dune clean $PWD/sub` leaves it there and\nexits 0. In 3.25.0 an absolute path is an error, and on main it became\nsilent when #15305 added source directories.\n\nEvery argument goes through `Common.prefix_target`, which puts the path\nfrom the workspace root to the current directory in front of it, even\nwhen the argument is absolute. `$PWD/sub` turns into\n`.//home/me/proj/sub`, a path inside the workspace that doesn't exist,\nso there is nothing to remove. A path outside the workspace is ignored\nthe same way. With `--root`, or with `INSIDE_DUNE` set, the prefix is\nempty and the path is rejected with \"is not inside the build directory\nor the source tree\" even though it is.\n\nThe fix only prefixes relative paths, as `dune runtest` does, and then\nruns the path through `Path.Expert.try_localize_external`, the way\n#12230 suggests. An absolute path into the workspace or the build\ndirectory now works like the relative one, and any other absolute path\ngets the existing error. I didn't use `Common.source_path` because `dune\nclean` also accepts `_build` paths.\n\nPart of #12230.\n\nTests\n\n- A cram test, `absolute-paths/clean-absolute.t`, with an absolute\nsource directory, the same one given from inside it, an absolute\n`_build` path, and a path outside the workspace. Like\n`describe-pp-absolute.t`, it unsets `INSIDE_DUNE` where Dune has to find\nthe workspace root itself.\n- The first commit adds it against current behavior, and the second\ncommit is the fix, so its test diff shows the change.\n\nValidation on macOS arm64, OCaml 5.5.0\n\n- On main a4c70bd85 the test fails with the fix reverted, or with either\nhalf of it removed, and passes with it. The first commit passes on its\nown.\n- `dune build @check @fmt @runtest` (OCamlformat 0.30.0) fails only in\n`fsevents_tests.ml` and `dune_file_watcher_tests_macos.ml`, two macOS\nFSEvents tests that fail the same way with main's `bin/clean.ml`.\n- By hand, `dune clean $PWD`, a path with a doubled or trailing slash,\nand a path inside an absolute `DUNE_BUILD_DIR` all clean what the\nrelative form does. `/` and a sibling of the workspace get the error and\nremove nothing.\n- Linux, Windows and hosted CI were not run locally.\n\nAI assistance (Claude Code) was used to investigate the issue, write the\nfix and tests, and run the validation.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-10T12:22:29+01:00",
+          "tree_id": "f2c246ed6765b28be60048199acf9e26802cfcfc",
+          "url": "https://github.com/ocaml/dune/commit/1bfe1e6ca0a037f5b81bbafff13b412b087f1939"
+        },
+        "date": 1796902128673,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1998734309066665,
             "unit": "seconds"
           }
         ]

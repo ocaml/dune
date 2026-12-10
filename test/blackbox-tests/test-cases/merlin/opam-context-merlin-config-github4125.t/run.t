@@ -1,8 +1,22 @@
   $ ocamlc_where="$(ocamlc -where)"
   $ export BUILD_PATH_PREFIX_MAP="/OCAMLC_WHERE=$ocamlc_where:$BUILD_PATH_PREFIX_MAP"
-  $ unset OPAMCONFIRMLEVEL
 
-We call `$(opam switch show)` so that this test always uses an existing switch
+Dune only asks opam for its version and the switch environment. A stub
+answering those two queries stands in for a real switch, so the test does not
+depend on the opam installation of the environment running it.
+
+  $ mkdir bin prefix
+  $ cat >bin/opam <<EOF
+  > #!/bin/sh
+  > case "\$*" in
+  >   "--version --color=never") echo 2.1.0 ;;
+  >   "config env --switch cross --sexp --set-switch")
+  >     echo '(("OPAM_SWITCH_PREFIX" "$PWD/prefix"))' ;;
+  >   *) echo "unexpected opam invocation: \$*" >&2; exit 1 ;;
+  > esac
+  > EOF
+  $ chmod +x bin/opam
+  $ export PATH="$PWD/bin:$PATH"
 
   $ cat >dune-workspace <<EOF
   > (lang dune 2.0)
@@ -10,7 +24,7 @@ We call `$(opam switch show)` so that this test always uses an existing switch
   > (context
   > (opam
   >  (name cross)
-  >  (switch $(opam switch show))
+  >  (switch cross)
   >  (merlin)))
   > EOF
 

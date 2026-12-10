@@ -11,12 +11,6 @@
  (deps %{bin:ocamlfind}))
 
 (cram
- (enabled_if
-  (not %{env:INSIDE_NIX=false}))
- (applies_to opam-context-merlin-config-github4125.t)
- (deps %{bin:opam}))
-
-(cram
  (applies_to implicit-transitive-deps.t)
  (enabled_if
   (< %{ocaml_version} 5.2)))
@@ -28,7 +22,5 @@
 
 (cram
  (applies_to dialect.t)
- (enabled_if
-  (not %{env:INSIDE_NIX=false}))
  (deps %{bin:melc})
  (alias runtest-melange))

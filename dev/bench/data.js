@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796919104890,
+  "lastUpdate": 1796919381155,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516117,6 +516117,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36158176566666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ab1b054a6b2db73379e4e17601831d5f8e01cf86",
+          "message": "ci: drop the nix build job (#17668)\n\nRemove the \"Bootstrap with OCaml 5.5\" job (`nix-build`), which only ran\n`nix build`: `make release` + `make install` of the flake's default\npackage with OCaml 5.5.\n\n- Bootstrapping and `make release` with OCaml 5.5 stay covered by \"Tests\n(Nix)\" and the opam 5.5.x builds.\n- Coverage lost: the flake package itself (its `dune-build-files` source\nfilter and `make install`). Its history shows no dune regression caught\nthere, so it doesn't justify its own runner (~1.2 min).\n\nAlso removed from `prune-caches`' `needs`. Generated `workflow.yml` /\n`workflow-main.yml` regenerated.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T16:59:35+01:00",
+          "tree_id": "4f92433aa182e4a277bb821c546e3db0924577cf",
+          "url": "https://github.com/ocaml/dune/commit/ab1b054a6b2db73379e4e17601831d5f8e01cf86"
+        },
+        "date": 1796919379652,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.75288515996667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5235084408733334,
             "unit": "seconds"
           }
         ]

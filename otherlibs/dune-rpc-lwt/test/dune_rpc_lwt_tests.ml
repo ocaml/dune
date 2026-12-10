@@ -252,7 +252,7 @@ let%expect_test "connect_chan does not leak file descriptors on failure" =
           let after = probe_fd () in
           printfn "fd reused: %b" (Poly.equal before after);
           Lwt.return_unit));
-  [%expect {| fd reused: false |}]
+  [%expect {| fd reused: true |}]
 ;;
 
 module Logger = struct

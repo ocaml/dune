@@ -126,8 +126,13 @@ module V1 = struct
           Unix.PF_INET, Unix.ADDR_INET (addr, port)
       in
       let fd = Lwt_unix.socket domain Unix.SOCK_STREAM 0 in
-      let+ () = Lwt_unix.connect fd sockaddr in
-      fd
+      Lwt.catch
+        (fun () ->
+           let+ () = Lwt_unix.connect fd sockaddr in
+           fd)
+        (fun exn ->
+           let* () = Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit) in
+           Lwt.fail exn)
     in
     let output =
       Lwt_io.of_fd fd ~mode:Output ~close:(fun () ->

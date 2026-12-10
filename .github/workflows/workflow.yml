@@ -158,75 +158,36 @@ jobs:
       run:
         shell: bash
 
+    # The steps live in ci/opam-ci.sh, which reads the matrix from these
+    # variables.
+    env:
+      APT_UPDATE: ${{ matrix.apt_update == true }}
+      RUN_TESTS: ${{ matrix.run_tests == true }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # The 32 bit gcc/g++ packages are by default out-of-date so we need to
-      # manually update our package listing.
-      - name: Update apt package listing
-        if: ${{ matrix.apt_update == true }}
-        run: sudo apt update
+      - name: Prepare the runner
+        run: bash ci/opam-ci.sh prepare
 
       - name: Use OCaml ${{ matrix.ocaml-compiler }}
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
 
-      # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
-      - run: |
-          opam pin -n . --with-version=3.26.0
-          opam install dune --deps-only
-
-      - name: Install system deps on macOS
-        run: brew install coreutils pkg-config file
-        if: ${{ matrix.os == 'macos-latest' }}
-
-      # opam defaults to one build job fewer than the CPU count, which is 2 on
-      # the 3-vCPU macOS runner. Use every CPU for the dependency builds.
-      - name: Use all CPUs for opam on macOS
-        run: echo "OPAMJOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-        if: ${{ matrix.os == 'macos-latest' }}
+      - name: Set up opam
+        run: bash ci/opam-ci.sh setup 3.26.0
 
       # dune doesn't have any additional dependencies so we can build it right
       # away this makes it possible to see build errors as soon as possible
       - run: opam exec -- make release
 
       - name: Install deps
-        run: |
-          # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
-          # MSVC. Pin before the unreleased basement dependency was added.
-          # Remove when v0.18 is released.
-          opam pin add ocaml_intrinsics_kernel https://github.com/janestreet/ocaml_intrinsics_kernel.git#15f3a84aa61b2508ffd8599a323e7f63af81f524 --no-action
-          # CR-soon Alizter: base v0.17 doesn't compile on MSVC.
-          # Pin to fork with cherry-picked fix. Remove when merged upstream.
-          # See: https://github.com/LexiFi/base/tree/fix_windows
-          opam pin add base https://github.com/Alizter/base.git#fix_windows_v0.17 --no-action
-          # CR-soon Alizter: time_now v0.17 passes GCC-specific C flags that
-          # break MSVC. Pin to fork with fix. Remove when merged upstream.
-          opam pin add time_now https://github.com/Alizter/time_now.git#fix_msvc_v0.17 --no-action
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            opam install $(find opam -maxdepth 1 -name '*.opam' ! -name 'dune-monitor.opam') --deps-only --with-test --with-dev-setup
-          else
-            opam install . --deps-only --with-test
-            opam exec -- make dev-deps
-          fi
-        if: ${{ matrix.run_tests }}
+        run: bash ci/opam-ci.sh deps
 
-      # No test in @runtest-windows needs the real ocamlformat.
-      - name: Install OCamlFormat
-        run: |
-          opam exec -- make install-ocamlformat
-          opam exec -- ocamlformat --version
-        if: ${{ matrix.os != 'windows-latest' && matrix.run_tests }}
-
-      - name: Run test suite on Unix
-        run: opam exec -- make test
-        if: ${{ matrix.os != 'windows-latest' && matrix.run_tests }}
-
-      - name: Run test suite on Win32
-        run: opam exec -- make test-windows
-        if: ${{ matrix.os == 'windows-latest' && matrix.run_tests }}
+      - name: Run test suite
+        run: bash ci/opam-ci.sh test
 
   # Further test suites, each in a Nix dev shell. `shell`, when set, names the
   # dev shell whose cached store paths to import (see nix-cache).

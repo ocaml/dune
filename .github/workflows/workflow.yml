@@ -114,6 +114,8 @@ jobs:
 
   build:
     name: Build (opam)
+    # On pull requests, start the expensive jobs only once the core tests pass.
+    needs: nix-test
     strategy:
       fail-fast: false
       matrix:
@@ -228,6 +230,7 @@ jobs:
 
   rocq:
     name: Rocq Tests
+    needs: nix-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -256,6 +259,7 @@ jobs:
 
   rocq-native:
     name: Rocq Tests (native)
+    needs: nix-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -279,6 +283,7 @@ jobs:
 
   wasm:
     name: Wasm_of_ocaml Tests
+    needs: nix-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -287,6 +292,7 @@ jobs:
 
   cygwin:
     name: Bootstrap on Cygwin
+    needs: nix-test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -299,6 +305,7 @@ jobs:
 
   nix-oxcaml:
     name: OxCaml Tests (Nix)
+    needs: nix-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

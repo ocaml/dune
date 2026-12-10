@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796938762524,
+  "lastUpdate": 1796939081469,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516491,6 +516491,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4602383564333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6bda28fa275e80a44155857d2477b6a566c2fc03",
+          "message": "test: move core blackbox tests to test-cases/core (#17709)\n\nMove every core blackbox test from `test/blackbox-tests/test-cases` into\n`test/blackbox-tests/test-cases/core`. The tests of external projects\nstay where they are, one directory per shard, so the core tests now have\na directory of their own. This is a pure move: `dune runtest` and every\nexisting alias run the same tests as before.\n\n## The move\n\n- 1859 of the 2323 blackbox tests (348 top-level entries of\n`test-cases`, 3790 files) move to `core/`.\n- The 464 tests of external projects stay: `melange`, `rocq` (incl.\n`rocq-native`), `odoc`, `menhir`, `mdx`, `ctypes`, `jsoo`, `oxcaml`,\n`wasmoo`, `utop`, `cinaps`.\n\n## Commits\n\n1. **Generated.** Only renames, produced by the script in the commit\nmessage (also below). No content changes.\n2. **Hand-written.**\n- `test-cases/dune` keeps the setup shared by all blackbox tests (env,\nbinaries, the `:whole_subtree` cram stanza). The per-test stanzas move\nto the new `core/dune`.\n- The relative paths the move breaks get one more `../`:\n`core/{dialects,formatting,pkg,sandbox-actions,trace,watching}/dune`,\n`core/boot/helpers.sh`, `core/boot/secondary-compiler.t`,\n`core/lint.t/run.t`, `core/pkg/opam-source-conversion.t`,\n`core/trace/write-error.t` (disabled, fixed anyway). `odoc/dune` and\n`menhir/dune` now use `../core/pkg/helpers.sh` as a setup script.\n- `repository-lint.t`'s output changes only in paths, and it now pins\nthe entries of `test-cases` (core and the shard directories), so a test\nadded at an old location fails it with a diff naming the file. Paths in\ncomments and docs are updated.\n\nFollow-ups, stacked on this PR: `@runtest-core` with a coverage check,\nthen the \"Tests and CI\" section in `doc/hacking.rst`.\n\n## Rebasing open pull requests\n\nThe move script:\n\n```sh\n# Move every core blackbox test into test/blackbox-tests/test-cases/core.\n# Run from the root of the repository.\nset -euo pipefail\ncd test/blackbox-tests/test-cases\n# Tests of external projects (one directory per shard) and the directory's\n# own dune file stay where they are.\nkeep=\"melange jsoo wasmoo rocq odoc menhir ctypes utop cinaps oxcaml mdx\n      core dune\"\nmkdir -p core\nfor e in *; do\n  case \" $(echo $keep) \" in *\" $e \"*) continue ;; esac\n  mv \"$e\" core/\ndone\n```\n\n- **git:** `git rebase` follows the renames, so changes to existing\ntests carry over. A test your PR adds at the top level of `test-cases`\nstays there. Move it into `core/` (or into a shard directory) by hand,\nor re-run the script.\n- **jj:** jj does not track renames. Run the script on your branch from\nthe repository root, then rebase onto `main`.\n- Per-test stanzas you added to `test-cases/dune` belong in `core/dune`\nnow. `repository-lint.t` flags a test added at an old top-level\nlocation.\n\n\n## Verification\n\nRun locally on Linux: `dune build @check @fmt`, the whole blackbox suite\n(`@test/blackbox-tests/runtest`), and the shard aliases.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T22:22:35+01:00",
+          "tree_id": "e8bab5230e41a17df89e14530fdf9daf69b39698",
+          "url": "https://github.com/ocaml/dune/commit/6bda28fa275e80a44155857d2477b6a566c2fc03"
+        },
+        "date": 1796939080351,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.84815090801333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49949130171333334,
             "unit": "seconds"
           }
         ]

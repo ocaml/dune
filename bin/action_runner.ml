@@ -46,7 +46,6 @@ let create ~config ~sandbox_actions =
                ~var:(Env.Var.of_string "DUNE_BUILD_DIR")
                ~value:(Path.Build.to_string Path.Build.root)
         in
-        let trace_fd = Dune_trace.duplicate_global_fd () in
         let prog, argv =
           let dune_prog = dune_prog () in
           let worker_argv =
@@ -70,17 +69,18 @@ let create ~config ~sandbox_actions =
           | argv0 :: args -> argv0, args
           | [] -> Code_error.raise "empty action runner command line" []
         in
-        let args =
-          args
-          @ [ "--rpc-fd"; Int.to_string (Fd.unsafe_to_int worker_fd) ]
-          @
-          match trace_fd with
-          | Some fd -> [ "--trace-fd"; Int.to_string (Fd.unsafe_to_int fd) ]
-          | None -> []
-        in
+        let trace_fd = Dune_trace.duplicate_global_fd () in
         Exn.protect
           ~finally:(fun () -> Option.iter trace_fd ~f:Fd.close)
           ~f:(fun () ->
+            let args =
+              args
+              @ [ "--rpc-fd"; Int.to_string (Fd.unsafe_to_int worker_fd) ]
+              @
+              match trace_fd with
+              | Some fd -> [ "--trace-fd"; Int.to_string (Fd.unsafe_to_int fd) ]
+              | None -> []
+            in
             (* Use SIGTERM because the action runner knows how to clean up
                its children. *)
             let args = Array.Immutable.of_list args in

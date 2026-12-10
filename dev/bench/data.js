@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796935606228,
+  "lastUpdate": 1796935888196,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516423,6 +516423,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3717733591666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff39061d96a9ed98c4b6f20c4bd069d234629e6c",
+          "message": "test: reproduce sigtool failure signing relocatable objects (#17710)\n\nRecord the current `codesign_allocate` failure with sigtool 0.2.3 when a\nsubstituted relocatable object is installed in `bin`. Apple's `codesign`\naccepts the same fixture.\n\nRegression coverage for #17350, complementing #17341.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-10T12:30:59-08:00",
+          "tree_id": "d6510563292a790d6ec36d9b1573c00a99f1845d",
+          "url": "https://github.com/ocaml/dune/commit/ff39061d96a9ed98c4b6f20c4bd069d234629e6c"
+        },
+        "date": 1796935886745,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.58504149258666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5744567485,
             "unit": "seconds"
           }
         ]

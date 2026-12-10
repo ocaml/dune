@@ -91,7 +91,7 @@ module type Source_tree = sig
     val files : t -> Filename_set.t
   end
 
-  val find_build_dir : Path.Build.t -> Dir.t option Memo.t
+  val find_dir : Path.Build.t -> Dir.t option Memo.t
 end
 
 type t =

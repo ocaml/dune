@@ -80,7 +80,7 @@ module type Source_tree = sig
   end
 
   (** The source directory that populates the given build directory, if any. *)
-  val find_build_dir : Path.Build.t -> Dir.t option Memo.t
+  val find_dir : Path.Build.t -> Dir.t option Memo.t
 end
 
 type t =

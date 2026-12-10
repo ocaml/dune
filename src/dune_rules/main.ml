@@ -114,7 +114,12 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
     ; rule_generator = Gen_rules.gen_rules
     ; implicit_default_alias
     ; execution_parameters = execution_parameters ~sandbox_actions
-    ; source_tree = (module Source_tree)
+    ; source_tree =
+        (module struct
+          module Dir = Source_tree.Dir
+
+          let find_dir = Source_tree.find_build_dir
+        end)
     }
 ;;
 

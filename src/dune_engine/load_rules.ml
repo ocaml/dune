@@ -521,7 +521,7 @@ end
 
 let source_files_and_dirs ~rules ~dir =
   let module Source_tree = (val (Build_config.get ()).source_tree) in
-  Source_tree.find_build_dir dir
+  Source_tree.find_dir dir
   >>| function
   | None -> Source_files_and_dirs.empty ~dir
   | Some source_dir ->
@@ -559,7 +559,7 @@ and allowed_by_parent
       | Empty -> Memo.return false
       | With_sources _ ->
         let module Source_tree = (val (Build_config.get ()).source_tree) in
-        Source_tree.find_build_dir parent.dir
+        Source_tree.find_dir parent.dir
         >>| (function
          | None -> false
          | Some dir -> Filename.Array.Set.mem (Source_tree.Dir.sub_dir_names dir) subdir)

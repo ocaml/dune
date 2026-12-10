@@ -92,7 +92,7 @@ git+http
   > EOF
 
   $ mkdir _bin
-  $ ln -s ../../../utils/fakegit.sh _bin/git
+  $ ln -s ../../../../utils/fakegit.sh _bin/git
   $ export REAL_GIT=$(which git)
 
   $ PATH=_bin:$PATH solve testpkg

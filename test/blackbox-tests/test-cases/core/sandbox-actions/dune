@@ -1,6 +1,6 @@
 (env
  (_
-  (binaries ../../utils/action_plugin_helper.exe)))
+  (binaries ../../../utils/action_plugin_helper.exe)))
 
 (cram
  (applies_to landlock-policy.t)

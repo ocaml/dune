@@ -120,7 +120,7 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     in
     let () =
       (* NOTE(anmonteiro): we may reconsider relaxing the directory target
-           constraint (see [test/blackbox-tests/test-cases/pkg/source-with-directory-symlink.t]).
+           constraint (see [test/blackbox-tests/test-cases/core/pkg/source-with-directory-symlink.t]).
 
            [Copy] stays file-oriented by default. We only use recursive copying
            when [dst] is a directory target. *)

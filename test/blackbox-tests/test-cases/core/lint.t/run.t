@@ -26,8 +26,8 @@ Opting in with Dune 3.26 formats PPX lint corrections before promotion:
   $ make_dune_project 3.26
   $ echo '(format_generated_corrections true)' >> dune-project
   $ mkdir bin
-  $ cp ../../utils/ocamlformat.exe bin/ocamlformat
-  $ cp ../../utils/ocamlformat.exe bin/ocamlformat.exe
+  $ cp ../../../utils/ocamlformat.exe bin/ocamlformat
+  $ cp ../../../utils/ocamlformat.exe bin/ocamlformat.exe
   $ export PATH="$PWD/bin:$PATH"
   $ printf '%s\n' 'let () = Printf.printf "%d\n" @@ 1 + 2' > correct/add.ml
   $ dune build @correct/lint --auto-promote > lint.log 2>&1

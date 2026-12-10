@@ -7,7 +7,7 @@ required dep — even though the consumer never names `B` in source.
   $ make_dune_project 3.24
 
 A no-op staged ppx, modelled on
-`test/blackbox-tests/test-cases/staged-pps-relative-directory-gh8158.t`.
+`test/blackbox-tests/test-cases/core/staged-pps-relative-directory-gh8158.t`.
 The driver copies its input verbatim.
 
   $ make_noop_ppx_rewriter

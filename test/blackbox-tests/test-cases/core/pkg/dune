@@ -61,7 +61,7 @@
  (applies_to dependency-hash.t))
 
 (cram
- (deps ../../utils/fakegit.sh)
+ (deps ../../../utils/fakegit.sh)
  (applies_to opam-source-conversion.t))
 
 (cram

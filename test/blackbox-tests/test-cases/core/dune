@@ -1,0 +1,182 @@
+(data_only_dirs lib-pform-fixtures)
+
+(cram
+ (applies_to lib.t libexec.t)
+ (deps
+  (source_tree lib-pform-fixtures)))
+
+(cram
+ (applies_to pp-cwd.t)
+ (deps %{bin:dunepp}))
+
+(cram
+ (applies_to reason.t)
+ (deps
+  (package ppxlib)))
+
+(cram
+ (applies_to preprocessor-directory.t test-modes-byte.t)
+ (deps
+  (package ppx_inline_test)))
+
+(cram
+ (applies_to lint.t)
+ (deps
+  ../../utils/ocamlformat.exe
+  (package ppxlib)))
+
+(cram
+ (applies_to lint-format-config.t)
+ (deps
+  (source_tree lint.t/correct_static_add)
+  (package ppxlib)))
+
+(cram
+ (applies_to windows-diff.t staged-pps-with-sandboxing-gh6644.t)
+ (alias runtest-windows))
+
+(cram
+ (applies_to
+  build-info-no-head-commit-gh4429.t
+  dune-build-info-in-ppx-github3336.t
+  empty-meta-version-gh9176.t
+  version-corruption.t)
+ (deps
+  (package dune-build-info)))
+
+;; DISABLED TESTS
+
+;; This test copies a large file, which is too slow to be enabled all the time.
+;; The source file is actually sparse, but sendfile seems to do a full copy
+;; nevertheless.
+
+(cram
+ (applies_to sendfile-large-file.t)
+ (enabled_if false))
+
+;; This test is flaky
+
+(cram
+ (applies_to tests-locks.t)
+ (enabled_if false))
+
+;; The following test is flaky due to platform sensitivity
+;; see https://github.com/ocaml/dune/issues/3744
+
+;; CONDITIONALLY DISABLED TESTS
+
+(cram
+ (applies_to signal-exit-code.t)
+ (enabled_if
+  (and
+   (<> %{env:CI=false} true) ;; in github action, CI=true
+   (= %{system} macosx))))
+
+(cram
+ (applies_to bytecode-artifact-signing.t)
+ (enabled_if
+  (and
+   (= %{system} macosx)
+   (= %{architecture} arm64)))
+ (deps %{bin:ocamlrun}))
+
+(cram
+ (applies_to artifact-signing-sigtool.t)
+ (enabled_if
+  (and
+   (= %{system} macosx)
+   (= %{architecture} arm64)
+   %{bin-available:sigtool}))
+ (deps %{bin:cc} %{bin:sigtool}))
+
+(cram
+ (applies_to artifact-signing.t)
+ (enabled_if
+  (and
+   (= %{system} macosx)
+   (= %{architecture} arm64)))
+ (deps %{bin:cc} %{bin:codesign}))
+
+(cram
+ (applies_to symlink-scan-cycle-github764.t)
+ (enabled_if
+  (<> %{ocaml-config:system} win)))
+
+(cram
+ (applies_to rpc-batch-idle-client.t)
+ (enabled_if
+  (<> %{ocaml-config:system} win)))
+
+(cram
+ (applies_to output-obj.t)
+ (enabled_if
+  (and
+   (<> %{ocaml-config:system} macosx)
+   (<> %{ocaml-config:system} win))))
+
+(cram
+ (applies_to version-corruption.t)
+ (deps %{bin:git} %{bin:chmod})
+ (enabled_if
+  ;; code signing moves placeholders in the binary
+  (or
+   (<> %{system} macosx)
+   (<> %{architecture} arm64))))
+
+(cram
+ (applies_to auto-concurrency-spawn-failure.t)
+ (enabled_if
+  (= %{system} linux))
+ (deps %{bin:strace} %{bin:awk}))
+
+(cram
+ (applies_to corrupt-persistent.t)
+ (deps %{bin:truncate}))
+
+(cram
+ (applies_to repository-lint.t)
+ (enabled_if %{bin-available:rg})
+ (deps
+  %{bin:rg}
+  (source_tree %{project_root})))
+
+(cram
+ (applies_to sendfile-fallback-copy-gh8041.t)
+ (enabled_if
+  (= %{system} linux))
+ (deps %{bin:strace} %{bin:head}))
+
+(cram
+ (applies_to reason.t)
+ (deps %{bin:refmt}))
+
+(cram
+ (applies_to oversize-action-output-gh4194.t)
+ (enabled_if
+  (not %{arch_sixtyfour}))
+ (deps %{bin:ocaml}))
+
+(cram
+ (applies_to
+  (or compiler-gc.t ocaml-tool-runtime.t))
+ (enabled_if
+  (>= %{ocaml_version} 5.5.0)))
+
+(cram
+ (applies_to hidden-deps-supported.t)
+ (enabled_if
+  (>= %{ocaml_version} 5.2.0)))
+
+(cram
+ (applies_to hidden-deps-unsupported.t)
+ (enabled_if
+  (< %{ocaml_version} 5.2.0)))
+
+;; Skip on macOS: dune hangs on SIGINT due to a known macOS sigwait issue
+;; (see signal_watcher.ml). The SIGTERM-before-SIGKILL logic is
+;; platform-independent; this test just cannot exercise it on macOS.
+
+(cram
+ (applies_to graceful-shutdown.t)
+ (enabled_if
+  (<> %{system} macosx)))

@@ -14,7 +14,7 @@ both directly and through their process group.
   > EOF
   $ export DUNE_TRACE=process
   $ timeout="$timeout --foreground"
-  $ LD_PRELOAD="$PWD/../../utils/fail_trace_write.so" \
+  $ LD_PRELOAD="$PWD/../../../utils/fail_trace_write.so" \
   >   $timeout -s KILL 5 dune build result
   Error: dune_trace_write(): No space left on device
   [137]
@@ -48,7 +48,7 @@ A successful build does export a valid trace to the same directory.
 A watch build still handles build and shutdown requests after a trace failure.
 The warning is reported only when the watch process exits.
 
-  $ LD_PRELOAD="$PWD/../../utils/fail_trace_write.so" start_dune
+  $ LD_PRELOAD="$PWD/../../../utils/fail_trace_write.so" start_dune
   $ build result
   Timed out
   Error: dune_trace_write(): No space left on device
@@ -69,7 +69,7 @@ exporting the incomplete trace.
   $ mkdir exit-action-traces
   $ DUNE_TRACE_FAIL_AT_EXIT=1 \
   >   DUNE_ACTION_TRACE_DIR="$PWD/exit-action-traces" \
-  >   LD_PRELOAD="$PWD/../../utils/fail_trace_write.so" \
+  >   LD_PRELOAD="$PWD/../../../utils/fail_trace_write.so" \
   >   $timeout -s KILL 5 dune build result > exit.log 2>&1
   $ grep -E '^(Warning:|\| Unix.Unix_error)' exit.log
   | Unix.Unix_error(Unix.ENOSPC, "dune_trace_write", "")

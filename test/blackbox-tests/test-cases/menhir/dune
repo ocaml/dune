@@ -24,4 +24,4 @@
 
 (cram
  (applies_to relocatable-compiler-sandbox.t resolve-program.t)
- (setup_scripts ../pkg/helpers.sh))
+ (setup_scripts ../core/pkg/helpers.sh))

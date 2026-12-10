@@ -9,21 +9,21 @@ unless the location itself is essential to the behavior under test.
   $ cd "$INSIDE_DUNE"
   $ rg --hidden --no-heading --with-filename --no-line-number \
   >   -g '!.jj/**' -g '!**/.cram.*' \
-  >   -g '!test/blackbox-tests/test-cases/repository-lint.t' \
+  >   -g '!test/blackbox-tests/test-cases/core/repository-lint.t' \
   >   '(Fatal error: exception (File "[^"]+", line [0-9]+, characters [0-9]+-[0-9]+|Assert_failure\("[^"]+",[[:space:]]*[0-9]+,[[:space:]]*[0-9]+\))|((Raised|Re-raised) at |Raised by primitive operation at |Called from ).*in file "[^"]+", line [0-9]+|^[[:space:]]+"[^"]+", line [0-9]+, characters [0-9]+-[0-9]+)' \
   > | LC_ALL=C sort
   doc/howto/use-multiple-build-contexts.md:Fatal error: exception Assert_failure("tsan_check.ml", 19, 2)
-  test/blackbox-tests/test-cases/inline-tests/generate-runner-sandboxing.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/inline-tests/generate-runner-sandboxing.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/inline-tests/generate-runner-sandboxing.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/inline-tests/generate-runner-sandboxing.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
+  test/blackbox-tests/test-cases/core/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/jsoo/runtest-cmd-inline-tests.t:  Fatal error: exception File "jsoo_lib.ml", line 5, characters 8-14: Assertion failed
-  test/blackbox-tests/test-cases/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
 
 Short display on `dune build` and `dune exec` is intended for humans and
 exposes unstable details of build scheduling and command rendering. Tests
@@ -32,46 +32,47 @@ display itself is under test.
 
   $ rg --hidden --no-heading --with-filename --no-line-number \
   >   -g '!.jj/**' -g '!**/.cram.*' \
-  >   -g '!test/blackbox-tests/test-cases/repository-lint.t' \
+  >   -g '!test/blackbox-tests/test-cases/core/repository-lint.t' \
   >   'dune (build|exec).*--display(?:[ =])short' \
   > | LC_ALL=C sort
   .github/workflows/multi-repo-build.yml:        default: 'dune build --display short'
   .github/workflows/multi-repo-build.yml:        description: 'Main command to run (default: "dune build --display short")'
-  test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @a
-  test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @b
-  test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @c
-  test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @d
-  test/blackbox-tests/test-cases/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f
-  test/blackbox-tests/test-cases/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f2
-  test/blackbox-tests/test-cases/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f3
-  test/blackbox-tests/test-cases/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f4
-  test/blackbox-tests/test-cases/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f5
-  test/blackbox-tests/test-cases/alias/all-alias/install-alias.t/run.t:  $ dune build --display short @all
-  test/blackbox-tests/test-cases/alias/all-alias/private-lib.t/run.t:  $ dune build --display short @all 2>&1 | grep bar.cma
-  test/blackbox-tests/test-cases/cram/git-diff-fail.t:  $ bash -c 'set -o pipefail; dune build --always-show-command-line --root=. --diff-command="exit 1; echo" --display=short @runtest 2>&1 | grep -v "(cd"' 
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
-  test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/actions/with-exit-codes.t:  $ dune build --display=short --root . @a
+  test/blackbox-tests/test-cases/core/actions/with-exit-codes.t:  $ dune build --display=short --root . @b
+  test/blackbox-tests/test-cases/core/actions/with-exit-codes.t:  $ dune build --display=short --root . @c
+  test/blackbox-tests/test-cases/core/actions/with-exit-codes.t:  $ dune build --display=short --root . @d
+  test/blackbox-tests/test-cases/core/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f
+  test/blackbox-tests/test-cases/core/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f2
+  test/blackbox-tests/test-cases/core/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f3
+  test/blackbox-tests/test-cases/core/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f4
+  test/blackbox-tests/test-cases/core/actions/with-nested-exit-codes.t:  $ dune build --display=short --root . @f5
+  test/blackbox-tests/test-cases/core/alias/all-alias/install-alias.t/run.t:  $ dune build --display short @all
+  test/blackbox-tests/test-cases/core/alias/all-alias/private-lib.t/run.t:  $ dune build --display short @all 2>&1 | grep bar.cma
+  test/blackbox-tests/test-cases/core/cram/git-diff-fail.t:  $ bash -c 'set -o pipefail; dune build --always-show-command-line --root=. --diff-command="exit 1; echo" --display=short @runtest 2>&1 | grep -v "(cd"' 
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/display.t:  $ dune clean; dune build --display short --always-show-command-line
+  test/blackbox-tests/test-cases/core/lib-available.t/run.t:  $ dune build @runtest --display short --debug-dependency-path 2>&1 | sed "s/ cmd /  sh /"
+  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"
+  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"
+  test/blackbox-tests/test-cases/core/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building" || echo "no rebuilds"
+  test/blackbox-tests/test-cases/core/pkg/build-progress.t:  $ dune build @pkg-install --display short
+  test/blackbox-tests/test-cases/core/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building"
+  test/blackbox-tests/test-cases/core/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building" || echo "no rebuilds"
+  test/blackbox-tests/test-cases/core/select-field/select-validation.t:  $ dune build --display=short
   test/blackbox-tests/test-cases/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js
   test/blackbox-tests/test-cases/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js
-  test/blackbox-tests/test-cases/lib-available.t/run.t:  $ dune build @runtest --display short --debug-dependency-path 2>&1 | sed "s/ cmd /  sh /"
-  test/blackbox-tests/test-cases/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"
-  test/blackbox-tests/test-cases/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"
-  test/blackbox-tests/test-cases/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building" || echo "no rebuilds"
-  test/blackbox-tests/test-cases/pkg/build-progress.t:  $ dune build @pkg-install --display short
-  test/blackbox-tests/test-cases/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building"
-  test/blackbox-tests/test-cases/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building" || echo "no rebuilds"
   test/blackbox-tests/test-cases/rocq/base-unsound.t/run.t:  $ dune build --display short --profile unsound --debug-dependency-path @all
   test/blackbox-tests/test-cases/rocq/base.t/run.t:  $ dune build --display short --debug-dependency-path @all --always-show-command-line
   test/blackbox-tests/test-cases/rocq/compose-installed-corelib.t/run.t:  $ dune build test.vo --display=short --always-show-command-line
@@ -101,4 +102,22 @@ display itself is under test.
   test/blackbox-tests/test-cases/rocq/vos-build.t/run.t:  $ dune build --display short --debug-dependency-path @all
   test/blackbox-tests/test-cases/rocq/vos-build.t/run.t:  $ dune build --display short bar.vos
   test/blackbox-tests/test-cases/rocq/vos-build.t/run.t:  $ dune build --display short foo.vos
-  test/blackbox-tests/test-cases/select-field/select-validation.t:  $ dune build --display=short
+
+
+Blackbox tests go in test/blackbox-tests/test-cases/core. Every other entry of
+test-cases is the directory of an external project's tests (a shard).
+
+  $ ls test/blackbox-tests/test-cases
+  cinaps
+  core
+  ctypes
+  dune
+  jsoo
+  mdx
+  melange
+  menhir
+  odoc
+  oxcaml
+  rocq
+  utop
+  wasmoo

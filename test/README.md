@@ -28,7 +28,9 @@ a minimal subset of cram testing. In particular the shell environment
 is currently not preserved between commands, so you cannot define a
 variable and use it.
 
-Test cases are in `blackbox-tests/test-cases`. Each sub-directory is a
+Test cases are in `blackbox-tests/test-cases/core`. Tests of the integration
+with an external project (melange, jsoo, rocq, ...) live in their own
+sibling directory of `core`, one per shard. Each sub-directory is a
 full blown dune project. Each sub-directory contains a `run.t`
 file, which represents a few invocations of dune along with the
 expected output.

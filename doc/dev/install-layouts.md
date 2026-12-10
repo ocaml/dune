@@ -173,7 +173,7 @@ namespacing ([opam manual][opam-install-format], [opam#2153]). In opam,
 These are rare. Collisions in `_root` sections are currently rejected with a
 `User_error` naming both conflicting packages and the destination section/file
 (see `compute_entries` in `src/dune_rules/install_layout.ml`, pinned by
-`test/blackbox-tests/test-cases/package-materialization/root-section-collision.t`).
+`test/blackbox-tests/test-cases/core/package-materialization/root-section-collision.t`).
 To support opam-style override semantics in the future, the layout would
 resolve `_root` collisions using dependency edges: if B depends on A, B's
 `_root` entries take priority. Diamond collisions (incomparable packages) would

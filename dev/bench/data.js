@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796860343981,
+  "lastUpdate": 1796861923250,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721026,6 +721026,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1713697465,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "36878d3c523d676a289f43602e7e8b4a370e67f9",
+          "message": "ci: generate separate pull request and main CI workflows (#17634)\n\nPR and merge-queue CI restore caches without writing them, using static\n`cache-mode: read`. GitHub rejects expressions for `cache-mode`, as\nverified in #17631 and #17633, so the PR and main workflows are\ngenerated separately from the same template.\n\n`CI (main)` keeps the default cache mode and workflow-wide permissions,\nwith `actions: write` scoped to the jobs that need it. It owns the\ncache: on a Nix cache miss, the make-room step removes older entries\nwith the same prefix before saving, and `prune-caches` removes unused\nentries after the other jobs finish. This replaces the standalone cache\njanitor.\n\nFor the first manual run of `CI (main)`, use `dry_run: true` and review\nthe `prune-caches` log to confirm which entries it would delete.",
+          "timestamp": "2026-12-10T01:03:58+01:00",
+          "tree_id": "3f9f3ce150628a57fb055093daa1c243e765975d",
+          "url": "https://github.com/ocaml/dune/commit/36878d3c523d676a289f43602e7e8b4a370e67f9"
+        },
+        "date": 1796861460404,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.728984021693334,
             "unit": "seconds"
           }
         ]

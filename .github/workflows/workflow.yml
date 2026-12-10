@@ -241,11 +241,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
+      # Only main saves this cache, so a pull request needs no exact key: it
+      # restores main's latest entry by prefix through a primary key that is
+      # never saved. The cache only seeds the Nix store; nix develop still
+      # evaluates this checkout and fetches or builds whatever it lacks.
       - uses: nix-community/cache-nix-action@v7
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          primary-key: nix-${{ runner.os }}-${{ github.job }}--restore-only
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           save: false
       - run: nix develop .#rocq -c make test-rocq
@@ -256,11 +259,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
+      # Restore main's latest entry, as in the rocq job.
       - uses: nix-community/cache-nix-action@v7
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          primary-key: nix-${{ runner.os }}-${{ github.job }}--restore-only
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           save: false
       - run: nix develop .#rocq-native -c make test-rocq-native
@@ -291,11 +294,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
+      # Restore main's latest entry, as in the rocq job.
       - uses: nix-community/cache-nix-action@v7
         id: nix-cache
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          primary-key: nix-${{ runner.os }}-${{ github.job }}--restore-only
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
           save: false
       - name: Build and test with OxCaml

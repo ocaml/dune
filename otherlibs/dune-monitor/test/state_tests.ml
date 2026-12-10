@@ -175,12 +175,17 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
   let sum_root = Lwd.observe (Monitor_state.trace_summary state) in
   let evs = Lwd.quick_sample evs_root in
   let sum = Lwd.quick_sample sum_root in
+  let hits, misses =
+    match sum.cache_stats with
+    | None -> 0, 0
+    | Some { hits; misses } -> hits, misses
+  in
   printfn
     "retained=%d total=%d hits=%d misses=%d heap=%s path=%s"
     (List.length evs)
     sum.total_events
-    sum.cache_hits
-    sum.cache_misses
+    hits
+    misses
     (Option.map sum.last_heap_words ~f:Int.to_string |> Option.value ~default:"none")
     (Option.map sum.trace_path ~f:Path.External.to_string |> Option.value ~default:"none");
   Monitor_state.reset_trace state;

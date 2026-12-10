@@ -18,11 +18,17 @@ module Connection : sig
 end
 
 module Trace_summary : sig
+  type cache_stats =
+    { hits : int
+    ; misses : int
+    }
+
   type t =
     { total_events : int
-    ; cache_hits : int
-    ; cache_misses : int
+    ; cache_stats : cache_stats option
     ; last_heap_words : int option
+    ; last_maxrss : int option
+    ; watcher_warning : Trace_event.Watcher_warning.t option
     ; trace_path : Path.External.t option
     }
 end

@@ -238,7 +238,7 @@ let%expect_test "empty panes, tab hotkeys, synopsis truncation, and tiny sizes" 
     {|
     empty diag: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No diagnostics.
     empty jobs: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No running jobs.
-    empty trace: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | Trace: <none> | Events: 0 | Cache: 0 hit | ―――――――――――――――――――――――――――――――――――――――― | Waiting for trace events...
+    empty trace: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | Trace: <none> | Events: 0 | Cache: n/a ( | ―――――――――――――――――――――――――――――――――――――――― | Waiting for trace events...
     collapsed has ellipsis: true
     tiny sizes rendered cleanly: true |}]
 ;;
@@ -615,4 +615,84 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
     diag after Esc: has_d1=true has_d2=true has_bar=false
     trace filter 'BAR': has_foo=false has_bar=true
     trace after Esc: has_foo=true has_bar=true |}]
+;;
+
+let%expect_test
+    "trace tab shows n/a cache, file_watcher warning, pause, and category filter"
+  =
+  with_view ~size:(100, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_active_tab state Trace;
+    let ev_build =
+      Trace_event.of_sexp
+        (Csexp.List
+           [ Atom "build"
+           ; Atom "build-start"
+           ; Atom "100"
+           ; List [ Atom "run_id"; Atom "1" ]
+           ])
+      |> Option.value_exn
+    in
+    let ev_proc =
+      Trace_event.of_sexp
+        (Csexp.List
+           [ Atom "process"
+           ; Atom "start"
+           ; Atom "200"
+           ; List [ Atom "prog"; Atom "ocamlc" ]
+           ])
+      |> Option.value_exn
+    in
+    let ev_warn =
+      Trace_event.of_sexp
+        (Csexp.List [ Atom "file_watcher"; Atom "queue_overflow"; Atom "300" ])
+      |> Option.value_exn
+    in
+    Monitor_state.add_trace_events state [ ev_build; ev_proc ];
+    let lines = sample () in
+    printfn
+      "cache n/a shown: %b"
+      (List.exists lines ~f:(fun s ->
+         contains_sub s ~sub:"Cache: n/a (DUNE_TRACE=+cache)"));
+    ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
+    Monitor_state.add_trace_events state [ ev_warn ];
+    let paused_lines = sample () in
+    printfn
+      "paused header +1: %b"
+      (List.exists paused_lines ~f:(fun s -> contains_sub s ~sub:"[PAUSED +1]"));
+    printfn
+      "warning banner shown: %b"
+      (List.exists paused_lines ~f:(fun s -> contains_sub s ~sub:"File watcher warning"));
+    printfn
+      "new event hidden while paused: %b"
+      (not
+         (List.exists paused_lines ~f:(fun s ->
+            contains_sub s ~sub:"WARNING: queue_overflow")));
+    ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
+    let resumed_lines = sample () in
+    printfn
+      "new event visible after unpause: %b"
+      (List.exists resumed_lines ~f:(fun s ->
+         contains_sub s ~sub:"WARNING: queue_overflow"));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'c', []));
+    let filtered = sample () in
+    printfn
+      "filter build header: %b"
+      (List.exists filtered ~f:(fun s -> contains_sub s ~sub:"Filter: build"));
+    printfn
+      "build event kept: %b"
+      (List.exists filtered ~f:(fun s -> contains_sub s ~sub:"build/build-start"));
+    printfn
+      "process event filtered out: %b"
+      (not (List.exists filtered ~f:(fun s -> contains_sub s ~sub:"process/start"))));
+  [%expect
+    {|
+    cache n/a shown: true
+    paused header +1: true
+    warning banner shown: true
+    new event hidden while paused: true
+    new event visible after unpause: true
+    filter build header: true
+    build event kept: true
+    process event filtered out: true |}]
 ;;

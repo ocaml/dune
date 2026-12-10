@@ -54,5 +54,6 @@ val next_tab : t -> unit
 val set_now : t -> float -> unit
 val current_diagnostics : t -> Dune_rpc.Private.Diagnostic.t list
 val current_job_count : t -> int
+val is_in_progress : t -> bool
 val status_pp : t -> User_message.Style.t Pp.t Lwd.t
 val format_status_plain : t -> User_message.Style.t Pp.t

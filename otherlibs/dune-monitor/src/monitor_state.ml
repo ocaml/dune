@@ -68,9 +68,23 @@ end
 
 let max_trace_events = 500
 
+type build_timing =
+  { run : int option
+  ; started_at : float option
+  ; action_duration : float
+  }
+
+type completed_timing =
+  { run : int option
+  ; duration : float option
+  ; action_duration : float
+  }
+
 type t =
   { connection : Connection.t Lwd.var
   ; progress : Progress.t Lwd.var
+  ; mutable last_in_progress : build_timing option
+  ; last_completed : completed_timing option Lwd.var
   ; mutable diagnostics_map : Diagnostic.t Diagnostic_id_map.t
   ; diagnostics : Diagnostic.t list Lwd.var
   ; mutable jobs_map : Job.t Job_id_map.t
@@ -84,6 +98,8 @@ type t =
 let create () =
   { connection = Lwd.var (Connection.Waiting 0)
   ; progress = Lwd.var Progress.Waiting
+  ; last_in_progress = None
+  ; last_completed = Lwd.var None
   ; diagnostics_map = Diagnostic_id_map.empty
   ; diagnostics = Lwd.var []
   ; jobs_map = Job_id_map.empty
@@ -111,7 +127,23 @@ let set_connection t conn =
   Lwd.set t.connection conn
 ;;
 
-let set_progress t progress = Lwd.set t.progress progress
+let set_progress t progress =
+  (match (progress : Progress.t) with
+   | In_progress { run; started_at; action_duration; _ } ->
+     t.last_in_progress <- Some { run; started_at; action_duration }
+   | Success | Failed ->
+     (match t.last_in_progress with
+      | None -> ()
+      | Some { run; started_at; action_duration } ->
+        let now = Lwd.peek t.now in
+        let duration =
+          Option.map started_at ~f:(fun started -> Float.max 0.0 (now -. started))
+        in
+        Lwd.set t.last_completed (Some { run; duration; action_duration });
+        t.last_in_progress <- None)
+   | Waiting | Interrupted -> t.last_in_progress <- None);
+  Lwd.set t.progress progress
+;;
 
 let apply_diagnostics t events =
   let mode, map =
@@ -150,6 +182,8 @@ let apply_jobs t events =
 let clear_rpc_state t =
   t.diagnostics_map <- Diagnostic_id_map.empty;
   t.jobs_map <- Job_id_map.empty;
+  t.last_in_progress <- None;
+  Lwd.set t.last_completed None;
   Lwd.set t.diagnostics [];
   Lwd.set t.jobs [];
   Lwd.set t.progress Progress.Waiting
@@ -209,22 +243,66 @@ let set_now t now = Lwd.set t.now now
 let current_diagnostics t = Diagnostic_id_map.values t.diagnostics_map
 let current_job_count t = Job_id_map.cardinal t.jobs_map
 
-let progress_status ~complete ~remaining ~failed ~running_jobs =
+let is_in_progress t =
+  match Lwd.peek t.progress with
+  | Progress.In_progress _ -> true
+  | Waiting | Interrupted | Success | Failed -> false
+;;
+
+let format_timing_sections ~run ~duration ~action_duration =
+  let duration_s =
+    Option.map duration ~f:(fun d -> Printf.sprintf "[%.1fs]" (Float.max 0.0 d))
+  in
+  let parallelism_s =
+    match duration with
+    | Some d when d > 0.0 && action_duration > 0.0 ->
+      Some (Printf.sprintf "[%.1fx]" (action_duration /. d))
+    | _ -> None
+  in
+  let run_s = Option.map run ~f:(fun r -> Printf.sprintf "[#%d]" r) in
+  List.filter_opt [ duration_s; parallelism_s; run_s ]
+;;
+
+let progress_status
+      ~complete
+      ~remaining
+      ~failed
+      ~running_jobs
+      ~goals
+      ~run
+      ~started_at
+      ~action_duration
+      ~now
+  =
   let total = complete + remaining in
   let percent = if total = 0 then 0 else 100 * complete / total in
   let failed_str = if failed = 0 then "" else Printf.sprintf " (failed: %d)" failed in
+  let goals_s = if goals > 1 then Some (Printf.sprintf "[%d goals]" goals) else None in
+  let duration = Option.map started_at ~f:(fun s -> Float.max 0.0 (now -. s)) in
+  let extras =
+    List.filter_opt [ goals_s ] @ format_timing_sections ~run ~duration ~action_duration
+  in
+  let suffix =
+    match extras with
+    | [] -> ""
+    | parts -> " " ^ String.concat ~sep:" " parts
+  in
   Printf.sprintf
-    "Done: %d%% (%d/%d, %d left)%s (jobs: %d)"
+    "Done: %d%% (%d/%d, %d left)%s (jobs: %d)%s"
     percent
     complete
     total
     remaining
     failed_str
     running_jobs
+    suffix
 ;;
 
-let waiting_for_file_system_changes message =
-  Pp.seq message (Pp.verbatim ", waiting for filesystem changes...")
+let waiting_for_file_system_changes ~completed_suffix message =
+  match completed_suffix with
+  | "" -> Pp.seq message (Pp.verbatim ", waiting for filesystem changes...")
+  | suffix ->
+    Pp.seq message (Pp.verbatim (", waiting for filesystem changes... " ^ suffix))
 ;;
 
 let had_errors count =
@@ -234,7 +312,25 @@ let had_errors count =
   | n -> Pp.textf "Had %d errors" n
 ;;
 
-let format_status_from ~animate_waiting ~connection ~progress ~diagnostic_count ~job_count
+let completed_suffix ~include_timing last_completed =
+  if not include_timing
+  then ""
+  else (
+    match last_completed with
+    | None -> ""
+    | Some { run; duration; action_duration } ->
+      format_timing_sections ~run ~duration ~action_duration |> String.concat ~sep:" ")
+;;
+
+let format_status_from
+      ~animate_waiting
+      ~include_timing
+      ~connection
+      ~progress
+      ~diagnostic_count
+      ~job_count
+      ~last_completed
+      ~now
   =
   match (connection : Connection.t) with
   | Waiting i ->
@@ -245,16 +341,37 @@ let format_status_from ~animate_waiting ~connection ~progress ~diagnostic_count 
   | Connected ->
     (match (progress : Progress.t) with
      | Waiting -> Pp.verbatim "Initializing..."
-     | In_progress { complete; remaining; failed; running_jobs; _ } ->
+     | In_progress
+         { complete
+         ; remaining
+         ; failed
+         ; running_jobs
+         ; goals
+         ; run
+         ; started_at
+         ; action_duration
+         } ->
        let jobs = max running_jobs job_count in
-       Pp.verbatim (progress_status ~complete ~remaining ~failed ~running_jobs:jobs)
+       Pp.verbatim
+         (progress_status
+            ~complete
+            ~remaining
+            ~failed
+            ~running_jobs:jobs
+            ~goals
+            ~run
+            ~started_at
+            ~action_duration
+            ~now)
      | Interrupted -> Pp.verbatim "Restarting current build..."
      | Success ->
+       let completed_suffix = completed_suffix ~include_timing last_completed in
        Pp.tag User_message.Style.Success (Pp.verbatim "Success")
-       |> waiting_for_file_system_changes
+       |> waiting_for_file_system_changes ~completed_suffix
      | Failed ->
+       let completed_suffix = completed_suffix ~include_timing last_completed in
        Pp.tag User_message.Style.Error (had_errors diagnostic_count)
-       |> waiting_for_file_system_changes)
+       |> waiting_for_file_system_changes ~completed_suffix)
 ;;
 
 let status_pp t =
@@ -262,20 +379,28 @@ let status_pp t =
   let+ connection = Lwd.get t.connection
   and+ progress = Lwd.get t.progress
   and+ diagnostics = Lwd.get t.diagnostics
-  and+ jobs = Lwd.get t.jobs in
+  and+ jobs = Lwd.get t.jobs
+  and+ last_completed = Lwd.get t.last_completed
+  and+ now = Lwd.get t.now in
   format_status_from
     ~animate_waiting:true
+    ~include_timing:true
     ~connection
     ~progress
     ~diagnostic_count:(List.length diagnostics)
     ~job_count:(List.length jobs)
+    ~last_completed
+    ~now
 ;;
 
 let format_status_plain t =
   format_status_from
     ~animate_waiting:false
+    ~include_timing:false
     ~connection:(Lwd.peek t.connection)
     ~progress:(Lwd.peek t.progress)
     ~diagnostic_count:(Diagnostic_id_map.cardinal t.diagnostics_map)
     ~job_count:(Job_id_map.cardinal t.jobs_map)
+    ~last_completed:(Lwd.peek t.last_completed)
+    ~now:(Lwd.peek t.now)
 ;;

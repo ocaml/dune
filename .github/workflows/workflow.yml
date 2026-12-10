@@ -241,16 +241,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      # Only main saves this cache, so a pull request needs no exact key: it
-      # restores main's latest entry by prefix through a primary key that is
-      # never saved. The cache only seeds the Nix store; nix develop still
-      # evaluates this checkout and fetches or builds whatever it lacks.
-      - uses: nix-community/cache-nix-action@v7
+      # The nix-cache job keeps, per dev shell, the store paths that no public
+      # substituter serves (here Rocq and its standard library). Restore the
+      # latest entry for this job and realise the shell from it; the rest of
+      # the shell comes from the public substituters as usual. Test jobs never
+      # save, so the key below is never an exact match.
+      - uses: actions/cache/restore@v6
         id: nix-cache
         with:
-          primary-key: nix-${{ runner.os }}-${{ github.job }}--restore-only
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
+          path: ${{ runner.temp }}/nix-cache
+          key: nix-${{ runner.os }}-${{ github.job }}--bin1-restore-only
+          restore-keys: nix-${{ runner.os }}-${{ github.job }}--bin1-
+      # Only a warm-up: if it fails (e.g. a broken cache entry), the test step
+      # below realises the shell from the public substituters on its own.
+      - name: Import the cached store paths
+        if: steps.nix-cache.outputs.cache-matched-key != ''
+        continue-on-error: true
+        run: >-
+          nix develop .#rocq
+          --option extra-substituters "file://$RUNNER_TEMP/nix-cache?trusted=1"
+          -c true
       - run: nix develop .#rocq -c make test-rocq
 
   rocq-native:
@@ -259,13 +269,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      # Restore main's latest entry, as in the rocq job.
-      - uses: nix-community/cache-nix-action@v7
+      - uses: actions/cache/restore@v6
         id: nix-cache
         with:
-          primary-key: nix-${{ runner.os }}-${{ github.job }}--restore-only
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
+          path: ${{ runner.temp }}/nix-cache
+          key: nix-${{ runner.os }}-${{ github.job }}--bin1-restore-only
+          restore-keys: nix-${{ runner.os }}-${{ github.job }}--bin1-
+      # Only a warm-up: if it fails (e.g. a broken cache entry), the test step
+      # below realises the shell from the public substituters on its own.
+      - name: Import the cached store paths
+        if: steps.nix-cache.outputs.cache-matched-key != ''
+        continue-on-error: true
+        run: >-
+          nix develop .#rocq-native
+          --option extra-substituters "file://$RUNNER_TEMP/nix-cache?trusted=1"
+          -c true
       - run: nix develop .#rocq-native -c make test-rocq-native
 
   wasm:
@@ -294,13 +312,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      # Restore main's latest entry, as in the rocq job.
-      - uses: nix-community/cache-nix-action@v7
+      - uses: actions/cache/restore@v6
         id: nix-cache
         with:
-          primary-key: nix-${{ runner.os }}-${{ github.job }}--restore-only
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          save: false
+          path: ${{ runner.temp }}/nix-cache
+          key: nix-${{ runner.os }}-${{ github.job }}--bin1-restore-only
+          restore-keys: nix-${{ runner.os }}-${{ github.job }}--bin1-
+      # Only a warm-up: if it fails (e.g. a broken cache entry), the test step
+      # below realises the shell from the public substituters on its own.
+      - name: Import the cached store paths
+        if: steps.nix-cache.outputs.cache-matched-key != ''
+        continue-on-error: true
+        run: >-
+          nix develop .#ox
+          --option extra-substituters "file://$RUNNER_TEMP/nix-cache?trusted=1"
+          -c true
       - name: Build and test with OxCaml
         run: nix develop -i .#ox -c make test-ox
 

@@ -1,0 +1,24 @@
+(cram
+ (applies_to bytecode-signing.t)
+ (enabled_if
+  (and
+   (= %{system} macosx)
+   (= %{architecture} arm64)))
+ (deps %{bin:ocamlrun}))
+
+(cram
+ (applies_to signing.t)
+ (enabled_if
+  (and
+   (= %{system} macosx)
+   (= %{architecture} arm64)))
+ (deps %{bin:cc} %{bin:codesign}))
+
+(cram
+ (applies_to sigtool-signing.t)
+ (enabled_if
+  (and
+   (= %{system} macosx)
+   (= %{architecture} arm64)
+   %{bin-available:sigtool}))
+ (deps %{bin:cc} %{bin:sigtool}))

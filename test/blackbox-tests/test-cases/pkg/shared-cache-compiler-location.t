@@ -117,17 +117,17 @@ with its own compiler:
   $ export DUNE_CACHE_ROOT=$PWD/dune-cache
   $ (cd a && DUNE_CACHE=enabled dune build ./main.bc ./main.bc.exe)
   $ show a
-  runtime: $PWD/a/_build/_private/default/.pkg/mycaml/target/bin/ocamlrun
+  runtime: searched for in PATH
   stdlib: $PWD/a/_build/_private/default/.pkg/mycaml/target/lib/ocaml
 
-The second workspace should record the location of its own compiler. Currently
-it restores the executables of the first workspace from the shared cache,
-because the rules only know the compiler by its path relative to the build
-directory:
+The bytecode executable searches for ocamlrun, so it no longer depends on where
+the compiler is and the second workspace can restore it from the shared cache.
+The executable that includes the runtime still records the standard library of
+the first workspace:
 
   $ (cd b && DUNE_CACHE=enabled DUNE_TRACE=cache dune build ./main.bc ./main.bc.exe)
   $ show b
-  runtime: $PWD/a/_build/_private/default/.pkg/mycaml/target/bin/ocamlrun
+  runtime: searched for in PATH
   stdlib: $PWD/a/_build/_private/default/.pkg/mycaml/target/lib/ocaml
   $ (cd b \
   >   && dune trace cat \
@@ -148,7 +148,7 @@ the second workspace links its own executables:
   $ (cd a && DUNE_CACHE=enabled-except-user-rules dune build ./main.bc ./main.bc.exe)
   $ (cd b && DUNE_CACHE=enabled-except-user-rules dune build ./main.bc ./main.bc.exe)
   $ show b
-  runtime: $PWD/b/_build/_private/default/.pkg/mycaml/target/bin/ocamlrun
+  runtime: searched for in PATH
   stdlib: $PWD/b/_build/_private/default/.pkg/mycaml/target/lib/ocaml
 
 A `-runtime-search` setting in `ocamlc_flags` is respected:
@@ -175,6 +175,7 @@ only they may be linked with `-runtime-search`:
   $ (cd a && dune trace cat \
   >   | jq_dune -r 'processes | .args.process_args
   >     | select(index("-runtime-search")) | .[index("-o") + 1]')
+  main.bc
 
 A compiler that does not report `bytecode_runtime_id` must not be passed
 `-runtime-search`, which it would reject:

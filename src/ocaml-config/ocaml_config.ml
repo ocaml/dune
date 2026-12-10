@@ -109,6 +109,7 @@ type t =
   ; asm : Prog_and_args.t
   ; asm_cfi_supported : bool
   ; with_frame_pointers : bool
+  ; supports_runtime_search : bool
   ; ext_exe : string
   ; ext_obj : string
   ; ext_asm : string
@@ -165,6 +166,7 @@ let system t = t.system
 let asm t = t.asm
 let asm_cfi_supported t = t.asm_cfi_supported
 let with_frame_pointers t = t.with_frame_pointers
+let supports_runtime_search t = t.supports_runtime_search
 let ext_exe t = t.ext_exe
 let ext_obj t = t.ext_obj
 let ext_asm t = t.ext_asm
@@ -429,6 +431,10 @@ let make vars =
     let system = get vars "system" in
     let asm_cfi_supported = get_bool vars "asm_cfi_supported" in
     let with_frame_pointers = get_bool vars "with_frame_pointers" in
+    (* [-runtime-search] came with the relocatable compiler, which also added
+       [bytecode_runtime_id] to the configuration. Backports of the relocatable
+       compiler to older releases have both, so the version is not enough. *)
+    let supports_runtime_search = Option.is_some (get_opt vars "bytecode_runtime_id") in
     let asm = get_prog_or_dummy_exn vars "asm" in
     let word_size =
       match get_int_opt vars "word_size" with
@@ -511,6 +517,7 @@ let make vars =
     ; asm
     ; asm_cfi_supported
     ; with_frame_pointers
+    ; supports_runtime_search
     ; ext_exe
     ; ext_obj
     ; ext_asm

@@ -37,6 +37,35 @@ display itself is under test.
   > | LC_ALL=C sort
   .github/workflows/multi-repo-build.yml:        default: 'dune build --display short'
   .github/workflows/multi-repo-build.yml:        description: 'Main command to run (default: "dune build --display short")'
+  test/blackbox-tests/shards/rocq/base-unsound.t/run.t:  $ dune build --display short --profile unsound --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/base.t/run.t:  $ dune build --display short --debug-dependency-path @all --always-show-command-line
+  test/blackbox-tests/shards/rocq/compose-installed-corelib.t/run.t:  $ dune build test.vo --display=short --always-show-command-line
+  test/blackbox-tests/shards/rocq/compose-installed-rebuild.t/run.t:  $ dune build --root A --display=short
+  test/blackbox-tests/shards/rocq/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
+  test/blackbox-tests/shards/rocq/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
+  test/blackbox-tests/shards/rocq/no-rebuild-on-dep-change.t:  $ dune build --display=short
+  test/blackbox-tests/shards/rocq/no-stdlib.t/run.t:  $ dune build --display=short bar.vo
+  test/blackbox-tests/shards/rocq/no-stdlib.t/run.t:  $ dune build --display=short foo.vo
+  test/blackbox-tests/shards/rocq/per_file_flags.t/run.t:  $ dune build --display short @all
+  test/blackbox-tests/shards/rocq/public-dep-on-private.t/run.t:  $ dune build --display short --debug-dependency-path
+  test/blackbox-tests/shards/rocq/rec-module.t/run.t:  $ dune build --display short --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/rocq-native/base-unsound.t/run.t:  $ dune build --display short --profile unsound --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/rocq-native/base.t/run.t:  $ dune build --display short --debug-dependency-path @all --always-show-command-line
+  test/blackbox-tests/shards/rocq/rocq-native/compose-installed-corelib.t/run.t:  $ dune build test.vo --display=short --always-show-command-line
+  test/blackbox-tests/shards/rocq/rocq-native/compose-installed-rebuild.t/run.t:  $ dune build --root A --display=short
+  test/blackbox-tests/shards/rocq/rocq-native/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
+  test/blackbox-tests/shards/rocq/rocq-native/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
+  test/blackbox-tests/shards/rocq/rocq-native/native-compose.t/run.t:  $ dune build --profile=release --display short --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/rocq-native/native-single.t/run.t:  $ dune build --profile=release --display short --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/rocq-native/no-stdlib.t/run.t:  $ dune build --display=short bar.vo
+  test/blackbox-tests/shards/rocq/rocq-native/no-stdlib.t/run.t:  $ dune build --display=short foo.vo
+  test/blackbox-tests/shards/rocq/rocq-native/per_file_flags.t/run.t:  $ dune build --display short @all
+  test/blackbox-tests/shards/rocq/rocq-native/public-dep-on-private.t/run.t:  $ dune build --display short --debug-dependency-path
+  test/blackbox-tests/shards/rocq/rocq-native/rec-module.t/run.t:  $ dune build --display short --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/vos-build.t/run.t:  $ dune build --display short --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/vos-build.t/run.t:  $ dune build --display short --debug-dependency-path @all
+  test/blackbox-tests/shards/rocq/vos-build.t/run.t:  $ dune build --display short bar.vos
+  test/blackbox-tests/shards/rocq/vos-build.t/run.t:  $ dune build --display short foo.vos
   test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @a
   test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @b
   test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @c
@@ -72,33 +101,4 @@ display itself is under test.
   test/blackbox-tests/test-cases/pkg/build-progress.t:  $ dune build @pkg-install --display short
   test/blackbox-tests/test-cases/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building"
   test/blackbox-tests/test-cases/pkg/pkg-lock-then-autolock.t:  $ dune exec --display short bar 2>&1 | grep "Building" || echo "no rebuilds"
-  test/blackbox-tests/test-cases/rocq/base-unsound.t/run.t:  $ dune build --display short --profile unsound --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/base.t/run.t:  $ dune build --display short --debug-dependency-path @all --always-show-command-line
-  test/blackbox-tests/test-cases/rocq/compose-installed-corelib.t/run.t:  $ dune build test.vo --display=short --always-show-command-line
-  test/blackbox-tests/test-cases/rocq/compose-installed-rebuild.t/run.t:  $ dune build --root A --display=short
-  test/blackbox-tests/test-cases/rocq/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
-  test/blackbox-tests/test-cases/rocq/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
-  test/blackbox-tests/test-cases/rocq/no-rebuild-on-dep-change.t:  $ dune build --display=short
-  test/blackbox-tests/test-cases/rocq/no-stdlib.t/run.t:  $ dune build --display=short bar.vo
-  test/blackbox-tests/test-cases/rocq/no-stdlib.t/run.t:  $ dune build --display=short foo.vo
-  test/blackbox-tests/test-cases/rocq/per_file_flags.t/run.t:  $ dune build --display short @all
-  test/blackbox-tests/test-cases/rocq/public-dep-on-private.t/run.t:  $ dune build --display short --debug-dependency-path
-  test/blackbox-tests/test-cases/rocq/rec-module.t/run.t:  $ dune build --display short --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/rocq-native/base-unsound.t/run.t:  $ dune build --display short --profile unsound --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/rocq-native/base.t/run.t:  $ dune build --display short --debug-dependency-path @all --always-show-command-line
-  test/blackbox-tests/test-cases/rocq/rocq-native/compose-installed-corelib.t/run.t:  $ dune build test.vo --display=short --always-show-command-line
-  test/blackbox-tests/test-cases/rocq/rocq-native/compose-installed-rebuild.t/run.t:  $ dune build --root A --display=short
-  test/blackbox-tests/test-cases/rocq/rocq-native/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
-  test/blackbox-tests/test-cases/rocq/rocq-native/coqdep-on-rebuild.t/run.t:  $ dune build --display short --debug-dependency-path
-  test/blackbox-tests/test-cases/rocq/rocq-native/native-compose.t/run.t:  $ dune build --profile=release --display short --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/rocq-native/native-single.t/run.t:  $ dune build --profile=release --display short --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/rocq-native/no-stdlib.t/run.t:  $ dune build --display=short bar.vo
-  test/blackbox-tests/test-cases/rocq/rocq-native/no-stdlib.t/run.t:  $ dune build --display=short foo.vo
-  test/blackbox-tests/test-cases/rocq/rocq-native/per_file_flags.t/run.t:  $ dune build --display short @all
-  test/blackbox-tests/test-cases/rocq/rocq-native/public-dep-on-private.t/run.t:  $ dune build --display short --debug-dependency-path
-  test/blackbox-tests/test-cases/rocq/rocq-native/rec-module.t/run.t:  $ dune build --display short --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/vos-build.t/run.t:  $ dune build --display short --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/vos-build.t/run.t:  $ dune build --display short --debug-dependency-path @all
-  test/blackbox-tests/test-cases/rocq/vos-build.t/run.t:  $ dune build --display short bar.vos
-  test/blackbox-tests/test-cases/rocq/vos-build.t/run.t:  $ dune build --display short foo.vos
   test/blackbox-tests/test-cases/select-field/select-validation.t:  $ dune build --display=short

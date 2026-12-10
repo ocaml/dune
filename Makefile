@@ -119,7 +119,7 @@ test-all: $(BIN)
 	DUNE_ROCQ_TEST=enable $(BIN) build @runtest @runtest-js @runtest-rocq @runtest-melange
 
 test-ox: $(BIN)
-	$(BIN) runtest test/blackbox-tests/test-cases/oxcaml
+	$(BIN) runtest test/blackbox-tests/shards/oxcaml
 
 .PHONY: check
 check: $(BIN)

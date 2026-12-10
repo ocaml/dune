@@ -1,0 +1,7 @@
+(rule
+ (with-stdout-to
+  info
+  (progn
+   (echo "profile: %{profile}\n")
+   (system "echo FAKE_OPAM_VAR=$FAKE_OPAM_VAR")
+   (run switch-tool))))

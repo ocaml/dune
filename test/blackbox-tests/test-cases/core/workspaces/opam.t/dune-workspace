@@ -6,3 +6,9 @@
   (name foo-name)
   (profile foo-profile)
   (merlin false)))
+
+(context
+ (opam
+  (root /path/to/opam-root)
+  (switch bar-switch)
+  (name bar-name)))

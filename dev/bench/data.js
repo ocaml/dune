@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796865667945,
+  "lastUpdate": 1796867347210,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721374,6 +721374,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8136998820666665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4d106cbd36f4f7a3475ce436d3dc27a3d2d34c06",
+          "message": "ci: drop dead and non-main cache steps in other workflows (#17648)\n\nRemove cache steps outside the main CI workflow that never help: Nix\ncache restores of prefixes nothing saves anymore, Nix cache saves from\nrelease-candidate branches (only main should write caches), and make the\nrevdeps coverage workflow read-only for caches.\n\n---------\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T02:37:12+01:00",
+          "tree_id": "330e42fc7c6fe87469111ad6ee68650da4ddd338",
+          "url": "https://github.com/ocaml/dune/commit/4d106cbd36f4f7a3475ce436d3dc27a3d2d34c06"
+        },
+        "date": 1796866983708,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.12313903954,
             "unit": "seconds"
           }
         ]

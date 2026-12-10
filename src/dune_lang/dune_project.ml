@@ -917,6 +917,22 @@ let make_packages
              ]))
 ;;
 
+module Memo_package_name = Memo.Map (Package.Name.Map)
+
+let load_opam_template ~read p =
+  match Package.has_opam_file p with
+  | Exists _ -> Memo.return p
+  | Generated | Generated_with_diff ->
+    let open Memo.O in
+    let file =
+      Path.Source.extend_basename (Package.opam_file p) ~suffix:Filename.template
+    in
+    read file
+    >>| (function
+     | None -> p
+     | Some contents -> Package.set_opam_template p { Package.file; contents })
+;;
+
 let parse_packages
       name
       ~info
@@ -927,6 +943,7 @@ let parse_packages
       opam_file_location
       ~generate_opam_files
       opam_packages
+      ~read
   =
   forbid_opam_files_relative_to_project opam_file_location opam_packages;
   let open Memo.O in
@@ -947,6 +964,7 @@ let parse_packages
           ~opam_file_location
           packages
           name))
+  >>= Memo_package_name.parallel_map ~f:(fun _ p -> load_opam_template ~read p)
   >>| Package.Name.Map.map ~f:(fun p ->
     let info = Package_info.superpose info (Package.info p) in
     let version =
@@ -1047,7 +1065,8 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
           ]
         [ Pp.text "The (pkg ...) stanza is only valid in dune-workspace files." ])
   in
-  fun (opam_packages : (Loc.t * Package.t Memo.t) Package.Name.Map.t) ->
+  fun (opam_packages : (Loc.t * Package.t Memo.t) Package.Name.Map.t)
+    ~(read : Path.Source.t -> string option Memo.t) ->
     let opam_file_location =
       Option.value opam_file_location ~default:(opam_file_location_default ~lang)
     in
@@ -1064,6 +1083,7 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
         opam_file_location
         ~generate_opam_files
         opam_packages
+        ~read
     in
     let name =
       match name with
@@ -1160,14 +1180,25 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
     }
 ;;
 
+let read_exn ~read file =
+  let open Memo.O in
+  read file
+  >>| function
+  | Some contents -> contents
+  | None ->
+    User_error.raise
+      ~loc:(Loc.in_file (Path.source file))
+      [ Pp.text "File does not exist." ]
+;;
+
 let load_dune_project ~read ~dir opam_packages : t Memo.t =
   let file = Path.Source.relative_fname dir filename in
   let open Memo.O in
   let* lexbuf =
-    let+ contents = read file in
+    let+ contents = read_exn ~read file in
     Lexbuf.from_string contents ~fname:(Path.Source.to_string file)
   in
-  parse_contents lexbuf ~f:(fun lang -> parse ~dir ~lang ~file) opam_packages
+  parse_contents lexbuf ~f:(fun lang -> parse ~dir ~lang ~file) opam_packages ~read
 ;;
 
 let gen_load ~read ~dir ~files ~infer_from_opam_files ~load_opam_file_with_contents
@@ -1182,7 +1213,7 @@ let gen_load ~read ~dir ~files ~infer_from_opam_files ~load_opam_file_with_conte
         let opam_file = Path.Source.relative_fname dir fn in
         let loc = Loc.in_file (Path.source opam_file) in
         let pkg =
-          let+ contents = read opam_file in
+          let+ contents = read_exn ~read opam_file in
           load_opam_file_with_contents ~contents opam_file name
         in
         (name, (loc, pkg)) :: acc)
@@ -1193,7 +1224,6 @@ let gen_load ~read ~dir ~files ~infer_from_opam_files ~load_opam_file_with_conte
   else if infer_from_opam_files && not (Package.Name.Map.is_empty opam_packages)
   then
     let+ opam_packages =
-      let module Memo_package_name = Memo.Map (Package.Name.Map) in
       Memo_package_name.parallel_map opam_packages ~f:(fun _ (_loc, pkg) -> pkg)
     in
     Some (infer Package_info.empty ~dir opam_packages)
@@ -1202,7 +1232,12 @@ let gen_load ~read ~dir ~files ~infer_from_opam_files ~load_opam_file_with_conte
 
 let load =
   let read source =
-    Dune_engine.Fs_memo.file_contents (Path.Outside_build_dir.In_source_dir source)
+    let open Memo.O in
+    let path = Path.Outside_build_dir.In_source_dir source in
+    Dune_engine.Fs_memo.file_exists path
+    >>= function
+    | false -> Memo.return None
+    | true -> Dune_engine.Fs_memo.file_contents path >>| Option.some
   in
   gen_load ~read
 ;;

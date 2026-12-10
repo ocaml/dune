@@ -6,6 +6,10 @@ open Stdune
     [content] and stores [p] as the location of the OPAM file. *)
 val opam_file_of_string_exn : contents:string -> Path.t -> OpamFile.OPAM.t
 
+(** Like [opam_file_of_string_exn] but for the contents of an
+    [<package>.opam.template] file, which may omit the [opam-version] field. *)
+val opam_file_of_template_exn : contents:string -> Path.t -> OpamFile.OPAM.t
+
 (** [opam_file_of_path p] reads the file at path [p] and creates an
     [OpamFile.OPAM.t] from the contents *)
 val opam_file_of_path : Path.t -> OpamFile.OPAM.t

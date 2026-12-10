@@ -24,12 +24,30 @@ let loc_of_opam_pos
   Loc.create ~start ~stop
 ;;
 
-let opam_file_of_string_exn ~contents path =
+let opam_file_of_string_gen_exn ~template ~contents path =
   let filename = Path.to_absolute_filename path |> OpamFilename.raw in
   let pos = OpamTypesBase.pos_file filename in
   try
     let syntax = OpamFile.Syntax.of_string (OpamFile.make filename) contents in
-    OpamPp.parse OpamFile.OPAM.pp_raw_fields ~pos syntax.file_contents
+    let items =
+      if
+        template
+        && not
+             (List.exists syntax.file_contents ~f:(fun item ->
+                match item.pelem with
+                | Variable ({ pelem = "opam-version"; _ }, _) -> true
+                | Variable _ | Section _ -> false))
+      then
+        (* Templates are appended to a generated opam file which sets
+           [opam-version], so they usually omit it. *)
+        OpamTypesBase.nullify_pos
+          (Variable
+             ( OpamTypesBase.nullify_pos "opam-version"
+             , OpamTypesBase.nullify_pos (String "2.0") ))
+        :: syntax.file_contents
+      else syntax.file_contents
+    in
+    OpamPp.parse OpamFile.OPAM.pp_raw_fields ~pos items
   with
   | OpamPp.Bad_version (_, message) ->
     User_error.raise
@@ -43,6 +61,9 @@ let opam_file_of_string_exn ~contents path =
     in
     User_error.raise ~loc [ Pp.text "unable to parse opam file"; Pp.text message ]
 ;;
+
+let opam_file_of_string_exn = opam_file_of_string_gen_exn ~template:false
+let opam_file_of_template_exn = opam_file_of_string_gen_exn ~template:true
 
 let opam_file_of_path path =
   let contents = Io.read_file_exn ~binary:true path in

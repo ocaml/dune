@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796863438466,
+  "lastUpdate": 1796864171161,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721200,6 +721200,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6180899830733337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9d56a1ab3cdceb4ed94443c5481c9439d866ac28",
+          "message": "ci: make the Ubuntu opam job build-only (#17637)\n\nKeep the Ubuntu opam job as a build check for the opam switch and system\nGCC on PRs and `main`, but skip its test suite to avoid duplicating\n`nix-test`. The coverage superset claim is based on Linux Nix and macOS\nopam traces plus the cram gates; no Ubuntu opam trace was compared. The\nthree `INSIDE_NIX`-gated Merlin/Melange tests rely on macOS opam until\nthe separate `INSIDE_NIX` fix PR lands. The macOS opam job also\ncontinues to run `completion/powershell.t`.\n\n`workflow.yml` and `workflow-main.yml` are generated from\n`workflow.yml.in` with `ci/update_version.exe --variant pr` and\n`--variant main`, respectively.",
+          "timestamp": "2026-12-10T01:36:09+01:00",
+          "tree_id": "b0dfc7d400d846bb33c46977beb70b88fe5183df",
+          "url": "https://github.com/ocaml/dune/commit/9d56a1ab3cdceb4ed94443c5481c9439d866ac28"
+        },
+        "date": 1796863806221,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1603169291333333,
             "unit": "seconds"
           }
         ]

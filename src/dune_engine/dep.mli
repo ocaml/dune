@@ -3,11 +3,17 @@ open Import
 type t = private
   | Env of Env.Var.t
   | File of Path.t
+  | Unsandboxed_file of Path.t
   | Alias of Alias.t
   | File_selector of File_selector.t
   | Universe
 
 val file : Path.t -> t
+
+(** Like [file], except the path is not linked into the sandbox of sandboxed
+    rules and actions. *)
+val unsandboxed_file : Path.t -> t
+
 val env : Env.Var.t -> t
 val universe : t
 val file_selector : File_selector.t -> t
@@ -94,6 +100,10 @@ module Facts : sig
 
   (** Return all file paths, expanding aliases if [expand_aliases = true]. *)
   val paths : t -> expand_aliases:bool -> Path.Set.t
+
+  (** Return [(sandboxed, unsandboxed)] file paths for staging a sandbox,
+      expanding aliases if [expand_aliases = true]. *)
+  val sandbox_paths : t -> expand_aliases:bool -> Path.Set.t * Path.Set.t
 
   (** Create a single [Fact.Files.t] from all the paths contained in a list of
       fact maps. Does so while preserving as much sharing as possible with the

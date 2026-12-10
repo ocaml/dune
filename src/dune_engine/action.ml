@@ -290,7 +290,7 @@ let runs_process t =
 let maybe_sandbox_path sandbox p =
   match Path.as_in_build_dir p with
   | None -> p
-  | Some p -> Path.build (Sandbox.map_path sandbox p)
+  | Some p -> Path.build (Sandbox.map_dep_path sandbox p)
 ;;
 
 let optional_diff_targets =

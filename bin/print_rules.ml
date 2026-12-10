@@ -200,23 +200,47 @@ let dep_repr =
     "dep"
     [ Repr.case "glob" file_selector_repr ~proj:(function
         | Dep.File_selector selector -> Some selector
-        | Dep.Env _ | Dep.File _ | Dep.Alias _ | Dep.Universe -> None)
+        | Dep.Env _ | Dep.File _ | Dep.Unsandboxed_file _ | Dep.Alias _ | Dep.Universe ->
+          None)
     ; Repr.case "Env" Repr.string ~proj:(function
         | Dep.Env var -> Some (Env.Var.to_string var)
-        | Dep.File_selector _ | Dep.File _ | Dep.Alias _ | Dep.Universe -> None)
+        | Dep.File_selector _
+        | Dep.File _
+        | Dep.Unsandboxed_file _
+        | Dep.Alias _
+        | Dep.Universe -> None)
     ; Repr.case "File" path_repr ~proj:(function
-        | Dep.File path -> Some path
+        | Dep.File path | Dep.Unsandboxed_file path -> Some path
         | Dep.File_selector _ | Dep.Env _ | Dep.Alias _ | Dep.Universe -> None)
     ; Repr.case "Alias" alias_repr ~proj:(function
         | Dep.Alias alias -> Some alias
-        | Dep.File_selector _ | Dep.Env _ | Dep.File _ | Dep.Universe -> None)
+        | Dep.File_selector _
+        | Dep.Env _
+        | Dep.File _
+        | Dep.Unsandboxed_file _
+        | Dep.Universe -> None)
     ; Repr.case0 "Universe" ~test:(function
         | Dep.Universe -> true
-        | Dep.File_selector _ | Dep.Env _ | Dep.File _ | Dep.Alias _ -> false)
+        | Dep.File_selector _
+        | Dep.Env _
+        | Dep.File _
+        | Dep.Unsandboxed_file _
+        | Dep.Alias _ -> false)
     ]
 ;;
 
-let deps_repr = Repr.view (Repr.list dep_repr) ~to_:Dep.Set.to_list
+let deps_repr =
+  Repr.view (Repr.list dep_repr) ~to_:(fun deps ->
+    Dep.Set.fold deps ~init:Dep.Set.empty ~f:(fun dep acc ->
+      let dep =
+        match dep with
+        | Unsandboxed_file p -> Dep.file p
+        | dep -> dep
+      in
+      Dep.Set.add acc dep)
+    |> Dep.Set.to_list)
+;;
+
 let action_repr = Repr.view syntax_repr ~to_:(encode_action ~dir:Path.root)
 
 let target_names ~root names =

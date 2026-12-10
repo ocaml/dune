@@ -1027,7 +1027,7 @@ module Unprocessed = struct
        let only_files =
          Dep.Map.for_alli facts ~f:(fun dep _ ->
            match (dep : Dep.t) with
-           | File _ | File_selector _ -> true
+           | File _ | Unsandboxed_file _ | File_selector _ -> true
            | Env _ | Alias _ | Universe -> false)
        in
        let pp_deps =
@@ -1148,7 +1148,7 @@ module Unprocessed = struct
         in
         if
           Dep.Set.for_all deps ~f:(function
-            | File _ | File_selector _ -> true
+            | File _ | Unsandboxed_file _ | File_selector _ -> true
             | Env _ | Alias _ | Universe -> false)
         then ppx_deps_of_builder (Action_builder.ignore env)
         else Action_builder.return ((), None)

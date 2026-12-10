@@ -9,6 +9,10 @@ val root : t -> Path.t option
 (** [map_path t p] returns the path corresponding to [p] inside the sandbox. *)
 val map_path : t -> Path.Build.t -> Path.Build.t
 
+(** [map_dep_path t p] maps [p] into the sandbox unless [p] is covered by an
+    unsandboxed dependency and not by a sandboxed dependency. *)
+val map_dep_path : t -> Path.Build.t -> Path.Build.t
+
 val add_deps : t -> Dep.Facts.t -> expand_aliases:bool -> unit Fiber.t
 
 (** Run [f] with a sandboxing context.
@@ -21,6 +25,7 @@ val with_
   -> rule_loc:Loc.t
   -> dirs:Path.Build.Set.t
   -> deps:Path.Set.t
+  -> unsandboxed_deps:Path.Set.t
   -> rule_dir:Path.Build.t
   -> rule_digest:Digest.t
   -> targets:Targets.Validated.t

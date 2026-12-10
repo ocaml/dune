@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796919381155,
+  "lastUpdate": 1796920245151,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722052,6 +722052,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2405182547666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "43c5b4569418a0a5a50b53f92b9d1d7ebfdc98b9",
+          "message": "feat(monitor): move dune monitor to standalone dune-monitor package and remove --display tui (#17564)\n\n## Description\n\nMove `dune monitor` into its own standalone `dune-monitor` package under\n`otherlibs/dune-monitor` built on Lwt, `dune-rpc-lwt`, Notty, and Lwd,\nand\nremove `--display tui` along with vendored `lwd`, `notty`, and unused\n`uutf`.\n\n- Add the `dune-monitor` package with tabbed Notty/Lwd views for\ndiagnostics,\nrunning jobs, and live `<build-dir>/trace.csexp` events, plus an\nautomatic\n  non-TTY/`--plain` fallback.\n- Redirect `dune monitor` to the external `dune-monitor` binary\n(checking next\n  to `dune` and on `PATH`), failing with an actionable hint if missing.\n- Remove `--display tui`, `(display tui)`, and `src/dune_tui`, raising\nan error\n  pointing users to `dune monitor`.\n- Unvendor `vendor/lwd`, `vendor/notty`, and `vendor/uutf` and drop them\nfrom\n  `boot/libs.ml`.\n\n## Related Issue and Motivation\n\nFixes #14121",
+          "timestamp": "2026-12-11T00:21:10+08:00",
+          "tree_id": "aaef3e023c5171022c637bc68cfd5130f06e4a79",
+          "url": "https://github.com/ocaml/dune/commit/43c5b4569418a0a5a50b53f92b9d1d7ebfdc98b9"
+        },
+        "date": 1796919990282,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.575617318593333,
             "unit": "seconds"
           }
         ]

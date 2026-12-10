@@ -1,0 +1,23 @@
+name: Needs rebase
+# Fails while the pull request has the needs-rebase label, e.g. after a
+# change to main that moved files the pull request adds. Remove the label
+# once the branch is rebased. The check only blocks merging if it is a
+# required status check for main.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  needs-rebase:
+    name: Needs rebase
+    # Only labelled pull requests start a job; the others skip it.
+    if: contains(github.event.pull_request.labels.*.name, 'needs-rebase')
+    runs-on: ubuntu-slim
+    steps:
+      - name: Fail until the pull request is rebased
+        run: |
+          echo "::error::This pull request is labelled needs-rebase. Rebase it on main, then remove the label."
+          exit 1

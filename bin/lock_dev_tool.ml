@@ -290,10 +290,11 @@ let lock_ocamlformat () =
   lock_dev_tool_at_version Ocamlformat version
 ;;
 
-(* A tool group inheriting [context] must use the version locked by [context]
-   of its compiler and of the [shared_packages], and of everything these
-   depend on. This is expressed as conflicts with every other version, so that
-   the packages the tools do not need are not added to their solution. *)
+(* A tool group inheriting [context] must use the version locked by [context] of
+   its compiler and of the [shared_packages], and of everything these depend
+   on. This is expressed as conflicts with every other version, because
+   depending explicitely on the required version would pull all packages,
+   including ones that may not be needed. *)
 let inherited_conflicts (group : Workspace.Tool_group.t) ~context ~shared_packages =
   let open Memo.O in
   let+ lock_dir = Dune_rules.Lock_dir.get_exn context

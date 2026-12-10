@@ -6,10 +6,11 @@
 # main that was neither created nor accessed since the first attempt of this
 # run started (less MARGIN_SECONDS, for clock skew) and was last accessed
 # more than GRACE_SECONDS ago. Then append a table of the remaining entries
-# to GITHUB_STEP_SUMMARY.
+# to GITHUB_STEP_SUMMARY, and warn if what remains is at least 90% of
+# BUDGET_BYTES.
 #
 # Environment: GH_TOKEN, GH_REPO, GITHUB_RUN_ID, GITHUB_STEP_SUMMARY,
-# MARGIN_SECONDS, GRACE_SECONDS.
+# MARGIN_SECONDS, GRACE_SECONDS, BUDGET_BYTES.
 
 set -euo pipefail
 
@@ -53,6 +54,9 @@ done <<<"$doomed"
 echo "Freed: $freed bytes ($((freed / 1048576)) MiB)"
 left=$((total - freed))
 echo "Remaining: $left bytes ($((left / 1048576)) MiB)"
+if [ $((left * 10)) -ge $((BUDGET_BYTES * 9)) ]; then
+  echo "::warning::Caches use $left bytes, at least 90% of the $BUDGET_BYTES byte budget"
+fi
 deleted_ids=$(printf '%s\n' "${deleted[@]}" | jq -s .)
 jq -r --argjson deleted "$deleted_ids" '
   def mib: . / 1048576 | floor;

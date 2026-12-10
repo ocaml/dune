@@ -24,11 +24,21 @@ let with_lib_deps (t : Context.t) merlin_ident ~dir ~f =
   match Context.merlin t with
   | false -> f ()
   | true ->
+    let* scope = Scope.DB.find_by_dir dir in
     let prefix =
-      Merlin_ident.merlin_file_path dir merlin_ident
-      |> Path.build
-      |> Build_system.build_file
-      |> Action_builder.record_success
+      match Dune_project.merlin_db (Scope.project scope) with
+      | false ->
+        Merlin_ident.merlin_file_path dir merlin_ident
+        |> Path.build
+        |> Build_system.build_file
+        |> Action_builder.record_success
+      | true ->
+        Merlin_ident.merlin_alias dir merlin_ident
+        |> Dep.alias
+        |> Dep.Set.singleton
+        |> Build_system.build_deps
+        |> Memo.map ~f:ignore
+        |> Action_builder.record_success
     in
     Rules.prefix_rules prefix ~f
 ;;

@@ -3,12 +3,17 @@
  (inline_tests)
  (libraries
   stdune
+  csexp
   dune_digest
   dune_engine
+  dune_lang
   dune_rules
   dune_tests_common
   fiber
+  lmdb
   memo
-  predicate_lang)
+  ocaml
+  predicate_lang
+  re)
  (preprocess
   (pps ppx_expect)))

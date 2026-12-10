@@ -45,4 +45,13 @@ module Per_item : sig
   val find : 'a t -> Module_name.Path.t -> 'a
 
   val explicit_references : 'a t -> key list
+
+  module Mode : sig
+    type t =
+      | Legacy
+      | Path
+  end
+
+  val to_mapping : 'a t -> 'a * ((Mode.t * Module_name.Path.t) list * 'a) list
+  val of_mapping : default:'a -> ((Mode.t * Module_name.Path.t) list * 'a) list -> 'a t
 end

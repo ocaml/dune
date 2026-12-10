@@ -112,6 +112,101 @@ end = struct
   ;;
 
   module Merlin = Dune_rules.Merlin
+  module Merlin_db = Dune_rules.Merlin_db
+
+  module Db_reader = struct
+    type state =
+      { dev : int
+      ; ino : int
+      ; ro : Merlin_db.ro
+      ; mutable cached_txnid : int
+      ; dir_cache : (Merlin.Processed.t list, string) result String.Table.t
+      }
+
+    let current : state option ref = ref None
+
+    let close () =
+      match !current with
+      | None -> ()
+      | Some { ro; _ } ->
+        current := None;
+        Merlin_db.close_ro ro
+    ;;
+
+    let exists () =
+      let data_file = Path.relative (Merlin_db.default_dir ()) "data.mdb" in
+      Fpath.exists (Path.to_string data_file)
+    ;;
+
+    let get () =
+      let dir = Merlin_db.default_dir () in
+      let data_file = Path.relative dir "data.mdb" in
+      match Unix.stat (Path.to_string data_file) with
+      | exception Unix.Unix_error _ ->
+        close ();
+        Ok None
+      | { Unix.st_dev = dev; st_ino = ino; _ } ->
+        (match !current with
+         | Some ({ dev = d; ino = i; _ } as st) when Int.equal dev d && Int.equal ino i ->
+           Ok (Some st)
+         | Some _ | None ->
+           close ();
+           (match Merlin_db.open_ro ~dir with
+            | Ok (Some ro) ->
+              let st =
+                { dev; ino; ro; cached_txnid = -1; dir_cache = String.Table.create 32 }
+              in
+              current := Some st;
+              Ok (Some st)
+            | Ok None -> Ok None
+            | Error _ as err -> err))
+    ;;
+
+    let read_dir st ~ctx ~dir =
+      let txnid = Merlin_db.last_txnid st.ro in
+      if not (Int.equal txnid st.cached_txnid)
+      then (
+        st.cached_txnid <- txnid;
+        String.Table.clear st.dir_cache);
+      let cache_key = Context_name.to_string ctx ^ "\000" ^ Path.Source.to_string dir in
+      String.Table.find_or_add st.dir_cache cache_key ~f:(fun _ ->
+        match Merlin_db.read_dir st.ro ~ctx ~dir with
+        | Error _ as err -> err
+        | Ok entries ->
+          Ok
+            (List.map entries ~f:(fun (_, resolved) ->
+               Merlin.Processed.of_db_entry resolved)))
+    ;;
+  end
+
+  let uses_merlin_db_cache : bool String.Table.t = String.Table.create 32
+
+  let uses_merlin_db src_dir =
+    if not (Db_reader.exists ())
+    then (
+      Db_reader.close ();
+      Fiber.return false)
+    else (
+      let key = Path.Source.to_string src_dir in
+      match String.Table.find uses_merlin_db_cache key with
+      | Some b -> Fiber.return b
+      | None ->
+        let+ b =
+          Memo.run
+            (let open Memo.O in
+             let+ dir = Source_tree.nearest_dir src_dir in
+             Source_tree.Dir.project dir |> Dune_project.merlin_db)
+        in
+        String.Table.set uses_merlin_db_cache key b;
+        b)
+  ;;
+
+  let no_config_error file =
+    Path.Build.drop_build_context_exn file
+    |> Path.Source.to_string_maybe_quoted
+    |> Printf.sprintf "No config found for file %s. Try calling 'dune build'."
+    |> Merlin_conf.make_error
+  ;;
 
   let load_merlin_file file =
     (* We search for an appropriate merlin configuration in the current
@@ -135,11 +230,39 @@ end = struct
     match find_closest path None (get_merlin_files_paths path) with
     | Ok config -> config
     | Error (Some msg) -> Merlin_conf.make_error msg
-    | Error None ->
-      Path.Build.drop_build_context_exn file
-      |> Path.Source.to_string_maybe_quoted
-      |> Printf.sprintf "No config found for file %s. Try calling 'dune build'."
-      |> Merlin_conf.make_error
+    | Error None -> no_config_error file
+  ;;
+
+  let load_merlin_from_db ~ctx file =
+    match Db_reader.get () with
+    | Error msg -> Merlin_conf.make_error msg
+    | Ok None -> no_config_error file
+    | Ok (Some st) ->
+      let rec find_closest dir first_error =
+        match Db_reader.read_dir st ~ctx ~dir with
+        | Error msg ->
+          let first_error = Option.first_some first_error (Some msg) in
+          (match Path.Source.parent dir with
+           | Some parent -> find_closest parent first_error
+           | None -> Error first_error)
+        | Ok configs ->
+          let rec check_entries = function
+            | [] ->
+              (match Path.Source.parent dir with
+               | Some parent -> find_closest parent first_error
+               | None -> Error first_error)
+            | config :: rest ->
+              (match Merlin.Processed.get config ~file with
+               | Some sexp -> Ok sexp
+               | None -> check_entries rest)
+          in
+          check_entries configs
+      in
+      let start_dir = Path.Build.parent_exn file |> Path.Build.drop_build_context_exn in
+      (match find_closest start_dir None with
+       | Ok config -> config
+       | Error (Some msg) -> Merlin_conf.make_error msg
+       | Error None -> no_config_error file)
   ;;
 
   (* [to_local p] makes path [p] relative to the project's root. [p] can be: -
@@ -172,40 +295,82 @@ end = struct
     match to_local file with
     | Error s -> Fiber.return (Error s)
     | Ok file ->
+      let src_path = Path.Source.of_local file in
       (match Dune_engine.Context_name.is_default selected_context with
        | false ->
          Fiber.return
-           (Ok (Path.Build.append_local (Context_name.build_dir selected_context) file))
+           (Ok
+              ( selected_context
+              , src_path
+              , Path.Build.append_local (Context_name.build_dir selected_context) file ))
        | true ->
          let+ workspace = Memo.run (Workspace.workspace ()) in
          (match workspace.merlin_context with
           | None -> Error "no merlin context configured"
           | Some context ->
-            Ok (Path.Build.append_local (Context_name.build_dir context) file)))
+            Ok
+              ( context
+              , src_path
+              , Path.Build.append_local (Context_name.build_dir context) file )))
   ;;
 
   let print_merlin_conf ~selected_context file =
-    to_local ~selected_context file
-    >>| (function
-     | Error s -> Merlin_conf.make_error s
-     | Ok file -> load_merlin_file file)
-    >>| Merlin_conf.to_stdout
+    let* res = to_local ~selected_context file in
+    let* conf =
+      match res with
+      | Error s -> Fiber.return (Merlin_conf.make_error s)
+      | Ok (ctx, src_path, file) ->
+        let src_dir =
+          Path.Source.parent src_path |> Option.value ~default:Path.Source.root
+        in
+        let+ use_db = uses_merlin_db src_dir in
+        if use_db then load_merlin_from_db ~ctx file else load_merlin_file file
+    in
+    Merlin_conf.to_stdout conf;
+    Fiber.return ()
+  ;;
+
+  let dump_from_db ~ctx ~dir ~print =
+    Fun.protect ~finally:Db_reader.close (fun () ->
+      match Db_reader.get () with
+      | Error msg -> Printf.eprintf "%s\n" msg
+      | Ok None -> print []
+      | Ok (Some st) ->
+        (match Db_reader.read_dir st ~ctx ~dir with
+         | Error msg -> Printf.eprintf "%s\n" msg
+         | Ok configs -> List.map configs ~f:(fun c -> Ok c) |> print))
   ;;
 
   let dump ~selected_context ~format s =
-    to_local ~selected_context s
-    >>| function
-    | Error mess -> Printf.eprintf "%s\n%!" mess
-    | Ok path -> get_merlin_files_paths path |> Merlin.Processed.print_files format
+    let* res = to_local ~selected_context s in
+    match res with
+    | Error mess ->
+      Printf.eprintf "%s\n%!" mess;
+      Fiber.return ()
+    | Ok (ctx, src_dir, path) ->
+      let+ use_db = uses_merlin_db src_dir in
+      if use_db
+      then dump_from_db ~ctx ~dir:src_dir ~print:(Merlin.Processed.print_configs format)
+      else get_merlin_files_paths path |> Merlin.Processed.print_files format
   ;;
 
   let dump_dot_merlin ~selected_context s =
-    to_local ~selected_context s
-    >>| function
-    | Error mess -> Printf.eprintf "%s\n%!" mess
-    | Ok path ->
-      let files = get_merlin_files_paths path in
-      Merlin.Processed.print_generic_dot_merlin files
+    let* res = to_local ~selected_context s in
+    match res with
+    | Error mess ->
+      Printf.eprintf "%s\n%!" mess;
+      Fiber.return ()
+    | Ok (ctx, src_dir, path) ->
+      let+ use_db = uses_merlin_db src_dir in
+      if use_db
+      then
+        dump_from_db
+          ~ctx
+          ~dir:src_dir
+          ~print:Merlin.Processed.print_generic_dot_merlin_configs
+      else (
+        let files = get_merlin_files_paths path in
+        Merlin.Processed.print_generic_dot_merlin files)
   ;;
 
   let start ~selected_context () =
@@ -220,7 +385,9 @@ end = struct
         Merlin_conf.to_stdout (Merlin_conf.make_error msg);
         main ()
     in
-    main ()
+    Fiber.finalize main ~finally:(fun () ->
+      Db_reader.close ();
+      Fiber.return ())
   ;;
 end
 

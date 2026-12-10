@@ -99,6 +99,7 @@ type t =
   ; pins : Pin_stanza.Project.t
   ; cram : bool
   ; gitignore : bool
+  ; merlin_db : bool
   ; expand_aliases_in_sandbox : bool
   ; opam_file_location : [ `Relative_to_project | `Inside_opam_directory ]
   ; including_hidden_packages : Package.t Package.Name.Map.t
@@ -182,6 +183,7 @@ let to_dyn
       ; pins
       ; cram
       ; gitignore
+      ; merlin_db
       ; expand_aliases_in_sandbox
       ; opam_file_location
       ; including_hidden_packages = _
@@ -218,6 +220,7 @@ let to_dyn
     ; "pins", Pin_stanza.Project.to_dyn pins
     ; "cram", bool cram
     ; "gitignore", bool gitignore
+    ; "merlin_db", bool merlin_db
     ; "allow_approximate_merlin", opaque allow_approximate_merlin
     ; "expand_aliases_in_sandbox", bool expand_aliases_in_sandbox
     ; ( "opam_file_location"
@@ -512,6 +515,7 @@ let accept_alternative_dune_file_name_default ~(lang : Lang.Instance.t) =
 
 let cram_default ~(lang : Lang.Instance.t) = lang.version >= (3, 0)
 let gitignore_default ~lang:_ = false
+let merlin_db_default ~lang:_ = false
 let expand_aliases_in_sandbox_default ~lang:_ = false
 
 let use_standard_c_and_cxx_flags_default ~(lang : Lang.Instance.t) =
@@ -586,6 +590,7 @@ let infer ~dir info packages =
   let strict_package_deps = strict_package_deps_default ~lang in
   let cram = cram_default ~lang in
   let gitignore = gitignore_default ~lang in
+  let merlin_db = merlin_db_default ~lang in
   let expand_aliases_in_sandbox = expand_aliases_in_sandbox_default ~lang in
   let root = dir in
   let opam_file_location = opam_file_location_default ~lang in
@@ -618,6 +623,7 @@ let infer ~dir info packages =
   ; strict_package_deps
   ; cram
   ; gitignore
+  ; merlin_db
   ; expand_aliases_in_sandbox
   ; opam_file_location
   ; including_hidden_packages = packages
@@ -651,6 +657,7 @@ let encode : t -> Dune_sexp.t list =
       ; strict_package_deps
       ; cram
       ; gitignore
+      ; merlin_db
       ; subst_config
         (* The next three fields all get parsed out from the `using` stanza, but
            we don't need them for project initialization. They should be
@@ -728,6 +735,9 @@ let encode : t -> Dune_sexp.t list =
       ; (if Bool.equal gitignore (gitignore_default ~lang)
          then None
          else Some (constr "gitignore" Toggle.encode (Toggle.of_bool gitignore)))
+      ; (if Bool.equal merlin_db (merlin_db_default ~lang)
+         then None
+         else Some (constr "merlin_db" Toggle.encode (Toggle.of_bool merlin_db)))
       ; flag
           "expand_aliases_in_sandbox"
           expand_aliases_in_sandbox
@@ -804,6 +814,7 @@ let strict_package_deps t = t.strict_package_deps
 let allow_approximate_merlin t = t.allow_approximate_merlin
 let cram t = t.cram
 let gitignore t = t.gitignore
+let merlin_db t = t.merlin_db
 let info t = t.info
 let pins t = t.pins
 
@@ -1016,6 +1027,7 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
     field_o_b "strict_package_deps" ~check:(Syntax.since Stanza.syntax (2, 3))
   and+ cram = Toggle.field "cram" ~check:(Syntax.since Stanza.syntax (2, 7))
   and+ gitignore = Toggle.field "gitignore" ~check:(Syntax.since Stanza.syntax (3, 26))
+  and+ merlin_db = Toggle.field "merlin_db" ~check:(Syntax.since Stanza.syntax (3, 26))
   and+ expand_aliases_in_sandbox =
     field_o_b "expand_aliases_in_sandbox" ~check:(Syntax.since Stanza.syntax (3, 0))
   and+ opam_file_location =
@@ -1108,6 +1120,11 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
       | None -> gitignore_default ~lang
       | Some t -> Toggle.enabled t
     in
+    let merlin_db =
+      match merlin_db with
+      | None -> merlin_db_default ~lang
+      | Some t -> Toggle.enabled t
+    in
     let expand_aliases_in_sandbox =
       Option.value
         expand_aliases_in_sandbox
@@ -1153,6 +1170,7 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
     ; pins
     ; cram
     ; gitignore
+    ; merlin_db
     ; expand_aliases_in_sandbox
     ; opam_file_location
     ; including_hidden_packages = packages

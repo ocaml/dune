@@ -28,6 +28,7 @@ module Exe_rules = Exe_rules
 module Lib_rules = Lib_rules
 module Obj_dir = Obj_dir
 module Merlin_ident = Merlin_ident
+module Merlin_db = Merlin_db
 module Merlin = Merlin
 module Ml_sources = Ml_sources
 module Scope = Scope

@@ -87,7 +87,7 @@ jobs:
           tool: "customSmallerIsBetter"
           output-file-path: bench/synthetic-watch/synthetic-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          auto-push: true
+          auto-push: false
           # Ratio indicating how worse the current benchmark result is.
           # 175% means if last build took 40s and current takes >70s, it will trigger an alert
           alert-threshold: "225%"
@@ -118,7 +118,8 @@ jobs:
           tool: "customSmallerIsBetter"
           output-file-path: bench/synthetic/synthetic-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          auto-push: true
+          auto-push: false
+          skip-fetch-gh-pages: true
           # Ratio indicating how worse the current benchmark result is.
           # 150% means if last build took 40s and current takes >60s, it will trigger an alert
           alert-threshold: "225%"
@@ -145,7 +146,8 @@ jobs:
           tool: "customSmallerIsBetter"
           output-file-path: bench/synthetic/synthetic-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          auto-push: true
+          auto-push: false
+          skip-fetch-gh-pages: true
           # Ratio indicating how worse the current benchmark result is.
           # 150% means if last build took 40s and current takes >60s, it will trigger an alert
           alert-threshold: "225%"
@@ -154,3 +156,13 @@ jobs:
           comment-on-alert: true
           # Mention @jchavarri in the commit comment
           alert-comment-cc-users: '@jchavarri'
+
+      # The steps above commit to a local gh-pages branch, the first one
+      # after fetching it. Push all the results at once, including those
+      # recorded before a failing alert.
+      - name: Push benchmark results
+        if: ${{ !cancelled() }}
+        run: |
+          if git rev-parse --verify --quiet refs/heads/gh-pages; then
+            git push origin gh-pages:gh-pages
+          fi

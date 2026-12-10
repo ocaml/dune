@@ -1,0 +1,162 @@
+# EXPERIMENT: macOS test speed. Do not merge.
+name: exp-macos-speed
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  macos:
+    name: ${{ matrix.variant }} (${{ matrix.repeat }})
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        repeat: [1, 2]
+        variant: [baseline, nospotlight, ramdisk, both, all]
+    env:
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Machine info
+        run: |
+          OUT="$RUNNER_TEMP/out"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          mkdir -p "$OUT"
+          {
+            echo "variant=$VARIANT repeat=${{ matrix.repeat }}"
+            sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string hw.model
+            sw_vers
+            echo "--- mdutil"; mdutil -a -s || true
+            echo "--- spctl"; spctl --status || true
+            echo "--- csrutil"; csrutil status || true
+            echo "--- df"; df -h
+            echo "--- vm_stat"; vm_stat
+            echo "--- top procs"; ps -Ao pcpu,rss,comm -r > "$OUT/ps.txt"; sed -n 1,15p "$OUT/ps.txt"
+          } 2>&1 | tee "$OUT/info.txt"
+
+      - name: Disable Spotlight
+        if: contains(fromJSON('["nospotlight","both","all"]'), matrix.variant)
+        run: |
+          sudo mdutil -a -i off || true
+          sudo mdutil -a -E || true
+          mdutil -a -s 2>&1 | tee -a "$OUT/info.txt"
+
+      - name: Disable Gatekeeper / assessments (probe)
+        if: matrix.variant == 'all'
+        run: |
+          {
+            echo "--- spctl --master-disable"; sudo spctl --master-disable && echo ok || echo "rc=$?"
+            echo "--- spctl --global-disable"; sudo spctl --global-disable && echo ok || echo "rc=$?"
+            echo "--- spctl --status"; spctl --status || true
+            echo "--- GKAutoRearm"
+            sudo defaults write /Library/Preferences/com.apple.security GKAutoRearm -bool false && echo ok || echo "rc=$?"
+            echo "--- syspolicyd/XProtect procs"; ps -Ao pid,pcpu,comm | grep -Ei 'syspolicy|xprotect|amfi|trustd' || true
+          } 2>&1 | tee "$OUT/gatekeeper.txt"
+
+      - name: Create RAM disk and move checkout
+        run: |
+          if [[ "$VARIANT" == ramdisk || "$VARIANT" == both || "$VARIANT" == all ]]; then
+            # 6 GiB, 512-byte sectors. Memory is only used as pages are written.
+            dev=$(hdiutil attach -nomount ram://12582912 | awk '{print $1}')
+            diskutil erasevolume APFS RAMDisk "$dev"
+            time cp -a "$GITHUB_WORKSPACE" /Volumes/RAMDisk/dune
+            mkdir -p /Volumes/RAMDisk/tmp
+            echo "WORK=/Volumes/RAMDisk/dune" >> "$GITHUB_ENV"
+            echo "TMPDIR=/Volumes/RAMDisk/tmp/" >> "$GITHUB_ENV"
+          else
+            echo "WORK=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          fi
+          # Small RAM disk used only for the micro-benchmark, in every variant.
+          dev=$(hdiutil attach -nomount ram://2097152 | awk '{print $1}')
+          diskutil erasevolume APFS Bench "$dev"
+          df -h | tee -a "$OUT/info.txt"
+
+      - name: Micro-benchmark
+        run: |
+          cat > /tmp/hello.c <<'EOF'
+          int main(void) { return 0; }
+          EOF
+          TIMEFORMAT=%R
+          res="$OUT/microbench.txt"
+          bench() {
+            local label=$1; shift
+            local t
+            t=$( { time "$@" >/dev/null 2>&1 || true; } 2>&1 )
+            echo "$label $t" | tee -a "$res"
+          }
+          loop_exec() { for i in $(seq 500); do "$1"; done; }
+          loop_sh() { for i in $(seq 500); do /bin/sh -c true; done; }
+          loop_fresh() { for i in $(seq 100); do cp "$1/hello" "$1/h_$i"; "$1/h_$i"; done; rm -f "$1"/h_*; }
+          loop_cp() { for i in $(seq 100); do cp "$1/hello" "$1/h_$i"; done; rm -f "$1"/h_*; }
+          loop_touch() { for i in $(seq 500); do touch "$1/f$i"; rm "$1/f$i"; done; }
+          perl_files() { perl -e 'my $d=shift; for (1..5000) { open my $f, ">", "$d/f$_" or die; print $f "x"; close $f; unlink "$d/f$_" }' "$1"; }
+          perl_dirs() { perl -e 'my $d=shift; for (1..5000) { mkdir "$d/d$_"; rmdir "$d/d$_" }' "$1"; }
+          loop_cc() { for i in $(seq 10); do cc -o "$1/cc_out" /tmp/hello.c; done; }
+          for round in 1 2; do
+            for loc in disk ram; do
+              if [[ $loc == disk ]]; then d="$RUNNER_TEMP/bench"; else d=/Volumes/Bench/bench; fi
+              mkdir -p "$d"
+              cc -o "$d/hello" /tmp/hello.c
+              bench "r$round $loc exec_usr_bin_true_x500" loop_exec /usr/bin/true
+              bench "r$round $loc exec_sh_c_true_x500" loop_sh
+              bench "r$round $loc exec_fresh_c_binary_x500" loop_exec "$d/hello"
+              bench "r$round $loc cp_x100" loop_cp "$d"
+              bench "r$round $loc cp_then_exec_new_copy_x100" loop_fresh "$d"
+              bench "r$round $loc touch_rm_procs_x500" loop_touch "$d"
+              bench "r$round $loc perl_create_write_unlink_x5000" perl_files "$d"
+              bench "r$round $loc perl_mkdir_rmdir_x5000" perl_dirs "$d"
+              bench "r$round $loc cc_hello_x10" loop_cc "$d"
+            done
+          done
+
+      - uses: nixbuild/nix-quick-install-action@v35
+
+      - name: Fetch Nix shell
+        working-directory: ${{ env.WORK }}
+        run: nix develop -i -k TMPDIR -s CI true -c sh -c 'echo "TMPDIR=$TMPDIR"; ocamlopt -version'
+
+      - name: Bootstrap
+        working-directory: ${{ env.WORK }}
+        run: nix develop -i -k TMPDIR -s CI true -c make _boot/dune.exe
+
+      - name: Test
+        id: test
+        working-directory: ${{ env.WORK }}
+        run: |
+          start=$(date +%s)
+          rc=0
+          nix develop -i -k TMPDIR -s CI true -c make test || rc=$?
+          end=$(date +%s)
+          echo "test_seconds=$((end - start)) rc=$rc" | tee "$OUT/test-time.txt"
+          exit $rc
+
+      - name: Collect
+        if: always()
+        working-directory: ${{ env.WORK }}
+        run: |
+          ./_boot/dune.exe trace cat > "$OUT/trace.jsonl" || true
+          {
+            echo "--- du _build"; du -sh _build || true
+            echo "--- df"; df -h
+            echo "--- vm_stat"; vm_stat
+            echo "--- top procs"; ps -Ao pcpu,cputime,rss,comm -r > "$OUT/ps-end.txt"; sed -n 1,20p "$OUT/ps-end.txt"
+          } 2>&1 | tee -a "$OUT/info.txt"
+          gzip -9 "$OUT/trace.jsonl" || true
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: exp-${{ matrix.variant }}-${{ matrix.repeat }}
+          path: ${{ runner.temp }}/out

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796921498267,
+  "lastUpdate": 1796924462016,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722178,6 +722178,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1661275344666664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "16c59eab2be255eaaff137ba856842cc42866916",
+          "message": "test: move odoc tests into test-cases/odoc (#17695)\n\nMoves `pkg/doc-new-with-locked-lib.t`, which needs `odoc`, into\n`test-cases/odoc/`, next to the other odoc tests. `odoc/dune`'s\ndirectory-wide stanza already provides `%{bin:odoc}`; the test keeps\n`(setup_scripts ../pkg/helpers.sh)`. Its stanza is removed from\n`pkg/dune`.\n\nPure move: the test contents are unchanged and the same tests run under\n`dune runtest`.\n\nNote: this PR and the menhir one (test-move-menhir-strays) both remove a\nstanza from `pkg/dune`, so whichever merges second may need a trivial\nrebase.\n\nVerification: `dune build @fmt`, each moved test at its new path,\n`@runtest` of the destination and source directories, and\n`repository-lint.t` all pass with no promotion needed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T18:24:25+01:00",
+          "tree_id": "a85ee81d7c9cbff3cfe5df1e02e6971184a133ca",
+          "url": "https://github.com/ocaml/dune/commit/16c59eab2be255eaaff137ba856842cc42866916"
+        },
+        "date": 1796924002250,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.9596513750933333,
             "unit": "seconds"
           }
         ]

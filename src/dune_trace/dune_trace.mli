@@ -331,7 +331,7 @@ module Event : sig
     -> dst:Path.Build.t
     -> start:Time.t
     -> stop:Time.t
-    -> result:[ `Cached | `Copied ]
+    -> result:[ `Cached | `Copied | `Linked ]
     -> t
 end
 

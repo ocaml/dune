@@ -202,12 +202,17 @@ module Source_file_copy = struct
     | Error error -> raise_unavailable src error
   ;;
 
-  let copy ~src ~dst =
+  (* Unlink rather than truncate: [dst] may be a hard link to a build output. *)
+  let clear_dst dst =
     Rule_cache.Workspace_local.remove_target dst;
     Path.mkdir_p (Path.build (Path.Build.parent_exn dst));
-    (match remove_target_file dst with
-     | Ok () -> ()
-     | Error exn -> Exn.reraise exn);
+    match remove_target_file dst with
+    | Ok () -> ()
+    | Error exn -> Exn.reraise exn
+  ;;
+
+  let copy ~src ~dst =
+    clear_dst dst;
     match
       Io.copy_file
         ~overwrite:false
@@ -276,28 +281,24 @@ module Source_file_copy = struct
       Dune_trace.Event.source_copy ~src ~dst ~start ~stop ~result)
   ;;
 
-  (* Build outputs already have a digest and are not tracked by Fs_memo. *)
-  let copy_build_output ~src ~dst ~digest =
-    Memo.of_reproducible_fiber
-    @@
+  (* A build output is read-only and never modified in place, so its copy
+     shares its inode and its digest. *)
+  let link ~src ~dst =
     let (_ : Stat.t) = stat_source src in
+    (* [Unix.stat] rather than [Stat.stat]: on Windows the latter reports
+       inode 0 for every file. *)
+    let src_id = Unix.stat (Path.to_string src) in
     let start = Time.now () in
-    let dst_path = Path.build dst in
-    let open Fiber.O in
-    let+ cached =
-      match Path.lstat dst_path with
-      | Ok ({ st_kind = S_REG; _ } as stats) ->
-        let+ result =
-          Digest.Stats_for_digest.of_unix_stats stats
-          |> Digest.path_with_stats_async ~allow_dirs:false dst_path
-        in
-        (match result with
-         | Ok dst_digest -> Digest.equal digest dst_digest
-         | Error _ -> false)
-      | Ok _ | Error _ -> Fiber.return false
+    let result =
+      match Unix.lstat (Path.Build.to_string dst) with
+      | { st_dev; st_ino; _ } when st_dev = src_id.st_dev && st_ino = src_id.st_ino ->
+        `Cached
+      | (_ : Unix.stats) | (exception Unix.Unix_error _) ->
+        clear_dst dst;
+        Io.portable_hardlink ~overwrite:false ~src ~dst:(Path.build dst);
+        `Linked
     in
-    if not cached then copy ~src ~dst;
-    emit ~src ~dst ~start (if cached then `Cached else `Copied)
+    emit ~src ~dst ~start result
   ;;
 
   let build ~src ~dst =
@@ -1096,8 +1097,8 @@ and build_file_impl path =
   | Source_file_copy src ->
     (match Path.destruct_build_dir src with
      | `Inside _ ->
-       let* digest = build_file_digest src in
-       let+ () = Source_file_copy.copy_build_output ~src ~dst:path ~digest in
+       let+ digest = build_file_digest src in
+       Source_file_copy.link ~src ~dst:path;
        digest, File_target
      | `Outside src ->
        let+ digest = Source_file_copy.build ~src ~dst:path in

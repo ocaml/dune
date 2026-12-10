@@ -59,7 +59,7 @@ its name, updates the mounted copy and the consumer.
   $ echo 'let value = "changed"' > _overlay/version.ml
   $ DUNE_TRACE=source_copy dune build main.exe
   $ copy_result
-  copied
+  linked
   $ _build/default/main.exe
   changed
 

@@ -44,7 +44,7 @@ module M = struct
       ; spec : ('i, 'o) Spec.t
       ; input : 'i
       ; mutable state : State.t
-      ; mutable value : 'o Value.t
+      ; mutable value : 'o Value0.t
       ; (* We store [last_changed_at] and [last_validated_at] for early cutoff,
              packed into a single immediate [Run.Pair.t] to save memory. See
              Section 5.2.2 of "Build Systems a la Carte: Theory and Practice" for
@@ -98,6 +98,41 @@ module M = struct
 
     exception E of t
   end
+
+  and Exn_set : (Set.S with type elt = Exn_with_backtrace.t) = struct
+    module C = Comparable.Make (struct
+        type t = Exn_with_backtrace.t
+
+        let unwrap = function
+          | Error.E { exn; _ } -> exn
+          | exn -> exn
+        ;;
+
+        let compare { Exn_with_backtrace.exn; backtrace = _ } (t : t) =
+          Poly.compare (unwrap exn) (unwrap t.exn)
+        ;;
+
+        let to_dyn = Exn_with_backtrace.to_dyn
+      end)
+
+    include C.Set
+  end
+
+  and Collect_errors0 : sig
+    type t =
+      { exns : Exn_set.t
+      ; reproducible : bool
+      }
+  end =
+    Collect_errors0
+
+  and Value0 : sig
+    type 'a t =
+      | Ok of 'a
+      | Error of Collect_errors0.t
+      | Uninitialized
+  end =
+    Value0
 
   and Dag : (Import.Dag.S with type value := Dep_node.packed) =
     Import.Dag.Make
@@ -233,17 +268,47 @@ module Error = struct
   ;;
 end
 
-(* Now that [Error] is defined, teach [Value]'s error-set comparison to unwrap [Error.E]
-   (see the comment on [Value.unwrap_exn]). *)
-let () =
-  Value.unwrap_exn
-  := function
-     | Error.E { exn; _ } -> exn
-     | exn -> exn
-;;
+module Exn_set = M.Exn_set
 
-module Exn_set = Value.Exn_set
-module Collect_errors_monoid = Value.Collect_errors_monoid
+module Collect_errors_monoid = struct
+  module T = struct
+    type t = M.Collect_errors0.t =
+      { exns : Exn_set.t
+      ; reproducible : bool
+      }
+
+    let empty = { exns = Exn_set.empty; reproducible = true }
+
+    let combine
+          { exns = exns1; reproducible = reproducible1 }
+          { exns = exns2; reproducible = reproducible2 }
+      =
+      { exns = Exn_set.union exns1 exns2; reproducible = reproducible1 && reproducible2 }
+    ;;
+  end
+
+  include T
+  include Monoid.Make (T)
+end
+
+module Value = struct
+  type 'a t = 'a M.Value0.t =
+    | Ok of 'a
+    | Error of Collect_errors_monoid.t
+    | Uninitialized
+
+  let get_exn_error t ~map_exn =
+    match t with
+    | Ok _ -> Code_error.raise "Value.get_exn_error called on a value" []
+    | Error { Collect_errors_monoid.exns; reproducible = _ } ->
+      Fiber.reraise_all
+        (Exn_set.to_list_map exns ~f:(fun (exn : Exn_with_backtrace.t) ->
+           { exn with exn = map_exn exn.exn }))
+    | Uninitialized ->
+      Code_error.raise "Value.get_exn_error called on an uninitialized value" []
+  ;;
+end
+
 module Dag = M.Dag
 
 (* This is similar to [type t = Dag.node Lazy.t] but avoids creating a closure

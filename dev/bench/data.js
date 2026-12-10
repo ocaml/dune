@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796933519281,
+  "lastUpdate": 1796934632644,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722493,6 +722493,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.581197168886667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "acf4d328e8051adc76dafd3cae612221b62bc305",
+          "message": "ci: move the opam job's steps into a script (#17706)\n\nThe `build` (opam) job had about 70 lines of steps, most guarded by `if:\nmatrix.os == ...` or `matrix.run_tests`. This moves those steps and\ntheir conditions into `ci/opam-ci.sh`, so the workflow is mostly data.\n\n## What moved\n\n`ci/opam-ci.sh` has one subcommand per phase. It branches on\n`RUNNER_OS`, and reads the matrix's `apt_update`/`run_tests` from the\n`APT_UPDATE`/`RUN_TESTS` job env vars:\n\n- `prepare` (before setup-ocaml): refresh the apt listing when\n`APT_UPDATE` is true (32-bit entry).\n- `setup VERSION` (after setup-ocaml): `opam pin -n .\n--with-version=VERSION`, `opam install dune --deps-only`. On macOS it\nalso runs `brew install coreutils pkg-config file` and exports\n`OPAMJOBS`.\n- `deps` (when `RUN_TESTS` is true): the three CR-soon MSVC pins, which\nkeep their comments, then the Windows install (all `opam/*.opam` except\n`dune-monitor.opam`) or the Unix one (`opam install . --deps-only\n--with-test` and `make dev-deps`).\n- `test` (when `RUN_TESTS` is true): on Windows, `make test-windows`.\nElsewhere, `make install-ocamlformat`, `ocamlformat --version`, then\n`make test`.\n\nThe workflow still contains the matrix, checkout, `ocaml/setup-ocaml`, a\nseparate `opam exec -- make release` step (it gives the earliest build\nsignal), and one `bash ci/opam-ci.sh <phase>` step per phase. `shell:\nbash`, the `%%PR%%` `needs: nix-test` and the other jobs are unchanged.\n\n## Behaviour\n\nThe two commits are:\n\n1. The move, with no change in behaviour. The commands, their order and\ntheir conditions are the same, and they still run through `opam exec --`\nwhere they did before. The only visible difference is that `prepare`,\n`deps` and `test` now run as no-op steps on entries that don't need\nthem. They used to be skipped by `if:`.\n2. A fix for the 32-bit apt refresh. `sudo apt update` refreshed every\nsource on the runner, and a 403 from packages.microsoft.com once failed\nthe job. It now runs `apt-get update -o Acquire::Retries=3 -o\nDir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o\nDir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0`, which falls back\nto `/etc/apt/sources.list` if there is no deb822 file. I checked this in\nan `ubuntu:24.04` container. A broken extra source is ignored, while a\nbroken Ubuntu source still fails with exit code 100.\n\n## Size\n\n- `build` job in `workflow.yml.in`: 116 to 77 lines. The steps go from\n70 to 25 lines, and the job gains a 5-line `env:` block.\n- `ci/opam-ci.sh`: about 100 lines.\n\n## Checks\n\n- `shellcheck ci/opam-ci.sh` passes.\n- Regenerated `workflow.yml` and `workflow-main.yml`, and `dune build\n@.github/workflows/runtest @fmt` passes.\n- The YAML parses. actionlint reports only the existing `cache-mode`\nkey.\n\nI could not run the macOS and Windows paths locally. This PR's CI runs\nevery matrix entry (ubuntu 5.5, macOS, MSVC, mingw, ubuntu 32-bit),\nwhich covers each branch of the script.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T21:20:28+01:00",
+          "tree_id": "ecd0437d49efa9ac46ecab0efc69fa1c1268f407",
+          "url": "https://github.com/ocaml/dune/commit/acf4d328e8051adc76dafd3cae612221b62bc305"
+        },
+        "date": 1796934369474,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6110203210933336,
             "unit": "seconds"
           }
         ]

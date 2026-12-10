@@ -275,10 +275,10 @@ unused ones pruned (``ci/prune-caches.sh``).
 
 Jobs:
 
-* ``nix-test``: ``make test`` on Linux.
-* ``build``: opam builds on Linux, macOS, Windows and 32-bit Linux; tests on
-  macOS and Windows (``ci/opam-ci.sh``).
-* ``nix-shard``: shards that need their own Nix shell or gate.
+* ``nix-test``: the core tests on Linux.
+* ``build``: opam builds on Linux, macOS, Windows and 32-bit Linux; the core
+  tests on macOS, ``@runtest-windows`` on Windows (``ci/opam-ci.sh``).
+* ``nix-shard``: every shard, on Linux.
 * ``nix-check``: formatting, docs, bootstraps (OCaml 4.02, 4.14, trunk),
   microbenchmarks.
 * ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths

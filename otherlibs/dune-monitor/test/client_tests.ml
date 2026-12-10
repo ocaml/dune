@@ -648,3 +648,115 @@ let%expect_test "rpc_loop retries on transient empty rpc file" =
           Lwt.return_unit));
   [%expect {| aborted on empty rpc file: false |}]
 ;;
+
+let%expect_test "run_session dispatches interactive actions and updates toast" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let menu_with_actions =
+       full_menu
+       @ [ Priv.Method.Name.of_string "format", 2
+         ; Priv.Method.Name.of_string "flush-file-watcher", 1
+         ; Priv.Method.Name.of_string "shutdown", 1
+         ]
+     in
+     let handled = ref [] in
+     let done_p, wake_done = Lwt.wait () in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification { method_; params = _ }) ->
+           handled := Priv.Method.Name.to_string method_ :: !handled;
+           if Lwt.is_sleeping done_p then Lwt.wakeup_later wake_done ();
+           Lwt.return_unit
+         | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params = _ })) ->
+           (match Priv.Method.Name.to_string method_ with
+            | "initialize" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Initialize.Response.to_response
+                     (Priv.Initialize.Response.create ()))
+              in
+              loop ()
+            | "version_menu" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Version_negotiation.Response.to_response
+                     (Priv.Version_negotiation.Response.create menu_with_actions))
+              in
+              loop ()
+            | "build_dir" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+              in
+              loop ()
+            | "format" ->
+              handled := "format" :: !handled;
+              let* () = reply_ok server_oc id (Conv.to_sexp Conv.unit ()) in
+              loop ()
+            | "flush-file-watcher" ->
+              handled := "flush-file-watcher" :: !handled;
+              let* () = reply_ok server_oc id (Csexp.List [ Atom "ok"; List [] ]) in
+              loop ()
+            | _ -> loop ())
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session =
+       Client.run_session
+         ~state
+         ~plain:None
+         ~quit
+         ~config:default_config
+         ~where:(`Unix "/ws/_build/.rpc/dune")
+         ~workspace_root:"/ws"
+         ~default_build_dir:"_build"
+         client_chan
+     in
+     let rec wait_connected () =
+       let root = Lwd.observe (Monitor_state.status_pp state) in
+       let connected =
+         match Lwd.quick_sample root with
+         | _ ->
+           Lwd.quick_release root;
+           Monitor_state.set_connection state Connected;
+           true
+       in
+       if connected then Lwt.return_unit else wait_connected ()
+     in
+     let* () = Lwt_unix.sleep 0.02 in
+     let* () = wait_connected () in
+     Monitor_state.enqueue_action state Format;
+     Monitor_state.enqueue_action state Flush_file_watcher;
+     Monitor_state.enqueue_action state Shutdown;
+     let* () = done_p in
+     let* () = Lwt_unix.sleep 0.01 in
+     if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ();
+     let* _ = session in
+     let* () = server in
+     let toast_root = Lwd.observe (Monitor_state.toast state) in
+     let toast_msg =
+       match Lwd.quick_sample toast_root with
+       | None -> "none"
+       | Some t -> t.message
+     in
+     Lwd.quick_release toast_root;
+     printfn "handled: %s" (List.rev !handled |> String.concat ~sep:", ");
+     printfn "last toast: %s" toast_msg;
+     Lwt.return_unit);
+  [%expect
+    {|
+    handled: format, flush-file-watcher, shutdown
+    last toast: Requested Dune server shutdown. |}]
+;;

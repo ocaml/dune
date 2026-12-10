@@ -27,6 +27,27 @@ module Trace_summary : sig
     }
 end
 
+module Action : sig
+  type t =
+    | Promote_files of string list
+    | Promote_all
+    | Format
+    | Runtest
+    | Flush_file_watcher
+    | Shutdown
+end
+
+module Toast : sig
+  type kind =
+    | Info
+    | Error
+
+  type t =
+    { kind : kind
+    ; message : string
+    }
+end
+
 type t
 
 val create : unit -> t
@@ -36,6 +57,10 @@ val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val active_tab : t -> Tab.t Lwd.t
 val now : t -> float Lwd.t
+val toast : t -> Toast.t option Lwd.t
+val set_toast : t -> Toast.t option -> unit
+val enqueue_action : t -> Action.t -> unit
+val next_action : t -> Action.t option Lwt.t
 val set_connection : t -> Connection.t -> unit
 val set_progress : t -> Dune_rpc.Private.Progress.t -> unit
 

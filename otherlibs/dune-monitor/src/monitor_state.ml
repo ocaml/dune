@@ -66,6 +66,27 @@ module Trace_summary = struct
   ;;
 end
 
+module Action = struct
+  type t =
+    | Promote_files of string list
+    | Promote_all
+    | Format
+    | Runtest
+    | Flush_file_watcher
+    | Shutdown
+end
+
+module Toast = struct
+  type kind =
+    | Info
+    | Error
+
+  type t =
+    { kind : kind
+    ; message : string
+    }
+end
+
 let max_trace_events = 500
 
 type build_timing =
@@ -93,9 +114,13 @@ type t =
   ; trace_summary : Trace_summary.t Lwd.var
   ; active_tab : Tab.t Lwd.var
   ; now : float Lwd.var
+  ; toast : Toast.t option Lwd.var
+  ; action_stream : Action.t Lwt_stream.t
+  ; push_action : Action.t option -> unit
   }
 
 let create () =
+  let action_stream, push_action = Lwt_stream.create () in
   { connection = Lwd.var (Connection.Waiting 0)
   ; progress = Lwd.var Progress.Waiting
   ; last_in_progress = None
@@ -108,6 +133,9 @@ let create () =
   ; trace_summary = Lwd.var Trace_summary.empty
   ; active_tab = Lwd.var Tab.Diagnostics
   ; now = Lwd.var (Unix.gettimeofday ())
+  ; toast = Lwd.var None
+  ; action_stream
+  ; push_action
   }
 ;;
 
@@ -117,6 +145,19 @@ let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let active_tab t = Lwd.get t.active_tab
 let now t = Lwd.get t.now
+let toast t = Lwd.get t.toast
+let set_toast t toast = Lwd.set t.toast toast
+
+let enqueue_action t action =
+  match Lwd.peek t.connection with
+  | Connected -> t.push_action (Some action)
+  | Waiting _ | Disconnected ->
+    set_toast
+      t
+      (Some { Toast.kind = Error; message = "Not connected to Dune RPC server." })
+;;
+
+let next_action t = Lwt_stream.get t.action_stream
 
 let set_connection t conn =
   (match (conn : Connection.t) with
@@ -186,7 +227,8 @@ let clear_rpc_state t =
   Lwd.set t.last_completed None;
   Lwd.set t.diagnostics [];
   Lwd.set t.jobs [];
-  Lwd.set t.progress Progress.Waiting
+  Lwd.set t.progress Progress.Waiting;
+  Lwt_stream.junk_available t.action_stream
 ;;
 
 let set_trace_path t trace_path =

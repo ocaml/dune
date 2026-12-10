@@ -470,3 +470,65 @@ let%expect_test "diagnostics show related messages, badges, warning filter, and 
     warning hidden after w: true
     warning restored after w: true |}]
 ;;
+
+let%expect_test "action keys enqueue RPC commands and shutdown requires confirmation" =
+  with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let err : Dune_rpc.Private.Diagnostic.t =
+      { (make_diag 1 "Diff") with
+        promotion = [ { in_build = "_build/default/a.ml"; in_source = "a.ml" } ]
+      }
+    in
+    ignore (Monitor_state.apply_diagnostics state [ Add err ]);
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'p', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'P', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'f', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 't', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'r', []));
+    (* First X asks for confirmation; pressing z cancels it *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    let prompt_lines = sample () in
+    printfn
+      "shutdown prompt visible: %b"
+      (List.exists prompt_lines ~f:(fun s -> contains_sub s ~sub:"Press 'X' again"));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'z', []));
+    let cancel_lines = sample () in
+    printfn
+      "shutdown cancelled: %b"
+      (List.exists cancel_lines ~f:(fun s -> contains_sub s ~sub:"Shutdown cancelled."));
+    (* Double X enqueues Shutdown *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    let after_esc = sample () in
+    printfn
+      "toast cleared by Esc: %b"
+      (not (List.exists after_esc ~f:(fun s -> contains_sub s ~sub:"Press 'X' again")));
+    let show_action = function
+      | Monitor_state.Action.Promote_files fs -> "promote:" ^ String.concat ~sep:"," fs
+      | Promote_all -> "promote_all"
+      | Format -> "format"
+      | Runtest -> "runtest"
+      | Flush_file_watcher -> "flush"
+      | Shutdown -> "shutdown"
+    in
+    Lwt_main.run
+      (let open Lwt.Syntax in
+       let rec drain n acc =
+         if n = 0
+         then Lwt.return (List.rev acc)
+         else
+           let* a = Monitor_state.next_action state in
+           drain (n - 1) (Option.value_exn a :: acc)
+       in
+       let+ actions = drain 6 [] in
+       printfn "actions: %s" (List.map actions ~f:show_action |> String.concat ~sep:", ")));
+  [%expect
+    {|
+    shutdown prompt visible: true
+    shutdown cancelled: true
+    toast cleared by Esc: true
+    actions: promote:a.ml, promote_all, format, runtest, flush, shutdown |}]
+;;

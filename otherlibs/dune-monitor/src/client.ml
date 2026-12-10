@@ -165,6 +165,172 @@ let poll_loop ~quit ~session_done ~finish_session ~client ~sub ~on_payload =
     loop ()
 ;;
 
+let set_toast state kind message =
+  Monitor_state.set_toast state (Some { Monitor_state.Toast.kind; message })
+;;
+
+let rpc_path_of_string path =
+  if Filename.is_relative path
+  then Dune_rpc.Private.Path.relative Dune_rpc.Private.Path.dune_root path
+  else Dune_rpc.Private.Path.absolute path
+;;
+
+let send_request ~state ~client ~label decl arg ~on_ok =
+  let* prepared = Rpc_client.Versioned.prepare_request client decl in
+  match prepared with
+  | Error err ->
+    set_toast
+      state
+      Error
+      (Printf.sprintf
+         "%s unsupported: %s"
+         label
+         (Dune_rpc.Private.Version_error.message err));
+    Lwt.return_unit
+  | Ok req ->
+    let* resp = Rpc_client.request client req arg in
+    (match resp with
+     | Ok value ->
+       on_ok value;
+       Lwt.return_unit
+     | Error err ->
+       set_toast state Error (Printf.sprintf "%s failed: %s" label err.message);
+       Lwt.return_unit)
+;;
+
+let run_action ~state ~client (action : Monitor_state.Action.t) =
+  let module Req = Dune_rpc.Private.Public.Request in
+  Lwt.catch
+    (fun () ->
+       match action with
+       | Promote_files [] ->
+         set_toast state Error "No promotable files for selected diagnostic.";
+         Lwt.return_unit
+       | Promote_files files ->
+         set_toast state Info "Promoting selected file(s)...";
+         let* prepared = Rpc_client.Versioned.prepare_request client Req.promote in
+         (match prepared with
+          | Error err ->
+            set_toast
+              state
+              Error
+              (Printf.sprintf
+                 "Promote unsupported: %s"
+                 (Dune_rpc.Private.Version_error.message err));
+            Lwt.return_unit
+          | Ok req ->
+            let rec loop ok_count = function
+              | [] ->
+                set_toast
+                  state
+                  Info
+                  (Printf.sprintf
+                     "Promoted %d file%s."
+                     ok_count
+                     (if ok_count = 1 then "" else "s"));
+                Lwt.return_unit
+              | path :: rest ->
+                let* resp = Rpc_client.request client req (rpc_path_of_string path) in
+                (match resp with
+                 | Ok () -> loop (ok_count + 1) rest
+                 | Error err ->
+                   set_toast state Error (Printf.sprintf "Promote failed: %s" err.message);
+                   Lwt.return_unit)
+            in
+            loop 0 files)
+       | Promote_all ->
+         set_toast state Info "Promoting all files...";
+         send_request
+           ~state
+           ~client
+           ~label:"Promote all"
+           Req.promote_many
+           { Dune_rpc.Private.Promote_targets.files = All; matching = Exact }
+           ~on_ok:(function
+           | Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
+             set_toast state Info "Promoted all pending files."
+           | Failure errs ->
+             set_toast
+               state
+               Error
+               (Printf.sprintf "Promote finished with %d error(s)." (List.length errs)))
+       | Format ->
+         set_toast state Info "Formatting workspace...";
+         send_request
+           ~state
+           ~client
+           ~label:"Format"
+           Req.format
+           Dune_rpc.Private.Path.dune_root
+           ~on_ok:(fun () -> set_toast state Info "Formatted workspace.")
+       | Runtest ->
+         set_toast state Info "Running tests...";
+         send_request ~state ~client ~label:"Runtest" Req.runtest [] ~on_ok:(function
+           | Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
+             set_toast state Info "Tests passed."
+           | Failure errs ->
+             set_toast
+               state
+               Error
+               (Printf.sprintf "Tests failed (%d error(s))." (List.length errs)))
+       | Flush_file_watcher ->
+         send_request
+           ~state
+           ~client
+           ~label:"Flush watcher"
+           Req.flush_file_watcher
+           ()
+           ~on_ok:(function
+           | `Ok -> set_toast state Info "Flushed file watcher."
+           | `Not_in_watch_mode -> set_toast state Info "Server is not in watch mode.")
+       | Shutdown ->
+         let* prepared =
+           Rpc_client.Versioned.prepare_notification
+             client
+             Dune_rpc.Private.Public.Notification.shutdown
+         in
+         (match prepared with
+          | Error err ->
+            set_toast
+              state
+              Error
+              (Printf.sprintf
+                 "Shutdown unsupported: %s"
+                 (Dune_rpc.Private.Version_error.message err));
+            Lwt.return_unit
+          | Ok notif ->
+            let* () = Rpc_client.notification client notif () in
+            set_toast state Info "Requested Dune server shutdown.";
+            Lwt.return_unit))
+    (function
+      | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ | Sys_error _
+      | Dune_rpc.Private.Response.Error.E { kind = Connection_dead; _ } -> Lwt.return_unit
+      | exn -> Lwt.fail exn)
+;;
+
+let action_loop ~state ~quit ~session_done ~client =
+  let quit_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel quit) in
+  let session_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel session_done) in
+  let rec loop () =
+    if (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping session_done)
+    then Lwt.return_unit
+    else
+      let* next =
+        Lwt.pick
+          [ quit_event
+          ; session_event
+          ; Lwt.map (fun a -> `Action a) (Monitor_state.next_action state)
+          ]
+      in
+      match next with
+      | `Stop | `Action None -> Lwt.return_unit
+      | `Action (Some action) ->
+        let* () = run_action ~state ~client action in
+        loop ()
+  in
+  loop ()
+;;
+
 let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_build_dir chan
   =
   let init =
@@ -283,11 +449,14 @@ let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_buil
                           Monitor_state.apply_jobs state events;
                           Option.iter plain ~f:Plain.print_status)
                     in
+                    let action_task = action_loop ~state ~quit ~session_done ~client in
                     let* results =
                       Lwt.all [ progress_task; diagnostics_task; jobs_task ]
                     in
                     finish_session ();
-                    let* () = Lwt.join [ disconnected_watcher; trace_task ] in
+                    let* () =
+                      Lwt.join [ disconnected_watcher; trace_task; action_task ]
+                    in
                     let first_error =
                       List.find_map results ~f:(function
                         | Error msg -> Some msg

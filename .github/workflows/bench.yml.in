@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - doc/**
+      - "**.md"
 
 # Benchmark only the latest pushed commit during a burst of merges.
 concurrency:
@@ -83,7 +86,7 @@ jobs:
           tool: "customSmallerIsBetter"
           output-file-path: bench/synthetic-watch/synthetic-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          auto-push: true
+          auto-push: false
           # Ratio indicating how worse the current benchmark result is.
           # 175% means if last build took 40s and current takes >70s, it will trigger an alert
           alert-threshold: "225%"
@@ -99,49 +102,40 @@ jobs:
 
       - name: Run cold synthetic benchmark
         working-directory: bench/synthetic
-        run: ../gen-benchmark.sh 'opam exec -- ../../_boot/dune.exe build @all' 'opam exec -- ../../_boot/dune.exe clean' 'synthetic build time (cold, ${{ runner.os }})' > synthetic-benchmark-result.json
+        run: ../gen-benchmark.sh 'opam exec -- ../../_boot/dune.exe build @all' 'opam exec -- ../../_boot/dune.exe clean' 'synthetic build time (cold, ${{ runner.os }})' > cold.json
 
       - name: Print cold synthetic benchmark results
         working-directory: bench/synthetic
         run: |
           cat bench.json
-          cat synthetic-benchmark-result.json
-
-      - name: Store cold synthetic benchmark result
-        uses: benchmark-action/github-action-benchmark@v1
-        with:
-          name: Synthetic Benchmark
-          tool: "customSmallerIsBetter"
-          output-file-path: bench/synthetic/synthetic-benchmark-result.json
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          auto-push: true
-          # Ratio indicating how worse the current benchmark result is.
-          # 150% means if last build took 40s and current takes >60s, it will trigger an alert
-          alert-threshold: "225%"
-          fail-on-alert: true
-          # Enable alert commit comment
-          comment-on-alert: true
-          # Mention @jchavarri in the commit comment
-          alert-comment-cc-users: '@jchavarri'
+          cat cold.json
 
       - name: Run warm synthetic benchmark
         working-directory: bench/synthetic
-        run: ../gen-benchmark.sh 'opam exec -- ../../_boot/dune.exe build @all' 'true' 'synthetic build time (warm, ${{ runner.os }})' > synthetic-benchmark-result.json
+        run: ../gen-benchmark.sh 'opam exec -- ../../_boot/dune.exe build @all' 'true' 'synthetic build time (warm, ${{ runner.os }})' > warm.json
 
       - name: Print warm synthetic benchmark results
         working-directory: bench/synthetic
         run: |
           cat bench.json
-          cat synthetic-benchmark-result.json
+          cat warm.json
 
-      - name: Store warm synthetic benchmark result
+      # Store both results as one entry: the action compares an entry with
+      # the previous commit's last entry of the same name, so a separate cold
+      # entry was only ever compared with a warm one and never alerted.
+      - name: Combine synthetic benchmark results
+        working-directory: bench/synthetic
+        run: jq -s add cold.json warm.json > synthetic-benchmark-result.json
+
+      - name: Store synthetic benchmark results
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: Synthetic Benchmark
           tool: "customSmallerIsBetter"
           output-file-path: bench/synthetic/synthetic-benchmark-result.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          auto-push: true
+          auto-push: false
+          skip-fetch-gh-pages: true
           # Ratio indicating how worse the current benchmark result is.
           # 150% means if last build took 40s and current takes >60s, it will trigger an alert
           alert-threshold: "225%"
@@ -150,3 +144,13 @@ jobs:
           comment-on-alert: true
           # Mention @jchavarri in the commit comment
           alert-comment-cc-users: '@jchavarri'
+
+      # The steps above commit to a local gh-pages branch, the first one
+      # after fetching it. Push all the results at once, including those
+      # recorded before a failing alert.
+      - name: Push benchmark results
+        if: ${{ !cancelled() }}
+        run: |
+          if git rev-parse --verify --quiet refs/heads/gh-pages; then
+            git push origin gh-pages:gh-pages
+          fi

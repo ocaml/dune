@@ -142,15 +142,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # CR Alizter: The 32-bit entry is the only build-only entry (no
-        # run_tests). Move it to a dedicated nix job if possible; it may need
-        # to stay opam-based.
+        # CR Alizter: Move the 32-bit build-only entry to a dedicated nix job
+        # if possible; it may need to stay opam-based.
         include:
           # OCaml 5:
-          ## ubuntu (x86)
+          ## ubuntu (x86): build-only; tests covered by nix-test
           - ocaml-compiler: 5.5.x
             os: ubuntu-latest
-            run_tests: true
           ## macos (Apple Silicon)
           - ocaml-compiler: 5.5.x
             os: macos-latest

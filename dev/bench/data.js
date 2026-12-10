@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796886199609,
+  "lastUpdate": 1796886471934,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515947,6 +515947,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.46422765158000007,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "punchagan@muse-amuse.in",
+            "name": "Puneeth Chaganti",
+            "username": "punchagan"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a4c70bd853dd2df7c313ab09b0c0f274cc2da1a4",
+          "message": "fix(menhir): depend on the stdlib's interfaces, not its directory (#17549)\n\nSince #16374, menhir type inference (`ocamlc -i`) has a hidden\ndependency on the stdlib directory (see #15642). Depending on the\ndirectory makes dune digest all of it recursively. In an opam switch,\nother packages modify `lib/ocaml` (ocamlfind installs `topfind` there).\nWhen opam installs them in parallel, a file can disappear while dune\ndigests the directory, and the build fails with \"File unavailable\".\n\nDepend on the `*.cmi` files in the stdlib directory instead. This treats\nthe stdlib like any other library: compile rules depend on a library\nthrough a glob on the `.cmi` files in its directory, not on the whole\ndirectory. Inference still re-runs when the stdlib's interfaces change,\nand the stdlib is still linked into the sandbox under package\nmanagement.\n\nFixes #17366\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [ ] Documentation added for any user-facing changes.\n\nSigned-off-by: Puneeth Chaganti <punchagan@muse-amuse.in>",
+          "timestamp": "2026-12-10T12:21:20+05:30",
+          "tree_id": "9652f671161e4b5b556d03e2e1f410559cf937d0",
+          "url": "https://github.com/ocaml/dune/commit/a4c70bd853dd2df7c313ab09b0c0f274cc2da1a4"
+        },
+        "date": 1796886470540,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.34983002216666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4596551105066667,
             "unit": "seconds"
           }
         ]

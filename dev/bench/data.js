@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796927708034,
+  "lastUpdate": 1796933291095,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722430,6 +722430,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.65233629644,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "121fed105eeb06be82fb7ba02ca3f2c101edcb03",
+          "message": "ci: share the Nix setup of jobs in a composite action (#17707)\n\nThis moves the Nix setup that several jobs repeat into a local composite\naction, `.github/actions/nix-shell`, and folds the four extra Nix test\njobs into one matrix job.\n\n## Changes\n\n- **New action `.github/actions/nix-shell`.** It installs Nix with\n`nixbuild/nix-quick-install-action`. If you pass a `shell` input, it\nalso restores that shell's cache of store paths that no public\nsubstituter serves, then runs the same `continue-on-error` warm-up as\nbefore (`nix develop .#<shell> --option extra-substituters\n\"file://$RUNNER_TEMP/nix-cache?trusted=1\" -c true`). Every Nix job\nexcept `nix-test` now uses it in place of the install step: trunk, fmt,\ndoc, both bootstrap jobs, microbench and nix-cache.\n- **New `nix-shard` matrix job.** It replaces the `rocq`, `rocq-native`,\n`wasm` and `nix-oxcaml` jobs. Each entry gives a display name, the shell\nwhose cache to restore (none for wasm) and the command to run. The\ncommands are copied unchanged:\n  - `nix develop .#rocq -c make test-rocq`\n  - `nix develop .#rocq-native -c make test-rocq-native`\n  - `nix develop -i -c make test-wasm`\n  - `nix develop -i .#ox -c make test-ox`\n\nThe job uses `fail-fast: false`, so the entries stay independent. The\ncheck names stay the same as before (\"Rocq Tests\", \"Rocq Tests\n(native)\", \"Wasm_of_ocaml Tests\", \"OxCaml Tests (Nix)\"), so they read\nthe same in the checks list. Only DCO is a required check, so no\nrequired-check settings are affected either.\n- `prune-caches` now `needs: nix-shard` in place of the four old jobs.\n\n## What stays the same\n\n- **Commands:** each job runs the same commands as before.\n- **Gating:** on pull requests, `nix-shard` still `needs: nix-test`,\nthrough `%%PR%%`.\n- **Caching:** pull requests still only restore (`cache-mode: read`). On\nmain, `nix-cache` still populates the caches and `prune-caches` still\nprunes them.\n\n## Cache re-key\n\nThe cache keys used the job id (`nix-<os>-${{ github.job }}--bin1-…`). A\nmatrix job shares one job id across its entries, so the cache restore,\nthe `nix-cache` producer and the \"Make room\" prefix are now all keyed by\n**shell name** instead. The `job:` field of the `nix-cache` matrix is\ngone.\n\nFor `rocq` and `rocq-native`, the job id and the shell name are the\nsame, so their keys don't change. Only OxCaml changes, from\n`nix-Linux-nix-oxcaml--bin1-…` to `nix-Linux-ox--bin1-…`:\n- The first run on main after this merges builds and saves the `ox`\nentry once.\n- The \"Make room\" step only deletes entries under the new prefix, so it\nwon't remove the old `nix-oxcaml` entry. `prune-caches` deletes it once\nits 24-hour grace period has passed.\n- Until then, both OxCaml entries take up cache budget. Deleting the old\none by hand after merging would avoid that.\n\n## Size\n\n`workflow.yml.in` goes from 489 to 426 lines; the new action file is 39\nlines.\n\n## Checks run\n\n- Regenerated `workflow.yml` and `workflow-main.yml`, and `dune build\n@.github/workflows/runtest` passes.\n- All three files parse as YAML.\n- `actionlint` reports nothing new. It still flags two existing issues:\nit doesn't recognise the `cache-mode` key, and shellcheck gives SC2046\nin the opam `build` job.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T20:58:26+01:00",
+          "tree_id": "5101670f00077224f58e93677a98f2657285c6c6",
+          "url": "https://github.com/ocaml/dune/commit/121fed105eeb06be82fb7ba02ca3f2c101edcb03"
+        },
+        "date": 1796933020695,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.581197168886667,
             "unit": "seconds"
           }
         ]

@@ -290,13 +290,21 @@ jobs:
           -c true
       - run: nix develop .#rocq-native -c make test-rocq-native
 
-  wasm:
-    name: Wasm_of_ocaml Tests
+  # Tests of the integration with an external project run only here, on
+  # Linux: testing those projects on other platforms is their job. Each shard
+  # is a test directory attached to @runtest-<shard> and kept out of runtest.
+  # Rocq and OxCaml have their own jobs, as they need their own shells.
+  test-shard:
+    name: Tests (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [melange, js, wasm, odoc, menhir, ctypes, utop, mdx, cinaps]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i -c make test-wasm
+      - run: nix develop -i -s CI true -c make test-${{ matrix.shard }}
 
   cygwin:
     name: Bootstrap on Cygwin
@@ -462,7 +470,7 @@ jobs:
       - build
       - rocq
       - rocq-native
-      - wasm
+      - test-shard
       - cygwin
       - nix-oxcaml
       - build-microbench

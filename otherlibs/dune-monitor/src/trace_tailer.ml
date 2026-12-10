@@ -107,7 +107,7 @@ let fstat_opt fd =
 let open_file path =
   Lwt.catch
     (fun () ->
-       let* fd = Lwt_unix.openfile path [ Unix.O_RDONLY ] 0 in
+       let* fd = Lwt_unix.openfile path [ Unix.O_RDONLY; Unix.O_NONBLOCK ] 0 in
        Lwt.catch
          (fun () ->
             let* st = Lwt_unix.fstat fd in
@@ -120,7 +120,8 @@ let open_file path =
             let* () = close_quietly fd in
             Lwt.fail exn))
     (function
-      | Unix.Unix_error ((ENOENT | ENOTDIR | EACCES | EPERM | EISDIR | ELOOP), _, _) ->
+      | Unix.Unix_error
+          ((ENOENT | ENOTDIR | EACCES | EPERM | EISDIR | ELOOP | ENXIO), _, _) ->
         Lwt.return_none
       | exn -> Lwt.fail exn)
 ;;

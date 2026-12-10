@@ -125,50 +125,10 @@ jobs:
         os:
           - ubuntu-latest
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: read
-      actions: write
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
-        id: nix-cache
-        with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 1G
-          save: ${{ github.ref == 'refs/heads/main' }}
-          purge: ${{ github.ref == 'refs/heads/main' }}
-          purge-prefixes: nix-${{ runner.os }}-${{ github.job }}--
-          purge-created: 0
-          purge-primary-key: never
-      # cache-nix-action purges superseded entries with this job's prefix only
-      # after saving the new one, so on a key change (e.g. a flake.lock bump)
-      # the old and new entries would coexist and the save could be refused
-      # for exceeding the repository's cache budget. The restore above has
-      # already copied any old entry into the local store, so delete it now.
-      - name: Make room for the new cache
-        if: >-
-          github.ref == 'refs/heads/main'
-          && steps.nix-cache.outputs.hit-primary-key != 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PREFIX: nix-${{ runner.os }}-${{ github.job }}--
-        run: |
-          gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 \
-            --json id,key,sizeInBytes \
-            --jq '.[] | [.id, .key, .sizeInBytes] | @tsv' |
-          while IFS=$'\t' read -r id key size; do
-            echo "Deleting $key ($size bytes)"
-            gh cache delete "$id" \
-              || echo "::warning::Failed to delete cache $id ($key)"
-          done
-      - run: >-
-          nix develop -i .#bootstrap-check_4_14
-          --profile "$RUNNER_TEMP/nix-shell-profile" -c make release
+      - run: nix develop -i .#bootstrap-check_4_14 -c make release
 
   build:
     name: Build (opam)

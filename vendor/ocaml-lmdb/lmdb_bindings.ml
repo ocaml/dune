@@ -1,6 +1,6 @@
 exception Exists
-exception Map_full
-exception Map_resized
+exception Full
+exception Resized
 exception Error of int
 
 (* return codes *)
@@ -63,13 +63,13 @@ let
   =
   Callback.register_exception "LmdbExists" Exists;
   Callback.register_exception "LmdbError" (Error 0);
-  Callback.register_exception "LmdbMapFull" (Map_full);
-  Callback.register_exception "LmdbMapResized" (Map_resized);
+  Callback.register_exception "LmdbFull" Full;
+  Callback.register_exception "LmdbResized" Resized;
   Printexc.register_printer @@ begin function
     | Error i -> Some ("Lmdb.Error(" ^ strerror i ^ ")")
     | Exists -> Some "Lmdb.Exists"
-    | Map_full -> Some "Lmdb.Map_full"
-    | Map_resized -> Some "Lmdb.Map_resized"
+    | Full -> Some "Lmdb.Full"
+    | Resized -> Some "Lmdb.Resized"
     | _ -> None
   end;
   init ()

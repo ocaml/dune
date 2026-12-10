@@ -9,8 +9,8 @@ val version : string * int * int * int
 (** {2 Exceptions} *)
 
 exception Exists
-exception Map_full
-exception Map_resized
+exception Full
+exception Resized
 exception Error of int
 external strerror : int -> string = "mdbs_strerror"
 

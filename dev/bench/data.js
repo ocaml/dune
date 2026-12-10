@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796870179865,
+  "lastUpdate": 1796884295698,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -721611,6 +721611,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.671933321193334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "punchagan@muse-amuse.in",
+            "name": "Puneeth Chaganti",
+            "username": "punchagan"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": false,
+          "id": "63e475110ad5041adb92854c772a775b623e009a",
+          "message": "test(menhir): reproduce stdlib directory dependency failure (#17548)\n\nMenhir type inference depends on the whole standard library directory,\nwhich dune digests recursively. In an opam switch, that directory is\nshared with other packages. So changing it re-runs inference, and an\nentry that cannot be digested fails the build with \"File unavailable\".\nIn this test, a FIFO stands in for the file that disappears during the\nrace reported in the issue.\n\nRef #17366\n\nSigned-off-by: Puneeth Chaganti <punchagan@muse-amuse.in>",
+          "timestamp": "2026-12-10T11:45:08+05:30",
+          "tree_id": "a9efc2fa14e7368db54dfa69bbdbc5046f6492bd",
+          "url": "https://github.com/ocaml/dune/commit/63e475110ad5041adb92854c772a775b623e009a"
+        },
+        "date": 1796883740298,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.4787390302133336,
             "unit": "seconds"
           }
         ]

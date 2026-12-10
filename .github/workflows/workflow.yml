@@ -52,6 +52,18 @@ jobs:
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
+  # The core tests on macOS, in the same pure Nix shell as on Linux.
+  nix-test-macos:
+    name: Tests (Nix) (macos-latest)
+    needs: nix-test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-shell
+      - run: nix develop -i -s CI true .#core -c make test-core
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
+
   # Checks that each run one command in a Nix dev shell.
   nix-check:
     name: ${{ matrix.name }}
@@ -120,10 +132,9 @@ jobs:
           ## ubuntu (x86): build-only; tests covered by nix-test
           - ocaml-compiler: 5.5.x
             os: ubuntu-24.04
-          ## macos (Apple Silicon)
+          ## macos (Apple Silicon): build-only; tests in nix-test-macos
           - ocaml-compiler: 5.5.x
             os: macos-latest
-            run_tests: true
           ## MSVC
           - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
             os: windows-latest

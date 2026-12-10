@@ -278,9 +278,9 @@ unused ones pruned (``ci/prune-caches.sh``).
 
 Jobs:
 
-* ``nix-test``: the core tests on Linux.
-* ``build``: opam builds on Linux, macOS, Windows and 32-bit Linux; the core
-  tests on macOS, ``@runtest-windows`` on Windows (``ci/opam-ci.sh``).
+* ``nix-test``, ``nix-test-macos``: the core tests on Linux and macOS.
+* ``build``: opam builds on Linux, macOS, Windows and 32-bit Linux;
+  ``@runtest-windows`` on Windows (``ci/opam-ci.sh``).
 * ``nix-shard``: every shard, on Linux.
 * ``nix-check``: formatting and docs.
 * ``nix-build-check``: bootstraps on OCaml 4.02, 4.14 and trunk, and the

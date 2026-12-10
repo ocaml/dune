@@ -10,15 +10,14 @@
 #   prepare  Before setup-ocaml: refresh the apt package listing if
 #            APT_UPDATE is true.
 #   setup    After setup-ocaml: install the dependencies dune needs to build
-#            itself, pinning the repository at VERSION, and set up the macOS
-#            runner.
+#            itself, pinning the repository at VERSION.
 #   deps     Install the test dependencies, if RUN_TESTS is true.
 #   test     Run the test suite, if RUN_TESTS is true.
 #
 # Run from the repository root.
 #
-# Environment: RUNNER_OS (Linux, macOS or Windows), APT_UPDATE and RUN_TESTS
-# (true or false), and RUNNER_TEMP, OPAMJOBS, and GITHUB_ENV on macOS.
+# Environment: RUNNER_OS (Linux, macOS or Windows), and APT_UPDATE and
+# RUN_TESTS (true or false).
 
 set -euo pipefail
 
@@ -49,31 +48,12 @@ case ${1:-} in
     # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
     opam pin -n . --with-version="$version"
     opam install dune --deps-only
-    if [ "$os" = macOS ]; then
-      brew install coreutils pkg-config file
-      # opam defaults to one build job fewer than the CPU count, which is 2
-      # on the 3-vCPU macOS runner. Use every CPU for the dependency builds.
-      echo "OPAMJOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-    fi
     ;;
 
   deps)
     if [ "${RUN_TESTS:-false}" != true ]; then
       echo "RUN_TESTS is not true: skipping."
       exit 0
-    fi
-    if [ "$os" = macOS ]; then
-      brew install openssl@3 libplist
-      sigtool_rev=8909403b9e13544d6653611061edabf5bee65e0b
-      sigtool_dir="$RUNNER_TEMP/sigtool"
-      mkdir -p "$sigtool_dir"
-      curl -fsSL \
-        "https://github.com/nix-community/sigtool/archive/$sigtool_rev.tar.gz" |
-        tar -xz -C "$sigtool_dir" --strip-components=1
-      PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig" \
-        make -C "$sigtool_dir" -j "$OPAMJOBS" sigtool codesign
-      # Keep Apple's codesign first; the sigtool test selects its own frontend.
-      echo "PATH=$PATH:$sigtool_dir" >> "$GITHUB_ENV"
     fi
     if [ "$os" = Windows ]; then
       # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on

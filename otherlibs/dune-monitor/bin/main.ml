@@ -4,9 +4,7 @@ let inside_emacs () =
   | None -> false
 ;;
 
-let is_interactive_tty () =
-  Unix.isatty Unix.stdin && Unix.isatty Unix.stdout && not (inside_emacs ())
-;;
+let is_tty () = Unix.isatty Unix.stdin && Unix.isatty Unix.stdout
 
 let () =
   let quit_on_disconnect = ref false in
@@ -60,7 +58,8 @@ let () =
       Dune_monitor.Cli.resolve_mode
         ~plain:!plain
         ~display:!display
-        ~interactive:(is_interactive_tty ())
+        ~is_tty:(is_tty ())
+        ~inside_emacs:(inside_emacs ())
     with
     | Ok mode -> mode
     | Error msg ->

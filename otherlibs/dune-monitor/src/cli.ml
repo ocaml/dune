@@ -28,7 +28,7 @@ let split_eq_options argv =
   | prog :: args -> Array.of_list (prog :: loop [] false args)
 ;;
 
-let resolve_mode ~plain ~display ~interactive =
+let resolve_mode ~plain ~display ~is_tty ~inside_emacs =
   let requested_display =
     match display with
     | None -> Ok None
@@ -37,11 +37,17 @@ let resolve_mode ~plain ~display ~interactive =
     | Some "tui" -> Ok (Some `Tui)
     | Some other -> Error (Printf.sprintf "invalid --display mode %S" other)
   in
-  Result.map requested_display ~f:(fun requested_display ->
+  Result.bind requested_display ~f:(fun requested_display ->
     match plain, requested_display with
-    | _, Some `Quiet -> Client.Plain { quiet = true }
-    | true, _ -> Client.Plain { quiet = false }
-    | false, Some `Plain -> Client.Plain { quiet = false }
-    | false, Some `Tui -> Client.Tui
-    | false, None -> if interactive then Client.Tui else Client.Plain { quiet = false })
+    | _, Some `Quiet -> Ok (Client.Plain { quiet = true })
+    | true, _ -> Ok (Client.Plain { quiet = false })
+    | false, Some `Plain -> Ok (Client.Plain { quiet = false })
+    | false, Some `Tui ->
+      if is_tty
+      then Ok Client.Tui
+      else Error "--display=tui requires an interactive terminal."
+    | false, None ->
+      if is_tty && not inside_emacs
+      then Ok Client.Tui
+      else Ok (Client.Plain { quiet = false }))
 ;;

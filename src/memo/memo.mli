@@ -69,6 +69,8 @@ module Exn_set : sig
   (** A set of errors. *)
   type t
 
+  val is_empty : t -> bool
+
   (** [for_all ~f t] is whether [f] is true for all exceptions in [t]. *)
   val for_all : t -> f:(Exn_with_backtrace.t -> bool) -> bool
 

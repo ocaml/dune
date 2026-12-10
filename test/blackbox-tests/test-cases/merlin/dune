@@ -28,7 +28,5 @@
 
 (cram
  (applies_to dialect.t)
- (enabled_if
-  (not %{env:INSIDE_NIX=false}))
  (deps %{bin:melc})
  (alias runtest-melange))

@@ -50,6 +50,8 @@ Here are the most common commands you'll be running:
    $ ./dune.exe build @check
    # run all the tests
    $ ./dune.exe runtest
+   # run the tests that don't need other projects' tools
+   $ ./dune.exe build @runtest-core
    # run a particular cram foo.t:
    $ ./dune.exe build @foo
 
@@ -74,6 +76,8 @@ expectations:
 
 For integration tests, we use a system similar to `Cram tests
 <https://bitheap.org/cram/>`_ for testing shell commands and their behavior.
+They live in ``test/blackbox-tests/test-cases/core``, or in a shard if they need
+another project's tools (see :ref:`tests-and-ci`).
 
 Test the output of ``echo``:
 
@@ -221,6 +225,66 @@ they'll be able to reconstruct the original developer's idea. Even worse, they
 might understand the code in a completely different way, which would lead them
 to update it incorrectly.
 
+.. _tests-and-ci:
+
+Tests and CI
+============
+
+Test Layout
+-----------
+
+*Core* tests check Dune itself and run on every platform:
+``test/blackbox-tests/test-cases/core``, ``test/expect-tests``,
+``test/unit-tests``, ``otherlibs/`` and ``src/``.
+
+*Shards* test the integration with an external project and need its tools.
+Each has its own directory in ``test/blackbox-tests/test-cases``.
+
+A new test goes in the shard whose tools it needs, otherwise in ``core``.
+``repository-lint.t`` enforces this.
+
+Running Tests
+-------------
+
+Aliases, defined in the root ``dune-file``:
+
+``@runtest``
+   Everything. Rocq, wasm and OxCaml tests are gated: set
+   ``DUNE_ROCQ_TEST=enable`` (plus ``DUNE_ROCQ_NATIVE_TEST=enable``) or
+   ``DUNE_WASM_TEST=enable``; OxCaml needs an OxCaml compiler.
+
+``@runtest-core``
+   Everything except the shards. It lists its directories; add new ones there.
+
+``@runtest-<shard>``
+   One shard.
+
+``make test``, ``make test-core`` and ``make test-<shard>`` run them with the
+right environment.
+
+Continuous Integration
+----------------------
+
+``.github/workflows/workflow.yml.in`` generates ``workflow.yml`` (pull
+requests) and ``workflow-main.yml`` (``main``) via ``ci/update_version.ml``;
+a ``runtest`` rule checks they are up to date.
+
+On pull requests, caches are read-only and the expensive jobs wait for the
+Linux Nix tests. On ``main``, every job runs at once, caches are populated and
+unused ones pruned (``ci/prune-caches.sh``).
+
+Jobs:
+
+* ``nix-test``: ``make test`` on Linux.
+* ``build``: opam builds on Linux, macOS, Windows and 32-bit Linux; tests on
+  macOS and Windows (``ci/opam-ci.sh``).
+* ``nix-shard``: shards that need their own Nix shell or gate.
+* ``nix-check``: formatting, docs, bootstraps (OCaml 4.02, 4.14, trunk),
+  microbenchmarks.
+* ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths
+  no public substituter serves (``ci/nix-export-binary-cache.sh``).
+* ``cygwin``, ``diff-on-checkout``: Cygwin bootstrap, line endings.
+
 Setting Up Your Development Environment Using Nix
 =================================================
 
@@ -255,14 +319,9 @@ We have the following shells for specific tasks:
 - ``nix develop .#slim-melange``: same as above, but additionally includes the
   ``melange`` and ``mel`` packages
 - Building documentation requires ``nix develop .#doc``.
-- For running the Rocq tests, there are two classes of tests, each with its own
-  shell:
-
-  + ``nix develop .#rocq -c make test-rocq``: these work well on a regular Dune
-    opam dev switch
-  + ``nix develop .#rocq-native -c make test-rocq-native``: these require a
-    Rocq built with the native compiler (``-native-compiler yes``), which only
-    the ``rocq-native`` shell provides. The ``rocq`` shell cannot run them.
+- ``nix develop .#rocq`` and ``nix develop .#rocq-native`` for the Rocq
+  shards (see :ref:`tests-and-ci`); only ``rocq-native`` has a Rocq built with
+  the native compiler.
 
 Testing Reverse Dependencies
 ============================

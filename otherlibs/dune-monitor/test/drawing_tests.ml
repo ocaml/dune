@@ -323,6 +323,12 @@ let%expect_test "drawing handles embedded newlines in Pp.verbatim and Pp.char" =
   check "char" (Pp.seq (Pp.verbatim "a") (Pp.seq (Pp.char '\n') (Pp.verbatim "b")));
   [%expect
     {|
-    verbatim: raised Invalid_argument
-    char: raised Invalid_argument |}]
+    verbatim: ok
+    5x2
+    |line1|
+    |line2|
+    char: ok
+    1x2
+    |a|
+    |b| |}]
 ;;

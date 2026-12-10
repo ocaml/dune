@@ -141,7 +141,15 @@ let rec attr_of_user_message_style fmt t (pp : User_message.Style.t Pp.t) : unit
 ;;
 
 let sanitize_pp =
-  let clean s = sanitize ~preserve_newlines:true ~tab:"  " s in
+  let clean_line s = sanitize ~preserve_newlines:false ~tab:"  " s in
+  let clean_text s = sanitize ~preserve_newlines:true ~tab:"  " s in
+  let split_verbatim s =
+    match String.split_on_char s ~sep:'\n' with
+    | [ single ] -> Pp.Ast.Verbatim (clean_line single)
+    | lines ->
+      Pp.Ast.Concat
+        (Pp.Ast.Newline, List.map lines ~f:(fun line -> Pp.Ast.Verbatim (clean_line line)))
+  in
   let rec loop ast : 'a Pp.Ast.t =
     match (ast : 'a Pp.Ast.t) with
     | Nop -> Nop
@@ -152,15 +160,15 @@ let sanitize_pp =
     | Hbox x -> Hbox (loop x)
     | Hvbox (i, x) -> Hvbox (i, loop x)
     | Hovbox (i, x) -> Hovbox (i, loop x)
-    | Verbatim s -> Verbatim (clean s)
+    | Verbatim s -> split_verbatim s
     | Char '\t' -> Verbatim "  "
-    | Char '\n' -> Char '\n'
+    | Char '\n' -> Newline
     | Char x ->
       let code = Char.code x in
       if code < 0x20 || code >= 0x7f then Char ' ' else Char x
     | Break (fits, breaks) -> Break (fits, breaks)
     | Newline -> Newline
-    | Text s -> Text (clean s)
+    | Text s -> Text (clean_text s)
     | Tag (t, x) -> Tag (t, loop x)
   in
   fun pp -> Pp.to_ast pp |> loop |> Pp.of_ast

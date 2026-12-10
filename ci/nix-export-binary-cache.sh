@@ -3,7 +3,7 @@
 #
 # Write to DEST a file:// binary cache holding the store paths of PROFILE's
 # closure that neither cache.nixos.org nor the flake's extra substituters
-# serve. Fail if DEST ends up larger than LIMIT_MB. The limit applies to the
+# serve. Fail if DEST ends up larger than LIMIT_MB, and warn from 90% of it. The limit applies to the
 # pruned DEST only: the full closure is copied to DEST first, so the peak
 # disk use is the closure's size.
 #
@@ -108,4 +108,7 @@ size=$(du -sm . | cut -f1)
 if [ "$size" -gt "$limit_mb" ]; then
   echo "::error::Exported cache is $size MB, over the $limit_mb MB limit"
   exit 1
+fi
+if [ $((size * 10)) -ge $((limit_mb * 9)) ]; then
+  echo "::warning::Exported cache is $size MB, at least 90% of the $limit_mb MB limit"
 fi

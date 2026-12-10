@@ -481,6 +481,8 @@ jobs:
       # Allowance for clock skew between the run start and cache timestamps.
       MARGIN_SECONDS: 120
       GRACE_SECONDS: 86400
+      # The repository's Actions cache budget; saves beyond it are refused.
+      BUDGET_BYTES: 10000000000
     steps:
       - uses: actions/checkout@v7
         with:

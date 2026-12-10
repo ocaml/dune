@@ -1,5 +1,7 @@
 (cram
  (applies_to :whole_subtree)
+ (alias runtest-oxcaml)
+ (runtest_alias false)
  (enabled_if %{oxcaml_supported}))
 
 (cram

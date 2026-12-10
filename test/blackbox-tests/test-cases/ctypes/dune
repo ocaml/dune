@@ -1,5 +1,10 @@
 (cram
  (applies_to :whole_subtree)
+ (alias runtest-ctypes)
+ (runtest_alias false))
+
+(cram
+ (applies_to :whole_subtree)
  (deps
   libexample/libexample.a
   libexample/libexample.so

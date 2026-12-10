@@ -2,7 +2,9 @@
 
 (cram
  (applies_to :whole_subtree)
- (deps %{bin:menhir}))
+ (deps %{bin:menhir})
+ (alias runtest-menhir)
+ (runtest_alias false))
 
 (cram
  (applies_to general.t general-2.0.t)

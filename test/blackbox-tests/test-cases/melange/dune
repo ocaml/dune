@@ -9,7 +9,8 @@
   %{bin:node}
   %{bin:melc}
   (package melange))
- (alias runtest-melange))
+ (alias runtest-melange)
+ (runtest_alias false))
 
 (cram
  (applies_to

@@ -1,3 +1,6 @@
 (cram
+ (applies_to :whole_subtree)
  (deps
-  (package utop)))
+  (package utop))
+ (alias runtest-utop)
+ (runtest_alias false))

@@ -1,3 +1,5 @@
 (cram
  (applies_to :whole_subtree)
- (deps %{bin:odoc} %{bin:sherlodoc}))
+ (deps %{bin:odoc} %{bin:sherlodoc})
+ (alias runtest-odoc)
+ (runtest_alias false))

@@ -102,24 +102,44 @@ test-js: $(BIN)
 	$(BIN) build @runtest-js
 
 test-wasm: $(BIN)
-	DUNE_WASM_TEST=enable $(BIN) build @runtest-wasm
+	$(BIN) build @runtest-wasm
 
 .PHONY: test-rocq
 test-rocq: $(BIN)
-	DUNE_ROCQ_TEST=enable $(BIN) build @runtest-rocq
+	$(BIN) build @runtest-rocq
 
 .PHONY: test-rocq-native
 test-rocq-native: $(BIN)
-	DUNE_ROCQ_TEST=enable DUNE_ROCQ_NATIVE_TEST=enable $(BIN) build @runtest-rocq-native
+	DUNE_ROCQ_NATIVE_TEST=enable $(BIN) build @runtest-rocq-native
 
 test-melange: $(BIN)
 	$(BIN) build @runtest-melange
 
+test-odoc: $(BIN)
+	$(BIN) build @runtest-odoc
+
+test-menhir: $(BIN)
+	$(BIN) build @runtest-menhir
+
+test-ctypes: $(BIN)
+	$(BIN) build @runtest-ctypes
+
+test-utop: $(BIN)
+	$(BIN) build @runtest-utop
+
+test-mdx: $(BIN)
+	$(BIN) build @runtest-mdx
+
+test-cinaps: $(BIN)
+	$(BIN) build @runtest-cinaps
+
 test-all: $(BIN)
-	DUNE_ROCQ_TEST=enable $(BIN) build @runtest @runtest-js @runtest-rocq @runtest-melange
+	$(BIN) build @runtest @runtest-js @runtest-wasm @runtest-rocq @runtest-melange \
+	  @runtest-odoc @runtest-menhir @runtest-ctypes @runtest-utop \
+	  @runtest-mdx @runtest-cinaps
 
 test-ox: $(BIN)
-	$(BIN) runtest test/blackbox-tests/test-cases/oxcaml
+	$(BIN) build @runtest-oxcaml
 
 .PHONY: check
 check: $(BIN)

@@ -17,4 +17,6 @@
  (applies_to menhir-inference.t)
  (deps
   (package ppxlib)
-  %{bin:menhir}))
+  %{bin:menhir})
+ (alias runtest-menhir)
+ (runtest_alias false))

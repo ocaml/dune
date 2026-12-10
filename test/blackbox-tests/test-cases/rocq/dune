@@ -5,5 +5,4 @@
  (applies_to :whole_subtree)
  (deps %{bin:rocq} scrub_coq_args.sh)
  (alias runtest-rocq)
- (enabled_if
-  (= %{env:DUNE_ROCQ_TEST=disable} enable)))
+ (runtest_alias false))

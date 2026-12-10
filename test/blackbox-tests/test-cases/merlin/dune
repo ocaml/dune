@@ -23,4 +23,5 @@
 (cram
  (applies_to dialect.t)
  (deps %{bin:melc})
- (alias runtest-melange))
+ (alias runtest-melange)
+ (runtest_alias false))

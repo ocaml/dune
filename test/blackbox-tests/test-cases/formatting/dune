@@ -11,3 +11,9 @@
  (deps
   (package ppx_expect)
   (package ppx_inline_test)))
+
+(cram
+ (applies_to no-gen.t)
+ (deps %{bin:menhir})
+ (alias runtest-menhir)
+ (runtest_alias false))

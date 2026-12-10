@@ -6,4 +6,18 @@
 (cram
  (applies_to cinaps-pps-runtime-libs.t)
  (deps
-  (package cinaps)))
+  (package cinaps))
+ (alias runtest-cinaps)
+ (runtest_alias false))
+
+(cram
+ (applies_to melange-pps-runtime-libs.t)
+ (deps %{bin:melc})
+ (alias runtest-melange)
+ (runtest_alias false))
+
+(cram
+ (applies_to menhir-incremental-lib-cmi.t)
+ (deps %{bin:menhir})
+ (alias runtest-menhir)
+ (runtest_alias false))

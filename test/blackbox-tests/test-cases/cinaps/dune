@@ -6,4 +6,6 @@
  (applies_to :whole_subtree)
  (deps
   (package cinaps)
-  %{bin:ocamlformat}))
+  %{bin:ocamlformat})
+ (alias runtest-cinaps)
+ (runtest_alias false))

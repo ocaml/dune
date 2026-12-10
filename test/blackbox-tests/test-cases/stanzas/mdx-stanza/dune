@@ -2,7 +2,8 @@
  (applies_to :whole_subtree)
  (deps
   (package mdx))
- (alias all-mdx-tests)
+ (alias runtest-mdx)
+ (runtest_alias false)
  (enabled_if
   ; temporary workaround for #10874
   (<> %{system} macosx)))

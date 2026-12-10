@@ -4,7 +4,8 @@
   %{bin:node}
   %{bin:js_of_ocaml}
   (package js_of_ocaml))
- (alias runtest-js))
+ (alias runtest-js)
+ (runtest_alias false))
 
 (cram
  (applies_to simple.t no-check-prim.t)

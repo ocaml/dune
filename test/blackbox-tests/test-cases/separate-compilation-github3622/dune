@@ -1,11 +1,11 @@
 (cram
  (applies_to jsoo.t)
  (deps %{bin:node} %{bin:js_of_ocaml})
- (alias runtest-js))
+ (alias runtest-js)
+ (runtest_alias false))
 
 (cram
  (applies_to wasmoo.t)
  (deps %{bin:node} %{bin:js_of_ocaml} %{bin:wasm_of_ocaml} %{bin:wasm-merge})
  (alias runtest-wasm)
- (enabled_if
-  (= %{env:DUNE_WASM_TEST=disable} enable)))
+ (runtest_alias false))

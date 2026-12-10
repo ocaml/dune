@@ -22,3 +22,10 @@
 (cram
  (applies_to installed-package.t)
  (deps %{bin:cmp}))
+
+(cram
+ (applies_to mdx-rule.t)
+ (deps
+  (package mdx))
+ (alias runtest-mdx)
+ (runtest_alias false))

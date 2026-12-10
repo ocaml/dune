@@ -50,11 +50,15 @@
 
 (cram
  (applies_to relocatable-compiler-sandbox.t)
- (deps %{bin:menhir}))
+ (deps %{bin:menhir})
+ (alias runtest-menhir)
+ (runtest_alias false))
 
 (cram
  (applies_to doc-new-with-locked-lib.t)
- (deps %{bin:odoc}))
+ (deps %{bin:odoc})
+ (alias runtest-odoc)
+ (runtest_alias false))
 
 (cram
  (deps %{bin:awk} %{bin:cmp})

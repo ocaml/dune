@@ -48,10 +48,21 @@ Here are the most common commands you'll be running:
 
    # to make sure everything compiles:
    $ ./dune.exe build @check
-   # run all the tests
+   # run the core tests
    $ ./dune.exe runtest
    # run a particular cram foo.t:
    $ ./dune.exe build @foo
+
+Tests of the integration with an external project (Melange, js_of_ocaml,
+wasm_of_ocaml, Rocq, odoc, Menhir, ctypes, utop, mdx, cinaps, OxCaml) live in
+a directory per project under ``test/blackbox-tests/test-cases`` and are not
+part of ``runtest``. That directory's ``dune`` file attaches every test below
+it to the project's own alias, e.g. ``@runtest-melange``, with
+``(runtest_alias false)``. Run them with ``make test-<project>`` (e.g.
+``make test-melange``), or all of them with ``make test-all``. CI runs the core
+tests on every platform and each project's tests in its own job on Linux only:
+testing those projects on other platforms is their job. A test that needs one
+of these tools belongs in that project's directory.
 
 
 .. seealso:: :doc:`explanation/bootstrap`

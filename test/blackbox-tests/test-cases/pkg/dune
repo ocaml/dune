@@ -49,10 +49,6 @@
  (deps %{bin:cmp}))
 
 (cram
- (applies_to relocatable-compiler-sandbox.t)
- (deps %{bin:menhir}))
-
-(cram
  (deps %{bin:awk} %{bin:cmp})
  (applies_to git-repo.t))
 

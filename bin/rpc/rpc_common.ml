@@ -270,11 +270,7 @@ let fire_request_with_progress
       request
       arg
   =
-  let status_line_enabled =
-    match config.display with
-    | Tui -> true
-    | Simple { status_line; verbosity = _ } -> status_line
-  in
+  let status_line_enabled = config.display.status_line in
   fire ~name ~wait ~warn_forwarding ~lock_held_by builder (fun client ->
     if status_line_enabled
     then request_with_progress_exn client request arg

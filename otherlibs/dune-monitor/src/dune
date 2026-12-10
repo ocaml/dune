@@ -1,0 +1,19 @@
+(library
+ (name dune_monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries
+  csexp
+  dune-rpc
+  dune-rpc-lwt
+  lwd
+  lwt
+  lwt.unix
+  nottui
+  notty-community
+  notty-community.lwt
+  pp
+  stdune
+  unix))
+
+(include_subdirs unqualified)

@@ -159,6 +159,26 @@ Among other things, dune-configurator allows one to:
  (description "Specialization of dune-rpc to Lwt"))
 
 (package
+ (name dune-monitor)
+ (dir otherlibs/dune-monitor)
+ (synopsis "Interactive terminal monitor for Dune builds")
+ (depends
+  (ocaml (>= 4.14))
+  (dune-rpc (= :version))
+  (dune-rpc-lwt (= :version))
+  (stdune (= :version))
+  (csexp (>= 1.5.0))
+  (pp (>= 2.0.0))
+  (lwt (>= 5.6.0))
+  (lwd (>= 0.5))
+  (nottui (>= 0.5))
+  (notty-community (>= 0.2.4))
+  base-unix
+  (ppx_expect :with-test))
+ (description
+  "Terminal monitor for inspecting running Dune instances over RPC and build traces."))
+
+(package
  (name dune-rules-plugin)
  (dir otherlibs/dune-rules-plugin)
  (synopsis "Transport-independent API for writing Dune rule plugins")

@@ -203,8 +203,12 @@ jobs:
           # CR-soon Alizter: time_now v0.17 passes GCC-specific C flags that
           # break MSVC. Pin to fork with fix. Remove when merged upstream.
           opam pin add time_now https://github.com/Alizter/time_now.git#fix_msvc_v0.17 --no-action
-          opam install . --deps-only --with-test
-          opam exec -- make dev-deps
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            opam install $(find opam -maxdepth 1 -name '*.opam' ! -name 'dune-monitor.opam') --deps-only --with-test --with-dev-setup
+          else
+            opam install . --deps-only --with-test
+            opam exec -- make dev-deps
+          fi
         if: ${{ matrix.run_tests }}
 
       # No test in @runtest-windows needs the real ocamlformat.

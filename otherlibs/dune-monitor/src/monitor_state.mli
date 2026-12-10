@@ -1,0 +1,58 @@
+open Import
+
+module Tab : sig
+  type t =
+    | Diagnostics
+    | Jobs
+    | Trace
+
+  val equal : t -> t -> bool
+  val label : t -> string
+end
+
+module Connection : sig
+  type t =
+    | Waiting of int
+    | Connected
+    | Disconnected
+end
+
+module Trace_summary : sig
+  type t =
+    { total_events : int
+    ; cache_hits : int
+    ; cache_misses : int
+    ; last_heap_words : int option
+    ; trace_path : string option
+    }
+end
+
+type t
+
+val create : unit -> t
+val diagnostics : t -> Dune_rpc.Private.Diagnostic.t list Lwd.t
+val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
+val trace_events : t -> Trace_event.t list Lwd.t
+val trace_summary : t -> Trace_summary.t Lwd.t
+val active_tab : t -> Tab.t Lwd.t
+val now : t -> float Lwd.t
+val set_connection : t -> Connection.t -> unit
+val set_progress : t -> Dune_rpc.Private.Progress.t -> unit
+
+val apply_diagnostics
+  :  t
+  -> Dune_rpc.Private.Diagnostic.Event.t list
+  -> [ `Add_only of Dune_rpc.Private.Diagnostic.t list | `Refresh ]
+
+val apply_jobs : t -> Dune_rpc.Private.Job.Event.t list -> unit
+val clear_rpc_state : t -> unit
+val set_trace_path : t -> string option -> unit
+val reset_trace : t -> unit
+val add_trace_events : t -> Trace_event.t list -> unit
+val set_active_tab : t -> Tab.t -> unit
+val next_tab : t -> unit
+val set_now : t -> float -> unit
+val current_diagnostics : t -> Dune_rpc.Private.Diagnostic.t list
+val current_job_count : t -> int
+val status_pp : t -> User_message.Style.t Pp.t Lwd.t
+val format_status_plain : t -> User_message.Style.t Pp.t

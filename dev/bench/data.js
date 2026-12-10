@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796863431985,
+  "lastUpdate": 1796863438466,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -515618,6 +515618,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (cold, Linux)",
             "value": 41.5152301877,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f15d4b4ea0c855322f94bb3373b71b9823cbd06",
+          "message": "ci: skip installing ocamlformat on Windows (#17636)\n\nSkip installing ocamlformat in Windows CI jobs because no test in\n`@runtest-windows` needs it. This saves two to three minutes per Windows\njob without changing the separate formatting check.",
+          "timestamp": "2026-12-10T01:26:03+01:00",
+          "tree_id": "16e5fb2e0a5dd81b491ae62b3f2c64c5f900ade7",
+          "url": "https://github.com/ocaml/dune/commit/7f15d4b4ea0c855322f94bb3373b71b9823cbd06"
+        },
+        "date": 1796863437542,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3666079529600001,
             "unit": "seconds"
           }
         ]

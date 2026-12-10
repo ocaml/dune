@@ -28,6 +28,11 @@ env:
 
 permissions:
   contents: read
+
+# Only restore caches: they belong to the CI runs on main, and this workflow
+# only runs on release branches and on demand. The cache service enforces this
+# for ocaml/setup-ocaml, which cannot disable its own saves.
+cache-mode: read
  
 jobs:
   revdep:

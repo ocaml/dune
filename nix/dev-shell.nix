@@ -4,17 +4,21 @@
 {
   pkgs,
   INSIDE_NIX,
-  testBuildInputs,
-  testNativeBuildInputs,
-  docInputs,
+  ocamlformat,
   sourceDune,
 }:
 
+let
+  allShards = builtins.attrNames (import ./test-deps.nix { inherit pkgs ocamlformat; }).shards;
+in
 {
   extraBuildInputs ? (pkgs: [ ]),
   meta ? null,
   duneFromScope ? false,
   includeTestDeps ? true,
+  # The shards (see nix/test-deps.nix) whose packages to add to those of the
+  # core tests.
+  shards ? allShards,
   excludeTestNativeBuildInputs ? [ ],
   excludeOcamlLibs ? [ ],
   packageOverrides ? (oself: osuper: { }),
@@ -92,42 +96,27 @@ let
     "$DUNE_SOURCE_ROOT"/_boot/dune.exe "$@"
   '';
 
+  testDeps = import ./test-deps.nix {
+    pkgs = pkgs';
+    inherit ocamlformat;
+  };
+
   baseInputs =
     if includeTestDeps then
-      (builtins.filter (p: !builtins.elem (p.pname or p.name or "") excludeTestNativeBuildInputs) (
-        testNativeBuildInputs pkgs'
-      ))
-      ++ docInputs
+      builtins.filter (
+        p: !builtins.elem (p.pname or p.name or "") excludeTestNativeBuildInputs
+      ) testDeps.core.nativeBuildInputs
     else
       [ ];
 
+  # Shards can share packages, e.g. nodejs-slim. Exclude before taking the
+  # unique packages, which evaluates them.
   ocamlLibs =
     if includeTestDeps then
-      builtins.filter (p: !builtins.elem (p.pname or p.name or "") excludeOcamlLibs) (
-        with pkgs'.ocamlPackages;
-        [
-          ctypes
-          cinaps
-          integers
-          lwd
-          lwt
-          mdx
-          menhir
-          merlin
-          nottui
-          notty-community
-          ocaml-index
-          ocaml-lsp
-          odoc
-          patdiff
-          pp
-          ppx_expect
-          ppx_optcomp
-          ppx_quick_test
-          re
-          spawn
-          uutf
-        ]
+      pkgs'.lib.unique (
+        builtins.filter (p: !builtins.elem (p.pname or p.name or "") excludeOcamlLibs) (
+          testDeps.core.ocamlLibs ++ builtins.concatMap (shard: testDeps.shards.${shard}) shards
+        )
       )
     else
       [ ];
@@ -156,7 +145,7 @@ pkgs'.mkShell {
     ++ (if hasOcamlOverride then [ pkgs'.ocamlPackages.ocaml ] else [ ]);
   inputsFrom = if hasOcamlOverride then [ ] else [ pkgs'.ocamlPackages.dune_3 ];
   buildInputs =
-    (if includeTestDeps then testBuildInputs else [ ])
+    (if includeTestDeps then testDeps.core.buildInputs else [ ])
     ++ ocamlLibs
     ++ (extraBuildInputs pkgs')
     ++ (if hasOcamlOverride then [ pkgs'.ocamlPackages.findlib ] else [ ]);

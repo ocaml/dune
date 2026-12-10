@@ -313,14 +313,26 @@ And to load the profile:
 This profile might need to be updated from time to time, since the bootstrapped
 version of Dune may become stale. This can be done by running the first command.
 
+The default shell includes the core and shard dependencies, plus development
+tools. To run tests in a smaller environment:
+
+.. code:: console
+
+   $ nix develop .#core -c make test-core
+   $ nix develop .#menhir -c make test-menhir
+
+The ``core`` shell omits tools used only by shards. Each per-shard shell,
+such as ``menhir``, adds the dependencies for that shard; the corresponding
+``make test-<shard>`` command runs only that shard. See :ref:`tests-and-ci`
+for how the suites are organized. Rocq and OxCaml use dedicated environments.
+
 We have the following shells for specific tasks:
 
 - ``nix develop .#fp`` for the default development environment with OCaml frame
   pointers enabled for profiling. Frame pointers are disabled by default.
-- ``nix develop .#slim`` for a dev environment with fewer dependencies that is
-  faster to build.
-- ``nix develop .#slim-melange``: same as above, but additionally includes the
-  ``melange`` and ``mel`` packages
+- ``nix develop .#slim`` includes the core and shard dependencies except
+  those specific to Melange, without the default shell's development tools.
+- ``nix develop .#slim-melange`` also includes the Melange shard dependencies.
 - Building documentation requires ``nix develop .#doc``.
 - ``nix develop .#rocq`` and ``nix develop .#rocq-native`` for the Rocq
   shards (see :ref:`tests-and-ci`); only ``rocq-native`` has a Rocq built with

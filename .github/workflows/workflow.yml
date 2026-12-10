@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - run: nix build .#dune-trunk
 
   fmt:
@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - run: nix develop .#fmt -c make fmt-preview
 
   diff-on-checkout:
@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - run: nix develop .#doc -c make doc
         env:
           LC_ALL: C
@@ -96,7 +96,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
 
   nix-build-4-14:
@@ -109,7 +109,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - run: nix develop -i .#bootstrap-check_4_14 -c make release
 
   build:
@@ -228,67 +228,33 @@ jobs:
         run: opam exec -- make test-windows
         if: ${{ matrix.os == 'windows-latest' && matrix.run_tests }}
 
-  rocq:
-    name: Rocq Tests
+  # Further test suites, each in a Nix dev shell. `shell`, when set, names the
+  # dev shell whose cached store paths to import (see nix-cache).
+  nix-shard:
+    name: ${{ matrix.name }}
     needs: nix-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Rocq Tests
+            shell: rocq
+            run: nix develop .#rocq -c make test-rocq
+          - name: Rocq Tests (native)
+            shell: rocq-native
+            run: nix develop .#rocq-native -c make test-rocq-native
+          - name: Wasm_of_ocaml Tests
+            run: nix develop -i -c make test-wasm
+          - name: OxCaml Tests (Nix)
+            shell: ox
+            run: nix develop -i .#ox -c make test-ox
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      # The nix-cache job keeps, per dev shell, the store paths that no public
-      # substituter serves (here Rocq and its standard library). Restore the
-      # latest entry for this job and realise the shell from it; the rest of
-      # the shell comes from the public substituters as usual. Test jobs never
-      # save, so the key below is never an exact match.
-      - uses: actions/cache/restore@v6
-        id: nix-cache
+      - uses: ./.github/actions/nix-shell
         with:
-          path: ${{ runner.temp }}/nix-cache
-          key: nix-${{ runner.os }}-${{ github.job }}--bin1-restore-only
-          restore-keys: nix-${{ runner.os }}-${{ github.job }}--bin1-
-      # Only a warm-up: if it fails (e.g. a broken cache entry), the test step
-      # below realises the shell from the public substituters on its own.
-      - name: Import the cached store paths
-        if: steps.nix-cache.outputs.cache-matched-key != ''
-        continue-on-error: true
-        run: >-
-          nix develop .#rocq
-          --option extra-substituters "file://$RUNNER_TEMP/nix-cache?trusted=1"
-          -c true
-      - run: nix develop .#rocq -c make test-rocq
-
-  rocq-native:
-    name: Rocq Tests (native)
-    needs: nix-test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: actions/cache/restore@v6
-        id: nix-cache
-        with:
-          path: ${{ runner.temp }}/nix-cache
-          key: nix-${{ runner.os }}-${{ github.job }}--bin1-restore-only
-          restore-keys: nix-${{ runner.os }}-${{ github.job }}--bin1-
-      # Only a warm-up: if it fails (e.g. a broken cache entry), the test step
-      # below realises the shell from the public substituters on its own.
-      - name: Import the cached store paths
-        if: steps.nix-cache.outputs.cache-matched-key != ''
-        continue-on-error: true
-        run: >-
-          nix develop .#rocq-native
-          --option extra-substituters "file://$RUNNER_TEMP/nix-cache?trusted=1"
-          -c true
-      - run: nix develop .#rocq-native -c make test-rocq-native
-
-  wasm:
-    name: Wasm_of_ocaml Tests
-    needs: nix-test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i -c make test-wasm
+          shell: ${{ matrix.shell }}
+      - run: ${{ matrix.run }}
 
   cygwin:
     name: Bootstrap on Cygwin
@@ -303,35 +269,10 @@ jobs:
       - name: Build Dune
         run: make release
 
-  nix-oxcaml:
-    name: OxCaml Tests (Nix)
-    needs: nix-test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: actions/cache/restore@v6
-        id: nix-cache
-        with:
-          path: ${{ runner.temp }}/nix-cache
-          key: nix-${{ runner.os }}-${{ github.job }}--bin1-restore-only
-          restore-keys: nix-${{ runner.os }}-${{ github.job }}--bin1-
-      # Only a warm-up: if it fails (e.g. a broken cache entry), the test step
-      # below realises the shell from the public substituters on its own.
-      - name: Import the cached store paths
-        if: steps.nix-cache.outputs.cache-matched-key != ''
-        continue-on-error: true
-        run: >-
-          nix develop .#ox
-          --option extra-substituters "file://$RUNNER_TEMP/nix-cache?trusted=1"
-          -c true
-      - name: Build and test with OxCaml
-        run: nix develop -i .#ox -c make test-ox
-
   build-microbench:
     name: Build microbenchmarks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: ./.github/actions/nix-shell
       - run: nix develop .#microbench -c make dune build bench/micro

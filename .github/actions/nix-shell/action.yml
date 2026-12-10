@@ -1,0 +1,39 @@
+name: Set up Nix
+description: >-
+  Install Nix and, given a dev shell, import the store paths that the
+  nix-cache job of the main workflow keeps for it.
+inputs:
+  shell:
+    description: >-
+      The dev shell whose cached store paths to import. Leave it empty to
+      only install Nix.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: nixbuild/nix-quick-install-action@v35
+    # The nix-cache job keeps, per dev shell, the store paths that no public
+    # substituter serves (e.g. Rocq and its standard library). Restore the
+    # latest entry for this shell and realise the shell from it; the rest of
+    # the shell comes from the public substituters as usual. Only nix-cache
+    # saves, so the key below is never an exact match.
+    - uses: actions/cache/restore@v6
+      id: nix-cache
+      if: inputs.shell != ''
+      with:
+        path: ${{ runner.temp }}/nix-cache
+        key: nix-${{ runner.os }}-${{ inputs.shell }}--bin1-restore-only
+        restore-keys: nix-${{ runner.os }}-${{ inputs.shell }}--bin1-
+    # Only a warm-up: if it fails (e.g. a broken cache entry), the job's own
+    # nix develop realises the shell from the public substituters on its own.
+    - name: Import the cached store paths
+      if: steps.nix-cache.outputs.cache-matched-key != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        SHELL_NAME: ${{ inputs.shell }}
+      run: >-
+        nix develop ".#$SHELL_NAME"
+        --option extra-substituters "file://$RUNNER_TEMP/nix-cache?trusted=1"
+        -c true

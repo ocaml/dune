@@ -115,11 +115,29 @@ test-rocq-native: $(BIN)
 test-melange: $(BIN)
 	$(BIN) build @runtest-melange
 
+test-odoc: $(BIN)
+	$(BIN) build @runtest-odoc
+
+test-menhir: $(BIN)
+	$(BIN) build @runtest-menhir
+
+test-ctypes: $(BIN)
+	$(BIN) build @runtest-ctypes
+
+test-utop: $(BIN)
+	$(BIN) build @runtest-utop
+
+test-mdx: $(BIN)
+	$(BIN) build @runtest-mdx
+
+test-cinaps: $(BIN)
+	$(BIN) build @runtest-cinaps
+
 test-all: $(BIN)
 	DUNE_ROCQ_TEST=enable $(BIN) build @runtest @runtest-js @runtest-rocq @runtest-melange
 
 test-ox: $(BIN)
-	$(BIN) runtest test/blackbox-tests/test-cases/oxcaml
+	$(BIN) build @runtest-oxcaml
 
 .PHONY: check
 check: $(BIN)

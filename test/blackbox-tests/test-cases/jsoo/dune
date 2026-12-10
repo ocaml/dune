@@ -3,8 +3,7 @@
  (deps
   %{bin:node}
   %{bin:js_of_ocaml}
-  (package js_of_ocaml))
- (alias runtest-js))
+  (package js_of_ocaml)))
 
 (cram
  (applies_to simple.t no-check-prim.t)

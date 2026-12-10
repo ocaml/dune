@@ -8,3 +8,67 @@
   (env-vars
    ; Workaround for #6607
    (CLICOLOR_FORCE 0))))
+
+; Tests of the integration with an external project, one directory per
+; project. Run a shard with `dune build @runtest-<shard>`; they are also part
+; of @runtest, except where the directory gates them (Rocq, wasm, OxCaml).
+
+(alias
+ (name runtest-melange)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/melange/runtest)))
+
+(alias
+ (name runtest-js)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/jsoo/runtest)))
+
+(alias
+ (name runtest-wasm)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/wasmoo/runtest)))
+
+(alias
+ (name runtest-rocq)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/rocq/runtest)))
+
+(alias
+ (name runtest-rocq-native)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/rocq/rocq-native/runtest)))
+
+(alias
+ (name runtest-odoc)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/odoc/runtest)))
+
+(alias
+ (name runtest-menhir)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/menhir/runtest)))
+
+(alias
+ (name runtest-ctypes)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/ctypes/runtest)))
+
+(alias
+ (name runtest-utop)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/utop/runtest)))
+
+(alias
+ (name runtest-mdx)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/stanzas/mdx-stanza/runtest)))
+
+(alias
+ (name runtest-cinaps)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/cinaps/runtest)))
+
+(alias
+ (name runtest-oxcaml)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/oxcaml/runtest)))

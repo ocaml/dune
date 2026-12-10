@@ -217,6 +217,44 @@ let%expect_test "closing channels after peer reset" =
   [%expect {| closed |}]
 ;;
 
+let%expect_test "connect_chan does not leak file descriptors on failure" =
+  let probe_fd () =
+    let fd = Unix.dup Unix.stdin in
+    Unix.close fd;
+    fd
+  in
+  let dir = Temp.create Dir ~prefix:"dune-rpc-lwt-fd" ~suffix:"" in
+  let sock_path = Filename.concat (Stdune.Path.to_absolute_filename dir) "stale.sock" in
+  let stale = Unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+  Unix.bind stale (Unix.ADDR_UNIX sock_path);
+  Unix.close stale;
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       Lwt_main.run
+         (let before = probe_fd () in
+          let rec loop n =
+            if n = 0
+            then Lwt.return_unit
+            else
+              let* () =
+                Lwt.catch
+                  (fun () ->
+                     let* ic, _ = connect_chan (`Unix sock_path) in
+                     Lwt_io.close ic)
+                  (function
+                    | Unix.Unix_error ((ECONNREFUSED | ENOENT), _, _) -> Lwt.return_unit
+                    | exn -> Lwt.fail exn)
+              in
+              loop (n - 1)
+          in
+          let* () = loop 16 in
+          let after = probe_fd () in
+          printfn "fd reused: %b" (Poly.equal before after);
+          Lwt.return_unit));
+  [%expect {| fd reused: false |}]
+;;
+
 module Logger = struct
   (* A little helper to make the output from the client and server
      deterministic. Log messages are batched and outputted at the end. *)

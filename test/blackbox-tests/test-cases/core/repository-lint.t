@@ -121,3 +121,18 @@ test-cases is the directory of an external project's tests (a shard).
   rocq
   utop
   wasmoo
+
+Every cram test is part of either @runtest-core or a shard, as listed in the
+root dune-file.
+
+  $ aliases=$TMPDIR/aliases
+  $ awk '/^ \(name /{ core = $2 == "runtest-core)" }
+  >      /\(alias_rec /{ sub(/.*\(alias_rec /, ""); sub(/\/runtest.*/, "")
+  >                      print (core ? "core" : "shard"), $0 }' \
+  >   dune-file > "$aliases"
+  $ find . -name '.cram.*' -prune -o -name '*.t' -print -prune \
+  >   | sed 's,^\./,,' | while read -r t; do
+  >   in=$(awk -v t="$t" 'index(t, $2 "/") == 1 { print $1 }' "$aliases" \
+  >     | sort -u)
+  >   [ "$in" = core ] || [ "$in" = shard ] || echo "$t:" $in
+  > done

@@ -58,6 +58,7 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
+          - macos-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -137,10 +138,9 @@ jobs:
           ## ubuntu (x86): build-only; tests covered by nix-test
           - ocaml-compiler: 5.5.x
             os: ubuntu-latest
-          ## macos (Apple Silicon)
+          ## macos (Apple Silicon): build-only; tests covered by nix-test
           - ocaml-compiler: 5.5.x
             os: macos-latest
-            run_tests: true
           ## MSVC
           - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
             os: windows-latest
@@ -188,16 +188,6 @@ jobs:
       - run: |
           opam pin -n . --with-version=3.26.0
           opam install dune --deps-only
-
-      - name: Install system deps on macOS
-        run: brew install coreutils pkg-config file
-        if: ${{ matrix.os == 'macos-latest' }}
-
-      # opam defaults to one build job fewer than the CPU count, which is 2 on
-      # the 3-vCPU macOS runner. Use every CPU for the dependency builds.
-      - name: Use all CPUs for opam on macOS
-        run: echo "OPAMJOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-        if: ${{ matrix.os == 'macos-latest' }}
 
       # dune doesn't have any additional dependencies so we can build it right
       # away this makes it possible to see build errors as soon as possible

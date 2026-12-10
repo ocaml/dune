@@ -34,9 +34,9 @@ Testing install actions
   ; variables = []
   }
 
-An install manifest should take precedence over the install action's scanner.
-Currently, executable permissions cause the scanner to classify the same file
-as libexec, so the cookie incorrectly records it in both lib and libexec.
+An install manifest takes precedence over the install action's scanner.
+Executable permissions must not cause a file declared in lib to also appear
+in libexec.
 
   $ make_lockpkg overlap <<'EOF'
   > (version 1.0)
@@ -54,17 +54,13 @@ as libexec, so the cookie incorrectly records it in both lib and libexec.
          [ In_build_dir
              "_private/default/.pkg/overlap/target/lib/overlap/payload"
          ])
-      ; (LIBEXEC,
-         [ In_build_dir
-             "_private/default/.pkg/overlap/target/lib/overlap/payload"
-         ])
+      ; (LIBEXEC, [])
       ]
   ; variables = []
   }
 
-The same happens within one section: a file the manifest declares in bin and
-the install action also copies there is recorded twice. A dependency can still
-use it.
+Within one section, a file the manifest declares in bin and the install action
+also copies there is recorded once. A dependency can still use it.
 
   $ make_lockpkg twice <<'EOF'
   > (version 1.0)
@@ -81,9 +77,7 @@ use it.
   $ show_pkg_cookie twice
   { files =
       [ (BIN,
-         [ In_build_dir "_private/default/.pkg/twice/target/bin/shared-tool"
-         ; In_build_dir "_private/default/.pkg/twice/target/bin/shared-tool"
-         ])
+         [ In_build_dir "_private/default/.pkg/twice/target/bin/shared-tool" ])
       ]
   ; variables = []
   }

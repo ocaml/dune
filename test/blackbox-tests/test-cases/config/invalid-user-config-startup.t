@@ -21,31 +21,14 @@ formatted error rather than an uncaught startup exception.
   > }
 
   $ run_dune --version
-  dune: internal error, uncaught exception:
-        File
-        "$TESTCASE_ROOT/xdg/dune/config",
-        line 2, characters 1-12:
-        Error: Unknown field "bogus_field"
-        
-  Fatal error: exception ("Unexpected result evaluating term with no args", { error = "exn" })
-  [2]
+  n/a
 
   $ run_dune build --root . --no-config
-  dune: internal error, uncaught exception:
-        File
-        "$TESTCASE_ROOT/xdg/dune/config",
-        line 2, characters 1-12:
-        Error: Unknown field "bogus_field"
-        
-  Fatal error: exception ("Unexpected result evaluating term with no args", { error = "exn" })
-  [2]
+  
 
   $ run_dune build --root .
-  dune: internal error, uncaught exception:
-        File
-        "$TESTCASE_ROOT/xdg/dune/config",
-        line 2, characters 1-12:
-        Error: Unknown field "bogus_field"
-        
-  Fatal error: exception ("Unexpected result evaluating term with no args", { error = "exn" })
-  [2]
+  File "$TESTCASE_ROOT/xdg/dune/config", line 2, characters 1-12:
+  2 | (bogus_field foo)
+       ^^^^^^^^^^^
+  Error: Unknown field "bogus_field"
+  [1]

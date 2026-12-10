@@ -1034,7 +1034,8 @@ module Builder = struct
 
   let term_no_trace_no_pkg = make_term ~trace:false ~allow_pkg_flag:false
   let term = make_term ~trace:true ~allow_pkg_flag:true
-  let default = Term.eval_no_args_empty_env term
+  let default_lazy = lazy (Term.eval_no_args_empty_env term)
+  let default () = Lazy.force default_lazy
 
   let equal
         t

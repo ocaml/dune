@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796937590784,
+  "lastUpdate": 1796937871094,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516457,6 +516457,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5744567485,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc43837c888ff927e0f761b2fef9e2f95c67393b",
+          "message": "test: give the mdx tests their own directory (#17715)\n\nMove `test/blackbox-tests/test-cases/stanzas/mdx-stanza` to\n`test/blackbox-tests/test-cases/mdx`, and point `@runtest-mdx` at it.\nEvery other external-project shard (melange, jsoo, rocq, ...) already\nsits at the top of `test-cases`; mdx was the only one a level down,\ninside `stanzas/`. With this, moving the core tests into\n`test-cases/core` (#17709) can move `stanzas/` as a whole.\n\nPure move: the mdx tests use no paths outside their directory.\n`@runtest-mdx` and `repository-lint.t` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T22:06:33+01:00",
+          "tree_id": "1aac4e5cd68b5996db8c145a2fa73333e1c3a886",
+          "url": "https://github.com/ocaml/dune/commit/cc43837c888ff927e0f761b2fef9e2f95c67393b"
+        },
+        "date": 1796937869589,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.778132722853336,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4602383564333334,
             "unit": "seconds"
           }
         ]

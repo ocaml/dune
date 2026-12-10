@@ -2296,6 +2296,17 @@ let which ~packages context program =
   Filename.Map.find binaries program
 ;;
 
+let tool_binaries name ~packages =
+  let universe = Package_universe.Tool name in
+  let* db = DB.get universe in
+  let+ { binaries; dep_info = _ } =
+    Memo.parallel_map packages ~f:(fun package ->
+      Resolve.resolve db Loc.none package universe)
+    >>= Action_expander.Artifacts_and_deps.of_closure
+  in
+  binaries
+;;
+
 let ocamlpath universe =
   let+ all_project_deps = all_deps universe in
   let env = Pkg.build_env_of_deps all_project_deps in

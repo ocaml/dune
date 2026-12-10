@@ -8,8 +8,7 @@
  (deps
   %{bin:node}
   %{bin:melc}
-  (package melange))
- (alias runtest-melange))
+  (package melange)))
 
 (cram
  (applies_to

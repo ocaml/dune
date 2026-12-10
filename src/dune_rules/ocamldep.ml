@@ -64,20 +64,33 @@ let ocamldep_action ~sandbox ~sctx ~dir ~ml_kind unit =
       |> Action_builder.of_memo
       >>= Ocaml_runtime_env.toolchain sctx ~dir
     in
+    let source = Module.File.path source
+    and strict_supported = Ocaml.Version.supports_ocamldep_strict version in
     Command.run'
       ~dir:(Path.build (Context.build_dir context))
       ~sandbox
       ~env
-      ~forbid_action_runner
+        (* If -strict is not supported, we add a Cat after ocamldep, which
+           triggers the same bug as
+           https://github.com/ocaml/dune/pull/17273. Until fixed, forbid the
+           action runner. *)
+      ~forbid_action_runner:(forbid_action_runner || not strict_supported)
       ocamldep
       [ A "-modules"
-      ; (if Ocaml.Version.supports_ocamldep_strict version
-         then A "-strict"
-         else Command.Args.empty)
+      ; (if strict_supported then A "-strict" else Command.Args.empty)
       ; Command.Args.dyn flags
       ; Command.Ml_kind.flag ml_kind
-      ; Dep (Module.File.path source)
+      ; Dep source
       ]
+    |> Action_builder.map ~f:(fun action ->
+      if strict_supported
+      then action
+      else
+        (* Without [-strict], ocamldep prints nothing and succeeds when
+           [source] is missing, for instance when it was deleted during the
+           build. Fail in that case, so that the empty output is not cached. *)
+        Action.Full.map action ~f:(fun action ->
+          Action.Progn [ action; Action.Ignore (Stdout, Action.Cat [ source ]) ]))
   in
   Rule.Anonymous_action.make ~loc:Loc.none ~dir action
 ;;

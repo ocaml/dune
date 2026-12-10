@@ -442,9 +442,12 @@ jobs:
   # accessed more than GRACE_SECONDS ago. The grace period protects entries
   # that other workflows on main use (e.g. bench.yml); superseded Nix entries
   # are removed earlier by the "Make room" steps of nix-cache.
-  # A job that fails, is cancelled or is skipped may not have touched its
-  # entry (e.g. a Nix job whose shell fails to evaluate stops before its
-  # restore), so a red run skips this job and prunes nothing.
+  # A job that fails before restoring (e.g. a flaky apt mirror) does not touch
+  # its entry this run; the grace period still protects it if it was used in
+  # the last GRACE_SECONDS. After a long idle period or repeated early failures
+  # it can be pruned, which only costs a cold rebuild. This job therefore runs
+  # even when other jobs failed, so an unrelated failure does not hold up the
+  # clean-up; only a cancelled run skips it.
   prune-caches:
     name: Prune caches
     needs:
@@ -465,7 +468,7 @@ jobs:
       - build-microbench
       - nix-cache
     if: >-
-      ${{ success()
+      ${{ !cancelled()
       && github.repository == 'ocaml/dune'
       && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

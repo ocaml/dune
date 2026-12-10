@@ -16,3 +16,12 @@
 (cram
  (applies_to env.t promote.t)
  (deps parser-fixtures/test_menhir1.mly))
+
+(cram
+ (applies_to menhir-inference.t)
+ (deps
+  (package ppxlib)))
+
+(cram
+ (applies_to relocatable-compiler-sandbox.t resolve-program.t)
+ (setup_scripts ../../test-cases/pkg/helpers.sh))

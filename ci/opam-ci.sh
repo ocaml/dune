@@ -27,9 +27,20 @@ os=${RUNNER_OS:?RUNNER_OS is not set}
 case ${1:-} in
   prepare)
     # The 32 bit gcc/g++ packages are by default out-of-date so we need to
-    # manually update our package listing.
+    # manually update our package listing. Only refresh the Ubuntu sources:
+    # the runner's other sources (e.g. packages.microsoft.com) are not
+    # needed and have failed the job before. Keep the other lists as they
+    # are.
     if [ "${APT_UPDATE:-false}" = true ]; then
-      sudo apt update
+      sources=/etc/apt/sources.list.d/ubuntu.sources
+      if [ ! -e "$sources" ]; then
+        sources=/etc/apt/sources.list
+      fi
+      sudo apt-get update \
+        -o Acquire::Retries=3 \
+        -o Dir::Etc::sourcelist="$sources" \
+        -o Dir::Etc::sourceparts=- \
+        -o APT::Get::List-Cleanup=0
     fi
     ;;
 

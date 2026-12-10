@@ -52,7 +52,6 @@
 (cram
  (applies_to lint-format-config.t)
  (deps
-  %{bin:ocamlformat}
   (source_tree lint.t/correct_static_add)
   (package ppxlib)))
 

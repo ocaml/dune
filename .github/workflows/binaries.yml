@@ -62,7 +62,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # for git describe
+          # git describe needs the history and tags, but not the old blobs.
+          fetch-depth: 0
+          filter: blob:none
       - uses: cachix/install-nix-action@v32
       - run: echo "(version $(git describe --always --dirty --abbrev=7))" >> dune-project
       - run: nix build ${{ matrix.installable }}

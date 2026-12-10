@@ -284,3 +284,29 @@ let%expect_test "drawing sanitizes control characters and invalid UTF-8" =
     14x1
     |ok [31mred end| |}]
 ;;
+
+let%expect_test "drawing hsnap_or_leave, title sanitization, and zero-width pp" =
+  let img = I.string A.empty "abcd" in
+  List.iter [ 2; 4; 8 ] ~f:(fun width -> print_image (Drawing.hsnap_or_leave ~width img));
+  print_image
+    (Drawing.box_with_title
+       ~attr:A.empty
+       ~title:"a\nb\x1bc"
+       ~title_attr:A.empty
+       (I.string A.empty "abcdefghij"));
+  ignore (Drawing.pp_to_image ~w:0 (Pp.text "zero width"));
+  printfn "zero-width pp ok: true";
+  [%expect
+    {|
+    4x1
+    |abcd|
+    4x1
+    |abcd|
+    8x1
+    |  abcd|
+    12x3
+    |╔╡ a b c ╞═╗|
+    |║abcdefghij║|
+    |╚══════════╝|
+    zero-width pp ok: true |}]
+;;

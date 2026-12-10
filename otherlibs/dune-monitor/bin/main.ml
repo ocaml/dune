@@ -8,34 +8,6 @@ let is_interactive_tty () =
   Unix.isatty Unix.stdin && Unix.isatty Unix.stdout && not (inside_emacs ())
 ;;
 
-let split_eq_options argv =
-  let option_prefixes = [ "--display="; "--root="; "--build-dir="; "--trace-file=" ] in
-  let rec loop acc after_dd = function
-    | [] -> List.rev acc
-    | "--" :: rest when not after_dd -> loop ("--" :: acc) true rest
-    | arg :: rest when after_dd -> loop (arg :: acc) true rest
-    | arg :: rest ->
-      let split =
-        List.find_map
-          (fun prefix ->
-             let plen = String.length prefix in
-             if String.length arg >= plen && String.sub arg 0 plen = prefix
-             then (
-               let flag = String.sub prefix 0 (plen - 1) in
-               let value = String.sub arg plen (String.length arg - plen) in
-               Some (flag, value))
-             else None)
-          option_prefixes
-      in
-      (match split with
-       | Some (flag, value) -> loop (value :: flag :: acc) false rest
-       | None -> loop (arg :: acc) false rest)
-  in
-  match Array.to_list argv with
-  | [] -> argv
-  | prog :: args -> Array.of_list (prog :: loop [] false args)
-;;
-
 let () =
   let quit_on_disconnect = ref false in
   let plain = ref false in
@@ -69,7 +41,7 @@ let () =
      Connect to a running Dune RPC server and monitor build progress, diagnostics,\n\
      running jobs, and trace events.\n"
   in
-  let argv = split_eq_options Sys.argv in
+  let argv = Dune_monitor.Cli.split_eq_options Sys.argv in
   (try
      Arg.parse_argv
        argv
@@ -83,23 +55,17 @@ let () =
    | Arg.Bad msg ->
      prerr_string msg;
      exit 2);
-  let requested_display =
-    match !display with
-    | None -> None
-    | Some ("progress" | "short" | "verbose") -> Some `Plain
-    | Some "quiet" -> Some `Quiet
-    | Some "tui" -> Some `Tui
-    | Some other ->
-      Printf.eprintf "Error: invalid --display mode %S\n%!" other;
+  let mode =
+    match
+      Dune_monitor.Cli.resolve_mode
+        ~plain:!plain
+        ~display:!display
+        ~interactive:(is_interactive_tty ())
+    with
+    | Ok mode -> mode
+    | Error msg ->
+      Printf.eprintf "Error: %s\n%!" msg;
       exit 1
-  in
-  let mode : Dune_monitor.Client.mode =
-    match !plain, requested_display with
-    | _, Some `Quiet -> Plain { quiet = true }
-    | true, _ -> Plain { quiet = false }
-    | false, Some `Plain -> Plain { quiet = false }
-    | false, Some `Tui -> Tui
-    | false, None -> if is_interactive_tty () then Tui else Plain { quiet = false }
   in
   let config : Dune_monitor.Client.config =
     { mode

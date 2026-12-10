@@ -1,5 +1,14 @@
 (library
  (name dune_monitor_tests)
+ (modules
+  cli_tests
+  client_tests
+  drawing_tests
+  plain_tests
+  state_tests
+  trace_tests
+  view_tests
+  widgets_tests)
  (enabled_if
   (<> %{ocaml-config:os_type} Win32))
  (inline_tests)
@@ -23,3 +32,23 @@
   ppx_inline_test.config)
  (preprocess
   (pps ppx_expect)))
+
+(executable
+ (name dump_trace_events)
+ (modules dump_trace_events)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries dune_monitor stdune))
+
+(cram
+ (applies_to :whole_subtree)
+ (timeout 60))
+
+(cram
+ (applies_to trace-schema.t)
+ (package dune-monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (deps
+  (package dune)
+  ./dump_trace_events.exe))

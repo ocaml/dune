@@ -50,6 +50,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
       - run: nix develop -i -s CI true -c make test
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
   # Checks that each run one command in a Nix dev shell.
   nix-check:
@@ -78,6 +80,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-shell
       - run: ${{ matrix.run }}
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
   diff-on-checkout:
     name: Ensure no files with CRLF line endings are committed to the repo
@@ -162,6 +166,8 @@ jobs:
 
       - name: Run test suite
         run: bash ci/opam-ci.sh test
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
   # Further test suites, each in a Nix dev shell. `shell`, when set, names the
   # dev shell whose cached store paths to import (see nix-cache).
@@ -190,6 +196,8 @@ jobs:
         with:
           shell: ${{ matrix.shell }}
       - run: ${{ matrix.run }}
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
   cygwin:
     name: Bootstrap on Cygwin
@@ -203,3 +211,5 @@ jobs:
           packages: ocaml gcc-core make
       - name: Build Dune
         run: make release
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}

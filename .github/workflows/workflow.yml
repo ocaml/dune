@@ -223,11 +223,12 @@ jobs:
           opam exec -- make dev-deps
         if: ${{ matrix.run_tests }}
 
+      # No test in @runtest-windows needs the real ocamlformat.
       - name: Install OCamlFormat
         run: |
           opam exec -- make install-ocamlformat
           opam exec -- ocamlformat --version
-        if: ${{ matrix.run_tests }}
+        if: ${{ matrix.os != 'windows-latest' && matrix.run_tests }}
 
       - name: Run test suite on Unix
         run: opam exec -- make test

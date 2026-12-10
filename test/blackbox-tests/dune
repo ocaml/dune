@@ -1,3 +1,45 @@
+(env
+ (_
+  (env-vars
+   (DUNE_CONFIG__BACKGROUND_SANDBOXES disabled)
+   (DUNE_CONFIG__BACKGROUND_DIGESTS disabled)
+   (DUNE_CONFIG__FILE_EVENT_DEBOUNCE 0)
+   (DUNE_JOBS 1)
+   ;; We set ocaml to always be colored since it changes the output of
+   ;; ocamlc error messages. See https://github.com/ocaml/ocaml/issues/14144
+   (OCAML_COLOR always)
+   ;; Cmdliner 2.0 uses colors which don't render in our tests.
+   ;; This option disables them in favour of quotes.
+   (NO_COLOR 1))
+  (binaries
+   utils/dune_cmd.exe
+   utils/action_trace.exe
+   utils/dunepp.exe
+   utils/melc_stdlib_prefix.exe
+   utils/merlin_configurations.exe
+   utils/refmt.exe
+   utils/curl
+   utils/sherlodoc.exe
+   utils/ocaml_index.exe)))
+
+(cram
+ (applies_to :whole_subtree)
+ (shell bash)
+ (deps
+  (env_var OCAML_COLOR)
+  (env_var NO_COLOR)
+  (env_var DUNE_JOBS)
+  dune.jq
+  %{bin:jq}
+  %{bin:dune_cmd}
+  %{bin:action_trace}
+  (package dune))
+ ;; We don't allow conflict markers in tests
+ (conflict_markers error)
+ (setup_scripts setup-script.sh)
+ ;; Tests shouldn't take longer than 60s
+ (timeout 60))
+
 (rule
  (alias runtest)
  (deps dune.jq)
@@ -22,7 +64,8 @@
  (deps
   %{bin:rg}
   ;; CR-someday rgrinberg: we need a recursive glob for source_tree
-  (source_tree test-cases))
+  (source_tree test-cases)
+  (source_tree shards))
  (action
   (system
    "rg -L --files-without-match '^\\S' --glob \"*.t\" --glob \"!*coq*\" --glob \"!*rocq*\"; [ $? -eq 1 ]")))

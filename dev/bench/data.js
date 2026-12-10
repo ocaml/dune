@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796926885551,
+  "lastUpdate": 1796927480387,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722367,6 +722367,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7666061451799995,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "239b456ac31d55d31453275851ebf6c6f2b819e8",
+          "message": "test: check sys-ocaml-version without opam (#17705)\n\nThe `sys-ocaml-version` check in `pkg/opam-var/opam-var-os.t` compares\ndune's answer with `ocaml -vnum` and doesn't need opam. Move it, with\nthe `unset DUNE_CONFIG__SYS_OCAML_VERSION` it needs, into a new\n`pkg/opam-var/opam-var-sys-ocaml-version.t`, which isn't covered by the\nopam requirement of `opam-var-os.t` and so always runs.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T19:01:08+01:00",
+          "tree_id": "ae96c772a7c80c7060b66077ad057a460b3912fc",
+          "url": "https://github.com/ocaml/dune/commit/239b456ac31d55d31453275851ebf6c6f2b819e8"
+        },
+        "date": 1796927214479,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.65233629644,
             "unit": "seconds"
           }
         ]

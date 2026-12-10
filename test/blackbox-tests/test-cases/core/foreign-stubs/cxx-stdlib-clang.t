@@ -46,7 +46,7 @@ Clang using libstdc++:
 
   $ echo libstdc++ > cxx-stdlib
   $ link_flags
-  -cclib -lc++
+  -cclib -lstdc++
 
 Clang using libc++:
 

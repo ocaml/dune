@@ -24,10 +24,21 @@ let base_cxx_compile_flags version = function
   | Xlc | Sun | Other _ -> []
 ;;
 
+type cxx_stdlib =
+  | Libstdcxx
+  | Libcxx
+
 let base_cxx_link_flags = function
   | Gcc | Mingw | Intel -> [ "-lstdc++"; "-shared-libgcc" ]
   | Clang -> [ "-lc++" ]
   | Msvc | Xlc | Sun | Other _ -> []
+;;
+
+(* Clang uses libc++ on macOS and the BSDs, but libstdc++ on most Linux
+   distributions, so the library to link is the one Clang compiles against. *)
+let clang_cxx_link_flags = function
+  | Some Libstdcxx -> [ "-lstdc++" ]
+  | Some Libcxx | None -> [ "-lc++" ]
 ;;
 
 let fdiagnostics_color = function
@@ -62,11 +73,33 @@ unknown
 |}
 ;;
 
+let cxx_stdlib_header_file_content =
+  {|#include <cstddef>
+#if defined(_LIBCPP_VERSION)
+libc++
+#elif defined(__GLIBCXX__)
+libstdc++
+#else
+unknown
+#endif
+|}
+;;
+
+type probe =
+  | Cc_vendor
+  | Cxx_stdlib
+
+let probe_header_file_content = function
+  | Cc_vendor -> header_file_content
+  | Cxx_stdlib -> cxx_stdlib_header_file_content
+;;
+
 module Detect = struct
   module Spec = struct
     type ('path, _) t =
       { c_compiler : 'path
       ; ccomp_type : Ocaml_config.Ccomp_type.t
+      ; probe : probe
       }
 
     let name = "detect-cc-vendor"
@@ -76,30 +109,36 @@ module Detect = struct
     let runs_process = true
     let can_run_in_action_runner = true
 
-    let encode { c_compiler; ccomp_type } path _target =
+    let encode { c_compiler; ccomp_type; probe } path _target =
       Sexp.List
         [ path c_compiler
         ; Atom (Ocaml_config.Ccomp_type.to_string ccomp_type)
-        ; Atom header_file_content
+        ; Atom (probe_header_file_content probe)
         ]
     ;;
 
-    let args ccomp_type file =
+    let args ccomp_type probe file =
       let file = Path.to_string file in
-      match ccomp_type with
-      | Ocaml_config.Ccomp_type.Msvc -> [ "/nologo"; "/EP"; file ]
-      | Cc | Other _ -> [ "-E"; "-P"; file ]
+      match ccomp_type, probe with
+      | Ocaml_config.Ccomp_type.Msvc, Cc_vendor -> [ "/nologo"; "/EP"; file ]
+      | Msvc, Cxx_stdlib -> [ "/nologo"; "/EP"; "/TP"; file ]
+      | (Cc | Other _), Cc_vendor -> [ "-E"; "-P"; file ]
+      | (Cc | Other _), Cxx_stdlib -> [ "-x"; "c++"; "-E"; "-P"; file ]
     ;;
 
-    let action { c_compiler; ccomp_type } ~(ectx : Action.context) ~(eenv : Action.env) =
+    let action
+          { c_compiler; ccomp_type; probe }
+          ~(ectx : Action.context)
+          ~(eenv : Action.env)
+      =
       let header = Temp.create File ~prefix:"dune-cc-vendor" ~suffix:".h" in
       Fiber.finalize_now
         (fun () ->
-           Io.write_file_exn header header_file_content;
+           Io.write_file_exn header (probe_header_file_content probe);
            Process.run
              Strict
              c_compiler
-             (args ccomp_type header)
+             (args ccomp_type probe header)
              ~display:!Clflags.display
              ~metadata:ectx.metadata
              ~stdout_to:eenv.stdout_to
@@ -145,7 +184,7 @@ let resolve_c_compiler context ~dir program =
             ()))
 ;;
 
-let cc_vendor_action (ctx : Build_context.t) =
+let probe_action (ctx : Build_context.t) probe =
   let open Memo.O in
   let* context = Context.DB.get ctx.name in
   let* ocaml_config =
@@ -161,7 +200,8 @@ let cc_vendor_action (ctx : Build_context.t) =
       let open Action_builder.O in
       let+ () = Action_builder.path c_compiler
       and+ env = Action_builder.of_memo (Context.installed_env context) in
-      Detect.action { c_compiler; ccomp_type = Ocaml_config.ccomp_type ocaml_config }
+      Detect.action
+        { c_compiler; ccomp_type = Ocaml_config.ccomp_type ocaml_config; probe }
       |> Action.chdir ctx.build_dir
       |> Action.Full.make
       |> Action.Full.add_env env
@@ -184,7 +224,7 @@ let cc_vendor (ctx : Build_context.t) =
   let open Action_builder.O in
   let+ cc_vendor =
     let open Memo.O in
-    cc_vendor_action ctx
+    probe_action ctx Cc_vendor
     >>= Build_system.execute_action_stdout
     >>| parse_cc_vendor
     |> Action_builder.of_memo
@@ -193,11 +233,35 @@ let cc_vendor (ctx : Build_context.t) =
   cc_vendor
 ;;
 
+(* The output of the C++ standard library probe ends with the library name,
+   after whatever the included header expands to. *)
+let parse_cxx_stdlib output =
+  let last_line =
+    String.split_lines output
+    |> List.rev
+    |> List.find ~f:(fun line -> not (String.is_empty (String.trim line)))
+  in
+  match Option.map last_line ~f:String.trim with
+  | Some "libstdc++" -> Some Libstdcxx
+  | Some "libc++" -> Some Libcxx
+  | Some _ | None -> None
+;;
+
+let cxx_stdlib (ctx : Build_context.t) =
+  let open Memo.O in
+  probe_action ctx Cxx_stdlib
+  >>= Build_system.execute_action_stdout
+  >>| parse_cxx_stdlib
+  |> Action_builder.of_memo
+;;
+
 let get_flags ~for_ ctx =
   let open Action_builder.O in
-  let+ cc_vendor = cc_vendor ctx in
-  (match for_ with
-   | Compile version -> base_cxx_compile_flags version
-   | Link -> base_cxx_link_flags)
-    cc_vendor
+  let* cc_vendor = cc_vendor ctx in
+  match for_, cc_vendor with
+  | Compile version, _ -> Action_builder.return (base_cxx_compile_flags version cc_vendor)
+  | Link, Clang ->
+    let+ cxx_stdlib = cxx_stdlib ctx in
+    clang_cxx_link_flags cxx_stdlib
+  | Link, _ -> Action_builder.return (base_cxx_link_flags cc_vendor)
 ;;

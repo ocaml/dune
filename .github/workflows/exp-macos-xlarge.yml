@@ -1,0 +1,31 @@
+# Experiment only, never merged: time the macOS Nix tests on larger runners.
+name: exp-macos-xlarge
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+cache-mode: read
+jobs:
+  nix-test-macos:
+    name: Tests (Nix, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest-xlarge, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Machine
+        run: |
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          sw_vers
+      - uses: nixbuild/nix-quick-install-action@v35
+      - name: Shell
+        run: nix develop -i -s CI true -c sh -c 'command -v sandbox-exec codesign zsh'
+      - name: Bootstrap
+        run: nix develop -i -s CI true -c make _boot/dune.exe
+      - name: Sandbox tests (verbose)
+        run: nix develop -i -s CI true -c ./_boot/dune.exe build --display short @test/blackbox-tests/test-cases/sandbox-actions/runtest 2>&1 | grep -E "sandbox|cram" | head -40
+      - name: Test
+        run: nix develop -i -s CI true -c make test

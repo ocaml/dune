@@ -13,13 +13,13 @@ unless the location itself is essential to the behavior under test.
   >   '(Fatal error: exception (File "[^"]+", line [0-9]+, characters [0-9]+-[0-9]+|Assert_failure\("[^"]+",[[:space:]]*[0-9]+,[[:space:]]*[0-9]+\))|((Raised|Re-raised) at |Raised by primitive operation at |Called from ).*in file "[^"]+", line [0-9]+|^[[:space:]]+"[^"]+", line [0-9]+, characters [0-9]+-[0-9]+)' \
   > | LC_ALL=C sort
   doc/howto/use-multiple-build-contexts.md:Fatal error: exception Assert_failure("tsan_check.ml", 19, 2)
+  test/blackbox-tests/shards/jsoo/runtest-cmd-inline-tests.t:  Fatal error: exception File "jsoo_lib.ml", line 5, characters 8-14: Assertion failed
   test/blackbox-tests/test-cases/inline-tests/generate-runner-sandboxing.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/inline-tests/generate-runner-sandboxing.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/inline-tests/simple.t:  Fatal error: exception File ".foo_simple.inline-tests/main.ml-gen", line 1, characters 40-46: Assertion failed
-  test/blackbox-tests/test-cases/jsoo/runtest-cmd-inline-tests.t:  Fatal error: exception File "jsoo_lib.ml", line 5, characters 8-14: Assertion failed
   test/blackbox-tests/test-cases/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
   test/blackbox-tests/test-cases/runtest/runtest-cmd-inline-tests.t:  Fatal error: exception File ".mylib.inline-tests/main.ml-gen", line 2, characters 40-46: Assertion failed
@@ -37,6 +37,8 @@ display itself is under test.
   > | LC_ALL=C sort
   .github/workflows/multi-repo-build.yml:        default: 'dune build --display short'
   .github/workflows/multi-repo-build.yml:        description: 'Main command to run (default: "dune build --display short")'
+  test/blackbox-tests/shards/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js
+  test/blackbox-tests/shards/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js
   test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @a
   test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @b
   test/blackbox-tests/test-cases/actions/with-exit-codes.t:  $ dune build --display=short --root . @c
@@ -63,8 +65,6 @@ display itself is under test.
   test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
   test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
   test/blackbox-tests/test-cases/display.t:  $ dune clean; dune build --display short --always-show-command-line
-  test/blackbox-tests/test-cases/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js
-  test/blackbox-tests/test-cases/jsoo/without_implem.t/run.t:  $ dune build --display=short main.bc.js
   test/blackbox-tests/test-cases/lib-available.t/run.t:  $ dune build @runtest --display short --debug-dependency-path 2>&1 | sed "s/ cmd /  sh /"
   test/blackbox-tests/test-cases/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"
   test/blackbox-tests/test-cases/pkg/autolock-detects-changes.t:  $ dune exec --display short bar 2>&1 | grep "Building"

@@ -1,4 +1,4 @@
-(data_only_dirs js-compiler-fixtures lib-pform-fixtures)
+(data_only_dirs lib-pform-fixtures)
 
 (cram
  (applies_to lib.t libexec.t)

@@ -1,6 +1,4 @@
-Test that `dune tools install odoc` lets `dune build @doc` pick up the locked
-odoc binary without requiring DUNE_CONFIG__LOCK_DEV_TOOL=enabled, mirroring
-the behaviour of `dune tools install ocamlformat` + `dune fmt`.
+Test that `dune build @doc` uses the odoc installed by `dune tools install odoc`.
 
   $ mkrepo
   $ make_mock_odoc_package
@@ -57,17 +55,7 @@ _build/.dev-tools.locks/odoc:
   - ocaml-compiler.5.2.0
   - odoc.0.0.1
 
-With DUNE_CONFIG__LOCK_DEV_TOOL=enabled, the locked odoc binary appears as a
-dep — dune will invoke it instead of relying on PATH:
-
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dev_tool_odoc_deps
-  [
-    "_build/_private/default/.dev-tool/odoc/odoc/target/bin/odoc"
-  ]
-
-Without the flag, `dune build @doc` also picks up the locked odoc (mirroring
-how `dune fmt` works with ocamlformat) — the dev-tool path is present in the
-rule deps:
+Now the dev tool appears in the rule dependencies:
 
   $ dev_tool_odoc_deps
   [

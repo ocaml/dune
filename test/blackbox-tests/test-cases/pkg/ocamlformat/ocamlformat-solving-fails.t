@@ -1,5 +1,4 @@
-When an OCamlFormat version does not exist, "dune fmt" would fail with a
-solving error.
+Installing OCamlFormat fails to solve if the configured version is unavailable.
 
   $ mkrepo
 
@@ -11,8 +10,7 @@ Update ".ocamlformat" file with unknown version of OCamlFormat.
   > version = 0.26.9
   > EOF
 
-Format, it shows the solving error.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune tools install ocamlformat
   Error: Unable to solve dependencies for the following lock directories:
   Lock directory _build/.dev-tools.locks/ocamlformat:
   Couldn't solve the package dependency formula.

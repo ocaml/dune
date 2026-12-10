@@ -1,5 +1,5 @@
-If the dev-tool feature is enabled then "dune fmt" should invoke the "ocamlformat"
-executable from the dev-tool and not the one from PATH.
+`dune fmt` prefers the locked OCamlFormat over the one from PATH, but ordinary
+build rules still resolve `ocamlformat` from PATH.
 
   $ mkrepo
 
@@ -26,10 +26,11 @@ Add a fake executable in the PATH
   $ which ocamlformat
   $TESTCASE_ROOT/.bin/ocamlformat
 
-Build the OCamlFormat binary dev-tool
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt --preview
+Install the dev tool and use it to format the project.
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.26.2
+  $ dune fmt --preview
   File "dune", line 1, characters 0-0:
   --- dune
   +++ dune.corrected
@@ -54,7 +55,6 @@ Build the OCamlFormat binary dev-tool
   +formatted with version 0.26.2
   [1]
 
-When the dev-tool feature is disabled dune runs the OCamlFormat binary from the
-PATH and not the dev-tool one.
+The rule in the dune file still runs the formatter from PATH.
   $ dune build
   fake ocamlformat from PATH

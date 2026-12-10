@@ -17,9 +17,10 @@ Initial file:
   $ cat foo.ml
   let () = print_endline "Hello, world"
 
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.0.1
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -39,7 +40,7 @@ Update the file:
   > let () = print_endline "Hello, ocaml!"
   > EOF
 
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected

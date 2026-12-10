@@ -13,23 +13,9 @@ let man =
   ]
 ;;
 
-let lock_ocamlformat () =
-  if Lazy.force Lock_dev_tool.is_enabled
-  then
-    (* Note that generating the ocamlformat lockdir here means
-       that it will be created when a user runs `dune fmt` but not
-       when a user runs `dune build @fmt`. It's important that
-       this logic remain outside of `dune build`, as `dune
-       build` is intended to only build targets, and generating
-       a lockdir is not building a target. *)
-    Lock_dev_tool.lock_dev_tool Ocamlformat |> Memo.run
-  else Fiber.return ()
-;;
-
 let run_fmt_command ~common ~config ~preview builder =
   let open Fiber.O in
-  let once common () =
-    let* () = lock_ocamlformat () in
+  let once () =
     let request (setup : Dune_rules.Main.build_system) =
       let dir = Path.(relative root) (Common.prefix_target common ".") in
       Alias.in_dir ~name:Dune_rules.Alias.fmt ~recursive:true ~contexts:setup.contexts dir
@@ -44,7 +30,7 @@ let run_fmt_command ~common ~config ~preview builder =
     | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
   in
   match Global_lock.lock () with
-  | Ok () -> Scheduler_setup.go_with_rpc_server ~common ~config (once common)
+  | Ok () -> Scheduler_setup.go_with_rpc_server ~common ~config once
   | Error lock_held_by ->
     (* The --preview flag is being ignored by the RPC server, warn the user. *)
     if preview then Rpc.Rpc_common.warn_ignore_arguments lock_held_by;

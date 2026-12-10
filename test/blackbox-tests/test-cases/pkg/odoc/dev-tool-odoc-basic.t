@@ -1,6 +1,4 @@
-Test that the "dune ocaml doc" command causes odoc to be
-locked, built and run when the command is run from a dune project with
-a lockdir containing an "ocaml" lockfile.
+Test that `dune ocaml doc` uses the odoc installed by `dune tools install odoc`.
 
   $ mkrepo
   $ make_mock_odoc_package
@@ -11,11 +9,12 @@ a lockdir containing an "ocaml" lockfile.
 
   $ dune build
 
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune ocaml doc
+  $ dune tools install odoc
   Solution for _build/.dev-tools.locks/odoc:
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
   - odoc.0.0.1
+  $ dune ocaml doc
   hello from fake odoc
   hello from fake odoc
   File "_doc/_html/_unknown_", line 1, characters 0-0:

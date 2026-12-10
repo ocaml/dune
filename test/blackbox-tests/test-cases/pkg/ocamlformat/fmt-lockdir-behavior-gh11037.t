@@ -29,18 +29,19 @@ The foo executable depends on the bar library.
   >  (libraries bar))
   > EOF
 
-Without a .ocamlformat `dune fmt` does nothing.
+Install the ocamlformat dev tool without locking the project.
   $ touch .ocamlformat
+  $ dune tools install ocamlformat
+  Solution for _build/.dev-tools.locks/ocamlformat:
+  - ocamlformat.0.0.1
 
-Run `dune fmt` before creating a lockdir, and print the file foo.ml before and
+Run `dune fmt` before creating the project lockdir, and print foo.ml before and
 after to demonstrate that it was formatted. Note that the package "bar" hasn't
 yet been defined, so the fact that `dune fmt` works indicates that dune did not
 attempt to build the package "foo".
   $ cat foo.ml
   let () = print_endline "Hello, world"
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
-  Solution for _build/.dev-tools.locks/ocamlformat:
-  - ocamlformat.0.0.1
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -63,7 +64,7 @@ Create a lockdir and define the package "bar". Note its install command is
 
 Now run `dune fmt` again. It attempts to build the project and its
 dependencies, and fails to install the dependency "bar".
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+  $ dune fmt
   File "dune.lock/bar.pkg", line 2, characters 14-19:
   2 | (install (run false))
                     ^^^^^

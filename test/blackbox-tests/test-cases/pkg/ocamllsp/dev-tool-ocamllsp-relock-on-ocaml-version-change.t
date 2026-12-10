@@ -48,7 +48,7 @@ Change the version of ocaml that the project depends on.
 
 Running "dune tools exec ocamllsp" causes ocamllsp to be relocked and rebuilt
 before running. Ocamllsp now depends on ocaml.5.1.0.
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune tools exec ocamllsp
+  $ dune tools exec ocamllsp
   The version of the compiler package ("ocaml-base-compiler") in this project's
   lockdir has changed to 5.1.0 (formerly the compiler version was 5.2.0). The
   dev-tool "ocaml-lsp-server" will be re-locked and rebuilt with this version

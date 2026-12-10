@@ -1,9 +1,5 @@
-If the dev-tool feature is enabled then "dune fmt" should invoke the "ocamlformat"
-executable from the dev-tool and not the one from the project's regular package
-dependencies.
-
-If the dev-tool feature is not enabled then "dune fmt" should invoke the
-"ocamlformat" executable from the project's regular package dependencies.
+`dune fmt` prefers the locked OCamlFormat dev tool over one from the project's
+regular package dependencies. Without a dev tool lock it uses the dependency.
 
   $ mkrepo
 
@@ -29,8 +25,8 @@ Lock and build the project to make OCamlFormat from the project dependencies ava
   Solution for dune.lock:
   - ocamlformat.0.26.2
 
-Run "dune fmt" without the dev-tools feature enabled. This should invoke the ocamlformat
-executable from the package dependencies (ie., 'ocamlformat.0.26.2').
+Without a dev tool lock, `dune fmt` invokes ocamlformat.0.26.2 from the project
+dependencies.
   $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
@@ -40,12 +36,12 @@ executable from the package dependencies (ie., 'ocamlformat.0.26.2').
   +formatted with version 0.26.2
   [1]
 
-Format using the dev-tools feature, it does not invoke the OCamlFormat binary from
-the project dependencies (0.26.2) but instead builds and runs the OCamlFormat binary as a
-dev-tool (0.26.3).
-  $ DUNE_CONFIG__LOCK_DEV_TOOL=enabled dune fmt
+Install the newer OCamlFormat as a dev tool. Formatting uses it instead of the
+project dependency.
+  $ dune tools install ocamlformat
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.26.3
+  $ dune fmt
   File "foo.ml", line 1, characters 0-0:
   --- foo.ml
   +++ foo.ml.corrected
@@ -57,10 +53,8 @@ dev-tool (0.26.3).
   $ cat foo.ml
   formatted with version 0.26.3
 
-Retry, without dev-tools feature and without cleaning. This time it uses the OCamlFormat
-binary from the project dependencies rather than the dev-tool. This exercises the
-behavior when OCamlFormat is installed simultaneously as both a dev-tool and as a
-regular package dependency.
+Removing only the dev tool lock causes formatting to use the project dependency
+again, even though the built dev tool is still present.
   $ rm -r "${dev_tool_lock_dir}"
   $ dune fmt --preview
   File "foo.ml", line 1, characters 0-0:

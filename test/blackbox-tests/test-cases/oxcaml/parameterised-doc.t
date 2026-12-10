@@ -84,32 +84,47 @@ library:
 
   $ dune build @doc
   $ find _build/default/_doc/_odocls -name '*.odocl' | sort
+  _build/default/_doc/_odocls/page-index.odocl
   _build/default/_doc/_odocls/project/page-index.odocl
-  _build/default/_doc/_odocls/project/param.odocl
-  _build/default/_doc/_odocls/project/param_impl.odocl
-  _build/default/_doc/_odocls/project/plib.odocl
-  _build/default/_doc/_odocls/project/user.odocl
-  _build/default/_doc/_odocls/project/virt.odocl
+  _build/default/_doc/_odocls/project/project.param/page-index.odocl
+  _build/default/_doc/_odocls/project/project.param/param.odocl
+  _build/default/_doc/_odocls/project/project.param_impl/impl-param_impl.odocl
+  _build/default/_doc/_odocls/project/project.param_impl/page-index.odocl
+  _build/default/_doc/_odocls/project/project.param_impl/param_impl.odocl
+  _build/default/_doc/_odocls/project/project.plib/impl-plib.odocl
+  _build/default/_doc/_odocls/project/project.plib/page-index.odocl
+  _build/default/_doc/_odocls/project/project.plib/plib.odocl
+  _build/default/_doc/_odocls/project/project.user/impl-user.odocl
+  _build/default/_doc/_odocls/project/project.user/page-index.odocl
+  _build/default/_doc/_odocls/project/project.user/user.odocl
+  _build/default/_doc/_odocls/project/project.virt/page-index.odocl
+  _build/default/_doc/_odocls/project/project.virt/virt.odocl
+  _build/default/_doc/_odocls/project/src/page-index.odocl
 
 The package index lists them all:
 
   $ cat _build/default/_doc/_mlds/project/index.mld
-  {0 project index}
-  {1 Library project.param}
-  The entry point of this library is the module:
-  {!module-Param}.
-  {1 Library project.param_impl}
-  The entry point of this library is the module:
-  {!module-Param_impl}.
-  {1 Library project.plib}
-  The entry point of this library is the module:
-  {!module-Plib}.
-  {1 Library project.user}
-  The entry point of this library is the module:
-  {!module-User}.
-  {1 Library project.virt}
-  The entry point of this library is the module:
-  {!module-Virt}.
+  {0 project}
+  
+  
+  {1 API}
+  
+  {2 Library project.param}
+  {!modules: Param}
+  
+  {2 Library project.param_impl}
+  {!modules: Param_impl}
+  
+  {2 Library project.plib}
+  {!modules: Plib}
+  
+  {2 Library project.user}
+  {!modules: User}
+  
+  {2 Library project.virt}
+  {!modules: Virt}
+  
+  
 
 The new documentation generator agrees:
 

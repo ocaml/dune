@@ -17,7 +17,6 @@
   > type t = int
   > 
   > (** A function that adds one *)
-  > val add_one : int -> int
   > let add_one x = x + 1
   > 
   > module SubModule = struct
@@ -50,9 +49,11 @@ Build markdown documentation:
   $ dune build @doc-markdown
   $ list_markdown_docs
   _build/default/_doc/_markdown/index.md
-  _build/default/_doc/_markdown/mylib/Mylib-SubModule.md
-  _build/default/_doc/_markdown/mylib/Mylib.md
   _build/default/_doc/_markdown/mylib/index.md
+  _build/default/_doc/_markdown/mylib/mylib/Mylib-SubModule.md
+  _build/default/_doc/_markdown/mylib/mylib/Mylib.md
+  _build/default/_doc/_markdown/mylib/mylib/index.md
+  _build/default/_doc/_markdown/mylib/src/index.md
 
 Check the top-level index contains markdown:
 

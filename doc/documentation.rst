@@ -61,6 +61,19 @@ found in:
 
   $ open _build/default/_doc/_html/index.html
 
+Each package and each of its public libraries also has a landing page, found at
+``<package>/index.html`` and ``<package>/<library>/index.html``. They list the
+pages and libraries of the package, and the modules of the library. A package
+can replace them by installing its own ``index.mld`` or
+``<library>/index.mld`` page.
+
+The source code of the modules of these libraries is rendered at
+``<package>/src/<library>/<file>.ml.html``, and the documentation of each module
+links to it. Building the documentation thus compiles the implementations of the
+modules. The sources of a package have a landing page at
+``<package>/src/index.html``, which a package can replace by installing its own
+``src/index.mld`` page.
+
 Documentation for private libraries may also be built with
 :doc:`/reference/aliases/doc-private`:
 
@@ -122,14 +135,15 @@ All ``.mld`` files attached to a package will be included in the generated
 
 All files in the ``doc/`` folder will be attached to the inferred package. The
 hierarchy between them will be preserved, relative to ``doc/`` considered as the
-root.
+root. The documentation built by ``dune build @doc`` follows the same hierarchy:
+a page installed as ``guide/intro.mld`` can be referenced as
+``{!/foo/guide/intro}``.
 
-.. note::
-
-   ``dune`` does not yet support building the documentation with a non-flat
-   hierarchy, or with non-mld files. However, it supports installing those files
-   following a convention, so that ``odoc_driver`` can build the docs with
-   hierarchy and asset files.
+The documentation of a package can also reference the pages and assets of
+another package of the workspace, provided it declares a dependency on that
+package with the ``:with-doc`` filter, as in ``(depends (bar :with-doc))``.
+This is the dependency that ``dune`` lists in the ``odoc-config.sexp`` file it
+installs for the package.
 
 
 Package Entry Page

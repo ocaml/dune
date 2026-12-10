@@ -26,9 +26,12 @@ let%expect_test "parse: basic block string" =
   print_csts input;
   [%expect
     {|
-    Quoted_string "hello\n\
-                   world\n\
-                   "
+    Block_string
+      { lines = [ "\"\\| hello"; "\"\\| world" ]
+      ; parts = [ Text "hello\n\
+                        world\n\
+                        " ]
+      }
     |}]
 ;;
 
@@ -41,9 +44,15 @@ let%expect_test "parse: block string in list" =
   print_csts input;
   [%expect
     {|
-    List [ Atom (A "echo"); Quoted_string "hello\n\
-                                           world\n\
-                                           " ]
+    List
+      [ Atom (A "echo")
+      ; Block_string
+          { lines = [ "\"\\| hello"; "\"\\| world" ]
+          ; parts = [ Text "hello\n\
+                            world\n\
+                            " ]
+          }
+      ]
     |}]
 ;;
 
@@ -57,10 +66,13 @@ let%expect_test "parse: mixed block kinds (escaped and raw)" =
   print_csts input;
   [%expect
     {|
-    Quoted_string "first\n\
-                   second\n\
-                   third\n\
-                   "
+    Block_string
+      { lines = [ "\"\\| first"; "\"\\> second"; "\"\\| third" ]
+      ; parts = [ Text "first\n\
+                        second\n\
+                        third\n\
+                        " ]
+      }
     |}]
 ;;
 
@@ -72,8 +84,8 @@ let%expect_test "parse: empty block string" =
   print_csts input;
   [%expect
     {|
-    Quoted_string "\n\
-                   "
+    Block_string { lines = [ "\"\\|" ]; parts = [ Text "\n\
+                                                        " ] }
     |}]
 ;;
 
@@ -86,8 +98,8 @@ let%expect_test "parse: block string with pform" =
   print_csts input;
   [%expect
     {|
-    Template
-      { quoted = true
+    Block_string
+      { lines = [ "\"\\| hello %{name}"; "\"\\| world" ]
       ; parts =
           [ Text "hello "
           ; Pform { name = "name"; payload = None }
@@ -107,9 +119,12 @@ let%expect_test "parse: \\n escape in escaped block string" =
   print_csts input;
   [%expect
     {|
-    Quoted_string "line one\n\
-                   line two\n\
-                   "
+    Block_string
+      { lines = [ "\"\\| line one\\nline two" ]
+      ; parts = [ Text "line one\n\
+                        line two\n\
+                        " ]
+      }
     |}]
 ;;
 
@@ -121,8 +136,11 @@ let%expect_test "parse: raw block string preserves backslash-n literal" =
   print_csts input;
   [%expect
     {|
-    Quoted_string "echo \\n something\n\
-                   "
+    Block_string
+      { lines = [ "\"\\> echo \\n something" ]
+      ; parts = [ Text "echo \\n something\n\
+                        " ]
+      }
     |}]
 ;;
 
@@ -132,8 +150,8 @@ let%expect_test "parse: pform-like text in raw block string" =
 |};
   [%expect
     {|
-    Quoted_string "%{name}\n\
-                   "
+    Block_string { lines = [ "\"\\> %{name}" ]; parts = [ Text "%{name}\n\
+                                                                " ] }
     |}]
 ;;
 
@@ -177,5 +195,26 @@ let%expect_test "parse: quoted string after a lexing error in a block string" =
     {|
     error
     "foo"
+    |}]
+;;
+
+let%expect_test "parse: line continuation and carriage return" =
+  print_csts "(\"\\| a\\\n\"\\> b\r\n)";
+  [%expect
+    {|
+    List
+      [ Block_string
+          { lines = [ "\"\\| a\\"; "\"\\> b\r" ]; parts = [ Text "ab\r\n\
+                                                                  " ] }
+      ]
+    |}]
+;;
+
+let%expect_test "parse: block string cut off by the end of input" =
+  print_csts "\"\\| a\n\"\\| b";
+  [%expect
+    {|
+    Quoted_string "a\n\
+                   b"
     |}]
 ;;

@@ -10,4 +10,5 @@ module Cst = Cst
 module Parser = Parser
 module Conv = Conv
 module Template = Template
+module Block_string = Block_string
 include T

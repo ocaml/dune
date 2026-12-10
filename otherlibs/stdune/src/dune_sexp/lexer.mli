@@ -7,6 +7,7 @@ module Token : sig
     | Eof
     | Template of Template.t
     | Comment of string list
+    | Block_string of Block_string.t
     (** The following comment:
 
         {v

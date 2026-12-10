@@ -45,6 +45,14 @@ let rec loop : type a. a output -> int -> Lexer.t -> Lexing.lexbuf -> a list -> 
       | Cst -> Cst.Quoted_string (loc, s)
     in
     loop output depth lexer lexbuf (sexp :: acc)
+  | Block_string block_string ->
+    let loc = Loc.of_lexbuf lexbuf in
+    let sexp : a =
+      match output with
+      | Ast -> Block_string.to_ast ~loc block_string
+      | Cst -> Cst.Block_string (loc, block_string)
+    in
+    loop output depth lexer lexbuf (sexp :: acc)
   | Template t ->
     let loc = Loc.of_lexbuf lexbuf in
     let sexp : a =

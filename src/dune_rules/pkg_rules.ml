@@ -43,13 +43,6 @@ module Variable = struct
     | S s -> [ String s ]
     | L s -> List.map s ~f:(fun x -> Value.String x)
   ;;
-
-  let of_values : dir:Path.t -> Value.t list -> value =
-    fun ~dir xs ->
-    match List.map xs ~f:(Value.to_string ~dir) with
-    | [ x ] -> S x
-    | xs -> L xs
-  ;;
 end
 
 module Package_universe = struct
@@ -396,7 +389,7 @@ module Pkg = struct
   ;;
 
   let deps_closure t = top_closure t.depends
-  let dep t = Dep.file t.paths.target_dir
+  let dep t = Dep.unsandboxed_file t.paths.target_dir
 
   let package_deps t =
     deps_closure t
@@ -624,18 +617,44 @@ module Action_expander = struct
       | _ -> Expander0.isn't_allowed_in_this_position ~source
     ;;
 
+    let expand_pform_exn t ~source pform =
+      expand_pform t ~source pform
+      >>| function
+      | Ok x -> x
+      | Error (`Undefined_pkg_var variable_name) ->
+        User_error.raise
+          ~loc:(Dune_sexp.Template.Pform.loc source)
+          [ Pp.textf
+              "Undefined package variable: %s"
+              (Package_variable_name.to_string variable_name)
+          ]
+    ;;
+
     let expand_pform_gen t =
-      String_expander.Memo.expand ~dir:t.paths.source_dir ~f:(fun ~source pform ->
-        expand_pform t ~source pform
-        >>| function
-        | Ok x -> x
-        | Error (`Undefined_pkg_var variable_name) ->
-          User_error.raise
-            ~loc:(Dune_sexp.Template.Pform.loc source)
-            [ Pp.textf
-                "Undefined package variable: %s"
-                (Package_variable_name.to_string variable_name)
-            ])
+      String_expander.Memo.expand ~dir:t.paths.source_dir ~f:(expand_pform_exn t)
+    ;;
+
+    let value_to_string ~(paths : Path.t Paths.t) ~dir (value : Value.t) =
+      match value with
+      | String s -> s
+      | Jobs jobs -> Int.to_string jobs
+      | Dir p | Path p ->
+        if Path.is_descendant p ~of_:(Path.parent_exn paths.source_dir)
+        then Value.to_string value ~dir
+        else Path.to_absolute_filename p
+    ;;
+
+    let expand_pform_str t sw =
+      let+ parts =
+        String_expander.Memo.expand_result_deferred_concat
+          sw
+          ~mode:Single
+          ~f:(fun ~source pform -> expand_pform_exn t ~source pform >>| Result.ok)
+        >>| Result.ok_exn
+      in
+      Value.Deferred_concat.parts parts
+      |> List.map ~f:(value_to_string ~paths:t.paths ~dir:t.paths.source_dir)
+      |> String.concat ~sep:""
     ;;
 
     let slang_expander t sw =
@@ -821,7 +840,11 @@ module Action_expander = struct
                 Variable.S ""
               | Ok v ->
                 let dir = Path.parent_exn src |> Path.drop_optional_sandbox_root in
-                Variable.of_values v ~dir))
+                (match
+                   List.map v ~f:(Expander.value_to_string ~paths:expander.paths ~dir)
+                 with
+                 | [ x ] -> Variable.S x
+                 | xs -> Variable.L xs)))
           >>| Option.some
         in
         subst env expander.paths.name ~src ~dst |> Memo.run
@@ -889,9 +912,7 @@ module Action_expander = struct
       let+ args = Memo.parallel_map t ~f:(expand ~expander) in
       Action.Progn args
     | System arg ->
-      let+ arg =
-        Expander.expand_pform_gen ~mode:Single expander arg >>| Value.to_string ~dir
-      in
+      let+ arg = Expander.expand_pform_str expander arg in
       Action.System arg
     | Patch p ->
       let+ patch =
@@ -920,10 +941,7 @@ module Action_expander = struct
         >>| Expander0.as_in_build_dir
               ~what:"write-file"
               ~loc:(String_with_vars.loc path_sw)
-      and+ contents =
-        Expander.expand_pform_gen ~mode:Single expander contents_sw
-        >>| Value.to_string ~dir
-      in
+      and+ contents = Expander.expand_pform_str expander contents_sw in
       Action.Write_file (path, perm, contents)
     | _ ->
       Code_error.raise
@@ -932,17 +950,13 @@ module Action_expander = struct
 
   and expand_withenv (expander : Expander.t) updates action =
     let* env, updates =
-      let dir = expander.paths.source_dir in
       Memo.List.fold_left
         ~init:(expander.env, [])
         updates
         ~f:(fun (env, updates) ({ Env_update.op = _; var; value } as update) ->
           let+ value =
-            let+ value =
-              let expander = { expander with env } in
-              Expander.expand_pform_gen expander value ~mode:Single
-            in
-            Value.to_string ~dir value
+            let expander = { expander with env } in
+            Expander.expand_pform_str expander value
           in
           let env = Env_update.set env { update with value } in
           let update =
@@ -1068,10 +1082,7 @@ module Action_expander = struct
   ;;
 
   let exported_env (expander : Expander.t) (env : _ Env_update.t) =
-    let+ value =
-      let+ value = Expander.expand_pform_gen expander env.value ~mode:Single in
-      value |> Value.to_string ~dir:expander.paths.source_dir
-    in
+    let+ value = Expander.expand_pform_str expander env.value in
     { env with value }
   ;;
 end

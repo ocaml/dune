@@ -126,7 +126,7 @@ It is also possible to use variables of your dependencies:
   > EOF
   $ build_pkg test
   There is also some paths set:
-  '%{dependency:lib}%' is '../../dependency/target/lib/dependency'
+  '%{dependency:lib}%' is '$TESTCASE_ROOT/_build/_private/default/.pkg/dependency/target/lib/dependency'
 
 The substitute action should not observe the environment:
 

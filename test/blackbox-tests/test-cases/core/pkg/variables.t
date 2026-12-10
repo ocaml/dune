@@ -34,7 +34,7 @@ Test that we can set variables
   abool: true
   astring: foobar
   somestrings: foo bar
-  share path: ../../test/target/share/test
+  share path: $TESTCASE_ROOT/_build/_private/default/.pkg/test/target/share/test
   version: 1.2.3
 
   $ show_pkg_cookie test

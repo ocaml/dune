@@ -49,10 +49,6 @@
  (deps %{bin:cmp}))
 
 (cram
- (applies_to relocatable-compiler-sandbox.t)
- (deps %{bin:menhir}))
-
-(cram
  (applies_to doc-new-with-locked-lib.t)
  (deps %{bin:odoc}))
 

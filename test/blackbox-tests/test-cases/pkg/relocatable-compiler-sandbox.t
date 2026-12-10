@@ -46,7 +46,6 @@ encountered on macOS everywhere:
 
   $ real_ocaml_bin=$(dirname "$(command -v ocamlc)")
   $ real_ocaml_lib=$(ocamlc -where)
-  $ real_menhir=$(command -v menhir)
 
   $ mkdir fake-compiler
   $ {
@@ -72,13 +71,20 @@ encountered on macOS everywhere:
   > } > fake-compiler/compiler
   $ chmod +x fake-compiler/compiler
 
-Menhir must come from the lock directory too, so wrap the test's menhir:
+Menhir must come from the lock directory too. Only its mock module, which dune
+then compiles with [ocamlc -i], matters here, so a fake menhir that writes the
+mock module is enough:
 
   $ mkdir fake-menhir
-  $ {
-  >   echo '#!/bin/sh'
-  >   echo "exec '$real_menhir' \"\$@\""
-  > } > fake-menhir/menhir
+  $ cat > fake-menhir/menhir <<'EOF'
+  > #!/bin/sh
+  > while [ $# -gt 0 ]; do
+  >   case "$1" in
+  >     --infer-write-query) echo 'let main = 1' > "$2"; shift 2 ;;
+  >     *) shift ;;
+  >   esac
+  > done
+  > EOF
   $ chmod +x fake-menhir/menhir
 
 Declare version 5.2.1 to match the original bug report.

@@ -38,6 +38,19 @@ val base_cxx_compile_flags : Ocaml.Version.t -> cc_vendor -> string list
     for testing. *)
 val base_cxx_link_flags : cc_vendor -> string list
 
+(** The C++ standard library a compiler uses. *)
+type cxx_stdlib =
+  | Libstdcxx
+  | Libcxx
+
+(** [parse_cxx_stdlib s] maps the output of the C++ standard library probe to
+    the library it names, if any. Exposed for testing. *)
+val parse_cxx_stdlib : string -> cxx_stdlib option
+
+(** [clang_cxx_link_flags stdlib] returns the flags needed to link C++ stubs
+    compiled by Clang against [stdlib]. Exposed for testing. *)
+val clang_cxx_link_flags : cxx_stdlib option -> string list
+
 (** [fdiagnostics_color cc] returns the flags activating color diagnostics for
     the C/C++ compiler, if supported. *)
 val fdiagnostics_color : cc_vendor -> string list

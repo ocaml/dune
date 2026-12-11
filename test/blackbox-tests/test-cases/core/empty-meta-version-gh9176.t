@@ -25,7 +25,7 @@ We check that `version = ""` in META files are correctly handled.
   >       begin
   >         match Statically_linked_library.version l with
   >         | Some v when Version.to_string v = "" -> "empty string"
-  >         | Some _ -> "other string"
+  >         | Some v -> Version.to_string v
   >         | None -> "no version"
   >       end
   >   in
@@ -38,3 +38,11 @@ In dune 3.11 and earlier, we would return "empty string" here.
 
   $ dune exec ./e.exe
   no version
+
+Changing the library metadata updates the generated build information.
+
+  $ cat > $OPAM_SWITCH_PREFIX/lib/mylib/META <<EOF
+  > version="1.0"
+  > EOF
+  $ dune exec ./e.exe
+  1.0

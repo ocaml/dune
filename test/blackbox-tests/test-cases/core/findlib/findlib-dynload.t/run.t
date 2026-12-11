@@ -83,3 +83,41 @@ Tests findlib dynload integration.
     (if Dynlink.is_native then "native" else "byte") :: preds
   in
   Findlib.record_package_predicates preds;;
+
+Adding a statically linked library updates the generated registration module.
+The library is initialized once, before the executable, in both native and byte
+mode.
+
+  $ rm dune
+  $ cat >dune <<EOF
+  > (library
+  >  (name a)
+  >  (public_name a)
+  >  (modules a))
+  > (library
+  >  (name mytool)
+  >  (public_name mytool)
+  >  (modules register))
+  > (executable
+  >  (name main)
+  >  (modules main)
+  >  (public_name mytool)
+  >  (package mytool)
+  >  (libraries mytool findlib.dynload a threads))
+  > (rule (copy main.ml main_modes_byte.ml))
+  > (executable
+  >  (name main_modes_byte)
+  >  (modules main_modes_byte)
+  >  (public_name mytool_modes_byte)
+  >  (package mytool)
+  >  (libraries mytool findlib.dynload a threads)
+  >  (modes byte))
+  > EOF
+
+  $ dune exec mytool a
+  a: init
+  m: init
+
+  $ dune exec mytool_modes_byte a
+  a: init
+  m: init

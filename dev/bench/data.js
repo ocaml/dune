@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797005173910,
+  "lastUpdate": 1797005462218,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517511,6 +517511,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.46046235160666676,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "125b10a7370e9e915bd3acc65fad7994aa4431cb",
+          "message": "feat(monitor): show build progress in the separator below the tabs (#17781)\n\nUse the separator below the tabs as a full-width build progress bar,\nincluding on narrow terminals. When progress is unknown or the monitor\nis idle, keep the ordinary separator so the pane stays in place.\n\n---------\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T16:33:00+01:00",
+          "tree_id": "d6d10205f532c691d416f762248e43cb034847bd",
+          "url": "https://github.com/ocaml/dune/commit/125b10a7370e9e915bd3acc65fad7994aa4431cb"
+        },
+        "date": 1797005460702,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 56.078470118533325,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5104645466733334,
             "unit": "seconds"
           }
         ]

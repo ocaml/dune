@@ -8,17 +8,8 @@ type t =
 
 let create ~output state = { state; output; last_status = None }
 
-let render_pp_plain ~margin pp =
-  let buf = Buffer.create 128 in
-  let fmt = Format.formatter_of_buffer buf in
-  Format.pp_set_margin fmt margin;
-  Pp.to_fmt fmt (Pp.map_tags pp ~f:(fun _ -> ()));
-  Format.pp_print_flush fmt ();
-  Buffer.contents buf
-;;
-
 let print_pp ~output pp =
-  let s = render_pp_plain ~margin:80 pp in
+  let s = Drawing.pp_to_plain_string ~margin:80 pp in
   if String.ends_with ~suffix:"\n" s
   then Format.fprintf output "%s%!" s
   else Format.fprintf output "%s\n%!" s
@@ -26,7 +17,9 @@ let print_pp ~output pp =
 
 let print_status t =
   let status =
-    render_pp_plain ~margin:max_int (Pp.hbox (Monitor_state.format_status_plain t.state))
+    Drawing.pp_to_plain_string
+      ~margin:max_int
+      (Pp.hbox (Monitor_state.format_status_plain t.state))
   in
   match t.last_status with
   | Some prev when String.equal prev status -> ()

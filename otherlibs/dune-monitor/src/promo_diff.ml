@@ -63,8 +63,12 @@ let lcs_ops a b =
   backtrack [] 0 0
 ;;
 
+let diff_header ~src_name ~dst_name =
+  [ Header ("--- " ^ src_name); Header ("+++ " ^ dst_name) ]
+;;
+
 let diff_lines ~src_name ~dst_name src dst =
-  let header = [ Header ("--- " ^ src_name); Header ("+++ " ^ dst_name) ] in
+  let header = diff_header ~src_name ~dst_name in
   if List.equal String.equal src dst
   then header @ [ Note "(files are identical)" ]
   else if List.length src + List.length dst > max_diff_lines
@@ -95,31 +99,24 @@ let diff_lines ~src_name ~dst_name src dst =
     let src_line = ref 1 in
     let dst_line = ref 1 in
     for i = 0 to len - 1 do
+      let op = ops.(i) in
       if changed.(i)
       then (
         if not !in_hunk
         then (
           in_hunk := true;
           out := Hunk (Printf.sprintf "@@ -%d +%d @@" !src_line !dst_line) :: !out);
-        match ops.(i) with
-        | Keep s ->
-          out := Context s :: !out;
-          incr src_line;
-          incr dst_line
-        | Del s ->
-          out := Removed s :: !out;
-          incr src_line
-        | Add s ->
-          out := Added s :: !out;
-          incr dst_line)
-      else (
-        in_hunk := false;
-        match ops.(i) with
-        | Keep _ ->
-          incr src_line;
-          incr dst_line
-        | Del _ -> incr src_line
-        | Add _ -> incr dst_line)
+        match op with
+        | Keep s -> out := Context s :: !out
+        | Del s -> out := Removed s :: !out
+        | Add s -> out := Added s :: !out)
+      else in_hunk := false;
+      match op with
+      | Keep _ ->
+        incr src_line;
+        incr dst_line
+      | Del _ -> incr src_line
+      | Add _ -> incr dst_line
     done;
     header @ List.rev !out)
 ;;
@@ -127,7 +124,7 @@ let diff_lines ~src_name ~dst_name src dst =
 let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
   let src_name = promo.in_source in
   let dst_name = promo.in_build in
-  let header = [ Header ("--- " ^ src_name); Header ("+++ " ^ dst_name) ] in
+  let header = diff_header ~src_name ~dst_name in
   match read_bounded src_name, read_bounded dst_name with
   | Error msg, _ -> header @ [ Note ("Cannot read source: " ^ msg) ]
   | _, Error msg -> header @ [ Note ("Cannot read build target: " ^ msg) ]

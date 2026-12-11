@@ -42,6 +42,10 @@ let hsnap_or_leave ~width img =
   if I.width img < width then I.hsnap ~align:`Middle width img else img
 ;;
 
+let vsnap_or_leave ~height img =
+  if I.height img < height then I.vsnap ~align:`Middle height img else img
+;;
+
 let attr_of_ansi_color_rgb8 (c : Ansi_color.RGB8.t) =
   match Ansi_color.RGB8.to_int c with
   | 0 -> A.black
@@ -196,6 +200,15 @@ let diagnostic_pp (diag : Dune_rpc.Private.Diagnostic.t) =
     Pp.concat ~sep:Pp.newline (main :: related_pps)
 ;;
 
+let pp_to_plain_string ~margin pp =
+  let buf = Buffer.create 128 in
+  let fmt = Format.formatter_of_buffer buf in
+  Format.pp_set_margin fmt margin;
+  Pp.to_fmt fmt (Pp.map_tags pp ~f:(fun _ -> ()));
+  Format.pp_print_flush fmt ();
+  Buffer.contents buf
+;;
+
 let pp_to_image ~w pp =
   sanitize_pp pp
   |> Notty.I.strf ~w "%a" (Pp.to_fmt_with_tags ~tag_handler:attr_of_user_message_style)
@@ -247,4 +260,10 @@ let box_with_title ~attr ~title ~title_attr image =
     |> I.vsnap ~align:`Top (I.height image + 2)
   in
   I.(title </> border_box ~attr image)
+;;
+
+let centered_box ~attr ~title ~title_attr ~size:{ Size.width; height } image =
+  box_with_title ~attr ~title ~title_attr image
+  |> vsnap_or_leave ~height
+  |> hsnap_or_leave ~width
 ;;

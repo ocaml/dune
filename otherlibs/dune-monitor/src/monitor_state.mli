@@ -1,5 +1,14 @@
 open Import
 
+module Diagnostic_id : sig
+  type t = Dune_rpc.Private.Diagnostic.Id.t
+
+  val equal : t -> t -> bool
+
+  module Map : Map.S with type key = t
+  module Set : Set.S with type elt = t and type 'a map = 'a Map.t
+end
+
 module Tab : sig
   type t =
     | Diagnostics
@@ -74,16 +83,8 @@ end
 
 module Build_round : sig
   type finished =
-    { outcome : Trace_event.Build_outcome.t option
-    ; dur : Time.Span.t option
-    ; restart_duration : Time.Span.t option
-    ; discovered : int option
-    ; validated : int option
-    ; failed : int option
-    ; process_count : int option
-    ; process_elapsed : Time.Span.t option
-    ; memo_restore_nodes : int option
-    ; memo_compute_nodes : int option
+    { dur : Time.Span.t option
+    ; stats : Trace_event.Build_stats.t
     }
 
   type status =

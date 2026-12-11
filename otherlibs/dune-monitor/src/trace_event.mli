@@ -46,6 +46,20 @@ module Build_outcome : sig
   val to_string : t -> string
 end
 
+module Build_stats : sig
+  type t =
+    { outcome : Build_outcome.t option
+    ; restart_duration : Time.Span.t option
+    ; discovered : int option
+    ; validated : int option
+    ; failed : int option
+    ; process_count : int option
+    ; process_elapsed : Time.Span.t option
+    ; memo_restore_nodes : int option
+    ; memo_compute_nodes : int option
+    }
+end
+
 module Byte_size : sig
   type t
 
@@ -98,15 +112,7 @@ module Kind : sig
         }
     | Build_finish of
         { run_id : Run_id.t option
-        ; outcome : Build_outcome.t option
-        ; restart_duration : Time.Span.t option
-        ; discovered : int option
-        ; validated : int option
-        ; failed : int option
-        ; process_count : int option
-        ; process_elapsed : Time.Span.t option
-        ; memo_restore_nodes : int option
-        ; memo_compute_nodes : int option
+        ; stats : Build_stats.t
         ; maxrss : int option
         }
     | File_watcher of File_watcher.t

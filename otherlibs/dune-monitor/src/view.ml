@@ -1274,7 +1274,7 @@ let document ~state ~term_size ~on_quit =
     let help_screen_lines =
       [ "Press 'q' to quit"
       ; "Press '?' to toggle this screen"
-      ; "Press '1' / '2' / '3' / '4' or Tab to switch panes"
+      ; "Press 1-4 to select a pane, Tab for next, Shift-Tab for previous"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
       ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
@@ -1337,6 +1337,9 @@ let document ~state ~term_size ~on_quit =
         `Handled
       | `ASCII '4', _ ->
         Monitor_state.set_active_tab state Builds;
+        `Handled
+      | `Tab, [ `Shift ] ->
+        Monitor_state.previous_tab state;
         `Handled
       | `Tab, _ ->
         Monitor_state.next_tab state;

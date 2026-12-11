@@ -65,9 +65,9 @@ let%expect_test "Shift-Tab cycles through the panes" =
          done));
   [%expect
     {|
-    Jobs
-    Trace
     Builds
+    Trace
+    Jobs
     Diagnostics |}]
 ;;
 

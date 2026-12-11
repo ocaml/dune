@@ -143,6 +143,7 @@ val reset_trace : t -> unit
 val add_trace_events : t -> Trace_event.t list -> unit
 val set_active_tab : t -> Tab.t -> unit
 val next_tab : t -> unit
+val previous_tab : t -> unit
 val set_now : t -> Time.t -> unit
 val current_diagnostics : t -> Dune_rpc.Private.Diagnostic.t list
 val current_job_count : t -> int

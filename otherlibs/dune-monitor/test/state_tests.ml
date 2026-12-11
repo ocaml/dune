@@ -511,3 +511,36 @@ let%expect_test "server_info state deduplicates updates and clears on disconnect
     after disconnect: none inv=3
     after clear_rpc_state: none |}]
 ;;
+
+let%expect_test "concurrency displays in status bar and clears on disconnect/reset" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.status_pp state) in
+  let show label =
+    let tui = pp_to_string (Lwd.quick_sample root) in
+    let plain = pp_to_string (Monitor_state.format_status_plain state) in
+    printfn "%s: tui=%S plain=%S" label tui plain
+  in
+  Monitor_state.set_connection state Connected;
+  Monitor_state.set_progress state Success;
+  show "none";
+  Monitor_state.set_concurrency state (Some 4);
+  show "j4";
+  Monitor_state.set_concurrency state (Some 8);
+  show "j8";
+  Monitor_state.set_connection state Disconnected;
+  printfn
+    "after disconnect: %b"
+    (Option.is_none (Monitor_state.current_concurrency state));
+  Monitor_state.set_connection state Connected;
+  Monitor_state.set_concurrency state (Some 2);
+  Monitor_state.clear_rpc_state state;
+  printfn "after clear: %b" (Option.is_none (Monitor_state.current_concurrency state));
+  Lwd.quick_release root;
+  [%expect
+    {|
+    none: tui="Success, waiting for filesystem changes..." plain="Success, waiting for filesystem changes..."
+    j4: tui="Success, waiting for filesystem changes... [-j 4]" plain="Success, waiting for filesystem changes..."
+    j8: tui="Success, waiting for filesystem changes... [-j 8]" plain="Success, waiting for filesystem changes..."
+    after disconnect: true
+    after clear: true |}]
+;;

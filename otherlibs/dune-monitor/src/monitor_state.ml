@@ -129,6 +129,7 @@ module Action = struct
     | Runtest
     | Flush_file_watcher
     | Shutdown
+    | Set_concurrency of int
 end
 
 module Toast = struct
@@ -254,6 +255,7 @@ type t =
   ; server_info : Server_info.t option Lwd.var
   ; mutable server_info_refresh_pending : bool
   ; mutable server_info_refresh_waiter : unit option Lwt.u option
+  ; concurrency : int option Lwd.var
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
   ; workspace_switch_stream : Workspace_registry.Instance.t Lwt_stream.t
@@ -293,6 +295,7 @@ let create () =
   ; server_info = Lwd.var None
   ; server_info_refresh_pending = false
   ; server_info_refresh_waiter = None
+  ; concurrency = Lwd.var None
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
   ; workspace_switch_stream
@@ -381,6 +384,24 @@ let next_server_info_refresh t =
     p)
 ;;
 
+let concurrency t = Lwd.get t.concurrency
+let current_concurrency t = Lwd.peek t.concurrency
+
+let set_concurrency t concurrency =
+  if not (Option.equal Int.equal (Lwd.peek t.concurrency) concurrency)
+  then Lwd.set t.concurrency concurrency;
+  match concurrency, Lwd.peek t.server_info with
+  | Some n, Some info when not (Int.equal info.concurrency n) ->
+    Lwd.set t.server_info (Some { info with concurrency = n })
+  | _ -> ()
+;;
+
+let is_connected t =
+  match Lwd.peek t.connection with
+  | Connected -> true
+  | Waiting _ | Disconnected -> false
+;;
+
 let workspace_root t = Lwd.get t.workspace_root
 let current_workspace_root t = Lwd.peek t.workspace_root
 let set_workspace_root t root = Lwd.set t.workspace_root root
@@ -399,7 +420,8 @@ let set_connection t conn =
      t.jobs_map <- Job_id_map.empty;
      Lwd.set t.jobs [];
      set_rpc_health t Unknown;
-     set_server_info t None
+     set_server_info t None;
+     set_concurrency t None
    | Waiting _ | Connected -> ());
   Lwd.set t.connection conn
 ;;
@@ -474,6 +496,7 @@ let clear_rpc_state t =
   then Lwd.set t.promoted_files String.Set.empty;
   set_rpc_health t Unknown;
   set_server_info t None;
+  set_concurrency t None;
   Queue.clear t.action_queue;
   t.server_info_refresh_pending <- false
 ;;
@@ -921,6 +944,12 @@ let rpc_health_suffix ~include_timing health =
         (Pp.verbatim (Printf.sprintf " [rpc: unresponsive (%ds)]" pending_secs)))
 ;;
 
+let concurrency_suffix ~include_timing = function
+  | Some concurrency when include_timing ->
+    Pp.verbatim (Printf.sprintf " [-j %d]" concurrency)
+  | _ -> Pp.nop
+;;
+
 let format_status_from
       ~animate_waiting
       ~include_timing
@@ -931,6 +960,7 @@ let format_status_from
       ~workspace_count
       ~last_completed
       ~rpc_health
+      ~concurrency
       ~now
   =
   match (connection : Connection.t) with
@@ -984,7 +1014,11 @@ let format_status_from
         Pp.tag User_message.Style.Error (had_errors diagnostic_count)
         |> waiting_for_file_system_changes ~completed_suffix
     in
-    Pp.seq base (rpc_health_suffix ~include_timing rpc_health)
+    Pp.seq
+      base
+      (Pp.seq
+         (concurrency_suffix ~include_timing concurrency)
+         (rpc_health_suffix ~include_timing rpc_health))
 ;;
 
 let status_pp t =
@@ -996,6 +1030,7 @@ let status_pp t =
   and+ workspaces = Lwd.get t.workspaces
   and+ last_completed = Lwd.get t.last_completed
   and+ rpc_health = Lwd.get t.rpc_health
+  and+ concurrency = Lwd.get t.concurrency
   and+ now = Lwd.get t.now in
   format_status_from
     ~animate_waiting:true
@@ -1007,6 +1042,7 @@ let status_pp t =
     ~workspace_count:(List.length workspaces)
     ~last_completed
     ~rpc_health
+    ~concurrency
     ~now
 ;;
 
@@ -1032,5 +1068,6 @@ let format_status_plain t =
     ~workspace_count:0
     ~last_completed:(Lwd.peek t.last_completed)
     ~rpc_health:Rpc_health.Unknown
+    ~concurrency:None
     ~now:(Lwd.peek t.now)
 ;;

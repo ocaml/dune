@@ -1977,3 +1977,149 @@ let%expect_test "run_session ignores missing server_info on older servers" =
     server_info is_none: true
     outcome: disconnected |}]
 ;;
+
+let%expect_test "run_session queries and updates live concurrency" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let concurrency_ref = ref 4 in
+     let menu_with_concurrency =
+       [ Priv.Method.Name.of_string "get-concurrency", 1
+       ; Priv.Method.Name.of_string "set-concurrency", 1
+       ]
+       @ full_menu
+     in
+     let ready, wake_ready = Lwt.wait () in
+     let done_updates = ref 0 in
+     let all_done, wake_all_done = Lwt.wait () in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params })) ->
+           let name = Priv.Method.Name.to_string method_ in
+           let* handled =
+             handle_handshake
+               ~menu:menu_with_concurrency
+               ~build_dir:"/ws/_build"
+               server_oc
+               id
+               name
+           in
+           (match handled with
+            | `Handled -> loop ()
+            | `Unhandled ->
+              (match name with
+               | "get-concurrency" ->
+                 let* () =
+                   reply_ok server_oc id (Conv.to_sexp Conv.int !concurrency_ref)
+                 in
+                 wake_once ready wake_ready;
+                 loop ()
+               | "set-concurrency" ->
+                 let n =
+                   match Conv.of_sexp Conv.int ~version:(0, 0) params with
+                   | Ok n -> n
+                   | Error _ -> Code_error.raise "bad set-concurrency" []
+                 in
+                 concurrency_ref := n;
+                 let* () = reply_ok server_oc id (Conv.to_sexp Conv.int n) in
+                 incr done_updates;
+                 if !done_updates = 2 then wake_once all_done wake_all_done;
+                 loop ()
+               | _ -> loop ()))
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let toast_root = Lwd.observe (Monitor_state.toast state) in
+     let show_concurrency label =
+       match Monitor_state.current_concurrency state with
+       | None -> printfn "%s: none" label
+       | Some concurrency ->
+         let toast =
+           match Lwd.quick_sample toast_root with
+           | None -> "none"
+           | Some t -> t.message
+         in
+         printfn "%s: -j=%d toast=%S" label concurrency toast
+     in
+     let* () = ready in
+     let* () = Lwt_unix.sleep 0.01 in
+     show_concurrency "initial";
+     Monitor_state.enqueue_action state (Set_concurrency 8);
+     let* () = Lwt_unix.sleep 0.02 in
+     show_concurrency "after -j 8";
+     Monitor_state.enqueue_action state (Set_concurrency 2);
+     let* () = all_done in
+     let* () = Lwt_unix.sleep 0.02 in
+     show_concurrency "after -j 2";
+     Lwd.quick_release toast_root;
+     wake_once quit wakeup_quit;
+     let* _ = session in
+     let* () = server in
+     Lwt.return_unit);
+  [%expect
+    {|
+    initial: -j=4 toast="none"
+    after -j 8: -j=8 toast="Concurrency set to -j 8"
+    after -j 2: -j=2 toast="Concurrency set to -j 2" |}]
+;;
+
+let%expect_test "older server without concurrency RPC keeps session healthy" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let connected, wake_connected = Lwt.wait () in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params = _ })) ->
+           let name = Priv.Method.Name.to_string method_ in
+           let* handled =
+             handle_handshake ~menu:full_menu ~build_dir:"/ws/_build" server_oc id name
+           in
+           if String.equal name "build_dir" then wake_once connected wake_connected;
+           (match handled with
+            | `Handled | `Unhandled -> loop ())
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let* () = connected in
+     let* () = Lwt_unix.sleep 0.02 in
+     printfn
+       "concurrency none: %b"
+       (Option.is_none (Monitor_state.current_concurrency state));
+     Monitor_state.enqueue_action state (Set_concurrency 4);
+     let* () = Lwt_unix.sleep 0.02 in
+     let toast_root = Lwd.observe (Monitor_state.toast state) in
+     let toast =
+       match Lwd.quick_sample toast_root with
+       | None -> "none"
+       | Some t -> t.message
+     in
+     Lwd.quick_release toast_root;
+     printfn "unsupported toast: %s" toast;
+     wake_once quit wakeup_quit;
+     let* outcome = session in
+     let* () = server in
+     printfn
+       "outcome: %s"
+       (match outcome with
+        | `Disconnected -> "disconnected"
+        | `Version_error msg -> "version_error: " ^ msg);
+     Lwt.return_unit);
+  [%expect
+    {|
+    concurrency none: true
+    unsupported toast: Set concurrency unsupported: remote and local have no common version for method
+    outcome: disconnected |}]
+;;

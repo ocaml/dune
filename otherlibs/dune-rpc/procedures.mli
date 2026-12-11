@@ -19,6 +19,7 @@ module Public : sig
   val set_concurrency : (int, int) Decl.Request.t
   val build : (string list, Build_outcome_with_diagnostics.t) Decl.Request.t
   val cancel_request : Id.t Decl.Notification.t
+  val job_output : (Job_output.Request.t, Job_output.t option) Decl.Request.t
 
   module Action_plugin : sig
     module Build_deps : sig

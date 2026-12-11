@@ -223,6 +223,56 @@ let stop (t : t) =
   | Some _ | None -> ()
 ;;
 
+let max_job_output_bytes = 65536
+
+let rec open_ro_exn path =
+  match Unix.openfile path [ Unix.O_RDONLY; Unix.O_SHARE_DELETE; Unix.O_CLOEXEC ] 0 with
+  | fd -> fd
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> open_ro_exn path
+;;
+
+let read_tail_file path ~max_bytes =
+  match open_ro_exn (Path.to_string path) with
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> "", false
+  | fd ->
+    let ic = Unix.in_channel_of_descr fd in
+    Exn.protectx ic ~finally:Io.close_in ~f:(fun ic ->
+      Stdlib.In_channel.set_binary_mode ic true;
+      let size = Stdlib.In_channel.length ic in
+      let max_bytes64 = Int64.of_int max_bytes in
+      let start, truncated =
+        if Int64.compare size max_bytes64 > 0
+        then Int64.sub size max_bytes64, true
+        else 0L, false
+      in
+      Stdlib.In_channel.seek ic start;
+      let to_read = Int64.to_int (Int64.sub size start) in
+      let contents =
+        Stdlib.In_channel.really_input_string ic to_read |> Option.value ~default:""
+      in
+      contents, truncated)
+;;
+
+let read_capture_file file ~max_bytes =
+  match file with
+  | None -> "", false
+  | Some path -> read_tail_file path ~max_bytes
+;;
+
+let read_job_output { Dune_rpc.Job_output.Request.id; max_bytes } =
+  let max_bytes = Int.max 1 (Int.min max_bytes max_job_output_bytes) in
+  let target = Job.Id.to_int id in
+  Fiber.Svar.read Running_jobs.jobs
+  |> Running_jobs.current
+  |> Running_jobs.Id.Map.values
+  |> List.find ~f:(fun ({ Running_jobs.id; _ } : Running_jobs.job) ->
+    Int.equal (Running_jobs.Id.to_int id) target)
+  |> Option.map ~f:(fun { Running_jobs.stdout_file; stderr_file; _ } ->
+    let stdout, stdout_truncated = read_capture_file stdout_file ~max_bytes in
+    let stderr, stderr_truncated = read_capture_file stderr_file ~max_bytes in
+    { Dune_rpc.Job_output.stdout; stderr; stdout_truncated; stderr_truncated })
+;;
+
 let handler (t : t) : unit Handler.t =
   let on_init session (_ : Initialize.Request.t) =
     t.clients <- Clients.add_session t.clients session;
@@ -264,7 +314,7 @@ let handler (t : t) : unit Handler.t =
       ~diff
   in
   let () =
-    let start_job { Running_jobs.pid; description; started_at; id } =
+    let start_job { Running_jobs.pid; description; started_at; id; _ } =
       let id = Running_jobs.Id.to_int id |> Job.Id.create in
       let pid = Pid.to_int pid in
       let started_at = Time.to_secs started_at in
@@ -668,6 +718,10 @@ let handler (t : t) : unit Handler.t =
     in
     Handler.implement_request rpc Procedures.Public.format_dune_file f
   in
+  let () =
+    let f _ req = Fiber.return (read_job_output req) in
+    Handler.implement_request rpc Procedures.Public.job_output f
+  in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
   rpc
@@ -742,3 +796,7 @@ let run t =
   in
   ()
 ;;
+
+module For_tests = struct
+  let read_job_output = read_job_output
+end

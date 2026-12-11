@@ -11,6 +11,8 @@ type job =
   ; description : unit Pp.t
   ; started_at : Time.t
   ; id : Id.t
+  ; stdout_file : Path.t option
+  ; stderr_file : Path.t option
   }
 
 (** The possible events we can get to update the job state *)
@@ -21,7 +23,16 @@ type event =
 type t
 
 val current : t -> job Id.Map.t
-val start : Id.t -> Pid.t -> description:unit Pp.t -> started_at:Time.t -> unit Fiber.t
+
+val start
+  :  Id.t
+  -> Pid.t
+  -> description:unit Pp.t
+  -> started_at:Time.t
+  -> stdout_file:Path.t option
+  -> stderr_file:Path.t option
+  -> unit Fiber.t
+
 val stop : Id.t -> unit Fiber.t
 val equal : t -> t -> bool
 

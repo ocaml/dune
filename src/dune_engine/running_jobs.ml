@@ -7,6 +7,8 @@ type job =
   ; description : unit Pp.t
   ; started_at : Time.t
   ; id : Id.t
+  ; stdout_file : Path.t option
+  ; stderr_file : Path.t option
   }
 
 type event =
@@ -43,8 +45,8 @@ let update event =
   Svar.write jobs { current; stamp = stamp + 1; last_event = Some event }
 ;;
 
-let start id pid ~description ~started_at =
-  update (Start { pid; description; started_at; id })
+let start id pid ~description ~started_at ~stdout_file ~stderr_file =
+  update (Start { pid; description; started_at; id; stdout_file; stderr_file })
 ;;
 
 let stop id = update (Stop id)

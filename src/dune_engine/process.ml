@@ -1548,7 +1548,13 @@ let run_internal
             |> Path.Build.to_string_maybe_quoted
             |> Pp.verbatim
         in
-        Running_jobs.start id t.pid ~description ~started_at:t.started_at
+        Running_jobs.start
+          id
+          t.pid
+          ~description
+          ~started_at:t.started_at
+          ~stdout_file:prepared_outputs.stdout_capture
+          ~stderr_file:prepared_outputs.stderr_capture
       in
       let* process_info, termination_reason = await ?cancellation ~timeout t in
       let+ () = Running_jobs.stop id in

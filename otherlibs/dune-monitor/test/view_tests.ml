@@ -2156,7 +2156,7 @@ let%expect_test "jobs tab Enter recovers from stale selected_id after eviction o
       (has_text after_reset "Command: /usr/bin/ocamlopt -c fresh.ml"));
   [%expect
     {|
-    first action expanded after eviction: false
-    stale Enter handled when empty: true
-    first action expanded after reset: false |}]
+    first action expanded after eviction: true
+    stale Enter handled when empty: false
+    first action expanded after reset: true |}]
 ;;

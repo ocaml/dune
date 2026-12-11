@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797026616145,
+  "lastUpdate": 1797027507292,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725454,6 +725454,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8353854195266663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6c7115e7643603ddba1834be695029141acf4038",
+          "message": "fix(monitor): track Builds selection and details by history entry (#17810)\n\nKeep selection and expanded details attached to the same recorded build\neven when run IDs repeat. Merge the regression tests in #17809 first.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T22:45:46+01:00",
+          "tree_id": "8f17623af7653fa8de03bf3db11e4c0d77c67736",
+          "url": "https://github.com/ocaml/dune/commit/6c7115e7643603ddba1834be695029141acf4038"
+        },
+        "date": 1797027051280,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.9612832863,
             "unit": "seconds"
           }
         ]

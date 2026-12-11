@@ -2299,3 +2299,109 @@ let%expect_test "pressing o on promotable diagnostic jumps to first diff line wh
     explicit 10:2: line=10 col=2
     explicit 1:3: line=1 col=3 |}]
 ;;
+
+let%expect_test
+    "jobs view shows v2 metadata, completed leaderboard, and expandable detail"
+  =
+  with_view ~size:(96, 22) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_active_tab state Jobs;
+    Monitor_state.set_now state (Time.of_epoch_secs 110.0);
+    let running_job =
+      { (make_job 1 0 "_build/default/src/app.exe") with
+        started_at = 107.5
+      ; prog = Some "/usr/bin/ocamlopt.opt"
+      ; args = [ "-o"; "src/app.exe"; "src/main.cmx" ]
+      ; dir = Some "_build/default"
+      ; targets = [ "_build/default/src/app.exe"; "_build/default/src/app.map" ]
+      ; job_slots = 2
+      ; categories = [ "link" ]
+      }
+    in
+    let slow_job =
+      { (make_job 2 2002 "_build/default/lib/heavy.cmx") with
+        started_at = 100.0
+      ; prog = Some "/usr/bin/ocamlopt"
+      ; args = [ "-c"; "-O2"; "lib/heavy.ml" ]
+      ; dir = Some "_build/default/lib"
+      ; targets = [ "_build/default/lib/heavy.cmx" ]
+      ; categories = [ "build" ]
+      }
+    in
+    let failed_job =
+      { (make_job 3 2003 "_build/default/test/check.out") with
+        started_at = 101.0
+      ; prog = Some "/bin/sh"
+      ; args = [ "-c"; "exit 2" ]
+      ; targets = [ "_build/default/test/check.out" ]
+      }
+    in
+    Monitor_state.apply_jobs
+      state
+      [ Start running_job
+      ; Start slow_job
+      ; Stop { id = slow_job.id; elapsed = Some 3.4; exit_code = Some 0 }
+      ; Start failed_job
+      ; Stop { id = failed_job.id; elapsed = Some 0.25; exit_code = Some 2 }
+      ];
+    printfn "=== Initial Jobs tab ===";
+    List.iter (sample ()) ~f:(printfn "%s");
+    (* Press Enter to select and expand the running job *)
+    press renderer `Enter;
+    printfn "=== Running job expanded ===";
+    List.iter (sample ()) ~f:(printfn "%s");
+    (* Press 'n' then Enter to select and expand the slowest completed job *)
+    press_char renderer 'n';
+    press renderer `Enter;
+    printfn "=== Slowest completed job expanded ===";
+    List.iter (sample ()) ~f:(printfn "%s"));
+  [%expect
+    {|
+    === Initial Jobs tab ===
+    [?] Initializing... ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [1] Diagnostics (0)   [2] Jobs (1)   [3] Trace (0)   [4] Builds (0)
+    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    PID      ELAPSED   COMMAND
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    remote   2.5s      ocamlopt.opt _build/default/src/app.exe (+1) [2 slots] [link] (_build/defaul
+    Completed jobs (slowest 2)
+    PID      ELAPSED   EXIT     COMMAND
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    2002     3.40s     ok       ocamlopt _build/default/lib/heavy.cmx [build] (_build/default/lib)
+    2003     250.0ms   exit 2   sh _build/default/test/check.out
+    === Running job expanded ===
+    [?] Initializing... ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [1] Diagnostics (0)   [2] Jobs (1)   [3] Trace (0)   [4] Builds (0)
+    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    PID      ELAPSED   COMMAND
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    >remote   2.5s      ocamlopt.opt _build/default/src/app.exe (+1) [2 slots] [link] (_build/defaul
+    Command: /usr/bin/ocamlopt.opt -o src/app.exe src/main.cmx
+    Dir: _build/default
+    Targets: _build/default/src/app.exe, _build/default/src/app.map
+    Slots: 2
+    Categories: link
+    Completed jobs (slowest 2)
+    PID      ELAPSED   EXIT     COMMAND
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    2002     3.40s     ok       ocamlopt _build/default/lib/heavy.cmx [build] (_build/default/lib)
+    2003     250.0ms   exit 2   sh _build/default/test/check.out
+    === Slowest completed job expanded ===
+    [?] Initializing... ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [1] Diagnostics (0)   [2] Jobs (1)   [3] Trace (0)   [4] Builds (0)
+    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    PID      ELAPSED   COMMAND
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    remote   2.5s      ocamlopt.opt _build/default/src/app.exe (+1) [2 slots] [link] (_build/defaul
+    Completed jobs (slowest 2)
+    PID      ELAPSED   EXIT     COMMAND
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    >2002     3.40s     ok       ocamlopt _build/default/lib/heavy.cmx [build] (_build/default/lib)
+    Command: /usr/bin/ocamlopt -c -O2 lib/heavy.ml
+    Dir: _build/default/lib
+    Targets: _build/default/lib/heavy.cmx
+    Categories: build
+    Elapsed: 3.40s | Exit: 0
+    2003     250.0ms   exit 2   sh _build/default/test/check.out
+    |}]
+;;

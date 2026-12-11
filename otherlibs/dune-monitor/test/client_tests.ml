@@ -1649,3 +1649,168 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
     quit_on_disconnect outcome: ok
     switch interrupted slow connect: true |}]
 ;;
+
+let%expect_test "run_session streams running-jobs v2 metadata and stop timing" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, _wakeup_quit = Lwt.wait () in
+     let job_step = ref 0 in
+     let v2_job : Priv.Job.t =
+       { (make_job 7 0 "_build/default/a.cmx") with
+         started_at = 20.0
+       ; prog = Some "/usr/bin/ocamlopt"
+       ; args = [ "-c"; "a.ml" ]
+       ; dir = Some "_build/default"
+       ; targets = [ "_build/default/a.cmx" ]
+       ; job_slots = 2
+       ; categories = [ "build" ]
+       }
+     in
+     let server =
+       serve_rpc ~menu:full_menu ~build_dir:"/ws/_build" server_chan (fun oc -> function
+         | `Notification _ -> Lwt.return `Continue
+         | `Request (id, "poll/progress", _) ->
+           let+ () =
+             reply_ok oc id (Conv.to_sexp (Conv.option Priv.Progress.sexp) None)
+           in
+           `Continue
+         | `Request (id, "poll/diagnostic", _) ->
+           let+ () =
+             reply_ok
+               oc
+               id
+               (Conv.to_sexp (Conv.option (Conv.list Priv.Diagnostic.Event.sexp)) None)
+           in
+           `Continue
+         | `Request (id, "poll/running-jobs", _) ->
+           incr job_step;
+           (match !job_step with
+            | 1 ->
+              let+ () =
+                reply_ok
+                  oc
+                  id
+                  (Conv.to_sexp
+                     (Conv.option (Conv.list Priv.Job.Event.sexp))
+                     (Some
+                        [ Start v2_job
+                        ; Stop { id = v2_job.id; elapsed = Some 1.25; exit_code = Some 0 }
+                        ]))
+              in
+              `Continue
+            | _ ->
+              let* () =
+                reply_ok
+                  oc
+                  id
+                  (Conv.to_sexp (Conv.option (Conv.list Priv.Job.Event.sexp)) None)
+              in
+              let+ () = Lwt_io.close oc in
+              `Stop)
+         | `Request (_, other, _) ->
+           Code_error.raise "unexpected method" [ "method", Dyn.string other ])
+     in
+     let* _outcome, () =
+       Lwt.both (run_test_session ~state ~plain:None ~quit ~ping:None client_chan) server
+     in
+     let completed = Monitor_state.current_completed_jobs state in
+     List.iter
+       completed
+       ~f:(fun { Monitor_state.Completed_job.job; elapsed; exit_code } ->
+         printfn
+           "completed: pid=%d prog=%s args=%s dir=%s targets=%s slots=%d cats=%s \
+            elapsed=%.2fs exit=%s"
+           job.pid
+           (Option.value job.prog ~default:"none")
+           (String.concat ~sep:" " job.args)
+           (Option.value job.dir ~default:"none")
+           (String.concat ~sep:"," job.targets)
+           job.job_slots
+           (String.concat ~sep:"," job.categories)
+           (Option.map elapsed ~f:Time.Span.to_secs |> Option.value ~default:(-1.0))
+           (Option.map exit_code ~f:Int.to_string |> Option.value ~default:"none"));
+     Lwt.return_unit);
+  [%expect
+    {| completed: pid=0 prog=/usr/bin/ocamlopt args=-c a.ml dir=_build/default targets=_build/default/a.cmx slots=2 cats=build elapsed=1.25s exit=0 |}]
+;;
+
+let%expect_test "run_session stays compatible with v1 running-jobs servers" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, _wakeup_quit = Lwt.wait () in
+     let v1_menu =
+       List.map full_menu ~f:(fun (m, v) ->
+         if String.equal (Priv.Method.Name.to_string m) "poll/running-jobs"
+         then m, 1
+         else m, v)
+     in
+     let job_step = ref 0 in
+     let v1_payload =
+       list
+         [ atom "Some"
+         ; list
+             [ list
+                 [ atom "Start"
+                 ; list
+                     [ list
+                         [ atom "description"
+                         ; list [ atom "Verbatim"; atom "legacy job" ]
+                         ]
+                     ; kv "id" "3"
+                     ; kv "pid" "555"
+                     ; kv "started_at" "12.0"
+                     ]
+                 ]
+             ; kv "Stop" "3"
+             ]
+         ]
+     in
+     let server =
+       serve_rpc ~menu:v1_menu ~build_dir:"/ws/_build" server_chan (fun oc -> function
+         | `Notification _ -> Lwt.return `Continue
+         | `Request (id, "poll/progress", _) ->
+           let+ () =
+             reply_ok oc id (Conv.to_sexp (Conv.option Priv.Progress.sexp) None)
+           in
+           `Continue
+         | `Request (id, "poll/diagnostic", _) ->
+           let+ () =
+             reply_ok
+               oc
+               id
+               (Conv.to_sexp (Conv.option (Conv.list Priv.Diagnostic.Event.sexp)) None)
+           in
+           `Continue
+         | `Request (id, "poll/running-jobs", _) ->
+           incr job_step;
+           (match !job_step with
+            | 1 ->
+              let+ () = reply_ok oc id v1_payload in
+              `Continue
+            | _ ->
+              let* () = reply_ok oc id (list [ atom "None"; list [] ]) in
+              let+ () = Lwt_io.close oc in
+              `Stop)
+         | `Request (_, other, _) ->
+           Code_error.raise "unexpected method" [ "method", Dyn.string other ])
+     in
+     let* _outcome, () =
+       Lwt.both (run_test_session ~state ~plain:None ~quit ~ping:None client_chan) server
+     in
+     let completed = Monitor_state.current_completed_jobs state in
+     List.iter
+       completed
+       ~f:(fun { Monitor_state.Completed_job.job; elapsed; exit_code } ->
+         printfn
+           "v1 completed: pid=%d desc=%s prog=%b elapsed=%b exit=%b"
+           job.pid
+           (Format.asprintf "%a" Pp.to_fmt job.description)
+           (Option.is_some job.prog)
+           (Option.is_some elapsed)
+           (Option.is_some exit_code));
+     Lwt.return_unit);
+  [%expect
+    {| v1 completed: pid=555 desc=legacy job prog=false elapsed=false exit=false |}]
+;;

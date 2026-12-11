@@ -209,11 +209,33 @@ module Slow_action = struct
     }
 end
 
+module Completed_job = struct
+  type t =
+    { job : Job.t
+    ; elapsed : Time.Span.t option
+    ; exit_code : int option
+    }
+
+  let compare_slowest_first a b =
+    let dur_cmp =
+      match a.elapsed, b.elapsed with
+      | Some ea, Some eb -> Time.Span.compare eb ea
+      | Some _, None -> Ordering.Lt
+      | None, Some _ -> Ordering.Gt
+      | None, None -> Ordering.Eq
+    in
+    match dur_cmp with
+    | Eq -> Job.Id.compare b.job.id a.job.id
+    | other -> other
+  ;;
+end
+
 let max_trace_events = 500
 let max_build_rounds = 100
 let max_round_items = 10
 let max_active_processes = 512
 let max_slowest_actions = 25
+let max_completed_jobs = 20
 
 let truncate_list ~max_length xs =
   match List.truncate ~max_length xs with
@@ -292,6 +314,7 @@ type t =
   ; progress : progress_state Lwd.var
   ; diagnostics : Diagnostic.t Diagnostic_id.Map.t Lwd.var
   ; jobs : Job.t Job_id_map.t Lwd.var
+  ; completed_jobs : Completed_job.t list Lwd.var
   ; trace_events : Trace_event.t list Lwd.var
   ; trace_summary : Trace_summary.t Lwd.var
   ; build_rounds : Build_round.t list Lwd.var
@@ -321,6 +344,7 @@ let create () =
   ; progress = Lwd.var { current = Progress.Waiting; last_completed = None }
   ; diagnostics = Lwd.var Diagnostic_id.Map.empty
   ; jobs = Lwd.var Job_id_map.empty
+  ; completed_jobs = Lwd.var []
   ; trace_events = Lwd.var []
   ; trace_summary = Lwd.var Trace_summary.empty
   ; build_rounds = Lwd.var []
@@ -348,6 +372,7 @@ let create () =
 
 let diagnostics t = Lwd.map (Lwd.get t.diagnostics) ~f:Diagnostic_id.Map.values
 let jobs t = Lwd.map (Lwd.get t.jobs) ~f:Job_id_map.values
+let completed_jobs t = Lwd.get t.completed_jobs
 let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let build_rounds t = Lwd.get t.build_rounds
@@ -431,6 +456,16 @@ let set_connection t conn =
 
 let set_progress t current =
   let prev = Lwd.peek t.progress in
+  let is_new_build =
+    match prev.current, (current : Progress.t) with
+    | In_progress { run = Some prev_run; _ }, In_progress { run = Some next_run; _ } ->
+      not (Int.equal prev_run next_run)
+    | In_progress _, In_progress _ -> false
+    | _, In_progress _ -> true
+    | _, (Waiting | Interrupted | Success | Failed) -> false
+  in
+  if is_new_build && not (List.is_empty (Lwd.peek t.completed_jobs))
+  then Lwd.set t.completed_jobs [];
   let last_completed =
     match prev.current, (current : Progress.t) with
     | In_progress { run; started_at; action_duration; _ }, (Success | Failed) ->
@@ -472,18 +507,37 @@ let apply_diagnostics t = function
 let apply_jobs t = function
   | [] -> ()
   | events ->
-    let map =
-      List.fold_left events ~init:(Lwd.peek t.jobs) ~f:(fun acc event ->
-        match (event : Job.Event.t) with
-        | Start job -> Job_id_map.set acc (Job.id job) job
-        | Stop { id; _ } -> Job_id_map.remove acc id)
+    let map, completed, completed_changed =
+      List.fold_left
+        events
+        ~init:(Lwd.peek t.jobs, Lwd.peek t.completed_jobs, false)
+        ~f:(fun (acc, completed, changed) event ->
+          match (event : Job.Event.t) with
+          | Start job -> Job_id_map.set acc (Job.id job) job, completed, changed
+          | Stop { id; elapsed; exit_code } ->
+            let completed, changed =
+              match Job_id_map.find acc id with
+              | None -> completed, changed
+              | Some job ->
+                let elapsed =
+                  Option.map elapsed ~f:(fun secs ->
+                    Time.Span.of_secs (Float.max 0.0 secs))
+                in
+                { Completed_job.job; elapsed; exit_code } :: completed, true
+            in
+            Job_id_map.remove acc id, completed, changed)
     in
-    Lwd.set t.jobs map
+    Lwd.set t.jobs map;
+    if completed_changed
+    then (
+      let sorted = List.sort completed ~compare:Completed_job.compare_slowest_first in
+      Lwd.set t.completed_jobs (truncate_list ~max_length:max_completed_jobs sorted))
 ;;
 
 let clear_rpc_state t =
   clear_live_session t;
   Lwd.set t.diagnostics Diagnostic_id.Map.empty;
+  Lwd.set t.completed_jobs [];
   Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
@@ -792,6 +846,7 @@ let previous_tab t = Lwd.set t.active_tab (Tab.previous (Lwd.peek t.active_tab))
 let set_now t now = Lwd.set t.now now
 let current_diagnostics t = Diagnostic_id.Map.values (Lwd.peek t.diagnostics)
 let current_job_count t = Job_id_map.cardinal (Lwd.peek t.jobs)
+let current_completed_jobs t = Lwd.peek t.completed_jobs
 
 let is_in_progress t =
   match (Lwd.peek t.progress).current with

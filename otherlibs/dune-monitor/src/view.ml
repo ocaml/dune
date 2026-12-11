@@ -641,33 +641,155 @@ module Diagnostics_view = struct
 end
 
 module Jobs_view = struct
+  module Row_id = struct
+    type t =
+      | Job of Dune_rpc.Private.Job.Id.t
+      | Slow_action of int
+
+    let equal a b =
+      match a, b with
+      | Job a, Job b -> Ordering.is_eq (Dune_rpc.Private.Job.Id.compare a b)
+      | Slow_action a, Slow_action b -> Int.equal a b
+      | (Job _ | Slow_action _), _ -> false
+    ;;
+  end
+
   let pp_to_single_line pp =
     Drawing.pp_to_plain_string ~margin:max_int pp
     |> Drawing.sanitize_string
     |> String.trim
   ;;
 
-  let format_active_meta (proc : Monitor_state.Active_process.t) =
+  let format_pid pid = if pid > 0 then Int.to_string pid else "remote"
+
+  let has_job_detail (job : Dune_rpc.Private.Job.t) =
+    Option.is_some job.prog
+    || Option.is_some job.dir
+    || (not (List.is_empty job.targets))
+    || job.job_slots > 1
+    || not (List.is_empty job.categories)
+  ;;
+
+  let format_job_summary (job : Dune_rpc.Private.Job.t) =
+    let base =
+      match job.prog with
+      | None -> pp_to_single_line job.description
+      | Some prog ->
+        let prog_name = Filename.basename prog |> Drawing.sanitize_string in
+        (match job.targets with
+         | [] ->
+           let desc = pp_to_single_line job.description in
+           if String.is_empty desc then prog_name else prog_name ^ " " ^ desc
+         | [ target ] -> prog_name ^ " " ^ Drawing.sanitize_string target
+         | first :: rest ->
+           Printf.sprintf
+             "%s %s (+%d)"
+             prog_name
+             (Drawing.sanitize_string first)
+             (List.length rest))
+    in
+    let badges =
+      List.filter_opt
+        [ (if job.job_slots > 1
+           then Some (Printf.sprintf "[%d slots]" job.job_slots)
+           else None)
+        ; (match job.categories with
+           | [] -> None
+           | cats ->
+             Some ("[" ^ Drawing.sanitize_string (String.concat ~sep:"," cats) ^ "]"))
+        ; Option.map job.dir ~f:(fun d -> "(" ^ Drawing.sanitize_string d ^ ")")
+        ]
+    in
+    match badges with
+    | [] -> base
+    | bs -> base ^ " " ^ String.concat ~sep:" " bs
+  ;;
+
+  let format_active_meta
+        ~(job : Dune_rpc.Private.Job.t)
+        (proc : Monitor_state.Active_process.t)
+    =
     let parts =
       List.filter_opt
-        [ (match proc.target_files with
-           | [] -> None
-           | [ t ] -> Some (Printf.sprintf "target=%s" t)
-           | t :: rest -> Some (Printf.sprintf "target=%s (+%d)" t (List.length rest)))
-        ; Option.bind proc.job_slots ~f:(fun s ->
-            if s > 1 then Some (Printf.sprintf "slots=%d" s) else None)
+        [ (if List.is_empty job.targets
+           then (
+             match proc.target_files with
+             | [] -> None
+             | [ t ] -> Some (Printf.sprintf "target=%s" t)
+             | t :: rest -> Some (Printf.sprintf "target=%s (+%d)" t (List.length rest)))
+           else None)
+        ; (if job.job_slots <= 1
+           then
+             Option.bind proc.job_slots ~f:(fun s ->
+               if s > 1 then Some (Printf.sprintf "slots=%d" s) else None)
+           else None)
         ; Option.bind proc.queued ~f:(fun q ->
             if Time.Span.to_ns q >= 1_000_000
             then Some (Printf.sprintf "queued=%s" (Trace_event.format_span q))
             else None)
-        ; (match proc.categories with
-           | [] -> None
-           | cats -> Some (String.concat ~sep:"," cats))
+        ; (if List.is_empty job.categories
+           then (
+             match proc.categories with
+             | [] -> None
+             | cats -> Some (String.concat ~sep:"," cats))
+           else None)
         ]
     in
     match parts with
     | [] -> ""
     | ps -> " [" ^ Drawing.sanitize_string (String.concat ~sep:" | " ps) ^ "]"
+  ;;
+
+  let render_job_detail ~active_proc ~completion (job : Dune_rpc.Private.Job.t) =
+    let detail line = I.string dim_attr ("    " ^ Drawing.sanitize_string line) in
+    let command_line =
+      match job.prog with
+      | Some prog -> Some ("Command: " ^ String.concat ~sep:" " (prog :: job.args))
+      | None ->
+        let desc = pp_to_single_line job.description in
+        if String.is_empty desc then None else Some ("Description: " ^ desc)
+    in
+    let queued_line =
+      Option.bind active_proc ~f:(fun (proc : Monitor_state.Active_process.t) ->
+        Option.bind proc.queued ~f:(fun q ->
+          if Time.Span.to_ns q >= 1_000_000
+          then Some ("Queued: " ^ Trace_event.format_span q)
+          else None))
+    in
+    let completion_line =
+      Option.map completion ~f:(fun (elapsed, exit_code) ->
+        let elapsed_str =
+          match elapsed with
+          | Some span -> Trace_event.format_span span
+          | None -> "-"
+        in
+        let exit_str =
+          match exit_code with
+          | Some code -> Int.to_string code
+          | None -> "signal/cancelled"
+        in
+        Printf.sprintf "Elapsed: %s | Exit: %s" elapsed_str exit_str)
+    in
+    let lines =
+      List.filter_opt
+        [ command_line
+        ; Option.map job.dir ~f:(fun dir -> "Dir: " ^ dir)
+        ; (match job.targets with
+           | [] -> None
+           | targets -> Some ("Targets: " ^ String.concat ~sep:", " targets))
+        ; (if job.job_slots > 1
+           then Some (Printf.sprintf "Slots: %d" job.job_slots)
+           else None)
+        ; (match job.categories with
+           | [] -> None
+           | cats -> Some ("Categories: " ^ String.concat ~sep:", " cats))
+        ; queued_line
+        ; completion_line
+        ]
+    in
+    match List.map lines ~f:detail with
+    | [] -> [ I.string dim_attr "    No additional job details." ]
+    | ls -> ls
   ;;
 
   let render_output_preview ~prefix text =
@@ -736,8 +858,37 @@ module Jobs_view = struct
 
   let make ~state ~term_size =
     let scrollbox_state = Lwd.var Scrollbox.State.init in
-    let selected_id = Lwd.var None in
-    let expanded_id = Lwd.var None in
+    let selected_row = Lwd.var None in
+    let expanded_row = Lwd.var None in
+    let sorted_jobs =
+      let+ jobs = Monitor_state.jobs state in
+      List.sort jobs ~compare:(fun a b ->
+        Float.compare
+          (Dune_rpc.Private.Job.started_at a)
+          (Dune_rpc.Private.Job.started_at b))
+    in
+    let selectable_ids =
+      let+ jobs = sorted_jobs
+      and+ slowest = Monitor_state.slowest_actions state
+      and+ completed = Monitor_state.completed_jobs state in
+      let live =
+        List.filter_map jobs ~f:(fun job ->
+          if has_job_detail job
+          then Some (Row_id.Job (Dune_rpc.Private.Job.id job))
+          else None)
+      in
+      let bottom =
+        match slowest, completed with
+        | _ :: _, _ ->
+          List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) ->
+            Row_id.Slow_action a.id)
+        | [], _ :: _ ->
+          List.map completed ~f:(fun (c : Monitor_state.Completed_job.t) ->
+            Row_id.Job c.job.id)
+        | [], [] -> []
+      in
+      live @ bottom
+    in
     let info_header =
       let+ jobs = Monitor_state.jobs state
       and+ server_info = Monitor_state.server_info state
@@ -776,57 +927,69 @@ module Jobs_view = struct
       | None, None -> None
     in
     let content =
-      let+ jobs = Monitor_state.jobs state
+      let+ jobs = sorted_jobs
       and+ active_procs = Monitor_state.active_processes state
       and+ slowest = Monitor_state.slowest_actions state
+      and+ completed = Monitor_state.completed_jobs state
       and+ now = Monitor_state.now state
-      and+ selected = Lwd.get selected_id
-      and+ expanded = Lwd.get expanded_id
+      and+ selected = Lwd.get selected_row
+      and+ expanded = Lwd.get expanded_row
       and+ { Drawing.Size.width = w; _ } = term_size in
+      let is_selected_row id = Option.equal Row_id.equal selected (Some id) in
+      let is_expanded_row id = Option.equal Row_id.equal expanded (Some id) in
       let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
-      let live_lines =
+      let running_lines =
         match jobs with
         | [] -> [ I.string dim_attr "No running jobs." ]
         | jobs ->
-          let jobs =
-            List.sort jobs ~compare:(fun a b ->
-              Float.compare
-                (Dune_rpc.Private.Job.started_at a)
-                (Dune_rpc.Private.Job.started_at b))
-          in
           let header =
             I.string
               A.(st bold ++ fg yellow)
-              (Printf.sprintf "%-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
+              (Printf.sprintf " %-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
           in
           let rows =
-            List.map jobs ~f:(fun job ->
+            List.concat_map jobs ~f:(fun job ->
+              let row_id = Row_id.Job (Dune_rpc.Private.Job.id job) in
+              let is_sel = is_selected_row row_id in
+              let prefix = if is_sel then ">" else " " in
               let pid = Dune_rpc.Private.Job.pid job in
+              let pid_str = format_pid pid in
               let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
               let elapsed =
                 Time.Span.max Time.Span.zero (Time.diff now started_at)
                 |> Time.Span.to_secs
               in
               let elapsed_str = Printf.sprintf "%.1fs" elapsed in
-              let desc = pp_to_single_line (Dune_rpc.Private.Job.description job) in
+              let active_proc = if pid > 0 then Int.Map.find active_procs pid else None in
+              let summary = format_job_summary job in
               let meta =
-                match Int.Map.find active_procs pid with
+                match active_proc with
                 | None -> ""
-                | Some proc -> format_active_meta proc
+                | Some proc -> format_active_meta ~job proc
               in
-              I.hcat
-                [ I.string user_feedback_attr (Printf.sprintf "%-8d " pid)
-                ; I.string ok_attr (Printf.sprintf "%-9s " elapsed_str)
-                ; I.string A.empty desc
-                ; I.string dim_attr meta
-                ])
+              let row_attr = if is_sel then active_tab_attr else A.empty in
+              let meta_attr = if is_sel then active_tab_attr else dim_attr in
+              let row =
+                I.hcat
+                  [ I.string
+                      (if is_sel then active_tab_attr else user_feedback_attr)
+                      (Printf.sprintf "%s%-8s " prefix pid_str)
+                  ; I.string
+                      (if is_sel then active_tab_attr else ok_attr)
+                      (Printf.sprintf "%-9s " elapsed_str)
+                  ; I.string row_attr summary
+                  ; I.string meta_attr meta
+                  ]
+              in
+              if is_expanded_row row_id
+              then row :: render_job_detail ~active_proc ~completion:None job
+              else [ row ])
           in
           header :: rule :: rows
       in
-      let slow_lines =
-        match slowest with
-        | [] -> []
-        | actions ->
+      let bottom_lines =
+        match slowest, completed with
+        | _ :: _, _ ->
           let title =
             I.string
               A.(st bold ++ fg yellow)
@@ -838,10 +1001,10 @@ module Jobs_view = struct
                  "SLOWEST COMPLETED ACTIONS")
           in
           let rows =
-            List.concat_map actions ~f:(fun (a : Monitor_state.Slow_action.t) ->
-              let is_selected = Option.equal Int.equal selected (Some a.id) in
-              let is_expanded = Option.equal Int.equal expanded (Some a.id) in
-              let prefix = if is_selected then ">" else " " in
+            List.concat_map slowest ~f:(fun (a : Monitor_state.Slow_action.t) ->
+              let row_id = Row_id.Slow_action a.id in
+              let is_sel = is_selected_row row_id in
+              let prefix = if is_sel then ">" else " " in
               let wall = Trace_event.format_span a.dur in
               let cpu, rss, failed =
                 match a.kind with
@@ -861,38 +1024,88 @@ module Jobs_view = struct
                   cpu_str, rss_str, not (Trace_event.Exit_status.is_ok status)
               in
               let row_attr =
-                if is_selected
-                then active_tab_attr
-                else if failed
-                then error_attr
-                else A.empty
+                if is_sel then active_tab_attr else if failed then error_attr else A.empty
               in
               let row =
                 I.hcat
                   [ I.string
-                      (if is_selected then active_tab_attr else helper_attr)
+                      (if is_sel then active_tab_attr else helper_attr)
                       (Printf.sprintf "%s%-9s " prefix wall)
                   ; I.string row_attr (Printf.sprintf "%-9s " cpu)
                   ; I.string row_attr (Printf.sprintf "%-9s " rss)
                   ; I.string row_attr (Drawing.sanitize_string a.label)
                   ]
               in
-              if is_expanded then row :: render_slow_detail a else [ row ])
+              if is_expanded_row row_id then row :: render_slow_detail a else [ row ])
           in
           I.void 0 1 :: title :: rule :: rows
+        | [], _ :: _ ->
+          let title =
+            I.string
+              helper_attr
+              (Printf.sprintf "Completed jobs (slowest %d)" (List.length completed))
+          in
+          let header =
+            I.string
+              A.(st bold ++ fg yellow)
+              (Printf.sprintf " %-8s %-9s %-8s %s" "PID" "ELAPSED" "EXIT" "COMMAND")
+          in
+          let rows =
+            List.concat_map
+              completed
+              ~f:(fun { Monitor_state.Completed_job.job; elapsed; exit_code } ->
+                let row_id = Row_id.Job (Dune_rpc.Private.Job.id job) in
+                let is_sel = is_selected_row row_id in
+                let prefix = if is_sel then ">" else " " in
+                let pid_str = format_pid (Dune_rpc.Private.Job.pid job) in
+                let elapsed_str =
+                  match elapsed with
+                  | Some span -> Trace_event.format_span span
+                  | None -> "-"
+                in
+                let exit_str, exit_attr =
+                  match exit_code with
+                  | Some 0 -> "ok", ok_attr
+                  | Some n -> Printf.sprintf "exit %d" n, error_attr
+                  | None -> "-", dim_attr
+                in
+                let summary = format_job_summary job in
+                let row_attr = if is_sel then active_tab_attr else A.empty in
+                let row =
+                  I.hcat
+                    [ I.string
+                        (if is_sel then active_tab_attr else user_feedback_attr)
+                        (Printf.sprintf "%s%-8s " prefix pid_str)
+                    ; I.string row_attr (Printf.sprintf "%-9s " elapsed_str)
+                    ; I.string
+                        (if is_sel then active_tab_attr else exit_attr)
+                        (Printf.sprintf "%-8s " exit_str)
+                    ; I.string row_attr summary
+                    ]
+                in
+                if is_expanded_row row_id
+                then
+                  row
+                  :: render_job_detail
+                       ~active_proc:None
+                       ~completion:(Some (elapsed, exit_code))
+                       job
+                else [ row ])
+          in
+          [ I.string A.empty ""; title; header; rule ] @ rows
+        | [], [] -> []
       in
-      Ui.atom (I.vcat (live_lines @ slow_lines))
+      Ui.atom (I.vcat (running_lines @ bottom_lines))
     in
     let+ info_header = info_header
-    and+ slowest = Monitor_state.slowest_actions state
+    and+ ids = selectable_ids
     and+ sb = Scrollbox.make scrollbox_state content in
-    let ids = List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id) in
     let keyboard_handler =
       handle_expandable_list_key
-        ~equal:Int.equal
+        ~equal:Row_id.equal
         ~ids
-        ~selected:selected_id
-        ~expanded:expanded_id
+        ~selected:selected_row
+        ~expanded:expanded_row
         sb
     in
     let body =

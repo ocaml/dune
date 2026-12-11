@@ -1,5 +1,5 @@
-Installing an object in bin makes it executable. If it contains an artifact
-substitution, Dune attempts to sign it even though it is not a linked image.
+Installing an object in bin makes it executable. Artifact substitution should
+not trigger signing because the object is not a linked image.
 
   $ make_dune_project_with_package 3.6 signing
   $ cat > object.c <<'EOF'
@@ -24,10 +24,8 @@ accepts this object, so selecting codesign from PATH could hide the failure.
 
   $ export PATH="$(dirname "$(command -v sigtool)"):$PATH"
 
-CR: Installation should succeed without signing the object. Instead, sigtool
-fails while trying to allocate space for a signature.
+Installation succeeds without signing the object.
 
   $ dune install --prefix _install 2>error
-  [1]
-  $ grep -o 'larger updated load commands do not fit' error
-  larger updated load commands do not fit
+  $ test ! -s error
+  $ grep -q '=5:hello' _install/bin/object.o

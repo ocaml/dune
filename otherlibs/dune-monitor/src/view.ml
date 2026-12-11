@@ -1190,13 +1190,13 @@ module Builds_view = struct
 
   let columns =
     [| Run, "RUN", 8
-     ; Outcome, "OUTCOME", 9
+     ; Outcome, "OUTCOME", 10
      ; Wall, "WALL", 10
      ; Procs, "PROCS", 7
      ; Par, "PAR", 7
      ; Rules, "RULES(v/d/f)", 15
      ; Rss, "RSS", 12
-     ; Trigger, "TRIGGER", 8
+     ; Trigger, "TRIGGER", 9
     |]
   ;;
 
@@ -1332,96 +1332,92 @@ module Builds_view = struct
       and+ expanded = Lwd.get expanded_run
       and+ { Drawing.Size.width = w; _ } = term_size in
       latest_runs := List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.id);
-      match rounds with
-      | [] -> Ui.atom (I.string dim_attr "No build rounds recorded yet.")
-      | rounds ->
-        let widths = Array.map columns ~f:(fun (_, _, width) -> width) in
-        let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
-        let rows =
-          List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
-            let matches = function
-              | Some id -> Round_id.equal id r.id
-              | None -> false
-            in
-            let is_selected = matches selected in
-            let is_expanded = matches expanded in
-            let prefix = if is_selected then ">" else " " in
-            let run_str =
-              Printf.sprintf "%s#%d" prefix (Trace_event.Run_id.to_int r.run_id)
-            in
-            let outcome_str, outcome_attr = outcome_cell r in
-            let wall_str, procs_str, par_str, rules_str =
-              match r.status with
-              | Running -> "-", "-", "-", "-"
-              | Finished { dur; stats } ->
-                let wall_str =
-                  match dur with
-                  | Some span -> Trace_event.format_span span
-                  | None -> "-"
-                in
-                let procs_str =
-                  match stats.process_count with
-                  | Some n -> Int.to_string n
-                  | None -> "-"
-                in
-                let par_str =
-                  parallelism_str ~dur ~process_elapsed:stats.process_elapsed
-                in
-                let rules_str =
-                  match stats.validated, stats.discovered, stats.failed with
-                  | Some v, Some d, Some fail -> Printf.sprintf "%d/%d/%d" v d fail
-                  | Some v, None, Some fail -> Printf.sprintf "%d/-/%d" v fail
-                  | _ -> "-"
-                in
-                wall_str, procs_str, par_str, rules_str
-            in
-            let rss_str =
-              match r.maxrss with
-              | Some rss when rss > 0 -> format_rss_mb rss
-              | _ -> "-"
-            in
-            let trigger_str = Option.value (trigger r) ~default:"" in
-            let row_attr = if is_selected then active_tab_attr else A.empty in
-            let cells =
-              Array.mapi columns ~f:(fun i (column, _, _) ->
-                let attr, text =
-                  match column with
-                  | Run -> user_feedback_attr, run_str
-                  | Outcome -> outcome_attr, outcome_str
-                  | Wall -> row_attr, wall_str
-                  | Procs -> row_attr, procs_str
-                  | Par -> row_attr, par_str
-                  | Rules -> row_attr, rules_str
-                  | Rss -> row_attr, rss_str
-                  | Trigger -> row_attr, trigger_str
-                in
-                let image =
-                  I.string (if is_selected then active_tab_attr else attr) text
-                in
-                let gap = if column = Trigger then 0 else 1 in
-                widths.(i) <- max widths.(i) (I.width image + gap);
-                image)
-            in
-            cells, row_attr, if is_expanded then render_detail r else [])
-        in
-        let header =
-          Array.mapi columns ~f:(fun i (column, label, _) ->
-            let arrow =
-              match current_sort with
-              | c, Asc when c = column -> "▼"
-              | c, Desc when c = column -> "▲"
-              | _ -> " "
-            in
-            let cell =
-              I.string A.(st bold ++ fg yellow) (label ^ arrow)
-              |> I.hsnap ~align:`Left widths.(i)
-              |> Ui.atom
-            in
-            Button.of_ cell (fun () -> Lwd.set sort (toggle_sort (Lwd.peek sort) column)))
-          |> Array.to_list
-          |> Ui.hcat
-        in
-        let rows =
+      let widths = Array.map columns ~f:(fun (_, _, width) -> width) in
+      let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
+      let rows =
+        List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
+          let matches = function
+            | Some id -> Round_id.equal id r.id
+            | None -> false
+          in
+          let is_selected = matches selected in
+          let is_expanded = matches expanded in
+          let prefix = if is_selected then ">" else " " in
+          let run_str =
+            Printf.sprintf "%s#%d" prefix (Trace_event.Run_id.to_int r.run_id)
+          in
+          let outcome_str, outcome_attr = outcome_cell r in
+          let wall_str, procs_str, par_str, rules_str =
+            match r.status with
+            | Running -> "-", "-", "-", "-"
+            | Finished { dur; stats } ->
+              let wall_str =
+                match dur with
+                | Some span -> Trace_event.format_span span
+                | None -> "-"
+              in
+              let procs_str =
+                match stats.process_count with
+                | Some n -> Int.to_string n
+                | None -> "-"
+              in
+              let par_str = parallelism_str ~dur ~process_elapsed:stats.process_elapsed in
+              let rules_str =
+                match stats.validated, stats.discovered, stats.failed with
+                | Some v, Some d, Some fail -> Printf.sprintf "%d/%d/%d" v d fail
+                | Some v, None, Some fail -> Printf.sprintf "%d/-/%d" v fail
+                | _ -> "-"
+              in
+              wall_str, procs_str, par_str, rules_str
+          in
+          let rss_str =
+            match r.maxrss with
+            | Some rss when rss > 0 -> format_rss_mb rss
+            | _ -> "-"
+          in
+          let trigger_str = Option.value (trigger r) ~default:"" in
+          let row_attr = if is_selected then active_tab_attr else A.empty in
+          let cells =
+            Array.mapi columns ~f:(fun i (column, _, _) ->
+              let attr, text =
+                match column with
+                | Run -> user_feedback_attr, run_str
+                | Outcome -> outcome_attr, outcome_str
+                | Wall -> row_attr, wall_str
+                | Procs -> row_attr, procs_str
+                | Par -> row_attr, par_str
+                | Rules -> row_attr, rules_str
+                | Rss -> row_attr, rss_str
+                | Trigger -> row_attr, trigger_str
+              in
+              let image = I.string (if is_selected then active_tab_attr else attr) text in
+              let gap = if column = Trigger then 0 else 1 in
+              widths.(i) <- max widths.(i) (I.width image + gap);
+              image)
+          in
+          cells, row_attr, if is_expanded then render_detail r else [])
+      in
+      let header =
+        Array.mapi columns ~f:(fun i (column, label, _) ->
+          let arrow =
+            match current_sort with
+            | c, Asc when c = column -> "▲"
+            | c, Desc when c = column -> "▼"
+            | _ -> " "
+          in
+          let cell =
+            I.string A.(st bold ++ fg yellow) (label ^ " " ^ arrow)
+            |> I.hsnap ~align:`Left widths.(i)
+            |> Ui.atom
+          in
+          Button.of_ cell (fun () -> Lwd.set sort (toggle_sort (Lwd.peek sort) column)))
+        |> Array.to_list
+        |> Ui.hcat
+      in
+      let rows =
+        match rows with
+        | [] -> [ I.string dim_attr "No build rounds recorded yet." ]
+        | rows ->
           List.concat_map rows ~f:(fun (cells, row_attr, detail) ->
             let row =
               Array.mapi cells ~f:(fun i image ->
@@ -1430,8 +1426,8 @@ module Builds_view = struct
               |> I.hcat
             in
             row :: detail)
-        in
-        Ui.join_y header (Ui.atom (I.vcat (rule :: rows)))
+      in
+      Ui.join_y header (Ui.atom (I.vcat (rule :: rows)))
     in
     let+ sb = Scrollbox.make scrollbox_state content in
     let keyboard_handler = function
@@ -2063,7 +2059,7 @@ let document ~state ~term_size ~on_quit =
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
-      ; "Builds: click a column to sort, click again to reverse"
+      ; "Builds: click header to sort/reverse (▼ descending, ▲ ascending)"
       ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
       ; "Concurrency: '+'/'-' adjust concurrency (-j)"
       ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797020256743,
+  "lastUpdate": 1797025052910,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725328,6 +725328,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.2493468882466665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9c212854bd6c7c5d246e1a5cff80d477daf69cdf",
+          "message": "feat(monitor): page toward a track press until first thumb contact (#17808)\n\nClicking the bare scrollbar track moves up to one page toward the\npointer, stopping as soon as the thumb touches the clicked cell. Further\nclicks there no longer move the pane. Clicking the thumb itself still\ngrabs it for dragging.\n\nMerge the test-only PR #17807 first.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T22:22:27+01:00",
+          "tree_id": "b8f04c793239c32659739f1408c0a5a9353ece45",
+          "url": "https://github.com/ocaml/dune/commit/9c212854bd6c7c5d246e1a5cff80d477daf69cdf"
+        },
+        "date": 1797024588612,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8849324607533333,
             "unit": "seconds"
           }
         ]

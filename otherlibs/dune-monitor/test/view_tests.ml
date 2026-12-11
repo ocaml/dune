@@ -1008,25 +1008,87 @@ let%expect_test "Builds sort header from empty history through live updates" =
     in
     let positions = List.map labels ~f:column in
     List.iter labels ~f:(fun label ->
-      for _ = 1 to 2 do
+      let arrows =
+        match label with
+        | "RUN" | "OUTCOME" | "TRIGGER" -> [ "▲"; "▼" ]
+        | _ -> [ "▼"; "▲" ]
+      in
+      List.iter arrows ~f:(fun arrow ->
         let pos = column label, 3 in
         ignore (Renderer.dispatch_mouse renderer (`Press `Left, pos, []));
         ignore (Renderer.dispatch_mouse renderer (`Release, pos, []));
-        assert (List.map labels ~f:column = positions)
-      done);
+        assert (List.map labels ~f:column = positions);
+        assert (Base.String.is_substring (header ()) ~substring:(label ^ " " ^ arrow))));
     printfn "column positions unchanged: true");
   [%expect
     {|
-    empty header: No build rounds recorded yet.
+    empty header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
     empty order:
     empty message: true
-    finished header: RUN▲    OUTCOME  WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    finished header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
     finished order: #12 #2 #1
-    running header: RUN▲    OUTCOME  WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    running header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
     running order: #13 #12 #2 #1
-    updated header: RUN▲    OUTCOME  WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    updated header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
     updated order: #13 #12 #2 #1
     column positions unchanged: true |}]
+;;
+
+let%expect_test "Builds empty headers remain clickable at narrow widths" =
+  let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
+  let term_size = Lwd.var (size 8) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let header () = List.nth (sample ()) 3 |> Option.value_exn |> String.trim in
+    let click x =
+      ignore (Renderer.dispatch_mouse renderer (`Press `Left, (x, 3), []));
+      ignore (Renderer.dispatch_mouse renderer (`Release, (x, 3), []));
+      ignore (sample ())
+    in
+    printfn "narrow empty: %s" (header ());
+    click 4;
+    printfn "narrow toggled: %s" (header ());
+    Lwd.set term_size (size 96);
+    ignore (sample ());
+    (* The inactive indicator slot and trailing padding are both clickable. *)
+    click 16;
+    assert (Base.String.is_substring (header ()) ~substring:"OUTCOME ▲ WALL");
+    click 17;
+    assert (Base.String.is_substring (header ()) ~substring:"OUTCOME ▼ WALL");
+    printfn
+      "empty message retained: %b"
+      (has_text (sample ()) "No build rounds recorded yet.");
+    click 7;
+    click 3;
+    assert (String.starts_with (header ()) ~prefix:"RUN ▲");
+    Monitor_state.add_trace_events
+      state
+      [ build_finish 3 "100" []; build_finish 1 "100" []; build_finish 2 "100" [] ];
+    let show () =
+      List.filter_map (sample ()) ~f:(fun line ->
+        match String.extract_blank_separated_words line with
+        | run :: _ when String.contains run '#' -> Some run
+        | _ -> None)
+      |> String.concat ~sep:" "
+      |> print_endline
+    in
+    show ();
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    Monitor_state.add_trace_events state [ build_finish 4 "100" [] ];
+    show ();
+    Lwd.set term_size (size 8);
+    printfn "narrow live: %s" (header ());
+    Lwd.set term_size (size 96);
+    show ());
+  [%expect
+    {|
+    narrow empty: RUN ▼
+    narrow toggled: RUN ▲
+    empty message retained: true
+    #1 #2 #3
+    >#1 #2 #3 #4
+    narrow live: RUN ▲
+    >#1 #2 #3 #4 |}]
 ;;
 
 let%expect_test "Builds selection and details with reused and evicted run IDs" =
@@ -1126,11 +1188,11 @@ let%expect_test "Builds header clicks sort the scrolled table and its keyboard o
     in
     ignore (sample ());
     key (`ASCII '4');
-    assert (String.starts_with (header ()) ~prefix:"RUN▲    OUTCOME  WALL");
+    assert (String.starts_with (header ()) ~prefix:"RUN ▼   OUTCOME   WALL");
     show ();
     (* Toggle via the indicator, then via the far edge of the same cell. *)
-    click (3, 3);
-    assert (String.starts_with (header ()) ~prefix:"RUN▼    OUTCOME  WALL");
+    click (4, 3);
+    assert (String.starts_with (header ()) ~prefix:"RUN ▲   OUTCOME   WALL");
     show ();
     click (7, 3);
     key `Enter;
@@ -1146,12 +1208,12 @@ let%expect_test "Builds header clicks sort the scrolled table and its keyboard o
     let x = String.index (header ()) 'W' |> Option.value_exn in
     assert (x < 8);
     click (x, 3);
-    assert (Base.String.is_substring (header ()) ~substring:"WALL▲");
+    assert (Base.String.is_substring (header ()) ~substring:"WALL ▼");
     scroll_horizontal `Up;
     show ();
     (* Last padding cell before PROCS is still part of WALL. *)
-    click (26, 3);
-    assert (String.starts_with (header ()) ~prefix:"RUN     OUTCOME  WALL▼     PROCS");
+    click (27, 3);
+    assert (String.starts_with (header ()) ~prefix:"RUN     OUTCOME   WALL ▲    PROCS");
     show ();
     key (`ASCII 'n');
     show ();
@@ -1170,11 +1232,11 @@ let%expect_test "Builds header clicks sort the scrolled table and its keyboard o
     wheel `Up;
     printfn
       "after wheel and non-header click: %b"
-      (Base.String.is_substring (header ()) ~substring:"WALL▼");
+      (Base.String.is_substring (header ()) ~substring:"WALL ▲");
     Lwd.set term_size (size 12);
     ignore (sample ());
-    click (27, 3);
-    assert (Base.String.is_substring (header ()) ~substring:"PROCS▲");
+    click (28, 3);
+    assert (Base.String.is_substring (header ()) ~substring:"PROCS ▼");
     show ();
     key (`ASCII 'N');
     key `Enter;

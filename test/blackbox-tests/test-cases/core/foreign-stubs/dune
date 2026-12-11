@@ -2,6 +2,14 @@
  (deps sandboxed.sh))
 
 (cram
+ (applies_to cxx-no-stdlib-headers.t)
+ (enabled_if
+  (and
+   (= %{os_type} Unix)
+   %{bin-available:clang}))
+ (deps %{bin:clang}))
+
+(cram
  (applies_to asm-msvc.t)
  (enabled_if
   (and

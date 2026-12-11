@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797012484063,
+  "lastUpdate": 1797012687125,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517715,6 +517715,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.56698356202,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "faf8f0b24b87b1e5c9e526d43fde54665f1d3e99",
+          "message": "feat(rpc,monitor): add live concurrency (-j) RPC and +/- controls (#17772)\n\n## Description\n\nAdd `get-concurrency` / `set-concurrency` public Dune RPC procedures and\nlive `-j` concurrency controls (`+`/`-`) in `dune-monitor`:\n\n- **Dune scheduler & public RPC (`src/dune_scheduler`,\n`otherlibs/dune-rpc`, `src/dune_rpc_impl`)**:\n- Expose `Scheduler.concurrency` and `Scheduler.set_concurrency`\n(updating `Clflags.concurrency` and resizing `job_throttle` via\n`Fiber.Throttle.resize`).\n- Add public RPC requests `get-concurrency : (unit, int)` and\n`set-concurrency : (int, int)` (validating `n >= 1`, returning\n`Invalid_request` otherwise).\n- **Live `-j` controls in `dune-monitor`**:\n- Fetch `get-concurrency` on session connect (gracefully ignoring\n`Version_error` on older Dune servers) and display `[-j N]` in the\nstatus bar and Jobs header.\n- Add `+`/`-` keybindings (clamped at `>= 1`) with toast feedback and\n`Help_box` documentation.\n\n## Related Issue and Motivation\n\nPart of #14121. Lets users throttle or boost build parallelism live\nwithout restarting `dune build -w` and discarding Memo's cache.",
+          "timestamp": "2026-12-12T01:45:43+08:00",
+          "tree_id": "9403c26e6737ad6f3d4f533fc1d6c648b8b2b9b3",
+          "url": "https://github.com/ocaml/dune/commit/faf8f0b24b87b1e5c9e526d43fde54665f1d3e99"
+        },
+        "date": 1797012686781,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 39.9325541408,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.37839633683333335,
             "unit": "seconds"
           }
         ]

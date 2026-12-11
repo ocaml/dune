@@ -257,6 +257,69 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
     |}]
 ;;
 
+let%expect_test "track presses relative to the painted thumb" =
+  let run axis ~track ~initial clicks =
+    let body, xy, across =
+      match axis with
+      | `Horizontal ->
+        I.string A.empty "abcdefghijklmnopqrstuvwxyz012345", (fun i j -> i, j), 1
+      | `Vertical total ->
+        ( List.init total ~f:(fun row -> I.string A.empty (Printf.sprintf "%04d" row))
+          |> I.vcat
+        , (fun i j -> j, i)
+        , 4 )
+    in
+    let root =
+      Lwd.observe
+        (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)))
+    in
+    let renderer = Renderer.make () in
+    let draw () = stabilize_scrollbox renderer (xy track (across + 1)) root in
+    let sb, _ = draw () in
+    for _ = 1 to initial do
+      sb.hscroll ~dir:`Right
+    done;
+    ignore (draw ());
+    List.iter clicks ~f:(fun (cell, count) ->
+      let pos = xy cell across in
+      for _ = 1 to count do
+        assert (Renderer.dispatch_mouse renderer (`Press `Left, pos, []) = `Handled);
+        ignore (Renderer.dispatch_mouse renderer (`Release, pos, []));
+        ignore (draw ())
+      done;
+      let image = Renderer.image renderer in
+      printfn
+        "cell %d x%d: %s |%s|"
+        cell
+        count
+        (List.hd (render_plain_rows ~size:(across, 1) image))
+        (describe_thumb_cell pos image));
+    Lwd.quick_release root
+  in
+  run (`Vertical 2000) ~track:20 ~initial:0 [ 15, 1; 15, 76; 15, 1; 15, 2 ];
+  run `Horizontal ~track:8 ~initial:1 [ 2, 1; 3, 1; 3, 1 ];
+  run `Horizontal ~track:8 ~initial:1 [ 4, 1 ];
+  run `Horizontal ~track:8 ~initial:23 [ 4, 1; 4, 1 ];
+  run (`Vertical 32) ~track:2 ~initial:0 [ 1, 1; 1, 2 ];
+  run (`Vertical 32) ~track:1 ~initial:0 [ 0, 1 ];
+  [%expect
+    {|
+    cell 15 x1: 0006 |.|
+    cell 15 x76: 0462 |.|
+    cell 15 x1: 0468 |.|
+    cell 15 x2: 0480 |.|
+    cell 2 x1: b |+▎|
+    cell 3 x1: d |.|
+    cell 3 x1: f |+▎|
+    cell 4 x1: d |.|
+    cell 4 x1: v |.|
+    cell 4 x1: t |-▊|
+    cell 1 x1: 0001 |.|
+    cell 1 x2: 0002 |-▇|
+    cell 0 x1: 0000 |#|
+    |}]
+;;
+
 let exercise_scrollbar axis ~track ~padding ~grab =
   let xy along across =
     match axis with

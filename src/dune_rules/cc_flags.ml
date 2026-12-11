@@ -73,8 +73,14 @@ unknown
 |}
 ;;
 
+(* [__has_include] keeps a missing header from failing the probe, which then
+   reports an unknown library. *)
 let cxx_stdlib_header_file_content =
-  {|#include <cstddef>
+  {|#if defined(__has_include)
+#if __has_include(<cstddef>)
+#include <cstddef>
+#endif
+#endif
 #if defined(_LIBCPP_VERSION)
 libc++
 #elif defined(__GLIBCXX__)
@@ -99,6 +105,7 @@ module Detect = struct
     type ('path, _) t =
       { c_compiler : 'path
       ; ccomp_type : Ocaml_config.Ccomp_type.t
+      ; flags : string list
       ; probe : probe
       }
 
@@ -109,25 +116,26 @@ module Detect = struct
     let runs_process = true
     let can_run_in_action_runner = true
 
-    let encode { c_compiler; ccomp_type; probe } path _target =
+    let encode { c_compiler; ccomp_type; flags; probe } path _target =
       Sexp.List
         [ path c_compiler
         ; Atom (Ocaml_config.Ccomp_type.to_string ccomp_type)
+        ; List (List.map flags ~f:(fun flag -> Sexp.Atom flag))
         ; Atom (probe_header_file_content probe)
         ]
     ;;
 
-    let args ccomp_type probe file =
+    let args ccomp_type flags probe file =
       let file = Path.to_string file in
       match ccomp_type, probe with
       | Ocaml_config.Ccomp_type.Msvc, Cc_vendor -> [ "/nologo"; "/EP"; file ]
-      | Msvc, Cxx_stdlib -> [ "/nologo"; "/EP"; "/TP"; file ]
+      | Msvc, Cxx_stdlib -> ("/nologo" :: "/EP" :: "/TP" :: flags) @ [ file ]
       | (Cc | Other _), Cc_vendor -> [ "-E"; "-P"; file ]
-      | (Cc | Other _), Cxx_stdlib -> [ "-x"; "c++"; "-E"; "-P"; file ]
+      | (Cc | Other _), Cxx_stdlib -> ("-x" :: "c++" :: "-E" :: "-P" :: flags) @ [ file ]
     ;;
 
     let action
-          { c_compiler; ccomp_type; probe }
+          { c_compiler; ccomp_type; flags; probe }
           ~(ectx : Action.context)
           ~(eenv : Action.env)
       =
@@ -138,7 +146,7 @@ module Detect = struct
            Process.run
              Strict
              c_compiler
-             (args ccomp_type probe header)
+             (args ccomp_type flags probe header)
              ~display:!Clflags.display
              ~metadata:ectx.metadata
              ~stdout_to:eenv.stdout_to
@@ -184,6 +192,16 @@ let resolve_c_compiler context ~dir program =
             ()))
 ;;
 
+let default_cxx_flags ocaml_config =
+  Ocaml_config.ocamlc_cflags ocaml_config
+  |> List.filter ~f:(fun s -> not (String.starts_with ~prefix:"-std=" s))
+;;
+
+(* Environment variables that change the headers the C++ probe finds. *)
+let cxx_header_search_env_vars =
+  List.map [ "CPATH"; "CPLUS_INCLUDE_PATH" ] ~f:Env.Var.of_string
+;;
+
 let probe_action (ctx : Build_context.t) probe =
   let open Memo.O in
   let* context = Context.DB.get ctx.name in
@@ -198,10 +216,16 @@ let probe_action (ctx : Build_context.t) probe =
     | Error e -> Action.Prog.Not_found.raise e
     | Ok c_compiler ->
       let open Action_builder.O in
+      let flags, env_vars =
+        match probe with
+        | Cc_vendor -> [], []
+        | Cxx_stdlib -> default_cxx_flags ocaml_config, cxx_header_search_env_vars
+      in
       let+ () = Action_builder.path c_compiler
+      and+ () = Action_builder.all_unit (List.map env_vars ~f:Action_builder.env_var)
       and+ env = Action_builder.of_memo (Context.installed_env context) in
       Detect.action
-        { c_compiler; ccomp_type = Ocaml_config.ccomp_type ocaml_config; probe }
+        { c_compiler; ccomp_type = Ocaml_config.ccomp_type ocaml_config; flags; probe }
       |> Action.chdir ctx.build_dir
       |> Action.Full.make
       |> Action.Full.add_env env

@@ -11,9 +11,7 @@ module Source_tree_map_reduce =
 let default_context_flags (ctx : Build_context.t) ocaml_config ~project =
   let cflags = Ocaml_config.ocamlc_cflags ocaml_config in
   let c, cxx =
-    let cxxflags =
-      List.filter cflags ~f:(fun s -> not (String.starts_with ~prefix:"-std=" s))
-    in
+    let cxxflags = Cc_flags.default_cxx_flags ocaml_config in
     match Dune_project.use_standard_c_and_cxx_flags project with
     | None | Some false -> Action_builder.(return cflags, return cxxflags)
     | Some true ->

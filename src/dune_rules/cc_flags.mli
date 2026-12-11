@@ -30,6 +30,10 @@ val parse_cc_vendor : string -> cc_vendor
     into a c++ compiler for some of the most common compilers *)
 val get_flags : for_:phase -> Build_context.t -> string list Action_builder.t
 
+(** [default_cxx_flags ocaml_config] returns the flags from [ocamlc -config]
+    that are passed to the C++ compiler by default. *)
+val default_cxx_flags : Ocaml_config.t -> string list
+
 (** [base_cxx_compile_flags version cc] returns the flags that turn the C
     compiler into a C++ compiler at compile time. Exposed for testing. *)
 val base_cxx_compile_flags : Ocaml.Version.t -> cc_vendor -> string list

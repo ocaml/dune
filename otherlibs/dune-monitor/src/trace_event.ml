@@ -83,13 +83,32 @@ module Kind = struct
     | Process_finish of
         { prog : string
         ; args : string list
+        ; pid : Pid.t option
         ; dir : string option
         ; status : Exit_status.t
+        ; categories : string list
+        ; target_files : string list
+        ; user_cpu : Time.Span.t option
+        ; system_cpu : Time.Span.t option
+        ; maxrss : int option
+        ; stdout : string option
+        ; stderr : string option
         }
     | Process_start of
         { prog : string
         ; args : string list
         ; pid : Pid.t option
+        ; dir : string option
+        ; categories : string list
+        ; target_files : string list
+        ; queued : Time.Span.t option
+        ; job_slots : int option
+        }
+    | Sandbox of
+        { op : string
+        ; loc : string option
+        ; dir : string option
+        ; queued : Time.Span.t option
         }
     | Build_start of
         { run_id : Run_id.t option
@@ -210,10 +229,26 @@ let generic_fields fields =
     | _ -> None)
 ;;
 
+let max_output_bytes = 2048
+
+let truncate_output s =
+  if String.length s <= max_output_bytes
+  then s
+  else String.sub s ~pos:0 ~len:max_output_bytes ^ "\n... (truncated)"
+;;
+
+let find_rusage fields =
+  match find_record fields "rusage" with
+  | Some rusage_fields ->
+    ( find_span rusage_fields "user_cpu_time"
+    , find_span rusage_fields "system_cpu_time"
+    , find_int rusage_fields "maxrss" )
+  | None -> None, None, None
+;;
+
 let find_maxrss fields =
-  match find_field fields "rusage" with
-  | Some (Csexp.List rusage_fields) -> find_int rusage_fields "maxrss"
-  | _ -> None
+  let _, _, maxrss = find_rusage fields in
+  maxrss
 ;;
 
 let parse_cram_commands fields =
@@ -250,6 +285,7 @@ let parse_kind ~cat ~name fields =
   | "process", "finish" ->
     let prog = Option.value (find_atom fields "prog") ~default:"<unknown>" in
     let args = find_string_list fields "process_args" in
+    let pid = find_pid fields "pid" in
     let dir = find_atom fields "dir" in
     let status =
       match find_atom fields "error" with
@@ -259,15 +295,41 @@ let parse_kind ~cat ~name fields =
          | None | Some 0 -> Exit_status.Ok
          | Some code -> Exit_status.Exit_code code)
     in
-    Kind.Process_finish { prog; args; dir; status }
+    let categories = find_string_list fields "categories" in
+    let target_files = find_string_list fields "target_files" in
+    let user_cpu, system_cpu, maxrss = find_rusage fields in
+    let stdout = Option.map (find_atom fields "stdout") ~f:truncate_output in
+    let stderr = Option.map (find_atom fields "stderr") ~f:truncate_output in
+    Kind.Process_finish
+      { prog
+      ; args
+      ; pid
+      ; dir
+      ; status
+      ; categories
+      ; target_files
+      ; user_cpu
+      ; system_cpu
+      ; maxrss
+      ; stdout
+      ; stderr
+      }
   | "process", "start" ->
     let prog = Option.value (find_atom fields "prog") ~default:"<unknown>" in
     let args = find_string_list fields "process_args" in
-    let pid =
-      Option.bind (find_int fields "pid") ~f:(fun n ->
-        if n > 0 then Some (Pid.of_int_exn n) else None)
-    in
-    Kind.Process_start { prog; args; pid }
+    let pid = find_pid fields "pid" in
+    let dir = find_atom fields "dir" in
+    let categories = find_string_list fields "categories" in
+    let target_files = find_string_list fields "target_files" in
+    let queued = find_span fields "queued" in
+    let job_slots = find_int fields "job_slots" in
+    Kind.Process_start
+      { prog; args; pid; dir; categories; target_files; queued; job_slots }
+  | "sandbox", op ->
+    let loc = find_atom fields "loc" in
+    let dir = find_atom fields "dir" in
+    let queued = find_span fields "queued" in
+    Kind.Sandbox { op; loc; dir; queued }
   | "build", "build-start" ->
     let run_id = Option.map (find_int fields "run_id") ~f:Run_id.of_int in
     let restart = Option.value (find_bool fields "restart") ~default:false in
@@ -412,13 +474,15 @@ let summary { cat; name; dur; kind; _ } =
         | Error err -> Printf.sprintf " (%s)" err
       in
       cmd ^ status_str
-    | Process_start { prog; args; pid } ->
+    | Process_start { prog; args; pid; _ } ->
       let pid_str =
         match pid with
         | None -> ""
         | Some pid -> Printf.sprintf "pid=%d " (Pid.to_int pid)
       in
       pid_str ^ format_cmd prog args
+    | Sandbox { op; loc; dir; _ } ->
+      List.filter_opt [ Some op; loc; dir ] |> String.concat ~sep:" "
     | Build_start { run_id; _ } ->
       (match run_id with
        | Some id -> Printf.sprintf "run #%d" (Run_id.to_int id)

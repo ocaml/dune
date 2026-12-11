@@ -155,9 +155,45 @@ module Build_round = struct
   ;;
 end
 
+module Active_process = struct
+  type t =
+    { pid : Pid.t
+    ; dir : string option
+    ; categories : string list
+    ; target_files : string list
+    ; queued : Time.Span.t option
+    ; job_slots : int option
+    }
+end
+
+module Slow_action = struct
+  type kind =
+    | Process of
+        { command : string
+        ; target_files : string list
+        ; categories : string list
+        ; status : Trace_event.Exit_status.t
+        ; cpu : Time.Span.t option
+        ; maxrss : int option
+        ; stdout : string option
+        ; stderr : string option
+        }
+    | Sandbox
+
+  type t =
+    { id : int
+    ; kind : kind
+    ; label : string
+    ; dir : string option
+    ; dur : Time.Span.t
+    }
+end
+
 let max_trace_events = 500
 let max_build_rounds = 100
 let max_round_items = 10
+let max_active_processes = 512
+let max_slowest_actions = 25
 
 let add_unique_capped ~max_len xs item =
   if List.exists xs ~f:(String.equal item) || List.length xs >= max_len
@@ -195,6 +231,9 @@ type t =
   ; build_rounds : Build_round.t list Lwd.var
   ; mutable pending_triggers : string list
   ; promoted_files : String.Set.t Lwd.var
+  ; active_processes : Active_process.t Int.Map.t Lwd.var
+  ; slowest_actions : Slow_action.t list Lwd.var
+  ; mutable next_slow_action_id : int
   ; active_tab : Tab.t Lwd.var
   ; now : Time.t Lwd.var
   ; toast : Toast.t option Lwd.var
@@ -229,6 +268,9 @@ let create () =
   ; build_rounds = Lwd.var []
   ; pending_triggers = []
   ; promoted_files = Lwd.var String.Set.empty
+  ; active_processes = Lwd.var Int.Map.empty
+  ; slowest_actions = Lwd.var []
+  ; next_slow_action_id = 1
   ; active_tab = Lwd.var Tab.Diagnostics
   ; now = Lwd.var (Time.now ())
   ; toast = Lwd.var None
@@ -252,6 +294,8 @@ let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let build_rounds t = Lwd.get t.build_rounds
 let promoted_files t = Lwd.get t.promoted_files
+let active_processes t = Lwd.get t.active_processes
+let slowest_actions t = Lwd.get t.slowest_actions
 let active_tab t = Lwd.get t.active_tab
 let now t = Lwd.get t.now
 let toast t = Lwd.get t.toast
@@ -380,6 +424,8 @@ let reset_trace t =
   Lwd.set t.build_rounds [];
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
+  Lwd.set t.active_processes Int.Map.empty;
+  Lwd.set t.slowest_actions [];
   Lwd.set t.trace_summary { Trace_summary.empty with trace_path = summary.trace_path }
 ;;
 
@@ -482,10 +528,130 @@ let update_build_rounds t rounds (event : Trace_event.t) =
   | _ -> rounds, false
 ;;
 
+let insert_slow_action slowest (item : Slow_action.t) =
+  let rec insert acc = function
+    | [] -> List.rev (item :: acc)
+    | (x : Slow_action.t) :: xs ->
+      (match Time.Span.compare item.dur x.dur with
+       | Gt -> List.rev_append acc (item :: x :: xs)
+       | Lt | Eq -> insert (x :: acc) xs)
+  in
+  let updated = insert [] slowest in
+  match List.truncate ~max_length:max_slowest_actions updated with
+  | `Truncated xs | `Not_truncated xs -> xs
+;;
+
+let format_full_cmd prog args =
+  match args with
+  | [] -> prog
+  | args -> prog ^ " " ^ String.concat ~sep:" " args
+;;
+
+let update_process_tracking t active slowest (event : Trace_event.t) =
+  match event.kind with
+  | Process_start { pid = Some pid; dir; categories; target_files; queued; job_slots; _ }
+    ->
+    let active =
+      if Int.Map.cardinal active >= max_active_processes then Int.Map.empty else active
+    in
+    let info : Active_process.t =
+      { pid; dir; categories; target_files; queued; job_slots }
+    in
+    Int.Map.set active (Pid.to_int pid) info, slowest, true, false
+  | Process_finish
+      { prog
+      ; args
+      ; pid
+      ; dir
+      ; status
+      ; categories
+      ; target_files
+      ; user_cpu
+      ; system_cpu
+      ; maxrss
+      ; stdout
+      ; stderr
+      } ->
+    let active, active_changed =
+      match pid with
+      | Some pid when Int.Map.mem active (Pid.to_int pid) ->
+        Int.Map.remove active (Pid.to_int pid), true
+      | _ -> active, false
+    in
+    let slowest, slow_changed =
+      match event.dur with
+      | Some dur when Time.Span.to_ns dur > 0 ->
+        let id = t.next_slow_action_id in
+        t.next_slow_action_id <- id + 1;
+        let cpu =
+          match user_cpu, system_cpu with
+          | Some u, Some s ->
+            Some (Time.Span.of_ns (Time.Span.to_ns u + Time.Span.to_ns s))
+          | Some u, None -> Some u
+          | None, Some s -> Some s
+          | None, None -> None
+        in
+        let label =
+          match target_files with
+          | first :: _ -> Printf.sprintf "%s -> %s" (Filename.basename prog) first
+          | [] -> Filename.basename prog
+        in
+        let item : Slow_action.t =
+          { id
+          ; kind =
+              Process
+                { command = format_full_cmd prog args
+                ; target_files
+                ; categories
+                ; status
+                ; cpu
+                ; maxrss
+                ; stdout
+                ; stderr
+                }
+          ; label
+          ; dir
+          ; dur
+          }
+        in
+        insert_slow_action slowest item, true
+      | _ -> slowest, false
+    in
+    active, slowest, active_changed, slow_changed
+  | Sandbox { op; loc; dir; _ } ->
+    (match event.dur with
+     | Some dur when Time.Span.to_ns dur > 0 ->
+       let id = t.next_slow_action_id in
+       t.next_slow_action_id <- id + 1;
+       let label =
+         match loc with
+         | Some loc -> Printf.sprintf "sandbox/%s (%s)" op loc
+         | None -> Printf.sprintf "sandbox/%s" op
+       in
+       let item : Slow_action.t = { id; kind = Sandbox; label; dir; dur } in
+       active, insert_slow_action slowest item, false, true
+     | _ -> active, slowest, false, false)
+  | Build_finish _ ->
+    if Int.Map.is_empty active
+    then active, slowest, false, false
+    else Int.Map.empty, slowest, true, false
+  | _ -> active, slowest, false, false
+;;
+
 let add_trace_events t = function
   | [] -> ()
   | new_events ->
-    let events, summary, rounds, rounds_changed, promoted, promoted_changed =
+    let ( events
+        , summary
+        , rounds
+        , rounds_changed
+        , promoted
+        , promoted_changed
+        , active
+        , active_changed
+        , slowest
+        , slow_changed )
+      =
       List.fold_left
         new_events
         ~init:
@@ -494,6 +660,10 @@ let add_trace_events t = function
           , Lwd.peek t.build_rounds
           , false
           , Lwd.peek t.promoted_files
+          , false
+          , Lwd.peek t.active_processes
+          , false
+          , Lwd.peek t.slowest_actions
           , false )
         ~f:
           (fun
@@ -502,7 +672,11 @@ let add_trace_events t = function
             , rounds
             , rounds_changed
             , promoted
-            , promoted_changed )
+            , promoted_changed
+            , active
+            , active_changed
+            , slowest
+            , slow_changed )
             (event : Trace_event.t) ->
           let cache_stats =
             match event.kind with
@@ -549,6 +723,9 @@ let add_trace_events t = function
               else String.Set.empty, true
             | _ -> promoted, false
           in
+          let active, slowest, a_changed, s_changed =
+            update_process_tracking t active slowest event
+          in
           let summary : Trace_summary.t =
             { s with
               total_events = s.total_events + 1
@@ -564,7 +741,11 @@ let add_trace_events t = function
           , rounds
           , rounds_changed || r_changed
           , promoted
-          , promoted_changed || p_changed ))
+          , promoted_changed || p_changed
+          , active
+          , active_changed || a_changed
+          , slowest
+          , slow_changed || s_changed ))
     in
     let events =
       match List.truncate ~max_length:max_trace_events events with
@@ -573,7 +754,9 @@ let add_trace_events t = function
     Lwd.set t.trace_events events;
     Lwd.set t.trace_summary summary;
     if rounds_changed then Lwd.set t.build_rounds rounds;
-    if promoted_changed then Lwd.set t.promoted_files promoted
+    if promoted_changed then Lwd.set t.promoted_files promoted;
+    if active_changed then Lwd.set t.active_processes active;
+    if slow_changed then Lwd.set t.slowest_actions slowest
 ;;
 
 let set_active_tab t tab = Lwd.set t.active_tab tab

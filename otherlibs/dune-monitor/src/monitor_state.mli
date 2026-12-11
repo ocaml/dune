@@ -100,6 +100,40 @@ module Build_round : sig
     }
 end
 
+module Active_process : sig
+  type t =
+    { pid : Pid.t
+    ; dir : string option
+    ; categories : string list
+    ; target_files : string list
+    ; queued : Time.Span.t option
+    ; job_slots : int option
+    }
+end
+
+module Slow_action : sig
+  type kind =
+    | Process of
+        { command : string
+        ; target_files : string list
+        ; categories : string list
+        ; status : Trace_event.Exit_status.t
+        ; cpu : Time.Span.t option
+        ; maxrss : int option
+        ; stdout : string option
+        ; stderr : string option
+        }
+    | Sandbox
+
+  type t =
+    { id : int
+    ; kind : kind
+    ; label : string
+    ; dir : string option
+    ; dur : Time.Span.t
+    }
+end
+
 type t
 
 val create : unit -> t
@@ -109,6 +143,8 @@ val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val build_rounds : t -> Build_round.t list Lwd.t
 val promoted_files : t -> String.Set.t Lwd.t
+val active_processes : t -> Active_process.t Int.Map.t Lwd.t
+val slowest_actions : t -> Slow_action.t list Lwd.t
 val active_tab : t -> Tab.t Lwd.t
 val now : t -> Time.t Lwd.t
 val toast : t -> Toast.t option Lwd.t

@@ -536,6 +536,32 @@ module Diagnostics_view = struct
   ;;
 end
 
+let step_int_selection ~dir ~ids current =
+  match ids with
+  | [] -> None
+  | first :: _ ->
+    let arr = Array.of_list ids in
+    let n = Array.length arr in
+    (match current with
+     | None ->
+       (match dir with
+        | `Next -> Some first
+        | `Prev -> Some arr.(n - 1))
+     | Some cur ->
+       let rec find i =
+         if i >= n then None else if arr.(i) = cur then Some i else find (i + 1)
+       in
+       (match find 0 with
+        | None -> Some first
+        | Some idx ->
+          let next_idx =
+            match dir with
+            | `Next -> (idx + 1) mod n
+            | `Prev -> (idx - 1 + n) mod n
+          in
+          Some arr.(next_idx)))
+;;
+
 module Jobs_view = struct
   let pp_to_single_line pp =
     let s = Format.asprintf "%a" Pp.to_fmt pp in
@@ -546,46 +572,254 @@ module Jobs_view = struct
     |> Drawing.sanitize_string
   ;;
 
+  let format_active_meta (proc : Monitor_state.Active_process.t) =
+    let parts =
+      List.filter_opt
+        [ (match proc.target_files with
+           | [] -> None
+           | [ t ] -> Some (Printf.sprintf "target=%s" t)
+           | t :: rest -> Some (Printf.sprintf "target=%s (+%d)" t (List.length rest)))
+        ; Option.bind proc.job_slots ~f:(fun s ->
+            if s > 1 then Some (Printf.sprintf "slots=%d" s) else None)
+        ; Option.bind proc.queued ~f:(fun q ->
+            if Time.Span.to_ns q >= 1_000_000
+            then Some (Printf.sprintf "queued=%s" (Trace_event.format_span q))
+            else None)
+        ; (match proc.categories with
+           | [] -> None
+           | cats -> Some (String.concat ~sep:"," cats))
+        ]
+    in
+    match parts with
+    | [] -> ""
+    | ps -> " [" ^ Drawing.sanitize_string (String.concat ~sep:" | " ps) ^ "]"
+  ;;
+
+  let render_output_preview ~prefix text =
+    let lines = String.split_lines text in
+    let shown, truncated =
+      match List.truncate ~max_length:6 lines with
+      | `Truncated xs -> xs, true
+      | `Not_truncated xs -> xs, false
+    in
+    let header = I.string dim_attr ("    " ^ prefix ^ ":") in
+    let body =
+      List.map shown ~f:(fun l ->
+        I.string dim_attr ("      " ^ Drawing.sanitize_string l))
+    in
+    let trailer = if truncated then [ I.string dim_attr "      ..." ] else [] in
+    header :: (body @ trailer)
+  ;;
+
+  let render_slow_detail (a : Monitor_state.Slow_action.t) =
+    let lines = ref [] in
+    let add line =
+      lines := I.string dim_attr ("    " ^ Drawing.sanitize_string line) :: !lines
+    in
+    let out, err =
+      match a.kind with
+      | Sandbox ->
+        Option.iter a.dir ~f:(fun dir -> add ("Dir: " ^ dir));
+        add "Categories: sandbox";
+        [], []
+      | Process
+          { command
+          ; target_files
+          ; categories
+          ; status
+          ; stdout
+          ; stderr
+          ; cpu = _
+          ; maxrss = _
+          } ->
+        add ("Command: " ^ command);
+        Option.iter a.dir ~f:(fun dir -> add ("Dir: " ^ dir));
+        (match target_files with
+         | [] -> ()
+         | ts -> add ("Targets: " ^ String.concat ~sep:", " ts));
+        (match categories with
+         | [] -> ()
+         | cats -> add ("Categories: " ^ String.concat ~sep:", " cats));
+        (match status with
+         | Ok -> add "Status: exit 0"
+         | Exit_code code -> add (Printf.sprintf "Status: exit %d" code)
+         | Error err -> add ("Status: " ^ err));
+        let out =
+          match stdout with
+          | Some s when not (String.is_empty s) ->
+            render_output_preview ~prefix:"Stdout" s
+          | _ -> []
+        in
+        let err =
+          match stderr with
+          | Some s when not (String.is_empty s) ->
+            render_output_preview ~prefix:"Stderr" s
+          | _ -> []
+        in
+        out, err
+    in
+    let base = List.rev !lines in
+    match base @ out @ err with
+    | [] -> [ I.string dim_attr "    No additional action details." ]
+    | all -> all
+  ;;
+
   let make ~state ~term_size =
     let scrollbox_state = Lwd.var Scrollbox.State.init in
+    let selected_id = Lwd.var None in
+    let expanded_id = Lwd.var None in
+    let latest_ids = ref [] in
     let content =
       let+ jobs = Monitor_state.jobs state
+      and+ active_procs = Monitor_state.active_processes state
+      and+ slowest = Monitor_state.slowest_actions state
       and+ now = Monitor_state.now state
+      and+ selected = Lwd.get selected_id
+      and+ expanded = Lwd.get expanded_id
       and+ { Drawing.Size.width = w; _ } = term_size in
-      match jobs with
-      | [] -> Ui.atom (I.string dim_attr "No running jobs.")
-      | jobs ->
-        let jobs =
-          List.sort jobs ~compare:(fun a b ->
-            Float.compare
-              (Dune_rpc.Private.Job.started_at a)
-              (Dune_rpc.Private.Job.started_at b))
-        in
-        let header =
-          I.string
-            A.(st bold ++ fg yellow)
-            (Printf.sprintf "%-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
-        in
-        let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w) in
-        let rows =
-          List.map jobs ~f:(fun job ->
-            let pid = Dune_rpc.Private.Job.pid job in
-            let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
-            let elapsed =
-              Time.Span.max Time.Span.zero (Time.diff now started_at) |> Time.Span.to_secs
-            in
-            let elapsed_str = Printf.sprintf "%.1fs" elapsed in
-            let desc = pp_to_single_line (Dune_rpc.Private.Job.description job) in
-            I.hcat
-              [ I.string user_feedback_attr (Printf.sprintf "%-8d " pid)
-              ; I.string ok_attr (Printf.sprintf "%-9s " elapsed_str)
-              ; I.string A.empty desc
-              ])
-        in
-        Ui.atom (I.vcat (header :: rule :: rows))
+      latest_ids := List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id);
+      let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w) in
+      let live_lines =
+        match jobs with
+        | [] -> [ I.string dim_attr "No running jobs." ]
+        | jobs ->
+          let jobs =
+            List.sort jobs ~compare:(fun a b ->
+              Float.compare
+                (Dune_rpc.Private.Job.started_at a)
+                (Dune_rpc.Private.Job.started_at b))
+          in
+          let header =
+            I.string
+              A.(st bold ++ fg yellow)
+              (Printf.sprintf "%-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
+          in
+          let rows =
+            List.map jobs ~f:(fun job ->
+              let pid = Dune_rpc.Private.Job.pid job in
+              let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
+              let elapsed =
+                Time.Span.max Time.Span.zero (Time.diff now started_at)
+                |> Time.Span.to_secs
+              in
+              let elapsed_str = Printf.sprintf "%.1fs" elapsed in
+              let desc = pp_to_single_line (Dune_rpc.Private.Job.description job) in
+              let meta =
+                match Int.Map.find active_procs pid with
+                | None -> ""
+                | Some proc -> format_active_meta proc
+              in
+              I.hcat
+                [ I.string user_feedback_attr (Printf.sprintf "%-8d " pid)
+                ; I.string ok_attr (Printf.sprintf "%-9s " elapsed_str)
+                ; I.string A.empty desc
+                ; I.string dim_attr meta
+                ])
+          in
+          header :: rule :: rows
+      in
+      let slow_lines =
+        match slowest with
+        | [] -> []
+        | actions ->
+          let title =
+            I.string
+              A.(st bold ++ fg yellow)
+              (Printf.sprintf
+                 "%-10s %-9s %-9s %s"
+                 "WALL"
+                 "CPU"
+                 "RSS"
+                 "SLOWEST COMPLETED ACTIONS")
+          in
+          let rows =
+            List.concat_map actions ~f:(fun (a : Monitor_state.Slow_action.t) ->
+              let is_selected =
+                match selected with
+                | Some id -> id = a.id
+                | None -> false
+              in
+              let is_expanded =
+                match expanded with
+                | Some id -> id = a.id
+                | None -> false
+              in
+              let prefix = if is_selected then ">" else " " in
+              let wall = Trace_event.format_span a.dur in
+              let cpu, rss, failed =
+                match a.kind with
+                | Sandbox -> "-", "-", false
+                | Process { cpu; maxrss; status; _ } ->
+                  let cpu_str =
+                    match cpu with
+                    | Some span when Time.Span.to_ns span > 0 ->
+                      Trace_event.format_span span
+                    | _ -> "-"
+                  in
+                  let rss_str =
+                    match maxrss with
+                    | Some r when r > 0 -> format_rss_mb r
+                    | _ -> "-"
+                  in
+                  cpu_str, rss_str, not (Trace_event.Exit_status.is_ok status)
+              in
+              let row_attr =
+                if is_selected
+                then active_tab_attr
+                else if failed
+                then error_attr
+                else A.empty
+              in
+              let row =
+                I.hcat
+                  [ I.string
+                      (if is_selected then active_tab_attr else helper_attr)
+                      (Printf.sprintf "%s%-9s " prefix wall)
+                  ; I.string row_attr (Printf.sprintf "%-9s " cpu)
+                  ; I.string row_attr (Printf.sprintf "%-9s " rss)
+                  ; I.string row_attr (Drawing.sanitize_string a.label)
+                  ]
+              in
+              if is_expanded then row :: render_slow_detail a else [ row ])
+          in
+          I.void 0 1 :: title :: rule :: rows
+      in
+      Ui.atom (I.vcat (live_lines @ slow_lines))
     in
     let+ sb = Scrollbox.make scrollbox_state content in
-    sb.ui |> Ui.keyboard_area (scroll_keyboard_handler sb)
+    let keyboard_handler = function
+      | `ASCII 'n', _ ->
+        Lwd.set
+          selected_id
+          (step_int_selection ~dir:`Next ~ids:!latest_ids (Lwd.peek selected_id));
+        `Handled
+      | `ASCII 'N', _ ->
+        Lwd.set
+          selected_id
+          (step_int_selection ~dir:`Prev ~ids:!latest_ids (Lwd.peek selected_id));
+        `Handled
+      | `Enter, _ ->
+        let target =
+          match Lwd.peek selected_id, !latest_ids with
+          | Some id, _ -> Some id
+          | None, first :: _ ->
+            Lwd.set selected_id (Some first);
+            Some first
+          | None, [] -> None
+        in
+        (match target with
+         | None -> `Unhandled
+         | Some id ->
+           let next =
+             match Lwd.peek expanded_id with
+             | Some cur when cur = id -> None
+             | _ -> Some id
+           in
+           Lwd.set expanded_id next;
+           `Handled)
+      | key -> scroll_keyboard_handler sb key
+    in
+    sb.ui |> Ui.keyboard_area keyboard_handler
   ;;
 end
 
@@ -595,6 +829,7 @@ module Trace_view = struct
       | All
       | Build
       | Process
+      | Sandbox
       | File_watcher
       | Cache
       | Promote
@@ -603,7 +838,8 @@ module Trace_view = struct
     let next = function
       | All -> Build
       | Build -> Process
-      | Process -> File_watcher
+      | Process -> Sandbox
+      | Sandbox -> File_watcher
       | File_watcher -> Cache
       | Cache -> Promote
       | Promote -> Log
@@ -614,6 +850,7 @@ module Trace_view = struct
       | All -> None
       | Build -> Some "build"
       | Process -> Some "process"
+      | Sandbox -> Some "sandbox"
       | File_watcher -> Some "file_watcher"
       | Cache -> Some "cache"
       | Promote -> Some "promote"
@@ -625,11 +862,12 @@ module Trace_view = struct
       | All, _ -> true
       | Build, (Build_start _ | Build_restart _ | Build_finish _) -> true
       | Process, (Process_start _ | Process_finish _) -> true
+      | Sandbox, Sandbox _ -> true
       | File_watcher, File_watcher _ -> true
       | Cache, (Cache_hit _ | Cache_miss _) -> true
       | Promote, Promote _ -> true
       | Log, Log _ -> true
-      | (Build | Process | File_watcher | Cache | Promote | Log), _ -> false
+      | (Build | Process | Sandbox | File_watcher | Cache | Promote | Log), _ -> false
     ;;
   end
 
@@ -645,6 +883,7 @@ module Trace_view = struct
     | Process_finish { status; _ } when not (Trace_event.Exit_status.is_ok status) ->
       error_attr
     | Process_finish _ | Process_start _ -> user_feedback_attr
+    | Sandbox _ -> helper_attr
     | Build_finish { outcome = Some Failure; _ } -> error_attr
     | Build_restart _ -> helper_attr
     | Build_start _ | Build_finish _ -> ok_attr
@@ -1279,7 +1518,7 @@ let document ~state ~term_size ~on_quit =
       ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
       ; "Trace: Space pause/resume, 'c' cycle category filter"
-      ; "Builds: 'n'/'N' select round, Enter toggle performance breakdown"
+      ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
       ; "Server: 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
       ]

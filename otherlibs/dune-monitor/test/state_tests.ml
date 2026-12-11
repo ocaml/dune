@@ -320,3 +320,54 @@ let%expect_test "build rounds history caps at 100 and clears on reset_trace" =
     count=100 newest=105 oldest=6
     after reset=0 |}]
 ;;
+
+let%expect_test
+    "slowest actions keep top 25 descending and active processes clear on finish"
+  =
+  let state = Monitor_state.create () in
+  let active_root = Lwd.observe (Monitor_state.active_processes state) in
+  let slow_root = Lwd.observe (Monitor_state.slowest_actions state) in
+  let list xs = Csexp.List xs in
+  let atom s = Csexp.Atom s in
+  let start_ev =
+    Trace_event.of_sexp
+      (list
+         [ atom "process"
+         ; atom "start"
+         ; atom "100"
+         ; list [ atom "pid"; atom "777" ]
+         ; list [ atom "prog"; atom "ocamlopt" ]
+         ; list [ atom "target_files"; list [ atom "foo.cmx" ] ]
+         ])
+    |> Option.value_exn
+  in
+  Monitor_state.add_trace_events state [ start_ev ];
+  printfn "active after start=%d" (Int.Map.cardinal (Lwd.quick_sample active_root));
+  let finishes =
+    List.init 30 ~f:(fun i ->
+      let dur_ns = Int64.mul (Int64.of_int (i + 1)) 10_000_000L in
+      Trace_event.of_sexp
+        (list
+           [ atom "process"
+           ; atom "finish"
+           ; list [ atom "200"; atom (Int64.to_string dur_ns) ]
+           ; list [ atom "pid"; atom (Int.to_string (777 + i)) ]
+           ; list [ atom "prog"; atom (Printf.sprintf "cmd_%d" i) ]
+           ])
+      |> Option.value_exn)
+  in
+  Monitor_state.add_trace_events state finishes;
+  let slowest = Lwd.quick_sample slow_root in
+  printfn
+    "active after finish=%d slowest=%d top=%s bottom=%s"
+    (Int.Map.cardinal (Lwd.quick_sample active_root))
+    (List.length slowest)
+    (List.hd slowest).label
+    (List.last slowest |> Option.value_exn).label;
+  Lwd.quick_release active_root;
+  Lwd.quick_release slow_root;
+  [%expect
+    {|
+    active after start=1
+    active after finish=0 slowest=25 top=cmd_29 bottom=cmd_5 |}]
+;;

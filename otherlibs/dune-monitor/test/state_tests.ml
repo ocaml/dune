@@ -347,3 +347,113 @@ let%expect_test
     active after start=1
     active after finish=0 slowest=25 top=cmd_29 bottom=cmd_5 |}]
 ;;
+
+let%expect_test "staged promote events do not mark files as promoted" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.promoted_files state) in
+  let atom s = Csexp.Atom s in
+  let list xs = Csexp.List xs in
+  let promote_ev ~ts ~how dst =
+    let fields =
+      [ list [ atom "src"; atom ("_build/default/" ^ dst) ]
+      ; list [ atom "dst"; atom dst ]
+      ]
+      @
+      match how with
+      | None -> []
+      | Some h -> [ list [ atom "how"; atom h ] ]
+    in
+    Trace_event.of_sexp
+      (list (atom "promote" :: atom "promote" :: atom (Int.to_string ts) :: fields))
+    |> Option.value_exn
+  in
+  Monitor_state.add_trace_events
+    state
+    [ promote_ev ~ts:100 ~how:(Some "staged") "src/staged.ml"
+    ; promote_ev ~ts:200 ~how:(Some "direct") "src/direct.ml"
+    ; promote_ev ~ts:300 ~how:None "src/promoted.ml"
+    ];
+  let promoted = Lwd.quick_sample root in
+  printfn "staged: %b" (String.Set.mem promoted "src/staged.ml");
+  printfn "direct: %b" (String.Set.mem promoted "src/direct.ml");
+  printfn "plain: %b" (String.Set.mem promoted "src/promoted.ml");
+  Lwd.quick_release root;
+  [%expect
+    {|
+    staged: true
+    direct: true
+    plain: true |}]
+;;
+
+let%expect_test "repeated build-start with same run_id after finish starts new round" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.build_rounds state) in
+  let atom s = Csexp.Atom s in
+  let list xs = Csexp.List xs in
+  let build_start ~ts ~run_id ~restart =
+    Trace_event.of_sexp
+      (list
+         [ atom "build"
+         ; atom "build-start"
+         ; atom (Int.to_string ts)
+         ; list [ atom "run_id"; atom (Int.to_string run_id) ]
+         ; list [ atom "restart"; atom (Bool.to_string restart) ]
+         ])
+    |> Option.value_exn
+  in
+  let build_finish ~ts ~run_id ~outcome =
+    Trace_event.of_sexp
+      (list
+         [ atom "build"
+         ; atom "build-finish"
+         ; atom (Int.to_string ts)
+         ; list [ atom "run_id"; atom (Int.to_string run_id) ]
+         ; list [ atom "outcome"; atom outcome ]
+         ])
+    |> Option.value_exn
+  in
+  let show_rounds label =
+    let rounds = Lwd.quick_sample root in
+    let desc =
+      List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
+        let status =
+          match r.status with
+          | Running -> "running"
+          | Finished f ->
+            let out =
+              Option.map f.stats.outcome ~f:Trace_event.Build_outcome.to_string
+              |> Option.value ~default:"none"
+            in
+            "finished(" ^ out ^ ")"
+        in
+        Printf.sprintf
+          "#%d:%s(restarts=%d)"
+          (Trace_event.Run_id.to_int r.run_id)
+          status
+          r.restarts)
+      |> String.concat ~sep:", "
+    in
+    printfn "%s: count=%d [%s]" label (List.length rounds) desc
+  in
+  Monitor_state.add_trace_events
+    state
+    [ build_start ~ts:100 ~run_id:0 ~restart:false
+    ; build_finish ~ts:200 ~run_id:0 ~outcome:"success"
+    ];
+  show_rounds "after first build";
+  Monitor_state.add_trace_events state [ build_start ~ts:300 ~run_id:0 ~restart:false ];
+  show_rounds "after second start";
+  Monitor_state.add_trace_events state [ build_start ~ts:350 ~run_id:0 ~restart:true ];
+  show_rounds "after restart";
+  Monitor_state.add_trace_events
+    state
+    [ build_finish ~ts:400 ~run_id:0 ~outcome:"failure" ];
+  show_rounds "after second finish";
+  Lwd.quick_release root;
+  [%expect
+    {|
+    after first build: count=1 [#0:finished(success)(restarts=0)]
+    after second start: count=1 [#0:finished(success)(restarts=0)]
+    after restart: count=1 [#0:finished(success)(restarts=1)]
+    after second finish: count=1 [#0:finished(failure)(restarts=1)] |}]
+;;

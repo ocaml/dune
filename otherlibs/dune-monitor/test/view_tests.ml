@@ -1169,7 +1169,7 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
     queued loc: src/main.ml:19 |}]
 ;;
 
-let%expect_test "status bar shows visual progress bar and trace header shows server info" =
+let%expect_test "status bar shows visual progress bar" =
   with_view ~size:(96, 12) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
     Monitor_state.set_progress
@@ -1188,7 +1188,13 @@ let%expect_test "status bar shows visual progress bar and trace header shows ser
     printfn
       "progress bar shown (75%% = 9/12 blocks): %b"
       (List.exists lines ~f:(fun s ->
-         contains_sub s ~sub:"[█████████░░░]" && contains_sub s ~sub:"Done: 75%"));
+         contains_sub s ~sub:"[█████████░░░]" && contains_sub s ~sub:"Done: 75%")));
+  [%expect {| progress bar shown (75% = 9/12 blocks): true |}]
+;;
+
+let%expect_test "trace header shows server info" =
+  with_view ~size:(96, 12) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
     let init_ev =
       Trace_event.of_sexp
         (Csexp.List
@@ -1206,8 +1212,5 @@ let%expect_test "status bar shows visual progress bar and trace header shows ser
     printfn
       "trace header shows server info: %b"
       (List.exists trace_lines ~f:(fun s -> contains_sub s ~sub:"Dune 3.22.0 pid=4321")));
-  [%expect
-    {|
-    progress bar shown (75% = 9/12 blocks): true
-    trace header shows server info: true |}]
+  [%expect {| trace header shows server info: true |}]
 ;;

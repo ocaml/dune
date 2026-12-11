@@ -133,7 +133,17 @@ let () =
     | Some p -> Path.to_string p
     | None -> failwith "dune-monitor not found on PATH"
   in
+  (* Keep the session leader alive through the shutdown checks: macOS revokes
+     the controlling terminal when it exits. Fork first so [setsid] also works
+     when the driver was started as a process group leader. *)
+  (match Unix.fork () with
+   | 0 -> ()
+   | pid ->
+     let _, status = waitpid_retry [] pid in
+     Unix._exit (exit_code status));
+  ignore (Unix.setsid ());
   let master, slave = openpty 24 80 in
+  set_ctty slave;
   let original = Unix.tcgetattr slave in
   let child_env =
     Env.initial
@@ -147,8 +157,6 @@ let () =
   then (
     try
       Unix.close master;
-      ignore (Unix.setsid ());
-      set_ctty slave;
       Unix.dup2 slave Unix.stdin;
       Unix.dup2 slave Unix.stdout;
       Unix.dup2 slave Unix.stderr;
@@ -173,6 +181,8 @@ let () =
         (try Unix.kill pid Sys.sigkill with
          | Unix.Unix_error (Unix.ESRCH, _, _) -> ());
         ignore (waitpid_retry [] pid));
+      (* Closing the master sends SIGHUP to our own foreground process group. *)
+      Sys.set_signal Sys.sighup Sys.Signal_ignore;
       Unix.close master;
       Unix.close slave)
     (fun () ->

@@ -14,6 +14,7 @@
   notty-community.lwt
   pp
   stdune
-  unix))
+  unix
+  xdg))
 
 (include_subdirs unqualified)

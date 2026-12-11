@@ -117,3 +117,61 @@ let%expect_test "client path helpers resolve workspace root and actual build dir
     actual from ip + relative: /ws/_build_alt
     actual fallback when none: /ws/_build |}]
 ;;
+
+let%expect_test "workspace registry discovers alive instances and formats output" =
+  let module Workspace_registry = Dune_monitor.Workspace_registry in
+  let dir = Temp.create Dir ~prefix:"dune-monitor-reg" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let runtime_dir = Path.to_absolute_filename dir in
+       let env = function
+         | "XDG_RUNTIME_DIR" -> Some runtime_dir
+         | _ -> None
+       in
+       printfn
+         "empty: %s"
+         (String.trim (Workspace_registry.format_list (Workspace_registry.discover ~env)));
+       let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
+       Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
+       Unix.mkdir rpc_dir 0o755;
+       let write_entry name ~where ~root ~pid =
+         let sexp =
+           Csexp.List
+             [ List [ Atom "where"; Conv.to_sexp Dune_rpc.Private.Where.sexp where ]
+             ; List [ Atom "root"; Atom root ]
+             ; List [ Atom "pid"; Atom (Int.to_string (Pid.to_int pid)) ]
+             ]
+         in
+         Result.ok_exn
+           (Io.String_path.write_file
+              (Filename.concat rpc_dir name)
+              (Csexp.to_string sexp))
+       in
+       let my_pid = Pid.me () in
+       write_entry
+         "b.csexp"
+         ~where:(`Ip (`Host "127.0.0.1", `Port 9999))
+         ~root:"/ws/proj-b"
+         ~pid:my_pid;
+       write_entry
+         "a.csexp"
+         ~where:(`Unix "/ws/proj-a/_build/.rpc/dune")
+         ~root:"/ws/proj-a"
+         ~pid:my_pid;
+       Result.ok_exn
+         (Io.String_path.write_file (Filename.concat rpc_dir "corrupt.csexp") "(broken");
+       let discovered = Workspace_registry.discover ~env in
+       printfn "count: %d" (List.length discovered);
+       List.iter discovered ~f:(fun (inst : Workspace_registry.Instance.t) ->
+         let formatted = Workspace_registry.Instance.format inst in
+         let prefix = "pid=" ^ Int.to_string (Pid.to_int my_pid) in
+         let rest = String.drop_prefix formatted ~prefix |> Option.value_exn in
+         printfn "entry: pid=<PID>%s" rest));
+  [%expect
+    {|
+    empty: No running Dune RPC instances found.
+    count: 2
+    entry: pid=<PID> root=/ws/proj-a  where=/ws/proj-a/_build/.rpc/dune
+    entry: pid=<PID> root=/ws/proj-b  where=127.0.0.1:9999 |}]
+;;

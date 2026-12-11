@@ -167,6 +167,7 @@ Among other things, dune-configurator allows one to:
   (dune-rpc (= :version))
   (dune-rpc-lwt (= :version))
   (stdune (= :version))
+  (xdg (= :version))
   (csexp (>= 1.5.0))
   (pp (>= 2.0.0))
   (lwt (>= 5.6.0))

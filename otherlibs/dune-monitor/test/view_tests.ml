@@ -571,7 +571,8 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
     let after_esc = sample () in
     printfn "toast cleared by Esc: %b" (not (has_text after_esc "Press 'X' again"));
     let show_action = function
-      | Monitor_state.Action.Promote_files fs -> "promote:" ^ String.concat ~sep:"," fs
+      | Monitor_state.Action.Build_targets ts -> "build:" ^ String.concat ~sep:"+" ts
+      | Promote_files fs -> "promote:" ^ String.concat ~sep:"," fs
       | Promote_all -> "promote_all"
       | Format -> "format"
       | Runtest -> "runtest"
@@ -1763,4 +1764,94 @@ let%expect_test "live concurrency display and +/- keybindings" =
     minus at 1 action: none
     min toast: true
     help mentions concurrency: true |}]
+;;
+
+let%expect_test "b opens build target prompt with editing, presets, cancel, and submit" =
+  with_view ~size:(96, 20) (fun ~state ~renderer ~sample ~quit_called ->
+    Monitor_state.set_connection state Connected;
+    ignore (sample ());
+    let type_text s =
+      String.iter s ~f:(fun c -> ignore (Renderer.dispatch_key renderer (`ASCII c, [])))
+    in
+    (* Help screen mentions 'b' build *)
+    ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+    let help_lines = sample () in
+    printfn "help mentions b build: %b" (has_text help_lines "'b' build");
+    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    ignore (sample ());
+    (* Typing 'b' while filter bar is editing does not open Build Targets *)
+    ignore (Renderer.dispatch_key renderer (`ASCII '/', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    let filter_lines = sample () in
+    printfn "filter captures b: %b" (not (has_text filter_lines "Build Targets"));
+    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    ignore (sample ());
+    (* Press b to open Build Targets modal *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    let modal_lines = sample () in
+    printfn "modal visible: %b" (has_text modal_lines "Build Targets");
+    (* Mouse click does not leak to tab bar behind modal *)
+    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (25, 1), []));
+    ignore (sample ());
+    let tab_root = Lwd.observe (Monitor_state.active_tab state) in
+    printfn
+      "tab unchanged on click: %b"
+      (Monitor_state.Tab.equal (Lwd.quick_sample tab_root) Diagnostics);
+    Lwd.quick_release tab_root;
+    (* Enter on empty input keeps modal open *)
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let still_open = sample () in
+    printfn "empty enter keeps modal open: %b" (has_text still_open "Build Targets");
+    (* Typing 'q' does not quit; Backspace and Ctrl-U edit input; Esc cancels *)
+    type_text "qux";
+    ignore (Renderer.dispatch_key renderer (`Backspace, []));
+    let after_bs = sample () in
+    printfn
+      "typed q without quit and backspaced: quit=%b has_qu=%b"
+      !quit_called
+      (has_text after_bs "Target(s): qu_");
+    ignore (Renderer.dispatch_key renderer (`ASCII 'u', [ `Ctrl ]));
+    let after_ctrl_u = sample () in
+    printfn "ctrl-u cleared input: %b" (has_text after_ctrl_u "Target(s): _");
+    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    let after_esc = sample () in
+    printfn "esc closed modal: %b" (not (has_text after_esc "Build Targets"));
+    (* Re-open, cycle presets with Tab, submit @check *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`Tab, []));
+    let after_tab = sample () in
+    printfn "tab selected @check: %b" (has_text after_tab "Target(s): @check_");
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    ignore (sample ());
+    (* Re-open, type multiple targets, submit *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    ignore (sample ());
+    type_text "  @all   bin/main.exe  ";
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let after_submit = sample () in
+    printfn "submit closed modal: %b" (not (has_text after_submit "Build Targets"));
+    let show = function
+      | Some (Monitor_state.Action.Build_targets ts) -> String.concat ~sep:", " ts
+      | _ -> "unexpected"
+    in
+    let a1 = Lwt_main.run (Monitor_state.next_action state) in
+    let a2 = Lwt_main.run (Monitor_state.next_action state) in
+    printfn "queued 1: %s" (show a1);
+    printfn "queued 2: %s" (show a2));
+  [%expect
+    {|
+    help mentions b build: true
+    filter captures b: true
+    modal visible: true
+    tab unchanged on click: true
+    empty enter keeps modal open: true
+    typed q without quit and backspaced: quit=false has_qu=true
+    ctrl-u cleared input: true
+    esc closed modal: true
+    tab selected @check: true
+    submit closed modal: true
+    queued 1: @check
+    queued 2: @all, bin/main.exe |}]
 ;;

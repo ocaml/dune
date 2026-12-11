@@ -2123,3 +2123,192 @@ let%expect_test "older server without concurrency RPC keeps session healthy" =
     unsupported toast: Set concurrency unsupported: remote and local have no common version for method
     outcome: disconnected |}]
 ;;
+
+let%expect_test "Build_targets dispatches build RPC and updates toasts" =
+  let run_build_case ~with_build_in_menu steps =
+    Lwt_main.run
+      (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+       let state = Monitor_state.create () in
+       let quit, wakeup_quit = Lwt.wait () in
+       let received_targets = ref [] in
+       let waiter = ref None in
+       let toast_root_ref = ref None in
+       let check_toast () =
+         match !toast_root_ref, !waiter with
+         | Some root, Some (pred, wake) ->
+           (match Lwd.quick_sample root with
+            | Some (t : Monitor_state.Toast.t) when pred t ->
+              waiter := None;
+              Lwt.wakeup_later wake t
+            | _ -> ())
+         | _ -> ()
+       in
+       let toast_root =
+         Lwd.observe
+           ~on_invalidate:(fun _ ->
+             Lwt.async (fun () ->
+               let* () = Lwt.pause () in
+               check_toast ();
+               Lwt.return_unit))
+           (Monitor_state.toast state)
+       in
+       toast_root_ref := Some toast_root;
+       ignore (Lwd.quick_sample toast_root : Monitor_state.Toast.t option);
+       let wait_toast pred =
+         match Lwd.quick_sample toast_root with
+         | Some t when pred t -> Lwt.return t
+         | _ ->
+           let p, wake = Lwt.wait () in
+           waiter := Some (pred, wake);
+           Lwt.pick
+             [ p
+             ; Lwt.bind (Lwt_unix.sleep 3.0) (fun () ->
+                 Lwt.fail_with "timed out waiting for expected toast")
+             ]
+       in
+       let menu =
+         if with_build_in_menu
+         then (Priv.Method.Name.of_string "build", 2) :: full_menu
+         else full_menu
+       in
+       let ready_p, wake_ready = Lwt.wait () in
+       let server =
+         let rec loop () =
+           let* pkt = read_packet server_ic in
+           match pkt with
+           | None -> Lwt.return_unit
+           | Some (Notification _) | Some (Response _) -> loop ()
+           | Some (Request (id, { method_; params })) ->
+             (match Priv.Method.Name.to_string method_ with
+              | "initialize" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Initialize.Response.to_response
+                       (Priv.Initialize.Response.create ()))
+                in
+                loop ()
+              | "version_menu" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Version_negotiation.Response.to_response
+                       (Priv.Version_negotiation.Response.create menu))
+                in
+                loop ()
+              | "build_dir" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+                in
+                loop ()
+              | "poll/progress" ->
+                if Lwt.is_sleeping ready_p then Lwt.wakeup_later wake_ready ();
+                loop ()
+              | "build" ->
+                let targets =
+                  match Conv.of_sexp (Conv.list Conv.string) ~version:(3, 0) params with
+                  | Ok ts -> ts
+                  | Error _ -> Code_error.raise "invalid build params" []
+                in
+                received_targets := targets :: !received_targets;
+                let outcome : Priv.Build_outcome_with_diagnostics.t =
+                  match targets with
+                  | "bad.exe" :: _ ->
+                    let err =
+                      Priv.Compound_user_error.make
+                        ~main:(User_message.make [ Pp.text "broken" ])
+                        ~related:[]
+                    in
+                    Failure [ err ]
+                  | _ -> Success
+                in
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Conv.to_sexp Priv.Build_outcome_with_diagnostics.sexp_v2 outcome)
+                in
+                loop ()
+              | _ -> loop ())
+         in
+         Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+       in
+       let session =
+         Client.run_session
+           ~state
+           ~plain:None
+           ~quit
+           ~config:default_config
+           ~ping:None
+           ~where:(`Unix "/ws/_build/.rpc/dune")
+           ~workspace_root:(Path.External.of_string "/ws")
+           ~default_build_dir:(Path.External.of_string "/ws/_build")
+           client_chan
+       in
+       let driver =
+         let* () = ready_p in
+         let rec run_steps acc = function
+           | [] -> Lwt.return (List.rev acc)
+           | (action, pred) :: rest ->
+             Monitor_state.set_toast state None;
+             Monitor_state.enqueue_action state action;
+             let* toast = wait_toast pred in
+             run_steps (toast :: acc) rest
+         in
+         let* observed = run_steps [] steps in
+         Lwt.wakeup_later wakeup_quit ();
+         Lwt.return observed
+       in
+       let* _outcome, ((), observed) = Lwt.both session (Lwt.both server driver) in
+       toast_root_ref := None;
+       Lwd.quick_release toast_root;
+       Lwt.return (List.rev !received_targets, observed))
+  in
+  let is_not_building (t : Monitor_state.Toast.t) =
+    not (String.starts_with ~prefix:"Building " t.message)
+  in
+  let fmt_toast (t : Monitor_state.Toast.t) =
+    Printf.sprintf
+      "%s:%s"
+      (match t.kind with
+       | Info -> "info"
+       | Error -> "error")
+      t.message
+  in
+  let targets, toasts =
+    run_build_case
+      ~with_build_in_menu:true
+      [ Build_targets [ "@check"; "bin/main.exe" ], is_not_building
+      ; Build_targets [ "bad.exe" ], is_not_building
+      ]
+  in
+  printfn
+    "received: %s"
+    (List.map targets ~f:(String.concat ~sep:" ") |> String.concat ~sep:" | ");
+  List.iter toasts ~f:(fun t -> printfn "toast: %s" (fmt_toast t));
+  let targets_unsup, toasts_unsup =
+    run_build_case
+      ~with_build_in_menu:false
+      [ Build_targets [ "@check" ], is_not_building ]
+  in
+  printfn "unsupported received count: %d" (List.length targets_unsup);
+  List.iter toasts_unsup ~f:(fun t ->
+    let s = fmt_toast t in
+    printfn
+      "unsupported toast: %s"
+      (if Base.String.is_substring s ~substring:"Build unsupported:"
+       then "error:Build unsupported"
+       else s));
+  [%expect
+    {|
+    received: @check bin/main.exe | bad.exe
+    toast: info:Build succeeded: @check bin/main.exe.
+    toast: error:Build failed (1 error(s)): bad.exe.
+    unsupported received count: 0
+    unsupported toast: error:Build unsupported |}]
+;;

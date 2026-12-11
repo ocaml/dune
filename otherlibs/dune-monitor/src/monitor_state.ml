@@ -123,6 +123,7 @@ end
 
 module Action = struct
   type t =
+    | Build_targets of string list
     | Promote_files of string list
     | Promote_all
     | Format

@@ -342,7 +342,98 @@ let action_loop ~state ~quit ~session_done ~client =
   loop ()
 ;;
 
-let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_build_dir chan
+type ping_config =
+  { interval : Time.Span.t
+  ; timeout : Time.Span.t
+  }
+
+let default_ping_config =
+  { interval = Time.Span.of_secs 5.0; timeout = Time.Span.of_secs 3.0 }
+;;
+
+let ping_loop ~state ~quit ~session_done ~client { interval; timeout } =
+  let quit_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel quit) in
+  let session_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel session_done) in
+  let stopped () = (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping session_done) in
+  let sleep_or_stop span =
+    if stopped ()
+    then Lwt.return `Stop
+    else
+      Lwt.pick
+        [ quit_event
+        ; session_event
+        ; Lwt.map (fun () -> `Continue) (Lwt_unix.sleep (Time.Span.to_secs span))
+        ]
+  in
+  Lwt.catch
+    (fun () ->
+       let* prepared =
+         Rpc_client.Versioned.prepare_request client Dune_rpc.Private.Public.Request.ping
+       in
+       match prepared with
+       | Error _ -> Lwt.return_unit
+       | Ok req ->
+         let rec wait_reply ~t0 ping_req =
+           if stopped ()
+           then Lwt.return `Stop
+           else
+             let* res =
+               Lwt.pick
+                 [ quit_event
+                 ; session_event
+                 ; Lwt.map (fun r -> `Reply r) (Lwt.no_cancel ping_req)
+                 ; Lwt.map
+                     (fun () -> `Timeout)
+                     (Lwt_unix.sleep (Time.Span.to_secs timeout))
+                 ]
+             in
+             match res with
+             | `Stop -> Lwt.return `Stop
+             | `Reply (Ok ()) ->
+               let latency = Time.Span.max Time.Span.zero (Time.diff (Time.now ()) t0) in
+               Monitor_state.set_rpc_health state (Healthy { latency });
+               Lwt.return `Continue
+             | `Reply (Error _) -> Lwt.return `Stop
+             | `Timeout ->
+               let pending = Time.Span.max Time.Span.zero (Time.diff (Time.now ()) t0) in
+               Monitor_state.set_rpc_health state (Unresponsive { pending });
+               wait_reply ~t0 ping_req
+         in
+         let rec loop () =
+           if stopped ()
+           then Lwt.return_unit
+           else (
+             let t0 = Time.now () in
+             let ping_req = Lwt.protected (Rpc_client.request client req ()) in
+             let* outcome = wait_reply ~t0 ping_req in
+             match outcome with
+             | `Stop -> Lwt.return_unit
+             | `Continue ->
+               let* next = sleep_or_stop interval in
+               (match next with
+                | `Stop -> Lwt.return_unit
+                | `Continue -> loop ()))
+         in
+         loop ())
+    (function
+      | Unix.Unix_error _
+      | End_of_file
+      | Lwt_io.Channel_closed _
+      | Sys_error _
+      | Dune_rpc.Private.Response.Error.E _ -> Lwt.return_unit
+      | exn -> Lwt.fail exn)
+;;
+
+let run_session
+      ~state
+      ~plain
+      ~quit
+      ~config
+      ~ping
+      ~where
+      ~workspace_root
+      ~default_build_dir
+      chan
   =
   let init =
     Dune_rpc.Private.Initialize.Request.create
@@ -463,12 +554,19 @@ let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_buil
                           Option.iter plain ~f:Plain.print_status)
                     in
                     let action_task = action_loop ~state ~quit ~session_done ~client in
+                    let ping_task =
+                      match ping with
+                      | None -> Lwt.return_unit
+                      | Some ping_cfg ->
+                        ping_loop ~state ~quit ~session_done ~client ping_cfg
+                    in
                     let* results =
                       Lwt.all [ progress_task; diagnostics_task; jobs_task ]
                     in
                     finish_session ();
                     let* () =
-                      Lwt.join [ disconnected_watcher; trace_task; action_task ]
+                      Lwt.join
+                        [ disconnected_watcher; trace_task; action_task; ping_task ]
                     in
                     let first_error =
                       List.find_map results ~f:(function
@@ -546,12 +644,18 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
         in
         (match connected with
          | Some (where, chan) ->
+           let ping =
+             match config.mode with
+             | Plain -> None
+             | Tui -> Some default_ping_config
+           in
            let* outcome =
              run_session
                ~state
                ~plain
                ~quit
                ~config
+               ~ping
                ~where
                ~workspace_root
                ~default_build_dir:build_dir

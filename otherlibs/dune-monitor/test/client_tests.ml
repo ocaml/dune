@@ -235,6 +235,7 @@ let%expect_test
             ~plain:(Some plain)
             ~quit
             ~config:default_config
+            ~ping:None
             ~where:(`Unix "/ws/_build/.rpc/dune")
             ~workspace_root:(Path.External.of_string "/ws")
             ~default_build_dir:(Path.External.of_string "/ws/_build")
@@ -316,6 +317,7 @@ let%expect_test "run_session returns Version_error when server omits required po
             ~plain:None
             ~quit
             ~config:default_config
+            ~ping:None
             ~where:(`Unix "/ws/_build/.rpc/dune")
             ~workspace_root:(Path.External.of_string "/ws")
             ~default_build_dir:(Path.External.of_string "/ws/_build")
@@ -560,6 +562,7 @@ let%expect_test "quit cancels a stalled RPC handshake" =
          ~plain:None
          ~quit
          ~config:default_config
+         ~ping:None
          ~where:(`Unix "/ws/_build/.rpc/dune")
          ~workspace_root:(Path.External.of_string "/ws")
          ~default_build_dir:(Path.External.of_string "/ws/_build")
@@ -721,6 +724,7 @@ let%expect_test "run_session dispatches interactive actions and updates toast" =
          ~plain:None
          ~quit
          ~config:default_config
+         ~ping:None
          ~where:(`Unix "/ws/_build/.rpc/dune")
          ~workspace_root:(Path.External.of_string "/ws")
          ~default_build_dir:(Path.External.of_string "/ws/_build")
@@ -761,4 +765,129 @@ let%expect_test "run_session dispatches interactive actions and updates toast" =
     {|
     handled: format, flush-file-watcher, shutdown
     last toast: Requested Dune server shutdown. |}]
+;;
+
+let%expect_test "periodic ping updates rpc health and detects unresponsive server" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let health_changes = ref [] in
+     let got_healthy, wake_healthy = Lwt.wait () in
+     let got_unresponsive, wake_unresponsive = Lwt.wait () in
+     let got_recovered, wake_recovered = Lwt.wait () in
+     let saw_unresponsive = ref false in
+     let health_root_ref = ref None in
+     let check_health () =
+       match !health_root_ref with
+       | None -> ()
+       | Some root ->
+         let h : Monitor_state.Rpc_health.t = Lwd.quick_sample root in
+         let tag =
+           match h with
+           | Unknown -> "unknown"
+           | Healthy _ -> "healthy"
+           | Unresponsive _ -> "unresponsive"
+         in
+         (match !health_changes with
+          | prev :: _ when String.equal prev tag -> ()
+          | _ -> health_changes := tag :: !health_changes);
+         (match h with
+          | Healthy _ when Lwt.is_sleeping got_healthy -> Lwt.wakeup_later wake_healthy ()
+          | Unresponsive _ ->
+            saw_unresponsive := true;
+            if Lwt.is_sleeping got_unresponsive then Lwt.wakeup_later wake_unresponsive ()
+          | Healthy _ when !saw_unresponsive && Lwt.is_sleeping got_recovered ->
+            Lwt.wakeup_later wake_recovered ()
+          | _ -> ())
+     in
+     let health_root =
+       Lwd.observe
+         ~on_invalidate:(fun _ ->
+           Lwt.async (fun () ->
+             let* () = Lwt.pause () in
+             check_health ();
+             Lwt.return_unit))
+         (Monitor_state.rpc_health state)
+     in
+     health_root_ref := Some health_root;
+     ignore (Lwd.quick_sample health_root : Monitor_state.Rpc_health.t);
+     let menu_with_ping = (Priv.Method.Name.of_string "ping", 1) :: full_menu in
+     let ping_count = ref 0 in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params = _ })) ->
+           let m = Priv.Method.Name.to_string method_ in
+           (match m with
+            | "initialize" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Initialize.Response.to_response
+                     (Priv.Initialize.Response.create ()))
+              in
+              loop ()
+            | "version_menu" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Version_negotiation.Response.to_response
+                     (Priv.Version_negotiation.Response.create menu_with_ping))
+              in
+              loop ()
+            | "build_dir" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+              in
+              loop ()
+            | "ping" ->
+              incr ping_count;
+              if !ping_count = 1
+              then
+                let* () = reply_ok server_oc id (Conv.to_sexp Conv.unit ()) in
+                loop ()
+              else
+                (* Hold the 2nd ping until client marks server unresponsive, then reply *)
+                let* () = got_unresponsive in
+                let* () = reply_ok server_oc id (Conv.to_sexp Conv.unit ()) in
+                loop ()
+            | _ -> loop ())
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session =
+       Client.run_session
+         ~state
+         ~plain:None
+         ~quit
+         ~config:default_config
+         ~ping:
+           (Some { interval = Time.Span.of_secs 0.01; timeout = Time.Span.of_secs 0.04 })
+         ~where:(`Unix "/ws/_build/.rpc/dune")
+         ~workspace_root:(Path.External.of_string "/ws")
+         ~default_build_dir:(Path.External.of_string "/ws/_build")
+         client_chan
+     in
+     let driver =
+       let* () = got_healthy in
+       let* () = got_unresponsive in
+       let* () = got_recovered in
+       Lwt.wakeup_later wakeup_quit ();
+       Lwt.return_unit
+     in
+     let* _outcome, ((), ()) = Lwt.both session (Lwt.both server driver) in
+     health_root_ref := None;
+     Lwd.quick_release health_root;
+     printfn "transitions: %s" (String.concat ~sep:" -> " (List.rev !health_changes));
+     Lwt.return_unit);
+  [%expect {| transitions: healthy -> unresponsive -> healthy |}]
 ;;

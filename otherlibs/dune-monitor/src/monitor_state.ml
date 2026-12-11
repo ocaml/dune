@@ -47,6 +47,23 @@ module Connection = struct
     | Disconnected
 end
 
+module Rpc_health = struct
+  type t =
+    | Unknown
+    | Healthy of { latency : Time.Span.t }
+    | Unresponsive of { pending : Time.Span.t }
+
+  let equal a b =
+    match a, b with
+    | Unknown, Unknown -> true
+    | Healthy { latency = a }, Healthy { latency = b } ->
+      Ordering.is_eq (Time.Span.compare a b)
+    | Unresponsive { pending = a }, Unresponsive { pending = b } ->
+      Ordering.is_eq (Time.Span.compare a b)
+    | _, _ -> false
+  ;;
+end
+
 module Trace_summary = struct
   type cache_stats =
     { hits : int
@@ -124,6 +141,7 @@ type t =
   ; toast : Toast.t option Lwd.var
   ; action_stream : Action.t Lwt_stream.t
   ; push_action : Action.t option -> unit
+  ; rpc_health : Rpc_health.t Lwd.var
   }
 
 let create () =
@@ -143,6 +161,7 @@ let create () =
   ; toast = Lwd.var None
   ; action_stream
   ; push_action
+  ; rpc_health = Lwd.var Rpc_health.Unknown
   }
 ;;
 
@@ -165,12 +184,19 @@ let enqueue_action t action =
 ;;
 
 let next_action t = Lwt_stream.get t.action_stream
+let rpc_health t = Lwd.get t.rpc_health
+
+let set_rpc_health t health =
+  if not (Rpc_health.equal (Lwd.peek t.rpc_health) health)
+  then Lwd.set t.rpc_health health
+;;
 
 let set_connection t conn =
   (match (conn : Connection.t) with
    | Disconnected ->
      t.jobs_map <- Job_id_map.empty;
-     Lwd.set t.jobs []
+     Lwd.set t.jobs [];
+     set_rpc_health t Unknown
    | Waiting _ | Connected -> ());
   Lwd.set t.connection conn
 ;;
@@ -235,6 +261,7 @@ let clear_rpc_state t =
   Lwd.set t.diagnostics [];
   Lwd.set t.jobs [];
   Lwd.set t.progress Progress.Waiting;
+  set_rpc_health t Unknown;
   Lwt_stream.junk_available t.action_stream
 ;;
 
@@ -387,6 +414,27 @@ let completed_suffix ~include_timing last_completed =
       format_timing_sections ~run ~duration ~action_duration |> String.concat ~sep:" ")
 ;;
 
+let rpc_health_suffix ~include_timing health =
+  if not include_timing
+  then Pp.nop
+  else (
+    match (health : Rpc_health.t) with
+    | Unknown -> Pp.nop
+    | Healthy { latency } ->
+      let latency_ms =
+        max 0 (int_of_float ((Time.Span.to_secs latency *. 1000.0) +. 0.5))
+      in
+      let text = Printf.sprintf " [rpc: %dms]" latency_ms in
+      if latency_ms >= 500
+      then Pp.tag User_message.Style.Warning (Pp.verbatim text)
+      else Pp.verbatim text
+    | Unresponsive { pending } ->
+      let pending_secs = max 1 (int_of_float (Time.Span.to_secs pending +. 0.5)) in
+      Pp.tag
+        User_message.Style.Error
+        (Pp.verbatim (Printf.sprintf " [rpc: unresponsive (%ds)]" pending_secs)))
+;;
+
 let format_status_from
       ~animate_waiting
       ~include_timing
@@ -395,6 +443,7 @@ let format_status_from
       ~diagnostic_count
       ~job_count
       ~last_completed
+      ~rpc_health
       ~now
   =
   match (connection : Connection.t) with
@@ -404,39 +453,42 @@ let format_status_from
   | Disconnected ->
     Pp.tag User_message.Style.Error (Pp.verbatim "Lost connection to server.")
   | Connected ->
-    (match (progress : Progress.t) with
-     | Waiting -> Pp.verbatim "Initializing..."
-     | In_progress
-         { complete
-         ; remaining
-         ; failed
-         ; running_jobs
-         ; goals
-         ; run
-         ; started_at
-         ; action_duration
-         } ->
-       let jobs = max running_jobs job_count in
-       Pp.verbatim
-         (progress_status
-            ~complete
-            ~remaining
-            ~failed
-            ~running_jobs:jobs
-            ~goals
-            ~run
-            ~started_at
-            ~action_duration
-            ~now)
-     | Interrupted -> Pp.verbatim "Restarting current build..."
-     | Success ->
-       let completed_suffix = completed_suffix ~include_timing last_completed in
-       Pp.tag User_message.Style.Success (Pp.verbatim "Success")
-       |> waiting_for_file_system_changes ~completed_suffix
-     | Failed ->
-       let completed_suffix = completed_suffix ~include_timing last_completed in
-       Pp.tag User_message.Style.Error (had_errors diagnostic_count)
-       |> waiting_for_file_system_changes ~completed_suffix)
+    let base =
+      match (progress : Progress.t) with
+      | Waiting -> Pp.verbatim "Initializing..."
+      | In_progress
+          { complete
+          ; remaining
+          ; failed
+          ; running_jobs
+          ; goals
+          ; run
+          ; started_at
+          ; action_duration
+          } ->
+        let jobs = max running_jobs job_count in
+        Pp.verbatim
+          (progress_status
+             ~complete
+             ~remaining
+             ~failed
+             ~running_jobs:jobs
+             ~goals
+             ~run
+             ~started_at
+             ~action_duration
+             ~now)
+      | Interrupted -> Pp.verbatim "Restarting current build..."
+      | Success ->
+        let completed_suffix = completed_suffix ~include_timing last_completed in
+        Pp.tag User_message.Style.Success (Pp.verbatim "Success")
+        |> waiting_for_file_system_changes ~completed_suffix
+      | Failed ->
+        let completed_suffix = completed_suffix ~include_timing last_completed in
+        Pp.tag User_message.Style.Error (had_errors diagnostic_count)
+        |> waiting_for_file_system_changes ~completed_suffix
+    in
+    Pp.seq base (rpc_health_suffix ~include_timing rpc_health)
 ;;
 
 let status_pp t =
@@ -446,6 +498,7 @@ let status_pp t =
   and+ diagnostics = Lwd.get t.diagnostics
   and+ jobs = Lwd.get t.jobs
   and+ last_completed = Lwd.get t.last_completed
+  and+ rpc_health = Lwd.get t.rpc_health
   and+ now = Lwd.get t.now in
   format_status_from
     ~animate_waiting:true
@@ -455,6 +508,7 @@ let status_pp t =
     ~diagnostic_count:(List.length diagnostics)
     ~job_count:(List.length jobs)
     ~last_completed
+    ~rpc_health
     ~now
 ;;
 
@@ -467,5 +521,6 @@ let format_status_plain t =
     ~diagnostic_count:(Diagnostic_id_map.cardinal t.diagnostics_map)
     ~job_count:(Job_id_map.cardinal t.jobs_map)
     ~last_completed:(Lwd.peek t.last_completed)
+    ~rpc_health:Rpc_health.Unknown
     ~now:(Lwd.peek t.now)
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797011443462,
+  "lastUpdate": 1797011766170,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517681,6 +517681,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3999941048466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e04581223cd99973fd72cdc4113a4ac715d228a5",
+          "message": "test(trace): demonstrate Out.create truncating trace file in place (#17800)\n\n## Description\n\nAdd expect tests in `Dune_trace.Out` (`src/dune_trace/out.ml`)\ndemonstrating that `Out.create (\\`Path path)` opens existing trace files\nin place with `O_TRUNC` (reusing the same inode and leaving an open\nreader fd linked instead of replacing the file atomically), and\nverifying `Out.create (\\`Path Dev_null.path)` works cleanly.\n\n## Related Issue and Motivation\n\nPart of #14121. Reproduces the in-place `O_TRUNC` behavior ahead of the\nfix in #17799.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T01:33:26+08:00",
+          "tree_id": "039b2aa94aa3f4e9e3095822eb44d940beb30c88",
+          "url": "https://github.com/ocaml/dune/commit/e04581223cd99973fd72cdc4113a4ac715d228a5"
+        },
+        "date": 1797011765105,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.718290321286666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.56698356202,
             "unit": "seconds"
           }
         ]

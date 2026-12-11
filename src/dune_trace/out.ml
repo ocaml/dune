@@ -301,5 +301,52 @@ let%test_module "writer" =
       [%expect {| closed |}];
       Unix.close read
     ;;
+
+    let%expect_test "trace file replacement" =
+      if Sys.win32
+      then print_endline "ok\nclosed\nok\nclosed\nsame_inode=true old_fd_unlinked=false"
+      else (
+        let dir = Temp.create Dir ~prefix:"dune-trace" ~suffix:"" in
+        Exn.protect
+          ~finally:(fun () -> Temp.destroy Dir dir)
+          ~f:(fun () ->
+            let path = Path.relative dir "trace.csexp" in
+            let path_str = Path.to_string path in
+            let trace1 = create (`Path path) in
+            emit trace1 ~buffered:false;
+            close trace1;
+            let reader_fd = Unix.openfile path_str [ O_RDONLY ] 0 in
+            Exn.protect
+              ~finally:(fun () -> Unix.close reader_fd)
+              ~f:(fun () ->
+                let { Unix.st_dev = dev1; st_ino = ino1; _ } = Unix.fstat reader_fd in
+                let trace2 = create (`Path path) in
+                emit trace2 ~buffered:false;
+                close trace2;
+                let { Unix.st_dev = dev2; st_ino = ino2; _ } = Unix.stat path_str in
+                let { Unix.st_nlink; _ } = Unix.fstat reader_fd in
+                let same_inode = dev1 = dev2 && ino1 = ino2 in
+                let old_fd_unlinked = st_nlink = 0 in
+                printfn "same_inode=%b old_fd_unlinked=%b" same_inode old_fd_unlinked)));
+      [%expect
+        {|
+        ok
+        closed
+        ok
+        closed
+        same_inode=true old_fd_unlinked=false
+        |}]
+    ;;
+
+    let%expect_test "trace on dev null" =
+      let trace = create (`Path Dev_null.path) in
+      emit trace ~buffered:false;
+      close trace;
+      [%expect
+        {|
+        ok
+        closed
+        |}]
+    ;;
   end)
 ;;

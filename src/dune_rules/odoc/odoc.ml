@@ -1190,7 +1190,9 @@ let setup_package_odoc_rules sctx ~pkg =
 ;;
 
 let gen_project_rules sctx project =
+  let* mask = Dune_load.mask () in
   Dune_project.packages project
+  |> Only_packages.filter_packages mask
   |> Dune_lang.Package_name.Map.to_seq
   |> Memo.parallel_iter_seq ~f:(fun (_, (pkg : Package.t)) ->
     (* setup @doc to build the correct html for the package *)

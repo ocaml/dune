@@ -2007,7 +2007,9 @@ let setup_all_html_rules sctx ~all =
 
 let gen_project_rules sctx project =
   let ctx = Super_context.context sctx in
+  let* mask = Dune_load.mask () in
   Dune_project.packages project
+  |> Only_packages.filter_packages mask
   |> Dune_lang.Package_name.Map.to_seq
   |> Memo.parallel_iter_seq ~f:(fun (_, (pkg : Package.t)) ->
     let dir =

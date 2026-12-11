@@ -183,6 +183,26 @@ module Public = struct
     ;;
   end
 
+  module Get_concurrency = struct
+    let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:Conv.int ~version:1
+
+    let decl =
+      Decl.Request.make
+        ~method_:(Method.Name.of_string "get-concurrency")
+        ~generations:[ v1 ]
+    ;;
+  end
+
+  module Set_concurrency = struct
+    let v1 = Decl.Request.make_current_gen ~req:Conv.int ~resp:Conv.int ~version:1
+
+    let decl =
+      Decl.Request.make
+        ~method_:(Method.Name.of_string "set-concurrency")
+        ~generations:[ v1 ]
+    ;;
+  end
+
   module Action_plugin = struct
     module Build_deps = struct
       type t =
@@ -255,6 +275,8 @@ module Public = struct
   let build_dir = Build_dir.decl
   let runtest = Runtest.decl
   let server_info = Server_info.decl
+  let get_concurrency = Get_concurrency.decl
+  let set_concurrency = Set_concurrency.decl
 end
 
 module Server_side = struct
@@ -509,6 +531,8 @@ module Builtin = struct
     ; request Public.build_dir
     ; request Public.runtest
     ; request Public.server_info
+    ; request Public.get_concurrency
+    ; request Public.set_concurrency
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

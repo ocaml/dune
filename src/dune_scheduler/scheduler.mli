@@ -83,6 +83,13 @@ val wait_for_build_process
 (** Number of jobs currently running in the background *)
 val running_jobs_count : t -> int
 
+(** Current maximum number of concurrent jobs. *)
+val concurrency : unit -> int
+
+(** Change the maximum number of concurrent jobs at runtime. [n] must be at
+    least 1. *)
+val set_concurrency : int -> unit Fiber.t
+
 (** Abort any on-going [Run.go], making it raise [Run.Shutdown_requested].
 
     To understand the exact effect of [shutdown], one needs to understand how

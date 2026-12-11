@@ -146,6 +146,14 @@ let%expect_test "print digests for all declared RPCs" =
       Version 1:
         Request: Unit
         Response: 36a19b5286b4f9aba754019e0148886d
+    get-concurrency
+      Version 1:
+        Request: Unit
+        Response: Int
+    set-concurrency
+      Version 1:
+        Request: Int
+        Response: Int
     dap/initialize
       Version 1:
         Request: String

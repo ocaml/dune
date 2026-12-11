@@ -23,6 +23,19 @@ let child_subreaper_enabled =
 ;;
 
 let running_jobs_count (t : t) = Process_watcher.running_count t.process_watcher
+let concurrency () = Fiber.Throttle.size (t ()).job_throttle
+
+let set_concurrency n =
+  if n < 1
+  then
+    Code_error.raise
+      "Scheduler.set_concurrency: concurrency must be at least 1"
+      [ "n", Dyn.int n ];
+  let* () = Fiber.return () in
+  let t = t () in
+  Clflags.concurrency := n;
+  Fiber.Throttle.resize t.job_throttle n
+;;
 
 exception Build_cancelled
 

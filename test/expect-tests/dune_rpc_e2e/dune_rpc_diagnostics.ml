@@ -1091,3 +1091,48 @@ let%expect_test "cyclic dependency error" =
       ]
       |}])
 ;;
+
+let%expect_test "get and set live concurrency" =
+  let show_concurrency label = function
+    | Error (e : Response.Error.t) ->
+      printfn
+        "%s: error (%s): %s"
+        label
+        (match e.kind with
+         | Invalid_request -> "invalid_request"
+         | Code_error -> "code_error"
+         | Connection_dead -> "connection_dead")
+        e.message
+    | Ok n -> printfn "%s: -j=%d" label n
+  in
+  let test () =
+    files [ "dune-project", "(lang dune 3.10)" ];
+    with_dune_watch ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2" ] (fun _pid ->
+      run_client (fun client ->
+        let* r = request_exn client Request.get_concurrency () in
+        show_concurrency "initial" r;
+        let* r = request_exn client Request.set_concurrency 4 in
+        show_concurrency "set 4" r;
+        let* r = request_exn client Request.get_concurrency () in
+        show_concurrency "after set 4" r;
+        let* r = request_exn client Request.set_concurrency 0 in
+        show_concurrency "invalid 0" r;
+        let* r = request_exn client Request.set_concurrency (-2) in
+        show_concurrency "invalid -2" r;
+        let* r = request_exn client Request.get_concurrency () in
+        show_concurrency "after invalid" r;
+        let* r = request_exn client Request.set_concurrency 1 in
+        show_concurrency "set 1" r;
+        Fiber.return ()))
+  in
+  run test;
+  [%expect
+    {|
+    initial: -j=2
+    set 4: -j=4
+    after set 4: -j=4
+    invalid 0: error (invalid_request): Invalid concurrency 0: must be at least 1.
+    invalid -2: error (invalid_request): Invalid concurrency -2: must be at least 1.
+    after invalid: -j=4
+    set 1: -j=1 |}]
+;;

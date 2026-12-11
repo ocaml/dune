@@ -18,7 +18,7 @@
 # Run from the repository root.
 #
 # Environment: RUNNER_OS (Linux, macOS or Windows), APT_UPDATE and RUN_TESTS
-# (true or false), and GITHUB_ENV for setup on macOS.
+# (true or false), and RUNNER_TEMP, OPAMJOBS, and GITHUB_ENV on macOS.
 
 set -euo pipefail
 
@@ -61,6 +61,19 @@ case ${1:-} in
     if [ "${RUN_TESTS:-false}" != true ]; then
       echo "RUN_TESTS is not true: skipping."
       exit 0
+    fi
+    if [ "$os" = macOS ]; then
+      brew install openssl@3 libplist
+      sigtool_rev=8909403b9e13544d6653611061edabf5bee65e0b
+      sigtool_dir="$RUNNER_TEMP/sigtool"
+      mkdir -p "$sigtool_dir"
+      curl -fsSL \
+        "https://github.com/nix-community/sigtool/archive/$sigtool_rev.tar.gz" |
+        tar -xz -C "$sigtool_dir" --strip-components=1
+      PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig" \
+        make -C "$sigtool_dir" -j "$OPAMJOBS" sigtool codesign
+      # Keep Apple's codesign first; the sigtool test selects its own frontend.
+      echo "PATH=$PATH:$sigtool_dir" >> "$GITHUB_ENV"
     fi
     # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
     # MSVC. Pin before the unreleased basement dependency was added.

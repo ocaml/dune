@@ -59,23 +59,13 @@ module Dep = struct
 
   let alias ~dir s = Dep_conf.Alias (make_alias_sw ~dir s)
   let alias_rec ~dir s = Dep_conf.Alias_rec (make_alias_sw ~dir s)
-
-  let parse_alias s =
-    if not (String.starts_with ~prefix:"@" s)
-    then None
-    else (
-      let pos, recursive =
-        if String.length s >= 2 && s.[1] = '@' then 2, false else 1, true
-      in
-      let s = String_with_vars.make_text Loc.none (String.drop s pos) in
-      Some (if recursive then Dep_conf.Alias_rec s else Dep_conf.Alias s))
-  ;;
-
   let dep_parser = Dep_conf.command_line_parser ~stanza_version:Stanza.latest_version
 
   let parser s =
-    match parse_alias s with
-    | Some dep -> Ok dep
+    match Dune_rpc.Private.Build_target.parse_alias s with
+    | Some (Alias name) -> Ok (Dep_conf.Alias (String_with_vars.make_text Loc.none name))
+    | Some (Alias_rec name) ->
+      Ok (Dep_conf.Alias_rec (String_with_vars.make_text Loc.none name))
     | None ->
       (match
          Dune_lang.Decoder.parse

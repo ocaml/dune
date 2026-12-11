@@ -136,8 +136,11 @@ Interpolated strings and literal percent signs:
 
 Unknown variables behind short-circuiting must be rejected at parse time:
 
-  $ gen_available '(and false (= %{foo} bar))' 2>&1 | grep -o 'Assertion'
-  Assertion
+  $ gen_available '(and false (= %{foo} bar))'
+  File "dune-project", line 6, characters 27-33:
+  6 |  (enabled_if (and false (= %{foo} bar))))
+                                 ^^^^^^
+  Error: Unknown variable %{foo}
   [1]
 
 Non-boolean expressions in boolean position must be rejected at parse time:

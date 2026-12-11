@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797019133508,
+  "lastUpdate": 1797019414146,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517851,6 +517851,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.40611162444000004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bd5afdc3d127edf3056d3ce281be1a1ec41ba15",
+          "message": "test(monitor): record track presses against the painted thumb (#17807)\n\nRecord how pressing the scrollbar track moves the pane relative to the\npainted thumb, including repeated presses before redraw and partially\nfilled thumb cells. This PR changes only tests.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T20:28:09+01:00",
+          "tree_id": "61519df684434ec16ed2725510124f3c002cedc5",
+          "url": "https://github.com/ocaml/dune/commit/5bd5afdc3d127edf3056d3ce281be1a1ec41ba15"
+        },
+        "date": 1797019412675,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.841881452559996,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4719192358466667,
             "unit": "seconds"
           }
         ]

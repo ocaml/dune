@@ -866,6 +866,59 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
     collapsed hides memo: true |}]
 ;;
 
+let build_finish run dur fields =
+  parse_trace_event
+    (List
+       (Atom "build"
+        :: Atom "build-finish"
+        :: List [ Atom "100"; Atom dur ]
+        :: List [ Atom "run_id"; Atom (Int.to_string run) ]
+        :: fields))
+;;
+
+let%expect_test "Builds selection and details with reused and evicted run IDs" =
+  with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let finish id count =
+      build_finish
+        id
+        "1000"
+        [ List
+            [ Atom "process_times"
+            ; List [ List [ Atom "count"; Atom (Int.to_string count) ] ]
+            ]
+        ]
+    in
+    let show () =
+      let marks =
+        List.filter_map (sample ()) ~f:(fun line ->
+          match String.extract_blank_separated_words line with
+          | run :: _outcome :: _wall :: count :: _
+            when String.starts_with run ~prefix:">#" -> Some (run ^ ":" ^ count)
+          | [ "Processes:"; count ] -> Some ("detail=" ^ count)
+          | _ -> None)
+      in
+      printfn "[%s]" (String.concat ~sep:" " marks)
+    in
+    Monitor_state.add_trace_events state [ finish 777 1 ];
+    Monitor_state.set_active_tab state Builds;
+    ignore (sample ());
+    let enter () = assert (Renderer.dispatch_key renderer (`Enter, []) = `Handled) in
+    enter ();
+    Monitor_state.add_trace_events state [ finish 2 2; finish 777 3 ];
+    show ();
+    (* Evict both occurrences from the bounded history, then reuse the ID. *)
+    Monitor_state.add_trace_events state (List.init 100 ~f:(fun i -> finish (i + 3) 0));
+    Monitor_state.add_trace_events state [ finish 777 4 ];
+    show ();
+    enter ();
+    show ());
+  [%expect
+    {|
+    [>#777:3 detail=3 >#777:1 detail=1]
+    [>#777:4 detail=4]
+    [>#777:4] |}]
+;;
+
 let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promoted files" =
   with_view ~size:(80, 10) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;

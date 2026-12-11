@@ -103,11 +103,13 @@ jobs:
       matrix:
         # CR Alizter: Move the 32-bit build-only entry to a dedicated nix job
         # if possible; it may need to stay opam-based.
+        # Ubuntu entries are pinned to 24.04: on the ubuntu-latest 26.04 image,
+        # setup-ocaml fails to install musl-tools.
         include:
           # OCaml 5:
           ## ubuntu (x86): build-only; tests covered by nix-test
           - ocaml-compiler: 5.5.x
-            os: ubuntu-latest
+            os: ubuntu-24.04
           ## macos (Apple Silicon)
           - ocaml-compiler: 5.5.x
             os: macos-latest
@@ -123,7 +125,7 @@ jobs:
           # OCaml 4:
           ## ubuntu (x86-32)
           - ocaml-compiler: "ocaml-variants.4.14.5+options,ocaml-option-32bit"
-            os: ubuntu-latest
+            os: ubuntu-24.04
             apt_update: true
 
     runs-on: ${{ matrix.os }}

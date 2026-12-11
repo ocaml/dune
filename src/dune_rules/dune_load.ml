@@ -42,33 +42,29 @@ module Projects_and_dune_files =
 module Source_tree_map_reduce =
   Source_tree.Make_map_reduce_with_progress (Memo) (Projects_and_dune_files)
 
+module Package_map_traversals = Memo.Map (Package.Name.Map)
+
 let eval_project_packages packages =
-  let+ disabled =
-    Package.Name.Map.values packages
-    |> List.filter_map ~f:(fun package ->
-      Package.enabled_if package |> Option.map ~f:(fun expr -> package, expr))
-    |> Memo.List.map ~f:(fun (package, expr) ->
-      Blang_expand.eval
-        expr
-        ~dir:Path.root (* This value is irrelevant *)
-        ~f:(fun ~source:_ pform ->
+  Package_map_traversals.parallel_map packages ~f:(fun _name package ->
+    let+ status =
+      match Package.enabled_if package with
+      | None -> Memo.return `Enabled
+      | Some expr ->
+        Blang_expand.eval expr ~dir:Path.root ~f:(fun ~source:_ pform ->
           match pform with
           | Var (Os v) -> Lock_dir.Sys_vars.(os_values poll v)
           | Var Architecture ->
             let+ arch = Memo.Lazy.force Lock_dir.Sys_vars.poll.arch in
             [ Value.String (Option.value ~default:"" arch) ]
-          | _ -> assert false)
-      >>| function
-      | true -> None
-      | false -> Some package)
-    >>| List.filter_opt
-    >>| Package.Name.Map.of_list_map_exn ~f:(fun pkg -> Package.name pkg, ())
-  in
-  Package.Name.Map.merge packages disabled ~f:(fun _key package disabled ->
-    match package, disabled with
-    | Some p, Some () -> Some (p, `Disabled)
-    | Some p, None -> Some (p, `Enabled)
-    | None, None | None, Some _ -> assert false)
+          | _ ->
+            Code_error.raise
+              "unexpected pform in package enabled_if"
+              [ "pform", Pform.to_dyn pform ])
+        >>| (function
+         | true -> `Enabled
+         | false -> `Disabled)
+    in
+    package, status)
 ;;
 
 let load () =

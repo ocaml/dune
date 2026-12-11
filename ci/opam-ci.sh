@@ -75,23 +75,26 @@ case ${1:-} in
       # Keep Apple's codesign first; the sigtool test selects its own frontend.
       echo "PATH=$PATH:$sigtool_dir" >> "$GITHUB_ENV"
     fi
-    # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
-    # MSVC. Pin before the unreleased basement dependency was added.
-    # Remove when v0.18 is released.
-    opam pin add ocaml_intrinsics_kernel https://github.com/janestreet/ocaml_intrinsics_kernel.git#15f3a84aa61b2508ffd8599a323e7f63af81f524 --no-action
-    # CR-soon Alizter: base v0.17 doesn't compile on MSVC.
-    # Pin to fork with cherry-picked fix. Remove when merged upstream.
-    # See: https://github.com/LexiFi/base/tree/fix_windows
-    opam pin add base https://github.com/Alizter/base.git#fix_windows_v0.17 --no-action
-    # CR-soon Alizter: time_now v0.17 passes GCC-specific C flags that
-    # break MSVC. Pin to fork with fix. Remove when merged upstream.
-    opam pin add time_now https://github.com/Alizter/time_now.git#fix_msvc_v0.17 --no-action
     if [ "$os" = Windows ]; then
-      # shellcheck disable=SC2046 # one argument per opam file
-      opam install $(find opam -maxdepth 1 -name '*.opam' ! -name 'dune-monitor.opam') --deps-only --with-test --with-dev-setup
+      # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
+      # MSVC. Pin before the unreleased basement dependency was added.
+      # Remove when v0.18 is released.
+      opam pin add ocaml_intrinsics_kernel https://github.com/janestreet/ocaml_intrinsics_kernel.git#15f3a84aa61b2508ffd8599a323e7f63af81f524 --no-action
+      # CR-soon Alizter: base v0.17 doesn't compile on MSVC.
+      # Pin to fork with cherry-picked fix. Remove when merged upstream.
+      # See: https://github.com/LexiFi/base/tree/fix_windows
+      opam pin add base https://github.com/Alizter/base.git#fix_windows_v0.17 --no-action
+      # CR-soon Alizter: time_now v0.17 passes GCC-specific C flags that
+      # break MSVC. Pin to fork with fix. Remove when merged upstream.
+      opam pin add time_now https://github.com/Alizter/time_now.git#fix_msvc_v0.17 --no-action
+      # @runtest-windows needs expect tests and the Dune test binary,
+      # but not the monitor or external-project tools.
+      opam install 'pp>=2.0.0' 'ppx_expect>=v0.17' ppx_optcomp re
     else
       opam install . --deps-only --with-test
-      opam exec -- make dev-deps
+      # Add only the dev tools needed by @runtest-core.
+      opam install ocamlfind 'ppx_expect>=v0.17' ppx_inline_test \
+        ppx_optcomp 'ppxlib>=0.37.0'
     fi
     ;;
 

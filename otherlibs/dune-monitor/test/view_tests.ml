@@ -965,6 +965,70 @@ let build_finish run dur fields =
         :: fields))
 ;;
 
+let%expect_test "Builds sort header from empty history through live updates" =
+  with_view ~size:(100, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let header () = List.nth (sample ()) 3 |> Option.value_exn |> String.trim in
+    let show label =
+      printfn "%s header: %s" label (header ());
+      let runs =
+        List.filter_map (sample ()) ~f:(fun line ->
+          match String.extract_blank_separated_words line with
+          | run :: _ when String.contains run '#' -> Some run
+          | _ -> None)
+      in
+      printfn "%s order: %s" label (String.concat ~sep:" " runs)
+    in
+    show "empty";
+    printfn "empty message: %b" (has_text (sample ()) "No build rounds recorded yet.");
+    Monitor_state.add_trace_events
+      state
+      [ build_finish 2 "100" []; build_finish 12 "100" []; build_finish 1 "100" [] ];
+    show "finished";
+    Monitor_state.add_trace_events
+      state
+      [ parse_trace_event
+          (List
+             [ Atom "build"
+             ; Atom "build-start"
+             ; Atom "100"
+             ; List [ Atom "run_id"; Atom "13" ]
+             ])
+      ];
+    show "running";
+    Monitor_state.add_trace_events state [ build_finish 13 "200" [] ];
+    show "updated";
+    let column label =
+      let text = header () in
+      let pos = Base.String.substr_index_exn text ~pattern:label in
+      I.width (I.string A.empty (String.take text pos))
+    in
+    let labels =
+      [ "RUN"; "OUTCOME"; "WALL"; "PROCS"; "PAR"; "RULES(v/d/f)"; "RSS"; "TRIGGER" ]
+    in
+    let positions = List.map labels ~f:column in
+    List.iter labels ~f:(fun label ->
+      for _ = 1 to 2 do
+        let pos = column label, 3 in
+        ignore (Renderer.dispatch_mouse renderer (`Press `Left, pos, []));
+        ignore (Renderer.dispatch_mouse renderer (`Release, pos, []));
+        assert (List.map labels ~f:column = positions)
+      done);
+    printfn "column positions unchanged: true");
+  [%expect
+    {|
+    empty header: No build rounds recorded yet.
+    empty order:
+    empty message: true
+    finished header: RUN▲    OUTCOME  WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    finished order: #12 #2 #1
+    running header: RUN▲    OUTCOME  WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    running order: #13 #12 #2 #1
+    updated header: RUN▲    OUTCOME  WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    updated order: #13 #12 #2 #1
+    column positions unchanged: true |}]
+;;
+
 let%expect_test "Builds selection and details with reused and evicted run IDs" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
     let finish id count =

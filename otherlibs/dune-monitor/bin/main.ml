@@ -9,6 +9,7 @@ let is_interactive_tty () =
 ;;
 
 let () =
+  Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
   let quit_on_disconnect = ref false in
   let plain = ref false in
   let display = ref None in

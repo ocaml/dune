@@ -13,6 +13,7 @@ module Public : sig
   val promote_many : (Promote_targets.t, Build_outcome_with_diagnostics.t) Decl.Request.t
   val build_dir : (unit, Path.t) Decl.Request.t
   val runtest : (string list, Build_outcome_with_diagnostics.t) Decl.Request.t
+  val server_info : (unit, Server_info.t) Decl.Request.t
 
   module Action_plugin : sig
     module Build_deps : sig

@@ -149,6 +149,30 @@ let pick_with_stop ~quit ~session_done promises =
      :: promises)
 ;;
 
+let prepare_server_info client =
+  Lwt.catch
+    (fun () ->
+       let+ prepared =
+         Rpc_client.Versioned.prepare_request
+           client
+           Dune_rpc.Private.Public.Request.server_info
+       in
+       match prepared with
+       | Ok req -> Some req
+       | Error _ -> None)
+    (fun _ -> Lwt.return_none)
+;;
+
+let fetch_server_info ~client req =
+  Lwt.catch
+    (fun () ->
+       let+ resp = Rpc_client.request client req () in
+       match resp with
+       | Ok info -> Some info
+       | Error _ -> None)
+    (fun _ -> Lwt.return_none)
+;;
+
 let poll_loop ~quit ~session_done ~finish_session ~client ~sub ~on_payload =
   let* poller = Rpc_client.poll client sub in
   match poller with
@@ -426,7 +450,7 @@ let default_ping_config =
   { interval = Time.Span.of_secs 5.0; timeout = Time.Span.of_secs 3.0 }
 ;;
 
-let ping_loop ~state ~quit ~session_done ~client { interval; timeout } =
+let ping_loop ~state ~quit ~session_done ~client ~server_info_req { interval; timeout } =
   let stopped () = not (is_session_active ~quit ~session_done) in
   let sleep_or_stop span =
     if stopped ()
@@ -436,6 +460,28 @@ let ping_loop ~state ~quit ~session_done ~client { interval; timeout } =
         ~quit
         ~session_done
         [ Lwt.map (fun () -> `Continue) (Lwt_unix.sleep (Time.Span.to_secs span)) ]
+  in
+  let refresh_server_info () =
+    match server_info_req with
+    | None -> Lwt.return_unit
+    | Some info_req ->
+      if stopped ()
+      then Lwt.return_unit
+      else
+        let* res =
+          pick_with_stop
+            ~quit
+            ~session_done
+            [ Lwt.map
+                (fun info -> `Info info)
+                (Lwt.protected (fetch_server_info ~client info_req))
+            ]
+        in
+        (match res with
+         | `Info (Some info) ->
+           if not (stopped ()) then Monitor_state.set_server_info state (Some info);
+           Lwt.return_unit
+         | `Stop | `Info None -> Lwt.return_unit)
   in
   Lwt.catch
     (fun () ->
@@ -464,6 +510,7 @@ let ping_loop ~state ~quit ~session_done ~client { interval; timeout } =
              | `Reply (Ok ()) ->
                let latency = Time.Span.max Time.Span.zero (Time.diff (Time.now ()) t0) in
                Monitor_state.set_rpc_health state (Healthy { latency });
+               let* () = refresh_server_info () in
                Lwt.return `Continue
              | `Reply (Error _) -> Lwt.return `Stop
              | `Timeout ->
@@ -488,6 +535,44 @@ let ping_loop ~state ~quit ~session_done ~client { interval; timeout } =
          in
          loop ())
     (fun exn -> if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
+;;
+
+let server_info_refresh_loop ~state ~quit ~session_done ~client ~server_info_req =
+  match server_info_req with
+  | None -> Lwt.return_unit
+  | Some info_req ->
+    let stopped () = not (is_session_active ~quit ~session_done) in
+    let rec loop () =
+      if stopped ()
+      then Lwt.return_unit
+      else
+        let* next =
+          pick_with_stop
+            ~quit
+            ~session_done
+            [ Lwt.map (fun x -> `Refresh x) (Monitor_state.next_server_info_refresh state)
+            ]
+        in
+        match next with
+        | `Stop | `Refresh None -> Lwt.return_unit
+        | `Refresh (Some ()) ->
+          let* res =
+            pick_with_stop
+              ~quit
+              ~session_done
+              [ Lwt.map
+                  (fun info -> `Info info)
+                  (Lwt.protected (fetch_server_info ~client info_req))
+              ]
+          in
+          (match res with
+           | `Stop -> Lwt.return_unit
+           | `Info (Some info) ->
+             if not (stopped ()) then Monitor_state.set_server_info state (Some info);
+             loop ()
+           | `Info None -> loop ())
+    in
+    loop ()
 ;;
 
 let run_session
@@ -535,9 +620,16 @@ let run_session
                 else (
                   Monitor_state.clear_rpc_state state;
                   let* reported_build_dir = query_build_dir client in
+                  let* server_info_req = prepare_server_info client in
+                  let* initial_server_info =
+                    match server_info_req with
+                    | None -> Lwt.return_none
+                    | Some req -> fetch_server_info ~client req
+                  in
                   if not (Lwt.is_sleeping quit)
                   then Lwt.return `Disconnected
                   else (
+                    Monitor_state.set_server_info state initial_server_info;
                     let actual_build_dir =
                       resolve_actual_build_dir
                         ~where
@@ -625,7 +717,21 @@ let run_session
                       match ping with
                       | None -> Lwt.return_unit
                       | Some ping_cfg ->
-                        ping_loop ~state ~quit ~session_done ~client ping_cfg
+                        ping_loop
+                          ~state
+                          ~quit
+                          ~session_done
+                          ~client
+                          ~server_info_req
+                          ping_cfg
+                    in
+                    let server_info_refresh_task =
+                      server_info_refresh_loop
+                        ~state
+                        ~quit
+                        ~session_done
+                        ~client
+                        ~server_info_req
                     in
                     let* results =
                       Lwt.finalize
@@ -633,7 +739,12 @@ let run_session
                         (fun () ->
                            finish_session ();
                            Lwt.join
-                             [ disconnected_watcher; trace_task; action_task; ping_task ])
+                             [ disconnected_watcher
+                             ; trace_task
+                             ; action_task
+                             ; ping_task
+                             ; server_info_refresh_task
+                             ])
                     in
                     let first_error =
                       List.find_map results ~f:(function

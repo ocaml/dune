@@ -10,6 +10,12 @@ let dim_attr = A.(fg lightblack)
 let error_attr = A.(st bold ++ fg red)
 let ok_attr = A.(fg green)
 
+let watch_mode_label = function
+  | `Eager -> "watch:eager"
+  | `Passive -> "watch:passive"
+  | `None -> "batch"
+;;
+
 let format_rss_mb maxrss =
   let mb =
     match Platform.OS.value with
@@ -664,6 +670,27 @@ module Jobs_view = struct
     let selected_id = Lwd.var None in
     let expanded_id = Lwd.var None in
     let latest_ids = ref [] in
+    let info_header =
+      let+ jobs = Monitor_state.jobs state
+      and+ server_info = Monitor_state.server_info state
+      and+ { Drawing.Size.width = w; _ } = term_size in
+      match server_info with
+      | None -> None
+      | Some info ->
+        let count_str =
+          Printf.sprintf "Running jobs (%d/%d)" (List.length jobs) info.concurrency
+        in
+        let mode_badge = Printf.sprintf "[%s]" (watch_mode_label info.watch_mode) in
+        let line =
+          I.hcat
+            [ I.string helper_attr count_str
+            ; I.string A.empty "  "
+            ; I.string user_feedback_attr mode_badge
+            ]
+        in
+        Some
+          (Ui.atom (I.vcat [ line; Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w) ]))
+    in
     let content =
       let+ jobs = Monitor_state.jobs state
       and+ active_procs = Monitor_state.active_processes state
@@ -781,7 +808,8 @@ module Jobs_view = struct
       in
       Ui.atom (I.vcat (live_lines @ slow_lines))
     in
-    let+ sb = Scrollbox.make scrollbox_state content in
+    let+ info_header = info_header
+    and+ sb = Scrollbox.make scrollbox_state content in
     let keyboard_handler = function
       | `ASCII (('n' | 'N') as c), _ ->
         let dir = if Char.equal c 'n' then `Next else `Prev in
@@ -810,7 +838,12 @@ module Jobs_view = struct
            `Handled)
       | key -> scroll_keyboard_handler sb key
     in
-    sb.ui |> Ui.keyboard_area keyboard_handler
+    let body =
+      match info_header with
+      | None -> sb.ui
+      | Some hdr -> Ui.vcat [ hdr; sb.ui ]
+    in
+    body |> Ui.keyboard_area keyboard_handler
   ;;
 end
 
@@ -903,6 +936,7 @@ module Trace_view = struct
     let latest_generation = ref 0 in
     let header =
       let+ summary = Monitor_state.trace_summary state
+      and+ rpc_info = Monitor_state.server_info state
       and+ pstate = Lwd.get pause_state
       and+ filter = Lwd.get category_filter
       and+ { Drawing.Size.width = w; _ } = term_size in
@@ -958,11 +992,18 @@ module Trace_view = struct
            | [] -> ""
            | ps -> " | " ^ Drawing.sanitize_string (String.concat ~sep:" " ps))
       in
+      let rpc_info_str =
+        match rpc_info with
+        | None -> ""
+        | Some info ->
+          Printf.sprintf " | %s -j %d" (watch_mode_label info.watch_mode) info.concurrency
+      in
       let line =
         Printf.sprintf
-          "Trace: %s%s | Events: %d | Cache: %s%s%s%s"
+          "Trace: %s%s%s | Events: %d | Cache: %s%s%s%s"
           path_str
           server_str
+          rpc_info_str
           summary.total_events
           cache_str
           mem_str
@@ -1281,6 +1322,7 @@ let tab_bar ~state ~term_size =
   let+ active = Monitor_state.active_tab state
   and+ diags = Monitor_state.diagnostics state
   and+ jobs = Monitor_state.jobs state
+  and+ server_info = Monitor_state.server_info state
   and+ summary = Monitor_state.trace_summary state
   and+ rounds = Monitor_state.build_rounds state
   and+ fraction = Monitor_state.progress_fraction state
@@ -1305,11 +1347,17 @@ let tab_bar ~state ~term_size =
     then Printf.sprintf "%d err, %d warn" errors warnings
     else Int.to_string (List.length diags)
   in
+  let jobs_count_str =
+    match server_info with
+    | Some { Dune_rpc.Private.Server_info.concurrency; _ } ->
+      Printf.sprintf "%d/%d" (List.length jobs) concurrency
+    | None -> Int.to_string (List.length jobs)
+  in
   let tabs =
     Ui.hcat
       [ make_tab 1 Diagnostics diag_count_str
       ; Ui.space 1 1
-      ; make_tab 2 Jobs (Int.to_string (List.length jobs))
+      ; make_tab 2 Jobs jobs_count_str
       ; Ui.space 1 1
       ; make_tab 3 Trace (Int.to_string summary.total_events)
       ; Ui.space 1 1
@@ -1562,6 +1610,145 @@ module Shutdown_confirm = struct
   ;;
 end
 
+module Server_info_modal = struct
+  type t =
+    { ui : Ui.t Lwd.t
+    ; open_ : unit -> unit
+    ; close : unit -> unit
+    }
+
+  let field_line label value =
+    I.hcat
+      [ I.string helper_attr (label ^ ": ")
+      ; I.string A.empty (Drawing.sanitize_string value)
+      ]
+  ;;
+
+  let bool_flag b = if b then "on" else "off"
+
+  let make ~state ~term_size =
+    let enabled = Lwd.var false in
+    let focus_handle = Nottui.Focus.make () in
+    let set_enabled value =
+      if value
+      then Nottui.Focus.request focus_handle
+      else Nottui.Focus.release focus_handle;
+      Lwd.set enabled value
+    in
+    let open_ () =
+      Monitor_state.request_server_info_refresh state;
+      set_enabled true
+    in
+    let close () = if Lwd.peek enabled then set_enabled false in
+    let ui =
+      let+ is_enabled = Lwd.get enabled
+      and+ focus = Nottui.Focus.status focus_handle
+      and+ server_info = Monitor_state.server_info state
+      and+ summary = Monitor_state.trace_summary state
+      and+ size = term_size in
+      if not is_enabled
+      then Ui.empty
+      else (
+        let trace_lines =
+          match summary.server_info with
+          | None -> []
+          | Some { version; pid; root; _ } ->
+            let dune_parts =
+              List.filter_opt
+                [ version
+                ; Option.map pid ~f:(fun p -> Printf.sprintf "pid %d" (Pid.to_int p))
+                ]
+            in
+            List.filter_opt
+              [ (match dune_parts with
+                 | [] -> None
+                 | ps -> Some (field_line "Dune" (String.concat ~sep:", " ps)))
+              ; Option.map root ~f:(field_line "Root")
+              ]
+        in
+        let rpc_lines =
+          match server_info with
+          | None ->
+            [ I.string
+                dim_attr
+                "Server info unavailable (not connected or unsupported by server)."
+            ]
+          | Some
+              { Dune_rpc.Private.Server_info.watch_mode
+              ; concurrency
+              ; auto_promote
+              ; stop_on_first_error
+              ; contexts
+              ; clients
+              } ->
+            let contexts_str =
+              match contexts with
+              | [] -> "none"
+              | ctxs ->
+                List.map
+                  ctxs
+                  ~f:(fun { Dune_rpc.Private.Server_info.Context.name; profile } ->
+                    Printf.sprintf "%s (%s)" name profile)
+                |> String.concat ~sep:", "
+            in
+            let flags_str =
+              Printf.sprintf
+                "auto-promote=%s, stop-on-first-error=%s"
+                (bool_flag auto_promote)
+                (bool_flag stop_on_first_error)
+            in
+            let client_lines =
+              match clients with
+              | [] -> [ field_line "Clients (0)" "none" ]
+              | cs ->
+                let header =
+                  I.string helper_attr (Printf.sprintf "Clients (%d):" (List.length cs))
+                in
+                let items =
+                  List.map cs ~f:(fun c ->
+                    I.string user_feedback_attr ("  - " ^ Drawing.sanitize_string c))
+                in
+                header :: items
+            in
+            [ field_line "Mode" (watch_mode_label watch_mode)
+            ; field_line "Concurrency" (Printf.sprintf "-j %d" concurrency)
+            ; field_line "Flags" flags_str
+            ; field_line "Contexts" contexts_str
+            ]
+            @ client_lines
+        in
+        let footer = I.string dim_attr "r refresh, I/Esc/q or click to close" in
+        let image =
+          I.vcat (trace_lines @ rpc_lines @ [ I.string A.empty ""; footer ])
+          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
+          |> Drawing.centered_box
+               ~attr:divider_attr
+               ~title:"Server Info"
+               ~title_attr:helper_attr
+               ~size
+        in
+        let mouse_handler ~x:_ ~y:_ = function
+          | `Left | `Middle | `Right | `Scroll _ ->
+            set_enabled false;
+            `Handled
+        in
+        let keyboard_handler : Ui.key -> Ui.may_handle = function
+          | (`Escape | `ASCII 'I' | `ASCII 'q'), _ ->
+            set_enabled false;
+            `Handled
+          | `ASCII 'r', _ ->
+            Monitor_state.request_server_info_refresh state;
+            `Handled
+          | _ -> `Handled
+        in
+        Ui.atom image
+        |> Ui.mouse_area mouse_handler
+        |> Ui.keyboard_area ~focus keyboard_handler)
+    in
+    { ui; open_; close }
+  ;;
+end
+
 let document ~state ~term_size ~on_quit =
   let help_box =
     let help_screen_lines =
@@ -1574,27 +1761,37 @@ let document ~state ~term_size ~on_quit =
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
-      ; "Server: 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
+      ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
       ]
     in
     Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size
   in
   let workspace_switcher = Workspace_switcher.make ~state ~term_size in
   let shutdown_confirm = Shutdown_confirm.make ~state ~term_size in
+  let server_info_modal = Server_info_modal.make ~state ~term_size in
   let toggle_help () =
     workspace_switcher.close ();
     shutdown_confirm.close ();
+    server_info_modal.close ();
     help_box.toggle ()
   in
   let open_workspace_switcher () =
     help_box.close ();
     shutdown_confirm.close ();
+    server_info_modal.close ();
     workspace_switcher.open_ ()
   in
   let open_shutdown_confirm () =
     help_box.close ();
     workspace_switcher.close ();
+    server_info_modal.close ();
     shutdown_confirm.open_ ()
+  in
+  let open_server_info () =
+    help_box.close ();
+    workspace_switcher.close ();
+    shutdown_confirm.close ();
+    server_info_modal.open_ ()
   in
   let diagnostics_view = Diagnostics_view.make ~state ~term_size in
   let jobs_view = Jobs_view.make ~state ~term_size in
@@ -1611,6 +1808,7 @@ let document ~state ~term_size ~on_quit =
   let+ help_ui = help_box.ui
   and+ switcher_ui = workspace_switcher.ui
   and+ shutdown_ui = shutdown_confirm.ui
+  and+ server_info_ui = server_info_modal.ui
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
@@ -1656,6 +1854,9 @@ let document ~state ~term_size ~on_quit =
       | `ASCII 'r', _ ->
         Monitor_state.enqueue_action state Flush_file_watcher;
         `Handled
+      | `ASCII 'I', _ ->
+        open_server_info ();
+        `Handled
       | `ASCII 'W', _ ->
         open_workspace_switcher ();
         `Handled
@@ -1668,6 +1869,11 @@ let document ~state ~term_size ~on_quit =
       | _ -> `Unhandled)
   in
   Ui.zcat
-    [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; switcher_ui; help_ui; shutdown_ui ]
+    [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]
+    ; switcher_ui
+    ; server_info_ui
+    ; help_ui
+    ; shutdown_ui
+    ]
   |> Ui.keyboard_area keyboard_handler
 ;;

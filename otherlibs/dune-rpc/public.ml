@@ -15,6 +15,7 @@ module Request = struct
   let promote_many = Procedures.Public.promote_many.decl
   let build_dir = Procedures.Public.build_dir.decl
   let runtest = Procedures.Public.runtest.decl
+  let server_info = Procedures.Public.server_info.decl
 
   module Action_plugin = struct
     module Build_deps = Procedures.Public.Action_plugin.Build_deps

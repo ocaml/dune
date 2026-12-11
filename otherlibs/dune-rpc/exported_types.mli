@@ -303,3 +303,41 @@ module Promote_targets : sig
 
   val sexp : t Conv.value
 end
+
+module Server_info : sig
+  type watch_mode =
+    [ `Eager
+    | `Passive
+    | `None
+    ]
+
+  module Context : sig
+    type t =
+      { name : string
+      ; profile : string
+      }
+
+    val name : t -> string
+    val profile : t -> string
+    val equal : t -> t -> bool
+    val sexp : t Conv.value
+  end
+
+  type t =
+    { watch_mode : watch_mode
+    ; concurrency : int
+    ; auto_promote : bool
+    ; stop_on_first_error : bool
+    ; contexts : Context.t list
+    ; clients : string list
+    }
+
+  val watch_mode : t -> watch_mode
+  val concurrency : t -> int
+  val auto_promote : t -> bool
+  val stop_on_first_error : t -> bool
+  val contexts : t -> Context.t list
+  val clients : t -> string list
+  val equal : t -> t -> bool
+  val sexp : t Conv.value
+end

@@ -1795,3 +1795,185 @@ let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instan
                  (fun () -> Lwt_unix.close listen_fd))));
   [%expect {| deep socket switch: connected |}]
 ;;
+
+let%expect_test "run_session queries server_info on start, refresh, and ping" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let menu_with_info =
+       (Priv.Method.Name.of_string "server_info", 1)
+       :: (Priv.Method.Name.of_string "ping", 1)
+       :: full_menu
+     in
+     let info_calls = ref 0 in
+     let got_third, wake_third = Lwt.wait () in
+     let info_for_call n : Priv.Server_info.t =
+       { watch_mode = `Eager
+       ; concurrency = 8
+       ; auto_promote = true
+       ; stop_on_first_error = false
+       ; contexts = [ { name = "default"; profile = "dev" } ]
+       ; clients =
+           (if n <= 1
+            then [ "monitor_cmd" ]
+            else if n = 2
+            then [ "monitor_cmd"; "ocamllsp" ]
+            else [ "monitor_cmd"; "ocamllsp"; "extra" ])
+       }
+     in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params = _ })) ->
+           let name = Priv.Method.Name.to_string method_ in
+           let* handled =
+             handle_handshake
+               ~menu:menu_with_info
+               ~build_dir:"/ws/_build"
+               server_oc
+               id
+               name
+           in
+           (match handled with
+            | `Handled -> loop ()
+            | `Unhandled ->
+              (match name with
+               | "ping" ->
+                 let* () = reply_ok server_oc id (Conv.to_sexp Conv.unit ()) in
+                 loop ()
+               | "server_info" ->
+                 incr info_calls;
+                 let payload =
+                   Conv.to_sexp Priv.Server_info.sexp (info_for_call !info_calls)
+                 in
+                 let* () = reply_ok server_oc id payload in
+                 if !info_calls >= 3 then wake_once got_third wake_third;
+                 loop ()
+               | _ -> loop ()))
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let seen = ref [] in
+     let got_first, wake_first = Lwt.wait () in
+     let got_second, wake_second = Lwt.wait () in
+     let info_root_ref = ref None in
+     let record () =
+       match !info_root_ref with
+       | None -> ()
+       | Some root ->
+         (match Lwd.quick_sample root with
+          | None -> ()
+          | Some (info : Priv.Server_info.t) ->
+            let summary =
+              Printf.sprintf
+                "j=%d clients=%s"
+                info.concurrency
+                (String.concat ~sep:"," info.clients)
+            in
+            (match !seen with
+             | prev :: _ when String.equal prev summary -> ()
+             | _ -> seen := summary :: !seen);
+            let n = List.length info.clients in
+            if n >= 1 then wake_once got_first wake_first;
+            if n >= 2 then wake_once got_second wake_second)
+     in
+     let info_root =
+       Lwd.observe
+         ~on_invalidate:(fun _ ->
+           Lwt.async (fun () ->
+             let* () = Lwt.pause () in
+             record ();
+             Lwt.return_unit))
+         (Monitor_state.server_info state)
+     in
+     info_root_ref := Some info_root;
+     ignore (Lwd.quick_sample info_root : Priv.Server_info.t option);
+     let session =
+       run_test_session
+         ~state
+         ~plain:None
+         ~quit
+         ~ping:
+           (Some { interval = Time.Span.of_secs 0.02; timeout = Time.Span.of_secs 1.0 })
+         client_chan
+     in
+     let driver =
+       let* () = got_first in
+       Monitor_state.request_server_info_refresh state;
+       let* () = got_second in
+       let* () = got_third in
+       let* () = Lwt_unix.sleep 0.02 in
+       record ();
+       wake_once quit wakeup_quit;
+       Lwt.return_unit
+     in
+     let* _outcome, ((), ()) = Lwt.both session (Lwt.both server driver) in
+     info_root_ref := None;
+     Lwd.quick_release info_root;
+     List.iter (List.rev !seen) ~f:(printfn "%s");
+     Lwt.return_unit);
+  [%expect
+    {|
+    j=8 clients=monitor_cmd
+    j=8 clients=monitor_cmd,ocamllsp
+    j=8 clients=monitor_cmd,ocamllsp,extra |}]
+;;
+
+let%expect_test "run_session ignores missing server_info on older servers" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let build_dir_seen, wake_build_dir = Lwt.wait () in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params = _ })) ->
+           let name = Priv.Method.Name.to_string method_ in
+           (* full_menu omits server_info, simulating an older Dune server *)
+           let* handled =
+             handle_handshake ~menu:full_menu ~build_dir:"/ws/_build" server_oc id name
+           in
+           (match handled with
+            | `Handled ->
+              if String.equal name "build_dir"
+              then wake_once build_dir_seen wake_build_dir;
+              loop ()
+            | `Unhandled ->
+              (match name with
+               | "server_info" ->
+                 printfn "unexpected server_info request";
+                 loop ()
+               | _ -> loop ()))
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let driver =
+       let* () = build_dir_seen in
+       let* () = Lwt_unix.sleep 0.02 in
+       let root = Lwd.observe (Monitor_state.server_info state) in
+       printfn "server_info is_none: %b" (Option.is_none (Lwd.quick_sample root));
+       Lwd.quick_release root;
+       wake_once quit wakeup_quit;
+       Lwt.return_unit
+     in
+     let* outcome, ((), ()) = Lwt.both session (Lwt.both server driver) in
+     printfn
+       "outcome: %s"
+       (match outcome with
+        | `Disconnected -> "disconnected"
+        | `Version_error msg -> "version_error:" ^ msg);
+     Lwt.return_unit);
+  [%expect
+    {|
+    server_info is_none: true
+    outcome: disconnected |}]
+;;

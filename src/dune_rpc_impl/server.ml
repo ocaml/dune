@@ -532,6 +532,50 @@ let handler (t : t Fdecl.t) : unit Handler.t =
     let f _ () = Fiber.return Path.Build.(to_string root) in
     Handler.implement_request rpc Procedures.Public.build_dir f
   in
+  let () =
+    let f _ () =
+      let t = Fdecl.get t in
+      let watch_mode =
+        match t.server.watch_mode with
+        | No -> `None
+        | Yes Eager -> `Eager
+        | Yes Passive -> `Passive
+      in
+      let concurrency = !Clflags.concurrency in
+      let auto_promote =
+        match !Clflags.promote with
+        | Some Automatically -> true
+        | Some Never | None -> false
+      in
+      let stop_on_first_error = !Clflags.stop_on_first_error in
+      let clients =
+        Clients.to_list_map t.server.clients ~f:(fun _id (entry : Clients.entry) ->
+          Initialize.Request.id (Session.Stage1.initialize entry.session)
+          |> Dune_rpc.Id.to_sexp
+          |> Sexp.to_string)
+      in
+      let+ contexts =
+        Fiber.collect_errors (fun () -> Memo.run (Workspace.workspace ()))
+        >>| function
+        | Error _ -> []
+        | Ok workspace ->
+          List.map workspace.contexts ~f:(fun ctx ->
+            let base = Workspace.Context.base ctx in
+            { Dune_rpc.Server_info.Context.name =
+                Dune_engine.Context_name.to_string base.name
+            ; profile = Dune_lang.Profile.to_string base.profile
+            })
+      in
+      { Dune_rpc.Server_info.watch_mode
+      ; concurrency
+      ; auto_promote
+      ; stop_on_first_error
+      ; contexts
+      ; clients
+      }
+    in
+    Handler.implement_request rpc Procedures.Public.server_info f
+  in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
   Dune_rules_rpc.register rpc;

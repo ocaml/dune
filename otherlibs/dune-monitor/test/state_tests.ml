@@ -457,3 +457,57 @@ let%expect_test "repeated build-start with same run_id after finish starts new r
     after restart: count=2 [#0:running(restarts=1), #0:finished(success)(restarts=0)]
     after second finish: count=2 [#0:finished(failure)(restarts=1), #0:finished(success)(restarts=0)] |}]
 ;;
+
+let%expect_test "server_info state deduplicates updates and clears on disconnect/reset" =
+  let module Server_info = Dune_rpc.Private.Server_info in
+  let state = Monitor_state.create () in
+  let invalidations = ref 0 in
+  let root =
+    Lwd.observe
+      ~on_invalidate:(fun _ -> incr invalidations)
+      (Monitor_state.server_info state)
+  in
+  let sample_info () =
+    match Lwd.quick_sample root with
+    | None -> "none"
+    | Some info ->
+      Printf.sprintf "j=%d clients=%d" info.concurrency (List.length info.clients)
+  in
+  printfn "initial: %s inv=%d" (sample_info ()) !invalidations;
+  let info1 : Server_info.t =
+    { watch_mode = `Eager
+    ; concurrency = 8
+    ; auto_promote = false
+    ; stop_on_first_error = false
+    ; contexts = [ { name = "default"; profile = "dev" } ]
+    ; clients = [ "monitor_cmd" ]
+    }
+  in
+  Monitor_state.set_server_info state (Some info1);
+  printfn "after set1: %s inv=%d" (sample_info ()) !invalidations;
+  (* Setting an equal value should not invalidate Lwd *)
+  Monitor_state.set_server_info state (Some { info1 with clients = [ "monitor_cmd" ] });
+  printfn "after equal set: %s inv=%d" (sample_info ()) !invalidations;
+  (* Changing clients invalidates *)
+  Monitor_state.set_server_info
+    state
+    (Some { info1 with clients = [ "monitor_cmd"; "ocamllsp" ] });
+  printfn "after set2: %s inv=%d" (sample_info ()) !invalidations;
+  (* Disconnect clears server_info *)
+  Monitor_state.set_connection state Disconnected;
+  printfn "after disconnect: %s inv=%d" (sample_info ()) !invalidations;
+  (* clear_rpc_state also clears server_info *)
+  Monitor_state.set_server_info state (Some info1);
+  ignore (sample_info ());
+  Monitor_state.clear_rpc_state state;
+  printfn "after clear_rpc_state: %s" (sample_info ());
+  Lwd.quick_release root;
+  [%expect
+    {|
+    initial: none inv=0
+    after set1: j=8 clients=1 inv=1
+    after equal set: j=8 clients=1 inv=1
+    after set2: j=8 clients=2 inv=2
+    after disconnect: none inv=3
+    after clear_rpc_state: none |}]
+;;

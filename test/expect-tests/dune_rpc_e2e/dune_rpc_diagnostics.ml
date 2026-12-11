@@ -23,6 +23,58 @@ let%expect_test "turn on and shutdown" =
     shutting down |}]
 ;;
 
+let%expect_test "server_info reports server config, contexts, and clients" =
+  let test () =
+    Io.String_path.write_file_exn
+      "dune-workspace"
+      "(lang dune 3.0)\n(profile release)\n(context default)\n";
+    with_dune_watch
+      ~watch_mode_args:
+        [ "--passive-watch-mode"; "-j"; "3"; "--auto-promote"; "--stop-on-first-error" ]
+      (fun _pid ->
+         run_client (fun client ->
+           let* req = Client.Versioned.prepare_request client Request.server_info in
+           let req =
+             match req with
+             | Ok req -> req
+             | Error e -> raise (Dune_rpc.Version_error.E e)
+           in
+           let+ res = Client.request client req () in
+           match res with
+           | Error e -> printfn "Error: %s" (Dyn.to_string (Response.Error.to_dyn e))
+           | Ok info ->
+             let watch_mode =
+               match info.watch_mode with
+               | `Eager -> "eager"
+               | `Passive -> "passive"
+               | `None -> "none"
+             in
+             let contexts =
+               List.map
+                 info.contexts
+                 ~f:(fun { Dune_rpc.Server_info.Context.name; profile } ->
+                   sprintf "%s(%s)" name profile)
+               |> String.concat ~sep:", "
+             in
+             let clients = String.concat ~sep:", " info.clients in
+             printfn "watch_mode=%s" watch_mode;
+             printfn "concurrency=%d" info.concurrency;
+             printfn "auto_promote=%b" info.auto_promote;
+             printfn "stop_on_first_error=%b" info.stop_on_first_error;
+             printfn "contexts=%s" contexts;
+             printfn "clients=%s" clients))
+  in
+  run test;
+  [%expect
+    {|
+    watch_mode=passive
+    concurrency=3
+    auto_promote=true
+    stop_on_first_error=true
+    contexts=default(release)
+    clients=test |}]
+;;
+
 let files = List.iter ~f:(fun (f, contents) -> Io.String_path.write_file_exn f contents)
 
 let on_diagnostic_event ids diagnostics =

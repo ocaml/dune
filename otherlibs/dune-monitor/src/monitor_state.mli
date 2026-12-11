@@ -154,6 +154,10 @@ val set_toast : t -> Toast.t option -> unit
 val enqueue_action : t -> Action.t -> unit
 val next_action : t -> Action.t option Lwt.t
 val rpc_health : t -> Rpc_health.t Lwd.t
+val server_info : t -> Dune_rpc.Private.Server_info.t option Lwd.t
+val set_server_info : t -> Dune_rpc.Private.Server_info.t option -> unit
+val request_server_info_refresh : t -> unit
+val next_server_info_refresh : t -> unit option Lwt.t
 val workspace_root : t -> Path.External.t option Lwd.t
 val current_workspace_root : t -> Path.External.t option
 val set_workspace_root : t -> Path.External.t option -> unit

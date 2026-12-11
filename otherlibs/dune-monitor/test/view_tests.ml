@@ -1578,3 +1578,127 @@ let%expect_test "trace view unpauses across reset_trace" =
     paused after reset: false
     new event visible after reset: true |}]
 ;;
+
+let%expect_test "jobs header, trace header, and server info modal display RPC server_info"
+  =
+  let module Server_info = Dune_rpc.Private.Server_info in
+  with_view ~size:(96, 20) (fun ~state ~renderer ~sample ~quit_called ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_now state (Time.of_epoch_secs 110.0);
+    Monitor_state.apply_jobs
+      state
+      [ Start
+          { id = Dune_rpc.Private.Job.Id.create 1
+          ; pid = 5150
+          ; description = Pp.verbatim "ocamlopt -c a.ml"
+          ; started_at = 108.0
+          }
+      ];
+    let info : Server_info.t =
+      { watch_mode = `Eager
+      ; concurrency = 8
+      ; auto_promote = true
+      ; stop_on_first_error = false
+      ; contexts =
+          [ { name = "default"; profile = "dev" }
+          ; { name = "release"; profile = "release" }
+          ]
+      ; clients = [ "monitor_cmd"; "ocamllsp" ]
+      }
+    in
+    Monitor_state.set_server_info state (Some info);
+    Monitor_state.set_active_tab state Jobs;
+    let jobs_lines = sample () in
+    printfn "tab bar shows Jobs (1/8): %b" (has_text jobs_lines "[2] Jobs (1/8)");
+    printfn
+      "jobs header shows capacity and eager badge: %b"
+      (List.exists jobs_lines ~f:(fun s ->
+         Base.String.is_substring s ~substring:"Running jobs (1/8)"
+         && Base.String.is_substring s ~substring:"[watch:eager]"));
+    (* Trace header also shows mode and -j *)
+    Monitor_state.set_active_tab state Trace;
+    let trace_lines = sample () in
+    printfn
+      "trace header shows watch:eager -j 8: %b"
+      (has_text trace_lines "watch:eager -j 8");
+    (* Check passive and batch mode labels *)
+    Monitor_state.set_server_info state (Some { info with watch_mode = `Passive });
+    Monitor_state.set_active_tab state Jobs;
+    let passive_lines = sample () in
+    printfn
+      "jobs header shows passive badge: %b"
+      (has_text passive_lines "[watch:passive]");
+    Monitor_state.set_server_info state (Some { info with watch_mode = `None });
+    let batch_lines = sample () in
+    printfn "jobs header shows batch badge: %b" (has_text batch_lines "[batch]");
+    Monitor_state.set_server_info state (Some info);
+    (* Open Server Info modal with 'I' *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'I', []));
+    let modal_lines = sample () in
+    let refresh1 = Lwt_main.run (Monitor_state.next_server_info_refresh state) in
+    printfn "opening modal queued refresh: %b" (Option.is_some refresh1);
+    printfn "modal title visible: %b" (has_text modal_lines "Server Info");
+    printfn
+      "modal shows mode and concurrency: %b"
+      (has_text modal_lines "Mode: watch:eager"
+       && has_text modal_lines "Concurrency: -j 8");
+    printfn
+      "modal shows flags: %b"
+      (has_text modal_lines "auto-promote=on, stop-on-first-error=off");
+    printfn
+      "modal shows contexts: %b"
+      (has_text modal_lines "default (dev), release (release)");
+    printfn
+      "modal shows clients: %b"
+      (has_text modal_lines "Clients (2):"
+       && has_text modal_lines "- monitor_cmd"
+       && has_text modal_lines "- ocamllsp");
+    (* Pressing 'r' inside modal queues another refresh *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'r', []));
+    let refresh2 = Lwt_main.run (Monitor_state.next_server_info_refresh state) in
+    printfn "r inside modal queued refresh: %b" (Option.is_some refresh2);
+    (* Pressing 'q' closes modal without quitting *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
+    let after_q = sample () in
+    printfn
+      "q closed modal without quitting: quit=%b title_visible=%b"
+      !quit_called
+      (has_text after_q "Server Info");
+    (* Re-open and dismiss with mouse click *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'I', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (10, 5), []));
+    let after_click = sample () in
+    printfn "mouse click dismissed modal: %b" (not (has_text after_click "Server Info"));
+    (* When server_info is unavailable, modal explains cleanly *)
+    Monitor_state.set_server_info state None;
+    ignore (Renderer.dispatch_key renderer (`ASCII 'I', []));
+    let unavail_lines = sample () in
+    printfn
+      "unavailable message shown: %b"
+      (has_text unavail_lines "Server info unavailable");
+    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    ignore (sample ());
+    (* Help screen documents 'I' info *)
+    ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+    let help_lines = sample () in
+    printfn "help documents 'I' info: %b" (has_text help_lines "'I' info"));
+  [%expect
+    {|
+    tab bar shows Jobs (1/8): true
+    jobs header shows capacity and eager badge: true
+    trace header shows watch:eager -j 8: true
+    jobs header shows passive badge: true
+    jobs header shows batch badge: true
+    opening modal queued refresh: true
+    modal title visible: true
+    modal shows mode and concurrency: true
+    modal shows flags: true
+    modal shows contexts: true
+    modal shows clients: true
+    r inside modal queued refresh: true
+    q closed modal without quitting: quit=false title_visible=false
+    mouse click dismissed modal: true
+    unavailable message shown: true
+    help documents 'I' info: true |}]
+;;

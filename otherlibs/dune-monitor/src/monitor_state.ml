@@ -2,6 +2,7 @@ open Import
 module Diagnostic = Dune_rpc.Private.Diagnostic
 module Job = Dune_rpc.Private.Job
 module Progress = Dune_rpc.Private.Progress
+module Server_info = Dune_rpc.Private.Server_info
 
 module Diagnostic_id = struct
   module Key = struct
@@ -250,6 +251,9 @@ type t =
   ; action_queue : Action.t Queue.t
   ; mutable action_waiter : Action.t option Lwt.u option
   ; rpc_health : Rpc_health.t Lwd.var
+  ; server_info : Server_info.t option Lwd.var
+  ; mutable server_info_refresh_pending : bool
+  ; mutable server_info_refresh_waiter : unit option Lwt.u option
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
   ; workspace_switch_stream : Workspace_registry.Instance.t Lwt_stream.t
@@ -286,6 +290,9 @@ let create () =
   ; action_queue = Queue.create ()
   ; action_waiter = None
   ; rpc_health = Lwd.var Rpc_health.Unknown
+  ; server_info = Lwd.var None
+  ; server_info_refresh_pending = false
+  ; server_info_refresh_waiter = None
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
   ; workspace_switch_stream
@@ -344,6 +351,36 @@ let set_rpc_health t health =
   then Lwd.set t.rpc_health health
 ;;
 
+let server_info t = Lwd.get t.server_info
+
+let set_server_info t info =
+  if not (Option.equal Server_info.equal (Lwd.peek t.server_info) info)
+  then Lwd.set t.server_info info
+;;
+
+let request_server_info_refresh t =
+  match t.server_info_refresh_waiter with
+  | Some waiter ->
+    t.server_info_refresh_waiter <- None;
+    Lwt.wakeup_later waiter (Some ())
+  | None -> t.server_info_refresh_pending <- true
+;;
+
+let next_server_info_refresh t =
+  if t.server_info_refresh_pending
+  then (
+    t.server_info_refresh_pending <- false;
+    Lwt.return_some ())
+  else (
+    let p, u = Lwt.task () in
+    t.server_info_refresh_waiter <- Some u;
+    Lwt.on_cancel p (fun () ->
+      match t.server_info_refresh_waiter with
+      | Some cur when cur == u -> t.server_info_refresh_waiter <- None
+      | Some _ | None -> ());
+    p)
+;;
+
 let workspace_root t = Lwd.get t.workspace_root
 let current_workspace_root t = Lwd.peek t.workspace_root
 let set_workspace_root t root = Lwd.set t.workspace_root root
@@ -361,7 +398,8 @@ let set_connection t conn =
    | Disconnected ->
      t.jobs_map <- Job_id_map.empty;
      Lwd.set t.jobs [];
-     set_rpc_health t Unknown
+     set_rpc_health t Unknown;
+     set_server_info t None
    | Waiting _ | Connected -> ());
   Lwd.set t.connection conn
 ;;
@@ -435,7 +473,9 @@ let clear_rpc_state t =
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
   set_rpc_health t Unknown;
-  Queue.clear t.action_queue
+  set_server_info t None;
+  Queue.clear t.action_queue;
+  t.server_info_refresh_pending <- false
 ;;
 
 let set_trace_path t trace_path =

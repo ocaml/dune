@@ -145,9 +145,9 @@ let decode_name ~version =
 ;;
 
 let decode =
-  let enabled_if =
+  let enabled_if ~version =
     String_with_vars.set_decoding_env
-      Pform.Env.package_enabled_if
+      (Pform.Env.package_enabled_if ~stanza:version)
       (Blang.Ast.decode ~override_decode_bare_literal:None String_with_vars.decode)
   in
   let open Decoder in
@@ -195,7 +195,7 @@ let decode =
          field ~default:[] "conflicts" (repeat (located Package_dependency.decode))
        and+ depopts_with_locs =
          field ~default:[] "depopts" (repeat (located Package_dependency.decode))
-       and+ enabled_if = field_o "enabled_if" (Unreleased.since () >>> enabled_if)
+       and+ enabled_if = field_o "enabled_if" (Unreleased.since () >>> enabled_if ~version)
        and+ info = Package_info.decode ~since:(2, 0) ()
        and+ tags = field "tags" (enter (repeat string)) ~default:[]
        and+ exclusive_dir =

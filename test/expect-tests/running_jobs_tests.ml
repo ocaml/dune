@@ -6,10 +6,10 @@ let run fiber = Fiber.run fiber ~iter:(fun () -> [])
 let state () = Fiber.Svar.read Running_jobs.jobs
 let running_count () = Running_jobs.current (state ()) |> Running_jobs.Id.Map.cardinal
 
-let start id =
+let start ?(pid = Some (Pid.of_int_exn 1234)) id =
   Running_jobs.start
     id
-    (Pid.of_int_exn 1234)
+    pid
     ~description:(Pp.text "job")
     ~started_at:(Time.of_ns 0)
     ~stdout_file:None
@@ -110,7 +110,7 @@ let%expect_test "capture files tracked while job is running" =
   run
     (Running_jobs.start
        id
-       (Pid.of_int_exn 1234)
+       (Some (Pid.of_int_exn 1234))
        ~description:(Pp.text "job")
        ~started_at:(Time.of_ns 0)
        ~stdout_file:(Some (Path.of_string "/tmp/job.stdout"))
@@ -118,9 +118,16 @@ let%expect_test "capture files tracked while job is running" =
   print_files "while running";
   run (stop id);
   print_files "after stop";
+  let remote_id = Running_jobs.Id.gen () in
+  run (start ~pid:None remote_id);
+  (match Running_jobs.Id.Map.find (Running_jobs.current (state ())) remote_id with
+   | Some { Running_jobs.pid = None; _ } -> print_endline "remote pid: none"
+   | _ -> print_endline "remote pid: unexpected");
+  run (stop remote_id);
   [%expect
     {|
     before start: none
     while running: stdout=/tmp/job.stdout stderr=/tmp/job.stderr
-    after stop: none |}]
+    after stop: none
+    remote pid: none |}]
 ;;

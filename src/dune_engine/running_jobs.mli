@@ -7,7 +7,7 @@ module Id : Id.S
 
 (** Job description *)
 type job =
-  { pid : Pid.t
+  { pid : Pid.t option
   ; description : unit Pp.t
   ; started_at : Time.t
   ; id : Id.t
@@ -26,7 +26,7 @@ val current : t -> job Id.Map.t
 
 val start
   :  Id.t
-  -> Pid.t
+  -> Pid.t option
   -> description:unit Pp.t
   -> started_at:Time.t
   -> stdout_file:Path.t option

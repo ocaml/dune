@@ -497,7 +497,7 @@ let%expect_test "read_job_output tail, truncation, clamping, and missing files" 
   run
     (Dune_engine.Running_jobs.start
        id
-       (Pid.of_int_exn 42)
+       (Some (Pid.of_int_exn 42))
        ~description:(Pp.text "test job")
        ~started_at:(Time.of_ns 0)
        ~stdout_file:(Some stdout_path)
@@ -512,7 +512,7 @@ let%expect_test "read_job_output tail, truncation, clamping, and missing files" 
   run
     (Dune_engine.Running_jobs.start
        id2
-       (Pid.of_int_exn 43)
+       (Some (Pid.of_int_exn 43))
        ~description:(Pp.text "missing file job")
        ~started_at:(Time.of_ns 0)
        ~stdout_file:(Some missing_path)

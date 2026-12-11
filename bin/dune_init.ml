@@ -545,7 +545,9 @@ module Component = struct
       let project = dune_project ~opam_file_gen:true ~defaults dir common in
       let package_name = Options.Common.package_name common in
       let package =
-        Package.Name.Map.find_exn (Dune_project.packages project) package_name
+        Package.Name.Map.find_exn
+          (Dune_project.including_hidden_packages project)
+          package_name
       in
       let info = Package_info.superpose (project_info ~defaults) (Package.info package) in
       let package =

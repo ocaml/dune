@@ -456,7 +456,7 @@ let subst vcs =
     let watermarks = make_watermark_map ~commit ~version ~dune_project ~info in
     Dune_project.subst ~map:watermarks ~version dune_project;
     let opam_package_files =
-      Dune_project.packages dune_project.project
+      Dune_project.including_hidden_packages dune_project.project
       |> Package.Name.Map.fold ~init:Path.Source.Set.empty ~f:(fun package acc ->
         Path.Source.Set.add acc (Package.opam_file package))
     in

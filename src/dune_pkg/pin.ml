@@ -350,7 +350,7 @@ module Project = struct
   let collect project =
     let dir = Dune_project.root project in
     let pins = Dune_project.pins project in
-    let packages = Dune_project.packages project in
+    let packages = Dune_project.including_hidden_packages project in
     DB.add_opam_pins (DB.of_stanza ~dir pins) packages
   ;;
 
@@ -370,7 +370,7 @@ module Project = struct
         ~infer_from_opam_files:false
         ~load_opam_file_with_contents:Opam_file.load_opam_file_with_contents
       >>| Option.map ~f:(fun project ->
-        let packages = Dune_project.packages project in
+        let packages = Dune_project.including_hidden_packages project in
         let pins = collect project in
         pins, packages)
       |> Memo.run

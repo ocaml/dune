@@ -15,6 +15,11 @@ module Clflags : sig
 
   (** This must be called exactly once *)
   val set : t -> unit
+
+  val filter_packages
+    :  vendored:bool
+    -> Package.t Package.Name.Map.t
+    -> Package.t Package.Name.Map.t
 end
 
 type t
@@ -29,4 +34,3 @@ val mask
   -> t
 
 val filter_packages : t -> Package.t Package.Name.Map.t -> Package.t Package.Name.Map.t
-val filter_packages_in_project : vendored:bool -> Dune_project.t -> Dune_project.t

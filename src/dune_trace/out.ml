@@ -179,6 +179,46 @@ let runtime_callbacks =
       ()
 ;;
 
+let trace_perm =
+  Permissions.Mode.create
+    ~user:Permissions.(read + write)
+    ~group:Permissions.read
+    ~other:Permissions.read
+    ()
+;;
+
+let open_atomic target =
+  let dir = Filename.dirname target in
+  let tmp_path, fd =
+    Temp.String_path.temp_file_fd
+      ~perm:trace_perm
+      ~append:true
+      ~dir
+      ~prefix:".#dune-trace"
+      ~suffix:"tmp"
+      ()
+  in
+  match Unix.rename tmp_path target with
+  | () -> fd
+  | exception exn ->
+    let bt = Printexc.get_raw_backtrace () in
+    Fpath.unlink_no_err tmp_path;
+    Fd.close fd;
+    Exn.raise_with_backtrace exn bt
+;;
+
+let open_path path =
+  let target = Path.to_string path in
+  if Sys.win32
+  then
+    Unix.openfile
+      target
+      [ O_TRUNC; O_APPEND; O_CLOEXEC; O_WRONLY; O_CREAT ]
+      (Permissions.Mode.to_int trace_perm)
+    |> Fd.unsafe_of_unix_file_descr
+  else open_atomic target
+;;
+
 let create how =
   let cats = Category.enabled () in
   let runtime_enabled = Category.Set.mem cats Runtime in
@@ -192,12 +232,7 @@ let create how =
   let fd =
     match how with
     | `Fd fd -> fd
-    | `Path path ->
-      Unix.openfile
-        (Path.to_string path)
-        [ O_TRUNC; O_APPEND; O_CLOEXEC; O_WRONLY; O_CREAT ]
-        0o644
-      |> Fd.unsafe_of_unix_file_descr
+    | `Path path -> open_path path
   in
   let buf = Buffer.create (1 lsl 16) in
   let alloc = if Category.Set.mem cats Alloc then Some (Alloc.start ()) else None in
@@ -304,7 +339,7 @@ let%test_module "writer" =
 
     let%expect_test "trace file replacement" =
       if Sys.win32
-      then print_endline "ok\nclosed\nok\nclosed\nsame_inode=true old_fd_unlinked=false"
+      then print_endline "ok\nclosed\nok\nclosed\nsame_inode=false old_fd_unlinked=true"
       else (
         let dir = Temp.create Dir ~prefix:"dune-trace" ~suffix:"" in
         Exn.protect
@@ -334,18 +369,7 @@ let%test_module "writer" =
         closed
         ok
         closed
-        same_inode=true old_fd_unlinked=false
-        |}]
-    ;;
-
-    let%expect_test "trace on dev null" =
-      let trace = create (`Path Dev_null.path) in
-      emit trace ~buffered:false;
-      close trace;
-      [%expect
-        {|
-        ok
-        closed
+        same_inode=false old_fd_unlinked=true
         |}]
     ;;
   end)

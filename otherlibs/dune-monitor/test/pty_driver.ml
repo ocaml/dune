@@ -218,6 +218,23 @@ let () =
          Printf.printf
            "shutdown restores terminal: %b\n%!"
            (termios_equal (Unix.tcgetattr slave) original)
+       | "build-install-selected" | "build-install-typed" ->
+         wait_sequence master pending "Initializing...";
+         write_all master "b";
+         wait_sequence master pending " @install ";
+         Printf.printf "monitor offers @install: true\n%!";
+         write_all
+           master
+           (if String.equal mode "build-install-selected"
+            then "\x1b[A\r"
+            else "@install\r");
+         let failure = "Build failed (1 error(s)): @install." in
+         wait_sequence master pending failure;
+         Printf.printf "%s\n%!" failure;
+         write_all master "q";
+         let _, status = wait_draining master pending [] pid in
+         reaped := true;
+         Printf.printf "monitor exit status: %d\n%!" (exit_code status)
        | "sigterm-while-stopped" ->
          Unix.kill pid Sys.sigtstp;
          let _, status = wait_draining master pending [ Unix.WUNTRACED ] pid in

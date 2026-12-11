@@ -288,3 +288,35 @@ let%expect_test "rpc health latency and unresponsive indicator in status bar" =
     unresponsive: tui="Success, waiting for filesystem changes... [rpc: unresponsive (4s)]" plain="Success, waiting for filesystem changes..."
     after disconnect: tui="Success, waiting for filesystem changes..." plain="Success, waiting for filesystem changes..." |}]
 ;;
+
+let%expect_test "build rounds history caps at 100 and clears on reset_trace" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.build_rounds state) in
+  let list xs = Csexp.List xs in
+  let atom s = Csexp.Atom s in
+  let events =
+    List.init 105 ~f:(fun i ->
+      Trace_event.of_sexp
+        (list
+           [ atom "build"
+           ; atom "build-start"
+           ; atom (Int.to_string i)
+           ; list [ atom "run_id"; atom (Int.to_string (i + 1)) ]
+           ])
+      |> Option.value_exn)
+  in
+  Monitor_state.add_trace_events state events;
+  let rounds = Lwd.quick_sample root in
+  printfn
+    "count=%d newest=%d oldest=%d"
+    (List.length rounds)
+    (Trace_event.Run_id.to_int (List.hd rounds).run_id)
+    (Trace_event.Run_id.to_int (List.last rounds |> Option.value_exn).run_id);
+  Monitor_state.reset_trace state;
+  printfn "after reset=%d" (List.length (Lwd.quick_sample root));
+  Lwd.quick_release root;
+  [%expect
+    {|
+    count=100 newest=105 oldest=6
+    after reset=0 |}]
+;;

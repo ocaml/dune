@@ -20,23 +20,26 @@ module Tab = struct
     | Diagnostics
     | Jobs
     | Trace
+    | Builds
 
   let equal a b =
     match a, b with
-    | Diagnostics, Diagnostics | Jobs, Jobs | Trace, Trace -> true
+    | Diagnostics, Diagnostics | Jobs, Jobs | Trace, Trace | Builds, Builds -> true
     | _, _ -> false
   ;;
 
   let next = function
     | Diagnostics -> Jobs
     | Jobs -> Trace
-    | Trace -> Diagnostics
+    | Trace -> Builds
+    | Builds -> Diagnostics
   ;;
 
   let label = function
     | Diagnostics -> "Diagnostics"
     | Jobs -> "Jobs"
     | Trace -> "Trace"
+    | Builds -> "Builds"
   ;;
 end
 
@@ -111,7 +114,51 @@ module Toast = struct
     }
 end
 
+module Build_round = struct
+  type finished =
+    { outcome : Trace_event.Build_outcome.t option
+    ; dur : Time.Span.t option
+    ; restart_duration : Time.Span.t option
+    ; discovered : int option
+    ; validated : int option
+    ; failed : int option
+    ; process_count : int option
+    ; process_elapsed : Time.Span.t option
+    ; memo_restore_nodes : int option
+    ; memo_compute_nodes : int option
+    }
+
+  type status =
+    | Running
+    | Finished of finished
+
+  type t =
+    { run_id : Trace_event.Run_id.t
+    ; status : status
+    ; restarts : int
+    ; reasons : string list
+    ; triggers : string list
+    ; maxrss : int option
+    }
+
+  let empty ~run_id ~triggers ~maxrss =
+    { run_id; status = Running; restarts = 0; reasons = []; triggers; maxrss }
+  ;;
+end
+
 let max_trace_events = 500
+let max_build_rounds = 100
+let max_round_items = 10
+
+let add_unique_capped ~max_len xs item =
+  if List.exists xs ~f:(String.equal item) || List.length xs >= max_len
+  then xs
+  else xs @ [ item ]
+;;
+
+let add_all_unique_capped ~max_len xs items =
+  List.fold_left items ~init:xs ~f:(add_unique_capped ~max_len)
+;;
 
 type build_timing =
   { run : Trace_event.Run_id.t option
@@ -136,6 +183,8 @@ type t =
   ; jobs : Job.t list Lwd.var
   ; trace_events : Trace_event.t list Lwd.var
   ; trace_summary : Trace_summary.t Lwd.var
+  ; build_rounds : Build_round.t list Lwd.var
+  ; mutable pending_triggers : string list
   ; active_tab : Tab.t Lwd.var
   ; now : Time.t Lwd.var
   ; toast : Toast.t option Lwd.var
@@ -156,6 +205,8 @@ let create () =
   ; jobs = Lwd.var []
   ; trace_events = Lwd.var []
   ; trace_summary = Lwd.var Trace_summary.empty
+  ; build_rounds = Lwd.var []
+  ; pending_triggers = []
   ; active_tab = Lwd.var Tab.Diagnostics
   ; now = Lwd.var (Time.now ())
   ; toast = Lwd.var None
@@ -169,6 +220,7 @@ let diagnostics t = Lwd.get t.diagnostics
 let jobs t = Lwd.get t.jobs
 let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
+let build_rounds t = Lwd.get t.build_rounds
 let active_tab t = Lwd.get t.active_tab
 let now t = Lwd.get t.now
 let toast t = Lwd.get t.toast
@@ -278,18 +330,126 @@ let set_trace_path t trace_path =
 
 let reset_trace t =
   let summary = Lwd.peek t.trace_summary in
+  t.pending_triggers <- [];
   Lwd.set t.trace_events [];
+  Lwd.set t.build_rounds [];
   Lwd.set t.trace_summary { Trace_summary.empty with trace_path = summary.trace_path }
+;;
+
+let truncate_rounds rounds =
+  match List.truncate ~max_length:max_build_rounds rounds with
+  | `Truncated rounds | `Not_truncated rounds -> rounds
+;;
+
+let update_build_rounds t rounds (event : Trace_event.t) =
+  match event.kind with
+  | File_watcher (Event { path = Some path; _ }) ->
+    t.pending_triggers
+    <- add_unique_capped ~max_len:max_round_items t.pending_triggers path;
+    rounds, false
+  | Build_start { run_id = Some run_id; restart; maxrss } ->
+    let triggers = t.pending_triggers in
+    t.pending_triggers <- [];
+    let rounds =
+      match rounds with
+      | (head : Build_round.t) :: rest when Trace_event.Run_id.equal head.run_id run_id ->
+        let updated : Build_round.t =
+          { head with
+            restarts = (if restart then head.restarts + 1 else head.restarts)
+          ; triggers =
+              add_all_unique_capped ~max_len:max_round_items head.triggers triggers
+          ; maxrss =
+              (match maxrss with
+               | Some _ -> maxrss
+               | None -> head.maxrss)
+          }
+        in
+        updated :: rest
+      | _ ->
+        let round = Build_round.empty ~run_id ~triggers ~maxrss in
+        let round = if restart then { round with restarts = 1 } else round in
+        truncate_rounds (round :: rounds)
+    in
+    rounds, true
+  | Build_restart { run_id; reasons } ->
+    (match rounds with
+     | (head : Build_round.t) :: rest
+       when match run_id with
+            | None -> true
+            | Some id -> Trace_event.Run_id.equal head.run_id id ->
+       let updated : Build_round.t =
+         { head with
+           restarts = head.restarts + 1
+         ; reasons = add_all_unique_capped ~max_len:max_round_items head.reasons reasons
+         }
+       in
+       updated :: rest, true
+     | _ -> rounds, false)
+  | Build_finish
+      { run_id
+      ; outcome
+      ; restart_duration
+      ; discovered
+      ; validated
+      ; failed
+      ; process_count
+      ; process_elapsed
+      ; memo_restore_nodes
+      ; memo_compute_nodes
+      ; maxrss
+      } ->
+    let apply_finish (base : Build_round.t) : Build_round.t =
+      { base with
+        status =
+          Finished
+            { outcome
+            ; dur = event.dur
+            ; restart_duration
+            ; discovered
+            ; validated
+            ; failed
+            ; process_count
+            ; process_elapsed
+            ; memo_restore_nodes
+            ; memo_compute_nodes
+            }
+      ; maxrss =
+          (match maxrss with
+           | Some _ -> maxrss
+           | None -> base.maxrss)
+      }
+    in
+    let rounds =
+      match rounds, run_id with
+      | (head : Build_round.t) :: rest, Some id
+        when Trace_event.Run_id.equal head.run_id id -> apply_finish head :: rest
+      | (head : Build_round.t) :: rest, None -> apply_finish head :: rest
+      | _, Some id ->
+        let triggers = t.pending_triggers in
+        t.pending_triggers <- [];
+        let base = Build_round.empty ~run_id:id ~triggers ~maxrss in
+        truncate_rounds (apply_finish base :: rounds)
+      | [], None -> []
+    in
+    rounds, true
+  | _ -> rounds, false
 ;;
 
 let add_trace_events t = function
   | [] -> ()
   | new_events ->
-    let events, summary =
+    let events, summary, rounds, rounds_changed =
       List.fold_left
         new_events
-        ~init:(Lwd.peek t.trace_events, Lwd.peek t.trace_summary)
-        ~f:(fun (events, (s : Trace_summary.t)) (event : Trace_event.t) ->
+        ~init:
+          ( Lwd.peek t.trace_events
+          , Lwd.peek t.trace_summary
+          , Lwd.peek t.build_rounds
+          , false )
+        ~f:
+          (fun
+            (events, (s : Trace_summary.t), rounds, rounds_changed)
+            (event : Trace_event.t) ->
           let cache_stats =
             match event.kind with
             | Cache_hit _ ->
@@ -316,6 +476,7 @@ let add_trace_events t = function
             | File_watcher (Warning w) -> Some w
             | _ -> s.watcher_warning
           in
+          let rounds, changed = update_build_rounds t rounds event in
           let summary : Trace_summary.t =
             { s with
               total_events = s.total_events + 1
@@ -325,14 +486,15 @@ let add_trace_events t = function
             ; watcher_warning
             }
           in
-          event :: events, summary)
+          event :: events, summary, rounds, rounds_changed || changed)
     in
     let events =
       match List.truncate ~max_length:max_trace_events events with
       | `Truncated events | `Not_truncated events -> events
     in
     Lwd.set t.trace_events events;
-    Lwd.set t.trace_summary summary
+    Lwd.set t.trace_summary summary;
+    if rounds_changed then Lwd.set t.build_rounds rounds
 ;;
 
 let set_active_tab t tab = Lwd.set t.active_tab tab

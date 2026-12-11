@@ -93,6 +93,7 @@ module Kind = struct
         }
     | Build_start of
         { run_id : Run_id.t option
+        ; restart : bool
         ; maxrss : int option
         }
     | Build_restart of
@@ -102,8 +103,14 @@ module Kind = struct
     | Build_finish of
         { run_id : Run_id.t option
         ; outcome : Build_outcome.t option
+        ; restart_duration : Time.Span.t option
+        ; discovered : int option
         ; validated : int option
         ; failed : int option
+        ; process_count : int option
+        ; process_elapsed : Time.Span.t option
+        ; memo_restore_nodes : int option
+        ; memo_compute_nodes : int option
         ; maxrss : int option
         }
     | File_watcher of File_watcher.t
@@ -149,6 +156,20 @@ let find_atom fields key =
 ;;
 
 let find_int fields key = Option.bind (find_atom fields key) ~f:Int.of_string
+let find_span fields key = Option.map (find_int fields key) ~f:Time.Span.of_ns
+
+let find_bool fields key =
+  match find_atom fields key with
+  | Some "true" -> Some true
+  | Some "false" -> Some false
+  | _ -> None
+;;
+
+let find_record fields key =
+  match find_field fields key with
+  | Some (Csexp.List sub) -> Some sub
+  | _ -> None
+;;
 
 let find_string_list fields key =
   match find_field fields key with
@@ -205,8 +226,9 @@ let parse_kind ~cat ~name fields =
     Kind.Process_start { prog; args; pid }
   | "build", "build-start" ->
     let run_id = Option.map (find_int fields "run_id") ~f:Run_id.of_int in
+    let restart = Option.value (find_bool fields "restart") ~default:false in
     let maxrss = find_maxrss fields in
-    Kind.Build_start { run_id; maxrss }
+    Kind.Build_start { run_id; restart; maxrss }
   | "build", "build-restart" ->
     let run_id = Option.map (find_int fields "run_id") ~f:Run_id.of_int in
     let reasons = find_string_list fields "reasons" in
@@ -214,14 +236,47 @@ let parse_kind ~cat ~name fields =
   | "build", "build-finish" ->
     let run_id = Option.map (find_int fields "run_id") ~f:Run_id.of_int in
     let outcome = Option.map (find_atom fields "outcome") ~f:Build_outcome.of_string in
+    let restart_duration = find_span fields "restart_duration" in
     let maxrss = find_maxrss fields in
-    let validated, failed =
-      match find_field fields "rules" with
-      | Some (Csexp.List rule_fields) ->
-        find_int rule_fields "validated", find_int rule_fields "failed"
-      | _ -> None, None
+    let discovered, validated, failed =
+      match find_record fields "rules" with
+      | Some rule_fields ->
+        ( find_int rule_fields "discovered"
+        , find_int rule_fields "validated"
+        , find_int rule_fields "failed" )
+      | None -> None, None, None
     in
-    Kind.Build_finish { run_id; outcome; validated; failed; maxrss }
+    let process_count, process_elapsed =
+      match find_record fields "process_times" with
+      | Some proc_fields ->
+        find_int proc_fields "count", find_span proc_fields "elapsed_time"
+      | None -> None, None
+    in
+    let memo_restore_nodes, memo_compute_nodes =
+      match find_record fields "memo" with
+      | Some memo_fields ->
+        let restore =
+          Option.bind (find_record memo_fields "restore") ~f:(fun f -> find_int f "nodes")
+        in
+        let compute =
+          Option.bind (find_record memo_fields "compute") ~f:(fun f -> find_int f "nodes")
+        in
+        restore, compute
+      | None -> None, None
+    in
+    Kind.Build_finish
+      { run_id
+      ; outcome
+      ; restart_duration
+      ; discovered
+      ; validated
+      ; failed
+      ; process_count
+      ; process_elapsed
+      ; memo_restore_nodes
+      ; memo_compute_nodes
+      ; maxrss
+      }
   | "file_watcher", "queue_overflow" -> Kind.File_watcher (Warning Queue_overflow)
   | "file_watcher", "watcher_terminated" -> Kind.File_watcher (Warning Watcher_terminated)
   | "file_watcher", kind ->

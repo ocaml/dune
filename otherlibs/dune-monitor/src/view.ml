@@ -10,6 +10,15 @@ let dim_attr = A.(fg lightblack)
 let error_attr = A.(st bold ++ fg red)
 let ok_attr = A.(fg green)
 
+let format_rss_mb maxrss =
+  let mb =
+    match Platform.OS.value with
+    | Darwin -> float_of_int maxrss /. (1024.0 *. 1024.0)
+    | _ -> float_of_int maxrss /. 1024.0
+  in
+  Printf.sprintf "%.1fMB" mb
+;;
+
 let scroll_keyboard_handler (sb : Scrollbox.t) : Ui.key -> Ui.may_handle = function
   | (`Arrow `Down | `ASCII 'j'), _ ->
     sb.vscroll ~dir:`Down;
@@ -616,15 +625,6 @@ module Trace_view = struct
     | Generic _ -> A.empty
   ;;
 
-  let format_rss_mb maxrss =
-    let mb =
-      match Platform.OS.value with
-      | Darwin -> float_of_int maxrss /. (1024.0 *. 1024.0)
-      | _ -> float_of_int maxrss /. 1024.0
-    in
-    Printf.sprintf "%.1fMB" mb
-  ;;
-
   let make ~state ~term_size =
     let filter = Filter_bar.create () in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
@@ -766,11 +766,244 @@ module Trace_view = struct
   ;;
 end
 
+module Builds_view = struct
+  let step_run_selection ~dir ~runs current =
+    match runs with
+    | [] -> None
+    | first :: _ ->
+      let arr = Array.of_list runs in
+      let n = Array.length arr in
+      (match current with
+       | None ->
+         (match dir with
+          | `Next -> Some first
+          | `Prev -> Some arr.(n - 1))
+       | Some cur ->
+         let rec find i =
+           if i >= n
+           then None
+           else if Trace_event.Run_id.equal arr.(i) cur
+           then Some i
+           else find (i + 1)
+         in
+         (match find 0 with
+          | None -> Some first
+          | Some idx ->
+            let next_idx =
+              match dir with
+              | `Next -> (idx + 1) mod n
+              | `Prev -> (idx - 1 + n) mod n
+            in
+            Some arr.(next_idx)))
+  ;;
+
+  let parallelism_str ~dur ~process_elapsed =
+    match dur, process_elapsed with
+    | Some d, Some p ->
+      let d_ns = Time.Span.to_ns d in
+      let p_ns = Time.Span.to_ns p in
+      if d_ns > 0 && p_ns > 0
+      then Printf.sprintf "%.1fx" (float_of_int p_ns /. float_of_int d_ns)
+      else "-"
+    | _ -> "-"
+  ;;
+
+  let render_detail (r : Monitor_state.Build_round.t) =
+    let lines = ref [] in
+    let add line =
+      lines := I.string dim_attr ("    " ^ Drawing.sanitize_string line) :: !lines
+    in
+    let restart_duration =
+      match r.status with
+      | Running -> None
+      | Finished f -> f.restart_duration
+    in
+    (match restart_duration, r.restarts with
+     | Some span, n when Time.Span.to_ns span > 0 || n > 0 ->
+       add (Printf.sprintf "Restarts: %d (overhead %s)" n (Trace_event.format_span span))
+     | None, n when n > 0 -> add (Printf.sprintf "Restarts: %d" n)
+     | _ -> ());
+    (match r.reasons with
+     | [] -> ()
+     | rs -> add ("Reasons: " ^ String.concat ~sep:", " rs));
+    (match r.triggers with
+     | [] -> ()
+     | ts -> add ("Triggers: " ^ String.concat ~sep:", " ts));
+    (match r.status with
+     | Running -> ()
+     | Finished f ->
+       (match f.process_count, f.process_elapsed with
+        | Some count, Some elapsed ->
+          add
+            (Printf.sprintf
+               "Processes: %d (action time %s, parallelism %s)"
+               count
+               (Trace_event.format_span elapsed)
+               (parallelism_str ~dur:f.dur ~process_elapsed:f.process_elapsed))
+        | Some count, None -> add (Printf.sprintf "Processes: %d" count)
+        | _ -> ());
+       (match f.memo_compute_nodes, f.memo_restore_nodes with
+        | Some comp, Some rest ->
+          add (Printf.sprintf "Memo: %d computed, %d restored" comp rest)
+        | _ -> ()));
+    match List.rev !lines with
+    | [] -> [ I.string dim_attr "    No additional round details." ]
+    | ls -> ls
+  ;;
+
+  let make ~state ~term_size =
+    let scrollbox_state = Lwd.var Scrollbox.State.init in
+    let selected_run = Lwd.var None in
+    let expanded_run = Lwd.var None in
+    let latest_runs = ref [] in
+    let content =
+      let+ rounds = Monitor_state.build_rounds state
+      and+ selected = Lwd.get selected_run
+      and+ expanded = Lwd.get expanded_run
+      and+ { Drawing.Size.width = w; _ } = term_size in
+      latest_runs
+      := List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.run_id);
+      match rounds with
+      | [] -> Ui.atom (I.string dim_attr "No build rounds recorded yet.")
+      | rounds ->
+        let header =
+          I.string
+            A.(st bold ++ fg yellow)
+            (Printf.sprintf
+               "%-7s %-8s %-9s %-6s %-6s %-14s %-11s %s"
+               "RUN"
+               "OUTCOME"
+               "WALL"
+               "PROCS"
+               "PAR"
+               "RULES(v/d/f)"
+               "RSS"
+               "TRIGGER")
+        in
+        let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w) in
+        let rows =
+          List.concat_map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
+            let is_selected =
+              match selected with
+              | Some id -> Trace_event.Run_id.equal id r.run_id
+              | None -> false
+            in
+            let is_expanded =
+              match expanded with
+              | Some id -> Trace_event.Run_id.equal id r.run_id
+              | None -> false
+            in
+            let prefix = if is_selected then ">" else " " in
+            let run_str =
+              Printf.sprintf "%s#%-5d" prefix (Trace_event.Run_id.to_int r.run_id)
+            in
+            let outcome_str, outcome_attr, wall_str, procs_str, par_str, rules_str =
+              match r.status with
+              | Running -> "running", user_feedback_attr, "-", "-", "-", "-"
+              | Finished f ->
+                let outcome_str, outcome_attr =
+                  match f.outcome with
+                  | Some Success -> "ok", ok_attr
+                  | Some Failure -> "failed", error_attr
+                  | Some other -> Trace_event.Build_outcome.to_string other, helper_attr
+                  | None -> "done", helper_attr
+                in
+                let wall_str =
+                  match f.dur with
+                  | Some span -> Trace_event.format_span span
+                  | None -> "-"
+                in
+                let procs_str =
+                  match f.process_count with
+                  | Some n -> Int.to_string n
+                  | None -> "-"
+                in
+                let par_str =
+                  parallelism_str ~dur:f.dur ~process_elapsed:f.process_elapsed
+                in
+                let rules_str =
+                  match f.validated, f.discovered, f.failed with
+                  | Some v, Some d, Some fail -> Printf.sprintf "%d/%d/%d" v d fail
+                  | Some v, None, Some fail -> Printf.sprintf "%d/-/%d" v fail
+                  | _ -> "-"
+                in
+                outcome_str, outcome_attr, wall_str, procs_str, par_str, rules_str
+            in
+            let rss_str =
+              match r.maxrss with
+              | Some rss when rss > 0 -> format_rss_mb rss
+              | _ -> "-"
+            in
+            let trigger_str =
+              match r.triggers, r.reasons with
+              | p :: _, _ -> Drawing.sanitize_string p
+              | [], reason :: _ -> Drawing.sanitize_string reason
+              | [], [] -> ""
+            in
+            let row_attr = if is_selected then active_tab_attr else A.empty in
+            let row =
+              I.hcat
+                [ I.string
+                    (if is_selected then active_tab_attr else user_feedback_attr)
+                    (Printf.sprintf "%-7s " run_str)
+                ; I.string
+                    (if is_selected then active_tab_attr else outcome_attr)
+                    (Printf.sprintf "%-8s " outcome_str)
+                ; I.string row_attr (Printf.sprintf "%-9s " wall_str)
+                ; I.string row_attr (Printf.sprintf "%-6s " procs_str)
+                ; I.string row_attr (Printf.sprintf "%-6s " par_str)
+                ; I.string row_attr (Printf.sprintf "%-14s " rules_str)
+                ; I.string row_attr (Printf.sprintf "%-11s " rss_str)
+                ; I.string row_attr trigger_str
+                ]
+            in
+            if is_expanded then row :: render_detail r else [ row ])
+        in
+        Ui.atom (I.vcat (header :: rule :: rows))
+    in
+    let+ sb = Scrollbox.make scrollbox_state content in
+    let keyboard_handler = function
+      | `ASCII 'n', _ ->
+        Lwd.set
+          selected_run
+          (step_run_selection ~dir:`Next ~runs:!latest_runs (Lwd.peek selected_run));
+        `Handled
+      | `ASCII 'N', _ ->
+        Lwd.set
+          selected_run
+          (step_run_selection ~dir:`Prev ~runs:!latest_runs (Lwd.peek selected_run));
+        `Handled
+      | `Enter, _ ->
+        let target =
+          match Lwd.peek selected_run, !latest_runs with
+          | Some id, _ -> Some id
+          | None, first :: _ ->
+            Lwd.set selected_run (Some first);
+            Some first
+          | None, [] -> None
+        in
+        (match target with
+         | None -> `Unhandled
+         | Some id ->
+           let next =
+             match Lwd.peek expanded_run with
+             | Some cur when Trace_event.Run_id.equal cur id -> None
+             | _ -> Some id
+           in
+           Lwd.set expanded_run next;
+           `Handled)
+      | key -> scroll_keyboard_handler sb key
+    in
+    sb.ui |> Ui.keyboard_area keyboard_handler
+  ;;
+end
+
 let tab_bar ~state ~term_size =
   let+ active = Monitor_state.active_tab state
   and+ diags = Monitor_state.diagnostics state
   and+ jobs = Monitor_state.jobs state
   and+ summary = Monitor_state.trace_summary state
+  and+ rounds = Monitor_state.build_rounds state
   and+ { Drawing.Size.width = w; _ } = term_size in
   let make_tab idx tab count_str =
     let is_active = Monitor_state.Tab.equal active tab in
@@ -799,6 +1032,8 @@ let tab_bar ~state ~term_size =
       ; make_tab 2 Jobs (Int.to_string (List.length jobs))
       ; Ui.space 1 1
       ; make_tab 3 Trace (Int.to_string summary.total_events)
+      ; Ui.space 1 1
+      ; make_tab 4 Builds (Int.to_string (List.length rounds))
       ]
   in
   Ui.vcat [ tabs; Ui.atom (Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w)) ]
@@ -856,11 +1091,12 @@ let document ~state ~term_size ~on_quit =
     let help_screen_lines =
       [ "Press 'q' to quit"
       ; "Press '?' to toggle this screen"
-      ; "Press '1' / '2' / '3' or Tab to switch panes"
+      ; "Press '1' / '2' / '3' / '4' or Tab to switch panes"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
       ; "Diagnostics: 'n'/'N' select, Enter toggle, 'd' diff, 'm' all, 'w' warns"
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
       ; "Trace: Space pause/resume, 'c' cycle category filter"
+      ; "Builds: 'n'/'N' select round, Enter toggle performance breakdown"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
       ; "Server: 'r' flush watcher, 'X' (twice) shutdown, Esc clear notice"
       ]
@@ -870,12 +1106,14 @@ let document ~state ~term_size ~on_quit =
   let diagnostics_view = Diagnostics_view.make ~state ~term_size in
   let jobs_view = Jobs_view.make ~state ~term_size in
   let trace_view = Trace_view.make ~state ~term_size in
+  let builds_view = Builds_view.make ~state ~term_size in
   let active_pane =
     let* tab = Monitor_state.active_tab state in
     match tab with
     | Diagnostics -> diagnostics_view.ui
     | Jobs -> jobs_view
     | Trace -> trace_view
+    | Builds -> builds_view
   in
   let+ help_ui = help_box
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
@@ -911,6 +1149,9 @@ let document ~state ~term_size ~on_quit =
         `Handled
       | `ASCII '3', _ ->
         Monitor_state.set_active_tab state Trace;
+        `Handled
+      | `ASCII '4', _ ->
+        Monitor_state.set_active_tab state Builds;
         `Handled
       | `Tab, _ ->
         Monitor_state.next_tab state;

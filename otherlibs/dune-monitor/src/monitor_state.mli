@@ -23,7 +23,7 @@ module Trace_summary : sig
     ; cache_hits : int
     ; cache_misses : int
     ; last_heap_words : int option
-    ; trace_path : string option
+    ; trace_path : Path.External.t option
     }
 end
 
@@ -71,7 +71,7 @@ val apply_diagnostics
 
 val apply_jobs : t -> Dune_rpc.Private.Job.Event.t list -> unit
 val clear_rpc_state : t -> unit
-val set_trace_path : t -> string option -> unit
+val set_trace_path : t -> Path.External.t option -> unit
 val reset_trace : t -> unit
 val add_trace_events : t -> Trace_event.t list -> unit
 val set_active_tab : t -> Tab.t -> unit

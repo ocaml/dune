@@ -15,9 +15,22 @@ type config =
   ; trace_file : string option
   }
 
+type resolved_paths =
+  { workspace_root : Path.External.t
+  ; build_dir : Path.External.t
+  }
+
+let resolve_path ~base s =
+  if Filename.is_relative s
+  then Path.External.relative base s
+  else Path.External.of_string s
+;;
+
+let exists path = Sys.file_exists (Path.External.to_string path)
+
 let find_workspace_root start_dir =
   let rec loop ~fallback dir =
-    if Sys.file_exists (Filename.concat dir "dune-workspace")
+    if exists (Path.External.relative dir "dune-workspace")
     then dir
     else (
       let fallback =
@@ -25,15 +38,14 @@ let find_workspace_root start_dir =
         | Some _ -> fallback
         | None ->
           if
-            Sys.file_exists (Filename.concat dir "dune-project")
-            || Sys.file_exists (Filename.concat dir "_build")
+            exists (Path.External.relative dir "dune-project")
+            || exists (Path.External.relative dir "_build")
           then Some dir
           else None
       in
-      let parent = Filename.dirname dir in
-      if String.equal parent dir
-      then Option.value fallback ~default:start_dir
-      else loop ~fallback parent)
+      match Path.External.parent dir with
+      | None -> Option.value fallback ~default:start_dir
+      | Some parent -> loop ~fallback parent)
   in
   loop ~fallback:None start_dir
 ;;
@@ -43,30 +55,29 @@ let path_segments path =
 ;;
 
 let relativize_to_cwd path =
-  if Filename.is_relative path
-  then path
-  else (
-    let cwd = Sys.getcwd () in
-    let rec drop_common xs ys =
-      match xs, ys with
-      | x :: xs', y :: ys' when String.equal x y -> drop_common xs' ys'
-      | _ -> xs, ys
-    in
-    let rem_cwd, rem_path = drop_common (path_segments cwd) (path_segments path) in
-    let ups = List.map rem_cwd ~f:(fun _ -> "..") in
-    let rel =
-      match ups @ rem_path with
-      | [] -> "."
-      | segs -> String.concat ~sep:"/" segs
-    in
-    if String.length rel < String.length path then rel else path)
+  let abs = Path.External.to_string path in
+  let cwd = Path.External.to_string (Path.External.cwd ()) in
+  let rec drop_common xs ys =
+    match xs, ys with
+    | x :: xs', y :: ys' when String.equal x y -> drop_common xs' ys'
+    | _ -> xs, ys
+  in
+  let rem_cwd, rem_path = drop_common (path_segments cwd) (path_segments abs) in
+  let ups = List.map rem_cwd ~f:(fun _ -> "..") in
+  let rel =
+    match ups @ rem_path with
+    | [] -> "."
+    | segs -> String.concat ~sep:"/" segs
+  in
+  if String.length rel < String.length abs then rel else abs
 ;;
 
 let resolve_root_and_build_dir config =
-  let root =
+  let cwd = Path.External.cwd () in
+  let workspace_root =
     match config.root with
-    | Some dir -> dir
-    | None -> find_workspace_root (Sys.getcwd ())
+    | Some dir -> resolve_path ~base:cwd dir
+    | None -> find_workspace_root cwd
   in
   let build_dir_setting =
     match config.build_dir with
@@ -75,30 +86,30 @@ let resolve_root_and_build_dir config =
   in
   let build_dir =
     match build_dir_setting with
-    | None -> Filename.concat root "_build"
-    | Some dir when not (Filename.is_relative dir) -> dir
-    | Some dir -> Filename.concat root dir
+    | None -> Path.External.relative workspace_root "_build"
+    | Some dir -> resolve_path ~base:workspace_root dir
   in
-  root, relativize_to_cwd build_dir
+  { workspace_root; build_dir }
 ;;
 
 let resolve_actual_build_dir ~where ~workspace_root ~fallback reported =
   match reported with
   | None -> fallback
-  | Some path when not (Filename.is_relative path) -> path
+  | Some path when not (Filename.is_relative path) -> Path.External.of_string path
   | Some path ->
     (match where with
      | `Unix sock ->
        let suffix = "/" ^ Dune_rpc.Private.Where.rpc_socket_relative_to_build_dir in
        (match String.drop_suffix sock ~suffix with
-        | Some dir when not (String.is_empty dir) -> dir
-        | _ -> Filename.concat workspace_root path)
-     | `Ip _ -> Filename.concat workspace_root path)
+        | Some dir when not (String.is_empty dir) ->
+          resolve_path ~base:(Path.External.cwd ()) dir
+        | _ -> Path.External.relative workspace_root path)
+     | `Ip _ -> Path.External.relative workspace_root path)
 ;;
 
-let sleep_or_quit ~quit secs =
+let sleep_or_quit ~quit span =
   if Lwt.is_sleeping quit
-  then Lwt.pick [ Lwt_unix.sleep secs; Lwt.no_cancel quit ]
+  then Lwt.pick [ Lwt_unix.sleep (Time.Span.to_secs span); Lwt.no_cancel quit ]
   else Lwt.return_unit
 ;;
 
@@ -396,12 +407,14 @@ let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_buil
                       | Plain -> Lwt.return_unit
                       | Tui ->
                         let trace_path =
+                          let cwd = Path.External.cwd () in
                           match config.trace_file with
-                          | Some path -> path
+                          | Some path -> resolve_path ~base:cwd path
                           | None ->
                             (match Sys.getenv_opt "DUNE_TRACE_FILE" with
-                             | Some path -> path
-                             | None -> Filename.concat actual_build_dir "trace.csexp")
+                             | Some path -> resolve_path ~base:cwd path
+                             | None ->
+                               Path.External.relative actual_build_dir "trace.csexp")
                         in
                         Monitor_state.set_trace_path state (Some trace_path);
                         Trace_tailer.run
@@ -492,7 +505,8 @@ let connect_opt where =
 ;;
 
 let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
-  let workspace_root, build_dir = resolve_root_and_build_dir config in
+  let { workspace_root; build_dir } = resolve_root_and_build_dir config in
+  let where_build_dir = relativize_to_cwd build_dir in
   let where_env =
     if Option.is_some config.root || Option.is_some config.build_dir
     then fun var -> if String.equal var "DUNE_RPC" then None else Sys.getenv_opt var
@@ -505,15 +519,15 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
   in
   let rec loop attempt =
     if not (Lwt.is_sleeping quit)
-    then Lwt.return (0, None)
+    then Lwt.return_ok ()
     else
-      let* where_res = Where.get ~env:where_env ~build_dir in
+      let* where_res = Where.get ~env:where_env ~build_dir:where_build_dir in
       match where_res with
       | Error exn when is_transient_where_error exn ->
         if config.quit_on_disconnect
         then (
           on_quit ();
-          Lwt.return (1, Some "RPC server not running."))
+          Lwt.return_error "RPC server not running.")
         else (
           Monitor_state.set_connection state (Waiting attempt);
           Option.iter plain ~f:Plain.print_status;
@@ -521,7 +535,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
           loop (attempt + 1))
       | Error exn ->
         on_quit ();
-        Lwt.return (1, Some (Printexc.to_string exn))
+        Lwt.return_error (Printexc.to_string exn)
       | Ok where ->
         let* connected =
           match where with
@@ -546,23 +560,23 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
            (match outcome with
             | `Version_error msg ->
               on_quit ();
-              Lwt.return (1, Some msg)
+              Lwt.return_error msg
             | `Disconnected ->
               if not (Lwt.is_sleeping quit)
-              then Lwt.return (0, None)
+              then Lwt.return_ok ()
               else (
                 Monitor_state.set_connection state Disconnected;
                 if config.quit_on_disconnect
                 then (
                   on_quit ();
-                  Lwt.return (1, Some "Lost connection to server."))
+                  Lwt.return_error "Lost connection to server.")
                 else (
                   Option.iter plain ~f:Plain.print_disconnected;
                   let* () = sleep_or_quit ~quit retry_delay in
                   loop 1)))
          | None when config.quit_on_disconnect ->
            on_quit ();
-           Lwt.return (1, Some "RPC server not running.")
+           Lwt.return_error "RPC server not running."
          | None ->
            Monitor_state.set_connection state (Waiting attempt);
            Option.iter plain ~f:Plain.print_status;
@@ -570,6 +584,15 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
            loop (attempt + 1))
   in
   loop 1
+;;
+
+let default_retry_delay = Time.Span.of_secs 0.3
+
+let to_exit_code = function
+  | Ok () -> 0
+  | Error msg ->
+    Plain.print_error ~output:Format.err_formatter msg;
+    1
 ;;
 
 let run config =
@@ -583,16 +606,27 @@ let run config =
        match config.mode with
        | Plain ->
          let plain = Plain.create ~output:Format.err_formatter state in
-         let* code, err =
-           rpc_loop ~state ~plain:(Some plain) ~quit ~on_quit ~config ~retry_delay:0.3
+         let+ res =
+           rpc_loop
+             ~state
+             ~plain:(Some plain)
+             ~quit
+             ~on_quit
+             ~config
+             ~retry_delay:default_retry_delay
          in
-         Option.iter err ~f:(Plain.print_error ~output:Format.err_formatter);
-         Lwt.return code
+         to_exit_code res
        | Tui ->
          let rpc_task =
            Lwt.finalize
              (fun () ->
-                rpc_loop ~state ~plain:None ~quit ~on_quit ~config ~retry_delay:0.3)
+                rpc_loop
+                  ~state
+                  ~plain:None
+                  ~quit
+                  ~on_quit
+                  ~config
+                  ~retry_delay:default_retry_delay)
              (fun () ->
                 on_quit ();
                 Lwt.return_unit)
@@ -604,9 +638,8 @@ let run config =
                 on_quit ();
                 Lwt.return_unit)
          in
-         let* (code, err), () = Lwt.both rpc_task tui_task in
-         Option.iter err ~f:(Plain.print_error ~output:Format.err_formatter);
-         Lwt.return code)
+         let+ res, () = Lwt.both rpc_task tui_task in
+         to_exit_code res)
     (fun () ->
        Lwt_unix.disable_signal_handler sigint_handler;
        Lwt_unix.disable_signal_handler sigterm_handler;

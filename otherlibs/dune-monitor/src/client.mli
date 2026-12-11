@@ -1,3 +1,5 @@
+open Import
+
 type mode =
   | Tui
   | Plain
@@ -10,16 +12,21 @@ type config =
   ; trace_file : string option
   }
 
-val find_workspace_root : string -> string
-val relativize_to_cwd : string -> string
-val resolve_root_and_build_dir : config -> string * string
+type resolved_paths =
+  { workspace_root : Path.External.t
+  ; build_dir : Path.External.t
+  }
+
+val find_workspace_root : Path.External.t -> Path.External.t
+val relativize_to_cwd : Path.External.t -> string
+val resolve_root_and_build_dir : config -> resolved_paths
 
 val resolve_actual_build_dir
   :  where:Dune_rpc.Private.Where.t
-  -> workspace_root:string
-  -> fallback:string
+  -> workspace_root:Path.External.t
+  -> fallback:Path.External.t
   -> string option
-  -> string
+  -> Path.External.t
 
 val run_session
   :  state:Monitor_state.t
@@ -27,8 +34,8 @@ val run_session
   -> quit:unit Lwt.t
   -> config:config
   -> where:Dune_rpc.Private.Where.t
-  -> workspace_root:string
-  -> default_build_dir:string
+  -> workspace_root:Path.External.t
+  -> default_build_dir:Path.External.t
   -> Lwt_io.input_channel * Lwt_io.output_channel
   -> [ `Disconnected | `Version_error of string ] Lwt.t
 
@@ -38,7 +45,7 @@ val rpc_loop
   -> quit:unit Lwt.t
   -> on_quit:(unit -> unit)
   -> config:config
-  -> retry_delay:float
-  -> (int * string option) Lwt.t
+  -> retry_delay:Time.Span.t
+  -> (unit, string) result Lwt.t
 
 val run : config -> int Lwt.t

@@ -53,7 +53,7 @@ module Trace_summary = struct
     ; cache_hits : int
     ; cache_misses : int
     ; last_heap_words : int option
-    ; trace_path : string option
+    ; trace_path : Path.External.t option
     }
 
   let empty =

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796945331367,
+  "lastUpdate": 1796953427953,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722934,6 +722934,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.052112951733333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3329710321768c203926887f530273555fa95982",
+          "message": "fix: sign only linked Mach-O images after substitution (#17350)\n\nUse [sigtool's\npredicate](https://github.com/nix-community/sigtool/blob/v0.2.3/macho.cpp#L237)\nfor linked Mach-O images, including universal slices, to skip signing\nrelocatable objects and universal archives. Uses the regressions in\n#17341 and #17710.\n\nBuilds on #17349; split from anmonteiro/dune#278.\n\n01a20619-183b-76f3-b8a7-18c1b28eb1c0\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-10T17:28:19-08:00",
+          "tree_id": "a2781d998ea6983d34544f5968a8569891a01cc4",
+          "url": "https://github.com/ocaml/dune/commit/3329710321768c203926887f530273555fa95982"
+        },
+        "date": 1796952957936,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 4.0599303491,
             "unit": "seconds"
           }
         ]

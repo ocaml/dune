@@ -348,6 +348,13 @@ module Request : sig
   (** Returns configuration and connected clients for the running Dune server. *)
   val server_info : (unit, Server_info.t) t
 
+  (** Returns the current live concurrency (-j) for the running server. *)
+  val get_concurrency : (unit, int) t
+
+  (** Update the live concurrency (-j) for the running server and return the
+      resulting concurrency. *)
+  val set_concurrency : (int, int) t
+
   module Id : sig
     (** Id's for requests.
 

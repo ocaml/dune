@@ -138,6 +138,27 @@ let query_build_dir client =
     (fun _ -> Lwt.return_none)
 ;;
 
+let query_concurrency client =
+  Lwt.catch
+    (fun () ->
+       let* prepared =
+         Rpc_client.Versioned.prepare_request
+           client
+           Dune_rpc.Private.Public.Request.get_concurrency
+       in
+       match prepared with
+       | Error _ -> Lwt.return_none
+       | Ok req ->
+         let* resp = Rpc_client.request client req () in
+         (match resp with
+          | Ok n -> Lwt.return_some n
+          | Error _ -> Lwt.return_none))
+    (function
+      | Dune_rpc.Private.Response.Error.E _ -> Lwt.return_none
+      | exn when is_connection_closed exn -> Lwt.return_none
+      | exn -> Lwt.fail exn)
+;;
+
 let is_session_active ~quit ~session_done =
   Lwt.is_sleeping quit && Lwt.is_sleeping session_done
 ;;
@@ -407,7 +428,24 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
           | None -> Lwt.return_unit
           | Some notif ->
             let+ () = Rpc_client.notification client notif () in
-            toast Info "Requested Dune server shutdown."))
+            toast Info "Requested Dune server shutdown.")
+       | Set_concurrency n ->
+         let+ resp =
+           request_or_toast
+             ~state
+             ~quit
+             ~session_done
+             ~client
+             ~label:"Set concurrency"
+             Req.set_concurrency
+             n
+         in
+         (match resp with
+          | None -> ()
+          | Some n ->
+            Monitor_state.set_concurrency state (Some n);
+            Monitor_state.request_server_info_refresh state;
+            toast Info (Printf.sprintf "Concurrency set to -j %d" n)))
     (fun exn -> if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
 ;;
 
@@ -626,10 +664,12 @@ let run_session
                     | None -> Lwt.return_none
                     | Some req -> fetch_server_info ~client req
                   in
+                  let* concurrency = query_concurrency client in
                   if not (Lwt.is_sleeping quit)
                   then Lwt.return `Disconnected
                   else (
                     Monitor_state.set_server_info state initial_server_info;
+                    Monitor_state.set_concurrency state concurrency;
                     let actual_build_dir =
                       resolve_actual_build_dir
                         ~where

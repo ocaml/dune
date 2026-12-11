@@ -673,23 +673,39 @@ module Jobs_view = struct
     let info_header =
       let+ jobs = Monitor_state.jobs state
       and+ server_info = Monitor_state.server_info state
+      and+ concurrency = Monitor_state.concurrency state
       and+ { Drawing.Size.width = w; _ } = term_size in
-      match server_info with
-      | None -> None
-      | Some info ->
-        let count_str =
-          Printf.sprintf "Running jobs (%d/%d)" (List.length jobs) info.concurrency
-        in
+      match server_info, concurrency with
+      | Some info, concurrency ->
+        let j = Option.value concurrency ~default:info.concurrency in
+        let count_str = Printf.sprintf "Running jobs (%d/%d)" (List.length jobs) j in
         let mode_badge = Printf.sprintf "[%s]" (watch_mode_label info.watch_mode) in
+        let hint =
+          match concurrency with
+          | Some _ -> [ I.string dim_attr "  (+/- jobs)" ]
+          | None -> []
+        in
         let line =
           I.hcat
-            [ I.string helper_attr count_str
-            ; I.string A.empty "  "
-            ; I.string user_feedback_attr mode_badge
-            ]
+            ([ I.string helper_attr count_str
+             ; I.string A.empty "  "
+             ; I.string user_feedback_attr mode_badge
+             ]
+             @ hint)
         in
         Some
           (Ui.atom (I.vcat [ line; Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w) ]))
+      | None, Some concurrency ->
+        let line =
+          Printf.sprintf "Jobs: %d / -j %d  (+/- jobs)" (List.length jobs) concurrency
+        in
+        Some
+          (Ui.atom
+             (I.vcat
+                [ I.string helper_attr line
+                ; Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w)
+                ]))
+      | None, None -> None
     in
     let content =
       let+ jobs = Monitor_state.jobs state
@@ -1761,6 +1777,7 @@ let document ~state ~term_size ~on_quit =
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
+      ; "Concurrency: '+'/'-' adjust concurrency (-j)"
       ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
       ]
     in
@@ -1813,6 +1830,14 @@ let document ~state ~term_size ~on_quit =
   and+ tab_bar = tab_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
   and+ pane = active_pane in
+  let show_concurrency_unavailable () =
+    let message =
+      if Monitor_state.is_connected state
+      then "Live concurrency control unavailable on this Dune server."
+      else "Not connected to Dune RPC server."
+    in
+    Monitor_state.set_toast state (Some { Monitor_state.Toast.kind = Error; message })
+  in
   let keyboard_handler key =
     if shutdown_confirm.is_enabled ()
     then shutdown_confirm.handle_key key
@@ -1856,6 +1881,26 @@ let document ~state ~term_size ~on_quit =
         `Handled
       | `ASCII 'I', _ ->
         open_server_info ();
+        `Handled
+      | `ASCII '+', _ ->
+        (match Monitor_state.current_concurrency state with
+         | None -> show_concurrency_unavailable ()
+         | Some concurrency ->
+           Monitor_state.enqueue_action state (Set_concurrency (concurrency + 1)));
+        `Handled
+      | `ASCII '-', _ ->
+        (match Monitor_state.current_concurrency state with
+         | None -> show_concurrency_unavailable ()
+         | Some concurrency ->
+           if concurrency <= 1
+           then
+             Monitor_state.set_toast
+               state
+               (Some
+                  { Monitor_state.Toast.kind = Info
+                  ; message = "Concurrency is already at minimum (-j 1)."
+                  })
+           else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
         `Handled
       | `ASCII 'W', _ ->
         open_workspace_switcher ();

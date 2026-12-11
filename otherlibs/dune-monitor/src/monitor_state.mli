@@ -69,6 +69,7 @@ module Action : sig
     | Runtest
     | Flush_file_watcher
     | Shutdown
+    | Set_concurrency of int
 end
 
 module Toast : sig
@@ -158,6 +159,10 @@ val server_info : t -> Dune_rpc.Private.Server_info.t option Lwd.t
 val set_server_info : t -> Dune_rpc.Private.Server_info.t option -> unit
 val request_server_info_refresh : t -> unit
 val next_server_info_refresh : t -> unit option Lwt.t
+val concurrency : t -> int option Lwd.t
+val current_concurrency : t -> int option
+val set_concurrency : t -> int option -> unit
+val is_connected : t -> bool
 val workspace_root : t -> Path.External.t option Lwd.t
 val current_workspace_root : t -> Path.External.t option
 val set_workspace_root : t -> Path.External.t option -> unit

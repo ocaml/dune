@@ -541,7 +541,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
         | Yes Eager -> `Eager
         | Yes Passive -> `Passive
       in
-      let concurrency = !Clflags.concurrency in
+      let concurrency = Scheduler.concurrency () in
       let auto_promote =
         match !Clflags.promote with
         | Some Automatically -> true
@@ -575,6 +575,26 @@ let handler (t : t Fdecl.t) : unit Handler.t =
       }
     in
     Handler.implement_request rpc Procedures.Public.server_info f
+  in
+  let () =
+    let f _ () = Fiber.return (Scheduler.concurrency ()) in
+    Handler.implement_request rpc Procedures.Public.get_concurrency f
+  in
+  let () =
+    let f _ n =
+      if n < 1
+      then (
+        let error =
+          Dune_rpc.Response.Error.create
+            ~kind:Invalid_request
+            ~message:(Printf.sprintf "Invalid concurrency %d: must be at least 1." n)
+            ()
+        in
+        raise (Dune_rpc.Response.Error.E error));
+      let+ () = Scheduler.set_concurrency n in
+      Scheduler.concurrency ()
+    in
+    Handler.implement_request rpc Procedures.Public.set_concurrency f
   in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;

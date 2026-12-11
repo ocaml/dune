@@ -577,6 +577,7 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
       | Runtest -> "runtest"
       | Flush_file_watcher -> "flush"
       | Shutdown -> "shutdown"
+      | Set_concurrency _ -> "set_concurrency"
     in
     Lwt_main.run
       (let open Lwt.Syntax in
@@ -1701,4 +1702,65 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
     mouse click dismissed modal: true
     unavailable message shown: true
     help documents 'I' info: true |}]
+;;
+
+let%expect_test "live concurrency display and +/- keybindings" =
+  with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let next_action () =
+      let p = Monitor_state.next_action state in
+      match Lwt.state p with
+      | Lwt.Return (Some a) -> Some a
+      | _ ->
+        Lwt.cancel p;
+        None
+    in
+    let show_action = function
+      | None -> "none"
+      | Some (Monitor_state.Action.Set_concurrency n) ->
+        Printf.sprintf "Set_concurrency(%d)" n
+      | Some _ -> "other"
+    in
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_progress state Success;
+    ignore (sample ());
+    (* Before concurrency is known (e.g. older server), pressing '+' shows toast *)
+    ignore (Renderer.dispatch_key renderer (`ASCII '+', []));
+    let lines_unavail = sample () in
+    printfn
+      "unavailable toast: %b"
+      (has_text lines_unavail "Live concurrency control unavailable");
+    Monitor_state.set_toast state None;
+    Monitor_state.set_concurrency state (Some 2);
+    Monitor_state.set_active_tab state Jobs;
+    let jobs_lines = sample () in
+    printfn "status has -j 2: %b" (has_text jobs_lines "[-j 2]");
+    printfn "jobs header has -j 2: %b" (has_text jobs_lines "Jobs: 0 / -j 2");
+    (* '+' increments to 3 *)
+    ignore (Renderer.dispatch_key renderer (`ASCII '+', []));
+    printfn "plus: %s" (show_action (next_action ()));
+    (* '-' decrements to 1 *)
+    ignore (Renderer.dispatch_key renderer (`ASCII '-', []));
+    printfn "minus from 2: %s" (show_action (next_action ()));
+    (* '-' at -j 1 clamps and sets info toast without queueing action *)
+    Monitor_state.set_concurrency state (Some 1);
+    ignore (Renderer.dispatch_key renderer (`ASCII '-', []));
+    printfn "minus at 1 action: %s" (show_action (next_action ()));
+    let min_lines = sample () in
+    printfn "min toast: %b" (has_text min_lines "minimum (-j 1)");
+    (* Help screen documents concurrency controls *)
+    ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+    let help_lines = sample () in
+    printfn
+      "help mentions concurrency: %b"
+      (has_text help_lines "'+'/'-' adjust concurrency (-j)"));
+  [%expect
+    {|
+    unavailable toast: true
+    status has -j 2: true
+    jobs header has -j 2: true
+    plus: Set_concurrency(3)
+    minus from 2: Set_concurrency(1)
+    minus at 1 action: none
+    min toast: true
+    help mentions concurrency: true |}]
 ;;

@@ -106,19 +106,19 @@ let%expect_test "status updates stay on the first row, next to help" =
     printfn "gap handles click: %b" (click 3 = `Handled));
   [%expect
     {|
-    |[?]――――――――――――――― Waiting for RPC server ――――――――――――――――――|
-    |[?]――――――――――――― Waiting for RPC server... ―――――――――――――――――|
-    |[?]――――――――――――――― Waiting for RPC server ――――――――――――――――――|
-    |[?]― [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ―――――|
-    |[?]█████░░░░░░] Done: 50% (100000/200000, 100000 left) (jobs|
-    |[?]― [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ―――――|
-    |[?]―――――――― Done: 50% (9/18, 9 left) (jobs: 1) ――――――――――――|
-    |[?]ne|
-    |[?]n|
+    |[?] Waiting for RPC server ―――――――――――――――――――――――――――――――――|
+    |[?] Waiting for RPC server... ――――――――――――――――――――――――――――――|
+    |[?] Waiting for RPC server ―――――――――――――――――――――――――――――――――|
+    |[?] [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ――――――|
+    |[?] [██████░░░░░░] Done: 50% (100000/200000, 100000 left) (j|
+    |[?] [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ――――――|
+    |[?] Done: 50% (9/18, 9 left) (jobs: 1) ――――――――――――――――――――|
+    |[?] D|
+    |[?] |
     |[?]|
     |[?|
     |[|
-    gap handles click: true
+    gap handles click: false
     |}]
 ;;
 
@@ -135,8 +135,8 @@ let%expect_test "failed status clips without wrapping above the tabs" =
     List.iter [ 0; 1 ] ~f:(fun row -> printfn "|%s|" (render_row ~width:20 ~row image)));
   [%expect
     {|
-    |[?]d 2――――――――――――――|
-    | errors, waiting for|
+    |[?] Had 2 errors, wa|
+    | [1] Diagnostics (2)|
     |}]
 ;;
 
@@ -209,21 +209,21 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
   [%expect
     {|
     === Diagnostics tab ===
-    [?]――― [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――
+    [?] [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [-][1/1]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unbound value x
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     === Jobs tab (via Tab) ===
-    [?]――― [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――
+    [?] [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     PID      ELAPSED   COMMAND
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     4242     5.5s      ocamlopt  [31m-c foo.ml
     === Trace tab (via Tab) ===
-    [?]――― [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――
+    [?] [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Trace: /ws/_build/trace.csexp | Events: 1 | Cache: 1 hits / 0 misses
@@ -344,9 +344,9 @@ let%expect_test "empty panes, tab hotkeys, synopsis truncation, and tiny sizes" 
   printfn "tiny sizes rendered cleanly: true";
   [%expect
     {|
-    empty diag: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No diagnostics.
-    empty jobs: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No running jobs.
-    empty trace: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | Trace: <none> | Events: 0 | Cache: n/a ( | ―――――――――――――――――――――――――――――――――――――――― | Waiting for trace events...
+    empty diag: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No diagnostics.
+    empty jobs: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No running jobs.
+    empty trace: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | Trace: <none> | Events: 0 | Cache: n/a ( | ―――――――――――――――――――――――――――――――――――――――― | Waiting for trace events...
     collapsed has ellipsis: true
     tiny sizes rendered cleanly: true |}]
 ;;
@@ -570,7 +570,7 @@ let%expect_test "diagnostics show related messages, badges, warning filter, and 
   [%expect
     {|
     === initial ===
-    [?]―――――――――――――――――――――――――――― Initializing... ――――――――――――――――――――――――――――――――
+    [?] Initializing... ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [1] Diagnostics (1 err, 1 warn)   [2] Jobs (0)   [3] Trace (0)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [-][1/2][PROMOTABLE]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――

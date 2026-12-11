@@ -1119,23 +1119,20 @@ let status_bar ~state ~term_size ~toggle_help =
   and+ pp = Monitor_state.status_pp state
   and+ progress_fraction = Monitor_state.progress_fraction state in
   let width = max 1 w in
-  let status = Drawing.pp_to_image ~w:width pp in
+  let status = Drawing.pp_to_image ~w:width (Pp.hbox pp) in
   let bar =
     match progress_fraction with
     | Some frac when width >= 60 -> render_progress_bar ~width:12 frac
     | _ -> I.empty
   in
+  let remaining = max 0 (w - Ui.layout_width help_button) in
   let status =
     I.hcat [ I.char helper_attr ' ' 1 1; bar; status; I.char helper_attr ' ' 1 1 ]
+    |> I.hsnap ~align:`Left remaining
+    |> I.vsnap ~align:`Top 1
   in
-  Ui.zcat
-    [ Ui.atom
-      @@ I.zcat
-           [ Drawing.hsnap_or_leave ~width status
-           ; Drawing.horizontal_rule ~attr:helper_attr ~w:width
-           ]
-    ; help_button
-    ]
+  let rule = Drawing.horizontal_rule ~attr:helper_attr ~w:remaining in
+  Ui.hcat [ help_button; Ui.atom (I.zcat [ status; rule ]) ]
 ;;
 
 let toast_bar ~state ~term_size =

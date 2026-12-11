@@ -237,7 +237,7 @@ let%expect_test "parser handles adversarial inputs and random chunking identical
       (list [ atom "cache"; atom "hit"; atom "200"; list [ atom "head"; atom "" ] ])
   in
   let valid3 = Csexp.to_string (list [ atom "config"; atom "exit"; atom "300" ]) in
-  let stream = "))" ^ valid1 ^ "999999999:" ^ "!" ^ valid2 ^ "0:" ^ valid3 in
+  let stream = "))" ^ valid1 ^ "999999999999999999!" ^ valid2 ^ "0:" ^ valid3 in
   let parse_all s =
     let p = Trace_tailer.Parser.create () in
     Trace_tailer.Parser.feed p (Bytes.of_string s) ~pos:0 ~len:(String.length s)
@@ -479,4 +479,193 @@ let%expect_test "trace_event parses sandbox and truncates large process stdout/s
     {|
     stdout capped<=2100: true truncated=true targets=default/a.cmx cpu=true rss=true
     sandbox: sandbox/create [50.0ms] create src/dune:12 .sandbox/123 |}]
+;;
+
+let%expect_test "parser recovers cleanly after oversized atom containing open parens" =
+  let big_len = (16 * 1024 * 1024) + 1 in
+  let big_payload = String.make (big_len - 3) ')' ^ "(((" in
+  let oversized_sexp =
+    Csexp.to_string
+      (list
+         [ atom "process"
+         ; atom "finish"
+         ; atom "100"
+         ; list [ atom "stdout"; atom big_payload ]
+         ; list [ atom "stderr"; atom "))))" ]
+         ; list [ atom "exit"; atom "0" ]
+         ])
+  in
+  let follow_up =
+    Csexp.to_string
+      (list
+         [ atom "build"
+         ; atom "build-start"
+         ; atom "200"
+         ; list [ atom "run_id"; atom "42" ]
+         ])
+  in
+  let parser = Trace_tailer.Parser.create () in
+  let collected = ref [] in
+  let feed_chunked s =
+    let bytes = Bytes.unsafe_of_string s in
+    let total = String.length s in
+    let pos = ref 0 in
+    while !pos < total do
+      let len = min 16384 (total - !pos) in
+      let evs = Trace_tailer.Parser.feed parser bytes ~pos:!pos ~len in
+      collected := !collected @ evs;
+      pos := !pos + len
+    done
+  in
+  feed_chunked oversized_sexp;
+  feed_chunked follow_up;
+  (match !collected with
+   | [] -> printfn "<none>"
+   | evs -> List.iter evs ~f:print_event);
+  [%expect {| build/build-start run #42 |}]
+;;
+
+let%expect_test "trace tailer yields to Lwt event loop while reading multi-chunk file" =
+  let path = Stdlib.Filename.temp_file "dune-monitor-yield-" ".csexp" in
+  let ev =
+    Csexp.to_string
+      (list
+         [ atom "build"
+         ; atom "build-start"
+         ; atom "100"
+         ; list [ atom "run_id"; atom "1" ]
+         ])
+  in
+  let copies = 1600 in
+  let oc = open_out_bin path in
+  for _ = 1 to copies do
+    output_string oc ev
+  done;
+  close_out oc;
+  let stop, wake_stop = Lwt.wait () in
+  let done_reading, wake_done = Lwt.wait () in
+  let count = ref 0 in
+  let sibling_spawned = ref false in
+  let sibling_ran = ref false in
+  let sibling_ran_before_eof = ref false in
+  let task =
+    Trace_tailer.run
+      ~path:(Path.External.of_string path)
+      ~stop
+      ~on_reset:(fun () -> ())
+      ~on_events:(fun evs ->
+        if !sibling_ran then sibling_ran_before_eof := true;
+        if not !sibling_spawned
+        then (
+          sibling_spawned := true;
+          Lwt.async (fun () ->
+            let open Lwt.Syntax in
+            let* () = Lwt.pause () in
+            sibling_ran := true;
+            Lwt.return_unit));
+        count := !count + List.length evs;
+        if !count >= copies && Lwt.is_sleeping done_reading
+        then Lwt.wakeup_later wake_done ())
+  in
+  Fun.protect
+    ~finally:(fun () -> if Sys.file_exists path then Sys.remove path)
+    (fun () ->
+       Lwt_main.run
+         (Lwt.pick
+            [ (let open Lwt.Syntax in
+               let* () = done_reading in
+               Lwt.wakeup_later wake_stop ();
+               task)
+            ; Lwt.bind (Lwt_unix.sleep 5.0) (fun () ->
+                Lwt.fail_with "yield test timed out")
+            ]));
+  printfn "events=%d yielded_mid_file=%b" !count !sibling_ran_before_eof;
+  [%expect {| events=1600 yielded_mid_file=true |}]
+;;
+
+let%expect_test "trace tailer resets immediately when trace file is deleted" =
+  let path = Stdlib.Filename.temp_file "dune-monitor-delete-" ".csexp" in
+  let ev1 =
+    list [ atom "build"; atom "build-start"; atom "10"; list [ atom "run_id"; atom "1" ] ]
+  in
+  let oc = open_out_bin path in
+  output_string oc (Csexp.to_string ev1);
+  close_out oc;
+  let log = ref [] in
+  let stop, wake_stop = Lwt.wait () in
+  let got_first, wake_first = Lwt.wait () in
+  let got_delete_reset, wake_delete_reset = Lwt.wait () in
+  let waiting_for_delete_reset = ref false in
+  let task =
+    Trace_tailer.run
+      ~path:(Path.External.of_string path)
+      ~stop
+      ~on_reset:(fun () ->
+        log := "RESET" :: !log;
+        if !waiting_for_delete_reset && Lwt.is_sleeping got_delete_reset
+        then Lwt.wakeup_later wake_delete_reset ())
+      ~on_events:(fun evs ->
+        List.iter evs ~f:(fun ev ->
+          let s = Trace_event.summary ev in
+          log := s :: !log;
+          if String.equal s "build/build-start run #1" && Lwt.is_sleeping got_first
+          then Lwt.wakeup_later wake_first ()))
+  in
+  let wait_or_timeout secs p =
+    Lwt.pick
+      [ Lwt.map (fun () -> true) (Lwt.no_cancel p)
+      ; Lwt.map (fun () -> false) (Lwt_unix.sleep secs)
+      ]
+  in
+  let got_del =
+    Fun.protect
+      ~finally:(fun () -> if Sys.file_exists path then Sys.remove path)
+      (fun () ->
+         Lwt_main.run
+           (let open Lwt.Syntax in
+            let* ok1 = wait_or_timeout 5.0 got_first in
+            if not ok1 then failwith "timed out waiting for first event";
+            (* Delete file without recreating it *)
+            waiting_for_delete_reset := true;
+            Unix.unlink path;
+            let* got_del = wait_or_timeout 1.2 got_delete_reset in
+            Lwt.wakeup_later wake_stop ();
+            let* () = task in
+            Lwt.return got_del))
+  in
+  printfn "reset_on_delete=%b" got_del;
+  List.iter (List.rev !log) ~f:(printfn "%s");
+  [%expect
+    {|
+    reset_on_delete=true
+    RESET
+    build/build-start run #1
+    RESET |}]
+;;
+
+let%expect_test "trace tailer handles Unix errors such as ENAMETOOLONG without crashing" =
+  let long_name = "/" ^ String.make 1024 'a' in
+  let stop, wake_stop = Lwt.wait () in
+  let crashed =
+    Lwt_main.run
+      (Lwt.catch
+         (fun () ->
+            let open Lwt.Syntax in
+            let task =
+              Trace_tailer.run
+                ~path:(Path.External.of_string long_name)
+                ~stop
+                ~on_reset:(fun () -> ())
+                ~on_events:(fun _ -> ())
+            in
+            let* () = Lwt_unix.sleep 0.05 in
+            Lwt.wakeup_later wake_stop ();
+            let* () = task in
+            Lwt.return_false)
+         (function
+           | Unix.Unix_error (ENAMETOOLONG, _, _) -> Lwt.return_true
+           | exn -> Lwt.fail exn))
+  in
+  printfn "crashed_on_enametoolong=%b" crashed;
+  [%expect {| crashed_on_enametoolong=false |}]
 ;;

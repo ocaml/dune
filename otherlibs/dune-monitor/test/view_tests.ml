@@ -1199,3 +1199,63 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
     detail shows command: true
     detail shows stderr: true |}]
 ;;
+
+let%expect_test "promoted badge ignores staged diffs and matches workspace-relative path" =
+  with_view ~size:(80, 14) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_workspace_root state (Some (Path.External.of_string "/ws"));
+    let d_sub =
+      { (make_diag 1 "subdir_dune_diff") with
+        promotion = [ { in_build = "/ws/_build/src/dune"; in_source = "/ws/src/dune" } ]
+      }
+    in
+    let d_root =
+      { (make_diag 2 "root_dune_diff") with
+        promotion = [ { in_build = "/ws/_build/dune"; in_source = "/ws/dune" } ]
+      }
+    in
+    ignore (Monitor_state.apply_diagnostics state [ Add d_sub; Add d_root ]);
+    let count_badge lines badge =
+      List.filter lines ~f:(fun s -> Base.String.is_substring s ~substring:badge)
+      |> List.length
+    in
+    let show label =
+      let lines = sample () in
+      printfn
+        "%s: promoted=%d promotable=%d"
+        label
+        (count_badge lines "[PROMOTED]")
+        (count_badge lines "[PROMOTABLE]")
+    in
+    let promo_ev ~ts ~how dst =
+      let fields =
+        [ Csexp.List [ Atom "src"; Atom ("_build/default/" ^ dst) ]
+        ; Csexp.List [ Atom "dst"; Atom dst ]
+        ]
+        @
+        match how with
+        | None -> []
+        | Some h -> [ Csexp.List [ Atom "how"; Atom h ] ]
+      in
+      Trace_event.of_sexp
+        (Csexp.List (Atom "promote" :: Atom "promote" :: Atom (Int.to_string ts) :: fields))
+      |> Option.value_exn
+    in
+    show "initial";
+    Monitor_state.add_trace_events
+      state
+      [ promo_ev ~ts:100 ~how:(Some "staged") "src/dune" ];
+    show "after staged src/dune";
+    Monitor_state.add_trace_events state [ promo_ev ~ts:200 ~how:None "dune" ];
+    show "after promoting root dune";
+    Monitor_state.add_trace_events
+      state
+      [ promo_ev ~ts:300 ~how:(Some "direct") "src/dune" ];
+    show "after promoting src/dune");
+  [%expect
+    {|
+    initial: promoted=0 promotable=2
+    after staged src/dune: promoted=0 promotable=2
+    after promoting root dune: promoted=1 promotable=1
+    after promoting src/dune: promoted=2 promotable=0 |}]
+;;

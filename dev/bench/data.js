@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797026290645,
+  "lastUpdate": 1797026616145,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517953,6 +517953,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.54783371158,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9ea46301de6d4a76d0f8ddf01aa5256d14ebc747",
+          "message": "test(monitor): reproduce Builds selection leaking across history entries (#17809)\n\nRecord what happens when two Builds entries share a run ID or the\nselected entry leaves the history. This test reproduces selection and\nexpanded details appearing on the wrong entry.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T22:31:57+01:00",
+          "tree_id": "28be4b2b506459637a7f7234d4c3cab896c27e96",
+          "url": "https://github.com/ocaml/dune/commit/9ea46301de6d4a76d0f8ddf01aa5256d14ebc747"
+        },
+        "date": 1797026615047,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.795872122166664,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5267408193666667,
             "unit": "seconds"
           }
         ]

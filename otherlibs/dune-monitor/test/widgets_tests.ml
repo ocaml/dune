@@ -171,6 +171,137 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
     |}]
 ;;
 
+let exercise_scrollbar axis ~track ~padding ~grab =
+  let xy along across =
+    match axis with
+    | `Horizontal -> along, across
+    | `Vertical -> across, along
+  in
+  let body =
+    let letters = "abcdefghijklmnopqrstuvwxyz012345" in
+    match axis with
+    | `Horizontal -> I.string A.empty letters
+    | `Vertical ->
+      List.init (String.length letters) ~f:(fun i -> I.char A.empty letters.[i] 1 1)
+      |> I.vcat
+  in
+  let root =
+    Lwd.observe
+      (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)))
+  in
+  let renderer = Renderer.make () in
+  let rec draw () =
+    let { Scrollbox.ui; _ } = Lwd.quick_sample root in
+    let ui =
+      match axis with
+      | `Horizontal -> Ui.join_x (Ui.space padding 0) ui
+      | `Vertical -> Ui.join_y (Ui.space 0 padding) ui
+    in
+    Renderer.update renderer (xy (padding + track) 2) ui;
+    let image = Renderer.image renderer in
+    if Lwd.is_damaged root then draw () else image
+  in
+  let cell cap image (x, y) =
+    let image =
+      I.crop ~l:x ~t:y image |> I.hsnap 1 ~align:`Left |> I.vsnap 1 ~align:`Top
+    in
+    let buffer = Buffer.create 32 in
+    Notty.Render.to_buffer buffer cap (0, 0) (1, 1) image;
+    Buffer.contents buffer
+  in
+  let print label =
+    let image = draw () in
+    let thumb = cell Notty.Cap.ansi (I.char A.(bg (gray 7)) ' ' 1 1) (0, 0) in
+    let bar =
+      String.init track ~f:(fun i ->
+        if String.equal (cell Notty.Cap.ansi image (xy (padding + i) 1)) thumb
+        then '#'
+        else '.')
+    in
+    printfn "%s: %s |%s|" label (cell Notty.Cap.dumb image (xy padding 0)) bar
+  in
+  let mouse event i =
+    let result = Renderer.dispatch_mouse renderer (event, xy (padding + i) 1, []) in
+    assert (result = `Handled)
+  in
+  print "start";
+  let sb = Lwd.quick_sample root in
+  (match axis with
+   | `Horizontal -> sb.hscroll ~dir:`Right
+   | `Vertical -> sb.vscroll ~dir:`Down);
+  print "step";
+  mouse (`Press `Left) grab;
+  mouse `Drag grab;
+  print "same cell";
+  if track > 2
+  then (
+    mouse `Drag (track / 2);
+    print "middle");
+  mouse `Drag (track - 1);
+  print "end";
+  mouse `Drag 0;
+  print "start again";
+  mouse `Drag track;
+  print "past end";
+  mouse `Release track;
+  Lwd.quick_release root
+;;
+
+let%expect_test "thumb geometry and anchored dragging in padded panes" =
+  List.iter [ `Horizontal; `Vertical ] ~f:(fun axis ->
+    exercise_scrollbar axis ~track:8 ~padding:3 ~grab:1);
+  [%expect
+    {|
+    start: a |##......|
+    step: b |###.....|
+    same cell: n |...###..|
+    middle: y |......##|
+    end: y |......##|
+    start again: j |..###...|
+    past end: y |......##|
+    start: a |##......|
+    step: b |###.....|
+    same cell: n |...###..|
+    middle: y |......##|
+    end: y |......##|
+    start again: j |..###...|
+    past end: y |......##|
+    |}]
+;;
+
+let%expect_test "dragging on short tracks" =
+  List.iter [ 2; 1 ] ~f:(fun track ->
+    List.iter [ `Horizontal; `Vertical ] ~f:(fun axis ->
+      exercise_scrollbar axis ~track ~padding:0 ~grab:0));
+  [%expect
+    {|
+    start: a |#.|
+    step: b |#.|
+    same cell: b |#.|
+    end: r |.#|
+    start again: b |#.|
+    past end: 4 |.#|
+    start: a |#.|
+    step: b |#.|
+    same cell: b |#.|
+    end: r |.#|
+    start again: b |#.|
+    past end: 4 |.#|
+    start: a |#|
+    step: b |#|
+    same cell: b |#|
+    end: b |#|
+    start again: b |#|
+    past end: 5 |#|
+    start: a |#|
+    step: b |#|
+    same cell: b |#|
+    end: b |#|
+    start again: b |#|
+    past end: 5 |#|
+    |}]
+;;
+
 let%expect_test "help toggles and dismisses on keyboard and mouse input" =
   List.iter
     [ 40, 12; 8, 3 ]

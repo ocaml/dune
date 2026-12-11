@@ -416,7 +416,7 @@ let%expect_test "help toggles and dismisses on keyboard and mouse input" =
     [ 40, 12; 8, 3 ]
     ~f:(fun (width, height) ->
       let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (width, height)) in
-      let { Help_box.ui; toggle } =
+      let { Help_box.ui; toggle; close = _ } =
         Help_box.make
           ~helper_attr:A.empty
           ~divider_attr:A.empty
@@ -572,5 +572,47 @@ let%expect_test "scrollbox page, top, and bottom navigation" =
     top: |row 05|
     top: |row 19|
     top: |row 14|
+    top: |row 00| |}]
+;;
+
+let%expect_test "scrollbox burst scrolling and offset clamping across shrink/grow" =
+  let full_body =
+    Ui.atom
+      (List.init 20 ~f:(fun row -> I.string A.empty (Printf.sprintf "row %02d" row))
+       |> I.vcat)
+  in
+  let body = Lwd.var full_body in
+  let root = Lwd.observe (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.get body)) in
+  let renderer = Renderer.make () in
+  let rec draw () =
+    let sb = Lwd.quick_sample root in
+    Renderer.update renderer (10, 5) sb.ui;
+    let img = Renderer.image renderer in
+    if Lwd.is_damaged root
+    then draw ()
+    else (
+      let buf = Buffer.create 9 in
+      Notty.Render.to_buffer buf Notty.Cap.dumb (0, 0) (9, 1) img;
+      printfn "top: |%s|" (String.trim (Buffer.contents buf));
+      sb)
+  in
+  let sb = draw () in
+  sb.vscroll ~dir:`Down;
+  sb.vscroll ~dir:`Down;
+  sb.vscroll ~dir:`Down;
+  let sb = draw () in
+  sb.scroll_bottom ();
+  ignore (draw ());
+  Lwd.set body (Ui.atom (I.string A.empty "short"));
+  ignore (draw ());
+  Lwd.set body full_body;
+  ignore (draw ());
+  Lwd.quick_release root;
+  [%expect
+    {|
+    top: |row 00|
+    top: |row 03|
+    top: |row 15|
+    top: |short|
     top: |row 00| |}]
 ;;

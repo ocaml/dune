@@ -3,6 +3,7 @@ open Import
 type t =
   { ui : Ui.t Lwd.t
   ; toggle : unit -> unit
+  ; close : unit -> unit
   }
 
 val make

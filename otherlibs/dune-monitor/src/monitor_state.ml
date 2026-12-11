@@ -104,6 +104,7 @@ module Trace_summary = struct
     ; watcher_warning : Trace_event.Watcher_warning.t option
     ; server_info : server_info option
     ; trace_path : Path.External.t option
+    ; generation : int
     }
 
   let empty =
@@ -114,6 +115,7 @@ module Trace_summary = struct
     ; watcher_warning = None
     ; server_info = None
     ; trace_path = None
+    ; generation = 0
     }
   ;;
 end
@@ -450,7 +452,12 @@ let reset_trace t =
   then Lwd.set t.promoted_files String.Set.empty;
   Lwd.set t.active_processes Int.Map.empty;
   Lwd.set t.slowest_actions [];
-  Lwd.set t.trace_summary { Trace_summary.empty with trace_path = summary.trace_path }
+  Lwd.set
+    t.trace_summary
+    { Trace_summary.empty with
+      trace_path = summary.trace_path
+    ; generation = summary.generation + 1
+    }
 ;;
 
 let truncate_rounds rounds =

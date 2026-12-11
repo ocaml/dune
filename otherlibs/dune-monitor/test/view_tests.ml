@@ -198,15 +198,15 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
-    [-][1/1]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [-][1/1]―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unbound value x
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     === Jobs tab (via Tab) ===
     [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
     PID      ELAPSED   COMMAND
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     4242     5.5s      ocamlopt  [31m-c foo.ml
     === Trace tab (via Tab) ===
     [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
@@ -529,13 +529,13 @@ let%expect_test "diagnostics show related messages, badges, warning filter, and 
     [?] Initializing... ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [1] Diagnostics (1 err, 1 warn)   [2] Jobs (0)   [3] Trace (0)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
-    [-][1/2][PROMOTABLE]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [-][1/2][PROMOTABLE]―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Type error
     File "foo.ml", line 1, characters 0-0:
     Defined here
-    [-][2/2][WARN]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [-][2/2][WARN]―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unused var
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     selected err collapsed: true
     warning hidden after w: true
     warning restored after w: true |}]
@@ -1258,4 +1258,323 @@ let%expect_test "promoted badge ignores staged diffs and matches workspace-relat
     after staged src/dune: promoted=0 promotable=2
     after promoting root dune: promoted=1 promotable=1
     after promoting src/dune: promoted=2 promotable=0 |}]
+;;
+
+let%expect_test "builds tab handles unsanitized Build_outcome.Other" =
+  with_view ~size:(96, 12) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let ev =
+      parse_trace_event
+        (list
+           [ atom "build"
+           ; atom "build-finish"
+           ; list [ atom "200"; atom "1000000000" ]
+           ; list [ atom "run_id"; atom "1" ]
+           ; list [ atom "outcome"; atom "bad\noutcome" ]
+           ])
+    in
+    Monitor_state.add_trace_events state [ ev ];
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
+    try
+      let lines = sample () in
+      printfn "rendered cleanly: %b" (has_text lines "bad outcome")
+    with
+    | Invalid_argument _ -> printfn "crashed: Invalid_argument");
+  [%expect {| rendered cleanly: true |}]
+;;
+
+let%expect_test "shutdown confirmation cancels on pane keys instead of staying armed" =
+  with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 1 "Err") ]);
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'j', []));
+    let after_j = sample () in
+    printfn "cancelled after j: %b" (has_text after_j "Shutdown cancelled.");
+    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    ignore (sample ());
+    let pending =
+      match Lwt.state (Monitor_state.next_action state) with
+      | Lwt.Return (Some Monitor_state.Action.Shutdown) -> "shutdown"
+      | Lwt.Return (Some _) -> "other"
+      | Lwt.Return None -> "eof"
+      | Lwt.Sleep -> "none"
+      | Lwt.Fail _ -> "fail"
+    in
+    printfn "action after second X: %s" pending);
+  [%expect
+    {|
+    cancelled after j: true
+    action after second X: none |}]
+;;
+
+let%expect_test
+    "p on other tab, stale Enter on diagnostics/builds, and d on collapsed diag"
+  =
+  let dir = Temp.create Dir ~prefix:"dune-monitor-stale" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let src = Filename.concat (Path.to_absolute_filename dir) "a.ml" in
+       let dst = Filename.concat (Path.to_absolute_filename dir) "a.ml.new" in
+       Result.ok_exn (Io.String_path.write_file src "before\n");
+       Result.ok_exn (Io.String_path.write_file dst "after\n");
+       with_view ~size:(80, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
+         Monitor_state.set_connection state Connected;
+         let d1 : Dune_rpc.Private.Diagnostic.t =
+           { (make_diag 1 "Diff error") with
+             promotion = [ { in_build = dst; in_source = src } ]
+           }
+         in
+         ignore (Monitor_state.apply_diagnostics state [ Add d1 ]);
+         ignore (sample ());
+         ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+         (* Collapse d1, then press d: diff preview should become visible *)
+         ignore (Renderer.dispatch_key renderer (`Enter, []));
+         ignore (sample ());
+         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
+         let after_d = sample () in
+         printfn "diff visible on collapsed diag: %b" (has_text after_d "+after");
+         (* Toggle diff preview off before removing d1 to avoid Lwd mutation warning *)
+         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
+         ignore (sample ());
+         (* Switch to Jobs tab, delete d1, then press p *)
+         ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+         ignore (sample ());
+         ignore (Monitor_state.apply_diagnostics state [ Remove d1 ]);
+         ignore (sample ());
+         ignore (Renderer.dispatch_key renderer (`ASCII 'p', []));
+         let p_action =
+           match Lwt.state (Monitor_state.next_action state) with
+           | Lwt.Return (Some (Monitor_state.Action.Promote_files _)) -> "promote"
+           | Lwt.Return (Some _) -> "other"
+           | Lwt.Return None -> "eof"
+           | Lwt.Sleep -> "none"
+           | Lwt.Fail _ -> "fail"
+         in
+         printfn "action after p on Jobs tab: %s" p_action;
+         (* Return to Diagnostics with d1 gone; stale Enter must not be handled *)
+         ignore (Renderer.dispatch_key renderer (`ASCII '1', []));
+         ignore (sample ());
+         printfn
+           "stale Enter handled on Diagnostics: %b"
+           (Renderer.dispatch_key renderer (`Enter, []) = `Handled);
+         (* Builds tab: select run #1, reset_trace, add run #2, press Enter *)
+         let mk_finish id =
+           parse_trace_event
+             (list
+                [ atom "build"
+                ; atom "build-finish"
+                ; list [ atom "100"; atom "1000000000" ]
+                ; list [ atom "run_id"; atom (Int.to_string id) ]
+                ; list [ atom "outcome"; atom "success" ]
+                ])
+         in
+         Monitor_state.add_trace_events state [ mk_finish 1 ];
+         ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
+         ignore (sample ());
+         ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+         ignore (sample ());
+         Monitor_state.reset_trace state;
+         Monitor_state.add_trace_events state [ mk_finish 2 ];
+         ignore (sample ());
+         ignore (Renderer.dispatch_key renderer (`Enter, []));
+         let builds_after_enter = sample () in
+         printfn
+           "new run expanded after stale selected_run: %b"
+           (has_text builds_after_enter "No additional round details.")));
+  [%expect
+    {|
+    diff visible on collapsed diag: true
+    action after p on Jobs tab: none
+    stale Enter handled on Diagnostics: false
+    new run expanded after stale selected_run: true |}]
+;;
+
+let%expect_test "workspace switcher clamps selection on shrink and captures mouse" =
+  with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called ->
+    let module W = Dune_monitor.Workspace_registry.Instance in
+    let mk_ws i : W.t =
+      { root = Path.External.of_string (Printf.sprintf "/ws/%d" i)
+      ; pid = Pid.of_int_exn (1000 + i)
+      ; where = `Unix (Printf.sprintf "/ws/%d/_build/.rpc/dune" i)
+      }
+    in
+    let ws = List.init 5 ~f:mk_ws in
+    Monitor_state.set_workspaces state ws;
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    ignore (sample ());
+    for _ = 1 to 4 do
+      ignore (Renderer.dispatch_key renderer (`ASCII 'j', []))
+    done;
+    ignore (sample ());
+    (* Shrink from 5 to 2 workspaces; visual selection is index 1, pressing k should go to 0 *)
+    Monitor_state.set_workspaces state [ mk_ws 0; mk_ws 1 ];
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'k', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    ignore (sample ());
+    let chosen =
+      Lwt_main.run (Monitor_state.next_workspace_switch state) |> Option.value_exn
+    in
+    printfn "chosen after shrink+k: %s" (Path.External.to_string chosen.root);
+    (* Open Workspace_switcher and click [?] button at (1, 0) *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (1, 0), []));
+    let after_click = sample () in
+    printfn "help opened over switcher: %b" (has_text after_click "Press 'q'");
+    (* Dismiss help if opened, then press q: switcher should close without quitting *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'x', []));
+    let after_x = sample () in
+    printfn
+      "after x: help=%b switcher=%b"
+      (has_text after_x "Press 'q'")
+      (has_text after_x "Workspaces");
+    ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
+    let after_q = sample () in
+    printfn
+      "after q: quit=%b help=%b switcher=%b"
+      !quit_called
+      (has_text after_q "Press 'q'")
+      (has_text after_q "Workspaces"));
+  [%expect
+    {|
+    chosen after shrink+k: /ws/0
+    help opened over switcher: false
+    after x: help=false switcher=true
+    after q: quit=false help=false switcher=false |}]
+;;
+
+let%expect_test "vertical overflow does not trigger spurious horizontal scrollbar" =
+  with_view ~size:(80, 9) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let diags = List.init 5 ~f:(fun i -> make_diag (i + 1) (Printf.sprintf "err %d" i)) in
+    ignore
+      (Monitor_state.apply_diagnostics
+         state
+         (List.map diags ~f:(fun d -> Dune_rpc.Private.Diagnostic.Event.Add d)));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'l', []));
+    let diag_lines = sample () in
+    printfn
+      "diagnostics shifted horizontally on l: %b"
+      (not (has_text diag_lines "[-][1/5]"));
+    let jobs =
+      List.init 10 ~f:(fun i ->
+        Dune_rpc.Private.Job.Event.Start
+          { id = Dune_rpc.Private.Job.Id.create (i + 1)
+          ; pid = 100 + i
+          ; description = Pp.verbatim (Printf.sprintf "cmd %d" i)
+          ; started_at = float_of_int i
+          })
+    in
+    Monitor_state.apply_jobs state jobs;
+    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'l', []));
+    let job_lines = sample () in
+    printfn "jobs shifted horizontally on l: %b" (not (has_text job_lines "PID"));
+    let builds =
+      List.init 10 ~f:(fun i ->
+        parse_trace_event
+          (list
+             [ atom "build"
+             ; atom "build-finish"
+             ; list [ atom "100"; atom "1000000000" ]
+             ; list [ atom "run_id"; atom (Int.to_string (i + 1)) ]
+             ; list [ atom "outcome"; atom "success" ]
+             ]))
+    in
+    Monitor_state.add_trace_events state builds;
+    ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'l', []));
+    let build_lines = sample () in
+    printfn "builds shifted horizontally on l: %b" (not (has_text build_lines "RUN")));
+  [%expect
+    {|
+    diagnostics shifted horizontally on l: false
+    jobs shifted horizontally on l: false
+    builds shifted horizontally on l: false |}]
+;;
+
+let%expect_test
+    "promo_diff distinguishes newline/CRLF/missing diffs and orders -old before +new"
+  =
+  let module Promo_diff = Dune_monitor.Promo_diff in
+  let dir = Temp.create Dir ~prefix:"dune-monitor-pdiff" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let path name = Filename.concat (Path.to_absolute_filename dir) name in
+       let show_line = function
+         | Promo_diff.Header _ -> None
+         | Hunk s -> Some ("Hunk: " ^ s)
+         | Context s -> Some ("Ctx: " ^ s)
+         | Removed s -> Some ("Del: " ^ s)
+         | Added s -> Some ("Add: " ^ s)
+         | Note s -> Some ("Note: " ^ s)
+       in
+       let show label ~in_source ~in_build =
+         let lines =
+           Promo_diff.of_promotion { in_source; in_build } |> List.filter_map ~f:show_line
+         in
+         printfn "%s: %s" label (String.concat ~sep:" | " lines)
+       in
+       let f_nl = path "nl.txt" in
+       let f_nonl = path "nonl.txt" in
+       let f_crlf = path "crlf.txt" in
+       let f_empty = path "empty.txt" in
+       let f_missing = path "missing.txt" in
+       let f_old = path "old.txt" in
+       let f_new = path "new.txt" in
+       Result.ok_exn (Io.String_path.write_file f_nl "foo\n");
+       Result.ok_exn (Io.String_path.write_file f_nonl "foo");
+       Result.ok_exn (Io.String_path.write_file f_crlf "foo\r\n");
+       Result.ok_exn (Io.String_path.write_file f_empty "");
+       Result.ok_exn (Io.String_path.write_file f_old "a\nold\nc\n");
+       Result.ok_exn (Io.String_path.write_file f_new "a\nnew\nc\n");
+       let f_fifo = path "pipe.fifo" in
+       Unix.mkfifo f_fifo 0o600;
+       show "trailing nl" ~in_source:f_nl ~in_build:f_nonl;
+       show "crlf vs lf" ~in_source:f_crlf ~in_build:f_nl;
+       show "missing vs empty" ~in_source:f_missing ~in_build:f_empty;
+       show "replace order" ~in_source:f_old ~in_build:f_new;
+       show "fifo rejected" ~in_source:f_fifo ~in_build:f_new);
+  [%expect
+    {|
+    trailing nl: Note: (files differ only in trailing newline: removed in build target)
+    crlf vs lf: Note: (files differ only in line endings: CRLF vs LF)
+    missing vs empty: Note: (source file missing; build target is empty)
+    replace order: Hunk: @@ -1 +1 @@ | Ctx: a | Del: old | Add: new | Ctx: c
+    fifo rejected: Note: Cannot read source: not a regular file |}]
+;;
+
+let%expect_test "trace view unpauses across reset_trace" =
+  with_view ~size:(100, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_active_tab state Trace;
+    let mk_ev name =
+      parse_trace_event
+        (list [ atom "cache"; atom "hit"; atom "100"; list [ atom "head"; atom name ] ])
+    in
+    Monitor_state.add_trace_events state [ mk_ev "before_reset.cmi" ];
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
+    ignore (sample ());
+    Monitor_state.reset_trace state;
+    Monitor_state.add_trace_events state [ mk_ev "after_reset.cmi" ];
+    let lines = sample () in
+    printfn "paused after reset: %b" (has_text lines "[PAUSED");
+    printfn "new event visible after reset: %b" (has_text lines "after_reset.cmi"));
+  [%expect
+    {|
+    paused after reset: false
+    new event visible after reset: true |}]
 ;;

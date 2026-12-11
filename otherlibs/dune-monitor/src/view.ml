@@ -188,6 +188,8 @@ module Diagnostics_view = struct
       { t with overrides }
     ;;
 
+    let expand_one t id = if is_hidden t id then toggle_one t id else t
+
     let toggle_all t =
       { default_hidden = not t.default_hidden; overrides = Diagnostic_id.Set.empty }
     ;;
@@ -241,11 +243,6 @@ module Diagnostics_view = struct
         String.ends_with ~suffix:("/" ^ dst) in_source)
   ;;
 
-  type handle =
-    { ui : Ui.t Lwd.t
-    ; selected : unit -> Diagnostic.t option
-    }
-
   let make ~state ~term_size =
     let collapse = ref Collapse_state.empty in
     let collapse_version = Lwd.var 0 in
@@ -256,7 +253,7 @@ module Diagnostics_view = struct
     let hide_warnings = Lwd.var false in
     let filter = Filter_bar.create () in
     let selected_id = Lwd.var None in
-    let diff_preview = Lwd.var (None : (Diagnostic.Id.t * I.t) option) in
+    let diff_preview = Lwd.var (None : (Diagnostic.t * I.t) option) in
     let visible_diags_ref = ref [] in
     let diag_y_offsets = ref Diagnostic_id.Map.empty in
     let render_cache = ref Diagnostic_id.Map.empty in
@@ -273,10 +270,6 @@ module Diagnostics_view = struct
           ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id.Set.add acc d.id)
       in
       collapse := Collapse_state.prune !collapse active_ids;
-      (match Lwd.peek diff_preview with
-       | Some (id, _) when not (Diagnostic_id.Set.mem active_ids id) ->
-         Lwd.set diff_preview None
-       | _ -> ());
       let after_warn =
         if hide_warn then List.filter diags ~f:(fun d -> not (is_warning d)) else diags
       in
@@ -290,7 +283,7 @@ module Diagnostics_view = struct
             Filter_bar.contains_ci ~needle:query (diagnostic_search_text d))
       in
       visible_diags_ref := filtered;
-      let w = max 20 w in
+      let w = max 20 (w - 1) in
       let old_cache = !render_cache in
       let new_cache, rendered =
         List.fold_left
@@ -341,7 +334,6 @@ module Diagnostics_view = struct
             messages
             ~init:(max 1 (t_width - 1))
             ~f:(fun acc (_, img) -> max acc (I.width img))
-          |> max t_width
         in
         let _, offsets, rendered_rev =
           List.fold_left
@@ -436,7 +428,7 @@ module Diagnostics_view = struct
                 then header
                 else (
                   match diff_state with
-                  | Some (diff_id, diff_img) when Diagnostic_id.equal diff_id id ->
+                  | Some (diff_diag, diff_img) when Stdlib.( == ) diff_diag diag ->
                     Ui.vcat [ header; Ui.atom msg; Ui.atom diff_img ]
                   | _ -> Ui.vcat [ header; Ui.atom msg ])
               in
@@ -452,75 +444,116 @@ module Diagnostics_view = struct
       match Lwd.peek selected_id with
       | None -> None
       | Some id ->
-        List.find !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
-          Diagnostic_id.equal d.id id)
+        let in_visible =
+          List.exists !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
+            Diagnostic_id.equal d.id id)
+        in
+        if not in_visible
+        then None
+        else
+          List.find
+            (Monitor_state.current_diagnostics state)
+            ~f:(fun (d : Diagnostic.t) -> Diagnostic_id.equal d.id id)
     in
-    let ui =
-      let+ filter_state = Filter_bar.state filter
-      and+ sb = Scrollbox.make scrollbox_state image in
-      let keyboard_handler key =
-        match Filter_bar.handle_key filter key with
-        | `Handled -> `Handled
-        | `Unhandled ->
-          (match key with
-           | `ASCII 'm', _ ->
-             update_collapse Collapse_state.toggle_all;
-             `Handled
-           | `ASCII 'w', _ ->
-             Lwd.set hide_warnings (not (Lwd.peek hide_warnings));
-             `Handled
-           | `ASCII (('n' | 'N') as c), _ ->
-             let dir = if Char.equal c 'n' then `Next else `Prev in
-             let visible =
-               List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
-             in
-             let next =
-               step_selection
-                 ~equal:Diagnostic_id.equal
-                 ~dir
-                 visible
-                 (Lwd.peek selected_id)
-             in
-             Lwd.set selected_id next;
-             Option.iter next ~f:(fun id ->
-               Option.iter (Diagnostic_id.Map.find !diag_y_offsets id) ~f:(fun y ->
-                 sb.scroll_to ~y));
-             `Handled
-           | `ASCII 'd', _ ->
-             (match selected () with
-              | None -> `Unhandled
-              | Some diag ->
-                (match Lwd.peek diff_preview with
-                 | Some (cur_id, _) when Diagnostic_id.equal cur_id diag.id ->
-                   Lwd.set diff_preview None;
-                   `Handled
-                 | _ ->
-                   (match diag.promotion with
-                    | [] -> `Handled
-                    | promos ->
-                      let diff_img =
-                        List.map promos ~f:(fun p ->
-                          Promo_diff.of_promotion p |> Promo_diff.render)
-                        |> I.vcat
-                      in
-                      Lwd.set diff_preview (Some (diag.id, diff_img));
-                      `Handled)))
-           | `Enter, _ ->
-             (match Lwd.peek selected_id with
-              | None -> `Unhandled
-              | Some id ->
-                update_collapse (fun c -> Collapse_state.toggle_one c id);
-                `Handled)
-           | key -> scroll_keyboard_handler sb key)
-      in
-      let body =
-        match Filter_bar.banner filter_state with
-        | None -> sb.ui
-        | Some bar -> Ui.vcat [ bar; sb.ui ]
-      in
-      body |> Ui.keyboard_area keyboard_handler
+    let+ filter_state = Filter_bar.state filter
+    and+ sb = Scrollbox.make scrollbox_state image in
+    let keyboard_handler key =
+      match Filter_bar.handle_key filter key with
+      | `Handled -> `Handled
+      | `Unhandled ->
+        (match key with
+         | `ASCII 'm', _ ->
+           update_collapse Collapse_state.toggle_all;
+           `Handled
+         | `ASCII 'w', _ ->
+           Lwd.set hide_warnings (not (Lwd.peek hide_warnings));
+           `Handled
+         | `ASCII (('n' | 'N') as c), _ ->
+           let dir = if Char.equal c 'n' then `Next else `Prev in
+           let visible =
+             List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
+           in
+           let next =
+             step_selection ~equal:Diagnostic_id.equal ~dir visible (Lwd.peek selected_id)
+           in
+           Lwd.set selected_id next;
+           Option.iter next ~f:(fun id ->
+             Option.iter (Diagnostic_id.Map.find !diag_y_offsets id) ~f:(fun y ->
+               sb.scroll_to ~y));
+           `Handled
+         | `ASCII 'd', _ ->
+           (match selected () with
+            | None -> `Unhandled
+            | Some diag ->
+              (match Lwd.peek diff_preview with
+               | Some (cur_diag, _) when Stdlib.( == ) cur_diag diag ->
+                 Lwd.set diff_preview None;
+                 `Handled
+               | _ ->
+                 (match diag.promotion with
+                  | [] -> `Handled
+                  | promos ->
+                    let diff_img =
+                      List.map promos ~f:(fun p ->
+                        Promo_diff.of_promotion p |> Promo_diff.render)
+                      |> I.vcat
+                    in
+                    Lwd.set diff_preview (Some (diag, diff_img));
+                    if Collapse_state.is_hidden !collapse diag.id
+                    then update_collapse (fun c -> Collapse_state.expand_one c diag.id);
+                    `Handled)))
+         | (`ASCII 'o' | `ASCII 'e'), _ ->
+           (match selected () with
+            | None ->
+              Monitor_state.set_toast
+                state
+                (Some
+                   { Monitor_state.Toast.kind = Error
+                   ; message = "Select a diagnostic with 'n' first to open in editor."
+                   })
+            | Some diag ->
+              (match diag.loc with
+               | None ->
+                 Monitor_state.set_toast
+                   state
+                   (Some
+                      { Monitor_state.Toast.kind = Error
+                      ; message = "Selected diagnostic has no source location."
+                      })
+               | Some loc -> Monitor_state.request_open_loc state loc));
+           `Handled
+         | `ASCII 'p', _ ->
+           (match selected () with
+            | None ->
+              Monitor_state.set_toast
+                state
+                (Some
+                   { Monitor_state.Toast.kind = Error
+                   ; message =
+                       "Select a diagnostic with 'n' first, or press 'P' to promote all."
+                   })
+            | Some diag ->
+              let files =
+                List.map
+                  diag.promotion
+                  ~f:(fun (p : Dune_rpc.Private.Diagnostic.Promotion.t) -> p.in_source)
+              in
+              Monitor_state.enqueue_action state (Promote_files files));
+           `Handled
+         | `Enter, _ ->
+           (match selected () with
+            | None -> `Unhandled
+            | Some diag ->
+              update_collapse (fun c -> Collapse_state.toggle_one c diag.id);
+              `Handled)
+         | key -> scroll_keyboard_handler sb key)
     in
-    { ui; selected }
+    let body =
+      match Filter_bar.banner filter_state with
+      | None -> sb.ui
+      | Some bar -> Ui.vcat [ bar; sb.ui ]
+    in
+    body |> Ui.keyboard_area keyboard_handler
   ;;
 end
 
@@ -640,7 +673,7 @@ module Jobs_view = struct
       and+ expanded = Lwd.get expanded_id
       and+ { Drawing.Size.width = w; _ } = term_size in
       latest_ids := List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id);
-      let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w) in
+      let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
       let live_lines =
         match jobs with
         | [] -> [ I.string dim_attr "No running jobs." ]
@@ -834,6 +867,7 @@ module Trace_view = struct
     | Paused of
         { events : Trace_event.t list
         ; total : int
+        ; generation : int
         }
 
   let attr_of_event (ev : Trace_event.t) =
@@ -866,12 +900,19 @@ module Trace_view = struct
     let category_filter = Lwd.var Category_filter.All in
     let latest_events = ref ([] : Trace_event.t list) in
     let latest_total = ref 0 in
+    let latest_generation = ref 0 in
     let header =
       let+ summary = Monitor_state.trace_summary state
       and+ pstate = Lwd.get pause_state
       and+ filter = Lwd.get category_filter
       and+ { Drawing.Size.width = w; _ } = term_size in
       latest_total := summary.total_events;
+      latest_generation := summary.generation;
+      let pstate =
+        match pstate with
+        | Paused { generation; _ } when generation <> summary.generation -> Live
+        | _ -> pstate
+      in
       let path_str =
         Option.map summary.trace_path ~f:Path.External.to_string
         |> Option.value ~default:"<none>"
@@ -946,6 +987,7 @@ module Trace_view = struct
     in
     let content =
       let+ events = Monitor_state.trace_events state
+      and+ summary = Monitor_state.trace_summary state
       and+ pstate = Lwd.get pause_state
       and+ cat_filter = Lwd.get category_filter
       and+ filter_state = Filter_bar.state filter in
@@ -953,6 +995,7 @@ module Trace_view = struct
       let shown =
         match pstate with
         | Live -> events
+        | Paused { generation; _ } when generation <> summary.generation -> events
         | Paused { events = frozen; _ } -> frozen
       in
       let by_category = List.filter shown ~f:(Category_filter.matches cat_filter) in
@@ -996,8 +1039,13 @@ module Trace_view = struct
          | `ASCII ' ', _ ->
            let next =
              match Lwd.peek pause_state with
-             | Live -> Paused { events = !latest_events; total = !latest_total }
-             | Paused _ -> Live
+             | Paused { generation; _ } when generation = !latest_generation -> Live
+             | Live | Paused _ ->
+               Paused
+                 { events = !latest_events
+                 ; total = !latest_total
+                 ; generation = !latest_generation
+                 }
            in
            Lwd.set pause_state next;
            `Handled
@@ -1099,7 +1147,7 @@ module Builds_view = struct
                "RSS"
                "TRIGGER")
         in
-        let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w) in
+        let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
         let rows =
           List.concat_map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
             let is_selected =
@@ -1124,7 +1172,9 @@ module Builds_view = struct
                   match stats.outcome with
                   | Some Success -> "ok", ok_attr
                   | Some Failure -> "failed", error_attr
-                  | Some other -> Trace_event.Build_outcome.to_string other, helper_attr
+                  | Some other ->
+                    ( Drawing.sanitize_string (Trace_event.Build_outcome.to_string other)
+                    , helper_attr )
                   | None -> "done", helper_attr
                 in
                 let wall_str =
@@ -1195,11 +1245,12 @@ module Builds_view = struct
       | `Enter, _ ->
         let target =
           match Lwd.peek selected_run, !latest_runs with
-          | Some id, _ -> Some id
-          | None, first :: _ ->
+          | Some id, runs when List.exists runs ~f:(Trace_event.Run_id.equal id) ->
+            Some id
+          | _, first :: _ ->
             Lwd.set selected_run (Some first);
             Some first
-          | None, [] -> None
+          | _, [] -> None
         in
         (match target with
          | None -> `Unhandled
@@ -1321,6 +1372,7 @@ module Workspace_switcher = struct
   type t =
     { ui : Ui.t Lwd.t
     ; open_ : unit -> unit
+    ; close : unit -> unit
     }
 
   let make ~state ~term_size =
@@ -1340,6 +1392,7 @@ module Workspace_switcher = struct
       Monitor_state.request_workspaces_refresh state;
       set_enabled true
     in
+    let close () = if Lwd.peek enabled then set_enabled false in
     let ui =
       let+ is_enabled = Lwd.get enabled
       and+ focus = Nottui.Focus.status focus_handle
@@ -1390,18 +1443,26 @@ module Workspace_switcher = struct
                ~title_attr:helper_attr
                ~size
         in
+        let mouse_handler ~x:_ ~y:_ = function
+          | `Left | `Middle | `Right | `Scroll _ -> `Handled
+        in
         let keyboard_handler : Ui.key -> Ui.may_handle = function
           | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
             set_enabled false;
             `Handled
           | (`Arrow `Down | `ASCII 'j'), _ ->
             let count = List.length !latest_workspaces in
-            if count > 0 then Lwd.set selected_idx ((Lwd.peek selected_idx + 1) mod count);
+            if count > 0
+            then (
+              let cur = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
+              Lwd.set selected_idx ((cur + 1) mod count));
             `Handled
           | (`Arrow `Up | `ASCII 'k'), _ ->
             let count = List.length !latest_workspaces in
             if count > 0
-            then Lwd.set selected_idx ((Lwd.peek selected_idx - 1 + count) mod count);
+            then (
+              let cur = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
+              Lwd.set selected_idx ((cur - 1 + count) mod count));
             `Handled
           | `ASCII 'r', _ ->
             Monitor_state.request_workspaces_refresh state;
@@ -1418,15 +1479,91 @@ module Workspace_switcher = struct
             `Handled
           | _ -> `Handled
         in
-        Ui.atom image |> Ui.keyboard_area ~focus keyboard_handler)
+        Ui.atom image
+        |> Ui.mouse_area mouse_handler
+        |> Ui.keyboard_area ~focus keyboard_handler)
     in
-    { ui; open_ }
+    { ui; open_; close }
+  ;;
+end
+
+module Shutdown_confirm = struct
+  type t =
+    { ui : Ui.t Lwd.t
+    ; open_ : unit -> unit
+    ; close : unit -> unit
+    ; is_enabled : unit -> bool
+    ; handle_key : Ui.key -> Ui.may_handle
+    }
+
+  let make ~state ~term_size =
+    let enabled = Lwd.var false in
+    let focus_handle = Nottui.Focus.make () in
+    let set_enabled value =
+      if value
+      then Nottui.Focus.request focus_handle
+      else Nottui.Focus.release focus_handle;
+      Lwd.set enabled value
+    in
+    let open_ () =
+      set_enabled true;
+      Monitor_state.set_toast
+        state
+        (Some
+           { Monitor_state.Toast.kind = Error
+           ; message =
+               "Press 'X' again to shut down Dune server, any other key to cancel."
+           })
+    in
+    let close () = if Lwd.peek enabled then set_enabled false in
+    let is_enabled () = Lwd.peek enabled in
+    let cancel () =
+      set_enabled false;
+      Monitor_state.set_toast
+        state
+        (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." })
+    in
+    let handle_key : Ui.key -> Ui.may_handle = function
+      | `ASCII 'X', _ ->
+        set_enabled false;
+        Monitor_state.enqueue_action state Shutdown;
+        `Handled
+      | _ ->
+        cancel ();
+        `Handled
+    in
+    let ui =
+      let+ is_enabled = Lwd.get enabled
+      and+ focus = Nottui.Focus.status focus_handle
+      and+ size = term_size in
+      if not is_enabled
+      then Ui.empty
+      else (
+        let image =
+          I.vcat
+            [ I.string error_attr "Press 'X' again to shut down Dune server."
+            ; I.string dim_attr "Press any other key or click to cancel."
+            ]
+          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
+          |> Drawing.centered_box
+               ~attr:divider_attr
+               ~title:"Confirm Shutdown"
+               ~title_attr:error_attr
+               ~size
+        in
+        let mouse_handler ~x:_ ~y:_ = function
+          | `Left | `Middle | `Right | `Scroll _ ->
+            cancel ();
+            `Handled
+        in
+        Ui.atom image |> Ui.mouse_area mouse_handler |> Ui.keyboard_area ~focus handle_key)
+    in
+    { ui; open_; close; is_enabled; handle_key }
   ;;
 end
 
 let document ~state ~term_size ~on_quit =
-  let confirm_shutdown = ref false in
-  let { Help_box.ui = help_box; toggle = toggle_help } =
+  let help_box =
     let help_screen_lines =
       [ "Press 'q' to quit"
       ; "Press '?' to toggle this screen"
@@ -1443,6 +1580,22 @@ let document ~state ~term_size ~on_quit =
     Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size
   in
   let workspace_switcher = Workspace_switcher.make ~state ~term_size in
+  let shutdown_confirm = Shutdown_confirm.make ~state ~term_size in
+  let toggle_help () =
+    workspace_switcher.close ();
+    shutdown_confirm.close ();
+    help_box.toggle ()
+  in
+  let open_workspace_switcher () =
+    help_box.close ();
+    shutdown_confirm.close ();
+    workspace_switcher.open_ ()
+  in
+  let open_shutdown_confirm () =
+    help_box.close ();
+    workspace_switcher.close ();
+    shutdown_confirm.open_ ()
+  in
   let diagnostics_view = Diagnostics_view.make ~state ~term_size in
   let jobs_view = Jobs_view.make ~state ~term_size in
   let trace_view = Trace_view.make ~state ~term_size in
@@ -1450,30 +1603,21 @@ let document ~state ~term_size ~on_quit =
   let active_pane =
     let* tab = Monitor_state.active_tab state in
     match tab with
-    | Diagnostics -> diagnostics_view.ui
+    | Diagnostics -> diagnostics_view
     | Jobs -> jobs_view
     | Trace -> trace_view
     | Builds -> builds_view
   in
-  let+ help_ui = help_box
+  let+ help_ui = help_box.ui
   and+ switcher_ui = workspace_switcher.ui
+  and+ shutdown_ui = shutdown_confirm.ui
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
   and+ pane = active_pane in
   let keyboard_handler key =
-    if !confirm_shutdown
-    then (
-      confirm_shutdown := false;
-      match key with
-      | `ASCII 'X', _ ->
-        Monitor_state.enqueue_action state Shutdown;
-        `Handled
-      | _ ->
-        Monitor_state.set_toast
-          state
-          (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." });
-        `Handled)
+    if shutdown_confirm.is_enabled ()
+    then shutdown_confirm.handle_key key
     else (
       match key with
       | `ASCII 'q', _ ->
@@ -1500,44 +1644,6 @@ let document ~state ~term_size ~on_quit =
       | `Tab, _ ->
         Monitor_state.next_tab state;
         `Handled
-      | (`ASCII 'o' | `ASCII 'e'), _ ->
-        (match diagnostics_view.selected () with
-         | None ->
-           Monitor_state.set_toast
-             state
-             (Some
-                { Monitor_state.Toast.kind = Error
-                ; message = "Select a diagnostic with 'n' first to open in editor."
-                })
-         | Some diag ->
-           (match diag.loc with
-            | None ->
-              Monitor_state.set_toast
-                state
-                (Some
-                   { Monitor_state.Toast.kind = Error
-                   ; message = "Selected diagnostic has no source location."
-                   })
-            | Some loc -> Monitor_state.request_open_loc state loc));
-        `Handled
-      | `ASCII 'p', _ ->
-        (match diagnostics_view.selected () with
-         | None ->
-           Monitor_state.set_toast
-             state
-             (Some
-                { Monitor_state.Toast.kind = Error
-                ; message =
-                    "Select a diagnostic with 'n' first, or press 'P' to promote all."
-                })
-         | Some diag ->
-           let files =
-             List.map
-               diag.promotion
-               ~f:(fun (p : Dune_rpc.Private.Diagnostic.Promotion.t) -> p.in_source)
-           in
-           Monitor_state.enqueue_action state (Promote_files files));
-        `Handled
       | `ASCII 'P', _ ->
         Monitor_state.enqueue_action state Promote_all;
         `Handled
@@ -1551,23 +1657,17 @@ let document ~state ~term_size ~on_quit =
         Monitor_state.enqueue_action state Flush_file_watcher;
         `Handled
       | `ASCII 'W', _ ->
-        workspace_switcher.open_ ();
+        open_workspace_switcher ();
         `Handled
       | `ASCII 'X', _ ->
-        confirm_shutdown := true;
-        Monitor_state.set_toast
-          state
-          (Some
-             { Monitor_state.Toast.kind = Error
-             ; message =
-                 "Press 'X' again to shut down Dune server, any other key to cancel."
-             });
+        open_shutdown_confirm ();
         `Handled
       | `Escape, _ ->
         Monitor_state.set_toast state None;
         `Handled
       | _ -> `Unhandled)
   in
-  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; switcher_ui; help_ui ]
+  Ui.zcat
+    [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; switcher_ui; help_ui; shutdown_ui ]
   |> Ui.keyboard_area keyboard_handler
 ;;

@@ -45,22 +45,29 @@ let eq_option_flags specs =
 ;;
 
 let split_eq_options_with ~flags argv =
-  let rec loop acc after_dd = function
+  let rec loop acc ~after_dd ~expect_value = function
     | [] -> List.rev acc
-    | "--" :: rest when not after_dd -> loop ("--" :: acc) true rest
-    | arg :: rest when after_dd -> loop (arg :: acc) true rest
+    | arg :: rest when after_dd ->
+      loop (arg :: acc) ~after_dd:true ~expect_value:false rest
+    | arg :: rest when expect_value ->
+      loop (arg :: acc) ~after_dd:false ~expect_value:false rest
+    | "--" :: rest -> loop ("--" :: acc) ~after_dd:true ~expect_value:false rest
+    | arg :: rest when List.exists flags ~f:(fun (flag, _) -> String.equal flag arg) ->
+      loop (arg :: acc) ~after_dd:false ~expect_value:true rest
     | arg :: rest ->
       let split =
         List.find_map flags ~f:(fun (flag, prefix) ->
           Option.map (String.drop_prefix arg ~prefix) ~f:(fun value -> flag, value))
       in
       (match split with
-       | Some (flag, value) -> loop (value :: flag :: acc) false rest
-       | None -> loop (arg :: acc) false rest)
+       | Some (flag, value) ->
+         loop (value :: flag :: acc) ~after_dd:false ~expect_value:false rest
+       | None -> loop (arg :: acc) ~after_dd:false ~expect_value:false rest)
   in
   match Array.to_list argv with
   | [] -> argv
-  | prog :: args -> Array.of_list (prog :: loop [] false args)
+  | prog :: args ->
+    Array.of_list (prog :: loop [] ~after_dd:false ~expect_value:false args)
 ;;
 
 let default_eq_flags =

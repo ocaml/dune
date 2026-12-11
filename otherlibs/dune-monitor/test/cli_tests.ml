@@ -12,11 +12,15 @@ let%expect_test "split_eq_options splits known options and stops after --" =
   in
   show [ "dune-monitor"; "--root=/tmp/ws"; "--build-dir=" ];
   show [ "dune-monitor"; "--trace-file=a.csexp"; "--unknown=1"; "--"; "--root=/x" ];
+  show [ "dune-monitor"; "--root"; "--build-dir=foo" ];
+  show [ "dune-monitor"; "--root"; "--"; "--build-dir=foo" ];
   show [];
   [%expect
     {|
     ["dune-monitor", "--root", "/tmp/ws", "--build-dir", ""]
     ["dune-monitor", "--trace-file", "a.csexp", "--unknown=1", "--", "--root=/x"]
+    ["dune-monitor", "--root", "--build-dir=foo"]
+    ["dune-monitor", "--root", "--", "--build-dir", "foo"]
     [] |}]
 ;;
 

@@ -12,24 +12,45 @@ let max_file_bytes = 64 * 1024
 let max_diff_lines = 400
 let context_lines = 2
 
+let read_fd_bounded fd =
+  let buf = Buffer.create 1024 in
+  let chunk = Bytes.create 4096 in
+  let limit = max_file_bytes + 1 in
+  let rec loop total =
+    if total >= limit
+    then `Too_large total
+    else (
+      let want = min (Bytes.length chunk) (limit - total) in
+      match Unix.read fd chunk 0 want with
+      | 0 -> `Content (Buffer.contents buf)
+      | n ->
+        Buffer.add_subbytes buf chunk 0 n;
+        loop (total + n)
+      | exception Unix.Unix_error (Unix.EINTR, _, _) -> loop total)
+  in
+  loop 0
+;;
+
 let read_bounded path =
-  if not (Sys.file_exists path)
-  then Ok `Missing
-  else (
-    try
-      let st = Unix.stat path in
-      if st.Unix.st_size > max_file_bytes
-      then Ok (`Too_large st.Unix.st_size)
-      else (
-        match Io.String_path.read_file path with
-        | Error exn -> Error (Printexc.to_string exn)
-        | Ok content ->
-          if String.contains content '\000'
-          then Ok `Binary
-          else Ok (`Lines (String.split_lines content)))
-    with
-    | Sys_error msg -> Error msg
-    | Unix.Unix_error (err, _, _) -> Error (Unix.error_message err))
+  try
+    let fd = Unix.openfile path [ Unix.O_RDONLY; Unix.O_NONBLOCK ] 0 in
+    Fun.protect
+      ~finally:(fun () -> Unix.close fd)
+      (fun () ->
+         let st = Unix.fstat fd in
+         if st.Unix.st_kind <> Unix.S_REG
+         then Error "not a regular file"
+         else if st.Unix.st_size > max_file_bytes
+         then Ok (`Too_large st.Unix.st_size)
+         else (
+           match read_fd_bounded fd with
+           | `Too_large n -> Ok (`Too_large n)
+           | `Content content ->
+             if String.contains content '\000' then Ok `Binary else Ok (`Content content)))
+  with
+  | Unix.Unix_error (Unix.ENOENT, _, _) -> Ok `Missing
+  | Unix.Unix_error (err, _, _) -> Error (Unix.error_message err)
+  | Sys_error msg -> Error msg
 ;;
 
 type op =
@@ -56,9 +77,9 @@ let lcs_ops a b =
     then List.rev acc
     else if i < m && j < n && String.equal a.(i) b.(j)
     then backtrack (Keep a.(i) :: acc) (i + 1) (j + 1)
-    else if j < n && (i = m || dp.(i).(j + 1) >= dp.(i + 1).(j))
-    then backtrack (Add b.(j) :: acc) i (j + 1)
-    else backtrack (Del a.(i) :: acc) (i + 1) j
+    else if i < m && (j = n || dp.(i + 1).(j) >= dp.(i).(j + 1))
+    then backtrack (Del a.(i) :: acc) (i + 1) j
+    else backtrack (Add b.(j) :: acc) i (j + 1)
   in
   backtrack [] 0 0
 ;;
@@ -121,6 +142,26 @@ let diff_lines ~src_name ~dst_name src dst =
     header @ List.rev !out)
 ;;
 
+let ends_with_newline s =
+  let len = String.length s in
+  len > 0 && Char.equal s.[len - 1] '\n'
+;;
+
+let whitespace_only_diff_note ~src ~dst =
+  let nl_diff = not (Bool.equal (ends_with_newline src) (ends_with_newline dst)) in
+  let crlf_diff =
+    not (Bool.equal (String.contains src '\r') (String.contains dst '\r'))
+  in
+  match nl_diff, crlf_diff with
+  | true, true -> "(files differ only in line endings and trailing newline)"
+  | true, false ->
+    if ends_with_newline src
+    then "(files differ only in trailing newline: removed in build target)"
+    else "(files differ only in trailing newline: added in build target)"
+  | false, true -> "(files differ only in line endings: CRLF vs LF)"
+  | false, false -> "(files differ only in line endings)"
+;;
+
 let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
   let src_name = promo.in_source in
   let dst_name = promo.in_build in
@@ -132,9 +173,23 @@ let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
   | Ok (`Too_large n), _ | _, Ok (`Too_large n) ->
     header @ [ Note (Printf.sprintf "(file too large for inline diff: %d bytes)" n) ]
   | Ok `Missing, Ok `Missing -> header @ [ Note "(both files missing)" ]
-  | Ok `Missing, Ok (`Lines dst) -> diff_lines ~src_name ~dst_name [] dst
-  | Ok (`Lines src), Ok `Missing -> diff_lines ~src_name ~dst_name src []
-  | Ok (`Lines src), Ok (`Lines dst) -> diff_lines ~src_name ~dst_name src dst
+  | Ok `Missing, Ok (`Content "") ->
+    header @ [ Note "(source file missing; build target is empty)" ]
+  | Ok (`Content ""), Ok `Missing ->
+    header @ [ Note "(source file is empty; build target missing)" ]
+  | Ok `Missing, Ok (`Content dst) ->
+    diff_lines ~src_name ~dst_name [] (String.split_lines dst)
+  | Ok (`Content src), Ok `Missing ->
+    diff_lines ~src_name ~dst_name (String.split_lines src) []
+  | Ok (`Content src), Ok (`Content dst) ->
+    if String.equal src dst
+    then header @ [ Note "(files are identical)" ]
+    else (
+      let src_lines = String.split_lines src in
+      let dst_lines = String.split_lines dst in
+      if List.equal String.equal src_lines dst_lines
+      then header @ [ Note (whitespace_only_diff_note ~src ~dst) ]
+      else diff_lines ~src_name ~dst_name src_lines dst_lines)
 ;;
 
 let render lines =

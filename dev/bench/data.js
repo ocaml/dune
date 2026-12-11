@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796960716539,
+  "lastUpdate": 1796960939799,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516797,6 +516797,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4346645172133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "153f67801d0fa1769e01e2943ccafb832bfc43ce",
+          "message": "feat(monitor): render related diagnostics, severity badges, and keyboard navigation (#17737)\n\nUpgrade diagnostic rendering and navigation in `dune-monitor` (part of\n#14121):\n- Render `Diagnostic.related` locations and messages in both TUI\n(`Drawing.diagnostic_pp`) and plain mode (`Plain.print_diagnostic`).\n- Show `[WARN]` and `[PROMOTABLE]` badges on diagnostic headers and\nsplit error/warning counts in the Diagnostics tab label.\n- Add keyboard cursor navigation (`n`/`N`), `Enter` to toggle collapse\non the selected diagnostic, `w` to toggle warning visibility, and\nper-diagnostic render memoization.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T11:34:05+08:00",
+          "tree_id": "85bc80c72cfba6e0058e5953cd47b41962014b36",
+          "url": "https://github.com/ocaml/dune/commit/153f67801d0fa1769e01e2943ccafb832bfc43ce"
+        },
+        "date": 1796960938480,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.59496206954667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.33687050017333336,
             "unit": "seconds"
           }
         ]

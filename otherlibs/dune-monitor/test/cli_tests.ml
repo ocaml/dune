@@ -175,3 +175,60 @@ let%expect_test "workspace registry discovers alive instances and formats output
     entry: pid=<PID> root=/ws/proj-a  where=/ws/proj-a/_build/.rpc/dune
     entry: pid=<PID> root=/ws/proj-b  where=127.0.0.1:9999 |}]
 ;;
+
+let%expect_test "workspace registry handles pid <= 0 and non-regular entries" =
+  let module Workspace_registry = Dune_monitor.Workspace_registry in
+  let dir = Temp.create Dir ~prefix:"dune-monitor-reg-bad" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let runtime_dir = Path.to_absolute_filename dir in
+       let env = function
+         | "XDG_RUNTIME_DIR" -> Some runtime_dir
+         | _ -> None
+       in
+       let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
+       Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
+       Unix.mkdir rpc_dir 0o755;
+       Unix.mkdir (Filename.concat rpc_dir "subdir") 0o755;
+       let write_raw name contents =
+         Result.ok_exn (Io.String_path.write_file (Filename.concat rpc_dir name) contents)
+       in
+       let my_pid = Pid.me () in
+       let good_sexp =
+         Csexp.List
+           [ List
+               [ Atom "where"
+               ; Conv.to_sexp
+                   Dune_rpc.Private.Where.sexp
+                   (`Unix "/ws/good/_build/.rpc/dune")
+               ]
+           ; List [ Atom "root"; Atom "/ws/good" ]
+           ; List [ Atom "pid"; Atom (Int.to_string (Pid.to_int my_pid)) ]
+           ]
+       in
+       write_raw "good.csexp" (Csexp.to_string good_sexp);
+       let zero_pid_sexp =
+         Csexp.List
+           [ List
+               [ Atom "where"
+               ; Conv.to_sexp
+                   Dune_rpc.Private.Where.sexp
+                   (`Unix "/ws/zero/_build/.rpc/dune")
+               ]
+           ; List [ Atom "root"; Atom "/ws/zero" ]
+           ; List [ Atom "pid"; Atom "0" ]
+           ]
+       in
+       write_raw "zero.csexp" (Csexp.to_string zero_pid_sexp);
+       match Workspace_registry.discover ~env with
+       | instances ->
+         printfn
+           "ok count=%d roots=%s"
+           (List.length instances)
+           (List.map instances ~f:(fun (i : Workspace_registry.Instance.t) ->
+              Path.External.to_string i.root)
+            |> String.concat ~sep:",")
+       | exception Assert_failure _ -> printfn "raised Assert_failure");
+  [%expect {| ok count=1 roots=/ws/good |}]
+;;

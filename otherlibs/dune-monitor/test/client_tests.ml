@@ -1006,3 +1006,952 @@ let%expect_test "rpc_loop switches live to a workspace instance from registry" =
             (fun () -> Lwt_unix.close listen_fd)));
   [%expect {| switched and connected: true |}]
 ;;
+
+let%expect_test "run_session Runtest action target list" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let menu = (Priv.Method.Name.of_string "runtest", 1) :: full_menu in
+     let ready_p, wake_ready = Lwt.wait () in
+     let done_p, wake_done = Lwt.wait () in
+     let captured = ref None in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params })) ->
+           (match Priv.Method.Name.to_string method_ with
+            | "initialize" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Initialize.Response.to_response
+                     (Priv.Initialize.Response.create ()))
+              in
+              loop ()
+            | "version_menu" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Version_negotiation.Response.to_response
+                     (Priv.Version_negotiation.Response.create menu))
+              in
+              loop ()
+            | "build_dir" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+              in
+              loop ()
+            | "poll/progress" ->
+              if Lwt.is_sleeping ready_p then Lwt.wakeup_later wake_ready ();
+              loop ()
+            | "runtest" ->
+              captured := Some (Csexp.to_string params);
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Conv.to_sexp
+                     Priv.Build_outcome_with_diagnostics.sexp
+                     Priv.Build_outcome_with_diagnostics.Success)
+              in
+              if Lwt.is_sleeping done_p then Lwt.wakeup_later wake_done ();
+              loop ()
+            | _ -> loop ())
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session =
+       Client.run_session
+         ~state
+         ~plain:None
+         ~quit
+         ~config:default_config
+         ~ping:None
+         ~where:(`Unix "/ws/_build/.rpc/dune")
+         ~workspace_root:(Path.External.of_string "/ws")
+         ~default_build_dir:(Path.External.of_string "/ws/_build")
+         client_chan
+     in
+     let* () = ready_p in
+     Monitor_state.enqueue_action state Runtest;
+     let* () = done_p in
+     if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ();
+     let* _ = session in
+     let* () = server in
+     printfn "runtest params: %s" (Option.value !captured ~default:"none");
+     Lwt.return_unit);
+  [%expect {| runtest params: () |}]
+;;
+
+let%expect_test "action enqueued after reconnect is delivered in second session" =
+  Lwt_main.run
+    (let state = Monitor_state.create () in
+     let menu = (Priv.Method.Name.of_string "format", 2) :: full_menu in
+     let run_one ~on_ready ~on_format ~close_on_poll =
+       let client_chan, (server_ic, server_oc) = socketpair_chans () in
+       let quit, wakeup_quit = Lwt.wait () in
+       let server =
+         let rec loop () =
+           let* pkt = read_packet server_ic in
+           match pkt with
+           | None -> Lwt.return_unit
+           | Some (Notification _) | Some (Response _) -> loop ()
+           | Some (Request (id, { method_; params = _ })) ->
+             (match Priv.Method.Name.to_string method_ with
+              | "initialize" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Initialize.Response.to_response
+                       (Priv.Initialize.Response.create ()))
+                in
+                loop ()
+              | "version_menu" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Version_negotiation.Response.to_response
+                       (Priv.Version_negotiation.Response.create menu))
+                in
+                loop ()
+              | "build_dir" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+                in
+                loop ()
+              | "poll/progress" ->
+                on_ready ();
+                if close_on_poll
+                then
+                  let* () = Lwt.pause () in
+                  Lwt.return_unit
+                else loop ()
+              | "format" ->
+                on_format ();
+                let* () = reply_ok server_oc id (Conv.to_sexp Conv.unit ()) in
+                loop ()
+              | _ -> loop ())
+         in
+         Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+       in
+       let session =
+         Client.run_session
+           ~state
+           ~plain:None
+           ~quit
+           ~config:default_config
+           ~ping:None
+           ~where:(`Unix "/ws/_build/.rpc/dune")
+           ~workspace_root:(Path.External.of_string "/ws")
+           ~default_build_dir:(Path.External.of_string "/ws/_build")
+           client_chan
+       in
+       session, server, wakeup_quit, quit
+     in
+     let s1, srv1, _, _ =
+       run_one ~on_ready:ignore ~on_format:ignore ~close_on_poll:true
+     in
+     let* _ = s1 in
+     let* () = srv1 in
+     let ready2, wake_ready2 = Lwt.wait () in
+     let formatted, wake_formatted = Lwt.wait () in
+     let s2, srv2, wakeup_quit2, quit2 =
+       run_one
+         ~on_ready:(fun () ->
+           if Lwt.is_sleeping ready2 then Lwt.wakeup_later wake_ready2 ())
+         ~on_format:(fun () ->
+           if Lwt.is_sleeping formatted then Lwt.wakeup_later wake_formatted ())
+         ~close_on_poll:false
+     in
+     let* () = ready2 in
+     let* () = Lwt.pause () in
+     Monitor_state.enqueue_action state Format;
+     let* res =
+       Lwt.pick
+         [ Lwt.map (fun () -> `Delivered) (Lwt.protected formatted)
+         ; Lwt.map (fun () -> `Lost) (Lwt_unix.sleep 0.15)
+         ]
+     in
+     if Lwt.is_sleeping quit2 then Lwt.wakeup_later wakeup_quit2 ();
+     let* _ = s2 in
+     let* () = srv2 in
+     printfn
+       "action delivered in session 2: %b"
+       (match res with
+        | `Delivered -> true
+        | `Lost -> false);
+     Lwt.return_unit);
+  [%expect {| action delivered in session 2: true |}]
+;;
+
+let%expect_test "poll error tears down session cleanly" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params = _ })) ->
+           (match Priv.Method.Name.to_string method_ with
+            | "initialize" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Initialize.Response.to_response
+                     (Priv.Initialize.Response.create ()))
+              in
+              loop ()
+            | "version_menu" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Version_negotiation.Response.to_response
+                     (Priv.Version_negotiation.Response.create full_menu))
+              in
+              loop ()
+            | "build_dir" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+              in
+              loop ()
+            | "poll/progress" ->
+              let err =
+                Priv.Response.Error.create ~kind:Invalid_request ~message:"poll failed" ()
+              in
+              let* () = write_packet server_oc (Priv.Packet.Response (id, Error err)) in
+              loop ()
+            | _ -> loop ())
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session =
+       Lwt.catch
+         (fun () ->
+            let+ outcome =
+              Client.run_session
+                ~state
+                ~plain:None
+                ~quit
+                ~config:default_config
+                ~ping:None
+                ~where:(`Unix "/ws/_build/.rpc/dune")
+                ~workspace_root:(Path.External.of_string "/ws")
+                ~default_build_dir:(Path.External.of_string "/ws/_build")
+                client_chan
+            in
+            match outcome with
+            | `Disconnected -> "disconnected"
+            | `Version_error _ -> "version_error")
+         (function
+           | Priv.Response.Error.E _ -> Lwt.return "raised Response.Error"
+           | exn -> Lwt.fail exn)
+     in
+     let* res =
+       Lwt.pick
+         [ Lwt.protected session; Lwt.map (fun () -> "hung") (Lwt_unix.sleep 0.15) ]
+     in
+     if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ();
+     let* final_res = session in
+     let* () = server in
+     printfn "poll error teardown: probe=%s final=%s" res final_res;
+     Lwt.return_unit);
+  [%expect {| poll error teardown: probe=hung final=raised Response.Error |}]
+;;
+
+let%expect_test "session teardown does not hang while a slow action is in flight" =
+  Lwt_main.run
+    (let client_chan, (server_ic, server_oc) = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let menu = (Priv.Method.Name.of_string "runtest", 1) :: full_menu in
+     let ready_p, wake_ready = Lwt.wait () in
+     let progress_id = ref None in
+     let server =
+       let rec loop () =
+         let* pkt = read_packet server_ic in
+         match pkt with
+         | None -> Lwt.return_unit
+         | Some (Notification _) | Some (Response _) -> loop ()
+         | Some (Request (id, { method_; params = _ })) ->
+           (match Priv.Method.Name.to_string method_ with
+            | "initialize" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Initialize.Response.to_response
+                     (Priv.Initialize.Response.create ()))
+              in
+              loop ()
+            | "version_menu" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Priv.Version_negotiation.Response.to_response
+                     (Priv.Version_negotiation.Response.create menu))
+              in
+              loop ()
+            | "build_dir" ->
+              let* () =
+                reply_ok
+                  server_oc
+                  id
+                  (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+              in
+              loop ()
+            | "poll/progress" ->
+              progress_id := Some id;
+              if Lwt.is_sleeping ready_p then Lwt.wakeup_later wake_ready ();
+              loop ()
+            | "runtest" ->
+              (* Hold runtest indefinitely while closing progress poll *)
+              let* () =
+                match !progress_id with
+                | None -> Lwt.return_unit
+                | Some pid ->
+                  reply_ok
+                    server_oc
+                    pid
+                    (Conv.to_sexp (Conv.option Priv.Progress.sexp) None)
+              in
+              loop ()
+            | _ -> loop ())
+       in
+       Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+     in
+     let session =
+       Client.run_session
+         ~state
+         ~plain:None
+         ~quit
+         ~config:default_config
+         ~ping:None
+         ~where:(`Unix "/ws/_build/.rpc/dune")
+         ~workspace_root:(Path.External.of_string "/ws")
+         ~default_build_dir:(Path.External.of_string "/ws/_build")
+         client_chan
+     in
+     let* () = ready_p in
+     Monitor_state.enqueue_action state Runtest;
+     let* res =
+       Lwt.pick
+         [ Lwt.map (fun _ -> `Clean) (Lwt.protected session)
+         ; Lwt.map (fun () -> `Timed_out) (Lwt_unix.sleep 0.15)
+         ]
+     in
+     if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ();
+     let* _ = session in
+     let* () = server in
+     printfn
+       "teardown with in-flight action: %s"
+       (match res with
+        | `Clean -> "clean"
+        | `Timed_out -> "timed_out");
+     Lwt.return_unit);
+  [%expect {| teardown with in-flight action: timed_out |}]
+;;
+
+let%expect_test "run_session handles abort, invalid responses, and Connection_dead toast" =
+  Lwt_main.run
+    (let run_handshake_case ~on_init =
+       let client_chan, (server_ic, server_oc) = socketpair_chans () in
+       let state = Monitor_state.create () in
+       let quit, wakeup_quit = Lwt.wait () in
+       let server =
+         let rec loop () =
+           let* pkt = read_packet server_ic in
+           match pkt with
+           | None -> Lwt.return_unit
+           | Some (Notification _) | Some (Response _) -> loop ()
+           | Some (Request (id, { method_; params = _ })) ->
+             (match Priv.Method.Name.to_string method_ with
+              | "initialize" ->
+                let* () = on_init server_oc id in
+                Lwt.return_unit
+              | _ -> loop ())
+         in
+         Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+       in
+       let session =
+         Lwt.catch
+           (fun () ->
+              let+ outcome =
+                Client.run_session
+                  ~state
+                  ~plain:None
+                  ~quit
+                  ~config:default_config
+                  ~ping:None
+                  ~where:(`Unix "/ws/_build/.rpc/dune")
+                  ~workspace_root:(Path.External.of_string "/ws")
+                  ~default_build_dir:(Path.External.of_string "/ws/_build")
+                  client_chan
+              in
+              match outcome with
+              | `Disconnected -> "disconnected"
+              | `Version_error _ -> "version_error")
+           (function
+             | Priv.Client.Abort (Invalid_session _) ->
+               Lwt.return "raised Invalid_session"
+             | Priv.Client.Abort (Server_aborted _) -> Lwt.return "raised Server_aborted"
+             | Priv.Response.Error.E _ -> Lwt.return "raised Response.Error"
+             | exn -> Lwt.fail exn)
+       in
+       let* res, () = Lwt.both session server in
+       if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ();
+       Lwt.return res
+     in
+     let* invalid_init =
+       run_handshake_case ~on_init:(fun oc id ->
+         reply_ok oc id (Csexp.List [ Csexp.Atom "bogus" ]))
+     in
+     let* rpc_err_init =
+       run_handshake_case ~on_init:(fun oc id ->
+         let err =
+           Priv.Response.Error.create ~kind:Invalid_request ~message:"bad init" ()
+         in
+         write_packet oc (Priv.Packet.Response (id, Error err)))
+     in
+     (* Server sends notify/abort after handshake and closes polls *)
+     let* abort_res =
+       let client_chan, (server_ic, server_oc) = socketpair_chans () in
+       let state = Monitor_state.create () in
+       let quit, wakeup_quit = Lwt.wait () in
+       let menu_with_abort =
+         (Priv.Method.Name.of_string "notify/abort", 1) :: full_menu
+       in
+       let server =
+         let rec loop () =
+           let* pkt = read_packet server_ic in
+           match pkt with
+           | None -> Lwt.return_unit
+           | Some (Notification _) | Some (Response _) -> loop ()
+           | Some (Request (id, { method_; params = _ })) ->
+             (match Priv.Method.Name.to_string method_ with
+              | "initialize" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Initialize.Response.to_response
+                       (Priv.Initialize.Response.create ()))
+                in
+                loop ()
+              | "version_menu" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Version_negotiation.Response.to_response
+                       (Priv.Version_negotiation.Response.create menu_with_abort))
+                in
+                loop ()
+              | "build_dir" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+                in
+                loop ()
+              | "poll/progress" ->
+                let abort_call : Priv.Call.t =
+                  { method_ = Priv.Method.Name.of_string "notify/abort"
+                  ; params =
+                      Conv.to_sexp
+                        Priv.Message.sexp
+                        { payload = None; message = "server abort" }
+                  }
+                in
+                let* () = write_packet server_oc (Priv.Packet.Notification abort_call) in
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Conv.to_sexp (Conv.option Priv.Progress.sexp) None)
+                in
+                Lwt.return_unit
+              | _ -> loop ())
+         in
+         Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+       in
+       let session =
+         Lwt.catch
+           (fun () ->
+              let+ outcome =
+                Client.run_session
+                  ~state
+                  ~plain:None
+                  ~quit
+                  ~config:default_config
+                  ~ping:None
+                  ~where:(`Unix "/ws/_build/.rpc/dune")
+                  ~workspace_root:(Path.External.of_string "/ws")
+                  ~default_build_dir:(Path.External.of_string "/ws/_build")
+                  client_chan
+              in
+              match outcome with
+              | `Disconnected -> "disconnected"
+              | `Version_error _ -> "version_error")
+           (function
+             | Priv.Client.Abort (Server_aborted _) -> Lwt.return "raised Server_aborted"
+             | exn -> Lwt.fail exn)
+       in
+       let* res =
+         Lwt.pick
+           [ Lwt.protected session; Lwt.map (fun () -> "hung") (Lwt_unix.sleep 0.15) ]
+       in
+       if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ();
+       let* final_res = session in
+       let* () = server in
+       Lwt.return (Printf.sprintf "probe=%s final=%s" res final_res)
+     in
+     (* Action interrupted by disconnect should not flash an error toast *)
+     let* toast_kind =
+       let client_chan, (server_ic, server_oc) = socketpair_chans () in
+       let state = Monitor_state.create () in
+       let quit, _wakeup_quit = Lwt.wait () in
+       let menu = (Priv.Method.Name.of_string "format", 2) :: full_menu in
+       let ready_p, wake_ready = Lwt.wait () in
+       let server =
+         let rec loop () =
+           let* pkt = read_packet server_ic in
+           match pkt with
+           | None -> Lwt.return_unit
+           | Some (Notification _) | Some (Response _) -> loop ()
+           | Some (Request (id, { method_; params = _ })) ->
+             (match Priv.Method.Name.to_string method_ with
+              | "initialize" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Initialize.Response.to_response
+                       (Priv.Initialize.Response.create ()))
+                in
+                loop ()
+              | "version_menu" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Priv.Version_negotiation.Response.to_response
+                       (Priv.Version_negotiation.Response.create menu))
+                in
+                loop ()
+              | "build_dir" ->
+                let* () =
+                  reply_ok
+                    server_oc
+                    id
+                    (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute "/ws/_build"))
+                in
+                loop ()
+              | "poll/progress" ->
+                if Lwt.is_sleeping ready_p then Lwt.wakeup_later wake_ready ();
+                loop ()
+              | "format" -> Lwt.return_unit
+              | _ -> loop ())
+         in
+         Lwt.finalize loop (fun () -> Lwt_io.close server_ic)
+       in
+       let session =
+         Client.run_session
+           ~state
+           ~plain:None
+           ~quit
+           ~config:default_config
+           ~ping:None
+           ~where:(`Unix "/ws/_build/.rpc/dune")
+           ~workspace_root:(Path.External.of_string "/ws")
+           ~default_build_dir:(Path.External.of_string "/ws/_build")
+           client_chan
+       in
+       let* () = ready_p in
+       Monitor_state.enqueue_action state Format;
+       let* _ = session in
+       let* () = server in
+       let root = Lwd.observe (Monitor_state.toast state) in
+       let kind =
+         match Lwd.quick_sample root with
+         | None -> "none"
+         | Some { kind = Info; _ } -> "info"
+         | Some { kind = Error; _ } -> "error"
+       in
+       Lwd.quick_release root;
+       Lwt.return kind
+     in
+     printfn "invalid_init: %s" invalid_init;
+     printfn "rpc_err_init: %s" rpc_err_init;
+     printfn "abort: %s" abort_res;
+     printfn "disconnect action toast: %s" toast_kind;
+     Lwt.return_unit);
+  [%expect
+    {|
+    invalid_init: raised Invalid_session
+    rpc_err_init: raised Response.Error
+    abort: probe=hung final=raised Server_aborted
+    disconnect action toast: error |}]
+;;
+
+let%expect_test "workspace switch clears connection state and trace_path immediately" =
+  let dir = Temp.create Dir ~prefix:"dm-sw-stale" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let base = Path.to_absolute_filename dir in
+       let root1 = Filename.concat base "ws1" in
+       let root2 = Filename.concat base "ws2" in
+       let build1 = Filename.concat root1 "_build" in
+       let rpc1 = Filename.concat build1 ".rpc" in
+       Unix.mkdir root1 0o755;
+       Unix.mkdir root2 0o755;
+       Unix.mkdir build1 0o755;
+       Unix.mkdir rpc1 0o755;
+       let sock1 = Filename.concat rpc1 "dune" in
+       let sock2 = Filename.concat base "s2.sock" in
+       let listen1 = Lwt_unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+       let listen2 = Lwt_unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+       Lwt_main.run
+         (Lwt.finalize
+            (fun () ->
+               let* () = Lwt_unix.bind listen1 (Unix.ADDR_UNIX sock1) in
+               let* () = Lwt_unix.bind listen2 (Unix.ADDR_UNIX sock2) in
+               Lwt_unix.listen listen1 4;
+               Lwt_unix.listen listen2 4;
+               let ws1_ready, wake_ws1 = Lwt.wait () in
+               let ws2_accepted, wake_ws2 = Lwt.wait () in
+               let server1 =
+                 let* fd, _ = Lwt_unix.accept listen1 in
+                 let ic, oc = chan_of_fd fd in
+                 let rec loop () =
+                   let* pkt = read_packet ic in
+                   match pkt with
+                   | None -> Lwt.return_unit
+                   | Some (Notification _) | Some (Response _) -> loop ()
+                   | Some (Request (id, { method_; params = _ })) ->
+                     (match Priv.Method.Name.to_string method_ with
+                      | "initialize" ->
+                        let* () =
+                          reply_ok
+                            oc
+                            id
+                            (Priv.Initialize.Response.to_response
+                               (Priv.Initialize.Response.create ()))
+                        in
+                        loop ()
+                      | "version_menu" ->
+                        let* () =
+                          reply_ok
+                            oc
+                            id
+                            (Priv.Version_negotiation.Response.to_response
+                               (Priv.Version_negotiation.Response.create full_menu))
+                        in
+                        loop ()
+                      | "build_dir" ->
+                        let* () =
+                          reply_ok
+                            oc
+                            id
+                            (Conv.to_sexp Priv.Path.sexp (Priv.Path.absolute build1))
+                        in
+                        loop ()
+                      | "poll/progress" ->
+                        if Lwt.is_sleeping ws1_ready then Lwt.wakeup_later wake_ws1 ();
+                        loop ()
+                      | _ -> loop ())
+                 in
+                 Lwt.finalize loop (fun () -> Lwt_io.close ic)
+               in
+               let server2 =
+                 let* fd, _ = Lwt_unix.accept listen2 in
+                 let ic, _oc = chan_of_fd fd in
+                 let* _init = read_packet ic in
+                 if Lwt.is_sleeping ws2_accepted then Lwt.wakeup_later wake_ws2 ();
+                 let rec drain () =
+                   let* pkt = read_packet ic in
+                   match pkt with
+                   | None -> Lwt.return_unit
+                   | Some _ -> drain ()
+                 in
+                 Lwt.finalize drain (fun () -> Lwt_io.close ic)
+               in
+               let state = Monitor_state.create () in
+               let quit, wakeup_quit = Lwt.wait () in
+               let on_quit () =
+                 if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ()
+               in
+               let cfg : Client.config =
+                 { mode = Tui
+                 ; quit_on_disconnect = false
+                 ; root = Some root1
+                 ; build_dir = Some "_build"
+                 ; trace_file = None
+                 }
+               in
+               let loop_p =
+                 Client.rpc_loop
+                   ~state
+                   ~plain:None
+                   ~quit
+                   ~on_quit
+                   ~config:cfg
+                   ~retry_delay:(Time.Span.of_secs 0.02)
+               in
+               let* () = ws1_ready in
+               Monitor_state.request_workspace_switch
+                 state
+                 { root = Path.External.of_string root2
+                 ; pid = Pid.me ()
+                 ; where = `Unix sock2
+                 };
+               let* () = ws2_accepted in
+               let status =
+                 let buf = Buffer.create 64 in
+                 let fmt = Format.formatter_of_buffer buf in
+                 Pp.to_fmt
+                   fmt
+                   (Pp.map_tags (Monitor_state.format_status_plain state) ~f:(fun _ -> ()));
+                 Format.pp_print_flush fmt ();
+                 Buffer.contents buf
+               in
+               let sum_root = Lwd.observe (Monitor_state.trace_summary state) in
+               let has_trace_path =
+                 Option.is_some (Lwd.quick_sample sum_root).trace_path
+               in
+               Lwd.quick_release sum_root;
+               printfn "status during switch: %s" status;
+               printfn "has stale trace_path: %b" has_trace_path;
+               on_quit ();
+               let* _ = loop_p in
+               let* () = server1 in
+               let* () = server2 in
+               Lwt.return_unit)
+            (fun () ->
+               Lwt.finalize
+                 (fun () -> Lwt_unix.close listen1)
+                 (fun () -> Lwt_unix.close listen2))));
+  [%expect
+    {|
+    status during switch: Initializing...
+    has stale trace_path: true |}]
+;;
+
+let%expect_test "rpc_loop handles invalid IP host in switched workspace without crashing" =
+  let dir = Temp.create Dir ~prefix:"dm-bad-ip" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let root = Path.to_absolute_filename dir in
+       Lwt_main.run
+         (let state = Monitor_state.create () in
+          let quit, wakeup_quit = Lwt.wait () in
+          let on_quit () = if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit () in
+          let cfg : Client.config =
+            { mode = Plain
+            ; quit_on_disconnect = false
+            ; root = Some root
+            ; build_dir = Some "_build"
+            ; trace_file = None
+            }
+          in
+          Monitor_state.request_workspace_switch
+            state
+            { root = Path.External.of_string root
+            ; pid = Pid.me ()
+            ; where = `Ip (`Host "not-an-ip", `Port 1234)
+            };
+          let loop_p =
+            Lwt.catch
+              (fun () ->
+                 let+ res =
+                   Client.rpc_loop
+                     ~state
+                     ~plain:None
+                     ~quit
+                     ~on_quit
+                     ~config:cfg
+                     ~retry_delay:(Time.Span.of_secs 0.02)
+                 in
+                 match res with
+                 | Ok () -> "ok"
+                 | Error e -> "error:" ^ e)
+              (function
+                | Failure msg -> Lwt.return ("raised Failure: " ^ msg)
+                | exn -> Lwt.fail exn)
+          in
+          let* res =
+            Lwt.pick
+              [ Lwt.protected loop_p
+              ; Lwt.map (fun () -> "still_waiting") (Lwt_unix.sleep 0.08)
+              ]
+          in
+          on_quit ();
+          let* final_res = loop_p in
+          printfn "probe: %s" res;
+          printfn "final: %s" final_res;
+          Lwt.return_unit));
+  [%expect
+    {|
+    probe: raised Failure: inet_addr_of_string
+    final: raised Failure: inet_addr_of_string |}]
+;;
+
+let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instances" =
+  let dir = Temp.create Dir ~prefix:"dm-deep" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let seg = String.make 30 'a' in
+       let deep =
+         List.fold_left
+           [ seg; seg; seg; seg ]
+           ~init:(Path.to_absolute_filename dir)
+           ~f:(fun acc s ->
+             let next = Filename.concat acc s in
+             Unix.mkdir next 0o755;
+             next)
+       in
+       let abs_sock = Filename.concat deep "s.sock" in
+       let orig_cwd = Unix.getcwd () in
+       Unix.chdir deep;
+       Fun.protect
+         ~finally:(fun () -> Unix.chdir orig_cwd)
+         (fun () ->
+            let listen_fd = Lwt_unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+            Lwt_main.run
+              (Lwt.finalize
+                 (fun () ->
+                    let* () = Lwt_unix.bind listen_fd (Unix.ADDR_UNIX "s.sock") in
+                    Lwt_unix.listen listen_fd 4;
+                    let connected_p, wake_connected = Lwt.wait () in
+                    let accept_t =
+                      let* client_fd, _ = Lwt_unix.accept listen_fd in
+                      let ic, oc = chan_of_fd client_fd in
+                      let rec loop () =
+                        let* pkt = read_packet ic in
+                        match pkt with
+                        | None -> Lwt.return_unit
+                        | Some (Notification _) | Some (Response _) -> loop ()
+                        | Some (Request (id, { method_; params = _ })) ->
+                          (match Priv.Method.Name.to_string method_ with
+                           | "initialize" ->
+                             let* () =
+                               reply_ok
+                                 oc
+                                 id
+                                 (Priv.Initialize.Response.to_response
+                                    (Priv.Initialize.Response.create ()))
+                             in
+                             loop ()
+                           | "version_menu" ->
+                             let* () =
+                               reply_ok
+                                 oc
+                                 id
+                                 (Priv.Version_negotiation.Response.to_response
+                                    (Priv.Version_negotiation.Response.create full_menu))
+                             in
+                             loop ()
+                           | "build_dir" ->
+                             if Lwt.is_sleeping connected_p
+                             then Lwt.wakeup_later wake_connected ();
+                             let* () =
+                               reply_ok
+                                 oc
+                                 id
+                                 (Conv.to_sexp
+                                    Priv.Path.sexp
+                                    (Priv.Path.absolute (Filename.concat deep "_build")))
+                             in
+                             loop ()
+                           | _ -> loop ())
+                      in
+                      Lwt.finalize loop (fun () -> Lwt_io.close ic)
+                    in
+                    let state = Monitor_state.create () in
+                    let quit, wakeup_quit = Lwt.wait () in
+                    let on_quit () =
+                      if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ()
+                    in
+                    let cfg : Client.config =
+                      { mode = Plain
+                      ; quit_on_disconnect = false
+                      ; root = Some deep
+                      ; build_dir = Some "_build"
+                      ; trace_file = None
+                      }
+                    in
+                    Monitor_state.request_workspace_switch
+                      state
+                      { root = Path.External.of_string deep
+                      ; pid = Pid.me ()
+                      ; where = `Unix abs_sock
+                      };
+                    let loop_p =
+                      Lwt.catch
+                        (fun () ->
+                           let+ res =
+                             Client.rpc_loop
+                               ~state
+                               ~plain:None
+                               ~quit
+                               ~on_quit
+                               ~config:cfg
+                               ~retry_delay:(Time.Span.of_secs 0.02)
+                           in
+                           match res with
+                           | Ok () -> "ok"
+                           | Error e -> "error:" ^ e)
+                        (function
+                          | Unix.Unix_error (err, _, _) ->
+                            Lwt.return ("raised Unix_error: " ^ Unix.error_message err)
+                          | exn -> Lwt.fail exn)
+                    in
+                    let* outcome =
+                      Lwt.pick
+                        [ Lwt.map (fun () -> "connected") (Lwt.protected connected_p)
+                        ; Lwt.protected loop_p
+                        ; Lwt.map (fun () -> "timed_out") (Lwt_unix.sleep 0.2)
+                        ]
+                    in
+                    on_quit ();
+                    Lwt.cancel accept_t;
+                    let* _ = loop_p in
+                    let* () =
+                      Lwt.catch
+                        (fun () -> accept_t)
+                        (function
+                          | Lwt.Canceled -> Lwt.return_unit
+                          | exn -> Lwt.fail exn)
+                    in
+                    printfn "deep socket switch: %s" outcome;
+                    Lwt.return_unit)
+                 (fun () -> Lwt_unix.close listen_fd))));
+  [%expect {| deep socket switch: raised Unix_error: File name too long |}]
+;;

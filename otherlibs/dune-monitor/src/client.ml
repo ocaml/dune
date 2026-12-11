@@ -816,6 +816,7 @@ let run config =
          in
          to_exit_code res
        | Tui ->
+         let { workspace_root; _ } = resolve_root_and_build_dir config in
          let rpc_task =
            Lwt.finalize
              (fun () ->
@@ -832,7 +833,7 @@ let run config =
          in
          let tui_task =
            Lwt.finalize
-             (fun () -> Tui.run ~state ~quit ~on_quit)
+             (fun () -> Tui.run ~state ~workspace_root ~quit ~on_quit)
              (fun () ->
                 on_quit ();
                 Lwt.return_unit)

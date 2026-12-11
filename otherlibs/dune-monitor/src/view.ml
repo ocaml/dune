@@ -1239,7 +1239,7 @@ let document ~state ~term_size ~on_quit =
       ; "Press '?' to toggle this screen"
       ; "Press '1' / '2' / '3' / '4' or Tab to switch panes"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
-      ; "Diagnostics: 'n'/'N' select, Enter toggle, 'd' diff, 'm' all, 'w' warns"
+      ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Builds: 'n'/'N' select round, Enter toggle performance breakdown"
@@ -1303,6 +1303,26 @@ let document ~state ~term_size ~on_quit =
         `Handled
       | `Tab, _ ->
         Monitor_state.next_tab state;
+        `Handled
+      | (`ASCII 'o' | `ASCII 'e'), _ ->
+        (match diagnostics_view.selected () with
+         | None ->
+           Monitor_state.set_toast
+             state
+             (Some
+                { Monitor_state.Toast.kind = Error
+                ; message = "Select a diagnostic with 'n' first to open in editor."
+                })
+         | Some diag ->
+           (match diag.loc with
+            | None ->
+              Monitor_state.set_toast
+                state
+                (Some
+                   { Monitor_state.Toast.kind = Error
+                   ; message = "Selected diagnostic has no source location."
+                   })
+            | Some loc -> Monitor_state.request_open_loc state loc));
         `Handled
       | `ASCII 'p', _ ->
         (match diagnostics_view.selected () with

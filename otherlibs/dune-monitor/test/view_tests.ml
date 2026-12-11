@@ -987,3 +987,77 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
     q closed modal without quitting: quit=false title_visible=false
     switched to: /ws/beta (pid 2002) |}]
 ;;
+
+let%expect_test "editor command builder and o/e diagnostic keybindings" =
+  let module Editor = Dune_monitor.Editor in
+  let env pairs key = List.assoc pairs key in
+  let show_opt label = function
+    | None -> printfn "%s: none" label
+    | Some s -> printfn "%s: %s" label s
+  in
+  show_opt
+    "visual wins"
+    (Editor.resolve_editor ~env:(env [ "VISUAL", "nvim"; "EDITOR", "vi" ]));
+  show_opt
+    "fallback to editor"
+    (Editor.resolve_editor ~env:(env [ "VISUAL", "   "; "EDITOR", "emacs -nw" ]));
+  show_opt "unset" (Editor.resolve_editor ~env:(env []));
+  let ws = Path.External.of_string "/ws" in
+  let mk_loc fname lnum : Lexbuf.Loc.t =
+    let pos = { Lexing.pos_fname = fname; pos_lnum = lnum; pos_bol = 0; pos_cnum = 0 } in
+    { start = pos; stop = pos }
+  in
+  let show_cmd label editor loc =
+    match Editor.target_of_loc ~workspace_root:ws loc with
+    | None -> printfn "%s: no target" label
+    | Some target ->
+      (match Editor.build_command ~editor target with
+       | None -> printfn "%s: no cmd" label
+       | Some { prog; args } ->
+         printfn "%s: %s [%s]" label prog (String.concat ~sep:", " args))
+  in
+  show_cmd "nvim relative" "nvim -u NONE" (mk_loc "src/foo.ml" 42);
+  show_cmd "code goto" "code -w" (mk_loc "/abs/bar.ml" 7);
+  show_cmd "hx colon" "hx" (mk_loc "lib/baz.ml" 15);
+  show_cmd "no line" "vim" (mk_loc "src/foo.ml" 0);
+  show_cmd "empty fname" "vim" (mk_loc "" 5);
+  with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let d_noloc = make_diag 1 "No loc error" in
+    let d_loc : Dune_rpc.Private.Diagnostic.t =
+      { (make_diag 2 "Located error") with loc = Some (mk_loc "src/main.ml" 19) }
+    in
+    ignore (Monitor_state.apply_diagnostics state [ Add d_noloc; Add d_loc ]);
+    ignore (sample ());
+    (* Pressing o without selection shows error toast *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'o', []));
+    let lines1 = sample () in
+    printfn
+      "toast without selection: %b"
+      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Select a diagnostic"));
+    (* Select d_noloc and press o -> no source location toast *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'o', []));
+    let lines2 = sample () in
+    printfn
+      "toast without loc: %b"
+      (List.exists lines2 ~f:(fun s -> contains_sub s ~sub:"no source location"));
+    (* Select d_loc and press e -> queues loc *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'e', []));
+    let queued = Lwt_main.run (Monitor_state.next_open_loc state) |> Option.value_exn in
+    printfn "queued loc: %s:%d" queued.start.pos_fname queued.start.pos_lnum);
+  [%expect
+    {|
+    visual wins: nvim
+    fallback to editor: emacs -nw
+    unset: none
+    nvim relative: nvim [-u, NONE, +42, /ws/src/foo.ml]
+    code goto: code [-w, --goto, /abs/bar.ml:7]
+    hx colon: hx [/ws/lib/baz.ml:15]
+    no line: vim [/ws/src/foo.ml]
+    empty fname: no target
+    toast without selection: true
+    toast without loc: true
+    queued loc: src/main.ml:19 |}]
+;;

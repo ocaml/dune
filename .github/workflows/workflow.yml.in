@@ -223,6 +223,8 @@ jobs:
             run: nix develop -i -s CI true -c make test-utop
           - name: MDX Tests
             run: nix develop -i -s CI true -c make test-mdx
+          - name: dune-monitor Tests
+            run: nix develop -i -s CI true -c make test-dune-monitor
           - name: cinaps Tests
             run: nix develop -i -s CI true -c make test-cinaps
     runs-on: ubuntu-latest

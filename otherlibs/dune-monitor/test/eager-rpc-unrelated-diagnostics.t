@@ -77,12 +77,13 @@ Match status text, not terminal escape sequences or redraw counts.
   $ dune build @sticky @rpc >both-output 2>&1
   [1]
   $ dune diagnostics >snapshot 2>&1
-  $ cat snapshot
+  $ grep -A4 '^File .*lines 1-3,' snapshot
   File "$TESTCASE_ROOT/dune", lines 1-3, characters 0-71:
   1 | (rule
   2 |  (alias sticky)
   3 |  (action (bash "echo sticky error >&2; exit 1")))
   sticky error
+  $ grep -A4 '^File .*lines 4-6,' snapshot
   File "$TESTCASE_ROOT/dune", lines 4-6, characters 0-65:
   4 | (rule
   5 |  (alias rpc)

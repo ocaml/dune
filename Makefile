@@ -95,6 +95,10 @@ index: $(BIN)
 test: $(BIN)
 	$(BIN) runtest
 
+.PHONY: test-dune-monitor
+test-dune-monitor: $(BIN)
+	$(BIN) build @runtest-dune-monitor
+
 test-core: $(BIN)
 	$(BIN) build @runtest-core
 

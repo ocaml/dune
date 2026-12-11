@@ -143,6 +143,23 @@ reading the root shard definitions.
   $ awk '$2 ~ /^otherlibs\/[^/]+$/ { print $2 }' "$aliases" | LC_ALL=C sort \
   >   | diff -u "$TMPDIR/dirs" -
 
+Ordinary root @runtest-<shard> aliases and the direct keys of
+nix/test-deps.nix's shards must match in both directions. core, rocq and
+rocq-native have bespoke shells; oxcaml uses the ox shell instead. Read the
+keys using the file's indentation, without needing Nix to run this lint.
+Keep duplicates visible rather than silently deduplicating either list.
+
+  $ awk '/^ \(name runtest-/ {
+  >        sub(/^runtest-/, "", $2); sub(/\).*/, "", $2)
+  >        if ($2 !~ /^(core|rocq|rocq-native|oxcaml)$/) print $2
+  >      }' dune-file | LC_ALL=C sort > "$TMPDIR/runtest-shards"
+  $ awk '/^  shards = /,/^  };$/ {
+  >        if ($0 ~ /^    [a-zA-Z0-9_-]+ =/) print $1
+  >      }' nix/test-deps.nix | LC_ALL=C sort > "$TMPDIR/nix-shards"
+  $ uniq -d "$TMPDIR/runtest-shards"
+  $ uniq -d "$TMPDIR/nix-shards"
+  $ diff -u "$TMPDIR/runtest-shards" "$TMPDIR/nix-shards"
+
 Every cram test is part of either @runtest-core or a shard.
 
   $ find . -name '.cram.*' -prune -o -name '*.t' -print -prune \

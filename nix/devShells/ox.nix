@@ -87,22 +87,23 @@ in
     excludeTestNativeBuildInputs = [ "opam" ];
     excludeOcamlLibs = [
       "lwd"
-      "mdx"
       "merlin"
       "nottui"
       "notty-community"
       "ocaml-index"
-      "ocaml-lsp-server"
       "ppx_quick_test"
+      "sherlodoc"
+      "utop"
     ];
-    extraBuildInputs =
-      pkgs:
-      [ pkgs.tree ]
-      ++ (with pkgs.ocamlPackages; [
-        js_of_ocaml
-        js_of_ocaml-compiler
-        wasm_of_ocaml-compiler
-      ]);
+    shards = [
+      "js"
+      "wasm"
+      "odoc"
+      "menhir"
+      "ctypes"
+      "cinaps"
+    ];
+    extraBuildInputs = pkgs: [ pkgs.tree ];
     packageOverrides =
       oself: osuper:
       (oxcaml-setup.packageSet oself osuper)

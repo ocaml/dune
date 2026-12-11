@@ -12,10 +12,9 @@ let render_row ~width ~row image =
   Buffer.contents buffer
 ;;
 
-let render_lines (width, height) image =
+let render_rows (width, height) image =
   let image = I.zcat [ image; I.char A.empty ' ' width height ] in
-  List.init height ~f:(fun row -> String.trim (render_row ~width ~row image))
-  |> List.filter ~f:(fun s -> not (String.is_empty s))
+  List.init height ~f:(fun row -> render_row ~width ~row image)
 ;;
 
 let make_diag id msg : Dune_rpc.Private.Diagnostic.t =
@@ -47,7 +46,7 @@ let with_view_at_size term_size f =
       let img = Renderer.image renderer in
       if Lwd.is_damaged root then stabilize () else img
     in
-    render_lines size (stabilize ())
+    render_rows size (stabilize ())
   in
   Fun.protect
     ~finally:(fun () -> Lwd.quick_release root)
@@ -55,7 +54,13 @@ let with_view_at_size term_size f =
 ;;
 
 let with_view ~size f =
-  with_view_at_size (Lwd.var (Dune_monitor.Drawing.Size.of_pair size)) f
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair size) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called ->
+    let lines () =
+      List.map (sample ()) ~f:String.trim
+      |> List.filter ~f:(fun s -> not (String.is_empty s))
+    in
+    f ~state ~renderer ~sample:lines ~quit_called)
 ;;
 
 let%expect_test "status updates stay on the first row, next to help" =
@@ -109,9 +114,9 @@ let%expect_test "status updates stay on the first row, next to help" =
     |[?] Waiting for RPC server ―――――――――――――――――――――――――――――――――|
     |[?] Waiting for RPC server... ――――――――――――――――――――――――――――――|
     |[?] Waiting for RPC server ―――――――――――――――――――――――――――――――――|
-    |[?] [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ――――――|
-    |[?] [██████░░░░░░] Done: 50% (100000/200000, 100000 left) (j|
-    |[?] [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ――――――|
+    |[?] Done: 50% (9/18, 9 left) (jobs: 1) ―――――――――――――――――――――|
+    |[?] Done: 50% (100000/200000, 100000 left) (jobs: 1) ―――――――|
+    |[?] Done: 50% (9/18, 9 left) (jobs: 1) ―――――――――――――――――――――|
     |[?] Done: 50% (9/18, 9 left) (jobs: 1) ――――――――――――――――――――|
     |[?] D|
     |[?] |
@@ -209,23 +214,23 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
   [%expect
     {|
     === Diagnostics tab ===
-    [?] [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――
+    [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
     [-][1/1]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unbound value x
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     === Jobs tab (via Tab) ===
-    [?] [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――
+    [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
     PID      ELAPSED   COMMAND
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     4242     5.5s      ocamlopt  [31m-c foo.ml
     === Trace tab (via Tab) ===
-    [?] [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――
+    [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
     Trace: /ws/_build/trace.csexp | Events: 1 | Cache: 1 hits / 0 misses
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     cache/hit hit foo.cmi
@@ -1169,27 +1174,60 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
     queued loc: src/main.ml:19 |}]
 ;;
 
-let%expect_test "status bar shows visual progress bar" =
-  with_view ~size:(96, 12) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+let%expect_test "progress replaces the tab separator without displacing the pane" =
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (8, 5)) in
+  with_view_at_size term_size (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
-    Monitor_state.set_progress
-      state
-      (In_progress
-         { complete = 3
-         ; remaining = 1
-         ; failed = 0
-         ; running_jobs = 2
-         ; goals = 1
-         ; run = Some 5
-         ; started_at = None
-         ; action_duration = 0.0
-         });
-    let lines = sample () in
-    printfn
-      "progress bar shown (75%% = 9/12 blocks): %b"
-      (List.exists lines ~f:(fun s ->
-         contains_sub s ~sub:"[█████████░░░]" && contains_sub s ~sub:"Done: 75%")));
-  [%expect {| progress bar shown (75% = 9/12 blocks): true |}]
+    let progress complete remaining =
+      Monitor_state.set_progress
+        state
+        (In_progress
+           { complete
+           ; remaining
+           ; failed = 0
+           ; running_jobs = 0
+           ; goals = 1
+           ; run = None
+           ; started_at = None
+           ; action_duration = 0.0
+           })
+    in
+    let show () =
+      match sample () with
+      | _status :: tabs :: separator :: pane :: _ ->
+        printfn "|%s|%s|%s|" tabs separator pane
+      | rows -> List.iter rows ~f:(printfn "|%s|")
+    in
+    progress 0 0;
+    show ();
+    progress 0 2;
+    show ();
+    progress 1 1;
+    show ();
+    Lwd.set term_size { width = 5; height = 4 };
+    show ();
+    progress 2 0;
+    show ();
+    Monitor_state.set_connection state Disconnected;
+    show ();
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_progress state Waiting;
+    show ();
+    progress 1 0;
+    Lwd.set term_size { width = 1; height = 3 };
+    show ());
+  [%expect
+    {|
+    | [1] Dia|――――――――|No diagn|
+    | [1] Dia|░░░░░░░░|No diagn|
+    | [1] Dia|████░░░░|No diagn|
+    | [1] |███░░|     |
+    | [1] |█████|     |
+    | [1] |―――――|     |
+    | [1] |―――――|     |
+    |[|
+    | |
+    |█| |}]
 ;;
 
 let%expect_test "trace header shows server info" =

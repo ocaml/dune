@@ -311,3 +311,44 @@ let%expect_test "scrollbox handles empty content and degenerate viewports safely
     0x0
     1x1 |}]
 ;;
+
+let%expect_test "scrollbox page, top, and bottom navigation" =
+  let image =
+    List.init 25 ~f:(fun row -> I.string A.empty (Printf.sprintf "row %02d" row))
+    |> I.vcat
+  in
+  let root =
+    Lwd.observe
+      (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image)))
+  in
+  let renderer = Renderer.make () in
+  let rec draw () =
+    let sb = Lwd.quick_sample root in
+    Renderer.update renderer (10, 6) sb.ui;
+    let img = Renderer.image renderer in
+    if Lwd.is_damaged root
+    then draw ()
+    else (
+      let buf = Buffer.create 9 in
+      Notty.Render.to_buffer buf Notty.Cap.dumb (0, 0) (9, 1) img;
+      printfn "top: |%s|" (String.trim (Buffer.contents buf));
+      sb)
+  in
+  let sb = draw () in
+  sb.vscroll_page ~dir:`Down;
+  let sb = draw () in
+  sb.scroll_bottom ();
+  let sb = draw () in
+  sb.vscroll_page ~dir:`Up;
+  let sb = draw () in
+  sb.scroll_top ();
+  ignore (draw ());
+  Lwd.quick_release root;
+  [%expect
+    {|
+    top: |row 00|
+    top: |row 05|
+    top: |row 19|
+    top: |row 14|
+    top: |row 00| |}]
+;;

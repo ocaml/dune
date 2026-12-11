@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796958801498,
+  "lastUpdate": 1796959861427,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -723186,6 +723186,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6458601693533335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc621e0e3cbbef5b7af0d07f0db94a5c9fbd1650",
+          "message": "fix(monitor): fix terminal suspend/resume input and SIGTERM/SIGCONT race (#17728)\n\nGive each `Notty_lwt.Term.t` a duplicated `stdin` descriptor closed on\nsuspend so `Notty_lwt`'s uncancelled `Lwt_unix.read` cannot steal\npost-resume keystrokes, serialize terminal lifecycle under an\n`Lwt_mutex`, and guard `SIGCONT` on `Lwt.is_sleeping quit` (part of\n#14121).\n\nFlips `terminal-lifecycle.t` from #17700: `reentered alt-screen after\nSIGTERM: true -> false` and enables quitting via `q` after two\nsuspend/resume cycles.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T11:15:36+08:00",
+          "tree_id": "e0288b5d8af70894c40de9d388307de6139c4c4d",
+          "url": "https://github.com/ocaml/dune/commit/cc621e0e3cbbef5b7af0d07f0db94a5c9fbd1650"
+        },
+        "date": 1796959498751,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2168478042133333,
             "unit": "seconds"
           }
         ]

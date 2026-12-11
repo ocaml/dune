@@ -111,7 +111,7 @@ let%expect_test "parse and summarize trace events" =
     cache/miss miss _build/default/bar.cmi (not found)
     cache/workspace_local_miss miss _build/default/baz.cmi (changed)
     cache/fs_update path=_build/default/baz.cmi
-    gc/gc heap=8.0MB major=4 minor=12
+    gc/gc heap=8.39MB major=4 minor=12
     config/exit dune exited
     config/config digest=sha256
     process/start echo line1  [31mline2 |}]

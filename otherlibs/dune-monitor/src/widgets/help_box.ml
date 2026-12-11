@@ -27,7 +27,7 @@ let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
   let ui =
     let+ is_enabled = Lwd.get enabled
     and+ focus = Nottui.Focus.status focus_handle
-    and+ width, height = term_size in
+    and+ { Drawing.Size.width; height } = term_size in
     if not is_enabled
     then Ui.empty
     else (

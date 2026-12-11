@@ -38,13 +38,13 @@ let%expect_test "status formatting across connection and progress states" =
     let plain = pp_to_string (Monitor_state.format_status_plain state) in
     printfn "%s: tui=%S plain=%S" label tui plain
   in
-  Monitor_state.set_connection state (Waiting 0);
+  Monitor_state.set_connection state (Waiting { attempt = 0 });
   show "wait0";
-  Monitor_state.set_connection state (Waiting 1);
+  Monitor_state.set_connection state (Waiting { attempt = 1 });
   show "wait1";
-  Monitor_state.set_connection state (Waiting 3);
+  Monitor_state.set_connection state (Waiting { attempt = 3 });
   show "wait3";
-  Monitor_state.set_connection state (Waiting 4);
+  Monitor_state.set_connection state (Waiting { attempt = 4 });
   show "wait4";
   Monitor_state.set_connection state Disconnected;
   show "disconnected";
@@ -186,7 +186,8 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     sum.total_events
     hits
     misses
-    (Option.map sum.last_heap_words ~f:Int.to_string |> Option.value ~default:"none")
+    (Option.map sum.last_heap ~f:Trace_event.Byte_size.to_string
+     |> Option.value ~default:"none")
     (Option.map sum.trace_path ~f:Path.External.to_string |> Option.value ~default:"none");
   Monitor_state.reset_trace state;
   let sum_after = Lwd.quick_sample sum_root in
@@ -205,7 +206,7 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     mixed remove+add: refresh count=2
     jobs after stop: 1
     after clear: diags=0 jobs=0
-    retained=500 total=550 hits=184 misses=183 heap=5480 path=/ws/_build/trace.csexp
+    retained=500 total=550 hits=184 misses=183 heap=43.84kB path=/ws/_build/trace.csexp
     after reset: retained=0 total=0 path=/ws/_build/trace.csexp |}]
 ;;
 
@@ -228,7 +229,7 @@ let%expect_test
   let state = Monitor_state.create () in
   let root = Lwd.observe (Monitor_state.status_pp state) in
   Monitor_state.set_connection state Connected;
-  Monitor_state.set_now state 104.0;
+  Monitor_state.set_now state (Time.of_epoch_secs 104.0);
   Monitor_state.set_progress
     state
     (In_progress
@@ -243,7 +244,7 @@ let%expect_test
        });
   printfn "in-progress: %s" (pp_to_string (Lwd.quick_sample root));
   printfn "is_in_progress: %b" (Monitor_state.is_in_progress state);
-  Monitor_state.set_now state 105.0;
+  Monitor_state.set_now state (Time.of_epoch_secs 105.0);
   Monitor_state.set_progress state Success;
   printfn "completed tui: %s" (pp_to_string (Lwd.quick_sample root));
   printfn "completed plain: %s" (pp_to_string (Monitor_state.format_status_plain state));

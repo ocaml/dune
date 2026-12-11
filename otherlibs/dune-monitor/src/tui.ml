@@ -45,7 +45,7 @@ let run ~state ~quit ~on_quit =
   let term_state = ref (Active initial) in
   let term_mutex = Lwt_mutex.create () in
   let resumed = Lwt_condition.create () in
-  let term_size = Lwd.var (Notty_lwt.Term.size initial.term) in
+  let term_size = Lwd.var (Drawing.Size.of_pair (Notty_lwt.Term.size initial.term)) in
   let doc = View.document ~state ~term_size:(Lwd.get term_size) ~on_quit in
   let renderer = Renderer.make () in
   let refresh_stream, push_refresh = Lwt_stream.create () in
@@ -78,7 +78,7 @@ let run ~state ~quit ~on_quit =
         if not (Lwt.is_sleeping quit)
         then Lwt.return_unit
         else (
-          let size = Lwd.peek term_size in
+          let size = Drawing.Size.to_pair (Lwd.peek term_size) in
           let rec stabilize () =
             let tree = Lwd.quick_sample root in
             Renderer.update renderer size tree;
@@ -127,7 +127,9 @@ let run ~state ~quit ~on_quit =
                  | Suspended when Lwt.is_sleeping quit ->
                    let active = create_active_term () in
                    term_state := Active active;
-                   Lwd.set term_size (Notty_lwt.Term.size active.term);
+                   Lwd.set
+                     term_size
+                     (Drawing.Size.of_pair (Notty_lwt.Term.size active.term));
                    Lwt_condition.broadcast resumed ();
                    schedule_refresh ();
                    Lwt.return_unit
@@ -163,7 +165,7 @@ let run ~state ~quit ~on_quit =
           | Active _ | Suspending _ | Suspended -> event_loop ()
           | Closed -> Lwt.return_unit)
        | `Event (Some (`Resize size)) ->
-         Lwd.set term_size size;
+         Lwd.set term_size (Drawing.Size.of_pair size);
          event_loop ()
        | `Event (Some (#Notty.Unescape.event as event)) ->
          let event = (event : Notty.Unescape.event :> Ui.event) in
@@ -186,7 +188,7 @@ let run ~state ~quit ~on_quit =
     | `Quit -> Lwt.return_unit
     | `Tick ->
       if Monitor_state.current_job_count state > 0 || Monitor_state.is_in_progress state
-      then Monitor_state.set_now state (Unix.gettimeofday ());
+      then Monitor_state.set_now state (Time.now ());
       clock_loop ()
   in
   let with_quit_on_error f =

@@ -175,7 +175,7 @@ let%expect_test "help toggles and dismisses on keyboard and mouse input" =
   List.iter
     [ 40, 12; 8, 3 ]
     ~f:(fun (width, height) ->
-      let term_size = Lwd.var (width, height) in
+      let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (width, height)) in
       let { Help_box.ui; toggle } =
         Help_box.make
           ~helper_attr:A.empty

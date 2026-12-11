@@ -1,3 +1,5 @@
+open Import
+
 module Watcher_warning : sig
   type t =
     | Queue_overflow
@@ -15,31 +17,68 @@ module File_watcher : sig
         }
 end
 
+module Run_id : sig
+  type t
+
+  val of_int : int -> t
+  val to_int : t -> int
+  val equal : t -> t -> bool
+  val compare : t -> t -> Ordering.t
+end
+
+module Exit_status : sig
+  type t =
+    | Ok
+    | Exit_code of int
+    | Error of string
+
+  val is_ok : t -> bool
+end
+
+module Build_outcome : sig
+  type t =
+    | Success
+    | Failure
+    | Interrupted
+    | Other of string
+
+  val of_string : string -> t
+  val to_string : t -> string
+end
+
+module Byte_size : sig
+  type t
+
+  val of_bytes : int64 -> t option
+  val of_words : int -> t option
+  val to_bytes : t -> int64
+  val to_string : t -> string
+end
+
 module Kind : sig
   type t =
     | Process_finish of
         { prog : string
         ; args : string list
         ; dir : string option
-        ; exit_code : int
-        ; error : string option
+        ; status : Exit_status.t
         }
     | Process_start of
         { prog : string
         ; args : string list
-        ; pid : int option
+        ; pid : Pid.t option
         }
     | Build_start of
-        { run_id : int option
+        { run_id : Run_id.t option
         ; maxrss : int option
         }
     | Build_restart of
-        { run_id : int option
+        { run_id : Run_id.t option
         ; reasons : string list
         }
     | Build_finish of
-        { run_id : int option
-        ; outcome : string option
+        { run_id : Run_id.t option
+        ; outcome : Build_outcome.t option
         ; validated : int option
         ; failed : int option
         ; maxrss : int option
@@ -51,13 +90,14 @@ module Kind : sig
         ; dst : string option
         }
     | Log of { message : string option }
-    | Cache of
-        { hit : bool
-        ; head : string option
+    | Cache_hit of { head : string option }
+    | Cache_miss of
+        { target : string option
         ; reason : string option
+        ; scope : [ `Shared | `Workspace_local ]
         }
     | Gc of
-        { heap_words : int option
+        { heap : Byte_size.t option
         ; major_collections : int option
         ; minor_collections : int option
         }
@@ -68,10 +108,11 @@ end
 type t =
   { cat : string
   ; name : string
-  ; ts_ns : int64
-  ; dur_ns : int64 option
+  ; ts : Time.t
+  ; dur : Time.Span.t option
   ; kind : Kind.t
   }
 
 val of_sexp : Csexp.t -> t option
+val format_span : Time.Span.t -> string
 val summary : t -> string

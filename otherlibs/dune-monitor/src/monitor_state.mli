@@ -12,7 +12,7 @@ end
 
 module Connection : sig
   type t =
-    | Waiting of int
+    | Waiting of { attempt : int }
     | Connected
     | Disconnected
 end
@@ -35,7 +35,7 @@ module Trace_summary : sig
   type t =
     { total_events : int
     ; cache_stats : cache_stats option
-    ; last_heap_words : int option
+    ; last_heap : Trace_event.Byte_size.t option
     ; last_maxrss : int option
     ; watcher_warning : Trace_event.Watcher_warning.t option
     ; trace_path : Path.External.t option
@@ -71,7 +71,7 @@ val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
 val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val active_tab : t -> Tab.t Lwd.t
-val now : t -> float Lwd.t
+val now : t -> Time.t Lwd.t
 val toast : t -> Toast.t option Lwd.t
 val set_toast : t -> Toast.t option -> unit
 val enqueue_action : t -> Action.t -> unit
@@ -93,7 +93,7 @@ val reset_trace : t -> unit
 val add_trace_events : t -> Trace_event.t list -> unit
 val set_active_tab : t -> Tab.t -> unit
 val next_tab : t -> unit
-val set_now : t -> float -> unit
+val set_now : t -> Time.t -> unit
 val current_diagnostics : t -> Dune_rpc.Private.Diagnostic.t list
 val current_job_count : t -> int
 val is_in_progress : t -> bool

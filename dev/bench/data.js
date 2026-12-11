@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797031299400,
+  "lastUpdate": 1797031541523,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518021,6 +518021,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4049981839133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3409aa151dd291d7cc9185baae70a627f6af43c4",
+          "message": "ci: reuse the Dune cache across core test runs (#17797)\n\nRestore a compatible Dune cache before `make test-core`, falling back to\na cold build on a miss. Only successful pushes to `main` save a trimmed\ncache; pull requests only restore it. The shard jobs are unchanged.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-12T00:10:48+01:00",
+          "tree_id": "0f332b191bde7eb798a5378b5c26ec6138461403",
+          "url": "https://github.com/ocaml/dune/commit/3409aa151dd291d7cc9185baae70a627f6af43c4"
+        },
+        "date": 1797031540007,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 46.791998906486675,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.41081734702000006,
             "unit": "seconds"
           }
         ]

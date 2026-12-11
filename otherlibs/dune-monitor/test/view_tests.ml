@@ -7,11 +7,13 @@ module Renderer = Nottui.Renderer
 module I = Notty.I
 module A = Notty.A
 
-let render_row ~width ~row image =
+let render_row_with cap ~width ~row image =
   let buffer = Buffer.create width in
-  Notty.Render.to_buffer buffer Notty.Cap.dumb (0, row) (width, 1) image;
+  Notty.Render.to_buffer buffer cap (0, row) (width, 1) image;
   Buffer.contents buffer
 ;;
+
+let render_row = render_row_with Notty.Cap.dumb
 
 let render_rows (width, height) image =
   let image = I.zcat [ image; I.char A.empty ' ' width height ] in
@@ -1060,7 +1062,7 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
 
 let%expect_test "progress replaces the tab separator without displacing the pane" =
   let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (8, 5)) in
-  with_view_at_size term_size (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
     let progress complete remaining =
       Monitor_state.set_progress
@@ -1086,8 +1088,18 @@ let%expect_test "progress replaces the tab separator without displacing the pane
     show ();
     progress 0 2;
     show ();
-    progress 1 1;
+    progress 32 32;
     show ();
+    progress 33 31;
+    show ();
+    (* One green edge cell on the default background, then the dim track. *)
+    let check_cell x attr glyph =
+      let ansi = render_row_with Notty.Cap.ansi ~width:1 in
+      let cell = I.crop ~l:x (Renderer.image renderer) in
+      assert (String.equal (ansi ~row:2 cell) (ansi ~row:0 (I.string attr glyph)))
+    in
+    check_cell 4 A.(fg green) "▏";
+    check_cell 5 A.(fg lightblack) "░";
     Lwd.set term_size { width = 5; height = 4 };
     show ();
     progress 2 0;
@@ -1105,7 +1117,8 @@ let%expect_test "progress replaces the tab separator without displacing the pane
     | [1] Dia|――――――――|No diagn|
     | [1] Dia|░░░░░░░░|No diagn|
     | [1] Dia|████░░░░|No diagn|
-    | [1] |███░░| ▏   |
+    | [1] Dia|████▏░░░|No diagn|
+    | [1] |██▋░░| ▏   |
     | [1] |█████| ▏   |
     | [1] |―――――| ▏   |
     | [1] |―――――| ▏   |

@@ -1327,10 +1327,19 @@ end
 
 let render_progress_bar ~width fraction =
   let fraction = if fraction > 1.0 then 1.0 else Float.max 0.0 fraction in
-  let filled = int_of_float ((fraction *. float_of_int width) +. 0.5) in
+  let eighths = int_of_float ((fraction *. float_of_int width *. 8.) +. 0.5) in
+  let filled = eighths / 8 in
+  let edge =
+    match eighths mod 8 with
+    | 0 -> I.empty
+    | n ->
+      (* Unicode's left blocks run from seven eighths down to one eighth. *)
+      I.uchar ok_attr (Uchar.of_int (0x2590 - n)) 1 1
+  in
   I.hcat
     [ I.uchar ok_attr (Uchar.of_int 0x2588) filled 1
-    ; I.uchar dim_attr (Uchar.of_int 0x2591) (width - filled) 1
+    ; edge
+    ; I.uchar dim_attr (Uchar.of_int 0x2591) (width - filled - I.width edge) 1
     ]
 ;;
 

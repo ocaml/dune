@@ -45,3 +45,21 @@ It refuses to overwrite a different existing file.
   $ dune init start-file local-dev
   Error: Refusing to overwrite existing file local-dev/dune
   [1]
+
+Reproduce `make start` in a project that ignores `start/`. Even a fresh build
+without a watcher cannot see the directory that `init start-file` just created.
+
+  $ mkdir repro && cd repro
+  $ printf '(lang dune 3.26)\n(gitignore enable)\n' > dune-project
+  $ echo 'start/' > .gitignore
+  $ dune init start-file
+  Success: wrote start file to start/dune
+  $ test -f start/dune
+  $ dune build @start/build
+  Error: Don't know about directory start specified on the command line!
+  [1]
+
+Removing the ignore rule makes the same alias buildable.
+
+  $ rm .gitignore
+  $ dune build @start/build

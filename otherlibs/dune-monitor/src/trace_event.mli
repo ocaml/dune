@@ -60,13 +60,32 @@ module Kind : sig
     | Process_finish of
         { prog : string
         ; args : string list
+        ; pid : Pid.t option
         ; dir : string option
         ; status : Exit_status.t
+        ; categories : string list
+        ; target_files : string list
+        ; user_cpu : Time.Span.t option
+        ; system_cpu : Time.Span.t option
+        ; maxrss : int option
+        ; stdout : string option
+        ; stderr : string option
         }
     | Process_start of
         { prog : string
         ; args : string list
         ; pid : Pid.t option
+        ; dir : string option
+        ; categories : string list
+        ; target_files : string list
+        ; queued : Time.Span.t option
+        ; job_slots : int option
+        }
+    | Sandbox of
+        { op : string
+        ; loc : string option
+        ; dir : string option
+        ; queued : Time.Span.t option
         }
     | Build_start of
         { run_id : Run_id.t option

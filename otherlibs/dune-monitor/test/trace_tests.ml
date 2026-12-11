@@ -428,3 +428,56 @@ let%expect_test "trace_event parses config/init, cram/cram, and pkg/fetch" =
     cram/cram test/my.t (2 cmds) slowest=dune build [850.0ms]
     pkg/fetch [1.20s] https://example.org/foo.tar.gz -> _build/foo.tar.gz |}]
 ;;
+
+let%expect_test "trace_event parses sandbox and truncates large process stdout/stderr" =
+  let big = String.make 5000 'x' in
+  let proc_ev =
+    Trace_event.of_sexp
+      (list
+         [ atom "process"
+         ; atom "finish"
+         ; list [ atom "100"; atom "1500000000" ]
+         ; list [ atom "pid"; atom "99" ]
+         ; list [ atom "prog"; atom "/usr/bin/ocamlopt" ]
+         ; list [ atom "process_args"; list [ atom "-c"; atom "a.ml" ] ]
+         ; list [ atom "target_files"; list [ atom "default/a.cmx" ] ]
+         ; list [ atom "categories"; list [ atom "ocaml" ] ]
+         ; list [ atom "stdout"; atom big ]
+         ; list
+             [ atom "rusage"
+             ; list
+                 [ list [ atom "user_cpu_time"; atom "1200000000" ]
+                 ; list [ atom "system_cpu_time"; atom "100000000" ]
+                 ; list [ atom "maxrss"; atom "40960" ]
+                 ]
+             ]
+         ])
+    |> Option.value_exn
+  in
+  let sandbox_ev =
+    Trace_event.of_sexp
+      (list
+         [ atom "sandbox"
+         ; atom "create"
+         ; list [ atom "200"; atom "50000000" ]
+         ; list [ atom "loc"; atom "src/dune:12" ]
+         ; list [ atom "dir"; atom ".sandbox/123" ]
+         ])
+    |> Option.value_exn
+  in
+  (match proc_ev.kind with
+   | Process_finish { stdout = Some s; target_files; user_cpu; maxrss; _ } ->
+     printfn
+       "stdout capped<=2100: %b truncated=%b targets=%s cpu=%b rss=%b"
+       (String.length s <= 2100)
+       (String.ends_with ~suffix:"(truncated)" s)
+       (String.concat ~sep:"," target_files)
+       (Option.is_some user_cpu)
+       (Option.is_some maxrss)
+   | _ -> printfn "unexpected");
+  printfn "sandbox: %s" (Trace_event.summary sandbox_ev);
+  [%expect
+    {|
+    stdout capped<=2100: true truncated=true targets=default/a.cmx cpu=true rss=true
+    sandbox: sandbox/create [50.0ms] create src/dune:12 .sandbox/123 |}]
+;;

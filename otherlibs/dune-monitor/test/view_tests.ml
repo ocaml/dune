@@ -1252,3 +1252,81 @@ let%expect_test "trace header shows server info" =
       (List.exists trace_lines ~f:(fun s -> contains_sub s ~sub:"Dune 3.22.0 pid=4321")));
   [%expect {| trace header shows server info: true |}]
 ;;
+
+let%expect_test "jobs tab enriches running jobs from trace and expands slowest actions" =
+  with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_now state (Time.of_epoch_secs 110.0);
+    let parse sexp = Trace_event.of_sexp sexp |> Option.value_exn in
+    let list xs = Csexp.List xs in
+    let atom s = Csexp.Atom s in
+    Monitor_state.apply_jobs
+      state
+      [ Start
+          { id = Dune_rpc.Private.Job.Id.create 1
+          ; pid = 5050
+          ; description = Pp.verbatim "ocamlopt -c bar.ml"
+          ; started_at = 105.0
+          }
+      ];
+    Monitor_state.add_trace_events
+      state
+      [ parse
+          (list
+             [ atom "process"
+             ; atom "start"
+             ; atom "100"
+             ; list [ atom "pid"; atom "5050" ]
+             ; list [ atom "prog"; atom "ocamlopt" ]
+             ; list [ atom "target_files"; list [ atom "default/bar.cmx" ] ]
+             ; list [ atom "job_slots"; atom "2" ]
+             ; list [ atom "queued"; atom "15000000" ]
+             ; list [ atom "categories"; list [ atom "ocaml" ] ]
+             ])
+      ; parse
+          (list
+             [ atom "process"
+             ; atom "finish"
+             ; list [ atom "200"; atom "2500000000" ]
+             ; list [ atom "pid"; atom "4040" ]
+             ; list [ atom "prog"; atom "/usr/bin/ocamlopt" ]
+             ; list [ atom "process_args"; list [ atom "-c"; atom "slow.ml" ] ]
+             ; list [ atom "dir"; atom "_build/default" ]
+             ; list [ atom "target_files"; list [ atom "default/slow.cmx" ] ]
+             ; list [ atom "stderr"; atom "warning 26: unused" ]
+             ; list
+                 [ atom "rusage"
+                 ; list [ list [ atom "user_cpu_time"; atom "2100000000" ] ]
+                 ]
+             ])
+      ];
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    let lines = sample () in
+    printfn
+      "enriched live job shown: %b"
+      (List.exists lines ~f:(fun s ->
+         contains_sub s ~sub:"5050"
+         && contains_sub s ~sub:"target=default/bar.cmx"
+         && contains_sub s ~sub:"slots=2"
+         && contains_sub s ~sub:"queued=15.0ms"));
+    printfn
+      "slowest section shown: %b"
+      (List.exists lines ~f:(fun s ->
+         contains_sub s ~sub:"2.50s" && contains_sub s ~sub:"ocamlopt -> default/slow.cmx"));
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let expanded = sample () in
+    printfn
+      "detail shows command: %b"
+      (List.exists expanded ~f:(fun s ->
+         contains_sub s ~sub:"Command: /usr/bin/ocamlopt -c slow.ml"));
+    printfn
+      "detail shows stderr: %b"
+      (List.exists expanded ~f:(fun s -> contains_sub s ~sub:"warning 26: unused")));
+  [%expect
+    {|
+    enriched live job shown: true
+    slowest section shown: true
+    detail shows command: true
+    detail shows stderr: true |}]
+;;

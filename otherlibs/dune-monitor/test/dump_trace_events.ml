@@ -6,6 +6,7 @@ let kind_tag (ev : Trace_event.t) =
   match ev.kind with
   | Process_start _ -> "process_start"
   | Process_finish _ -> "process_finish"
+  | Sandbox _ -> "sandbox"
   | Build_start _ -> "build_start"
   | Build_restart _ -> "build_restart"
   | Build_finish _ -> "build_finish"

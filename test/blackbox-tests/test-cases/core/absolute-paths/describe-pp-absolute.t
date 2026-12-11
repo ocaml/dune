@@ -42,6 +42,16 @@ So does an absolute path to a file in a subdirectory:
   $ dune describe pp $PWD/sub/bar.ml
   let () = print_endline "preprocessed"
 
+A doubled separator after the workspace root is an internal error:
+
+  $ dune describe pp $PWD//foo.ml 2>&1 | sed '/^Raised at/,$d'
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  Description:
+    ("Local.relative: received absolute path", { t = "."; path = "/foo.ml" })
+  [1]
+
 A relative path given from a subdirectory is resolved from that
 subdirectory, like `dune ocaml top-module` does:
 

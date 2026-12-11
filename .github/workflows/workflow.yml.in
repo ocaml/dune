@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i -s CI true -c make test-core
+      - run: nix develop -i -s CI true .#core -c make test-core
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
@@ -205,28 +205,28 @@ jobs:
             shell: rocq-native
             run: nix develop .#rocq-native -c make test-rocq-native
           - name: Wasm_of_ocaml Tests
-            run: nix develop -i -c make test-wasm
+            run: nix develop -i -s CI true .#wasm -c make test-wasm
           - name: OxCaml Tests (Nix)
             shell: ox
             run: nix develop -i .#ox -c make test-ox
           - name: Melange Tests
-            run: nix develop -i -s CI true -c make test-melange
+            run: nix develop -i -s CI true .#melange -c make test-melange
           - name: Js_of_ocaml Tests
-            run: nix develop -i -s CI true -c make test-js
+            run: nix develop -i -s CI true .#js -c make test-js
           - name: odoc Tests
-            run: nix develop -i -s CI true -c make test-odoc
+            run: nix develop -i -s CI true .#odoc -c make test-odoc
           - name: Menhir Tests
-            run: nix develop -i -s CI true -c make test-menhir
+            run: nix develop -i -s CI true .#menhir -c make test-menhir
           - name: ctypes Tests
-            run: nix develop -i -s CI true -c make test-ctypes
+            run: nix develop -i -s CI true .#ctypes -c make test-ctypes
           - name: utop Tests
-            run: nix develop -i -s CI true -c make test-utop
+            run: nix develop -i -s CI true .#utop -c make test-utop
           - name: MDX Tests
-            run: nix develop -i -s CI true -c make test-mdx
+            run: nix develop -i -s CI true .#mdx -c make test-mdx
           - name: dune-monitor Tests
-            run: nix develop -i -s CI true -c make test-dune-monitor
+            run: nix develop -i -s CI true .#dune-monitor -c make test-dune-monitor
           - name: cinaps Tests
-            run: nix develop -i -s CI true -c make test-cinaps
+            run: nix develop -i -s CI true .#cinaps -c make test-cinaps
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -193,9 +193,9 @@ let decode =
   in
   fun ~dir ->
     fields
-    @@ let* version = Syntax.get_exn Stanza.syntax in
+    @@ let* lang_version = Syntax.get_exn Stanza.syntax in
        let+ loc = loc
-       and+ name = field "name" (decode_name ~version)
+       and+ name = field "name" (decode_name ~version:lang_version)
        and+ synopsis = field_o "synopsis" string
        and+ description = field_o "description" string
        and+ version =
@@ -206,7 +206,8 @@ let decode =
          field ~default:[] "conflicts" (repeat (located Package_dependency.decode))
        and+ depopts_with_locs =
          field ~default:[] "depopts" (repeat (located Package_dependency.decode))
-       and+ enabled_if = field_o "enabled_if" (Unreleased.since () >>> enabled_if ~version)
+       and+ enabled_if =
+         field_o "enabled_if" (Unreleased.since () >>> enabled_if ~version:lang_version)
        and+ info = Package_info.decode ~since:(2, 0) ()
        and+ tags = field "tags" (enter (repeat string)) ~default:[]
        and+ exclusive_dir =
@@ -246,8 +247,9 @@ let decode =
            (pair Section.decode Site.decode)
            Section.to_string
            "Site location name"
-       and+ allow_empty = field_b "allow_empty" ~check:(Syntax.since Stanza.syntax (3, 0))
-       and+ lang_version = Syntax.get_exn Stanza.syntax in
+       and+ allow_empty =
+         field_b "allow_empty" ~check:(Syntax.since Stanza.syntax (3, 0))
+       in
        let allow_empty = lang_version < (3, 0) || allow_empty in
        let duplicate_dep_warnings =
          List.concat

@@ -268,6 +268,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                 ; ( Path.Local.of_string "two"
                   , { url = Loc.none, OpamUrl.of_string "file://randomurl"
                     ; checksum = None
+                    ; subpath = None
                     } )
                 ]
             }
@@ -298,6 +299,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                         , Checksum.of_string
                             "sha256=adfc38f14c0188a2ad80d61451d011d27ab8839b717492d7ad42f7cb911c54c3"
                         )
+                  ; subpath = None
                   }
             }
         } )
@@ -319,6 +321,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                 Some
                   { url = Loc.none, OpamUrl.of_string "https://github.com/foo/c"
                   ; checksum = None
+                  ; subpath = None
                   }
             }
         } )
@@ -365,11 +368,22 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                         ; dev = false
                         ; avoid = false
                         ; source =
-                            Some { url = "file:///tmp/a"; checksum = None }
+                            Some
+                              { url = "file:///tmp/a"
+                              ; checksum = None
+                              ; subpath = None
+                              }
                         ; extra_sources =
-                            [ ("one", { url = "file:///tmp/a"; checksum = None })
+                            [ ("one",
+                               { url = "file:///tmp/a"
+                               ; checksum = None
+                               ; subpath = None
+                               })
                             ; ("two",
-                               { url = "file://randomurl"; checksum = None })
+                               { url = "file://randomurl"
+                               ; checksum = None
+                               ; subpath = None
+                               })
                             ]
                         }
                     ; exported_env = [ { op = =; var = "foo"; value = "bar" } ]
@@ -400,6 +414,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                               ; checksum =
                                   Some
                                     "sha256=adfc38f14c0188a2ad80d61451d011d27ab8839b717492d7ad42f7cb911c54c3"
+                              ; subpath = None
                               }
                         ; extra_sources = []
                         }
@@ -430,6 +445,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                             Some
                               { url = "https://github.com/foo/c"
                               ; checksum = None
+                              ; subpath = None
                               }
                         ; extra_sources = []
                         }

@@ -179,7 +179,7 @@ let all_sources () =
 ;;
 
 let gen_rules_for_source (source : Source.t) =
-  let { Source.url = loc_url, url; checksum } = source in
+  let { Source.url = loc_url, url; checksum; subpath = _ } = source in
   let loc_url = Dune_pkg.Lock_dir.loc_in_source_tree loc_url in
   (* CR-someday rgrinberg: it's possible to share the downloading step between the
      directory and file actions. Though it's unlikely to be of any use in real
@@ -289,7 +289,13 @@ let fetch ~target kind (source : Source.t) =
   | Dir ->
     let action =
       match source_kind with
-      | `Fetch -> Copy.action ~src_dir:src ~dst_dir:target
+      | `Fetch ->
+        let src_dir =
+          match source.subpath with
+          | None -> src
+          | Some subpath -> Path.append_local src subpath
+        in
+        Copy.action ~src_dir ~dst_dir:target
       | `Directory_or_archive _ ->
         (* For local sources, we don't need an intermediate step copying to the
            .fetch context. This would just add pointless additional overhead. *)

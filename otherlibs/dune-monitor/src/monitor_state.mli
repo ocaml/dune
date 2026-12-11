@@ -141,11 +141,30 @@ module Slow_action : sig
     }
 end
 
+module Peeked_job : sig
+  type t =
+    { id : Dune_rpc.Private.Job.Id.t
+    ; output : Dune_rpc.Private.Job_output.t option
+    }
+end
+
 type t
 
 val create : unit -> t
 val diagnostics : t -> Dune_rpc.Private.Diagnostic.t list Lwd.t
 val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
+val peeked_job : t -> Peeked_job.t option Lwd.t
+val current_peeked_job_id : t -> Dune_rpc.Private.Job.Id.t option
+val set_peeked_job : t -> Dune_rpc.Private.Job.Id.t option -> unit
+
+val set_peeked_job_output
+  :  t
+  -> Dune_rpc.Private.Job.Id.t
+  -> Dune_rpc.Private.Job_output.t
+  -> unit
+
+val clear_peeked_job_if : t -> Dune_rpc.Private.Job.Id.t -> unit
+val next_peek_job : t -> unit Lwt.t
 val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val build_rounds : t -> Build_round.t list Lwd.t

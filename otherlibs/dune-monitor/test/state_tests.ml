@@ -546,3 +546,81 @@ let%expect_test
     after tie process: len=25 top=slow_0 inv=0
     after slower process: len=25 top=very_slow inv=1 |}]
 ;;
+
+let%expect_test "peeked job lifecycle clears on stop, disconnect, and clear_rpc_state" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.peeked_job state) in
+  let show label =
+    match Lwd.quick_sample root with
+    | None -> printfn "%s: none" label
+    | Some { id; output = None } -> printfn "%s: id=%d loading" label (Job.Id.to_int id)
+    | Some { id; output = Some { stdout; stderr; stdout_truncated; stderr_truncated } } ->
+      printfn
+        "%s: id=%d stdout=%S (trunc=%b) stderr=%S (trunc=%b)"
+        label
+        (Job.Id.to_int id)
+        stdout
+        stdout_truncated
+        stderr
+        stderr_truncated
+  in
+  let id1 = Job.Id.create 1 in
+  let id2 = Job.Id.create 2 in
+  Monitor_state.set_connection state Connected;
+  Monitor_state.apply_jobs
+    state
+    [ Start (make_job 1 101 "job1"); Start (make_job 2 102 "job2") ];
+  show "initial";
+  Monitor_state.set_peeked_job state (Some id1);
+  show "peeked 1";
+  (* Stale output for id2 must be ignored while peeking id1 *)
+  Monitor_state.set_peeked_job_output
+    state
+    id2
+    { stdout = "wrong"; stderr = ""; stdout_truncated = false; stderr_truncated = false };
+  show "after stale id2 output";
+  Monitor_state.set_peeked_job_output
+    state
+    id1
+    { stdout = "hi\n"
+    ; stderr = "err\n"
+    ; stdout_truncated = true
+    ; stderr_truncated = false
+    };
+  show "after id1 output";
+  (* Stopping id2 keeps id1 peeked *)
+  Monitor_state.apply_jobs state [ Stop id2 ];
+  show "after stop id2";
+  (* Stopping id1 clears peeked job *)
+  Monitor_state.apply_jobs state [ Stop id1 ];
+  show "after stop id1";
+  (* clear_peeked_job_if only clears matching id *)
+  Monitor_state.apply_jobs state [ Start (make_job 1 101 "job1") ];
+  Monitor_state.set_peeked_job state (Some id1);
+  Monitor_state.clear_peeked_job_if state id2;
+  show "clear_if mismatch";
+  Monitor_state.clear_peeked_job_if state id1;
+  show "clear_if match";
+  (* Disconnect and clear_rpc_state clear peeked job *)
+  Monitor_state.set_peeked_job state (Some id1);
+  Monitor_state.set_connection state Disconnected;
+  show "after disconnect";
+  Monitor_state.set_connection state Connected;
+  Monitor_state.apply_jobs state [ Start (make_job 1 101 "job1") ];
+  Monitor_state.set_peeked_job state (Some id1);
+  Monitor_state.clear_rpc_state state;
+  show "after clear_rpc_state";
+  Lwd.quick_release root;
+  [%expect
+    {|
+    initial: none
+    peeked 1: id=1 loading
+    after stale id2 output: id=1 loading
+    after id1 output: id=1 stdout="hi\n" (trunc=true) stderr="err\n" (trunc=false)
+    after stop id2: id=1 stdout="hi\n" (trunc=true) stderr="err\n" (trunc=false)
+    after stop id1: none
+    clear_if mismatch: id=1 loading
+    clear_if match: none
+    after disconnect: none
+    after clear_rpc_state: none |}]
+;;

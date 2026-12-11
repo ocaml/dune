@@ -1221,10 +1221,10 @@ let%expect_test "progress replaces the tab separator without displacing the pane
     | [1] Dia|――――――――|No diagn|
     | [1] Dia|░░░░░░░░|No diagn|
     | [1] Dia|████░░░░|No diagn|
-    | [1] |███░░|     |
-    | [1] |█████|     |
-    | [1] |―――――|     |
-    | [1] |―――――|     |
+    | [1] |███░░| ▏   |
+    | [1] |█████| ▏   |
+    | [1] |―――――| ▏   |
+    | [1] |―――――| ▏   |
     |[|
     | |
     |█| |}]

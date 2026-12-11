@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797013560184,
+  "lastUpdate": 1797013835949,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517749,6 +517749,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.37839633683333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a69159fa0984c779dae5aedc8d34f742d886a28",
+          "message": "feat(rpc,monitor): expose build RPC publicly and add interactive build prompt (#17769)\n\n## Description\n\nExpose Dune's existing `build` RPC procedure in `Procedures.Public` and\nadd an interactive build-target prompt (`b`) to `dune-monitor`:\n\n- **Public `build` RPC (`otherlibs/dune-rpc`, `src/dune_rpc_impl`)**:\nMove the v1/v2 `build` procedure from private `Decl.build` into\n`Procedures.Public.build` / `Public.Request.build` (registered in\n`Procedures.Builtin.all`) so standard RPC clients can trigger target\nbuilds without private menu wiring.\n- **Interactive build prompt (`otherlibs/dune-monitor`)**: Press `b` to\nopen a focused `Build_prompt` modal supporting target editing\n(`Backspace`/`Ctrl-U`), preset cycling (`Tab`/`Up`/`Down` for `@check`,\n`@all`, `@runtest`, `@doc`, `@install`), `Enter` to trigger\n`Public.Request.build` with toast feedback, and `Esc` to cancel.\n\n## Related Issue and Motivation\n\nPart of #14121. Lets users trigger ad-hoc builds (`@doc`, `@install`,\nexecutables, subdirectories) directly from `dune-monitor`, especially in\n`--passive-watch-mode`.",
+          "timestamp": "2026-12-12T01:58:16+08:00",
+          "tree_id": "001ab433d52e996a789abffe9d14311e993f11ea",
+          "url": "https://github.com/ocaml/dune/commit/1a69159fa0984c779dae5aedc8d34f742d886a28"
+        },
+        "date": 1797013834501,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.93540374348667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4471469645333334,
             "unit": "seconds"
           }
         ]

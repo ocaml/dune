@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797008538435,
+  "lastUpdate": 1797009140777,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724761,6 +724761,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1975687695133335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "665498d1d6cf55ed8008f59b3e29aadafe6a782a",
+          "message": "fix(monitor): fix RPC client reliability, leaks, runtest target, and registry parsing (#17766)\n\n## Description\n\nFix RPC client reliability, Lwt leaks, `runtest` target, and workspace\nregistry parsing bugs in `dune-monitor`:\n\n- **`Runtest` target**: Send `Req.runtest [ \".\" ]` instead of `[]`\n(which was a silent no-op).\n- **Cancelable action queue**: Replace `Lwt_stream.create ()` in\n`Monitor_state` with an explicit queue + cancelable `Lwt.task ()` waiter\n(cleared on `clear_rpc_state`) so reconnects and workspace switches do\nnot leave ghost waiters that drop subsequent user actions.\n- **Guaranteed session teardown**: Catch `Response.Error.E _` in\n`poll_loop` and wrap `Lwt.all` in `Lwt.finalize` so `finish_session ()`\nand `Lwt.join [ disconnected_watcher; trace_task; action_task; ping_task\n]` always run, preventing zombie `Trace_tailer` FD leaks and\ncross-workspace state corruption.\n- **Unbounded `Lwt.no_cancel` leak**: Use `Lwt.protected` across\nsession/reconnect/refresh/ping loops and cancel `session_quit` on\nsession exit.\n- **Non-blocking `action_loop` & `Connection_dead` handling**: Race\n`run_action` against `quit`/`session_done` so in-flight builds don't\nhang teardown, and ignore `Error { kind = Connection_dead; _ }` in\naction requests instead of flashing spurious error toasts.\n- **Custom RPC handler & error resilience**: Pass\n`Rpc_client.Handler.create ~log ~abort ()` (stopping `Handler.default`\nfrom calling `Format.eprintf` into the Notty TUI), catch `Abort` /\n`Csexp.Parser.Parse_error` / `Response.Error.E` in `run_session`,\nrelativize `Registry_instance` Unix socket paths (fixing `ENAMETOOLONG`\non deep workspaces), and catch `Unix_error` / `Failure` in\n`connect_opt`.\n- **Workspace switch state**: Set `connection` to `Waiting { attempt = 1\n}` and clear `trace_path` during `switch_to`.\n- **Registry parsing**: Check `Unix.S_REG` and guard per-file\n`Registry.Dune.of_file` parsing in `Workspace_registry.discover` so a\nmalformed `(pid 0)` or non-regular entry cannot crash discovery.\n\n## Related Issue and Motivation\n\nPart of #14121. Regression tests demonstrating each bug precede the fix\ncommit.\n\n---------\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T00:58:22+08:00",
+          "tree_id": "239487c87f66e4cf33ceb4cf9abd0ad8d121d60e",
+          "url": "https://github.com/ocaml/dune/commit/665498d1d6cf55ed8008f59b3e29aadafe6a782a"
+        },
+        "date": 1797008867687,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.727719175566667,
             "unit": "seconds"
           }
         ]

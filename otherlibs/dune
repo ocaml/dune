@@ -2,3 +2,75 @@
  (name runtest)
  (deps
   (alias_rec unused-libs)))
+
+(subdir
+ chrome-trace
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ configurator
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-action-trace
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-build-info
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-monitor
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-private-libs
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-rpc
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-rpc-lwt
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-rules-plugin
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-rules-plugin-lwt
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dune-site
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ dyn
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ fs-io
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ ocamlc-loc
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ ordering
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ stdune
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ top-closure
+ (include ../otherlibs-core-tests.inc))
+
+(subdir
+ xdg
+ (include ../otherlibs-core-tests.inc))

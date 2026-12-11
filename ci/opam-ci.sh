@@ -93,7 +93,7 @@ case ${1:-} in
     else
       opam exec -- make install-ocamlformat
       opam exec -- ocamlformat --version
-      opam exec -- make test
+      opam exec -- make test-core
     fi
     ;;
 

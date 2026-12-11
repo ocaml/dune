@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i -s CI true -c make test
+      - run: nix develop -i -s CI true -c make test-core
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
@@ -191,6 +191,22 @@ jobs:
           - name: OxCaml Tests (Nix)
             shell: ox
             run: nix develop -i .#ox -c make test-ox
+          - name: Melange Tests
+            run: nix develop -i -s CI true -c make test-melange
+          - name: Js_of_ocaml Tests
+            run: nix develop -i -s CI true -c make test-js
+          - name: odoc Tests
+            run: nix develop -i -s CI true -c make test-odoc
+          - name: Menhir Tests
+            run: nix develop -i -s CI true -c make test-menhir
+          - name: ctypes Tests
+            run: nix develop -i -s CI true -c make test-ctypes
+          - name: utop Tests
+            run: nix develop -i -s CI true -c make test-utop
+          - name: MDX Tests
+            run: nix develop -i -s CI true -c make test-mdx
+          - name: cinaps Tests
+            run: nix develop -i -s CI true -c make test-cinaps
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

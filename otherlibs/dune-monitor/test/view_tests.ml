@@ -534,3 +534,85 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
     toast cleared by Esc: true
     actions: promote:a.ml, promote_all, format, runtest, flush, shutdown |}]
 ;;
+
+let%expect_test "interactive substring filter works in Diagnostics and Trace" =
+  with_view ~size:(80, 18) (fun ~state ~renderer ~sample ~quit_called ->
+    Monitor_state.set_connection state Connected;
+    let d1 = make_diag 1 "Type mismatch in alpha" in
+    let d2 = make_diag 2 "Unbound value qux" in
+    ignore (Monitor_state.apply_diagnostics state [ Add d1; Add d2 ]);
+    ignore (sample ());
+    (* Enter filter mode and type 'q','u','x' — must not quit! *)
+    let send_keys keys =
+      List.iter keys ~f:(fun k -> ignore (Renderer.dispatch_key renderer k))
+    in
+    send_keys [ `ASCII '/', []; `ASCII 'q', []; `ASCII 'u', []; `ASCII 'x', [] ];
+    let lines1 = sample () in
+    printfn
+      "diag filter 'qux': quit=%b has_d1=%b has_d2=%b has_bar=%b"
+      !quit_called
+      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Type mismatch"))
+      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Unbound value qux"))
+      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Filter: qux_"));
+    (* Confirm with Enter, then clear with Ctrl-U after re-opening and test case-insensitive *)
+    send_keys [ `Enter, [] ];
+    let lines_applied = sample () in
+    printfn
+      "diag applied bar: %b"
+      (List.exists lines_applied ~f:(fun s ->
+         contains_sub s ~sub:"Filter: qux  ('/' edit, Esc clear)"));
+    send_keys
+      [ `ASCII '/', []
+      ; `ASCII 'u', [ `Ctrl ]
+      ; `ASCII 'M', []
+      ; `ASCII 'I', []
+      ; `ASCII 'S', []
+      ; `ASCII 'x', []
+      ; `Backspace, []
+      ; `Enter, []
+      ];
+    let lines2 = sample () in
+    printfn
+      "diag filter 'MIS': has_d1=%b has_d2=%b"
+      (List.exists lines2 ~f:(fun s -> contains_sub s ~sub:"Type mismatch"))
+      (List.exists lines2 ~f:(fun s -> contains_sub s ~sub:"Unbound value qux"));
+    (* Escape clears active filter *)
+    send_keys [ `Escape, [] ];
+    let lines3 = sample () in
+    printfn
+      "diag after Esc: has_d1=%b has_d2=%b has_bar=%b"
+      (List.exists lines3 ~f:(fun s -> contains_sub s ~sub:"Type mismatch"))
+      (List.exists lines3 ~f:(fun s -> contains_sub s ~sub:"Unbound value qux"))
+      (List.exists lines3 ~f:(fun s -> contains_sub s ~sub:"Filter:"));
+    (* Switch to Trace tab and filter events *)
+    let mk_ev name =
+      Trace_event.of_sexp
+        (Csexp.List
+           [ Atom "cache"; Atom "hit"; Atom "10"; List [ Atom "head"; Atom name ] ])
+      |> Option.value_exn
+    in
+    Monitor_state.add_trace_events state [ mk_ev "foo.cmi"; mk_ev "bar.cmi" ];
+    send_keys [ `ASCII '3', [] ];
+    ignore (sample ());
+    send_keys
+      [ `ASCII '/', []; `ASCII 'B', []; `ASCII 'A', []; `ASCII 'R', []; `Enter, [] ];
+    let tlines1 = sample () in
+    printfn
+      "trace filter 'BAR': has_foo=%b has_bar=%b"
+      (List.exists tlines1 ~f:(fun s -> contains_sub s ~sub:"foo.cmi"))
+      (List.exists tlines1 ~f:(fun s -> contains_sub s ~sub:"bar.cmi"));
+    send_keys [ `Escape, [] ];
+    let tlines2 = sample () in
+    printfn
+      "trace after Esc: has_foo=%b has_bar=%b"
+      (List.exists tlines2 ~f:(fun s -> contains_sub s ~sub:"foo.cmi"))
+      (List.exists tlines2 ~f:(fun s -> contains_sub s ~sub:"bar.cmi")));
+  [%expect
+    {|
+    diag filter 'qux': quit=false has_d1=false has_d2=true has_bar=true
+    diag applied bar: true
+    diag filter 'MIS': has_d1=true has_d2=false
+    diag after Esc: has_d1=true has_d2=true has_bar=false
+    trace filter 'BAR': has_foo=false has_bar=true
+    trace after Esc: has_foo=true has_bar=true |}]
+;;

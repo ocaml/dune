@@ -134,6 +134,11 @@ module Diagnostics_view = struct
             Some ids.(next_idx)))
   ;;
 
+  type handle =
+    { ui : Ui.t Lwd.t
+    ; selected : unit -> Diagnostic.t option
+    }
+
   let make ~state ~term_size =
     let collapse = ref Collapse_state.empty in
     let collapse_version = Lwd.var 0 in
@@ -313,7 +318,14 @@ module Diagnostics_view = struct
       in
       sb.ui |> Ui.keyboard_area keyboard_handler
     in
-    ui
+    let selected () =
+      match Lwd.peek selected_id with
+      | None -> None
+      | Some id ->
+        List.find !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
+          Ordering.is_eq (Diagnostic.Id.compare d.id id))
+    in
+    { ui; selected }
   ;;
 end
 
@@ -497,7 +509,26 @@ let status_bar ~state ~term_size ~toggle_help =
     ]
 ;;
 
+let toast_bar ~state ~term_size =
+  let+ toast = Monitor_state.toast state
+  and+ w, _ = term_size in
+  match toast with
+  | None -> Ui.empty
+  | Some { Monitor_state.Toast.kind; message } ->
+    let attr =
+      match kind with
+      | Info -> ok_attr
+      | Error -> error_attr
+    in
+    let text = Drawing.sanitize_string message in
+    Ui.vcat
+      [ Ui.atom (I.string attr text)
+      ; Ui.atom (Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w))
+      ]
+;;
+
 let document ~state ~term_size ~on_quit =
+  let confirm_shutdown = ref false in
   let { Help_box.ui = help_box; toggle = toggle_help } =
     let help_screen_lines =
       [ "Press 'q' to quit"
@@ -505,6 +536,8 @@ let document ~state ~term_size ~on_quit =
       ; "Press '1' / '2' / '3' or Tab to switch panes"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
       ; "Diagnostics: 'n'/'N' select, Enter toggle, 'm' toggle all, 'w' warnings"
+      ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
+      ; "Server: 'r' flush watcher, 'X' (twice) shutdown, Esc clear notice"
       ]
     in
     Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size
@@ -515,35 +548,93 @@ let document ~state ~term_size ~on_quit =
   let active_pane =
     let* tab = Monitor_state.active_tab state in
     match tab with
-    | Diagnostics -> diagnostics_view
+    | Diagnostics -> diagnostics_view.ui
     | Jobs -> jobs_view
     | Trace -> trace_view
   in
   let+ help_ui = help_box
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
+  and+ toast_ui = toast_bar ~state ~term_size
   and+ pane = active_pane in
-  let keyboard_handler = function
-    | `ASCII 'q', _ ->
-      on_quit ();
-      `Handled
-    | `ASCII '?', _ ->
-      toggle_help ();
-      `Handled
-    | `ASCII '1', _ ->
-      Monitor_state.set_active_tab state Diagnostics;
-      `Handled
-    | `ASCII '2', _ ->
-      Monitor_state.set_active_tab state Jobs;
-      `Handled
-    | `ASCII '3', _ ->
-      Monitor_state.set_active_tab state Trace;
-      `Handled
-    | `Tab, _ ->
-      Monitor_state.next_tab state;
-      `Handled
-    | _ -> `Unhandled
+  let keyboard_handler key =
+    if !confirm_shutdown
+    then (
+      confirm_shutdown := false;
+      match key with
+      | `ASCII 'X', _ ->
+        Monitor_state.enqueue_action state Shutdown;
+        `Handled
+      | _ ->
+        Monitor_state.set_toast
+          state
+          (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." });
+        `Handled)
+    else (
+      match key with
+      | `ASCII 'q', _ ->
+        on_quit ();
+        `Handled
+      | `ASCII '?', _ ->
+        toggle_help ();
+        `Handled
+      | `ASCII '1', _ ->
+        Monitor_state.set_active_tab state Diagnostics;
+        `Handled
+      | `ASCII '2', _ ->
+        Monitor_state.set_active_tab state Jobs;
+        `Handled
+      | `ASCII '3', _ ->
+        Monitor_state.set_active_tab state Trace;
+        `Handled
+      | `Tab, _ ->
+        Monitor_state.next_tab state;
+        `Handled
+      | `ASCII 'p', _ ->
+        (match diagnostics_view.selected () with
+         | None ->
+           Monitor_state.set_toast
+             state
+             (Some
+                { Monitor_state.Toast.kind = Error
+                ; message =
+                    "Select a diagnostic with 'n' first, or press 'P' to promote all."
+                })
+         | Some diag ->
+           let files =
+             List.map
+               diag.promotion
+               ~f:(fun (p : Dune_rpc.Private.Diagnostic.Promotion.t) -> p.in_source)
+           in
+           Monitor_state.enqueue_action state (Promote_files files));
+        `Handled
+      | `ASCII 'P', _ ->
+        Monitor_state.enqueue_action state Promote_all;
+        `Handled
+      | `ASCII 'f', _ ->
+        Monitor_state.enqueue_action state Format;
+        `Handled
+      | `ASCII 't', _ ->
+        Monitor_state.enqueue_action state Runtest;
+        `Handled
+      | `ASCII 'r', _ ->
+        Monitor_state.enqueue_action state Flush_file_watcher;
+        `Handled
+      | `ASCII 'X', _ ->
+        confirm_shutdown := true;
+        Monitor_state.set_toast
+          state
+          (Some
+             { Monitor_state.Toast.kind = Error
+             ; message =
+                 "Press 'X' again to shut down Dune server, any other key to cancel."
+             });
+        `Handled
+      | `Escape, _ ->
+        Monitor_state.set_toast state None;
+        `Handled
+      | _ -> `Unhandled)
   in
-  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; pane ]; help_ui ]
+  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; help_ui ]
   |> Ui.keyboard_area keyboard_handler
 ;;

@@ -1269,6 +1269,37 @@ let%expect_test "progress replaces the tab separator without displacing the pane
     |█| |}]
 ;;
 
+let%expect_test "discovering rules can move the build progress bar backwards" =
+  (* Consecutive live status samples from a fresh build on c340c07a:
+     dune build --root . --display progress --cache disabled -j 4
+       otherlibs/dune-monitor/src/dune_monitor.cmxa
+     The trace only reported rule totals at build-finish (785/785). *)
+  with_view ~size:(18, 5) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    List.iter
+      [ 2, 3; 4, 36 ]
+      ~f:(fun (checked, discovered) ->
+        Monitor_state.set_progress
+          state
+          (In_progress
+             { complete = checked
+             ; remaining = discovered - checked
+             ; failed = 0
+             ; running_jobs = 0
+             ; goals = 1
+             ; run = Some 0
+             ; started_at = None
+             ; action_duration = 0.0
+             });
+        match sample () with
+        | _status :: _tabs :: bar :: _ -> printfn "%d/%d: %s" checked discovered bar
+        | _ -> failwith "missing build progress bar"));
+  [%expect
+    {|
+    2/3: ████████████░░░░░░
+    4/36: ██░░░░░░░░░░░░░░░░ |}]
+;;
+
 let%expect_test "trace header shows server info" =
   with_view ~size:(96, 12) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;

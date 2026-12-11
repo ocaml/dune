@@ -15,6 +15,11 @@ module Parser = struct
         ; buf : Buffer.t
         ; remaining : int
         }
+    | Skipping_atom of
+        { remaining : int
+        ; skip_depth : int
+        }
+    | Skipping_sexp of { depth : int }
 
   type t =
     { mutable lexer : Csexp.Parser.Lexer.t
@@ -60,6 +65,32 @@ module Parser = struct
           let stack = Csexp.Parser.Stack.add_atom atom stack in
           finish_value t events ~depth ~stack)
         else t.state <- Reading_atom { depth; stack; buf; remaining }
+      | Skipping_atom { remaining; skip_depth } ->
+        let take = min remaining (stop - !i) in
+        i := !i + take;
+        let remaining = remaining - take in
+        if remaining = 0
+        then
+          t.state
+          <- (if skip_depth = 0
+              then Normal { depth = 0; stack = Csexp.Parser.Stack.Empty }
+              else Skipping_sexp { depth = skip_depth })
+        else t.state <- Skipping_atom { remaining; skip_depth }
+      | Skipping_sexp { depth } ->
+        let c = Bytes.get bytes !i in
+        incr i;
+        (match Csexp.Parser.Lexer.feed t.lexer c with
+         | Await | Atom 0 -> ()
+         | Lparen -> t.state <- Skipping_sexp { depth = depth + 1 }
+         | Rparen ->
+           t.state
+           <- (if depth <= 1
+               then Normal { depth = 0; stack = Csexp.Parser.Stack.Empty }
+               else Skipping_sexp { depth = depth - 1 })
+         | Atom count when count > 0 ->
+           t.state <- Skipping_atom { remaining = count; skip_depth = depth }
+         | Atom _ -> reset t
+         | exception Csexp.Parser.Parse_error _ -> reset t)
       | Normal { depth; stack } ->
         let c = Bytes.get bytes !i in
         incr i;
@@ -81,6 +112,8 @@ module Parser = struct
            t.state
            <- Reading_atom
                 { depth; stack; buf = Buffer.create (min count 4096); remaining = count }
+         | Atom count when count > max_atom_size ->
+           t.state <- Skipping_atom { remaining = count; skip_depth = depth }
          | Atom _ -> reset t
          | exception Csexp.Parser.Parse_error _ -> reset t)
     done;
@@ -89,46 +122,47 @@ module Parser = struct
 end
 
 let poll_interval = Time.Span.of_secs 0.2
-let close_quietly fd = Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit)
 
 let stat_opt path =
   Lwt.catch
     (fun () -> Lwt.map Option.some (Lwt_unix.stat (Path.External.to_string path)))
     (function
-      | Unix.Unix_error ((ENOENT | ENOTDIR | EACCES | EPERM | ELOOP), _, _) ->
-        Lwt.return_none
+      | Unix.Unix_error _ -> Lwt.return_none
       | exn -> Lwt.fail exn)
 ;;
 
 let fstat_opt fd =
-  Lwt.catch (fun () -> Lwt.map Option.some (Lwt_unix.fstat fd)) (fun _ -> Lwt.return_none)
+  Lwt.catch
+    (fun () -> Lwt.map Option.some (Lwt_unix.fstat fd))
+    (function
+      | Unix.Unix_error _ -> Lwt.return_none
+      | exn -> Lwt.fail exn)
 ;;
 
 let open_file path =
-  Lwt.catch
-    (fun () ->
-       let* fd =
-         Lwt_unix.openfile
-           (Path.External.to_string path)
-           [ Unix.O_RDONLY; Unix.O_NONBLOCK ]
-           0
-       in
-       Lwt.catch
-         (fun () ->
-            let* st = Lwt_unix.fstat fd in
-            match st.st_kind with
-            | Unix.S_REG -> Lwt.return_some (fd, st.st_dev, st.st_ino)
-            | _ ->
-              let* () = close_quietly fd in
-              Lwt.return_none)
-         (fun exn ->
-            let* () = close_quietly fd in
-            Lwt.fail exn))
-    (function
-      | Unix.Unix_error
-          ((ENOENT | ENOTDIR | EACCES | EPERM | EISDIR | ELOOP | ENXIO), _, _) ->
-        Lwt.return_none
-      | exn -> Lwt.fail exn)
+  let* fd_opt =
+    Lwt.catch
+      (fun () ->
+         let* fd =
+           Lwt_unix.openfile
+             (Path.External.to_string path)
+             [ Unix.O_RDONLY; Unix.O_NONBLOCK ]
+             0
+         in
+         Lwt.return_some fd)
+      (function
+        | Unix.Unix_error _ -> Lwt.return_none
+        | exn -> Lwt.fail exn)
+  in
+  match fd_opt with
+  | None -> Lwt.return_none
+  | Some fd ->
+    let* st_opt = fstat_opt fd in
+    (match st_opt with
+     | Some st when st.st_kind = Unix.S_REG -> Lwt.return_some (fd, st.st_dev, st.st_ino)
+     | Some _ | None ->
+       let* () = Lwt_unix.close fd in
+       Lwt.return_none)
 ;;
 
 let run ~path ~stop ~on_reset ~on_events =
@@ -140,7 +174,7 @@ let run ~path ~stop ~on_reset ~on_events =
   in
   let parser = Parser.create () in
   let buf = Bytes.create 16384 in
-  let rec wait_for_file () =
+  let rec wait_for_file ~reset_done () =
     if not (Lwt.is_sleeping stop)
     then Lwt.return_unit
     else
@@ -148,34 +182,44 @@ let run ~path ~stop ~on_reset ~on_events =
       match opened with
       | None ->
         let* () = sleep_or_stop poll_interval in
-        wait_for_file ()
+        wait_for_file ~reset_done ()
       | Some (fd, dev, ino) ->
-        Parser.reset parser;
-        on_reset ();
+        if not reset_done
+        then (
+          Parser.reset parser;
+          on_reset ());
         read_loop fd dev ino 0
   and read_loop fd dev ino offset =
     if not (Lwt.is_sleeping stop)
-    then close_quietly fd
+    then Lwt_unix.close fd
     else
       let* n =
         Lwt.catch
           (fun () -> Lwt_unix.read fd buf 0 (Bytes.length buf))
-          (fun _ -> Lwt.return (-1))
+          (function
+            | Unix.Unix_error _ -> Lwt.return (-1)
+            | exn -> Lwt.fail exn)
       in
       if n > 0
       then (
         let events = Parser.feed parser buf ~pos:0 ~len:n in
         if not (List.is_empty events) then on_events events;
+        let* () = Lwt.pause () in
         read_loop fd dev ino (offset + n))
       else if n < 0
       then
-        let* () = close_quietly fd in
-        let* () = sleep_or_stop poll_interval in
-        wait_for_file ()
+        let* () = Lwt_unix.close fd in
+        if not (Lwt.is_sleeping stop)
+        then Lwt.return_unit
+        else (
+          Parser.reset parser;
+          on_reset ();
+          let* () = sleep_or_stop poll_interval in
+          wait_for_file ~reset_done:true ())
       else
         let* () = sleep_or_stop poll_interval in
         if not (Lwt.is_sleeping stop)
-        then close_quietly fd
+        then Lwt_unix.close fd
         else
           let* path_stat = stat_opt path in
           let* fd_stat = fstat_opt fd in
@@ -190,9 +234,14 @@ let run ~path ~stop ~on_reset ~on_events =
           in
           if replaced
           then
-            let* () = close_quietly fd in
-            wait_for_file ()
+            let* () = Lwt_unix.close fd in
+            if not (Lwt.is_sleeping stop)
+            then Lwt.return_unit
+            else (
+              Parser.reset parser;
+              on_reset ();
+              wait_for_file ~reset_done:true ())
           else read_loop fd dev ino offset
   in
-  wait_for_file ()
+  wait_for_file ~reset_done:false ()
 ;;

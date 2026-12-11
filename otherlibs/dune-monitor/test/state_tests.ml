@@ -380,7 +380,7 @@ let%expect_test "staged promote events do not mark files as promoted" =
   Lwd.quick_release root;
   [%expect
     {|
-    staged: true
+    staged: false
     direct: true
     plain: true |}]
 ;;
@@ -453,7 +453,7 @@ let%expect_test "repeated build-start with same run_id after finish starts new r
   [%expect
     {|
     after first build: count=1 [#0:finished(success)(restarts=0)]
-    after second start: count=1 [#0:finished(success)(restarts=0)]
-    after restart: count=1 [#0:finished(success)(restarts=1)]
-    after second finish: count=1 [#0:finished(failure)(restarts=1)] |}]
+    after second start: count=2 [#0:running(restarts=0), #0:finished(success)(restarts=0)]
+    after restart: count=2 [#0:running(restarts=1), #0:finished(success)(restarts=0)]
+    after second finish: count=2 [#0:finished(failure)(restarts=1), #0:finished(success)(restarts=0)] |}]
 ;;

@@ -237,7 +237,7 @@ let%expect_test "parser handles adversarial inputs and random chunking identical
       (list [ atom "cache"; atom "hit"; atom "200"; list [ atom "head"; atom "" ] ])
   in
   let valid3 = Csexp.to_string (list [ atom "config"; atom "exit"; atom "300" ]) in
-  let stream = "))" ^ valid1 ^ "999999999:" ^ "!" ^ valid2 ^ "0:" ^ valid3 in
+  let stream = "))" ^ valid1 ^ "999999999999999999!" ^ valid2 ^ "0:" ^ valid3 in
   let parse_all s =
     let p = Trace_tailer.Parser.create () in
     Trace_tailer.Parser.feed p (Bytes.of_string s) ~pos:0 ~len:(String.length s)
@@ -522,7 +522,65 @@ let%expect_test "parser recovers cleanly after oversized atom containing open pa
   (match !collected with
    | [] -> printfn "<none>"
    | evs -> List.iter evs ~f:print_event);
-  [%expect {| <none> |}]
+  [%expect {| build/build-start run #42 |}]
+;;
+
+let%expect_test "trace tailer yields to Lwt event loop while reading multi-chunk file" =
+  let path = Stdlib.Filename.temp_file "dune-monitor-yield-" ".csexp" in
+  let ev =
+    Csexp.to_string
+      (list
+         [ atom "build"
+         ; atom "build-start"
+         ; atom "100"
+         ; list [ atom "run_id"; atom "1" ]
+         ])
+  in
+  let copies = 1600 in
+  let oc = open_out_bin path in
+  for _ = 1 to copies do
+    output_string oc ev
+  done;
+  close_out oc;
+  let stop, wake_stop = Lwt.wait () in
+  let done_reading, wake_done = Lwt.wait () in
+  let count = ref 0 in
+  let sibling_spawned = ref false in
+  let sibling_ran = ref false in
+  let sibling_ran_before_eof = ref false in
+  let task =
+    Trace_tailer.run
+      ~path:(Path.External.of_string path)
+      ~stop
+      ~on_reset:(fun () -> ())
+      ~on_events:(fun evs ->
+        if !sibling_ran then sibling_ran_before_eof := true;
+        if not !sibling_spawned
+        then (
+          sibling_spawned := true;
+          Lwt.async (fun () ->
+            let open Lwt.Syntax in
+            let* () = Lwt.pause () in
+            sibling_ran := true;
+            Lwt.return_unit));
+        count := !count + List.length evs;
+        if !count >= copies && Lwt.is_sleeping done_reading
+        then Lwt.wakeup_later wake_done ())
+  in
+  Fun.protect
+    ~finally:(fun () -> if Sys.file_exists path then Sys.remove path)
+    (fun () ->
+       Lwt_main.run
+         (Lwt.pick
+            [ (let open Lwt.Syntax in
+               let* () = done_reading in
+               Lwt.wakeup_later wake_stop ();
+               task)
+            ; Lwt.bind (Lwt_unix.sleep 5.0) (fun () ->
+                Lwt.fail_with "yield test timed out")
+            ]));
+  printfn "events=%d yielded_mid_file=%b" !count !sibling_ran_before_eof;
+  [%expect {| events=1600 yielded_mid_file=true |}]
 ;;
 
 let%expect_test "trace tailer resets immediately when trace file is deleted" =
@@ -579,9 +637,10 @@ let%expect_test "trace tailer resets immediately when trace file is deleted" =
   List.iter (List.rev !log) ~f:(printfn "%s");
   [%expect
     {|
-    reset_on_delete=false
+    reset_on_delete=true
     RESET
-    build/build-start run #1 |}]
+    build/build-start run #1
+    RESET |}]
 ;;
 
 let%expect_test "trace tailer handles Unix errors such as ENAMETOOLONG without crashing" =
@@ -608,5 +667,5 @@ let%expect_test "trace tailer handles Unix errors such as ENAMETOOLONG without c
            | exn -> Lwt.fail exn))
   in
   printfn "crashed_on_enametoolong=%b" crashed;
-  [%expect {| crashed_on_enametoolong=true |}]
+  [%expect {| crashed_on_enametoolong=false |}]
 ;;

@@ -226,10 +226,19 @@ module Diagnostics_view = struct
     | Some (loc : Lexbuf.Loc.t) -> text ^ " " ^ loc.start.pos_fname
   ;;
 
-  let is_file_promoted promoted in_source =
+  let is_file_promoted ~workspace_root promoted in_source =
     String.Set.mem promoted in_source
-    || String.Set.exists promoted ~f:(fun dst ->
-      String.ends_with ~suffix:("/" ^ dst) in_source)
+    ||
+    match workspace_root with
+    | Some root ->
+      String.Set.exists promoted ~f:(fun dst ->
+        Filename.is_relative dst
+        && String.equal
+             (Path.External.to_string (Path.External.relative root dst))
+             in_source)
+    | None ->
+      String.Set.exists promoted ~f:(fun dst ->
+        String.ends_with ~suffix:("/" ^ dst) in_source)
   ;;
 
   type handle =
@@ -306,6 +315,7 @@ module Diagnostics_view = struct
       and+ selected = Lwd.get selected_id
       and+ diff_state = Lwd.get diff_preview
       and+ promoted = Monitor_state.promoted_files state
+      and+ workspace_root = Monitor_state.workspace_root state
       and+ { Drawing.Size.width = t_width; _ } = term_size in
       let collapse_state = !collapse in
       match messages with
@@ -371,7 +381,7 @@ module Diagnostics_view = struct
                     List.for_all
                       promos
                       ~f:(fun (p : Dune_rpc.Private.Diagnostic.Promotion.t) ->
-                        is_file_promoted promoted p.in_source)
+                        is_file_promoted ~workspace_root promoted p.in_source)
                   in
                   if all_promoted
                   then I.string ok_attr "[PROMOTED]"

@@ -469,7 +469,8 @@ let update_build_rounds t rounds (event : Trace_event.t) =
     t.pending_triggers <- [];
     let rounds =
       match rounds with
-      | (head : Build_round.t) :: rest when Trace_event.Run_id.equal head.run_id run_id ->
+      | ({ Build_round.status = Running; _ } as head) :: rest
+        when Trace_event.Run_id.equal head.run_id run_id ->
         let updated : Build_round.t =
           { head with
             restarts = (if restart then head.restarts + 1 else head.restarts)
@@ -713,6 +714,7 @@ let add_trace_events t = function
           let rounds, r_changed = update_build_rounds t rounds event in
           let promoted, p_changed =
             match event.kind with
+            | Promote { how = Some "staged"; _ } -> promoted, false
             | Promote { dst = Some dst; _ } ->
               if String.Set.mem promoted dst
               then promoted, false

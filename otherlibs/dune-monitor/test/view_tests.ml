@@ -1255,7 +1255,7 @@ let%expect_test "promoted badge ignores staged diffs and matches workspace-relat
   [%expect
     {|
     initial: promoted=0 promotable=2
-    after staged src/dune: promoted=1 promotable=1
-    after promoting root dune: promoted=2 promotable=0
+    after staged src/dune: promoted=0 promotable=2
+    after promoting root dune: promoted=1 promotable=1
     after promoting src/dune: promoted=2 promotable=0 |}]
 ;;

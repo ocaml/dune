@@ -74,7 +74,6 @@ case ${1:-} in
         make -C "$sigtool_dir" -j "$OPAMJOBS" sigtool codesign
       # Keep Apple's codesign first; the sigtool test selects its own frontend.
       echo "PATH=$PATH:$sigtool_dir" >> "$GITHUB_ENV"
-      echo "CODESIGN_ALLOCATE=$(xcrun --find codesign_allocate)" >> "$GITHUB_ENV"
     fi
     # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
     # MSVC. Pin before the unreleased basement dependency was added.

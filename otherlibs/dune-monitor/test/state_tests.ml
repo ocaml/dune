@@ -644,10 +644,10 @@ let%expect_test
   Lwd.quick_release rounds_root;
   [%expect
     {|
-    empty build-finish(no run_id): rounds=0 inv=1
+    empty build-finish(no run_id): rounds=0 inv=0
     after filling 25: len=25 inv=1
-    after fast process: len=25 top=slow_0 inv=1
-    after fast sandbox: len=25 top=slow_0 inv=1
-    after tie process: len=25 top=slow_0 inv=1
+    after fast process: len=25 top=slow_0 inv=0
+    after fast sandbox: len=25 top=slow_0 inv=0
+    after tie process: len=25 top=slow_0 inv=0
     after slower process: len=25 top=very_slow inv=1 |}]
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796990090530,
+  "lastUpdate": 1796990328547,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517171,6 +517171,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.50695281052,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9828142c939f16c30b022b3c9d40ddb6a9405653",
+          "message": "feat(monitor): add in-TUI workspace switcher modal (#17760)\n\n## Description\n\nAdd an in-TUI workspace switcher modal (`W`) to `dune-monitor` backed by\n`Workspace_registry.discover`:\n\n- Track `workspace_root`, discovered `workspaces`, and workspace\nrefresh/switch streams in `Monitor_state`.\n- Show a hint in the waiting status bar (`N workspace(s) available;\npress 'W' to switch`) when no RPC server is running in the current\nworkspace but other Dune daemons are registered.\n- Add a `Workspace_switcher` modal (`W`) displaying running Dune\nworkspaces with `[active]` badge, `j`/`k` (or arrow) navigation, `r` to\nrefresh, `Enter` to switch, and `Esc`/`W`/`q` to dismiss without\nquitting.\n- Update `Client.rpc_loop` to discover workspaces asynchronously\n(keeping `View` free of filesystem I/O) and immediately tear down and\nreconnect to a newly chosen workspace's RPC address and trace file.\n\n## Related Issue and Motivation\n\nPart of #14121. Lets users working across multiple git worktrees or `jj`\nworkspaces switch between running Dune daemons from inside\n`dune-monitor` without restarting it.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T19:38:35+08:00",
+          "tree_id": "f9c1de53568cf48b2b72f0578c1ea1045e2949e8",
+          "url": "https://github.com/ocaml/dune/commit/9828142c939f16c30b022b3c9d40ddb6a9405653"
+        },
+        "date": 1796990327067,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 45.252364692300006,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5245218227933334,
             "unit": "seconds"
           }
         ]

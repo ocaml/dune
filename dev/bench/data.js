@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796987019112,
+  "lastUpdate": 1796987911312,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -723816,6 +723816,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.7349039813533333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62e55eccf8da0e2485d229cfbff8a5dec570ffcd",
+          "message": "test: reproduce bugs in package enabled_if and opam available generation (#17755)\n\nAdd regression tests to\n`test/blackbox-tests/test-cases/core/package-enabled_if.t` reproducing\nseveral bugs in the unreleased `package` `enabled_if` field and opam\n`available` generation:\n\n- Boolean constants (`true`/`false`) are emitted as quoted strings\n(`\"true\"`/`\"false\"`) rather than opam booleans.\n- Empty `(and)` / `(or)` fail opam generation with an unlocated error.\n- Negated comparisons (`(not (= ...))`) are emitted without parentheses\n(`!os = \"linux\"`).\n- Interpolated strings (`(= \"%{os}-%{architecture}\" ...)`) crash opam\ngeneration with an `Assert_failure`, and literal `%` characters in\nstrings are not escaped for opam filter interpolation.\n- Unknown variables behind short-circuiting (`(and false (= %{foo}\nbar))`) are deferred past parsing and crash opam generation with an\n`Assert_failure`.\n- Non-boolean bare expressions behind short-circuiting (`(and false\n%{os})`, `(or true foo)`) are accepted and produce invalid opam\n`available:` filters.\n- Building `@install` with a package disabled by `enabled_if` fails with\na missing-stanzas error (or still emits `<pkg>.install` when\n`(allow_empty)` is set).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T18:52:18+08:00",
+          "tree_id": "e2c881e6e9d39dae9aef9bcd6d7e63d9416b5f02",
+          "url": "https://github.com/ocaml/dune/commit/62e55eccf8da0e2485d229cfbff8a5dec570ffcd"
+        },
+        "date": 1796987450744,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.9126036716866666,
             "unit": "seconds"
           }
         ]

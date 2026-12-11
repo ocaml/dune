@@ -1,8 +1,8 @@
 # This file is auto-generated from workflow.yml.in (pr variant). Edit workflow.yml.in instead
 # This template generates two workflows (see ci/update_version.ml):
-# workflow.yml runs on pull requests and the merge queue, and workflow-main.yml
-# runs on main. Lines starting with %%PR%% or %%MAIN%%, and blocks between
-# %%BEGIN PR%% or %%BEGIN MAIN%% and %%END%%, only appear in that variant.
+# workflow.yml runs on pull requests; workflow-main.yml runs on main.
+# Lines starting with %%PR%% or %%MAIN%%, and blocks between %%BEGIN PR%%
+# or %%BEGIN MAIN%% and %%END%%, only appear in that variant.
 #
 # Pull requests run with read-only permissions and only restore caches. The
 # cache service enforces `cache-mode: read` for every action, including
@@ -16,7 +16,6 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
-  merge_group:
 
 cache-mode: read
 
@@ -60,12 +59,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Bootstrap with OCaml trunk (Nix)
-            run: nix build .#dune-trunk
           - name: Format
             run: nix develop .#fmt -c make fmt-preview
           - name: Documentation
             run: LC_ALL=C nix develop .#doc -c make doc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-shell
+      - run: ${{ matrix.run }}
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
+
+  nix-build-check:
+    name: ${{ matrix.name }}
+    needs: nix-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Bootstrap with OCaml trunk (Nix)
+            run: nix build .#dune-trunk
           # Please keep the OCaml version of the .#bootstrap-check shell in
           # sync with the lower bound in opam/dune.opam.template and
           # boot/bootstrap.ml

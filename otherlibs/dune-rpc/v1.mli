@@ -254,6 +254,7 @@ module Job : sig
     type t
 
     val compare : t -> t -> Ordering.t
+    val equal : t -> t -> bool
     val hash : t -> int
   end
 
@@ -292,6 +293,22 @@ module Server_info : sig
   val stop_on_first_error : t -> bool
   val contexts : t -> Context.t list
   val clients : t -> string list
+end
+
+module Job_output : sig
+  module Request : sig
+    type t =
+      { id : Job.Id.t
+      ; max_bytes : int
+      }
+  end
+
+  type t
+
+  val stdout : t -> string
+  val stderr : t -> string
+  val stdout_truncated : t -> bool
+  val stderr_truncated : t -> bool
 end
 
 module Sub : sig
@@ -354,6 +371,10 @@ module Request : sig
   (** Update the live concurrency (-j) for the running server and return the
       resulting concurrency. *)
   val set_concurrency : (int, int) t
+
+  (** Returns a tail of captured stdout/stderr for a currently running job,
+      or [None] if the job is no longer running. *)
+  val job_output : (Job_output.Request.t, Job_output.t option) t
 
   module Id : sig
     (** Id's for requests.

@@ -206,6 +206,68 @@ let cancel_all_build_requests t =
   | Enabled { build_loop; _ } -> Build_loop.cancel_all_rpc_requests build_loop
 ;;
 
+let max_job_output_bytes = 65536
+
+let rec open_ro_exn path =
+  match Unix.openfile path [ Unix.O_RDONLY; Unix.O_SHARE_DELETE; Unix.O_CLOEXEC ] 0 with
+  | fd -> fd
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> open_ro_exn path
+;;
+
+let read_tail_file path ~max_bytes =
+  match open_ro_exn (Path.to_string path) with
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> "", false
+  | fd ->
+    Fun.protect
+      ~finally:(fun () -> Unix.close fd)
+      (fun () ->
+         let size = Unix.LargeFile.lseek fd 0L Unix.SEEK_END in
+         let max_bytes64 = Int64.of_int max_bytes in
+         let start, truncated =
+           if Int64.compare size max_bytes64 > 0
+           then Int64.sub size max_bytes64, true
+           else 0L, false
+         in
+         ignore (Unix.LargeFile.lseek fd start Unix.SEEK_SET : int64);
+         let to_read = Int64.to_int (Int64.sub size start) in
+         let buf = Bytes.create to_read in
+         let rec loop pos =
+           if pos >= to_read
+           then pos
+           else (
+             match Unix.read fd buf pos (to_read - pos) with
+             | 0 -> pos
+             | n -> loop (pos + n)
+             | exception Unix.Unix_error (Unix.EINTR, _, _) -> loop pos)
+         in
+         let n = loop 0 in
+         Bytes.sub_string buf ~pos:0 ~len:n, truncated)
+;;
+
+let read_capture_file file ~max_bytes =
+  match file with
+  | None -> "", false
+  | Some path -> read_tail_file path ~max_bytes
+;;
+
+let read_job_output { Dune_rpc.Job_output.Request.id; max_bytes } =
+  let max_bytes = Int.max 1 (Int.min max_bytes max_job_output_bytes) in
+  let target = Job.Id.to_int id in
+  let capture_files =
+    Fiber.Svar.read Running_jobs.jobs
+    |> Running_jobs.current
+    |> Running_jobs.Id.Map.keys
+    |> List.find ~f:(fun job_id -> Int.equal (Running_jobs.Id.to_int job_id) target)
+    |> Option.bind ~f:Running_jobs.find_capture_files
+  in
+  match capture_files with
+  | None -> None
+  | Some (stdout_file, stderr_file) ->
+    let stdout, stdout_truncated = read_capture_file stdout_file ~max_bytes in
+    let stderr, stderr_truncated = read_capture_file stderr_file ~max_bytes in
+    Some { Dune_rpc.Job_output.stdout; stderr; stdout_truncated; stderr_truncated }
+;;
+
 let handler (t : t Fdecl.t) : unit Handler.t =
   let on_init session (_ : Initialize.Request.t) =
     let t = Fdecl.get t in
@@ -596,6 +658,10 @@ let handler (t : t Fdecl.t) : unit Handler.t =
     in
     Handler.implement_request rpc Procedures.Public.set_concurrency f
   in
+  let () =
+    let f _ req = Fiber.return (read_job_output req) in
+    Handler.implement_request rpc Procedures.Public.job_output f
+  in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
   Dune_rules_rpc.register rpc;
@@ -657,3 +723,7 @@ let run t =
        | None -> Fiber.return ()
        | Some runner -> Action_runner.run runner)
 ;;
+
+module For_tests = struct
+  let read_job_output = read_job_output
+end

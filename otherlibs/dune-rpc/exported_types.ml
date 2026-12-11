@@ -475,8 +475,10 @@ module Diagnostic = struct
     type t = int
 
     let compare (a : t) (b : t) = Int.compare a b
+    let equal (a : t) (b : t) = Int.equal a b
     let hash (t : t) = Hashtbl.hash t
     let create t : t = t
+    let to_int (t : t) : int = t
     let sexp = Conv.int
   end
 
@@ -743,6 +745,51 @@ module Job = struct
           | Stop t -> case t stop)
     ;;
   end
+end
+
+module Job_output = struct
+  module Request = struct
+    type t =
+      { id : Job.Id.t
+      ; max_bytes : int
+      }
+
+    let id t = t.id
+    let max_bytes t = t.max_bytes
+
+    let sexp =
+      let open Conv in
+      record
+        (Record.make (fun id max_bytes -> { id; max_bytes })
+         |> Record.field "id" (required Job.Id.sexp) ~get:id
+         |> Record.field "max_bytes" (required int) ~get:max_bytes
+         |> Record.finish)
+    ;;
+  end
+
+  type t =
+    { stdout : string
+    ; stderr : string
+    ; stdout_truncated : bool
+    ; stderr_truncated : bool
+    }
+
+  let stdout t = t.stdout
+  let stderr t = t.stderr
+  let stdout_truncated t = t.stdout_truncated
+  let stderr_truncated t = t.stderr_truncated
+
+  let sexp =
+    let open Conv in
+    record
+      (Record.make (fun stdout stderr stdout_truncated stderr_truncated ->
+         { stdout; stderr; stdout_truncated; stderr_truncated })
+       |> Record.field "stdout" (required string) ~get:stdout
+       |> Record.field "stderr" (required string) ~get:stderr
+       |> Record.field "stdout_truncated" (required bool) ~get:stdout_truncated
+       |> Record.field "stderr_truncated" (required bool) ~get:stderr_truncated
+       |> Record.finish)
+  ;;
 end
 
 module Compound_user_error = struct

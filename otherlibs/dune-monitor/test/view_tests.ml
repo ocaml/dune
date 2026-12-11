@@ -6,12 +6,15 @@ module Renderer = Nottui.Renderer
 module I = Notty.I
 module A = Notty.A
 
+let render_row ~width ~row image =
+  let buffer = Buffer.create width in
+  Notty.Render.to_buffer buffer Notty.Cap.dumb (0, row) (width, 1) image;
+  Buffer.contents buffer
+;;
+
 let render_lines (width, height) image =
   let image = I.zcat [ image; I.char A.empty ' ' width height ] in
-  List.init height ~f:(fun row ->
-    let buffer = Buffer.create width in
-    Notty.Render.to_buffer buffer Notty.Cap.dumb (0, row) (width, 1) image;
-    String.trim (Buffer.contents buffer))
+  List.init height ~f:(fun row -> String.trim (render_row ~width ~row image))
   |> List.filter ~f:(fun s -> not (String.is_empty s))
 ;;
 
@@ -27,9 +30,8 @@ let make_diag id msg : Dune_rpc.Private.Diagnostic.t =
   }
 ;;
 
-let with_view ~size f =
+let with_view_at_size term_size f =
   let state = Monitor_state.create () in
-  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair size) in
   let quit_called = ref false in
   let doc =
     View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
@@ -50,6 +52,92 @@ let with_view ~size f =
   Fun.protect
     ~finally:(fun () -> Lwd.quick_release root)
     (fun () -> f ~state ~renderer ~sample ~quit_called)
+;;
+
+let with_view ~size f =
+  with_view_at_size (Lwd.var (Dune_monitor.Drawing.Size.of_pair size)) f
+;;
+
+let%expect_test "status updates stay on the first row, next to help" =
+  let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
+  let term_size = Lwd.var (size 60) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let row n =
+      render_row ~width:(Lwd.peek term_size).width ~row:n (Renderer.image renderer)
+    in
+    ignore (sample ());
+    let tabs = row 1 in
+    assert (String.starts_with tabs ~prefix:" [1] Diagnostics");
+    let show () =
+      ignore (sample ());
+      assert (String.equal (row 1) (String.take tabs (Lwd.peek term_size).width));
+      printfn "|%s|" (row 0)
+    in
+    List.iter [ 0; 3; 4 ] ~f:(fun attempt ->
+      Monitor_state.set_connection state (Waiting { attempt });
+      show ());
+    Monitor_state.set_connection state Connected;
+    let progress count =
+      Monitor_state.set_progress
+        state
+        (In_progress
+           { complete = count
+           ; remaining = count
+           ; failed = 0
+           ; running_jobs = 1
+           ; goals = 1
+           ; run = None
+           ; started_at = None
+           ; action_duration = 0.0
+           })
+    in
+    List.iter [ 9; 100_000; 9 ] ~f:(fun count ->
+      progress count;
+      show ());
+    let click x = Renderer.dispatch_mouse renderer (`Press `Left, (x, 0), []) in
+    List.iter [ 59; 5; 4; 3; 2; 1 ] ~f:(fun width ->
+      Lwd.set term_size (size width);
+      show ());
+    assert (click 0 = `Handled);
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    Lwd.set term_size (size 60);
+    ignore (sample ());
+    printfn "gap handles click: %b" (click 3 = `Handled));
+  [%expect
+    {|
+    |[?]――――――――――――――― Waiting for RPC server ――――――――――――――――――|
+    |[?]――――――――――――― Waiting for RPC server... ―――――――――――――――――|
+    |[?]――――――――――――――― Waiting for RPC server ――――――――――――――――――|
+    |[?]― [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ―――――|
+    |[?]█████░░░░░░] Done: 50% (100000/200000, 100000 left) (jobs|
+    |[?]― [██████░░░░░░] Done: 50% (9/18, 9 left) (jobs: 1) ―――――|
+    |[?]―――――――― Done: 50% (9/18, 9 left) (jobs: 1) ――――――――――――|
+    |[?]ne|
+    |[?]n|
+    |[?]|
+    |[?|
+    |[|
+    gap handles click: true
+    |}]
+;;
+
+let%expect_test "failed status clips without wrapping above the tabs" =
+  with_view ~size:(20, 12) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    ignore
+      (Monitor_state.apply_diagnostics
+         state
+         [ Add (make_diag 1 "a"); Add (make_diag 2 "b") ]);
+    Monitor_state.set_progress state Failed;
+    ignore (sample ());
+    let image = Renderer.image renderer in
+    List.iter [ 0; 1 ] ~f:(fun row -> printfn "|%s|" (render_row ~width:20 ~row image)));
+  [%expect
+    {|
+    |[?]d 2――――――――――――――|
+    | errors, waiting for|
+    |}]
 ;;
 
 let%expect_test "Shift-Tab cycles through the panes" =

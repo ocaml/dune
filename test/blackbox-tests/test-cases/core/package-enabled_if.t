@@ -81,3 +81,118 @@ Demonstrate that we reject variables that we can't interpret:
                        ^^^^^^
   Error: Unknown variable %{foo}
   [1]
+
+Regression tests for enabled_if validation and opam available generation.
+
+  $ gen_available() {
+  > cat > dune-project << EOF
+  > (lang dune 3.22)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (package
+  >  (name foo)
+  >  (enabled_if $1))
+  > EOF
+  > rm -f foo.opam
+  > dune build @opam && grep '^available:' foo.opam
+  > }
+
+Boolean constants should generate opam booleans, not quoted strings:
+
+  $ gen_available 'true'
+  available: "true"
+  $ gen_available 'false'
+  available: "false"
+
+Empty and singleton logical operators:
+
+  $ gen_available '(and)'
+  Error: logical operations with no arguments are not supported
+  -> required by _build/default/foo.opam
+  -> required by alias opam
+  [1]
+  $ gen_available '(or)'
+  Error: logical operations with no arguments are not supported
+  -> required by _build/default/foo.opam
+  -> required by alias opam
+  [1]
+  $ gen_available '(and (= %{os} linux))'
+  available: os = "linux"
+  $ gen_available '(or (= %{os} linux))'
+  available: os = "linux"
+
+Negation of comparisons should be parenthesized:
+
+  $ gen_available '(not (= %{os} linux))'
+  available: !os = "linux"
+
+Interpolated strings and literal percent signs:
+
+  $ gen_available '(= "%{os}-%{architecture}" "linux-x86_64")' 2>&1 | grep -o 'Assertion'
+  Assertion
+  [1]
+  $ gen_available '(= %{os_version} "100%")'
+  available: os-version = "100%"
+
+Unknown variables behind short-circuiting must be rejected at parse time:
+
+  $ gen_available '(and false (= %{foo} bar))' 2>&1 | grep -o 'Assertion'
+  Assertion
+  [1]
+
+Non-boolean expressions in boolean position must be rejected at parse time:
+
+  $ gen_available '(and false %{os})'
+  available: "false" & os
+  $ gen_available '(or true foo)'
+  available: "true" | "foo"
+
+Building @install with a disabled package should succeed and skip installing
+the disabled package (while still generating its opam file):
+
+  $ rm -rf foo foo.opam dune dune-project
+  $ cat > dune-project << EOF
+  > (lang dune 3.22)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (package
+  >  (name disabled_pkg)
+  >  (enabled_if false))
+  > (package
+  >  (name enabled_pkg))
+  > EOF
+  $ mkdir -p disabled_lib enabled_lib
+  $ cat > disabled_lib/dune << EOF
+  > (library (public_name disabled_pkg))
+  > EOF
+  $ cat > enabled_lib/dune << EOF
+  > (library (public_name enabled_pkg))
+  > EOF
+  $ dune build @install
+  Error: The package disabled_pkg does not have any user defined stanzas
+  attached to it. If this is intentional, add (allow_empty) to the package
+  definition in the dune-project file
+  -> required by _build/default/disabled_pkg.install
+  -> required by alias install
+  [1]
+
+Same when the disabled package has (allow_empty):
+
+  $ cat > dune-project << EOF
+  > (lang dune 3.22)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (package
+  >  (name disabled_pkg)
+  >  (allow_empty)
+  >  (enabled_if false))
+  > (package
+  >  (name enabled_pkg))
+  > EOF
+  $ dune build @install
+  $ ls _build/default/*.install
+  _build/default/disabled_pkg.install
+  _build/default/enabled_pkg.install
+  $ ls *.opam
+  disabled_pkg.opam
+  enabled_pkg.opam

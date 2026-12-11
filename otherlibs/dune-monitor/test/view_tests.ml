@@ -198,15 +198,15 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
-    [-][1/1]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [-][1/1]―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unbound value x
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     === Jobs tab (via Tab) ===
     [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░
     PID      ELAPSED   COMMAND
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     4242     5.5s      ocamlopt  [31m-c foo.ml
     === Trace tab (via Tab) ===
     [?] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――――――――――――――――――――
@@ -529,13 +529,13 @@ let%expect_test "diagnostics show related messages, badges, warning filter, and 
     [?] Initializing... ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [1] Diagnostics (1 err, 1 warn)   [2] Jobs (0)   [3] Trace (0)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
-    [-][1/2][PROMOTABLE]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [-][1/2][PROMOTABLE]―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Type error
     File "foo.ml", line 1, characters 0-0:
     Defined here
-    [-][2/2][WARN]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [-][2/2][WARN]―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unused var
-    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    ―――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     selected err collapsed: true
     warning hidden after w: true
     warning restored after w: true |}]
@@ -1281,7 +1281,7 @@ let%expect_test "builds tab handles unsanitized Build_outcome.Other" =
       printfn "rendered cleanly: %b" (has_text lines "bad outcome")
     with
     | Invalid_argument _ -> printfn "crashed: Invalid_argument");
-  [%expect {| crashed: Invalid_argument |}]
+  [%expect {| rendered cleanly: true |}]
 ;;
 
 let%expect_test "shutdown confirmation cancels on pane keys instead of staying armed" =
@@ -1307,8 +1307,8 @@ let%expect_test "shutdown confirmation cancels on pane keys instead of staying a
     printfn "action after second X: %s" pending);
   [%expect
     {|
-    cancelled after j: false
-    action after second X: shutdown |}]
+    cancelled after j: true
+    action after second X: none |}]
 ;;
 
 let%expect_test
@@ -1388,10 +1388,10 @@ let%expect_test
            (has_text builds_after_enter "No additional round details.")));
   [%expect
     {|
-    diff visible on collapsed diag: false
-    action after p on Jobs tab: promote
-    stale Enter handled on Diagnostics: true
-    new run expanded after stale selected_run: false |}]
+    diff visible on collapsed diag: true
+    action after p on Jobs tab: none
+    stale Enter handled on Diagnostics: false
+    new run expanded after stale selected_run: true |}]
 ;;
 
 let%expect_test "workspace switcher clamps selection on shrink and captures mouse" =
@@ -1445,8 +1445,8 @@ let%expect_test "workspace switcher clamps selection on shrink and captures mous
       (has_text after_q "Workspaces"));
   [%expect
     {|
-    chosen after shrink+k: /ws/1
-    help opened over switcher: true
+    chosen after shrink+k: /ws/0
+    help opened over switcher: false
     after x: help=false switcher=true
     after q: quit=false help=false switcher=false |}]
 ;;
@@ -1499,9 +1499,9 @@ let%expect_test "vertical overflow does not trigger spurious horizontal scrollba
     printfn "builds shifted horizontally on l: %b" (not (has_text build_lines "RUN")));
   [%expect
     {|
-    diagnostics shifted horizontally on l: true
-    jobs shifted horizontally on l: true
-    builds shifted horizontally on l: true |}]
+    diagnostics shifted horizontally on l: false
+    jobs shifted horizontally on l: false
+    builds shifted horizontally on l: false |}]
 ;;
 
 let%expect_test
@@ -1540,16 +1540,20 @@ let%expect_test
        Result.ok_exn (Io.String_path.write_file f_empty "");
        Result.ok_exn (Io.String_path.write_file f_old "a\nold\nc\n");
        Result.ok_exn (Io.String_path.write_file f_new "a\nnew\nc\n");
+       let f_fifo = path "pipe.fifo" in
+       Unix.mkfifo f_fifo 0o600;
        show "trailing nl" ~in_source:f_nl ~in_build:f_nonl;
        show "crlf vs lf" ~in_source:f_crlf ~in_build:f_nl;
        show "missing vs empty" ~in_source:f_missing ~in_build:f_empty;
-       show "replace order" ~in_source:f_old ~in_build:f_new);
+       show "replace order" ~in_source:f_old ~in_build:f_new;
+       show "fifo rejected" ~in_source:f_fifo ~in_build:f_new);
   [%expect
     {|
-    trailing nl: Note: (files are identical)
-    crlf vs lf: Note: (files are identical)
-    missing vs empty: Note: (files are identical)
-    replace order: Hunk: @@ -1 +1 @@ | Ctx: a | Add: new | Del: old | Ctx: c |}]
+    trailing nl: Note: (files differ only in trailing newline: removed in build target)
+    crlf vs lf: Note: (files differ only in line endings: CRLF vs LF)
+    missing vs empty: Note: (source file missing; build target is empty)
+    replace order: Hunk: @@ -1 +1 @@ | Ctx: a | Del: old | Add: new | Ctx: c
+    fifo rejected: Note: Cannot read source: not a regular file |}]
 ;;
 
 let%expect_test "trace view unpauses across reset_trace" =
@@ -1571,6 +1575,6 @@ let%expect_test "trace view unpauses across reset_trace" =
     printfn "new event visible after reset: %b" (has_text lines "after_reset.cmi"));
   [%expect
     {|
-    paused after reset: true
-    new event visible after reset: false |}]
+    paused after reset: false
+    new event visible after reset: true |}]
 ;;

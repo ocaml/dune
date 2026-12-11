@@ -57,6 +57,7 @@ module Trace_summary : sig
     ; watcher_warning : Trace_event.Watcher_warning.t option
     ; server_info : server_info option
     ; trace_path : Path.External.t option
+    ; generation : int
     }
 end
 

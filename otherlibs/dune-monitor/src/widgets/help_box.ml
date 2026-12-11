@@ -4,6 +4,7 @@ open Lwd_syntax
 type t =
   { ui : Ui.t Lwd.t
   ; toggle : unit -> unit
+  ; close : unit -> unit
   }
 
 let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
@@ -14,6 +15,7 @@ let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
     Lwd.set enabled value
   in
   let toggle () = set_enabled (not (Lwd.peek enabled)) in
+  let close () = if Lwd.peek enabled then set_enabled false in
   let ui =
     let+ is_enabled = Lwd.get enabled
     and+ focus = Nottui.Focus.status focus_handle
@@ -50,5 +52,5 @@ let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
       |> Ui.mouse_area mouse_handler
       |> Ui.keyboard_area ~focus keyboard_handler)
   in
-  { ui; toggle }
+  { ui; toggle; close }
 ;;

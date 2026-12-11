@@ -69,16 +69,16 @@ end
 let scrollbar_click_step = 3
 let scrollbar_wheel_step = 8
 
-let scroll visible offset ~set ~dir =
+let scroll_delta visible dir =
   let dir =
     match dir with
     | `Down | `Right -> 1
     | `Up | `Left -> -1
   in
-  set (offset + (dir * max 1 (visible / scrollbar_wheel_step)))
+  dir * max 1 (visible / scrollbar_wheel_step)
 ;;
 
-let scrollbar axis visible total offset ~set ~mouse_position =
+let scrollbar axis visible total offset ~current_offset ~set ~mouse_position =
   if visible <= 0 || total <= visible
   then Ui.empty
   else (
@@ -95,17 +95,19 @@ let scrollbar axis visible total offset ~set ~mouse_position =
     let mouse_handler ~x ~y = function
       | `Left ->
         let position = mouse_position ~x ~y in
+        let cur = current_offset () in
         if position < start / 8
         then (
-          set (offset - max 1 (visible / scrollbar_click_step));
+          set (cur - max 1 (visible / scrollbar_click_step));
           `Handled)
         else if position >= (stop + 7) / 8
         then (
-          set (offset + max 1 (visible / scrollbar_click_step));
+          set (cur + max 1 (visible / scrollbar_click_step));
           `Handled)
         else (
           (* Presses are local to the bar; Nottui reports drags in screen cells. *)
           let origin = !origin in
+          let start = scale cur ~from:max_offset ~into:travel in
           let previous = ref position in
           `Grab
             ( (fun ~x ~y ->
@@ -118,14 +120,14 @@ let scrollbar axis visible total offset ~set ~mouse_position =
                   else if cursor >= visible - 1
                   then set max_offset
                   else if cursor = position
-                  then set offset
+                  then set cur
                   else (
                     let delta = 8 * (cursor - position) in
                     let target = min travel (max 0 (start + delta)) in
                     set (scale target ~from:travel ~into:max_offset))))
             , fun ~x:_ ~y:_ -> () ))
       | `Scroll dir ->
-        scroll visible offset ~set ~dir;
+        set (current_offset () + scroll_delta visible dir);
         `Handled
       | _ -> `Unhandled
     in
@@ -133,12 +135,26 @@ let scrollbar axis visible total offset ~set ~mouse_position =
     |> Ui.permanent_sensor (fun ~x ~y ~w:_ ~h:_ () -> origin := mouse_position ~x ~y))
 ;;
 
-let hscrollbar visible total offset ~set =
-  scrollbar `Horizontal visible total offset ~set ~mouse_position:(fun ~x ~y:_ -> x)
+let hscrollbar visible total offset ~current_offset ~set =
+  scrollbar
+    `Horizontal
+    visible
+    total
+    offset
+    ~current_offset
+    ~set
+    ~mouse_position:(fun ~x ~y:_ -> x)
 ;;
 
-let vscrollbar visible total offset ~set =
-  scrollbar `Vertical visible total offset ~set ~mouse_position:(fun ~x:_ ~y -> y)
+let vscrollbar visible total offset ~current_offset ~set =
+  scrollbar
+    `Vertical
+    visible
+    total
+    offset
+    ~current_offset
+    ~set
+    ~mouse_position:(fun ~x:_ ~y -> y)
 ;;
 
 type t =
@@ -151,23 +167,33 @@ type t =
   ; hscroll : dir:[ `Right | `Left ] -> unit
   }
 
+let compute_layout ~bw ~bh ~width ~height =
+  let hvisible = bw > 0 && width < bw in
+  let vvisible = bh > 0 && height < bh in
+  let hvisible = hvisible || (bw > 0 && vvisible && width = bw) in
+  let vvisible = vvisible || (bh > 0 && hvisible && height = bh) in
+  let state_w = decr_if width vvisible in
+  let state_h = decr_if height hvisible in
+  hvisible, vvisible, state_w, state_h
+;;
+
 let make (state_var : State.t Lwd.var) t =
-  let update_size ~w:width ~h:height =
+  let update_size ~bw ~bh ~w:width ~h:height =
     let state = Lwd.peek state_var in
-    if state.width <> width || state.height <> height
-    then Lwd.set state_var { state with width; height }
+    let _, _, state_w, state_h = compute_layout ~bw ~bh ~width ~height in
+    let x = adjust_offset state_w bw state.x in
+    let y = adjust_offset state_h bh state.y in
+    if state.width <> width || state.height <> height || state.x <> x || state.y <> y
+    then Lwd.set state_var { width; height; x; y }
   in
-  let measure_size body =
-    Ui.size_sensor update_size (Ui.resize ~w:0 ~h:0 ~sw:1 ~sh:1 body)
+  let measure_size ~bw ~bh body =
+    Ui.size_sensor (update_size ~bw ~bh) (Ui.resize ~w:0 ~h:0 ~sw:1 ~sh:1 body)
   in
   let compose_bars body (state : State.t) =
     let bw, bh = Ui.layout_width body, Ui.layout_height body in
-    let hvisible = bw > 0 && state.width < bw in
-    let vvisible = bh > 0 && state.height < bh in
-    let hvisible = hvisible || (bw > 0 && vvisible && state.width = bw) in
-    let vvisible = vvisible || (bh > 0 && hvisible && state.height = bh) in
-    let state_w = decr_if state.width vvisible in
-    let state_h = decr_if state.height hvisible in
+    let hvisible, vvisible, state_w, state_h =
+      compute_layout ~bw ~bh ~width:state.width ~height:state.height
+    in
     let state_x = adjust_offset state_w bw state.x in
     let state_y = adjust_offset state_h bh state.y in
     (* Wrapping [body] with [Ui.join_z Ui.empty] allocates a fresh UI node with
@@ -181,6 +207,8 @@ let make (state_var : State.t Lwd.var) t =
         ~h:0
         (Ui.shift_area state_x state_y (Ui.join_z Ui.empty b))
     in
+    let current_x () = adjust_offset state_w bw (Lwd.peek state_var).x in
+    let current_y () = adjust_offset state_h bh (Lwd.peek state_var).y in
     let set_vscroll y =
       let y = adjust_offset state_h bh y in
       let state = Lwd.peek state_var in
@@ -191,11 +219,13 @@ let make (state_var : State.t Lwd.var) t =
       let state = Lwd.peek state_var in
       if state.x <> x then Lwd.set state_var { state with x }
     in
+    let vscroll ~dir = set_vscroll (current_y () + scroll_delta state_h dir) in
+    let hscroll ~dir = set_hscroll (current_x () + scroll_delta state_w dir) in
     let vscroll_page ~dir =
       let step = max 1 (state_h - 1) in
       match dir with
-      | `Down -> set_vscroll (state_y + step)
-      | `Up -> set_vscroll (state_y - step)
+      | `Down -> set_vscroll (current_y () + step)
+      | `Up -> set_vscroll (current_y () - step)
     in
     let scroll_top () = set_vscroll 0 in
     let scroll_bottom () = set_vscroll (max 0 (bh - state_h)) in
@@ -205,25 +235,24 @@ let make (state_var : State.t Lwd.var) t =
     let box =
       match hvisible, vvisible with
       | false, false -> body
-      | false, true -> crop body <|> vscrollbar state_h bh state_y ~set:set_vscroll
-      | true, false -> crop body <-> hscrollbar state_w bw state_x ~set:set_hscroll
+      | false, true ->
+        crop body
+        <|> vscrollbar state_h bh state_y ~current_offset:current_y ~set:set_vscroll
+      | true, false ->
+        crop body
+        <-> hscrollbar state_w bw state_x ~current_offset:current_x ~set:set_hscroll
       | true, true ->
         crop body
-        <|> vscrollbar state_h bh state_y ~set:set_vscroll
-        <-> (hscrollbar state_w bw state_x ~set:set_hscroll <|> Ui.space 1 1)
+        <|> vscrollbar state_h bh state_y ~current_offset:current_y ~set:set_vscroll
+        <-> (hscrollbar state_w bw state_x ~current_offset:current_x ~set:set_hscroll
+             <|> Ui.space 1 1)
     in
-    ( box
-    , scroll state_h state_y ~set:set_vscroll
-    , vscroll_page
-    , scroll_top
-    , scroll_bottom
-    , scroll_to
-    , scroll state_w state_x ~set:set_hscroll )
+    bw, bh, box, vscroll, vscroll_page, scroll_top, scroll_bottom, scroll_to, hscroll
   in
   let open Lwd_syntax in
   let+ ui = t
   and+ size = Lwd.get state_var in
-  let box, vscroll, vscroll_page, scroll_top, scroll_bottom, scroll_to, hscroll =
+  let bw, bh, box, vscroll, vscroll_page, scroll_top, scroll_bottom, scroll_to, hscroll =
     compose_bars ui size
   in
   let mouse_handler ~x:_ ~y:_ = function
@@ -232,7 +261,7 @@ let make (state_var : State.t Lwd.var) t =
       `Handled
     | _ -> `Unhandled
   in
-  { ui = measure_size box |> Ui.mouse_area mouse_handler
+  { ui = measure_size ~bw ~bh box |> Ui.mouse_area mouse_handler
   ; vscroll
   ; vscroll_page
   ; scroll_top

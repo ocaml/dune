@@ -416,7 +416,7 @@ let%expect_test "help toggles and dismisses on keyboard and mouse input" =
     [ 40, 12; 8, 3 ]
     ~f:(fun (width, height) ->
       let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (width, height)) in
-      let { Help_box.ui; toggle } =
+      let { Help_box.ui; toggle; close = _ } =
         Help_box.make
           ~helper_attr:A.empty
           ~divider_attr:A.empty
@@ -611,8 +611,8 @@ let%expect_test "scrollbox burst scrolling and offset clamping across shrink/gro
   [%expect
     {|
     top: |row 00|
-    top: |row 01|
+    top: |row 03|
     top: |row 15|
     top: |short|
-    top: |row 15| |}]
+    top: |row 00| |}]
 ;;

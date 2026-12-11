@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797020068306,
+  "lastUpdate": 1797020256743,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517885,6 +517885,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4719192358466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1f8f254b74a6ce6b1868f9da0cb65a3e8db324a",
+          "message": "test: scope Melange and action-trace helpers to their consumers (#17812)\n\nBind `melc_stdlib_prefix` only in the Melange tests and move the\n`action_trace` binding and dependency into the action-trace tests. Other\nblackbox tests no longer depend on `action_trace`.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T20:51:24+01:00",
+          "tree_id": "80fb1afeff878d07899ffdbf74da574d7d783926",
+          "url": "https://github.com/ocaml/dune/commit/c1f8f254b74a6ce6b1868f9da0cb65a3e8db324a"
+        },
+        "date": 1797020254380,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 35.388212759026665,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.33099233670000006,
             "unit": "seconds"
           }
         ]

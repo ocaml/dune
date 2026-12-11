@@ -1,6 +1,6 @@
 Module artifact variables should find modules owned by melange.emit stanzas.
 
-  $ make_melange_project 3.25 1.0
+  $ make_melange_project 3.26 1.0
   $ cat > dune <<'EOF'
   > (include_subdirs qualified)
   > (library
@@ -20,6 +20,33 @@ Module artifact variables should find modules owned by melange.emit stanzas.
   $ echo 'val value : int' > main.mli
   $ mkdir sub
   $ echo 'let value = 3' > sub/nested.ml
+
+Melange artifact variables resolve emit-owned modules in dune-file actions,
+including qualified references, and build the referenced artifacts.
+
+  $ cat >> dune <<'EOF'
+  > (rule
+  >  (alias artifacts)
+  >  (action
+  >   (progn
+  >    (echo "%{cmj:main}\n")
+  >    (echo "%{melange.cmi:main}\n")
+  >    (echo "%{melange.cmt:main}\n")
+  >    (echo "%{melange.cmti:main}\n")
+  >    (echo "%{melange.cmj:main}\n")
+  >    (echo "%{melange.cmi:sub.nested}\n")
+  >    (echo "%{melange.cmj:sub.nested}\n"))))
+  > EOF
+  $ dune build @artifacts
+  .output.mobjs/melange/melange__Main.cmj
+  .output.mobjs/melange/melange__Main.cmi
+  .output.mobjs/melange/melange__Main.cmt
+  .output.mobjs/melange/melange__Main.cmti
+  .output.mobjs/melange/melange__Main.cmj
+  .output.mobjs/melange/melange__Sub__Nested.cmi
+  .output.mobjs/melange/melange__Sub__Nested.cmj
+  $ test -f _build/default/.output.mobjs/melange/melange__Main.cmj
+  $ test -f _build/default/.output.mobjs/melange/melange__Sub__Nested.cmj
 
 Module artifact lookup finds emit-owned modules alongside disjoint library
 modules, without including disabled emit stanzas.

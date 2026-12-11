@@ -2,8 +2,9 @@ Clang does not always use libc++: on most Linux distributions it compiles C++
 against libstdc++. C++ stubs must be linked against the library that Clang
 uses (#17365).
 
-Use a mock compiler that identifies itself as Clang and reports the C++
-standard library written in cxx-stdlib.
+Use a mock compiler that identifies itself as Clang. It reports libc++ when
+passed -stdlib=libc++, the library named in $CPLUS_INCLUDE_PATH/stdlib when that
+variable is set, and the library written in cxx-stdlib otherwise.
 
   $ make_dune_project 3.26
   $ actual_ocamlc=$(command -v ocamlc)
@@ -12,7 +13,7 @@ standard library written in cxx-stdlib.
   > if [ "\$1" = "-config" ]; then
   >   "$actual_ocamlc" -config | sed \
   >     -e 's/^ccomp_type:.*/ccomp_type: cc/' \
-  >     -e 's|^c_compiler:.*|c_compiler: $PWD/mock-clang|'
+  >     -e "s|^c_compiler:.*|c_compiler: $PWD/mock-clang \$MOCK_CLANG_FLAGS|"
   > else
   >   exec "$actual_ocamlc" "\$@"
   > fi
@@ -24,7 +25,14 @@ standard library written in cxx-stdlib.
   $ cat > mock-clang <<EOF
   > #!/bin/sh
   > if [ "\$1" = "-x" ]; then
-  >   cat "$PWD/cxx-stdlib"
+  >   case " \$* " in
+  >     *" -stdlib=libc++ "*) echo libc++ ;;
+  >     *) if [ -n "\$CPLUS_INCLUDE_PATH" ]; then
+  >          cat "\$CPLUS_INCLUDE_PATH/stdlib"
+  >        else
+  >          cat "$PWD/cxx-stdlib"
+  >        fi ;;
+  >   esac
   > else
   >   echo clang
   > fi
@@ -53,4 +61,24 @@ Clang using libc++:
   $ echo libc++ > cxx-stdlib
   $ dune clean
   $ link_flags
+  -cclib -lc++
+
+The flags of the configured C compiler are passed to the probe, so
+-stdlib=libc++ selects libc++ even when Clang uses libstdc++ by default:
+
+  $ echo libstdc++ > cxx-stdlib
+  $ dune clean
+  $ link_flags
+  -cclib -lstdc++
+  $ MOCK_CLANG_FLAGS=-stdlib=libc++ link_flags
+  -cclib -lc++
+
+Changing CPLUS_INCLUDE_PATH runs the probe again, without cleaning the build:
+
+  $ mkdir libstdcxx-headers libcxx-headers
+  $ echo libstdc++ > libstdcxx-headers/stdlib
+  $ echo libc++ > libcxx-headers/stdlib
+  $ CPLUS_INCLUDE_PATH=$PWD/libstdcxx-headers link_flags
+  -cclib -lstdc++
+  $ CPLUS_INCLUDE_PATH=$PWD/libcxx-headers link_flags
   -cclib -lc++

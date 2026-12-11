@@ -48,7 +48,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i -s CI true .#core -c make test-core
+      - name: Set up the core Dune cache
+        id: dune-cache
+        env:
+          PREFIX: dune-core-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**', '.ocamlformat') }}-
+          REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          db=$(realpath -m "$GITHUB_WORKSPACE/../dune-core-cache/db")
+          mkdir -p "$db" "$HOME/.cache/dune" "$HOME/.config/dune" _build
+          ln -sT "$db" "$HOME/.cache/dune/db"
+          probe=$(mktemp "$db/probe.XXXXXX")
+          ln "$probe" _build/.cache-hardlink-probe
+          rm "$probe" _build/.cache-hardlink-probe
+          # User config is ignored inside Dune tests. Do not export cache
+          # settings or relocate _build: cram tests must keep their defaults.
+          printf '%s\n' '(lang dune 3.0)' '(cache enabled)' \
+            '(cache-storage-mode hardlink)' > "$HOME/.config/dune/config"
+          {
+            echo "db=$db"
+            echo "key=$PREFIX$REVISION"
+            echo "prefix=$PREFIX"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        id: restore
+        continue-on-error: true
+        with:
+          path: ${{ steps.dune-cache.outputs.db }}
+          key: ${{ steps.dune-cache.outputs.key }}
+          restore-keys: ${{ steps.dune-cache.outputs.prefix }}
+      - run: nix develop -i -k HOME -s CI true .#core -c make test-core
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 

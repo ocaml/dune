@@ -7,7 +7,9 @@
 # run started (less MARGIN_SECONDS, for clock skew) and was last accessed
 # more than GRACE_SECONDS ago. Then append a table of the remaining entries
 # to GITHUB_STEP_SUMMARY, and warn if what remains is at least 90% of
-# BUDGET_BYTES.
+# BUDGET_BYTES. Core Dune cache snapshots instead retain only the two
+# newest main entries across compatibility partitions (about 1.1 GiB total
+# in the measured workload). This also retains a fallback if core fails.
 #
 # Environment: GH_TOKEN, GH_REPO, GITHUB_RUN_ID, GITHUB_STEP_SUMMARY,
 # MARGIN_SECONDS, GRACE_SECONDS, BUDGET_BYTES.
@@ -30,11 +32,18 @@ caches=$(gh cache list --limit 1000 \
 total=$(jq '[.[].sizeInBytes] | add // 0' <<<"$caches")
 doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
   def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
-  .[]
+  def core: .key | startswith("dune-core-v1-");
+  (map(select(.ref == "refs/heads/main" and core))
+   | sort_by(.createdAt) | reverse | .[:2] | map(.id)) as $core_kept
+  | .[]
   | select(.ref != "refs/heads/main"
-           or ((.createdAt | ts) < $cutoff
-               and (.lastAccessedAt | ts) < $cutoff
-               and (.lastAccessedAt | ts) < $grace))
+           or (if core then
+                 .id as $id | $core_kept | index($id) | not
+               else
+                 (.createdAt | ts) < $cutoff
+                 and (.lastAccessedAt | ts) < $cutoff
+                 and (.lastAccessedAt | ts) < $grace
+               end))
   | [.id, .sizeInBytes, .key, .ref, .createdAt, .lastAccessedAt]
   | @tsv' <<<"$caches")
 freed=0

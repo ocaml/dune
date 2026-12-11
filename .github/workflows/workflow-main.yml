@@ -48,7 +48,61 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i -s CI true .#core -c make test-core
+      - name: Set up the core Dune cache
+        id: dune-cache
+        env:
+          PREFIX: dune-core-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**', '.ocamlformat') }}-
+          REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          db=$(realpath -m "$GITHUB_WORKSPACE/../dune-core-cache/db")
+          mkdir -p "$db" "$HOME/.cache/dune" "$HOME/.config/dune" _build
+          ln -sT "$db" "$HOME/.cache/dune/db"
+          probe=$(mktemp "$db/probe.XXXXXX")
+          ln "$probe" _build/.cache-hardlink-probe
+          rm "$probe" _build/.cache-hardlink-probe
+          # User config is ignored inside Dune tests. Do not export cache
+          # settings or relocate _build: cram tests must keep their defaults.
+          printf '%s\n' '(lang dune 3.0)' '(cache enabled)' \
+            '(cache-storage-mode hardlink)' > "$HOME/.config/dune/config"
+          {
+            echo "db=$db"
+            echo "key=$PREFIX$REVISION"
+            echo "prefix=$PREFIX"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        id: restore
+        continue-on-error: true
+        with:
+          path: ${{ steps.dune-cache.outputs.db }}
+          key: ${{ steps.dune-cache.outputs.key }}
+          restore-keys: ${{ steps.dune-cache.outputs.prefix }}
+      - run: nix develop -i -k HOME -s CI true .#core -c make test-core
+      - name: Trim the core Dune cache
+        id: trim
+        if: >-
+          github.repository == 'ocaml/dune'
+          && github.event_name == 'push'
+          && github.ref == 'refs/heads/main'
+          && steps.restore.outputs.cache-hit != 'true'
+        run: |
+          nix develop -i -k HOME -k GITHUB_OUTPUT .#core -c bash -euo pipefail <<'EOF'
+          ./dune.exe cache trim --size=0B
+          db=$(realpath "$HOME/.cache/dune/db")
+          size=$(du -sm "$db" | cut -f1)
+          echo "Core Dune cache: $size MiB before compression."
+          if [ "$size" -gt 2500 ]; then
+            echo '::warning::Core Dune cache exceeds 2500 MiB; skipping save.'
+          elif [ -z "$(find "$db/files" -type f -links +1 -print -quit)" ]; then
+            echo '::warning::No linked Dune artifacts survived trimming; skipping save.'
+          else
+            echo 'save=true' >> "$GITHUB_OUTPUT"
+          fi
+          EOF
+      - uses: actions/cache/save@v6
+        if: steps.trim.outputs.save == 'true'
+        with:
+          path: ${{ steps.dune-cache.outputs.db }}
+          key: ${{ steps.dune-cache.outputs.key }}
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
 
@@ -340,7 +394,9 @@ jobs:
   # nor accessed since the first attempt of this run started and was last
   # accessed more than GRACE_SECONDS ago. The grace period protects entries
   # that other workflows on main use (e.g. bench.yml); superseded Nix entries
-  # are removed earlier by the "Make room" steps of nix-cache.
+  # are removed earlier by the "Make room" steps of nix-cache. Core Dune
+  # cache snapshots instead keep the two newest main entries, regardless of
+  # access time, limiting archive accumulation while retaining a fallback.
   # A job that fails before restoring (e.g. a flaky apt mirror) does not touch
   # its entry this run; the grace period still protects it if it was used in
   # the last GRACE_SECONDS. After a long idle period or repeated early failures

@@ -20,7 +20,7 @@ let%expect_test "split_eq_options splits known options and stops after --" =
     [] |}]
 ;;
 
-let%expect_test "resolve_mode precedence across plain, display, and interactive" =
+let%expect_test "resolve_mode precedence across plain, display, tty, and emacs" =
   let show_mode = function
     | Ok Client.Tui -> "Tui"
     | Ok (Client.Plain { quiet = true }) -> "Plain(quiet)"
@@ -28,39 +28,46 @@ let%expect_test "resolve_mode precedence across plain, display, and interactive"
     | Error msg -> "Error(" ^ msg ^ ")"
   in
   let cases =
-    [ false, None, true
-    ; false, None, false
-    ; true, None, true
-    ; false, Some "tui", false
-    ; true, Some "tui", true
-    ; false, Some "progress", true
-    ; false, Some "short", true
-    ; false, Some "verbose", true
-    ; false, Some "quiet", true
-    ; true, Some "quiet", true
-    ; false, Some "bogus", true
+    [ false, None, true, false
+    ; false, None, true, true
+    ; false, None, false, false
+    ; true, None, true, false
+    ; false, Some "tui", true, false
+    ; false, Some "tui", true, true
+    ; false, Some "tui", false, false
+    ; true, Some "tui", false, false
+    ; false, Some "progress", true, false
+    ; false, Some "short", true, false
+    ; false, Some "verbose", true, false
+    ; false, Some "quiet", true, false
+    ; true, Some "quiet", true, false
+    ; false, Some "bogus", true, false
     ]
   in
-  List.iter cases ~f:(fun (plain, display, interactive) ->
+  List.iter cases ~f:(fun (plain, display, is_tty, inside_emacs) ->
     printfn
-      "plain=%b display=%s interactive=%b -> %s"
+      "plain=%b display=%s tty=%b emacs=%b -> %s"
       plain
       (Option.value display ~default:"none")
-      interactive
-      (show_mode (Cli.resolve_mode ~plain ~display ~interactive)));
+      is_tty
+      inside_emacs
+      (show_mode (Cli.resolve_mode ~plain ~display ~is_tty ~inside_emacs)));
   [%expect
     {|
-    plain=false display=none interactive=true -> Tui
-    plain=false display=none interactive=false -> Plain
-    plain=true display=none interactive=true -> Plain
-    plain=false display=tui interactive=false -> Tui
-    plain=true display=tui interactive=true -> Plain
-    plain=false display=progress interactive=true -> Plain
-    plain=false display=short interactive=true -> Plain
-    plain=false display=verbose interactive=true -> Plain
-    plain=false display=quiet interactive=true -> Plain(quiet)
-    plain=true display=quiet interactive=true -> Plain(quiet)
-    plain=false display=bogus interactive=true -> Error(invalid --display mode "bogus") |}]
+    plain=false display=none tty=true emacs=false -> Tui
+    plain=false display=none tty=true emacs=true -> Plain
+    plain=false display=none tty=false emacs=false -> Plain
+    plain=true display=none tty=true emacs=false -> Plain
+    plain=false display=tui tty=true emacs=false -> Tui
+    plain=false display=tui tty=true emacs=true -> Tui
+    plain=false display=tui tty=false emacs=false -> Error(--display=tui requires an interactive terminal.)
+    plain=true display=tui tty=false emacs=false -> Plain
+    plain=false display=progress tty=true emacs=false -> Plain
+    plain=false display=short tty=true emacs=false -> Plain
+    plain=false display=verbose tty=true emacs=false -> Plain
+    plain=false display=quiet tty=true emacs=false -> Plain(quiet)
+    plain=true display=quiet tty=true emacs=false -> Plain(quiet)
+    plain=false display=bogus tty=true emacs=false -> Error(invalid --display mode "bogus") |}]
 ;;
 
 let%expect_test "client path helpers resolve workspace root and actual build dir" =

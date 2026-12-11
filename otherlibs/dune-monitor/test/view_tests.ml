@@ -52,6 +52,25 @@ let with_view ~size f =
     (fun () -> f ~state ~renderer ~sample ~quit_called)
 ;;
 
+let%expect_test "Shift-Tab cycles through the panes" =
+  with_view ~size:(80, 12) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let tab = Lwd.observe (Monitor_state.active_tab state) in
+    Fun.protect
+      ~finally:(fun () -> Lwd.quick_release tab)
+      (fun () ->
+         for _ = 1 to 4 do
+           ignore (sample ());
+           ignore (Renderer.dispatch_key renderer (`Tab, [ `Shift ]));
+           print_endline (Monitor_state.Tab.label (Lwd.quick_sample tab))
+         done));
+  [%expect
+    {|
+    Jobs
+    Trace
+    Builds
+    Diagnostics |}]
+;;
+
 let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and quit" =
   with_view ~size:(80, 12) (fun ~state ~renderer ~sample ~quit_called ->
     Monitor_state.set_connection state Connected;

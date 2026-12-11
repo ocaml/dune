@@ -201,58 +201,44 @@ module Cm_files = struct
     ; cms : Path.Build.t option
     }
 
-  let make cctx m ~cm_kind =
+  let make cctx m ~cm_kind ~src =
     let ml_kind = Lib_mode.Cm_kind.source cm_kind in
-    Option.map (Module.file m ~ml_kind) ~f:(fun src ->
-      let obj_dir = Compilation_context.obj_dir cctx in
-      let ocaml = Compilation_context.ocaml cctx in
-      let dst = Obj_dir.Module.cm_file_exn obj_dir m ~kind:cm_kind in
-      let obj =
-        match cm_kind with
-        | Ocaml Cmx -> Obj_dir.Module.o_file obj_dir m ~ext_obj:ocaml.lib_config.ext_obj
-        | Ocaml (Cmi | Cmo) | Melange _ -> None
-      in
-      let cmt =
-        match cm_kind with
-        | Ocaml Cmx -> None
-        | Ocaml (Cmi | Cmo) | Melange _ ->
-          if Compilation_context.bin_annot cctx
-          then Obj_dir.Module.cmt_file obj_dir m ~cm_kind ~ml_kind
-          else None
-      in
-      let cms =
-        match cm_kind with
-        | Ocaml Cmx | Melange _ -> None
-        | Ocaml (Cmi | Cmo) ->
-          if Compilation_context.bin_annot_cms cctx && Ocaml_config.ox ocaml.ocaml_config
-          then Obj_dir.Module.cms_file obj_dir m ~cm_kind ~ml_kind
-          else None
-      in
-      { src; dst; obj; cmt; cms })
+    let obj_dir = Compilation_context.obj_dir cctx in
+    let ocaml = Compilation_context.ocaml cctx in
+    let dst = Obj_dir.Module.cm_file_exn obj_dir m ~kind:cm_kind in
+    let obj =
+      match cm_kind with
+      | Ocaml Cmx -> Obj_dir.Module.o_file obj_dir m ~ext_obj:ocaml.lib_config.ext_obj
+      | Ocaml (Cmi | Cmo) | Melange _ -> None
+    in
+    let cmt =
+      match cm_kind with
+      | Ocaml Cmx -> None
+      | Ocaml (Cmi | Cmo) | Melange _ ->
+        if Compilation_context.bin_annot cctx
+        then Obj_dir.Module.cmt_file obj_dir m ~cm_kind ~ml_kind
+        else None
+    in
+    let cms =
+      match cm_kind with
+      | Ocaml Cmx | Melange _ -> None
+      | Ocaml (Cmi | Cmo) ->
+        if Compilation_context.bin_annot_cms cctx && Ocaml_config.ox ocaml.ocaml_config
+        then Obj_dir.Module.cms_file obj_dir m ~cm_kind ~ml_kind
+        else None
+    in
+    { src; dst; obj; cmt; cms }
   ;;
 
-  let targets { src = _; dst; obj; cmt; cms } =
-    dst :: List.filter_opt [ obj; cmt; cms ] |> Path.Build.Set.of_list
+  let targets ~obj_dir ~cm_kind ~write_cmi m { src = _; dst; obj; cmt; cms } =
+    let targets = dst :: List.filter_opt [ obj; cmt; cms ] in
+    match cm_kind with
+    | (Lib_mode.Cm_kind.Ocaml Cmo | Melange Cmj) when write_cmi ->
+      let cmi_kind = Lib_mode.Cm_kind.cmi cm_kind in
+      Obj_dir.Module.cm_file_exn obj_dir m ~kind:cmi_kind :: targets
+    | Ocaml (Cmi | Cmo | Cmx) | Melange (Cmi | Cmj) -> targets
   ;;
 end
-
-let writes_interface ~cm_kind m =
-  match cm_kind with
-  | Lib_mode.Cm_kind.Ocaml Cmi | Melange Cmi -> true
-  | Ocaml Cmo | Melange Cmj ->
-    (not (Module.has m ~ml_kind:Intf)) && Module.kind m <> Impl_vmodule
-  | Ocaml Cmx -> false
-;;
-
-let cm_targets ~obj_dir ~cm_kind ~write_cmi m files =
-  let targets = Cm_files.targets files in
-  match cm_kind with
-  | (Lib_mode.Cm_kind.Ocaml Cmo | Melange Cmj) when write_cmi ->
-    Path.Build.Set.add
-      targets
-      (Obj_dir.Module.cm_file_exn obj_dir m ~kind:(Lib_mode.Cm_kind.cmi cm_kind))
-  | Ocaml (Cmi | Cmo | Cmx) | Melange (Cmi | Cmj) -> targets
-;;
 
 let cm_action
       cctx
@@ -433,66 +419,68 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
          | Ok _ as compiler -> Some compiler
          | Error _ -> None)
   in
-  match compiler with
-  | None -> Memo.return ()
-  | Some compiler ->
-    (match Cm_files.make cctx m ~cm_kind with
-     | None -> Memo.return ()
-     | Some files ->
-       let write_cmi =
-         writes_interface ~cm_kind m
-         && (not precompiled_cmi)
-         && ((not force_write_cmi) || Lib_mode.Cm_kind.source cm_kind = Intf)
-       in
-       let* () =
-         Memo.when_ write_cmi (fun () -> copy_interface ~dir ~obj_dir ~sctx ~cm_kind m)
-       in
-       let rule_dir =
-         let dune_version =
-           Compilation_context.scope cctx |> Scope.project |> Dune_project.dune_version
-         in
-         (* TODO DUNE4 get rid of the old behavior *)
-         if dune_version >= (3, 7)
-         then dir
-         else Context.build_dir (Super_context.context sctx)
-       in
-       let build =
-         match cm_kind with
-         | Ocaml _ ->
-           let open Action_builder.O in
-           (* Construct the compiler action only when the rule is evaluated. *)
-           let* () = Action_builder.return () in
-           cm_action
-             cctx
-             ~force_write_cmi
-             ~precompiled_cmi
-             ~cm_kind
-             ~compiler
-             ~rule_dir
-             files
-             m
-         | Melange _ ->
-           cm_action
-             cctx
-             ~force_write_cmi
-             ~precompiled_cmi
-             ~cm_kind
-             ~compiler
-             ~rule_dir
-             files
-             m
-       in
-       let targets = cm_targets ~obj_dir ~cm_kind ~write_cmi m files in
-       let action_with_targets =
-         Action_builder.with_targets build ~targets:(Targets.Files.create targets)
-       in
-       let can_go_in_shared_cache = cm_kind_can_go_in_shared_cache cm_kind in
-       add_rule
-         ~can_go_in_shared_cache
-         sctx
-         ~dir:rule_dir
-         ?loc:(Compilation_context.loc cctx)
-         action_with_targets)
+  match compiler, Module.file m ~ml_kind:(Lib_mode.Cm_kind.source cm_kind) with
+  | None, _ | _, None -> Memo.return ()
+  | Some compiler, Some src ->
+    let files = Cm_files.make cctx m ~cm_kind ~src in
+    let write_cmi =
+      if precompiled_cmi
+      then false
+      else (
+        match cm_kind with
+        | Ocaml Cmi | Melange Cmi -> true
+        | Ocaml Cmx -> false
+        | Ocaml Cmo | Melange Cmj ->
+          (not force_write_cmi)
+          && (not (Module.has m ~ml_kind:Intf))
+          && Module.kind m <> Impl_vmodule)
+    in
+    let* () =
+      Memo.when_ write_cmi (fun () -> copy_interface ~dir ~obj_dir ~sctx ~cm_kind m)
+    in
+    let rule_dir =
+      let dune_version =
+        Compilation_context.scope cctx |> Scope.project |> Dune_project.dune_version
+      in
+      (* TODO DUNE4 get rid of the old behavior *)
+      if dune_version >= (3, 7)
+      then dir
+      else Context.build_dir (Super_context.context sctx)
+    in
+    let build =
+      match cm_kind with
+      | Ocaml _ ->
+        let open Action_builder.O in
+        (* Construct the compiler action only when the rule is evaluated. *)
+        let* () = Action_builder.return () in
+        cm_action
+          cctx
+          ~force_write_cmi
+          ~precompiled_cmi
+          ~cm_kind
+          ~compiler
+          ~rule_dir
+          files
+          m
+      | Melange _ ->
+        cm_action
+          cctx
+          ~force_write_cmi
+          ~precompiled_cmi
+          ~cm_kind
+          ~compiler
+          ~rule_dir
+          files
+          m
+    in
+    let file_targets = Cm_files.targets ~obj_dir ~cm_kind ~write_cmi m files in
+    let can_go_in_shared_cache = cm_kind_can_go_in_shared_cache cm_kind in
+    add_rule
+      ~can_go_in_shared_cache
+      sctx
+      ~dir:rule_dir
+      ?loc:(Compilation_context.loc cctx)
+      (Action_builder.with_file_targets build ~file_targets)
 ;;
 
 let build_module_rules ?(force_write_cmi = false) ?(precompiled_cmi = false) cctx m =

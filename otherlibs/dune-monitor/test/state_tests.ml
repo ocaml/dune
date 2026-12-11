@@ -165,8 +165,7 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     sum.total_events
     hits
     misses
-    (Option.map sum.last_heap ~f:Trace_event.Byte_size.to_string
-     |> Option.value ~default:"none")
+    (Option.map sum.last_heap ~f:Bytes_unit.pp |> Option.value ~default:"none")
     (Option.map sum.trace_path ~f:Path.External.to_string |> Option.value ~default:"none");
   Monitor_state.reset_trace state;
   let sum_after = Lwd.quick_sample sum_root in

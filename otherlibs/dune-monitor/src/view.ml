@@ -920,7 +920,7 @@ module Trace_view = struct
       | Build, (Build_start _ | Build_restart _ | Build_finish _) -> true
       | Process, (Process_start _ | Process_finish _) -> true
       | Sandbox, Sandbox _ -> true
-      | File_watcher, File_watcher _ -> true
+      | File_watcher, (File_watcher_warning _ | File_watcher_event _) -> true
       | Cache, (Cache_hit _ | Cache_miss _) -> true
       | Promote, Promote _ -> true
       | Log, Log _ -> true
@@ -945,15 +945,13 @@ module Trace_view = struct
     | Build_finish { stats = { outcome = Some Failure; _ }; _ } -> error_attr
     | Build_restart _ -> helper_attr
     | Build_start _ | Build_finish _ -> ok_attr
-    | File_watcher (Warning _) -> error_attr
-    | File_watcher (Event _) -> user_feedback_attr
+    | File_watcher_warning _ -> error_attr
+    | File_watcher_event _ -> user_feedback_attr
     | Promote _ -> ok_attr
     | Log _ -> helper_attr
     | Cache_hit _ -> ok_attr
     | Cache_miss _ -> helper_attr
     | Gc _ -> A.(fg magenta)
-    | Cram _ -> user_feedback_attr
-    | Pkg_fetch _ -> helper_attr
     | Config_init _ -> ok_attr
     | Config_exit -> divider_attr
     | Generic _ -> A.empty
@@ -992,8 +990,7 @@ module Trace_view = struct
       in
       let mem_str =
         match summary.last_heap, summary.last_maxrss with
-        | Some heap, _ ->
-          Printf.sprintf " | Heap: %s" (Trace_event.Byte_size.to_string heap)
+        | Some heap, _ -> Printf.sprintf " | Heap: %s" (Bytes_unit.pp heap)
         | None, Some rss when rss > 0 -> Printf.sprintf " | RSS: %s" (format_rss_mb rss)
         | None, _ -> ""
       in
@@ -1686,7 +1683,7 @@ module Server_info_modal = struct
         let trace_lines =
           match summary.server_info with
           | None -> []
-          | Some { version; pid; root; _ } ->
+          | Some { version; pid; root } ->
             let dune_parts =
               List.filter_opt
                 [ version

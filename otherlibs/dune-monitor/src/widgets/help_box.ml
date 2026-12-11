@@ -35,7 +35,7 @@ let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
         let img = List.map help_screen_lines ~f:(I.string helper_attr) |> I.vcat in
         [ img
         ; I.string A.empty ""
-        ; I.string helper_attr "Developed by the Dune team"
+        ; I.string helper_attr "🐪 Developed by the Dune team 🐪"
           |> I.hsnap ~align:`Middle (I.width img)
         ]
         |> I.vcat

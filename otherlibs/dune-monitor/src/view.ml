@@ -162,26 +162,24 @@ module Filter_bar = struct
        | _ -> `Unhandled)
   ;;
 
-  let banner = function
+  let banner_with_width ~width state =
+    let render q cursor hint =
+      let label = I.string helper_attr "Filter: " in
+      let input = I.hcat [ I.string user_feedback_attr q; cursor ] in
+      let input =
+        if I.width label + I.width input <= width
+        then I.hcat [ label; input ]
+        else I.hcrop (max 0 (I.width input - width)) 0 input
+      in
+      Some (Ui.atom (I.hcat [ input; I.string dim_attr hint ]))
+    in
+    match state with
     | Inactive -> None
-    | Editing q ->
-      Some
-        (Ui.atom
-           (I.hcat
-              [ I.string helper_attr "Filter: "
-              ; I.string user_feedback_attr q
-              ; I.string active_tab_attr "_"
-              ; I.string dim_attr "  (Enter apply, Esc clear)"
-              ]))
-    | Active q ->
-      Some
-        (Ui.atom
-           (I.hcat
-              [ I.string helper_attr "Filter: "
-              ; I.string user_feedback_attr q
-              ; I.string dim_attr "  ('/' edit, Esc clear)"
-              ]))
+    | Editing q -> render q (I.string active_tab_attr "_") "  (Enter apply, Esc clear)"
+    | Active q -> render q I.empty "  ('/' edit, Esc clear)"
   ;;
+
+  let banner = banner_with_width ~width:max_int
 end
 
 module Diagnostics_view = struct
@@ -1320,16 +1318,27 @@ module Builds_view = struct
     let expanded_run = Lwd.var None in
     let latest_runs = ref [] in
     let sort = Lwd.var (Run, Desc) in
+    let filter = Filter_bar.create () in
     let displayed =
       let+ rounds = Monitor_state.build_rounds state
-      and+ sort = Lwd.get sort in
-      List.stable_sort rounds ~compare:(compare_rounds sort)
+      and+ sort = Lwd.get sort
+      and+ filter_state = Filter_bar.state filter in
+      let query = Filter_bar.query filter_state in
+      let filtered =
+        if String.is_empty query
+        then rounds
+        else
+          List.filter rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
+            List.exists r.triggers ~f:(Filter_bar.contains_ci ~needle:query))
+      in
+      List.stable_sort filtered ~compare:(compare_rounds sort)
     in
     let content =
       let+ rounds = displayed
       and+ current_sort = Lwd.get sort
       and+ selected = Lwd.get selected_run
       and+ expanded = Lwd.get expanded_run
+      and+ filter_state = Filter_bar.state filter
       and+ { Drawing.Size.width = w; _ } = term_size in
       latest_runs := List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.id);
       let widths = Array.map columns ~f:(fun (_, _, width) -> width) in
@@ -1416,7 +1425,13 @@ module Builds_view = struct
       in
       let rows =
         match rows with
-        | [] -> [ I.string dim_attr "No build rounds recorded yet." ]
+        | [] ->
+          let message =
+            if String.is_empty (Filter_bar.query filter_state)
+            then "No build rounds recorded yet."
+            else "No matching builds; Esc clear."
+          in
+          [ I.string dim_attr message ]
         | rows ->
           List.concat_map rows ~f:(fun (cells, row_attr, detail) ->
             let row =
@@ -1429,8 +1444,12 @@ module Builds_view = struct
       in
       Ui.join_y header (Ui.atom (I.vcat (rule :: rows)))
     in
-    let+ sb = Scrollbox.make scrollbox_state content in
-    let keyboard_handler = function
+    let+ sb = Scrollbox.make scrollbox_state content
+    and+ filter_state = Filter_bar.state filter
+    and+ rounds = Monitor_state.build_rounds state
+    and+ filtered = displayed
+    and+ { Drawing.Size.width; _ } = term_size in
+    let navigation_handler = function
       | `ASCII (('n' | 'N') as c), _ ->
         let dir = if Char.equal c 'n' then `Next else `Prev in
         Lwd.set
@@ -1458,7 +1477,32 @@ module Builds_view = struct
            `Handled)
       | key -> scroll_keyboard_handler sb key
     in
-    sb.ui |> Ui.keyboard_area keyboard_handler
+    let keyboard_handler key =
+      let before = Filter_bar.query (Lwd.peek filter) in
+      match Filter_bar.handle_key filter key with
+      | `Unhandled -> navigation_handler key
+      | `Handled ->
+        if not (String.equal before (Filter_bar.query (Lwd.peek filter)))
+        then sb.scroll_top ();
+        `Handled
+    in
+    let footer =
+      match Filter_bar.banner_with_width ~width filter_state with
+      | None ->
+        Ui.atom
+          (I.string
+             dim_attr
+             "/ filter trigger paths (up to 10 recorded per build, not all causes)")
+      | Some bar ->
+        let counts =
+          Printf.sprintf
+            "  %d matching / %d recorded builds"
+            (List.length filtered)
+            (List.length rounds)
+        in
+        Ui.join_x bar (Ui.atom (I.string helper_attr counts))
+    in
+    Ui.join_y sb.ui footer |> Ui.keyboard_area keyboard_handler
   ;;
 end
 
@@ -2056,7 +2100,7 @@ let document ~state ~term_size ~on_quit =
       ; "Press 1-4 to select a pane, Tab for next, Shift-Tab for previous"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
       ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
-      ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
+      ; "Filter Diagnostics/Trace/Builds: '/' search, Enter apply, Esc clear"
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
       ; "Builds: click header to sort/reverse (▼ descending, ▲ ascending)"

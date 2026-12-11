@@ -907,3 +907,88 @@ module Promote_targets = struct
        |> Record.finish)
   ;;
 end
+
+module Server_info = struct
+  type watch_mode =
+    [ `Eager
+    | `Passive
+    | `None
+    ]
+
+  let watch_mode_equal a b =
+    match a, b with
+    | `Eager, `Eager | `Passive, `Passive | `None, `None -> true
+    | _, _ -> false
+  ;;
+
+  let watch_mode_sexp = Conv.enum [ "eager", `Eager; "passive", `Passive; "none", `None ]
+
+  module Context = struct
+    type t =
+      { name : string
+      ; profile : string
+      }
+
+    let name t = t.name
+    let profile t = t.profile
+
+    let equal { name = n1; profile = p1 } { name = n2; profile = p2 } =
+      String.equal n1 n2 && String.equal p1 p2
+    ;;
+
+    let sexp =
+      let open Conv in
+      record
+        (Record.make (fun name profile -> { name; profile })
+         |> Record.field "name" (required string) ~get:name
+         |> Record.field "profile" (required string) ~get:profile
+         |> Record.finish)
+    ;;
+  end
+
+  type t =
+    { watch_mode : watch_mode
+    ; concurrency : int
+    ; auto_promote : bool
+    ; stop_on_first_error : bool
+    ; contexts : Context.t list
+    ; clients : string list
+    }
+
+  let watch_mode t = t.watch_mode
+  let concurrency t = t.concurrency
+  let auto_promote t = t.auto_promote
+  let stop_on_first_error t = t.stop_on_first_error
+  let contexts t = t.contexts
+  let clients t = t.clients
+
+  let equal a b =
+    watch_mode_equal a.watch_mode b.watch_mode
+    && Int.equal a.concurrency b.concurrency
+    && Stdune.Bool.equal a.auto_promote b.auto_promote
+    && Stdune.Bool.equal a.stop_on_first_error b.stop_on_first_error
+    && List.equal Context.equal a.contexts b.contexts
+    && List.equal String.equal a.clients b.clients
+  ;;
+
+  let sexp =
+    let open Conv in
+    record
+      (Record.make
+         (fun watch_mode concurrency auto_promote stop_on_first_error contexts clients ->
+            { watch_mode
+            ; concurrency
+            ; auto_promote
+            ; stop_on_first_error
+            ; contexts
+            ; clients
+            })
+       |> Record.field "watch_mode" (required watch_mode_sexp) ~get:watch_mode
+       |> Record.field "concurrency" (required int) ~get:concurrency
+       |> Record.field "auto_promote" (required bool) ~get:auto_promote
+       |> Record.field "stop_on_first_error" (required bool) ~get:stop_on_first_error
+       |> Record.field "contexts" (required (list Context.sexp)) ~get:contexts
+       |> Record.field "clients" (required (list string)) ~get:clients
+       |> Record.finish)
+  ;;
+end

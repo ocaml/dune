@@ -498,6 +498,27 @@ let%expect_test "exported record wire formats" =
     ((files (a)) (matching exact))
     round trip: true
     ((files (a)) (matching prefix))
+    round trip: true |}];
+  List.iter [ `Eager; `Passive; `None ] ~f:(fun watch_mode ->
+    check
+      Server_info.sexp
+      { Server_info.watch_mode
+      ; concurrency = 8
+      ; auto_promote = true
+      ; stop_on_first_error = false
+      ; contexts =
+          [ { Server_info.Context.name = "default"; profile = "dev" }
+          ; { Server_info.Context.name = "release"; profile = "release" }
+          ]
+      ; clients = [ "monitor_cmd"; "ocamllsp" ]
+      });
+  [%expect
+    {|
+    ((auto_promote true) (clients (monitor_cmd ocamllsp)) (concurrency 8) (contexts (((name default) (profile dev)) ((name release) (profile release)))) (stop_on_first_error false) (watch_mode eager))
+    round trip: true
+    ((auto_promote true) (clients (monitor_cmd ocamllsp)) (concurrency 8) (contexts (((name default) (profile dev)) ((name release) (profile release)))) (stop_on_first_error false) (watch_mode passive))
+    round trip: true
+    ((auto_promote true) (clients (monitor_cmd ocamllsp)) (concurrency 8) (contexts (((name default) (profile dev)) ((name release) (profile release)))) (stop_on_first_error false) (watch_mode none))
     round trip: true |}]
 ;;
 

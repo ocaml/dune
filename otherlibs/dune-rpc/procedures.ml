@@ -173,6 +173,16 @@ module Public = struct
     ;;
   end
 
+  module Server_info = struct
+    let v1 =
+      Decl.Request.make_current_gen ~req:Conv.unit ~resp:Server_info.sexp ~version:1
+    ;;
+
+    let decl =
+      Decl.Request.make ~method_:(Method.Name.of_string "server_info") ~generations:[ v1 ]
+    ;;
+  end
+
   module Action_plugin = struct
     module Build_deps = struct
       type t =
@@ -244,6 +254,7 @@ module Public = struct
   let promote_many = Promote_many.decl
   let build_dir = Build_dir.decl
   let runtest = Runtest.decl
+  let server_info = Server_info.decl
 end
 
 module Server_side = struct
@@ -497,6 +508,7 @@ module Builtin = struct
     ; request Public.promote_many
     ; request Public.build_dir
     ; request Public.runtest
+    ; request Public.server_info
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

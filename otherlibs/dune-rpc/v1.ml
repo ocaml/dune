@@ -8,6 +8,7 @@ module Diagnostic = Diagnostic
 module Path = Path
 module Progress = Progress
 module Job = Job
+module Server_info = Server_info
 module Message = Message
 module Where = Where
 module Registry = Registry

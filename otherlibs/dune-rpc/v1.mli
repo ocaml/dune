@@ -270,6 +270,30 @@ module Job : sig
   end
 end
 
+module Server_info : sig
+  type watch_mode =
+    [ `Eager
+    | `Passive
+    | `None
+    ]
+
+  module Context : sig
+    type t
+
+    val name : t -> string
+    val profile : t -> string
+  end
+
+  type t
+
+  val watch_mode : t -> watch_mode
+  val concurrency : t -> int
+  val auto_promote : t -> bool
+  val stop_on_first_error : t -> bool
+  val contexts : t -> Context.t list
+  val clients : t -> string list
+end
+
 module Sub : sig
   type 'a t
 
@@ -320,6 +344,9 @@ module Request : sig
 
   (** Returns the location of the build directory for the current build. *)
   val build_dir : (unit, Path.t) t
+
+  (** Returns configuration and connected clients for the running Dune server. *)
+  val server_info : (unit, Server_info.t) t
 
   module Id : sig
     (** Id's for requests.

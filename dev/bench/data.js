@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796960939799,
+  "lastUpdate": 1796962350310,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -723312,6 +723312,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.5772474827600003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e7e5aaa46224d65463c2f5382ee80dd690923471",
+          "message": "refactor(monitor): remove --display CLI option (#17744)\n\nRemoves the `--display` CLI option from `dune-monitor` and simplifies\n`Client.mode` to `Tui | Plain` (selected via `--plain`, TTY detection,\nand `INSIDE_EMACS`). If alternate display styles are needed in the\nfuture, they should be toggled interactively inside `dune-monitor`\nrather than configured via a `--display` flag.\n\nRemoves the now-unused `quiet` flag on `Plain` and updates the unit and\nblackbox tests accordingly.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T11:57:08+08:00",
+          "tree_id": "03e8c1cefc039cf9530d87f102a416dc45b4723c",
+          "url": "https://github.com/ocaml/dune/commit/e7e5aaa46224d65463c2f5382ee80dd690923471"
+        },
+        "date": 1796961890197,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.9228676759000005,
             "unit": "seconds"
           }
         ]

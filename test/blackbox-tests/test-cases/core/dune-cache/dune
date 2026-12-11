@@ -2,10 +2,6 @@
  (applies_to dedup.t mode-hardlink.t)
  (alias runtest-windows))
 
-; The failure is injected with ulimit -f and the expected output is that of
-; the Linux copy path (copy_file_range/sendfile). Elsewhere the copy goes
-; through other code, which reports the failure differently.
-
 (cram
  (applies_to partial-copy.t)
  (enabled_if

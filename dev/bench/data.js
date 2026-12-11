@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797000489772,
+  "lastUpdate": 1797001201645,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724383,6 +724383,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 4.04014996032,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77339defac59b038eb73b9eea97667209bff3b00",
+          "message": "test(monitor): reproduce status movement and clipping during updates (#17785)\n\nRecord how growing status text shifts across the header, how long errors\nwrap over the tabs, and where a click next to the help button lands.\nThis PR changes only tests.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T15:38:55+01:00",
+          "tree_id": "ef11bfc9aa63c45aa1d3453db9150bdab1d510c8",
+          "url": "https://github.com/ocaml/dune/commit/77339defac59b038eb73b9eea97667209bff3b00"
+        },
+        "date": 1797000868257,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.594289431006667,
             "unit": "seconds"
           }
         ]

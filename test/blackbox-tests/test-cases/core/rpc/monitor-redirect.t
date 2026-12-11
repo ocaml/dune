@@ -11,7 +11,7 @@ prefixes) to it:
   Error: RPC server not running.
   [1]
 
-  $ dune mon --display=progress --quit-on-disconnect
+  $ dune mon --root=. --quit-on-disconnect
   Error: RPC server not running.
   [1]
 

@@ -5,7 +5,7 @@ module Where = Dune_rpc_lwt.V1.Where
 
 type mode =
   | Tui
-  | Plain of { quiet : bool }
+  | Plain
 
 type config =
   { mode : mode
@@ -227,7 +227,7 @@ let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_buil
                     in
                     let trace_task =
                       match config.mode with
-                      | Plain _ -> Lwt.return_unit
+                      | Plain -> Lwt.return_unit
                       | Tui ->
                         let trace_path =
                           match config.trace_file with
@@ -412,8 +412,8 @@ let run config =
   Lwt.finalize
     (fun () ->
        match config.mode with
-       | Plain { quiet } ->
-         let plain = Plain.create ~quiet ~output:Format.err_formatter state in
+       | Plain ->
+         let plain = Plain.create ~output:Format.err_formatter state in
          let* code, err =
            rpc_loop ~state ~plain:(Some plain) ~quit ~on_quit ~config ~retry_delay:0.3
          in

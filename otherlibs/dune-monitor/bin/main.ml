@@ -10,7 +10,6 @@ let () =
   Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
   let quit_on_disconnect = ref false in
   let plain = ref false in
-  let display = ref None in
   let root = ref None in
   let build_dir = ref None in
   let trace_file = ref None in
@@ -21,9 +20,6 @@ let () =
     ; ( "--plain"
       , Arg.Set plain
       , " Disable the interactive TUI and print plain status/diagnostics output." )
-    ; ( "--display"
-      , Arg.String (fun s -> display := Some s)
-      , "MODE Display mode (progress, short, verbose, quiet force plain mode)." )
     ; ( "--root"
       , Arg.String (fun s -> root := Some s)
       , "DIR Use this directory as workspace root." )
@@ -55,17 +51,10 @@ let () =
      prerr_string msg;
      exit 2);
   let mode =
-    match
-      Dune_monitor.Cli.resolve_mode
-        ~plain:!plain
-        ~display:!display
-        ~is_tty:(is_tty ())
-        ~inside_emacs:(inside_emacs ())
-    with
-    | Ok mode -> mode
-    | Error msg ->
-      Printf.eprintf "Error: %s\n%!" msg;
-      exit 1
+    Dune_monitor.Cli.resolve_mode
+      ~plain:!plain
+      ~is_tty:(is_tty ())
+      ~inside_emacs:(inside_emacs ())
   in
   let config : Dune_monitor.Client.config =
     { mode

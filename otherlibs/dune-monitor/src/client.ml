@@ -137,8 +137,6 @@ let poll_loop ~quit ~session_done ~finish_session ~client ~sub ~on_payload =
     finish_session ();
     Lwt.return_error (Dune_rpc.Private.Version_error.message err)
   | Ok stream ->
-    let quit_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel quit) in
-    let session_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel session_done) in
     let rec loop () =
       if (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping session_done)
       then Lwt.return_ok ()
@@ -147,16 +145,21 @@ let poll_loop ~quit ~session_done ~finish_session ~client ~sub ~on_payload =
           Lwt.catch
             (fun () ->
                Lwt.pick
-                 [ quit_event
-                 ; session_event
+                 [ Lwt.map (fun () -> `Stop) (Lwt.protected quit)
+                 ; Lwt.map (fun () -> `Stop) (Lwt.protected session_done)
                  ; Lwt.map
                      (fun x -> `Next x)
                      (Lwt.protected (Rpc_client.Stream.next stream))
                  ])
             (function
-              | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ | Sys_error _ ->
-                Lwt.return (`Next None)
-              | exn -> Lwt.fail exn)
+              | Unix.Unix_error _
+              | End_of_file
+              | Lwt_io.Channel_closed _
+              | Sys_error _
+              | Dune_rpc.Private.Response.Error.E _ -> Lwt.return (`Next None)
+              | exn ->
+                finish_session ();
+                Lwt.fail exn)
         in
         match next with
         | `Stop -> Lwt.return_ok ()
@@ -174,18 +177,25 @@ let set_toast state kind message =
   Monitor_state.set_toast state (Some { Monitor_state.Toast.kind; message })
 ;;
 
+let set_session_toast ~state ~quit ~session_done kind message =
+  if Lwt.is_sleeping quit && Lwt.is_sleeping session_done
+  then set_toast state kind message
+;;
+
 let rpc_path_of_string path =
   if Filename.is_relative path
   then Dune_rpc.Private.Path.relative Dune_rpc.Private.Path.dune_root path
   else Dune_rpc.Private.Path.absolute path
 ;;
 
-let send_request ~state ~client ~label decl arg ~on_ok =
+let send_request ~state ~quit ~session_done ~client ~label decl arg ~on_ok =
   let* prepared = Rpc_client.Versioned.prepare_request client decl in
   match prepared with
   | Error err ->
-    set_toast
-      state
+    set_session_toast
+      ~state
+      ~quit
+      ~session_done
       Error
       (Printf.sprintf
          "%s unsupported: %s"
@@ -196,28 +206,34 @@ let send_request ~state ~client ~label decl arg ~on_ok =
     let* resp = Rpc_client.request client req arg in
     (match resp with
      | Ok value ->
-       on_ok value;
+       if Lwt.is_sleeping quit && Lwt.is_sleeping session_done then on_ok value;
        Lwt.return_unit
+     | Error { kind = Connection_dead; _ } -> Lwt.return_unit
      | Error err ->
-       set_toast state Error (Printf.sprintf "%s failed: %s" label err.message);
+       set_session_toast
+         ~state
+         ~quit
+         ~session_done
+         Error
+         (Printf.sprintf "%s failed: %s" label err.message);
        Lwt.return_unit)
 ;;
 
-let run_action ~state ~client (action : Monitor_state.Action.t) =
+let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action.t) =
   let module Req = Dune_rpc.Private.Public.Request in
+  let toast = set_session_toast ~state ~quit ~session_done in
   Lwt.catch
     (fun () ->
        match action with
        | Promote_files [] ->
-         set_toast state Error "No promotable files for selected diagnostic.";
+         toast Error "No promotable files for selected diagnostic.";
          Lwt.return_unit
        | Promote_files files ->
-         set_toast state Info "Promoting selected file(s)...";
+         toast Info "Promoting selected file(s)...";
          let* prepared = Rpc_client.Versioned.prepare_request client Req.promote in
          (match prepared with
           | Error err ->
-            set_toast
-              state
+            toast
               Error
               (Printf.sprintf
                  "Promote unsupported: %s"
@@ -226,8 +242,7 @@ let run_action ~state ~client (action : Monitor_state.Action.t) =
           | Ok req ->
             let rec loop ok_count = function
               | [] ->
-                set_toast
-                  state
+                toast
                   Info
                   (Printf.sprintf
                      "Promoted %d file%s."
@@ -238,56 +253,67 @@ let run_action ~state ~client (action : Monitor_state.Action.t) =
                 let* resp = Rpc_client.request client req (rpc_path_of_string path) in
                 (match resp with
                  | Ok () -> loop (ok_count + 1) rest
+                 | Error { kind = Connection_dead; _ } -> Lwt.return_unit
                  | Error err ->
-                   set_toast state Error (Printf.sprintf "Promote failed: %s" err.message);
+                   toast Error (Printf.sprintf "Promote failed: %s" err.message);
                    Lwt.return_unit)
             in
             loop 0 files)
        | Promote_all ->
-         set_toast state Info "Promoting all files...";
+         toast Info "Promoting all files...";
          send_request
            ~state
+           ~quit
+           ~session_done
            ~client
            ~label:"Promote all"
            Req.promote_many
            { Dune_rpc.Private.Promote_targets.files = All; matching = Exact }
            ~on_ok:(function
            | Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
-             set_toast state Info "Promoted all pending files."
+             toast Info "Promoted all pending files."
            | Failure errs ->
-             set_toast
-               state
+             toast
                Error
                (Printf.sprintf "Promote finished with %d error(s)." (List.length errs)))
        | Format ->
-         set_toast state Info "Formatting workspace...";
+         toast Info "Formatting workspace...";
          send_request
            ~state
+           ~quit
+           ~session_done
            ~client
            ~label:"Format"
            Req.format
            Dune_rpc.Private.Path.dune_root
-           ~on_ok:(fun () -> set_toast state Info "Formatted workspace.")
+           ~on_ok:(fun () -> toast Info "Formatted workspace.")
        | Runtest ->
-         set_toast state Info "Running tests...";
-         send_request ~state ~client ~label:"Runtest" Req.runtest [] ~on_ok:(function
+         toast Info "Running tests...";
+         send_request
+           ~state
+           ~quit
+           ~session_done
+           ~client
+           ~label:"Runtest"
+           Req.runtest
+           [ "." ]
+           ~on_ok:(function
            | Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
-             set_toast state Info "Tests passed."
+             toast Info "Tests passed."
            | Failure errs ->
-             set_toast
-               state
-               Error
-               (Printf.sprintf "Tests failed (%d error(s))." (List.length errs)))
+             toast Error (Printf.sprintf "Tests failed (%d error(s))." (List.length errs)))
        | Flush_file_watcher ->
          send_request
            ~state
+           ~quit
+           ~session_done
            ~client
            ~label:"Flush watcher"
            Req.flush_file_watcher
            ()
            ~on_ok:(function
-           | `Ok -> set_toast state Info "Flushed file watcher."
-           | `Not_in_watch_mode -> set_toast state Info "Server is not in watch mode.")
+           | `Ok -> toast Info "Flushed file watcher."
+           | `Not_in_watch_mode -> toast Info "Server is not in watch mode.")
        | Shutdown ->
          let* prepared =
            Rpc_client.Versioned.prepare_notification
@@ -296,8 +322,7 @@ let run_action ~state ~client (action : Monitor_state.Action.t) =
          in
          (match prepared with
           | Error err ->
-            set_toast
-              state
+            toast
               Error
               (Printf.sprintf
                  "Shutdown unsupported: %s"
@@ -305,7 +330,7 @@ let run_action ~state ~client (action : Monitor_state.Action.t) =
             Lwt.return_unit
           | Ok notif ->
             let* () = Rpc_client.notification client notif () in
-            set_toast state Info "Requested Dune server shutdown.";
+            toast Info "Requested Dune server shutdown.";
             Lwt.return_unit))
     (function
       | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ | Sys_error _
@@ -314,24 +339,32 @@ let run_action ~state ~client (action : Monitor_state.Action.t) =
 ;;
 
 let action_loop ~state ~quit ~session_done ~client =
-  let quit_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel quit) in
-  let session_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel session_done) in
   let rec loop () =
     if (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping session_done)
     then Lwt.return_unit
     else
       let* next =
         Lwt.pick
-          [ quit_event
-          ; session_event
+          [ Lwt.map (fun () -> `Stop) (Lwt.protected quit)
+          ; Lwt.map (fun () -> `Stop) (Lwt.protected session_done)
           ; Lwt.map (fun a -> `Action a) (Monitor_state.next_action state)
           ]
       in
       match next with
       | `Stop | `Action None -> Lwt.return_unit
       | `Action (Some action) ->
-        let* () = run_action ~state ~client action in
-        loop ()
+        let* outcome =
+          Lwt.pick
+            [ Lwt.map (fun () -> `Stop) (Lwt.protected quit)
+            ; Lwt.map (fun () -> `Stop) (Lwt.protected session_done)
+            ; Lwt.map
+                (fun () -> `Done)
+                (Lwt.protected (run_action ~state ~quit ~session_done ~client action))
+            ]
+        in
+        (match outcome with
+         | `Stop -> Lwt.return_unit
+         | `Done -> loop ())
   in
   loop ()
 ;;
@@ -346,16 +379,14 @@ let default_ping_config =
 ;;
 
 let ping_loop ~state ~quit ~session_done ~client { interval; timeout } =
-  let quit_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel quit) in
-  let session_event = Lwt.map (fun () -> `Stop) (Lwt.no_cancel session_done) in
   let stopped () = (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping session_done) in
   let sleep_or_stop span =
     if stopped ()
     then Lwt.return `Stop
     else
       Lwt.pick
-        [ quit_event
-        ; session_event
+        [ Lwt.map (fun () -> `Stop) (Lwt.protected quit)
+        ; Lwt.map (fun () -> `Stop) (Lwt.protected session_done)
         ; Lwt.map (fun () -> `Continue) (Lwt_unix.sleep (Time.Span.to_secs span))
         ]
   in
@@ -373,9 +404,9 @@ let ping_loop ~state ~quit ~session_done ~client { interval; timeout } =
            else
              let* res =
                Lwt.pick
-                 [ quit_event
-                 ; session_event
-                 ; Lwt.map (fun r -> `Reply r) (Lwt.no_cancel ping_req)
+                 [ Lwt.map (fun () -> `Stop) (Lwt.protected quit)
+                 ; Lwt.map (fun () -> `Stop) (Lwt.protected session_done)
+                 ; Lwt.map (fun r -> `Reply r) (Lwt.protected ping_req)
                  ; Lwt.map
                      (fun () -> `Timeout)
                      (Lwt_unix.sleep (Time.Span.to_secs timeout))
@@ -440,20 +471,26 @@ let run_session
   let quit_closer =
     let* res =
       Lwt.pick
-        [ Lwt.map (fun () -> `Quit) (Lwt.no_cancel quit)
-        ; Lwt.map (fun () -> `Done) (Lwt.no_cancel session_exited)
+        [ Lwt.map (fun () -> `Quit) (Lwt.protected quit)
+        ; Lwt.map (fun () -> `Done) (Lwt.protected session_exited)
         ]
     in
     match res with
     | `Quit -> close_chan chan
     | `Done -> Lwt.return_unit
   in
+  let handler =
+    Rpc_client.Handler.create
+      ~log:(fun _ -> Lwt.return_unit)
+      ~abort:(fun _ -> close_chan chan)
+      ()
+  in
   let* result =
     Lwt.catch
       (fun () ->
          Lwt.finalize
            (fun () ->
-              Rpc_client.connect chan init ~f:(fun client ->
+              Rpc_client.connect ~handler chan init ~f:(fun client ->
                 if not (Lwt.is_sleeping quit)
                 then Lwt.return `Disconnected
                 else (
@@ -480,8 +517,8 @@ let run_session
                       let* () =
                         Lwt.pick
                           [ Lwt.protected (Rpc_client.disconnected client)
-                          ; Lwt.no_cancel quit
-                          ; Lwt.no_cancel session_done
+                          ; Lwt.protected quit
+                          ; Lwt.protected session_done
                           ]
                       in
                       finish_session ();
@@ -555,12 +592,12 @@ let run_session
                         ping_loop ~state ~quit ~session_done ~client ping_cfg
                     in
                     let* results =
-                      Lwt.all [ progress_task; diagnostics_task; jobs_task ]
-                    in
-                    finish_session ();
-                    let* () =
-                      Lwt.join
-                        [ disconnected_watcher; trace_task; action_task; ping_task ]
+                      Lwt.finalize
+                        (fun () -> Lwt.all [ progress_task; diagnostics_task; jobs_task ])
+                        (fun () ->
+                           finish_session ();
+                           Lwt.join
+                             [ disconnected_watcher; trace_task; action_task; ping_task ])
                     in
                     let first_error =
                       List.find_map results ~f:(function
@@ -574,9 +611,13 @@ let run_session
               finish_exited ();
               close_chan chan))
       (function
-        | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ | Sys_error _
-        | Dune_rpc.Private.Response.Error.E { kind = Connection_dead; _ } ->
-          Lwt.return `Disconnected
+        | Unix.Unix_error _
+        | End_of_file
+        | Lwt_io.Channel_closed _
+        | Sys_error _
+        | Csexp.Parser.Parse_error _
+        | Dune_rpc.Private.Client.Abort _
+        | Dune_rpc.Private.Response.Error.E _ -> Lwt.return `Disconnected
         | exn -> Lwt.fail exn)
   in
   finish_exited ();
@@ -590,9 +631,7 @@ let connect_opt where =
        let+ chan = Dune_rpc_lwt.V1.connect_chan where in
        Some chan)
     (function
-      | Unix.Unix_error
-          ((ECONNREFUSED | ENOENT | EPIPE | ECONNRESET | ETIMEDOUT | ENOTSOCK), _, _) ->
-        Lwt.return_none
+      | Unix.Unix_error _ | Failure _ -> Lwt.return_none
       | exn -> Lwt.fail exn)
 ;;
 
@@ -639,8 +678,8 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
       let rec refresh_loop () =
         let* next =
           Lwt.pick
-            [ Lwt.map (fun () -> `Stop) (Lwt.no_cancel quit)
-            ; Lwt.map (fun () -> `Stop) (Lwt.no_cancel loop_done)
+            [ Lwt.map (fun () -> `Stop) (Lwt.protected quit)
+            ; Lwt.map (fun () -> `Stop) (Lwt.protected loop_done)
             ; Lwt.map (fun x -> `Refresh x) (Monitor_state.next_workspaces_refresh state)
             ]
         in
@@ -666,12 +705,14 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
     else
       Lwt.pick
         [ Lwt_unix.sleep (Time.Span.to_secs span)
-        ; Lwt.no_cancel quit
-        ; Lwt.map (fun _ -> ()) (Lwt.no_cancel !switch_pending)
+        ; Lwt.protected quit
+        ; Lwt.map (fun _ -> ()) (Lwt.protected !switch_pending)
         ]
   in
   let switch_to (inst : Workspace_registry.Instance.t) =
+    Monitor_state.set_connection state (Waiting { attempt = 1 });
     Monitor_state.clear_rpc_state state;
+    Monitor_state.set_trace_path state None;
     Monitor_state.reset_trace state;
     Monitor_state.set_workspace_root state (Some inst.root);
     set_toast
@@ -686,7 +727,13 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
       workspace_root, build_dir, where_res
     | Registry_instance inst ->
       let build_dir = Path.External.relative inst.root "_build" in
-      Lwt.return (inst.root, build_dir, Ok (Some inst.where))
+      let where =
+        match inst.where with
+        | `Unix path when not (Filename.is_relative path) ->
+          `Unix (relativize_to_cwd (Path.External.of_string path))
+        | (`Unix _ | `Ip _) as where -> where
+      in
+      Lwt.return (inst.root, build_dir, Ok (Some where))
   in
   let rec loop target attempt =
     if not (Lwt.is_sleeping quit)
@@ -728,21 +775,26 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
               in
               let session_quit =
                 Lwt.pick
-                  [ Lwt.no_cancel quit
-                  ; Lwt.map (fun _ -> ()) (Lwt.no_cancel !switch_pending)
+                  [ Lwt.protected quit
+                  ; Lwt.map (fun _ -> ()) (Lwt.protected !switch_pending)
                   ]
               in
               let* outcome =
-                run_session
-                  ~state
-                  ~plain
-                  ~quit:session_quit
-                  ~config
-                  ~ping
-                  ~where
-                  ~workspace_root
-                  ~default_build_dir:build_dir
-                  chan
+                Lwt.finalize
+                  (fun () ->
+                     run_session
+                       ~state
+                       ~plain
+                       ~quit:session_quit
+                       ~config
+                       ~ping
+                       ~where
+                       ~workspace_root
+                       ~default_build_dir:build_dir
+                       chan)
+                  (fun () ->
+                     Lwt.cancel session_quit;
+                     Lwt.return_unit)
               in
               (match outcome with
                | `Version_error msg ->

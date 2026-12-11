@@ -198,8 +198,8 @@ type t =
   ; active_tab : Tab.t Lwd.var
   ; now : Time.t Lwd.var
   ; toast : Toast.t option Lwd.var
-  ; action_stream : Action.t Lwt_stream.t
-  ; push_action : Action.t option -> unit
+  ; action_queue : Action.t Queue.t
+  ; mutable action_waiter : Action.t option Lwt.u option
   ; rpc_health : Rpc_health.t Lwd.var
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
@@ -212,7 +212,6 @@ type t =
   }
 
 let create () =
-  let action_stream, push_action = Lwt_stream.create () in
   let workspace_switch_stream, push_workspace_switch = Lwt_stream.create () in
   let workspaces_refresh_stream, push_workspaces_refresh = Lwt_stream.create () in
   let open_loc_stream, push_open_loc = Lwt_stream.create () in
@@ -232,8 +231,8 @@ let create () =
   ; active_tab = Lwd.var Tab.Diagnostics
   ; now = Lwd.var (Time.now ())
   ; toast = Lwd.var None
-  ; action_stream
-  ; push_action
+  ; action_queue = Queue.create ()
+  ; action_waiter = None
   ; rpc_health = Lwd.var Rpc_health.Unknown
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
@@ -259,14 +258,31 @@ let set_toast t toast = Lwd.set t.toast toast
 
 let enqueue_action t action =
   match Lwd.peek t.connection with
-  | Connected -> t.push_action (Some action)
+  | Connected ->
+    (match t.action_waiter with
+     | Some waiter ->
+       t.action_waiter <- None;
+       Lwt.wakeup_later waiter (Some action)
+     | None -> Queue.push t.action_queue action)
   | Waiting _ | Disconnected ->
     set_toast
       t
       (Some { Toast.kind = Error; message = "Not connected to Dune RPC server." })
 ;;
 
-let next_action t = Lwt_stream.get t.action_stream
+let next_action t =
+  match Queue.pop t.action_queue with
+  | Some action -> Lwt.return_some action
+  | None ->
+    let p, u = Lwt.task () in
+    t.action_waiter <- Some u;
+    Lwt.on_cancel p (fun () ->
+      match t.action_waiter with
+      | Some cur when cur == u -> t.action_waiter <- None
+      | Some _ | None -> ());
+    p
+;;
+
 let rpc_health t = Lwd.get t.rpc_health
 
 let set_rpc_health t health =
@@ -365,7 +381,7 @@ let clear_rpc_state t =
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
   set_rpc_health t Unknown;
-  Lwt_stream.junk_available t.action_stream
+  Queue.clear t.action_queue
 ;;
 
 let set_trace_path t trace_path =

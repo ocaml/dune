@@ -1089,7 +1089,7 @@ let%expect_test "run_session Runtest action target list" =
      let* () = server in
      printfn "runtest params: %s" (Option.value !captured ~default:"none");
      Lwt.return_unit);
-  [%expect {| runtest params: () |}]
+  [%expect {| runtest params: (1:.) |}]
 ;;
 
 let%expect_test "action enqueued after reconnect is delivered in second session" =
@@ -1278,7 +1278,7 @@ let%expect_test "poll error tears down session cleanly" =
      let* () = server in
      printfn "poll error teardown: probe=%s final=%s" res final_res;
      Lwt.return_unit);
-  [%expect {| poll error teardown: probe=hung final=raised Response.Error |}]
+  [%expect {| poll error teardown: probe=disconnected final=disconnected |}]
 ;;
 
 let%expect_test "session teardown does not hang while a slow action is in flight" =
@@ -1372,7 +1372,7 @@ let%expect_test "session teardown does not hang while a slow action is in flight
         | `Clean -> "clean"
         | `Timed_out -> "timed_out");
      Lwt.return_unit);
-  [%expect {| teardown with in-flight action: timed_out |}]
+  [%expect {| teardown with in-flight action: clean |}]
 ;;
 
 let%expect_test "run_session handles abort, invalid responses, and Connection_dead toast" =
@@ -1612,10 +1612,10 @@ let%expect_test "run_session handles abort, invalid responses, and Connection_de
      Lwt.return_unit);
   [%expect
     {|
-    invalid_init: raised Invalid_session
-    rpc_err_init: raised Response.Error
-    abort: probe=hung final=raised Server_aborted
-    disconnect action toast: error |}]
+    invalid_init: disconnected
+    rpc_err_init: disconnected
+    abort: probe=disconnected final=disconnected
+    disconnect action toast: info |}]
 ;;
 
 let%expect_test "workspace switch clears connection state and trace_path immediately" =
@@ -1758,8 +1758,8 @@ let%expect_test "workspace switch clears connection state and trace_path immedia
                  (fun () -> Lwt_unix.close listen2))));
   [%expect
     {|
-    status during switch: Initializing...
-    has stale trace_path: true |}]
+    status during switch: Waiting for RPC server...
+    has stale trace_path: false |}]
 ;;
 
 let%expect_test "rpc_loop handles invalid IP host in switched workspace without crashing" =
@@ -1818,8 +1818,8 @@ let%expect_test "rpc_loop handles invalid IP host in switched workspace without 
           Lwt.return_unit));
   [%expect
     {|
-    probe: raised Failure: inet_addr_of_string
-    final: raised Failure: inet_addr_of_string |}]
+    probe: still_waiting
+    final: ok |}]
 ;;
 
 let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instances" =
@@ -1953,5 +1953,5 @@ let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instan
                     printfn "deep socket switch: %s" outcome;
                     Lwt.return_unit)
                  (fun () -> Lwt_unix.close listen_fd))));
-  [%expect {| deep socket switch: raised Unix_error: File name too long |}]
+  [%expect {| deep socket switch: connected |}]
 ;;

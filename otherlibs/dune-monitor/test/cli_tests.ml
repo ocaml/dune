@@ -191,6 +191,7 @@ let%expect_test "workspace registry handles pid <= 0 and non-regular entries" =
        Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
        Unix.mkdir rpc_dir 0o755;
        Unix.mkdir (Filename.concat rpc_dir "subdir") 0o755;
+       if not Sys.win32 then Unix.mkfifo (Filename.concat rpc_dir "pipe.csexp") 0o600;
        let write_raw name contents =
          Result.ok_exn (Io.String_path.write_file (Filename.concat rpc_dir name) contents)
        in

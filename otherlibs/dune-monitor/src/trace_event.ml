@@ -63,6 +63,20 @@ module Build_outcome = struct
   ;;
 end
 
+module Build_stats = struct
+  type t =
+    { outcome : Build_outcome.t option
+    ; restart_duration : Time.Span.t option
+    ; discovered : int option
+    ; validated : int option
+    ; failed : int option
+    ; process_count : int option
+    ; process_elapsed : Time.Span.t option
+    ; memo_restore_nodes : int option
+    ; memo_compute_nodes : int option
+    }
+end
+
 module Byte_size = struct
   type t = int64
 
@@ -121,15 +135,7 @@ module Kind = struct
         }
     | Build_finish of
         { run_id : Run_id.t option
-        ; outcome : Build_outcome.t option
-        ; restart_duration : Time.Span.t option
-        ; discovered : int option
-        ; validated : int option
-        ; failed : int option
-        ; process_count : int option
-        ; process_elapsed : Time.Span.t option
-        ; memo_restore_nodes : int option
-        ; memo_compute_nodes : int option
+        ; stats : Build_stats.t
         ; maxrss : int option
         }
     | File_watcher of File_watcher.t
@@ -370,9 +376,8 @@ let parse_kind ~cat ~name fields =
         restore, compute
       | None -> None, None
     in
-    Kind.Build_finish
-      { run_id
-      ; outcome
+    let stats : Build_stats.t =
+      { outcome
       ; restart_duration
       ; discovered
       ; validated
@@ -381,8 +386,9 @@ let parse_kind ~cat ~name fields =
       ; process_elapsed
       ; memo_restore_nodes
       ; memo_compute_nodes
-      ; maxrss
       }
+    in
+    Kind.Build_finish { run_id; stats; maxrss }
   | "file_watcher", "queue_overflow" -> Kind.File_watcher (Warning Queue_overflow)
   | "file_watcher", "watcher_terminated" -> Kind.File_watcher (Warning Watcher_terminated)
   | "file_watcher", kind ->
@@ -497,7 +503,7 @@ let summary { cat; name; dur; kind; _ } =
         | rs -> Some (String.concat ~sep:", " rs)
       in
       List.filter_opt [ run_part; reason_part ] |> String.concat ~sep:" "
-    | Build_finish { run_id; outcome; validated; failed; _ } ->
+    | Build_finish { run_id; stats = { outcome; validated; failed; _ }; _ } ->
       let parts =
         List.filter_opt
           [ Option.map run_id ~f:(fun id -> Printf.sprintf "run #%d" (Run_id.to_int id))

@@ -1,19 +1,8 @@
 open Stdune
+open Test_helpers
 module Monitor_state = Dune_monitor.Monitor_state
 module Plain = Dune_monitor.Plain
 module Diagnostic = Dune_rpc.Private.Diagnostic
-
-let make_diag id msg : Diagnostic.t =
-  { targets = []
-  ; id = Diagnostic.Id.create id
-  ; message = Pp.verbatim msg
-  ; loc = None
-  ; severity = Some Error
-  ; promotion = []
-  ; directory = None
-  ; related = []
-  }
-;;
 
 let%expect_test
     "plain mode deduplicates status and handles diagnostics, refresh, and errors"

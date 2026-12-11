@@ -17,11 +17,7 @@ let render image =
 let print_image image =
   let width, height = I.width image, I.height image in
   printfn "%dx%d" width height;
-  for row = 0 to height - 1 do
-    let buffer = Buffer.create 128 in
-    Notty.Render.to_buffer buffer Notty.Cap.dumb (0, row) (width, 1) image;
-    printfn "|%s|" (Buffer.contents buffer)
-  done
+  Test_helpers.print_image ~size:(width, height) image
 ;;
 
 let%expect_test "8-bit drawing colors: palette, cube, and grayscale boundaries" =

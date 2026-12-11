@@ -3,11 +3,20 @@ module Diagnostic = Dune_rpc.Private.Diagnostic
 module Job = Dune_rpc.Private.Job
 module Progress = Dune_rpc.Private.Progress
 
-module Diagnostic_id_map = Map.Make (struct
+module Diagnostic_id = struct
+  module Key = struct
     include Diagnostic.Id
 
     let to_dyn t = Dyn.int (Diagnostic.Id.hash t)
-  end)
+  end
+
+  type t = Diagnostic.Id.t
+
+  let equal a b = Ordering.is_eq (Diagnostic.Id.compare a b)
+
+  module Map = Map.Make (Key)
+  module Set = Set.Make (Key) (Map)
+end
 
 module Job_id_map = Map.Make (struct
     include Job.Id
@@ -132,16 +141,8 @@ end
 
 module Build_round = struct
   type finished =
-    { outcome : Trace_event.Build_outcome.t option
-    ; dur : Time.Span.t option
-    ; restart_duration : Time.Span.t option
-    ; discovered : int option
-    ; validated : int option
-    ; failed : int option
-    ; process_count : int option
-    ; process_elapsed : Time.Span.t option
-    ; memo_restore_nodes : int option
-    ; memo_compute_nodes : int option
+    { dur : Time.Span.t option
+    ; stats : Trace_event.Build_stats.t
     }
 
   type status =
@@ -229,7 +230,7 @@ type t =
   ; progress : Progress.t Lwd.var
   ; mutable last_in_progress : build_timing option
   ; last_completed : completed_timing option Lwd.var
-  ; mutable diagnostics_map : Diagnostic.t Diagnostic_id_map.t
+  ; mutable diagnostics_map : Diagnostic.t Diagnostic_id.Map.t
   ; diagnostics : Diagnostic.t list Lwd.var
   ; mutable jobs_map : Job.t Job_id_map.t
   ; jobs : Job.t list Lwd.var
@@ -265,7 +266,7 @@ let create () =
   ; progress = Lwd.var Progress.Waiting
   ; last_in_progress = None
   ; last_completed = Lwd.var None
-  ; diagnostics_map = Diagnostic_id_map.empty
+  ; diagnostics_map = Diagnostic_id.Map.empty
   ; diagnostics = Lwd.var []
   ; jobs_map = Job_id_map.empty
   ; jobs = Lwd.var []
@@ -394,17 +395,17 @@ let apply_diagnostics t events =
       ~init:(`Add_only [], t.diagnostics_map)
       ~f:(fun (mode, acc) event ->
         match (event : Diagnostic.Event.t) with
-        | Remove diag -> `Refresh, Diagnostic_id_map.remove acc diag.id
+        | Remove diag -> `Refresh, Diagnostic_id.Map.remove acc diag.id
         | Add diag ->
           let mode =
             match mode with
             | `Add_only diags -> `Add_only (diag :: diags)
             | `Refresh -> `Refresh
           in
-          mode, Diagnostic_id_map.set acc diag.id diag)
+          mode, Diagnostic_id.Map.set acc diag.id diag)
   in
   t.diagnostics_map <- map;
-  Lwd.set t.diagnostics (Diagnostic_id_map.values map);
+  Lwd.set t.diagnostics (Diagnostic_id.Map.values map);
   match mode with
   | `Add_only diags -> `Add_only (List.rev diags)
   | `Refresh -> `Refresh
@@ -422,7 +423,7 @@ let apply_jobs t events =
 ;;
 
 let clear_rpc_state t =
-  t.diagnostics_map <- Diagnostic_id_map.empty;
+  t.diagnostics_map <- Diagnostic_id.Map.empty;
   t.jobs_map <- Job_id_map.empty;
   t.last_in_progress <- None;
   Lwd.set t.last_completed None;
@@ -501,34 +502,10 @@ let update_build_rounds t rounds (event : Trace_event.t) =
        in
        updated :: rest, true
      | _ -> rounds, false)
-  | Build_finish
-      { run_id
-      ; outcome
-      ; restart_duration
-      ; discovered
-      ; validated
-      ; failed
-      ; process_count
-      ; process_elapsed
-      ; memo_restore_nodes
-      ; memo_compute_nodes
-      ; maxrss
-      } ->
+  | Build_finish { run_id; stats; maxrss } ->
     let apply_finish (base : Build_round.t) : Build_round.t =
       { base with
-        status =
-          Finished
-            { outcome
-            ; dur = event.dur
-            ; restart_duration
-            ; discovered
-            ; validated
-            ; failed
-            ; process_count
-            ; process_elapsed
-            ; memo_restore_nodes
-            ; memo_compute_nodes
-            }
+        status = Finished { dur = event.dur; stats }
       ; maxrss =
           (match maxrss with
            | Some _ -> maxrss
@@ -786,7 +763,7 @@ let set_active_tab t tab = Lwd.set t.active_tab tab
 let next_tab t = Lwd.set t.active_tab (Tab.next (Lwd.peek t.active_tab))
 let previous_tab t = Lwd.set t.active_tab (Tab.previous (Lwd.peek t.active_tab))
 let set_now t now = Lwd.set t.now now
-let current_diagnostics t = Diagnostic_id_map.values t.diagnostics_map
+let current_diagnostics t = Diagnostic_id.Map.values t.diagnostics_map
 let current_job_count t = Job_id_map.cardinal t.jobs_map
 
 let is_in_progress t =
@@ -1001,7 +978,7 @@ let format_status_plain t =
     ~include_timing:false
     ~connection:(Lwd.peek t.connection)
     ~progress:(Lwd.peek t.progress)
-    ~diagnostic_count:(Diagnostic_id_map.cardinal t.diagnostics_map)
+    ~diagnostic_count:(Diagnostic_id.Map.cardinal t.diagnostics_map)
     ~job_count:(Job_id_map.cardinal t.jobs_map)
     ~workspace_count:0
     ~last_completed:(Lwd.peek t.last_completed)

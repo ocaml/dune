@@ -47,6 +47,32 @@ let scroll_keyboard_handler (sb : Scrollbox.t) : Ui.key -> Ui.may_handle = funct
   | _ -> `Unhandled
 ;;
 
+let step_selection ~equal ~dir items current =
+  match items with
+  | [] -> None
+  | first :: _ ->
+    let arr = Array.of_list items in
+    let n = Array.length arr in
+    (match current with
+     | None ->
+       (match dir with
+        | `Next -> Some first
+        | `Prev -> Some arr.(n - 1))
+     | Some cur ->
+       let rec find i =
+         if i >= n then None else if equal arr.(i) cur then Some i else find (i + 1)
+       in
+       (match find 0 with
+        | None -> Some first
+        | Some idx ->
+          let next_idx =
+            match dir with
+            | `Next -> (idx + 1) mod n
+            | `Prev -> (idx - 1 + n) mod n
+          in
+          Some arr.(next_idx)))
+;;
+
 module Filter_bar = struct
   type state =
     | Inactive
@@ -137,47 +163,39 @@ end
 
 module Diagnostics_view = struct
   module Diagnostic = Dune_rpc.Private.Diagnostic
-
-  module Diagnostic_id_key = struct
-    include Diagnostic.Id
-
-    let to_dyn t = Dyn.int (Diagnostic.Id.hash t)
-  end
-
-  module Diagnostic_id_map = Map.Make (Diagnostic_id_key)
-  module Diagnostic_id_set = Set.Make (Diagnostic_id_key) (Diagnostic_id_map)
+  module Diagnostic_id = Monitor_state.Diagnostic_id
 
   module Collapse_state = struct
     type t =
       { default_hidden : bool
-      ; overrides : Diagnostic_id_set.t
+      ; overrides : Diagnostic_id.Set.t
       }
 
-    let empty = { default_hidden = false; overrides = Diagnostic_id_set.empty }
+    let empty = { default_hidden = false; overrides = Diagnostic_id.Set.empty }
 
     let is_hidden t id =
-      if Diagnostic_id_set.mem t.overrides id
+      if Diagnostic_id.Set.mem t.overrides id
       then not t.default_hidden
       else t.default_hidden
     ;;
 
     let toggle_one t id =
       let overrides =
-        if Diagnostic_id_set.mem t.overrides id
-        then Diagnostic_id_set.remove t.overrides id
-        else Diagnostic_id_set.add t.overrides id
+        if Diagnostic_id.Set.mem t.overrides id
+        then Diagnostic_id.Set.remove t.overrides id
+        else Diagnostic_id.Set.add t.overrides id
       in
       { t with overrides }
     ;;
 
     let toggle_all t =
-      { default_hidden = not t.default_hidden; overrides = Diagnostic_id_set.empty }
+      { default_hidden = not t.default_hidden; overrides = Diagnostic_id.Set.empty }
     ;;
 
     let prune t active_ids =
-      if Diagnostic_id_set.is_empty t.overrides
+      if Diagnostic_id.Set.is_empty t.overrides
       then t
-      else { t with overrides = Diagnostic_id_set.inter t.overrides active_ids }
+      else { t with overrides = Diagnostic_id.Set.inter t.overrides active_ids }
     ;;
   end
 
@@ -202,45 +220,10 @@ module Diagnostics_view = struct
   ;;
 
   let diagnostic_search_text (diag : Diagnostic.t) =
-    let buf = Buffer.create 128 in
-    let fmt = Format.formatter_of_buffer buf in
-    Format.pp_set_margin fmt max_int;
-    Pp.to_fmt fmt (Pp.map_tags (Drawing.diagnostic_pp diag) ~f:(fun _ -> ()));
-    Format.pp_print_flush fmt ();
-    Option.iter diag.loc ~f:(fun (loc : Lexbuf.Loc.t) ->
-      Buffer.add_char buf ' ';
-      Buffer.add_string buf loc.start.pos_fname);
-    Buffer.contents buf
-  ;;
-
-  let step_selection ~dir ~visible current =
-    match visible with
-    | [] -> None
-    | first :: _ ->
-      let ids = Array.of_list visible in
-      let n = Array.length ids in
-      (match current with
-       | None ->
-         (match dir with
-          | `Next -> Some first
-          | `Prev -> Some ids.(n - 1))
-       | Some cur ->
-         let rec find i =
-           if i >= n
-           then None
-           else if Ordering.is_eq (Diagnostic.Id.compare ids.(i) cur)
-           then Some i
-           else find (i + 1)
-         in
-         (match find 0 with
-          | None -> Some first
-          | Some idx ->
-            let next_idx =
-              match dir with
-              | `Next -> (idx + 1) mod n
-              | `Prev -> (idx - 1 + n) mod n
-            in
-            Some ids.(next_idx)))
+    let text = Drawing.pp_to_plain_string ~margin:max_int (Drawing.diagnostic_pp diag) in
+    match diag.loc with
+    | None -> text
+    | Some (loc : Lexbuf.Loc.t) -> text ^ " " ^ loc.start.pos_fname
   ;;
 
   let is_file_promoted promoted in_source =
@@ -266,8 +249,8 @@ module Diagnostics_view = struct
     let selected_id = Lwd.var None in
     let diff_preview = Lwd.var (None : (Diagnostic.Id.t * I.t) option) in
     let visible_diags_ref = ref [] in
-    let diag_y_offsets = ref Diagnostic_id_map.empty in
-    let render_cache = ref Diagnostic_id_map.empty in
+    let diag_y_offsets = ref Diagnostic_id.Map.empty in
+    let render_cache = ref Diagnostic_id.Map.empty in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let message_images =
       let+ diags = Monitor_state.diagnostics state
@@ -277,12 +260,12 @@ module Diagnostics_view = struct
       let active_ids =
         List.fold_left
           diags
-          ~init:Diagnostic_id_set.empty
-          ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id_set.add acc d.id)
+          ~init:Diagnostic_id.Set.empty
+          ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id.Set.add acc d.id)
       in
       collapse := Collapse_state.prune !collapse active_ids;
       (match Lwd.peek diff_preview with
-       | Some (id, _) when not (Diagnostic_id_set.mem active_ids id) ->
+       | Some (id, _) when not (Diagnostic_id.Set.mem active_ids id) ->
          Lwd.set diff_preview None
        | _ -> ());
       let after_warn =
@@ -303,15 +286,15 @@ module Diagnostics_view = struct
       let new_cache, rendered =
         List.fold_left
           filtered
-          ~init:(Diagnostic_id_map.empty, [])
+          ~init:(Diagnostic_id.Map.empty, [])
           ~f:(fun (cache_acc, list_acc) (diag : Diagnostic.t) ->
             let img =
-              match Diagnostic_id_map.find old_cache diag.id with
+              match Diagnostic_id.Map.find old_cache diag.id with
               | Some (cached_w, cached_diag, cached_img)
                 when cached_w = w && Stdlib.( == ) cached_diag diag -> cached_img
               | _ -> Drawing.pp_to_image ~w (Drawing.diagnostic_pp diag)
             in
-            let cache_acc = Diagnostic_id_map.set cache_acc diag.id (w, diag, img) in
+            let cache_acc = Diagnostic_id.Map.set cache_acc diag.id (w, diag, img) in
             cache_acc, (diag, img) :: list_acc)
       in
       render_cache := new_cache;
@@ -327,7 +310,7 @@ module Diagnostics_view = struct
       let collapse_state = !collapse in
       match messages with
       | [] ->
-        diag_y_offsets := Diagnostic_id_map.empty;
+        diag_y_offsets := Diagnostic_id.Map.empty;
         let msg =
           if not (String.is_empty query)
           then
@@ -353,14 +336,14 @@ module Diagnostics_view = struct
         let _, offsets, rendered_rev =
           List.fold_left
             messages
-            ~init:(0, Diagnostic_id_map.empty, [])
+            ~init:(0, Diagnostic_id.Map.empty, [])
             ~f:(fun (y, offsets, acc) ((diag : Diagnostic.t), msg) ->
               let index = List.length acc in
               let id = diag.id in
               let is_hidden = Collapse_state.is_hidden collapse_state id in
               let is_selected =
                 match selected with
-                | Some sel -> Ordering.is_eq (Diagnostic.Id.compare sel id)
+                | Some sel -> Diagnostic_id.equal sel id
                 | None -> false
               in
               let cursor =
@@ -443,12 +426,11 @@ module Diagnostics_view = struct
                 then header
                 else (
                   match diff_state with
-                  | Some (diff_id, diff_img)
-                    when Ordering.is_eq (Diagnostic.Id.compare diff_id id) ->
+                  | Some (diff_id, diff_img) when Diagnostic_id.equal diff_id id ->
                     Ui.vcat [ header; Ui.atom msg; Ui.atom diff_img ]
                   | _ -> Ui.vcat [ header; Ui.atom msg ])
               in
-              let offsets = Diagnostic_id_map.set offsets id y in
+              let offsets = Diagnostic_id.Map.set offsets id y in
               y + Ui.layout_height node, offsets, node :: acc)
         in
         diag_y_offsets := offsets;
@@ -461,7 +443,7 @@ module Diagnostics_view = struct
       | None -> None
       | Some id ->
         List.find !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
-          Ordering.is_eq (Diagnostic.Id.compare d.id id))
+          Diagnostic_id.equal d.id id)
     in
     let ui =
       let+ filter_state = Filter_bar.state filter
@@ -477,24 +459,21 @@ module Diagnostics_view = struct
            | `ASCII 'w', _ ->
              Lwd.set hide_warnings (not (Lwd.peek hide_warnings));
              `Handled
-           | `ASCII 'n', _ ->
+           | `ASCII (('n' | 'N') as c), _ ->
+             let dir = if Char.equal c 'n' then `Next else `Prev in
              let visible =
                List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
              in
-             let next = step_selection ~dir:`Next ~visible (Lwd.peek selected_id) in
-             Lwd.set selected_id next;
-             Option.iter next ~f:(fun id ->
-               Option.iter (Diagnostic_id_map.find !diag_y_offsets id) ~f:(fun y ->
-                 sb.scroll_to ~y));
-             `Handled
-           | `ASCII 'N', _ ->
-             let visible =
-               List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
+             let next =
+               step_selection
+                 ~equal:Diagnostic_id.equal
+                 ~dir
+                 visible
+                 (Lwd.peek selected_id)
              in
-             let next = step_selection ~dir:`Prev ~visible (Lwd.peek selected_id) in
              Lwd.set selected_id next;
              Option.iter next ~f:(fun id ->
-               Option.iter (Diagnostic_id_map.find !diag_y_offsets id) ~f:(fun y ->
+               Option.iter (Diagnostic_id.Map.find !diag_y_offsets id) ~f:(fun y ->
                  sb.scroll_to ~y));
              `Handled
            | `ASCII 'd', _ ->
@@ -502,8 +481,7 @@ module Diagnostics_view = struct
               | None -> `Unhandled
               | Some diag ->
                 (match Lwd.peek diff_preview with
-                 | Some (cur_id, _)
-                   when Ordering.is_eq (Diagnostic.Id.compare cur_id diag.id) ->
+                 | Some (cur_id, _) when Diagnostic_id.equal cur_id diag.id ->
                    Lwd.set diff_preview None;
                    `Handled
                  | _ ->
@@ -535,32 +513,6 @@ module Diagnostics_view = struct
     { ui; selected }
   ;;
 end
-
-let step_int_selection ~dir ~ids current =
-  match ids with
-  | [] -> None
-  | first :: _ ->
-    let arr = Array.of_list ids in
-    let n = Array.length arr in
-    (match current with
-     | None ->
-       (match dir with
-        | `Next -> Some first
-        | `Prev -> Some arr.(n - 1))
-     | Some cur ->
-       let rec find i =
-         if i >= n then None else if arr.(i) = cur then Some i else find (i + 1)
-       in
-       (match find 0 with
-        | None -> Some first
-        | Some idx ->
-          let next_idx =
-            match dir with
-            | `Next -> (idx + 1) mod n
-            | `Prev -> (idx - 1 + n) mod n
-          in
-          Some arr.(next_idx)))
-;;
 
 module Jobs_view = struct
   let pp_to_single_line pp =
@@ -788,15 +740,11 @@ module Jobs_view = struct
     in
     let+ sb = Scrollbox.make scrollbox_state content in
     let keyboard_handler = function
-      | `ASCII 'n', _ ->
+      | `ASCII (('n' | 'N') as c), _ ->
+        let dir = if Char.equal c 'n' then `Next else `Prev in
         Lwd.set
           selected_id
-          (step_int_selection ~dir:`Next ~ids:!latest_ids (Lwd.peek selected_id));
-        `Handled
-      | `ASCII 'N', _ ->
-        Lwd.set
-          selected_id
-          (step_int_selection ~dir:`Prev ~ids:!latest_ids (Lwd.peek selected_id));
+          (step_selection ~equal:Int.equal ~dir !latest_ids (Lwd.peek selected_id));
         `Handled
       | `Enter, _ ->
         let target =
@@ -884,7 +832,7 @@ module Trace_view = struct
       error_attr
     | Process_finish _ | Process_start _ -> user_feedback_attr
     | Sandbox _ -> helper_attr
-    | Build_finish { outcome = Some Failure; _ } -> error_attr
+    | Build_finish { stats = { outcome = Some Failure; _ }; _ } -> error_attr
     | Build_restart _ -> helper_attr
     | Build_start _ | Build_finish _ -> ok_attr
     | File_watcher (Warning _) -> error_attr
@@ -1023,7 +971,7 @@ module Trace_view = struct
       | filtered ->
         let rows =
           List.map filtered ~f:(fun ev ->
-            I.string (attr_of_event ev) (Drawing.sanitize_string (Trace_event.summary ev)))
+            I.string (attr_of_event ev) (Trace_event.summary ev))
         in
         Ui.atom (I.vcat rows)
     in
@@ -1058,36 +1006,6 @@ module Trace_view = struct
 end
 
 module Builds_view = struct
-  let step_run_selection ~dir ~runs current =
-    match runs with
-    | [] -> None
-    | first :: _ ->
-      let arr = Array.of_list runs in
-      let n = Array.length arr in
-      (match current with
-       | None ->
-         (match dir with
-          | `Next -> Some first
-          | `Prev -> Some arr.(n - 1))
-       | Some cur ->
-         let rec find i =
-           if i >= n
-           then None
-           else if Trace_event.Run_id.equal arr.(i) cur
-           then Some i
-           else find (i + 1)
-         in
-         (match find 0 with
-          | None -> Some first
-          | Some idx ->
-            let next_idx =
-              match dir with
-              | `Next -> (idx + 1) mod n
-              | `Prev -> (idx - 1 + n) mod n
-            in
-            Some arr.(next_idx)))
-  ;;
-
   let parallelism_str ~dur ~process_elapsed =
     match dur, process_elapsed with
     | Some d, Some p ->
@@ -1107,7 +1025,7 @@ module Builds_view = struct
     let restart_duration =
       match r.status with
       | Running -> None
-      | Finished f -> f.restart_duration
+      | Finished { stats; _ } -> stats.restart_duration
     in
     (match restart_duration, r.restarts with
      | Some span, n when Time.Span.to_ns span > 0 || n > 0 ->
@@ -1122,18 +1040,18 @@ module Builds_view = struct
      | ts -> add ("Triggers: " ^ String.concat ~sep:", " ts));
     (match r.status with
      | Running -> ()
-     | Finished f ->
-       (match f.process_count, f.process_elapsed with
+     | Finished { dur; stats } ->
+       (match stats.process_count, stats.process_elapsed with
         | Some count, Some elapsed ->
           add
             (Printf.sprintf
                "Processes: %d (action time %s, parallelism %s)"
                count
                (Trace_event.format_span elapsed)
-               (parallelism_str ~dur:f.dur ~process_elapsed:f.process_elapsed))
+               (parallelism_str ~dur ~process_elapsed:stats.process_elapsed))
         | Some count, None -> add (Printf.sprintf "Processes: %d" count)
         | _ -> ());
-       (match f.memo_compute_nodes, f.memo_restore_nodes with
+       (match stats.memo_compute_nodes, stats.memo_restore_nodes with
         | Some comp, Some rest ->
           add (Printf.sprintf "Memo: %d computed, %d restored" comp rest)
         | _ -> ()));
@@ -1191,29 +1109,29 @@ module Builds_view = struct
             let outcome_str, outcome_attr, wall_str, procs_str, par_str, rules_str =
               match r.status with
               | Running -> "running", user_feedback_attr, "-", "-", "-", "-"
-              | Finished f ->
+              | Finished { dur; stats } ->
                 let outcome_str, outcome_attr =
-                  match f.outcome with
+                  match stats.outcome with
                   | Some Success -> "ok", ok_attr
                   | Some Failure -> "failed", error_attr
                   | Some other -> Trace_event.Build_outcome.to_string other, helper_attr
                   | None -> "done", helper_attr
                 in
                 let wall_str =
-                  match f.dur with
+                  match dur with
                   | Some span -> Trace_event.format_span span
                   | None -> "-"
                 in
                 let procs_str =
-                  match f.process_count with
+                  match stats.process_count with
                   | Some n -> Int.to_string n
                   | None -> "-"
                 in
                 let par_str =
-                  parallelism_str ~dur:f.dur ~process_elapsed:f.process_elapsed
+                  parallelism_str ~dur ~process_elapsed:stats.process_elapsed
                 in
                 let rules_str =
-                  match f.validated, f.discovered, f.failed with
+                  match stats.validated, stats.discovered, stats.failed with
                   | Some v, Some d, Some fail -> Printf.sprintf "%d/%d/%d" v d fail
                   | Some v, None, Some fail -> Printf.sprintf "%d/-/%d" v fail
                   | _ -> "-"
@@ -1254,15 +1172,15 @@ module Builds_view = struct
     in
     let+ sb = Scrollbox.make scrollbox_state content in
     let keyboard_handler = function
-      | `ASCII 'n', _ ->
+      | `ASCII (('n' | 'N') as c), _ ->
+        let dir = if Char.equal c 'n' then `Next else `Prev in
         Lwd.set
           selected_run
-          (step_run_selection ~dir:`Next ~runs:!latest_runs (Lwd.peek selected_run));
-        `Handled
-      | `ASCII 'N', _ ->
-        Lwd.set
-          selected_run
-          (step_run_selection ~dir:`Prev ~runs:!latest_runs (Lwd.peek selected_run));
+          (step_selection
+             ~equal:Trace_event.Run_id.equal
+             ~dir
+             !latest_runs
+             (Lwd.peek selected_run));
         `Handled
       | `Enter, _ ->
         let target =
@@ -1395,10 +1313,6 @@ module Workspace_switcher = struct
     ; open_ : unit -> unit
     }
 
-  let vsnap_or_leave ~height img =
-    if I.height img < height then I.vsnap ~align:`Middle height img else img
-  ;;
-
   let make ~state ~term_size =
     let enabled = Lwd.var false in
     let selected_idx = Lwd.var 0 in
@@ -1422,7 +1336,7 @@ module Workspace_switcher = struct
       and+ workspaces = Monitor_state.workspaces state
       and+ active_root = Monitor_state.workspace_root state
       and+ sel = Lwd.get selected_idx
-      and+ { Drawing.Size.width; height } = term_size in
+      and+ size = term_size in
       latest_workspaces := workspaces;
       if not is_enabled
       then Ui.empty
@@ -1460,12 +1374,11 @@ module Workspace_switcher = struct
         let image =
           I.vcat (body_lines @ [ I.string A.empty ""; footer ])
           |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.box_with_title
+          |> Drawing.centered_box
                ~attr:divider_attr
                ~title:"Workspaces"
                ~title_attr:helper_attr
-          |> vsnap_or_leave ~height
-          |> Drawing.hsnap_or_leave ~width
+               ~size
         in
         let keyboard_handler : Ui.key -> Ui.may_handle = function
           | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->

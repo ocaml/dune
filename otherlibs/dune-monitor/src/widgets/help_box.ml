@@ -6,16 +6,6 @@ type t =
   ; toggle : unit -> unit
   }
 
-let vsnap_or_leave ~height img =
-  if I.height img < height then I.vsnap ~align:`Middle height img else img
-;;
-
-let dialogue_box ~attr ~title ~title_attr ~width ~height image =
-  Drawing.box_with_title ~attr ~title ~title_attr image
-  |> vsnap_or_leave ~height
-  |> Drawing.hsnap_or_leave ~width
-;;
-
 let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
   let enabled = Lwd.var false in
   let focus_handle = Nottui.Focus.make () in
@@ -27,7 +17,7 @@ let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
   let ui =
     let+ is_enabled = Lwd.get enabled
     and+ focus = Nottui.Focus.status focus_handle
-    and+ { Drawing.Size.width; height } = term_size in
+    and+ size = term_size in
     if not is_enabled
     then Ui.empty
     else (
@@ -40,12 +30,11 @@ let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
         ]
         |> I.vcat
         |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-        |> dialogue_box
+        |> Drawing.centered_box
              ~attr:divider_attr
              ~title:"Help"
              ~title_attr:helper_attr
-             ~width
-             ~height
+             ~size
       in
       let mouse_handler ~x:_ ~y:_ = function
         | `Left | `Middle | `Right | `Scroll _ ->

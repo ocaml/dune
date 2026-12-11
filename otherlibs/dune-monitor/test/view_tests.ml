@@ -1,4 +1,5 @@
 open Stdune
+open Test_helpers
 module Monitor_state = Dune_monitor.Monitor_state
 module View = Dune_monitor.View
 module Trace_event = Dune_monitor.Trace_event
@@ -14,19 +15,11 @@ let render_row ~width ~row image =
 
 let render_rows (width, height) image =
   let image = I.zcat [ image; I.char A.empty ' ' width height ] in
-  List.init height ~f:(fun row -> render_row ~width ~row image)
+  render_plain_rows ~size:(width, height) image
 ;;
 
-let make_diag id msg : Dune_rpc.Private.Diagnostic.t =
-  { targets = []
-  ; id = Dune_rpc.Private.Diagnostic.Id.create id
-  ; message = Pp.verbatim msg
-  ; loc = None
-  ; severity = Some Error
-  ; promotion = []
-  ; directory = None
-  ; related = []
-  }
+let has_text lines sub =
+  List.exists lines ~f:(fun s -> Base.String.is_substring s ~substring:sub)
 ;;
 
 let with_view_at_size term_size f =
@@ -40,13 +33,7 @@ let with_view_at_size term_size f =
   let renderer = Renderer.make () in
   let sample () =
     let size = Dune_monitor.Drawing.Size.to_pair (Lwd.peek term_size) in
-    let rec stabilize () =
-      let tree = Lwd.quick_sample root in
-      Renderer.update renderer size tree;
-      let img = Renderer.image renderer in
-      if Lwd.is_damaged root then stabilize () else img
-    in
-    render_rows size (stabilize ())
+    render_rows size (stabilize_ui renderer size root)
   in
   Fun.protect
     ~finally:(fun () -> Lwd.quick_release root)
@@ -182,22 +169,16 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     Monitor_state.set_now state (Time.of_epoch_secs 105.5);
     Monitor_state.apply_jobs
       state
-      [ Start
-          { id = Dune_rpc.Private.Job.Id.create 1
-          ; pid = 4242
-          ; description = Pp.verbatim "ocamlopt\n\x1b[31m-c foo.ml"
-          ; started_at = 100.0
-          }
+      [ Start { (make_job 1 4242 "ocamlopt\n\x1b[31m-c foo.ml") with started_at = 100.0 }
       ];
     ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 1 "Unbound value x") ]);
     Monitor_state.set_trace_path
       state
       (Some (Path.External.of_string "/ws/_build/trace.csexp"));
     let trace_ev =
-      Trace_event.of_sexp
-        (Csexp.List
-           [ Atom "cache"; Atom "hit"; Atom "100"; List [ Atom "head"; Atom "foo.cmi" ] ])
-      |> Option.value_exn
+      parse_trace_event
+        (list
+           [ atom "cache"; atom "hit"; atom "100"; list [ atom "head"; atom "foo.cmi" ] ])
     in
     Monitor_state.add_trace_events state [ trace_ev ];
     printfn "=== Diagnostics tab ===";
@@ -238,19 +219,6 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     |}]
 ;;
 
-let contains_sub s ~sub =
-  let slen = String.length s in
-  let sublen = String.length sub in
-  let rec loop i =
-    if i + sublen > slen
-    then false
-    else if String.equal (String.sub s ~pos:i ~len:sublen) sub
-    then true
-    else loop (i + 1)
-  in
-  loop 0
-;;
-
 let%expect_test "help overlay intercepts keys without leaking to background pane" =
   with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called ->
     Monitor_state.set_connection state Connected;
@@ -258,18 +226,12 @@ let%expect_test "help overlay intercepts keys without leaking to background pane
     ignore (sample ());
     ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
     let help_lines = sample () in
-    printfn
-      "help visible: %b"
-      (List.exists help_lines ~f:(fun s -> contains_sub s ~sub:"Press 'q'"));
+    printfn "help visible: %b" (has_text help_lines "Press 'q'");
     (* Pressing 'm' while help is open must dismiss help, NOT collapse diagnostics *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'm', []));
     let after_m = sample () in
-    printfn
-      "help dismissed: %b"
-      (not (List.exists after_m ~f:(fun s -> contains_sub s ~sub:"Press 'q'")));
-    printfn
-      "diagnostic still expanded: %b"
-      (List.exists after_m ~f:(fun s -> contains_sub s ~sub:"First error"));
+    printfn "help dismissed: %b" (not (has_text after_m "Press 'q'"));
+    printfn "diagnostic still expanded: %b" (has_text after_m "First error");
     printfn "quit called: %b" !quit_called);
   [%expect
     {|
@@ -336,9 +298,7 @@ let%expect_test "empty panes, tab hotkeys, synopsis truncation, and tiny sizes" 
     ignore (sample ());
     ignore (Renderer.dispatch_key renderer (`ASCII 'm', []));
     let collapsed = sample () in
-    printfn
-      "collapsed has ellipsis: %b"
-      (List.exists collapsed ~f:(fun s -> contains_sub s ~sub:"...")));
+    printfn "collapsed has ellipsis: %b" (has_text collapsed "..."));
   List.iter
     [ 0, 0; 1, 1; 10, 5 ]
     ~f:(fun size ->
@@ -412,14 +372,13 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
     |]
   in
   let sample_trace i =
-    Trace_event.of_sexp
-      (Csexp.List
-         [ Atom "cache"
-         ; Atom (if i mod 2 = 0 then "hit" else "miss")
-         ; Atom (Int.to_string i)
-         ; List [ Atom "head"; Atom (Printf.sprintf "f%d.cmi" i) ]
+    parse_trace_event
+      (list
+         [ atom "cache"
+         ; atom (if i mod 2 = 0 then "hit" else "miss")
+         ; atom (Int.to_string i)
+         ; list [ atom "head"; atom (Printf.sprintf "f%d.cmi" i) ]
          ])
-    |> Option.value_exn
   in
   Fun.protect
     ~finally:(fun () ->
@@ -442,10 +401,8 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
             Monitor_state.apply_jobs
               state
               [ Start
-                  { id = Dune_rpc.Private.Job.Id.create id
-                  ; pid = 1000 + id
-                  ; description = Pp.verbatim (Printf.sprintf "cmd %d" step)
-                  ; started_at = float_of_int step
+                  { (make_job id (1000 + id) (Printf.sprintf "cmd %d" step)) with
+                    started_at = float_of_int step
                   }
               ]
           | 3 ->
@@ -559,19 +516,13 @@ let%expect_test "diagnostics show related messages, badges, warning filter, and 
     let after_toggle = sample () in
     printfn
       "selected err collapsed: %b"
-      (List.exists after_toggle ~f:(fun s -> contains_sub s ~sub:">[+][1/2]")
-       && not (List.exists after_toggle ~f:(fun s -> contains_sub s ~sub:"Defined here"))
-      );
+      (has_text after_toggle ">[+][1/2]" && not (has_text after_toggle "Defined here"));
     ignore (Renderer.dispatch_key renderer (`ASCII 'w', []));
     let after_w = sample () in
-    printfn
-      "warning hidden after w: %b"
-      (not (List.exists after_w ~f:(fun s -> contains_sub s ~sub:"Unused var")));
+    printfn "warning hidden after w: %b" (not (has_text after_w "Unused var"));
     ignore (Renderer.dispatch_key renderer (`ASCII 'w', []));
     let after_w2 = sample () in
-    printfn
-      "warning restored after w: %b"
-      (List.exists after_w2 ~f:(fun s -> contains_sub s ~sub:"Unused var")));
+    printfn "warning restored after w: %b" (has_text after_w2 "Unused var"));
   [%expect
     {|
     === initial ===
@@ -609,22 +560,16 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
     (* First X asks for confirmation; pressing z cancels it *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
     let prompt_lines = sample () in
-    printfn
-      "shutdown prompt visible: %b"
-      (List.exists prompt_lines ~f:(fun s -> contains_sub s ~sub:"Press 'X' again"));
+    printfn "shutdown prompt visible: %b" (has_text prompt_lines "Press 'X' again");
     ignore (Renderer.dispatch_key renderer (`ASCII 'z', []));
     let cancel_lines = sample () in
-    printfn
-      "shutdown cancelled: %b"
-      (List.exists cancel_lines ~f:(fun s -> contains_sub s ~sub:"Shutdown cancelled."));
+    printfn "shutdown cancelled: %b" (has_text cancel_lines "Shutdown cancelled.");
     (* Double X enqueues Shutdown *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
     ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
     ignore (Renderer.dispatch_key renderer (`Escape, []));
     let after_esc = sample () in
-    printfn
-      "toast cleared by Esc: %b"
-      (not (List.exists after_esc ~f:(fun s -> contains_sub s ~sub:"Press 'X' again")));
+    printfn "toast cleared by Esc: %b" (not (has_text after_esc "Press 'X' again"));
     let show_action = function
       | Monitor_state.Action.Promote_files fs -> "promote:" ^ String.concat ~sep:"," fs
       | Promote_all -> "promote_all"
@@ -668,16 +613,15 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
     printfn
       "diag filter 'qux': quit=%b has_d1=%b has_d2=%b has_bar=%b"
       !quit_called
-      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Type mismatch"))
-      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Unbound value qux"))
-      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Filter: qux_"));
+      (has_text lines1 "Type mismatch")
+      (has_text lines1 "Unbound value qux")
+      (has_text lines1 "Filter: qux_");
     (* Confirm with Enter, then clear with Ctrl-U after re-opening and test case-insensitive *)
     send_keys [ `Enter, [] ];
     let lines_applied = sample () in
     printfn
       "diag applied bar: %b"
-      (List.exists lines_applied ~f:(fun s ->
-         contains_sub s ~sub:"Filter: qux  ('/' edit, Esc clear)"));
+      (has_text lines_applied "Filter: qux  ('/' edit, Esc clear)");
     send_keys
       [ `ASCII '/', []
       ; `ASCII 'u', [ `Ctrl ]
@@ -691,22 +635,20 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
     let lines2 = sample () in
     printfn
       "diag filter 'MIS': has_d1=%b has_d2=%b"
-      (List.exists lines2 ~f:(fun s -> contains_sub s ~sub:"Type mismatch"))
-      (List.exists lines2 ~f:(fun s -> contains_sub s ~sub:"Unbound value qux"));
+      (has_text lines2 "Type mismatch")
+      (has_text lines2 "Unbound value qux");
     (* Escape clears active filter *)
     send_keys [ `Escape, [] ];
     let lines3 = sample () in
     printfn
       "diag after Esc: has_d1=%b has_d2=%b has_bar=%b"
-      (List.exists lines3 ~f:(fun s -> contains_sub s ~sub:"Type mismatch"))
-      (List.exists lines3 ~f:(fun s -> contains_sub s ~sub:"Unbound value qux"))
-      (List.exists lines3 ~f:(fun s -> contains_sub s ~sub:"Filter:"));
+      (has_text lines3 "Type mismatch")
+      (has_text lines3 "Unbound value qux")
+      (has_text lines3 "Filter:");
     (* Switch to Trace tab and filter events *)
     let mk_ev name =
-      Trace_event.of_sexp
-        (Csexp.List
-           [ Atom "cache"; Atom "hit"; Atom "10"; List [ Atom "head"; Atom name ] ])
-      |> Option.value_exn
+      parse_trace_event
+        (list [ atom "cache"; atom "hit"; atom "10"; list [ atom "head"; atom name ] ])
     in
     Monitor_state.add_trace_events state [ mk_ev "foo.cmi"; mk_ev "bar.cmi" ];
     send_keys [ `ASCII '3', [] ];
@@ -716,14 +658,14 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
     let tlines1 = sample () in
     printfn
       "trace filter 'BAR': has_foo=%b has_bar=%b"
-      (List.exists tlines1 ~f:(fun s -> contains_sub s ~sub:"foo.cmi"))
-      (List.exists tlines1 ~f:(fun s -> contains_sub s ~sub:"bar.cmi"));
+      (has_text tlines1 "foo.cmi")
+      (has_text tlines1 "bar.cmi");
     send_keys [ `Escape, [] ];
     let tlines2 = sample () in
     printfn
       "trace after Esc: has_foo=%b has_bar=%b"
-      (List.exists tlines2 ~f:(fun s -> contains_sub s ~sub:"foo.cmi"))
-      (List.exists tlines2 ~f:(fun s -> contains_sub s ~sub:"bar.cmi")));
+      (has_text tlines2 "foo.cmi")
+      (has_text tlines2 "bar.cmi"));
   [%expect
     {|
     diag filter 'qux': quit=false has_d1=false has_d2=true has_bar=true
@@ -741,67 +683,47 @@ let%expect_test
     Monitor_state.set_connection state Connected;
     Monitor_state.set_active_tab state Trace;
     let ev_build =
-      Trace_event.of_sexp
-        (Csexp.List
-           [ Atom "build"
-           ; Atom "build-start"
-           ; Atom "100"
-           ; List [ Atom "run_id"; Atom "1" ]
+      parse_trace_event
+        (list
+           [ atom "build"
+           ; atom "build-start"
+           ; atom "100"
+           ; list [ atom "run_id"; atom "1" ]
            ])
-      |> Option.value_exn
     in
     let ev_proc =
-      Trace_event.of_sexp
-        (Csexp.List
-           [ Atom "process"
-           ; Atom "start"
-           ; Atom "200"
-           ; List [ Atom "prog"; Atom "ocamlc" ]
+      parse_trace_event
+        (list
+           [ atom "process"
+           ; atom "start"
+           ; atom "200"
+           ; list [ atom "prog"; atom "ocamlc" ]
            ])
-      |> Option.value_exn
     in
     let ev_warn =
-      Trace_event.of_sexp
-        (Csexp.List [ Atom "file_watcher"; Atom "queue_overflow"; Atom "300" ])
-      |> Option.value_exn
+      parse_trace_event (list [ atom "file_watcher"; atom "queue_overflow"; atom "300" ])
     in
     Monitor_state.add_trace_events state [ ev_build; ev_proc ];
     let lines = sample () in
-    printfn
-      "cache n/a shown: %b"
-      (List.exists lines ~f:(fun s ->
-         contains_sub s ~sub:"Cache: n/a (DUNE_TRACE=+cache)"));
+    printfn "cache n/a shown: %b" (has_text lines "Cache: n/a (DUNE_TRACE=+cache)");
     ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
     Monitor_state.add_trace_events state [ ev_warn ];
     let paused_lines = sample () in
-    printfn
-      "paused header +1: %b"
-      (List.exists paused_lines ~f:(fun s -> contains_sub s ~sub:"[PAUSED +1]"));
-    printfn
-      "warning banner shown: %b"
-      (List.exists paused_lines ~f:(fun s -> contains_sub s ~sub:"File watcher warning"));
+    printfn "paused header +1: %b" (has_text paused_lines "[PAUSED +1]");
+    printfn "warning banner shown: %b" (has_text paused_lines "File watcher warning");
     printfn
       "new event hidden while paused: %b"
-      (not
-         (List.exists paused_lines ~f:(fun s ->
-            contains_sub s ~sub:"WARNING: queue_overflow")));
+      (not (has_text paused_lines "WARNING: queue_overflow"));
     ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
     let resumed_lines = sample () in
     printfn
       "new event visible after unpause: %b"
-      (List.exists resumed_lines ~f:(fun s ->
-         contains_sub s ~sub:"WARNING: queue_overflow"));
+      (has_text resumed_lines "WARNING: queue_overflow");
     ignore (Renderer.dispatch_key renderer (`ASCII 'c', []));
     let filtered = sample () in
-    printfn
-      "filter build header: %b"
-      (List.exists filtered ~f:(fun s -> contains_sub s ~sub:"Filter: build"));
-    printfn
-      "build event kept: %b"
-      (List.exists filtered ~f:(fun s -> contains_sub s ~sub:"build/build-start"));
-    printfn
-      "process event filtered out: %b"
-      (not (List.exists filtered ~f:(fun s -> contains_sub s ~sub:"process/start"))));
+    printfn "filter build header: %b" (has_text filtered "Filter: build");
+    printfn "build event kept: %b" (has_text filtered "build/build-start");
+    printfn "process event filtered out: %b" (not (has_text filtered "process/start")));
   [%expect
     {|
     cache n/a shown: true
@@ -835,20 +757,12 @@ let%expect_test "pressing d toggles inline promotion diff preview on selected di
          ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
          ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
          let with_diff = sample () in
-         printfn
-           "diff shows removed: %b"
-           (List.exists with_diff ~f:(fun s -> contains_sub s ~sub:"-let y = 2"));
-         printfn
-           "diff shows added: %b"
-           (List.exists with_diff ~f:(fun s -> contains_sub s ~sub:"+let y = 42"));
-         printfn
-           "diff shows hunk: %b"
-           (List.exists with_diff ~f:(fun s -> contains_sub s ~sub:"@@ "));
+         printfn "diff shows removed: %b" (has_text with_diff "-let y = 2");
+         printfn "diff shows added: %b" (has_text with_diff "+let y = 42");
+         printfn "diff shows hunk: %b" (has_text with_diff "@@ ");
          ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
          let closed = sample () in
-         printfn
-           "second d hides diff: %b"
-           (not (List.exists closed ~f:(fun s -> contains_sub s ~sub:"+let y = 42")))));
+         printfn "second d hides diff: %b" (not (has_text closed "+let y = 42"))));
   [%expect
     {|
     diff shows removed: true
@@ -860,18 +774,15 @@ let%expect_test "pressing d toggles inline promotion diff preview on selected di
 let%expect_test "builds tab displays rounds and expands performance breakdown" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
-    let parse sexp = Trace_event.of_sexp sexp |> Option.value_exn in
-    let list xs = Csexp.List xs in
-    let atom s = Csexp.Atom s in
     let events =
-      [ parse
+      [ parse_trace_event
           (list
              [ atom "file_watcher"
              ; atom "changed"
              ; atom "100"
              ; list [ atom "path"; atom "src/foo.ml" ]
              ])
-      ; parse
+      ; parse_trace_event
           (list
              [ atom "build"
              ; atom "build-start"
@@ -879,7 +790,7 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
              ; list [ atom "run_id"; atom "7" ]
              ; list [ atom "restart"; atom "false" ]
              ])
-      ; parse
+      ; parse_trace_event
           (list
              [ atom "build"
              ; atom "build-restart"
@@ -887,7 +798,7 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
              ; list [ atom "run_id"; atom "7" ]
              ; list [ atom "reasons"; list [ atom "src/bar.ml" ] ]
              ])
-      ; parse
+      ; parse_trace_event
           (list
              [ atom "build"
              ; atom "build-finish"
@@ -927,30 +838,21 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
     printfn
       "has run #7 row: %b"
       (List.exists summary_lines ~f:(fun s ->
-         contains_sub s ~sub:"#7"
-         && contains_sub s ~sub:"ok"
-         && contains_sub s ~sub:"2.00s"
-         && contains_sub s ~sub:"3.0x"
-         && contains_sub s ~sub:"38/40/0"
-         && contains_sub s ~sub:"src/foo.ml"));
+         List.for_all
+           [ "#7"; "ok"; "2.00s"; "3.0x"; "38/40/0"; "src/foo.ml" ]
+           ~f:(fun substring -> Base.String.is_substring s ~substring)));
     ignore (Renderer.dispatch_key renderer (`Enter, []));
     let expanded = sample () in
     printfn
       "shows restart overhead: %b"
-      (List.exists expanded ~f:(fun s ->
-         contains_sub s ~sub:"Restarts: 1 (overhead 250.0ms)"));
-    printfn
-      "shows reasons: %b"
-      (List.exists expanded ~f:(fun s -> contains_sub s ~sub:"Reasons: src/bar.ml"));
+      (has_text expanded "Restarts: 1 (overhead 250.0ms)");
+    printfn "shows reasons: %b" (has_text expanded "Reasons: src/bar.ml");
     printfn
       "shows memo breakdown: %b"
-      (List.exists expanded ~f:(fun s ->
-         contains_sub s ~sub:"Memo: 42 computed, 500 restored"));
+      (has_text expanded "Memo: 42 computed, 500 restored");
     ignore (Renderer.dispatch_key renderer (`Enter, []));
     let collapsed = sample () in
-    printfn
-      "collapsed hides memo: %b"
-      (not (List.exists collapsed ~f:(fun s -> contains_sub s ~sub:"Memo:"))));
+    printfn "collapsed hides memo: %b" (not (has_text collapsed "Memo:")));
   [%expect
     {|
     has run #7 row: true
@@ -978,57 +880,45 @@ let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promot
          state
          (List.map diags ~f:(fun d -> Dune_rpc.Private.Diagnostic.Event.Add d)));
     let initial = sample () in
-    printfn
-      "initial shows promotable: %b"
-      (List.exists initial ~f:(fun s -> contains_sub s ~sub:"[PROMOTABLE]"));
-    printfn
-      "initial hides item 9: %b"
-      (not (List.exists initial ~f:(fun s -> contains_sub s ~sub:"diagnostic_item_9")));
+    printfn "initial shows promotable: %b" (has_text initial "[PROMOTABLE]");
+    printfn "initial hides item 9: %b" (not (has_text initial "diagnostic_item_9"));
     (* Pressing N wraps to the last diagnostic (item 9) and auto-scrolls it into view *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'N', []));
     let after_prev = sample () in
-    printfn
-      "after N shows item 9: %b"
-      (List.exists after_prev ~f:(fun s -> contains_sub s ~sub:"diagnostic_item_9"));
+    printfn "after N shows item 9: %b" (has_text after_prev "diagnostic_item_9");
     (* Pressing n wraps back to item 0 and scrolls back up *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
     let after_next = sample () in
-    printfn
-      "after n shows item 0: %b"
-      (List.exists after_next ~f:(fun s -> contains_sub s ~sub:"diagnostic_item_0"));
+    printfn "after n shows item 0: %b" (has_text after_next "diagnostic_item_0");
     (* Trace promote/promote event marks diagnostic 0 as [PROMOTED] *)
     let promo_ev =
-      Trace_event.of_sexp
-        (Csexp.List
-           [ Atom "promote"
-           ; Atom "promote"
-           ; Atom "100"
-           ; List [ Atom "src"; Atom "_build/default/src/a.ml" ]
-           ; List [ Atom "dst"; Atom "src/a.ml" ]
+      parse_trace_event
+        (list
+           [ atom "promote"
+           ; atom "promote"
+           ; atom "100"
+           ; list [ atom "src"; atom "_build/default/src/a.ml" ]
+           ; list [ atom "dst"; atom "src/a.ml" ]
            ])
-      |> Option.value_exn
     in
     Monitor_state.add_trace_events state [ promo_ev ];
     let after_promo = sample () in
-    printfn
-      "after promote shows PROMOTED: %b"
-      (List.exists after_promo ~f:(fun s -> contains_sub s ~sub:"[PROMOTED]"));
+    printfn "after promote shows PROMOTED: %b" (has_text after_promo "[PROMOTED]");
     (* Next build_start clears promoted state *)
     let start_ev =
-      Trace_event.of_sexp
-        (Csexp.List
-           [ Atom "build"
-           ; Atom "build-start"
-           ; Atom "200"
-           ; List [ Atom "run_id"; Atom "2" ]
+      parse_trace_event
+        (list
+           [ atom "build"
+           ; atom "build-start"
+           ; atom "200"
+           ; list [ atom "run_id"; atom "2" ]
            ])
-      |> Option.value_exn
     in
     Monitor_state.add_trace_events state [ start_ev ];
     let after_start = sample () in
     printfn
       "after build-start resets to PROMOTABLE: %b"
-      (List.exists after_start ~f:(fun s -> contains_sub s ~sub:"[PROMOTABLE]")));
+      (has_text after_start "[PROMOTABLE]"));
   [%expect
     {|
     initial shows promotable: true
@@ -1059,25 +949,21 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
     let waiting_lines = sample () in
     printfn
       "waiting status hints W: %b"
-      (List.exists waiting_lines ~f:(fun s ->
-         contains_sub s ~sub:"2 workspaces available; press 'W' to switch"));
+      (has_text waiting_lines "2 workspaces available; press 'W' to switch");
     (* Open modal with W *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
     let modal_lines = sample () in
-    printfn
-      "modal shows Workspaces title: %b"
-      (List.exists modal_lines ~f:(fun s -> contains_sub s ~sub:"Workspaces"));
+    printfn "modal shows Workspaces title: %b" (has_text modal_lines "Workspaces");
     printfn
       "modal marks alpha active: %b"
-      (List.exists modal_lines ~f:(fun s ->
-         contains_sub s ~sub:"/ws/alpha (pid 1001) [active]"));
+      (has_text modal_lines "/ws/alpha (pid 1001) [active]");
     (* q closes modal without quitting monitor *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
     let closed_lines = sample () in
     printfn
       "q closed modal without quitting: quit=%b title_visible=%b"
       !quit_called
-      (List.exists closed_lines ~f:(fun s -> contains_sub s ~sub:"Workspaces"));
+      (has_text closed_lines "Workspaces");
     (* Re-open, move down to beta, press Enter to request switch *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
     ignore (sample ());
@@ -1144,16 +1030,12 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
     (* Pressing o without selection shows error toast *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'o', []));
     let lines1 = sample () in
-    printfn
-      "toast without selection: %b"
-      (List.exists lines1 ~f:(fun s -> contains_sub s ~sub:"Select a diagnostic"));
+    printfn "toast without selection: %b" (has_text lines1 "Select a diagnostic");
     (* Select d_noloc and press o -> no source location toast *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
     ignore (Renderer.dispatch_key renderer (`ASCII 'o', []));
     let lines2 = sample () in
-    printfn
-      "toast without loc: %b"
-      (List.exists lines2 ~f:(fun s -> contains_sub s ~sub:"no source location"));
+    printfn "toast without loc: %b" (has_text lines2 "no source location");
     (* Select d_loc and press e -> queues loc *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
     ignore (Renderer.dispatch_key renderer (`ASCII 'e', []));
@@ -1234,22 +1116,21 @@ let%expect_test "trace header shows server info" =
   with_view ~size:(96, 12) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
     let init_ev =
-      Trace_event.of_sexp
-        (Csexp.List
-           [ Atom "config"
-           ; Atom "init"
-           ; Atom "10"
-           ; List [ Atom "version"; Atom "3.22.0" ]
-           ; List [ Atom "pid"; Atom "4321" ]
+      parse_trace_event
+        (list
+           [ atom "config"
+           ; atom "init"
+           ; atom "10"
+           ; list [ atom "version"; atom "3.22.0" ]
+           ; list [ atom "pid"; atom "4321" ]
            ])
-      |> Option.value_exn
     in
     Monitor_state.add_trace_events state [ init_ev ];
     Monitor_state.set_active_tab state Trace;
     let trace_lines = sample () in
     printfn
       "trace header shows server info: %b"
-      (List.exists trace_lines ~f:(fun s -> contains_sub s ~sub:"Dune 3.22.0 pid=4321")));
+      (has_text trace_lines "Dune 3.22.0 pid=4321"));
   [%expect {| trace header shows server info: true |}]
 ;;
 
@@ -1257,21 +1138,12 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
   with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
     Monitor_state.set_now state (Time.of_epoch_secs 110.0);
-    let parse sexp = Trace_event.of_sexp sexp |> Option.value_exn in
-    let list xs = Csexp.List xs in
-    let atom s = Csexp.Atom s in
     Monitor_state.apply_jobs
       state
-      [ Start
-          { id = Dune_rpc.Private.Job.Id.create 1
-          ; pid = 5050
-          ; description = Pp.verbatim "ocamlopt -c bar.ml"
-          ; started_at = 105.0
-          }
-      ];
+      [ Start { (make_job 1 5050 "ocamlopt -c bar.ml") with started_at = 105.0 } ];
     Monitor_state.add_trace_events
       state
-      [ parse
+      [ parse_trace_event
           (list
              [ atom "process"
              ; atom "start"
@@ -1283,7 +1155,7 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
              ; list [ atom "queued"; atom "15000000" ]
              ; list [ atom "categories"; list [ atom "ocaml" ] ]
              ])
-      ; parse
+      ; parse_trace_event
           (list
              [ atom "process"
              ; atom "finish"
@@ -1306,23 +1178,20 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
     printfn
       "enriched live job shown: %b"
       (List.exists lines ~f:(fun s ->
-         contains_sub s ~sub:"5050"
-         && contains_sub s ~sub:"target=default/bar.cmx"
-         && contains_sub s ~sub:"slots=2"
-         && contains_sub s ~sub:"queued=15.0ms"));
+         List.for_all
+           [ "5050"; "target=default/bar.cmx"; "slots=2"; "queued=15.0ms" ]
+           ~f:(fun substring -> Base.String.is_substring s ~substring)));
     printfn
       "slowest section shown: %b"
       (List.exists lines ~f:(fun s ->
-         contains_sub s ~sub:"2.50s" && contains_sub s ~sub:"ocamlopt -> default/slow.cmx"));
+         Base.String.is_substring s ~substring:"2.50s"
+         && Base.String.is_substring s ~substring:"ocamlopt -> default/slow.cmx"));
     ignore (Renderer.dispatch_key renderer (`Enter, []));
     let expanded = sample () in
     printfn
       "detail shows command: %b"
-      (List.exists expanded ~f:(fun s ->
-         contains_sub s ~sub:"Command: /usr/bin/ocamlopt -c slow.ml"));
-    printfn
-      "detail shows stderr: %b"
-      (List.exists expanded ~f:(fun s -> contains_sub s ~sub:"warning 26: unused")));
+      (has_text expanded "Command: /usr/bin/ocamlopt -c slow.ml");
+    printfn "detail shows stderr: %b" (has_text expanded "warning 26: unused"));
   [%expect
     {|
     enriched live job shown: true

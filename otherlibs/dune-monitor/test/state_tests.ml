@@ -1,34 +1,13 @@
 open Stdune
+open Test_helpers
+module Drawing = Dune_monitor.Drawing
 module Monitor_state = Dune_monitor.Monitor_state
 module Trace_event = Dune_monitor.Trace_event
 module Diagnostic = Dune_rpc.Private.Diagnostic
 module Job = Dune_rpc.Private.Job
 module Progress = Dune_rpc.Private.Progress
 
-let pp_to_string pp =
-  let buf = Buffer.create 64 in
-  let fmt = Format.formatter_of_buffer buf in
-  Format.pp_set_margin fmt max_int;
-  Pp.to_fmt fmt (Pp.map_tags (Pp.hbox pp) ~f:(fun _ -> ()));
-  Format.pp_print_flush fmt ();
-  Buffer.contents buf
-;;
-
-let make_diag id msg : Diagnostic.t =
-  { targets = []
-  ; id = Diagnostic.Id.create id
-  ; message = Pp.verbatim msg
-  ; loc = None
-  ; severity = Some Error
-  ; promotion = []
-  ; directory = None
-  ; related = []
-  }
-;;
-
-let make_job id pid desc : Job.t =
-  { id = Job.Id.create id; pid; description = Pp.verbatim desc; started_at = 10.0 }
-;;
+let pp_to_string pp = Drawing.pp_to_plain_string ~margin:max_int (Pp.hbox pp)
 
 let%expect_test "status formatting across connection and progress states" =
   let state = Monitor_state.create () in
@@ -145,29 +124,29 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     let sexp =
       if i mod 3 = 0
       then
-        Csexp.List
-          [ Atom "cache"
-          ; Atom "hit"
-          ; Atom (Int.to_string i)
-          ; List [ Atom "head"; Atom "a" ]
+        list
+          [ atom "cache"
+          ; atom "hit"
+          ; atom (Int.to_string i)
+          ; list [ atom "head"; atom "a" ]
           ]
       else if i mod 3 = 1
       then
-        Csexp.List
-          [ Atom "cache"
-          ; Atom "miss"
-          ; Atom (Int.to_string i)
-          ; List [ Atom "head"; Atom "b" ]
+        list
+          [ atom "cache"
+          ; atom "miss"
+          ; atom (Int.to_string i)
+          ; list [ atom "head"; atom "b" ]
           ]
       else
-        Csexp.List
-          [ Atom "gc"
-          ; Atom "gc"
-          ; Atom (Int.to_string i)
-          ; List [ Atom "heap_words"; Atom (Int.to_string (i * 10)) ]
+        list
+          [ atom "gc"
+          ; atom "gc"
+          ; atom (Int.to_string i)
+          ; list [ atom "heap_words"; atom (Int.to_string (i * 10)) ]
           ]
     in
-    Trace_event.of_sexp sexp |> Option.value_exn
+    parse_trace_event sexp
   in
   let batch = List.init 550 ~f:make_ev in
   Monitor_state.add_trace_events state batch;
@@ -292,18 +271,15 @@ let%expect_test "rpc health latency and unresponsive indicator in status bar" =
 let%expect_test "build rounds history caps at 100 and clears on reset_trace" =
   let state = Monitor_state.create () in
   let root = Lwd.observe (Monitor_state.build_rounds state) in
-  let list xs = Csexp.List xs in
-  let atom s = Csexp.Atom s in
   let events =
     List.init 105 ~f:(fun i ->
-      Trace_event.of_sexp
+      parse_trace_event
         (list
            [ atom "build"
            ; atom "build-start"
            ; atom (Int.to_string i)
            ; list [ atom "run_id"; atom (Int.to_string (i + 1)) ]
-           ])
-      |> Option.value_exn)
+           ]))
   in
   Monitor_state.add_trace_events state events;
   let rounds = Lwd.quick_sample root in

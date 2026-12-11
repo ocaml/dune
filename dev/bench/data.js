@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796991570492,
+  "lastUpdate": 1796992552123,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724068,6 +724068,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8884792390933334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "80d642a941351f37efb51f6103d8be8209352035",
+          "message": "Revert \"test: check sys-ocaml-version without opam\" (#17762)\n\nRevert #17705: restore the original `sys-ocaml-version` check in\n`opam-var-os.t` and remove the standalone test. This changes only the\ntest suite.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T13:13:05+01:00",
+          "tree_id": "880268d3604a920687f584d7e8ea9fed0a03d6e6",
+          "url": "https://github.com/ocaml/dune/commit/80d642a941351f37efb51f6103d8be8209352035"
+        },
+        "date": 1796992082086,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.27056073104,
             "unit": "seconds"
           }
         ]

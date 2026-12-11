@@ -417,3 +417,56 @@ let%expect_test "removing a diagnostic prunes its collapse override" =
     collapsed old error: true
     new error visible: true |}]
 ;;
+
+let%expect_test "diagnostics show related messages, badges, warning filter, and cursor" =
+  with_view ~size:(80, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let pos = { Lexing.pos_fname = "foo.ml"; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
+    let loc : Lexbuf.Loc.t = { start = pos; stop = pos } in
+    let err : Dune_rpc.Private.Diagnostic.t =
+      { (make_diag 1 "Type error") with
+        promotion = [ { in_build = "_build/default/foo.ml"; in_source = "foo.ml" } ]
+      ; related = [ { message = Pp.verbatim "Defined here"; loc } ]
+      }
+    in
+    let warn : Dune_rpc.Private.Diagnostic.t =
+      { (make_diag 2 "Unused var") with severity = Some Warning }
+    in
+    ignore (Monitor_state.apply_diagnostics state [ Add err; Add warn ]);
+    printfn "=== initial ===";
+    List.iter (sample ()) ~f:(printfn "%s");
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let after_toggle = sample () in
+    printfn
+      "selected err collapsed: %b"
+      (List.exists after_toggle ~f:(fun s -> contains_sub s ~sub:">[+][1/2]")
+       && not (List.exists after_toggle ~f:(fun s -> contains_sub s ~sub:"Defined here"))
+      );
+    ignore (Renderer.dispatch_key renderer (`ASCII 'w', []));
+    let after_w = sample () in
+    printfn
+      "warning hidden after w: %b"
+      (not (List.exists after_w ~f:(fun s -> contains_sub s ~sub:"Unused var")));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'w', []));
+    let after_w2 = sample () in
+    printfn
+      "warning restored after w: %b"
+      (List.exists after_w2 ~f:(fun s -> contains_sub s ~sub:"Unused var")));
+  [%expect
+    {|
+    === initial ===
+    [?]―――――――――――――――――――――――――――― Initializing... ――――――――――――――――――――――――――――――――
+    [1] Diagnostics (1 err, 1 warn)   [2] Jobs (0)   [3] Trace (0)
+    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [-][1/2][PROMOTABLE]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    Type error
+    File "foo.ml", line 1, characters 0-0:
+    Defined here
+    [-][2/2][WARN]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    Unused var
+    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    selected err collapsed: true
+    warning hidden after w: true
+    warning restored after w: true |}]
+;;

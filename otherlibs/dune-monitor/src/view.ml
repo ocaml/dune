@@ -47,7 +47,8 @@ module Diagnostics_view = struct
     let to_dyn t = Dyn.int (Diagnostic.Id.hash t)
   end
 
-  module Diagnostic_id_set = Set.Make (Diagnostic_id_key) (Map.Make (Diagnostic_id_key))
+  module Diagnostic_id_map = Map.Make (Diagnostic_id_key)
+  module Diagnostic_id_set = Set.Make (Diagnostic_id_key) (Diagnostic_id_map)
 
   module Collapse_state = struct
     type t =
@@ -97,6 +98,42 @@ module Diagnostics_view = struct
     else I.(cropped_image </> I.char A.empty ' ' img_width 1)
   ;;
 
+  let is_warning (diag : Diagnostic.t) =
+    match diag.severity with
+    | Some Warning -> true
+    | Some Error | None -> false
+  ;;
+
+  let step_selection ~dir ~visible current =
+    match visible with
+    | [] -> None
+    | first :: _ ->
+      let ids = Array.of_list visible in
+      let n = Array.length ids in
+      (match current with
+       | None ->
+         (match dir with
+          | `Next -> Some first
+          | `Prev -> Some ids.(n - 1))
+       | Some cur ->
+         let rec find i =
+           if i >= n
+           then None
+           else if Ordering.is_eq (Diagnostic.Id.compare ids.(i) cur)
+           then Some i
+           else find (i + 1)
+         in
+         (match find 0 with
+          | None -> Some first
+          | Some idx ->
+            let next_idx =
+              match dir with
+              | `Next -> (idx + 1) mod n
+              | `Prev -> (idx - 1 + n) mod n
+            in
+            Some ids.(next_idx)))
+  ;;
+
   let make ~state ~term_size =
     let collapse = ref Collapse_state.empty in
     let collapse_version = Lwd.var 0 in
@@ -104,9 +141,14 @@ module Diagnostics_view = struct
       collapse := f !collapse;
       Lwd.set collapse_version (Lwd.peek collapse_version + 1)
     in
+    let hide_warnings = Lwd.var false in
+    let selected_id = Lwd.var None in
+    let visible_diags_ref = ref [] in
+    let render_cache = ref Diagnostic_id_map.empty in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let message_images =
       let+ diags = Monitor_state.diagnostics state
+      and+ hide_warn = Lwd.get hide_warnings
       and+ w, _ = term_size in
       let active_ids =
         List.fold_left
@@ -115,18 +157,47 @@ module Diagnostics_view = struct
           ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id_set.add acc d.id)
       in
       collapse := Collapse_state.prune !collapse active_ids;
+      let filtered =
+        if hide_warn then List.filter diags ~f:(fun d -> not (is_warning d)) else diags
+      in
+      visible_diags_ref := filtered;
       let w = max 20 w in
-      List.map diags ~f:(fun diag ->
-        let msg = Diagnostic.to_user_message diag in
-        diag.id, Drawing.pp_to_image ~w (User_message.pp msg))
+      let old_cache = !render_cache in
+      let new_cache, rendered =
+        List.fold_left
+          filtered
+          ~init:(Diagnostic_id_map.empty, [])
+          ~f:(fun (cache_acc, list_acc) (diag : Diagnostic.t) ->
+            let img =
+              match Diagnostic_id_map.find old_cache diag.id with
+              | Some (cached_w, cached_diag, cached_img)
+                when cached_w = w && Stdlib.( == ) cached_diag diag -> cached_img
+              | _ -> Drawing.pp_to_image ~w (Drawing.diagnostic_pp diag)
+            in
+            let cache_acc = Diagnostic_id_map.set cache_acc diag.id (w, diag, img) in
+            cache_acc, (diag, img) :: list_acc)
+      in
+      render_cache := new_cache;
+      List.rev rendered, List.length diags - List.length filtered
     in
     let image =
-      let+ messages = message_images
+      let+ messages, hidden_warnings = message_images
       and+ _ = Lwd.get collapse_version
+      and+ selected = Lwd.get selected_id
       and+ t_width, _ = term_size in
       let collapse_state = !collapse in
       match messages with
-      | [] -> Ui.atom (I.string dim_attr "No diagnostics.")
+      | [] ->
+        let msg =
+          if hidden_warnings > 0
+          then
+            Printf.sprintf
+              "No errors (%d warning%s hidden; press 'w' to show)."
+              hidden_warnings
+              (if hidden_warnings = 1 then "" else "s")
+          else "No diagnostics."
+        in
+        Ui.atom (I.string dim_attr msg)
       | messages ->
         let total = List.length messages in
         let max_w =
@@ -137,8 +208,15 @@ module Diagnostics_view = struct
           |> max t_width
         in
         let rendered =
-          List.mapi messages ~f:(fun index (id, msg) ->
+          List.mapi messages ~f:(fun index ((diag : Diagnostic.t), msg) ->
+            let id = diag.id in
             let is_hidden = Collapse_state.is_hidden collapse_state id in
+            let is_selected =
+              match selected with
+              | Some sel -> Ordering.is_eq (Diagnostic.Id.compare sel id)
+              | None -> false
+            in
+            let cursor = if is_selected then I.string active_tab_attr ">" else I.empty in
             let status =
               I.hcat
                 [ I.uchar divider_attr (Uchar.of_char '[') 1 1
@@ -147,6 +225,16 @@ module Diagnostics_view = struct
                 ; I.string user_feedback_attr (string_of_int total)
                 ; I.uchar divider_attr (Uchar.of_char ']') 1 1
                 ]
+            in
+            let severity_badge =
+              match diag.severity with
+              | Some Warning -> I.string helper_attr "[WARN]"
+              | Some Error | None -> I.empty
+            in
+            let promo_badge =
+              match diag.promotion with
+              | [] -> I.empty
+              | _ -> I.string user_feedback_attr "[PROMOTABLE]"
             in
             let toggle_indicator =
               I.hcat
@@ -165,9 +253,13 @@ module Diagnostics_view = struct
                   ]
               else I.empty
             in
+            let toggle_start = if is_selected then 1 else 0 in
             let mouse_handler ~x ~y = function
-              | `Left when 0 <= x && x < 3 && y = 0 ->
+              | `Left when toggle_start <= x && x < toggle_start + 3 && y = 0 ->
                 update_collapse (fun c -> Collapse_state.toggle_one c id);
+                `Handled
+              | `Left when y = 0 ->
+                Lwd.set selected_id (Some id);
                 `Handled
               | _ -> `Unhandled
             in
@@ -178,7 +270,12 @@ module Diagnostics_view = struct
                      [ I.hsnap
                          ~align:`Left
                          max_w
-                         (toggle_indicator <|> status <|> synopsis)
+                         (cursor
+                          <|> toggle_indicator
+                          <|> status
+                          <|> severity_badge
+                          <|> promo_badge
+                          <|> synopsis)
                      ; Drawing.horizontal_rule ~w:max_w ~attr:divider_attr
                      ]
               |> Ui.mouse_area mouse_handler
@@ -188,15 +285,35 @@ module Diagnostics_view = struct
         Ui.vcat
           (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
     in
-    let+ sb = Scrollbox.make scrollbox_state image in
-    let keyboard_handler key =
-      match key with
-      | `ASCII 'm', _ ->
-        update_collapse Collapse_state.toggle_all;
-        `Handled
-      | key -> scroll_keyboard_handler sb key
+    let ui =
+      let+ sb = Scrollbox.make scrollbox_state image in
+      let keyboard_handler key =
+        match key with
+        | `ASCII 'm', _ ->
+          update_collapse Collapse_state.toggle_all;
+          `Handled
+        | `ASCII 'w', _ ->
+          Lwd.set hide_warnings (not (Lwd.peek hide_warnings));
+          `Handled
+        | `ASCII 'n', _ ->
+          let visible = List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id) in
+          Lwd.set selected_id (step_selection ~dir:`Next ~visible (Lwd.peek selected_id));
+          `Handled
+        | `ASCII 'N', _ ->
+          let visible = List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id) in
+          Lwd.set selected_id (step_selection ~dir:`Prev ~visible (Lwd.peek selected_id));
+          `Handled
+        | `Enter, _ ->
+          (match Lwd.peek selected_id with
+           | None -> `Unhandled
+           | Some id ->
+             update_collapse (fun c -> Collapse_state.toggle_one c id);
+             `Handled)
+        | key -> scroll_keyboard_handler sb key
+      in
+      sb.ui |> Ui.keyboard_area keyboard_handler
     in
-    sb.ui |> Ui.keyboard_area keyboard_handler
+    ui
   ;;
 end
 
@@ -320,21 +437,33 @@ let tab_bar ~state ~term_size =
   and+ jobs = Monitor_state.jobs state
   and+ summary = Monitor_state.trace_summary state
   and+ w, _ = term_size in
-  let make_tab idx tab count =
+  let make_tab idx tab count_str =
     let is_active = Monitor_state.Tab.equal active tab in
     let attr = if is_active then active_tab_attr else inactive_tab_attr in
-    let text = Printf.sprintf " [%d] %s (%d) " idx (Monitor_state.Tab.label tab) count in
+    let text =
+      Printf.sprintf " [%d] %s (%s) " idx (Monitor_state.Tab.label tab) count_str
+    in
     Button.of_
       (Ui.atom (I.string attr text))
       (fun () -> Monitor_state.set_active_tab state tab)
   in
+  let diag_count_str =
+    let warnings =
+      List.fold_left diags ~init:0 ~f:(fun acc d ->
+        if Diagnostics_view.is_warning d then acc + 1 else acc)
+    in
+    let errors = List.length diags - warnings in
+    if warnings > 0
+    then Printf.sprintf "%d err, %d warn" errors warnings
+    else Int.to_string (List.length diags)
+  in
   let tabs =
     Ui.hcat
-      [ make_tab 1 Diagnostics (List.length diags)
+      [ make_tab 1 Diagnostics diag_count_str
       ; Ui.space 1 1
-      ; make_tab 2 Jobs (List.length jobs)
+      ; make_tab 2 Jobs (Int.to_string (List.length jobs))
       ; Ui.space 1 1
-      ; make_tab 3 Trace summary.total_events
+      ; make_tab 3 Trace (Int.to_string summary.total_events)
       ]
   in
   Ui.vcat [ tabs; Ui.atom (Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w)) ]
@@ -375,7 +504,7 @@ let document ~state ~term_size ~on_quit =
       ; "Press '?' to toggle this screen"
       ; "Press '1' / '2' / '3' or Tab to switch panes"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
-      ; "Press 'm' to expand / collapse all diagnostics"
+      ; "Diagnostics: 'n'/'N' select, Enter toggle, 'm' toggle all, 'w' warnings"
       ]
     in
     Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size

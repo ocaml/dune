@@ -40,10 +40,7 @@ let print_status t =
       Format.fprintf t.output "%s\n%!" status)
 ;;
 
-let print_diagnostic ~output diag =
-  let msg = Dune_rpc.Private.Diagnostic.to_user_message diag in
-  print_pp ~output (User_message.pp msg)
-;;
+let print_diagnostic ~output diag = print_pp ~output (Drawing.diagnostic_pp diag)
 
 let print_diagnostics t diags =
   List.iter diags ~f:(print_diagnostic ~output:t.output);

@@ -80,3 +80,26 @@ let%expect_test "plain quiet mode suppresses status lines but keeps diagnostics"
   Printf.printf "%s" (Buffer.contents buf);
   [%expect {| Quiet error |}]
 ;;
+
+let%expect_test "plain mode renders related diagnostic messages" =
+  let state = Monitor_state.create () in
+  let buf = Buffer.create 128 in
+  let output = Format.formatter_of_buffer buf in
+  let plain = Plain.create ~quiet:true ~output state in
+  let pos = { Lexing.pos_fname = "foo.ml"; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
+  let loc : Lexbuf.Loc.t = { start = pos; stop = pos } in
+  let diag : Diagnostic.t =
+    { (make_diag 1 "Type mismatch") with
+      related = [ { message = Pp.verbatim "Expected type int"; loc } ]
+    }
+  in
+  Plain.print_diagnostics plain [ diag ];
+  Format.pp_print_flush output ();
+  Printf.printf "%s" (Buffer.contents buf);
+  [%expect
+    {|
+    Type mismatch
+
+    File "foo.ml", line 1, characters 0-0:
+    Expected type int |}]
+;;

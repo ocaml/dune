@@ -174,6 +174,18 @@ let sanitize_pp =
   fun pp -> Pp.to_ast pp |> loop |> Pp.of_ast
 ;;
 
+let diagnostic_pp (diag : Dune_rpc.Private.Diagnostic.t) =
+  let main = User_message.pp (Dune_rpc.Private.Diagnostic.to_user_message diag) in
+  match diag.related with
+  | [] -> main
+  | related ->
+    let related_pps =
+      List.map related ~f:(fun (r : Dune_rpc.Private.Diagnostic.Related.t) ->
+        User_message.pp (User_message.make ~loc:(Loc.of_lexbuf_loc r.loc) [ r.message ]))
+    in
+    Pp.concat ~sep:Pp.newline (main :: related_pps)
+;;
+
 let pp_to_image ~w pp =
   sanitize_pp pp
   |> Notty.I.strf ~w "%a" (Pp.to_fmt_with_tags ~tag_handler:attr_of_user_message_style)

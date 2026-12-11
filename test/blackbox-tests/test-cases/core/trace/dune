@@ -1,3 +1,12 @@
+(subdir
+ action-traces
+ (env
+  (_
+   (binaries ../../../../utils/action_trace.exe)))
+ (cram
+  (applies_to :whole_subtree)
+  (deps %{bin:action_trace})))
+
 (cram
  (applies_to
   watch-build-events.t

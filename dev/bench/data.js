@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796983074345,
+  "lastUpdate": 1796983292323,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517035,6 +517035,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.49222562679333337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5bc95376ffa6fdbd06acdb9c37f22eb2aac374d7",
+          "message": "feat(monitor): add inline promotion diff preview in Diagnostics view (#17743)\n\nAdd inline promotion diff preview to `dune-monitor` (part of #14121):\n- Add `Promo_diff`, a pure-OCaml bounded line-diff renderer (64KB /\n400-line preview cap, binary and missing-file safe) for\n`Diagnostic.Promotion.t` entries.\n- Bind `d` in `Diagnostics_view` to toggle an inline colored unified\ndiff beneath the selected promotable diagnostic, automatically pruning\nthe preview if the diagnostic is removed.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T17:48:13+08:00",
+          "tree_id": "0728b68b4757deb0528cf4ac2b21e3ac072365dc",
+          "url": "https://github.com/ocaml/dune/commit/5bc95376ffa6fdbd06acdb9c37f22eb2aac374d7"
+        },
+        "date": 1796983290886,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 41.655568934739996,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4080441647800001,
             "unit": "seconds"
           }
         ]

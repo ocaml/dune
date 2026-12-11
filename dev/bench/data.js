@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796966398936,
+  "lastUpdate": 1796966733062,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516967,6 +516967,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.35582630082666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b159952c5b0ed9c9388d244ba2584be1ff6dfeed",
+          "message": "feat(monitor): parse default trace events, show RSS/cache accurately, and add pause/filter controls (#17741)\n\nImprove the `Trace` tab in `dune-monitor` using events enabled by\ndefault in `trace.csexp` (part of #14121):\n- Parse `build/build-restart`, `file_watcher/*`, `promote/promote`,\n`log/*`, and `rusage.maxrss` on `build/build-{start,finish}`.\n- Show `Cache: n/a (DUNE_TRACE=+cache)` until a `cache/*` event is\nobserved, and display `RSS` from `rusage.maxrss` when GC heap events are\nnot enabled.\n- Surface `file_watcher` `queue_overflow` / `watcher_terminated`\nwarnings prominently in the trace header.\n- Add `Space` to pause/resume live updates (with buffered event count)\nand `c` to cycle category filters.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T13:04:34+08:00",
+          "tree_id": "9dc367b02bad0f7eacfa526e1407cddc4a415d68",
+          "url": "https://github.com/ocaml/dune/commit/b159952c5b0ed9c9388d244ba2584be1ff6dfeed"
+        },
+        "date": 1796966731916,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 64.96016391490001,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5574379773800001,
             "unit": "seconds"
           }
         ]

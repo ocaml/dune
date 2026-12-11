@@ -131,6 +131,21 @@ module Kind = struct
         ; major_collections : int option
         ; minor_collections : int option
         }
+    | Cram of
+        { test : string option
+        ; command_count : int
+        ; slowest_command : (string * Time.Span.t) option
+        }
+    | Pkg_fetch of
+        { url : string option
+        ; target : string option
+        }
+    | Config_init of
+        { version : string option
+        ; pid : Pid.t option
+        ; root : string option
+        ; argv : string list
+        }
     | Config_exit
     | Generic of (string * string) list
 end
@@ -199,6 +214,35 @@ let find_maxrss fields =
   match find_field fields "rusage" with
   | Some (Csexp.List rusage_fields) -> find_int rusage_fields "maxrss"
   | _ -> None
+;;
+
+let parse_cram_commands fields =
+  match find_field fields "commands" with
+  | Some (Csexp.List cmds) ->
+    List.fold_left cmds ~init:(0, None) ~f:(fun (count, slowest) entry ->
+      match entry with
+      | Csexp.List cmd_fields ->
+        let cmd = find_string_list cmd_fields "command" |> String.concat ~sep:" " in
+        let real = find_span cmd_fields "real" in
+        let slowest =
+          match cmd, real with
+          | "", _ | _, None -> slowest
+          | cmd, Some span ->
+            (match slowest with
+             | None -> Some (cmd, span)
+             | Some (_, prev_span) ->
+               if Time.Span.to_ns span > Time.Span.to_ns prev_span
+               then Some (cmd, span)
+               else slowest)
+        in
+        count + 1, slowest
+      | _ -> count, slowest)
+  | _ -> 0, None
+;;
+
+let find_pid fields key =
+  Option.bind (find_int fields key) ~f:(fun n ->
+    if n > 0 then Some (Pid.of_int_exn n) else None)
 ;;
 
 let parse_kind ~cat ~name fields =
@@ -306,6 +350,20 @@ let parse_kind ~cat ~name fields =
     let major_collections = find_int fields "major_collections" in
     let minor_collections = find_int fields "minor_collections" in
     Kind.Gc { heap; major_collections; minor_collections }
+  | "cram", "cram" ->
+    let test = find_atom fields "test" in
+    let command_count, slowest_command = parse_cram_commands fields in
+    Kind.Cram { test; command_count; slowest_command }
+  | "pkg", "fetch" ->
+    let url = find_atom fields "url" in
+    let target = find_atom fields "target" in
+    Kind.Pkg_fetch { url; target }
+  | "config", "init" ->
+    let version = find_atom fields "version" in
+    let pid = find_pid fields "pid" in
+    let root = find_atom fields "root" in
+    let argv = find_string_list fields "argv" in
+    Kind.Config_init { version; pid; root; argv }
   | "config", "exit" when Option.is_none (find_atom fields "digest") -> Kind.Config_exit
   | _, _ -> Kind.Generic (generic_fields fields)
 ;;
@@ -420,6 +478,33 @@ let summary { cat; name; dur; kind; _ } =
           ]
       in
       String.concat ~sep:" " parts
+    | Cram { test; command_count; slowest_command } ->
+      let parts =
+        List.filter_opt
+          [ test
+          ; (if command_count > 0
+             then
+               Some
+                 (Printf.sprintf
+                    "(%d cmd%s)"
+                    command_count
+                    (if command_count = 1 then "" else "s"))
+             else None)
+          ; Option.map slowest_command ~f:(fun (cmd, span) ->
+              Printf.sprintf "slowest=%s [%s]" cmd (format_span span))
+          ]
+      in
+      String.concat ~sep:" " parts
+    | Pkg_fetch { url; target } ->
+      List.filter_opt [ url; Option.map target ~f:(fun t -> "-> " ^ t) ]
+      |> String.concat ~sep:" "
+    | Config_init { version; pid; root; argv = _ } ->
+      List.filter_opt
+        [ Option.map version ~f:(fun v -> "dune " ^ v)
+        ; Option.map pid ~f:(fun p -> Printf.sprintf "pid=%d" (Pid.to_int p))
+        ; root
+        ]
+      |> String.concat ~sep:" "
     | Config_exit -> "dune exited"
     | Generic fields ->
       let fields =

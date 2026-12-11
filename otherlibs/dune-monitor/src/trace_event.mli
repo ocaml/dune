@@ -108,6 +108,21 @@ module Kind : sig
         ; major_collections : int option
         ; minor_collections : int option
         }
+    | Cram of
+        { test : string option
+        ; command_count : int
+        ; slowest_command : (string * Time.Span.t) option
+        }
+    | Pkg_fetch of
+        { url : string option
+        ; target : string option
+        }
+    | Config_init of
+        { version : string option
+        ; pid : Pid.t option
+        ; root : string option
+        ; argv : string list
+        }
     | Config_exit
     | Generic of (string * string) list
 end

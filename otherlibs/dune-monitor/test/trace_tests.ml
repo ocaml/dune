@@ -378,3 +378,53 @@ let%expect_test
     build/build-start run #5
       maxrss=20480 |}]
 ;;
+
+let%expect_test "trace_event parses config/init, cram/cram, and pkg/fetch" =
+  let events =
+    [ list
+        [ atom "config"
+        ; atom "init"
+        ; atom "100"
+        ; list [ atom "version"; atom "3.22.0" ]
+        ; list [ atom "pid"; atom "4321" ]
+        ; list [ atom "root"; atom "/ws/project" ]
+        ; list [ atom "argv"; list [ atom "dune"; atom "build"; atom "-w" ] ]
+        ]
+    ; list
+        [ atom "cram"
+        ; atom "cram"
+        ; atom "200"
+        ; list [ atom "test"; atom "test/my.t" ]
+        ; list
+            [ atom "commands"
+            ; list
+                [ list
+                    [ list [ atom "command"; list [ atom "echo"; atom "hi" ] ]
+                    ; list [ atom "real"; atom "2000000" ]
+                    ]
+                ; list
+                    [ list [ atom "command"; list [ atom "dune"; atom "build" ] ]
+                    ; list [ atom "real"; atom "850000000" ]
+                    ]
+                ]
+            ]
+        ]
+    ; list
+        [ atom "pkg"
+        ; atom "fetch"
+        ; list [ atom "300"; atom "1200000000" ]
+        ; list [ atom "url"; atom "https://example.org/foo.tar.gz" ]
+        ; list [ atom "target"; atom "_build/foo.tar.gz" ]
+        ]
+    ]
+  in
+  List.iter events ~f:(fun sexp ->
+    match Trace_event.of_sexp sexp with
+    | None -> printfn "<ignored>"
+    | Some ev -> printfn "%s" (Trace_event.summary ev));
+  [%expect
+    {|
+    config/init dune 3.22.0 pid=4321 /ws/project
+    cram/cram test/my.t (2 cmds) slowest=dune build [850.0ms]
+    pkg/fetch [1.20s] https://example.org/foo.tar.gz -> _build/foo.tar.gz |}]
+;;

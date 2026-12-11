@@ -655,6 +655,9 @@ module Trace_view = struct
     | Cache_hit _ -> ok_attr
     | Cache_miss _ -> helper_attr
     | Gc _ -> A.(fg magenta)
+    | Cram _ -> user_feedback_attr
+    | Pkg_fetch _ -> helper_attr
+    | Config_init _ -> ok_attr
     | Config_exit -> divider_attr
     | Generic _ -> A.empty
   ;;
@@ -703,10 +706,25 @@ module Trace_view = struct
           then Printf.sprintf " | [PAUSED +%d]" buffered
           else " | [PAUSED]"
       in
+      let server_str =
+        match summary.server_info with
+        | None -> ""
+        | Some { version; pid; _ } ->
+          let parts =
+            List.filter_opt
+              [ Option.map version ~f:(fun v -> "Dune " ^ v)
+              ; Option.map pid ~f:(fun p -> Printf.sprintf "pid=%d" (Pid.to_int p))
+              ]
+          in
+          (match parts with
+           | [] -> ""
+           | ps -> " | " ^ Drawing.sanitize_string (String.concat ~sep:" " ps))
+      in
       let line =
         Printf.sprintf
-          "Trace: %s | Events: %d | Cache: %s%s%s%s"
+          "Trace: %s%s | Events: %d | Cache: %s%s%s%s"
           path_str
+          server_str
           summary.total_events
           cache_str
           mem_str
@@ -1073,6 +1091,19 @@ let tab_bar ~state ~term_size =
   Ui.vcat [ tabs; Ui.atom (Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w)) ]
 ;;
 
+let render_progress_bar ~width fraction =
+  let fraction = if fraction > 1.0 then 1.0 else Float.max 0.0 fraction in
+  let filled = int_of_float ((fraction *. float_of_int width) +. 0.5) in
+  let empty = max 0 (width - filled) in
+  I.hcat
+    [ I.char dim_attr '[' 1 1
+    ; I.uchar ok_attr (Uchar.of_int 0x2588) filled 1
+    ; I.uchar dim_attr (Uchar.of_int 0x2591) empty 1
+    ; I.char dim_attr ']' 1 1
+    ; I.char A.empty ' ' 1 1
+    ]
+;;
+
 let status_bar ~state ~term_size ~toggle_help =
   let help_button =
     let image =
@@ -1085,11 +1116,17 @@ let status_bar ~state ~term_size ~toggle_help =
     Button.of_ (Ui.atom image) toggle_help
   in
   let+ { Drawing.Size.width = w; _ } = term_size
-  and+ pp = Monitor_state.status_pp state in
+  and+ pp = Monitor_state.status_pp state
+  and+ progress_fraction = Monitor_state.progress_fraction state in
   let width = max 1 w in
   let status = Drawing.pp_to_image ~w:width pp in
+  let bar =
+    match progress_fraction with
+    | Some frac when width >= 60 -> render_progress_bar ~width:12 frac
+    | _ -> I.empty
+  in
   let status =
-    I.hcat [ I.char helper_attr ' ' 1 1; status; I.char helper_attr ' ' 1 1 ]
+    I.hcat [ I.char helper_attr ' ' 1 1; bar; status; I.char helper_attr ' ' 1 1 ]
   in
   Ui.zcat
     [ Ui.atom

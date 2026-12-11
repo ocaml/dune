@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797006684724,
+  "lastUpdate": 1797008267040,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724698,6 +724698,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.83513754066,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2c92cbd1d29f57096beecb10b7f3e71dae51cd2",
+          "message": "fix(nix): register dune-monitor test shard dependencies (#17792)\n\nRegister `dune-monitor` in the Nix shard dependency map so it matches\nthe root test alias. Move `lwd`, `nottui`, and `notty-community` from\nthe core shell into the monitor shell.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T17:36:45+01:00",
+          "tree_id": "184986cd10ccad24d0e340b3ffe07ae3af9d7a2a",
+          "url": "https://github.com/ocaml/dune/commit/b2c92cbd1d29f57096beecb10b7f3e71dae51cd2"
+        },
+        "date": 1797007899868,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1975687695133335,
             "unit": "seconds"
           }
         ]

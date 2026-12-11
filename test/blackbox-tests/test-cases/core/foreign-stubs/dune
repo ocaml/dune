@@ -9,3 +9,11 @@
    (= %{ocaml-config:ccomp_type} msvc)
    (= %{architecture} amd64)))
  (alias runtest-windows))
+
+(cram
+ (applies_to cxx-clang-cl.t)
+ (enabled_if
+  (and
+   (= %{os_type} Unix)
+   %{bin-available:clang-cl}))
+ (deps %{bin:clang-cl}))

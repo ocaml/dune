@@ -198,3 +198,267 @@ Same when the disabled package has (allow_empty):
   $ ls *.opam
   disabled_pkg.opam
   enabled_pkg.opam
+
+Disabled packages are unavailable to other packages (e.g. lib-available) and
+remain masked when passed to -p / --only-packages:
+
+  $ cat > enabled_lib/dune << EOF
+  > (library (public_name enabled_pkg))
+  > (rule
+  >  (alias check-avail)
+  >  (action
+  >   (echo "disabled=%{lib-available:disabled_pkg} enabled=%{lib-available:enabled_pkg}\n")))
+  > EOF
+  $ dune build @check-avail
+  disabled=false enabled=true
+  $ dune build -p enabled_pkg @install
+  $ dune build -p disabled_pkg @install
+
+Tests attached to a disabled package are not built or run by @runtest:
+
+  $ cat > disabled_lib/dune << EOF
+  > (library (public_name disabled_pkg))
+  > (test (name disabled_test) (package disabled_pkg))
+  > EOF
+  $ cat > disabled_lib/disabled_test.ml << EOF
+  > let () = failwith "disabled package test should not run"
+  > EOF
+  $ dune build @runtest
+
+A vendored package with (enabled_if false) is also masked:
+
+  $ mkdir -p vendor/vendored_pkg
+  $ cat > dune << EOF
+  > (vendored_dirs vendor)
+  > EOF
+  $ cat > vendor/vendored_pkg/dune-project << EOF
+  > (lang dune 3.22)
+  > (using unreleased 0.1)
+  > (package
+  >  (name vendored_pkg)
+  >  (dir .)
+  >  (enabled_if false))
+  > EOF
+  $ cat > vendor/vendored_pkg/dune << EOF
+  > (rule (with-stdout-to out (echo vendored)))
+  > EOF
+  $ dune build vendor/vendored_pkg/out
+  Error: Don't know how to build vendor/vendored_pkg/out
+  [1]
+  $ dune build -p enabled_pkg vendor/vendored_pkg/out
+  Error: Don't know how to build vendor/vendored_pkg/out
+  [1]
+
+All five platform variables in evaluation and opam generation:
+
+  $ rm -rf disabled_lib enabled_lib vendor dune dune-project *.opam
+  $ cat > dune-project << EOF
+  > (lang dune 3.22)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (package
+  >  (name foo)
+  >  (dir foo)
+  >  (enabled_if
+  >   (and
+  >    (= %{os} linux)
+  >    (= %{architecture} arm64)
+  >    (= %{os_version} 24.04)
+  >    (= %{os_distribution} ubuntu)
+  >    (= %{os_family} debian))))
+  > EOF
+  $ mkdir -p foo
+  $ cat > foo/dune << EOF
+  > (rule (with-stdout-to out (echo ok)))
+  > EOF
+  $ dune build @opam && awk '/^available:/{p=1; print; next} p && /^ /{print; next} p{exit}' foo.opam
+  available:
+    os = "linux" & arch = "arm64" & os-version = "24.04" &
+    os-distribution = "ubuntu" &
+    os-family = "debian"
+  $ DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=arm64 DUNE_CONFIG__OS_VERSION=24.04 DUNE_CONFIG__OS_DISTRIBUTION=ubuntu DUNE_CONFIG__OS_FAMILY=debian dune build foo/out
+  $ DUNE_CONFIG__OS=macos DUNE_CONFIG__ARCH=arm64 DUNE_CONFIG__OS_VERSION=24.04 DUNE_CONFIG__OS_DISTRIBUTION=ubuntu DUNE_CONFIG__OS_FAMILY=debian dune build foo/out
+  Error: Don't know how to build foo/out
+  [1]
+  $ DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=x86_64 DUNE_CONFIG__OS_VERSION=24.04 DUNE_CONFIG__OS_DISTRIBUTION=ubuntu DUNE_CONFIG__OS_FAMILY=debian dune build foo/out
+  Error: Don't know how to build foo/out
+  [1]
+  $ DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=arm64 DUNE_CONFIG__OS_VERSION=22.04 DUNE_CONFIG__OS_DISTRIBUTION=ubuntu DUNE_CONFIG__OS_FAMILY=debian dune build foo/out
+  Error: Don't know how to build foo/out
+  [1]
+  $ DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=arm64 DUNE_CONFIG__OS_VERSION=24.04 DUNE_CONFIG__OS_DISTRIBUTION=fedora DUNE_CONFIG__OS_FAMILY=debian dune build foo/out
+  Error: Don't know how to build foo/out
+  [1]
+  $ DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=arm64 DUNE_CONFIG__OS_VERSION=24.04 DUNE_CONFIG__OS_DISTRIBUTION=ubuntu DUNE_CONFIG__OS_FAMILY=rhel dune build foo/out
+  Error: Don't know how to build foo/out
+  [1]
+
+All comparison operators, boolean nesting, precedence, and string edge cases:
+
+  $ gen_available '(= %{os} linux)'
+  available: os = "linux"
+  $ gen_available '(<> %{os} linux)'
+  available: os != "linux"
+  $ gen_available '(< %{os_version} 24.04)'
+  available: os-version < "24.04"
+  $ gen_available '(<= %{os_version} 24.04)'
+  available: os-version <= "24.04"
+  $ gen_available '(> %{os_version} 24.04)'
+  available: os-version > "24.04"
+  $ gen_available '(>= %{os_version} 24.04)'
+  available: os-version >= "24.04"
+  $ gen_available '(not true)'
+  available: !true
+  $ gen_available '(not false)'
+  available: !false
+  $ gen_available '(not (not (= %{os} linux)))'
+  available: !!(os = "linux")
+  $ gen_available '(not (and (= %{os} linux) (= %{architecture} arm64)))'
+  available: !(os = "linux" & arch = "arm64")
+  $ gen_available '(not (or (= %{os} linux) (= %{os} macos)))'
+  available: !(os = "linux" | os = "macos")
+  $ gen_available '(or (= %{os} macos) (and (= %{os} linux) (= %{architecture} x86_64)))'
+  available: os = "macos" | os = "linux" & arch = "x86_64"
+  $ gen_available '(and (and (= %{os} linux) (= %{architecture} x86_64)) (= %{os_family} debian))'
+  available: os = "linux" & arch = "x86_64" & os-family = "debian"
+  $ gen_available '(or (or (= %{os} linux) (= %{os} macos)) (= %{os} win32))'
+  available: os = "linux" | os = "macos" | os = "win32"
+  $ gen_available '(= %{os}-bar linux-bar)'
+  available: "%{os}%-bar" = "linux-bar"
+  $ gen_available '(= %{os} "%%{os}%")'
+  available: os = "%%%{os}%%%"
+  $ gen_available '(= %{os} "\%{os}%")'
+  available: os = "%%{os}%%"
+  $ gen_available '(= %{os_version} "")'
+  available: os-version = ""
+
+Version comparison operators (since Dune 3.26):
+
+  $ cat > dune-project << EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (package
+  >  (name foo)
+  >  (enabled_if
+  >   (and
+  >    (ver= %{os_version} 10.2)
+  >    (ver<> %{os_version} 9.0)
+  >    (ver< %{os_version} 11.0)
+  >    (ver<= %{os_version} 10.2)
+  >    (ver> %{os_version} 9.9)
+  >    (ver>= %{os_version} 10.2))))
+  > EOF
+  $ rm -f foo.opam
+  $ DUNE_CONFIG__OS_VERSION=10.2 dune build foo.opam
+  $ awk '/^available:/{p=1; print; next} p && /^ /{print; next} p{exit}' _build/default/foo.opam
+  available:
+    os-version = "10.2" & os-version != "9.0" & os-version < "11.0" &
+    os-version <= "10.2" &
+    os-version > "9.9" &
+    os-version >= "10.2"
+
+Validation errors (missing unreleased extension, disallowed variables/macros,
+bare non-booleans, unknown operators):
+
+  $ cat > dune-project << EOF
+  > (lang dune 3.22)
+  > (package
+  >  (name foo)
+  >  (enabled_if true))
+  > EOF
+  $ dune build @check
+  File "dune-project", line 4, characters 1-18:
+  4 |  (enabled_if true))
+       ^^^^^^^^^^^^^^^^^
+  Error: 'enabled_if' is available only when unreleased is enabled in the
+  dune-project or workspace file. You must enable it using (using unreleased
+  0.1) in the file.
+  Note however that unreleased is experimental and might change without notice
+  in the future.
+  [1]
+
+  $ gen_available '(= %{system} linux)'
+  File "dune-project", line 6, characters 16-25:
+  6 |  (enabled_if (= %{system} linux)))
+                      ^^^^^^^^^
+  Error: Unknown variable %{system}
+  [1]
+  $ gen_available '(= %{ocaml_version} 5.0.0)'
+  File "dune-project", line 6, characters 16-32:
+  6 |  (enabled_if (= %{ocaml_version} 5.0.0)))
+                      ^^^^^^^^^^^^^^^^
+  Error: Unknown variable %{ocaml_version}
+  [1]
+  $ gen_available '(= %{env:FOO=bar} bar)'
+  File "dune-project", line 6, characters 16-30:
+  6 |  (enabled_if (= %{env:FOO=bar} bar)))
+                      ^^^^^^^^^^^^^^
+  Error: Unknown macro %{env:..}
+  [1]
+  $ gen_available '%{os}'
+  File "dune-project", line 6, characters 13-18:
+  6 |  (enabled_if %{os}))
+                   ^^^^^
+  Error: This value must be either true or false
+  [1]
+  $ gen_available 'foo'
+  File "dune-project", line 6, characters 13-16:
+  6 |  (enabled_if foo))
+                   ^^^
+  Error: This value must be either true or false
+  [1]
+  $ gen_available '(unknown_op %{os} linux)'
+  File "dune-project", line 6, characters 13-37:
+  6 |  (enabled_if (unknown_op %{os} linux)))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Unexpected list
+  [1]
+
+Interaction with opam_file_location inside_opam_directory:
+
+  $ rm -rf foo foo.opam opam
+  $ cat > dune-project << EOF
+  > (lang dune 3.22)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (opam_file_location inside_opam_directory)
+  > (package
+  >  (name foo)
+  >  (enabled_if (= %{os} linux)))
+  > EOF
+  $ dune build @opam && grep '^available:' opam/foo.opam
+  available: os = "linux"
+
+Interaction with opam.template overriding available:
+
+  $ rm -rf opam
+  $ cat > dune-project << EOF
+  > (lang dune 3.22)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (package
+  >  (name foo)
+  >  (enabled_if (= %{os} linux)))
+  > EOF
+  $ cat > foo.opam.template << EOF
+  > available: os = "macos"
+  > EOF
+  $ dune build @opam && grep '^available:' foo.opam
+  available: os = "macos"
+  $ rm -f foo.opam.template foo.opam
+
+Interaction with (lang dune 3.23) diff mode and dune describe opam-files:
+
+  $ cat > dune-project << EOF
+  > (lang dune 3.23)
+  > (using unreleased 0.1)
+  > (generate_opam_files true)
+  > (package
+  >  (name foo)
+  >  (enabled_if (= %{os} linux)))
+  > EOF
+  $ dune build foo.opam && grep '^available:' _build/default/foo.opam
+  available: os = "linux"
+  $ dune describe opam-files | grep -o 'available: os = \\"linux\\"'
+  available: os = \"linux\"

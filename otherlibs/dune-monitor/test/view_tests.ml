@@ -52,6 +52,22 @@ let with_view ~size f =
     f ~state ~renderer ~sample:lines ~quit_called)
 ;;
 
+let type_utf_8 renderer text =
+  let rec loop pos =
+    if pos < String.length text
+    then (
+      let decoded = String.get_utf_8_uchar text pos in
+      assert (Uchar.utf_decode_is_valid decoded);
+      let uchar = Uchar.utf_decode_uchar decoded in
+      let key =
+        if Uchar.to_int uchar < 128 then `ASCII (Uchar.to_char uchar) else `Uchar uchar
+      in
+      ignore (Renderer.dispatch_key renderer (key, []));
+      loop (pos + Uchar.utf_decode_length decoded))
+  in
+  loop 0
+;;
+
 let%expect_test "status updates stay on the first row, next to help" =
   let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
   let term_size = Lwd.var (size 60) in
@@ -678,6 +694,79 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
     diag after Esc: has_d1=true has_d2=true has_bar=false
     trace filter 'BAR': has_foo=false has_bar=true
     trace after Esc: has_foo=true has_bar=true |}]
+;;
+
+let%expect_test "Unicode input in Diagnostics and Trace filters" =
+  with_view ~size:(100, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let unicode = "lib/café/東京😀.ml" in
+    let ascii = "lib/caf/.ml" in
+    ignore
+      (Monitor_state.apply_diagnostics
+         state
+         [ Add (make_diag 1 unicode); Add (make_diag 2 ascii) ]);
+    let event name =
+      parse_trace_event
+        (list [ atom "cache"; atom "hit"; atom "10"; list [ atom "head"; atom name ] ])
+    in
+    Monitor_state.add_trace_events state [ event unicode; event ascii ];
+    List.iter [ '1'; '3' ] ~f:(fun tab ->
+      let key key = ignore (Renderer.dispatch_key renderer key) in
+      key (`ASCII tab, []);
+      ignore (sample ());
+      key (`ASCII '/', []);
+      type_utf_8 renderer "café/東京😀";
+      key (`Uchar (Uchar.of_int 0xe9), [ `Ctrl ]);
+      let lines = sample () in
+      printfn
+        "%c editing: exact=%b unicode=%b ascii=%b"
+        tab
+        (has_text lines "Filter: café/東京😀_")
+        (has_text lines unicode)
+        (has_text lines ascii);
+      key (`Enter, []);
+      printfn
+        "%c applied: exact=%b"
+        tab
+        (has_text (sample ()) "Filter: café/東京😀  ('/' edit, Esc clear)");
+      key (`ASCII '/', []);
+      key (`ASCII 'u', [ `Ctrl ]);
+      type_utf_8 renderer "xé界😀";
+      List.iter [ "xé界😀"; "xé界"; "xé"; "x"; ""; "" ] ~f:(fun query ->
+        printfn
+          "%c backspace: %S exact=%b"
+          tab
+          query
+          (has_text (sample ()) ("Filter: " ^ query ^ "_"));
+        key (`Backspace, []));
+      key (`Escape, []);
+      let lines = sample () in
+      printfn
+        "%c cleared: both=%b bar=%b"
+        tab
+        (has_text lines unicode && has_text lines ascii)
+        (has_text lines "Filter:")));
+  [%expect
+    {|
+    1 editing: exact=false unicode=false ascii=true
+    1 applied: exact=false
+    1 backspace: "x\195\169\231\149\140\240\159\152\128" exact=false
+    1 backspace: "x\195\169\231\149\140" exact=false
+    1 backspace: "x\195\169" exact=false
+    1 backspace: "x" exact=false
+    1 backspace: "" exact=true
+    1 backspace: "" exact=true
+    1 cleared: both=true bar=false
+    3 editing: exact=false unicode=false ascii=true
+    3 applied: exact=false
+    3 backspace: "x\195\169\231\149\140\240\159\152\128" exact=false
+    3 backspace: "x\195\169\231\149\140" exact=false
+    3 backspace: "x\195\169" exact=false
+    3 backspace: "x" exact=false
+    3 backspace: "" exact=true
+    3 backspace: "" exact=true
+    3 cleared: both=true bar=false
+    |}]
 ;;
 
 let%expect_test
@@ -1920,4 +2009,63 @@ let%expect_test "b opens build target prompt with editing, presets, cancel, and 
     submit closed modal: true
     queued 1: @check
     queued 2: @all, bin/main.exe |}]
+;;
+
+let%expect_test "Unicode target input round-trips and backspaces" =
+  with_view ~size:(120, 20) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let key key = ignore (Renderer.dispatch_key renderer key) in
+    ignore (sample ());
+    key (`ASCII 'b', []);
+    ignore (sample ());
+    let targets = [ "lib/café/東京😀.exe"; "src/café.ml"; "@check" ] in
+    let text = String.concat ~sep:" " targets in
+    type_utf_8 renderer text;
+    key (`Uchar (Uchar.of_int 0xe9), [ `Ctrl ]);
+    printfn "prompt exact: %b" (has_text (sample ()) ("Target(s): " ^ text ^ "_"));
+    key (`Enter, []);
+    (match Lwt.state (Monitor_state.next_action state) with
+     | Lwt.Return (Some (Monitor_state.Action.Build_targets actual)) ->
+       printfn "queued: %s" (String.concat ~sep:", " actual);
+       printfn "round-trip exact: %b" (List.equal String.equal targets actual)
+     | _ -> print_endline "no build targets queued");
+    ignore (sample ());
+    key (`ASCII 'b', []);
+    ignore (sample ());
+    key (`Tab, []);
+    type_utf_8 renderer "é";
+    key (`Arrow `Down, []);
+    printfn
+      "typing clears preset selection: %b"
+      (has_text (sample ()) "Target(s): @check_");
+    key (`ASCII 'u', [ `Ctrl ]);
+    type_utf_8 renderer "bin/xé界😀";
+    List.iter
+      [ "bin/xé界😀"; "bin/xé界"; "bin/xé"; "bin/x"; "bin/"; "bin"; "bi"; "b"; ""; "" ]
+      ~f:(fun text ->
+        printfn
+          "backspace: %S exact=%b"
+          text
+          (has_text (sample ()) ("Target(s): " ^ text ^ "_"));
+        key (`Backspace, []));
+    key (`Escape, []);
+    printfn "cancelled: %b" (not (has_text (sample ()) "Build Targets")));
+  [%expect
+    {|
+    prompt exact: false
+    queued: lib/caf/.exe, src/cafe.ml, @check
+    round-trip exact: false
+    typing clears preset selection: false
+    backspace: "bin/x\195\169\231\149\140\240\159\152\128" exact=false
+    backspace: "bin/x\195\169\231\149\140" exact=false
+    backspace: "bin/x\195\169" exact=false
+    backspace: "bin/x" exact=false
+    backspace: "bin/" exact=false
+    backspace: "bin" exact=false
+    backspace: "bi" exact=false
+    backspace: "b" exact=false
+    backspace: "" exact=true
+    backspace: "" exact=true
+    cancelled: true
+    |}]
 ;;

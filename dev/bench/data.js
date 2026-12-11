@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797006365458,
+  "lastUpdate": 1797006684724,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517545,6 +517545,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5104645466733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "64f678c96785fcd7c97da07fef2bf6bdce9cfa86",
+          "message": "test: give dune-monitor its own shard (#17763)\n\nMove the dune-monitor package checks and three monitor-dependent\nblackbox tests out of `@runtest-core`. CI runs them in a separate Linux\njob via `make test-dune-monitor`, so core tests no longer require the\noptional monitor package.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T17:02:17+01:00",
+          "tree_id": "6864d0619a36ba3761f886be739bc1cd6c3a3e91",
+          "url": "https://github.com/ocaml/dune/commit/64f678c96785fcd7c97da07fef2bf6bdce9cfa86"
+        },
+        "date": 1797006683626,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.94963154217999,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5023668204200001,
             "unit": "seconds"
           }
         ]

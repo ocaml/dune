@@ -85,6 +85,13 @@ module Toast : sig
 end
 
 module Build_round : sig
+  (** A history entry keeps its identity even when a trace run ID is reused. *)
+  module Id : sig
+    type t
+
+    val equal : t -> t -> bool
+  end
+
   type finished =
     { dur : Time.Span.t option
     ; stats : Trace_event.Build_stats.t
@@ -95,7 +102,8 @@ module Build_round : sig
     | Finished of finished
 
   type t =
-    { run_id : Trace_event.Run_id.t
+    { id : Id.t
+    ; run_id : Trace_event.Run_id.t
     ; status : status
     ; restarts : int
     ; reasons : string list

@@ -914,9 +914,9 @@ let%expect_test "Builds selection and details with reused and evicted run IDs" =
     show ());
   [%expect
     {|
-    [>#777:3 detail=3 >#777:1 detail=1]
-    [>#777:4 detail=4]
-    [>#777:4] |}]
+    [>#777:1 detail=1]
+    []
+    [>#777:4 detail=4] |}]
 ;;
 
 let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promoted files" =

@@ -145,6 +145,8 @@ module Toast = struct
 end
 
 module Build_round = struct
+  module Id = Id.Make ()
+
   type finished =
     { dur : Time.Span.t option
     ; stats : Trace_event.Build_stats.t
@@ -155,7 +157,8 @@ module Build_round = struct
     | Finished of finished
 
   type t =
-    { run_id : Trace_event.Run_id.t
+    { id : Id.t
+    ; run_id : Trace_event.Run_id.t
     ; status : status
     ; restarts : int
     ; reasons : string list
@@ -164,7 +167,14 @@ module Build_round = struct
     }
 
   let empty ~run_id ~triggers ~maxrss =
-    { run_id; status = Running; restarts = 0; reasons = []; triggers; maxrss }
+    { id = Id.gen ()
+    ; run_id
+    ; status = Running
+    ; restarts = 0
+    ; reasons = []
+    ; triggers
+    ; maxrss
+    }
   ;;
 end
 

@@ -96,6 +96,7 @@ type t =
   ; vscroll_page : dir:[ `Down | `Up ] -> unit
   ; scroll_top : unit -> unit
   ; scroll_bottom : unit -> unit
+  ; scroll_to : y:int -> unit
   ; hscroll : dir:[ `Right | `Left ] -> unit
   }
 
@@ -147,6 +148,7 @@ let make (state_var : State.t Lwd.var) t =
     in
     let scroll_top () = set_vscroll 0 in
     let scroll_bottom () = set_vscroll (max 0 (bh - state_h)) in
+    let scroll_to ~y = set_vscroll y in
     let ( <-> ) = Ui.join_y
     and ( <|> ) = Ui.join_x in
     let box =
@@ -164,12 +166,13 @@ let make (state_var : State.t Lwd.var) t =
     , vscroll_page
     , scroll_top
     , scroll_bottom
+    , scroll_to
     , scroll state_w state_x ~set:set_hscroll )
   in
   let open Lwd_syntax in
   let+ ui = t
   and+ size = Lwd.get state_var in
-  let box, vscroll, vscroll_page, scroll_top, scroll_bottom, hscroll =
+  let box, vscroll, vscroll_page, scroll_top, scroll_bottom, scroll_to, hscroll =
     compose_bars ui size
   in
   let mouse_handler ~x:_ ~y:_ = function
@@ -183,6 +186,7 @@ let make (state_var : State.t Lwd.var) t =
   ; vscroll_page
   ; scroll_top
   ; scroll_bottom
+  ; scroll_to
   ; hscroll
   }
 ;;

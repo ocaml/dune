@@ -847,3 +847,82 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
     shows memo breakdown: true
     collapsed hides memo: true |}]
 ;;
+
+let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promoted files" =
+  with_view ~size:(80, 10) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let diags =
+      List.init 10 ~f:(fun i ->
+        let d = make_diag (i + 1) (Printf.sprintf "diagnostic_item_%d\nline2\nline3" i) in
+        if i = 0
+        then
+          { d with
+            promotion = [ { in_build = "/ws/_build/a.ml"; in_source = "/ws/src/a.ml" } ]
+          }
+        else d)
+    in
+    ignore
+      (Monitor_state.apply_diagnostics
+         state
+         (List.map diags ~f:(fun d -> Dune_rpc.Private.Diagnostic.Event.Add d)));
+    let initial = sample () in
+    printfn
+      "initial shows promotable: %b"
+      (List.exists initial ~f:(fun s -> contains_sub s ~sub:"[PROMOTABLE]"));
+    printfn
+      "initial hides item 9: %b"
+      (not (List.exists initial ~f:(fun s -> contains_sub s ~sub:"diagnostic_item_9")));
+    (* Pressing N wraps to the last diagnostic (item 9) and auto-scrolls it into view *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'N', []));
+    let after_prev = sample () in
+    printfn
+      "after N shows item 9: %b"
+      (List.exists after_prev ~f:(fun s -> contains_sub s ~sub:"diagnostic_item_9"));
+    (* Pressing n wraps back to item 0 and scrolls back up *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    let after_next = sample () in
+    printfn
+      "after n shows item 0: %b"
+      (List.exists after_next ~f:(fun s -> contains_sub s ~sub:"diagnostic_item_0"));
+    (* Trace promote/promote event marks diagnostic 0 as [PROMOTED] *)
+    let promo_ev =
+      Trace_event.of_sexp
+        (Csexp.List
+           [ Atom "promote"
+           ; Atom "promote"
+           ; Atom "100"
+           ; List [ Atom "src"; Atom "_build/default/src/a.ml" ]
+           ; List [ Atom "dst"; Atom "src/a.ml" ]
+           ])
+      |> Option.value_exn
+    in
+    Monitor_state.add_trace_events state [ promo_ev ];
+    let after_promo = sample () in
+    printfn
+      "after promote shows PROMOTED: %b"
+      (List.exists after_promo ~f:(fun s -> contains_sub s ~sub:"[PROMOTED]"));
+    (* Next build_start clears promoted state *)
+    let start_ev =
+      Trace_event.of_sexp
+        (Csexp.List
+           [ Atom "build"
+           ; Atom "build-start"
+           ; Atom "200"
+           ; List [ Atom "run_id"; Atom "2" ]
+           ])
+      |> Option.value_exn
+    in
+    Monitor_state.add_trace_events state [ start_ev ];
+    let after_start = sample () in
+    printfn
+      "after build-start resets to PROMOTABLE: %b"
+      (List.exists after_start ~f:(fun s -> contains_sub s ~sub:"[PROMOTABLE]")));
+  [%expect
+    {|
+    initial shows promotable: true
+    initial hides item 9: true
+    after N shows item 9: true
+    after n shows item 0: true
+    after promote shows PROMOTED: true
+    after build-start resets to PROMOTABLE: true |}]
+;;

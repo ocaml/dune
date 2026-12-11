@@ -12,6 +12,7 @@ type t =
   ; vscroll_page : dir:[ `Up | `Down ] -> unit
   ; scroll_top : unit -> unit
   ; scroll_bottom : unit -> unit
+  ; scroll_to : y:int -> unit
   ; hscroll : dir:[ `Left | `Right ] -> unit
   }
 

@@ -44,9 +44,9 @@ in
       ]
       ++ lib.optionals stdenv.hostPlatform.isLinux [ strace ];
     ocamlLibs = with pkgs.ocamlPackages; [
+      csexp
       lwt
       merlin
-      ocaml-index
       pp
       ppx_expect
       ppx_optcomp

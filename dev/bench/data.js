@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796995326586,
+  "lastUpdate": 1796995597921,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517273,6 +517273,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4547760732333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "567f5931a38f2541dbb6be0f3de8d3abeeda7e74",
+          "message": "ci: install dune-monitor dependencies in the benchmark image (#17749)\n\nThe OCaml benchmark builds `@install`, which now includes `dune-monitor`\nand fails when `notty-community.lwt` is missing. Install `lwd`,\n`nottui`, and `notty-community` in `bench.Dockerfile`.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T14:06:31+01:00",
+          "tree_id": "cfb9a908c49eb05bf38621cf8c3cdffce605f9c7",
+          "url": "https://github.com/ocaml/dune/commit/567f5931a38f2541dbb6be0f3de8d3abeeda7e74"
+        },
+        "date": 1796995596252,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.35265547169334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4417030685733334,
             "unit": "seconds"
           }
         ]

@@ -511,13 +511,68 @@ module Jobs_view = struct
 end
 
 module Trace_view = struct
+  module Category_filter = struct
+    type t =
+      | All
+      | Build
+      | Process
+      | File_watcher
+      | Cache
+      | Promote
+      | Log
+
+    let next = function
+      | All -> Build
+      | Build -> Process
+      | Process -> File_watcher
+      | File_watcher -> Cache
+      | Cache -> Promote
+      | Promote -> Log
+      | Log -> All
+    ;;
+
+    let label = function
+      | All -> None
+      | Build -> Some "build"
+      | Process -> Some "process"
+      | File_watcher -> Some "file_watcher"
+      | Cache -> Some "cache"
+      | Promote -> Some "promote"
+      | Log -> Some "log"
+    ;;
+
+    let matches t (ev : Trace_event.t) =
+      match t, ev.kind with
+      | All, _ -> true
+      | Build, (Build_start _ | Build_restart _ | Build_finish _) -> true
+      | Process, (Process_start _ | Process_finish _) -> true
+      | File_watcher, File_watcher _ -> true
+      | Cache, Cache _ -> true
+      | Promote, Promote _ -> true
+      | Log, Log _ -> true
+      | (Build | Process | File_watcher | Cache | Promote | Log), _ -> false
+    ;;
+  end
+
+  type pause_state =
+    | Live
+    | Paused of
+        { events : Trace_event.t list
+        ; total : int
+        }
+
   let attr_of_event (ev : Trace_event.t) =
     match ev.kind with
     | Process_finish { exit_code; error; _ } when exit_code <> 0 || Option.is_some error
       -> error_attr
     | Process_finish _ | Process_start _ -> user_feedback_attr
     | Build_finish { outcome = Some "failure"; _ } -> error_attr
+    | Build_restart _ -> helper_attr
     | Build_start _ | Build_finish _ -> ok_attr
+    | File_watcher (Warning _) -> error_attr
+    | File_watcher (Event _) -> user_feedback_attr
+    | Promote _ -> ok_attr
+    | Log _ -> helper_attr
     | Cache { hit = true; _ } -> ok_attr
     | Cache { hit = false; _ } -> helper_attr
     | Gc _ -> A.(fg magenta)
@@ -525,71 +580,128 @@ module Trace_view = struct
     | Generic _ -> A.empty
   ;;
 
+  let format_rss_mb maxrss =
+    let mb =
+      match Platform.OS.value with
+      | Darwin -> float_of_int maxrss /. (1024.0 *. 1024.0)
+      | _ -> float_of_int maxrss /. 1024.0
+    in
+    Printf.sprintf "%.1fMB" mb
+  ;;
+
   let make ~state ~term_size =
     let filter = Filter_bar.create () in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
+    let pause_state = Lwd.var Live in
+    let category_filter = Lwd.var Category_filter.All in
+    let latest_events = ref ([] : Trace_event.t list) in
+    let latest_total = ref 0 in
     let header =
       let+ summary = Monitor_state.trace_summary state
+      and+ pstate = Lwd.get pause_state
+      and+ filter = Lwd.get category_filter
       and+ w, _ = term_size in
+      latest_total := summary.total_events;
       let path_str =
         Option.map summary.trace_path ~f:Path.External.to_string
         |> Option.value ~default:"<none>"
         |> Drawing.sanitize_string
       in
-      let heap_str =
-        match summary.last_heap_words with
-        | None -> ""
-        | Some words ->
+      let cache_str =
+        match summary.cache_stats with
+        | Some { hits; misses } -> Printf.sprintf "%d hits / %d misses" hits misses
+        | None -> "n/a (DUNE_TRACE=+cache)"
+      in
+      let mem_str =
+        match summary.last_heap_words, summary.last_maxrss with
+        | Some words, _ ->
           let mb =
             float_of_int words *. float_of_int (Sys.word_size / 8) /. (1024.0 *. 1024.0)
           in
           Printf.sprintf " | Heap: %.1fMB" mb
+        | None, Some rss when rss > 0 -> Printf.sprintf " | RSS: %s" (format_rss_mb rss)
+        | None, _ -> ""
+      in
+      let filter_str =
+        match Category_filter.label filter with
+        | None -> ""
+        | Some cat -> Printf.sprintf " | Filter: %s" cat
+      in
+      let pause_str =
+        match pstate with
+        | Live -> ""
+        | Paused { total; _ } ->
+          let buffered = max 0 (summary.total_events - total) in
+          if buffered > 0
+          then Printf.sprintf " | [PAUSED +%d]" buffered
+          else " | [PAUSED]"
       in
       let line =
         Printf.sprintf
-          "Trace: %s | Events: %d | Cache: %d hits / %d misses%s"
+          "Trace: %s | Events: %d | Cache: %s%s%s%s"
           path_str
           summary.total_events
-          summary.cache_hits
-          summary.cache_misses
-          heap_str
+          cache_str
+          mem_str
+          filter_str
+          pause_str
+      in
+      let warn_lines =
+        match summary.watcher_warning with
+        | None -> []
+        | Some warn ->
+          [ I.string
+              error_attr
+              (Printf.sprintf
+                 "File watcher warning (%s): watch mode may miss changes."
+                 (Trace_event.Watcher_warning.to_string warn))
+          ]
       in
       Ui.atom
         (I.vcat
-           [ I.string helper_attr line
-           ; Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w)
-           ])
+           ((I.string helper_attr line :: warn_lines)
+            @ [ Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w) ]))
     in
     let content =
       let+ events = Monitor_state.trace_events state
+      and+ pstate = Lwd.get pause_state
+      and+ cat_filter = Lwd.get category_filter
       and+ filter_state = Filter_bar.state filter in
-      match events with
-      | [] -> Ui.atom (I.string dim_attr "Waiting for trace events...")
-      | events ->
-        let query = Filter_bar.query filter_state in
-        let filtered =
-          if String.is_empty query
-          then events
-          else
-            List.filter events ~f:(fun ev ->
-              Filter_bar.contains_ci ~needle:query (Trace_event.summary ev))
+      latest_events := events;
+      let shown =
+        match pstate with
+        | Live -> events
+        | Paused { events = frozen; _ } -> frozen
+      in
+      let by_category = List.filter shown ~f:(Category_filter.matches cat_filter) in
+      let query = Filter_bar.query filter_state in
+      let filtered =
+        if String.is_empty query
+        then by_category
+        else
+          List.filter by_category ~f:(fun ev ->
+            Filter_bar.contains_ci ~needle:query (Trace_event.summary ev))
+      in
+      match filtered with
+      | [] ->
+        let msg =
+          if not (String.is_empty query)
+          then
+            Printf.sprintf
+              "No trace events matching filter %S (press Esc to clear)."
+              query
+          else (
+            match Category_filter.label cat_filter with
+            | None -> "Waiting for trace events..."
+            | Some cat -> Printf.sprintf "No '%s' trace events." cat)
         in
-        (match filtered with
-         | [] ->
-           Ui.atom
-             (I.string
-                dim_attr
-                (Printf.sprintf
-                   "No trace events matching filter %S (press Esc to clear)."
-                   query))
-         | filtered ->
-           let rows =
-             List.map filtered ~f:(fun ev ->
-               I.string
-                 (attr_of_event ev)
-                 (Drawing.sanitize_string (Trace_event.summary ev)))
-           in
-           Ui.atom (I.vcat rows))
+        Ui.atom (I.string dim_attr msg)
+      | filtered ->
+        let rows =
+          List.map filtered ~f:(fun ev ->
+            I.string (attr_of_event ev) (Drawing.sanitize_string (Trace_event.summary ev)))
+        in
+        Ui.atom (I.vcat rows)
     in
     let+ header = header
     and+ filter_state = Filter_bar.state filter
@@ -597,7 +709,20 @@ module Trace_view = struct
     let keyboard_handler key =
       match Filter_bar.handle_key filter key with
       | `Handled -> `Handled
-      | `Unhandled -> scroll_keyboard_handler sb key
+      | `Unhandled ->
+        (match key with
+         | `ASCII ' ', _ ->
+           let next =
+             match Lwd.peek pause_state with
+             | Live -> Paused { events = !latest_events; total = !latest_total }
+             | Paused _ -> Live
+           in
+           Lwd.set pause_state next;
+           `Handled
+         | `ASCII 'c', _ ->
+           Lwd.set category_filter (Category_filter.next (Lwd.peek category_filter));
+           `Handled
+         | key -> scroll_keyboard_handler sb key)
     in
     let parts =
       match Filter_bar.banner filter_state with
@@ -702,6 +827,7 @@ let document ~state ~term_size ~on_quit =
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
       ; "Diagnostics: 'n'/'N' select, Enter toggle, 'm' toggle all, 'w' warnings"
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
+      ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
       ; "Server: 'r' flush watcher, 'X' (twice) shutdown, Esc clear notice"
       ]

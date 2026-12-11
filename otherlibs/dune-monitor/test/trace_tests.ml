@@ -320,3 +320,61 @@ let%expect_test "trace tailer does not block on FIFO" =
           task));
   [%expect {| stopped cleanly: true |}]
 ;;
+
+let%expect_test
+    "trace_event parses default build-restart, file_watcher, promote, log, and rusage"
+  =
+  let events =
+    [ list
+        [ atom "build"
+        ; atom "build-restart"
+        ; atom "100"
+        ; list [ atom "run_id"; atom "4" ]
+        ; list [ atom "reasons"; list [ atom "foo.ml"; atom "bar.ml" ] ]
+        ]
+    ; list
+        [ atom "file_watcher"
+        ; atom "changed"
+        ; atom "200"
+        ; list [ atom "path"; atom "src/a.ml" ]
+        ]
+    ; list [ atom "file_watcher"; atom "queue_overflow"; atom "300" ]
+    ; list
+        [ atom "promote"
+        ; atom "promote"
+        ; atom "400"
+        ; list [ atom "how"; atom "direct" ]
+        ; list [ atom "src"; atom "_build/default/a.ml" ]
+        ; list [ atom "dst"; atom "a.ml" ]
+        ]
+    ; list
+        [ atom "log"; atom "warn"; atom "500"; list [ atom "message"; atom "careful" ] ]
+    ; list
+        [ atom "build"
+        ; atom "build-start"
+        ; atom "600"
+        ; list [ atom "run_id"; atom "5" ]
+        ; list [ atom "rusage"; list [ list [ atom "maxrss"; atom "20480" ] ] ]
+        ]
+    ]
+  in
+  List.iter events ~f:(fun sexp ->
+    match Trace_event.of_sexp sexp with
+    | None -> printfn "<ignored>"
+    | Some ev ->
+      printfn "%s" (Trace_event.summary ev);
+      (match ev.kind with
+       | Build_start { maxrss = Some r; _ } -> printfn "  maxrss=%d" r
+       | File_watcher (Warning _) -> printfn "  warning=true"
+       | _ -> ()));
+  [%expect
+    {|
+    build/build-restart run #4 foo.ml, bar.ml
+    file_watcher/changed changed src/a.ml
+    file_watcher/queue_overflow WARNING: queue_overflow
+      warning=true
+    promote/promote direct _build/default/a.ml -> a.ml
+    log/warn careful
+    build/build-start run #5
+      maxrss=20480 |}]
+;;

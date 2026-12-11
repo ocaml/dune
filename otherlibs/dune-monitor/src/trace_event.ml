@@ -1,5 +1,25 @@
 open Import
 
+module Watcher_warning = struct
+  type t =
+    | Queue_overflow
+    | Watcher_terminated
+
+  let to_string = function
+    | Queue_overflow -> "queue_overflow"
+    | Watcher_terminated -> "watcher_terminated"
+  ;;
+end
+
+module File_watcher = struct
+  type t =
+    | Warning of Watcher_warning.t
+    | Event of
+        { kind : string
+        ; path : string option
+        }
+end
+
 module Kind = struct
   type t =
     | Process_finish of
@@ -14,13 +34,28 @@ module Kind = struct
         ; args : string list
         ; pid : int option
         }
-    | Build_start of { run_id : int option }
+    | Build_start of
+        { run_id : int option
+        ; maxrss : int option
+        }
+    | Build_restart of
+        { run_id : int option
+        ; reasons : string list
+        }
     | Build_finish of
         { run_id : int option
         ; outcome : string option
         ; validated : int option
         ; failed : int option
+        ; maxrss : int option
         }
+    | File_watcher of File_watcher.t
+    | Promote of
+        { how : string option
+        ; src : string option
+        ; dst : string option
+        }
+    | Log of { message : string option }
     | Cache of
         { hit : bool
         ; head : string option
@@ -81,6 +116,12 @@ let generic_fields fields =
     | _ -> None)
 ;;
 
+let find_maxrss fields =
+  match find_field fields "rusage" with
+  | Some (Csexp.List rusage_fields) -> find_int rusage_fields "maxrss"
+  | _ -> None
+;;
+
 let parse_kind ~cat ~name fields =
   match cat, name with
   | "process", "finish" ->
@@ -97,17 +138,36 @@ let parse_kind ~cat ~name fields =
     Kind.Process_start { prog; args; pid }
   | "build", "build-start" ->
     let run_id = find_int fields "run_id" in
-    Kind.Build_start { run_id }
+    let maxrss = find_maxrss fields in
+    Kind.Build_start { run_id; maxrss }
+  | "build", "build-restart" ->
+    let run_id = find_int fields "run_id" in
+    let reasons = find_string_list fields "reasons" in
+    Kind.Build_restart { run_id; reasons }
   | "build", "build-finish" ->
     let run_id = find_int fields "run_id" in
     let outcome = find_atom fields "outcome" in
+    let maxrss = find_maxrss fields in
     let validated, failed =
       match find_field fields "rules" with
       | Some (Csexp.List rule_fields) ->
         find_int rule_fields "validated", find_int rule_fields "failed"
       | _ -> None, None
     in
-    Kind.Build_finish { run_id; outcome; validated; failed }
+    Kind.Build_finish { run_id; outcome; validated; failed; maxrss }
+  | "file_watcher", "queue_overflow" -> Kind.File_watcher (Warning Queue_overflow)
+  | "file_watcher", "watcher_terminated" -> Kind.File_watcher (Warning Watcher_terminated)
+  | "file_watcher", kind ->
+    let path = find_atom fields "path" in
+    Kind.File_watcher (Event { kind; path })
+  | "promote", "promote" ->
+    let how = find_atom fields "how" in
+    let src = find_atom fields "src" in
+    let dst = find_atom fields "dst" in
+    Kind.Promote { how; src; dst }
+  | "log", _ ->
+    let message = find_atom fields "message" in
+    Kind.Log { message }
   | "cache", "hit" ->
     let head = find_atom fields "head" in
     Kind.Cache { hit = true; head; reason = None }
@@ -179,11 +239,19 @@ let summary { cat; name; dur_ns; kind; _ } =
         | Some pid -> Printf.sprintf "pid=%d " pid
       in
       pid_str ^ format_cmd prog args
-    | Build_start { run_id } ->
+    | Build_start { run_id; _ } ->
       (match run_id with
        | Some id -> Printf.sprintf "run #%d" id
        | None -> "started")
-    | Build_finish { run_id; outcome; validated; failed } ->
+    | Build_restart { run_id; reasons } ->
+      let run_part = Option.map run_id ~f:(Printf.sprintf "run #%d") in
+      let reason_part =
+        match reasons with
+        | [] -> None
+        | rs -> Some (String.concat ~sep:", " rs)
+      in
+      List.filter_opt [ run_part; reason_part ] |> String.concat ~sep:" "
+    | Build_finish { run_id; outcome; validated; failed; _ } ->
       let parts =
         List.filter_opt
           [ Option.map run_id ~f:(Printf.sprintf "run #%d")
@@ -194,6 +262,21 @@ let summary { cat; name; dur_ns; kind; _ } =
           ]
       in
       String.concat ~sep:" " parts
+    | File_watcher (Warning warn) -> "WARNING: " ^ Watcher_warning.to_string warn
+    | File_watcher (Event { kind; path }) ->
+      (match path with
+       | Some p -> Printf.sprintf "%s %s" kind p
+       | None -> kind)
+    | Promote { how; src; dst } ->
+      let target =
+        match src, dst with
+        | Some s, Some d -> Some (Printf.sprintf "%s -> %s" s d)
+        | None, Some d -> Some d
+        | Some s, None -> Some s
+        | None, None -> None
+      in
+      List.filter_opt [ how; target ] |> String.concat ~sep:" "
+    | Log { message } -> Option.value message ~default:""
     | Cache { hit; head; reason } ->
       let status = if hit then "hit" else "miss" in
       let parts =

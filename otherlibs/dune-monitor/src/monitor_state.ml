@@ -48,19 +48,26 @@ module Connection = struct
 end
 
 module Trace_summary = struct
+  type cache_stats =
+    { hits : int
+    ; misses : int
+    }
+
   type t =
     { total_events : int
-    ; cache_hits : int
-    ; cache_misses : int
+    ; cache_stats : cache_stats option
     ; last_heap_words : int option
+    ; last_maxrss : int option
+    ; watcher_warning : Trace_event.Watcher_warning.t option
     ; trace_path : Path.External.t option
     }
 
   let empty =
     { total_events = 0
-    ; cache_hits = 0
-    ; cache_misses = 0
+    ; cache_stats = None
     ; last_heap_words = None
+    ; last_maxrss = None
+    ; watcher_warning = None
     ; trace_path = None
     }
   ;;
@@ -250,23 +257,39 @@ let add_trace_events t = function
         new_events
         ~init:(Lwd.peek t.trace_events, Lwd.peek t.trace_summary)
         ~f:(fun (events, (s : Trace_summary.t)) (event : Trace_event.t) ->
-          let cache_hits, cache_misses =
+          let cache_stats =
             match event.kind with
-            | Cache { hit = true; _ } -> s.cache_hits + 1, s.cache_misses
-            | Cache { hit = false; _ } -> s.cache_hits, s.cache_misses + 1
-            | _ -> s.cache_hits, s.cache_misses
+            | Cache { hit = true; _ } ->
+              let prev = Option.value s.cache_stats ~default:{ hits = 0; misses = 0 } in
+              Some { prev with hits = prev.hits + 1 }
+            | Cache { hit = false; _ } ->
+              let prev = Option.value s.cache_stats ~default:{ hits = 0; misses = 0 } in
+              Some { prev with misses = prev.misses + 1 }
+            | _ -> s.cache_stats
           in
           let last_heap_words =
             match event.kind with
             | Gc { heap_words = Some _ as h; _ } -> h
             | _ -> s.last_heap_words
           in
+          let last_maxrss =
+            match event.kind with
+            | Build_start { maxrss = Some _ as r; _ }
+            | Build_finish { maxrss = Some _ as r; _ } -> r
+            | _ -> s.last_maxrss
+          in
+          let watcher_warning =
+            match event.kind with
+            | File_watcher (Warning w) -> Some w
+            | _ -> s.watcher_warning
+          in
           let summary : Trace_summary.t =
             { s with
               total_events = s.total_events + 1
-            ; cache_hits
-            ; cache_misses
+            ; cache_stats
             ; last_heap_words
+            ; last_maxrss
+            ; watcher_warning
             }
           in
           event :: events, summary)

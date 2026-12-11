@@ -17,5 +17,6 @@ Trace_event.kind variants (catching schema drift against src/dune_trace).
   build_start
   config_exit
   generic
+  log
   process_finish
   process_start

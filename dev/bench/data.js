@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796967629240,
+  "lastUpdate": 1796967950872,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517001,6 +517001,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5574379773800001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2714dccab32ea34758898e08ea37a99d9fa96a53",
+          "message": "feat(monitor): add periodic RPC ping health and latency indicator (#17747)\n\nAdds periodic `Public.Request.ping` health monitoring to `dune-monitor`\nin TUI mode:\n\n- `Monitor_state.Rpc_health` tracks `Unknown`, `Healthy { latency_ms }`,\nand `Unresponsive { pending_secs }`, resetting on disconnect /\n`clear_rpc_state`.\n- `Client.run_session` runs a periodic ping loop when enabled (every 5s\nwith a 3s responsiveness threshold in TUI mode; disabled in plain mode).\nWhile a ping is pending past the timeout, the monitor avoids piling up\nadditional concurrent pings and recovers automatically to `Healthy` once\nthe server responds.\n- Displays `[rpc: <N>ms]` (highlighted as warning at >= 500ms) or `[rpc:\nunresponsive (<N>s)]` in the TUI status bar while keeping plain-mode\nstatus output unchanged.\n- Adds unit tests in `state_tests.ml` and a fake-RPC `socketpair` test\nin `client_tests.ml` covering healthy -> unresponsive -> recovered\ntransitions.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T13:05:40+08:00",
+          "tree_id": "ac2c76e567ed6d56f7a398e1ad2d185e18ea16f1",
+          "url": "https://github.com/ocaml/dune/commit/2714dccab32ea34758898e08ea37a99d9fa96a53"
+        },
+        "date": 1796967949750,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.74519798491334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49222562679333337,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 open Import
-module Registry = Dune_rpc.V1.Registry
+module Registry = Dune_rpc.Private.Registry
 
 module Instance = struct
   type t =
@@ -21,39 +21,6 @@ module Instance = struct
       (format_where where)
   ;;
 end
-
-module Sync_fiber = struct
-  type 'a t = 'a
-
-  let return x = x
-  let parallel_map xs ~f = List.map xs ~f
-
-  module O = struct
-    let ( let* ) x f = f x
-    let ( let+ ) x f = f x
-  end
-end
-
-module Sync_poll =
-  Registry.Poll
-    (Sync_fiber)
-    (struct
-      let scandir dir =
-        try Ok (Sys.readdir dir |> Array.to_list) with
-        | Sys_error _ -> Ok []
-        | exn -> Error exn
-      ;;
-
-      let stat path =
-        try
-          let st = Unix.stat path in
-          Ok (`Mtime st.st_mtime)
-        with
-        | exn -> Error exn
-      ;;
-
-      let read_file path = Io.String_path.read_file path
-    end)
 
 let is_alive pid =
   match Pid.check pid `Pid with
@@ -81,19 +48,46 @@ let instance_of_dune (dune : Registry.Dune.t) =
           }))
 ;;
 
+let read_regular_file path =
+  try
+    match (Unix.stat path).st_kind with
+    | Unix.S_REG ->
+      (match Io.String_path.read_file path with
+       | Ok contents -> Some contents
+       | Error _ -> None)
+    | _ -> None
+  with
+  | Unix.Unix_error _ | Sys_error _ -> None
+;;
+
+let parse_file path =
+  match read_regular_file path with
+  | None -> None
+  | Some contents ->
+    (try
+       match Registry.Dune.of_file { path; contents } with
+       | Ok dune -> instance_of_dune dune
+       | Error _ -> None
+     with
+     | _ -> None)
+;;
+
 let discover ~env =
   let xdg = Xdg.create ~env () in
   let config = Registry.Config.create xdg in
-  let reg = Registry.create config in
-  match Sync_poll.poll reg with
-  | Error _ -> []
-  | Ok _ ->
-    Registry.current reg
-    |> List.filter_map ~f:instance_of_dune
-    |> List.sort ~compare:(fun (a : Instance.t) (b : Instance.t) ->
-      match Path.External.compare a.root b.root with
-      | Eq -> Pid.compare a.pid b.pid
-      | ord -> ord)
+  let dir = Registry.Config.watch_dir config in
+  let entries =
+    try Sys.readdir dir |> Array.to_list with
+    | Sys_error _ | Unix.Unix_error _ -> []
+  in
+  entries
+  |> List.filter ~f:(fun fname ->
+    fname <> "." && fname <> ".." && not (String.starts_with ~prefix:".#" fname))
+  |> List.filter_map ~f:(fun fname -> parse_file (Filename.concat dir fname))
+  |> List.sort ~compare:(fun (a : Instance.t) (b : Instance.t) ->
+    match Path.External.compare a.root b.root with
+    | Eq -> Pid.compare a.pid b.pid
+    | ord -> ord)
 ;;
 
 let format_list = function

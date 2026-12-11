@@ -1121,6 +1121,8 @@ module Trace_view = struct
 end
 
 module Builds_view = struct
+  module Round_id = Monitor_state.Build_round.Id
+
   let parallelism_str ~dur ~process_elapsed =
     match dur, process_elapsed with
     | Some d, Some p ->
@@ -1185,8 +1187,7 @@ module Builds_view = struct
       and+ selected = Lwd.get selected_run
       and+ expanded = Lwd.get expanded_run
       and+ { Drawing.Size.width = w; _ } = term_size in
-      latest_runs
-      := List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.run_id);
+      latest_runs := List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.id);
       match rounds with
       | [] -> Ui.atom (I.string dim_attr "No build rounds recorded yet.")
       | rounds ->
@@ -1207,16 +1208,12 @@ module Builds_view = struct
         let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
         let rows =
           List.concat_map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
-            let is_selected =
-              match selected with
-              | Some id -> Trace_event.Run_id.equal id r.run_id
+            let matches = function
+              | Some id -> Round_id.equal id r.id
               | None -> false
             in
-            let is_expanded =
-              match expanded with
-              | Some id -> Trace_event.Run_id.equal id r.run_id
-              | None -> false
-            in
+            let is_selected = matches selected in
+            let is_expanded = matches expanded in
             let prefix = if is_selected then ">" else " " in
             let run_str =
               Printf.sprintf "%s#%-5d" prefix (Trace_event.Run_id.to_int r.run_id)
@@ -1293,17 +1290,12 @@ module Builds_view = struct
         let dir = if Char.equal c 'n' then `Next else `Prev in
         Lwd.set
           selected_run
-          (step_selection
-             ~equal:Trace_event.Run_id.equal
-             ~dir
-             !latest_runs
-             (Lwd.peek selected_run));
+          (step_selection ~equal:Round_id.equal ~dir !latest_runs (Lwd.peek selected_run));
         `Handled
       | `Enter, _ ->
         let target =
           match Lwd.peek selected_run, !latest_runs with
-          | Some id, runs when List.exists runs ~f:(Trace_event.Run_id.equal id) ->
-            Some id
+          | Some id, runs when List.mem runs id ~equal:Round_id.equal -> Some id
           | _, first :: _ ->
             Lwd.set selected_run (Some first);
             Some first
@@ -1314,7 +1306,7 @@ module Builds_view = struct
          | Some id ->
            let next =
              match Lwd.peek expanded_run with
-             | Some cur when Trace_event.Run_id.equal cur id -> None
+             | Some cur when Round_id.equal cur id -> None
              | _ -> Some id
            in
            Lwd.set expanded_run next;

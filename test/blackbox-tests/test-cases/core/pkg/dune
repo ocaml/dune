@@ -4,6 +4,7 @@
 
 (env
  (_
+  (binaries ../../../utils/curl)
   (env-vars
    (DUNE_DEBUG_PACKAGE_LOGS 1))))
 
@@ -33,6 +34,7 @@
 (cram
  (applies_to sites-plugin.t)
  (deps
+  %{bin:curl}
   (package dune-site)
   (package dune-private-libs)))
 
@@ -120,10 +122,6 @@
   extra-sources.t
   pkg-extract-fail.t
   broken-symlink-in-dependency.t))
-
-(cram
- (deps %{bin:ocaml_index})
- (applies_to ocaml-index-private-lib-gh10985.t))
 
 (cram
  (deps %{bin:unzip})

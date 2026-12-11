@@ -13,12 +13,9 @@
    (NO_COLOR 1))
   (binaries
    ../utils/dune_cmd.exe
-   ../utils/dunepp.exe
    ../utils/merlin_configurations.exe
    ../utils/refmt.exe
-   ../utils/curl
-   ../utils/sherlodoc.exe
-   ../utils/ocaml_index.exe)))
+   ../utils/sherlodoc.exe)))
 
 (cram
  (applies_to :whole_subtree)

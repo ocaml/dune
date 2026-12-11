@@ -1,5 +1,9 @@
 (data_only_dirs lib-pform-fixtures)
 
+(env
+ (_
+  (binaries ../../utils/dunepp.exe)))
+
 (cram
  (applies_to lib.t libexec.t)
  (deps

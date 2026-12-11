@@ -3,17 +3,19 @@ open Import
 type t =
   { url : Loc.t * OpamUrl.t
   ; checksum : (Loc.t * Checksum.t) option
+  ; subpath : Path.Local.t option
   }
 
-let remove_locs { url = _loc, url; checksum } =
+let remove_locs { url = _loc, url; checksum; subpath } =
   { url = Loc.none, url
   ; checksum = Option.map checksum ~f:(fun (_loc, checksum) -> Loc.none, checksum)
+  ; subpath
   }
 ;;
 
 let equal
-      { url = loc, url; checksum }
-      { url = other_loc, other_url; checksum = other_checksum }
+      { url = loc, url; checksum; subpath }
+      { url = other_loc, other_url; checksum = other_checksum; subpath = other_subpath }
   =
   Loc.equal loc other_loc
   && OpamUrl.equal url other_url
@@ -22,13 +24,15 @@ let equal
           Loc.equal loc other_loc && Checksum.equal checksum other_checksum)
        checksum
        other_checksum
+  && Option.equal Path.Local.equal subpath other_subpath
 ;;
 
-let hash { url; checksum } =
-  Tuple.T2.hash
+let hash { url; checksum; subpath } =
+  Tuple.T3.hash
     (Tuple.T2.hash Loc.hash OpamUrl.hash)
     (Option.hash (Tuple.T2.hash Loc.hash Checksum.hash))
-    (url, checksum)
+    (Option.hash Path.Local.hash)
+    (url, checksum, subpath)
 ;;
 
 let fetch_archive_cached =
@@ -66,7 +70,7 @@ let fetch_and_hash_archive_cached (url_loc, url) =
 ;;
 
 let compute_missing_checksum
-      ({ url = url_loc, url; checksum } as fetch)
+      ({ url = url_loc, url; checksum; subpath = _ } as fetch)
       package_name
       ~pinned
   =
@@ -92,7 +96,7 @@ let compute_missing_checksum
            ]);
     fetch_and_hash_archive_cached (url_loc, url)
     >>| Option.map ~f:(fun checksum ->
-      { url = url_loc, url; checksum = Some (Loc.none, checksum) })
+      { fetch with checksum = Some (Loc.none, checksum) })
     >>| Option.value ~default:fetch
 ;;
 
@@ -101,12 +105,21 @@ module Fields = struct
   let fetch = "fetch"
   let url = "url"
   let checksum = "checksum"
+  let subpath = "subpath"
 end
+
+let subpath_of_string ~loc s =
+  OpamFilename.SubPath.of_string s
+  |> OpamFilename.SubPath.normalised_string
+  |> Filename.concat Filename.current_dir_name
+  |> Path.Local.parse_string_exn ~loc
+;;
 
 let decode_fetch =
   let open Decoder in
   let+ url_loc, url = field Fields.url OpamUrl.decode_loc
-  and+ checksum = field_o Fields.checksum (located string) in
+  and+ checksum = field_o Fields.checksum (located string)
+  and+ subpath = field_o Fields.subpath (plain_string subpath_of_string) in
   let checksum =
     match checksum with
     | None -> None
@@ -114,13 +127,13 @@ let decode_fetch =
       let checksum = Checksum.of_string_user_error checksum |> User_error.ok_exn in
       Some (loc, checksum)
   in
-  { url = url_loc, url; checksum }
+  { url = url_loc, url; checksum; subpath }
 ;;
 
 let external_copy (loc, path) =
   let path = Path.External.to_string path in
   let url : OpamUrl.t = { transport = "file"; path; hash = None; backend = `rsync } in
-  { url = loc, url; checksum = None }
+  { url = loc, url; checksum = None; subpath = None }
 ;;
 
 let decode =
@@ -141,10 +154,11 @@ let decode =
     ]
 ;;
 
-let encode_fetch_field { url = _loc, url; checksum } =
+let encode_fetch_field { url = _loc, url; checksum; subpath } =
   let open Encoder in
   [ field Fields.url string (OpamUrl.to_string url)
   ; field_o Fields.checksum Checksum.encode (Option.map checksum ~f:snd)
+  ; field_o Fields.subpath string (Option.map subpath ~f:Path.Local.to_string)
   ]
 ;;
 
@@ -160,6 +174,7 @@ let repr =
     [ Repr.field "url" url_repr ~get:(fun t -> snd t.url)
     ; Repr.field "checksum" (Repr.option Checksum.repr) ~get:(fun t ->
         Option.map t.checksum ~f:snd)
+    ; Repr.field "subpath" (Repr.option Path.Local.repr) ~get:(fun t -> t.subpath)
     ]
 ;;
 
@@ -167,7 +182,7 @@ let to_dyn = Repr.to_dyn repr
 
 let kind t =
   let _, url = t.url in
-  if OpamUrl0.is_local url && url.backend = `rsync
+  if OpamUrl0.is_local url && url.backend = `rsync && Option.is_none t.subpath
   then `Directory_or_archive (Path.External.of_string url.path)
   else `Fetch
 ;;

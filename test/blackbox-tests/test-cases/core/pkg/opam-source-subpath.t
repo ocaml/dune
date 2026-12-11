@@ -1,7 +1,5 @@
 Packages can be built from a directory of their source archive, given by the
-x-subpath extension field of opam 2.0 files (opam's url.subpath; dune reads
-opam files up to version 2.0). Dune should keep it in the lock file and build
-the package from that directory.
+`x-subpath` extension field.
 
   $ mkrepo
 
@@ -12,7 +10,7 @@ A source archive whose package lives in the "sub" directory:
   $ echo "from sub" > _mono/sub/hello.txt
   $ tar czf mono.tar.gz _mono
   $ echo $PWD/mono.tar.gz >> fake-curls
-  $ checksum=md5=$(md5sum mono.tar.gz | cut -f1 -d' ')
+  $ checksum=sha256=$(sha256sum mono.tar.gz | cut -f1 -d' ')
 
   $ mkpkg foo <<EOF
   > x-subpath: "sub"
@@ -35,18 +33,12 @@ A source archive whose package lives in the "sub" directory:
 The subpath is recorded in the lock file:
 
   $ grep subpath ${default_lock_dir}/foo.0.0.1.pkg
-  [1]
+    (subpath sub)))
 
 The package is built from the "sub" directory of the archive:
 
   $ build_pkg foo
-  File "dune.lock/foo.0.0.1.pkg", line 4, characters 30-33:
-  4 |  (all_platforms ((action (run cat hello.txt)))))
-                                    ^^^
-  Error: Logs for package foo
-  cat: hello.txt: No such file or directory
-  
-  [1]
+  from sub
 
 The remaining cases use hand-written lock files.
 
@@ -63,16 +55,26 @@ A local directory source with a subpath:
   >   (subpath sub)))
   > (build (run cat hello.txt))
   > EOF
-  $ build_pkg local-dir 2>&1 | sed -E 's/characters [0-9]+-[0-9]+:/characters N-N:/; s/\^\^\^+/^...^/'
-  File "dune.lock/local-dir.pkg", line 5, characters N-N:
-  5 |   (subpath sub)))
-         ^...^
-  Error: Unknown field "subpath"
-  [1]
+  $ build_pkg local-dir
+  from sub
   $ rm ${default_lock_dir}/local-dir.pkg
 
-A local archive is unpacked straight into the package's source directory, so a
-subpath is not supported there:
+As in opam, the subpath is joined to the source directory, so a leading slash
+does not make it absolute:
+
+  $ make_lockpkg leading-slash <<EOF
+  > (version 0.0.1)
+  > (source
+  >  (fetch
+  >   (url file://$PWD/_mono)
+  >   (subpath /sub)))
+  > (build (run cat hello.txt))
+  > EOF
+  $ build_pkg leading-slash
+  from sub
+  $ rm ${default_lock_dir}/leading-slash.pkg
+
+A local archive source with a subpath:
 
   $ make_lockpkg local-archive <<EOF
   > (version 0.0.1)
@@ -82,12 +84,8 @@ subpath is not supported there:
   >   (subpath sub)))
   > (build (run cat hello.txt))
   > EOF
-  $ build_pkg local-archive 2>&1 | sed -E 's/characters [0-9]+-[0-9]+:/characters N-N:/; s/\^\^\^+/^...^/'
-  File "dune.lock/local-archive.pkg", line 5, characters N-N:
-  5 |   (subpath sub)))
-         ^...^
-  Error: Unknown field "subpath"
-  [1]
+  $ build_pkg local-archive
+  from sub
   $ rm ${default_lock_dir}/local-archive.pkg
 
 A subpath may not point outside of the source:
@@ -100,9 +98,9 @@ A subpath may not point outside of the source:
   >   (checksum $checksum)
   >   (subpath ../sub)))
   > EOF
-  $ build_pkg escape 2>&1 | sed -E 's/characters [0-9]+-[0-9]+:/characters N-N:/; s/\^\^\^+/^...^/'
-  File "dune.lock/escape.pkg", line 6, characters N-N:
+  $ build_pkg escape
+  File "dune.lock/escape.pkg", line 6, characters 11-17:
   6 |   (subpath ../sub)))
-         ^...^
-  Error: Unknown field "subpath"
+                 ^^^^^^
+  Error: path outside the workspace: ./../sub from .
   [1]

@@ -79,6 +79,24 @@ let step_selection ~equal ~dir items current =
           Some arr.(next_idx)))
 ;;
 
+let append_uchar text uchar =
+  let buffer = Buffer.create (String.length text + 4) in
+  Buffer.add_string buffer text;
+  Buffer.add_utf_8_uchar buffer uchar;
+  Buffer.contents buffer
+;;
+
+let backspace_utf_8 text =
+  let len = String.length text in
+  if len = 0
+  then text
+  else (
+    let rec start pos =
+      if pos > 0 && Char.code text.[pos] land 0xc0 = 0x80 then start (pos - 1) else pos
+    in
+    String.sub text ~pos:0 ~len:(start (len - 1)))
+;;
+
 module Filter_bar = struct
   type state =
     | Inactive
@@ -120,12 +138,11 @@ module Filter_bar = struct
       (match key with
        | `Escape, _ -> Lwd.set t Inactive
        | `Enter, _ -> Lwd.set t (if String.is_empty q then Inactive else Active q)
-       | `Backspace, _ ->
-         let len = String.length q in
-         if len > 0 then Lwd.set t (Editing (String.sub q ~pos:0 ~len:(len - 1)))
+       | `Backspace, _ -> Lwd.set t (Editing (backspace_utf_8 q))
        | `ASCII 'u', [ `Ctrl ] -> Lwd.set t (Editing "")
        | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
          Lwd.set t (Editing (q ^ String.make 1 c))
+       | `Uchar uchar, [] -> Lwd.set t (Editing (append_uchar q uchar))
        | _ -> ());
       `Handled
     | Inactive ->
@@ -1860,9 +1877,7 @@ module Build_prompt = struct
                Monitor_state.enqueue_action state (Build_targets targets);
                `Handled)
           | `Backspace, _ ->
-            let s = Lwd.peek input in
-            let len = String.length s in
-            if len > 0 then Lwd.set input (String.sub s ~pos:0 ~len:(len - 1));
+            Lwd.set input (backspace_utf_8 (Lwd.peek input));
             Lwd.set selected_preset None;
             `Handled
           | `ASCII 'u', [ `Ctrl ] ->
@@ -1889,6 +1904,10 @@ module Build_prompt = struct
             `Handled
           | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
             Lwd.set input (Lwd.peek input ^ String.make 1 c);
+            Lwd.set selected_preset None;
+            `Handled
+          | `Uchar uchar, [] ->
+            Lwd.set input (append_uchar (Lwd.peek input) uchar);
             Lwd.set selected_preset None;
             `Handled
           | _ -> `Handled

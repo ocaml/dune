@@ -100,22 +100,16 @@ Regression tests for enabled_if validation and opam available generation.
 Boolean constants should generate opam booleans, not quoted strings:
 
   $ gen_available 'true'
-  available: "true"
+  available: true
   $ gen_available 'false'
-  available: "false"
+  available: false
 
 Empty and singleton logical operators:
 
   $ gen_available '(and)'
-  Error: logical operations with no arguments are not supported
-  -> required by _build/default/foo.opam
-  -> required by alias opam
-  [1]
+  available: true
   $ gen_available '(or)'
-  Error: logical operations with no arguments are not supported
-  -> required by _build/default/foo.opam
-  -> required by alias opam
-  [1]
+  available: false
   $ gen_available '(and (= %{os} linux))'
   available: os = "linux"
   $ gen_available '(or (= %{os} linux))'
@@ -124,15 +118,14 @@ Empty and singleton logical operators:
 Negation of comparisons should be parenthesized:
 
   $ gen_available '(not (= %{os} linux))'
-  available: !os = "linux"
+  available: !(os = "linux")
 
 Interpolated strings and literal percent signs:
 
-  $ gen_available '(= "%{os}-%{architecture}" "linux-x86_64")' 2>&1 | grep -o 'Assertion'
-  Assertion
-  [1]
+  $ gen_available '(= "%{os}-%{architecture}" "linux-x86_64")'
+  available: "%{os}%-%{arch}%" = "linux-x86_64"
   $ gen_available '(= %{os_version} "100%")'
-  available: os-version = "100%"
+  available: os-version = "100%%"
 
 Unknown variables behind short-circuiting must be rejected at parse time:
 

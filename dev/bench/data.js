@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796996872198,
+  "lastUpdate": 1796997157279,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517307,6 +517307,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4417030685733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3f65933e1ff13dc1c49c3fa631be6d31619dbb08",
+          "message": "ci: run bootstrap and microbenchmark builds after core tests on PRs (#17767)\n\nWait for the Linux core tests to pass before starting the three OCaml\nbootstrap checks and the microbenchmark build on pull requests. This\nsaves runner time when core fails. On `main`, all four checks still run\nalongside core.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T14:35:19+01:00",
+          "tree_id": "ff5c4a69c8f6dec1b77264085e31eb2aa7de2c09",
+          "url": "https://github.com/ocaml/dune/commit/3f65933e1ff13dc1c49c3fa631be6d31619dbb08"
+        },
+        "date": 1796997155813,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 54.408449123333334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46208436234,
             "unit": "seconds"
           }
         ]

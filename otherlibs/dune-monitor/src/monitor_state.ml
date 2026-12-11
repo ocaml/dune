@@ -185,6 +185,7 @@ type t =
   ; trace_summary : Trace_summary.t Lwd.var
   ; build_rounds : Build_round.t list Lwd.var
   ; mutable pending_triggers : string list
+  ; promoted_files : String.Set.t Lwd.var
   ; active_tab : Tab.t Lwd.var
   ; now : Time.t Lwd.var
   ; toast : Toast.t option Lwd.var
@@ -207,6 +208,7 @@ let create () =
   ; trace_summary = Lwd.var Trace_summary.empty
   ; build_rounds = Lwd.var []
   ; pending_triggers = []
+  ; promoted_files = Lwd.var String.Set.empty
   ; active_tab = Lwd.var Tab.Diagnostics
   ; now = Lwd.var (Time.now ())
   ; toast = Lwd.var None
@@ -221,6 +223,7 @@ let jobs t = Lwd.get t.jobs
 let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let build_rounds t = Lwd.get t.build_rounds
+let promoted_files t = Lwd.get t.promoted_files
 let active_tab t = Lwd.get t.active_tab
 let now t = Lwd.get t.now
 let toast t = Lwd.get t.toast
@@ -319,6 +322,8 @@ let clear_rpc_state t =
   Lwd.set t.diagnostics [];
   Lwd.set t.jobs [];
   Lwd.set t.progress Progress.Waiting;
+  if not (String.Set.is_empty (Lwd.peek t.promoted_files))
+  then Lwd.set t.promoted_files String.Set.empty;
   set_rpc_health t Unknown;
   Lwt_stream.junk_available t.action_stream
 ;;
@@ -333,6 +338,8 @@ let reset_trace t =
   t.pending_triggers <- [];
   Lwd.set t.trace_events [];
   Lwd.set t.build_rounds [];
+  if not (String.Set.is_empty (Lwd.peek t.promoted_files))
+  then Lwd.set t.promoted_files String.Set.empty;
   Lwd.set t.trace_summary { Trace_summary.empty with trace_path = summary.trace_path }
 ;;
 
@@ -438,17 +445,24 @@ let update_build_rounds t rounds (event : Trace_event.t) =
 let add_trace_events t = function
   | [] -> ()
   | new_events ->
-    let events, summary, rounds, rounds_changed =
+    let events, summary, rounds, rounds_changed, promoted, promoted_changed =
       List.fold_left
         new_events
         ~init:
           ( Lwd.peek t.trace_events
           , Lwd.peek t.trace_summary
           , Lwd.peek t.build_rounds
+          , false
+          , Lwd.peek t.promoted_files
           , false )
         ~f:
           (fun
-            (events, (s : Trace_summary.t), rounds, rounds_changed)
+            ( events
+            , (s : Trace_summary.t)
+            , rounds
+            , rounds_changed
+            , promoted
+            , promoted_changed )
             (event : Trace_event.t) ->
           let cache_stats =
             match event.kind with
@@ -476,7 +490,19 @@ let add_trace_events t = function
             | File_watcher (Warning w) -> Some w
             | _ -> s.watcher_warning
           in
-          let rounds, changed = update_build_rounds t rounds event in
+          let rounds, r_changed = update_build_rounds t rounds event in
+          let promoted, p_changed =
+            match event.kind with
+            | Promote { dst = Some dst; _ } ->
+              if String.Set.mem promoted dst
+              then promoted, false
+              else String.Set.add promoted dst, true
+            | Build_start _ ->
+              if String.Set.is_empty promoted
+              then promoted, false
+              else String.Set.empty, true
+            | _ -> promoted, false
+          in
           let summary : Trace_summary.t =
             { s with
               total_events = s.total_events + 1
@@ -486,7 +512,12 @@ let add_trace_events t = function
             ; watcher_warning
             }
           in
-          event :: events, summary, rounds, rounds_changed || changed)
+          ( event :: events
+          , summary
+          , rounds
+          , rounds_changed || r_changed
+          , promoted
+          , promoted_changed || p_changed ))
     in
     let events =
       match List.truncate ~max_length:max_trace_events events with
@@ -494,7 +525,8 @@ let add_trace_events t = function
     in
     Lwd.set t.trace_events events;
     Lwd.set t.trace_summary summary;
-    if rounds_changed then Lwd.set t.build_rounds rounds
+    if rounds_changed then Lwd.set t.build_rounds rounds;
+    if promoted_changed then Lwd.set t.promoted_files promoted
 ;;
 
 let set_active_tab t tab = Lwd.set t.active_tab tab

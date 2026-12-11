@@ -100,6 +100,7 @@ val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
 val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val build_rounds : t -> Build_round.t list Lwd.t
+val promoted_files : t -> String.Set.t Lwd.t
 val active_tab : t -> Tab.t Lwd.t
 val now : t -> Time.t Lwd.t
 val toast : t -> Toast.t option Lwd.t

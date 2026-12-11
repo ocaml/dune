@@ -243,6 +243,12 @@ module Diagnostics_view = struct
             Some ids.(next_idx)))
   ;;
 
+  let is_file_promoted promoted in_source =
+    String.Set.mem promoted in_source
+    || String.Set.exists promoted ~f:(fun dst ->
+      String.ends_with ~suffix:("/" ^ dst) in_source)
+  ;;
+
   type handle =
     { ui : Ui.t Lwd.t
     ; selected : unit -> Diagnostic.t option
@@ -260,6 +266,7 @@ module Diagnostics_view = struct
     let selected_id = Lwd.var None in
     let diff_preview = Lwd.var (None : (Diagnostic.Id.t * I.t) option) in
     let visible_diags_ref = ref [] in
+    let diag_y_offsets = ref Diagnostic_id_map.empty in
     let render_cache = ref Diagnostic_id_map.empty in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let message_images =
@@ -315,10 +322,12 @@ module Diagnostics_view = struct
       and+ _ = Lwd.get collapse_version
       and+ selected = Lwd.get selected_id
       and+ diff_state = Lwd.get diff_preview
+      and+ promoted = Monitor_state.promoted_files state
       and+ { Drawing.Size.width = t_width; _ } = term_size in
       let collapse_state = !collapse in
       match messages with
       | [] ->
+        diag_y_offsets := Diagnostic_id_map.empty;
         let msg =
           if not (String.is_empty query)
           then
@@ -341,88 +350,109 @@ module Diagnostics_view = struct
             ~f:(fun acc (_, img) -> max acc (I.width img))
           |> max t_width
         in
-        let rendered =
-          List.mapi messages ~f:(fun index ((diag : Diagnostic.t), msg) ->
-            let id = diag.id in
-            let is_hidden = Collapse_state.is_hidden collapse_state id in
-            let is_selected =
-              match selected with
-              | Some sel -> Ordering.is_eq (Diagnostic.Id.compare sel id)
-              | None -> false
-            in
-            let cursor = if is_selected then I.string active_tab_attr ">" else I.empty in
-            let status =
-              I.hcat
-                [ I.uchar divider_attr (Uchar.of_char '[') 1 1
-                ; I.string user_feedback_attr (string_of_int (index + 1))
-                ; I.string divider_attr "/"
-                ; I.string user_feedback_attr (string_of_int total)
-                ; I.uchar divider_attr (Uchar.of_char ']') 1 1
-                ]
-            in
-            let severity_badge =
-              match diag.severity with
-              | Some Warning -> I.string helper_attr "[WARN]"
-              | Some Error | None -> I.empty
-            in
-            let promo_badge =
-              match diag.promotion with
-              | [] -> I.empty
-              | _ -> I.string user_feedback_attr "[PROMOTABLE]"
-            in
-            let toggle_indicator =
-              I.hcat
-                [ I.uchar divider_attr (Uchar.of_char '[') 1 1
-                ; I.string helper_attr (if is_hidden then "+" else "-")
-                ; I.uchar divider_attr (Uchar.of_char ']') 1 1
-                ]
-            in
-            let synopsis =
-              if is_hidden
-              then
+        let _, offsets, rendered_rev =
+          List.fold_left
+            messages
+            ~init:(0, Diagnostic_id_map.empty, [])
+            ~f:(fun (y, offsets, acc) ((diag : Diagnostic.t), msg) ->
+              let index = List.length acc in
+              let id = diag.id in
+              let is_hidden = Collapse_state.is_hidden collapse_state id in
+              let is_selected =
+                match selected with
+                | Some sel -> Ordering.is_eq (Diagnostic.Id.compare sel id)
+                | None -> false
+              in
+              let cursor =
+                if is_selected then I.string active_tab_attr ">" else I.empty
+              in
+              let status =
                 I.hcat
-                  [ I.hpad 1 0 @@ I.uchar divider_attr (Uchar.of_char '[') 1 1
-                  ; synopsis_of_image ~attr:helper_attr ~t_width msg
+                  [ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                  ; I.string user_feedback_attr (string_of_int (index + 1))
+                  ; I.string divider_attr "/"
+                  ; I.string user_feedback_attr (string_of_int total)
                   ; I.uchar divider_attr (Uchar.of_char ']') 1 1
                   ]
-              else I.empty
-            in
-            let toggle_start = if is_selected then 1 else 0 in
-            let mouse_handler ~x ~y = function
-              | `Left when toggle_start <= x && x < toggle_start + 3 && y = 0 ->
-                update_collapse (fun c -> Collapse_state.toggle_one c id);
-                `Handled
-              | `Left when y = 0 ->
-                Lwd.set selected_id (Some id);
-                `Handled
-              | _ -> `Unhandled
-            in
-            let header =
-              Ui.atom
-              @@ I.zcat
-                   I.
-                     [ I.hsnap
-                         ~align:`Left
-                         max_w
-                         (cursor
-                          <|> toggle_indicator
-                          <|> status
-                          <|> severity_badge
-                          <|> promo_badge
-                          <|> synopsis)
-                     ; Drawing.horizontal_rule ~w:max_w ~attr:divider_attr
-                     ]
-              |> Ui.mouse_area mouse_handler
-            in
-            if is_hidden
-            then header
-            else (
-              match diff_state with
-              | Some (diff_id, diff_img)
-                when Ordering.is_eq (Diagnostic.Id.compare diff_id id) ->
-                Ui.vcat [ header; Ui.atom msg; Ui.atom diff_img ]
-              | _ -> Ui.vcat [ header; Ui.atom msg ]))
+              in
+              let severity_badge =
+                match diag.severity with
+                | Some Warning -> I.string helper_attr "[WARN]"
+                | Some Error | None -> I.empty
+              in
+              let promo_badge =
+                match diag.promotion with
+                | [] -> I.empty
+                | promos ->
+                  let all_promoted =
+                    List.for_all
+                      promos
+                      ~f:(fun (p : Dune_rpc.Private.Diagnostic.Promotion.t) ->
+                        is_file_promoted promoted p.in_source)
+                  in
+                  if all_promoted
+                  then I.string ok_attr "[PROMOTED]"
+                  else I.string user_feedback_attr "[PROMOTABLE]"
+              in
+              let toggle_indicator =
+                I.hcat
+                  [ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                  ; I.string helper_attr (if is_hidden then "+" else "-")
+                  ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                  ]
+              in
+              let synopsis =
+                if is_hidden
+                then
+                  I.hcat
+                    [ I.hpad 1 0 @@ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                    ; synopsis_of_image ~attr:helper_attr ~t_width msg
+                    ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                    ]
+                else I.empty
+              in
+              let toggle_start = if is_selected then 1 else 0 in
+              let mouse_handler ~x ~y = function
+                | `Left when toggle_start <= x && x < toggle_start + 3 && y = 0 ->
+                  update_collapse (fun c -> Collapse_state.toggle_one c id);
+                  `Handled
+                | `Left when y = 0 ->
+                  Lwd.set selected_id (Some id);
+                  `Handled
+                | _ -> `Unhandled
+              in
+              let header =
+                Ui.atom
+                @@ I.zcat
+                     I.
+                       [ I.hsnap
+                           ~align:`Left
+                           max_w
+                           (cursor
+                            <|> toggle_indicator
+                            <|> status
+                            <|> severity_badge
+                            <|> promo_badge
+                            <|> synopsis)
+                       ; Drawing.horizontal_rule ~w:max_w ~attr:divider_attr
+                       ]
+                |> Ui.mouse_area mouse_handler
+              in
+              let node =
+                if is_hidden
+                then header
+                else (
+                  match diff_state with
+                  | Some (diff_id, diff_img)
+                    when Ordering.is_eq (Diagnostic.Id.compare diff_id id) ->
+                    Ui.vcat [ header; Ui.atom msg; Ui.atom diff_img ]
+                  | _ -> Ui.vcat [ header; Ui.atom msg ])
+              in
+              let offsets = Diagnostic_id_map.set offsets id y in
+              y + Ui.layout_height node, offsets, node :: acc)
         in
+        diag_y_offsets := offsets;
+        let rendered = List.rev rendered_rev in
         Ui.vcat
           (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
     in
@@ -451,17 +481,21 @@ module Diagnostics_view = struct
              let visible =
                List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
              in
-             Lwd.set
-               selected_id
-               (step_selection ~dir:`Next ~visible (Lwd.peek selected_id));
+             let next = step_selection ~dir:`Next ~visible (Lwd.peek selected_id) in
+             Lwd.set selected_id next;
+             Option.iter next ~f:(fun id ->
+               Option.iter (Diagnostic_id_map.find !diag_y_offsets id) ~f:(fun y ->
+                 sb.scroll_to ~y));
              `Handled
            | `ASCII 'N', _ ->
              let visible =
                List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
              in
-             Lwd.set
-               selected_id
-               (step_selection ~dir:`Prev ~visible (Lwd.peek selected_id));
+             let next = step_selection ~dir:`Prev ~visible (Lwd.peek selected_id) in
+             Lwd.set selected_id next;
+             Option.iter next ~f:(fun id ->
+               Option.iter (Diagnostic_id_map.find !diag_y_offsets id) ~f:(fun y ->
+                 sb.scroll_to ~y));
              `Handled
            | `ASCII 'd', _ ->
              (match selected () with

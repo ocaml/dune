@@ -1,5 +1,6 @@
 (env
  (_
+  (binaries ../../utils/melc_stdlib_prefix.exe)
   (env-vars
    (DUNE_SANDBOX symlink))))
 

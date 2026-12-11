@@ -73,26 +73,120 @@ let%expect_test "scroll offsets move content, resize, and shrink cleanly" =
     {|
     |abcd |
     |klmn |
-    |     |
-    |klmn |
-    |uvwx |
-    |     |
-    |qrst |
-    |0123 |
-    |     |
-    |nopqrst |
+    | ▋   |
+    |klmn▆|
+    |uvwx▆|
+    | ▋   |
+    |qrst▆|
+    |0123▆|
+    |  ▍  |
+    |nopqrst▄|
     |xyz0123 |
     |789ABCD |
-    |        |
+    |  ▏     |
     |abcdefg |
-    |klmnopq |
+    |klmnopq▄|
     |uvwxyz0 |
-    |        |
+    |    ▉   |
     |ok      |
     |        |
     |        |
     |        |
     |}]
+;;
+
+let render_cell cap image =
+  let buf = Buffer.create 32 in
+  Notty.Render.to_buffer buf cap (0, 0) (1, 1) image;
+  Buffer.contents buf
+;;
+
+let cell_at (x, y) image = I.crop ~l:x ~t:y image
+
+(* The same partial block can represent opposite ends of the thumb depending
+   on which color is ink. *)
+let describe_thumb_cell pos image =
+  let image = cell_at pos image in
+  let glyph = render_cell Notty.Cap.dumb image in
+  let colored = render_cell Notty.Cap.ansi image in
+  let matches attr =
+    String.equal colored (render_cell Notty.Cap.ansi (I.string attr glyph))
+  in
+  let thumb = A.gray 7 in
+  let track = A.gray 4 in
+  if String.equal glyph " " && matches (A.bg thumb)
+  then "#"
+  else if String.equal glyph " " && matches (A.bg track)
+  then "."
+  else if matches A.(fg thumb ++ bg track)
+  then "+" ^ glyph
+  else if matches A.(fg track ++ bg thumb)
+  then "-" ^ glyph
+  else Printf.sprintf "unexpected %S" colored
+;;
+
+let%expect_test "scrollbar coverage on both axes" =
+  let show ~visible ~total offsets =
+    let root =
+      Lwd.observe
+        (Scrollbox.make
+           (Lwd.var Scrollbox.State.init)
+           (Lwd.return (Ui.atom (I.char A.empty 'x' total total))))
+    in
+    let renderer = Renderer.make () in
+    let rec draw () =
+      let sb = Lwd.quick_sample root in
+      Renderer.update renderer (visible + 1, visible + 1) sb.ui;
+      let image = Renderer.image renderer in
+      if Lwd.is_damaged root then draw () else image
+    in
+    ignore (draw ());
+    ignore
+      (List.fold_left offsets ~init:0 ~f:(fun prev offset ->
+         for _ = prev + 1 to offset do
+           (Lwd.quick_sample root).hscroll ~dir:`Right
+         done;
+         (Lwd.quick_sample root).scroll_to ~y:offset;
+         let image = draw () in
+         let bar pos =
+           List.init visible ~f:(fun i -> describe_thumb_cell (pos i) image)
+           |> String.concat ~sep:""
+         in
+         printfn
+           "%2d: %s | %s"
+           offset
+           (bar (fun i -> i, visible))
+           (bar (fun i -> visible, i));
+         offset));
+    Lwd.quick_release root
+  in
+  show ~visible:8 ~total:64 [ 0; 1; 2; 3; 4; 5; 6; 7; 8; 55; 56 ];
+  show ~visible:4 ~total:10 [ 0; 1; 2; 3; 6 ];
+  show ~visible:2 ~total:64 [ 0; 31; 62 ];
+  show ~visible:1 ~total:64 [ 0; 63 ];
+  [%expect
+    {|
+     0: #....... | #.......
+     1: -▏+▏...... | +▇-▇......
+     2: -▎+▎...... | +▆-▆......
+     3: -▍+▍...... | +▅-▅......
+     4: -▌+▌...... | +▄-▄......
+     5: -▋+▋...... | +▃-▃......
+     6: -▊+▊...... | +▂-▂......
+     7: -▉+▉...... | +▁-▁......
+     8: .#...... | .#......
+    55: ......-▉+▉ | ......+▁-▁
+    56: .......# | .......#
+     0: #+▋.. | #-▃..
+     1: -▍#.. | +▅#..
+     2: -▊#+▍. | +▂#-▅.
+     3: .-▎+▉. | .+▆-▁.
+     6: ..-▍# | ..+▅#
+     0: #. | #.
+    31: -▌+▌ | +▄-▄
+    62: .# | .#
+     0: # | #
+    63: # | # |}]
 ;;
 
 let%expect_test "scrollbar click, drag, and wheel move content" =
@@ -201,28 +295,28 @@ let exercise_scrollbar axis ~track ~padding ~grab =
     let image = Renderer.image renderer in
     if Lwd.is_damaged root then draw () else image
   in
-  let cell cap image (x, y) =
-    let image =
-      I.crop ~l:x ~t:y image |> I.hsnap 1 ~align:`Left |> I.vsnap 1 ~align:`Top
-    in
-    let buffer = Buffer.create 32 in
-    Notty.Render.to_buffer buffer cap (0, 0) (1, 1) image;
-    Buffer.contents buffer
-  in
+  let content image = render_cell Notty.Cap.dumb (cell_at (xy padding 0) image) in
   let print label =
     let image = draw () in
-    let thumb = cell Notty.Cap.ansi (I.char A.(bg (gray 7)) ' ' 1 1) (0, 0) in
     let bar =
-      String.init track ~f:(fun i ->
-        if String.equal (cell Notty.Cap.ansi image (xy (padding + i) 1)) thumb
-        then '#'
-        else '.')
+      List.init track ~f:(fun i -> describe_thumb_cell (xy (padding + i) 1) image)
+      |> String.concat ~sep:""
     in
-    printfn "%s: %s |%s|" label (cell Notty.Cap.dumb image (xy padding 0)) bar
+    printfn "%s: %s |%s|" label (content image) bar
   in
   let mouse event i =
     let result = Renderer.dispatch_mouse renderer (event, xy (padding + i) 1, []) in
     assert (result = `Handled)
+  in
+  let drag_edge edge endpoint =
+    mouse (`Press `Left) edge;
+    mouse `Drag edge;
+    print "same edge";
+    mouse `Drag endpoint;
+    print "edge to endpoint";
+    mouse `Drag edge;
+    mouse `Release edge;
+    print "back at edge"
   in
   print "start";
   let sb = Lwd.quick_sample root in
@@ -230,6 +324,7 @@ let exercise_scrollbar axis ~track ~padding ~grab =
    | `Horizontal -> sb.hscroll ~dir:`Right
    | `Vertical -> sb.vscroll ~dir:`Down);
   print "step";
+  if track = 8 then drag_edge 2 7;
   mouse (`Press `Left) grab;
   mouse `Drag grab;
   print "same cell";
@@ -244,6 +339,14 @@ let exercise_scrollbar axis ~track ~padding ~grab =
   mouse `Drag track;
   print "past end";
   mouse `Release track;
+  if track = 8
+  then (
+    let sb = Lwd.quick_sample root in
+    (match axis with
+     | `Horizontal -> sb.hscroll ~dir:`Left
+     | `Vertical -> sb.vscroll ~dir:`Up);
+    print "step back";
+    drag_edge 5 0);
   Lwd.quick_release root
 ;;
 
@@ -253,19 +356,33 @@ let%expect_test "thumb geometry and anchored dragging in padded panes" =
   [%expect
     {|
     start: a |##......|
-    step: b |##......|
-    same cell: b |##......|
-    middle: m |...##...|
+    step: b |-▎#+▎.....|
+    same edge: b |-▎#+▎.....|
+    edge to endpoint: y |......##|
+    back at edge: b |-▎#+▎.....|
+    same cell: b |-▎#+▎.....|
+    middle: n |...-▎#+▎..|
     end: y |......##|
     start again: a |##......|
     past end: y |......##|
+    step back: x |.....-▊#+▊|
+    same edge: x |.....-▊#+▊|
+    edge to endpoint: a |##......|
+    back at edge: x |.....-▊#+▊|
     start: a |##......|
-    step: b |##......|
-    same cell: b |##......|
-    middle: m |...##...|
+    step: b |+▆#-▆.....|
+    same edge: b |+▆#-▆.....|
+    edge to endpoint: y |......##|
+    back at edge: b |+▆#-▆.....|
+    same cell: b |+▆#-▆.....|
+    middle: n |...+▆#-▆..|
     end: y |......##|
     start again: a |##......|
     past end: y |......##|
+    step back: x |.....+▂#-▂|
+    same edge: x |.....+▂#-▂|
+    edge to endpoint: a |##......|
+    back at edge: x |.....+▂#-▂|
     |}]
 ;;
 
@@ -401,17 +518,17 @@ let%expect_test "single scrollbars and cross-axis scrollbar visibility" =
   [%expect
     {|
     |abc   |
-    |def   |
+    |def  ▂|
     |ghi   |
     |abcdef|
     |      |
-    |      |
+    |   ▋  |
     |abcde |
     |ghijk |
-    |      |
+    |    ▏ |
     |abcde |
-    |klmno |
-    |      |
+    |klmno▅|
+    |  ▌   |
     |}]
 ;;
 

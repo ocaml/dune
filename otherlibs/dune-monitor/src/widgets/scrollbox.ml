@@ -18,8 +18,54 @@ let adjust_offset visible total off =
 ;;
 
 let decr_if x cond = if cond then max 0 (x - 1) else x
-let scrollbar_bg = Notty.A.gray 4
-let scrollbar_fg = Notty.A.gray 7
+
+module Thumb_image = struct
+  let track = A.gray 4
+  let thumb = A.gray 7
+  let thumb_ink = A.(fg thumb ++ bg track)
+  let track_ink = A.(fg track ++ bg thumb)
+
+  (* [start, stop) is measured in eighths of a cell. The minimum thumb
+     length is one cell, so its two partial edges can never share a cell. *)
+  let render axis ~visible ~start ~stop =
+    let solid n color =
+      let w, h =
+        match axis with
+        | `Horizontal -> n, 1
+        | `Vertical -> 1, n
+      in
+      I.char (A.bg color) ' ' w h
+    in
+    let edge pos ~leading =
+      let split = pos mod 8 in
+      if split = 0
+      then I.empty
+      else (
+        (* U+258F..U+2589 fill from the left; U+2581..U+2587 fill from
+           the bottom. Paint track ink on a thumb background for the
+           complementary right/top blocks. *)
+        let code, attr =
+          match axis with
+          | `Horizontal -> 0x2590 - split, if leading then track_ink else thumb_ink
+          | `Vertical -> 0x2588 - split, if leading then thumb_ink else track_ink
+        in
+        I.uchar attr (Uchar.of_int code) 1 1)
+    in
+    let cat =
+      match axis with
+      | `Horizontal -> I.hcat
+      | `Vertical -> I.vcat
+    in
+    cat
+      [ solid (start / 8) track
+      ; edge start ~leading:true
+      ; solid ((stop / 8) - ((start + 7) / 8)) thumb
+      ; edge stop ~leading:false
+      ; solid (visible - ((stop + 7) / 8)) track
+      ]
+  ;;
+end
+
 let scrollbar_click_step = 3
 let scrollbar_wheel_step = 8
 
@@ -32,24 +78,28 @@ let scroll visible offset ~set ~dir =
   set (offset + (dir * max 1 (visible / scrollbar_wheel_step)))
 ;;
 
-let scrollbar visible total offset ~set ~render ~mouse_position ~join =
+let scrollbar axis visible total offset ~set ~mouse_position =
   if visible <= 0 || total <= visible
   then Ui.empty
   else (
-    let handle = max 1 (visible * visible / total) in
-    let travel = visible - handle in
+    let scale value ~from ~into =
+      int_of_float ((float_of_int value /. float_of_int from *. float_of_int into) +. 0.5)
+    in
+    let track = 8 * visible in
+    let length = max 8 (scale visible ~from:total ~into:track) in
+    let travel = track - length in
     let max_offset = total - visible in
-    let prefix = offset * travel / max_offset in
-    let suffix = travel - prefix in
+    let start = scale offset ~from:max_offset ~into:travel in
+    let stop = start + length in
     let origin = ref 0 in
     let mouse_handler ~x ~y = function
       | `Left ->
         let position = mouse_position ~x ~y in
-        if position < prefix
+        if position < start / 8
         then (
           set (offset - max 1 (visible / scrollbar_click_step));
           `Handled)
-        else if position >= prefix + handle
+        else if position >= (stop + 7) / 8
         then (
           set (offset + max 1 (visible / scrollbar_click_step));
           `Handled)
@@ -70,43 +120,25 @@ let scrollbar visible total offset ~set ~render ~mouse_position ~join =
                   else if cursor = position
                   then set offset
                   else (
-                    let target = min travel (max 0 (prefix + (cursor - position))) in
-                    (* Round up to the first offset that draws at [target]. *)
-                    set (((target * max_offset) + travel - 1) / travel))))
+                    let delta = 8 * (cursor - position) in
+                    let target = min travel (max 0 (start + delta)) in
+                    set (scale target ~from:travel ~into:max_offset))))
             , fun ~x:_ ~y:_ -> () ))
       | `Scroll dir ->
         scroll visible offset ~set ~dir;
         `Handled
       | _ -> `Unhandled
     in
-    Ui.mouse_area
-      mouse_handler
-      (join
-         (render prefix scrollbar_bg)
-         (join (render handle scrollbar_fg) (render suffix scrollbar_bg)))
+    Ui.mouse_area mouse_handler (Ui.atom (Thumb_image.render axis ~visible ~start ~stop))
     |> Ui.permanent_sensor (fun ~x ~y ~w:_ ~h:_ () -> origin := mouse_position ~x ~y))
 ;;
 
 let hscrollbar visible total offset ~set =
-  scrollbar
-    visible
-    total
-    offset
-    ~set
-    ~render:(fun size color -> Ui.atom Notty.(I.char (A.bg color) ' ' size 1))
-    ~mouse_position:(fun ~x ~y:_ -> x)
-    ~join:Ui.join_x
+  scrollbar `Horizontal visible total offset ~set ~mouse_position:(fun ~x ~y:_ -> x)
 ;;
 
 let vscrollbar visible total offset ~set =
-  scrollbar
-    visible
-    total
-    offset
-    ~set
-    ~render:(fun size color -> Ui.atom Notty.(I.char (A.bg color) ' ' 1 size))
-    ~mouse_position:(fun ~x:_ ~y -> y)
-    ~join:Ui.join_y
+  scrollbar `Vertical visible total offset ~set ~mouse_position:(fun ~x:_ ~y -> y)
 ;;
 
 type t =

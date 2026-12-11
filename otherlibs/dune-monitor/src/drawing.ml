@@ -226,45 +226,53 @@ module Unicode = struct
   let box_drawings_vertical_single_and_left_double = Uchar.of_int 0x2561
 end
 
-let horizontal_rule ~attr ~w = I.uchar attr Unicode.horizontal_bar w 1
+let glyph ~ascii char unicode = if ascii then Uchar.of_char char else unicode
 
-let border_box ~attr image =
+let horizontal_rule ~ascii ~attr ~w =
+  I.uchar attr (glyph ~ascii '-' Unicode.horizontal_bar) w 1
+;;
+
+let border_box ~ascii ~attr image =
   let w, h = I.(width image, height image) in
-  let horiz = I.uchar attr Unicode.box_drawings_double_horizontal w 1 in
-  let vert = I.uchar attr Unicode.box_drawings_double_vertical 1 h in
+  let horiz =
+    I.uchar attr (glyph ~ascii '-' Unicode.box_drawings_double_horizontal) w 1
+  in
+  let vert = I.uchar attr (glyph ~ascii '|' Unicode.box_drawings_double_vertical) 1 h in
   let top =
     I.hcat
-      [ I.uchar attr Unicode.box_drawings_double_down_and_right 1 1
+      [ I.uchar attr (glyph ~ascii '+' Unicode.box_drawings_double_down_and_right) 1 1
       ; horiz
-      ; I.uchar attr Unicode.box_drawings_double_down_and_left 1 1
+      ; I.uchar attr (glyph ~ascii '+' Unicode.box_drawings_double_down_and_left) 1 1
       ]
   in
   let middle = I.hcat [ vert; image; vert ] in
   let bottom =
     I.hcat
-      [ I.uchar attr Unicode.box_drawings_double_up_and_right 1 1
+      [ I.uchar attr (glyph ~ascii '+' Unicode.box_drawings_double_up_and_right) 1 1
       ; horiz
-      ; I.uchar attr Unicode.box_drawings_double_up_and_left 1 1
+      ; I.uchar attr (glyph ~ascii '+' Unicode.box_drawings_double_up_and_left) 1 1
       ]
   in
   I.(vcat [ top; middle; bottom ] </> char A.empty ' ' (w + 2) (h + 2))
 ;;
 
-let box_with_title ~attr ~title ~title_attr image =
+let box_with_title ~ascii ~attr ~title ~title_attr image =
   let title =
-    [ I.uchar attr Unicode.box_drawings_vertical_single_and_left_double 1 1
+    let joint unicode = I.uchar attr (glyph ~ascii '+' unicode) 1 1 in
+    let open Unicode in
+    [ joint box_drawings_vertical_single_and_left_double
     ; I.string title_attr (" " ^ sanitize_string title ^ " ")
-    ; I.uchar attr Unicode.box_drawings_vertical_single_and_right_double 1 1
+    ; joint box_drawings_vertical_single_and_right_double
     ]
     |> I.hcat
     |> I.hsnap ~align:`Middle (I.width image + 2)
     |> I.vsnap ~align:`Top (I.height image + 2)
   in
-  I.(title </> border_box ~attr image)
+  I.(title </> border_box ~ascii ~attr image)
 ;;
 
-let centered_box ~attr ~title ~title_attr ~size:{ Size.width; height } image =
-  box_with_title ~attr ~title ~title_attr image
+let centered_box ~ascii ~attr ~title ~title_attr ~size:{ Size.width; height } image =
+  box_with_title ~ascii ~attr ~title ~title_attr image
   |> vsnap_or_leave ~height
   |> hsnap_or_leave ~width
 ;;

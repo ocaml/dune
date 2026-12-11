@@ -3,6 +3,7 @@ open Import
 type parsed =
   { quit_on_disconnect : bool
   ; plain : bool
+  ; ascii : bool
   ; root : string option
   ; build_dir : string option
   ; trace_file : string option
@@ -36,6 +37,7 @@ let split_eq_options argv =
 let parse_argv argv =
   let quit_on_disconnect = ref false in
   let plain = ref false in
+  let ascii = ref false in
   let root = ref None in
   let build_dir = ref None in
   let trace_file = ref None in
@@ -46,6 +48,10 @@ let parse_argv argv =
     ; ( "--plain"
       , Arg.Set plain
       , " Disable the interactive TUI and print plain status/diagnostics output." )
+    ; ( "--ascii"
+      , Arg.Set ascii
+      , " Use ASCII decorations in the interactive TUI (default: Unicode). Paths and \
+         messages are unchanged; no effect with --plain." )
     ; ( "--root"
       , Arg.String (fun s -> root := Some s)
       , "DIR Use this directory as workspace root." )
@@ -68,6 +74,7 @@ let parse_argv argv =
     Ok
       { quit_on_disconnect = !quit_on_disconnect
       ; plain = !plain
+      ; ascii = !ascii
       ; root = !root
       ; build_dir = !build_dir
       ; trace_file = !trace_file

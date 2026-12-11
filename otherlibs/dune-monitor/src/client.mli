@@ -6,6 +6,7 @@ type mode =
 
 type config =
   { mode : mode
+  ; ascii : bool
   ; quit_on_disconnect : bool
   ; root : string option
   ; build_dir : string option

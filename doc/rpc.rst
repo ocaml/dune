@@ -78,6 +78,15 @@ clients. A command whose build is forwarded to the server displays
 as an RPC client and displays the server's build-rule progress, running job
 count, and diagnostics.
 
+The interactive monitor uses Unicode decorations by default. Use
+``dune monitor --ascii`` for ASCII frames, separators, progress bars and
+scrollbars instead. This changes only monitor-owned decorations: paths,
+diagnostics and other user text retain their Unicode characters. Progress
+bars use ``#`` for full cells, ``+`` for a partial cell and ``.`` for remaining
+work; scrollbars use ``#`` for the thumb and ``.`` for the track. Scrolling
+and mouse controls are unchanged. This option has no effect on ``--plain``
+or on the plain output selected when the monitor is not in a terminal.
+
 See :doc:`reference/config/display` for a description of all status-line
 components.
 

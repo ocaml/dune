@@ -42,7 +42,7 @@ let release_active { term; input_fd; events } =
     (fun () -> Lwt_unix.close input_fd)
 ;;
 
-let run ~state ~quit ~on_quit =
+let run ~ascii ~state ~quit ~on_quit =
   let initial =
     try create_active_term () with
     | exn ->
@@ -67,7 +67,7 @@ let run ~state ~quit ~on_quit =
        let term_size =
          Lwd.var (Drawing.Size.of_pair (Notty_lwt.Term.size initial.term))
        in
-       let doc = View.document ~state ~term_size:(Lwd.get term_size) ~on_quit in
+       let doc = View.document ~ascii ~state ~term_size:(Lwd.get term_size) ~on_quit in
        let renderer = Renderer.make () in
        let refresh_stream, push_refresh = Lwt_stream.create () in
        let dirty = ref false in

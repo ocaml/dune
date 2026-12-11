@@ -22,7 +22,7 @@ module Thumb_image = struct
 
   (* [start, stop) is measured in eighths of a cell. The minimum thumb
      length is one cell, so its two partial edges can never share a cell. *)
-  let render axis ~visible ~start ~stop =
+  let render ~ascii axis ~visible ~start ~stop =
     let solid n color =
       let w, h =
         match axis with
@@ -52,12 +52,20 @@ module Thumb_image = struct
       | `Vertical -> I.vcat
     in
     cat
-      [ solid (start / 8) track
-      ; edge start ~leading:true
-      ; solid ((stop / 8) - ((start + 7) / 8)) thumb
-      ; edge stop ~leading:false
-      ; solid (visible - ((stop + 7) / 8)) track
-      ]
+      (if ascii
+       then
+         List.init visible ~f:(fun i ->
+           (* Paint every cell that participates in thumb hit-testing. *)
+           if start < 8 * (i + 1) && 8 * i < stop
+           then I.char thumb_ink '#' 1 1
+           else I.char thumb_ink '.' 1 1)
+       else
+         [ solid (start / 8) track
+         ; edge start ~leading:true
+         ; solid ((stop / 8) - ((start + 7) / 8)) thumb
+         ; edge stop ~leading:false
+         ; solid (visible - ((stop + 7) / 8)) track
+         ])
   ;;
 end
 
@@ -73,7 +81,7 @@ let scroll_delta visible dir =
   dir * max 1 (visible / scrollbar_wheel_step)
 ;;
 
-let scrollbar axis visible total offset ~current_offset ~set =
+let scrollbar ~ascii axis visible total offset ~current_offset ~set =
   if visible <= 0 || total <= visible
   then Ui.empty
   else (
@@ -137,7 +145,7 @@ let scrollbar axis visible total offset ~current_offset ~set =
       | _ -> `Unhandled
     in
     let start = thumb_start offset in
-    let image = Thumb_image.render axis ~visible ~start ~stop:(start + length) in
+    let image = Thumb_image.render ~ascii axis ~visible ~start ~stop:(start + length) in
     Ui.mouse_area mouse_handler (Ui.atom image)
     |> Ui.permanent_sensor (fun ~x ~y ~w:_ ~h:_ () -> origin := axis_coord ~x ~y))
 ;;
@@ -162,7 +170,8 @@ let compute_layout ~bw ~bh ~width ~height =
   hvisible, vvisible, state_w, state_h
 ;;
 
-let make (state_var : State.t Lwd.var) t =
+let make ~ascii (state_var : State.t Lwd.var) t =
+  let scrollbar = scrollbar ~ascii in
   let update_size ~bw ~bh ~w:width ~h:height =
     let state = Lwd.peek state_var in
     let _, _, state_w, state_h = compute_layout ~bw ~bh ~width ~height in

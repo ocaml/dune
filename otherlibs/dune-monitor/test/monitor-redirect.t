@@ -11,6 +11,13 @@ prefixes) to it:
   Error: RPC server not running.
   [1]
 
+  $ dune monitor --ascii --plain --quit-on-disconnect
+  Error: RPC server not running.
+  [1]
+
+  $ dune monitor -- --help | grep -- --ascii
+    --ascii  Use ASCII decorations in the interactive TUI (default: Unicode). Paths and messages are unchanged; no effect with --plain.
+
   $ dune mon --root=. --quit-on-disconnect
   Error: RPC server not running.
   [1]

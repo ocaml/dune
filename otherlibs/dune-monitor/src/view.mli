@@ -1,7 +1,8 @@
 open Import
 
 val document
-  :  state:Monitor_state.t
+  :  ascii:bool
+  -> state:Monitor_state.t
   -> term_size:Drawing.Size.t Lwd.t
   -> on_quit:(unit -> unit)
   -> Ui.t Lwd.t

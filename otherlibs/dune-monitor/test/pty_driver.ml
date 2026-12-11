@@ -37,12 +37,14 @@ let read_chunk master =
   loop ()
 ;;
 
-let wait_sequence master pending seq =
+let read_sequence master pending seq =
   let rec loop () =
     match find_sub ~sub:seq !pending with
     | Some idx ->
       let after = idx + String.length seq in
-      pending := String.sub !pending ~pos:after ~len:(String.length !pending - after)
+      let consumed = String.sub !pending ~pos:0 ~len:after in
+      pending := String.sub !pending ~pos:after ~len:(String.length !pending - after);
+      consumed
     | None ->
       let data = read_chunk master in
       if String.is_empty data then failwith "terminal closed before its next checkpoint";
@@ -51,6 +53,8 @@ let wait_sequence master pending seq =
   in
   loop ()
 ;;
+
+let wait_sequence master pending seq = ignore (read_sequence master pending seq)
 
 let wait_build_result master pending target =
   let success = "Build succeeded: " ^ target ^ "." in
@@ -143,6 +147,7 @@ let write_all fd s =
 let () =
   let mode =
     match Sys.argv with
+    | [| _; "ascii" |] -> `Ascii
     | [| _; "suspend-resume" |] -> `Suspend_resume
     | [| _; "sigterm-while-stopped" |] -> `Sigterm_while_stopped
     | [| _; "build-install-selected" |] -> `Build `Install_preset
@@ -184,7 +189,13 @@ let () =
       Unix.dup2 slave Unix.stderr;
       Unix.close slave;
       ignore (Unix.sigprocmask Unix.SIG_SETMASK []);
-      Unix.execve executable [| executable; "--root"; "." |] child_env
+      let args =
+        match mode with
+        | `Ascii -> [| executable; "--ascii"; "--root"; "." |]
+        | `Build _ | `Suspend_resume | `Sigterm_while_stopped ->
+          [| executable; "--root"; "." |]
+      in
+      Unix.execve executable args child_env
     with
     | _ -> Unix._exit 127);
   ignore (Unix.sigprocmask Unix.SIG_SETMASK []);
@@ -211,6 +222,22 @@ let () =
        wait_sequence master pending "\x1b[?1049h";
        Printf.printf "initial terminal mode is raw: %b\n%!" (is_raw slave);
        match mode with
+       | `Ascii ->
+         let check label marker =
+           let prefix = read_sequence master pending marker in
+           let text = prefix ^ drain_remaining master pending in
+           Printf.printf
+             "%s uses ASCII decorations: %b\n%!"
+             label
+             (String.for_all text ~f:(fun c -> Char.code c < 128))
+         in
+         check "initial screen" "Waiting for RPC server";
+         write_all master "?";
+         check "help (including logo and frame)" "Developed by the Dune team";
+         write_all master "qq";
+         let _, status = wait_draining master pending [] pid in
+         reaped := true;
+         Printf.printf "exit status: %d\n%!" (exit_code status)
        | `Suspend_resume ->
          for cycle = 1 to 2 do
            Unix.kill pid Sys.sigtstp;

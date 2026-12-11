@@ -103,6 +103,7 @@ let string_of_outcome = function
 
 let default_config : Client.config =
   { mode = Plain
+  ; ascii = false
   ; quit_on_disconnect = false
   ; root = Some "/ws"
   ; build_dir = Some "_build"

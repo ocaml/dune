@@ -9,6 +9,7 @@ type mode =
 
 type config =
   { mode : mode
+  ; ascii : bool
   ; quit_on_disconnect : bool
   ; root : string option
   ; build_dir : string option
@@ -948,7 +949,7 @@ let run config =
                 on_quit ();
                 Lwt.return_unit)
          in
-         let tui_task = Tui.run ~state ~quit ~on_quit in
+         let tui_task = Tui.run ~ascii:config.ascii ~state ~quit ~on_quit in
          let+ res, () = Lwt.both rpc_task tui_task in
          to_exit_code res)
     (fun () ->

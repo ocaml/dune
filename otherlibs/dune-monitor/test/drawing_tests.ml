@@ -233,7 +233,7 @@ let%expect_test "drawing wraps break hints at narrow widths" =
 
 let%expect_test "drawing horizontal rules at zero, one, and several cells" =
   List.iter [ 0; 1; 3 ] ~f:(fun w ->
-    print_image (Drawing.horizontal_rule ~attr:A.empty ~w));
+    print_image (Drawing.horizontal_rule ~ascii:false ~attr:A.empty ~w));
   [%expect
     {|
     0x1
@@ -249,9 +249,20 @@ let%expect_test "drawing titled borders clips titles and preserves multiline con
     [ I.empty; I.string A.empty "x" ]
     ~f:(fun image ->
       print_image
-        (Drawing.box_with_title ~attr:A.empty ~title:"wide" ~title_attr:A.empty image));
+        (Drawing.box_with_title
+           ~ascii:false
+           ~attr:A.empty
+           ~title:"wide"
+           ~title_attr:A.empty
+           image));
   let image = I.vcat [ I.string A.empty "abcdefgh"; I.string A.empty "second" ] in
-  print_image (Drawing.box_with_title ~attr:A.empty ~title:"Hi" ~title_attr:A.empty image);
+  print_image
+    (Drawing.box_with_title
+       ~ascii:false
+       ~attr:A.empty
+       ~title:"Hi"
+       ~title_attr:A.empty
+       image);
   [%expect
     {|
     2x2
@@ -266,6 +277,45 @@ let%expect_test "drawing titled borders clips titles and preserves multiline con
     |║abcdefgh║|
     |║second  ║|
     |╚════════╝| |}]
+;;
+
+let%expect_test "ASCII frames preserve dimensions, clipping and Unicode content" =
+  let images =
+    [ I.empty
+    ; I.string A.empty "λ"
+    ; I.vcat [ I.string A.empty "λbcdefgh"; I.string A.empty "second" ]
+    ]
+  in
+  List.iter images ~f:(fun image ->
+    let box ascii =
+      Drawing.box_with_title ~ascii ~attr:A.empty ~title:"Hi" ~title_attr:A.empty image
+    in
+    let ascii = box true in
+    let unicode = box false in
+    assert (I.width ascii = I.width unicode && I.height ascii = I.height unicode);
+    print_image ascii);
+  List.iter [ 0; 1; 3 ] ~f:(fun w ->
+    print_image (Drawing.horizontal_rule ~ascii:true ~attr:A.empty ~w));
+  [%expect
+    {|
+    2x2
+    |Hi|
+    |++|
+    3x3
+    | Hi|
+    ||λ||
+    |+-+|
+    10x4
+    |+-+ Hi +-+|
+    ||λbcdefgh||
+    ||second  ||
+    |+--------+|
+    0x1
+    ||
+    1x1
+    |-|
+    3x1
+    |---| |}]
 ;;
 
 let%expect_test "drawing sanitizes control characters and invalid UTF-8" =
@@ -286,6 +336,7 @@ let%expect_test "drawing hsnap_or_leave, title sanitization, and zero-width pp" 
   List.iter [ 2; 4; 8 ] ~f:(fun width -> print_image (Drawing.hsnap_or_leave ~width img));
   print_image
     (Drawing.box_with_title
+       ~ascii:false
        ~attr:A.empty
        ~title:"a\nb\x1bc"
        ~title_attr:A.empty

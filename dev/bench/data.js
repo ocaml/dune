@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796988239184,
+  "lastUpdate": 1796989150824,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -723879,6 +723879,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.9126036716866666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a150ff1bd3554d18dc4768438bebbea01d7a6b6c",
+          "message": "feat(monitor): auto-scroll selected diagnostic and mark promoted files (#17759)\n\n## Description\n\nImprove Diagnostics navigation and promotion feedback in `dune-monitor`:\n\n- Expose `scroll_to : y:int -> unit` on `Scrollbox.t` and record each\nrendered diagnostic's vertical offset in `Diagnostics_view` so pressing\n`n`/`N` automatically scrolls the newly selected diagnostic into view.\n- Track files promoted during the current build round from\n`promote/promote` trace events (`Monitor_state.promoted_files`),\ndisplaying a green `[PROMOTED]` badge on diagnostics whose promotable\nfiles have been applied, and clearing the set on the next\n`build/build-start`, trace reset, or RPC reset.\n\n## Related Issue and Motivation\n\nPart of #14121. When stepping through many diagnostics with `n`/`N`,\noff-screen diagnostics previously remained outside the scroll viewport,\nand promoted diagnostics kept showing `[PROMOTABLE]` until the next\nrebuild cleared them.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T19:22:20+08:00",
+          "tree_id": "b1257d0000578672d398e86f00f7f12d6114e63b",
+          "url": "https://github.com/ocaml/dune/commit/a150ff1bd3554d18dc4768438bebbea01d7a6b6c"
+        },
+        "date": 1796988682950,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7737381055999997,
             "unit": "seconds"
           }
         ]

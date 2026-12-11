@@ -159,6 +159,7 @@ None active.
   no changelog). After it reaches the base, drop the stack's duplicate
   filter in `pkg_rules.ml` (`install-file-run` v2).
 - S19b's "needs Ali" list: see that section.
+- See "Undecided simplifications" below. None is approved for work.
 
 Deferred by Ali (do not start):
 - (2026-11-26) The "required by" chain of a demanded package that fails
@@ -758,6 +759,57 @@ reviewed). In dune's lock only three sources are shared by several
 packages (Menhir 5, js_of_ocaml 2, odoc 2). Upstream context: #4070 (why
 Menhir renamed its vendored copies), #7058 (package subsetting for
 vendored directories, unimplemented), #3911, #6830.
+
+## Undecided simplifications (GPT-6.3 Astra review)
+
+Ideas only, not assignments or decisions. Ali has not approved any of
+these. The review was read-only (`c1f8f254..688d5044`); no proposed
+change was tested. Existing decisions and S17 still stand. If revisited,
+measure additions plus deletions against the merge base, not just lines
+removed at the tip.
+
+Rules and source discovery:
+
+- `pkg_rules.ml`: could `Preparation` return the backing, patches,
+  effective recipe and native eligibility directly? Compute the residual
+  recipe once. Keep private preparation for `exec_dir` even on plain inputs.
+- Share relative file/directory inventory construction, not the readers:
+  staged lock files and physical sources have different filtering rules.
+- Share variable lookup primitives between leading patches and recipes,
+  not evaluation. Unavailable during preparation is not undefined.
+- Move `Source_tree.find_build_dir` into `Pkg_rules` to remove the
+  `set_mount_root` callback. Keep opaque data mounts visible to the engine
+  but not to native rule lookup. Check `Per_context.valid` for context
+  validation and the redundant context check in `implicit_default_alias`.
+- Collect workspace projects and dune-file directories together in
+  `Dune_load` rather than rescanning per context in `Dune_file.scan`.
+  Keep mount scans separate and decoding lazy; preserve traversal order.
+- Construct materialised dependencies once rather than rebuilding the
+  package set, prefix and file inventories in `Layout.materialize`.
+  Preserve export order, entryless providers and opaque `export_paths`.
+- Consider `Env_path.extend_env_concat_path` in `gen_mounted_rule`.
+  In `Scope.owner_db_of`, consider caching fallback candidates per owner
+  and leaving opaque classification to `opaque_libs`. Filter eligibility
+  and reverse dependencies before forcing providers.
+
+Tests (see S19b/S19; keep shard placement and independent cold builds):
+
+- Factor the five marker recipes in `mounted-eligibility.t` locally,
+  without forcing either backend. Reuse `write_lockdir_consumer_rule` in
+  `workspace-deps/{depopt-filter,development-back-edge,install-dependencies-filter}.t`.
+- Share the authored consumer fixture between `bin-narrowing/deps-bin-pform`
+  and its `-backends` test. See S19b V7 for the unconditional portable
+  lockdir case; keep the macOS-only edge.
+
+Separate scope questions:
+
+- For #16747: could `Io.compare_files` replace `file_contents_equal`?
+  Could `Load_rules` retain a backing directory and filtered filename set
+  instead of building a per-file path map? Keep executable-bit checks,
+  conflict diagnostics and fallback behaviour.
+- For submission: consider keeping `PLAN.md` and `DESC` off the published
+  branch and reviewing on top of #16747 and #17571 when available. This
+  changes the comparison base, not the required behaviour.
 
 ## Diff hygiene
 

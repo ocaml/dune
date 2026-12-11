@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797001404596,
+  "lastUpdate": 1797002210336,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724446,6 +724446,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.594289431006667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b18ff1f86d365d6755f6126ee03d9165dc6a3e20",
+          "message": "fix(monitor): anchor the status row beside the help button (#17786)\n\nKeep status text beside `[?]` as messages and counts change. Clip long\nmessages on the right so the tabs stay on the next row, even in narrow\nterminals. Merge the regression test (#17785) first.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T15:57:10+01:00",
+          "tree_id": "1344e726e3e7d313a4302de81ec6e502b8da3ef7",
+          "url": "https://github.com/ocaml/dune/commit/b18ff1f86d365d6755f6126ee03d9165dc6a3e20"
+        },
+        "date": 1797001813542,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.5773663903266666,
             "unit": "seconds"
           }
         ]

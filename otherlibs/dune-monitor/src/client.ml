@@ -297,6 +297,16 @@ let request_or_toast ~state ~quit ~session_done ~client ~label decl arg =
     request_prepared_or_toast ~state ~quit ~session_done ~client ~label req arg
 ;;
 
+let encode_build_target target =
+  let alias kind name =
+    Dune_sexp.Encoder.(constr kind string name) |> Dune_sexp.to_string
+  in
+  match Dune_rpc.Private.Build_target.parse_alias target with
+  | Some (Alias name) -> alias "alias" name
+  | Some (Alias_rec name) -> alias "alias_rec" name
+  | None -> target
+;;
+
 let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action.t) =
   let module Req = Dune_rpc.Private.Public.Request in
   let toast = set_session_toast ~state ~quit ~session_done in
@@ -317,7 +327,7 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
              ~client
              ~label:"Build"
              Req.build
-             targets
+             (List.map targets ~f:encode_build_target)
          in
          (match res with
           | None -> ()

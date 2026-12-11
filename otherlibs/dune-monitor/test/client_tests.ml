@@ -2306,7 +2306,7 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
        else s));
   [%expect
     {|
-    received: @check bin/main.exe | bad.exe
+    received: (alias_rec check) bin/main.exe | bad.exe
     toast: info:Build succeeded: @check bin/main.exe.
     toast: error:Build failed (1 error(s)): bad.exe.
     unsupported received count: 0

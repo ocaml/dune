@@ -10,4 +10,3 @@ Selecting the monitor's first preset (@check) should run the alias rule.
   exit status: 0
   $ stop_dune_quiet
   $ test -f _build/default/stamp
-  [1]

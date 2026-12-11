@@ -18,6 +18,7 @@ module Request = struct
   let server_info = Procedures.Public.server_info.decl
   let get_concurrency = Procedures.Public.get_concurrency.decl
   let set_concurrency = Procedures.Public.set_concurrency.decl
+  let build = Procedures.Public.build.decl
 
   module Action_plugin = struct
     module Build_deps = Procedures.Public.Action_plugin.Build_deps

@@ -303,6 +303,35 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
   Lwt.catch
     (fun () ->
        match action with
+       | Build_targets [] ->
+         toast Error "Specify at least one target to build.";
+         Lwt.return_unit
+       | Build_targets targets ->
+         let label_targets = String.concat ~sep:" " targets in
+         toast Info (Printf.sprintf "Building %s..." label_targets);
+         let+ res =
+           request_or_toast
+             ~state
+             ~quit
+             ~session_done
+             ~client
+             ~label:"Build"
+             Req.build
+             targets
+         in
+         (match res with
+          | None -> ()
+          | Some Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
+            toast Info (Printf.sprintf "Build succeeded: %s." label_targets)
+          | Some (Failure []) ->
+            toast Error (Printf.sprintf "Build failed: %s." label_targets)
+          | Some (Failure errs) ->
+            toast
+              Error
+              (Printf.sprintf
+                 "Build failed (%d error(s)): %s."
+                 (List.length errs)
+                 label_targets))
        | Promote_files [] ->
          toast Error "No promotable files for selected diagnostic.";
          Lwt.return_unit

@@ -63,6 +63,7 @@ end
 
 module Action : sig
   type t =
+    | Build_targets of string list
     | Promote_files of string list
     | Promote_all
     | Format

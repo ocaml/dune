@@ -154,6 +154,13 @@ let%expect_test "print digests for all declared RPCs" =
       Version 1:
         Request: Int
         Response: Int
+    build
+      Version 1:
+        Request: (List String)
+        Response: 05a2a32fbb77ffc0f4b755ac82beedc4
+      Version 2:
+        Request: (List String)
+        Response: 0e3f2f6008422025e109eea164914c9b
     dap/initialize
       Version 1:
         Request: String

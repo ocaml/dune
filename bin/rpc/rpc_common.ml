@@ -344,7 +344,7 @@ let build_file ~config ~lock_held_by builder path =
     ~lock_held_by
     ~config
     builder
-    Dune_rpc_impl.Decl.build
+    Dune_rpc.Procedures.Public.build
     (prepare_targets [ target ])
   >>| wrap_build_outcome_exn ~print_on_success:false
 ;;

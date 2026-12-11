@@ -381,7 +381,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
     Handler.implement_request_with_id rpc decl handler
   in
   let () =
-    implement_build_request Decl.build ~f:(fun targets ->
+    implement_build_request Procedures.Public.build ~f:(fun targets ->
       let targets = List.map targets ~f:Dune_rules_rpc.parse_build_arg in
       Build targets)
   in

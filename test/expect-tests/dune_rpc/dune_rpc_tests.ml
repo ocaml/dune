@@ -628,3 +628,42 @@ let%expect_test "V1 diagnostic record wire format" =
     (((directory dir) (id 7) (loc ((start ((pos_bol 10) (pos_cnum 12) (pos_fname a.ml) (pos_lnum 2))) (stop ((pos_bol 10) (pos_cnum 18) (pos_fname a.ml) (pos_lnum 2))))) (message (Tag (Verbatim message))) (promotion (((in_build build) (in_source source)))) (related (((loc ((start ((pos_bol 10) (pos_cnum 12) (pos_fname a.ml) (pos_lnum 2))) (stop ((pos_bol 10) (pos_cnum 18) (pos_fname a.ml) (pos_lnum 2))))) (message (Tag (Verbatim message)))))) (severity warning) (targets ((Alias all)))))
     round trip: true |}]
 ;;
+
+let%expect_test "public client can invoke build request without private menu" =
+  let handler =
+    let rpc = Handler.create ~on_init ~version:(3, 0) () in
+    Handler.implement_request rpc Procedures.Public.build (fun _ targets ->
+      match targets with
+      | [ "ok" ] -> Fiber.return Build_outcome_with_diagnostics.Success
+      | _ ->
+        let err =
+          Compound_user_error.make
+            ~main:(Stdune.User_message.make [ Pp.text "failed" ])
+            ~related:[]
+        in
+        Fiber.return (Build_outcome_with_diagnostics.Failure [ err ]));
+    rpc
+  in
+  let client client =
+    let call targets =
+      let+ resp = request_exn client Public.Request.build targets in
+      match resp with
+      | Error e -> printfn "rpc error: %s" e.message
+      | Ok Success -> printfn "build %s: success" (String.concat ~sep:" " targets)
+      | Ok (Failure errs) ->
+        printfn
+          "build %s: failure (%d)"
+          (String.concat ~sep:" " targets)
+          (List.length errs)
+    in
+    let* () = call [ "ok" ] in
+    call [ "bad" ]
+  in
+  let init = init ~version:(3, 0) () in
+  test ~init ~client ~handler ();
+  [%expect
+    {|
+    build ok: success
+    build bad: failure (1)
+    server: finished. |}]
+;;

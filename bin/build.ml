@@ -199,7 +199,7 @@ let build =
           ~lock_held_by
           ~config
           builder
-          Dune_rpc_impl.Decl.build
+          Dune_rpc.Procedures.Public.build
           targets
         >>| Rpc.Rpc_common.wrap_build_outcome_exn ~print_on_success:true)
     | Ok () ->

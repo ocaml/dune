@@ -1765,6 +1765,141 @@ module Server_info_modal = struct
   ;;
 end
 
+module Build_prompt = struct
+  type t =
+    { ui : Ui.t Lwd.t
+    ; open_ : unit -> unit
+    ; close : unit -> unit
+    }
+
+  let presets = [| "@check"; "@all"; "@runtest"; "@doc"; "@install" |]
+
+  let render_presets ~selected =
+    let items =
+      Array.to_list presets
+      |> List.mapi ~f:(fun i name ->
+        let attr =
+          match selected with
+          | Some sel when sel = i -> active_tab_attr
+          | _ -> user_feedback_attr
+        in
+        I.string attr (" " ^ name ^ " "))
+    in
+    I.hcat (I.string dim_attr " " :: items)
+  ;;
+
+  let make ~state ~term_size =
+    let enabled = Lwd.var false in
+    let input = Lwd.var "" in
+    let selected_preset = Lwd.var None in
+    let focus_handle = Nottui.Focus.make () in
+    let set_enabled value =
+      if value
+      then (
+        Lwd.set input "";
+        Lwd.set selected_preset None;
+        Nottui.Focus.request focus_handle)
+      else Nottui.Focus.release focus_handle;
+      Lwd.set enabled value
+    in
+    let open_ () = set_enabled true in
+    let close () = if Lwd.peek enabled then set_enabled false in
+    let select_preset idx =
+      Lwd.set selected_preset (Some idx);
+      Lwd.set input presets.(idx)
+    in
+    let ui =
+      let+ is_enabled = Lwd.get enabled
+      and+ focus = Nottui.Focus.status focus_handle
+      and+ text = Lwd.get input
+      and+ preset = Lwd.get selected_preset
+      and+ size = term_size in
+      if not is_enabled
+      then Ui.empty
+      else (
+        let prompt_line =
+          I.hcat
+            [ I.string helper_attr "Target(s): "
+            ; I.string user_feedback_attr text
+            ; I.string active_tab_attr "_"
+            ]
+        in
+        let presets_header = I.string dim_attr "Presets (Tab / Up/Down):" in
+        let presets_line = render_presets ~selected:preset in
+        let footer = I.string dim_attr "Enter build, Ctrl-U clear, Esc cancel" in
+        let image =
+          I.vcat
+            [ prompt_line
+            ; I.string A.empty ""
+            ; presets_header
+            ; presets_line
+            ; I.string A.empty ""
+            ; footer
+            ]
+          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
+          |> Drawing.centered_box
+               ~attr:divider_attr
+               ~title:"Build Targets"
+               ~title_attr:helper_attr
+               ~size
+        in
+        let mouse_handler ~x:_ ~y:_ = function
+          | `Left | `Middle | `Right | `Scroll _ -> `Handled
+        in
+        let keyboard_handler : Ui.key -> Ui.may_handle = function
+          | `Escape, _ ->
+            set_enabled false;
+            `Handled
+          | `Enter, _ ->
+            let targets = String.extract_blank_separated_words (Lwd.peek input) in
+            (match targets with
+             | [] -> `Handled
+             | targets ->
+               set_enabled false;
+               Monitor_state.enqueue_action state (Build_targets targets);
+               `Handled)
+          | `Backspace, _ ->
+            let s = Lwd.peek input in
+            let len = String.length s in
+            if len > 0 then Lwd.set input (String.sub s ~pos:0 ~len:(len - 1));
+            Lwd.set selected_preset None;
+            `Handled
+          | `ASCII 'u', [ `Ctrl ] ->
+            Lwd.set input "";
+            Lwd.set selected_preset None;
+            `Handled
+          | (`Tab | `Arrow `Down), _ ->
+            let n = Array.length presets in
+            let next =
+              match Lwd.peek selected_preset with
+              | None -> 0
+              | Some i -> (i + 1) mod n
+            in
+            select_preset next;
+            `Handled
+          | `Arrow `Up, _ ->
+            let n = Array.length presets in
+            let next =
+              match Lwd.peek selected_preset with
+              | None -> n - 1
+              | Some i -> (i - 1 + n) mod n
+            in
+            select_preset next;
+            `Handled
+          | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
+            Lwd.set input (Lwd.peek input ^ String.make 1 c);
+            Lwd.set selected_preset None;
+            `Handled
+          | _ -> `Handled
+        in
+        Ui.atom image
+        |> Ui.mouse_area mouse_handler
+        |> Ui.keyboard_area ~focus keyboard_handler)
+    in
+    { ui; open_; close }
+  ;;
+end
+
 let document ~state ~term_size ~on_quit =
   let help_box =
     let help_screen_lines =
@@ -1776,7 +1911,7 @@ let document ~state ~term_size ~on_quit =
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
-      ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
+      ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
       ; "Concurrency: '+'/'-' adjust concurrency (-j)"
       ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
       ]
@@ -1786,29 +1921,41 @@ let document ~state ~term_size ~on_quit =
   let workspace_switcher = Workspace_switcher.make ~state ~term_size in
   let shutdown_confirm = Shutdown_confirm.make ~state ~term_size in
   let server_info_modal = Server_info_modal.make ~state ~term_size in
+  let build_prompt = Build_prompt.make ~state ~term_size in
   let toggle_help () =
     workspace_switcher.close ();
     shutdown_confirm.close ();
     server_info_modal.close ();
+    build_prompt.close ();
     help_box.toggle ()
   in
   let open_workspace_switcher () =
     help_box.close ();
     shutdown_confirm.close ();
     server_info_modal.close ();
+    build_prompt.close ();
     workspace_switcher.open_ ()
   in
   let open_shutdown_confirm () =
     help_box.close ();
     workspace_switcher.close ();
     server_info_modal.close ();
+    build_prompt.close ();
     shutdown_confirm.open_ ()
   in
   let open_server_info () =
     help_box.close ();
     workspace_switcher.close ();
     shutdown_confirm.close ();
+    build_prompt.close ();
     server_info_modal.open_ ()
+  in
+  let open_build_prompt () =
+    help_box.close ();
+    workspace_switcher.close ();
+    shutdown_confirm.close ();
+    server_info_modal.close ();
+    build_prompt.open_ ()
   in
   let diagnostics_view = Diagnostics_view.make ~state ~term_size in
   let jobs_view = Jobs_view.make ~state ~term_size in
@@ -1826,6 +1973,7 @@ let document ~state ~term_size ~on_quit =
   and+ switcher_ui = workspace_switcher.ui
   and+ shutdown_ui = shutdown_confirm.ui
   and+ server_info_ui = server_info_modal.ui
+  and+ build_prompt_ui = build_prompt.ui
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
@@ -1866,6 +2014,9 @@ let document ~state ~term_size ~on_quit =
         `Handled
       | `Tab, _ ->
         Monitor_state.next_tab state;
+        `Handled
+      | `ASCII 'b', _ ->
+        open_build_prompt ();
         `Handled
       | `ASCII 'P', _ ->
         Monitor_state.enqueue_action state Promote_all;
@@ -1917,6 +2068,7 @@ let document ~state ~term_size ~on_quit =
     [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]
     ; switcher_ui
     ; server_info_ui
+    ; build_prompt_ui
     ; help_ui
     ; shutdown_ui
     ]

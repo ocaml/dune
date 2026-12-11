@@ -48,7 +48,7 @@ let release_active { term; input_fd; events } =
     (fun () -> Lwt_unix.close input_fd)
 ;;
 
-let run ~state ~workspace_root ~quit ~on_quit =
+let run ~ascii ~state ~workspace_root ~quit ~on_quit =
   let initial = create_active_term () in
   let term_state = ref (Active initial) in
   let term_mutex = Lwt_mutex.create () in
@@ -68,7 +68,7 @@ let run ~state ~workspace_root ~quit ~on_quit =
        let term_size =
          Lwd.var (Drawing.Size.of_pair (Notty_lwt.Term.size initial.term))
        in
-       let doc = View.document ~state ~term_size:(Lwd.get term_size) ~on_quit in
+       let doc = View.document ~ascii ~state ~term_size:(Lwd.get term_size) ~on_quit in
        let renderer = Renderer.make () in
        let refresh_stream, push_refresh = Lwt_stream.create () in
        let dirty = ref false in

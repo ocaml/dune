@@ -24,6 +24,35 @@ let%expect_test "split_eq_options splits known options and stops after --" =
     [] |}]
 ;;
 
+let%expect_test "ASCII decorations are opt-in and do not select the output mode" =
+  List.iter
+    [ []; [ "--ascii" ]; [ "--ascii"; "--plain" ]; [ "--plain"; "--ascii" ] ]
+    ~f:(fun args ->
+      let parsed =
+        Cli.parse_argv (Array.of_list ("dune-monitor" :: args))
+        |> Result.map_error ~f:(function `Bad msg | `Help msg -> Failure msg)
+        |> Result.ok_exn
+      in
+      printfn "ascii=%b plain=%b" parsed.ascii parsed.plain;
+      List.iter [ false; true ] ~f:(fun is_tty ->
+        let mode = Cli.resolve_mode ~plain:parsed.plain ~is_tty ~inside_emacs:false in
+        assert (Poly.equal mode (if is_tty && not parsed.plain then Client.Tui else Plain))));
+  (match Cli.parse_argv [| "dune-monitor"; "--help" |] with
+   | Error (`Help help) ->
+     printfn
+       "help documents decorations: %b"
+       (Base.String.is_substring help ~substring:"--ascii"
+        && Base.String.is_substring help ~substring:"Paths and messages are unchanged")
+   | _ -> failwith "expected help");
+  [%expect
+    {|
+    ascii=false plain=false
+    ascii=true plain=false
+    ascii=true plain=true
+    ascii=true plain=true
+    help documents decorations: true |}]
+;;
+
 let%expect_test "resolve_mode precedence across plain, tty, and emacs" =
   let show_mode = function
     | Client.Tui -> "Tui"

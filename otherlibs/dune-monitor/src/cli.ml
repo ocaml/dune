@@ -3,6 +3,7 @@ open Import
 type parsed =
   { quit_on_disconnect : bool
   ; plain : bool
+  ; ascii : bool
   ; list_instances : bool
   ; root : string option
   ; build_dir : string option
@@ -15,13 +16,25 @@ let usage =
    running jobs, and trace events.\n"
 ;;
 
-let make_specs ~quit_on_disconnect ~plain ~list_instances ~root ~build_dir ~trace_file =
+let make_specs
+      ~quit_on_disconnect
+      ~plain
+      ~ascii
+      ~list_instances
+      ~root
+      ~build_dir
+      ~trace_file
+  =
   [ ( "--quit-on-disconnect"
     , Arg.Set quit_on_disconnect
     , " Quit if the connection to the server is lost." )
   ; ( "--plain"
     , Arg.Set plain
     , " Disable the interactive TUI and print plain status/diagnostics output." )
+  ; ( "--ascii"
+    , Arg.Set ascii
+    , " Use ASCII decorations in the interactive TUI (default: Unicode). Paths and \
+       messages are unchanged; no effect with --plain." )
   ; ( "--list"
     , Arg.Set list_instances
     , " List running Dune RPC instances discovered in the registry and exit." )
@@ -74,6 +87,7 @@ let default_eq_flags =
   make_specs
     ~quit_on_disconnect:(ref false)
     ~plain:(ref false)
+    ~ascii:(ref false)
     ~list_instances:(ref false)
     ~root:(ref None)
     ~build_dir:(ref None)
@@ -86,12 +100,20 @@ let split_eq_options argv = split_eq_options_with ~flags:default_eq_flags argv
 let parse_argv argv =
   let quit_on_disconnect = ref false in
   let plain = ref false in
+  let ascii = ref false in
   let list_instances = ref false in
   let root = ref None in
   let build_dir = ref None in
   let trace_file = ref None in
   let specs =
-    make_specs ~quit_on_disconnect ~plain ~list_instances ~root ~build_dir ~trace_file
+    make_specs
+      ~quit_on_disconnect
+      ~plain
+      ~ascii
+      ~list_instances
+      ~root
+      ~build_dir
+      ~trace_file
   in
   let argv = split_eq_options_with ~flags:(eq_option_flags specs) argv in
   try
@@ -104,6 +126,7 @@ let parse_argv argv =
     Ok
       { quit_on_disconnect = !quit_on_disconnect
       ; plain = !plain
+      ; ascii = !ascii
       ; list_instances = !list_instances
       ; root = !root
       ; build_dir = !build_dir

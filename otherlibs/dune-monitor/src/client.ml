@@ -9,6 +9,7 @@ type mode =
 
 type config =
   { mode : mode
+  ; ascii : bool
   ; quit_on_disconnect : bool
   ; root : string option
   ; build_dir : string option
@@ -1089,7 +1090,7 @@ let run config =
          in
          let tui_task =
            Lwt.finalize
-             (fun () -> Tui.run ~state ~workspace_root ~quit ~on_quit)
+             (fun () -> Tui.run ~ascii:config.ascii ~state ~workspace_root ~quit ~on_quit)
              (fun () ->
                 on_quit ();
                 Lwt.return_unit)

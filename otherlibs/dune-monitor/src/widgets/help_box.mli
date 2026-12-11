@@ -7,7 +7,8 @@ type t =
   }
 
 val make
-  :  helper_attr:A.t
+  :  ascii:bool
+  -> helper_attr:A.t
   -> divider_attr:A.t
   -> help_screen_lines:string list
   -> term_size:Drawing.Size.t Lwd.t

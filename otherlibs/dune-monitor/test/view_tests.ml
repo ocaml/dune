@@ -24,11 +24,11 @@ let has_text lines sub =
   List.exists lines ~f:(fun s -> Base.String.is_substring s ~substring:sub)
 ;;
 
-let with_view_at_size term_size f =
+let with_decorations_at_size ~ascii term_size f =
   let state = Monitor_state.create () in
   let quit_called = ref false in
   let doc =
-    View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
+    View.document ~ascii ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
       quit_called := true)
   in
   let root = Lwd.observe doc in
@@ -41,6 +41,8 @@ let with_view_at_size term_size f =
     ~finally:(fun () -> Lwd.quick_release root)
     (fun () -> f ~state ~renderer ~sample ~quit_called)
 ;;
+
+let with_view_at_size = with_decorations_at_size ~ascii:false
 
 let with_view ~size f =
   let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair size) in
@@ -68,6 +70,181 @@ let type_utf_8 renderer text =
   loop 0
 ;;
 
+let build_finish run dur fields =
+  parse_trace_event
+    (List
+       (Atom "build"
+        :: Atom "build-finish"
+        :: List [ Atom "100"; Atom dur ]
+        :: List [ Atom "run_id"; Atom (Int.to_string run) ]
+        :: fields))
+;;
+
+let%expect_test "ASCII decorations preserve Unicode content across panes and overlays" =
+  let parsed =
+    Dune_monitor.Cli.parse_argv [| "dune-monitor"; "--ascii" |]
+    |> Result.map_error ~f:(function `Bad msg | `Help msg -> Failure msg)
+    |> Result.ok_exn
+  in
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (100, 24)) in
+  with_decorations_at_size
+    ~ascii:parsed.ascii
+    term_size
+    (fun ~state ~renderer ~sample ~quit_called:_ ->
+       let path = "café/λ.ml" in
+       let message = "échec 漢字: user █" in
+       let pos = { Lexing.pos_fname = path; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
+       let diag =
+         { (make_diag
+              1
+              (String.concat
+                 ~sep:"\n"
+                 (message :: List.init 40 ~f:(fun _ -> String.make 160 'x'))))
+           with
+           loc = Some { start = pos; stop = pos }
+         }
+       in
+       Monitor_state.set_connection state Connected;
+       ignore (Monitor_state.apply_diagnostics state [ Add diag ]);
+       Monitor_state.apply_jobs state [ Start (make_job 1 123 path) ];
+       Monitor_state.set_trace_path state (Some (Path.External.of_string ("/" ^ path)));
+       let head = "résultat.cmi" in
+       Monitor_state.add_trace_events
+         state
+         [ parse_trace_event
+             (list
+                [ atom "cache"; atom "hit"; atom "100"; list [ atom "head"; atom head ] ])
+         ];
+       let check label expected =
+         let rows = sample () in
+         let text = String.concat ~sep:"\n" rows in
+         let decorations =
+           List.fold_left [ path; message; head ] ~init:text ~f:(fun text pattern ->
+             Base.String.substr_replace_all text ~pattern ~with_:"")
+         in
+         printfn
+           "%s: content=%b decorations=%b"
+           label
+           (List.for_all expected ~f:(has_text rows))
+           (String.for_all decorations ~f:(fun c -> Char.code c < 128))
+       in
+       check "diagnostics" [ Printf.sprintf "%S" path; message ];
+       assert (has_text (sample ()) "#");
+       List.iter
+         [ '2', "jobs", [ path ]
+         ; '3', "trace", [ "Trace: /" ^ path; "cache/hit hit " ^ head ]
+         ; '4', "empty builds", [ "No build rounds recorded yet." ]
+         ]
+         ~f:(fun (key, label, expected) ->
+           ignore (Renderer.dispatch_key renderer (`ASCII key, []));
+           check label expected);
+       Monitor_state.add_trace_events state [ build_finish 7 "1000" [] ];
+       check "builds" [ "RUN"; "#7" ];
+       let builds_rule = List.nth (sample ()) 4 |> Option.value_exn in
+       assert (String.equal (String.trim builds_rule) (String.make 99 '-'));
+       List.iter
+         [ '?', "help", "Developed by the Dune team"
+         ; 'W', "workspaces", "Workspaces"
+         ; 'I', "server", "Server Info"
+         ; 'b', "build", "Build Targets"
+         ; 'X', "shutdown", "Confirm Shutdown"
+         ]
+         ~f:(fun (key, label, title) ->
+           ignore (Renderer.dispatch_key renderer (`ASCII key, []));
+           check label [ title ];
+           ignore (Renderer.dispatch_key renderer (`Escape, []));
+           ignore (sample ()));
+       Monitor_state.set_toast state (Some { Monitor_state.Toast.kind = Info; message });
+       check "toast" [ message ]);
+  [%expect
+    {|
+    diagnostics: content=true decorations=true
+    jobs: content=true decorations=true
+    trace: content=true decorations=true
+    empty builds: content=true decorations=true
+    builds: content=true decorations=true
+    help: content=true decorations=true
+    workspaces: content=true decorations=true
+    server: content=true decorations=true
+    build: content=true decorations=true
+    shutdown: content=true decorations=true
+    toast: content=true decorations=true |}]
+;;
+
+let%expect_test "ASCII and Unicode views keep independent separators on resize" =
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (8, 5)) in
+  with_decorations_at_size
+    ~ascii:true
+    term_size
+    (fun ~state:_ ~renderer:_ ~sample:ascii ~quit_called:_ ->
+       with_view_at_size
+         term_size
+         (fun ~state:_ ~renderer:_ ~sample:unicode ~quit_called:_ ->
+            let show () =
+              let rule sample = List.nth (sample ()) 2 |> Option.value_exn in
+              printfn "|%s|%s|" (rule ascii) (rule unicode)
+            in
+            show ();
+            Lwd.set term_size { width = 4; height = 5 };
+            show ()));
+  [%expect
+    {|
+    |--------|――――――――|
+    |----|――――| |}]
+;;
+
+let set_progress state ~running_jobs complete remaining =
+  Monitor_state.set_progress
+    state
+    (In_progress
+       { complete
+       ; remaining
+       ; failed = 0
+       ; running_jobs
+       ; goals = 1
+       ; run = None
+       ; started_at = None
+       ; action_duration = 0.0
+       })
+;;
+
+let%expect_test "ASCII progress uses full, partial and empty cells at fixed width" =
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (8, 5)) in
+  with_decorations_at_size
+    ~ascii:true
+    term_size
+    (fun ~state ~renderer ~sample ~quit_called:_ ->
+       Monitor_state.set_connection state Connected;
+       let show complete remaining =
+         set_progress state ~running_jobs:0 complete remaining;
+         ignore (sample ());
+         printfn
+           "|%s|"
+           (render_row ~width:(Lwd.peek term_size).width ~row:2 (Renderer.image renderer))
+       in
+       show 0 0;
+       show 0 2;
+       show 32 32;
+       show 33 31;
+       show 2 0;
+       Lwd.set term_size { width = 1; height = 3 };
+       show 0 2;
+       show 1 1;
+       show 1 0;
+       Lwd.set term_size { width = 0; height = 0 };
+       ignore (sample ()));
+  [%expect
+    {|
+    |--------|
+    |........|
+    |####....|
+    |####+...|
+    |########|
+    |.|
+    |+|
+    |#| |}]
+;;
+
 let%expect_test "status updates stay on the first row, next to help" =
   let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
   let term_size = Lwd.var (size 60) in
@@ -87,22 +264,8 @@ let%expect_test "status updates stay on the first row, next to help" =
       Monitor_state.set_connection state (Waiting { attempt });
       show ());
     Monitor_state.set_connection state Connected;
-    let progress count =
-      Monitor_state.set_progress
-        state
-        (In_progress
-           { complete = count
-           ; remaining = count
-           ; failed = 0
-           ; running_jobs = 1
-           ; goals = 1
-           ; run = None
-           ; started_at = None
-           ; action_duration = 0.0
-           })
-    in
     List.iter [ 9; 100_000; 9 ] ~f:(fun count ->
-      progress count;
+      set_progress state ~running_jobs:1 count count;
       show ());
     let click x = Renderer.dispatch_mouse renderer (`Press `Left, (x, 0), []) in
     List.iter [ 59; 5; 4; 3; 2; 1 ] ~f:(fun width ->
@@ -344,7 +507,7 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
   let term_size = Lwd.var { Dune_monitor.Drawing.Size.width = 80; height = 24 } in
   let quit_called = ref false in
   let doc =
-    View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
+    View.document ~ascii:false ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
       quit_called := true)
   in
   let root = Lwd.observe doc in
@@ -955,16 +1118,6 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
     collapsed hides memo: true |}]
 ;;
 
-let build_finish run dur fields =
-  parse_trace_event
-    (List
-       (Atom "build"
-        :: Atom "build-finish"
-        :: List [ Atom "100"; Atom dur ]
-        :: List [ Atom "run_id"; Atom (Int.to_string run) ]
-        :: fields))
-;;
-
 let%expect_test "Builds selection and details with reused and evicted run IDs" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
     let finish id count =
@@ -1206,20 +1359,7 @@ let%expect_test "progress replaces the tab separator without displacing the pane
   let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (8, 5)) in
   with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
-    let progress complete remaining =
-      Monitor_state.set_progress
-        state
-        (In_progress
-           { complete
-           ; remaining
-           ; failed = 0
-           ; running_jobs = 0
-           ; goals = 1
-           ; run = None
-           ; started_at = None
-           ; action_duration = 0.0
-           })
-    in
+    let progress = set_progress state ~running_jobs:0 in
     let show () =
       match sample () with
       | _status :: tabs :: separator :: pane :: _ ->

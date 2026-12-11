@@ -7,7 +7,7 @@ type t =
   ; close : unit -> unit
   }
 
-let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
+let make ~ascii ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
   let enabled = Lwd.var false in
   let focus_handle = Nottui.Focus.make () in
   let set_enabled value =
@@ -27,12 +27,17 @@ let make ~helper_attr ~divider_attr ~help_screen_lines ~term_size =
         let img = List.map help_screen_lines ~f:(I.string helper_attr) |> I.vcat in
         [ img
         ; I.string A.empty ""
-        ; I.string helper_attr "🐪 Developed by the Dune team 🐪"
+        ; I.string
+            helper_attr
+            (if ascii
+             then "   Developed by the Dune team   "
+             else "🐪 Developed by the Dune team 🐪")
           |> I.hsnap ~align:`Middle (I.width img)
         ]
         |> I.vcat
         |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
         |> Drawing.centered_box
+             ~ascii
              ~attr:divider_attr
              ~title:"Help"
              ~title_attr:helper_attr

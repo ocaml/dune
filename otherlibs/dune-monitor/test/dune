@@ -6,6 +6,7 @@
   drawing_tests
   plain_tests
   state_tests
+  test_helpers
   trace_tests
   view_tests
   widgets_tests)

@@ -58,11 +58,7 @@ let%expect_test "client path helpers resolve workspace root and actual build dir
        let sub = Filename.concat root_s "a/b" in
        Unix.mkdir (Filename.concat root_s "a") 0o755;
        Unix.mkdir sub 0o755;
-       let write_file path data =
-         match Io.String_path.write_file path data with
-         | Ok () -> ()
-         | Error exn -> raise exn
-       in
+       let write_file path data = Result.ok_exn (Io.String_path.write_file path data) in
        let root_p = Path.External.of_string root_s in
        let sub_p = Path.External.relative root_p "a/b" in
        write_file (Filename.concat root_s "dune-project") "(lang dune 3.0)\n";

@@ -1,9 +1,8 @@
 open Stdune
+open Test_helpers
 module Trace_event = Dune_monitor.Trace_event
 module Trace_tailer = Dune_monitor.Trace_tailer
 
-let atom s = Csexp.Atom s
-let list xs = Csexp.List xs
 let print_event ev = printfn "%s" (Trace_event.summary ev)
 
 let%expect_test "parse and summarize trace events" =

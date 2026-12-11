@@ -1,4 +1,5 @@
 open Stdune
+open Test_helpers
 module Scrollbox = Dune_monitor.Scrollbox
 module Help_box = Dune_monitor.Help_box
 module Button = Dune_monitor.Button
@@ -8,23 +9,21 @@ module I = Notty.I
 module A = Notty.A
 
 let plain_image image =
-  let buffer = Buffer.create 128 in
-  Notty.Render.to_buffer
-    buffer
-    Notty.Cap.dumb
-    (0, 0)
-    (I.width image, I.height image)
-    image;
-  Buffer.contents buffer
+  render_plain_rows ~size:(I.width image, I.height image) image |> String.concat ~sep:""
 ;;
 
-let print_image (width, height) image =
-  let image = I.zcat [ image; I.char A.empty ' ' width height ] in
-  for row = 0 to height - 1 do
-    let buffer = Buffer.create 128 in
-    Notty.Render.to_buffer buffer Notty.Cap.dumb (0, row) (width, 1) image;
-    printfn "|%s|" (Buffer.contents buffer)
-  done
+let print_image ((width, height) as size) image =
+  Test_helpers.print_image ~size (I.zcat [ image; I.char A.empty ' ' width height ])
+;;
+
+let stabilize_scrollbox renderer size root =
+  let rec loop () =
+    let sb = Lwd.quick_sample root in
+    Renderer.update renderer size sb.Scrollbox.ui;
+    let image = Renderer.image renderer in
+    if Lwd.is_damaged root then loop () else sb, image
+  in
+  loop ()
 ;;
 
 let%expect_test "scroll offsets move content, resize, and shrink cleanly" =
@@ -44,11 +43,9 @@ let%expect_test "scroll offsets move content, resize, and shrink cleanly" =
   in
   let root = Lwd.observe (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.get body)) in
   let renderer = Renderer.make () in
-  let rec draw size =
-    let { Scrollbox.ui; _ } = Lwd.quick_sample root in
-    Renderer.update renderer size ui;
-    let image = Renderer.image renderer in
-    if Lwd.is_damaged root then draw size else print_image size image
+  let draw size =
+    let _, image = stabilize_scrollbox renderer size root in
+    print_image size image
   in
   draw (5, 3);
   let { Scrollbox.vscroll; _ } = Lwd.quick_sample root in
@@ -196,20 +193,15 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
     |> I.vcat
   in
   let root =
-    Lwd.observe
-      (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image)))
+    Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image))
+    |> Lwd.map ~f:(fun (sb : Scrollbox.t) -> sb.ui)
+    |> Lwd.observe
   in
   let renderer = Renderer.make () in
-  let rec draw () =
-    let { Scrollbox.ui; _ } = Lwd.quick_sample root in
-    Renderer.update renderer (10, 6) ui;
-    let image = Renderer.image renderer in
-    if Lwd.is_damaged root
-    then draw ()
-    else (
-      let buffer = Buffer.create 9 in
-      Notty.Render.to_buffer buffer Notty.Cap.dumb (0, 0) (9, 1) image;
-      printfn "top: |%s|" (Buffer.contents buffer))
+  let draw () =
+    let image = stabilize_ui renderer (10, 6) root in
+    let top = List.hd (render_plain_rows ~size:(9, 1) image) in
+    printfn "top: |%s|" top
   in
   let mouse event position =
     let result = Renderer.dispatch_mouse renderer (event, position, []) in
@@ -433,13 +425,9 @@ let%expect_test "help toggles and dismisses on keyboard and mouse input" =
       in
       let root = Lwd.observe ui in
       let renderer = Renderer.make () in
-      let rec draw () =
-        let ui = Lwd.quick_sample root in
-        Renderer.update renderer (width, height) ui;
-        let image = Renderer.image renderer in
-        if Lwd.is_damaged root
-        then draw ()
-        else printfn "hidden: %b" (String.is_empty (String.trim (plain_image image)))
+      let draw () =
+        let image = stabilize_ui renderer (width, height) root in
+        printfn "hidden: %b" (String.is_empty (String.trim (plain_image image)))
       in
       draw ();
       toggle ();
@@ -503,17 +491,12 @@ let%expect_test "single scrollbars and cross-axis scrollbar visibility" =
   in
   List.iter images ~f:(fun image ->
     let root =
-      Lwd.observe
-        (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image)))
+      Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image))
+      |> Lwd.map ~f:(fun (sb : Scrollbox.t) -> sb.ui)
+      |> Lwd.observe
     in
     let renderer = Renderer.make () in
-    let rec draw () =
-      let { Scrollbox.ui; _ } = Lwd.quick_sample root in
-      Renderer.update renderer (6, 3) ui;
-      let image = Renderer.image renderer in
-      if Lwd.is_damaged root then draw () else print_image (6, 3) image
-    in
-    draw ();
+    print_image (6, 3) (stabilize_ui renderer (6, 3) root);
     Lwd.quick_release root);
   [%expect
     {|
@@ -541,15 +524,12 @@ let%expect_test "scrollbox handles empty content and degenerate viewports safely
     ]
     ~f:(fun (body, size) ->
       let root =
-        Lwd.observe (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return body))
+        Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return body)
+        |> Lwd.map ~f:(fun (sb : Scrollbox.t) -> sb.ui)
+        |> Lwd.observe
       in
       let renderer = Renderer.make () in
-      let rec stabilize () =
-        let { Scrollbox.ui; _ } = Lwd.quick_sample root in
-        Renderer.update renderer size ui;
-        if Lwd.is_damaged root then stabilize () else Renderer.image renderer
-      in
-      let image = stabilize () in
+      let image = stabilize_ui renderer size root in
       printfn "%dx%d" (I.width image) (I.height image);
       Lwd.quick_release root);
   [%expect
@@ -570,17 +550,11 @@ let%expect_test "scrollbox page, top, and bottom navigation" =
       (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image)))
   in
   let renderer = Renderer.make () in
-  let rec draw () =
-    let sb = Lwd.quick_sample root in
-    Renderer.update renderer (10, 6) sb.ui;
-    let img = Renderer.image renderer in
-    if Lwd.is_damaged root
-    then draw ()
-    else (
-      let buf = Buffer.create 9 in
-      Notty.Render.to_buffer buf Notty.Cap.dumb (0, 0) (9, 1) img;
-      printfn "top: |%s|" (String.trim (Buffer.contents buf));
-      sb)
+  let draw () =
+    let sb, img = stabilize_scrollbox renderer (10, 6) root in
+    let top = List.hd (render_plain_rows ~size:(9, 1) img) in
+    printfn "top: |%s|" (String.trim top);
+    sb
   in
   let sb = draw () in
   sb.vscroll_page ~dir:`Down;

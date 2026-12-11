@@ -100,7 +100,10 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     (List.length (Monitor_state.current_diagnostics state));
   Monitor_state.apply_jobs
     state
-    [ Start (make_job 1 10 "a"); Start (make_job 2 20 "b"); Stop (Job.Id.create 1) ];
+    [ Start (make_job 1 10 "a")
+    ; Start (make_job 2 20 "b")
+    ; Stop { id = Job.Id.create 1; elapsed = None; exit_code = None }
+    ];
   printfn "jobs after stop: %d" (Monitor_state.current_job_count state);
   Monitor_state.clear_rpc_state state;
   printfn

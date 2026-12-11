@@ -469,20 +469,29 @@ let%expect_test "exported record wire formats" =
     ((message message) (payload payload))
     round trip: true |}];
   let id = Job.Id.create 42 in
-  check
-    Job.Event.sexp
-    (Job.Event.Start
-       { Job.id
-       ; pid = 123
-       ; description = Pp.tag () (Pp.verbatim "job")
-       ; started_at = 1.5
-       });
-  check Job.Event.sexp (Job.Event.Stop id);
+  let job =
+    { Job.id
+    ; pid = 123
+    ; description = Pp.tag () (Pp.verbatim "job")
+    ; started_at = 1.5
+    ; prog = Some "ocamlopt"
+    ; args = [ "-c"; "a.ml" ]
+    ; dir = Some "_build/default"
+    ; targets = [ "_build/default/a.cmx" ]
+    ; job_slots = 2
+    ; categories = [ "build" ]
+    }
+  in
+  check Job.Event.sexp (Job.Event.Start job);
+  check Job.Event.sexp (Job.Event.Stop { id; elapsed = Some 0.75; exit_code = Some 0 });
+  check Job.Event.sexp (Job.Event.Stop { id; elapsed = None; exit_code = None });
   [%expect
     {|
-    (Start ((description (Tag (Verbatim job))) (id 42) (pid 123) (started_at 1.5)))
+    (Start ((args (-c a.ml)) (categories (build)) (description (Tag (Verbatim job))) (dir _build/default) (id 42) (job_slots 2) (pid 123) (prog ocamlopt) (started_at 1.5) (targets (_build/default/a.cmx))))
     round trip: true
-    (Stop 42)
+    (Stop ((elapsed 0.75) (exit_code 0) (id 42)))
+    round trip: true
+    (Stop ((id 42)))
     round trip: true |}];
   List.iter
     [ Files_to_promote.All; These [ Stdune.Path.Source.of_string "a" ] ]
@@ -666,4 +675,60 @@ let%expect_test "public client can invoke build request without private menu" =
     build ok: success
     build bad: failure (1)
     server: finished. |}]
+;;
+
+let%expect_test "running-jobs v1 and v2 wire formats" =
+  let id = Job.Id.create 9 in
+  let events : Job.Event.t list =
+    [ Start
+        { Job.id
+        ; pid = 321
+        ; description = Pp.verbatim "_build/default/foo"
+        ; started_at = 2.5
+        ; prog = Some "ocamlopt"
+        ; args = [ "-c"; "foo.ml" ]
+        ; dir = Some "_build/default"
+        ; targets = [ "_build/default/foo.cmx" ]
+        ; job_slots = 2
+        ; categories = [ "build" ]
+        }
+    ; Stop { id; elapsed = Some 0.4; exit_code = Some 0 }
+    ]
+  in
+  let poll_decl = Procedures.Poll.poll Procedures.Poll.running_jobs in
+  List.iter
+    poll_decl.generations
+    ~f:(fun (version, Decl.Generation.T { resp; upgrade_resp; downgrade_resp; _ }) ->
+      printfn "=== version %d ===" version;
+      let sexp = Conv.to_sexp resp (downgrade_resp (Some events)) in
+      print_endline (Sexp.to_string sexp);
+      match Conv.of_sexp resp ~version:(3, 0) sexp |> Result.map ~f:upgrade_resp with
+      | Error _ -> print_endline "decode failed"
+      | Ok None -> print_endline "decoded None"
+      | Ok (Some decoded) ->
+        if version = 2
+        then printfn "exact round trip: %b" (Poly.equal decoded events)
+        else (
+          match decoded with
+          | [ Start job; Stop { id = stop_id; elapsed; exit_code } ] ->
+            printfn
+              "v1 upgraded: id=%b pid=%d prog=%b args=%d slots=%d stop_id=%b elapsed=%b \
+               exit=%b"
+              (Ordering.is_eq (Job.Id.compare job.id id))
+              job.pid
+              (Option.is_some job.prog)
+              (List.length job.args)
+              job.job_slots
+              (Ordering.is_eq (Job.Id.compare stop_id id))
+              (Option.is_some elapsed)
+              (Option.is_some exit_code)
+          | _ -> print_endline "unexpected v1 shape"));
+  [%expect
+    {|
+    === version 1 ===
+    (Some ((Start ((description (Verbatim _build/default/foo)) (id 9) (pid 321) (started_at 2.5))) (Stop 9)))
+    v1 upgraded: id=true pid=321 prog=false args=0 slots=1 stop_id=true elapsed=false exit=false
+    === version 2 ===
+    (Some ((Start ((args (-c foo.ml)) (categories (build)) (description (Verbatim _build/default/foo)) (dir _build/default) (id 9) (job_slots 2) (pid 321) (prog ocamlopt) (started_at 2.5) (targets (_build/default/foo.cmx)))) (Stop ((elapsed 0.4) (exit_code 0) (id 9)))))
+    exact round trip: true |}]
 ;;

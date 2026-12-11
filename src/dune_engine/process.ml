@@ -1079,6 +1079,24 @@ let targets_of_purpose (purpose : Process_metadata.purpose) =
   | Build_job (Some { dirs; files; root }) -> Some { Dune_trace.Event.root; dirs; files }
 ;;
 
+let target_strings_of_purpose (purpose : Process_metadata.purpose) =
+  match purpose with
+  | Process_metadata.Internal_job | Build_job None -> []
+  | Build_job (Some targets) ->
+    Targets.Validated.fold
+      targets
+      ~init:[]
+      ~file:(fun path acc -> Path.Build.to_string path :: acc)
+      ~dir:(fun path acc -> Path.Build.to_string path :: acc)
+    |> List.rev
+;;
+
+let exit_code_of_status (status : Unix.process_status) =
+  match status with
+  | WEXITED n -> Some n
+  | WSIGNALED _ | WSTOPPED _ -> None
+;;
+
 let report_process_finished
       ?(extra_args = [])
       ~metadata
@@ -1526,6 +1544,29 @@ let run_internal
       | Internal_job -> Dtemp.add_to_env env ~purpose
       | Build_job _ -> env
     in
+    let description =
+      match metadata.Process_metadata.purpose with
+      | Process_metadata.Internal_job -> Pp.text "(internal)"
+      | Process_metadata.Build_job None -> Pp.text "(no targets)"
+      | Process_metadata.Build_job (Some target) ->
+        Targets.Validated.head target |> Path.Build.to_string_maybe_quoted |> Pp.verbatim
+    in
+    let args_list = Array.Immutable.to_list args in
+    let dir_str = Option.map dir ~f:Path.to_string in
+    let targets = target_strings_of_purpose metadata.purpose in
+    let start_running_job pid ~started_at =
+      Running_jobs.start
+        id
+        pid
+        ~description
+        ~started_at
+        ~prog:prog_str
+        ~args:args_list
+        ~dir:dir_str
+        ~targets
+        ~job_slots:metadata.job_slots
+        ~categories:metadata.categories
+    in
     let local () =
       let t =
         spawn
@@ -1542,24 +1583,18 @@ let run_internal
           ~sandbox
           ()
       in
-      let* () =
-        let description =
-          match metadata.Process_metadata.purpose with
-          | Process_metadata.Internal_job -> Pp.text "(internal)"
-          | Process_metadata.Build_job None -> Pp.text "(no targets)"
-          | Process_metadata.Build_job (Some target) ->
-            Targets.Validated.head target
-            |> Path.Build.to_string_maybe_quoted
-            |> Pp.verbatim
-        in
-        Running_jobs.start id t.pid ~description ~started_at:t.started_at
-      in
+      let* () = start_running_job (Some t.pid) ~started_at:t.started_at in
       let* process_info, termination_reason = await ?cancellation ~timeout t in
-      let+ () = Running_jobs.stop id in
       let times =
         { Proc.Times.elapsed_time = Time.diff process_info.end_time t.started_at
         ; resource_usage = process_info.resource_usage
         }
+      in
+      let+ () =
+        Running_jobs.stop
+          id
+          ~elapsed:times.elapsed_time
+          ~exit_code:(exit_code_of_status process_info.status)
       in
       t, process_info, termination_reason, times, None, []
     in
@@ -1588,38 +1623,53 @@ let run_internal
             | Some request ->
               Io.release prepared_outputs.stdout;
               Io.release prepared_outputs.stderr;
-              let+ { Process_runner.started_at
+              let started_at_local = Time.now () in
+              let* () = start_running_job None ~started_at:started_at_local in
+              let* res =
+                Fiber.collect_errors (fun () ->
+                  Action_runner.exec_process
+                    action_runner
+                    ~run_id:(Build.run_id build)
+                    ~cancellation:(Build.cancellation build)
+                    request)
+              in
+              (match res with
+               | Error exns ->
+                 let elapsed = Time.diff (Time.now ()) started_at_local in
+                 let* () = Running_jobs.stop id ~elapsed ~exit_code:None in
+                 Fiber.reraise_all exns
+               | Ok
+                   { Process_runner.started_at
                    ; process_info
                    ; termination_reason
                    ; times
                    ; trace_args
+                   } ->
+                 let+ () =
+                   Running_jobs.stop
+                     id
+                     ~elapsed:times.elapsed_time
+                     ~exit_code:(exit_code_of_status process_info.status)
+                 in
+                 let dummy_process =
+                   { started_at
+                   ; pid = process_info.pid
+                   ; is_process_group_leader = Option.is_some setpgid
+                   ; response_file = None
+                   ; stdout = prepared_outputs.stdout_capture
+                   ; stderr = prepared_outputs.stderr_capture
+                   ; stdout_on_success = prepared_outputs.stdout_on_success
+                   ; stderr_on_success = prepared_outputs.stderr_on_success
+                   ; stdout_limit = prepared_outputs.stdout_limit
+                   ; stderr_limit = prepared_outputs.stderr_limit
                    }
-                =
-                Action_runner.exec_process
-                  action_runner
-                  ~run_id:(Build.run_id build)
-                  ~cancellation:(Build.cancellation build)
-                  request
-              in
-              let dummy_process =
-                { started_at
-                ; pid = process_info.pid
-                ; is_process_group_leader = Option.is_some setpgid
-                ; response_file = None
-                ; stdout = prepared_outputs.stdout_capture
-                ; stderr = prepared_outputs.stderr_capture
-                ; stdout_on_success = prepared_outputs.stdout_on_success
-                ; stderr_on_success = prepared_outputs.stderr_on_success
-                ; stdout_limit = prepared_outputs.stdout_limit
-                ; stderr_limit = prepared_outputs.stderr_limit
-                }
-              in
-              ( dummy_process
-              , process_info
-              , termination_reason
-              , times
-              , Some started_at
-              , trace_args )))
+                 in
+                 ( dummy_process
+                 , process_info
+                 , termination_reason
+                 , times
+                 , Some started_at
+                 , trace_args ))))
     in
     Option.iter build ~f:(fun (_ : Build.t) ->
       let user_cpu_time, system_cpu_time =

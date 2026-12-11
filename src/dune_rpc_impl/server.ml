@@ -256,25 +256,59 @@ let handler (t : t Fdecl.t) : unit Handler.t =
       ~diff
   in
   let () =
-    let start_job { Running_jobs.pid; description; started_at; id } =
+    let start_job
+          { Running_jobs.pid
+          ; description
+          ; started_at
+          ; id
+          ; prog
+          ; args
+          ; dir
+          ; targets
+          ; job_slots
+          ; categories
+          }
+      =
       let id = Running_jobs.Id.to_int id |> Job.Id.create in
-      let pid = Pid.to_int pid in
+      let pid = Option.map pid ~f:Pid.to_int |> Option.value ~default:0 in
       let started_at = Time.to_secs started_at in
-      Job.Event.Start { Job.started_at; id; pid; description }
+      Job.Event.Start
+        { Job.started_at
+        ; id
+        ; pid
+        ; description
+        ; prog = Some prog
+        ; args
+        ; dir
+        ; targets
+        ; job_slots
+        ; categories
+        }
     in
-    let stop_job id = Job.Event.Stop (Job.Id.create (Running_jobs.Id.to_int id)) in
-    let stop_running_job ({ Running_jobs.id; _ } : Running_jobs.job) = stop_job id in
+    let stop_job { Running_jobs.id; elapsed; exit_code } =
+      Job.Event.Stop
+        { id = Job.Id.create (Running_jobs.Id.to_int id)
+        ; elapsed = Some (Time.Span.to_secs elapsed)
+        ; exit_code
+        }
+    in
+    let stop_running_job ({ Running_jobs.id; _ } : Running_jobs.job) =
+      Job.Event.Stop
+        { id = Job.Id.create (Running_jobs.Id.to_int id)
+        ; elapsed = None
+        ; exit_code = None
+        }
+    in
     let diff ~(last : Running_jobs.t option) ~(now : Running_jobs.t) =
       match last with
       | None ->
         Running_jobs.current now |> Running_jobs.Id.Map.values |> List.map ~f:start_job
       | Some last ->
-        (match Running_jobs.one_event_diff ~last ~now with
-         | Some event ->
-           [ (match event with
-              | Start job -> start_job job
-              | Stop id -> stop_job id)
-           ]
+        (match Running_jobs.events_since ~last ~now with
+         | Some events ->
+           List.map events ~f:(function
+             | Running_jobs.Start job -> start_job job
+             | Stop stop -> stop_job stop)
          | None ->
            Running_jobs.Id.Map.merge
              (Running_jobs.current last)

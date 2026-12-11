@@ -495,13 +495,87 @@ module Poll = struct
   end
 
   module Job = struct
+    module V1 = struct
+      type job =
+        { id : Job.Id.t
+        ; pid : int
+        ; description : unit Pp.t
+        ; started_at : float
+        }
+
+      type event =
+        | Start of job
+        | Stop of Job.Id.t
+
+      let job_sexp =
+        let open Conv in
+        record
+          (Record.make (fun id pid description started_at ->
+             { id; pid; description; started_at })
+           |> Record.field "id" (required Job.Id.sexp) ~get:(fun { id; _ } -> id)
+           |> Record.field "pid" (required int) ~get:(fun { pid; _ } -> pid)
+           |> Record.field
+                "description"
+                (required sexp_pp_unit)
+                ~get:(fun { description; _ } -> description)
+           |> Record.field "started_at" (required float) ~get:(fun { started_at; _ } ->
+             started_at)
+           |> Record.finish)
+      ;;
+
+      let sexp =
+        let open Conv in
+        let start = constr "Start" job_sexp (fun a -> Start a) in
+        let stop = constr "Stop" Job.Id.sexp (fun a -> Stop a) in
+        sum
+          [ econstr start; econstr stop ]
+          (function
+            | Start t -> case t start
+            | Stop id -> case id stop)
+      ;;
+
+      let to_event : event -> Job.Event.t = function
+        | Start { id; pid; description; started_at } ->
+          Start
+            { Job.id
+            ; pid
+            ; description
+            ; started_at
+            ; prog = None
+            ; args = []
+            ; dir = None
+            ; targets = []
+            ; job_slots = 1
+            ; categories = []
+            }
+        | Stop id -> Stop { id; elapsed = None; exit_code = None }
+      ;;
+
+      let of_event : Job.Event.t -> event = function
+        | Start { id; pid; description; started_at; _ } ->
+          Start { id; pid; description; started_at }
+        | Stop { id; _ } -> Stop id
+      ;;
+    end
+
     let name = "running-jobs"
 
     let v1 =
+      Decl.Request.make_gen
+        ~version:1
+        ~req:Id.sexp
+        ~resp:(Conv.option (Conv.list V1.sexp))
+        ~upgrade_req:Fun.id
+        ~downgrade_req:Fun.id
+        ~upgrade_resp:(Option.map ~f:(List.map ~f:V1.to_event))
+        ~downgrade_resp:(Option.map ~f:(List.map ~f:V1.of_event))
+    ;;
+
+    let v2 =
       Decl.Request.make_current_gen
+        ~version:2
         ~req:Id.sexp
         ~resp:(Conv.option (Conv.list Job.Event.sexp))
-        ~version:1
     ;;
   end
 
@@ -517,7 +591,7 @@ module Poll = struct
 
   let running_jobs =
     let open Job in
-    make name [ v1 ]
+    make name [ v1; v2 ]
   ;;
 end
 

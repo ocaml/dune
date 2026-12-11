@@ -483,7 +483,14 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
               ]
           | 3 ->
             let id = 1 + next_int 5 in
-            Monitor_state.apply_jobs state [ Stop (Dune_rpc.Private.Job.Id.create id) ]
+            Monitor_state.apply_jobs
+              state
+              [ Stop
+                  { id = Dune_rpc.Private.Job.Id.create id
+                  ; elapsed = None
+                  ; exit_code = None
+                  }
+              ]
           | 4 ->
             Monitor_state.set_connection
               state

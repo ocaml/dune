@@ -179,6 +179,9 @@ let%expect_test "print digests for all declared RPCs" =
       Version 1:
         Request: Sexp
         Response: 1faa7cea90ac2e24ad1dac47ab7360c4
+      Version 2:
+        Request: Sexp
+        Response: c4f77c2fc0aefcfae42eeedec1a8eb56
     poll/diagnostic
       Version 1:
         Request: Sexp

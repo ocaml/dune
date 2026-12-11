@@ -476,7 +476,7 @@ let apply_jobs t = function
       List.fold_left events ~init:(Lwd.peek t.jobs) ~f:(fun acc event ->
         match (event : Job.Event.t) with
         | Start job -> Job_id_map.set acc (Job.id job) job
-        | Stop id -> Job_id_map.remove acc id)
+        | Stop { id; _ } -> Job_id_map.remove acc id)
     in
     Lwd.set t.jobs map
 ;;

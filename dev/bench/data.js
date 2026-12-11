@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796990328547,
+  "lastUpdate": 1796991240714,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724005,6 +724005,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.728229092253333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c83065600692c212ca5f3c6934d37cebe13b1ef0",
+          "message": "feat(monitor): open selected diagnostic in $VISUAL/$EDITOR (#17753)\n\nAdds `o` / `e` keybindings in `dune-monitor` to open the selected\ndiagnostic's source location in `$VISUAL` or `$EDITOR`:\n\n- Adds `Editor` module (`editor.{ml,mli}`) resolving\n`$VISUAL`/`$EDITOR`, mapping `Lexbuf.Loc.t` to `Path.External.t` + line\nnumber, and formatting editor invocations (`+line file`, `--goto\nfile:line` for VS Code/Cursor, `file:line` for Helix/Zed/Sublime).\n- Extends `Tui.run`'s `term_state` ADT with `In_editor` so the Notty\nterminal is cleanly released while the editor owns the TTY (ignoring\n`SIGTSTP`/`SIGCONT` meant for the editor) and restored afterwards.\n- Reports clear error toasts when no diagnostic is selected, the\ndiagnostic has no source location, `$VISUAL`/`$EDITOR` is unset, or\nlaunching the editor fails.\n- Adds unit tests in `otherlibs/dune-monitor/test/view_tests.ml`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T19:55:14+08:00",
+          "tree_id": "3a028b5684515704780cf8f9e16c267272b35453",
+          "url": "https://github.com/ocaml/dune/commit/c83065600692c212ca5f3c6934d37cebe13b1ef0"
+        },
+        "date": 1796990770567,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8884792390933334,
             "unit": "seconds"
           }
         ]

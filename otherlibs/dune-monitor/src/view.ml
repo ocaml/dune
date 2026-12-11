@@ -249,6 +249,7 @@ module Diagnostics_view = struct
     let hide_warnings = Lwd.var false in
     let filter = Filter_bar.create () in
     let selected_id = Lwd.var None in
+    let diff_preview = Lwd.var (None : (Diagnostic.Id.t * I.t) option) in
     let visible_diags_ref = ref [] in
     let render_cache = ref Diagnostic_id_map.empty in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
@@ -264,6 +265,10 @@ module Diagnostics_view = struct
           ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id_set.add acc d.id)
       in
       collapse := Collapse_state.prune !collapse active_ids;
+      (match Lwd.peek diff_preview with
+       | Some (id, _) when not (Diagnostic_id_set.mem active_ids id) ->
+         Lwd.set diff_preview None
+       | _ -> ());
       let after_warn =
         if hide_warn then List.filter diags ~f:(fun d -> not (is_warning d)) else diags
       in
@@ -300,6 +305,7 @@ module Diagnostics_view = struct
       let+ messages, hidden_warnings, query = message_images
       and+ _ = Lwd.get collapse_version
       and+ selected = Lwd.get selected_id
+      and+ diff_state = Lwd.get diff_preview
       and+ t_width, _ = term_size in
       let collapse_state = !collapse in
       match messages with
@@ -399,10 +405,24 @@ module Diagnostics_view = struct
                      ]
               |> Ui.mouse_area mouse_handler
             in
-            if is_hidden then header else Ui.vcat [ header; Ui.atom msg ])
+            if is_hidden
+            then header
+            else (
+              match diff_state with
+              | Some (diff_id, diff_img)
+                when Ordering.is_eq (Diagnostic.Id.compare diff_id id) ->
+                Ui.vcat [ header; Ui.atom msg; Ui.atom diff_img ]
+              | _ -> Ui.vcat [ header; Ui.atom msg ]))
         in
         Ui.vcat
           (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
+    in
+    let selected () =
+      match Lwd.peek selected_id with
+      | None -> None
+      | Some id ->
+        List.find !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
+          Ordering.is_eq (Diagnostic.Id.compare d.id id))
     in
     let ui =
       let+ filter_state = Filter_bar.state filter
@@ -434,6 +454,26 @@ module Diagnostics_view = struct
                selected_id
                (step_selection ~dir:`Prev ~visible (Lwd.peek selected_id));
              `Handled
+           | `ASCII 'd', _ ->
+             (match selected () with
+              | None -> `Unhandled
+              | Some diag ->
+                (match Lwd.peek diff_preview with
+                 | Some (cur_id, _)
+                   when Ordering.is_eq (Diagnostic.Id.compare cur_id diag.id) ->
+                   Lwd.set diff_preview None;
+                   `Handled
+                 | _ ->
+                   (match diag.promotion with
+                    | [] -> `Handled
+                    | promos ->
+                      let diff_img =
+                        List.map promos ~f:(fun p ->
+                          Promo_diff.of_promotion p |> Promo_diff.render)
+                        |> I.vcat
+                      in
+                      Lwd.set diff_preview (Some (diag.id, diff_img));
+                      `Handled)))
            | `Enter, _ ->
              (match Lwd.peek selected_id with
               | None -> `Unhandled
@@ -448,13 +488,6 @@ module Diagnostics_view = struct
         | Some bar -> Ui.vcat [ bar; sb.ui ]
       in
       body |> Ui.keyboard_area keyboard_handler
-    in
-    let selected () =
-      match Lwd.peek selected_id with
-      | None -> None
-      | Some id ->
-        List.find !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
-          Ordering.is_eq (Diagnostic.Id.compare d.id id))
     in
     { ui; selected }
   ;;
@@ -825,7 +858,7 @@ let document ~state ~term_size ~on_quit =
       ; "Press '?' to toggle this screen"
       ; "Press '1' / '2' / '3' or Tab to switch panes"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
-      ; "Diagnostics: 'n'/'N' select, Enter toggle, 'm' toggle all, 'w' warnings"
+      ; "Diagnostics: 'n'/'N' select, Enter toggle, 'd' diff, 'm' all, 'w' warns"
       ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"

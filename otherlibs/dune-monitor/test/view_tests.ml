@@ -696,3 +696,46 @@ let%expect_test
     build event kept: true
     process event filtered out: true |}]
 ;;
+
+let%expect_test "pressing d toggles inline promotion diff preview on selected diagnostic" =
+  let dir = Temp.create Dir ~prefix:"dune-monitor-diff" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let src = Filename.concat (Path.to_absolute_filename dir) "expected.ml" in
+       let dst = Filename.concat (Path.to_absolute_filename dir) "actual.ml" in
+       Result.ok_exn (Io.String_path.write_file src "let x = 1\nlet y = 2\nlet z = 3\n");
+       Result.ok_exn (Io.String_path.write_file dst "let x = 1\nlet y = 42\nlet z = 3\n");
+       with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
+         Monitor_state.set_connection state Connected;
+         let err : Dune_rpc.Private.Diagnostic.t =
+           { (make_diag 1 "Expect test diff") with
+             promotion = [ { in_build = dst; in_source = src } ]
+           }
+         in
+         ignore (Monitor_state.apply_diagnostics state [ Add err ]);
+         ignore (sample ());
+         ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
+         let with_diff = sample () in
+         printfn
+           "diff shows removed: %b"
+           (List.exists with_diff ~f:(fun s -> contains_sub s ~sub:"-let y = 2"));
+         printfn
+           "diff shows added: %b"
+           (List.exists with_diff ~f:(fun s -> contains_sub s ~sub:"+let y = 42"));
+         printfn
+           "diff shows hunk: %b"
+           (List.exists with_diff ~f:(fun s -> contains_sub s ~sub:"@@ "));
+         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
+         let closed = sample () in
+         printfn
+           "second d hides diff: %b"
+           (not (List.exists closed ~f:(fun s -> contains_sub s ~sub:"+let y = 42")))));
+  [%expect
+    {|
+    diff shows removed: true
+    diff shows added: true
+    diff shows hunk: true
+    second d hides diff: true |}]
+;;

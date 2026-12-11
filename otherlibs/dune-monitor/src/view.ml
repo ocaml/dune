@@ -672,6 +672,8 @@ module Jobs_view = struct
     |> String.trim
   ;;
 
+  let format_pid pid = if pid > 0 then Int.to_string pid else "remote"
+
   let format_active_meta (proc : Monitor_state.Active_process.t) =
     let parts =
       List.filter_opt
@@ -693,6 +695,31 @@ module Jobs_view = struct
     match parts with
     | [] -> ""
     | ps -> " [" ^ Drawing.sanitize_string (String.concat ~sep:" | " ps) ^ "]"
+  ;;
+
+  let render_active_proc_detail (proc : Monitor_state.Active_process.t) =
+    let detail line = I.string dim_attr ("    " ^ Drawing.sanitize_string line) in
+    let command = String.concat ~sep:" " (proc.prog :: proc.args) in
+    let queued_line =
+      Option.bind proc.queued ~f:(fun q ->
+        if Time.Span.to_ns q >= 1_000_000
+        then Some ("Queued: " ^ Trace_event.format_span q)
+        else None)
+    in
+    List.filter_opt
+      [ (if String.is_empty command then None else Some ("Command: " ^ command))
+      ; Option.map proc.dir ~f:(fun dir -> "Dir: " ^ dir)
+      ; (match proc.target_files with
+         | [] -> None
+         | targets -> Some ("Targets: " ^ String.concat ~sep:", " targets))
+      ; Option.bind proc.job_slots ~f:(fun s ->
+          if s > 1 then Some (Printf.sprintf "Slots: %d" s) else None)
+      ; (match proc.categories with
+         | [] -> None
+         | cats -> Some ("Categories: " ^ String.concat ~sep:", " cats))
+      ; queued_line
+      ]
+    |> List.map ~f:detail
   ;;
 
   let render_output_preview ~prefix text =
@@ -873,6 +900,7 @@ module Jobs_view = struct
               let prefix = if is_selected then ">" else " " in
               let row_attr = if is_selected then active_tab_attr else A.empty in
               let pid = Dune_rpc.Private.Job.pid job in
+              let pid_str = format_pid pid in
               let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
               let elapsed =
                 Time.Span.max Time.Span.zero (Time.diff now started_at)
@@ -880,8 +908,9 @@ module Jobs_view = struct
               in
               let elapsed_str = Printf.sprintf "%.1fs" elapsed in
               let desc = pp_to_single_line (Dune_rpc.Private.Job.description job) in
+              let active_proc = if pid > 0 then Int.Map.find active_procs pid else None in
               let meta =
-                match Int.Map.find active_procs pid with
+                match active_proc with
                 | None -> ""
                 | Some proc -> format_active_meta proc
               in
@@ -889,7 +918,7 @@ module Jobs_view = struct
                 I.hcat
                   [ I.string
                       (if is_selected then active_tab_attr else user_feedback_attr)
-                      (Printf.sprintf "%s%-8d " prefix pid)
+                      (Printf.sprintf "%s%-8s " prefix pid_str)
                   ; I.string
                       (if is_selected then active_tab_attr else ok_attr)
                       (Printf.sprintf "%-9s " elapsed_str)
@@ -900,7 +929,12 @@ module Jobs_view = struct
               match peeked with
               | Some { Monitor_state.Peeked_job.id = peek_id; output }
                 when Dune_rpc.Private.Job.Id.equal peek_id id ->
-                row :: render_peek_output output
+                let detail =
+                  match active_proc with
+                  | None -> []
+                  | Some proc -> render_active_proc_detail proc
+                in
+                row :: (detail @ render_peek_output output)
               | _ -> [ row ])
           in
           header :: rule :: rows

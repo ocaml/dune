@@ -654,3 +654,43 @@ let%expect_test "peeked job lifecycle clears on stop, disconnect, and clear_rpc_
     after disconnect: none
     after clear_rpc_state: none |}]
 ;;
+
+let%expect_test "active_processes records prog, args, and dir from Process_start" =
+  let state = Monitor_state.create () in
+  let ev =
+    Trace_event.of_sexp
+      (Csexp.List
+         [ Csexp.Atom "process"
+         ; Csexp.Atom "start"
+         ; Csexp.Atom "1000"
+         ; Csexp.List [ Csexp.Atom "pid"; Csexp.Atom "4242" ]
+         ; Csexp.List [ Csexp.Atom "prog"; Csexp.Atom "/usr/bin/ocamlopt" ]
+         ; Csexp.List
+             [ Csexp.Atom "process_args"
+             ; Csexp.List [ Csexp.Atom "-c"; Csexp.Atom "foo.ml" ]
+             ]
+         ; Csexp.List [ Csexp.Atom "dir"; Csexp.Atom "_build/default" ]
+         ; Csexp.List
+             [ Csexp.Atom "target_files"
+             ; Csexp.List [ Csexp.Atom "_build/default/foo.cmx" ]
+             ]
+         ; Csexp.List [ Csexp.Atom "job_slots"; Csexp.Atom "2" ]
+         ; Csexp.List [ Csexp.Atom "categories"; Csexp.List [ Csexp.Atom "build" ] ]
+         ])
+    |> Option.value_exn
+  in
+  Monitor_state.add_trace_events state [ ev ];
+  (match Int.Map.find (sample_lwd (Monitor_state.active_processes state)) 4242 with
+   | None -> print_endline "missing"
+   | Some { prog; args; dir; categories; target_files; job_slots; queued = _ } ->
+     printfn
+       "prog=%s args=%s dir=%s targets=%s slots=%s cats=%s"
+       prog
+       (String.concat ~sep:" " args)
+       (Option.value dir ~default:"none")
+       (String.concat ~sep:"," target_files)
+       (Option.map job_slots ~f:Int.to_string |> Option.value ~default:"none")
+       (String.concat ~sep:"," categories));
+  [%expect
+    {| prog=/usr/bin/ocamlopt args=-c foo.ml dir=_build/default targets=_build/default/foo.cmx slots=2 cats=build |}]
+;;

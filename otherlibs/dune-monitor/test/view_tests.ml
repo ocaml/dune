@@ -2510,3 +2510,61 @@ let%expect_test "jobs tab selection with n/N and live stdout/stderr peek with En
     peek closed on second Enter: true
     help mentions job peek: true |}]
 ;;
+
+let%expect_test "jobs view shows remote pid and trace-backed running job details" =
+  with_view ~size:(96, 20) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_active_tab state Jobs;
+    Monitor_state.set_now state (Time.of_epoch_secs 20.0);
+    let remote_job =
+      { (make_job 1 0 "_build/default/remote.out") with started_at = 17.5 }
+    in
+    let local_job =
+      { (make_job 2 2002 "_build/default/src/app.exe") with started_at = 18.0 }
+    in
+    let proc_start : Dune_monitor.Trace_event.t =
+      { cat = "process"
+      ; name = "start"
+      ; dur = None
+      ; kind =
+          Process_start
+            { prog = "/usr/bin/ocamlopt.opt"
+            ; args = [ "-o"; "src/app.exe"; "src/main.cmx" ]
+            ; pid = Some (Pid.of_int_exn 2002)
+            ; dir = Some "_build/default"
+            ; categories = [ "link" ]
+            ; target_files = [ "_build/default/src/app.exe" ]
+            ; queued = Some (Time.Span.of_secs 0.05)
+            ; job_slots = Some 2
+            }
+      }
+    in
+    Monitor_state.add_trace_events state [ proc_start ];
+    Monitor_state.apply_jobs state [ Start remote_job; Start local_job ];
+    let initial = sample () in
+    printfn "shows remote pid: %b" (has_text initial "remote");
+    (* Select second (local) job and press Enter to expand details + live peek *)
+    press_char renderer 'n';
+    press_char renderer 'n';
+    press renderer `Enter;
+    let expanded = sample () in
+    printfn
+      "command shown: %b"
+      (has_text expanded "Command: /usr/bin/ocamlopt.opt -o src/app.exe src/main.cmx");
+    printfn "dir shown: %b" (has_text expanded "Dir: _build/default");
+    printfn "targets shown: %b" (has_text expanded "Targets: _build/default/src/app.exe");
+    printfn "slots shown: %b" (has_text expanded "Slots: 2");
+    printfn "categories shown: %b" (has_text expanded "Categories: link");
+    printfn "queued shown: %b" (has_text expanded "Queued: 50.0ms");
+    printfn "peek loading shown: %b" (has_text expanded "(loading output...)"));
+  [%expect
+    {|
+    shows remote pid: true
+    command shown: true
+    dir shown: true
+    targets shown: true
+    slots shown: true
+    categories shown: true
+    queued shown: true
+    peek loading shown: true |}]
+;;

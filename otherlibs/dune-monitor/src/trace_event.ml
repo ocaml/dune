@@ -84,6 +84,7 @@ module Kind = struct
         { prog : string
         ; args : string list
         ; pid : Pid.t option
+        ; dir : string option
         ; categories : string list
         ; target_files : string list
         ; queued : Time.Span.t option
@@ -258,11 +259,13 @@ let parse_kind ~cat ~name fields =
     let prog = Option.value (find_atom fields "prog") ~default:"<unknown>" in
     let args = find_string_list fields "process_args" in
     let pid = find_pid fields "pid" in
+    let dir = find_atom fields "dir" in
     let categories = find_string_list fields "categories" in
     let target_files = find_string_list fields "target_files" in
     let queued = find_span fields "queued" in
     let job_slots = find_int fields "job_slots" in
-    Kind.Process_start { prog; args; pid; categories; target_files; queued; job_slots }
+    Kind.Process_start
+      { prog; args; pid; dir; categories; target_files; queued; job_slots }
   | "sandbox", _ ->
     let loc = find_atom fields "loc" in
     let dir = find_atom fields "dir" in

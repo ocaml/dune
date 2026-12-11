@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796964308402,
+  "lastUpdate": 1796964530613,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516899,6 +516899,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.42814751812666674,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77d05a09c367fc8576e46faa8ac1221c5fe6a967",
+          "message": "test(monitor): keep PTY alive through shutdown checks (#17748)\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-10T20:32:13-08:00",
+          "tree_id": "962b167e2139b9111ee54382ee84148fc09be118",
+          "url": "https://github.com/ocaml/dune/commit/77d05a09c367fc8576e46faa8ac1221c5fe6a967"
+        },
+        "date": 1796964529144,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.56540418726666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36702099932000004,
             "unit": "seconds"
           }
         ]

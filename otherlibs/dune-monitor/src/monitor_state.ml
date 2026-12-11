@@ -198,12 +198,15 @@ type t =
   ; push_workspace_switch : Workspace_registry.Instance.t option -> unit
   ; workspaces_refresh_stream : unit Lwt_stream.t
   ; push_workspaces_refresh : unit option -> unit
+  ; open_loc_stream : Lexbuf.Loc.t Lwt_stream.t
+  ; push_open_loc : Lexbuf.Loc.t option -> unit
   }
 
 let create () =
   let action_stream, push_action = Lwt_stream.create () in
   let workspace_switch_stream, push_workspace_switch = Lwt_stream.create () in
   let workspaces_refresh_stream, push_workspaces_refresh = Lwt_stream.create () in
+  let open_loc_stream, push_open_loc = Lwt_stream.create () in
   { connection = Lwd.var (Connection.Waiting { attempt = 0 })
   ; progress = Lwd.var Progress.Waiting
   ; last_in_progress = None
@@ -229,6 +232,8 @@ let create () =
   ; push_workspace_switch
   ; workspaces_refresh_stream
   ; push_workspaces_refresh
+  ; open_loc_stream
+  ; push_open_loc
   }
 ;;
 
@@ -261,6 +266,7 @@ let set_rpc_health t health =
 ;;
 
 let workspace_root t = Lwd.get t.workspace_root
+let current_workspace_root t = Lwd.peek t.workspace_root
 let set_workspace_root t root = Lwd.set t.workspace_root root
 let workspaces t = Lwd.get t.workspaces
 let set_workspaces t ws = Lwd.set t.workspaces ws
@@ -268,6 +274,8 @@ let request_workspace_switch t inst = t.push_workspace_switch (Some inst)
 let next_workspace_switch t = Lwt_stream.get t.workspace_switch_stream
 let request_workspaces_refresh t = t.push_workspaces_refresh (Some ())
 let next_workspaces_refresh t = Lwt_stream.get t.workspaces_refresh_stream
+let request_open_loc t loc = t.push_open_loc (Some loc)
+let next_open_loc t = Lwt_stream.get t.open_loc_stream
 
 let set_connection t conn =
   (match (conn : Connection.t) with

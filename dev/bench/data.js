@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796953765667,
+  "lastUpdate": 1796956706690,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -722997,6 +722997,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 4.0599303491,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "650fc92fd1851e39e2ea873f48d40d036fd09973",
+          "message": "feat(melange): add cmj artifact pform (#17179)\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-10T18:23:10-08:00",
+          "tree_id": "badf6bb45a222f725e7a091717b2b178f3a7cbdf",
+          "url": "https://github.com/ocaml/dune/commit/650fc92fd1851e39e2ea873f48d40d036fd09973"
+        },
+        "date": 1796956242625,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0796261364000004,
             "unit": "seconds"
           }
         ]

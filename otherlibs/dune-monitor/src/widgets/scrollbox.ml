@@ -66,7 +66,7 @@ module Thumb_image = struct
   ;;
 end
 
-let scrollbar_click_step = 3
+let page_step visible = max 1 (visible - 1)
 let scrollbar_wheel_step = 8
 
 let scroll_delta visible dir =
@@ -89,25 +89,30 @@ let scrollbar axis visible total offset ~current_offset ~set ~mouse_position =
     let length = max 8 (scale visible ~from:total ~into:track) in
     let travel = track - length in
     let max_offset = total - visible in
-    let start = scale offset ~from:max_offset ~into:travel in
-    let stop = start + length in
+    let thumb_start offset = scale offset ~from:max_offset ~into:travel in
     let origin = ref 0 in
     let mouse_handler ~x ~y = function
       | `Left ->
         let position = mouse_position ~x ~y in
         let cur = current_offset () in
-        if position < start / 8
+        let start = thumb_start cur in
+        let cell = 8 * position in
+        let overlaps start = start < cell + 8 && cell < start + length in
+        if not (overlaps start)
         then (
-          set (cur - max 1 (visible / scrollbar_click_step));
-          `Handled)
-        else if position >= (stop + 7) / 8
-        then (
-          set (cur + max 1 (visible / scrollbar_click_step));
+          let dir = if cell < start then -1 else 1 in
+          let limit = min max_offset (max 0 (cur + (dir * page_step visible))) in
+          (* Check at most one page, using the same rounded edges as the image. *)
+          let rec page offset =
+            if offset = limit || overlaps (thumb_start offset)
+            then offset
+            else page (offset + dir)
+          in
+          set (page cur);
           `Handled)
         else (
           (* Presses are local to the bar; Nottui reports drags in screen cells. *)
           let origin = !origin in
-          let start = scale cur ~from:max_offset ~into:travel in
           let previous = ref position in
           `Grab
             ( (fun ~x ~y ->
@@ -131,7 +136,9 @@ let scrollbar axis visible total offset ~current_offset ~set ~mouse_position =
         `Handled
       | _ -> `Unhandled
     in
-    Ui.mouse_area mouse_handler (Ui.atom (Thumb_image.render axis ~visible ~start ~stop))
+    let start = thumb_start offset in
+    let image = Thumb_image.render axis ~visible ~start ~stop:(start + length) in
+    Ui.mouse_area mouse_handler (Ui.atom image)
     |> Ui.permanent_sensor (fun ~x ~y ~w:_ ~h:_ () -> origin := mouse_position ~x ~y))
 ;;
 
@@ -222,7 +229,7 @@ let make (state_var : State.t Lwd.var) t =
     let vscroll ~dir = set_vscroll (current_y () + scroll_delta state_h dir) in
     let hscroll ~dir = set_hscroll (current_x () + scroll_delta state_w dir) in
     let vscroll_page ~dir =
-      let step = max 1 (state_h - 1) in
+      let step = page_step state_h in
       match dir with
       | `Down -> set_vscroll (current_y () + step)
       | `Up -> set_vscroll (current_y () - step)

@@ -215,7 +215,7 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
   draw ();
   mouse (`Press (`Scroll `Down)) (0, 0);
   draw ();
-  mouse (`Press `Left) (9, 0);
+  mouse (`Press `Left) (9, 1);
   mouse `Drag (9, 4);
   mouse `Release (9, 4);
   draw ();
@@ -238,18 +238,18 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
     {|
     top: |00 abcdef|
     handled: true
-    top: |01 abcdef|
+    top: |04 abcdef|
     handled: true
-    top: |02 abcdef|
+    top: |05 abcdef|
     handled: true
     handled: true
     top: |15 abcdef|
     handled: true
-    top: |14 abcdef|
+    top: |11 abcdef|
     handled: true
-    top: |abcdefghi|
+    top: |fghijklmn|
     handled: true
-    top: |14 abcdef|
+    top: |1 abcdefg|
     handled: true
     handled: true
     top: |hijklmnop|
@@ -304,19 +304,84 @@ let%expect_test "track presses relative to the painted thumb" =
   run (`Vertical 32) ~track:1 ~initial:0 [ 0, 1 ];
   [%expect
     {|
-    cell 15 x1: 0006 |.|
-    cell 15 x76: 0462 |.|
-    cell 15 x1: 0468 |.|
-    cell 15 x2: 0480 |.|
+    cell 15 x1: 0019 |.|
+    cell 15 x76: 1463 |.|
+    cell 15 x1: 1466 |-▇|
+    cell 15 x2: 1466 |-▇|
     cell 2 x1: b |+▎|
-    cell 3 x1: d |.|
     cell 3 x1: f |+▎|
-    cell 4 x1: d |.|
-    cell 4 x1: v |.|
+    cell 3 x1: f |+▎|
+    cell 4 x1: i |.|
+    cell 4 x1: t |-▊|
     cell 4 x1: t |-▊|
     cell 1 x1: 0001 |.|
     cell 1 x2: 0002 |-▇|
     cell 0 x1: 0000 |#|
+    |}]
+;;
+
+let%expect_test "track presses before redraw in a padded pane" =
+  let body =
+    List.init 32 ~f:(fun y ->
+      List.init 11 ~f:(fun i -> Printf.sprintf "%02d:%02d" (5 * i) y)
+      |> String.concat ~sep:""
+      |> I.string A.empty)
+    |> I.vcat
+  in
+  let sb = Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)) in
+  let renderer = Renderer.make () in
+  let left, top = 3, 2 in
+  let width, height = 11, 8 in
+  let screen x y = left + x, top + y in
+  let vertical = screen width 5 in
+  let horizontal = screen 6 height in
+  let root =
+    Lwd.observe
+      (Lwd.map sb ~f:(fun { Scrollbox.ui; _ } ->
+         Ui.join_y (Ui.space 0 top) (Ui.join_x (Ui.space left 0) ui)))
+  in
+  let draw () = stabilize_ui renderer (screen (width + 1) (height + 1)) root in
+  let record () =
+    let image = draw () in
+    let corner = List.hd (render_plain_rows ~size:(5, 1) (cell_at (left, top) image)) in
+    printfn
+      "x:y=%s vertical=%s horizontal=%s"
+      corner
+      (describe_thumb_cell vertical image)
+      (describe_thumb_cell horizontal image)
+  in
+  let mouse event pos = Renderer.dispatch_mouse renderer (event, pos, []) in
+  ignore (draw ());
+  (* Start away from both origins so a reset on either axis is visible. *)
+  for _ = 1 to 5 do
+    ignore (mouse (`Press (`Scroll `Down)) horizontal)
+  done;
+  for _ = 1 to 2 do
+    ignore (mouse (`Press (`Scroll `Down)) vertical)
+  done;
+  record ();
+  let click pos =
+    assert (mouse (`Press `Left) pos = `Handled);
+    ignore (mouse `Release pos)
+  in
+  for _ = 1 to 3 do
+    click vertical
+  done;
+  record ();
+  click horizontal;
+  click horizontal;
+  (* The third press grabs the fractional edge reached before a redraw. *)
+  assert (mouse (`Press `Left) horizontal = `Handled);
+  assert (mouse `Drag (screen (width - 1) height) = `Handled);
+  assert (mouse `Drag horizontal = `Handled);
+  ignore (mouse `Release horizontal);
+  record ();
+  Lwd.quick_release root;
+  [%expect
+    {|
+    x:y=05:02 vertical=. horizontal=.
+    x:y=05:13 vertical=-▆ horizontal=.
+    x:y=20:13 vertical=-▆ horizontal=+▎
     |}]
 ;;
 

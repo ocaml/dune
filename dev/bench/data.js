@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796983292323,
+  "lastUpdate": 1796986784000,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -723753,6 +723753,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6232186690333332,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c36adedc66687a6f09a2b886b92bf62faef40120",
+          "message": "refactor(monitor): strengthen domain types in Trace_event, Monitor_state, and View (#17752)\n\nReplaces primitive `int`, `int64`, `float`, `bool`, `string`, and tuple\ntypes in `Trace_event`, `Monitor_state`, and `View` with stronger domain\ntypes:\n\n- `Trace_event`: introduces `Run_id.t`, `Exit_status.t` (`Ok | Exit_code\nof int | Error of string`), `Build_outcome.t` (`Success | Failure |\nInterrupted | Other of string`), non-negative `Byte_size.t` formatted\nvia `Stdune.Bytes_unit.pp`, `Pid.t` for process PIDs, `Time.t` /\n`Time.Span.t` for timestamps and durations, and separate `Cache_hit` /\n`Cache_miss` constructors so hits cannot carry miss reasons.\n- `Monitor_state`: uses `Time.t` and `Time.Span.t` for `now` and build\ntiming calculations, `Trace_event.Byte_size.t` for\n`Trace_summary.last_heap`, and labeled `Waiting of { attempt : int }`.\n- `Drawing.Size.t`: replaces `(int * int) Lwd.t` with `{ width : int;\nheight : int } Lwd.t` across `View`, `Help_box`, and `Tui`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T18:49:26+08:00",
+          "tree_id": "02e19528dad584351418348b9b69cf866049ffb0",
+          "url": "https://github.com/ocaml/dune/commit/c36adedc66687a6f09a2b886b92bf62faef40120"
+        },
+        "date": 1796986507830,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.7349039813533333,
             "unit": "seconds"
           }
         ]

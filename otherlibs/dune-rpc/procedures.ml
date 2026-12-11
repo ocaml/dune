@@ -140,6 +140,13 @@ module Public = struct
     Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
   ;;
 
+  let job_output =
+    request_v1
+      "job_output"
+      ~req:Job_output.Request.sexp
+      ~resp:(Conv.option Job_output.sexp)
+  ;;
+
   module Action_plugin = struct
     module Build_deps = struct
       type t =
@@ -437,6 +444,7 @@ module Builtin = struct
     ; request Public.get_concurrency
     ; request Public.set_concurrency
     ; request Public.build
+    ; request Public.job_output
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

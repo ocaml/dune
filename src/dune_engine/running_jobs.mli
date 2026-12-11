@@ -21,8 +21,18 @@ type event =
 type t
 
 val current : t -> job Id.Map.t
-val start : Id.t -> Pid.t -> description:unit Pp.t -> started_at:Time.t -> unit Fiber.t
+
+val start
+  :  Id.t
+  -> Pid.t
+  -> description:unit Pp.t
+  -> started_at:Time.t
+  -> stdout_file:Path.t option
+  -> stderr_file:Path.t option
+  -> unit Fiber.t
+
 val stop : Id.t -> unit Fiber.t
+val find_capture_files : Id.t -> (Path.t option * Path.t option) option
 val equal : t -> t -> bool
 
 (** If two jobs states differ by a single event, then return it. *)

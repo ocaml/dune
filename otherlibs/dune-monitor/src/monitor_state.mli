@@ -63,6 +63,7 @@ module Action : sig
     | Build_targets of string list
     | Promote_files of string list
     | Promote_all
+    | Refresh_pending_promotions of { notify_errors : bool }
     | Format
     | Runtest
     | Flush_file_watcher
@@ -152,6 +153,8 @@ val build_rounds : t -> Build_round.t list Lwd.t
 val promoted_files : t -> String.Set.t Lwd.t
 val active_processes : t -> Active_process.t Int.Map.t Lwd.t
 val slowest_actions : t -> Slow_action.t list Lwd.t
+val pending_promotions : t -> Dune_rpc.Private.Pending_promotion.t list Lwd.t
+val set_pending_promotions : t -> Dune_rpc.Private.Pending_promotion.t list -> unit
 val active_tab : t -> Tab.t Lwd.t
 val now : t -> Time.t Lwd.t
 val toast : t -> Toast.t option Lwd.t

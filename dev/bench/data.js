@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797013835949,
+  "lastUpdate": 1797014562609,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725076,6 +725076,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.269986922613333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f055903e5ef568e7aac90e482e5cdd2d207f5b80",
+          "message": "fix(lang): pass stanza version to Pform.Env.package_enabled_if (#17796)\n\nPass `~stanza:version` with `Stanza.syntax` into\n`Pform.Env.package_enabled_if` instead of hardcoding `syntax_version =\n(0, 1)`.\n\nPreviously, `< (3, 0)` caused `String_with_vars` to defer\nunknown-variable errors until expansion, so an unknown variable behind\nshort-circuiting (`(and false (= %{foo} bar))`) was skipped during\nevaluation and crashed opam generation with `Assert_failure`.\n\nAlso removes the `Unreleased.syntax` `(3, 21)` versioning workaround on\nthe OS variables in `package_enabled_if`, since the `enabled_if` field\nitself is already gated by `Unreleased.since ()`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T02:15:30+08:00",
+          "tree_id": "c465c658a589b7a54c67d1712f7ec609e94c64c4",
+          "url": "https://github.com/ocaml/dune/commit/f055903e5ef568e7aac90e482e5cdd2d207f5b80"
+        },
+        "date": 1797014225541,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.481297978366667,
             "unit": "seconds"
           }
         ]

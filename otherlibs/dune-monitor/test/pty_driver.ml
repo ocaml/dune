@@ -154,7 +154,7 @@ let () =
       Unix.dup2 slave Unix.stderr;
       Unix.close slave;
       ignore (Unix.sigprocmask Unix.SIG_SETMASK []);
-      Unix.execve executable [| executable; "--display=tui"; "--root"; "." |] child_env
+      Unix.execve executable [| executable; "--root"; "." |] child_env
     with
     | _ -> Unix._exit 127);
   ignore (Unix.sigprocmask Unix.SIG_SETMASK []);

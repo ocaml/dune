@@ -2,12 +2,11 @@ open Import
 
 type t =
   { state : Monitor_state.t
-  ; quiet : bool
   ; output : Format.formatter
   ; mutable last_status : string option
   }
 
-let create ~quiet ~output state = { state; quiet; output; last_status = None }
+let create ~output state = { state; output; last_status = None }
 
 let render_pp_plain ~margin pp =
   let buf = Buffer.create 128 in
@@ -26,18 +25,14 @@ let print_pp ~output pp =
 ;;
 
 let print_status t =
-  if not t.quiet
-  then (
-    let status =
-      render_pp_plain
-        ~margin:max_int
-        (Pp.hbox (Monitor_state.format_status_plain t.state))
-    in
-    match t.last_status with
-    | Some prev when String.equal prev status -> ()
-    | _ ->
-      t.last_status <- Some status;
-      Format.fprintf t.output "%s\n%!" status)
+  let status =
+    render_pp_plain ~margin:max_int (Pp.hbox (Monitor_state.format_status_plain t.state))
+  in
+  match t.last_status with
+  | Some prev when String.equal prev status -> ()
+  | _ ->
+    t.last_status <- Some status;
+    Format.fprintf t.output "%s\n%!" status
 ;;
 
 let print_diagnostic ~output diag = print_pp ~output (Drawing.diagnostic_pp diag)

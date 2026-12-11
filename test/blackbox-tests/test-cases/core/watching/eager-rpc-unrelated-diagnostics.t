@@ -63,14 +63,14 @@ Match status text, not terminal escape sequences or redraw counts.
   >   return 1
   > }
   $ INSIDE_EMACS=1 DUNE_CONFIG__THREADED_CONSOLE=disabled \
-  >   dune monitor --display progress >"$monitor_output" 2>&1 &
+  >   dune monitor --plain >"$monitor_output" 2>&1 &
   $ MONITOR_PID=$!
   $ wait_for_monitor 'Waiting for RPC server'
   $ kill "$MONITOR_PID"
   $ wait "$MONITOR_PID" 2>/dev/null || true
   $ start_dune
   $ INSIDE_EMACS=1 DUNE_CONFIG__THREADED_CONSOLE=disabled \
-  >   dune monitor --display progress --quit-on-disconnect \
+  >   dune monitor --plain --quit-on-disconnect \
   >   >"$monitor_output" 2>&1 &
   $ MONITOR_PID=$!
   $ wait_for_monitor 'Initializing'

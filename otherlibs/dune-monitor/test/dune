@@ -64,14 +64,6 @@
   ./pty_driver.exe))
 
 (cram
- (applies_to cli-non-tty.t)
- (package dune-monitor)
- (enabled_if
-  (<> %{ocaml-config:os_type} Win32))
- (deps
-  (package dune-monitor)))
-
-(cram
  (applies_to trace-schema.t)
  (package dune-monitor)
  (enabled_if

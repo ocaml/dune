@@ -27,7 +27,7 @@ let%expect_test
     Buffer.clear buf;
     s
   in
-  let plain = Plain.create ~quiet:false ~output state in
+  let plain = Plain.create ~output state in
   Monitor_state.set_connection state Connected;
   Monitor_state.set_progress state Waiting;
   Plain.print_status plain;
@@ -65,27 +65,11 @@ let%expect_test
     Error: RPC server not running. |}]
 ;;
 
-let%expect_test "plain quiet mode suppresses status lines but keeps diagnostics" =
-  let state = Monitor_state.create () in
-  let buf = Buffer.create 128 in
-  let output = Format.formatter_of_buffer buf in
-  let plain = Plain.create ~quiet:true ~output state in
-  Monitor_state.set_connection state Connected;
-  Monitor_state.set_progress state Success;
-  Plain.print_status plain;
-  let d1 = make_diag 1 "Quiet error" in
-  ignore (Monitor_state.apply_diagnostics state [ Add d1 ]);
-  Plain.print_diagnostics plain [ d1 ];
-  Format.pp_print_flush output ();
-  Printf.printf "%s" (Buffer.contents buf);
-  [%expect {| Quiet error |}]
-;;
-
 let%expect_test "plain mode renders related diagnostic messages" =
   let state = Monitor_state.create () in
   let buf = Buffer.create 128 in
   let output = Format.formatter_of_buffer buf in
-  let plain = Plain.create ~quiet:true ~output state in
+  let plain = Plain.create ~output state in
   let pos = { Lexing.pos_fname = "foo.ml"; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
   let loc : Lexbuf.Loc.t = { start = pos; stop = pos } in
   let diag : Diagnostic.t =
@@ -101,5 +85,6 @@ let%expect_test "plain mode renders related diagnostic messages" =
     Type mismatch
 
     File "foo.ml", line 1, characters 0-0:
-    Expected type int |}]
+    Expected type int
+    Waiting for RPC server... |}]
 ;;

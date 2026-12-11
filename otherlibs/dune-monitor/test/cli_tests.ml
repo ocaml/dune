@@ -10,64 +10,43 @@ let%expect_test "split_eq_options splits known options and stops after --" =
     |> String.concat ~sep:", "
     |> printfn "[%s]"
   in
-  show [ "dune-monitor"; "--display=progress"; "--root=/tmp/ws"; "--build-dir=" ];
-  show [ "dune-monitor"; "--trace-file=a.csexp"; "--unknown=1"; "--"; "--display=tui" ];
+  show [ "dune-monitor"; "--root=/tmp/ws"; "--build-dir=" ];
+  show [ "dune-monitor"; "--trace-file=a.csexp"; "--unknown=1"; "--"; "--root=/x" ];
   show [];
   [%expect
     {|
-    ["dune-monitor", "--display", "progress", "--root", "/tmp/ws", "--build-dir", ""]
-    ["dune-monitor", "--trace-file", "a.csexp", "--unknown=1", "--", "--display=tui"]
+    ["dune-monitor", "--root", "/tmp/ws", "--build-dir", ""]
+    ["dune-monitor", "--trace-file", "a.csexp", "--unknown=1", "--", "--root=/x"]
     [] |}]
 ;;
 
-let%expect_test "resolve_mode precedence across plain, display, tty, and emacs" =
+let%expect_test "resolve_mode precedence across plain, tty, and emacs" =
   let show_mode = function
-    | Ok Client.Tui -> "Tui"
-    | Ok (Client.Plain { quiet = true }) -> "Plain(quiet)"
-    | Ok (Client.Plain { quiet = false }) -> "Plain"
-    | Error msg -> "Error(" ^ msg ^ ")"
+    | Client.Tui -> "Tui"
+    | Client.Plain -> "Plain"
   in
   let cases =
-    [ false, None, true, false
-    ; false, None, true, true
-    ; false, None, false, false
-    ; true, None, true, false
-    ; false, Some "tui", true, false
-    ; false, Some "tui", true, true
-    ; false, Some "tui", false, false
-    ; true, Some "tui", false, false
-    ; false, Some "progress", true, false
-    ; false, Some "short", true, false
-    ; false, Some "verbose", true, false
-    ; false, Some "quiet", true, false
-    ; true, Some "quiet", true, false
-    ; false, Some "bogus", true, false
+    [ false, true, false
+    ; false, true, true
+    ; false, false, false
+    ; true, true, false
+    ; true, false, false
     ]
   in
-  List.iter cases ~f:(fun (plain, display, is_tty, inside_emacs) ->
+  List.iter cases ~f:(fun (plain, is_tty, inside_emacs) ->
     printfn
-      "plain=%b display=%s tty=%b emacs=%b -> %s"
+      "plain=%b tty=%b emacs=%b -> %s"
       plain
-      (Option.value display ~default:"none")
       is_tty
       inside_emacs
-      (show_mode (Cli.resolve_mode ~plain ~display ~is_tty ~inside_emacs)));
+      (show_mode (Cli.resolve_mode ~plain ~is_tty ~inside_emacs)));
   [%expect
     {|
-    plain=false display=none tty=true emacs=false -> Tui
-    plain=false display=none tty=true emacs=true -> Plain
-    plain=false display=none tty=false emacs=false -> Plain
-    plain=true display=none tty=true emacs=false -> Plain
-    plain=false display=tui tty=true emacs=false -> Tui
-    plain=false display=tui tty=true emacs=true -> Tui
-    plain=false display=tui tty=false emacs=false -> Error(--display=tui requires an interactive terminal.)
-    plain=true display=tui tty=false emacs=false -> Plain
-    plain=false display=progress tty=true emacs=false -> Plain
-    plain=false display=short tty=true emacs=false -> Plain
-    plain=false display=verbose tty=true emacs=false -> Plain
-    plain=false display=quiet tty=true emacs=false -> Plain(quiet)
-    plain=true display=quiet tty=true emacs=false -> Plain(quiet)
-    plain=false display=bogus tty=true emacs=false -> Error(invalid --display mode "bogus") |}]
+    plain=false tty=true emacs=false -> Tui
+    plain=false tty=true emacs=true -> Plain
+    plain=false tty=false emacs=false -> Plain
+    plain=true tty=true emacs=false -> Plain
+    plain=true tty=false emacs=false -> Plain |}]
 ;;
 
 let%expect_test "client path helpers resolve workspace root and actual build dir" =

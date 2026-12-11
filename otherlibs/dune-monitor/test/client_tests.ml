@@ -85,7 +85,7 @@ let full_menu =
   [ Priv.Method.Name.of_string "build_dir", 1
   ; Priv.Method.Name.of_string "poll/progress", 3
   ; Priv.Method.Name.of_string "poll/diagnostic", 2
-  ; Priv.Method.Name.of_string "poll/running-jobs", 1
+  ; Priv.Method.Name.of_string "poll/running-jobs", 2
   ; Priv.Method.Name.of_string "cancel-poll/progress", 1
   ; Priv.Method.Name.of_string "cancel-poll/diagnostic", 1
   ; Priv.Method.Name.of_string "cancel-poll/running-jobs", 1

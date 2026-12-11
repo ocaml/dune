@@ -292,11 +292,21 @@ module Job : sig
   val pid : t -> int
   val description : t -> unit Pp.t
   val started_at : t -> float
+  val prog : t -> string option
+  val args : t -> string list
+  val dir : t -> string option
+  val targets : t -> string list
+  val job_slots : t -> int
+  val categories : t -> string list
 
   module Event : sig
     type nonrec t =
       | Start of t
-      | Stop of Id.t
+      | Stop of
+          { id : Id.t
+          ; elapsed : float option
+          ; exit_code : int option
+          }
   end
 end
 

@@ -17,6 +17,12 @@ let make_job id pid desc : Dune_rpc.Private.Job.t =
   ; pid
   ; description = Pp.verbatim desc
   ; started_at = 10.0
+  ; prog = None
+  ; args = []
+  ; dir = None
+  ; targets = []
+  ; job_slots = 1
+  ; categories = []
   }
 ;;
 

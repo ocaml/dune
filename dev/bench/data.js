@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797000162246,
+  "lastUpdate": 1797000489772,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517375,6 +517375,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4328743534533333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d2fca1063e7723fb8f6d7ca5f8e2e864a40c82b6",
+          "message": "test(melange): cover emit-owned artifact variables (#17779)\n\nTest cmj and explicit Melange artifact variables in dune-file actions\nfor emit-owned modules, including qualified references and artifact\ncreation.\n\nFollow-up to #17179, #17181, and #17191.\n\n019f9d01-ed38-7332-a1c0-ec56614ff605\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-11T06:23:00-08:00",
+          "tree_id": "ad1d6a1042a4ae3504b22abb66bb6105976c6dd4",
+          "url": "https://github.com/ocaml/dune/commit/d2fca1063e7723fb8f6d7ca5f8e2e864a40c82b6"
+        },
+        "date": 1797000488642,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.54079021831999,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5563732739466668,
             "unit": "seconds"
           }
         ]

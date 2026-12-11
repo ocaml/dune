@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797002420401,
+  "lastUpdate": 1797004097225,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724509,6 +724509,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.5773663903266666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c2ddd3510b800c31d375236106b5dcfc30311739",
+          "message": "fix(monitor): keep scrollbar thumbs stable and anchor dragging to the track (#17783)\n\nKeep the thumb length fixed while scrolling and map a drag in screen\ncoordinates back to its track. A stationary grab preserves the offset,\nand moving to the first or last cell reaches the corresponding endpoint\non either axis.\n\nMerge after #17782 (regression tests) and before #17784 (Unicode\nrendering). This targets `main` because the prerequisite branch is on\nthe fork. #17768 touches the same handler for burst scrolling and offset\nclamping, not thumb geometry.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T16:31:25+01:00",
+          "tree_id": "5bb58fc1e78099332674703b329d3ed2090b853b",
+          "url": "https://github.com/ocaml/dune/commit/c2ddd3510b800c31d375236106b5dcfc30311739"
+        },
+        "date": 1797003621732,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.377289124486667,
             "unit": "seconds"
           }
         ]

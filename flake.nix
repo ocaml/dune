@@ -305,9 +305,11 @@
             ;
 
           microbench = makeDuneDevShell {
-            shards = [ ];
+            includeTestDeps = false;
             extraBuildInputs = pkgs: [
               pkgs.ocamlPackages.core_bench
+              pkgs.ocamlPackages.csexp
+              pkgs.ocamlPackages.pp
             ];
             meta.description = ''
               Provides a minimal shell environment that can build the

@@ -252,3 +252,33 @@ let%expect_test
     completed plain: Success, waiting for filesystem changes...
     is_in_progress: false |}]
 ;;
+
+let%expect_test "rpc health latency and unresponsive indicator in status bar" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.status_pp state) in
+  let show label =
+    let tui = pp_to_string (Lwd.quick_sample root) in
+    let plain = pp_to_string (Monitor_state.format_status_plain state) in
+    printfn "%s: tui=%S plain=%S" label tui plain
+  in
+  Monitor_state.set_connection state Connected;
+  Monitor_state.set_progress state Success;
+  show "unknown";
+  Monitor_state.set_rpc_health state (Healthy { latency = Time.Span.of_secs 0.012 });
+  show "healthy";
+  Monitor_state.set_rpc_health state (Healthy { latency = Time.Span.of_secs 0.750 });
+  show "slow";
+  Monitor_state.set_rpc_health state (Unresponsive { pending = Time.Span.of_secs 4.0 });
+  show "unresponsive";
+  Monitor_state.set_connection state Disconnected;
+  Monitor_state.set_connection state Connected;
+  show "after disconnect";
+  Lwd.quick_release root;
+  [%expect
+    {|
+    unknown: tui="Success, waiting for filesystem changes..." plain="Success, waiting for filesystem changes..."
+    healthy: tui="Success, waiting for filesystem changes... [rpc: 12ms]" plain="Success, waiting for filesystem changes..."
+    slow: tui="Success, waiting for filesystem changes... [rpc: 750ms]" plain="Success, waiting for filesystem changes..."
+    unresponsive: tui="Success, waiting for filesystem changes... [rpc: unresponsive (4s)]" plain="Success, waiting for filesystem changes..."
+    after disconnect: tui="Success, waiting for filesystem changes..." plain="Success, waiting for filesystem changes..." |}]
+;;

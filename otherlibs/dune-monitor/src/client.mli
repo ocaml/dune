@@ -28,11 +28,17 @@ val resolve_actual_build_dir
   -> string option
   -> Path.External.t
 
+type ping_config =
+  { interval : Time.Span.t
+  ; timeout : Time.Span.t
+  }
+
 val run_session
   :  state:Monitor_state.t
   -> plain:Plain.t option
   -> quit:unit Lwt.t
   -> config:config
+  -> ping:ping_config option
   -> where:Dune_rpc.Private.Where.t
   -> workspace_root:Path.External.t
   -> default_build_dir:Path.External.t

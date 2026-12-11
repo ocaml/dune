@@ -17,6 +17,15 @@ module Connection : sig
     | Disconnected
 end
 
+module Rpc_health : sig
+  type t =
+    | Unknown
+    | Healthy of { latency : Time.Span.t }
+    | Unresponsive of { pending : Time.Span.t }
+
+  val equal : t -> t -> bool
+end
+
 module Trace_summary : sig
   type t =
     { total_events : int
@@ -61,7 +70,9 @@ val toast : t -> Toast.t option Lwd.t
 val set_toast : t -> Toast.t option -> unit
 val enqueue_action : t -> Action.t -> unit
 val next_action : t -> Action.t option Lwt.t
+val rpc_health : t -> Rpc_health.t Lwd.t
 val set_connection : t -> Connection.t -> unit
+val set_rpc_health : t -> Rpc_health.t -> unit
 val set_progress : t -> Dune_rpc.Private.Progress.t -> unit
 
 val apply_diagnostics

@@ -12,8 +12,8 @@ let max_file_bytes = 64 * 1024
 let max_diff_lines = 400
 let context_lines = 2
 
-let read_fd_bounded fd =
-  let buf = Buffer.create 1024 in
+let read_fd_bounded ~size fd =
+  let buf = Buffer.create size in
   let chunk = Bytes.create 4096 in
   let limit = max_file_bytes + 1 in
   let rec loop total =
@@ -33,24 +33,23 @@ let read_fd_bounded fd =
 
 let read_bounded path =
   try
-    let fd = Unix.openfile path [ Unix.O_RDONLY; Unix.O_NONBLOCK ] 0 in
-    Fun.protect
-      ~finally:(fun () -> Unix.close fd)
-      (fun () ->
-         let st = Unix.fstat fd in
-         if st.Unix.st_kind <> Unix.S_REG
-         then Error "not a regular file"
-         else if st.Unix.st_size > max_file_bytes
-         then Ok (`Too_large st.Unix.st_size)
-         else (
-           match read_fd_bounded fd with
-           | `Too_large n -> Ok (`Too_large n)
-           | `Content content ->
-             if String.contains content '\000' then Ok `Binary else Ok (`Content content)))
+    Exn.protectx
+      (Unix.openfile path [ Unix.O_RDONLY; Unix.O_NONBLOCK ] 0)
+      ~finally:Unix.close
+      ~f:(fun fd ->
+        let st = Unix.fstat fd in
+        if st.Unix.st_kind <> Unix.S_REG
+        then Error "not a regular file"
+        else if st.Unix.st_size > max_file_bytes
+        then Ok (`Too_large st.Unix.st_size)
+        else (
+          match read_fd_bounded ~size:st.Unix.st_size fd with
+          | `Too_large n -> Ok (`Too_large n)
+          | `Content content ->
+            if String.contains content '\000' then Ok `Binary else Ok (`Content content)))
   with
   | Unix.Unix_error (Unix.ENOENT, _, _) -> Ok `Missing
   | Unix.Unix_error (err, _, _) -> Error (Unix.error_message err)
-  | Sys_error msg -> Error msg
 ;;
 
 type op =
@@ -84,23 +83,15 @@ let lcs_ops a b =
   backtrack [] 0 0
 ;;
 
-let diff_header ~src_name ~dst_name =
-  [ Header ("--- " ^ src_name); Header ("+++ " ^ dst_name) ]
-;;
-
-let diff_lines ~src_name ~dst_name src dst =
-  let header = diff_header ~src_name ~dst_name in
-  if List.equal String.equal src dst
-  then header @ [ Note "(files are identical)" ]
-  else if List.length src + List.length dst > max_diff_lines
+let diff_lines src dst =
+  if List.length src + List.length dst > max_diff_lines
   then
-    header
-    @ [ Note
-          (Printf.sprintf
-             "(diff omitted: %d -> %d lines exceeds inline preview limit)"
-             (List.length src)
-             (List.length dst))
-      ]
+    [ Note
+        (Printf.sprintf
+           "(diff omitted: %d -> %d lines exceeds inline preview limit)"
+           (List.length src)
+           (List.length dst))
+    ]
   else (
     let ops = Array.of_list (lcs_ops src dst) in
     let len = Array.length ops in
@@ -139,23 +130,20 @@ let diff_lines ~src_name ~dst_name src dst =
       | Del _ -> incr src_line
       | Add _ -> incr dst_line
     done;
-    header @ List.rev !out)
-;;
-
-let ends_with_newline s =
-  let len = String.length s in
-  len > 0 && Char.equal s.[len - 1] '\n'
+    List.rev !out)
 ;;
 
 let whitespace_only_diff_note ~src ~dst =
-  let nl_diff = not (Bool.equal (ends_with_newline src) (ends_with_newline dst)) in
+  let src_nl = String.ends_with ~suffix:"\n" src in
+  let dst_nl = String.ends_with ~suffix:"\n" dst in
+  let nl_diff = not (Bool.equal src_nl dst_nl) in
   let crlf_diff =
     not (Bool.equal (String.contains src '\r') (String.contains dst '\r'))
   in
   match nl_diff, crlf_diff with
   | true, true -> "(files differ only in line endings and trailing newline)"
   | true, false ->
-    if ends_with_newline src
+    if src_nl
     then "(files differ only in trailing newline: removed in build target)"
     else "(files differ only in trailing newline: added in build target)"
   | false, true -> "(files differ only in line endings: CRLF vs LF)"
@@ -165,31 +153,31 @@ let whitespace_only_diff_note ~src ~dst =
 let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
   let src_name = promo.in_source in
   let dst_name = promo.in_build in
-  let header = diff_header ~src_name ~dst_name in
-  match read_bounded src_name, read_bounded dst_name with
-  | Error msg, _ -> header @ [ Note ("Cannot read source: " ^ msg) ]
-  | _, Error msg -> header @ [ Note ("Cannot read build target: " ^ msg) ]
-  | Ok `Binary, _ | _, Ok `Binary -> header @ [ Note "(binary file diff omitted)" ]
-  | Ok (`Too_large n), _ | _, Ok (`Too_large n) ->
-    header @ [ Note (Printf.sprintf "(file too large for inline diff: %d bytes)" n) ]
-  | Ok `Missing, Ok `Missing -> header @ [ Note "(both files missing)" ]
-  | Ok `Missing, Ok (`Content "") ->
-    header @ [ Note "(source file missing; build target is empty)" ]
-  | Ok (`Content ""), Ok `Missing ->
-    header @ [ Note "(source file is empty; build target missing)" ]
-  | Ok `Missing, Ok (`Content dst) ->
-    diff_lines ~src_name ~dst_name [] (String.split_lines dst)
-  | Ok (`Content src), Ok `Missing ->
-    diff_lines ~src_name ~dst_name (String.split_lines src) []
-  | Ok (`Content src), Ok (`Content dst) ->
-    if String.equal src dst
-    then header @ [ Note "(files are identical)" ]
-    else (
-      let src_lines = String.split_lines src in
-      let dst_lines = String.split_lines dst in
-      if List.equal String.equal src_lines dst_lines
-      then header @ [ Note (whitespace_only_diff_note ~src ~dst) ]
-      else diff_lines ~src_name ~dst_name src_lines dst_lines)
+  let body =
+    match read_bounded src_name, read_bounded dst_name with
+    | Error msg, _ -> [ Note ("Cannot read source: " ^ msg) ]
+    | _, Error msg -> [ Note ("Cannot read build target: " ^ msg) ]
+    | Ok `Binary, _ | _, Ok `Binary -> [ Note "(binary file diff omitted)" ]
+    | Ok (`Too_large n), _ | _, Ok (`Too_large n) ->
+      [ Note (Printf.sprintf "(file too large for inline diff: %d bytes)" n) ]
+    | Ok `Missing, Ok `Missing -> [ Note "(both files missing)" ]
+    | Ok `Missing, Ok (`Content "") ->
+      [ Note "(source file missing; build target is empty)" ]
+    | Ok (`Content ""), Ok `Missing ->
+      [ Note "(source file is empty; build target missing)" ]
+    | Ok `Missing, Ok (`Content dst) -> diff_lines [] (String.split_lines dst)
+    | Ok (`Content src), Ok `Missing -> diff_lines (String.split_lines src) []
+    | Ok (`Content src), Ok (`Content dst) ->
+      if String.equal src dst
+      then [ Note "(files are identical)" ]
+      else (
+        let src_lines = String.split_lines src in
+        let dst_lines = String.split_lines dst in
+        if List.equal String.equal src_lines dst_lines
+        then [ Note (whitespace_only_diff_note ~src ~dst) ]
+        else diff_lines src_lines dst_lines)
+  in
+  Header ("--- " ^ src_name) :: Header ("+++ " ^ dst_name) :: body
 ;;
 
 let render lines =
@@ -198,12 +186,16 @@ let render lines =
   let del_attr = A.(fg red) in
   let add_attr = A.(fg green) in
   let ctx_attr = A.(fg lightblack) in
-  List.map lines ~f:(function
-    | Header s -> I.string header_attr ("  " ^ Drawing.sanitize_string s)
-    | Hunk s -> I.string hunk_attr ("  " ^ Drawing.sanitize_string s)
-    | Context s -> I.string ctx_attr ("   " ^ Drawing.sanitize_string s)
-    | Removed s -> I.string del_attr ("  -" ^ Drawing.sanitize_string s)
-    | Added s -> I.string add_attr ("  +" ^ Drawing.sanitize_string s)
-    | Note s -> I.string ctx_attr ("  " ^ Drawing.sanitize_string s))
+  List.map lines ~f:(fun line ->
+    let attr, prefix, s =
+      match line with
+      | Header s -> header_attr, "  ", s
+      | Hunk s -> hunk_attr, "  ", s
+      | Context s -> ctx_attr, "   ", s
+      | Removed s -> del_attr, "  -", s
+      | Added s -> add_attr, "  +", s
+      | Note s -> ctx_attr, "  ", s
+    in
+    I.string attr (prefix ^ Drawing.sanitize_string s))
   |> I.vcat
 ;;

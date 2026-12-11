@@ -131,11 +131,12 @@ module Set = struct
   let to_string_list = to_list
 end
 
-let package_name t =
-  Package_name.of_string
-    (match String.lsplit2 t ~on:'.' with
-     | None -> t
-     | Some (p, _) -> p)
+let package_name_str t =
+  match String.lsplit2 t ~on:'.' with
+  | None -> t
+  | Some (p, _) -> p
 ;;
 
+let package_name t = Package_name.of_string (package_name_str t)
+let package_name_opt t = Package_name.of_string_opt (package_name_str t)
 let nest x y = sprintf "%s.%s" x y

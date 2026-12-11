@@ -1235,11 +1235,13 @@ let has_rules ?(directory_targets = Path.Build.Map.empty) m =
 ;;
 
 let with_package pkg ~f =
-  let pkg = Package.Name.of_string pkg in
-  let* packages = Dune_load.packages () in
-  match Package.Name.Map.find packages pkg with
-  | Some pkg -> has_rules (f pkg)
+  match Package.Name.of_string_opt pkg with
   | None -> Memo.return Gen_rules.no_rules
+  | Some pkg ->
+    let* packages = Dune_load.packages () in
+    (match Package.Name.Map.find packages pkg with
+     | Some pkg -> has_rules (f pkg)
+     | None -> Memo.return Gen_rules.no_rules)
 ;;
 
 let gen_rules sctx ~dir rest =
@@ -1354,8 +1356,8 @@ let gen_rules sctx ~dir rest =
              setup_pkg_rules sctx ~pkg:(Package.name pkg) ~for_)
        and+ () =
          let* packages = Dune_load.packages () in
-         Package.Name.of_string lib_unique_name_or_pkg
-         |> Package.Name.Map.find packages
+         Package.Name.of_string_opt lib_unique_name_or_pkg
+         |> Option.bind ~f:(Package.Name.Map.find packages)
          |> Memo.Option.iter ~f:(fun pkg ->
            let pkg = Package.name pkg in
            setup_pkg_rules sctx ~pkg ~for_)

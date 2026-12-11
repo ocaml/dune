@@ -15,7 +15,14 @@ let package t = t.package
 (** if [~allow_deprecated_names] is set, then we allow the package name to be
     attached to one of the deprecated packages *)
 let make ~allow_deprecated_names project mask ((loc, s) as loc_name) =
-  let pkg, rest = Lib_name.split s in
+  let open Result.O in
+  let* pkg, rest =
+    match String.split (Lib_name.to_string s) ~on:'.' with
+    | [] -> assert false
+    | pkg :: rest ->
+      let+ pkg = Package.Name.of_string_user_error (loc, pkg) in
+      pkg, rest
+  in
   match
     match allow_deprecated_names with
     | false -> None

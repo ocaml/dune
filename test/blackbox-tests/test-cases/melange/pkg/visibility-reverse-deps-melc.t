@@ -2,6 +2,7 @@ Like visibility-reverse-deps.t, but the lookup is of [melc] while generating
 a melange library's rules, and the locked package is built by dune or by its
 recipe.
 
+  $ unset DUNE_SANDBOX
   $ mkdir _mylock native opaque
   $ (cd _mylock && make_dune_project_with_package 3.25 mylock)
   $ cat > _mylock/dune <<'EOF2'

@@ -20,3 +20,7 @@
 (cram
  (applies_to doc-new-with-locked-lib.t)
  (setup_scripts ../core/pkg/helpers.sh))
+
+(subdir
+ pkg
+ (include ../../core/pkg/pkg-tests.inc))

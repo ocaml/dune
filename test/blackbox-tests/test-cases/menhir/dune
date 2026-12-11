@@ -25,3 +25,7 @@
 (cram
  (applies_to relocatable-compiler-sandbox.t resolve-program.t)
  (setup_scripts ../core/pkg/helpers.sh))
+
+(subdir
+ pkg
+ (include ../../core/pkg/pkg-tests.inc))

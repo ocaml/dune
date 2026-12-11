@@ -1,12 +1,4 @@
-(cram
- (alias pkg)
- (applies_to :whole_subtree))
-
-(env
- (_
-  (binaries ../../../utils/curl)
-  (env-vars
-   (DUNE_DEBUG_PACKAGE_LOGS 1))))
+(include pkg-tests.inc)
 
 (rule
  (alias runtest)
@@ -19,30 +11,12 @@
  (plugin.shellcheck helpers.sh))
 
 (cram
- (deps %{bin:git})
- (setup_scripts helpers.sh)
- (applies_to :whole_subtree))
-
-(cram
  (applies_to autolock-with-watch-server.t))
 
 (cram
  (enabled_if
   (<> "macosx" %{ocaml-config:system}))
  (applies_to local-source-editor-temp-file-watch.t))
-
-(cram
- (applies_to mounted-jsoo.t)
- (deps %{bin:node} %{bin:js_of_ocaml})
- (alias runtest-js))
-
-(cram
- (applies_to mounted-melange.t visibility-reverse-deps-melc.t)
- (deps
-  %{bin:node}
-  %{bin:melc}
-  (package melange))
- (alias runtest-melange))
 
 (cram
  (applies_to sites-plugin.t)
@@ -64,14 +38,6 @@
  (deps %{bin:cmp}))
 
 (cram
- (applies_to mounted-menhir-fallback.t)
- (deps %{bin:menhir}))
-
-(cram
- (applies_to workspace-dep-library-listing.t)
- (deps %{bin:odoc}))
-
-(cram
  (deps %{bin:awk} %{bin:cmp})
  (applies_to git-repo.t))
 
@@ -81,7 +47,7 @@
 
 (cram
  (deps %{bin:diff})
- (applies_to dependency-hash.t))
+ (applies_to dependency-hash.t dep-section-variables.t))
 
 (cram
  (deps ../../../utils/fakegit.sh)
@@ -102,6 +68,12 @@
   pkg-deps.t
   withenv-path.t
   zip-extract-fail.t))
+
+(cram
+ (deps %{bin:ocamlfind})
+ (applies_to
+  depopt-through-locked-package.t
+  package-dep-library-closure-native.t))
 
 (cram
  (deps %{bin:cmp} %{bin:ocamlfind})
@@ -150,10 +122,6 @@
   broken-symlink-in-dependency.t))
 
 (cram
- (deps %{bin:odoc} %{bin:sherlodoc})
- (applies_to mounted-documentation.t))
-
-(cram
  (deps %{bin:unzip})
  (applies_to pkg-extract-fail.t))
 
@@ -188,25 +156,6 @@
 (cram
  (deps %{bin:curl} %{bin:sha256sum} %{bin:tar})
  (applies_to extra-source-mirror.t))
-
-(cram
- (applies_to mounted-cinaps.t)
- (deps
-  (package cinaps)))
-
-(cram
- (applies_to mounted-mdx.t)
- (deps
-  (package mdx))
- (enabled_if
-  ; temporary workaround for #10874
-  (<> %{system} macosx)))
-
-(cram
- (applies_to mounted-rocqproject.t)
- (deps %{bin:rocq})
- (enabled_if
-  (= %{env:DUNE_ROCQ_TEST=disable} enable)))
 
 (cram
  (applies_to opaque-jsoo-locked-compiler.t)

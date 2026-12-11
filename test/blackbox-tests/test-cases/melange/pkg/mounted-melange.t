@@ -1,6 +1,7 @@
 A melange.emit stanza in a project mounted from a lock directory emits the
 JavaScript of its mounted modules and libraries (melange/emit-private.t).
 
+  $ unset DUNE_SANDBOX
   $ make_lockdir
   $ make_named_package_project main 3.26 foo
   $ mkdir -p _source/lib

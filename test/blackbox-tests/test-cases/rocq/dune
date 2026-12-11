@@ -6,3 +6,7 @@
  (deps %{bin:rocq} scrub_coq_args.sh)
  (enabled_if
   (= %{env:DUNE_ROCQ_TEST=disable} enable)))
+
+(subdir
+ pkg
+ (include ../../core/pkg/pkg-tests.inc))

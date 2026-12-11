@@ -26,7 +26,7 @@ that reached it would fail.
   $ make_dune_source_lockpkg native foo "$PWD/_source"
 
   $ dune build
-  $ dune build @default @all @check @install @fmt @doc
+  $ dune build @default @all @check @install @fmt
   $ dune build @runtest
   workspace test
   $ dune runtest

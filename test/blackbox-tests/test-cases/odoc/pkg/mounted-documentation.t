@@ -35,3 +35,8 @@ Adding documentation invalidates the existing installation inventories.
   $ dune build readme
   $ cat _build/default/readme
   updated readme
+
+Building the workspace's @doc must not run the mounted project's doc alias.
+
+  $ echo '(rule (alias doc) (action (run false)))' >> _source/dune
+  $ dune build @doc

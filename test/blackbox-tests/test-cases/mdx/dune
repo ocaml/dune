@@ -13,3 +13,7 @@
   %{bin:gcc}
   %{bin:ar}
   (package mdx)))
+
+(subdir
+ pkg
+ (include ../../core/pkg/pkg-tests.inc))

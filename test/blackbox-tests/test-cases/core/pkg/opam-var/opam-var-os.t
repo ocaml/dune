@@ -25,7 +25,7 @@ to compare their values.
 These variables are usually set to keep tests consistent across different
 platforms but for this test we need to expose the real platform to dune, so
 unset them all.
-  $ unset DUNE_CONFIG__OS DUNE_CONFIG__ARCH DUNE_CONFIG__OS_FAMILY DUNE_CONFIG__OS_DISTRIBUTION DUNE_CONFIG__OS_VERSION
+  $ unset DUNE_CONFIG__OS DUNE_CONFIG__ARCH DUNE_CONFIG__OS_FAMILY DUNE_CONFIG__OS_DISTRIBUTION DUNE_CONFIG__OS_VERSION DUNE_CONFIG__SYS_OCAML_VERSION
 
   $ mkrepo
   $ mkpkg testpkg <<EOF
@@ -60,3 +60,21 @@ We write all the dune values to a file and then diff them with the output of opa
 The two files should be identical.
 
   $ diff --label="opam-vars"  opam-vars --label="dune-vars" dune-vars
+
+Getting the sys-ocaml-version variable consistent is rather annoying because it
+depends on whether we have a system installed OCaml. So we just test it
+separately here:
+
+  $ mkpkg testpkg <<EOF
+  > build: [
+  >   ["echo" sys-ocaml-version]
+  > ]
+  > EOF
+  $ solve testpkg
+  Solution for dune.lock:
+  - testpkg.0.0.1
+
+  $ ocaml_version="$(ocaml -vnum)"
+  $ ocaml_version_re=$(printf '%s' "$ocaml_version" | sed -e 's/[+]/\\&/g')
+  $ build_pkg testpkg 2>&1 | dune_cmd subst "$ocaml_version_re" 'OCAML_VERSION'
+  OCAML_VERSION

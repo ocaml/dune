@@ -175,7 +175,7 @@ let%expect_test "trace tailer tails file and resets on unlink and in-place trunc
   let got_third, wake_third = Lwt.wait () in
   let task =
     Trace_tailer.run
-      ~path
+      ~path:(Path.External.of_string path)
       ~stop
       ~on_reset:(fun () -> log := "RESET" :: !log)
       ~on_events:(fun evs ->
@@ -283,7 +283,11 @@ let%expect_test "trace tailer does not block on FIFO" =
   Unix.mkfifo fifo 0o600;
   let stop, wake_stop = Lwt.wait () in
   let task =
-    Trace_tailer.run ~path:fifo ~stop ~on_reset:(fun () -> ()) ~on_events:(fun _ -> ())
+    Trace_tailer.run
+      ~path:(Path.External.of_string fifo)
+      ~stop
+      ~on_reset:(fun () -> ())
+      ~on_events:(fun _ -> ())
   in
   let unblock_fifo () =
     try

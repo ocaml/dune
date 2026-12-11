@@ -138,7 +138,9 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     "after clear: diags=%d jobs=%d"
     (List.length (Monitor_state.current_diagnostics state))
     (Monitor_state.current_job_count state);
-  Monitor_state.set_trace_path state (Some "_build/trace.csexp");
+  Monitor_state.set_trace_path
+    state
+    (Some (Path.External.of_string "/ws/_build/trace.csexp"));
   let make_ev i =
     let sexp =
       if i mod 3 = 0
@@ -180,14 +182,15 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     sum.cache_hits
     sum.cache_misses
     (Option.map sum.last_heap_words ~f:Int.to_string |> Option.value ~default:"none")
-    (Option.value sum.trace_path ~default:"none");
+    (Option.map sum.trace_path ~f:Path.External.to_string |> Option.value ~default:"none");
   Monitor_state.reset_trace state;
   let sum_after = Lwd.quick_sample sum_root in
   printfn
     "after reset: retained=%d total=%d path=%s"
     (List.length (Lwd.quick_sample evs_root))
     sum_after.total_events
-    (Option.value sum_after.trace_path ~default:"none");
+    (Option.map sum_after.trace_path ~f:Path.External.to_string
+     |> Option.value ~default:"none");
   Lwd.quick_release evs_root;
   Lwd.quick_release sum_root;
   [%expect
@@ -197,8 +200,8 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     mixed remove+add: refresh count=2
     jobs after stop: 1
     after clear: diags=0 jobs=0
-    retained=500 total=550 hits=184 misses=183 heap=5480 path=_build/trace.csexp
-    after reset: retained=0 total=0 path=_build/trace.csexp |}]
+    retained=500 total=550 hits=184 misses=183 heap=5480 path=/ws/_build/trace.csexp
+    after reset: retained=0 total=0 path=/ws/_build/trace.csexp |}]
 ;;
 
 let%expect_test "disconnect clears running jobs while preserving diagnostics" =

@@ -77,7 +77,9 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
           }
       ];
     ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 1 "Unbound value x") ]);
-    Monitor_state.set_trace_path state (Some "_build/trace.csexp");
+    Monitor_state.set_trace_path
+      state
+      (Some (Path.External.of_string "/ws/_build/trace.csexp"));
     let trace_ev =
       Trace_event.of_sexp
         (Csexp.List
@@ -116,7 +118,7 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     [?]――――――――――― Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
-    Trace: _build/trace.csexp | Events: 1 | Cache: 1 hits / 0 misses
+    Trace: /ws/_build/trace.csexp | Events: 1 | Cache: 1 hits / 0 misses
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     cache/hit hit foo.cmi
     quit called: true

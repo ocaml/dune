@@ -400,7 +400,9 @@ module Trace_view = struct
       let+ summary = Monitor_state.trace_summary state
       and+ w, _ = term_size in
       let path_str =
-        Option.value summary.trace_path ~default:"<none>" |> Drawing.sanitize_string
+        Option.map summary.trace_path ~f:Path.External.to_string
+        |> Option.value ~default:"<none>"
+        |> Drawing.sanitize_string
       in
       let heap_str =
         match summary.last_heap_words with

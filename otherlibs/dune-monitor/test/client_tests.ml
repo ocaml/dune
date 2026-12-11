@@ -236,8 +236,8 @@ let%expect_test
             ~quit
             ~config:default_config
             ~where:(`Unix "/ws/_build/.rpc/dune")
-            ~workspace_root:"/ws"
-            ~default_build_dir:"_build"
+            ~workspace_root:(Path.External.of_string "/ws")
+            ~default_build_dir:(Path.External.of_string "/ws/_build")
             client_chan)
          server
      in
@@ -317,8 +317,8 @@ let%expect_test "run_session returns Version_error when server omits required po
             ~quit
             ~config:default_config
             ~where:(`Unix "/ws/_build/.rpc/dune")
-            ~workspace_root:"/ws"
-            ~default_build_dir:"_build"
+            ~workspace_root:(Path.External.of_string "/ws")
+            ~default_build_dir:(Path.External.of_string "/ws/_build")
             client_chan)
          server
      in
@@ -452,19 +452,20 @@ let%expect_test
             ; trace_file = None
             }
           in
-          let* code_qod, err_qod =
+          let* res_qod =
             Client.rpc_loop
               ~state
               ~plain:None
               ~quit:q1
               ~on_quit:on_q1
               ~config:cfg_qod
-              ~retry_delay:0.01
+              ~retry_delay:(Time.Span.of_secs 0.01)
           in
           printfn
-            "quit_on_disconnect no server: code=%d err=%s"
-            code_qod
-            (Option.value err_qod ~default:"none");
+            "quit_on_disconnect no server: %s"
+            (match res_qod with
+             | Ok () -> "ok"
+             | Error err -> "error=" ^ err);
           let state = Monitor_state.create () in
           let quit, wakeup_quit = Lwt.wait () in
           let on_quit () = if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit () in
@@ -485,7 +486,7 @@ let%expect_test
               ~quit
               ~on_quit
               ~config:cfg
-              ~retry_delay:0.01
+              ~retry_delay:(Time.Span.of_secs 0.01)
           in
           let s1 =
             serve_one_connection
@@ -534,17 +535,18 @@ let%expect_test
           let final_diags = diag_texts () in
           on_quit ();
           let* () = s2 in
-          let* code, err = loop_p in
+          let* res = loop_p in
           printfn
-            "after reconnect: code=%d err=%s diags=%s"
-            code
-            (Option.value err ~default:"none")
+            "after reconnect: %s diags=%s"
+            (match res with
+             | Ok () -> "ok"
+             | Error err -> "error=" ^ err)
             (String.concat ~sep:"," final_diags);
           Lwt.return_unit));
   [%expect
     {|
-    quit_on_disconnect no server: code=1 err=RPC server not running.
-    after reconnect: code=0 err=none diags=from server 2 |}]
+    quit_on_disconnect no server: error=RPC server not running.
+    after reconnect: ok diags=from server 2 |}]
 ;;
 
 let%expect_test "quit cancels a stalled RPC handshake" =
@@ -559,8 +561,8 @@ let%expect_test "quit cancels a stalled RPC handshake" =
          ~quit
          ~config:default_config
          ~where:(`Unix "/ws/_build/.rpc/dune")
-         ~workspace_root:"/ws"
-         ~default_build_dir:"_build"
+         ~workspace_root:(Path.External.of_string "/ws")
+         ~default_build_dir:(Path.External.of_string "/ws/_build")
          client_chan
      in
      let* _init_pkt = read_packet server_ic in
@@ -630,7 +632,7 @@ let%expect_test "rpc_loop retries on transient empty rpc file" =
               ~quit
               ~on_quit
               ~config:cfg
-              ~retry_delay:0.01
+              ~retry_delay:(Time.Span.of_secs 0.01)
           in
           let* res =
             Lwt.pick
@@ -720,8 +722,8 @@ let%expect_test "run_session dispatches interactive actions and updates toast" =
          ~quit
          ~config:default_config
          ~where:(`Unix "/ws/_build/.rpc/dune")
-         ~workspace_root:"/ws"
-         ~default_build_dir:"_build"
+         ~workspace_root:(Path.External.of_string "/ws")
+         ~default_build_dir:(Path.External.of_string "/ws/_build")
          client_chan
      in
      let rec wait_connected () =

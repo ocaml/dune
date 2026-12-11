@@ -1,3 +1,5 @@
+open Import
+
 module Parser : sig
   type t
 
@@ -6,7 +8,7 @@ module Parser : sig
 end
 
 val run
-  :  path:string
+  :  path:Path.External.t
   -> stop:unit Lwt.t
   -> on_reset:(unit -> unit)
   -> on_events:(Trace_event.t list -> unit)

@@ -88,12 +88,12 @@ module Parser = struct
   ;;
 end
 
-let poll_interval = 0.2
+let poll_interval = Time.Span.of_secs 0.2
 let close_quietly fd = Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit)
 
 let stat_opt path =
   Lwt.catch
-    (fun () -> Lwt.map Option.some (Lwt_unix.stat path))
+    (fun () -> Lwt.map Option.some (Lwt_unix.stat (Path.External.to_string path)))
     (function
       | Unix.Unix_error ((ENOENT | ENOTDIR | EACCES | EPERM | ELOOP), _, _) ->
         Lwt.return_none
@@ -107,7 +107,12 @@ let fstat_opt fd =
 let open_file path =
   Lwt.catch
     (fun () ->
-       let* fd = Lwt_unix.openfile path [ Unix.O_RDONLY; Unix.O_NONBLOCK ] 0 in
+       let* fd =
+         Lwt_unix.openfile
+           (Path.External.to_string path)
+           [ Unix.O_RDONLY; Unix.O_NONBLOCK ]
+           0
+       in
        Lwt.catch
          (fun () ->
             let* st = Lwt_unix.fstat fd in
@@ -128,9 +133,9 @@ let open_file path =
 
 let run ~path ~stop ~on_reset ~on_events =
   let stop_event = Lwt.no_cancel stop in
-  let sleep_or_stop secs =
+  let sleep_or_stop span =
     if Lwt.is_sleeping stop
-    then Lwt.pick [ Lwt_unix.sleep secs; stop_event ]
+    then Lwt.pick [ Lwt_unix.sleep (Time.Span.to_secs span); stop_event ]
     else Lwt.return_unit
   in
   let parser = Parser.create () in

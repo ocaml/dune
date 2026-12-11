@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797009381022,
+  "lastUpdate": 1797010274327,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724824,6 +724824,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.727719175566667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "983d47791cddde55bf2d5e0549fa8dea3afd89fd",
+          "message": "refactor(monitor): deduplicate client, view, drawing, trace, CLI, and test helpers (#17765)\n\n## Description\n\nDeduplicate shared helpers and fixtures across `dune-monitor` (`src/`,\n`bin/`, and `test/`) without changing behavior (net -331 lines):\n\n- **`Drawing`, `Help_box`, `View`, `Plain`**: Extract\n`Drawing.vsnap_or_leave`, `Drawing.centered_box`, and\n`Drawing.pp_to_plain_string` to eliminate duplicated modal framing and\n`Pp.t` plain-text rendering.\n- **`View` & `Monitor_state`**: Unify cyclic selection stepping\n(`step_selection`) and merge `'n'`/`'N'` handlers across\n`Diagnostics_view` and `Builds_view`; expose\n`Monitor_state.Diagnostic_id` (`equal`, `Map`, `Set`) instead of\nduplicating `Diagnostic_id_map`.\n- **`Trace_event` & `Monitor_state`**: Introduce shared\n`Trace_event.Build_stats.t` embedded in both `Build_finish` and\n`Build_round.finished`; reuse `find_record` in `find_maxrss`.\n- **`Cli` & `bin/main.ml`**: Move CLI flag specs and `parse_argv` into\n`Cli`, deriving `--flag=` splitting prefixes directly from the flag list\nvia `String.drop_prefix`.\n- **`Client`**: Unify `wait_and_retry`, `is_connection_closed`, single\n`~stop` racing, `wake_once`, and direct callback-free request/toast\nhelpers (replacing `send_request ~on_ok`).\n- **`Promo_diff`**: Deduplicate header construction and line-counter\nincrements.\n- **`test/`**: Add shared `Test_helpers` (`make_diag`, `make_job`,\n`stabilize_ui`, `render_plain_rows`, `print_image`, Csexp helpers),\ndeduplicate `chan_of_fd` and the 6x fake RPC handshake loops in\n`client_tests.ml`, and replace hand-rolled `contains_sub` with\n`Base.String.is_substring`.\n\n## Related Issue and Motivation\n\nPart of #14121. Reduces duplication and callback indirection across\n`otherlibs/dune-monitor` to simplify maintenance and future extensions.",
+          "timestamp": "2026-12-12T01:10:51+08:00",
+          "tree_id": "e87af7bbeb336e9c688a0f7c55ea886952158353",
+          "url": "https://github.com/ocaml/dune/commit/983d47791cddde55bf2d5e0549fa8dea3afd89fd"
+        },
+        "date": 1797009816313,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.9266934480266666,
             "unit": "seconds"
           }
         ]

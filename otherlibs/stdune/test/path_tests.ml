@@ -824,9 +824,12 @@ let%expect_test "drop prefix followed by several separators" =
   drop_prefix "/a/b//c" ~prefix:"/a/b";
   drop_prefix "/a/b//c" ~prefix:"/a/b/";
   drop_prefix "/a/b//" ~prefix:"/a/b";
-  [%expect.unreachable]
-[@@expect.uncaught_exn
-  {| ("(\"Local.relative: received absolute path\", { t = \".\"; path = \"/c\" })") |}]
+  [%expect
+    {|
+    Some "c"
+    Some "c"
+    Some "."
+    |}]
 ;;
 
 let%expect_test "external relative plain" =

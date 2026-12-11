@@ -33,12 +33,15 @@ let scroll visible offset ~set ~dir =
 ;;
 
 let scrollbar visible total offset ~set ~render ~mouse_position ~join =
-  if visible <= 0 || total <= 0
+  if visible <= 0 || total <= visible
   then Ui.empty
   else (
-    let prefix = offset * visible / total in
-    let suffix = max 0 (total - offset - visible) * visible / total in
-    let handle = max 0 (visible - prefix - suffix) in
+    let handle = max 1 (visible * visible / total) in
+    let travel = visible - handle in
+    let max_offset = total - visible in
+    let prefix = offset * travel / max_offset in
+    let suffix = travel - prefix in
+    let origin = ref 0 in
     let mouse_handler ~x ~y = function
       | `Left ->
         let position = mouse_position ~x ~y in
@@ -50,12 +53,27 @@ let scrollbar visible total offset ~set ~render ~mouse_position ~join =
         then (
           set (offset + max 1 (visible / scrollbar_click_step));
           `Handled)
-        else
+        else (
+          (* Presses are local to the bar; Nottui reports drags in screen cells. *)
+          let origin = !origin in
+          let previous = ref position in
           `Grab
             ( (fun ~x ~y ->
-                let position' = mouse_position ~x ~y in
-                set (offset + ((position' - position) * total / visible)))
-            , fun ~x:_ ~y:_ -> () )
+                let cursor = mouse_position ~x ~y - origin in
+                if travel > 0 && cursor <> !previous
+                then (
+                  previous := cursor;
+                  if cursor <= 0
+                  then set 0
+                  else if cursor >= visible - 1
+                  then set max_offset
+                  else if cursor = position
+                  then set offset
+                  else (
+                    let target = min travel (max 0 (prefix + (cursor - position))) in
+                    (* Round up to the first offset that draws at [target]. *)
+                    set (((target * max_offset) + travel - 1) / travel))))
+            , fun ~x:_ ~y:_ -> () ))
       | `Scroll dir ->
         scroll visible offset ~set ~dir;
         `Handled
@@ -65,7 +83,8 @@ let scrollbar visible total offset ~set ~render ~mouse_position ~join =
       mouse_handler
       (join
          (render prefix scrollbar_bg)
-         (join (render handle scrollbar_fg) (render suffix scrollbar_bg))))
+         (join (render handle scrollbar_fg) (render suffix scrollbar_bg)))
+    |> Ui.permanent_sensor (fun ~x ~y ~w:_ ~h:_ () -> origin := mouse_position ~x ~y))
 ;;
 
 let hscrollbar visible total offset ~set =

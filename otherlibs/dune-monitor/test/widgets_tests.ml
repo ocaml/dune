@@ -253,18 +253,18 @@ let%expect_test "thumb geometry and anchored dragging in padded panes" =
   [%expect
     {|
     start: a |##......|
-    step: b |###.....|
-    same cell: n |...###..|
-    middle: y |......##|
+    step: b |##......|
+    same cell: b |##......|
+    middle: m |...##...|
     end: y |......##|
-    start again: j |..###...|
+    start again: a |##......|
     past end: y |......##|
     start: a |##......|
-    step: b |###.....|
-    same cell: n |...###..|
-    middle: y |......##|
+    step: b |##......|
+    same cell: b |##......|
+    middle: m |...##...|
     end: y |......##|
-    start again: j |..###...|
+    start again: a |##......|
     past end: y |......##|
     |}]
 ;;
@@ -278,27 +278,27 @@ let%expect_test "dragging on short tracks" =
     start: a |#.|
     step: b |#.|
     same cell: b |#.|
-    end: r |.#|
-    start again: b |#.|
+    end: 4 |.#|
+    start again: a |#.|
     past end: 4 |.#|
     start: a |#.|
     step: b |#.|
     same cell: b |#.|
-    end: r |.#|
-    start again: b |#.|
+    end: 4 |.#|
+    start again: a |#.|
     past end: 4 |.#|
     start: a |#|
     step: b |#|
     same cell: b |#|
     end: b |#|
     start again: b |#|
-    past end: 5 |#|
+    past end: b |#|
     start: a |#|
     step: b |#|
     same cell: b |#|
     end: b |#|
     start again: b |#|
-    past end: 5 |#|
+    past end: b |#|
     |}]
 ;;
 

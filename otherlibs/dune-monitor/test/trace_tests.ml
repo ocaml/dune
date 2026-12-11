@@ -314,5 +314,5 @@ let%expect_test "trace tailer does not block on FIFO" =
              | `Timed_out -> false);
           unblock_fifo ();
           task));
-  [%expect {| stopped cleanly: false |}]
+  [%expect {| stopped cleanly: true |}]
 ;;

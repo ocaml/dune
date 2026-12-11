@@ -67,13 +67,6 @@
  (enabled_if
   (<> %{ocaml-config:system} win)))
 
-(cram
- (applies_to eager-rpc-unrelated-diagnostics.t)
- (enabled_if
-  (<> %{ocaml-config:os_type} Win32))
- (deps
-  (package dune-monitor)))
-
 ;; Disabled due to timeouts in sigpipe.t.
 
 (cram

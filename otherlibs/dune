@@ -20,10 +20,6 @@
  (include ../otherlibs-core-tests.inc))
 
 (subdir
- dune-monitor
- (include ../otherlibs-core-tests.inc))
-
-(subdir
  dune-private-libs
  (include ../otherlibs-core-tests.inc))
 

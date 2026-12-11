@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796958015143,
+  "lastUpdate": 1796958588466,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -723123,6 +723123,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.17624018844,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "406aa66982a91317131cc4618eed2b26ad401827",
+          "message": "test(monitor): add test suite and deterministic bug reproducers (#17700)\n\nAdd a deterministic test suite for `dune-monitor` and regression tests\ndemonstrating 8 existing bugs prior to fixing them in follow-up PRs\n(part of #14121).\n\n### Commit 1: `test(monitor): add state, plain, cli, RPC client, fuzz,\nand trace schema tests`\n- Minimal testability refactors with no behavioral changes:\n- Extract `Cli` from `bin/main.ml` so CLI parsing is directly\nunit-tested.\n- Pass an explicit `~output:Format.formatter` to `Plain.create` /\n`Plain.print_error`.\n- Expose\n`Client.{find_workspace_root,relativize_to_cwd,resolve_root_and_build_dir,resolve_actual_build_dir,run_session,rpc_loop}`\nwith explicit `~retry_delay`.\n- Add deterministic tests:\n  - `state_tests.ml`, `plain_tests.ml`, `cli_tests.ml`\n- `client_tests.ml`: in-process `Unix.socketpair` fake RPC server +\nsleep-free reconnect test\n- `trace-schema.t` + `dump_trace_events.ml`: end-to-end verification\nagainst real `dune` trace output\n- `trace_tests.ml`: 25-split chunking-invariance test and 32-bit\n`Sys.word_size` portability fix\n- `view_tests.ml`: empty panes, tab keys, synopsis ellipsis, tiny sizes,\nand a 500-step deterministic state-machine fuzz test\n  - `drawing_tests.ml` and `widgets_tests.ml` additional coverage\n\n### Commit 2: `test(monitor): add deterministic regression tests\ndemonstrating monitor bugs`\nAll tests pass on `main` while capturing current broken behavior so each\nupcoming fix flips the output cleanly:\n1. `drawing_tests.ml`: embedded `\\n` in `Pp.verbatim` / `Pp.char '\\n'`\nraises `Invalid_argument` in Notty.\n2. `state_tests.ml`: disconnect leaves stale running jobs and `Failed`\nwith 0 diagnostics renders `\"Had 0 errors...\"`.\n3. `view_tests.ml`: removing a diagnostic does not prune\n`Collapse_state` overrides, hiding new diagnostics that reuse the ID.\n4. `trace_tests.ml`: `Trace_tailer.run` blocks on FIFOs instead of\nstopping cleanly.\n5. `client_tests.ml`: `quit` hangs during a stalled RPC handshake and\n`Connection_dead` escapes uncaught.\n6. `client_tests.ml`: `rpc_loop` aborts on a transient empty\n`_build/.rpc/dune` instead of retrying.\n7. `cli-non-tty.t`: `dune-monitor --display=tui </dev/null` silently\nexits `0`.\n8. `terminal-lifecycle.t` (driven by OCaml `pty_driver.exe` +\n`pty_stubs.c`): tests 2 suspend/resume cycles and demonstrates that\n`SIGCONT` after `SIGTERM` while stopped re-enters alt-screen (`reentered\nalt-screen after SIGTERM: true`).",
+          "timestamp": "2026-12-11T10:56:42+08:00",
+          "tree_id": "bc85ee3e9bc629890ecdb25d814d9cbbd58a61d2",
+          "url": "https://github.com/ocaml/dune/commit/406aa66982a91317131cc4618eed2b26ad401827"
+        },
+        "date": 1796958325203,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6458601693533335,
             "unit": "seconds"
           }
         ]

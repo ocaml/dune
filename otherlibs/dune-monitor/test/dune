@@ -63,6 +63,7 @@
  (applies_to
   batch-monitor-client.t
   eager-rpc-unrelated-diagnostics.t
+  install-rpc.t
   monitor-redirect.t)
  (shell bash)
  (enabled_if
@@ -77,6 +78,10 @@
  (applies_to eager-rpc-unrelated-diagnostics.t)
  (enabled_if
   (<> "macosx" %{ocaml-config:system})))
+
+(cram
+ (applies_to install-rpc.t)
+ (deps ./pty_driver.exe))
 
 (cram
  (applies_to terminal-lifecycle.t)

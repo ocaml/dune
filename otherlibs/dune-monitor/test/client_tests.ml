@@ -891,3 +891,118 @@ let%expect_test "periodic ping updates rpc health and detects unresponsive serve
      Lwt.return_unit);
   [%expect {| transitions: healthy -> unresponsive -> healthy |}]
 ;;
+
+let%expect_test "rpc_loop switches live to a workspace instance from registry" =
+  let dir = Temp.create Dir ~prefix:"dm-switch" ~suffix:"" in
+  Fun.protect
+    ~finally:(fun () -> Temp.destroy Dir dir)
+    (fun () ->
+       let base = Path.to_absolute_filename dir in
+       let empty_root = Filename.concat base "empty" in
+       let target_root = Filename.concat base "target" in
+       Unix.mkdir empty_root 0o755;
+       Unix.mkdir target_root 0o755;
+       let sock_path = Filename.concat base "s.sock" in
+       let listen_fd = Lwt_unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+       Lwt_main.run
+         (Lwt.finalize
+            (fun () ->
+               let* () = Lwt_unix.bind listen_fd (Unix.ADDR_UNIX sock_path) in
+               Lwt_unix.listen listen_fd 4;
+               let connected_p, wake_connected = Lwt.wait () in
+               let server =
+                 let* client_fd, _ = Lwt_unix.accept listen_fd in
+                 let ic = Lwt_io.of_fd ~mode:Input client_fd in
+                 let oc = Lwt_io.of_fd ~mode:Output client_fd in
+                 let rec loop () =
+                   let* pkt = read_packet ic in
+                   match pkt with
+                   | None -> Lwt.return_unit
+                   | Some (Notification _) | Some (Response _) -> loop ()
+                   | Some (Request (id, { method_; params = _ })) ->
+                     (match Priv.Method.Name.to_string method_ with
+                      | "initialize" ->
+                        let* () =
+                          reply_ok
+                            oc
+                            id
+                            (Priv.Initialize.Response.to_response
+                               (Priv.Initialize.Response.create ()))
+                        in
+                        loop ()
+                      | "version_menu" ->
+                        let* () =
+                          reply_ok
+                            oc
+                            id
+                            (Priv.Version_negotiation.Response.to_response
+                               (Priv.Version_negotiation.Response.create full_menu))
+                        in
+                        loop ()
+                      | "build_dir" ->
+                        if Lwt.is_sleeping connected_p
+                        then Lwt.wakeup_later wake_connected ();
+                        let* () =
+                          reply_ok
+                            oc
+                            id
+                            (Conv.to_sexp
+                               Priv.Path.sexp
+                               (Priv.Path.absolute (Filename.concat target_root "_build")))
+                        in
+                        loop ()
+                      | _ -> loop ())
+                 in
+                 Lwt.finalize loop (fun () -> Lwt_io.close ic)
+               in
+               let state = Monitor_state.create () in
+               let quit, wakeup_quit = Lwt.wait () in
+               let on_quit () =
+                 if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit ()
+               in
+               let cfg : Client.config =
+                 { mode = Tui
+                 ; quit_on_disconnect = false
+                 ; root = Some empty_root
+                 ; build_dir = Some "_build"
+                 ; trace_file = None
+                 }
+               in
+               let loop_p =
+                 Client.rpc_loop
+                   ~state
+                   ~plain:None
+                   ~quit
+                   ~on_quit
+                   ~config:cfg
+                   ~retry_delay:(Time.Span.of_secs 0.05)
+               in
+               let* () = Lwt_unix.sleep 0.02 in
+               Monitor_state.request_workspace_switch
+                 state
+                 { root = Path.External.of_string target_root
+                 ; pid = Pid.me ()
+                 ; where = `Unix sock_path
+                 };
+               let* () =
+                 Lwt.pick
+                   [ connected_p
+                   ; Lwt.bind (Lwt_unix.sleep 3.0) (fun () ->
+                       Lwt.fail_with "timed out waiting for switched workspace")
+                   ]
+               in
+               let ws_root = Lwd.observe (Monitor_state.workspace_root state) in
+               let switched_matches =
+                 match Lwd.quick_sample ws_root with
+                 | Some r -> String.equal (Path.External.to_string r) target_root
+                 | None -> false
+               in
+               Lwd.quick_release ws_root;
+               printfn "switched and connected: %b" switched_matches;
+               on_quit ();
+               let* _ = loop_p in
+               let* () = server in
+               Lwt.return_unit)
+            (fun () -> Lwt_unix.close listen_fd)));
+  [%expect {| switched and connected: true |}]
+;;

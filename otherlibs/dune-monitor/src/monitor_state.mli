@@ -108,6 +108,14 @@ val set_toast : t -> Toast.t option -> unit
 val enqueue_action : t -> Action.t -> unit
 val next_action : t -> Action.t option Lwt.t
 val rpc_health : t -> Rpc_health.t Lwd.t
+val workspace_root : t -> Path.External.t option Lwd.t
+val set_workspace_root : t -> Path.External.t option -> unit
+val workspaces : t -> Workspace_registry.Instance.t list Lwd.t
+val set_workspaces : t -> Workspace_registry.Instance.t list -> unit
+val request_workspace_switch : t -> Workspace_registry.Instance.t -> unit
+val next_workspace_switch : t -> Workspace_registry.Instance.t option Lwt.t
+val request_workspaces_refresh : t -> unit
+val next_workspaces_refresh : t -> unit option Lwt.t
 val set_connection : t -> Connection.t -> unit
 val set_rpc_health : t -> Rpc_health.t -> unit
 val set_progress : t -> Dune_rpc.Private.Progress.t -> unit

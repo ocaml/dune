@@ -192,10 +192,18 @@ type t =
   ; action_stream : Action.t Lwt_stream.t
   ; push_action : Action.t option -> unit
   ; rpc_health : Rpc_health.t Lwd.var
+  ; workspace_root : Path.External.t option Lwd.var
+  ; workspaces : Workspace_registry.Instance.t list Lwd.var
+  ; workspace_switch_stream : Workspace_registry.Instance.t Lwt_stream.t
+  ; push_workspace_switch : Workspace_registry.Instance.t option -> unit
+  ; workspaces_refresh_stream : unit Lwt_stream.t
+  ; push_workspaces_refresh : unit option -> unit
   }
 
 let create () =
   let action_stream, push_action = Lwt_stream.create () in
+  let workspace_switch_stream, push_workspace_switch = Lwt_stream.create () in
+  let workspaces_refresh_stream, push_workspaces_refresh = Lwt_stream.create () in
   { connection = Lwd.var (Connection.Waiting { attempt = 0 })
   ; progress = Lwd.var Progress.Waiting
   ; last_in_progress = None
@@ -215,6 +223,12 @@ let create () =
   ; action_stream
   ; push_action
   ; rpc_health = Lwd.var Rpc_health.Unknown
+  ; workspace_root = Lwd.var None
+  ; workspaces = Lwd.var []
+  ; workspace_switch_stream
+  ; push_workspace_switch
+  ; workspaces_refresh_stream
+  ; push_workspaces_refresh
   }
 ;;
 
@@ -245,6 +259,15 @@ let set_rpc_health t health =
   if not (Rpc_health.equal (Lwd.peek t.rpc_health) health)
   then Lwd.set t.rpc_health health
 ;;
+
+let workspace_root t = Lwd.get t.workspace_root
+let set_workspace_root t root = Lwd.set t.workspace_root root
+let workspaces t = Lwd.get t.workspaces
+let set_workspaces t ws = Lwd.set t.workspaces ws
+let request_workspace_switch t inst = t.push_workspace_switch (Some inst)
+let next_workspace_switch t = Lwt_stream.get t.workspace_switch_stream
+let request_workspaces_refresh t = t.push_workspaces_refresh (Some ())
+let next_workspaces_refresh t = Lwt_stream.get t.workspaces_refresh_stream
 
 let set_connection t conn =
   (match (conn : Connection.t) with
@@ -648,6 +671,7 @@ let format_status_from
       ~progress
       ~diagnostic_count
       ~job_count
+      ~workspace_count
       ~last_completed
       ~rpc_health
       ~now
@@ -655,7 +679,16 @@ let format_status_from
   match (connection : Connection.t) with
   | Waiting { attempt } ->
     let dots = if animate_waiting then String.make (attempt mod 4) '.' else "..." in
-    Pp.verbatim ("Waiting for RPC server" ^ dots)
+    let hint =
+      if include_timing && workspace_count > 0
+      then
+        Printf.sprintf
+          " (%d workspace%s available; press 'W' to switch)"
+          workspace_count
+          (if workspace_count = 1 then "" else "s")
+      else ""
+    in
+    Pp.verbatim ("Waiting for RPC server" ^ dots ^ hint)
   | Disconnected ->
     Pp.tag User_message.Style.Error (Pp.verbatim "Lost connection to server.")
   | Connected ->
@@ -703,6 +736,7 @@ let status_pp t =
   and+ progress = Lwd.get t.progress
   and+ diagnostics = Lwd.get t.diagnostics
   and+ jobs = Lwd.get t.jobs
+  and+ workspaces = Lwd.get t.workspaces
   and+ last_completed = Lwd.get t.last_completed
   and+ rpc_health = Lwd.get t.rpc_health
   and+ now = Lwd.get t.now in
@@ -713,6 +747,7 @@ let status_pp t =
     ~progress
     ~diagnostic_count:(List.length diagnostics)
     ~job_count:(List.length jobs)
+    ~workspace_count:(List.length workspaces)
     ~last_completed
     ~rpc_health
     ~now
@@ -726,6 +761,7 @@ let format_status_plain t =
     ~progress:(Lwd.peek t.progress)
     ~diagnostic_count:(Diagnostic_id_map.cardinal t.diagnostics_map)
     ~job_count:(Job_id_map.cardinal t.jobs_map)
+    ~workspace_count:0
     ~last_completed:(Lwd.peek t.last_completed)
     ~rpc_health:Rpc_health.Unknown
     ~now:(Lwd.peek t.now)

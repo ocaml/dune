@@ -926,3 +926,64 @@ let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promot
     after promote shows PROMOTED: true
     after build-start resets to PROMOTABLE: true |}]
 ;;
+
+let%expect_test "workspace switcher modal lists workspaces and queues selection" =
+  with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called ->
+    let module W = Dune_monitor.Workspace_registry.Instance in
+    let ws_a : W.t =
+      { root = Path.External.of_string "/ws/alpha"
+      ; pid = Pid.of_int_exn 1001
+      ; where = `Unix "/ws/alpha/_build/.rpc/dune"
+      }
+    in
+    let ws_b : W.t =
+      { root = Path.External.of_string "/ws/beta"
+      ; pid = Pid.of_int_exn 2002
+      ; where = `Unix "/ws/beta/_build/.rpc/dune"
+      }
+    in
+    Monitor_state.set_workspace_root state (Some ws_a.root);
+    Monitor_state.set_workspaces state [ ws_a; ws_b ];
+    let waiting_lines = sample () in
+    printfn
+      "waiting status hints W: %b"
+      (List.exists waiting_lines ~f:(fun s ->
+         contains_sub s ~sub:"2 workspaces available; press 'W' to switch"));
+    (* Open modal with W *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    let modal_lines = sample () in
+    printfn
+      "modal shows Workspaces title: %b"
+      (List.exists modal_lines ~f:(fun s -> contains_sub s ~sub:"Workspaces"));
+    printfn
+      "modal marks alpha active: %b"
+      (List.exists modal_lines ~f:(fun s ->
+         contains_sub s ~sub:"/ws/alpha (pid 1001) [active]"));
+    (* q closes modal without quitting monitor *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
+    let closed_lines = sample () in
+    printfn
+      "q closed modal without quitting: quit=%b title_visible=%b"
+      !quit_called
+      (List.exists closed_lines ~f:(fun s -> contains_sub s ~sub:"Workspaces"));
+    (* Re-open, move down to beta, press Enter to request switch *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'j', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let chosen =
+      Lwt_main.run (Monitor_state.next_workspace_switch state) |> Option.value_exn
+    in
+    printfn
+      "switched to: %s (pid %d)"
+      (Path.External.to_string chosen.root)
+      (Pid.to_int chosen.pid));
+  [%expect
+    {|
+    waiting status hints W: true
+    modal shows Workspaces title: true
+    modal marks alpha active: true
+    q closed modal without quitting: quit=false title_visible=false
+    switched to: /ws/beta (pid 2002) |}]
+;;

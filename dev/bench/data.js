@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797031541523,
+  "lastUpdate": 1797032445347,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725580,6 +725580,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0439791472866666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "88a7eb6e3ec75ebccaf89afc3a832bc3434be304",
+          "message": "test: cover compiler artifacts and included flag dependencies (#17816)\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-11T23:25:17Z",
+          "tree_id": "eef91140a4cdc2d235812c64afd3c0daee0660c8",
+          "url": "https://github.com/ocaml/dune/commit/88a7eb6e3ec75ebccaf89afc3a832bc3434be304"
+        },
+        "date": 1797031979881,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8013471387733335,
             "unit": "seconds"
           }
         ]

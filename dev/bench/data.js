@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796997157279,
+  "lastUpdate": 1796998902027,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -724257,6 +724257,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.215996339366667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "df7e0768ba952e6d34651c0561647ce21b54fe00",
+          "message": "test: make otherlibs core test membership explicit (#17775)\n\nList each `otherlibs` directory once and share the `runtest` and\n`unused-libs` dependencies across core libraries. Check that each\ndirectory belongs to exactly one shard, including libraries without cram\ntests. This preserves current core coverage and prepares for #17763.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T15:07:30+01:00",
+          "tree_id": "ed61ca08e4aa9c782668ecaa77a90157cc2d9c9f",
+          "url": "https://github.com/ocaml/dune/commit/df7e0768ba952e6d34651c0561647ce21b54fe00"
+        },
+        "date": 1796998539481,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1168967871,
             "unit": "seconds"
           }
         ]

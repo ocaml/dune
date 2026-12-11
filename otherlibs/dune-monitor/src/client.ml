@@ -523,7 +523,7 @@ let run_session
                         ~client
                         ~sub:Sub.progress
                         ~on_payload:(fun p ->
-                          Monitor_state.set_now state (Unix.gettimeofday ());
+                          Monitor_state.set_now state (Time.now ());
                           Monitor_state.set_progress state p;
                           Option.iter plain ~f:Plain.print_status)
                     in
@@ -549,7 +549,7 @@ let run_session
                         ~client
                         ~sub:Sub.running_jobs
                         ~on_payload:(fun events ->
-                          Monitor_state.set_now state (Unix.gettimeofday ());
+                          Monitor_state.set_now state (Time.now ());
                           Monitor_state.apply_jobs state events;
                           Option.iter plain ~f:Plain.print_status)
                     in
@@ -627,7 +627,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
           on_quit ();
           Lwt.return_error "RPC server not running.")
         else (
-          Monitor_state.set_connection state (Waiting attempt);
+          Monitor_state.set_connection state (Waiting { attempt });
           Option.iter plain ~f:Plain.print_status;
           let* () = sleep_or_quit ~quit retry_delay in
           loop (attempt + 1))
@@ -682,7 +682,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
            on_quit ();
            Lwt.return_error "RPC server not running."
          | None ->
-           Monitor_state.set_connection state (Waiting attempt);
+           Monitor_state.set_connection state (Waiting { attempt });
            Option.iter plain ~f:Plain.print_status;
            let* () = sleep_or_quit ~quit retry_delay in
            loop (attempt + 1))

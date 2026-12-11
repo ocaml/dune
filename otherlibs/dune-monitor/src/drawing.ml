@@ -1,5 +1,15 @@
 open Import
 
+module Size = struct
+  type t =
+    { width : int
+    ; height : int
+    }
+
+  let of_pair (width, height) = { width; height }
+  let to_pair { width; height } = width, height
+end
+
 let sanitize ~preserve_newlines ~tab s =
   let len = String.length s in
   let buf = Buffer.create len in

@@ -29,7 +29,7 @@ let make_diag id msg : Dune_rpc.Private.Diagnostic.t =
 
 let with_view ~size f =
   let state = Monitor_state.create () in
-  let term_size = Lwd.var size in
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair size) in
   let quit_called = ref false in
   let doc =
     View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
@@ -38,13 +38,14 @@ let with_view ~size f =
   let root = Lwd.observe doc in
   let renderer = Renderer.make () in
   let sample () =
+    let size = Dune_monitor.Drawing.Size.to_pair (Lwd.peek term_size) in
     let rec stabilize () =
       let tree = Lwd.quick_sample root in
-      Renderer.update renderer (Lwd.peek term_size) tree;
+      Renderer.update renderer size tree;
       let img = Renderer.image renderer in
       if Lwd.is_damaged root then stabilize () else img
     in
-    render_lines (Lwd.peek term_size) (stabilize ())
+    render_lines size (stabilize ())
   in
   Fun.protect
     ~finally:(fun () -> Lwd.quick_release root)
@@ -66,7 +67,7 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
          ; started_at = None
          ; action_duration = 0.0
          });
-    Monitor_state.set_now state 105.5;
+    Monitor_state.set_now state (Time.of_epoch_secs 105.5);
     Monitor_state.apply_jobs
       state
       [ Start
@@ -250,7 +251,7 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
     !rng mod bound
   in
   let state = Monitor_state.create () in
-  let term_size = Lwd.var (80, 24) in
+  let term_size = Lwd.var { Dune_monitor.Drawing.Size.width = 80; height = 24 } in
   let quit_called = ref false in
   let doc =
     View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
@@ -262,9 +263,10 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
   let max_iters = ref 0 in
   let max_retained = ref 0 in
   let stabilize () =
+    let size = Dune_monitor.Drawing.Size.to_pair (Lwd.peek term_size) in
     let rec loop n =
       let tree = Lwd.quick_sample root in
-      Renderer.update renderer (Lwd.peek term_size) tree;
+      Renderer.update renderer size tree;
       ignore (Renderer.image renderer : I.t);
       if Lwd.is_damaged root
       then if n >= 10 then failwith "stabilize did not converge" else loop (n + 1)
@@ -340,7 +342,7 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
             Monitor_state.set_connection
               state
               (match next_int 3 with
-               | 0 -> Waiting step
+               | 0 -> Waiting { attempt = step }
                | 1 -> Connected
                | _ -> Disconnected)
           | 5 ->
@@ -371,20 +373,22 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
             let k = keys.(next_int (Array.length keys)) in
             ignore (Renderer.dispatch_key renderer (k, []))
           | 8 ->
-            let w, h = Lwd.peek term_size in
+            let { Dune_monitor.Drawing.Size.width = w; height = h } =
+              Lwd.peek term_size
+            in
             let x = if w = 0 then 0 else next_int w in
             let y = if h = 0 then 0 else next_int h in
             ignore (Renderer.dispatch_mouse renderer (`Press `Left, (x, y), []));
             ignore (Renderer.dispatch_mouse renderer (`Release, (x, y), []))
           | 9 ->
-            let w = next_int 120 in
-            let h = next_int 40 in
-            Lwd.set term_size (w, h)
+            let width = next_int 120 in
+            let height = next_int 40 in
+            Lwd.set term_size { width; height }
           | _ ->
             if next_int 2 = 0
             then Monitor_state.clear_rpc_state state
             else Monitor_state.reset_trace state);
-         Monitor_state.set_now state (float_of_int (step + 5));
+         Monitor_state.set_now state (Time.of_epoch_secs (float_of_int (step + 5)));
          stabilize ()
        done);
   printfn

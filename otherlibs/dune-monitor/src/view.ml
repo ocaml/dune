@@ -257,7 +257,7 @@ module Diagnostics_view = struct
       let+ diags = Monitor_state.diagnostics state
       and+ hide_warn = Lwd.get hide_warnings
       and+ filter_state = Filter_bar.state filter
-      and+ w, _ = term_size in
+      and+ { Drawing.Size.width = w; _ } = term_size in
       let active_ids =
         List.fold_left
           diags
@@ -306,7 +306,7 @@ module Diagnostics_view = struct
       and+ _ = Lwd.get collapse_version
       and+ selected = Lwd.get selected_id
       and+ diff_state = Lwd.get diff_preview
-      and+ t_width, _ = term_size in
+      and+ { Drawing.Size.width = t_width; _ } = term_size in
       let collapse_state = !collapse in
       match messages with
       | [] ->
@@ -508,7 +508,7 @@ module Jobs_view = struct
     let content =
       let+ jobs = Monitor_state.jobs state
       and+ now = Monitor_state.now state
-      and+ w, _ = term_size in
+      and+ { Drawing.Size.width = w; _ } = term_size in
       match jobs with
       | [] -> Ui.atom (I.string dim_attr "No running jobs.")
       | jobs ->
@@ -527,7 +527,10 @@ module Jobs_view = struct
         let rows =
           List.map jobs ~f:(fun job ->
             let pid = Dune_rpc.Private.Job.pid job in
-            let elapsed = Float.max 0.0 (now -. Dune_rpc.Private.Job.started_at job) in
+            let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
+            let elapsed =
+              Time.Span.max Time.Span.zero (Time.diff now started_at) |> Time.Span.to_secs
+            in
             let elapsed_str = Printf.sprintf "%.1fs" elapsed in
             let desc = pp_to_single_line (Dune_rpc.Private.Job.description job) in
             I.hcat
@@ -580,7 +583,7 @@ module Trace_view = struct
       | Build, (Build_start _ | Build_restart _ | Build_finish _) -> true
       | Process, (Process_start _ | Process_finish _) -> true
       | File_watcher, File_watcher _ -> true
-      | Cache, Cache _ -> true
+      | Cache, (Cache_hit _ | Cache_miss _) -> true
       | Promote, Promote _ -> true
       | Log, Log _ -> true
       | (Build | Process | File_watcher | Cache | Promote | Log), _ -> false
@@ -596,18 +599,18 @@ module Trace_view = struct
 
   let attr_of_event (ev : Trace_event.t) =
     match ev.kind with
-    | Process_finish { exit_code; error; _ } when exit_code <> 0 || Option.is_some error
-      -> error_attr
+    | Process_finish { status; _ } when not (Trace_event.Exit_status.is_ok status) ->
+      error_attr
     | Process_finish _ | Process_start _ -> user_feedback_attr
-    | Build_finish { outcome = Some "failure"; _ } -> error_attr
+    | Build_finish { outcome = Some Failure; _ } -> error_attr
     | Build_restart _ -> helper_attr
     | Build_start _ | Build_finish _ -> ok_attr
     | File_watcher (Warning _) -> error_attr
     | File_watcher (Event _) -> user_feedback_attr
     | Promote _ -> ok_attr
     | Log _ -> helper_attr
-    | Cache { hit = true; _ } -> ok_attr
-    | Cache { hit = false; _ } -> helper_attr
+    | Cache_hit _ -> ok_attr
+    | Cache_miss _ -> helper_attr
     | Gc _ -> A.(fg magenta)
     | Config_exit -> divider_attr
     | Generic _ -> A.empty
@@ -633,7 +636,7 @@ module Trace_view = struct
       let+ summary = Monitor_state.trace_summary state
       and+ pstate = Lwd.get pause_state
       and+ filter = Lwd.get category_filter
-      and+ w, _ = term_size in
+      and+ { Drawing.Size.width = w; _ } = term_size in
       latest_total := summary.total_events;
       let path_str =
         Option.map summary.trace_path ~f:Path.External.to_string
@@ -646,12 +649,9 @@ module Trace_view = struct
         | None -> "n/a (DUNE_TRACE=+cache)"
       in
       let mem_str =
-        match summary.last_heap_words, summary.last_maxrss with
-        | Some words, _ ->
-          let mb =
-            float_of_int words *. float_of_int (Sys.word_size / 8) /. (1024.0 *. 1024.0)
-          in
-          Printf.sprintf " | Heap: %.1fMB" mb
+        match summary.last_heap, summary.last_maxrss with
+        | Some heap, _ ->
+          Printf.sprintf " | Heap: %s" (Trace_event.Byte_size.to_string heap)
         | None, Some rss when rss > 0 -> Printf.sprintf " | RSS: %s" (format_rss_mb rss)
         | None, _ -> ""
       in
@@ -771,7 +771,7 @@ let tab_bar ~state ~term_size =
   and+ diags = Monitor_state.diagnostics state
   and+ jobs = Monitor_state.jobs state
   and+ summary = Monitor_state.trace_summary state
-  and+ w, _ = term_size in
+  and+ { Drawing.Size.width = w; _ } = term_size in
   let make_tab idx tab count_str =
     let is_active = Monitor_state.Tab.equal active tab in
     let attr = if is_active then active_tab_attr else inactive_tab_attr in
@@ -815,7 +815,7 @@ let status_bar ~state ~term_size ~toggle_help =
     in
     Button.of_ (Ui.atom image) toggle_help
   in
-  let+ w, _ = term_size
+  let+ { Drawing.Size.width = w; _ } = term_size
   and+ pp = Monitor_state.status_pp state in
   let width = max 1 w in
   let status = Drawing.pp_to_image ~w:width pp in
@@ -834,7 +834,7 @@ let status_bar ~state ~term_size ~toggle_help =
 
 let toast_bar ~state ~term_size =
   let+ toast = Monitor_state.toast state
-  and+ w, _ = term_size in
+  and+ { Drawing.Size.width = w; _ } = term_size in
   match toast with
   | None -> Ui.empty
   | Some { Monitor_state.Toast.kind; message } ->

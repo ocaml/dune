@@ -12,7 +12,7 @@ let kind_tag (ev : Trace_event.t) =
   | File_watcher _ -> "file_watcher"
   | Promote _ -> "promote"
   | Log _ -> "log"
-  | Cache _ -> "cache"
+  | Cache_hit _ | Cache_miss _ -> "cache"
   | Gc _ -> "gc"
   | Config_exit -> "config_exit"
   | Generic _ -> "generic"

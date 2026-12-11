@@ -1,5 +1,15 @@
 open Import
 
+module Size : sig
+  type t =
+    { width : int
+    ; height : int
+    }
+
+  val of_pair : int * int -> t
+  val to_pair : t -> int * int
+end
+
 val sanitize_string : string -> string
 val hsnap_or_leave : width:int -> I.t -> I.t
 val diagnostic_pp : Dune_rpc.Private.Diagnostic.t -> User_message.Style.t Pp.t

@@ -42,7 +42,7 @@ end
 
 module Connection = struct
   type t =
-    | Waiting of int
+    | Waiting of { attempt : int }
     | Connected
     | Disconnected
 end
@@ -73,7 +73,7 @@ module Trace_summary = struct
   type t =
     { total_events : int
     ; cache_stats : cache_stats option
-    ; last_heap_words : int option
+    ; last_heap : Trace_event.Byte_size.t option
     ; last_maxrss : int option
     ; watcher_warning : Trace_event.Watcher_warning.t option
     ; trace_path : Path.External.t option
@@ -82,7 +82,7 @@ module Trace_summary = struct
   let empty =
     { total_events = 0
     ; cache_stats = None
-    ; last_heap_words = None
+    ; last_heap = None
     ; last_maxrss = None
     ; watcher_warning = None
     ; trace_path = None
@@ -114,15 +114,15 @@ end
 let max_trace_events = 500
 
 type build_timing =
-  { run : int option
-  ; started_at : float option
-  ; action_duration : float
+  { run : Trace_event.Run_id.t option
+  ; started_at : Time.t option
+  ; action_duration : Time.Span.t
   }
 
 type completed_timing =
-  { run : int option
-  ; duration : float option
-  ; action_duration : float
+  { run : Trace_event.Run_id.t option
+  ; duration : Time.Span.t option
+  ; action_duration : Time.Span.t
   }
 
 type t =
@@ -137,7 +137,7 @@ type t =
   ; trace_events : Trace_event.t list Lwd.var
   ; trace_summary : Trace_summary.t Lwd.var
   ; active_tab : Tab.t Lwd.var
-  ; now : float Lwd.var
+  ; now : Time.t Lwd.var
   ; toast : Toast.t option Lwd.var
   ; action_stream : Action.t Lwt_stream.t
   ; push_action : Action.t option -> unit
@@ -146,7 +146,7 @@ type t =
 
 let create () =
   let action_stream, push_action = Lwt_stream.create () in
-  { connection = Lwd.var (Connection.Waiting 0)
+  { connection = Lwd.var (Connection.Waiting { attempt = 0 })
   ; progress = Lwd.var Progress.Waiting
   ; last_in_progress = None
   ; last_completed = Lwd.var None
@@ -157,7 +157,7 @@ let create () =
   ; trace_events = Lwd.var []
   ; trace_summary = Lwd.var Trace_summary.empty
   ; active_tab = Lwd.var Tab.Diagnostics
-  ; now = Lwd.var (Unix.gettimeofday ())
+  ; now = Lwd.var (Time.now ())
   ; toast = Lwd.var None
   ; action_stream
   ; push_action
@@ -204,14 +204,20 @@ let set_connection t conn =
 let set_progress t progress =
   (match (progress : Progress.t) with
    | In_progress { run; started_at; action_duration; _ } ->
-     t.last_in_progress <- Some { run; started_at; action_duration }
+     t.last_in_progress
+     <- Some
+          { run = Option.map run ~f:Trace_event.Run_id.of_int
+          ; started_at = Option.map started_at ~f:Time.of_epoch_secs
+          ; action_duration = Time.Span.of_secs action_duration
+          }
    | Success | Failed ->
      (match t.last_in_progress with
       | None -> ()
       | Some { run; started_at; action_duration } ->
         let now = Lwd.peek t.now in
         let duration =
-          Option.map started_at ~f:(fun started -> Float.max 0.0 (now -. started))
+          Option.map started_at ~f:(fun started ->
+            Time.Span.max Time.Span.zero (Time.diff now started))
         in
         Lwd.set t.last_completed (Some { run; duration; action_duration });
         t.last_in_progress <- None)
@@ -286,18 +292,18 @@ let add_trace_events t = function
         ~f:(fun (events, (s : Trace_summary.t)) (event : Trace_event.t) ->
           let cache_stats =
             match event.kind with
-            | Cache { hit = true; _ } ->
+            | Cache_hit _ ->
               let prev = Option.value s.cache_stats ~default:{ hits = 0; misses = 0 } in
               Some { prev with hits = prev.hits + 1 }
-            | Cache { hit = false; _ } ->
+            | Cache_miss _ ->
               let prev = Option.value s.cache_stats ~default:{ hits = 0; misses = 0 } in
               Some { prev with misses = prev.misses + 1 }
             | _ -> s.cache_stats
           in
-          let last_heap_words =
+          let last_heap =
             match event.kind with
-            | Gc { heap_words = Some _ as h; _ } -> h
-            | _ -> s.last_heap_words
+            | Gc { heap = Some _ as h; _ } -> h
+            | _ -> s.last_heap
           in
           let last_maxrss =
             match event.kind with
@@ -314,7 +320,7 @@ let add_trace_events t = function
             { s with
               total_events = s.total_events + 1
             ; cache_stats
-            ; last_heap_words
+            ; last_heap
             ; last_maxrss
             ; watcher_warning
             }
@@ -342,16 +348,20 @@ let is_in_progress t =
 ;;
 
 let format_timing_sections ~run ~duration ~action_duration =
-  let duration_s =
-    Option.map duration ~f:(fun d -> Printf.sprintf "[%.1fs]" (Float.max 0.0 d))
+  let duration_secs =
+    Option.map duration ~f:(fun d -> Float.max 0.0 (Time.Span.to_secs d))
   in
+  let action_secs = Time.Span.to_secs action_duration in
+  let duration_s = Option.map duration_secs ~f:(Printf.sprintf "[%.1fs]") in
   let parallelism_s =
-    match duration with
-    | Some d when d > 0.0 && action_duration > 0.0 ->
-      Some (Printf.sprintf "[%.1fx]" (action_duration /. d))
+    match duration_secs with
+    | Some d when d > 0.0 && action_secs > 0.0 ->
+      Some (Printf.sprintf "[%.1fx]" (action_secs /. d))
     | _ -> None
   in
-  let run_s = Option.map run ~f:(fun r -> Printf.sprintf "[#%d]" r) in
+  let run_s =
+    Option.map run ~f:(fun r -> Printf.sprintf "[#%d]" (Trace_event.Run_id.to_int r))
+  in
   List.filter_opt [ duration_s; parallelism_s; run_s ]
 ;;
 
@@ -370,7 +380,9 @@ let progress_status
   let percent = if total = 0 then 0 else 100 * complete / total in
   let failed_str = if failed = 0 then "" else Printf.sprintf " (failed: %d)" failed in
   let goals_s = if goals > 1 then Some (Printf.sprintf "[%d goals]" goals) else None in
-  let duration = Option.map started_at ~f:(fun s -> Float.max 0.0 (now -. s)) in
+  let duration =
+    Option.map started_at ~f:(fun s -> Time.Span.max Time.Span.zero (Time.diff now s))
+  in
   let extras =
     List.filter_opt [ goals_s ] @ format_timing_sections ~run ~duration ~action_duration
   in
@@ -447,8 +459,8 @@ let format_status_from
       ~now
   =
   match (connection : Connection.t) with
-  | Waiting i ->
-    let dots = if animate_waiting then String.make (i mod 4) '.' else "..." in
+  | Waiting { attempt } ->
+    let dots = if animate_waiting then String.make (attempt mod 4) '.' else "..." in
     Pp.verbatim ("Waiting for RPC server" ^ dots)
   | Disconnected ->
     Pp.tag User_message.Style.Error (Pp.verbatim "Lost connection to server.")
@@ -474,9 +486,9 @@ let format_status_from
              ~failed
              ~running_jobs:jobs
              ~goals
-             ~run
-             ~started_at
-             ~action_duration
+             ~run:(Option.map run ~f:Trace_event.Run_id.of_int)
+             ~started_at:(Option.map started_at ~f:Time.of_epoch_secs)
+             ~action_duration:(Time.Span.of_secs action_duration)
              ~now)
       | Interrupted -> Pp.verbatim "Restarting current build..."
       | Success ->

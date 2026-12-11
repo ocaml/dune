@@ -203,6 +203,26 @@ module Public = struct
     ;;
   end
 
+  module Build = struct
+    let v1 =
+      Decl.Request.make_current_gen
+        ~req:Conv.(list string)
+        ~resp:Build_outcome_with_diagnostics.sexp_v1
+        ~version:1
+    ;;
+
+    let v2 =
+      Decl.Request.make_current_gen
+        ~req:Conv.(list string)
+        ~resp:Build_outcome_with_diagnostics.sexp_v2
+        ~version:2
+    ;;
+
+    let decl =
+      Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
+    ;;
+  end
+
   module Action_plugin = struct
     module Build_deps = struct
       type t =
@@ -277,6 +297,7 @@ module Public = struct
   let server_info = Server_info.decl
   let get_concurrency = Get_concurrency.decl
   let set_concurrency = Set_concurrency.decl
+  let build = Build.decl
 end
 
 module Server_side = struct
@@ -533,6 +554,7 @@ module Builtin = struct
     ; request Public.server_info
     ; request Public.get_concurrency
     ; request Public.set_concurrency
+    ; request Public.build
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

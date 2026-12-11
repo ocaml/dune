@@ -34,26 +34,6 @@ module Status = struct
   ;;
 end
 
-module Build = struct
-  let v1 =
-    Decl.Request.make_current_gen
-      ~req:(Conv.list Conv.string)
-      ~resp:Dune_rpc.Build_outcome_with_diagnostics.sexp_v1
-      ~version:1
-  ;;
-
-  let v2 =
-    Decl.Request.make_current_gen
-      ~req:(Conv.list Conv.string)
-      ~resp:Dune_rpc.Build_outcome_with_diagnostics.sexp_v2
-      ~version:2
-  ;;
-
-  let decl =
-    Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
-  ;;
-end
-
 module Pkg_enabled = struct
   let v1 =
     Decl.Request.make_current_gen
@@ -92,7 +72,6 @@ module Queue_overflow = struct
   ;;
 end
 
-let build = Build.decl
 let status = Status.decl
 let pkg_enabled = Pkg_enabled.decl
 let simulate_file_watcher_queue_overflow = Queue_overflow.decl

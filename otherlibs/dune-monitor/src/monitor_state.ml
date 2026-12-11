@@ -1,6 +1,7 @@
 open Import
 module Diagnostic = Dune_rpc.Private.Diagnostic
 module Job = Dune_rpc.Private.Job
+module Job_output = Dune_rpc.Private.Job_output
 module Progress = Dune_rpc.Private.Progress
 module Server_info = Dune_rpc.Private.Server_info
 
@@ -244,6 +245,13 @@ type completed_timing =
   ; action_duration : Time.Span.t
   }
 
+module Peeked_job = struct
+  type t =
+    { id : Job.Id.t
+    ; output : Job_output.t option
+    }
+end
+
 type progress_state =
   { current : Progress.t
   ; last_completed : completed_timing option
@@ -271,11 +279,37 @@ module Async_queue = struct
   ;;
 end
 
+module Signal = struct
+  type t =
+    { mutable pending : bool
+    ; cond : unit Lwt_condition.t
+    }
+
+  let create () = { pending = false; cond = Lwt_condition.create () }
+
+  let trigger t =
+    t.pending <- true;
+    Lwt_condition.signal t.cond ()
+  ;;
+
+  let clear t = t.pending <- false
+
+  let rec wait t =
+    if t.pending
+    then (
+      t.pending <- false;
+      Lwt.return_unit)
+    else Lwt.bind (Lwt_condition.wait t.cond) (fun () -> wait t)
+  ;;
+end
+
 type t =
   { connection : Connection.t Lwd.var
   ; progress : progress_state Lwd.var
   ; diagnostics : Diagnostic.t Diagnostic_id.Map.t Lwd.var
   ; jobs : Job.t Job_id_map.t Lwd.var
+  ; peeked_job : Peeked_job.t option Lwd.var
+  ; peek_job : Signal.t
   ; trace_events : Trace_event.t list Lwd.var
   ; trace_summary : Trace_summary.t Lwd.var
   ; build_rounds : Build_round.t list Lwd.var
@@ -302,6 +336,8 @@ let create () =
   ; progress = Lwd.var { current = Progress.Waiting; last_completed = None }
   ; diagnostics = Lwd.var Diagnostic_id.Map.empty
   ; jobs = Lwd.var Job_id_map.empty
+  ; peeked_job = Lwd.var None
+  ; peek_job = Signal.create ()
   ; trace_events = Lwd.var []
   ; trace_summary = Lwd.var Trace_summary.empty
   ; build_rounds = Lwd.var []
@@ -326,6 +362,32 @@ let create () =
 
 let diagnostics t = Lwd.map (Lwd.get t.diagnostics) ~f:Diagnostic_id.Map.values
 let jobs t = Lwd.map (Lwd.get t.jobs) ~f:Job_id_map.values
+let peeked_job t = Lwd.get t.peeked_job
+
+let current_peeked_job_id t =
+  Option.map (Lwd.peek t.peeked_job) ~f:(fun ({ id; _ } : Peeked_job.t) -> id)
+;;
+
+let set_peeked_job t id_opt =
+  let next = Option.map id_opt ~f:(fun id -> { Peeked_job.id; output = None }) in
+  Lwd.set t.peeked_job next;
+  Signal.trigger t.peek_job
+;;
+
+let set_peeked_job_output t id output =
+  match Lwd.peek t.peeked_job with
+  | Some { Peeked_job.id = cur; _ } when Job.Id.equal cur id ->
+    Lwd.set t.peeked_job (Some { Peeked_job.id; output = Some output })
+  | _ -> ()
+;;
+
+let clear_peeked_job_if t id =
+  match Lwd.peek t.peeked_job with
+  | Some { Peeked_job.id = cur; _ } when Job.Id.equal cur id -> set_peeked_job t None
+  | _ -> ()
+;;
+
+let next_peek_job t = Signal.wait t.peek_job
 let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let build_rounds t = Lwd.get t.build_rounds
@@ -392,6 +454,7 @@ let next_workspace_command t = Async_queue.pop t.workspace_commands
 
 let clear_live_session t =
   Lwd.set t.jobs Job_id_map.empty;
+  if Option.is_some (Lwd.peek t.peeked_job) then set_peeked_job t None;
   set_rpc_health t Unknown;
   set_server_info t None;
   set_concurrency t None
@@ -459,7 +522,10 @@ let apply_jobs t = function
         | Start job -> Job_id_map.set acc (Job.id job) job
         | Stop id -> Job_id_map.remove acc id)
     in
-    Lwd.set t.jobs map
+    Lwd.set t.jobs map;
+    (match Lwd.peek t.peeked_job with
+     | Some { Peeked_job.id; _ } when not (Job_id_map.mem map id) -> set_peeked_job t None
+     | _ -> ())
 ;;
 
 let clear_rpc_state t =
@@ -469,7 +535,8 @@ let clear_rpc_state t =
   Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
-  Async_queue.clear t.actions
+  Async_queue.clear t.actions;
+  Signal.clear t.peek_job
 ;;
 
 let set_trace_path t trace_path =

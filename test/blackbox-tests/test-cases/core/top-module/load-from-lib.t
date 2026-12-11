@@ -14,10 +14,21 @@ We try to load a module defined in a library with a dependency
   > let foo = Bar.v + 42
   > EOF
 
+The private top-module interface is inferred from the implementation, ignoring
+the original interface even when it has an incompatible type.
+
+  $ echo 'val foo : string' >foo.mli
+  $ echo '(-w +42)' >flags.in
+
   $ cat >dune <<EOF
   > (library
   >  (libraries mydummylib)
+  >  (flags :standard (:include flags.sexp))
   >  (name foo))
+  > (rule
+  >  (target flags.sexp)
+  >  (deps flags.in)
+  >  (action (copy %{deps} %{target})))
   > EOF
 
   $ cd ..
@@ -79,3 +90,33 @@ Relative module paths are resolved from the directory where Dune was started.
   #load "$TESTCASE_ROOT/_build/default/.topmod/foo/foo.ml/foo.cmo";;
   open Foo__
   ;;
+
+Changing generated flags rebuilds the private module with the new flags.
+
+  $ echo '(-w -42)' >foo/flags.in
+  $ dune ocaml top-module foo/foo.ml > /dev/null
+  $ dune trace cat | jq_dune -sc '
+  > [.[] | processes
+  >  | select(.args.target_files // []
+  >           | any(endswith(".topmod/foo/foo.ml/foo.cmo")))
+  >  | .args.process_args | map(select(. == "-42"))]'
+  [["-42"]]
+
+Changing the implementation rebuilds the private module too.
+
+  $ echo 'let foo = Bar.v + 43' >foo/foo.ml
+  $ dune ocaml top-module foo/foo.ml > /dev/null
+  $ dune trace cat | jq_dune -s '
+  > [.[] | processes
+  >  | select(.args.target_files // []
+  >           | any(endswith(".topmod/foo/foo.ml/foo.cmo")))] | length'
+  1
+
+An unchanged invocation does not recompile it.
+
+  $ dune ocaml top-module foo/foo.ml > /dev/null
+  $ dune trace cat | jq_dune -s '
+  > [.[] | processes
+  >  | select(.args.target_files // []
+  >           | any(endswith(".topmod/foo/foo.ml/foo.cmo")))] | length'
+  0

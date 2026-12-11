@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797018123920,
+  "lastUpdate": 1797018360227,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -517817,6 +517817,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.39894408634666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8df7fdca47609c675fcd79f7e5f954656190fff2",
+          "message": "feat(monitor): draw a fractional edge on the build progress bar (#17805)\n\nRender build progress to the nearest eighth of a terminal cell so small\nadvances are visible. The reported fraction is unchanged, with no\nanimation or change to scrollbar behavior.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-11T20:27:46+01:00",
+          "tree_id": "2dc01ac6f871566876f9fc34e4517369d5426e43",
+          "url": "https://github.com/ocaml/dune/commit/8df7fdca47609c675fcd79f7e5f954656190fff2"
+        },
+        "date": 1797018358803,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 45.081571034933326,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.40611162444000004,
             "unit": "seconds"
           }
         ]

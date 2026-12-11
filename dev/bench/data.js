@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796963441097,
+  "lastUpdate": 1796963707885,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516865,6 +516865,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5366826662733333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "70cd90a58553d01b11076b0be286043d9dd3faae",
+          "message": "feat(monitor): add interactive watch-mode RPC actions (promote, format, runtest, flush, shutdown) (#17742)\n\nAdd interactive RPC actions to `dune-monitor` using existing `Dune_rpc`\npublic procedures (part of #14121):\n- `p` promote selected diagnostic's files (`Public.Request.promote`),\n`P` promote all (`Public.Request.promote_many`), `f` format\n(`Public.Request.format`), `t` run tests (`Public.Request.runtest`), `r`\nflush file watcher (`Public.Request.flush_file_watcher`), `X` (twice to\nconfirm) shut down server (`Public.Notification.shutdown`), and `Esc` to\ndismiss status notices.\n- Add an action queue and toast feedback banner in `Monitor_state` /\n`View` processed concurrently in `Client.run_session`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T11:57:58+08:00",
+          "tree_id": "8e6d73f982c28ce42f0ee38f4a3385d562ec86bb",
+          "url": "https://github.com/ocaml/dune/commit/70cd90a58553d01b11076b0be286043d9dd3faae"
+        },
+        "date": 1796963706273,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 50.85525995504,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.42814751812666674,
             "unit": "seconds"
           }
         ]

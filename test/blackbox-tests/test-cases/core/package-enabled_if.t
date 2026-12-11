@@ -146,9 +146,19 @@ Unknown variables behind short-circuiting must be rejected at parse time:
 Non-boolean expressions in boolean position must be rejected at parse time:
 
   $ gen_available '(and false %{os})'
-  available: "false" & os
+  File "dune-project", line 6, characters 24-29:
+  6 |  (enabled_if (and false %{os})))
+                              ^^^^^
+  Error: Variables in package 'enabled_if' expand to strings and cannot be used
+  directly as booleans.
+  Hint: Compare it against a value instead, e.g. (= %{os} linux).
+  [1]
   $ gen_available '(or true foo)'
-  available: "true" | "foo"
+  File "dune-project", line 6, characters 22-25:
+  6 |  (enabled_if (or true foo)))
+                            ^^^
+  Error: Expected a boolean expression (true or false), got "foo".
+  [1]
 
 Building @install with a disabled package should succeed and skip installing
 the disabled package (while still generating its opam file):

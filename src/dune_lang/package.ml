@@ -145,12 +145,31 @@ let decode_name ~version =
 ;;
 
 let decode =
+  let open Decoder in
   let enabled_if ~version =
+    let decode_bare_literal =
+      let+ sw = String_with_vars.decode in
+      match String_with_vars.text_only sw with
+      | Some ("true" | "false") -> sw
+      | Some s ->
+        User_error.raise
+          ~loc:(String_with_vars.loc sw)
+          [ Pp.textf "Expected a boolean expression (true or false), got %S." s ]
+      | None ->
+        User_error.raise
+          ~loc:(String_with_vars.loc sw)
+          [ Pp.text
+              "Variables in package 'enabled_if' expand to strings and cannot be used \
+               directly as booleans."
+          ]
+          ~hints:[ Pp.text "Compare it against a value instead, e.g. (= %{os} linux)." ]
+    in
     String_with_vars.set_decoding_env
       (Pform.Env.package_enabled_if ~stanza:version)
-      (Blang.Ast.decode ~override_decode_bare_literal:None String_with_vars.decode)
+      (Blang.Ast.decode
+         ~override_decode_bare_literal:(Some decode_bare_literal)
+         String_with_vars.decode)
   in
-  let open Decoder in
   let name_map syntax of_list_map to_string name decode print_value error_msg =
     let+ names = field ~default:[] name (syntax >>> repeat decode) in
     match of_list_map names ~f:(fun (loc, s) -> s, loc) with

@@ -100,7 +100,8 @@
   extra-sources.t
   fetch-cache.t
   fetch-cache-symlink.t
-  broken-symlink-in-dependency.t))
+  broken-symlink-in-dependency.t
+  opam-source-subpath.t))
 
 (cram
  (deps %{bin:md5sum})
@@ -109,7 +110,8 @@
   extra-sources.t
   ocamlformat-dev-tool.t
   dev-tool-conflict-test.t
-  broken-symlink-in-dependency.t))
+  broken-symlink-in-dependency.t
+  opam-source-subpath.t))
 
 (cram
  (deps %{bin:tar})
@@ -119,7 +121,8 @@
   pin-depends.t
   extra-sources.t
   pkg-extract-fail.t
-  broken-symlink-in-dependency.t))
+  broken-symlink-in-dependency.t
+  opam-source-subpath.t))
 
 (cram
  (deps %{bin:ocaml_index})

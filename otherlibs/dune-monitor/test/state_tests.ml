@@ -100,7 +100,7 @@ let%expect_test "status formatting across connection and progress states" =
     disconnected: tui="Lost connection to server." plain="Lost connection to server."
     connected-waiting: tui="Initializing..." plain="Initializing..."
     in-progress-empty: tui="Done: 0% (0/0, 0 left) (jobs: 0)" plain="Done: 0% (0/0, 0 left) (jobs: 0)"
-    in-progress-max-jobs: tui="Done: 75% (3/4, 1 left) (failed: 2) (jobs: 2)" plain="Done: 75% (3/4, 1 left) (failed: 2) (jobs: 2)"
+    in-progress-max-jobs: tui="Done: 75% (3/4, 1 left) (failed: 2) (jobs: 2) [#1]" plain="Done: 75% (3/4, 1 left) (failed: 2) (jobs: 2) [#1]"
     interrupted: tui="Restarting current build..." plain="Restarting current build..."
     success: tui="Success, waiting for filesystem changes..." plain="Success, waiting for filesystem changes..."
     failed-0: tui="Build failed, waiting for filesystem changes..." plain="Build failed, waiting for filesystem changes..."
@@ -212,4 +212,40 @@ let%expect_test "disconnect clears running jobs while preserving diagnostics" =
     (List.length (Monitor_state.current_diagnostics state))
     (Monitor_state.current_job_count state);
   [%expect {| after disconnect: diags=1 jobs=0 |}]
+;;
+
+let%expect_test
+    "status bar formats live timing, parallelism, goals, and completed summary"
+  =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.status_pp state) in
+  Monitor_state.set_connection state Connected;
+  Monitor_state.set_now state 104.0;
+  Monitor_state.set_progress
+    state
+    (In_progress
+       { complete = 6
+       ; remaining = 4
+       ; failed = 0
+       ; running_jobs = 4
+       ; goals = 2
+       ; run = Some 14
+       ; started_at = Some 100.0
+       ; action_duration = 12.0
+       });
+  printfn "in-progress: %s" (pp_to_string (Lwd.quick_sample root));
+  printfn "is_in_progress: %b" (Monitor_state.is_in_progress state);
+  Monitor_state.set_now state 105.0;
+  Monitor_state.set_progress state Success;
+  printfn "completed tui: %s" (pp_to_string (Lwd.quick_sample root));
+  printfn "completed plain: %s" (pp_to_string (Monitor_state.format_status_plain state));
+  printfn "is_in_progress: %b" (Monitor_state.is_in_progress state);
+  Lwd.quick_release root;
+  [%expect
+    {|
+    in-progress: Done: 60% (6/10, 4 left) (jobs: 4) [2 goals] [4.0s] [3.0x] [#14]
+    is_in_progress: true
+    completed tui: Success, waiting for filesystem changes... [5.0s] [2.4x] [#14]
+    completed plain: Success, waiting for filesystem changes...
+    is_in_progress: false |}]
 ;;

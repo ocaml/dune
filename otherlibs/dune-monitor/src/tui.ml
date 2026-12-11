@@ -160,7 +160,7 @@ let run ~state ~quit ~on_quit =
     match res with
     | `Quit -> Lwt.return_unit
     | `Tick ->
-      if Monitor_state.current_job_count state > 0
+      if Monitor_state.current_job_count state > 0 || Monitor_state.is_in_progress state
       then Monitor_state.set_now state (Unix.gettimeofday ());
       clock_loop ()
   in

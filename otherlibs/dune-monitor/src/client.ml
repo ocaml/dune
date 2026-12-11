@@ -253,6 +253,7 @@ let run_session ~state ~plain ~quit ~config ~where ~workspace_root ~default_buil
                         ~client
                         ~sub:Sub.progress
                         ~on_payload:(fun p ->
+                          Monitor_state.set_now state (Unix.gettimeofday ());
                           Monitor_state.set_progress state p;
                           Option.iter plain ~f:Plain.print_status)
                     in

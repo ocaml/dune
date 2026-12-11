@@ -1,0 +1,220 @@
+open Stdune
+
+external openpty
+  :  int
+  -> int
+  -> Unix.file_descr * Unix.file_descr
+  = "dune_monitor_openpty"
+
+external set_ctty : Unix.file_descr -> unit = "dune_monitor_set_ctty"
+
+let find_sub ~sub s =
+  let sub_len = String.length sub in
+  let len = String.length s in
+  if sub_len = 0
+  then Some 0
+  else if sub_len > len
+  then None
+  else (
+    let rec loop i =
+      if i > len - sub_len
+      then None
+      else if String.equal (String.sub s ~pos:i ~len:sub_len) sub
+      then Some i
+      else loop (i + 1)
+    in
+    loop 0)
+;;
+
+let read_chunk master =
+  let buf = Bytes.create 65536 in
+  let rec loop () =
+    match Unix.read master buf 0 (Bytes.length buf) with
+    | n -> Bytes.sub_string buf ~pos:0 ~len:n
+    | exception Unix.Unix_error (Unix.EINTR, _, _) -> loop ()
+    | exception Unix.Unix_error (Unix.EIO, _, _) -> ""
+  in
+  loop ()
+;;
+
+let wait_sequence master pending seq =
+  let rec loop () =
+    match find_sub ~sub:seq !pending with
+    | Some idx ->
+      let after = idx + String.length seq in
+      pending := String.sub !pending ~pos:after ~len:(String.length !pending - after)
+    | None ->
+      let data = read_chunk master in
+      if String.is_empty data then failwith "terminal closed before its next checkpoint";
+      pending := !pending ^ data;
+      loop ()
+  in
+  loop ()
+;;
+
+let drain_remaining master pending =
+  let rec loop () =
+    match Unix.select [ master ] [] [] 0.05 with
+    | [], _, _ -> ()
+    | _ :: _, _, _ ->
+      let data = read_chunk master in
+      if not (String.is_empty data)
+      then (
+        pending := !pending ^ data;
+        loop ())
+    | exception Unix.Unix_error (Unix.EINTR, _, _) -> loop ()
+  in
+  loop ();
+  let out = !pending in
+  pending := "";
+  out
+;;
+
+let rec waitpid_retry flags pid =
+  match Unix.waitpid flags pid with
+  | res -> res
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> waitpid_retry flags pid
+;;
+
+(* Drain the PTY master while waiting so the child cannot deadlock writing to a
+   small OS PTY buffer (e.g. 1024 bytes on macOS) before stopping or exiting. *)
+let wait_draining master pending flags pid =
+  let rec loop () =
+    match waitpid_retry (Unix.WNOHANG :: flags) pid with
+    | 0, _ ->
+      (match Unix.select [ master ] [] [] 0.02 with
+       | [], _, _ -> loop ()
+       | _ :: _, _, _ ->
+         let data = read_chunk master in
+         if String.is_empty data
+         then waitpid_retry flags pid
+         else (
+           pending := !pending ^ data;
+           loop ())
+       | exception Unix.Unix_error (Unix.EINTR, _, _) -> loop ())
+    | res -> res
+  in
+  loop ()
+;;
+
+let is_raw fd = not (Unix.tcgetattr fd).Unix.c_icanon
+let termios_equal (a : Unix.terminal_io) (b : Unix.terminal_io) = Poly.equal a b
+
+let exit_code = function
+  | Unix.WEXITED n -> n
+  | Unix.WSIGNALED s -> 128 + abs s
+  | Unix.WSTOPPED s -> 128 + abs s
+;;
+
+let stopped_with_sigstop = function
+  | Unix.WSTOPPED s -> Int.equal s Sys.sigstop
+  | Unix.WEXITED _ | Unix.WSIGNALED _ -> false
+;;
+
+let () =
+  let mode =
+    match Sys.argv with
+    | [| _; m |] -> m
+    | _ -> failwith "usage: pty_driver.exe <suspend-resume|sigterm-while-stopped>"
+  in
+  let executable =
+    match Bin.which ~path:(Env_path.path Env.initial) "dune-monitor" with
+    | Some p -> Path.to_string p
+    | None -> failwith "dune-monitor not found on PATH"
+  in
+  let master, slave = openpty 24 80 in
+  let original = Unix.tcgetattr slave in
+  let child_env =
+    Env.initial
+    |> Env.add ~var:(Env.Var.of_string "TERM") ~value:"xterm-256color"
+    |> Env.remove ~var:(Env.Var.of_string "INSIDE_EMACS")
+    |> Env.to_unix
+    |> Array.of_list
+  in
+  let pid = Unix.fork () in
+  if pid = 0
+  then (
+    try
+      Unix.close master;
+      ignore (Unix.setsid ());
+      set_ctty slave;
+      Unix.dup2 slave Unix.stdin;
+      Unix.dup2 slave Unix.stdout;
+      Unix.dup2 slave Unix.stderr;
+      Unix.close slave;
+      ignore (Unix.sigprocmask Unix.SIG_SETMASK []);
+      Unix.execve executable [| executable; "--display=tui"; "--root"; "." |] child_env
+    with
+    | _ -> Unix._exit 127);
+  ignore (Unix.sigprocmask Unix.SIG_SETMASK []);
+  Sys.set_signal
+    Sys.sigalrm
+    (Sys.Signal_handle
+       (fun _ -> failwith "terminal lifecycle did not reach its next checkpoint"));
+  ignore (Unix.alarm 20);
+  let pending = ref "" in
+  let reaped = ref false in
+  Fun.protect
+    ~finally:(fun () ->
+      ignore (Unix.alarm 0);
+      if not !reaped
+      then (
+        (try Unix.kill pid Sys.sigkill with
+         | Unix.Unix_error (Unix.ESRCH, _, _) -> ());
+        ignore (waitpid_retry [] pid));
+      Unix.close master;
+      Unix.close slave)
+    (fun () ->
+       wait_sequence master pending "\x1b[?1049h";
+       Printf.printf "initial terminal mode is raw: %b\n%!" (is_raw slave);
+       match mode with
+       | "suspend-resume" ->
+         for cycle = 1 to 2 do
+           Unix.kill pid Sys.sigtstp;
+           let _, status = wait_draining master pending [ Unix.WUNTRACED ] pid in
+           Printf.printf
+             "cycle %d suspended with SIGSTOP: %b\n%!"
+             cycle
+             (stopped_with_sigstop status);
+           wait_sequence master pending "\x1b[?1049l";
+           Printf.printf
+             "cycle %d suspension restores terminal: %b\n%!"
+             cycle
+             (termios_equal (Unix.tcgetattr slave) original);
+           Unix.kill pid Sys.sigcont;
+           wait_sequence master pending "\x1b[?1049h";
+           Printf.printf
+             "cycle %d resumption restores raw mode: %b\n%!"
+             cycle
+             (is_raw slave)
+         done;
+         Unix.kill pid Sys.sigint;
+         let _, status = wait_draining master pending [] pid in
+         reaped := true;
+         wait_sequence master pending "\x1b[?1049l";
+         Printf.printf "exit status: %d\n%!" (exit_code status);
+         Printf.printf
+           "shutdown restores terminal: %b\n%!"
+           (termios_equal (Unix.tcgetattr slave) original)
+       | "sigterm-while-stopped" ->
+         Unix.kill pid Sys.sigtstp;
+         let _, status = wait_draining master pending [ Unix.WUNTRACED ] pid in
+         Printf.printf "suspended with SIGSTOP: %b\n%!" (stopped_with_sigstop status);
+         wait_sequence master pending "\x1b[?1049l";
+         Printf.printf
+           "suspension restores terminal: %b\n%!"
+           (termios_equal (Unix.tcgetattr slave) original);
+         Unix.kill pid Sys.sigterm;
+         Unix.kill pid Sys.sigcont;
+         let _, status = wait_draining master pending [] pid in
+         reaped := true;
+         let tail = drain_remaining master pending in
+         Printf.printf "exit status: %d\n%!" (exit_code status);
+         Printf.printf
+           "shutdown restores terminal: %b\n%!"
+           (termios_equal (Unix.tcgetattr slave) original);
+         Printf.printf
+           "reentered alt-screen after SIGTERM: %b\n%!"
+           (Option.is_some (find_sub ~sub:"\x1b[?1049h" tail))
+       | other -> failwith ("unknown mode: " ^ other))
+;;

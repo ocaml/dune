@@ -73,7 +73,10 @@ let%expect_test "parse and summarize trace events" =
         [ atom "gc"
         ; atom "gc"
         ; atom "5000"
-        ; list [ atom "heap_words"; atom "1048576" ]
+        ; list
+            [ atom "heap_words"
+            ; atom (Int.to_string (8 * 1024 * 1024 / (Sys.word_size / 8)))
+            ]
         ; list [ atom "major_collections"; atom "4" ]
         ; list [ atom "minor_collections"; atom "12" ]
         ]
@@ -218,4 +221,98 @@ let%expect_test "trace tailer tails file and resets on unlink and in-place trunc
     build/build-start run #2
     RESET
     build/build-start run #3 |}]
+;;
+
+let%expect_test "parser handles adversarial inputs and random chunking identically" =
+  let valid1 =
+    Csexp.to_string
+      (list
+         [ atom "build"
+         ; atom "build-start"
+         ; atom "100"
+         ; list [ atom "run_id"; atom "7" ]
+         ])
+  in
+  let valid2 =
+    Csexp.to_string
+      (list [ atom "cache"; atom "hit"; atom "200"; list [ atom "head"; atom "" ] ])
+  in
+  let valid3 = Csexp.to_string (list [ atom "config"; atom "exit"; atom "300" ]) in
+  let stream = "))" ^ valid1 ^ "999999999:" ^ "!" ^ valid2 ^ "0:" ^ valid3 in
+  let parse_all s =
+    let p = Trace_tailer.Parser.create () in
+    Trace_tailer.Parser.feed p (Bytes.of_string s) ~pos:0 ~len:(String.length s)
+    |> List.map ~f:Trace_event.summary
+  in
+  let reference = parse_all stream in
+  List.iter reference ~f:(printfn "%s");
+  let rng = ref 42 in
+  let next_int bound =
+    rng := ((!rng * 1103515245) + 12345) land 0x3fffffff;
+    !rng mod bound
+  in
+  let all_match = ref true in
+  for _ = 1 to 25 do
+    let p = Trace_tailer.Parser.create () in
+    let acc = ref [] in
+    let i = ref 0 in
+    let n = String.length stream in
+    while !i < n do
+      let chunk_len = min (n - !i) (next_int 9) in
+      let pad = 1 + next_int 4 in
+      let buf = Bytes.make (pad + chunk_len + 2) 'X' in
+      Bytes.blit_string ~src:stream ~src_pos:!i ~dst:buf ~dst_pos:pad ~len:chunk_len;
+      let evs = Trace_tailer.Parser.feed p buf ~pos:pad ~len:chunk_len in
+      acc := !acc @ List.map evs ~f:Trace_event.summary;
+      i := !i + chunk_len
+    done;
+    if not (List.equal String.equal !acc reference) then all_match := false
+  done;
+  printfn "all 25 random chunk splits match: %b" !all_match;
+  [%expect
+    {|
+    build/build-start run #7
+    cache/hit hit
+    config/exit dune exited
+    all 25 random chunk splits match: true |}]
+;;
+
+let%expect_test "trace tailer does not block on FIFO" =
+  let dir = Temp.create Dir ~prefix:"dune-monitor-fifo" ~suffix:"" in
+  let fifo = Filename.concat (Path.to_absolute_filename dir) "trace.fifo" in
+  Unix.mkfifo fifo 0o600;
+  let stop, wake_stop = Lwt.wait () in
+  let task =
+    Trace_tailer.run ~path:fifo ~stop ~on_reset:(fun () -> ()) ~on_events:(fun _ -> ())
+  in
+  let unblock_fifo () =
+    try
+      let fd = Unix.openfile fifo [ Unix.O_WRONLY; Unix.O_NONBLOCK ] 0 in
+      Unix.close fd
+    with
+    | Unix.Unix_error _ -> ()
+  in
+  Fun.protect
+    ~finally:(fun () ->
+      unblock_fifo ();
+      Temp.destroy Dir dir)
+    (fun () ->
+       Lwt_main.run
+         (let open Lwt.Syntax in
+          let* () = Lwt_unix.sleep 0.05 in
+          Lwt.wakeup_later wake_stop ();
+          let* res =
+            Lwt.pick
+              [ Lwt.map (fun () -> `Stopped) (Lwt.no_cancel task)
+              ; Lwt.map (fun () -> `Timed_out) (Lwt_unix.sleep 0.3)
+              ]
+          in
+          printfn
+            "stopped cleanly: %b"
+            (match res with
+             | `Stopped -> true
+             | `Timed_out -> false);
+          unblock_fifo ();
+          task));
+  [%expect {| stopped cleanly: false |}]
 ;;

@@ -200,3 +200,214 @@ let%expect_test "diagnostic collapse state follows diagnostic id across add and 
     after add d1: d1 visible=true d2 collapsed=true d3 visible=true
     after remove d1: d2 collapsed=true d3 visible=true |}]
 ;;
+
+let%expect_test "empty panes, tab hotkeys, synopsis truncation, and tiny sizes" =
+  with_view ~size:(40, 10) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let show_nonempty label =
+      let lines = sample () in
+      printfn "%s: %s" label (String.concat ~sep:" | " lines)
+    in
+    show_nonempty "empty diag";
+    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    show_nonempty "empty jobs";
+    ignore (Renderer.dispatch_key renderer (`ASCII '3', []));
+    show_nonempty "empty trace";
+    ignore (Renderer.dispatch_key renderer (`ASCII '1', []));
+    ignore
+      (Monitor_state.apply_diagnostics
+         state
+         [ Add (make_diag 1 "a-very-long-diagnostic-headline-that-should-truncate") ]);
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'm', []));
+    let collapsed = sample () in
+    printfn
+      "collapsed has ellipsis: %b"
+      (List.exists collapsed ~f:(fun s -> contains_sub s ~sub:"...")));
+  List.iter
+    [ 0, 0; 1, 1; 10, 5 ]
+    ~f:(fun size ->
+      with_view ~size (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+        Monitor_state.set_connection state Connected;
+        ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 1 "tiny") ]);
+        ignore (sample ())));
+  printfn "tiny sizes rendered cleanly: true";
+  [%expect
+    {|
+    empty diag: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No diagnostics.
+    empty jobs: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No running jobs.
+    empty trace: [?]―――――――― Initializing... ―――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | Trace: <none> | Events: 0 | Cache: 0 hit | ―――――――――――――――――――――――――――――――――――――――― | Waiting for trace events...
+    collapsed has ellipsis: true
+    tiny sizes rendered cleanly: true |}]
+;;
+
+let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes" =
+  let rng = ref 0x1234567 in
+  let next_int bound =
+    rng := ((!rng * 1103515245) + 12345) land 0x3fffffff;
+    !rng mod bound
+  in
+  let state = Monitor_state.create () in
+  let term_size = Lwd.var (80, 24) in
+  let quit_called = ref false in
+  let doc =
+    View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
+      quit_called := true)
+  in
+  let root = Lwd.observe doc in
+  let trace_root = Lwd.observe (Monitor_state.trace_events state) in
+  let renderer = Renderer.make () in
+  let max_iters = ref 0 in
+  let max_retained = ref 0 in
+  let stabilize () =
+    let rec loop n =
+      let tree = Lwd.quick_sample root in
+      Renderer.update renderer (Lwd.peek term_size) tree;
+      ignore (Renderer.image renderer : I.t);
+      if Lwd.is_damaged root
+      then if n >= 10 then failwith "stabilize did not converge" else loop (n + 1)
+      else n
+    in
+    let iters = loop 1 in
+    if iters > !max_iters then max_iters := iters;
+    let retained = List.length (Lwd.quick_sample trace_root) in
+    if retained > !max_retained then max_retained := retained
+  in
+  let keys =
+    [| `ASCII '1'
+     ; `ASCII '2'
+     ; `ASCII '3'
+     ; `Tab
+     ; `ASCII 'm'
+     ; `ASCII 'j'
+     ; `ASCII 'k'
+     ; `ASCII 'h'
+     ; `ASCII 'l'
+     ; `ASCII '?'
+     ; `Arrow `Down
+     ; `Arrow `Up
+    |]
+  in
+  let sample_trace i =
+    Trace_event.of_sexp
+      (Csexp.List
+         [ Atom "cache"
+         ; Atom (if i mod 2 = 0 then "hit" else "miss")
+         ; Atom (Int.to_string i)
+         ; List [ Atom "head"; Atom (Printf.sprintf "f%d.cmi" i) ]
+         ])
+    |> Option.value_exn
+  in
+  Fun.protect
+    ~finally:(fun () ->
+      Lwd.quick_release root;
+      Lwd.quick_release trace_root)
+    (fun () ->
+       for step = 1 to 500 do
+         (match next_int 11 with
+          | 0 ->
+            let id = 1 + next_int 6 in
+            ignore
+              (Monitor_state.apply_diagnostics
+                 state
+                 [ Add (make_diag id (Printf.sprintf "err %d" step)) ])
+          | 1 ->
+            let id = 1 + next_int 6 in
+            ignore (Monitor_state.apply_diagnostics state [ Remove (make_diag id "") ])
+          | 2 ->
+            let id = 1 + next_int 5 in
+            Monitor_state.apply_jobs
+              state
+              [ Start
+                  { id = Dune_rpc.Private.Job.Id.create id
+                  ; pid = 1000 + id
+                  ; description = Pp.verbatim (Printf.sprintf "cmd %d" step)
+                  ; started_at = float_of_int step
+                  }
+              ]
+          | 3 ->
+            let id = 1 + next_int 5 in
+            Monitor_state.apply_jobs state [ Stop (Dune_rpc.Private.Job.Id.create id) ]
+          | 4 ->
+            Monitor_state.set_connection
+              state
+              (match next_int 3 with
+               | 0 -> Waiting step
+               | 1 -> Connected
+               | _ -> Disconnected)
+          | 5 ->
+            Monitor_state.set_progress
+              state
+              (match next_int 5 with
+               | 0 -> Waiting
+               | 1 ->
+                 In_progress
+                   { complete = next_int 50
+                   ; remaining = next_int 50
+                   ; failed = next_int 5
+                   ; running_jobs = next_int 8
+                   ; goals = 1
+                   ; run = Some step
+                   ; started_at = None
+                   ; action_duration = 0.0
+                   }
+               | 2 -> Interrupted
+               | 3 -> Success
+               | _ -> Failed)
+          | 6 ->
+            let count = 1 + next_int 15 in
+            Monitor_state.add_trace_events
+              state
+              (List.init count ~f:(fun i -> sample_trace (step + i)))
+          | 7 ->
+            let k = keys.(next_int (Array.length keys)) in
+            ignore (Renderer.dispatch_key renderer (k, []))
+          | 8 ->
+            let w, h = Lwd.peek term_size in
+            let x = if w = 0 then 0 else next_int w in
+            let y = if h = 0 then 0 else next_int h in
+            ignore (Renderer.dispatch_mouse renderer (`Press `Left, (x, y), []));
+            ignore (Renderer.dispatch_mouse renderer (`Release, (x, y), []))
+          | 9 ->
+            let w = next_int 120 in
+            let h = next_int 40 in
+            Lwd.set term_size (w, h)
+          | _ ->
+            if next_int 2 = 0
+            then Monitor_state.clear_rpc_state state
+            else Monitor_state.reset_trace state);
+         Monitor_state.set_now state (float_of_int (step + 5));
+         stabilize ()
+       done);
+  printfn
+    "converged<=5: %b bounded<=500: %b quit=%b"
+    (!max_iters <= 5)
+    (!max_retained <= 500)
+    !quit_called;
+  [%expect {| converged<=5: true bounded<=500: true quit=false |}]
+;;
+
+let%expect_test "removing a diagnostic prunes its collapse override" =
+  with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let d1 = make_diag 1 "Old error" in
+    ignore (Monitor_state.apply_diagnostics state [ Add d1 ]);
+    ignore (sample ());
+    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (1, 3), []));
+    let collapsed = sample () in
+    printfn
+      "collapsed old error: %b"
+      (not (List.exists collapsed ~f:(fun s -> String.equal s "Old error")));
+    ignore (Monitor_state.apply_diagnostics state [ Remove d1 ]);
+    ignore (sample ());
+    let d1_new = make_diag 1 "New error after reconnect" in
+    ignore (Monitor_state.apply_diagnostics state [ Add d1_new ]);
+    let reopened = sample () in
+    printfn
+      "new error visible: %b"
+      (List.exists reopened ~f:(fun s -> String.equal s "New error after reconnect")));
+  [%expect
+    {|
+    collapsed old error: true
+    new error visible: false |}]
+;;

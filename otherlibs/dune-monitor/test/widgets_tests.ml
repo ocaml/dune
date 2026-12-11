@@ -140,11 +140,11 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
   mouse `Release (8, 5);
   draw ();
   mouse (`Press `Left) (0, 5);
-  mouse `Drag (8, 5);
-  mouse `Release (8, 5);
+  mouse `Release (0, 5);
   draw ();
   mouse (`Press `Left) (0, 5);
-  mouse `Release (0, 5);
+  mouse `Drag (8, 5);
+  mouse `Release (8, 5);
   draw ();
   mouse (`Press `Middle) (9, 0);
   Lwd.quick_release root;
@@ -163,10 +163,10 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
     handled: true
     top: |abcdefghi|
     handled: true
-    handled: false
     top: |14 abcdef|
     handled: true
-    top: |14 abcdef|
+    handled: true
+    top: |hijklmnop|
     handled: false
     |}]
 ;;

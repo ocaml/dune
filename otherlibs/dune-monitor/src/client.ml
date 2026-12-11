@@ -287,7 +287,7 @@ let connect_opt where =
       | exn -> Lwt.fail exn)
 ;;
 
-let rpc_loop ~state ~plain ~quit ~on_quit ~config =
+let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
   let workspace_root, build_dir = resolve_root_and_build_dir config in
   let where_env =
     if Option.is_some config.root || Option.is_some config.build_dir
@@ -308,7 +308,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config =
         else (
           Monitor_state.set_connection state (Waiting attempt);
           Option.iter plain ~f:Plain.print_status;
-          let* () = sleep_or_quit ~quit 0.3 in
+          let* () = sleep_or_quit ~quit retry_delay in
           loop (attempt + 1))
       | Error exn ->
         on_quit ();
@@ -349,7 +349,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config =
                   Lwt.return (1, Some "Lost connection to server."))
                 else (
                   Option.iter plain ~f:Plain.print_disconnected;
-                  let* () = sleep_or_quit ~quit 0.3 in
+                  let* () = sleep_or_quit ~quit retry_delay in
                   loop 1)))
          | None when config.quit_on_disconnect ->
            on_quit ();
@@ -357,7 +357,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config =
          | None ->
            Monitor_state.set_connection state (Waiting attempt);
            Option.iter plain ~f:Plain.print_status;
-           let* () = sleep_or_quit ~quit 0.3 in
+           let* () = sleep_or_quit ~quit retry_delay in
            loop (attempt + 1))
   in
   loop 1
@@ -373,14 +373,17 @@ let run config =
     (fun () ->
        match config.mode with
        | Plain { quiet } ->
-         let plain = Plain.create ~quiet state in
-         let* code, err = rpc_loop ~state ~plain:(Some plain) ~quit ~on_quit ~config in
-         Option.iter err ~f:Plain.print_error;
+         let plain = Plain.create ~quiet ~output:Format.err_formatter state in
+         let* code, err =
+           rpc_loop ~state ~plain:(Some plain) ~quit ~on_quit ~config ~retry_delay:0.3
+         in
+         Option.iter err ~f:(Plain.print_error ~output:Format.err_formatter);
          Lwt.return code
        | Tui ->
          let rpc_task =
            Lwt.finalize
-             (fun () -> rpc_loop ~state ~plain:None ~quit ~on_quit ~config)
+             (fun () ->
+                rpc_loop ~state ~plain:None ~quit ~on_quit ~config ~retry_delay:0.3)
              (fun () ->
                 on_quit ();
                 Lwt.return_unit)
@@ -393,7 +396,7 @@ let run config =
                 Lwt.return_unit)
          in
          let* (code, err), () = Lwt.both rpc_task tui_task in
-         Option.iter err ~f:Plain.print_error;
+         Option.iter err ~f:(Plain.print_error ~output:Format.err_formatter);
          Lwt.return code)
     (fun () ->
        Lwt_unix.disable_signal_handler sigint_handler;

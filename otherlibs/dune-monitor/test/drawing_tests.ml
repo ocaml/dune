@@ -284,3 +284,45 @@ let%expect_test "drawing sanitizes control characters and invalid UTF-8" =
     14x1
     |ok [31mred end| |}]
 ;;
+
+let%expect_test "drawing hsnap_or_leave, title sanitization, and zero-width pp" =
+  let img = I.string A.empty "abcd" in
+  List.iter [ 2; 4; 8 ] ~f:(fun width -> print_image (Drawing.hsnap_or_leave ~width img));
+  print_image
+    (Drawing.box_with_title
+       ~attr:A.empty
+       ~title:"a\nb\x1bc"
+       ~title_attr:A.empty
+       (I.string A.empty "abcdefghij"));
+  ignore (Drawing.pp_to_image ~w:0 (Pp.text "zero width"));
+  printfn "zero-width pp ok: true";
+  [%expect
+    {|
+    4x1
+    |abcd|
+    4x1
+    |abcd|
+    8x1
+    |  abcd|
+    12x3
+    |╔╡ a b c ╞═╗|
+    |║abcdefghij║|
+    |╚══════════╝|
+    zero-width pp ok: true |}]
+;;
+
+let%expect_test "drawing handles embedded newlines in Pp.verbatim and Pp.char" =
+  let check label pp =
+    match Drawing.pp_to_image ~w:80 pp with
+    | img ->
+      printfn "%s: ok" label;
+      print_image img
+    | exception Invalid_argument _ -> printfn "%s: raised Invalid_argument" label
+  in
+  check "verbatim" (Pp.verbatim "line1\nline2");
+  check "char" (Pp.seq (Pp.verbatim "a") (Pp.seq (Pp.char '\n') (Pp.verbatim "b")));
+  [%expect
+    {|
+    verbatim: raised Invalid_argument
+    char: raised Invalid_argument |}]
+;;

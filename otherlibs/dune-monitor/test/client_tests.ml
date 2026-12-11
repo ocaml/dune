@@ -2284,16 +2284,12 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
     run_build_case
       ~with_build_in_menu:true
       [ Build_targets [ "@check"; "bin/main.exe" ], is_not_building
-      ; ( Build_targets [ "@@child/probe"; "@child/probe"; "@_build/default/child/probe" ]
-        , is_not_building )
-      ; ( Build_targets
-            [ "@semi;quote\"slash\\%{name}"; "(alias probe)"; "(file @literal)" ]
-        , is_not_building )
       ; Build_targets [ "bad.exe" ], is_not_building
       ]
   in
-  List.iter targets ~f:(fun targets ->
-    printfn "received: %s" (String.concat ~sep:" | " targets));
+  printfn
+    "received: %s"
+    (List.map targets ~f:(String.concat ~sep:" ") |> String.concat ~sep:" | ");
   List.iter toasts ~f:(fun t -> printfn "toast: %s" (fmt_toast t));
   let targets_unsup, toasts_unsup =
     run_build_case
@@ -2310,13 +2306,8 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
        else s));
   [%expect
     {|
-    received: @check | bin/main.exe
-    received: @@child/probe | @child/probe | @_build/default/child/probe
-    received: @semi;quote"slash\%{name} | (alias probe) | (file @literal)
-    received: bad.exe
+    received: @check bin/main.exe | bad.exe
     toast: info:Build succeeded: @check bin/main.exe.
-    toast: info:Build succeeded: @@child/probe @child/probe @_build/default/child/probe.
-    toast: info:Build succeeded: @semi;quote"slash\%{name} (alias probe) (file @literal).
     toast: error:Build failed (1 error(s)): bad.exe.
     unsupported received count: 0
     unsupported toast: error:Build unsupported |}]

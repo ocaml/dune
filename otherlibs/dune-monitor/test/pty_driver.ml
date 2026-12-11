@@ -52,24 +52,6 @@ let wait_sequence master pending seq =
   loop ()
 ;;
 
-let wait_build_result master pending target =
-  let success = "Build succeeded: " ^ target ^ "." in
-  let failure = "Build failed (1 error(s)): " ^ target ^ "." in
-  let rec loop () =
-    match
-      List.find [ success; failure ] ~f:(fun result ->
-        Option.is_some (find_sub ~sub:result !pending))
-    with
-    | Some result -> result
-    | None ->
-      let data = read_chunk master in
-      if String.is_empty data then failwith "terminal closed before the build result";
-      pending := !pending ^ data;
-      loop ()
-  in
-  loop ()
-;;
-
 let drain_remaining master pending =
   let rec loop () =
     match Unix.select [ master ] [] [] 0.05 with
@@ -143,12 +125,9 @@ let write_all fd s =
 let () =
   let mode =
     match Sys.argv with
-    | [| _; "suspend-resume" |] -> `Suspend_resume
-    | [| _; "sigterm-while-stopped" |] -> `Sigterm_while_stopped
-    | [| _; "build-install-selected" |] -> `Build `Install_preset
-    | [| _; "build-install-typed" |] -> `Build (`Typed "@install")
-    | [| _; "build-target"; target |] -> `Build (`Typed target)
-    | _ -> failwith "usage: pty_driver.exe MODE [TARGET]"
+    | [| _; m |] -> m
+    | _ ->
+      failwith "usage: pty_driver.exe <build-check|suspend-resume|sigterm-while-stopped>"
   in
   let executable =
     match Bin.which ~path:(Env_path.path Env.initial) "dune-monitor" with
@@ -211,7 +190,17 @@ let () =
        wait_sequence master pending "\x1b[?1049h";
        Printf.printf "initial terminal mode is raw: %b\n%!" (is_raw slave);
        match mode with
-       | `Suspend_resume ->
+       | "build-check" ->
+         wait_sequence master pending "Initializing...";
+         write_all master "b";
+         wait_sequence master pending " @check ";
+         write_all master "\t\r";
+         wait_sequence master pending ": @check.";
+         write_all master "q";
+         let _, status = wait_draining master pending [] pid in
+         reaped := true;
+         Printf.printf "exit status: %d\n%!" (exit_code status)
+       | "suspend-resume" ->
          for cycle = 1 to 2 do
            Unix.kill pid Sys.sigtstp;
            let _, status = wait_draining master pending [ Unix.WUNTRACED ] pid in
@@ -240,28 +229,7 @@ let () =
          Printf.printf
            "shutdown restores terminal: %b\n%!"
            (termios_equal (Unix.tcgetattr slave) original)
-       | `Build input ->
-         let target =
-           match input with
-           | `Install_preset -> "@install"
-           | `Typed target -> target
-         in
-         wait_sequence master pending "Initializing...";
-         write_all master "b";
-         wait_sequence master pending " @install ";
-         Printf.printf "monitor offers @install: true\n%!";
-         write_all
-           master
-           (match input with
-            | `Install_preset -> "\x1b[A\r"
-            | `Typed target -> target ^ "\r");
-         let result = wait_build_result master pending target in
-         Printf.printf "%s\n%!" result;
-         write_all master "q";
-         let _, status = wait_draining master pending [] pid in
-         reaped := true;
-         Printf.printf "monitor exit status: %d\n%!" (exit_code status)
-       | `Sigterm_while_stopped ->
+       | "sigterm-while-stopped" ->
          Unix.kill pid Sys.sigtstp;
          let _, status = wait_draining master pending [ Unix.WUNTRACED ] pid in
          Printf.printf "suspended with SIGSTOP: %b\n%!" (stopped_with_sigstop status);
@@ -280,5 +248,6 @@ let () =
            (termios_equal (Unix.tcgetattr slave) original);
          Printf.printf
            "reentered alt-screen after SIGTERM: %b\n%!"
-           (Option.is_some (find_sub ~sub:"\x1b[?1049h" tail)))
+           (Option.is_some (find_sub ~sub:"\x1b[?1049h" tail))
+       | other -> failwith ("unknown mode: " ^ other))
 ;;

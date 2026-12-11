@@ -38,6 +38,94 @@ let scroll_keyboard_handler (sb : Scrollbox.t) : Ui.key -> Ui.may_handle = funct
   | _ -> `Unhandled
 ;;
 
+module Filter_bar = struct
+  type state =
+    | Inactive
+    | Editing of string
+    | Active of string
+
+  let create () = Lwd.var Inactive
+  let state t = Lwd.get t
+
+  let query = function
+    | Inactive -> ""
+    | Editing q | Active q -> q
+  ;;
+
+  let contains_ci ~needle haystack =
+    let nlen = String.length needle in
+    if nlen = 0
+    then true
+    else (
+      let hlen = String.length haystack in
+      if nlen > hlen
+      then false
+      else (
+        let needle = String.lowercase_ascii needle in
+        let haystack = String.lowercase_ascii haystack in
+        let rec loop i =
+          if i + nlen > hlen
+          then false
+          else if String.equal (String.sub haystack ~pos:i ~len:nlen) needle
+          then true
+          else loop (i + 1)
+        in
+        loop 0))
+  ;;
+
+  let handle_key t (key : Ui.key) : Ui.may_handle =
+    match Lwd.peek t with
+    | Editing q ->
+      (match key with
+       | `Escape, _ -> Lwd.set t Inactive
+       | `Enter, _ -> Lwd.set t (if String.is_empty q then Inactive else Active q)
+       | `Backspace, _ ->
+         let len = String.length q in
+         if len > 0 then Lwd.set t (Editing (String.sub q ~pos:0 ~len:(len - 1)))
+       | `ASCII 'u', [ `Ctrl ] -> Lwd.set t (Editing "")
+       | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
+         Lwd.set t (Editing (q ^ String.make 1 c))
+       | _ -> ());
+      `Handled
+    | Inactive ->
+      (match key with
+       | `ASCII '/', [] ->
+         Lwd.set t (Editing "");
+         `Handled
+       | _ -> `Unhandled)
+    | Active q ->
+      (match key with
+       | `ASCII '/', [] ->
+         Lwd.set t (Editing q);
+         `Handled
+       | `Escape, _ ->
+         Lwd.set t Inactive;
+         `Handled
+       | _ -> `Unhandled)
+  ;;
+
+  let banner = function
+    | Inactive -> None
+    | Editing q ->
+      Some
+        (Ui.atom
+           (I.hcat
+              [ I.string helper_attr "Filter: "
+              ; I.string user_feedback_attr q
+              ; I.string active_tab_attr "_"
+              ; I.string dim_attr "  (Enter apply, Esc clear)"
+              ]))
+    | Active q ->
+      Some
+        (Ui.atom
+           (I.hcat
+              [ I.string helper_attr "Filter: "
+              ; I.string user_feedback_attr q
+              ; I.string dim_attr "  ('/' edit, Esc clear)"
+              ]))
+  ;;
+end
+
 module Diagnostics_view = struct
   module Diagnostic = Dune_rpc.Private.Diagnostic
 
@@ -104,6 +192,18 @@ module Diagnostics_view = struct
     | Some Error | None -> false
   ;;
 
+  let diagnostic_search_text (diag : Diagnostic.t) =
+    let buf = Buffer.create 128 in
+    let fmt = Format.formatter_of_buffer buf in
+    Format.pp_set_margin fmt max_int;
+    Pp.to_fmt fmt (Pp.map_tags (Drawing.diagnostic_pp diag) ~f:(fun _ -> ()));
+    Format.pp_print_flush fmt ();
+    Option.iter diag.loc ~f:(fun (loc : Lexbuf.Loc.t) ->
+      Buffer.add_char buf ' ';
+      Buffer.add_string buf loc.start.pos_fname);
+    Buffer.contents buf
+  ;;
+
   let step_selection ~dir ~visible current =
     match visible with
     | [] -> None
@@ -147,6 +247,7 @@ module Diagnostics_view = struct
       Lwd.set collapse_version (Lwd.peek collapse_version + 1)
     in
     let hide_warnings = Lwd.var false in
+    let filter = Filter_bar.create () in
     let selected_id = Lwd.var None in
     let visible_diags_ref = ref [] in
     let render_cache = ref Diagnostic_id_map.empty in
@@ -154,6 +255,7 @@ module Diagnostics_view = struct
     let message_images =
       let+ diags = Monitor_state.diagnostics state
       and+ hide_warn = Lwd.get hide_warnings
+      and+ filter_state = Filter_bar.state filter
       and+ w, _ = term_size in
       let active_ids =
         List.fold_left
@@ -162,8 +264,17 @@ module Diagnostics_view = struct
           ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id_set.add acc d.id)
       in
       collapse := Collapse_state.prune !collapse active_ids;
-      let filtered =
+      let after_warn =
         if hide_warn then List.filter diags ~f:(fun d -> not (is_warning d)) else diags
+      in
+      let hidden_warnings = List.length diags - List.length after_warn in
+      let query = Filter_bar.query filter_state in
+      let filtered =
+        if String.is_empty query
+        then after_warn
+        else
+          List.filter after_warn ~f:(fun d ->
+            Filter_bar.contains_ci ~needle:query (diagnostic_search_text d))
       in
       visible_diags_ref := filtered;
       let w = max 20 w in
@@ -183,10 +294,10 @@ module Diagnostics_view = struct
             cache_acc, (diag, img) :: list_acc)
       in
       render_cache := new_cache;
-      List.rev rendered, List.length diags - List.length filtered
+      List.rev rendered, hidden_warnings, query
     in
     let image =
-      let+ messages, hidden_warnings = message_images
+      let+ messages, hidden_warnings, query = message_images
       and+ _ = Lwd.get collapse_version
       and+ selected = Lwd.get selected_id
       and+ t_width, _ = term_size in
@@ -194,7 +305,10 @@ module Diagnostics_view = struct
       match messages with
       | [] ->
         let msg =
-          if hidden_warnings > 0
+          if not (String.is_empty query)
+          then
+            Printf.sprintf "No diagnostics matching filter %S (press Esc to clear)." query
+          else if hidden_warnings > 0
           then
             Printf.sprintf
               "No errors (%d warning%s hidden; press 'w' to show)."
@@ -291,32 +405,49 @@ module Diagnostics_view = struct
           (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
     in
     let ui =
-      let+ sb = Scrollbox.make scrollbox_state image in
+      let+ filter_state = Filter_bar.state filter
+      and+ sb = Scrollbox.make scrollbox_state image in
       let keyboard_handler key =
-        match key with
-        | `ASCII 'm', _ ->
-          update_collapse Collapse_state.toggle_all;
-          `Handled
-        | `ASCII 'w', _ ->
-          Lwd.set hide_warnings (not (Lwd.peek hide_warnings));
-          `Handled
-        | `ASCII 'n', _ ->
-          let visible = List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id) in
-          Lwd.set selected_id (step_selection ~dir:`Next ~visible (Lwd.peek selected_id));
-          `Handled
-        | `ASCII 'N', _ ->
-          let visible = List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id) in
-          Lwd.set selected_id (step_selection ~dir:`Prev ~visible (Lwd.peek selected_id));
-          `Handled
-        | `Enter, _ ->
-          (match Lwd.peek selected_id with
-           | None -> `Unhandled
-           | Some id ->
-             update_collapse (fun c -> Collapse_state.toggle_one c id);
-             `Handled)
-        | key -> scroll_keyboard_handler sb key
+        match Filter_bar.handle_key filter key with
+        | `Handled -> `Handled
+        | `Unhandled ->
+          (match key with
+           | `ASCII 'm', _ ->
+             update_collapse Collapse_state.toggle_all;
+             `Handled
+           | `ASCII 'w', _ ->
+             Lwd.set hide_warnings (not (Lwd.peek hide_warnings));
+             `Handled
+           | `ASCII 'n', _ ->
+             let visible =
+               List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
+             in
+             Lwd.set
+               selected_id
+               (step_selection ~dir:`Next ~visible (Lwd.peek selected_id));
+             `Handled
+           | `ASCII 'N', _ ->
+             let visible =
+               List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
+             in
+             Lwd.set
+               selected_id
+               (step_selection ~dir:`Prev ~visible (Lwd.peek selected_id));
+             `Handled
+           | `Enter, _ ->
+             (match Lwd.peek selected_id with
+              | None -> `Unhandled
+              | Some id ->
+                update_collapse (fun c -> Collapse_state.toggle_one c id);
+                `Handled)
+           | key -> scroll_keyboard_handler sb key)
       in
-      sb.ui |> Ui.keyboard_area keyboard_handler
+      let body =
+        match Filter_bar.banner filter_state with
+        | None -> sb.ui
+        | Some bar -> Ui.vcat [ bar; sb.ui ]
+      in
+      body |> Ui.keyboard_area keyboard_handler
     in
     let selected () =
       match Lwd.peek selected_id with
@@ -395,6 +526,7 @@ module Trace_view = struct
   ;;
 
   let make ~state ~term_size =
+    let filter = Filter_bar.create () in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let header =
       let+ summary = Monitor_state.trace_summary state
@@ -427,19 +559,50 @@ module Trace_view = struct
            ])
     in
     let content =
-      let+ events = Monitor_state.trace_events state in
+      let+ events = Monitor_state.trace_events state
+      and+ filter_state = Filter_bar.state filter in
       match events with
       | [] -> Ui.atom (I.string dim_attr "Waiting for trace events...")
       | events ->
-        let rows =
-          List.map events ~f:(fun ev ->
-            I.string (attr_of_event ev) (Drawing.sanitize_string (Trace_event.summary ev)))
+        let query = Filter_bar.query filter_state in
+        let filtered =
+          if String.is_empty query
+          then events
+          else
+            List.filter events ~f:(fun ev ->
+              Filter_bar.contains_ci ~needle:query (Trace_event.summary ev))
         in
-        Ui.atom (I.vcat rows)
+        (match filtered with
+         | [] ->
+           Ui.atom
+             (I.string
+                dim_attr
+                (Printf.sprintf
+                   "No trace events matching filter %S (press Esc to clear)."
+                   query))
+         | filtered ->
+           let rows =
+             List.map filtered ~f:(fun ev ->
+               I.string
+                 (attr_of_event ev)
+                 (Drawing.sanitize_string (Trace_event.summary ev)))
+           in
+           Ui.atom (I.vcat rows))
     in
     let+ header = header
+    and+ filter_state = Filter_bar.state filter
     and+ sb = Scrollbox.make scrollbox_state content in
-    Ui.vcat [ header; sb.ui ] |> Ui.keyboard_area (scroll_keyboard_handler sb)
+    let keyboard_handler key =
+      match Filter_bar.handle_key filter key with
+      | `Handled -> `Handled
+      | `Unhandled -> scroll_keyboard_handler sb key
+    in
+    let parts =
+      match Filter_bar.banner filter_state with
+      | None -> [ header; sb.ui ]
+      | Some bar -> [ header; bar; sb.ui ]
+    in
+    Ui.vcat parts |> Ui.keyboard_area keyboard_handler
   ;;
 end
 
@@ -536,6 +699,7 @@ let document ~state ~term_size ~on_quit =
       ; "Press '1' / '2' / '3' or Tab to switch panes"
       ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
       ; "Diagnostics: 'n'/'N' select, Enter toggle, 'm' toggle all, 'w' warnings"
+      ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
       ; "Server: 'r' flush watcher, 'X' (twice) shutdown, Esc clear notice"
       ]

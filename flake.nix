@@ -170,6 +170,7 @@
               ])
               ++ (with pkgs.ocamlPackages; [
                 core_bench
+                ocaml-index
                 ocaml-lsp
                 patdiff
                 spawn

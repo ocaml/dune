@@ -47,6 +47,10 @@ let show_action = function
   | Monitor_state.Action.Build_targets ts -> "build:" ^ String.concat ~sep:"+" ts
   | Promote_files fs -> "promote:" ^ String.concat ~sep:"," fs
   | Promote_all -> "promote_all"
+  | Discard_promotions `All -> "discard_all"
+  | Discard_promotions (`These fs) -> "discard:" ^ String.concat ~sep:"," fs
+  | Refresh_pending_promotions { notify_errors } ->
+    Printf.sprintf "refresh:%b" notify_errors
   | Format -> "format"
   | Runtest -> "runtest"
   | Flush_file_watcher -> "flush"
@@ -2291,4 +2295,108 @@ let%expect_test "pressing o on promotable diagnostic jumps to first diff line wh
     default 1:0: line=4 col=0
     explicit 10:2: line=10 col=2
     explicit 1:3: line=1 col=3 |}]
+;;
+
+let%expect_test "promotions modal shows badge, diffs, actions, clamping, and close" =
+  with_temp_dir ~prefix:"dune-monitor-promos" (fun root ->
+    let src_file = Filename.concat root "foo.ml" in
+    let corr_file = Filename.concat root "foo.ml.corrected" in
+    let mkdir_path = Filename.concat root "new_dir" in
+    let delete_path = Filename.concat root "old.txt" in
+    Io.String_path.write_file_exn src_file "let x = 1\n";
+    Io.String_path.write_file_exn corr_file "let x = 2\n";
+    with_view ~size:(84, 20) (fun ~state ~renderer ~sample ~quit_called ->
+      Monitor_state.set_connection state Connected;
+      Monitor_state.set_workspace_root state (Some (Path.External.of_string root));
+      let before = sample () in
+      printfn "badge hidden when empty: %b" (not (has_text before "promo"));
+      let p_file : Dune_rpc.Private.Pending_promotion.t =
+        { source = src_file; correction = Some corr_file; kind = `File }
+      in
+      let p_mkdir : Dune_rpc.Private.Pending_promotion.t =
+        { source = mkdir_path; correction = None; kind = `Create_directory }
+      in
+      let p_delete : Dune_rpc.Private.Pending_promotion.t =
+        { source = delete_path; correction = None; kind = `Delete }
+      in
+      Monitor_state.set_pending_promotions state [ p_file; p_mkdir; p_delete ];
+      let with_badge = sample () in
+      printfn "status bar badge shown: %b" (has_text with_badge "[3 promos: v]");
+      (* Open Promotions modal with 'v' *)
+      press_char renderer 'v';
+      let open_lines = sample () in
+      printfn
+        "modal shows all kinds: file=%b mkdir=%b delete=%b"
+        (has_line_with open_lines [ "[FILE]"; "foo.ml" ])
+        (has_line_with open_lines [ "[MKDIR]"; "new_dir" ])
+        (has_line_with open_lines [ "[DELETE]"; "old.txt" ]);
+      (* Toggle inline diff with 'd' for [FILE] *)
+      press_char renderer 'd';
+      let diff_lines = sample () in
+      printfn
+        "inline diff shown: minus=%b plus=%b"
+        (has_text diff_lines "-let x = 1")
+        (has_text diff_lines "+let x = 2");
+      (* Toggle diff off with 'd' *)
+      press_char renderer 'd';
+      let diff_off = sample () in
+      printfn "inline diff hidden: %b" (not (has_text diff_off "+let x = 2"));
+      (* Navigate to [MKDIR] with 'j', press 'd' -> note shown *)
+      press_char renderer 'j';
+      press_char renderer 'd';
+      let mkdir_diff = sample () in
+      printfn "non-file diff note: %b" (has_text mkdir_diff "only available for [FILE]");
+      (* Navigate to [DELETE] (index 2), then shrink list to 1 item -> clamps cleanly *)
+      press_char renderer 'j';
+      ignore (sample ());
+      Monitor_state.set_pending_promotions state [ p_file ];
+      let clamped = sample () in
+      printfn
+        "clamped selection shows foo.ml selected: %b"
+        (has_text clamped "> [FILE] foo.ml");
+      (* Trigger actions inside modal: p, P, x, X, r *)
+      type_text renderer "pPxXr";
+      (* Mouse click in modal is absorbed *)
+      click renderer (1, 1);
+      (* Ctrl/Meta modifiers are swallowed without closing or firing actions *)
+      ignore (Renderer.dispatch_key renderer (`ASCII 'q', [ `Ctrl ]));
+      ignore (Renderer.dispatch_key renderer (`ASCII 'p', [ `Meta ]));
+      printfn
+        "ctrl/meta ignored in modal: still_open=%b"
+        (has_text (sample ()) "Promotions (");
+      (* 'q' closes modal without quitting monitor *)
+      press_char renderer 'q';
+      let closed = sample () in
+      printfn
+        "closed by q without quitting: closed=%b quit=%b"
+        (not (has_text closed "Promotions ("))
+        !quit_called;
+      let show_promo_action = function
+        | Monitor_state.Action.Promote_files fs ->
+          "promote:" ^ (List.map fs ~f:Filename.basename |> String.concat ~sep:",")
+        | Discard_promotions (`These fs) ->
+          "discard:" ^ (List.map fs ~f:Filename.basename |> String.concat ~sep:",")
+        | other -> show_action other
+      in
+      let rec drain acc =
+        match try_next_action state with
+        | None -> List.rev acc
+        | Some a -> drain (a :: acc)
+      in
+      let actions = drain [] in
+      printfn
+        "actions: %s"
+        (List.map actions ~f:show_promo_action |> String.concat ~sep:", ")));
+  [%expect
+    {|
+    badge hidden when empty: true
+    status bar badge shown: true
+    modal shows all kinds: file=true mkdir=true delete=true
+    inline diff shown: minus=true plus=true
+    inline diff hidden: true
+    non-file diff note: true
+    clamped selection shows foo.ml selected: true
+    ctrl/meta ignored in modal: still_open=true
+    closed by q without quitting: closed=true quit=false
+    actions: refresh:false, promote:foo.ml, promote_all, discard:foo.ml, discard_all, refresh:true |}]
 ;;

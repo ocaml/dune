@@ -1437,12 +1437,21 @@ let status_bar ~state ~term_size ~toggle_help =
     on_left_click (Ui.atom image) toggle_help
   in
   let+ { Drawing.Size.width = w; _ } = term_size
-  and+ pp = Monitor_state.status_pp state in
+  and+ pp = Monitor_state.status_pp state
+  and+ pending_promotions = Monitor_state.pending_promotions state in
   let width = max 1 w in
   let status = Drawing.pp_to_image ~w:width (Pp.hbox pp) in
+  let promo_badge =
+    match List.length pending_promotions with
+    | 0 -> I.empty
+    | n ->
+      I.string
+        user_feedback_attr
+        (Printf.sprintf " [%d promo%s: v]" n (if n = 1 then "" else "s"))
+  in
   let remaining = max 0 (w - Ui.layout_width help_button) in
   let status =
-    I.hcat [ I.char helper_attr ' ' 1 1; status; I.char helper_attr ' ' 1 1 ]
+    I.hcat [ I.char helper_attr ' ' 1 1; status; promo_badge; I.char helper_attr ' ' 1 1 ]
     |> I.hsnap ~align:`Left remaining
     |> I.vsnap ~align:`Top 1
   in
@@ -1479,6 +1488,10 @@ module Modal = struct
         { input : string
         ; preset : int option
         }
+    | Promotions of
+        { selected : int
+        ; diff_preview : (string * I.t) option
+        }
 
   type state =
     { active : t Lwd.var
@@ -1509,7 +1522,7 @@ module Modal = struct
     ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
     ; "Trace: Space pause/resume, 'c' cycle category filter"
     ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
-    ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
+    ; "Actions: 'b' build, 'v' promotions, 'p'/'P' promote, 'f' fmt, 't' runtest"
     ; "Concurrency: '+'/'-' adjust concurrency (-j)"
     ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
     ]
@@ -1539,6 +1552,18 @@ module Modal = struct
   ;;
 
   let bool_flag b = if b then "on" else "off"
+
+  let display_source ~workspace_root source =
+    Option.bind workspace_root ~f:(fun root ->
+      String.drop_prefix source ~prefix:(Path.External.to_string root ^ "/"))
+    |> Option.value ~default:source
+  ;;
+
+  let promotion_kind_badge = function
+    | `File -> I.string helper_attr "[FILE]"
+    | `Create_directory -> I.string ok_attr "[MKDIR]"
+    | `Delete -> I.string error_attr "[DELETE]"
+  ;;
 
   let open_shutdown_confirm t ~state =
     open_ t Shutdown_confirm;
@@ -1855,6 +1880,129 @@ module Modal = struct
       in
       frame
         (Lwd.return ("Build Targets", helper_attr, body, consume_mouse, keyboard_handler))
+    | Promotions { selected; diff_preview } ->
+      frame
+        (let+ promotions = Monitor_state.pending_promotions state
+         and+ workspace_root = Monitor_state.workspace_root state
+         and+ { Drawing.Size.height; _ } = term_size in
+         let module Pending = Dune_rpc.Private.Pending_promotion in
+         let n = List.length promotions in
+         let sel = if n = 0 then 0 else max 0 (min selected (n - 1)) in
+         let selected_source =
+           Option.map (List.nth promotions sel) ~f:(fun (p : Pending.t) -> p.source)
+         in
+         let body_lines =
+           match promotions with
+           | [] -> [ I.string dim_attr "No pending promotions." ]
+           | ps ->
+             List.mapi ps ~f:(fun i (promo : Pending.t) ->
+               let is_sel = i = sel in
+               let prefix = if is_sel then "> " else "  " in
+               let text =
+                 display_source ~workspace_root promo.source |> Drawing.sanitize_string
+               in
+               let row_attr = if is_sel then active_tab_attr else A.empty in
+               I.hcat
+                 [ I.string row_attr prefix
+                 ; promotion_kind_badge promo.kind
+                 ; I.string row_attr (" " ^ text)
+                 ])
+         in
+         let diff_lines =
+           match diff_preview, selected_source with
+           | Some (src, img), Some sel_src when String.equal src sel_src ->
+             let max_diff_h = max 3 (height - List.length body_lines - 8) in
+             let img =
+               if I.height img > max_diff_h
+               then I.vcrop 0 (I.height img - max_diff_h) img
+               else img
+             in
+             [ I.string A.empty ""; img ]
+           | _ -> []
+         in
+         let footer =
+           I.string
+             dim_attr
+             "j/k move, d diff, p/P promote, x/X discard, r refresh, Esc close"
+         in
+         let title = if n = 0 then "Promotions" else Printf.sprintf "Promotions (%d)" n in
+         let body = I.vcat (body_lines @ diff_lines @ [ I.string A.empty ""; footer ]) in
+         let current () =
+           match peek t with
+           | Promotions { selected; diff_preview } -> selected, diff_preview
+           | _ -> selected, diff_preview
+         in
+         let selected_item () =
+           let cur, _ = current () in
+           List.nth promotions (max 0 (min cur (n - 1)))
+         in
+         let keyboard_handler : Ui.key -> Ui.may_handle = function
+           | _, mods when has_ctrl_or_meta mods -> `Handled
+           | (`Escape | `ASCII 'q' | `ASCII 'v'), _ ->
+             close t;
+             `Handled
+           | (`Arrow `Down | `ASCII 'j'), _ ->
+             if n > 0
+             then (
+               let cur, _ = current () in
+               let cur = max 0 (min cur (n - 1)) in
+               set t (Promotions { selected = (cur + 1) mod n; diff_preview = None }));
+             `Handled
+           | (`Arrow `Up | `ASCII 'k'), _ ->
+             if n > 0
+             then (
+               let cur, _ = current () in
+               let cur = max 0 (min cur (n - 1)) in
+               set t (Promotions { selected = (cur - 1 + n) mod n; diff_preview = None }));
+             `Handled
+           | `ASCII 'd', _ ->
+             (match selected_item () with
+              | None -> ()
+              | Some promo ->
+                let cur, cur_preview = current () in
+                let diff_preview : _ option =
+                  match cur_preview with
+                  | Some (cur_src, _) when String.equal cur_src promo.source -> None
+                  | _ ->
+                    let img =
+                      match promo.kind, promo.correction with
+                      | `File, Some correction ->
+                        Promo_diff.of_paths ~source:promo.source ~correction
+                        |> Promo_diff.render
+                      | (`Create_directory | `Delete | `File), _ ->
+                        Promo_diff.render
+                          [ Promo_diff.Note
+                              "(inline diff only available for [FILE] promotions)"
+                          ]
+                    in
+                    Some (promo.source, img)
+                in
+                set t (Promotions { selected = cur; diff_preview }));
+             `Handled
+           | `ASCII 'p', _ ->
+             Option.iter (selected_item ()) ~f:(fun promo ->
+               Monitor_state.enqueue_action state (Promote_files [ promo.source ]));
+             `Handled
+           | `ASCII 'P', _ ->
+             Monitor_state.enqueue_action state Promote_all;
+             `Handled
+           | `ASCII 'x', _ ->
+             Option.iter (selected_item ()) ~f:(fun promo ->
+               Monitor_state.enqueue_action
+                 state
+                 (Discard_promotions (`These [ promo.source ])));
+             `Handled
+           | `ASCII 'X', _ ->
+             Monitor_state.enqueue_action state (Discard_promotions `All);
+             `Handled
+           | `ASCII 'r', _ ->
+             Monitor_state.enqueue_action
+               state
+               (Refresh_pending_promotions { notify_errors = true });
+             `Handled
+           | _ -> `Handled
+         in
+         title, helper_attr, body, consume_mouse, keyboard_handler)
   ;;
 end
 
@@ -1960,6 +2108,12 @@ let document ~state ~term_size ~on_quit =
        | `ASCII 'W', _ ->
          Monitor_state.request_workspaces_refresh state;
          Modal.open_ modal (Workspaces { selected = 0 });
+         `Handled
+       | `ASCII 'v', _ ->
+         Monitor_state.enqueue_action
+           state
+           (Refresh_pending_promotions { notify_errors = false });
+         Modal.open_ modal (Promotions { selected = 0; diff_preview = None });
          `Handled
        | `ASCII 'X', _ ->
          Modal.open_shutdown_confirm modal ~state;

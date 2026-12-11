@@ -1050,12 +1050,22 @@ module Builds_view = struct
   ;;
 end
 
+let render_progress_bar ~width fraction =
+  let fraction = if fraction > 1.0 then 1.0 else Float.max 0.0 fraction in
+  let filled = int_of_float ((fraction *. float_of_int width) +. 0.5) in
+  I.hcat
+    [ I.uchar ok_attr (Uchar.of_int 0x2588) filled 1
+    ; I.uchar dim_attr (Uchar.of_int 0x2591) (width - filled) 1
+    ]
+;;
+
 let tab_bar ~state ~term_size =
   let+ active = Monitor_state.active_tab state
   and+ diags = Monitor_state.diagnostics state
   and+ jobs = Monitor_state.jobs state
   and+ summary = Monitor_state.trace_summary state
   and+ rounds = Monitor_state.build_rounds state
+  and+ fraction = Monitor_state.progress_fraction state
   and+ { Drawing.Size.width = w; _ } = term_size in
   let make_tab idx tab count_str =
     let is_active = Monitor_state.Tab.equal active tab in
@@ -1088,20 +1098,13 @@ let tab_bar ~state ~term_size =
       ; make_tab 4 Builds (Int.to_string (List.length rounds))
       ]
   in
-  Ui.vcat [ tabs; Ui.atom (Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w)) ]
-;;
-
-let render_progress_bar ~width fraction =
-  let fraction = if fraction > 1.0 then 1.0 else Float.max 0.0 fraction in
-  let filled = int_of_float ((fraction *. float_of_int width) +. 0.5) in
-  let empty = max 0 (width - filled) in
-  I.hcat
-    [ I.char dim_attr '[' 1 1
-    ; I.uchar ok_attr (Uchar.of_int 0x2588) filled 1
-    ; I.uchar dim_attr (Uchar.of_int 0x2591) empty 1
-    ; I.char dim_attr ']' 1 1
-    ; I.char A.empty ' ' 1 1
-    ]
+  let width = max 1 w in
+  let separator =
+    match fraction with
+    | Some fraction -> render_progress_bar ~width fraction
+    | None -> Drawing.horizontal_rule ~attr:dim_attr ~w:width
+  in
+  Ui.vcat [ tabs; Ui.atom separator ]
 ;;
 
 let status_bar ~state ~term_size ~toggle_help =
@@ -1116,18 +1119,12 @@ let status_bar ~state ~term_size ~toggle_help =
     Button.of_ (Ui.atom image) toggle_help
   in
   let+ { Drawing.Size.width = w; _ } = term_size
-  and+ pp = Monitor_state.status_pp state
-  and+ progress_fraction = Monitor_state.progress_fraction state in
+  and+ pp = Monitor_state.status_pp state in
   let width = max 1 w in
   let status = Drawing.pp_to_image ~w:width (Pp.hbox pp) in
-  let bar =
-    match progress_fraction with
-    | Some frac when width >= 60 -> render_progress_bar ~width:12 frac
-    | _ -> I.empty
-  in
   let remaining = max 0 (w - Ui.layout_width help_button) in
   let status =
-    I.hcat [ I.char helper_attr ' ' 1 1; bar; status; I.char helper_attr ' ' 1 1 ]
+    I.hcat [ I.char helper_attr ' ' 1 1; status; I.char helper_attr ' ' 1 1 ]
     |> I.hsnap ~align:`Left remaining
     |> I.vsnap ~align:`Top 1
   in

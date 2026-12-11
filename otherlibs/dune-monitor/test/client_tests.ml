@@ -99,7 +99,7 @@ let make_job id pid desc : Priv.Job.t =
 ;;
 
 let default_config : Client.config =
-  { mode = Plain { quiet = false }
+  { mode = Plain Normal
   ; quit_on_disconnect = false
   ; root = Some "/ws"
   ; build_dir = Some "_build"
@@ -115,7 +115,7 @@ let%expect_test
      let state = Monitor_state.create () in
      let buf = Buffer.create 256 in
      let output = Format.formatter_of_buffer buf in
-     let plain = Plain.create ~quiet:false ~output state in
+     let plain = Plain.create ~style:Normal ~output state in
      let quit, _wakeup_quit = Lwt.wait () in
      let progress_sent = ref false in
      let diag_sent = ref false in
@@ -445,7 +445,7 @@ let%expect_test
           let q1, w1 = Lwt.wait () in
           let on_q1 () = if Lwt.is_sleeping q1 then Lwt.wakeup_later w1 () in
           let cfg_qod : Client.config =
-            { mode = Plain { quiet = true }
+            { mode = Plain Quiet
             ; quit_on_disconnect = true
             ; root = Some root
             ; build_dir = Some "_build"
@@ -469,7 +469,7 @@ let%expect_test
           let quit, wakeup_quit = Lwt.wait () in
           let on_quit () = if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit () in
           let cfg : Client.config =
-            { mode = Plain { quiet = true }
+            { mode = Plain Quiet
             ; quit_on_disconnect = false
             ; root = Some root
             ; build_dir = Some "_build"
@@ -616,7 +616,7 @@ let%expect_test "rpc_loop retries on transient empty rpc file" =
           let quit, wakeup_quit = Lwt.wait () in
           let on_quit () = if Lwt.is_sleeping quit then Lwt.wakeup_later wakeup_quit () in
           let cfg : Client.config =
-            { mode = Plain { quiet = true }
+            { mode = Plain Quiet
             ; quit_on_disconnect = false
             ; root = Some root
             ; build_dir = Some "_build"

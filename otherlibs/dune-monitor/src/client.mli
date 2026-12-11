@@ -1,6 +1,6 @@
 type mode =
   | Tui
-  | Plain of { quiet : bool }
+  | Plain of Plain.Style.t
 
 type config =
   { mode : mode

@@ -32,16 +32,17 @@ let resolve_mode ~plain ~display ~is_tty ~inside_emacs =
   let requested_display =
     match display with
     | None -> Ok None
-    | Some ("progress" | "short" | "verbose") -> Ok (Some `Plain)
-    | Some "quiet" -> Ok (Some `Quiet)
+    | Some "progress" -> Ok (Some (`Plain Plain.Style.Normal))
+    | Some "short" -> Ok (Some (`Plain Plain.Style.Short))
+    | Some "verbose" -> Ok (Some (`Plain Plain.Style.Verbose))
+    | Some "quiet" -> Ok (Some (`Plain Plain.Style.Quiet))
     | Some "tui" -> Ok (Some `Tui)
     | Some other -> Error (Printf.sprintf "invalid --display mode %S" other)
   in
   Result.bind requested_display ~f:(fun requested_display ->
     match plain, requested_display with
-    | _, Some `Quiet -> Ok (Client.Plain { quiet = true })
-    | true, _ -> Ok (Client.Plain { quiet = false })
-    | false, Some `Plain -> Ok (Client.Plain { quiet = false })
+    | _, Some (`Plain style) -> Ok (Client.Plain style)
+    | true, (None | Some `Tui) -> Ok (Client.Plain Plain.Style.Normal)
     | false, Some `Tui ->
       if is_tty
       then Ok Client.Tui
@@ -49,5 +50,5 @@ let resolve_mode ~plain ~display ~is_tty ~inside_emacs =
     | false, None ->
       if is_tty && not inside_emacs
       then Ok Client.Tui
-      else Ok (Client.Plain { quiet = false }))
+      else Ok (Client.Plain Plain.Style.Normal))
 ;;

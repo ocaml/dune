@@ -27,7 +27,7 @@ let%expect_test
     Buffer.clear buf;
     s
   in
-  let plain = Plain.create ~quiet:false ~output state in
+  let plain = Plain.create ~style:Normal ~output state in
   Monitor_state.set_connection state Connected;
   Monitor_state.set_progress state Waiting;
   Plain.print_status plain;
@@ -69,7 +69,7 @@ let%expect_test "plain quiet mode suppresses status lines but keeps diagnostics"
   let state = Monitor_state.create () in
   let buf = Buffer.create 128 in
   let output = Format.formatter_of_buffer buf in
-  let plain = Plain.create ~quiet:true ~output state in
+  let plain = Plain.create ~style:Quiet ~output state in
   Monitor_state.set_connection state Connected;
   Monitor_state.set_progress state Success;
   Plain.print_status plain;
@@ -85,7 +85,7 @@ let%expect_test "plain mode renders related diagnostic messages" =
   let state = Monitor_state.create () in
   let buf = Buffer.create 128 in
   let output = Format.formatter_of_buffer buf in
-  let plain = Plain.create ~quiet:true ~output state in
+  let plain = Plain.create ~style:Quiet ~output state in
   let pos = { Lexing.pos_fname = "foo.ml"; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
   let loc : Lexbuf.Loc.t = { start = pos; stop = pos } in
   let diag : Diagnostic.t =
@@ -102,4 +102,47 @@ let%expect_test "plain mode renders related diagnostic messages" =
 
     File "foo.ml", line 1, characters 0-0:
     Expected type int |}]
+;;
+
+let%expect_test "plain short and verbose styles format diagnostics distinctly" =
+  let pos = { Lexing.pos_fname = "src/a.ml"; pos_lnum = 12; pos_bol = 0; pos_cnum = 0 } in
+  let loc : Lexbuf.Loc.t = { start = pos; stop = pos } in
+  let err : Diagnostic.t =
+    { (make_diag 1 "Unbound value x\nHint: did you mean y?") with
+      loc = Some loc
+    ; directory = Some "/ws/src"
+    ; promotion = [ { in_build = "_build/default/src/a.ml"; in_source = "src/a.ml" } ]
+    }
+  in
+  let warn : Diagnostic.t =
+    { (make_diag 2 "Unused variable z") with severity = Some Warning }
+  in
+  let run_style style =
+    let state = Monitor_state.create () in
+    let buf = Buffer.create 256 in
+    let output = Format.formatter_of_buffer buf in
+    let plain = Plain.create ~style ~output state in
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_progress state Failed;
+    ignore (Monitor_state.apply_diagnostics state [ Add err; Add warn ]);
+    Plain.print_diagnostics plain [ err; warn ];
+    Format.pp_print_flush output ();
+    Buffer.contents buf
+  in
+  Printf.printf "=== short ===\n%s" (run_style Short);
+  Printf.printf "=== verbose ===\n%s" (run_style Verbose);
+  [%expect
+    {|
+    === short ===
+    [ERR] src/a.ml:12: Unbound value x [promotable]
+    [WARN] Unused variable z
+    Had 2 errors, waiting for filesystem changes...
+    === verbose ===
+    File "src/a.ml", line 12, characters 0-0:
+    Unbound value x
+    Hint: did you mean y?
+    Directory: /ws/src
+    Promotion: _build/default/src/a.ml -> src/a.ml
+    Unused variable z
+    Had 2 errors, waiting for filesystem changes... |}]
 ;;

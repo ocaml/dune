@@ -23,8 +23,10 @@ let%expect_test "split_eq_options splits known options and stops after --" =
 let%expect_test "resolve_mode precedence across plain, display, tty, and emacs" =
   let show_mode = function
     | Ok Client.Tui -> "Tui"
-    | Ok (Client.Plain { quiet = true }) -> "Plain(quiet)"
-    | Ok (Client.Plain { quiet = false }) -> "Plain"
+    | Ok (Client.Plain Quiet) -> "Plain(quiet)"
+    | Ok (Client.Plain Short) -> "Plain(short)"
+    | Ok (Client.Plain Normal) -> "Plain"
+    | Ok (Client.Plain Verbose) -> "Plain(verbose)"
     | Error msg -> "Error(" ^ msg ^ ")"
   in
   let cases =
@@ -63,8 +65,8 @@ let%expect_test "resolve_mode precedence across plain, display, tty, and emacs" 
     plain=false display=tui tty=false emacs=false -> Error(--display=tui requires an interactive terminal.)
     plain=true display=tui tty=false emacs=false -> Plain
     plain=false display=progress tty=true emacs=false -> Plain
-    plain=false display=short tty=true emacs=false -> Plain
-    plain=false display=verbose tty=true emacs=false -> Plain
+    plain=false display=short tty=true emacs=false -> Plain(short)
+    plain=false display=verbose tty=true emacs=false -> Plain(verbose)
     plain=false display=quiet tty=true emacs=false -> Plain(quiet)
     plain=true display=quiet tty=true emacs=false -> Plain(quiet)
     plain=false display=bogus tty=true emacs=false -> Error(invalid --display mode "bogus") |}]

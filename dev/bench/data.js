@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796964530613,
+  "lastUpdate": 1796965127068,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -723501,6 +723501,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.60748247976,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cbf554a79a90f288720bb9d77e10c36cb03fabf5",
+          "message": "feat(monitor): add interactive substring filter in Diagnostics and Trace (#17746)\n\nAdds interactive case-insensitive substring filtering to the Diagnostics\nand Trace panes in `dune-monitor`:\n\n- Press `/` to enter filter mode, type printable ASCII characters (all\nkeys including `q`, `?`, and tab hotkeys are captured while editing),\nuse `Backspace` / `Ctrl-U` to edit, `Enter` to apply, and `Esc` to\nclear.\n- Filters Diagnostics against rendered message text and source file\npaths, and Trace events against event summaries.\n- Displays a compact `Filter:` banner only when editing or when a filter\nis active.\n- Adds unit tests in `otherlibs/dune-monitor/test/view_tests.ml`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-11T12:43:08+08:00",
+          "tree_id": "717dc76eb5a668675da4fa592a0ad3936a3147d5",
+          "url": "https://github.com/ocaml/dune/commit/cbf554a79a90f288720bb9d77e10c36cb03fabf5"
+        },
+        "date": 1796964858957,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.728406361953333,
             "unit": "seconds"
           }
         ]

@@ -103,7 +103,7 @@ let%expect_test "status formatting across connection and progress states" =
     in-progress-max-jobs: tui="Done: 75% (3/4, 1 left) (failed: 2) (jobs: 2)" plain="Done: 75% (3/4, 1 left) (failed: 2) (jobs: 2)"
     interrupted: tui="Restarting current build..." plain="Restarting current build..."
     success: tui="Success, waiting for filesystem changes..." plain="Success, waiting for filesystem changes..."
-    failed-0: tui="Had 0 errors, waiting for filesystem changes..." plain="Had 0 errors, waiting for filesystem changes..."
+    failed-0: tui="Build failed, waiting for filesystem changes..." plain="Build failed, waiting for filesystem changes..."
     failed-1: tui="Had 1 error, waiting for filesystem changes..." plain="Had 1 error, waiting for filesystem changes..."
     failed-2: tui="Had 2 errors, waiting for filesystem changes..." plain="Had 2 errors, waiting for filesystem changes..." |}]
 ;;
@@ -211,5 +211,5 @@ let%expect_test "disconnect clears running jobs while preserving diagnostics" =
     "after disconnect: diags=%d jobs=%d"
     (List.length (Monitor_state.current_diagnostics state))
     (Monitor_state.current_job_count state);
-  [%expect {| after disconnect: diags=1 jobs=1 |}]
+  [%expect {| after disconnect: diags=1 jobs=0 |}]
 ;;

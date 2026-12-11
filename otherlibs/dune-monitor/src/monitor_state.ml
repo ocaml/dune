@@ -35,6 +35,13 @@ module Tab = struct
     | Builds -> Diagnostics
   ;;
 
+  let previous = function
+    | Diagnostics -> Builds
+    | Jobs -> Diagnostics
+    | Trace -> Jobs
+    | Builds -> Trace
+  ;;
+
   let label = function
     | Diagnostics -> "Diagnostics"
     | Jobs -> "Jobs"
@@ -578,6 +585,7 @@ let add_trace_events t = function
 
 let set_active_tab t tab = Lwd.set t.active_tab tab
 let next_tab t = Lwd.set t.active_tab (Tab.next (Lwd.peek t.active_tab))
+let previous_tab t = Lwd.set t.active_tab (Tab.previous (Lwd.peek t.active_tab))
 let set_now t now = Lwd.set t.now now
 let current_diagnostics t = Diagnostic_id_map.values t.diagnostics_map
 let current_job_count t = Job_id_map.cardinal t.jobs_map

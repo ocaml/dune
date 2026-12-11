@@ -33,12 +33,20 @@ module Trace_summary : sig
     ; misses : int
     }
 
+  type server_info =
+    { version : string option
+    ; pid : Pid.t option
+    ; root : string option
+    ; argv : string list
+    }
+
   type t =
     { total_events : int
     ; cache_stats : cache_stats option
     ; last_heap : Trace_event.Byte_size.t option
     ; last_maxrss : int option
     ; watcher_warning : Trace_event.Watcher_warning.t option
+    ; server_info : server_info option
     ; trace_path : Path.External.t option
     }
 end
@@ -140,4 +148,5 @@ val current_diagnostics : t -> Dune_rpc.Private.Diagnostic.t list
 val current_job_count : t -> int
 val is_in_progress : t -> bool
 val status_pp : t -> User_message.Style.t Pp.t Lwd.t
+val progress_fraction : t -> float option Lwd.t
 val format_status_plain : t -> User_message.Style.t Pp.t

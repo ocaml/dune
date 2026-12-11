@@ -73,12 +73,20 @@ module Trace_summary = struct
     ; misses : int
     }
 
+  type server_info =
+    { version : string option
+    ; pid : Pid.t option
+    ; root : string option
+    ; argv : string list
+    }
+
   type t =
     { total_events : int
     ; cache_stats : cache_stats option
     ; last_heap : Trace_event.Byte_size.t option
     ; last_maxrss : int option
     ; watcher_warning : Trace_event.Watcher_warning.t option
+    ; server_info : server_info option
     ; trace_path : Path.External.t option
     }
 
@@ -88,6 +96,7 @@ module Trace_summary = struct
     ; last_heap = None
     ; last_maxrss = None
     ; watcher_warning = None
+    ; server_info = None
     ; trace_path = None
     }
   ;;
@@ -521,6 +530,12 @@ let add_trace_events t = function
             | File_watcher (Warning w) -> Some w
             | _ -> s.watcher_warning
           in
+          let server_info =
+            match event.kind with
+            | Config_init { version; pid; root; argv } ->
+              Some { Trace_summary.version; pid; root; argv }
+            | _ -> s.server_info
+          in
           let rounds, r_changed = update_build_rounds t rounds event in
           let promoted, p_changed =
             match event.kind with
@@ -541,6 +556,7 @@ let add_trace_events t = function
             ; last_heap
             ; last_maxrss
             ; watcher_warning
+            ; server_info
             }
           in
           ( event :: events
@@ -759,6 +775,17 @@ let status_pp t =
     ~last_completed
     ~rpc_health
     ~now
+;;
+
+let progress_fraction t =
+  let open Lwd_syntax in
+  let+ connection = Lwd.get t.connection
+  and+ progress = Lwd.get t.progress in
+  match connection, progress with
+  | Connected, Progress.In_progress { complete; remaining; _ } ->
+    let total = complete + remaining in
+    if total > 0 then Some (float_of_int complete /. float_of_int total) else None
+  | _, _ -> None
 ;;
 
 let format_status_plain t =

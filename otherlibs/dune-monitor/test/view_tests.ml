@@ -102,21 +102,21 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
   [%expect
     {|
     === Diagnostics tab ===
-    [?]――――――――――― Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――――――
+    [?]――― [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [-][1/1]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unbound value x
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     === Jobs tab (via Tab) ===
-    [?]――――――――――― Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――――――
+    [?]――― [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     PID      ELAPSED   COMMAND
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     4242     5.5s      ocamlopt  [31m-c foo.ml
     === Trace tab (via Tab) ===
-    [?]――――――――――― Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――――――
+    [?]――― [█████████░░░] Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ―――――――
     [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Trace: /ws/_build/trace.csexp | Events: 1 | Cache: 1 hits / 0 misses
@@ -1060,4 +1060,47 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
     toast without selection: true
     toast without loc: true
     queued loc: src/main.ml:19 |}]
+;;
+
+let%expect_test "status bar shows visual progress bar and trace header shows server info" =
+  with_view ~size:(96, 12) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_progress
+      state
+      (In_progress
+         { complete = 3
+         ; remaining = 1
+         ; failed = 0
+         ; running_jobs = 2
+         ; goals = 1
+         ; run = Some 5
+         ; started_at = None
+         ; action_duration = 0.0
+         });
+    let lines = sample () in
+    printfn
+      "progress bar shown (75%% = 9/12 blocks): %b"
+      (List.exists lines ~f:(fun s ->
+         contains_sub s ~sub:"[█████████░░░]" && contains_sub s ~sub:"Done: 75%"));
+    let init_ev =
+      Trace_event.of_sexp
+        (Csexp.List
+           [ Atom "config"
+           ; Atom "init"
+           ; Atom "10"
+           ; List [ Atom "version"; Atom "3.22.0" ]
+           ; List [ Atom "pid"; Atom "4321" ]
+           ])
+      |> Option.value_exn
+    in
+    Monitor_state.add_trace_events state [ init_ev ];
+    Monitor_state.set_active_tab state Trace;
+    let trace_lines = sample () in
+    printfn
+      "trace header shows server info: %b"
+      (List.exists trace_lines ~f:(fun s -> contains_sub s ~sub:"Dune 3.22.0 pid=4321")));
+  [%expect
+    {|
+    progress bar shown (75% = 9/12 blocks): true
+    trace header shows server info: true |}]
 ;;

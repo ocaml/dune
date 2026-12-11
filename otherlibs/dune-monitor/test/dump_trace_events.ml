@@ -14,6 +14,9 @@ let kind_tag (ev : Trace_event.t) =
   | Log _ -> "log"
   | Cache_hit _ | Cache_miss _ -> "cache"
   | Gc _ -> "gc"
+  | Cram _ -> "cram"
+  | Pkg_fetch _ -> "pkg_fetch"
+  | Config_init _ -> "config_init"
   | Config_exit -> "config_exit"
   | Generic _ -> "generic"
 ;;

@@ -27,6 +27,25 @@ val has_pending : unit -> bool
 
 val load_db : unit -> db
 
+type what =
+  [ `File
+  | `Directory
+  ]
+
+type op =
+  | File of File.t
+  | Create_directory of Path.Source.t
+  | Delete of what * Path.Source.t
+
+(** Return the deduplicated list of currently pending promotions, sorted by
+    source path. Uses the in-memory database when the current build has
+    pending promotions, and otherwise reads [_build/.to-promote]. *)
+val pending : unit -> op list
+
+(** Remove matching pending promotions from the promotion database without
+    applying them to source files. *)
+val discard : Files_to_promote.t -> unit
+
 type all =
   { present : File.t list
   ; missing : Path.Source.t list

@@ -992,3 +992,38 @@ module Server_info = struct
        |> Record.finish)
   ;;
 end
+
+module Pending_promotion = struct
+  type kind =
+    [ `File
+    | `Create_directory
+    | `Delete
+    ]
+
+  type t =
+    { source : string
+    ; correction : string option
+    ; kind : kind
+    }
+
+  let source t = t.source
+  let correction t = t.correction
+  let kind t = t.kind
+
+  let kind_sexp =
+    let open Conv in
+    enum [ "file", `File; "create_directory", `Create_directory; "delete", `Delete ]
+  ;;
+
+  let sexp =
+    let open Conv in
+    record
+      (Record.make (fun source correction kind -> { source; correction; kind })
+       |> Record.field "source" (required string) ~get:source
+       |> Record.field "correction" (optional string) ~get:correction
+       |> Record.field "kind" (required kind_sexp) ~get:kind
+       |> Record.finish)
+  ;;
+
+  let to_dyn t = Sexp.to_dyn (Conv.to_sexp sexp t)
+end

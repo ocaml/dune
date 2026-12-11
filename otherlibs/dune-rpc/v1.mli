@@ -231,6 +231,25 @@ module Diagnostic : sig
   end
 end
 
+module Pending_promotion : sig
+  type kind =
+    [ `File
+    | `Create_directory
+    | `Delete
+    ]
+
+  type t
+
+  (** Absolute path to the target in the source tree. *)
+  val source : t -> string
+
+  (** Absolute path to the correction file in the build directory, when
+      [kind] is [`File]. *)
+  val correction : t -> string option
+
+  val kind : t -> kind
+end
+
 module Progress : sig
   type t =
     | Waiting
@@ -341,6 +360,12 @@ module Request : sig
 
   (** Promote a file. *)
   val promote : (Path.t, unit) t
+
+  (** List all currently pending promotions. *)
+  val pending_promotions : (unit, Pending_promotion.t list) t
+
+  (** Discard pending promotion entries without applying them to source files. *)
+  val discard_promotions : ([ `All | `These of Path.t list ], unit) t
 
   (** Returns the location of the build directory for the current build. *)
   val build_dir : (unit, Path.t) t

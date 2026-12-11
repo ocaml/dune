@@ -529,6 +529,48 @@ let handler (t : t Fdecl.t) : unit Handler.t =
     Handler.implement_request rpc Procedures.Public.promote f
   in
   let () =
+    let f _ () =
+      Diff_promotion.pending ()
+      |> List.map ~f:(fun (op : Diff_promotion.op) ->
+        match op with
+        | File file ->
+          { Dune_rpc.Pending_promotion.source =
+              Path.to_absolute_filename (Path.source (Diff_promotion.File.source file))
+          ; correction =
+              Some (Path.to_absolute_filename (Diff_promotion.File.correction_file file))
+          ; kind = `File
+          }
+        | Create_directory dir ->
+          { Dune_rpc.Pending_promotion.source =
+              Path.to_absolute_filename (Path.source dir)
+          ; correction = None
+          ; kind = `Create_directory
+          }
+        | Delete (_, path) ->
+          { Dune_rpc.Pending_promotion.source =
+              Path.to_absolute_filename (Path.source path)
+          ; correction = None
+          ; kind = `Delete
+          })
+      |> Fiber.return
+    in
+    Handler.implement_request rpc Procedures.Public.pending_promotions f
+  in
+  let () =
+    let f _ targets =
+      let files_to_promote =
+        match targets with
+        | `All -> Dune_rpc.Files_to_promote.All
+        | `These paths ->
+          Dune_rpc.Files_to_promote.These
+            (List.map paths ~f:For_handlers.source_path_of_string)
+      in
+      Diff_promotion.discard files_to_promote;
+      Fiber.return ()
+    in
+    Handler.implement_request rpc Procedures.Public.discard_promotions f
+  in
+  let () =
     let f _ () = Fiber.return Path.Build.(to_string root) in
     Handler.implement_request rpc Procedures.Public.build_dir f
   in

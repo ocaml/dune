@@ -172,6 +172,7 @@ module Lifecycle : sig
 
     val run : t -> unit Fiber.t
     val stop : t -> unit Fiber.t
+    val current_where : unit -> Where.t option
   end
   with type handler := t
 

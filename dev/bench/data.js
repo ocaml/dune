@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796957736288,
+  "lastUpdate": 1796958015143,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -516695,6 +516695,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43128943113333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a5005a80ed1d9b7af13ecfa1ae4244640aebf42b",
+          "message": "ci: run the core tests everywhere and each shard once, on Linux (#17718)\n\nCI runs the core tests on every platform and each external project's\ntests once, on Linux:\n\n- `nix-test` (Linux) runs `make test-core` instead of `make test`.\n- The macOS opam job runs `make test-core` instead of `make test`\n(`ci/opam-ci.sh`). Windows still runs `@runtest-windows`.\n- `nix-shard` gains one entry per remaining shard: melange, js_of_ocaml,\nodoc, menhir, ctypes, utop, mdx and cinaps, each `nix develop -i -s CI\ntrue -c make test-<shard>` (the same shell and flags `nix-test` used).\nRocq, Rocq native, wasm and OxCaml are unchanged. On pull requests the\nnew entries wait for `nix-test`, like the others.\n- The CI section of `doc/hacking.rst` says so.\n\nCoverage is unchanged: `@runtest-core` plus the shard aliases is\n`@runtest` (checked by `repository-lint.t` in #17712), and every shard\nalias now runs in exactly one job. The macOS job should get noticeably\nshorter, since it no longer runs the ~460 shard tests; its opam\ndependency install could be trimmed in a follow-up.\n\nChecked: the generated workflows match the template, the YAML parses,\nshellcheck is clean, `dune build @fmt`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T03:33:26+01:00",
+          "tree_id": "9ab08c6398c1fc16f90cf138fff1e032794a685b",
+          "url": "https://github.com/ocaml/dune/commit/a5005a80ed1d9b7af13ecfa1ae4244640aebf42b"
+        },
+        "date": 1796958013472,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.103275524673336,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4786019287066667,
             "unit": "seconds"
           }
         ]

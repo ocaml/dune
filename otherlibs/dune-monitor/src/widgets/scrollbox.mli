@@ -9,6 +9,9 @@ end
 type t =
   { ui : Ui.t
   ; vscroll : dir:[ `Up | `Down ] -> unit
+  ; vscroll_page : dir:[ `Up | `Down ] -> unit
+  ; scroll_top : unit -> unit
+  ; scroll_bottom : unit -> unit
   ; hscroll : dir:[ `Left | `Right ] -> unit
   }
 

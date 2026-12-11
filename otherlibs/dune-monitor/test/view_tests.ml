@@ -286,6 +286,12 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
      ; `ASCII '?'
      ; `Arrow `Down
      ; `Arrow `Up
+     ; `Page `Down
+     ; `Page `Up
+     ; `Home
+     ; `End
+     ; `ASCII 'g'
+     ; `ASCII 'G'
     |]
   in
   let sample_trace i =

@@ -93,6 +93,9 @@ let vscrollbar visible total offset ~set =
 type t =
   { ui : Ui.t
   ; vscroll : dir:[ `Down | `Up ] -> unit
+  ; vscroll_page : dir:[ `Down | `Up ] -> unit
+  ; scroll_top : unit -> unit
+  ; scroll_bottom : unit -> unit
   ; hscroll : dir:[ `Right | `Left ] -> unit
   }
 
@@ -127,35 +130,59 @@ let make (state_var : State.t Lwd.var) t =
         (Ui.shift_area state_x state_y (Ui.join_z Ui.empty b))
     in
     let set_vscroll y =
+      let y = adjust_offset state_h bh y in
       let state = Lwd.peek state_var in
       if state.y <> y then Lwd.set state_var { state with y }
     in
     let set_hscroll x =
+      let x = adjust_offset state_w bw x in
       let state = Lwd.peek state_var in
       if state.x <> x then Lwd.set state_var { state with x }
     in
+    let vscroll_page ~dir =
+      let step = max 1 (state_h - 1) in
+      match dir with
+      | `Down -> set_vscroll (state_y + step)
+      | `Up -> set_vscroll (state_y - step)
+    in
+    let scroll_top () = set_vscroll 0 in
+    let scroll_bottom () = set_vscroll (max 0 (bh - state_h)) in
     let ( <-> ) = Ui.join_y
     and ( <|> ) = Ui.join_x in
-    ( (match hvisible, vvisible with
-       | false, false -> body
-       | false, true -> crop body <|> vscrollbar state_h bh state_y ~set:set_vscroll
-       | true, false -> crop body <-> hscrollbar state_w bw state_x ~set:set_hscroll
-       | true, true ->
-         crop body
-         <|> vscrollbar state_h bh state_y ~set:set_vscroll
-         <-> (hscrollbar state_w bw state_x ~set:set_hscroll <|> Ui.space 1 1))
+    let box =
+      match hvisible, vvisible with
+      | false, false -> body
+      | false, true -> crop body <|> vscrollbar state_h bh state_y ~set:set_vscroll
+      | true, false -> crop body <-> hscrollbar state_w bw state_x ~set:set_hscroll
+      | true, true ->
+        crop body
+        <|> vscrollbar state_h bh state_y ~set:set_vscroll
+        <-> (hscrollbar state_w bw state_x ~set:set_hscroll <|> Ui.space 1 1)
+    in
+    ( box
     , scroll state_h state_y ~set:set_vscroll
+    , vscroll_page
+    , scroll_top
+    , scroll_bottom
     , scroll state_w state_x ~set:set_hscroll )
   in
   let open Lwd_syntax in
   let+ ui = t
   and+ size = Lwd.get state_var in
-  let box, vscroll, hscroll = compose_bars ui size in
+  let box, vscroll, vscroll_page, scroll_top, scroll_bottom, hscroll =
+    compose_bars ui size
+  in
   let mouse_handler ~x:_ ~y:_ = function
     | `Scroll ((`Up | `Down) as dir) ->
       vscroll ~dir;
       `Handled
     | _ -> `Unhandled
   in
-  { ui = measure_size box |> Ui.mouse_area mouse_handler; vscroll; hscroll }
+  { ui = measure_size box |> Ui.mouse_area mouse_handler
+  ; vscroll
+  ; vscroll_page
+  ; scroll_top
+  ; scroll_bottom
+  ; hscroll
+  }
 ;;

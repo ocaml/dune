@@ -10,18 +10,30 @@ let dim_attr = A.(fg lightblack)
 let error_attr = A.(st bold ++ fg red)
 let ok_attr = A.(fg green)
 
-let scroll_keyboard_handler ~vscroll ~hscroll : Ui.key -> Ui.may_handle = function
+let scroll_keyboard_handler (sb : Scrollbox.t) : Ui.key -> Ui.may_handle = function
   | (`Arrow `Down | `ASCII 'j'), _ ->
-    vscroll ~dir:`Down;
+    sb.vscroll ~dir:`Down;
     `Handled
   | (`Arrow `Up | `ASCII 'k'), _ ->
-    vscroll ~dir:`Up;
+    sb.vscroll ~dir:`Up;
+    `Handled
+  | `Page `Down, _ ->
+    sb.vscroll_page ~dir:`Down;
+    `Handled
+  | `Page `Up, _ ->
+    sb.vscroll_page ~dir:`Up;
+    `Handled
+  | (`Home | `ASCII 'g'), _ ->
+    sb.scroll_top ();
+    `Handled
+  | (`End | `ASCII 'G'), _ ->
+    sb.scroll_bottom ();
     `Handled
   | (`Arrow `Left | `ASCII 'h'), _ ->
-    hscroll ~dir:`Left;
+    sb.hscroll ~dir:`Left;
     `Handled
   | (`Arrow `Right | `ASCII 'l'), _ ->
-    hscroll ~dir:`Right;
+    sb.hscroll ~dir:`Right;
     `Handled
   | _ -> `Unhandled
 ;;
@@ -176,15 +188,15 @@ module Diagnostics_view = struct
         Ui.vcat
           (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
     in
-    let+ { ui; vscroll; hscroll } = Scrollbox.make scrollbox_state image in
+    let+ sb = Scrollbox.make scrollbox_state image in
     let keyboard_handler key =
       match key with
       | `ASCII 'm', _ ->
         update_collapse Collapse_state.toggle_all;
         `Handled
-      | key -> scroll_keyboard_handler ~vscroll ~hscroll key
+      | key -> scroll_keyboard_handler sb key
     in
-    ui |> Ui.keyboard_area keyboard_handler
+    sb.ui |> Ui.keyboard_area keyboard_handler
   ;;
 end
 
@@ -233,8 +245,8 @@ module Jobs_view = struct
         in
         Ui.atom (I.vcat (header :: rule :: rows))
     in
-    let+ { ui; vscroll; hscroll } = Scrollbox.make scrollbox_state content in
-    ui |> Ui.keyboard_area (scroll_keyboard_handler ~vscroll ~hscroll)
+    let+ sb = Scrollbox.make scrollbox_state content in
+    sb.ui |> Ui.keyboard_area (scroll_keyboard_handler sb)
   ;;
 end
 
@@ -297,8 +309,8 @@ module Trace_view = struct
         Ui.atom (I.vcat rows)
     in
     let+ header = header
-    and+ { ui; vscroll; hscroll } = Scrollbox.make scrollbox_state content in
-    Ui.vcat [ header; ui ] |> Ui.keyboard_area (scroll_keyboard_handler ~vscroll ~hscroll)
+    and+ sb = Scrollbox.make scrollbox_state content in
+    Ui.vcat [ header; sb.ui ] |> Ui.keyboard_area (scroll_keyboard_handler sb)
   ;;
 end
 
@@ -362,7 +374,7 @@ let document ~state ~term_size ~on_quit =
       [ "Press 'q' to quit"
       ; "Press '?' to toggle this screen"
       ; "Press '1' / '2' / '3' or Tab to switch panes"
-      ; "Navigate with the mouse or arrow keys (or vim bindings)"
+      ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
       ; "Press 'm' to expand / collapse all diagnostics"
       ]
     in

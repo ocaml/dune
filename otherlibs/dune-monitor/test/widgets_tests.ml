@@ -2,7 +2,6 @@ open Stdune
 open Test_helpers
 module Scrollbox = Dune_monitor.Scrollbox
 module Help_box = Dune_monitor.Help_box
-module Button = Dune_monitor.Button
 module Renderer = Nottui.Renderer
 module Ui = Nottui.Ui
 module I = Notty.I
@@ -587,23 +586,6 @@ let%expect_test "help toggles and dismisses on keyboard and mouse input" =
     hidden: false
     click handled: true
     hidden: true |}]
-;;
-
-let%expect_test "buttons invoke their action and leave unrelated keys unhandled" =
-  let count = ref 0 in
-  let ui = Button.of_ (Ui.atom (I.string A.empty "?")) (fun () -> incr count) in
-  let renderer = Renderer.make () in
-  Renderer.update renderer (1, 1) ui;
-  printfn
-    "click handled: %b"
-    (Renderer.dispatch_mouse renderer (`Press `Left, (0, 0), []) = `Handled);
-  printfn "count: %d" !count;
-  printfn "key handled: %b" (Renderer.dispatch_key renderer (`ASCII 'x', []) = `Handled);
-  [%expect
-    {|
-    click handled: true
-    count: 1
-    key handled: false |}]
 ;;
 
 let%expect_test "single scrollbars and cross-axis scrollbar visibility" =

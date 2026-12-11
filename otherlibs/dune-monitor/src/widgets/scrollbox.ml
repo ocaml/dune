@@ -11,12 +11,7 @@ module State = struct
   let init = { width = 0; height = 0; x = 0; y = 0 }
 end
 
-let adjust_offset visible total off =
-  let off = if off + visible > total then total - visible else off in
-  let off = if off < 0 then 0 else off in
-  off
-;;
-
+let adjust_offset visible total off = max 0 (min off (total - visible))
 let decr_if x cond = if cond then max 0 (x - 1) else x
 
 module Thumb_image = struct
@@ -78,10 +73,15 @@ let scroll_delta visible dir =
   dir * max 1 (visible / scrollbar_wheel_step)
 ;;
 
-let scrollbar axis visible total offset ~current_offset ~set ~mouse_position =
+let scrollbar axis visible total offset ~current_offset ~set =
   if visible <= 0 || total <= visible
   then Ui.empty
   else (
+    let axis_coord ~x ~y =
+      match axis with
+      | `Horizontal -> x
+      | `Vertical -> y
+    in
     let scale value ~from ~into =
       int_of_float ((float_of_int value /. float_of_int from *. float_of_int into) +. 0.5)
     in
@@ -93,7 +93,7 @@ let scrollbar axis visible total offset ~current_offset ~set ~mouse_position =
     let origin = ref 0 in
     let mouse_handler ~x ~y = function
       | `Left ->
-        let position = mouse_position ~x ~y in
+        let position = axis_coord ~x ~y in
         let cur = current_offset () in
         let start = thumb_start cur in
         let cell = 8 * position in
@@ -116,7 +116,7 @@ let scrollbar axis visible total offset ~current_offset ~set ~mouse_position =
           let previous = ref position in
           `Grab
             ( (fun ~x ~y ->
-                let cursor = mouse_position ~x ~y - origin in
+                let cursor = axis_coord ~x ~y - origin in
                 if travel > 0 && cursor <> !previous
                 then (
                   previous := cursor;
@@ -139,29 +139,7 @@ let scrollbar axis visible total offset ~current_offset ~set ~mouse_position =
     let start = thumb_start offset in
     let image = Thumb_image.render axis ~visible ~start ~stop:(start + length) in
     Ui.mouse_area mouse_handler (Ui.atom image)
-    |> Ui.permanent_sensor (fun ~x ~y ~w:_ ~h:_ () -> origin := mouse_position ~x ~y))
-;;
-
-let hscrollbar visible total offset ~current_offset ~set =
-  scrollbar
-    `Horizontal
-    visible
-    total
-    offset
-    ~current_offset
-    ~set
-    ~mouse_position:(fun ~x ~y:_ -> x)
-;;
-
-let vscrollbar visible total offset ~current_offset ~set =
-  scrollbar
-    `Vertical
-    visible
-    total
-    offset
-    ~current_offset
-    ~set
-    ~mouse_position:(fun ~x:_ ~y -> y)
+    |> Ui.permanent_sensor (fun ~x ~y ~w:_ ~h:_ () -> origin := axis_coord ~x ~y))
 ;;
 
 type t =
@@ -193,74 +171,76 @@ let make (state_var : State.t Lwd.var) t =
     if state.width <> width || state.height <> height || state.x <> x || state.y <> y
     then Lwd.set state_var { width; height; x; y }
   in
-  let measure_size ~bw ~bh body =
-    Ui.size_sensor (update_size ~bw ~bh) (Ui.resize ~w:0 ~h:0 ~sw:1 ~sh:1 body)
-  in
-  let compose_bars body (state : State.t) =
-    let bw, bh = Ui.layout_width body, Ui.layout_height body in
-    let hvisible, vvisible, state_w, state_h =
-      compute_layout ~bw ~bh ~width:state.width ~height:state.height
-    in
-    let state_x = adjust_offset state_w bw state.x in
-    let state_y = adjust_offset state_h bh state.y in
-    (* Wrapping [body] with [Ui.join_z Ui.empty] allocates a fresh UI node with
-       an empty render cache so [Ui.shift_area] does not inherit a stale cached
-       unshifted image from [body]. *)
-    let crop b =
-      Ui.resize
-        ~sw:1
-        ~sh:1
-        ~w:0
-        ~h:0
-        (Ui.shift_area state_x state_y (Ui.join_z Ui.empty b))
-    in
-    let current_x () = adjust_offset state_w bw (Lwd.peek state_var).x in
-    let current_y () = adjust_offset state_h bh (Lwd.peek state_var).y in
-    let set_vscroll y =
-      let y = adjust_offset state_h bh y in
-      let state = Lwd.peek state_var in
-      if state.y <> y then Lwd.set state_var { state with y }
-    in
-    let set_hscroll x =
-      let x = adjust_offset state_w bw x in
-      let state = Lwd.peek state_var in
-      if state.x <> x then Lwd.set state_var { state with x }
-    in
-    let vscroll ~dir = set_vscroll (current_y () + scroll_delta state_h dir) in
-    let hscroll ~dir = set_hscroll (current_x () + scroll_delta state_w dir) in
-    let vscroll_page ~dir =
-      let step = page_step state_h in
-      match dir with
-      | `Down -> set_vscroll (current_y () + step)
-      | `Up -> set_vscroll (current_y () - step)
-    in
-    let scroll_top () = set_vscroll 0 in
-    let scroll_bottom () = set_vscroll (max 0 (bh - state_h)) in
-    let scroll_to ~y = set_vscroll y in
-    let ( <-> ) = Ui.join_y
-    and ( <|> ) = Ui.join_x in
-    let box =
-      match hvisible, vvisible with
-      | false, false -> body
-      | false, true ->
-        crop body
-        <|> vscrollbar state_h bh state_y ~current_offset:current_y ~set:set_vscroll
-      | true, false ->
-        crop body
-        <-> hscrollbar state_w bw state_x ~current_offset:current_x ~set:set_hscroll
-      | true, true ->
-        crop body
-        <|> vscrollbar state_h bh state_y ~current_offset:current_y ~set:set_vscroll
-        <-> (hscrollbar state_w bw state_x ~current_offset:current_x ~set:set_hscroll
-             <|> Ui.space 1 1)
-    in
-    bw, bh, box, vscroll, vscroll_page, scroll_top, scroll_bottom, scroll_to, hscroll
-  in
   let open Lwd_syntax in
-  let+ ui = t
-  and+ size = Lwd.get state_var in
-  let bw, bh, box, vscroll, vscroll_page, scroll_top, scroll_bottom, scroll_to, hscroll =
-    compose_bars ui size
+  let+ body = t
+  and+ state = Lwd.get state_var in
+  let bw, bh = Ui.layout_width body, Ui.layout_height body in
+  let hvisible, vvisible, state_w, state_h =
+    compute_layout ~bw ~bh ~width:state.width ~height:state.height
+  in
+  let state_x = adjust_offset state_w bw state.x in
+  let state_y = adjust_offset state_h bh state.y in
+  (* Wrapping [body] with [Ui.join_z Ui.empty] allocates a fresh UI node with
+     an empty render cache so [Ui.shift_area] does not inherit a stale cached
+     unshifted image from [body]. *)
+  let crop b =
+    Ui.resize ~sw:1 ~sh:1 ~w:0 ~h:0 (Ui.shift_area state_x state_y (Ui.join_z Ui.empty b))
+  in
+  let current_x () = adjust_offset state_w bw (Lwd.peek state_var).x in
+  let current_y () = adjust_offset state_h bh (Lwd.peek state_var).y in
+  let set_vscroll y =
+    let y = adjust_offset state_h bh y in
+    let state = Lwd.peek state_var in
+    if state.y <> y then Lwd.set state_var { state with y }
+  in
+  let set_hscroll x =
+    let x = adjust_offset state_w bw x in
+    let state = Lwd.peek state_var in
+    if state.x <> x then Lwd.set state_var { state with x }
+  in
+  let vscroll ~dir = set_vscroll (current_y () + scroll_delta state_h dir) in
+  let hscroll ~dir = set_hscroll (current_x () + scroll_delta state_w dir) in
+  let vscroll_page ~dir =
+    let step = page_step state_h in
+    match dir with
+    | `Down -> set_vscroll (current_y () + step)
+    | `Up -> set_vscroll (current_y () - step)
+  in
+  let scroll_top () = set_vscroll 0 in
+  let scroll_bottom () = set_vscroll (max 0 (bh - state_h)) in
+  let scroll_to ~y = set_vscroll y in
+  let ( <-> ) = Ui.join_y
+  and ( <|> ) = Ui.join_x in
+  let box =
+    match hvisible, vvisible with
+    | false, false -> body
+    | _ ->
+      let content =
+        if vvisible
+        then
+          crop body
+          <|> scrollbar
+                `Vertical
+                state_h
+                bh
+                state_y
+                ~current_offset:current_y
+                ~set:set_vscroll
+        else crop body
+      in
+      if hvisible
+      then (
+        let hbar =
+          scrollbar
+            `Horizontal
+            state_w
+            bw
+            state_x
+            ~current_offset:current_x
+            ~set:set_hscroll
+        in
+        content <-> if vvisible then hbar <|> Ui.space 1 1 else hbar)
+      else content
   in
   let mouse_handler ~x:_ ~y:_ = function
     | `Scroll ((`Up | `Down) as dir) ->
@@ -268,12 +248,9 @@ let make (state_var : State.t Lwd.var) t =
       `Handled
     | _ -> `Unhandled
   in
-  { ui = measure_size ~bw ~bh box |> Ui.mouse_area mouse_handler
-  ; vscroll
-  ; vscroll_page
-  ; scroll_top
-  ; scroll_bottom
-  ; scroll_to
-  ; hscroll
-  }
+  let ui =
+    Ui.size_sensor (update_size ~bw ~bh) (Ui.resize ~w:0 ~h:0 ~sw:1 ~sh:1 box)
+    |> Ui.mouse_area mouse_handler
+  in
+  { ui; vscroll; vscroll_page; scroll_top; scroll_bottom; scroll_to; hscroll }
 ;;

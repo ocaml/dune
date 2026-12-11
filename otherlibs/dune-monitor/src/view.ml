@@ -1352,6 +1352,16 @@ let render_progress_bar ~width fraction =
     ]
 ;;
 
+let on_left_click ui f =
+  Ui.mouse_area
+    (fun ~x:_ ~y:_ -> function
+       | `Left ->
+         f ();
+         `Handled
+       | _ -> `Unhandled)
+    ui
+;;
+
 let tab_bar ~state ~term_size =
   let+ active = Monitor_state.active_tab state
   and+ diags = Monitor_state.diagnostics state
@@ -1367,7 +1377,7 @@ let tab_bar ~state ~term_size =
     let text =
       Printf.sprintf " [%d] %s (%s) " idx (Monitor_state.Tab.label tab) count_str
     in
-    Button.of_
+    on_left_click
       (Ui.atom (I.string attr text))
       (fun () -> Monitor_state.set_active_tab state tab)
   in
@@ -1416,7 +1426,7 @@ let status_bar ~state ~term_size ~toggle_help =
         ; I.uchar helper_attr (Uchar.of_char ']') 1 1
         ]
     in
-    Button.of_ (Ui.atom image) toggle_help
+    on_left_click (Ui.atom image) toggle_help
   in
   let+ { Drawing.Size.width = w; _ } = term_size
   and+ pp = Monitor_state.status_pp state in

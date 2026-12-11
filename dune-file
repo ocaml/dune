@@ -20,7 +20,7 @@
   (alias_rec boot/runtest)
   (alias_rec doc/runtest)
   (alias_rec example/runtest)
-  (alias_rec otherlibs/runtest)
+  (alias_rec otherlibs/otherlibs-core-tests)
   (alias_rec src/runtest)
   (alias_rec test/expect-tests/runtest)
   (alias_rec test/unit-tests/runtest)

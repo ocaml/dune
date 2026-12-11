@@ -254,7 +254,8 @@ Aliases, defined in the root ``dune-file``:
    ``DUNE_WASM_TEST=enable``; OxCaml needs an OxCaml compiler.
 
 ``@runtest-core``
-   Everything except the shards. It lists its directories; add new ones there.
+   Everything except the shards. Add new core directories to the root
+   ``dune-file``, or to ``otherlibs/dune`` for libraries under ``otherlibs/``.
 
 ``@runtest-<shard>``
    One shard.

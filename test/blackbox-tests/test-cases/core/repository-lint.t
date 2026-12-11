@@ -122,14 +122,29 @@ test-cases is the directory of an external project's tests (a shard).
   utop
   wasmoo
 
-Every cram test is part of either @runtest-core or a shard, as listed in the
-root dune-file.
+Every directory in otherlibs belongs to exactly one test shard, even if it
+has no cram tests. Expand the otherlibs-core-tests alias from otherlibs/dune when
+reading the root shard definitions.
 
   $ aliases=$TMPDIR/aliases
-  $ awk '/^ \(name /{ core = $2 == "runtest-core)" }
-  >      /\(alias_rec /{ sub(/.*\(alias_rec /, ""); sub(/\/runtest.*/, "")
-  >                      print (core ? "core" : "shard"), $0 }' \
-  >   dune-file > "$aliases"
+  $ awk 'FNR == NR {
+  >        if ($1 == "(subdir" && $3 == "(include" && $4 == "../otherlibs-core-tests.inc))")
+  >          dirs[++n] = $2
+  >        next
+  >      }
+  >      /^ \(name / { shard = ($2 == "runtest-core)" ? "core" : "shard") }
+  >      /\(alias_rec otherlibs\/otherlibs-core-tests\)/ {
+  >        for (i = 1; i <= n; i++) print shard, "otherlibs/" dirs[i]
+  >      }
+  >      /\(alias_rec .*\/runtest\)/ {
+  >        sub(/.*\(alias_rec /, ""); sub(/\/runtest.*/, ""); print shard, $0
+  >      }' RS='' otherlibs/dune RS='\n' dune-file > "$aliases"
+  $ printf '%s\n' otherlibs/*/ | sed 's,/$,,' | LC_ALL=C sort > "$TMPDIR/dirs"
+  $ awk '$2 ~ /^otherlibs\/[^/]+$/ { print $2 }' "$aliases" | LC_ALL=C sort \
+  >   | diff -u "$TMPDIR/dirs" -
+
+Every cram test is part of either @runtest-core or a shard.
+
   $ find . -name '.cram.*' -prune -o -name '*.t' -print -prune \
   >   | sed 's,^\./,,' | while read -r t; do
   >   in=$(awk -v t="$t" 'index(t, $2 "/") == 1 { print $1 }' "$aliases" \

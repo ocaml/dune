@@ -36,20 +36,19 @@ let release_active { term; input_fd; events } =
   Lwt.finalize
     (fun () ->
        let* () = Notty_lwt.Term.release term in
-       let rec drain () =
-         let* next = Lwt_stream.get events in
-         match next with
-         | Some _ -> drain ()
-         | None -> Lwt.return_unit
-       in
-       let* () = drain () in
+       let* () = Lwt_stream.iter ignore events in
        let* () = Lwt_stream.closed events in
        Lwt.pause ())
     (fun () -> Lwt_unix.close input_fd)
 ;;
 
-let run ~state ~workspace_root ~quit ~on_quit =
-  let initial = create_active_term () in
+let run ~state ~quit ~on_quit =
+  let initial =
+    try create_active_term () with
+    | exn ->
+      on_quit ();
+      raise exn
+  in
   let term_state = ref (Active initial) in
   let term_mutex = Lwt_mutex.create () in
   let close_term () =
@@ -111,67 +110,67 @@ let run ~state ~workspace_root ~quit ~on_quit =
          Lwt_condition.broadcast resumed ();
          schedule_refresh ()
        in
-       let signal_handlers = ref [] in
-       let register_signal sig_num f =
-         signal_handlers := Lwt_unix.on_signal sig_num f :: !signal_handlers
+       let sigtstp_handler =
+         Lwt_unix.on_signal Sys.sigtstp (fun _ ->
+           match !term_state with
+           | Active active when Lwt.is_sleeping quit ->
+             let suspending = { active; resumed_during_suspend = false } in
+             term_state := Suspending suspending;
+             Lwt.async (fun () ->
+               Lwt.catch
+                 (fun () ->
+                    Lwt_mutex.with_lock term_mutex (fun () ->
+                      match !term_state with
+                      | Suspending cur when Stdlib.( == ) cur suspending ->
+                        let* () =
+                          Lwt.catch
+                            (fun () -> release_active cur.active)
+                            (fun exn ->
+                               term_state := Closed;
+                               Lwt.fail exn)
+                        in
+                        term_state := Suspended;
+                        if not (Lwt.is_sleeping quit)
+                        then (
+                          term_state := Closed;
+                          Lwt.return_unit)
+                        else if cur.resumed_during_suspend
+                        then (
+                          restore_active ();
+                          Lwt.return_unit)
+                        else (
+                          Unix.kill (Unix.getpid ()) Sys.sigstop;
+                          Lwt.return_unit)
+                      | Active _ | Suspending _ | Suspended | In_editor | Closed ->
+                        Lwt.return_unit))
+                 (fun _ ->
+                    on_quit ();
+                    Lwt.return_unit))
+           | Active _ | Suspending _ | Suspended | In_editor | Closed -> ())
+       in
+       let sigcont_handler =
+         Lwt_unix.on_signal Sys.sigcont (fun _ ->
+           match !term_state with
+           | Suspending s -> s.resumed_during_suspend <- true
+           | Suspended ->
+             Lwt.async (fun () ->
+               Lwt.catch
+                 (fun () ->
+                    let* () = Lwt.pause () in
+                    Lwt_mutex.with_lock term_mutex (fun () ->
+                      match !term_state with
+                      | Suspended when Lwt.is_sleeping quit ->
+                        restore_active ();
+                        Lwt.return_unit
+                      | Active _ | Suspending _ | Suspended | In_editor | Closed ->
+                        Lwt.return_unit))
+                 (fun _ ->
+                    on_quit ();
+                    Lwt.return_unit))
+           | Active _ | In_editor | Closed -> ())
        in
        Lwt.finalize
          (fun () ->
-            register_signal Sys.sigtstp (fun _ ->
-              match !term_state with
-              | Active active when Lwt.is_sleeping quit ->
-                let suspending = { active; resumed_during_suspend = false } in
-                term_state := Suspending suspending;
-                Lwt.async (fun () ->
-                  Lwt.catch
-                    (fun () ->
-                       Lwt_mutex.with_lock term_mutex (fun () ->
-                         match !term_state with
-                         | Suspending cur when Stdlib.( == ) cur suspending ->
-                           let* () =
-                             Lwt.catch
-                               (fun () -> release_active cur.active)
-                               (fun exn ->
-                                  term_state := Closed;
-                                  Lwt.fail exn)
-                           in
-                           term_state := Suspended;
-                           if not (Lwt.is_sleeping quit)
-                           then (
-                             term_state := Closed;
-                             Lwt.return_unit)
-                           else if cur.resumed_during_suspend
-                           then (
-                             restore_active ();
-                             Lwt.return_unit)
-                           else (
-                             Unix.kill (Unix.getpid ()) Sys.sigstop;
-                             Lwt.return_unit)
-                         | Active _ | Suspending _ | Suspended | In_editor | Closed ->
-                           Lwt.return_unit))
-                    (fun _ ->
-                       on_quit ();
-                       Lwt.return_unit))
-              | Active _ | Suspending _ | Suspended | In_editor | Closed -> ());
-            register_signal Sys.sigcont (fun _ ->
-              match !term_state with
-              | Suspending s -> s.resumed_during_suspend <- true
-              | Suspended ->
-                Lwt.async (fun () ->
-                  Lwt.catch
-                    (fun () ->
-                       let* () = Lwt.pause () in
-                       Lwt_mutex.with_lock term_mutex (fun () ->
-                         match !term_state with
-                         | Suspended when Lwt.is_sleeping quit ->
-                           restore_active ();
-                           Lwt.return_unit
-                         | Active _ | Suspending _ | Suspended | In_editor | Closed ->
-                           Lwt.return_unit))
-                    (fun _ ->
-                       on_quit ();
-                       Lwt.return_unit))
-              | Active _ | In_editor | Closed -> ());
             let rec event_loop () =
               match !term_state with
               | Closed -> Lwt.return_unit
@@ -203,15 +202,12 @@ let run ~state ~workspace_root ~quit ~on_quit =
                     | Closed -> Lwt.return_unit)
                  | `Event (Some (`Resize size)) ->
                    Lwd.set term_size (Drawing.Size.of_pair size);
-                   if Lwd.is_damaged root then ignore (sync_renderer () : I.t);
                    event_loop ()
                  | `Event (Some (#Notty.Unescape.event as event)) ->
                    if Lwd.is_damaged root then ignore (sync_renderer () : I.t);
                    let event = (event : Notty.Unescape.event :> Ui.event) in
                    ignore
                      (Renderer.dispatch_event renderer event : [ `Handled | `Unhandled ]);
-                   if Lwd.is_damaged root && Lwt.is_sleeping quit
-                   then ignore (sync_renderer () : I.t);
                    event_loop ())
             in
             let rec render_loop () =
@@ -240,6 +236,11 @@ let run ~state ~workspace_root ~quit ~on_quit =
                 then Monitor_state.set_now state (Time.now ());
                 clock_loop ()
             in
+            let set_error_toast message =
+              Monitor_state.set_toast
+                state
+                (Some { Monitor_state.Toast.kind = Error; message })
+            in
             let run_in_editor cmd =
               let* entered =
                 Lwt_mutex.with_lock term_mutex (fun () ->
@@ -259,10 +260,7 @@ let run ~state ~workspace_root ~quit ~on_quit =
                      let+ res = Editor.run cmd in
                      match res with
                      | Ok () -> ()
-                     | Error message ->
-                       Monitor_state.set_toast
-                         state
-                         (Some { Monitor_state.Toast.kind = Error; message }))
+                     | Error message -> set_error_toast message)
                   (fun () ->
                      Lwt_mutex.with_lock term_mutex (fun () ->
                        match !term_state with
@@ -282,42 +280,19 @@ let run ~state ~workspace_root ~quit ~on_quit =
               match next with
               | `Quit | `Open None -> Lwt.return_unit
               | `Open (Some loc) ->
+                let workspace_root =
+                  match Monitor_state.current_workspace_root state with
+                  | Some root -> root
+                  | None -> Path.External.cwd ()
+                in
                 let* () =
-                  match Editor.resolve_editor ~env:Sys.getenv_opt with
-                  | None ->
-                    Monitor_state.set_toast
-                      state
-                      (Some
-                         { Monitor_state.Toast.kind = Error
-                         ; message = "Set $VISUAL or $EDITOR to open files."
-                         });
+                  match
+                    Editor.command_for_loc ~env:Sys.getenv_opt ~workspace_root loc
+                  with
+                  | Error message ->
+                    set_error_toast message;
                     Lwt.return_unit
-                  | Some editor ->
-                    let active_root =
-                      Option.value
-                        (Monitor_state.current_workspace_root state)
-                        ~default:workspace_root
-                    in
-                    (match Editor.target_of_loc ~workspace_root:active_root loc with
-                     | None ->
-                       Monitor_state.set_toast
-                         state
-                         (Some
-                            { Monitor_state.Toast.kind = Error
-                            ; message = "Selected diagnostic has no file path."
-                            });
-                       Lwt.return_unit
-                     | Some target ->
-                       (match Editor.build_command ~editor target with
-                        | None ->
-                          Monitor_state.set_toast
-                            state
-                            (Some
-                               { Monitor_state.Toast.kind = Error
-                               ; message = "Invalid $VISUAL/$EDITOR value."
-                               });
-                          Lwt.return_unit
-                        | Some cmd -> run_in_editor cmd))
+                  | Ok cmd -> run_in_editor cmd
                 in
                 editor_loop ()
             in
@@ -334,7 +309,8 @@ let run ~state ~workspace_root ~quit ~on_quit =
               ; with_quit_on_error editor_loop
               ])
          (fun () ->
-            List.iter !signal_handlers ~f:Lwt_unix.disable_signal_handler;
+            Lwt_unix.disable_signal_handler sigtstp_handler;
+            Lwt_unix.disable_signal_handler sigcont_handler;
             push_refresh None;
             Lwd.quick_release root;
             Lwt.return_unit))

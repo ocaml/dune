@@ -43,13 +43,12 @@ let refresh t =
   print_status t
 ;;
 
-let print_disconnected t =
-  t.last_status <- None;
-  let msg = User_error.make [ Pp.text "Lost connection to server." ] in
-  print_pp ~output:t.output (User_message.pp msg)
-;;
-
 let print_error ~output text =
   let msg = User_error.make [ Pp.text text ] in
   print_pp ~output (User_message.pp msg)
+;;
+
+let print_disconnected t =
+  t.last_status <- None;
+  print_error ~output:t.output "Lost connection to server."
 ;;

@@ -36,37 +36,32 @@ let target_of_loc ~workspace_root (loc : Lexbuf.Loc.t) =
     Some { file; line })
 ;;
 
-let split_words s =
-  String.split_on_char s ~sep:' '
-  |> List.concat_map ~f:(String.split_on_char ~sep:'\t')
-  |> List.filter ~f:(fun part -> not (String.is_empty part))
-;;
-
-let uses_goto_flag prog =
-  match Filename.basename prog with
-  | "code" | "code-insiders" | "cursor" | "codium" -> true
-  | _ -> false
-;;
-
-let uses_colon_line prog =
-  match Filename.basename prog with
-  | "subl" | "zed" | "hx" | "helix" -> true
-  | _ -> false
-;;
-
 let build_command ~editor { file; line } =
-  match split_words editor with
+  match String.extract_blank_separated_words editor with
   | [] -> None
   | prog :: extra ->
     let file_s = Path.External.to_string file in
     let target_args =
-      match line with
-      | None -> [ file_s ]
-      | Some l when uses_goto_flag prog -> [ "--goto"; Printf.sprintf "%s:%d" file_s l ]
-      | Some l when uses_colon_line prog -> [ Printf.sprintf "%s:%d" file_s l ]
-      | Some l -> [ Printf.sprintf "+%d" l; file_s ]
+      match line, Filename.basename prog with
+      | None, _ -> [ file_s ]
+      | Some l, ("code" | "code-insiders" | "cursor" | "codium") ->
+        [ "--goto"; Printf.sprintf "%s:%d" file_s l ]
+      | Some l, ("subl" | "zed" | "hx" | "helix") -> [ Printf.sprintf "%s:%d" file_s l ]
+      | Some l, _ -> [ Printf.sprintf "+%d" l; file_s ]
     in
     Some { prog; args = extra @ target_args }
+;;
+
+let command_for_loc ~env ~workspace_root loc =
+  match resolve_editor ~env with
+  | None -> Error "Set $VISUAL or $EDITOR to open files."
+  | Some editor ->
+    (match target_of_loc ~workspace_root loc with
+     | None -> Error "Selected diagnostic has no file path."
+     | Some target ->
+       (match build_command ~editor target with
+        | None -> Error "Invalid $VISUAL/$EDITOR value."
+        | Some cmd -> Ok cmd))
 ;;
 
 let run { prog; args } =

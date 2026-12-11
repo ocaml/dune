@@ -103,21 +103,21 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     {|
     === Diagnostics tab ===
     [?]――――――――――― Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――――――
-    [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)
+    [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [-][1/1]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Unbound value x
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     === Jobs tab (via Tab) ===
     [?]――――――――――― Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――――――
-    [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)
+    [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     PID      ELAPSED   COMMAND
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     4242     5.5s      ocamlopt  [31m-c foo.ml
     === Trace tab (via Tab) ===
     [?]――――――――――― Done: 75% (3/4, 1 left) (failed: 1) (jobs: 1) [#1] ――――――――――――――
-    [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)
+    [1] Diagnostics (1)   [2] Jobs (1)   [3] Trace (1)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Trace: /ws/_build/trace.csexp | Events: 1 | Cache: 1 hits / 0 misses
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
@@ -281,6 +281,7 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
     [| `ASCII '1'
      ; `ASCII '2'
      ; `ASCII '3'
+     ; `ASCII '4'
      ; `Tab
      ; `ASCII 'm'
      ; `ASCII 'j'
@@ -463,7 +464,7 @@ let%expect_test "diagnostics show related messages, badges, warning filter, and 
     {|
     === initial ===
     [?]―――――――――――――――――――――――――――― Initializing... ――――――――――――――――――――――――――――――――
-    [1] Diagnostics (1 err, 1 warn)   [2] Jobs (0)   [3] Trace (0)
+    [1] Diagnostics (1 err, 1 warn)   [2] Jobs (0)   [3] Trace (0)   [4] Builds (0)
     ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     [-][1/2][PROMOTABLE]――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
     Type error
@@ -742,4 +743,107 @@ let%expect_test "pressing d toggles inline promotion diff preview on selected di
     diff shows added: true
     diff shows hunk: true
     second d hides diff: true |}]
+;;
+
+let%expect_test "builds tab displays rounds and expands performance breakdown" =
+  with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let parse sexp = Trace_event.of_sexp sexp |> Option.value_exn in
+    let list xs = Csexp.List xs in
+    let atom s = Csexp.Atom s in
+    let events =
+      [ parse
+          (list
+             [ atom "file_watcher"
+             ; atom "changed"
+             ; atom "100"
+             ; list [ atom "path"; atom "src/foo.ml" ]
+             ])
+      ; parse
+          (list
+             [ atom "build"
+             ; atom "build-start"
+             ; atom "200"
+             ; list [ atom "run_id"; atom "7" ]
+             ; list [ atom "restart"; atom "false" ]
+             ])
+      ; parse
+          (list
+             [ atom "build"
+             ; atom "build-restart"
+             ; atom "300"
+             ; list [ atom "run_id"; atom "7" ]
+             ; list [ atom "reasons"; list [ atom "src/bar.ml" ] ]
+             ])
+      ; parse
+          (list
+             [ atom "build"
+             ; atom "build-finish"
+             ; list [ atom "200"; atom "2000000000" ]
+             ; list [ atom "run_id"; atom "7" ]
+             ; list [ atom "outcome"; atom "success" ]
+             ; list [ atom "restart_duration"; atom "250000000" ]
+             ; list
+                 [ atom "process_times"
+                 ; list
+                     [ list [ atom "count"; atom "12" ]
+                     ; list [ atom "elapsed_time"; atom "6000000000" ]
+                     ]
+                 ]
+             ; list
+                 [ atom "rules"
+                 ; list
+                     [ list [ atom "discovered"; atom "40" ]
+                     ; list [ atom "validated"; atom "38" ]
+                     ; list [ atom "failed"; atom "0" ]
+                     ]
+                 ]
+             ; list
+                 [ atom "memo"
+                 ; list
+                     [ list [ atom "restore"; list [ list [ atom "nodes"; atom "500" ] ] ]
+                     ; list [ atom "compute"; list [ list [ atom "nodes"; atom "42" ] ] ]
+                     ]
+                 ]
+             ])
+      ]
+    in
+    Monitor_state.add_trace_events state events;
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
+    let summary_lines = sample () in
+    printfn
+      "has run #7 row: %b"
+      (List.exists summary_lines ~f:(fun s ->
+         contains_sub s ~sub:"#7"
+         && contains_sub s ~sub:"ok"
+         && contains_sub s ~sub:"2.00s"
+         && contains_sub s ~sub:"3.0x"
+         && contains_sub s ~sub:"38/40/0"
+         && contains_sub s ~sub:"src/foo.ml"));
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let expanded = sample () in
+    printfn
+      "shows restart overhead: %b"
+      (List.exists expanded ~f:(fun s ->
+         contains_sub s ~sub:"Restarts: 1 (overhead 250.0ms)"));
+    printfn
+      "shows reasons: %b"
+      (List.exists expanded ~f:(fun s -> contains_sub s ~sub:"Reasons: src/bar.ml"));
+    printfn
+      "shows memo breakdown: %b"
+      (List.exists expanded ~f:(fun s ->
+         contains_sub s ~sub:"Memo: 42 computed, 500 restored"));
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let collapsed = sample () in
+    printfn
+      "collapsed hides memo: %b"
+      (not (List.exists collapsed ~f:(fun s -> contains_sub s ~sub:"Memo:"))));
+  [%expect
+    {|
+    has run #7 row: true
+    shows restart overhead: true
+    shows reasons: true
+    shows memo breakdown: true
+    collapsed hides memo: true |}]
 ;;

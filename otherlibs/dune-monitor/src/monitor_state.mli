@@ -5,6 +5,7 @@ module Tab : sig
     | Diagnostics
     | Jobs
     | Trace
+    | Builds
 
   val equal : t -> t -> bool
   val label : t -> string
@@ -63,6 +64,34 @@ module Toast : sig
     }
 end
 
+module Build_round : sig
+  type finished =
+    { outcome : Trace_event.Build_outcome.t option
+    ; dur : Time.Span.t option
+    ; restart_duration : Time.Span.t option
+    ; discovered : int option
+    ; validated : int option
+    ; failed : int option
+    ; process_count : int option
+    ; process_elapsed : Time.Span.t option
+    ; memo_restore_nodes : int option
+    ; memo_compute_nodes : int option
+    }
+
+  type status =
+    | Running
+    | Finished of finished
+
+  type t =
+    { run_id : Trace_event.Run_id.t
+    ; status : status
+    ; restarts : int
+    ; reasons : string list
+    ; triggers : string list
+    ; maxrss : int option
+    }
+end
+
 type t
 
 val create : unit -> t
@@ -70,6 +99,7 @@ val diagnostics : t -> Dune_rpc.Private.Diagnostic.t list Lwd.t
 val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
 val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
+val build_rounds : t -> Build_round.t list Lwd.t
 val active_tab : t -> Tab.t Lwd.t
 val now : t -> Time.t Lwd.t
 val toast : t -> Toast.t option Lwd.t

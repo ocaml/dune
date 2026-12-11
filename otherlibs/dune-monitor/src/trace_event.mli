@@ -70,6 +70,7 @@ module Kind : sig
         }
     | Build_start of
         { run_id : Run_id.t option
+        ; restart : bool
         ; maxrss : int option
         }
     | Build_restart of
@@ -79,8 +80,14 @@ module Kind : sig
     | Build_finish of
         { run_id : Run_id.t option
         ; outcome : Build_outcome.t option
+        ; restart_duration : Time.Span.t option
+        ; discovered : int option
         ; validated : int option
         ; failed : int option
+        ; process_count : int option
+        ; process_elapsed : Time.Span.t option
+        ; memo_restore_nodes : int option
+        ; memo_compute_nodes : int option
         ; maxrss : int option
         }
     | File_watcher of File_watcher.t

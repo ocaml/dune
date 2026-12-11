@@ -107,12 +107,6 @@ let resolve_actual_build_dir ~where ~workspace_root ~fallback reported =
      | `Ip _ -> Path.External.relative workspace_root path)
 ;;
 
-let sleep_or_quit ~quit span =
-  if Lwt.is_sleeping quit
-  then Lwt.pick [ Lwt_unix.sleep (Time.Span.to_secs span); Lwt.no_cancel quit ]
-  else Lwt.return_unit
-;;
-
 let close_chan (ic, oc) =
   let close_quiet ch = Lwt.catch (fun () -> Lwt_io.close ch) (fun _ -> Lwt.return_unit) in
   Lwt.finalize (fun () -> close_quiet oc) (fun () -> close_quiet ic)
@@ -602,6 +596,15 @@ let connect_opt where =
       | exn -> Lwt.fail exn)
 ;;
 
+type rpc_target =
+  | Default of
+      { workspace_root : Path.External.t
+      ; build_dir : Path.External.t
+      ; where_build_dir : string
+      ; where_env : string -> string option
+      }
+  | Registry_instance of Workspace_registry.Instance.t
+
 let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
   let { workspace_root; build_dir } = resolve_root_and_build_dir config in
   let where_build_dir = relativize_to_cwd build_dir in
@@ -610,84 +613,176 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
     then fun var -> if String.equal var "DUNE_RPC" then None else Sys.getenv_opt var
     else Sys.getenv_opt
   in
+  let initial_target =
+    Default { workspace_root; build_dir; where_build_dir; where_env }
+  in
+  Monitor_state.set_workspace_root state (Some workspace_root);
   let is_transient_where_error = function
     | Unix.Unix_error ((ENOENT | ENOTDIR), _, _) -> true
     | Dune_rpc.Private.Where.E (Invalid_where _) -> Option.is_none (where_env "DUNE_RPC")
     | _ -> false
   in
-  let rec loop attempt =
+  let refresh_workspaces () =
+    match config.mode with
+    | Plain -> ()
+    | Tui ->
+      Monitor_state.set_workspaces state (Workspace_registry.discover ~env:Sys.getenv_opt)
+  in
+  let loop_done, wakeup_loop_done = Lwt.wait () in
+  let finish_loop () =
+    if Lwt.is_sleeping loop_done then Lwt.wakeup_later wakeup_loop_done ()
+  in
+  let refresh_task =
+    match config.mode with
+    | Plain -> Lwt.return_unit
+    | Tui ->
+      let rec refresh_loop () =
+        let* next =
+          Lwt.pick
+            [ Lwt.map (fun () -> `Stop) (Lwt.no_cancel quit)
+            ; Lwt.map (fun () -> `Stop) (Lwt.no_cancel loop_done)
+            ; Lwt.map (fun x -> `Refresh x) (Monitor_state.next_workspaces_refresh state)
+            ]
+        in
+        match next with
+        | `Stop | `Refresh None -> Lwt.return_unit
+        | `Refresh (Some ()) ->
+          refresh_workspaces ();
+          refresh_loop ()
+      in
+      refresh_loop ()
+  in
+  let switch_pending = ref (Monitor_state.next_workspace_switch state) in
+  let consume_switch () =
+    match Lwt.state !switch_pending with
+    | Lwt.Return (Some inst) ->
+      switch_pending := Monitor_state.next_workspace_switch state;
+      Some inst
+    | Lwt.Return None | Lwt.Sleep | Lwt.Fail _ -> None
+  in
+  let sleep_or_stop span =
+    if (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping !switch_pending)
+    then Lwt.return_unit
+    else
+      Lwt.pick
+        [ Lwt_unix.sleep (Time.Span.to_secs span)
+        ; Lwt.no_cancel quit
+        ; Lwt.map (fun _ -> ()) (Lwt.no_cancel !switch_pending)
+        ]
+  in
+  let switch_to (inst : Workspace_registry.Instance.t) =
+    Monitor_state.clear_rpc_state state;
+    Monitor_state.reset_trace state;
+    Monitor_state.set_workspace_root state (Some inst.root);
+    set_toast
+      state
+      Info
+      (Printf.sprintf "Switched workspace to %s" (Path.External.to_string inst.root));
+    Registry_instance inst
+  in
+  let resolve_target = function
+    | Default { workspace_root; build_dir; where_build_dir; where_env } ->
+      let+ where_res = Where.get ~env:where_env ~build_dir:where_build_dir in
+      workspace_root, build_dir, where_res
+    | Registry_instance inst ->
+      let build_dir = Path.External.relative inst.root "_build" in
+      Lwt.return (inst.root, build_dir, Ok (Some inst.where))
+  in
+  let rec loop target attempt =
     if not (Lwt.is_sleeping quit)
     then Lwt.return_ok ()
-    else
-      let* where_res = Where.get ~env:where_env ~build_dir:where_build_dir in
-      match where_res with
-      | Error exn when is_transient_where_error exn ->
-        if config.quit_on_disconnect
-        then (
-          on_quit ();
-          Lwt.return_error "RPC server not running.")
-        else (
-          Monitor_state.set_connection state (Waiting { attempt });
-          Option.iter plain ~f:Plain.print_status;
-          let* () = sleep_or_quit ~quit retry_delay in
-          loop (attempt + 1))
-      | Error exn ->
-        on_quit ();
-        Lwt.return_error (Printexc.to_string exn)
-      | Ok where ->
-        let* connected =
-          match where with
-          | None -> Lwt.return_none
-          | Some where ->
-            let+ chan = connect_opt where in
-            Option.map chan ~f:(fun chan -> where, chan)
-        in
-        (match connected with
-         | Some (where, chan) ->
-           let ping =
-             match config.mode with
-             | Plain -> None
-             | Tui -> Some default_ping_config
-           in
-           let* outcome =
-             run_session
-               ~state
-               ~plain
-               ~quit
-               ~config
-               ~ping
-               ~where
-               ~workspace_root
-               ~default_build_dir:build_dir
-               chan
-           in
-           (match outcome with
-            | `Version_error msg ->
-              on_quit ();
-              Lwt.return_error msg
-            | `Disconnected ->
-              if not (Lwt.is_sleeping quit)
-              then Lwt.return_ok ()
-              else (
-                Monitor_state.set_connection state Disconnected;
-                if config.quit_on_disconnect
-                then (
-                  on_quit ();
-                  Lwt.return_error "Lost connection to server.")
-                else (
-                  Option.iter plain ~f:Plain.print_disconnected;
-                  let* () = sleep_or_quit ~quit retry_delay in
-                  loop 1)))
-         | None when config.quit_on_disconnect ->
+    else (
+      match consume_switch () with
+      | Some inst -> loop (switch_to inst) 1
+      | None ->
+        let* workspace_root, build_dir, where_res = resolve_target target in
+        (match where_res with
+         | Error exn when is_transient_where_error exn ->
+           if config.quit_on_disconnect
+           then (
+             on_quit ();
+             Lwt.return_error "RPC server not running.")
+           else (
+             if attempt = 1 || attempt mod 5 = 0 then refresh_workspaces ();
+             Monitor_state.set_connection state (Waiting { attempt });
+             Option.iter plain ~f:Plain.print_status;
+             let* () = sleep_or_stop retry_delay in
+             loop target (attempt + 1))
+         | Error exn ->
            on_quit ();
-           Lwt.return_error "RPC server not running."
-         | None ->
-           Monitor_state.set_connection state (Waiting { attempt });
-           Option.iter plain ~f:Plain.print_status;
-           let* () = sleep_or_quit ~quit retry_delay in
-           loop (attempt + 1))
+           Lwt.return_error (Printexc.to_string exn)
+         | Ok where ->
+           let* connected =
+             match where with
+             | None -> Lwt.return_none
+             | Some where ->
+               let+ chan = connect_opt where in
+               Option.map chan ~f:(fun chan -> where, chan)
+           in
+           (match connected with
+            | Some (where, chan) ->
+              let ping =
+                match config.mode with
+                | Plain -> None
+                | Tui -> Some default_ping_config
+              in
+              let session_quit =
+                Lwt.pick
+                  [ Lwt.no_cancel quit
+                  ; Lwt.map (fun _ -> ()) (Lwt.no_cancel !switch_pending)
+                  ]
+              in
+              let* outcome =
+                run_session
+                  ~state
+                  ~plain
+                  ~quit:session_quit
+                  ~config
+                  ~ping
+                  ~where
+                  ~workspace_root
+                  ~default_build_dir:build_dir
+                  chan
+              in
+              (match outcome with
+               | `Version_error msg ->
+                 on_quit ();
+                 Lwt.return_error msg
+               | `Disconnected ->
+                 if not (Lwt.is_sleeping quit)
+                 then Lwt.return_ok ()
+                 else (
+                   match consume_switch () with
+                   | Some inst -> loop (switch_to inst) 1
+                   | None ->
+                     Monitor_state.set_connection state Disconnected;
+                     if config.quit_on_disconnect
+                     then (
+                       on_quit ();
+                       Lwt.return_error "Lost connection to server.")
+                     else (
+                       Option.iter plain ~f:Plain.print_disconnected;
+                       let* () = sleep_or_stop retry_delay in
+                       loop target 1)))
+            | None when config.quit_on_disconnect ->
+              on_quit ();
+              Lwt.return_error "RPC server not running."
+            | None ->
+              if attempt = 1 || attempt mod 5 = 0 then refresh_workspaces ();
+              Monitor_state.set_connection state (Waiting { attempt });
+              Option.iter plain ~f:Plain.print_status;
+              let* () = sleep_or_stop retry_delay in
+              loop target (attempt + 1))))
   in
-  loop 1
+  Lwt.finalize
+    (fun () ->
+       let* res = loop initial_target 1 in
+       finish_loop ();
+       let+ () = refresh_task in
+       res)
+    (fun () ->
+       finish_loop ();
+       Lwt.return_unit)
 ;;
 
 let default_retry_delay = Time.Span.of_secs 0.3

@@ -1119,6 +1119,118 @@ let toast_bar ~state ~term_size =
       ]
 ;;
 
+module Workspace_switcher = struct
+  type t =
+    { ui : Ui.t Lwd.t
+    ; open_ : unit -> unit
+    }
+
+  let vsnap_or_leave ~height img =
+    if I.height img < height then I.vsnap ~align:`Middle height img else img
+  ;;
+
+  let make ~state ~term_size =
+    let enabled = Lwd.var false in
+    let selected_idx = Lwd.var 0 in
+    let focus_handle = Nottui.Focus.make () in
+    let latest_workspaces = ref ([] : Workspace_registry.Instance.t list) in
+    let set_enabled value =
+      if value
+      then (
+        Lwd.set selected_idx 0;
+        Nottui.Focus.request focus_handle)
+      else Nottui.Focus.release focus_handle;
+      Lwd.set enabled value
+    in
+    let open_ () =
+      Monitor_state.request_workspaces_refresh state;
+      set_enabled true
+    in
+    let ui =
+      let+ is_enabled = Lwd.get enabled
+      and+ focus = Nottui.Focus.status focus_handle
+      and+ workspaces = Monitor_state.workspaces state
+      and+ active_root = Monitor_state.workspace_root state
+      and+ sel = Lwd.get selected_idx
+      and+ { Drawing.Size.width; height } = term_size in
+      latest_workspaces := workspaces;
+      if not is_enabled
+      then Ui.empty
+      else (
+        let n = List.length workspaces in
+        let sel = if n = 0 then 0 else max 0 (min sel (n - 1)) in
+        let body_lines =
+          match workspaces with
+          | [] -> [ I.string dim_attr "No running Dune RPC instances found." ]
+          | ws ->
+            List.mapi ws ~f:(fun i (inst : Workspace_registry.Instance.t) ->
+              let is_sel = i = sel in
+              let is_active =
+                match active_root with
+                | Some root -> Path.External.equal root inst.root
+                | None -> false
+              in
+              let prefix = if is_sel then "> " else "  " in
+              let active_tag = if is_active then " [active]" else "" in
+              let text =
+                Printf.sprintf
+                  "%s%s (pid %d)%s"
+                  prefix
+                  (Path.External.to_string inst.root)
+                  (Pid.to_int inst.pid)
+                  active_tag
+                |> Drawing.sanitize_string
+              in
+              let attr =
+                if is_sel then active_tab_attr else if is_active then ok_attr else A.empty
+              in
+              I.string attr text)
+        in
+        let footer = I.string dim_attr "j/k move, Enter switch, r refresh, Esc close" in
+        let image =
+          I.vcat (body_lines @ [ I.string A.empty ""; footer ])
+          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
+          |> Drawing.box_with_title
+               ~attr:divider_attr
+               ~title:"Workspaces"
+               ~title_attr:helper_attr
+          |> vsnap_or_leave ~height
+          |> Drawing.hsnap_or_leave ~width
+        in
+        let keyboard_handler : Ui.key -> Ui.may_handle = function
+          | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
+            set_enabled false;
+            `Handled
+          | (`Arrow `Down | `ASCII 'j'), _ ->
+            let count = List.length !latest_workspaces in
+            if count > 0 then Lwd.set selected_idx ((Lwd.peek selected_idx + 1) mod count);
+            `Handled
+          | (`Arrow `Up | `ASCII 'k'), _ ->
+            let count = List.length !latest_workspaces in
+            if count > 0
+            then Lwd.set selected_idx ((Lwd.peek selected_idx - 1 + count) mod count);
+            `Handled
+          | `ASCII 'r', _ ->
+            Monitor_state.request_workspaces_refresh state;
+            `Handled
+          | `Enter, _ ->
+            let ws = !latest_workspaces in
+            let count = List.length ws in
+            if count > 0
+            then (
+              let idx = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
+              Option.iter (List.nth ws idx) ~f:(fun inst ->
+                Monitor_state.request_workspace_switch state inst));
+            set_enabled false;
+            `Handled
+          | _ -> `Handled
+        in
+        Ui.atom image |> Ui.keyboard_area ~focus keyboard_handler)
+    in
+    { ui; open_ }
+  ;;
+end
+
 let document ~state ~term_size ~on_quit =
   let confirm_shutdown = ref false in
   let { Help_box.ui = help_box; toggle = toggle_help } =
@@ -1132,11 +1244,12 @@ let document ~state ~term_size ~on_quit =
       ; "Trace: Space pause/resume, 'c' cycle category filter"
       ; "Builds: 'n'/'N' select round, Enter toggle performance breakdown"
       ; "Actions: 'p' promote selected, 'P' promote all, 'f' fmt, 't' runtest"
-      ; "Server: 'r' flush watcher, 'X' (twice) shutdown, Esc clear notice"
+      ; "Server: 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
       ]
     in
     Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size
   in
+  let workspace_switcher = Workspace_switcher.make ~state ~term_size in
   let diagnostics_view = Diagnostics_view.make ~state ~term_size in
   let jobs_view = Jobs_view.make ~state ~term_size in
   let trace_view = Trace_view.make ~state ~term_size in
@@ -1150,6 +1263,7 @@ let document ~state ~term_size ~on_quit =
     | Builds -> builds_view
   in
   let+ help_ui = help_box
+  and+ switcher_ui = workspace_switcher.ui
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
@@ -1220,6 +1334,9 @@ let document ~state ~term_size ~on_quit =
       | `ASCII 'r', _ ->
         Monitor_state.enqueue_action state Flush_file_watcher;
         `Handled
+      | `ASCII 'W', _ ->
+        workspace_switcher.open_ ();
+        `Handled
       | `ASCII 'X', _ ->
         confirm_shutdown := true;
         Monitor_state.set_toast
@@ -1235,6 +1352,6 @@ let document ~state ~term_size ~on_quit =
         `Handled
       | _ -> `Unhandled)
   in
-  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; help_ui ]
+  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; switcher_ui; help_ui ]
   |> Ui.keyboard_area keyboard_handler
 ;;

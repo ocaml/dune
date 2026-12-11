@@ -10,6 +10,7 @@ let () =
   Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
   let quit_on_disconnect = ref false in
   let plain = ref false in
+  let list_instances = ref false in
   let root = ref None in
   let build_dir = ref None in
   let trace_file = ref None in
@@ -20,6 +21,9 @@ let () =
     ; ( "--plain"
       , Arg.Set plain
       , " Disable the interactive TUI and print plain status/diagnostics output." )
+    ; ( "--list"
+      , Arg.Set list_instances
+      , " List running Dune RPC instances discovered in the registry and exit." )
     ; ( "--root"
       , Arg.String (fun s -> root := Some s)
       , "DIR Use this directory as workspace root." )
@@ -50,6 +54,11 @@ let () =
    | Arg.Bad msg ->
      prerr_string msg;
      exit 2);
+  if !list_instances
+  then (
+    let instances = Dune_monitor.Workspace_registry.discover ~env:Sys.getenv_opt in
+    print_string (Dune_monitor.Workspace_registry.format_list instances);
+    exit 0);
   let mode =
     Dune_monitor.Cli.resolve_mode
       ~plain:!plain

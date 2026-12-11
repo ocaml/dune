@@ -136,16 +136,27 @@ Interpolated strings and literal percent signs:
 
 Unknown variables behind short-circuiting must be rejected at parse time:
 
-  $ gen_available '(and false (= %{foo} bar))' 2>&1 | grep -o 'Assertion'
-  Assertion
+  $ gen_available '(and false (= %{foo} bar))'
+  File "dune-project", line 6, characters 27-33:
+  6 |  (enabled_if (and false (= %{foo} bar))))
+                                 ^^^^^^
+  Error: Unknown variable %{foo}
   [1]
 
 Non-boolean expressions in boolean position must be rejected at parse time:
 
   $ gen_available '(and false %{os})'
-  available: "false" & os
+  File "dune-project", line 6, characters 24-29:
+  6 |  (enabled_if (and false %{os})))
+                              ^^^^^
+  Error: This value must be either true or false
+  [1]
   $ gen_available '(or true foo)'
-  available: "true" | "foo"
+  File "dune-project", line 6, characters 22-25:
+  6 |  (enabled_if (or true foo)))
+                            ^^^
+  Error: This value must be either true or false
+  [1]
 
 Building @install with a disabled package should succeed and skip installing
 the disabled package (while still generating its opam file):

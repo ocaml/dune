@@ -145,12 +145,23 @@ let decode_name ~version =
 ;;
 
 let decode =
-  let enabled_if =
-    String_with_vars.set_decoding_env
-      Pform.Env.package_enabled_if
-      (Blang.Ast.decode ~override_decode_bare_literal:None String_with_vars.decode)
-  in
   let open Decoder in
+  let enabled_if ~version =
+    let decode_bare_literal =
+      let+ sw = String_with_vars.decode in
+      match String_with_vars.text_only sw |> Option.bind ~f:Bool.of_string with
+      | Some _ -> sw
+      | None ->
+        User_error.raise
+          ~loc:(String_with_vars.loc sw)
+          [ Pp.text "This value must be either true or false" ]
+    in
+    String_with_vars.set_decoding_env
+      (Pform.Env.package_enabled_if ~stanza:version)
+      (Blang.Ast.decode
+         ~override_decode_bare_literal:(Some decode_bare_literal)
+         String_with_vars.decode)
+  in
   let name_map syntax of_list_map to_string name decode print_value error_msg =
     let+ names = field ~default:[] name (syntax >>> repeat decode) in
     match of_list_map names ~f:(fun (loc, s) -> s, loc) with
@@ -195,7 +206,7 @@ let decode =
          field ~default:[] "conflicts" (repeat (located Package_dependency.decode))
        and+ depopts_with_locs =
          field ~default:[] "depopts" (repeat (located Package_dependency.decode))
-       and+ enabled_if = field_o "enabled_if" (Unreleased.since () >>> enabled_if)
+       and+ enabled_if = field_o "enabled_if" (Unreleased.since () >>> enabled_if ~version)
        and+ info = Package_info.decode ~since:(2, 0) ()
        and+ tags = field "tags" (enter (repeat string)) ~default:[]
        and+ exclusive_dir =

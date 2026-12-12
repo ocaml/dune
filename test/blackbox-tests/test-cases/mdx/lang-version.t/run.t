@@ -10,7 +10,10 @@ The MDX stanza requires dune lang 2.4 or higher
   not supported until version 2.4 of the dune language.
   There are no supported versions of this extension in version 2.3 of the dune
   language.
-  
+  Supported versions in newer versions of the dune language:
+  - 0.1 to 0.6
+  Hint: The first version of this extension is 0.1 and is available since (lang
+  dune 2.4).
   File "dune", line 1, characters 0-5:
   1 | (mdx)
       ^^^^^

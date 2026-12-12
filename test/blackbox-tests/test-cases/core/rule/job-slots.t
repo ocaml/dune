@@ -33,7 +33,10 @@ The experimental extension also requires dune 3.26:
   version 3.26 of the dune language.
   There are no supported versions of this extension in version 3.25 of the dune
   language.
-  
+  Supported versions in newer versions of the dune language:
+  - 0.1
+  Hint: The first version of this extension is 0.1 and is available since (lang
+  dune 3.26).
   [1]
 
 Both forms require an explicit opt-in to the experimental extension:

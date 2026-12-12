@@ -1483,3 +1483,169 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
     unsupported received count: 0
     unsupported toast: error:Build unsupported |}]
 ;;
+
+let with_stalled_tcp_listener f =
+  let listen_fd = Lwt_unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+  let fillers = ref [] in
+  let listener_closed = ref false in
+  let close_listener () =
+    if !listener_closed
+    then Lwt.return_unit
+    else (
+      listener_closed := true;
+      Lwt_unix.close listen_fd)
+  in
+  let close_fillers () =
+    let fds = !fillers in
+    fillers := [];
+    Lwt_list.iter_s
+      (fun fd -> Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit))
+      fds
+  in
+  Lwt.finalize
+    (fun () ->
+       let* () = Lwt_unix.bind listen_fd (Unix.ADDR_INET (Unix.inet_addr_loopback, 0)) in
+       Lwt_unix.listen listen_fd 1;
+       let port =
+         match Lwt_unix.getsockname listen_fd with
+         | Unix.ADDR_INET (_, port) -> port
+         | Unix.ADDR_UNIX _ -> Code_error.raise "expected inet socket" []
+       in
+       let addr = Unix.ADDR_INET (Unix.inet_addr_loopback, port) in
+       let rec fill n =
+         if n >= 16
+         then Code_error.raise "could not saturate TCP listen backlog" []
+         else (
+           let fd = Lwt_unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+           let connect_p = Lwt_unix.connect fd addr in
+           let* res = wait_or_timeout 0.05 connect_p in
+           match res with
+           | Some () ->
+             fillers := fd :: !fillers;
+             fill (n + 1)
+           | None ->
+             Lwt.cancel connect_p;
+             let* () = Lwt.catch (fun () -> connect_p) (fun _ -> Lwt.return_unit) in
+             let* () =
+               Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit)
+             in
+             Lwt.return_unit)
+       in
+       let* () = fill 0 in
+       f ~port ~unblock:close_listener)
+    (fun () ->
+       let* () = close_listener () in
+       close_fillers ())
+;;
+
+let make_tcp_workspace base name port =
+  let root = Filename.concat base name in
+  let build_dir = Filename.concat root "_build" in
+  let rpc_dir = Filename.concat build_dir ".rpc" in
+  Unix.mkdir root 0o755;
+  Unix.mkdir build_dir 0o755;
+  Unix.mkdir rpc_dir 0o755;
+  let where = `Ip (`Host "127.0.0.1", `Port port) in
+  Result.ok_exn
+    (Io.String_path.write_file
+       (Filename.concat rpc_dir "dune")
+       (Priv.Where.to_string where));
+  root
+;;
+
+let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
+  with_temp_dir ~prefix:"dm-slow-connect" (fun base ->
+    let target_root = Filename.concat base "target" in
+    Unix.mkdir target_root 0o755;
+    let target_sock = Filename.concat base "target.sock" in
+    let run_quit_case name ~quit_on_disconnect =
+      with_stalled_tcp_listener (fun ~port ~unblock ->
+        let root = make_tcp_workspace base name port in
+        let state = Monitor_state.create () in
+        let quit, wakeup_quit = Lwt.wait () in
+        let on_quit () = wake_once quit wakeup_quit in
+        let cfg = { default_config with quit_on_disconnect; root = Some root } in
+        let loop_p =
+          Client.rpc_loop
+            ~state
+            ~plain:None
+            ~quit
+            ~on_quit
+            ~config:cfg
+            ~retry_delay:(Time.Span.of_secs 0.01)
+        in
+        let* () = Lwt_unix.sleep 0.05 in
+        on_quit ();
+        let* res = wait_or_timeout 0.25 loop_p in
+        printfn "%s interrupted slow connect: %b" name (Option.is_some res);
+        let* () = if Option.is_none res then unblock () else Lwt.return_unit in
+        let* final =
+          with_timeout 3.0 "timed out waiting for rpc_loop after unblock" loop_p
+        in
+        printfn
+          "%s outcome: %s"
+          name
+          (match final with
+           | Ok () -> "ok"
+           | Error err -> "error=" ^ err);
+        Lwt.return_unit)
+    in
+    Lwt_main.run
+      (let* () = run_quit_case "quit" ~quit_on_disconnect:false in
+       let* () = run_quit_case "quit_on_disconnect" ~quit_on_disconnect:true in
+       with_stalled_tcp_listener (fun ~port ~unblock ->
+         let switch_root = make_tcp_workspace base "switch" port in
+         with_unix_listener target_sock (fun listen_fd ->
+           let connected_p, wake_connected = Lwt.wait () in
+           let server =
+             let* client_fd, _ = Lwt_unix.accept listen_fd in
+             serve_rpc
+               ~menu:full_menu
+               ~build_dir:(Filename.concat target_root "_build")
+               (chan_of_fd client_fd)
+               (fun _ -> function
+               | `Request (_, "poll/progress", _) ->
+                 wake_once connected_p wake_connected;
+                 Lwt.return `Continue
+               | _ -> Lwt.return `Continue)
+           in
+           let state = Monitor_state.create () in
+           let quit, wakeup_quit = Lwt.wait () in
+           let on_quit () = wake_once quit wakeup_quit in
+           let cfg = { default_config with mode = Tui; root = Some switch_root } in
+           let loop_p =
+             Client.rpc_loop
+               ~state
+               ~plain:None
+               ~quit
+               ~on_quit
+               ~config:cfg
+               ~retry_delay:(Time.Span.of_secs 0.01)
+           in
+           let* () = Lwt_unix.sleep 0.05 in
+           Monitor_state.request_workspace_switch
+             state
+             { root = Path.External.of_string target_root
+             ; pid = Pid.me ()
+             ; where = `Unix target_sock
+             };
+           let* switched = wait_or_timeout 0.25 connected_p in
+           printfn "switch interrupted slow connect: %b" (Option.is_some switched);
+           let* () =
+             if Option.is_none switched
+             then
+               let* () = unblock () in
+               with_timeout 3.0 "timed out waiting for switched workspace" connected_p
+             else Lwt.return_unit
+           in
+           on_quit ();
+           let* _ = loop_p in
+           server))));
+  [%expect
+    {|
+    quit interrupted slow connect: false
+    quit outcome: ok
+    quit_on_disconnect interrupted slow connect: false
+    quit_on_disconnect outcome: error=RPC server not running.
+    switch interrupted slow connect: false |}]
+;;

@@ -631,3 +631,149 @@ let%expect_test "buffered Channel.read handles large payloads spanning refills" 
        Lwt.join [ server_loop; client_loop ]));
   [%expect {| matches: true (len=20000) |}]
 ;;
+
+let%expect_test "V1 build, runtest, promote_many, and running_jobs" =
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "v1-api-test"))
+  in
+  Sys.chdir initial_cwd;
+  Lwt_main.run
+    (let* root_dir = Lwt_io.create_temp_dir () in
+     let write_file name content =
+       Out_channel.with_open_text (Filename.concat root_dir name) (fun oc ->
+         Out_channel.output_string oc content)
+     in
+     write_file "dune-project" "(lang dune 3.17)\n";
+     write_file
+       "dune"
+       "(rule\n\
+       \ (target ok.txt)\n\
+       \ (action (write-file %{target} \"ok\\n\")))\n\
+        (rule\n\
+       \ (alias runtest)\n\
+       \ (action (diff expected.txt ok.txt)))\n";
+     write_file "expected.txt" "old\n";
+     Sys.chdir root_dir;
+     let build =
+       Lwt_process.open_process_none
+         ~env:(Env.to_unix xdg_env |> Array.of_list)
+         ~stdin:`Close
+         ~stderr:`Dev_null
+         ( "dune"
+         , [| "dune"
+            ; "build"
+            ; "--no-print-directory"
+            ; "--root"
+            ; root_dir
+            ; "--passive-watch-mode"
+            ; "--file-watcher"
+            ; "manual"
+           |] )
+     in
+     let rec connect_retry n =
+       Lwt.catch
+         (fun () -> connect ~root_dir)
+         (fun exn ->
+            if n = 0
+            then Lwt.fail exn
+            else
+              let* () = Lwt_unix.sleep 0.05 in
+              connect_retry (n - 1))
+     in
+     let prepare_req t decl =
+       let+ res = Client.Versioned.prepare_request t decl in
+       match res with
+       | Ok r -> r
+       | Error e -> raise (Version_error.E e)
+     in
+     let prepare_notif t decl =
+       let+ res = Client.Versioned.prepare_notification t decl in
+       match res with
+       | Ok n -> n
+       | Error e -> raise (Version_error.E e)
+     in
+     let req_exn t decl arg =
+       let* r = prepare_req t decl in
+       let+ res = Client.request t r arg in
+       match res with
+       | Ok x -> x
+       | Error e -> raise (Response.Error.E e)
+     in
+     let run_client =
+       let* chan = connect_retry 60 in
+       Client.connect chan initialize ~f:(fun t ->
+         (* Prepare format and poll running_jobs to verify V1 exposure *)
+         let* _format = prepare_req t Request.format in
+         let* jobs = Client.poll t Sub.running_jobs in
+         let jobs =
+           match jobs with
+           | Ok j -> j
+           | Error e -> raise (Version_error.E e)
+         in
+         let* initial_jobs = Client.Stream.next jobs in
+         let job_pids =
+           match initial_jobs with
+           | None -> []
+           | Some events ->
+             List.filter_map events ~f:(function
+               | Job.Event.Start job -> Some (Job.pid job)
+               | Job.Event.Stop _ -> None)
+         in
+         printfn "initial running jobs: %d" (List.length job_pids);
+         let* () = Client.Stream.cancel jobs in
+         (* Trigger build via Request.build *)
+         let* build_res = req_exn t Request.build [ "ok.txt" ] in
+         (match build_res with
+          | Build_outcome_with_diagnostics.Success ->
+            print_endline "build ok.txt: success"
+          | Failure _ -> print_endline "build ok.txt: failure");
+         (* Trigger failing runtest via Request.runtest and inspect Compound_user_error *)
+         let* test_res = req_exn t Request.runtest [ "." ] in
+         (match test_res with
+          | Build_outcome_with_diagnostics.Success -> print_endline "runtest 1: success"
+          | Failure errors ->
+            let has_msg =
+              List.exists errors ~f:(fun err ->
+                let main = Compound_user_error.main err in
+                let _severity = Compound_user_error.severity err in
+                let _related = Compound_user_error.related err in
+                String.length (User_message.to_string main) > 0)
+            in
+            printfn "runtest 1: failure (has_msg=%b)" has_msg);
+         (* Promote via Request.promote_many *)
+         let targets =
+           Promote_targets.create
+             ~files:(Files_to_promote.these [ "expected.txt" ])
+             ~matching:Promote_targets.Matching.Exact
+         in
+         let* promote_res = req_exn t Request.promote_many targets in
+         (match promote_res with
+          | Build_outcome_with_diagnostics.Success ->
+            print_endline "promote_many: success"
+          | Failure _ -> print_endline "promote_many: failure");
+         let promoted =
+           In_channel.with_open_text
+             (Filename.concat root_dir "expected.txt")
+             In_channel.input_all
+         in
+         printfn "expected.txt after promote: %s" (String.trim promoted);
+         let* shutdown = prepare_notif t Notification.shutdown in
+         Client.notification t shutdown ())
+     in
+     let run_build =
+       let+ res = build#status in
+       match res with
+       | WEXITED 0 -> ()
+       | _ -> print_endline "unexpected server exit"
+     in
+     run_with_timeout (fun () -> Lwt.both run_client run_build));
+  [%expect
+    {|
+    initial running jobs: 0
+    build ok.txt: success
+    runtest 1: failure (has_msg=true)
+    promote_many: success
+    expected.txt after promote: ok
+    success
+    |}]
+;;

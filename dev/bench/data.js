@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797047216044,
+  "lastUpdate": 1797048007707,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726210,6 +726210,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1231414665533332,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "144542146+zitrono@users.noreply.github.com",
+            "name": "zitrono",
+            "username": "zitrono"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6e68bc7748e29004cbebc750324425878584cc8b",
+          "message": "fix(cache): treat a failed copy from the shared cache as a miss (#17474)\n\nFollow-up to #17473, which adds the test this PR updates. Requested in\n#17456.\n\n`File_restore.copy` turned only `Sys_error` into a cache miss. Any other\nexception from `Io.copy_file`, such as `EFBIG` or `ENOSPC` from\n`sendfile`, escaped as a build error, and `create_all_or_none`\nregistered a target for removal only after its copy succeeded, so the\npartial file stayed in `_build`.\n\nThis PR makes two changes in `src/dune_cache/shared.ml`:\n\n- `copy` turns any other exception into `Error exn`, as `hardlink`\nalready does. `restore_artifacts` reports that as a miss, and the rule\nruns again. The error is not lost: a miss with an `Error` reason is\nalways emitted to the trace, whatever the debug settings.\n- `mk_file` registers the target's removal before the copy or link\ninstead of after it, so the existing unwind also removes a partial file.\n`unlink_no_err` ignores a file that was never created, and the removal\nstill runs before that of the target's directory.\n\nThe diff in `partial-copy.t` shows the change: the `sendfile` error\nbecomes the rule's own error (the rule fails on purpose when it runs\nagain), and `_build/default/big` no longer exists.\n\nAn atomic copy into a temporary file, like the atomic writes of #17466,\nwould also avoid the partial file, but the failure would still have to\ncount as a miss. The unwind already removes the target, so this PR keeps\nthe change small.\n\nOne side effect: a target already present at the destination is also\nremoved when its restore fails. The rule runs again and rewrites it, so\nthe result is the same.\n\n---------\n\nSigned-off-by: Konstantin Andreyev <zitrono000@gmail.com>\nCo-authored-by: Konstantin Andreyev <zitrono000@gmail.com>",
+          "timestamp": "2026-12-12T11:50:48+08:00",
+          "tree_id": "25e08afa28a7617870c981a549d53524f6d326a7",
+          "url": "https://github.com/ocaml/dune/commit/6e68bc7748e29004cbebc750324425878584cc8b"
+        },
+        "date": 1797047753421,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.56827647888,
             "unit": "seconds"
           }
         ]

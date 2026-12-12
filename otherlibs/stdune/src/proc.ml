@@ -94,7 +94,7 @@ module Linux = struct
           }
       | Cannot_read_file of
           { path : string
-          ; error : Unix_error.Detailed.t
+          ; error : [ `Is_a_dir | `Other of exn ]
           }
       | Cannot_parse_children_file of
           { path : string
@@ -108,10 +108,12 @@ module Linux = struct
           path
           (Unix_error.Detailed.to_string_hum error)
       | Cannot_read_file { path; error } ->
-        Pp.textf
-          "unable to read process children file %s: %s"
-          path
-          (Unix_error.Detailed.to_string_hum error)
+        let reason =
+          match error with
+          | `Is_a_dir -> "is a directory"
+          | `Other exn -> Printexc.to_string exn
+        in
+        Pp.textf "unable to read process children file %s: %s" path reason
       | Cannot_parse_children_file { path; word } ->
         Pp.textf "unable to parse process id %S in %s" word path
     ;;
@@ -128,15 +130,6 @@ module Linux = struct
             | Some _ | None -> Error (Cannot_parse_children_file { path; word }))))
     ;;
 
-    let lines_of_file path =
-      Unix_error.Detailed.catch
-        (fun path ->
-           let fd = Unix.openfile path [ Unix.O_RDONLY ] 0 in
-           let ic = Unix.in_channel_of_descr fd in
-           Exn.protectx ic ~finally:close_in ~f:Io.input_lines)
-        path
-    ;;
-
     let children_of pid =
       let pid = Pid.to_int pid in
       match
@@ -151,9 +144,10 @@ module Linux = struct
           let path =
             Printf.sprintf "/proc/%d/task/%s/children" pid (Filename.to_string tid)
           in
-          match lines_of_file path with
-          | Error (Unix.ENOENT, _, _) -> Ok acc
-          | Error error -> Error (Cannot_read_file { path; error })
+          match Io.String_path.lines_of_file path with
+          | Error `Not_found -> Ok acc
+          | Error ((`Is_a_dir | `Other _) as error) ->
+            Error (Cannot_read_file { path; error })
           | Ok lines ->
             parse_children_file path lines |> Result.map ~f:(Pid.Set.union acc))
     ;;

@@ -81,6 +81,30 @@ let%expect_test "read_file and write_file return IO errors" =
     |}]
 ;;
 
+let%expect_test "lines_of_file returns structured errors" =
+  let dir = temp_dir ~prefix:"io-lines" in
+  let file = Path.relative dir "lines" in
+  let missing = Path.relative dir "missing" in
+  let print_result label = function
+    | Ok lines -> Printf.printf "%s: Ok [%s]\n" label (String.concat ~sep:"; " lines)
+    | Error `Not_found -> Printf.printf "%s: Not_found\n" label
+    | Error `Is_a_dir -> Printf.printf "%s: Is_a_dir\n" label
+    | Error (`Other _) -> Printf.printf "%s: Other\n" label
+  in
+  Io.write_lines file [ "one"; "two" ];
+  Io.lines_of_file file |> print_result "file";
+  Io.String_path.lines_of_file (Path.to_string file) |> print_result "string_path";
+  Io.lines_of_file missing |> print_result "missing";
+  Io.lines_of_file dir |> print_result "dir";
+  [%expect
+    {|
+    file: Ok [one; two]
+    string_path: Ok [one; two]
+    missing: Not_found
+    dir: Is_a_dir
+    |}]
+;;
+
 let%expect_test "write_fd returns errors without closing the descriptor" =
   let dir = temp_dir ~prefix:"io-fd" in
   let file = Path.relative dir "file" in

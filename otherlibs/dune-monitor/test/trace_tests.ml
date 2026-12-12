@@ -7,93 +7,69 @@ let print_event ev = printfn "%s" (Trace_event.summary ev)
 
 let%expect_test "parse and summarize trace events" =
   let events =
-    [ list
-        [ atom "process"
-        ; atom "start"
-        ; atom "900"
-        ; list [ atom "prog"; atom "/usr/bin/ocamlc.opt" ]
-        ; list [ atom "process_args"; list [ atom "-c"; atom "bar.ml" ] ]
+    [ trace_sexp
+        "process"
+        "start"
+        ~ts:900
+        [ kv "prog" "/usr/bin/ocamlc.opt"
+        ; kv_list "process_args" [ atom "-c"; atom "bar.ml" ]
         ]
-    ; list
-        [ atom "process"
-        ; atom "finish"
-        ; list [ atom "1000"; atom "15200000" ]
-        ; list [ atom "prog"; atom "/usr/bin/ocamlopt.opt" ]
-        ; list [ atom "process_args"; list [ atom "-c"; atom "foo.ml" ] ]
-        ; list [ atom "exit"; atom "0" ]
+    ; trace_dur_sexp
+        "process"
+        "finish"
+        ~ts:1000
+        ~dur_ns:15_200_000L
+        [ kv "prog" "/usr/bin/ocamlopt.opt"
+        ; kv_list "process_args" [ atom "-c"; atom "foo.ml" ]
+        ; kv "exit" "0"
         ]
-    ; list
-        [ atom "process"
-        ; atom "finish"
-        ; list [ atom "2000"; atom "500000" ]
-        ; list [ atom "prog"; atom "/bin/sh" ]
-        ; list [ atom "process_args"; list [ atom "-c"; atom "false" ] ]
-        ; list [ atom "exit"; atom "2" ]
+    ; trace_dur_sexp
+        "process"
+        "finish"
+        ~ts:2000
+        ~dur_ns:500_000L
+        [ kv "prog" "/bin/sh"
+        ; kv_list "process_args" [ atom "-c"; atom "false" ]
+        ; kv "exit" "2"
         ]
-    ; list
-        [ atom "build"
-        ; atom "build-finish"
-        ; list [ atom "3000"; atom "1250000000" ]
-        ; list [ atom "run_id"; atom "3" ]
-        ; list [ atom "outcome"; atom "success" ]
-        ; list
-            [ atom "rules"
-            ; list
-                [ list [ atom "validated"; atom "42" ]; list [ atom "failed"; atom "0" ] ]
-            ]
+    ; build_finish_sexp
+        ~ts:3000
+        ~dur_ns:1_250_000_000L
+        ~run_id:3
+        [ kv "outcome" "success"
+        ; kv_list "rules" [ kv "validated" "42"; kv "failed" "0" ]
         ]
-    ; list
-        [ atom "cache"
-        ; atom "hit"
-        ; atom "4000"
-        ; list [ atom "head"; atom "_build/default/foo.cmi" ]
+    ; trace_sexp "cache" "hit" ~ts:4000 [ kv "head" "_build/default/foo.cmi" ]
+    ; trace_sexp
+        "cache"
+        "miss"
+        ~ts:4100
+        [ kv "head" "_build/default/bar.cmi"; kv "reason" "not found" ]
+    ; trace_sexp
+        "cache"
+        "workspace_local_miss"
+        ~ts:4200
+        [ kv "target" "_build/default/baz.cmi"; kv "reason" "changed" ]
+    ; trace_sexp "cache" "fs_update" ~ts:4300 [ kv "path" "_build/default/baz.cmi" ]
+    ; trace_sexp
+        "gc"
+        "gc"
+        ~ts:5000
+        [ kv "heap_words" (Int.to_string (8 * 1024 * 1024 / (Sys.word_size / 8)))
+        ; kv "major_collections" "4"
+        ; kv "minor_collections" "12"
         ]
-    ; list
-        [ atom "cache"
-        ; atom "miss"
-        ; atom "4100"
-        ; list [ atom "head"; atom "_build/default/bar.cmi" ]
-        ; list [ atom "reason"; atom "not found" ]
-        ]
-    ; list
-        [ atom "cache"
-        ; atom "workspace_local_miss"
-        ; atom "4200"
-        ; list [ atom "target"; atom "_build/default/baz.cmi" ]
-        ; list [ atom "reason"; atom "changed" ]
-        ]
-    ; list
-        [ atom "cache"
-        ; atom "fs_update"
-        ; atom "4300"
-        ; list [ atom "path"; atom "_build/default/baz.cmi" ]
-        ]
-    ; list
-        [ atom "gc"
-        ; atom "gc"
-        ; atom "5000"
-        ; list
-            [ atom "heap_words"
-            ; atom (Int.to_string (8 * 1024 * 1024 / (Sys.word_size / 8)))
-            ]
-        ; list [ atom "major_collections"; atom "4" ]
-        ; list [ atom "minor_collections"; atom "12" ]
-        ]
-    ; list [ atom "config"; atom "exit"; atom "6000" ]
-    ; list
-        [ atom "config"
-        ; atom "config"
-        ; atom "6100"
-        ; list [ atom "digest"; list [ atom "a"; atom "b" ] ]
-        ; list [ atom "digest"; atom "sha256" ]
-        ]
-    ; list
-        [ atom "process"
-        ; atom "start"
-        ; atom "7000"
-        ; list [ atom "prog"; atom "/bin/echo" ]
-        ; list [ atom "process_args"; list [ atom "line1\n\x1b[31mline2" ] ]
-        ]
+    ; trace_sexp "config" "exit" ~ts:6000 []
+    ; trace_sexp
+        "config"
+        "config"
+        ~ts:6100
+        [ kv_list "digest" [ atom "a"; atom "b" ]; kv "digest" "sha256" ]
+    ; trace_sexp
+        "process"
+        "start"
+        ~ts:7000
+        [ kv "prog" "/bin/echo"; kv_list "process_args" [ atom "line1\n\x1b[31mline2" ] ]
     ]
   in
   List.iter events ~f:(fun sexp ->
@@ -117,18 +93,9 @@ let%expect_test "parse and summarize trace events" =
 ;;
 
 let%expect_test "incremental csexp parser handles byte-by-byte chunks" =
-  let ev1 =
-    list
-      [ atom "build"; atom "build-start"; atom "100"; list [ atom "run_id"; atom "1" ] ]
-  in
+  let ev1 = build_start_sexp ~ts:100 ~run_id:1 [] in
   let ev2 =
-    list
-      [ atom "cache"
-      ; atom "miss"
-      ; atom "200"
-      ; list [ atom "head"; atom "a.out" ]
-      ; list [ atom "reason"; atom "not found" ]
-      ]
+    trace_sexp "cache" "miss" ~ts:200 [ kv "head" "a.out"; kv "reason" "not found" ]
   in
   let payload = Csexp.to_string ev1 ^ Csexp.to_string ev2 in
   let parser = Trace_tailer.Parser.create () in
@@ -152,20 +119,9 @@ let%expect_test "trace tailer tails file and resets on unlink and in-place trunc
     output_string oc (Csexp.to_string sexp);
     close_out oc
   in
-  let ev1 =
-    list
-      [ atom "build"
-      ; atom "build-start"
-      ; atom "10"
-      ; list [ atom "run_id"; atom "100000" ]
-      ]
-  in
-  let ev2 =
-    list [ atom "build"; atom "build-start"; atom "20"; list [ atom "run_id"; atom "2" ] ]
-  in
-  let ev3 =
-    list [ atom "build"; atom "build-start"; atom "30"; list [ atom "run_id"; atom "3" ] ]
-  in
+  let ev1 = build_start_sexp ~ts:10 ~run_id:100000 [] in
+  let ev2 = build_start_sexp ~ts:20 ~run_id:2 [] in
+  let ev3 = build_start_sexp ~ts:30 ~run_id:3 [] in
   write_event [ Open_wronly; Open_creat; Open_trunc; Open_binary ] ev1;
   let log = ref [] in
   let stop, wake_stop = Lwt.wait () in
@@ -188,18 +144,13 @@ let%expect_test "trace tailer tails file and resets on unlink and in-place trunc
           if String.equal s "build/build-start run #3" && Lwt.is_sleeping got_third
           then Lwt.wakeup_later wake_third ()))
   in
-  let with_timeout p =
-    Lwt.pick
-      [ p
-      ; Lwt.bind (Lwt_unix.sleep 5.0) (fun () ->
-          Lwt.fail_with "trace tailer test timed out")
-      ]
-  in
   Fun.protect
     ~finally:(fun () -> if Sys.file_exists path then Sys.remove path)
     (fun () ->
        Lwt_main.run
          (with_timeout
+            5.0
+            "trace tailer test timed out"
             (let open Lwt.Syntax in
              let* () = got_first in
              (* In-place truncation to a shorter payload *)
@@ -223,20 +174,9 @@ let%expect_test "trace tailer tails file and resets on unlink and in-place trunc
 ;;
 
 let%expect_test "parser handles adversarial inputs and random chunking identically" =
-  let valid1 =
-    Csexp.to_string
-      (list
-         [ atom "build"
-         ; atom "build-start"
-         ; atom "100"
-         ; list [ atom "run_id"; atom "7" ]
-         ])
-  in
-  let valid2 =
-    Csexp.to_string
-      (list [ atom "cache"; atom "hit"; atom "200"; list [ atom "head"; atom "" ] ])
-  in
-  let valid3 = Csexp.to_string (list [ atom "config"; atom "exit"; atom "300" ]) in
+  let valid1 = Csexp.to_string (build_start_sexp ~ts:100 ~run_id:7 []) in
+  let valid2 = Csexp.to_string (trace_sexp "cache" "hit" ~ts:200 [ kv "head" "" ]) in
+  let valid3 = Csexp.to_string (trace_sexp "config" "exit" ~ts:300 []) in
   let stream = "))" ^ valid1 ^ "999999999999999999!" ^ valid2 ^ "0:" ^ valid3 in
   let parse_all s =
     let p = Trace_tailer.Parser.create () in
@@ -277,46 +217,33 @@ let%expect_test "parser handles adversarial inputs and random chunking identical
 ;;
 
 let%expect_test "trace tailer does not block on FIFO" =
-  let dir = Temp.create Dir ~prefix:"dune-monitor-fifo" ~suffix:"" in
-  let fifo = Filename.concat (Path.to_absolute_filename dir) "trace.fifo" in
-  Unix.mkfifo fifo 0o600;
-  let stop, wake_stop = Lwt.wait () in
-  let task =
-    Trace_tailer.run
-      ~path:(Path.External.of_string fifo)
-      ~stop
-      ~on_reset:(fun () -> ())
-      ~on_events:(fun _ -> ())
-  in
-  let unblock_fifo () =
-    try
-      let fd = Unix.openfile fifo [ Unix.O_WRONLY; Unix.O_NONBLOCK ] 0 in
-      Unix.close fd
-    with
-    | Unix.Unix_error _ -> ()
-  in
-  Fun.protect
-    ~finally:(fun () ->
-      unblock_fifo ();
-      Temp.destroy Dir dir)
-    (fun () ->
-       Lwt_main.run
-         (let open Lwt.Syntax in
-          let* () = Lwt_unix.sleep 0.05 in
-          Lwt.wakeup_later wake_stop ();
-          let* res =
-            Lwt.pick
-              [ Lwt.map (fun () -> `Stopped) (Lwt.no_cancel task)
-              ; Lwt.map (fun () -> `Timed_out) (Lwt_unix.sleep 0.3)
-              ]
-          in
-          printfn
-            "stopped cleanly: %b"
-            (match res with
-             | `Stopped -> true
-             | `Timed_out -> false);
-          unblock_fifo ();
-          task));
+  with_temp_dir ~prefix:"dune-monitor-fifo" (fun dir ->
+    let fifo = Filename.concat dir "trace.fifo" in
+    Unix.mkfifo fifo 0o600;
+    let stop, wake_stop = Lwt.wait () in
+    let task =
+      Trace_tailer.run
+        ~path:(Path.External.of_string fifo)
+        ~stop
+        ~on_reset:(fun () -> ())
+        ~on_events:(fun _ -> ())
+    in
+    let unblock_fifo () =
+      try
+        let fd = Unix.openfile fifo [ Unix.O_WRONLY; Unix.O_NONBLOCK ] 0 in
+        Unix.close fd
+      with
+      | Unix.Unix_error _ -> ()
+    in
+    Fun.protect ~finally:unblock_fifo (fun () ->
+      Lwt_main.run
+        (let open Lwt.Syntax in
+         let* () = Lwt_unix.sleep 0.05 in
+         Lwt.wakeup_later wake_stop ();
+         let* res = wait_or_timeout 0.3 task in
+         printfn "stopped cleanly: %b" (Option.is_some res);
+         unblock_fifo ();
+         task)));
   [%expect {| stopped cleanly: true |}]
 ;;
 
@@ -324,37 +251,20 @@ let%expect_test
     "trace_event parses default build-restart, file_watcher, promote, log, and rusage"
   =
   let events =
-    [ list
-        [ atom "build"
-        ; atom "build-restart"
-        ; atom "100"
-        ; list [ atom "run_id"; atom "4" ]
-        ; list [ atom "reasons"; list [ atom "foo.ml"; atom "bar.ml" ] ]
-        ]
-    ; list
-        [ atom "file_watcher"
-        ; atom "changed"
-        ; atom "200"
-        ; list [ atom "path"; atom "src/a.ml" ]
-        ]
-    ; list [ atom "file_watcher"; atom "queue_overflow"; atom "300" ]
-    ; list
-        [ atom "promote"
-        ; atom "promote"
-        ; atom "400"
-        ; list [ atom "how"; atom "direct" ]
-        ; list [ atom "src"; atom "_build/default/a.ml" ]
-        ; list [ atom "dst"; atom "a.ml" ]
-        ]
-    ; list
-        [ atom "log"; atom "warn"; atom "500"; list [ atom "message"; atom "careful" ] ]
-    ; list
-        [ atom "build"
-        ; atom "build-start"
-        ; atom "600"
-        ; list [ atom "run_id"; atom "5" ]
-        ; list [ atom "rusage"; list [ list [ atom "maxrss"; atom "20480" ] ] ]
-        ]
+    [ trace_sexp
+        "build"
+        "build-restart"
+        ~ts:100
+        [ kv "run_id" "4"; kv_list "reasons" [ atom "foo.ml"; atom "bar.ml" ] ]
+    ; trace_sexp "file_watcher" "changed" ~ts:200 [ kv "path" "src/a.ml" ]
+    ; trace_sexp "file_watcher" "queue_overflow" ~ts:300 []
+    ; trace_sexp
+        "promote"
+        "promote"
+        ~ts:400
+        [ kv "how" "direct"; kv "src" "_build/default/a.ml"; kv "dst" "a.ml" ]
+    ; trace_sexp "log" "warn" ~ts:500 [ kv "message" "careful" ]
+    ; build_start_sexp ~ts:600 ~run_id:5 [ kv_list "rusage" [ kv "maxrss" "20480" ] ]
     ]
   in
   List.iter events ~f:(fun sexp ->
@@ -380,41 +290,33 @@ let%expect_test
 
 let%expect_test "trace_event parses config/init and falls back to generic for cram/pkg" =
   let events =
-    [ list
-        [ atom "config"
-        ; atom "init"
-        ; atom "100"
-        ; list [ atom "version"; atom "3.22.0" ]
-        ; list [ atom "pid"; atom "4321" ]
-        ; list [ atom "root"; atom "/ws/project" ]
-        ; list [ atom "argv"; list [ atom "dune"; atom "build"; atom "-w" ] ]
+    [ trace_sexp
+        "config"
+        "init"
+        ~ts:100
+        [ kv "version" "3.22.0"
+        ; kv "pid" "4321"
+        ; kv "root" "/ws/project"
+        ; kv_list "argv" [ atom "dune"; atom "build"; atom "-w" ]
         ]
-    ; list
-        [ atom "cram"
-        ; atom "cram"
-        ; atom "200"
-        ; list [ atom "test"; atom "test/my.t" ]
-        ; list
-            [ atom "commands"
+    ; trace_sexp
+        "cram"
+        "cram"
+        ~ts:200
+        [ kv "test" "test/my.t"
+        ; kv_list
+            "commands"
+            [ list [ kv_list "command" [ atom "echo"; atom "hi" ]; kv "real" "2000000" ]
             ; list
-                [ list
-                    [ list [ atom "command"; list [ atom "echo"; atom "hi" ] ]
-                    ; list [ atom "real"; atom "2000000" ]
-                    ]
-                ; list
-                    [ list [ atom "command"; list [ atom "dune"; atom "build" ] ]
-                    ; list [ atom "real"; atom "850000000" ]
-                    ]
-                ]
+                [ kv_list "command" [ atom "dune"; atom "build" ]; kv "real" "850000000" ]
             ]
         ]
-    ; list
-        [ atom "pkg"
-        ; atom "fetch"
-        ; list [ atom "300"; atom "1200000000" ]
-        ; list [ atom "url"; atom "https://example.org/foo.tar.gz" ]
-        ; list [ atom "target"; atom "_build/foo.tar.gz" ]
-        ]
+    ; trace_dur_sexp
+        "pkg"
+        "fetch"
+        ~ts:300
+        ~dur_ns:1_200_000_000L
+        [ kv "url" "https://example.org/foo.tar.gz"; kv "target" "_build/foo.tar.gz" ]
     ]
   in
   List.iter events ~f:(fun sexp ->
@@ -431,38 +333,34 @@ let%expect_test "trace_event parses config/init and falls back to generic for cr
 let%expect_test "trace_event parses sandbox and truncates large process stdout/stderr" =
   let big = String.make 5000 'x' in
   let proc_ev =
-    Trace_event.of_sexp
-      (list
-         [ atom "process"
-         ; atom "finish"
-         ; list [ atom "100"; atom "1500000000" ]
-         ; list [ atom "pid"; atom "99" ]
-         ; list [ atom "prog"; atom "/usr/bin/ocamlopt" ]
-         ; list [ atom "process_args"; list [ atom "-c"; atom "a.ml" ] ]
-         ; list [ atom "target_files"; list [ atom "default/a.cmx" ] ]
-         ; list [ atom "categories"; list [ atom "ocaml" ] ]
-         ; list [ atom "stdout"; atom big ]
-         ; list
-             [ atom "rusage"
-             ; list
-                 [ list [ atom "user_cpu_time"; atom "1200000000" ]
-                 ; list [ atom "system_cpu_time"; atom "100000000" ]
-                 ; list [ atom "maxrss"; atom "40960" ]
-                 ]
+    parse_trace_event
+      (trace_dur_sexp
+         "process"
+         "finish"
+         ~ts:100
+         ~dur_ns:1_500_000_000L
+         [ kv "pid" "99"
+         ; kv "prog" "/usr/bin/ocamlopt"
+         ; kv_list "process_args" [ atom "-c"; atom "a.ml" ]
+         ; kv_list "target_files" [ atom "default/a.cmx" ]
+         ; kv_list "categories" [ atom "ocaml" ]
+         ; kv "stdout" big
+         ; kv_list
+             "rusage"
+             [ kv "user_cpu_time" "1200000000"
+             ; kv "system_cpu_time" "100000000"
+             ; kv "maxrss" "40960"
              ]
          ])
-    |> Option.value_exn
   in
   let sandbox_ev =
-    Trace_event.of_sexp
-      (list
-         [ atom "sandbox"
-         ; atom "create"
-         ; list [ atom "200"; atom "50000000" ]
-         ; list [ atom "loc"; atom "src/dune:12" ]
-         ; list [ atom "dir"; atom ".sandbox/123" ]
-         ])
-    |> Option.value_exn
+    parse_trace_event
+      (trace_dur_sexp
+         "sandbox"
+         "create"
+         ~ts:200
+         ~dur_ns:50_000_000L
+         [ kv "loc" "src/dune:12"; kv "dir" ".sandbox/123" ])
   in
   (match proc_ev.kind with
    | Process_finish { stdout = Some s; target_files; user_cpu; maxrss; _ } ->
@@ -486,24 +384,13 @@ let%expect_test "parser recovers cleanly after oversized atom containing open pa
   let big_payload = String.make (big_len - 3) ')' ^ "(((" in
   let oversized_sexp =
     Csexp.to_string
-      (list
-         [ atom "process"
-         ; atom "finish"
-         ; atom "100"
-         ; list [ atom "stdout"; atom big_payload ]
-         ; list [ atom "stderr"; atom "))))" ]
-         ; list [ atom "exit"; atom "0" ]
-         ])
+      (trace_sexp
+         "process"
+         "finish"
+         ~ts:100
+         [ kv "stdout" big_payload; kv "stderr" "))))"; kv "exit" "0" ])
   in
-  let follow_up =
-    Csexp.to_string
-      (list
-         [ atom "build"
-         ; atom "build-start"
-         ; atom "200"
-         ; list [ atom "run_id"; atom "42" ]
-         ])
-  in
+  let follow_up = Csexp.to_string (build_start_sexp ~ts:200 ~run_id:42 []) in
   let parser = Trace_tailer.Parser.create () in
   let collected = ref [] in
   let feed_chunked s =
@@ -527,15 +414,7 @@ let%expect_test "parser recovers cleanly after oversized atom containing open pa
 
 let%expect_test "trace tailer yields to Lwt event loop while reading multi-chunk file" =
   let path = Stdlib.Filename.temp_file "dune-monitor-yield-" ".csexp" in
-  let ev =
-    Csexp.to_string
-      (list
-         [ atom "build"
-         ; atom "build-start"
-         ; atom "100"
-         ; list [ atom "run_id"; atom "1" ]
-         ])
-  in
+  let ev = Csexp.to_string (build_start_sexp ~ts:100 ~run_id:1 []) in
   let copies = 1600 in
   let oc = open_out_bin path in
   for _ = 1 to copies do
@@ -571,23 +450,20 @@ let%expect_test "trace tailer yields to Lwt event loop while reading multi-chunk
     ~finally:(fun () -> if Sys.file_exists path then Sys.remove path)
     (fun () ->
        Lwt_main.run
-         (Lwt.pick
-            [ (let open Lwt.Syntax in
-               let* () = done_reading in
-               Lwt.wakeup_later wake_stop ();
-               task)
-            ; Lwt.bind (Lwt_unix.sleep 5.0) (fun () ->
-                Lwt.fail_with "yield test timed out")
-            ]));
+         (with_timeout
+            5.0
+            "yield test timed out"
+            (let open Lwt.Syntax in
+             let* () = done_reading in
+             Lwt.wakeup_later wake_stop ();
+             task)));
   printfn "events=%d yielded_mid_file=%b" !count !sibling_ran_before_eof;
   [%expect {| events=1600 yielded_mid_file=true |}]
 ;;
 
 let%expect_test "trace tailer resets immediately when trace file is deleted" =
   let path = Stdlib.Filename.temp_file "dune-monitor-delete-" ".csexp" in
-  let ev1 =
-    list [ atom "build"; atom "build-start"; atom "10"; list [ atom "run_id"; atom "1" ] ]
-  in
+  let ev1 = build_start_sexp ~ts:10 ~run_id:1 [] in
   let oc = open_out_bin path in
   output_string oc (Csexp.to_string ev1);
   close_out oc;
@@ -611,12 +487,6 @@ let%expect_test "trace tailer resets immediately when trace file is deleted" =
           if String.equal s "build/build-start run #1" && Lwt.is_sleeping got_first
           then Lwt.wakeup_later wake_first ()))
   in
-  let wait_or_timeout secs p =
-    Lwt.pick
-      [ Lwt.map (fun () -> true) (Lwt.no_cancel p)
-      ; Lwt.map (fun () -> false) (Lwt_unix.sleep secs)
-      ]
-  in
   let got_del =
     Fun.protect
       ~finally:(fun () -> if Sys.file_exists path then Sys.remove path)
@@ -624,14 +494,14 @@ let%expect_test "trace tailer resets immediately when trace file is deleted" =
          Lwt_main.run
            (let open Lwt.Syntax in
             let* ok1 = wait_or_timeout 5.0 got_first in
-            if not ok1 then failwith "timed out waiting for first event";
+            if Option.is_none ok1 then failwith "timed out waiting for first event";
             (* Delete file without recreating it *)
             waiting_for_delete_reset := true;
             Unix.unlink path;
             let* got_del = wait_or_timeout 1.2 got_delete_reset in
             Lwt.wakeup_later wake_stop ();
             let* () = task in
-            Lwt.return got_del))
+            Lwt.return (Option.is_some got_del)))
   in
   printfn "reset_on_delete=%b" got_del;
   List.iter (List.rev !log) ~f:(printfn "%s");

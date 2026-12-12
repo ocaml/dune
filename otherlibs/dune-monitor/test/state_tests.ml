@@ -9,14 +9,16 @@ module Progress = Dune_rpc.Private.Progress
 
 let pp_to_string pp = Drawing.pp_to_plain_string ~margin:max_int (Pp.hbox pp)
 
+let show_status state root label =
+  let tui = pp_to_string (Lwd.quick_sample root) in
+  let plain = pp_to_string (Monitor_state.format_status_plain state) in
+  printfn "%s: tui=%S plain=%S" label tui plain
+;;
+
 let%expect_test "status formatting across connection and progress states" =
   let state = Monitor_state.create () in
   let root = Lwd.observe (Monitor_state.status_pp state) in
-  let show label =
-    let tui = pp_to_string (Lwd.quick_sample root) in
-    let plain = pp_to_string (Monitor_state.format_status_plain state) in
-    printfn "%s: tui=%S plain=%S" label tui plain
-  in
+  let show = show_status state root in
   Monitor_state.set_connection state (Waiting { attempt = 0 });
   show "wait0";
   Monitor_state.set_connection state (Waiting { attempt = 1 });
@@ -30,33 +32,21 @@ let%expect_test "status formatting across connection and progress states" =
   Monitor_state.set_connection state Connected;
   Monitor_state.set_progress state Waiting;
   show "connected-waiting";
-  Monitor_state.set_progress
-    state
-    (In_progress
-       { complete = 0
-       ; remaining = 0
-       ; failed = 0
-       ; running_jobs = 0
-       ; goals = 0
-       ; run = None
-       ; started_at = None
-       ; action_duration = 0.0
-       });
+  Monitor_state.set_progress state (In_progress.to_progress In_progress.default);
   show "in-progress-empty";
   Monitor_state.apply_jobs
     state
     [ Start (make_job 1 100 "a"); Start (make_job 2 101 "b") ];
   Monitor_state.set_progress
     state
-    (In_progress
-       { complete = 3
+    (In_progress.to_progress
+       { In_progress.default with
+         complete = 3
        ; remaining = 1
        ; failed = 2
        ; running_jobs = 1
        ; goals = 1
        ; run = Some 1
-       ; started_at = None
-       ; action_duration = 0.0
        });
   show "in-progress-max-jobs";
   Monitor_state.set_progress state Interrupted;
@@ -121,32 +111,13 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     state
     (Some (Path.External.of_string "/ws/_build/trace.csexp"));
   let make_ev i =
-    let sexp =
-      if i mod 3 = 0
-      then
-        list
-          [ atom "cache"
-          ; atom "hit"
-          ; atom (Int.to_string i)
-          ; list [ atom "head"; atom "a" ]
-          ]
-      else if i mod 3 = 1
-      then
-        list
-          [ atom "cache"
-          ; atom "miss"
-          ; atom (Int.to_string i)
-          ; list [ atom "head"; atom "b" ]
-          ]
-      else
-        list
-          [ atom "gc"
-          ; atom "gc"
-          ; atom (Int.to_string i)
-          ; list [ atom "heap_words"; atom (Int.to_string (i * 10)) ]
-          ]
-    in
-    parse_trace_event sexp
+    if i mod 3 = 0
+    then cache_event ~ts:i "hit" "a"
+    else if i mod 3 = 1
+    then cache_event ~ts:i "miss" "b"
+    else
+      parse_trace_event
+        (trace_sexp "gc" "gc" ~ts:i [ kv "heap_words" (Int.to_string (i * 10)) ])
   in
   let batch = List.init 550 ~f:make_ev in
   Monitor_state.add_trace_events state batch;
@@ -210,10 +181,10 @@ let%expect_test
   Monitor_state.set_now state (Time.of_epoch_secs 104.0);
   Monitor_state.set_progress
     state
-    (In_progress
-       { complete = 6
+    (In_progress.to_progress
+       { In_progress.default with
+         complete = 6
        ; remaining = 4
-       ; failed = 0
        ; running_jobs = 4
        ; goals = 2
        ; run = Some 14
@@ -240,11 +211,7 @@ let%expect_test
 let%expect_test "rpc health latency and unresponsive indicator in status bar" =
   let state = Monitor_state.create () in
   let root = Lwd.observe (Monitor_state.status_pp state) in
-  let show label =
-    let tui = pp_to_string (Lwd.quick_sample root) in
-    let plain = pp_to_string (Monitor_state.format_status_plain state) in
-    printfn "%s: tui=%S plain=%S" label tui plain
-  in
+  let show = show_status state root in
   Monitor_state.set_connection state Connected;
   Monitor_state.set_progress state Success;
   show "unknown";
@@ -272,13 +239,7 @@ let%expect_test "build rounds history caps at 100 and clears on reset_trace" =
   let root = Lwd.observe (Monitor_state.build_rounds state) in
   let events =
     List.init 105 ~f:(fun i ->
-      parse_trace_event
-        (list
-           [ atom "build"
-           ; atom "build-start"
-           ; atom (Int.to_string i)
-           ; list [ atom "run_id"; atom (Int.to_string (i + 1)) ]
-           ]))
+      parse_trace_event (build_start_sexp ~ts:i ~run_id:(i + 1) []))
   in
   Monitor_state.add_trace_events state events;
   let rounds = Lwd.quick_sample root in
@@ -302,34 +263,29 @@ let%expect_test
   let state = Monitor_state.create () in
   let active_root = Lwd.observe (Monitor_state.active_processes state) in
   let slow_root = Lwd.observe (Monitor_state.slowest_actions state) in
-  let list xs = Csexp.List xs in
-  let atom s = Csexp.Atom s in
   let start_ev =
-    Trace_event.of_sexp
-      (list
-         [ atom "process"
-         ; atom "start"
-         ; atom "100"
-         ; list [ atom "pid"; atom "777" ]
-         ; list [ atom "prog"; atom "ocamlopt" ]
-         ; list [ atom "target_files"; list [ atom "foo.cmx" ] ]
+    parse_trace_event
+      (trace_sexp
+         "process"
+         "start"
+         ~ts:100
+         [ kv "pid" "777"
+         ; kv "prog" "ocamlopt"
+         ; kv_list "target_files" [ atom "foo.cmx" ]
          ])
-    |> Option.value_exn
   in
   Monitor_state.add_trace_events state [ start_ev ];
   printfn "active after start=%d" (Int.Map.cardinal (Lwd.quick_sample active_root));
   let finishes =
     List.init 30 ~f:(fun i ->
       let dur_ns = Int64.mul (Int64.of_int (i + 1)) 10_000_000L in
-      Trace_event.of_sexp
-        (list
-           [ atom "process"
-           ; atom "finish"
-           ; list [ atom "200"; atom (Int64.to_string dur_ns) ]
-           ; list [ atom "pid"; atom (Int.to_string (777 + i)) ]
-           ; list [ atom "prog"; atom (Printf.sprintf "cmd_%d" i) ]
-           ])
-      |> Option.value_exn)
+      parse_trace_event
+        (trace_dur_sexp
+           "process"
+           "finish"
+           ~ts:200
+           ~dur_ns
+           [ kv "pid" (Int.to_string (777 + i)); kv "prog" (Printf.sprintf "cmd_%d" i) ]))
   in
   Monitor_state.add_trace_events state finishes;
   let slowest = Lwd.quick_sample slow_root in
@@ -349,34 +305,16 @@ let%expect_test
 
 let%expect_test "staged promote events do not mark files as promoted" =
   let state = Monitor_state.create () in
-  let root = Lwd.observe (Monitor_state.promoted_files state) in
-  let atom s = Csexp.Atom s in
-  let list xs = Csexp.List xs in
-  let promote_ev ~ts ~how dst =
-    let fields =
-      [ list [ atom "src"; atom ("_build/default/" ^ dst) ]
-      ; list [ atom "dst"; atom dst ]
-      ]
-      @
-      match how with
-      | None -> []
-      | Some h -> [ list [ atom "how"; atom h ] ]
-    in
-    Trace_event.of_sexp
-      (list (atom "promote" :: atom "promote" :: atom (Int.to_string ts) :: fields))
-    |> Option.value_exn
-  in
   Monitor_state.add_trace_events
     state
-    [ promote_ev ~ts:100 ~how:(Some "staged") "src/staged.ml"
-    ; promote_ev ~ts:200 ~how:(Some "direct") "src/direct.ml"
-    ; promote_ev ~ts:300 ~how:None "src/promoted.ml"
+    [ promote_event ~ts:100 ~how:(Some "staged") "src/staged.ml"
+    ; promote_event ~ts:200 ~how:(Some "direct") "src/direct.ml"
+    ; promote_event ~ts:300 ~how:None "src/promoted.ml"
     ];
-  let promoted = Lwd.quick_sample root in
+  let promoted = sample_lwd (Monitor_state.promoted_files state) in
   printfn "staged: %b" (String.Set.mem promoted "src/staged.ml");
   printfn "direct: %b" (String.Set.mem promoted "src/direct.ml");
   printfn "plain: %b" (String.Set.mem promoted "src/promoted.ml");
-  Lwd.quick_release root;
   [%expect
     {|
     staged: false
@@ -387,29 +325,17 @@ let%expect_test "staged promote events do not mark files as promoted" =
 let%expect_test "repeated build-start with same run_id after finish starts new round" =
   let state = Monitor_state.create () in
   let root = Lwd.observe (Monitor_state.build_rounds state) in
-  let atom s = Csexp.Atom s in
-  let list xs = Csexp.List xs in
   let build_start ~ts ~run_id ~restart =
-    Trace_event.of_sexp
-      (list
-         [ atom "build"
-         ; atom "build-start"
-         ; atom (Int.to_string ts)
-         ; list [ atom "run_id"; atom (Int.to_string run_id) ]
-         ; list [ atom "restart"; atom (Bool.to_string restart) ]
-         ])
-    |> Option.value_exn
+    parse_trace_event
+      (build_start_sexp ~ts ~run_id [ kv "restart" (Bool.to_string restart) ])
   in
   let build_finish ~ts ~run_id ~outcome =
-    Trace_event.of_sexp
-      (list
-         [ atom "build"
-         ; atom "build-finish"
-         ; atom (Int.to_string ts)
-         ; list [ atom "run_id"; atom (Int.to_string run_id) ]
-         ; list [ atom "outcome"; atom outcome ]
-         ])
-    |> Option.value_exn
+    parse_trace_event
+      (trace_sexp
+         "build"
+         "build-finish"
+         ~ts
+         [ kv "run_id" (Int.to_string run_id); kv "outcome" outcome ])
   in
   let show_rounds label =
     let rounds = Lwd.quick_sample root in
@@ -458,7 +384,6 @@ let%expect_test "repeated build-start with same run_id after finish starts new r
 ;;
 
 let%expect_test "server_info state deduplicates updates and clears on disconnect/reset" =
-  let module Server_info = Dune_rpc.Private.Server_info in
   let state = Monitor_state.create () in
   let invalidations = ref 0 in
   let root =
@@ -473,15 +398,7 @@ let%expect_test "server_info state deduplicates updates and clears on disconnect
       Printf.sprintf "j=%d clients=%d" info.concurrency (List.length info.clients)
   in
   printfn "initial: %s inv=%d" (sample_info ()) !invalidations;
-  let info1 : Server_info.t =
-    { watch_mode = `Eager
-    ; concurrency = 8
-    ; auto_promote = false
-    ; stop_on_first_error = false
-    ; contexts = [ { name = "default"; profile = "dev" } ]
-    ; clients = [ "monitor_cmd" ]
-    }
-  in
+  let info1 = sample_server_info in
   Monitor_state.set_server_info state (Some info1);
   printfn "after set1: %s inv=%d" (sample_info ()) !invalidations;
   (* Setting an equal value should not invalidate Lwd *)
@@ -514,11 +431,7 @@ let%expect_test "server_info state deduplicates updates and clears on disconnect
 let%expect_test "concurrency displays in status bar and clears on disconnect/reset" =
   let state = Monitor_state.create () in
   let root = Lwd.observe (Monitor_state.status_pp state) in
-  let show label =
-    let tui = pp_to_string (Lwd.quick_sample root) in
-    let plain = pp_to_string (Monitor_state.format_status_plain state) in
-    printfn "%s: tui=%S plain=%S" label tui plain
-  in
+  let show = show_status state root in
   Monitor_state.set_connection state Connected;
   Monitor_state.set_progress state Success;
   show "none";
@@ -563,30 +476,13 @@ let%expect_test
   ignore (Lwd.quick_sample slow_root);
   ignore (Lwd.quick_sample rounds_root);
   let process_finish ~ts ~dur_ns prog =
-    parse_trace_event
-      (list
-         [ atom "process"
-         ; atom "finish"
-         ; list [ atom (Int.to_string ts); atom (Int64.to_string dur_ns) ]
-         ; list [ atom "prog"; atom prog ]
-         ])
+    parse_trace_event (trace_dur_sexp "process" "finish" ~ts ~dur_ns [ kv "prog" prog ])
   in
   let sandbox ~ts ~dur_ns op =
-    parse_trace_event
-      (list
-         [ atom "sandbox"
-         ; atom op
-         ; list [ atom (Int.to_string ts); atom (Int64.to_string dur_ns) ]
-         ])
+    parse_trace_event (trace_dur_sexp "sandbox" op ~ts ~dur_ns [])
   in
   let build_finish_no_run_id ~ts =
-    parse_trace_event
-      (list
-         [ atom "build"
-         ; atom "build-finish"
-         ; atom (Int.to_string ts)
-         ; list [ atom "outcome"; atom "success" ]
-         ])
+    parse_trace_event (trace_sexp "build" "build-finish" ~ts [ kv "outcome" "success" ])
   in
   Monitor_state.add_trace_events state [ build_finish_no_run_id ~ts:10 ];
   let rounds = Lwd.quick_sample rounds_root in

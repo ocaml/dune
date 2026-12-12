@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797069062907,
+  "lastUpdate": 1797069280052,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518701,6 +518701,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5234390195266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8e69fedfac7e8f4478cba6f5923f0df1a9b2719d",
+          "message": "test(watch): wait for watch build completion before stopping or asserting (#17883)\n\nIn watch mode, both action marker files and RPC build completion\n(`Build_system.Request.Goal.complete`) happen before post-build\nfinalization finishes flushing the file watcher, emitting\n`build-finish`, running subreaper cleanup, returning the build loop to\n`Standing_by`, and printing the `..., waiting for filesystem changes...`\nsummary line.\n\nTests that immediately edit source files, run `dune promote`, shut down\nthe watch server, or inspect `build-finish` / server output after\nobserving a marker file or RPC completion can race with that\nfinalization — as observed in CI in `rpc-build-during-eager-build.t`,\nwhere `stop_dune` raced ahead of `build-finish`.\n\n### Changes\n\n- Add two reusable helpers to `test/blackbox-tests/setup-script.sh`:\n- `wait_for_watch_build_summary COUNT`: waits until `.#dune-output`\ncontains at least `COUNT` `..., waiting for filesystem changes...` lines\n(guaranteeing `build-finish` emission, subreaper cleanup, `Standing_by`\nstate, and flushed summary output), and reuse it in `fs_memo_test`.\n- `wait_for_build_finish`: waits until the latest\n`build-start`/`build-finish` trace event is `build-finish` (for cases\nafter an action marker where the number of earlier build summaries is\nnot fixed).\n- Update affected watch-mode cram tests to wait for build completion\nbefore editing files, promoting, shutting down, or asserting post-build\noutput/traces:\n-\n`test/blackbox-tests/test-cases/core/watching/rpc-build-during-eager-build.t`\n  - `test/blackbox-tests/test-cases/core/trace/watch-build-events.t`\n-\n`test/blackbox-tests/test-cases/core/trace/interrupted-watch-build-events.t`\n  - `test/blackbox-tests/test-cases/core/watching/watch-mode.t`\n-\n`test/blackbox-tests/test-cases/core/watching/multiple-errors-output.t/run.t`\n  - `test/blackbox-tests/test-cases/core/watching/fmt-test.t`\n  - `test/blackbox-tests/test-cases/core/watching/warnings.t`\n-\n`test/blackbox-tests/test-cases/core/watching/watching-eager-concurrent-exec-command.t`\n-\n`test/blackbox-tests/test-cases/core/watching/file-watcher/what-dune-watches.t`\n-\n`test/blackbox-tests/test-cases/core/pkg/local-source-editor-temp-file-watch.t`\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T17:38:02+08:00",
+          "tree_id": "f726e4488b663d8e9b93f2a2cdf2cf9cc3b6088e",
+          "url": "https://github.com/ocaml/dune/commit/8e69fedfac7e8f4478cba6f5923f0df1a9b2719d"
+        },
+        "date": 1797069278622,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 41.591714821139995,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36388524676666667,
             "unit": "seconds"
           }
         ]

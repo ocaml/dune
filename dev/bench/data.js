@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797088040103,
+  "lastUpdate": 1797088941691,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727218,6 +727218,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8441549266466666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e3cc7c89ad0e8bbb9beab0451f9a27eac47e1ec7",
+          "message": "test(rpc): demonstrate uncaught Connection_dead, ECONNREFUSED, and Code_error errors (#17890)\n\nAdd cram regression tests demonstrating current RPC client error\nreporting behavior (repro for #17363 and #15676):\n\n- Connecting to an abandoned Unix socket (`ECONNREFUSED`) prints a raw\n`Unix.Unix_error` with a stack trace.\n- A server disconnecting during the RPC handshake crashes `dune rpc\nping` and `dune rpc status --all` with an uncaught `Response.E`\n(`Connection_dead`) and the internal crash litany.\n- A server `Code_error` response with an exception payload omits the\nexception details.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T23:06:08+08:00",
+          "tree_id": "f337b1d35a0bce76ba76991bd9d7380340ea397b",
+          "url": "https://github.com/ocaml/dune/commit/e3cc7c89ad0e8bbb9beab0451f9a27eac47e1ec7"
+        },
+        "date": 1797088476674,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7271572240733337,
             "unit": "seconds"
           }
         ]

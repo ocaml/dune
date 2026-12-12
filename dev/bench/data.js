@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797095027472,
+  "lastUpdate": 1797095295331,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519075,6 +519075,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5050050937,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f19afdb2b88446ef5f89bf007c733e9d1dc6838e",
+          "message": "refactor(stdune): return structured result from Io.lines_of_file (#17892)\n\nFollow-up to #17889.\n\nAdd `Io.lines_of_file` returning `(string list, [ `Not_found | `Is_a_dir\n| `Other of exn ]) result`, sharing `classify_read_error` with\n`read_file_text` (zero extra syscalls on the happy path).\n\nMigrates `Sys_poll.maybe_read_lines` and\n`Proc.Linux.Process_tree.children_of` away from matching `Sys_error` /\n`Unix.ENOENT`, removing `Proc`'s custom `lines_of_file` helper.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T00:51:35+08:00",
+          "tree_id": "a8fad43563eb6fce637cbe2e86831ada2e0ed4f2",
+          "url": "https://github.com/ocaml/dune/commit/f19afdb2b88446ef5f89bf007c733e9d1dc6838e"
+        },
+        "date": 1797095293906,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.53410836943333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4577373169466667,
             "unit": "seconds"
           }
         ]

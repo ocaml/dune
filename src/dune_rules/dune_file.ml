@@ -662,7 +662,7 @@ let scan =
       ~input:(module Path.Build)
       (fun root ->
          let context = Install.Context.of_path root |> Option.value_exn in
-         let* tree = Source_tree.find_build_dir root >>| Option.value_exn in
+         let* tree = Pkg_rules.find_build_dir root >>| Option.value_exn in
          let+ projects, dune_file_dirs =
            Scan.map_reduce
              tree
@@ -747,7 +747,7 @@ let find_project =
 ;;
 
 let source_dune_file ~dir =
-  Source_tree.find_build_dir dir
+  Pkg_rules.find_build_dir dir
   >>| Option.bind ~f:(fun source_dir ->
     Source_tree.Dir.dune_file source_dir
     |> Option.map ~f:(fun dune_file -> source_dir, dune_file))

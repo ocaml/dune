@@ -872,20 +872,27 @@ let workspace_source_root =
   fun context name -> Memo.exec memo (context, name)
 ;;
 
-let () =
-  Source_tree.set_mount_root (fun context dir ->
-    let* workspace = Workspace.workspace () in
-    if
-      List.exists
-        (Workspace.build_contexts workspace)
-        ~f:(fun { Build_context.name; build_dir = _ } -> Context_name.equal name context)
-    then (
-      match List.map (Path.Local.explode dir) ~f:Filename.to_string with
-      | [] -> Memo.return None
-      | source :: name :: _ when String.equal source workspace_source_basename ->
-        workspace_source_root context (Package.Name.of_string name)
-      | name :: _ -> mount_root context (Package.Name.of_string name))
-    else Memo.return None)
+let find_build_dir dir =
+  match Dpath.Target_dir.of_target dir with
+  | Regular Root | Anonymous_action _ | Invalid _ -> Memo.return None
+  | Regular (With_context (context, path)) ->
+    (match Path.Source.split_first_component path with
+     | Some (pkg, rest) when Filename.equal pkg Filename.pkg_dir_basename ->
+       let* root =
+         let* valid = Per_context.valid context in
+         if not valid
+         then Memo.return None
+         else (
+           match Path.Local.explode rest |> Filename.L.to_string with
+           | [] -> Memo.return None
+           | source :: name :: _ when String.equal source workspace_source_basename ->
+             workspace_source_root context (Package.Name.of_string name)
+           | name :: _ -> mount_root context (Package.Name.of_string name))
+       in
+       (match root with
+        | None -> Memo.return None
+        | Some root -> Source_tree.Dir.find_dir root (Path.Source.to_local path))
+     | _ -> Source_tree.find_dir path)
 ;;
 
 module Install_cookie = struct
@@ -3151,7 +3158,7 @@ let source_tree_dir ~dir =
            | Native _ -> true
            | Opaque _ | Not_locked -> false))
     in
-    if native then Source_tree.find_build_dir dir else Memo.return None
+    if native then find_build_dir dir else Memo.return None
 ;;
 
 let source_files ~dir =

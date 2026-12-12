@@ -75,15 +75,6 @@ end
 
 val find_dir : Path.Source.t -> Dir.t option Memo.t
 
-(** The source directory that populates the build directory: the shared
-    workspace directory, or, under [_build/<context>/.pkg], the directory of
-    one of that context's mounts. *)
-val find_build_dir : Path.Build.t -> Dir.t option Memo.t
-
-(** The root of the mount containing a path relative to a context's [.pkg]
-    directory, if any. Set by the rules. *)
-val set_mount_root : (Context_name.t -> Path.Local.t -> Dir.t option Memo.t) -> unit
-
 (** [find_excluded_ancestor path] is the ancestor of [path] that was excluded by
     a dirs stanza, if any. *)
 val find_excluded_ancestor : Path.Source.t -> (Path.Source.t * Loc.t) option Memo.t

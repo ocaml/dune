@@ -606,22 +606,6 @@ let load_mounted ~loc ~logical_root ~backing_root ~data_only ~package =
          Package.Name.Map.empty)
 ;;
 
-let mount_root = Fdecl.create Dyn.opaque
-let set_mount_root = Fdecl.set mount_root
-
-let find_build_dir dir =
-  match Dune_engine.Dpath.Target_dir.of_target dir with
-  | Regular Root | Anonymous_action _ | Invalid _ -> Memo.return None
-  | Regular (With_context (context, path)) ->
-    (match Path.Source.split_first_component path with
-     | Some (pkg, rest) when Filename.equal pkg Filename.pkg_dir_basename ->
-       (Fdecl.get mount_root) context rest
-       >>= (function
-        | None -> Memo.return None
-        | Some root -> Dir.find_dir root (Path.Source.to_local path))
-     | _ -> find_dir path)
-;;
-
 module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) = struct
   open M.O
   include Dir.Make_map_reduce (M) (Outcome)

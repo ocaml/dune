@@ -118,7 +118,7 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
         (module struct
           module Dir = Source_tree.Dir
 
-          let find_dir = Source_tree.find_build_dir
+          let find_dir = Pkg_rules.find_build_dir
         end)
     }
 ;;

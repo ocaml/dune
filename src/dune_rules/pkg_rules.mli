@@ -225,6 +225,10 @@ val setup_pkg_install_alias
   -> Context_name.t
   -> Build_config.Gen_rules.t
 
+(** The directory that populates the build directory, including data-only
+    mounts for opaque packages and workspace sources. *)
+val find_build_dir : Path.Build.t -> Source_tree.Dir.t option Memo.t
+
 (** The source directory of a build directory. The mount of a package that
     isn't built by dune is no source: it is only data for its recipe. *)
 val source_tree_dir : dir:Path.Build.t -> Source_tree.Dir.t option Memo.t

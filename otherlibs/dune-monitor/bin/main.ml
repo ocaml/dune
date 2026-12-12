@@ -13,11 +13,6 @@ let () =
       prerr_string msg;
       exit 2
   in
-  if parsed.list_instances
-  then (
-    let instances = Dune_monitor.Workspace_registry.discover ~env:Sys.getenv_opt in
-    print_string (Dune_monitor.Workspace_registry.format_list instances);
-    exit 0);
   let mode =
     Dune_monitor.Cli.resolve_mode
       ~plain:parsed.plain

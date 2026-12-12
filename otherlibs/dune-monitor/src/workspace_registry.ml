@@ -7,19 +7,6 @@ module Instance = struct
     ; pid : Pid.t
     ; where : Dune_rpc.V1.Where.t
     }
-
-  let format_where = function
-    | `Unix path -> path
-    | `Ip (`Host host, `Port port) -> Printf.sprintf "%s:%d" host port
-  ;;
-
-  let format { root; pid; where } =
-    Printf.sprintf
-      "pid=%d root=%s  where=%s"
-      (Pid.to_int pid)
-      (Path.External.to_string root)
-      (format_where where)
-  ;;
 end
 
 let where_is_live = function
@@ -84,9 +71,4 @@ let discover ~env =
     match Path.External.compare a.root b.root with
     | Eq -> Pid.compare a.pid b.pid
     | ord -> ord)
-;;
-
-let format_list = function
-  | [] -> "No running Dune RPC instances found.\n"
-  | instances -> (List.map instances ~f:Instance.format |> String.concat ~sep:"\n") ^ "\n"
 ;;

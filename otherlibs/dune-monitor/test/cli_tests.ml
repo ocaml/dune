@@ -136,16 +136,14 @@ let%expect_test "client path helpers resolve workspace root and actual build dir
     actual fallback when none: /ws/_build |}]
 ;;
 
-let%expect_test "workspace registry discovers alive instances and formats output" =
+let%expect_test "workspace registry discovers alive instances" =
   let module Workspace_registry = Dune_monitor.Workspace_registry in
   with_temp_dir ~prefix:"dm-reg" (fun runtime_dir ->
     let env = function
       | "XDG_RUNTIME_DIR" -> Some runtime_dir
       | _ -> None
     in
-    printfn
-      "empty: %s"
-      (String.trim (Workspace_registry.format_list (Workspace_registry.discover ~env)));
+    printfn "empty count: %d" (List.length (Workspace_registry.discover ~env));
     let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
     Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
     Unix.mkdir rpc_dir 0o755;
@@ -170,21 +168,23 @@ let%expect_test "workspace registry discovers alive instances and formats output
       let discovered = Workspace_registry.discover ~env in
       printfn "count: %d" (List.length discovered);
       List.iter discovered ~f:(fun (inst : Workspace_registry.Instance.t) ->
-        let formatted = Workspace_registry.Instance.format inst in
-        let prefix = "pid=" ^ Int.to_string my_pid_int in
-        let rest = String.drop_prefix formatted ~prefix |> Option.value_exn in
-        let rest =
-          match String.drop_suffix rest ~suffix:sock_path with
-          | Some before -> before ^ "<SOCK>"
-          | None -> rest
+        let where_s =
+          match inst.where with
+          | `Unix p when String.equal p sock_path -> "<SOCK>"
+          | `Unix p -> p
+          | `Ip (`Host host, `Port port) -> Printf.sprintf "%s:%d" host port
         in
-        printfn "entry: pid=<PID>%s" rest)));
+        printfn
+          "entry: pid_ok=%b root=%s where=%s"
+          (Pid.equal inst.pid my_pid)
+          (Path.External.to_string inst.root)
+          where_s)));
   [%expect
     {|
-    empty: No running Dune RPC instances found.
+    empty count: 0
     count: 2
-    entry: pid=<PID> root=/ws/proj-a  where=<SOCK>
-    entry: pid=<PID> root=/ws/proj-b  where=127.0.0.1:9999 |}]
+    entry: pid_ok=true root=/ws/proj-a where=<SOCK>
+    entry: pid_ok=true root=/ws/proj-b where=127.0.0.1:9999 |}]
 ;;
 
 let%expect_test "workspace registry handles pid <= 0 and non-regular entries" =

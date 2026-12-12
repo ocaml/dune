@@ -3341,8 +3341,7 @@ let gen_mounted_rule context candidate =
         (* As [Pkg.exported_value_env]: the packages replace the variables of
            the ambient environment, except PATH which they extend. *)
         let+ env = layout_env layout in
-        Env.extend_env (Global.env ()) (Env.remove env ~var:Env_path.var)
-        |> Env_path.cons_multi ~dirs:(Env_path.path env)
+        Env_path.extend_env_concat_path (Global.env ()) env
     in
     ( Layout.dependencies layout
     , Env.extend_env env (Value_list_env.to_env (Pkg.base_env pkg)) )

@@ -50,3 +50,21 @@ let%expect_test "unrecognized words and surrounding whitespace are handled" =
     unknown:    compile=[(none)] link=[(none)] warnings=[(none)] color=[(none)]
     |}]
 ;;
+
+let%expect_test "the C++ standard library probe picks the Clang link flags" =
+  List.iter
+    [ "libstdc++"; "libc++"; "namespace std { }\nlibstdc++\n\n"; "unknown"; "" ]
+    ~f:(fun output ->
+      Printf.printf
+        "%-34S link=[%s]\n"
+        output
+        (show (Cc_flags.clang_cxx_link_flags (Cc_flags.parse_cxx_stdlib output))));
+  [%expect
+    {|
+    "libstdc++"                        link=[-lstdc++]
+    "libc++"                           link=[-lc++]
+    "namespace std { }\nlibstdc++\n\n" link=[-lstdc++]
+    "unknown"                          link=[-lc++]
+    ""                                 link=[-lc++]
+    |}]
+;;

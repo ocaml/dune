@@ -122,32 +122,71 @@ let default_build_command =
              ~runtest:("@runtest/" ^ Path.Source.to_string dir)))
 ;;
 
-let var_of_sw sw : Package_constraint.Value.t =
-  match String_with_vars.pform_only sw with
-  | None ->
-    (match String_with_vars.text_only sw with
-     | Some s -> String_literal s
-     | None -> assert false)
-  | Some s ->
-    Variable
-      (match s with
-       | Var Architecture -> Package_variable_name.arch
-       | Var (Os Os) -> Package_variable_name.os
-       | Var (Os Os_version) -> Package_variable_name.os_version
-       | Var (Os Os_distribution) -> Package_variable_name.os_distribution
-       | Var (Os Os_family) -> Package_variable_name.os_family
-       | _ -> assert false)
+let opam_var_of_pform (pform : Pform.t) =
+  match pform with
+  | Var Architecture -> Package_variable_name.arch
+  | Var (Os Os) -> Package_variable_name.os
+  | Var (Os Os_version) -> Package_variable_name.os_version
+  | Var (Os Os_distribution) -> Package_variable_name.os_distribution
+  | Var (Os Os_family) -> Package_variable_name.os_family
+  | _ ->
+    Code_error.raise
+      "unexpected pform in package enabled_if"
+      [ "pform", Pform.to_dyn pform ]
 ;;
 
-let rec constraint_of_blang (blang : Blang.t) : Package_constraint.t =
-  match blang with
-  | Const b -> Package_constraint.Uop (Eq, String_literal (Bool.to_string b))
-  | Not b -> Package_constraint.Not (constraint_of_blang b)
-  | And xs -> And (List.map ~f:constraint_of_blang xs)
-  | Or xs -> Or (List.map ~f:constraint_of_blang xs)
-  | Compare (op, lhs, rhs) | Compare_versions (op, lhs, rhs) ->
-    Bop (op, var_of_sw lhs, var_of_sw rhs)
-  | Expr b -> Bvar (var_of_sw b)
+let opam_filter_of_blang (blang : Blang.t) : OpamParserTypes.FullPos.value =
+  let open OpamParserTypes.FullPos in
+  let nopos pelem = { pelem; pos = Opam_file.nopos } in
+  let group e = nopos (Group (nopos [ e ])) in
+  let group_if b e = if b then group e else e in
+  let opam_value_of_sw sw =
+    match String_with_vars.parts sw with
+    | [ `Pform p ] ->
+      nopos (Ident (opam_var_of_pform p |> Package_variable_name.to_string))
+    | parts ->
+      let buf = Buffer.create 16 in
+      List.iter parts ~f:(function
+        | `Text s ->
+          String.iter s ~f:(function
+            | '%' -> Buffer.add_string buf "%%"
+            | c -> Buffer.add_char buf c)
+        | `Pform p ->
+          Printf.bprintf
+            buf
+            "%%{%s}%%"
+            (opam_var_of_pform p |> Package_variable_name.to_string));
+      nopos (String (Buffer.contents buf))
+  in
+  let rec loop context (blang : Blang.t) =
+    match blang with
+    | Const b -> nopos (Bool b)
+    | Expr sw ->
+      (match String_with_vars.text_only sw |> Option.bind ~f:Bool.of_string with
+       | Some b -> nopos (Bool b)
+       | None ->
+         Code_error.raise
+           "unexpected non-boolean expression in package enabled_if"
+           [ "expr", String_with_vars.to_dyn sw ])
+    | Not b -> nopos (Pfxop (nopos `Not, loop `Not b))
+    | Compare (op, lhs, rhs) | Compare_versions (op, lhs, rhs) ->
+      let relop = Dune_pkg.Package_dependency.Constraint.Op.to_opam op in
+      nopos (Relop (nopos relop, opam_value_of_sw lhs, opam_value_of_sw rhs))
+      |> group_if (context = `Not)
+    | And [] -> nopos (Bool true)
+    | And [ x ] -> loop context x
+    | And (x :: xs) ->
+      List.fold_left xs ~init:(loop `And x) ~f:(fun acc y ->
+        nopos (Logop (nopos `And, acc, loop `And y)))
+      |> group_if (context = `Not)
+    | Or [] -> nopos (Bool false)
+    | Or [ x ] -> loop context x
+    | Or (x :: xs) ->
+      List.fold_left xs ~init:(loop `Or x) ~f:(fun acc y ->
+        nopos (Logop (nopos `Or, acc, loop `Or y)))
+      |> group_if (context = `And || context = `Not)
+  in
+  loop `Or blang
 ;;
 
 let package_fields package ~project =
@@ -176,10 +215,7 @@ let package_fields package ~project =
   let available =
     match Package.enabled_if package with
     | None -> []
-    | Some blang ->
-      [ ( "available"
-        , constraint_of_blang blang |> Dune_pkg.Package_dependency.opam_constraint )
-      ]
+    | Some blang -> [ "available", opam_filter_of_blang blang ]
   in
   let fields = [ optional; dep_fields; available ] in
   let fields =

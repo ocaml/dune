@@ -79,6 +79,13 @@ let make ?(quoted = false) loc parts =
   { quoted; loc; parts }
 ;;
 
+let parts t =
+  List.map t.parts ~f:(function
+    | Text s -> `Text s
+    | Pform (_, p) -> `Pform p
+    | Error (_, msg) -> raise (User_error.E msg))
+;;
+
 let literal ~quoted ~loc s = { parts = [ Text s ]; quoted; loc }
 
 let decoding_env_key =

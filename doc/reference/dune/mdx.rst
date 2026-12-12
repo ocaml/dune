@@ -32,32 +32,42 @@ The syntax is as follows:
 
 Where ``<optional-fields>`` are:
 
-- ``(files <globs>)`` are the files that you want MDX to check, described as a
-  list of globs (see the :ref:`Glob language specification <glob>` ). It
-  defaults to ``*.md *.mld`` as of version ``0.4`` of the stanza and ``*.md``
-  before.
+.. describe:: (files <globs>)
 
-- ``(deps <deps-conf list>)`` to specify the dependencies of your documentation
-  code blocks. See :doc:`/concepts/dependency-spec` for more details.
+   Specifies the files MDX checks as a list of globs (see the
+   :ref:`Glob language specification <glob>`). The default is ``*.md *.mld``
+   as of version ``0.4`` of the stanza and ``*.md`` in earlier versions.
 
-- ``(preludes <files>)`` are the prelude files you want to pass to MDX. See
-  `MDX's documentation <https://github.com/realworldocaml/mdx>`__ for more
-  details on preludes.
+.. describe:: (deps <deps-conf list>)
 
-- ``(libraries <libraries>)`` are libraries that should be statically linked in
-  the MDX test executable.
+   Specifies the dependencies of your documentation code blocks. See
+   :doc:`/concepts/dependency-spec` for more details.
 
-- ``(enabled_if <blang expression>)``  is the same as the corresponding field of
-  :doc:`library`.
+.. describe:: (preludes <files>)
 
-- ``(package <package>)`` specifies which package to attach this stanza to
-  (similarly to when ``(package)`` is attached to a ``(rule)`` stanza). When
-  ``-p`` is passed, ``(mdx)`` stanzas with another package will be ignored. Note
-  that this feature is completely separate from ``(packages)``, which specifies
-  some dependencies.
+   Specifies the prelude files to pass to MDX. See
+   `MDX's documentation <https://github.com/realworldocaml/mdx>`__ for more
+   details on preludes.
 
-- ``(locks <lock-names>)`` specifies that the action of running the tests
-  holds the specified locks. See :doc:`/concepts/locks` for more details.
+.. describe:: (libraries <libraries>)
+
+   Specifies the libraries to link statically into the MDX test executable.
+
+.. describe:: (enabled_if <blang expression>)
+
+   Works the same way as the corresponding field of :doc:`library`.
+
+.. describe:: (package <package>)
+
+   Specifies which package to attach this stanza to, as in a ``rule`` stanza.
+   When you pass ``-p``, Dune ignores ``mdx`` stanzas attached to another
+   package. This field is separate from ``packages``, which specifies
+   dependencies.
+
+.. describe:: (locks <lock-names>)
+
+   Specifies the locks to hold while running the tests. See
+   :doc:`/concepts/locks` for more details.
 
 Upgrading from Version 0.1
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

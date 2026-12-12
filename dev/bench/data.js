@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797069280052,
+  "lastUpdate": 1797070418449,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726840,6 +726840,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.58888114364,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "49590de7d9cbf91c9f189deae4745a490c1c8800",
+          "message": "fix: clarify empty package error (#15071)\n\nReword the empty-package diagnostic to avoid the confusing phrase “user\ndefined stanzas” and explain that the package has nothing to install.\nAlso point users toward `public_name`/`package` fields when they\nexpected stanzas to contribute installable files.\n\nCloses #8352.\nCloses #5789.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T18:01:41+08:00",
+          "tree_id": "c92c5353f1c22bc2542c70517c3713e0b313a165",
+          "url": "https://github.com/ocaml/dune/commit/49590de7d9cbf91c9f189deae4745a490c1c8800"
+        },
+        "date": 1797070084113,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4402423335266663,
             "unit": "seconds"
           }
         ]

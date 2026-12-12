@@ -594,33 +594,34 @@ let update_build_rounds t rounds (event : Trace_event.t) =
            | None -> base.maxrss)
       }
     in
-    let rounds =
-      match rounds, run_id with
-      | (head : Build_round.t) :: rest, Some id
-        when Trace_event.Run_id.equal head.run_id id -> apply_finish head :: rest
-      | (head : Build_round.t) :: rest, None -> apply_finish head :: rest
-      | _, Some id ->
-        let triggers = t.pending_triggers in
-        t.pending_triggers <- [];
-        let base = Build_round.empty ~run_id:id ~triggers ~maxrss in
-        truncate_rounds (apply_finish base :: rounds)
-      | [], None -> []
-    in
-    rounds, true
+    (match rounds, run_id with
+     | (head : Build_round.t) :: rest, Some id
+       when Trace_event.Run_id.equal head.run_id id -> apply_finish head :: rest, true
+     | (head : Build_round.t) :: rest, None -> apply_finish head :: rest, true
+     | _, Some id ->
+       let triggers = t.pending_triggers in
+       t.pending_triggers <- [];
+       let base = Build_round.empty ~run_id:id ~triggers ~maxrss in
+       truncate_rounds (apply_finish base :: rounds), true
+     | [], None -> [], false)
   | _ -> rounds, false
 ;;
 
 let insert_slow_action slowest (item : Slow_action.t) =
-  let rec insert acc = function
-    | [] -> List.rev (item :: acc)
+  let rec insert remaining acc = function
+    | _ when remaining <= 0 -> slowest, false
+    | [] -> List.rev (item :: acc), true
     | (x : Slow_action.t) :: xs ->
       (match Time.Span.compare item.dur x.dur with
-       | Gt -> List.rev_append acc (item :: x :: xs)
-       | Lt | Eq -> insert (x :: acc) xs)
+       | Gt ->
+         let tail =
+           match List.truncate ~max_length:(remaining - 1) (x :: xs) with
+           | `Truncated ys | `Not_truncated ys -> ys
+         in
+         List.rev_append acc (item :: tail), true
+       | Lt | Eq -> insert (remaining - 1) (x :: acc) xs)
   in
-  let updated = insert [] slowest in
-  match List.truncate ~max_length:max_slowest_actions updated with
-  | `Truncated xs | `Not_truncated xs -> xs
+  insert max_slowest_actions [] slowest
 ;;
 
 let format_full_cmd prog args =
@@ -696,7 +697,7 @@ let update_process_tracking t active slowest (event : Trace_event.t) =
           ; dur
           }
         in
-        insert_slow_action slowest item, true
+        insert_slow_action slowest item
       | _ -> slowest, false
     in
     active, slowest, active_changed, slow_changed
@@ -711,7 +712,8 @@ let update_process_tracking t active slowest (event : Trace_event.t) =
          | None -> Printf.sprintf "sandbox/%s" op
        in
        let item : Slow_action.t = { id; kind = Sandbox; label; dir; dur } in
-       active, insert_slow_action slowest item, false, true
+       let slowest, slow_changed = insert_slow_action slowest item in
+       active, slowest, false, slow_changed
      | _ -> active, slowest, false, false)
   | Build_finish _ ->
     if Int.Map.is_empty active

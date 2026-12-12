@@ -544,3 +544,110 @@ let%expect_test "concurrency displays in status bar and clears on disconnect/res
     after disconnect: true
     after clear: true |}]
 ;;
+
+let%expect_test
+    "trace events do not spuriously invalidate slowest_actions or build_rounds"
+  =
+  let state = Monitor_state.create () in
+  let slow_inv = ref 0 in
+  let slow_root =
+    Lwd.observe
+      ~on_invalidate:(fun _ -> incr slow_inv)
+      (Monitor_state.slowest_actions state)
+  in
+  let rounds_inv = ref 0 in
+  let rounds_root =
+    Lwd.observe
+      ~on_invalidate:(fun _ -> incr rounds_inv)
+      (Monitor_state.build_rounds state)
+  in
+  ignore (Lwd.quick_sample slow_root);
+  ignore (Lwd.quick_sample rounds_root);
+  let process_finish ~ts ~dur_ns prog =
+    parse_trace_event
+      (list
+         [ atom "process"
+         ; atom "finish"
+         ; list [ atom (Int.to_string ts); atom (Int64.to_string dur_ns) ]
+         ; list [ atom "prog"; atom prog ]
+         ])
+  in
+  let sandbox ~ts ~dur_ns op =
+    parse_trace_event
+      (list
+         [ atom "sandbox"
+         ; atom op
+         ; list [ atom (Int.to_string ts); atom (Int64.to_string dur_ns) ]
+         ])
+  in
+  let build_finish_no_run_id ~ts =
+    parse_trace_event
+      (list
+         [ atom "build"
+         ; atom "build-finish"
+         ; atom (Int.to_string ts)
+         ; list [ atom "outcome"; atom "success" ]
+         ])
+  in
+  Monitor_state.add_trace_events state [ build_finish_no_run_id ~ts:10 ];
+  let rounds = Lwd.quick_sample rounds_root in
+  printfn
+    "empty build-finish(no run_id): rounds=%d inv=%d"
+    (List.length rounds)
+    !rounds_inv;
+  let initial =
+    List.init 25 ~f:(fun i ->
+      process_finish ~ts:(100 + i) ~dur_ns:1_000_000_000L (Printf.sprintf "slow_%d" i))
+  in
+  Monitor_state.add_trace_events state initial;
+  let slowest = Lwd.quick_sample slow_root in
+  printfn "after filling 25: len=%d inv=%d" (List.length slowest) !slow_inv;
+  slow_inv := 0;
+  Monitor_state.add_trace_events
+    state
+    [ process_finish ~ts:200 ~dur_ns:1_000_000L "fast_proc" ];
+  let slowest = Lwd.quick_sample slow_root in
+  printfn
+    "after fast process: len=%d top=%s inv=%d"
+    (List.length slowest)
+    (List.hd slowest).label
+    !slow_inv;
+  slow_inv := 0;
+  Monitor_state.add_trace_events state [ sandbox ~ts:201 ~dur_ns:1_000_000L "create" ];
+  let slowest = Lwd.quick_sample slow_root in
+  printfn
+    "after fast sandbox: len=%d top=%s inv=%d"
+    (List.length slowest)
+    (List.hd slowest).label
+    !slow_inv;
+  slow_inv := 0;
+  Monitor_state.add_trace_events
+    state
+    [ process_finish ~ts:202 ~dur_ns:1_000_000_000L "tie_proc" ];
+  let slowest = Lwd.quick_sample slow_root in
+  printfn
+    "after tie process: len=%d top=%s inv=%d"
+    (List.length slowest)
+    (List.hd slowest).label
+    !slow_inv;
+  slow_inv := 0;
+  Monitor_state.add_trace_events
+    state
+    [ process_finish ~ts:203 ~dur_ns:5_000_000_000L "very_slow" ];
+  let slowest = Lwd.quick_sample slow_root in
+  printfn
+    "after slower process: len=%d top=%s inv=%d"
+    (List.length slowest)
+    (List.hd slowest).label
+    !slow_inv;
+  Lwd.quick_release slow_root;
+  Lwd.quick_release rounds_root;
+  [%expect
+    {|
+    empty build-finish(no run_id): rounds=0 inv=0
+    after filling 25: len=25 inv=1
+    after fast process: len=25 top=slow_0 inv=0
+    after fast sandbox: len=25 top=slow_0 inv=0
+    after tie process: len=25 top=slow_0 inv=0
+    after slower process: len=25 top=very_slow inv=1 |}]
+;;

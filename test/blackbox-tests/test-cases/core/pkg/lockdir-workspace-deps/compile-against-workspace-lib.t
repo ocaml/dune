@@ -22,15 +22,9 @@ A rule depends on the lock-dir package:
 
   $ write_lockdir_consumer_rule
 
-Lock-dir validation does not currently recognise workspace packages as
-valid dependency targets, so the consumer's build action never runs:
+Lock-dir validation recognises workspace packages and prepends the workspace
+install layout to OCAMLPATH:
 
   $ dune build out 2>&1
-  File "dune.lock/consumer.pkg", line 2, characters 9-22:
-  The package "consumer" depends on the package "workspace-lib", but
-  "workspace-lib" does not appear in the lockdir dune.lock.
-  Error: At least one package dependency is itself not present as a package in
-  the lockdir dune.lock.
-  Hint: This could indicate that the lockdir is corrupted. Delete it and then
-  regenerate it by running: 'dune pkg lock'
-  [1]
+  $ cut -d: -f1 < "$(get_build_pkg_dir consumer)/target/lib/consumer/ocamlpath.txt" | censor
+  $PWD/_build/_private/default/.packages/$DIGEST/lib

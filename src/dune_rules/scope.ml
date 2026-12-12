@@ -248,7 +248,7 @@ module DB = struct
       | None -> Memo.return Lib.DB.Resolve_result.not_found
       | Some rt -> resolve_redirect_to t rt
     in
-    fun t ~installed_libs stanzas ->
+    fun t ~instrument_with ~installed_libs stanzas ->
       let by_name, by_id =
         List.fold_left
           stanzas
@@ -300,12 +300,53 @@ module DB = struct
         | None -> Memo.return []
         | Some rt -> Memo.List.map ~f:(resolve_redirect_to t) rt
       in
-      Lib.DB.create
-        ~parent:(Some installed_libs)
-        ~resolve
-        ~resolve_lib_id
-        ~all:(fun () -> Lib_name.Map.keys by_name |> Memo.return)
-        ()
+      let public_libs_db = Fdecl.create Dyn.opaque in
+      let installed_libs =
+        match installed_libs with
+        | `Installed installed_libs -> installed_libs
+        | `With_workspace_fallback (findlib, has_bigarray_library) ->
+          let resolve_findlib = Lib.DB.resolve_in_findlib findlib ~has_bigarray_library in
+          let resolve_workspace name =
+            match Lib_name.Map.find by_name name with
+            | None -> Memo.return []
+            | Some rt ->
+              Memo.List.map rt ~f:(function
+                | Project _ as rt -> resolve_redirect_to t rt
+                | Name name ->
+                  Memo.return
+                    (Lib.DB.Resolve_result.redirect_by_name
+                       (Fdecl.get public_libs_db)
+                       name))
+          in
+          Lib.DB.create
+            ~parent:None
+            ~resolve:(fun name ->
+              resolve_findlib name
+              >>= function
+              | Some res -> Memo.return [ res ]
+              | None -> resolve_workspace name)
+            ~resolve_lib_id:(fun lib_id ->
+              match (lib_id : Lib_id.t) with
+              | Local _ -> Memo.return Lib.DB.Resolve_result.not_found
+              | External _ ->
+                resolve_findlib (Lib_id.name lib_id)
+                >>| Option.value ~default:Lib.DB.Resolve_result.not_found)
+            ~instrument_with
+            ~all:(fun () ->
+              Findlib.all_packages findlib >>| List.map ~f:Dune_package.Entry.name)
+            ()
+      in
+      let db =
+        Lib.DB.create
+          ~parent:(Some installed_libs)
+          ~resolve
+          ~resolve_lib_id
+          ~instrument_with
+          ~all:(fun () -> Lib_name.Map.keys by_name |> Memo.return)
+          ()
+      in
+      Fdecl.set public_libs_db db;
+      db
   ;;
 
   let scopes_by_dir
@@ -356,15 +397,30 @@ module DB = struct
 
   let create ~context ~projects_by_root stanzas rocq_stanzas =
     let t = Fdecl.create Dyn.opaque in
+    let context_name = context in
     let* context = Context.DB.get context in
     let build_dir = Context.build_dir context in
-    let* lib_config =
-      let+ ocaml = Context.ocaml context in
-      ocaml.lib_config
-    in
+    let* ocaml = Context.ocaml context in
+    let lib_config = ocaml.lib_config in
     let instrument_with = Context.instrument_with context in
     let+ public_libs =
-      let+ installed_libs = Lib.DB.installed context in
+      let+ installed_libs =
+        let* use_workspace_fallback =
+          match Context.kind context with
+          | Default | Opam _ -> Memo.return false
+          | Lock ->
+            Lock_dir.get context_name
+            >>| (function
+             | Ok lock_dir -> not (Dune_pkg.Lock_dir.self_contained lock_dir)
+             | Error _ -> false)
+        in
+        match use_workspace_fallback with
+        | false -> Lib.DB.installed context >>| fun db -> `Installed db
+        | true ->
+          let+ findlib = Findlib.create context_name in
+          `With_workspace_fallback
+            (findlib, Ocaml.Version.has_bigarray_library ocaml.version)
+      in
       public_libs t ~instrument_with ~installed_libs stanzas
     in
     let by_dir =

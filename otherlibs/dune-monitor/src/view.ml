@@ -272,6 +272,12 @@ module Diagnostics_view = struct
     | Some (loc : Lexbuf.Loc.t) -> text ^ " " ^ loc.start.pos_fname
   ;;
 
+  let has_ctrl_or_meta mods =
+    List.exists mods ~f:(function
+      | `Ctrl | `Meta -> true
+      | `Shift -> false)
+  ;;
+
   let is_file_promoted ~workspace_root promoted in_source =
     String.Set.mem promoted in_source
     ||
@@ -543,6 +549,41 @@ module Diagnostics_view = struct
                    Error
                    "Selected diagnostic has no source location."
                | Some loc -> Monitor_state.request_open_loc state loc));
+           `Handled
+         | `ASCII 'y', mods when not (has_ctrl_or_meta mods) ->
+           (match selected () with
+            | None ->
+              Monitor_state.set_toast
+                state
+                Error
+                "Select a diagnostic with 'n' first to copy."
+            | Some diag ->
+              let text =
+                Drawing.pp_to_plain_string ~margin:max_int diag.message |> String.trim
+              in
+              Monitor_state.request_copy state text;
+              Monitor_state.set_toast state Info "Copied diagnostic to clipboard.");
+           `Handled
+         | `ASCII 'Y', mods when not (has_ctrl_or_meta mods) ->
+           (match selected () with
+            | None ->
+              Monitor_state.set_toast
+                state
+                Error
+                "Select a diagnostic with 'n' first to copy."
+            | Some diag ->
+              (match Option.bind diag.loc ~f:Clipboard.format_loc with
+               | None ->
+                 Monitor_state.set_toast
+                   state
+                   Error
+                   "Selected diagnostic has no source location."
+               | Some loc_s ->
+                 Monitor_state.request_copy state loc_s;
+                 Monitor_state.set_toast
+                   state
+                   Info
+                   (Printf.sprintf "Copied %s to clipboard." loc_s)));
            `Handled
          | `ASCII 'p', _ ->
            (match selected () with
@@ -1440,7 +1481,7 @@ module Modal = struct
     ; "Press '?' to toggle this screen"
     ; "Press 1-4 to select a pane, Tab for next, Shift-Tab for previous"
     ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
-    ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
+    ; "Diagnostics: 'n'/'N', Enter, 'd' diff, 'o' open, 'y'/'Y' copy, 'm'/'w'"
     ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
     ; "Trace: Space pause/resume, 'c' cycle category filter"
     ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"

@@ -292,6 +292,31 @@ let run ~state ~quit ~on_quit =
                 in
                 editor_loop ()
             in
+            let rec clipboard_loop () =
+              let* next =
+                Lwt.pick
+                  [ quit_event
+                  ; Lwt.map (fun s -> `Copy s) (Monitor_state.next_copy state)
+                  ]
+              in
+              match next with
+              | `Quit -> Lwt.return_unit
+              | `Copy text ->
+                let* () =
+                  Lwt_mutex.with_lock term_mutex (fun () ->
+                    match !term_state with
+                    | Active _ when Lwt.is_sleeping quit ->
+                      let tmux =
+                        match Sys.getenv_opt "TMUX" with
+                        | Some v -> not (String.is_empty (String.trim v))
+                        | None -> false
+                      in
+                      Clipboard.write_osc52 Unix.stdout ~tmux text
+                    | Active _ | Suspending _ | Suspended | In_editor | Closed ->
+                      Lwt.return_unit)
+                in
+                clipboard_loop ()
+            in
             let with_quit_on_error f =
               Lwt.catch f (fun exn ->
                 on_quit ();
@@ -303,6 +328,7 @@ let run ~state ~quit ~on_quit =
               ; with_quit_on_error render_loop
               ; with_quit_on_error clock_loop
               ; with_quit_on_error editor_loop
+              ; with_quit_on_error clipboard_loop
               ])
          (fun () ->
             Lwt_unix.disable_signal_handler sigtstp_handler;

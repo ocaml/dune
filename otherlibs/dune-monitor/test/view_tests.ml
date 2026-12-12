@@ -2008,3 +2008,103 @@ let%expect_test "jobs tab Enter recovers from stale selected_id after eviction o
     stale Enter handled when empty: false
     first action expanded after reset: true |}]
 ;;
+
+let try_next_copy state =
+  let p = Monitor_state.next_copy state in
+  match Lwt.state p with
+  | Lwt.Return s -> Some s
+  | Lwt.Sleep ->
+    Lwt.cancel p;
+    None
+  | Lwt.Fail exn -> raise exn
+;;
+
+let%expect_test "y and Y copy diagnostic text and location via clipboard" =
+  with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let next_copy_str () = try_next_copy state |> Option.value ~default:"<none>" in
+    Monitor_state.set_connection state Connected;
+    let d_noloc = make_diag 1 "  No loc error\n  second line  \n" in
+    let d_blank : Dune_rpc.Private.Diagnostic.t =
+      { (make_diag 2 "Blank fname") with loc = Some (make_loc "   " 5) }
+    in
+    let loc_with_col : Lexbuf.Loc.t =
+      let pos =
+        { Lexing.pos_fname = "src/main.ml"; pos_lnum = 12; pos_bol = 10; pos_cnum = 13 }
+      in
+      { Lexbuf.Loc.start = pos; stop = pos }
+    in
+    let d_loc : Dune_rpc.Private.Diagnostic.t =
+      { (make_diag 3 "Type mismatch\nexpected int") with loc = Some loc_with_col }
+    in
+    ignore (Monitor_state.apply_diagnostics state [ Add d_noloc; Add d_blank; Add d_loc ]);
+    ignore (sample ());
+    (* Unselected: y and Y show error toast and queue nothing *)
+    press_char renderer 'y';
+    printfn
+      "unselected y toast=%b copy=%s"
+      (has_text (sample ()) "Select a diagnostic with 'n' first to copy.")
+      (next_copy_str ());
+    Monitor_state.clear_toast state;
+    ignore (sample ());
+    press_char renderer 'Y';
+    printfn
+      "unselected Y toast=%b copy=%s"
+      (has_text (sample ()) "Select a diagnostic with 'n' first to copy.")
+      (next_copy_str ());
+    Monitor_state.clear_toast state;
+    (* Select d_noloc *)
+    press_char renderer 'n';
+    ignore (sample ());
+    (* Ctrl/Meta modifiers do not trigger copy *)
+    ignore (Renderer.dispatch_key renderer (`ASCII 'y', [ `Ctrl ]));
+    ignore (Renderer.dispatch_key renderer (`ASCII 'Y', [ `Meta ]));
+    printfn "ctrl/meta ignored copy=%s" (next_copy_str ());
+    (* y copies trimmed plain text *)
+    press_char renderer 'y';
+    printfn
+      "d_noloc y toast=%b copy=%S"
+      (has_text (sample ()) "Copied diagnostic to clipboard.")
+      (next_copy_str ());
+    (* Y on loc-less diagnostic shows error toast *)
+    press_char renderer 'Y';
+    printfn
+      "d_noloc Y toast=%b copy=%s"
+      (has_text (sample ()) "Selected diagnostic has no source location.")
+      (next_copy_str ());
+    (* Select d_blank (whitespace filename) -> Y also shows no source location *)
+    press_char renderer 'n';
+    ignore (sample ());
+    press_char renderer 'Y';
+    printfn
+      "d_blank Y toast=%b copy=%s"
+      (has_text (sample ()) "Selected diagnostic has no source location.")
+      (next_copy_str ());
+    (* Select d_loc -> y copies text, Y (including Shift) copies file:line:col *)
+    press_char renderer 'n';
+    ignore (sample ());
+    press_char renderer 'y';
+    printfn
+      "d_loc y toast=%b copy=%S"
+      (has_text (sample ()) "Copied diagnostic to clipboard.")
+      (next_copy_str ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'Y', [ `Shift ]));
+    printfn
+      "d_loc Y toast=%b copy=%s"
+      (has_text (sample ()) "Copied src/main.ml:12:4 to clipboard.")
+      (next_copy_str ());
+    (* Help screen documents 'y'/'Y' copy *)
+    press_char renderer '?';
+    let help_lines = sample () in
+    printfn "help documents y/Y copy: %b" (has_text help_lines "'y'/'Y' copy"));
+  [%expect
+    {|
+    unselected y toast=true copy=<none>
+    unselected Y toast=true copy=<none>
+    ctrl/meta ignored copy=<none>
+    d_noloc y toast=true copy="No loc error\n  second line"
+    d_noloc Y toast=true copy=<none>
+    d_blank Y toast=true copy=<none>
+    d_loc y toast=true copy="Type mismatch\nexpected int"
+    d_loc Y toast=true copy=src/main.ml:12:4
+    help documents y/Y copy: true |}]
+;;

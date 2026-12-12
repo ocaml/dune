@@ -748,21 +748,21 @@ let%expect_test "Unicode input in Diagnostics and Trace filters" =
         (has_text lines "Filter:")));
   [%expect
     {|
-    1 editing: exact=false unicode=false ascii=true
-    1 applied: exact=false
-    1 backspace: "x\195\169\231\149\140\240\159\152\128" exact=false
-    1 backspace: "x\195\169\231\149\140" exact=false
-    1 backspace: "x\195\169" exact=false
-    1 backspace: "x" exact=false
+    1 editing: exact=true unicode=true ascii=false
+    1 applied: exact=true
+    1 backspace: "x\195\169\231\149\140\240\159\152\128" exact=true
+    1 backspace: "x\195\169\231\149\140" exact=true
+    1 backspace: "x\195\169" exact=true
+    1 backspace: "x" exact=true
     1 backspace: "" exact=true
     1 backspace: "" exact=true
     1 cleared: both=true bar=false
-    3 editing: exact=false unicode=false ascii=true
-    3 applied: exact=false
-    3 backspace: "x\195\169\231\149\140\240\159\152\128" exact=false
-    3 backspace: "x\195\169\231\149\140" exact=false
-    3 backspace: "x\195\169" exact=false
-    3 backspace: "x" exact=false
+    3 editing: exact=true unicode=true ascii=false
+    3 applied: exact=true
+    3 backspace: "x\195\169\231\149\140\240\159\152\128" exact=true
+    3 backspace: "x\195\169\231\149\140" exact=true
+    3 backspace: "x\195\169" exact=true
+    3 backspace: "x" exact=true
     3 backspace: "" exact=true
     3 backspace: "" exact=true
     3 cleared: both=true bar=false
@@ -2089,18 +2089,18 @@ let%expect_test "Unicode target input round-trips and backspaces" =
     printfn "cancelled: %b" (not (has_text (sample ()) "Build Targets")));
   [%expect
     {|
-    prompt exact: false
-    queued: lib/caf/.exe, src/cafe.ml, @check
-    round-trip exact: false
-    typing clears preset selection: false
-    backspace: "bin/x\195\169\231\149\140\240\159\152\128" exact=false
-    backspace: "bin/x\195\169\231\149\140" exact=false
-    backspace: "bin/x\195\169" exact=false
-    backspace: "bin/x" exact=false
-    backspace: "bin/" exact=false
-    backspace: "bin" exact=false
-    backspace: "bi" exact=false
-    backspace: "b" exact=false
+    prompt exact: true
+    queued: lib/café/東京😀.exe, src/café.ml, @check
+    round-trip exact: true
+    typing clears preset selection: true
+    backspace: "bin/x\195\169\231\149\140\240\159\152\128" exact=true
+    backspace: "bin/x\195\169\231\149\140" exact=true
+    backspace: "bin/x\195\169" exact=true
+    backspace: "bin/x" exact=true
+    backspace: "bin/" exact=true
+    backspace: "bin" exact=true
+    backspace: "bi" exact=true
+    backspace: "b" exact=true
     backspace: "" exact=true
     backspace: "" exact=true
     cancelled: true

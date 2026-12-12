@@ -190,11 +190,6 @@ let of_non_reproducible_fiber fiber =
   fiber
 ;;
 
-let is_top_level =
-  let+ is_set = Error_handler.is_set in
-  not is_set
-;;
-
 let run_and_collect_errors t =
   let+ res = Exec.report_and_collect_errors t in
   match res with
@@ -215,23 +210,24 @@ let run_with_error_handler t ~handle_error_no_raise =
   | Error exns -> Fiber.reraise_all (Exn_set.to_list exns)
 ;;
 
+let active_top_level_runs = ref 0
+
 let run t =
-  let* is_top_level = is_top_level in
-  (* CR-someday aalekseyev: I think this automagical detection of toplevel calls
-     is weird. My hunch is that having separate functions for toplevel and
-     non-toplevel [run] would be better. *)
-  match is_top_level with
-  | true ->
-    (* Start each top-level run with a clean cycle-detection state so that a cycle hit in
-       one run does not leak into independent later runs. In production Memo performs a
-       single run per build with a [reset] in between, so this matches resetting in
-       [reset]. (Concurrent top-level runs do not occur in Dune; if that ever changes,
-       this reset would need to be scoped to the individual run rather than shared.) *)
-    Call_stack.reset_cycle_error_in_the_current_run ();
-    run_with_error_handler
-      (fun () -> t)
-      ~handle_error_no_raise:(fun _exn -> Fiber.return ())
-  | false -> t
+  let* stack = Call_stack.get_call_stack () in
+  match stack with
+  | _ :: _ -> t
+  | [] ->
+    let* is_set = Error_handler.is_set in
+    if !active_top_level_runs = 0 && not is_set
+    then Call_stack.reset_cycle_error_in_the_current_run ();
+    incr active_top_level_runs;
+    Fiber.finalize_now
+      (fun () ->
+         run_and_collect_errors (fun () -> t)
+         >>= function
+         | Ok ok -> Fiber.return ok
+         | Error exns -> Fiber.reraise_all (Exn_set.to_list exns))
+      ~finally:(fun () -> decr active_top_level_runs)
 ;;
 
 module With_implicit_output = struct

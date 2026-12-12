@@ -141,11 +141,20 @@ module Slow_action : sig
     }
 end
 
+module Completed_job : sig
+  type t =
+    { job : Dune_rpc.Private.Job.t
+    ; elapsed : Time.Span.t option
+    ; exit_code : int option
+    }
+end
+
 type t
 
 val create : unit -> t
 val diagnostics : t -> Dune_rpc.Private.Diagnostic.t list Lwd.t
 val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
+val completed_jobs : t -> Completed_job.t list Lwd.t
 val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val build_rounds : t -> Build_round.t list Lwd.t
@@ -201,6 +210,7 @@ val previous_tab : t -> unit
 val set_now : t -> Time.t -> unit
 val current_diagnostics : t -> Dune_rpc.Private.Diagnostic.t list
 val current_job_count : t -> int
+val current_completed_jobs : t -> Completed_job.t list
 val is_in_progress : t -> bool
 val status_pp : t -> User_message.Style.t Pp.t Lwd.t
 val progress_fraction : t -> float option Lwd.t

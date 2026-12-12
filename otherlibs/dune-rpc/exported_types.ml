@@ -707,40 +707,87 @@ module Job = struct
     ; pid : int
     ; description : unit Pp.t
     ; started_at : float
+    ; prog : string option
+    ; args : string list
+    ; dir : string option
+    ; targets : string list
+    ; job_slots : int
+    ; categories : string list
     }
 
   let id t = t.id
   let pid t = t.pid
   let description t = t.description
   let started_at t = t.started_at
+  let prog t = t.prog
+  let args t = t.args
+  let dir t = t.dir
+  let targets t = t.targets
+  let job_slots t = t.job_slots
+  let categories t = t.categories
 
   let sexp =
     let open Conv in
     record
-      (Record.make (fun id pid description started_at ->
-         { id; pid; description; started_at })
+      (Record.make
+         (fun id pid description started_at prog args dir targets job_slots categories ->
+            { id
+            ; pid
+            ; description
+            ; started_at
+            ; prog
+            ; args
+            ; dir
+            ; targets
+            ; job_slots
+            ; categories
+            })
        |> Record.field "id" (required Id.sexp) ~get:id
        |> Record.field "pid" (required int) ~get:pid
        |> Record.field "description" (required sexp_pp_unit) ~get:description
        |> Record.field "started_at" (required float) ~get:started_at
+       |> Record.field "prog" (optional string) ~get:prog
+       |> Record.field "args" (required (list string)) ~get:args
+       |> Record.field "dir" (optional string) ~get:dir
+       |> Record.field "targets" (required (list string)) ~get:targets
+       |> Record.field "job_slots" (required int) ~get:job_slots
+       |> Record.field "categories" (required (list string)) ~get:categories
        |> Record.finish)
   ;;
 
   module Event = struct
     type nonrec t =
       | Start of t
-      | Stop of Id.t
+      | Stop of
+          { id : Id.t
+          ; elapsed : float option
+          ; exit_code : int option
+          }
+
+    let stop_sexp =
+      let open Conv in
+      record
+        (Record.make (fun id elapsed exit_code -> id, elapsed, exit_code)
+         |> Record.field "id" (required Id.sexp) ~get:(fun (id, _, _) -> id)
+         |> Record.field "elapsed" (optional float) ~get:(fun (_, elapsed, _) -> elapsed)
+         |> Record.field "exit_code" (optional int) ~get:(fun (_, _, exit_code) ->
+           exit_code)
+         |> Record.finish)
+    ;;
 
     let sexp =
       let job = sexp in
       let open Conv in
       let start = constr "Start" job (fun a -> Start a) in
-      let stop = constr "Stop" Id.sexp (fun a -> Stop a) in
+      let stop =
+        constr "Stop" stop_sexp (fun (id, elapsed, exit_code) ->
+          Stop { id; elapsed; exit_code })
+      in
       sum
         [ econstr start; econstr stop ]
         (function
           | Start t -> case t start
-          | Stop t -> case t stop)
+          | Stop { id; elapsed; exit_code } -> case (id, elapsed, exit_code) stop)
     ;;
   end
 end

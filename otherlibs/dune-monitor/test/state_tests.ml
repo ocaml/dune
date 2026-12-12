@@ -100,7 +100,10 @@ let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
     (List.length (Monitor_state.current_diagnostics state));
   Monitor_state.apply_jobs
     state
-    [ Start (make_job 1 10 "a"); Start (make_job 2 20 "b"); Stop (Job.Id.create 1) ];
+    [ Start (make_job 1 10 "a")
+    ; Start (make_job 2 20 "b")
+    ; Stop { id = Job.Id.create 1; elapsed = None; exit_code = None }
+    ];
   printfn "jobs after stop: %d" (Monitor_state.current_job_count state);
   Monitor_state.clear_rpc_state state;
   printfn
@@ -545,4 +548,90 @@ let%expect_test
     after fast sandbox: len=25 top=slow_0 inv=0
     after tie process: len=25 top=slow_0 inv=0
     after slower process: len=25 top=very_slow inv=1 |}]
+;;
+
+let%expect_test "completed jobs leaderboard tracks slowest 20 and resets on new build" =
+  let state = Monitor_state.create () in
+  let make_v2_job id prog target =
+    { (make_job id (1000 + id) target) with
+      prog = Some prog
+    ; args = [ "-c"; target ]
+    ; dir = Some "_build/default"
+    ; targets = [ target ]
+    ; categories = [ "build" ]
+    }
+  in
+  let in_progress run =
+    In_progress.to_progress
+      { In_progress.default with
+        remaining = 1
+      ; running_jobs = 1
+      ; goals = 1
+      ; run = Some run
+      }
+  in
+  Monitor_state.set_progress state (in_progress 1);
+  (* Stop for unknown job id is ignored *)
+  Monitor_state.apply_jobs
+    state
+    [ Stop { id = Job.Id.create 999; elapsed = Some 9.9; exit_code = Some 0 } ];
+  printfn
+    "after unknown stop: %d"
+    (List.length (Monitor_state.current_completed_jobs state));
+  (* Start and stop 25 jobs with varying durations; keep top 20 slowest *)
+  for i = 1 to 25 do
+    let elapsed = float_of_int i *. 0.1 in
+    let exit_code = if i = 25 then Some 2 else Some 0 in
+    Monitor_state.apply_jobs
+      state
+      [ Start (make_v2_job i "ocamlopt" (Printf.sprintf "mod_%02d.cmx" i))
+      ; Stop { id = Job.Id.create i; elapsed = Some elapsed; exit_code }
+      ]
+  done;
+  let completed = Monitor_state.current_completed_jobs state in
+  let first = List.hd completed in
+  let last = List.last completed |> Option.value_exn in
+  printfn
+    "count=%d slowest=%s(%.1fs,exit=%d) fastest_kept=%s(%.1fs)"
+    (List.length completed)
+    (List.hd first.job.targets)
+    (Time.Span.to_secs (Option.value_exn first.elapsed))
+    (Option.value_exn first.exit_code)
+    (List.hd last.job.targets)
+    (Time.Span.to_secs (Option.value_exn last.elapsed));
+  (* Same build round progress update preserves completed jobs *)
+  Monitor_state.set_progress state (in_progress 1);
+  printfn
+    "same run preserved: %d"
+    (List.length (Monitor_state.current_completed_jobs state));
+  (* Build completion preserves completed jobs for post-build inspection *)
+  Monitor_state.set_progress state Success;
+  printfn
+    "after success preserved: %d"
+    (List.length (Monitor_state.current_completed_jobs state));
+  (* Starting a new build clears previous build's completed jobs *)
+  Monitor_state.set_progress state (in_progress 2);
+  printfn "after new build: %d" (List.length (Monitor_state.current_completed_jobs state));
+  (* clear_rpc_state also clears completed jobs *)
+  Monitor_state.apply_jobs
+    state
+    [ Start (make_v2_job 30 "ocamlc" "x.cmo")
+    ; Stop { id = Job.Id.create 30; elapsed = Some 0.3; exit_code = None }
+    ];
+  printfn
+    "before clear_rpc_state: %d"
+    (List.length (Monitor_state.current_completed_jobs state));
+  Monitor_state.clear_rpc_state state;
+  printfn
+    "after clear_rpc_state: %d"
+    (List.length (Monitor_state.current_completed_jobs state));
+  [%expect
+    {|
+    after unknown stop: 0
+    count=20 slowest=mod_25.cmx(2.5s,exit=2) fastest_kept=mod_06.cmx(0.6s)
+    same run preserved: 20
+    after success preserved: 20
+    after new build: 0
+    before clear_rpc_state: 1
+    after clear_rpc_state: 0 |}]
 ;;

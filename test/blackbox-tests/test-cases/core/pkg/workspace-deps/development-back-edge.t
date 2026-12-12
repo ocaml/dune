@@ -29,12 +29,7 @@ is not a cycle.
   > EOF
   > }
 
-  $ cat > dune <<'EOF'
-  > (rule
-  >  (target result)
-  >  (deps (package consumer))
-  >  (action (write-file %{target} done)))
-  > EOF
+  $ write_lockdir_consumer_rule
 
 The workspace package depends on the locked package for its tests:
 
@@ -46,7 +41,7 @@ The workspace package depends on the locked package for its tests:
   Dependencies common to all supported platforms:
   - consumer.0.0.1
   $ dune pkg validate-lockdir
-  $ dune build result
+  $ dune build out
 
 The workspace package depends on the locked package for its development setup:
 
@@ -58,7 +53,7 @@ The workspace package depends on the locked package for its development setup:
   Dependencies common to all supported platforms:
   - consumer.0.0.1
   $ dune pkg validate-lockdir
-  $ dune build result
+  $ dune build out
 
 The workspace package depends on the locked package for its documentation:
 
@@ -70,7 +65,7 @@ The workspace package depends on the locked package for its documentation:
   Dependencies common to all supported platforms:
   - consumer.0.0.1
   $ dune pkg validate-lockdir
-  $ dune build result
+  $ dune build out
 
 An unconditional back-edge is a cycle. Locking doesn't look for cycles, but
 building reports it:
@@ -83,11 +78,11 @@ building reports it:
   Dependencies common to all supported platforms:
   - consumer.0.0.1
   $ dune pkg validate-lockdir
-  $ dune build result
+  $ dune build out
   Error: Dependency cycle between packages:
      ws
   -> consumer
   -> ws
   -> required by _build/default/.pkg/consumer/_install
-  -> required by _build/default/result
+  -> required by _build/default/out
   [1]

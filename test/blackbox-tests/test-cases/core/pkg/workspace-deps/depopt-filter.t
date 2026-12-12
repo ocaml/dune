@@ -17,17 +17,12 @@ filter, evaluated for the selected platform.
   > EOF
   > }
 
-  $ cat > dune <<'EOF'
-  > (rule
-  >  (target result)
-  >  (deps (package consumer))
-  >  (action (write-file %{target} done)))
-  > EOF
+  $ write_lockdir_consumer_rule
 
   $ lock_and_build() {
   >   rm -rf _build
   >   dune pkg lock &&
-  >   DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=x86_64 dune build result
+  >   DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=x86_64 dune build out
   > }
 
 The optional back-edge is filtered out on this platform, so it is not a cycle:
@@ -52,7 +47,7 @@ The optional back-edge applies on this platform, so it is a cycle:
   -> consumer
   -> ws
   -> required by _build/default/.pkg/consumer/_install
-  -> required by _build/default/result
+  -> required by _build/default/out
   [1]
 
 The optional back-edge's version constraint is not satisfied by the locked
@@ -70,5 +65,5 @@ cycle:
   -> consumer
   -> ws
   -> required by _build/default/.pkg/consumer/_install
-  -> required by _build/default/result
+  -> required by _build/default/out
   [1]

@@ -43,18 +43,13 @@ The locked package reports which tools its build finds:
   > EOF
   > }
 
-  $ cat > dune <<'EOF'
-  > (rule
-  >  (target result)
-  >  (deps (package consumer))
-  >  (action (write-file %{target} done)))
-  > EOF
+  $ write_lockdir_consumer_rule
 
   $ lock_and_build() {
   >   rm -rf _build
   >   dune pkg lock
   >   dune pkg validate-lockdir
-  >   dune build result 2>&1
+  >   dune build out 2>&1
   > }
 
 A dependency of the workspace package comes with it. A dependency for its

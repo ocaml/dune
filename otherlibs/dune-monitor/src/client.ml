@@ -737,8 +737,11 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
       Some inst
     | Lwt.Sleep | Lwt.Fail _ -> None
   in
+  let stop_requested () =
+    (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping !switch_pending)
+  in
   let sleep_or_stop span =
-    if (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping !switch_pending)
+    if stop_requested ()
     then Lwt.return_unit
     else
       Lwt.pick
@@ -746,6 +749,46 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
         ; Lwt.protected quit
         ; Lwt.map (fun _ -> ()) (Lwt.protected !switch_pending)
         ]
+  in
+  let connect_or_stop where =
+    if stop_requested ()
+    then Lwt.return `Stopped
+    else (
+      let connect_p = connect_opt where in
+      let* res =
+        Lwt.pick
+          [ Lwt.map (fun () -> `Stopped) (Lwt.protected quit)
+          ; Lwt.map (fun _ -> `Stopped) (Lwt.protected !switch_pending)
+          ; Lwt.map (fun chan -> `Connected chan) connect_p
+          ]
+      in
+      match res with
+      | `Connected chan ->
+        if stop_requested ()
+        then
+          let+ () =
+            match chan with
+            | Some chan -> close_chan chan
+            | None -> Lwt.return_unit
+          in
+          `Stopped
+        else (
+          match chan with
+          | Some chan -> Lwt.return (`Connected chan)
+          | None -> Lwt.return `Failed)
+      | `Stopped ->
+        let+ () =
+          Lwt.catch
+            (fun () ->
+               let* chan = connect_p in
+               match chan with
+               | Some chan -> close_chan chan
+               | None -> Lwt.return_unit)
+            (function
+              | Lwt.Canceled -> Lwt.return_unit
+              | exn -> Lwt.fail exn)
+        in
+        `Stopped)
   in
   let switch_to (inst : Workspace_registry.Instance.t) =
     Monitor_state.set_connection state (Waiting { attempt = 1 });
@@ -797,16 +840,13 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
          | Error exn ->
            on_quit ();
            Lwt.return_error (Printexc.to_string exn)
-         | Ok where ->
-           let* connected =
-             match where with
-             | None -> Lwt.return_none
-             | Some where ->
-               let+ chan = connect_opt where in
-               Option.map chan ~f:(fun chan -> where, chan)
-           in
+         | Ok None -> wait_and_retry target attempt
+         | Ok (Some where) ->
+           let* connected = connect_or_stop where in
            (match connected with
-            | Some (where, chan) ->
+            | `Stopped -> loop target attempt
+            | `Failed -> wait_and_retry target attempt
+            | `Connected chan ->
               let ping =
                 match config.mode with
                 | Plain -> None
@@ -854,8 +894,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
                      else (
                        Option.iter plain ~f:Plain.print_disconnected;
                        let* () = sleep_or_stop retry_delay in
-                       loop target 1)))
-            | None -> wait_and_retry target attempt)))
+                       loop target 1))))))
   in
   Lwt.finalize
     (fun () -> loop initial_target 1)

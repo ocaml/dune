@@ -50,24 +50,10 @@ let find_workspace_root start_dir =
   loop ~fallback:None start_dir
 ;;
 
-let path_segments path =
-  String.split_on_char path ~sep:'/' |> List.filter ~f:(fun s -> not (String.is_empty s))
-;;
-
 let relativize_to_cwd path =
   let abs = Path.External.to_string path in
-  let cwd = Path.External.to_string (Path.External.cwd ()) in
-  let rec drop_common xs ys =
-    match xs, ys with
-    | x :: xs', y :: ys' when String.equal x y -> drop_common xs' ys'
-    | _ -> xs, ys
-  in
-  let rem_cwd, rem_path = drop_common (path_segments cwd) (path_segments abs) in
-  let ups = List.map rem_cwd ~f:(fun _ -> "..") in
   let rel =
-    match ups @ rem_path with
-    | [] -> "."
-    | segs -> String.concat ~sep:"/" segs
+    Path.reach (Path.external_ path) ~from:(Path.external_ (Path.External.cwd ()))
   in
   if String.length rel < String.length abs then rel else abs
 ;;
@@ -677,7 +663,6 @@ let run_session
         | exn when is_rpc_disconnect exn -> Lwt.return `Disconnected
         | exn -> Lwt.fail exn)
   in
-  finish_exited ();
   let* () = quit_closer in
   Lwt.return result
 ;;
@@ -875,14 +860,10 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
             | None -> wait_and_retry target attempt)))
   in
   Lwt.finalize
-    (fun () ->
-       let* res = loop initial_target 1 in
-       finish_loop ();
-       let+ () = refresh_task in
-       res)
+    (fun () -> loop initial_target 1)
     (fun () ->
        finish_loop ();
-       Lwt.return_unit)
+       refresh_task)
 ;;
 
 let default_retry_delay = Time.Span.of_secs 0.3

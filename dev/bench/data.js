@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797092011605,
+  "lastUpdate": 1797092924425,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727407,6 +727407,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.885974237833333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fb45056aad3f655309b447176fb5b83b2401b831",
+          "message": "perf(pkg): avoid linking package dependencies into sandboxes (#17662)\n\nAdds support for unstaged dependencies of sandboxed rules/actions (built\nand tracked for invalidation without being staged into the sandbox), and\nuses this to avoid staging package dependencies into sandboxes in\n`Pkg_rules`.\n\n- **`Dep.unstaged_file`**: marks a file or directory target dependency\nso `Sandbox.with_` / `Sandbox.add_deps` skip creating directories and\nstaging its paths into `.sandbox/`, while `Build_system` still builds\nand digests it (with distinct digest tags). `Action.sandbox` leaves\ninput paths covered by unstaged dependencies (and not by staged\ndependencies) unmapped so actions reference the real `_build` paths\ndirectly, while keeping targets, staged dependencies, and undeclared\npaths sandboxed.\n- **`Pkg_rules`**: expands external dependency paths as absolute in\nstring-expanding actions (`system`, `substitute`, `write-file`,\n`withenv`, `exported_env`) while keeping own-package paths relative\ninside the sandbox, and uses `Dep.unstaged_file` for `Pkg.dep` so\nneither package builds nor workspace `(deps (package ...))` rules stage\nlock-dir package `target` directories into sandboxes. This also resolves\nthe dependency-env-var half of #10294 (`sandbox-env-vars-gh10294.t`\nflips `dep-in-sandbox=yes` → `no`).\n\nBenchmarking package builds (`--cache=disabled`, default symlink\nsandboxing, sources fetched and `ocaml-compiler.5.5.2` prebuilt to\nexclude network and C compiler build noise):\n\n**`cohttp.6.3.0`** (29 non-compiler packages, 214 sandboxes, 3\nalternating runs):\n\n| Metric | Baseline | This PR |\n| --- | ---: | ---: |\n| Wall clock (mean / runs) | 19.55 s (`20.22 / 19.21 / 19.23`) | 18.36 s\n(`18.77 / 17.91 / 18.39`) (**-6.1%**) |\n| `sys` CPU (mean) | 19.73 s | 16.30 s (-17.4%) |\n| Sandbox `create + destroy` | 22.29 s (14.64 s + 7.65 s) | 2.24 s (1.26\ns + 0.98 s) (**9.9x faster**) |\n\n**20 top-level packages** (`cohttp-lwt`, `lwt`, `yojson`, `cmdliner`,\n`ctypes`, `menhir`, `ocamlgraph`, `alcotest`, `ppx_deriving`, `bos`,\n`yaml`, `digestif`, `tyxml`, `sedlex`, `uuseg`, `xmlm`, `uuidm`,\n`ptime`, `mtime`, `jsonm` — 68 non-compiler packages, 289 sandboxes, 2\nalternating runs):\n\n| Metric | Baseline | This PR |\n| --- | ---: | ---: |\n| Wall clock (mean / runs) | 36.41 s (`36.21 / 36.61`) | 33.79 s (`33.35\n/ 34.24`) (**-7.2%**) |\n| `sys` CPU (mean) | 40.86 s | 32.33 s (-20.9%) |\n| Sandbox `create + destroy` | 84.67 s (55.95 s + 28.72 s) | 10.21 s\n(6.64 s + 3.57 s) (**8.3x faster**) |",
+          "timestamp": "2026-12-13T00:11:05+08:00",
+          "tree_id": "430849e3b00dbaf4381a86e8ef56ec3a64217bda",
+          "url": "https://github.com/ocaml/dune/commit/fb45056aad3f655309b447176fb5b83b2401b831"
+        },
+        "date": 1797092457616,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8336855686066666,
             "unit": "seconds"
           }
         ]

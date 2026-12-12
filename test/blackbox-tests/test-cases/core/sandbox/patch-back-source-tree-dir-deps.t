@@ -35,8 +35,17 @@ CR: Patch-back sandbox population currently tries to copy the directory as a
 single file, so the action never runs.
 
   $ dune build copied
+  File "dune", lines 8-16, characters 0-216:
+   8 | (rule
+   9 |  (target copied)
+  10 |  (deps tree (sandbox patch_back_source_tree))
+  11 |  (action
+  12 |   (progn
+  13 |    (run test -d tree/empty)
+  14 |    (run test -w tree/sub)
+  15 |    (run test -w tree/sub/file)
+  16 |    (no-infer (copy tree/sub/file copied)))))
   Error: Is a directory
-  -> required by _build/default/copied
   [1]
 
 Neither the declared output nor the untouched directory dependency should be

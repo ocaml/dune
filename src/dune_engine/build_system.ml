@@ -546,7 +546,7 @@ and execute_action_for_rule
     let execute () =
       with_locks locks ~f:(fun () ->
         let dynamic_deps_stages = ref [] in
-        let* action_exec_result =
+        let* () =
           let input =
             let env = Action_trace.add_to_env action_trace env in
             { Action_exec.root
@@ -575,12 +575,9 @@ and execute_action_for_rule
             in
             dynamic_deps_stages := (deps, digest) :: !dynamic_deps_stages
           in
-          Action_exec.exec input ~build_deps
-        in
-        let* () =
-          Fiber.fork_and_join_unit
-            (fun () -> Action_exec.Exec_result.ok_exn action_exec_result)
-            (fun () -> Action_trace.collect action_trace)
+          Fiber.finalize
+            (fun () -> Action_exec.exec input ~build_deps)
+            ~finally:(fun () -> Action_trace.collect action_trace)
         in
         let+ () =
           (* The stamp file for anonymous actions is always created outside
@@ -657,15 +654,27 @@ and execute_rule_action
   let { Action.Full.action = action_ast; props } = action in
   let wrap_fiber f =
     Memo.of_reproducible_fiber
-      (if Loc.is_none loc
-       then f ()
-       else
-         Fiber.with_error_handler f ~on_error:(fun exn ->
+      (Fiber.with_error_handler f ~on_error:(fun exn ->
+         let exn =
            match exn.exn with
-           | User_error.E msg when not (User_message.has_location msg) ->
-             let msg = { msg with loc = Some loc } in
-             Exn_with_backtrace.reraise { exn with exn = User_error.E msg }
-           | _ -> Exn_with_backtrace.reraise exn))
+           | Unix.Unix_error (error, syscall, arg) ->
+             { exn with
+               exn =
+                 User_error.E
+                   (User_error.make
+                      ~loc
+                      [ Unix_error.Detailed.pp
+                          (Unix_error.Detailed.create error ~syscall ~arg)
+                      ])
+             }
+           | Sys_error msg ->
+             { exn with exn = User_error.E (User_error.make ~loc [ Pp.text msg ]) }
+           | User_error.E msg
+             when (not (Loc.is_none loc)) && not (User_message.has_location msg) ->
+             { exn with exn = User_error.E { msg with loc = Some loc } }
+           | _ -> exn
+         in
+         Exn_with_backtrace.reraise exn))
   in
   let config = Build_config.get () in
   let sandbox_mode =

@@ -1,11 +1,5 @@
 open Import
 
-module Exec_result : sig
-  type t = (unit, Exn_with_backtrace.t list) Result.t
-
-  val ok_exn : t -> unit Fiber.t
-end
-
 type input =
   { targets : Targets.Validated.t option (* Some Jane Street actions use [None] *)
   ; root : Path.t
@@ -19,4 +13,4 @@ type input =
   ; job_slots : int
   }
 
-val exec : input -> build_deps:(Dep.Set.t -> unit Fiber.t) -> Exec_result.t Fiber.t
+val exec : input -> build_deps:(Dep.Set.t -> unit Fiber.t) -> unit Fiber.t

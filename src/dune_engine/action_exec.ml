@@ -1,17 +1,6 @@
 open Import
 open Stdune.Action_types
 open Action_intf.Exec
-
-module Exec_result = struct
-  type t = (unit, Exn_with_backtrace.t list) Result.t
-
-  let ok_exn (t : t) =
-    match t with
-    | Ok t -> Fiber.return t
-    | Error errs -> Fiber.reraise_all errs
-  ;;
-end
-
 open Fiber.O
 
 let exec_run ~(ectx : context) ~(eenv : env) ~can_run_in_action_runner prog args =
@@ -349,20 +338,5 @@ let exec
     ; exit_codes = Predicate.create (Int.equal 0)
     }
   in
-  let attach_rule_loc (exn : Exn_with_backtrace.t) =
-    match exn.exn with
-    | Unix.Unix_error (error, syscall, arg) ->
-      { exn with
-        exn =
-          User_error.E
-            (User_error.make
-               ~loc:rule_loc
-               [ Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg) ])
-      }
-    | Sys_error msg ->
-      { exn with exn = User_error.E (User_error.make ~loc:rule_loc [ Pp.text msg ]) }
-    | _ -> exn
-  in
-  Fiber.collect_errors (fun () -> exec t ~ectx ~eenv)
-  >>| Result.map_error ~f:(List.map ~f:attach_rule_loc)
+  exec t ~ectx ~eenv
 ;;

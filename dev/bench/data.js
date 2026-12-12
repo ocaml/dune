@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797033494284,
+  "lastUpdate": 1797033760649,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518089,6 +518089,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5254021473266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "12e475105163903efff2960e4d1d8c71cbf2f92c",
+          "message": "test(monitor): reproduce alias build failures over watch RPC (#17817)\n\nSelect or type `@install` in the monitor and compare the result with\n`dune build @install` against a real watch server. Cover recursive and\nnonrecursive aliases, ordinary files, and unknown targets.\n\n---------\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-12T00:39:31+01:00",
+          "tree_id": "4b96d70e8ab1fb6a39e0c0d65da44bd2bfadcb34",
+          "url": "https://github.com/ocaml/dune/commit/12e475105163903efff2960e4d1d8c71cbf2f92c"
+        },
+        "date": 1797033759254,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.12884552805334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.42872747524000004,
             "unit": "seconds"
           }
         ]

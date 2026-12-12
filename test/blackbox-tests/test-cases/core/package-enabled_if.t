@@ -182,9 +182,10 @@ the disabled package (while still generating its opam file):
   > (library (public_name enabled_pkg))
   > EOF
   $ dune build @install
-  Error: The package disabled_pkg does not have any user defined stanzas
-  attached to it. If this is intentional, add (allow_empty) to the package
-  definition in the dune-project file
+  Error: The package disabled_pkg does not define anything to install. If this
+  is intentional, add (allow_empty) to the package definition in the
+  dune-project file. Otherwise, add a public_name or package field to stanzas
+  that should install files as part of this package.
   -> required by _build/default/disabled_pkg.install
   -> required by alias install
   [1]

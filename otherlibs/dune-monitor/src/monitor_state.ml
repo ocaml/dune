@@ -177,6 +177,15 @@ module Build_round = struct
   ;;
 end
 
+module Restart_loop = struct
+  type t =
+    { reasons : string list
+    ; count : int
+    }
+
+  let equal a b = Int.equal a.count b.count && List.equal String.equal a.reasons b.reasons
+end
+
 module Active_process = struct
   type t =
     { categories : string list
@@ -214,6 +223,7 @@ let max_build_rounds = 100
 let max_round_items = 10
 let max_active_processes = 512
 let max_slowest_actions = 25
+let restart_loop_threshold = 3
 
 let truncate_list ~max_length xs =
   match List.truncate ~max_length xs with
@@ -295,6 +305,8 @@ type t =
   ; trace_events : Trace_event.t list Lwd.var
   ; trace_summary : Trace_summary.t Lwd.var
   ; build_rounds : Build_round.t list Lwd.var
+  ; mutable restart_streak : Restart_loop.t option
+  ; restart_loop : Restart_loop.t option Lwd.var
   ; mutable pending_triggers : string list
   ; promoted_files : String.Set.t Lwd.var
   ; active_processes : Active_process.t Int.Map.t Lwd.var
@@ -323,6 +335,8 @@ let create () =
   ; trace_events = Lwd.var []
   ; trace_summary = Lwd.var Trace_summary.empty
   ; build_rounds = Lwd.var []
+  ; restart_streak = None
+  ; restart_loop = Lwd.var None
   ; pending_triggers = []
   ; promoted_files = Lwd.var String.Set.empty
   ; active_processes = Lwd.var Int.Map.empty
@@ -349,6 +363,7 @@ let jobs t = Lwd.map (Lwd.get t.jobs) ~f:Job_id_map.values
 let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let build_rounds t = Lwd.get t.build_rounds
+let restart_loop t = Lwd.get t.restart_loop
 let promoted_files t = Lwd.get t.promoted_files
 let active_processes t = Lwd.get t.active_processes
 let slowest_actions t = Lwd.get t.slowest_actions
@@ -477,12 +492,37 @@ let apply_jobs t = function
     Lwd.set t.jobs map
 ;;
 
+let visible_restart_loop = function
+  | Some ({ Restart_loop.count; _ } as loop) when count >= restart_loop_threshold ->
+    Some loop
+  | _ -> None
+;;
+
+let sync_restart_loop t =
+  let next = visible_restart_loop t.restart_streak in
+  if not (Option.equal Restart_loop.equal (Lwd.peek t.restart_loop) next)
+  then Lwd.set t.restart_loop next
+;;
+
+let record_build_restart t reasons =
+  let reasons = List.sort_uniq ~compare:String.compare reasons in
+  t.restart_streak
+  <- (match reasons, t.restart_streak with
+      | [], _ -> None
+      | reasons, Some { Restart_loop.reasons = prev; count }
+        when List.equal String.equal prev reasons ->
+        Some { Restart_loop.reasons; count = count + 1 }
+      | reasons, _ -> Some { Restart_loop.reasons; count = 1 })
+;;
+
 let clear_rpc_state t =
   clear_live_session t;
   Lwd.set t.diagnostics Diagnostic_id.Map.empty;
   Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
+  t.restart_streak <- None;
+  sync_restart_loop t;
   Async_queue.clear t.actions;
   Signal.clear t.server_info_refresh
 ;;
@@ -495,6 +535,8 @@ let set_trace_path t trace_path =
 let reset_trace t =
   let summary = Lwd.peek t.trace_summary in
   t.pending_triggers <- [];
+  t.restart_streak <- None;
+  sync_restart_loop t;
   Lwd.set t.trace_events [];
   Lwd.set t.build_rounds [];
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
@@ -685,8 +727,10 @@ let apply_trace_event t acc (event : Trace_event.t) =
     in
     { acc with summary; rounds; promoted }
   | Build_restart { run_id; reasons } ->
+    record_build_restart t reasons;
     { acc with rounds = build_restart_round acc.rounds ~run_id ~reasons }
   | Build_finish { run_id; stats; maxrss } ->
+    t.restart_streak <- None;
     let summary =
       { summary with last_maxrss = Option.first_some maxrss summary.last_maxrss }
     in
@@ -779,7 +823,8 @@ let add_trace_events t = function
     if Stdlib.( != ) rounds rounds0 then Lwd.set t.build_rounds rounds;
     if Stdlib.( != ) promoted promoted0 then Lwd.set t.promoted_files promoted;
     if Stdlib.( != ) active active0 then Lwd.set t.active_processes active;
-    if Stdlib.( != ) slowest slowest0 then Lwd.set t.slowest_actions slowest
+    if Stdlib.( != ) slowest slowest0 then Lwd.set t.slowest_actions slowest;
+    sync_restart_loop t
 ;;
 
 let set_active_tab t tab = Lwd.set t.active_tab tab

@@ -546,3 +546,120 @@ let%expect_test
     after tie process: len=25 top=slow_0 inv=0
     after slower process: len=25 top=very_slow inv=1 |}]
 ;;
+
+let%expect_test "restart_loop triggers at 3 consecutive identical restarts and clears" =
+  let state = Monitor_state.create () in
+  let inv = ref 0 in
+  let root =
+    Lwd.observe ~on_invalidate:(fun _ -> incr inv) (Monitor_state.restart_loop state)
+  in
+  let build_restart ~ts ~run_id reasons =
+    parse_trace_event
+      (trace_sexp
+         "build"
+         "build-restart"
+         ~ts
+         [ kv "run_id" (Int.to_string run_id)
+         ; kv_list "reasons" (List.map reasons ~f:atom)
+         ])
+  in
+  let build_start ~ts ~run_id =
+    parse_trace_event (build_start_sexp ~ts ~run_id [ kv "restart" "true" ])
+  in
+  let build_finish ~ts ~run_id =
+    parse_trace_event
+      (trace_sexp
+         "build"
+         "build-finish"
+         ~ts
+         [ kv "run_id" (Int.to_string run_id); kv "outcome" "success" ])
+  in
+  let show label =
+    let desc =
+      match Lwd.quick_sample root with
+      | None -> "none"
+      | Some { Monitor_state.Restart_loop.reasons; count } ->
+        Printf.sprintf "%dx [%s]" count (String.concat ~sep:", " reasons)
+    in
+    printfn "%s: %s inv=%d" label desc !inv;
+    inv := 0
+  in
+  show "initial";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:10 ~run_id:1 [ "b.ml changed"; "a.ml changed" ] ];
+  show "after 1st";
+  Monitor_state.add_trace_events
+    state
+    [ build_start ~ts:11 ~run_id:1
+    ; build_restart ~ts:12 ~run_id:1 [ "a.ml changed"; "b.ml changed"; "a.ml changed" ]
+    ];
+  show "after 2nd";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:13 ~run_id:1 [ "b.ml changed"; "a.ml changed" ] ];
+  show "after 3rd";
+  Monitor_state.add_trace_events state [ build_start ~ts:14 ~run_id:1 ];
+  show "after build-start";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:15 ~run_id:1 [ "a.ml changed"; "b.ml changed" ] ];
+  show "after 4th";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:16 ~run_id:1 [ "c.ml changed" ] ];
+  show "after different reason";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:17 ~run_id:1 [ "c.ml changed" ]
+    ; build_restart ~ts:18 ~run_id:1 [ "c.ml changed" ]
+    ];
+  show "after 3rd of new reason";
+  Monitor_state.add_trace_events state [ build_restart ~ts:19 ~run_id:1 [] ];
+  show "after empty reasons";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:20 ~run_id:2 [ "x.ml changed" ]
+    ; build_restart ~ts:21 ~run_id:2 [ "x.ml changed" ]
+    ; build_restart ~ts:22 ~run_id:2 [ "x.ml changed" ]
+    ];
+  show "re-triggered";
+  Monitor_state.add_trace_events state [ build_finish ~ts:23 ~run_id:2 ];
+  show "after build-finish";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:30 ~run_id:3 [ "y.ml changed" ]
+    ; build_restart ~ts:31 ~run_id:3 [ "y.ml changed" ]
+    ; build_restart ~ts:32 ~run_id:3 [ "y.ml changed" ]
+    ];
+  show "before reset_trace";
+  Monitor_state.reset_trace state;
+  show "after reset_trace";
+  Monitor_state.add_trace_events
+    state
+    [ build_restart ~ts:40 ~run_id:4 [ "z.ml changed" ]
+    ; build_restart ~ts:41 ~run_id:4 [ "z.ml changed" ]
+    ; build_restart ~ts:42 ~run_id:4 [ "z.ml changed" ]
+    ];
+  show "before clear_rpc_state";
+  Monitor_state.clear_rpc_state state;
+  show "after clear_rpc_state";
+  Lwd.quick_release root;
+  [%expect
+    {|
+    initial: none inv=0
+    after 1st: none inv=0
+    after 2nd: none inv=0
+    after 3rd: 3x [a.ml changed, b.ml changed] inv=1
+    after build-start: 3x [a.ml changed, b.ml changed] inv=0
+    after 4th: 4x [a.ml changed, b.ml changed] inv=1
+    after different reason: none inv=1
+    after 3rd of new reason: 3x [c.ml changed] inv=1
+    after empty reasons: none inv=1
+    re-triggered: 3x [x.ml changed] inv=1
+    after build-finish: none inv=1
+    before reset_trace: 3x [y.ml changed] inv=1
+    after reset_trace: none inv=1
+    before clear_rpc_state: 3x [z.ml changed] inv=1
+    after clear_rpc_state: none inv=1 |}]
+;;

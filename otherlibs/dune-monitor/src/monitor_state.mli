@@ -109,6 +109,13 @@ module Build_round : sig
     }
 end
 
+module Restart_loop : sig
+  type t =
+    { reasons : string list
+    ; count : int
+    }
+end
+
 module Active_process : sig
   type t =
     { categories : string list
@@ -149,6 +156,7 @@ val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
 val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val build_rounds : t -> Build_round.t list Lwd.t
+val restart_loop : t -> Restart_loop.t option Lwd.t
 val promoted_files : t -> String.Set.t Lwd.t
 val active_processes : t -> Active_process.t Int.Map.t Lwd.t
 val slowest_actions : t -> Slow_action.t list Lwd.t

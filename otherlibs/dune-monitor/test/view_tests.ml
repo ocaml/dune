@@ -2008,3 +2008,75 @@ let%expect_test "jobs tab Enter recovers from stale selected_id after eviction o
     stale Enter handled when empty: false
     first action expanded after reset: true |}]
 ;;
+
+let%expect_test
+    "restart-loop banner appears after 3 identical restarts and clears on finish"
+  =
+  let build_restart ~ts reasons =
+    parse_trace_event
+      (trace_sexp
+         "build"
+         "build-restart"
+         ~ts
+         [ kv "run_id" "1"; kv_list "reasons" (List.map reasons ~f:atom) ])
+  in
+  let build_finish ~ts =
+    parse_trace_event
+      (trace_sexp "build" "build-finish" ~ts [ kv "run_id" "1"; kv "outcome" "success" ])
+  in
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (100, 12)) in
+  with_view_at_size term_size (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let nonempty () =
+      List.map (sample ()) ~f:String.trim
+      |> List.filter ~f:(fun s -> not (String.is_empty s))
+    in
+    let before = nonempty () in
+    Monitor_state.add_trace_events
+      state
+      [ build_restart ~ts:1 [ "gen.ml changed" ]
+      ; build_restart ~ts:2 [ "gen.ml changed" ]
+      ];
+    let after_two = nonempty () in
+    printfn "before banner: %b" (has_text before "Restart loop");
+    printfn "after 2 banner: %b" (has_text after_two "Restart loop");
+    printfn
+      "same row count after 2: %b"
+      (Int.equal (List.length before) (List.length after_two));
+    Monitor_state.add_trace_events state [ build_restart ~ts:3 [ "gen.ml changed" ] ];
+    let after_three = nonempty () in
+    printfn "=== after 3rd restart ===";
+    List.iter after_three ~f:(printfn "%s");
+    Monitor_state.add_trace_events state [ build_restart ~ts:4 [ "gen.ml changed" ] ];
+    let after_four = nonempty () in
+    printfn "after 4 has 4x: %b" (has_text after_four "Restart loop (4x): gen.ml changed");
+    Lwd.set term_size (Dune_monitor.Drawing.Size.of_pair (40, 12));
+    let narrow = nonempty () in
+    printfn
+      "narrow truncated cleanly: %b"
+      (has_text narrow "Restart loop (4x): gen.ml changed — a...");
+    List.iter
+      [ 0, 0; 2, 4; 3, 4 ]
+      ~f:(fun size ->
+        Lwd.set term_size (Dune_monitor.Drawing.Size.of_pair size);
+        ignore (sample ()));
+    Lwd.set term_size (Dune_monitor.Drawing.Size.of_pair (100, 12));
+    Monitor_state.add_trace_events state [ build_finish ~ts:5 ];
+    let after_finish = nonempty () in
+    printfn "after finish banner: %b" (has_text after_finish "Restart loop"));
+  [%expect
+    {|
+    before banner: false
+    after 2 banner: false
+    same row count after 2: true
+    === after 3rd restart ===
+    [?] Initializing... ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    [1] Diagnostics (0)   [2] Jobs (0)   [3] Trace (3)   [4] Builds (0)
+    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    Restart loop (3x): gen.ml changed — a rule may be modifying watched files
+    ――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――――
+    No diagnostics.
+    after 4 has 4x: true
+    narrow truncated cleanly: true
+    after finish banner: false |}]
+;;

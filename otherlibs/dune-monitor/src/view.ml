@@ -8,6 +8,7 @@ let active_tab_attr = A.(st bold ++ bg blue ++ fg lightwhite)
 let inactive_tab_attr = A.(fg white)
 let dim_attr = A.(fg lightblack)
 let error_attr = A.(st bold ++ fg red)
+let warning_banner_attr = A.(st bold ++ bg yellow ++ fg black)
 let ok_attr = A.(fg green)
 
 let watch_mode_label = function
@@ -1385,6 +1386,47 @@ let status_bar ~state ~term_size ~toggle_help =
   Ui.hcat [ help_button; Ui.atom (I.zcat [ status; rule ]) ]
 ;;
 
+let truncate_image ~attr ~w img =
+  if w <= 0
+  then I.empty
+  else (
+    let img_w = I.width img in
+    if img_w <= w
+    then img
+    else if w <= 3
+    then I.hcrop 0 (img_w - w) img
+    else (
+      let ellipsis = I.string attr "..." in
+      let keep = w - I.width ellipsis in
+      I.(I.hcrop 0 (img_w - keep) img <|> ellipsis)))
+;;
+
+let restart_loop_bar ~state ~term_size =
+  let+ restart_loop = Monitor_state.restart_loop state
+  and+ { Drawing.Size.width = w; _ } = term_size in
+  match restart_loop with
+  | None -> Ui.empty
+  | Some { Monitor_state.Restart_loop.reasons; count } ->
+    let msg =
+      Printf.sprintf
+        "Restart loop (%dx): %s — a rule may be modifying watched files"
+        count
+        (String.concat ~sep:", " reasons)
+      |> Drawing.sanitize_string
+    in
+    let line =
+      if w <= 0
+      then I.empty
+      else (
+        let img =
+          I.string warning_banner_attr msg |> truncate_image ~attr:warning_banner_attr ~w
+        in
+        I.(img </> I.char warning_banner_attr ' ' w 1))
+    in
+    Ui.vcat
+      [ Ui.atom line; Ui.atom (Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w)) ]
+;;
+
 let toast_bar ~state ~term_size =
   let+ toast = Monitor_state.toast state
   and+ { Drawing.Size.width = w; _ } = term_size in
@@ -1811,6 +1853,7 @@ let document ~state ~term_size ~on_quit =
   let+ modal_ui = Modal.ui modal ~state ~term_size
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
+  and+ restart_loop_ui = restart_loop_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
   and+ pane = active_pane in
   let show_concurrency_unavailable () =
@@ -1899,6 +1942,6 @@ let document ~state ~term_size ~on_quit =
          `Handled
        | _ -> `Unhandled)
   in
-  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; modal_ui ]
+  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; restart_loop_ui; toast_ui; pane ]; modal_ui ]
   |> Ui.keyboard_area keyboard_handler
 ;;

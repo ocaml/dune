@@ -1035,12 +1035,14 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
       { root = Path.External.of_string "/ws/alpha"
       ; pid = Pid.of_int_exn 1001
       ; where = `Unix "/ws/alpha/_build/.rpc/dune"
+      ; mode = Watch
       }
     in
     let ws_b : W.t =
       { root = Path.External.of_string "/ws/beta"
       ; pid = Pid.of_int_exn 2002
       ; where = `Unix "/ws/beta/_build/.rpc/dune"
+      ; mode = Batch
       }
     in
     Monitor_state.set_workspace_root state (Some ws_a.root);
@@ -1054,8 +1056,11 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
     let modal_lines = sample () in
     printfn "modal shows Workspaces title: %b" (has_text modal_lines "Workspaces");
     printfn
-      "modal marks alpha active: %b"
-      (has_text modal_lines "/ws/alpha (pid 1001) [active]");
+      "modal marks alpha watch active: %b"
+      (has_text modal_lines "/ws/alpha (pid 1001) [watch] [active]");
+    printfn
+      "modal marks beta batch: %b"
+      (has_text modal_lines "/ws/beta (pid 2002) [batch]");
     (* q closes modal without quitting monitor *)
     press_char renderer 'q';
     let closed_lines = sample () in
@@ -1078,7 +1083,8 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
     {|
     waiting status hints W: true
     modal shows Workspaces title: true
-    modal marks alpha active: true
+    modal marks alpha watch active: true
+    modal marks beta batch: true
     q closed modal without quitting: quit=false title_visible=false
     switched to: /ws/beta (pid 2002) |}]
 ;;
@@ -1482,6 +1488,7 @@ let%expect_test "workspace switcher clamps selection on shrink and captures mous
       { root = Path.External.of_string (Printf.sprintf "/ws/%d" i)
       ; pid = Pid.of_int_exn (1000 + i)
       ; where = `Unix (Printf.sprintf "/ws/%d/_build/.rpc/dune" i)
+      ; mode = Watch
       }
     in
     let ws = List.init 5 ~f:mk_ws in

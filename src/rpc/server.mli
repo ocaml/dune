@@ -166,7 +166,7 @@ module Lifecycle : sig
       :  handler:handler
       -> root:string
       -> where:Where.t
-      -> registry:[ `Add | `Skip ]
+      -> registry:[ `Watch | `Batch | `Skip ]
       -> server:Csexp_rpc.Server.t
       -> t
 

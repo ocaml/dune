@@ -234,3 +234,53 @@ let%expect_test "poll ignores temporary dot-hash files in the registry directory
   run case;
   [%expect {| added=0 removed=0 errored=0 |}]
 ;;
+
+let%expect_test "batch registry uses dune/rpc-batch and does not affect Poll" =
+  let case () =
+    let runtime_dir = "_runtime_dir" in
+    Unix.mkdir runtime_dir 0o777;
+    let xdg_runtime_dir = Filename.concat "." runtime_dir in
+    let config =
+      Registry.Config.create
+        (Xdg.create
+           ~env:(function
+             | "XDG_RUNTIME_DIR" -> Some xdg_runtime_dir
+             | _ -> None)
+           ())
+    in
+    printfn "watch_dir=%s" (Registry.Config.watch_dir config);
+    printfn "batch_dir=%s" (Registry.Config.batch_dir config);
+    let dune =
+      Registry.Dune.create ~where:(`Unix "rpc") ~root:"project" ~pid:(Pid.of_int_exn 456)
+    in
+    let (`Caller_should_write file) = Registry.Config.register_batch config dune in
+    printfn "batch_file=%s" file.path;
+    let round_trip =
+      match Registry.Dune.of_file file with
+      | Error _ -> false
+      | Ok decoded -> Ordering.is_eq (Registry.Dune.compare dune decoded)
+    in
+    printfn "round trip: %b" round_trip;
+    let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p (Filename.dirname file.path) in
+    Io.String_path.write_file_exn file.path file.contents;
+    let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p (Registry.Config.watch_dir config) in
+    let registry = Registry.create config in
+    let+ refresh = Poll_active.poll registry in
+    match refresh with
+    | Error exn -> raise exn
+    | Ok refresh ->
+      printfn
+        "added=%d removed=%d errored=%d"
+        (List.length (Registry.Refresh.added refresh))
+        (List.length (Registry.Refresh.removed refresh))
+        (List.length (Registry.Refresh.errored refresh))
+  in
+  run case;
+  [%expect
+    {|
+    watch_dir=./_runtime_dir/dune/rpc
+    batch_dir=./_runtime_dir/dune/rpc-batch
+    batch_file=./_runtime_dir/dune/rpc-batch/456.csexp
+    round trip: true
+    added=0 removed=0 errored=0 |}]
+;;

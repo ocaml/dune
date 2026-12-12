@@ -273,3 +273,130 @@ let%expect_test "workspace registry verifies Unix socket kind when PID is alive"
          |> String.concat ~sep:", ")));
   [%expect {| roots: /ws/ip, /ws/live |}]
 ;;
+
+let%expect_test "workspace registry discovers watch and batch builds with liveness checks"
+  =
+  let module Workspace_registry = Dune_monitor.Workspace_registry in
+  with_temp_dir ~prefix:"dm-reg-batch" (fun runtime_dir ->
+    let env = function
+      | "XDG_RUNTIME_DIR" -> Some runtime_dir
+      | _ -> None
+    in
+    let dune_dir = Filename.concat runtime_dir "dune" in
+    let watch_dir = Filename.concat dune_dir "rpc" in
+    let batch_dir = Filename.concat dune_dir "rpc-batch" in
+    Unix.mkdir dune_dir 0o755;
+    Unix.mkdir watch_dir 0o755;
+    Unix.mkdir batch_dir 0o755;
+    let my_pid = Pid.to_int (Pid.me ()) in
+    let watch_sock = Filename.concat runtime_dir "watch.sock" in
+    let batch_sock = Filename.concat runtime_dir "batch.sock" in
+    let missing_sock = Filename.concat runtime_dir "missing.sock" in
+    let regular_file = Filename.concat runtime_dir "regular.sock" in
+    Result.ok_exn (Io.String_path.write_file regular_file "not a socket");
+    with_unix_socket watch_sock (fun () ->
+      with_unix_socket batch_sock (fun () ->
+        write_registry_entry
+          watch_dir
+          "watch.csexp"
+          ~where:(`Unix watch_sock)
+          ~root:"/ws/watch"
+          ~pid:my_pid;
+        write_registry_entry
+          batch_dir
+          "batch.csexp"
+          ~where:(`Unix batch_sock)
+          ~root:"/ws/batch"
+          ~pid:my_pid;
+        write_registry_entry
+          batch_dir
+          "missing.csexp"
+          ~where:(`Unix missing_sock)
+          ~root:"/ws/missing-batch"
+          ~pid:my_pid;
+        write_registry_entry
+          batch_dir
+          "regular.csexp"
+          ~where:(`Unix regular_file)
+          ~root:"/ws/regular-batch"
+          ~pid:my_pid;
+        write_registry_entry
+          batch_dir
+          "dead.csexp"
+          ~where:(`Unix batch_sock)
+          ~root:"/ws/dead-batch"
+          ~pid:0;
+        let discovered = Workspace_registry.discover ~env in
+        List.iter discovered ~f:(fun (inst : Workspace_registry.Instance.t) ->
+          let where_s =
+            match inst.where with
+            | `Unix p when String.equal p watch_sock -> "<WATCH_SOCK>"
+            | `Unix p when String.equal p batch_sock -> "<BATCH_SOCK>"
+            | `Unix p -> p
+            | `Ip (`Host host, `Port port) -> Printf.sprintf "%s:%d" host port
+          in
+          printfn
+            "pid_ok=%b mode=%s root=%s where=%s"
+            (Pid.to_int inst.pid = my_pid)
+            (Workspace_registry.Instance.Mode.to_string inst.mode)
+            (Path.External.to_string inst.root)
+            where_s))));
+  [%expect
+    {|
+    pid_ok=true mode=batch root=/ws/batch where=<BATCH_SOCK>
+    pid_ok=true mode=watch root=/ws/watch where=<WATCH_SOCK> |}]
+;;
+
+let%expect_test "workspace registry resolves relative root from .rpc Unix socket" =
+  let module Workspace_registry = Dune_monitor.Workspace_registry in
+  with_temp_dir ~prefix:"dm-reg-rel" (fun tmp_dir ->
+    let runtime_dir = Filename.concat tmp_dir "runtime" in
+    let dune_dir = Filename.concat runtime_dir "dune" in
+    let batch_dir = Filename.concat dune_dir "rpc-batch" in
+    let ws_dir = Filename.concat tmp_dir "ws" in
+    let build_dir = Filename.concat ws_dir "_build" in
+    let rpc_sock_dir = Filename.concat build_dir ".rpc" in
+    List.iter
+      [ runtime_dir; dune_dir; batch_dir; ws_dir; build_dir; rpc_sock_dir ]
+      ~f:(fun d -> Unix.mkdir d 0o755);
+    let env = function
+      | "XDG_RUNTIME_DIR" -> Some runtime_dir
+      | _ -> None
+    in
+    let my_pid = Pid.to_int (Pid.me ()) in
+    let rpc_sock = Filename.concat rpc_sock_dir "dune" in
+    let other_sock = Filename.concat tmp_dir "other.sock" in
+    with_unix_socket rpc_sock (fun () ->
+      with_unix_socket other_sock (fun () ->
+        write_registry_entry
+          batch_dir
+          "dot.csexp"
+          ~where:(`Unix rpc_sock)
+          ~root:"."
+          ~pid:my_pid;
+        write_registry_entry
+          batch_dir
+          "other.csexp"
+          ~where:(`Unix other_sock)
+          ~root:"."
+          ~pid:my_pid;
+        write_registry_entry
+          batch_dir
+          "ip.csexp"
+          ~where:(`Ip (`Host "127.0.0.1", `Port 9999))
+          ~root:"."
+          ~pid:my_pid;
+        let discovered = Workspace_registry.discover ~env in
+        printfn "count=%d" (List.length discovered);
+        List.iter discovered ~f:(fun (inst : Workspace_registry.Instance.t) ->
+          printfn
+            "matches_ws=%b batch=%b"
+            (String.equal (Path.External.to_string inst.root) ws_dir)
+            (match inst.mode with
+             | Batch -> true
+             | Watch -> false)))));
+  [%expect
+    {|
+    count=1
+    matches_ws=true batch=true |}]
+;;

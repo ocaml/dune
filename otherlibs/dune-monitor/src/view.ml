@@ -1622,13 +1622,15 @@ module Modal = struct
                  Option.equal Path.External.equal active_root (Some inst.root)
                in
                let prefix = if is_sel then "> " else "  " in
+               let mode_tag = Workspace_registry.Instance.Mode.to_string inst.mode in
                let active_tag = if is_active then " [active]" else "" in
                let text =
                  Printf.sprintf
-                   "%s%s (pid %d)%s"
+                   "%s%s (pid %d) [%s]%s"
                    prefix
                    (Path.External.to_string inst.root)
                    (Pid.to_int inst.pid)
+                   mode_tag
                    active_tag
                  |> Drawing.sanitize_string
                in

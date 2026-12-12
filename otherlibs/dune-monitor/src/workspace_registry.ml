@@ -22,20 +22,27 @@ module Instance = struct
   ;;
 end
 
+let where_is_live = function
+  | `Ip _ -> true
+  | `Unix path ->
+    (try
+       match (Unix.stat path).st_kind with
+       | Unix.S_SOCK -> true
+       | _ -> false
+     with
+     | Unix.Unix_error _ -> false)
+;;
+
 let instance_of_dune (dune : Registry.Dune.t) =
   let pid = Pid.of_int_exn (Registry.Dune.pid dune) in
   match Pid.check pid `Pid with
   | `Dead -> None
   | `Alive ->
     let root_s = Registry.Dune.root dune in
-    if Filename.is_relative root_s
+    let where = Registry.Dune.where dune in
+    if Filename.is_relative root_s || not (where_is_live where)
     then None
-    else
-      Some
-        { Instance.root = Path.External.of_string root_s
-        ; pid
-        ; where = Registry.Dune.where dune
-        }
+    else Some { Instance.root = Path.External.of_string root_s; pid; where }
 ;;
 
 let read_regular_file path =

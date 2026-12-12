@@ -18,5 +18,7 @@ include
            | stat -> Ok (`Mtime (Time.to_secs stat.mtime)))
       ;;
 
-      let read_file s = Fiber.return (Io.String_path.read_file s)
+      let read_file s =
+        Fiber.return (Result.try_with (fun () -> Io.String_path.read_file_exn s))
+      ;;
     end)

@@ -47,8 +47,9 @@ end
 let restore_file_content path : string Restore_result.t =
   match Io.read_file ~binary:true path with
   | Ok contents -> Restored contents
-  | Error (Unix.Unix_error (ENOENT, _, _)) -> Not_found_in_cache
-  | Error e -> Error e
+  | Error `Not_found -> Not_found_in_cache
+  | Error `Is_a_dir -> Error (Failure "cache file is a directory")
+  | Error (`Other e) -> Error e
 ;;
 
 let restore_metadata_file file ~of_sexp : _ Restore_result.t =

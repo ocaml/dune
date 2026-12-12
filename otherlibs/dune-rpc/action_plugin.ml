@@ -144,11 +144,11 @@ struct
     let* () = request_deps t (Dep.Set.singleton (Dep.File dependency)) in
     match Stdune.Io.String_path.read_file absolute_path with
     | Ok contents -> Fiber.return contents
-    | Error (Unix.Unix_error (error, syscall, _)) ->
-      let error = Stdune.Unix_error.Detailed.create error ~syscall ~arg:path in
-      Error.raise ("read_file: " ^ Stdune.Unix_error.Detailed.to_string_hum error)
-    | Error (Sys_error error) -> Error.raise ("read_file: " ^ error)
-    | Error exn -> raise exn
+    | Error `Not_found ->
+      Error.raise (Printf.sprintf "read_file: open(%s): No such file or directory" path)
+    | Error `Is_a_dir ->
+      Error.raise (Printf.sprintf "read_file: read(%s): Is a directory" path)
+    | Error (`Other exn) -> Error.raise ("read_file: " ^ Printexc.to_string exn)
   ;;
 
   let read_directory_with_glob t ~path ~glob =

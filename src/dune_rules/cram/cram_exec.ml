@@ -214,11 +214,11 @@ let read_metadata_entries file =
     | Some file ->
       (match Io.read_file ~binary:true file with
        | Ok contents -> contents
-       | Error (Unix.Unix_error _ | Sys_error _) ->
+       | Error (`Not_found | `Is_a_dir) ->
          (* a script where the first command immediately exits might not produce
             the metadata file *)
          ""
-       | Error exn -> raise exn)
+       | Error (`Other exn) -> raise exn)
   in
   let rec loop acc = function
     | [ "" ] | [] -> List.rev acc

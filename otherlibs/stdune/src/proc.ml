@@ -82,8 +82,7 @@ end
 module Linux = struct
   let read_pid_max () =
     match Io.String_path.read_file "/proc/sys/kernel/pid_max" with
-    | Error (Sys_error _ | Unix.Unix_error _) -> None
-    | Error exn -> raise exn
+    | Error _ -> None
     | Ok pid_max -> String.trim pid_max |> Int.of_string
   ;;
 

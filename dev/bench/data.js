@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797043388205,
+  "lastUpdate": 1797043987232,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725958,6 +725958,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2673219602866665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "efd2c79822d06c6660cb52d40da8a0786f750275",
+          "message": "fix(monitor): handle stale selection on Enter in Jobs view (#17804)\n\nFixes a stale-selection bug in `Jobs_view` when pressing `Enter` after\nthe previously selected slow action is evicted from the top-25\n`slowest_actions` list or cleared by a trace reset.\n\n- Commit 1 adds a regression test in\n`otherlibs/dune-monitor/test/view_tests.ml` demonstrating that `Enter`\nfails to expand the first remaining row after eviction or trace reset\nand reports `Handled` on an empty list.\n- Commit 2 updates `Jobs_view`'s `Enter` handler in\n`otherlibs/dune-monitor/src/view.ml` (matching `Builds_view`) to verify\nthe selected ID still exists in `ids` before toggling it, falling back\nto selecting and expanding the first remaining row (or returning ``\n`Unhandled `` when empty).",
+          "timestamp": "2026-12-12T10:29:55+08:00",
+          "tree_id": "fea29e2a60ff9a3b127121d3e210943bade20fd0",
+          "url": "https://github.com/ocaml/dune/commit/efd2c79822d06c6660cb52d40da8a0786f750275"
+        },
+        "date": 1797043720732,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6854884847933334,
             "unit": "seconds"
           }
         ]

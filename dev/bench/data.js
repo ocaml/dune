@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797036918029,
+  "lastUpdate": 1797043117898,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725895,6 +725895,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2287529762800005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dd881c9f168c9be179c3c60c1e97e03208e6e9c8",
+          "message": "fix(monitor): avoid spurious Lwd invalidations for unchanged slowest_actions and build_rounds (#17806)\n\nAvoids spurious `Lwd` invalidations in `Monitor_state.add_trace_events`\nwhen incoming trace events do not change `slowest_actions` or\n`build_rounds`:\n\n- Commit 1 adds an expect test in\n`otherlibs/dune-monitor/test/state_tests.ml` observing\n`Monitor_state.slowest_actions` and `Monitor_state.build_rounds` via\n`Lwd.observe`, demonstrating spurious invalidations on fast/tied\n`Process_finish` / `Sandbox` events when the top-25 list is full and on\n`Build_finish { run_id = None; _ }` when `build_rounds` is empty.\n- Commit 2 updates `insert_slow_action` to track remaining capacity and\nreturn `(slowest, false)` when the action does not enter the top 25, and\nupdates `Build_finish { run_id = None; _ }` on empty rounds to return\n`[], false`.\n\n---------\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T10:23:06+08:00",
+          "tree_id": "33d1c2a98da0959e2d0752fc29a860166ffd38fc",
+          "url": "https://github.com/ocaml/dune/commit/dd881c9f168c9be179c3c60c1e97e03208e6e9c8"
+        },
+        "date": 1797042643788,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2673219602866665,
             "unit": "seconds"
           }
         ]

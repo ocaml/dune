@@ -100,7 +100,7 @@ let get_lib_requires ~dir ~scope (lib : Library.t) =
   let open Memo.O in
   Lib.DB.get_compile_info
     (Scope.libs scope)
-    (Local (Library.to_lib_id ~src_dir:(Path.Build.drop_build_context_exn dir) lib))
+    (Local (Library.to_lib_id ~src_dir:(Dune_project.dir_in_context dir) lib))
     ~allow_overlaps:lib.buildable.allow_overlapping_dependencies
   >>| snd
   >>= Lib.Compile.direct_requires ~for_:Ocaml
@@ -110,7 +110,7 @@ let get_lib_requires ~dir ~scope (lib : Library.t) =
 let collect_entries sctx =
   let ctx = Super_context.context sctx in
   let open Memo.O in
-  let* dune_files = Dune_load.dune_files (Context.name ctx) in
+  let* dune_files = Dune_file.dune_files ~root:(Context.build_dir ctx) in
   Dune_file.fold_static_stanzas dune_files ~init:[] ~f:(fun dune_file stanza acc ->
     let stanza =
       match Stanza.repr stanza with
@@ -124,9 +124,7 @@ let collect_entries sctx =
     match stanza with
     | None -> acc
     | Some stanza ->
-      let dir =
-        Path.Build.append_source (Context.build_dir ctx) (Dune_file.dir dune_file)
-      in
+      let dir = Dune_file.output_dir dune_file in
       (let* expander = Super_context.expander sctx ~dir
        and* dir_contents = Dir_contents.get sctx ~dir in
        let* foreign_sources = Dir_contents.foreign_sources dir_contents in
@@ -167,7 +165,7 @@ let collect_entries sctx =
 let gen_rules sctx =
   let build_dir = Super_context.context sctx |> Context.build_dir in
   let open Memo.O in
-  let* root_project = Dune_load.find_project ~dir:build_dir in
+  let* root_project = Dune_file.find_project ~dir:build_dir in
   if not (Dune_project.generate_compile_commands root_project)
   then Memo.return ()
   else (

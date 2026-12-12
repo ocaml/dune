@@ -51,8 +51,6 @@ type t =
   { dir : Path.Build.t
   ; env : Env.t Memo.t
   ; local_env : string Action_builder.t Env.Var.Map.t
-  ; public_libs : Lib.DB.t Memo.t
-  ; public_libs_host : Lib.DB.t Memo.t
   ; artifacts_host : Artifacts.t Memo.t
   ; bindings : value Pform.Map.t
   ; scope : Scope.t Memo.t
@@ -78,6 +76,13 @@ let set_local_env_var t ~var ~value =
 
 let set_scope t ~dir ~project ~scope ~scope_host =
   { t with dir; project; scope; scope_host }
+;;
+
+let for_package t package =
+  let select scope =
+    Memo.bind scope ~f:(fun scope -> Scope.DB.for_package scope package)
+  in
+  { t with scope = select t.scope; scope_host = select t.scope_host }
 ;;
 
 let set_artifacts t ~artifacts_host = { t with artifacts_host }
@@ -381,24 +386,25 @@ let expand_read_macro ~dir ~source s ~read =
         With (Action_builder.of_memo read))
 ;;
 
-let file_of_lib db context ~loc ~lib ~file =
+let file_of_lib db ~loc ~lib ~file =
   let open Resolve.Memo.O in
   let+ dir =
-    let* lib = Lib.DB.resolve db (loc, lib) in
+    let+ lib = Lib.DB.resolve db (loc, lib) in
     let info = Lib.info lib in
     match Lib.is_local lib with
-    | false -> Resolve.Memo.return @@ Lib_info.src_dir info
+    | false -> Lib_info.src_dir info
     | true ->
       let name = Lib.name lib in
       let subdir =
         Lib_info.Status.relative_to_package (Lib_info.status info) name
         |> Option.value_exn
       in
-      let+ pkg_root =
+      let pkg_root =
         let package = Lib_name.package_name name in
         (* Why do we return the install path? *)
-        let+ context = Resolve.Memo.lift_memo @@ context >>| Context.name in
-        Install.Context.lib_dir ~context ~package
+        Path.Build.L.relative
+          (Pkg_rules.install_prefix (Path.as_in_build_dir_exn (Lib_info.src_dir info)))
+          [ "lib"; Package.Name.to_string package ]
       in
       Path.build (Path.Build.append_local pkg_root subdir)
   in
@@ -431,22 +437,14 @@ let expand_lib_variable t source ~lib ~file ~lib_exec ~lib_private =
                   same project. The current project's name is %S, but the reference is \
                   to %s."
                  (if lib_exec then "exec" else "")
-                 (Dune_project_name.to_string_hum (Dune_project.name current_project))
+                 (Dune_project.name_hum current_project)
                  (match referenced_project with
                   | None -> "an external library"
-                  | Some project ->
-                    Dune_project.name project
-                    |> Dune_project_name.to_string_hum
-                    |> String.quoted)
+                  | Some project -> Dune_project.name_hum project |> String.quoted)
              ])
-    else (
-      let artifacts, context =
-        if lib_exec
-        then t.public_libs_host, Context.host t.context
-        else t.public_libs, Memo.return t.context
-      in
-      let* artifacts = Resolve.Memo.lift_memo artifacts in
-      file_of_lib artifacts context ~loc ~lib ~file)
+    else
+      let* scope = Resolve.Memo.lift_memo scope in
+      file_of_lib (Scope.public_libs scope) ~loc ~lib ~file
   in
   (let open Memo.O in
    let* project = project in
@@ -638,7 +636,7 @@ let expand_pform_var (context : Context.t) ~dir ~source (var : Pform.Var.t) =
       (fun t ->
         Without
           ([ Value.Dir
-               (Path.Build.append_source
+               (Path.Build.append_local
                   (Context.build_dir t.context)
                   (Dune_project.root t.project)
                 |> Path.build)
@@ -833,23 +831,6 @@ let expand_pkg_macro ~loc { context; _ } macro_invocation =
   [ Value.Path path ]
 ;;
 
-(* This lives here, not in [Pkg_rules], because [Dune_load] depends on
-   [Context], which depends on [Pkg_rules]. *)
-let package_universe =
-  Memo.create
-    "package-universe"
-    ~input:(module Context_name)
-    (fun context ->
-       let open Memo.O in
-       let+ platform = Lock_dir.Sys_vars.solver_env
-       and+ lock_dir = Lock_dir.get_exn context
-       and+ local_packages =
-         Dune_load.packages ()
-         >>| Package.Name.Map.map ~f:Dune_pkg.Local_package.of_package
-       in
-       Dune_pkg.Package_universe.create_unvalidated ~platform local_packages lock_dir)
-;;
-
 let visible_packages t =
   let open Memo.O in
   let context = Context.name t.context in
@@ -857,16 +838,18 @@ let visible_packages t =
   if not lock_dir_active
   then Memo.return Package.Name.Selection.All
   else (
-    let src_dir = Path.Build.drop_build_context_exn t.dir in
-    match Dune_project.exclusive_package t.project ~dir:src_dir with
+    let dir = Dune_project.dir_in_context t.dir in
+    match Pkg_rules.owning_package t.project ~dir with
     | None -> Memo.return Package.Name.Selection.All
-    | Some pkg_id ->
-      let name = Package.Id.name pkg_id in
-      let+ selected =
-        let+ universe = Memo.exec package_universe context in
-        Dune_pkg.Package_universe.selected_dependencies_of_local_package universe name
+    | Some name ->
+      let* dependencies = Pkg_rules.package_dependencies context name in
+      (* A locked package that needs this package cannot be built while
+         generating this package's rules. *)
+      let+ visible =
+        Memo.List.filter dependencies ~f:(fun dep ->
+          Pkg_rules.reaches_workspace context dep ~owner:(Some name) >>| not)
       in
-      Package.Name.Selection.Only (Package.Name.Set.of_list (name :: selected)))
+      Package.Name.Selection.Only (Package.Name.Set.of_list (name :: visible)))
 ;;
 
 let expand_pform_macro
@@ -1057,24 +1040,13 @@ let expand_str_partial t template =
     ~f:(fun ~source pform -> expand_pform t ~source pform >>| Option.some)
 ;;
 
-let make_root
-      ~project
-      ~scope
-      ~scope_host
-      ~(context : Context.t)
-      ~env
-      ~public_libs
-      ~public_libs_host
-      ~artifacts_host
-  =
+let make_root ~project ~scope ~scope_host ~(context : Context.t) ~env ~artifacts_host =
   { dir = Context.build_dir context
   ; env
   ; local_env = Env.Var.Map.empty
   ; bindings = Pform.Map.empty
   ; scope
   ; scope_host
-  ; public_libs
-  ; public_libs_host
   ; artifacts_host
   ; context
   ; expanding_what = Nothing_special

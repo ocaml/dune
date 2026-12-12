@@ -118,6 +118,11 @@ val add_sentinel_values_for_unset_platform_vars : t -> t
 (** [without_test t] is [t] where "with-test" applies to no package. *)
 val without_test : t -> t
 
+(** [for_installation t] is [t] where "with-test", "with-doc" and
+    "with-dev-setup" apply to no package: only what installing a package
+    needs. *)
+val for_installation : t -> t
+
 (** [combine ~dune_version ~current_system ~context ~qualifiers ~unset] is the
     combination of the default variables, [current_system] and [context] in
     increasing priority order and with variables in [unset] removed.

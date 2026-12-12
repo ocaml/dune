@@ -89,7 +89,7 @@ recipe executions: a cache hit is not a shared target.
   >     [.[] | ruleDepFilePaths | select(test("/" + $pkg + "([.][^/]*)?/target$"))]
   >     | unique | if length == 1 then .[0] else error("expected one package target") end'
   > }
-  $ project_only=$(get_build_pkg_dir project-only)/target
+  $ project_only=$(get_build_pkg_dir project-only)/_install
   $ for tool in ocamlmerlin ocamllsp; do
   >   exe=$(dune tools which "$tool") || exit 1
   >   dune rules --format=json "$(dirname "$(dirname "$exe")")" |
@@ -99,7 +99,7 @@ recipe executions: a cache hit is not a shared target.
   false
   $ merlin_compiler=$(dependency_target ocamlmerlin relocatable-compiler)
   $ lsp_compiler=$(dependency_target ocamllsp relocatable-compiler)
-  $ project_compiler=$(get_build_pkg_dir relocatable-compiler)/target
+  $ project_compiler=$(get_build_pkg_dir relocatable-compiler)/_install
   $ test -d "$project_compiler"
   $ test "$merlin_compiler" != "$project_compiler"
   $ test "$lsp_compiler" != "$project_compiler"

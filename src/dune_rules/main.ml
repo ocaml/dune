@@ -10,9 +10,9 @@ type build_system =
 let implicit_default_alias dir =
   match Path.Build.drop_build_context dir with
   | None -> Memo.return None
-  | Some src_dir ->
+  | Some _ ->
     let open Memo.O in
-    Source_tree.find_dir src_dir
+    Pkg_rules.source_tree_dir ~dir
     >>| (function
      | None -> None
      | Some src_dir ->
@@ -38,7 +38,7 @@ let execution_parameters ~sandbox_actions =
       if Context_name.equal context Private_context.t.name
       then (
         match Path.Build.explode path |> Filename.L.to_string with
-        | _ :: _ :: (".pkg" | ".dev-tool") :: _ ->
+        | _ :: _ :: ".dev-tool" :: _ ->
           Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
         | _ -> Memo.return ep)
       else if
@@ -47,10 +47,26 @@ let execution_parameters ~sandbox_actions =
       then Memo.return ep
       else (
         match Install.Context.analyze_path context source with
-        | Normal (_, source) ->
-          let+ dir = Source_tree.nearest_dir source in
-          Dune_project.update_execution_parameters (Source_tree.Dir.project dir) ep
-        | Install _ | Invalid -> Memo.return ep)
+        | Install _ | Invalid -> Memo.return ep
+        | Normal (context, source) ->
+          let path = Path.Build.append_source (Context_name.build_dir context) source in
+          let* ep, locked =
+            match Pkg_rules.package_of_artifact_path path with
+            | None -> Memo.return (ep, Pkg_rules.Not_locked)
+            | Some name ->
+              (* A locked package has no source tree to promote into. *)
+              let+ locked = Pkg_rules.find_locked context name in
+              Execution_parameters.set_promotion false ep, locked
+          in
+          (match locked with
+           | Opaque _ -> Memo.return (Execution_parameters.set_use_sandbox_policy true ep)
+           | Native _ | Not_locked ->
+             Per_context.valid context
+             >>= (function
+              | false -> Memo.return ep
+              | true ->
+                let+ project = Dune_file.find_project ~dir:path in
+                Dune_project.update_execution_parameters project ep)))
     | Regular Root | Anonymous_action Root | Invalid _ -> Memo.return ep
   in
   let memo =
@@ -98,7 +114,12 @@ let init ~sandbox_actions ~sandboxing_preference () : unit =
     ; rule_generator = Gen_rules.gen_rules
     ; implicit_default_alias
     ; execution_parameters = execution_parameters ~sandbox_actions
-    ; source_tree = (module Source_tree)
+    ; source_tree =
+        (module struct
+          module Dir = Source_tree.Dir
+
+          let find_dir = Pkg_rules.find_build_dir
+        end)
     }
 ;;
 

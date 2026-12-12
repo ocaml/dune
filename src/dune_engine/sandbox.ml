@@ -325,6 +325,7 @@ let register_corrected_file_promotions t ~deps =
     let file1 = build_path_without_corrected_suffix file2_without_sandbox |> Path.build in
     Diff_action.exec
       ~sandbox:None
+      ~promote:true
       ~patch_back:(Some (Path.build t.dir))
       t.loc
       { Diff.file1; file2; optional = false; mode = Text; directory_diffs = false })
@@ -434,6 +435,7 @@ let register_snapshot_promotion t (targets : Targets.Validated.t) ~old_snapshot 
          let source = Path.drop_optional_sandbox_root path in
          Diff_action.exec
            ~sandbox:None
+           ~promote:true
            ~patch_back:(Some (Path.build t.dir))
            t.loc
            { Diff.file1 = source

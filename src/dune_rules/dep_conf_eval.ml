@@ -62,8 +62,8 @@ let include_action_env = function
 ;;
 
 let dep_on_alias_rec alias ~loc =
-  let src_dir = Path.Build.drop_build_context_exn (Alias.dir alias) in
-  Action_builder.of_memo (Source_tree.find_dir src_dir)
+  let src_dir = Pkg_rules.source_location (Alias.dir alias) in
+  Action_builder.of_memo (Pkg_rules.source_tree_dir ~dir:(Alias.dir alias))
   >>= function
   | None ->
     Action_builder.fail
@@ -73,7 +73,7 @@ let dep_on_alias_rec alias ~loc =
               ~loc
               [ Pp.textf
                   "Don't know about directory %s!"
-                  (Path.Source.to_string_maybe_quoted src_dir)
+                  (Path.to_string_maybe_quoted src_dir)
               ])
       }
   | Some _ ->
@@ -90,7 +90,7 @@ let dep_on_alias_rec alias ~loc =
            ; Pp.textf
                "Alias %S is not defined in %s or any of its descendants."
                (Alias.Name.to_string name)
-               (Path.Source.to_string_maybe_quoted src_dir)
+               (Path.to_string_maybe_quoted src_dir)
            ])
 ;;
 
@@ -442,7 +442,9 @@ and combined_package_deps_builder expander pkgs =
     let* local_env =
       if Package.Name.Set.is_empty local_package_names
       then Action_builder.return Env.empty
-      else Install_layout.env context.name local_package_names
+      else
+        let* layout = Pkg_rules.materialize context.name local_package_names in
+        Pkg_rules.layout_env layout
     in
     if Package.Name.Set.is_empty lockdir_package_names
     then Action_builder.return local_env

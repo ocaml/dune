@@ -6,8 +6,15 @@ open Import
 val set_current_rule_loc : (unit -> Loc.t option Memo.t) -> unit
 
 module Loaded : sig
+  module File_target : sig
+    type t =
+      | Rule of Rule.t
+      | Source_file_copy of Path.t
+      (** The backing file, which may itself be a build target. *)
+  end
+
   type rules_here =
-    { by_file_targets : Rule.t Filename.Map.t
+    { by_file_targets : File_target.t Filename.Map.t
     ; by_directory_targets : Rule.t Filename.Map.t
     }
 
@@ -24,6 +31,9 @@ end
 
 (** Load the rules for a build directory. *)
 val load_build_dir : dir:Path.Build.t -> Loaded.t Memo.t
+
+(** Return the target that produces the given build path, if any. *)
+val get_target : Path.Build.t -> Loaded.File_target.t option Memo.t
 
 (** Return the rule that has the given file has target, if any *)
 val get_rule : Path.Build.t -> Rule.t option Memo.t
@@ -60,6 +70,6 @@ val is_target : Path.Build.t -> is_target Memo.t
     opportunities for creating computation cycles. *)
 val is_under_directory_target : Path.Build.t -> bool Memo.t
 
-(** Return the rule that has the given file as target, raising a user error if
-    none exists. *)
-val get_rule_exn : Path.Build.t -> Rule.t Memo.t
+(** Return the target that produces the given build path, raising a user error
+    if none exists. *)
+val get_target_exn : Path.Build.t -> Loaded.File_target.t Memo.t

@@ -42,6 +42,34 @@ val path_kind
   :  Path.Outside_build_dir.t
   -> (File_kind.t, Unix_error.Detailed.t) result Memo.t
 
+(** Track a source or external file copied into the build directory without
+    digesting it. *)
+val track_source_file_copy
+  :  src:Path.Outside_build_dir.t
+  -> dst:Path.Build.t
+  -> unit Memo.t
+
+(** Destination metadata remains valid until Dune removes or overwrites the
+    copy. Source invalidation only discards source freshness information. *)
+module Source_file_copy_cache : sig
+  val find
+    :  src:Path.Outside_build_dir.t
+    -> dst:Path.Build.t
+    -> src_stats:Stat.t
+    -> Digest.t option
+
+  val store
+    :  src:Path.Outside_build_dir.t
+    -> dst:Path.Build.t
+    -> src_stats:Stat.t
+    -> dst_stats:Stat.t
+    -> dst_digest:Digest.t
+    -> unit
+
+  val remove : Path.Build.t -> unit
+  val remove_subtree : Path.Build.t -> unit
+end
+
 (** Digest the contents of a source or external file and declare a dependency on
     it. When [force_update = true], evict the file from all digest caches and
     force the recomputation of the digest. This can be useful if Dune made a

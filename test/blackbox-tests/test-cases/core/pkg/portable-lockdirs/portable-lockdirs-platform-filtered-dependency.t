@@ -32,24 +32,11 @@ The lockdir contains linux-tool, enabled on the linux platforms only:
      (os linux))))
 
 On linux, linux-tool is a dependency of the local package x, so the lockdir
-should be accepted by both of the following commands. The output below records
-the current, incorrect behaviour: the dependency filter is evaluated without
-the platform variables, so linux-tool is reported as unreachable.
+should be accepted by both of the following commands:
   $ DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=x86_64 dune pkg validate-lockdir
-  Lockdir dune.lock does not contain a solution for local packages:
-  Error: The lockdir contains packages which are not among the transitive
-  dependencies of any local package:
-  - linux-tool.0.0.1
-  Hint: The lockdir no longer contains a solution for the local packages in
-  this project. Regenerate the lockdir by running: 'dune pkg lock'
-  Error: Some lockdirs do not contain solutions for local packages:
-  - dune.lock
-  [1]
 
   $ DUNE_CONFIG__OS=linux DUNE_CONFIG__ARCH=x86_64 dune describe pkg list-locked-dependencies
-  Error: The lockdir contains packages which are not among the transitive
-  dependencies of any local package:
-  - linux-tool.0.0.1
-  Hint: The lockdir no longer contains a solution for the local packages in
-  this project. Regenerate the lockdir by running: 'dune pkg lock'
-  [1]
+  Dependencies of local packages locked in dune.lock
+  - Immediate dependencies of local package x.dev
+    - linux-tool.0.0.1
+    

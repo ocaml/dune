@@ -1,12 +1,4 @@
-(cram
- (alias pkg)
- (applies_to :whole_subtree))
-
-(env
- (_
-  (binaries ../../../utils/curl)
-  (env-vars
-   (DUNE_DEBUG_PACKAGE_LOGS 1))))
+(include pkg-tests.inc)
 
 (rule
  (alias runtest)
@@ -17,11 +9,6 @@
 (enabled_if
  (= %{profile} dev)
  (plugin.shellcheck helpers.sh))
-
-(cram
- (deps %{bin:git})
- (setup_scripts helpers.sh)
- (applies_to :whole_subtree))
 
 (cram
  (applies_to autolock-with-watch-server.t))
@@ -60,7 +47,7 @@
 
 (cram
  (deps %{bin:diff})
- (applies_to dependency-hash.t))
+ (applies_to dependency-hash.t dep-section-variables.t))
 
 (cram
  (deps ../../../utils/fakegit.sh)
@@ -83,8 +70,17 @@
   zip-extract-fail.t))
 
 (cram
+ (deps %{bin:ocamlfind})
+ (applies_to
+  depopt-through-locked-package.t
+  package-dep-library-closure-native.t))
+
+(cram
  (deps %{bin:cmp} %{bin:ocamlfind})
- (applies_to package-library-closure.t))
+ (applies_to
+  package-library-closure.t
+  mounted-dune-package.t
+  mounted-dune-package-discovery.t))
 
 (cram
  (deps %{bin:curl})
@@ -108,6 +104,7 @@
  (deps %{bin:md5sum})
  (applies_to
   source-caching.t
+  source-with-directory-symlink.t
   extra-sources.t
   ocamlformat-dev-tool.t
   dev-tool-conflict-test.t
@@ -117,6 +114,7 @@
  (deps %{bin:tar})
  (applies_to
   source-caching.t
+  source-with-directory-symlink.t
   tarball.t
   pin-depends.t
   extra-sources.t
@@ -158,3 +156,8 @@
 (cram
  (deps %{bin:curl} %{bin:sha256sum} %{bin:tar})
  (applies_to extra-source-mirror.t))
+
+(cram
+ (applies_to opaque-jsoo-locked-compiler.t)
+ (enabled_if
+  (>= %{ocaml_version} 5.0.0)))

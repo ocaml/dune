@@ -210,9 +210,10 @@ Absolute paths also work when the plugin runs without Dune.
   $ ./foo.exe read "$PWD/abs-control"
   second
 
-Absolute inputs outside the workspace are tracked too.
+Absolute inputs outside the workspace are tracked too. Temporary paths are
+made physical, as macOS reaches its temporary directory through a symlink.
 
-  $ external_input=$(mktemp)
+  $ external_input=$(cd "$(mktemp -d)" && pwd -P)/input
   $ printf external > "$external_input"
   $ cat >> dune <<EOF
   > (rule
@@ -231,7 +232,7 @@ Absolute inputs outside the workspace are tracked too.
 The build directory may also live outside the source workspace. Generated and
 external absolute inputs remain readable when using its physical path.
 
-  $ external_build=$(mktemp -d)
+  $ external_build=$(cd "$(mktemp -d)" && pwd -P)
   $ dune build --build-dir="$external_build" abs-output external-output
   $ cat "$external_build/default/abs-output"
   second

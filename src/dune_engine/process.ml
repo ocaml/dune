@@ -406,17 +406,13 @@ module Build = struct
   let run_id t = t.run_id
   let cancellation t = t.cancellation
   let action_runner t = t.action_runner
-  let current : t option ref = ref None
-  let get () = !current
-
-  let with_ t f =
-    let previous = !current in
-    current := Some t;
-    Fiber.finalize_now f ~finally:(fun () -> current := previous)
-  ;;
+  let current : t option Fiber.Var.t = Fiber.Var.create None
+  let get () = Fiber.Var.get current
+  let with_ t f = Fiber.Var.set current (Some t) f
 
   let cancel_current () =
-    match !current with
+    let* build = get () in
+    match build with
     | None -> Fiber.return ()
     | Some { cancellation; _ } -> Fiber.Cancel.fire cancellation
   ;;
@@ -1461,9 +1457,9 @@ let run_internal
       args
   =
   let start = Time.now () in
-  let build =
+  let* build =
     match build with
-    | Some _ -> build
+    | Some _ -> Fiber.return build
     | None -> Build.get ()
   in
   let cancellation =
@@ -1475,244 +1471,265 @@ let run_internal
     | Some slot, Some cancellation -> Scheduler.Job_slot.run slot cancellation
     | Some _, None -> Code_error.raise "Dynamic action outside a build" []
   in
-  with_job_slot (fun () ->
-    let queued = Time.diff (Time.now ()) start in
-    let dir =
-      match dir with
-      | None -> dir
-      | Some p -> if Path.is_root p then None else Some p
-    in
-    let id = Running_jobs.Id.gen () in
-    let prog_str = Path.reach_for_running ?from:dir prog in
-    let command_line =
-      lazy
-        (command_line
-           ~prog:prog_str
-           ~args:(Array.Immutable.to_list args)
-           ~dir
-           ~stdout_to
-           ~stderr_to
-           ~stdin_from)
-    in
-    let fancy_command_line =
-      match display with
-      | Verbose ->
-        let open Pp.O in
-        let cmdline =
-          Fancy.command_line
-            ~prog:prog_str
-            ~args:(Array.Immutable.to_list args)
-            ~dir
-            ~stdout_to
-            ~stderr_to
-            ~stdin_from
-        in
-        Console.print_user_message
-          (User_message.make
-             [ Pp.tag User_message.Style.Kwd (Pp.verbatim "Running")
-               ++ pp_id id
-               ++ Pp.verbatim ": "
-               ++ cmdline
-             ]);
-        cmdline
-      | _ -> Pp.nop
-    in
-    let timeout = Failure_mode.timeout fail_mode in
-    let prepared_outputs = prepare_outputs ~stdout:stdout_to ~stderr:stderr_to in
-    let env = Option.value env ~default:Env.initial in
-    let env =
-      let { Process_metadata.purpose; _ } = metadata in
-      match purpose with
-      | Internal_job -> Dtemp.add_to_env env ~purpose
-      | Build_job _ -> env
-    in
-    let local () =
-      let t =
-        spawn
-          ?dir
-          ~env
-          ~prepared_outputs
-          ~stdin:stdin_from
-          ~queued
-          ~setpgid
-          ~prog
-          ~args
-          ~metadata
-          ~timeout
-          ~sandbox
-          ()
-      in
-      let* () =
-        let description =
-          match metadata.Process_metadata.purpose with
-          | Process_metadata.Internal_job -> Pp.text "(internal)"
-          | Process_metadata.Build_job None -> Pp.text "(no targets)"
-          | Process_metadata.Build_job (Some target) ->
-            Targets.Validated.head target
-            |> Path.Build.to_string_maybe_quoted
-            |> Pp.verbatim
-        in
-        Running_jobs.start id t.pid ~description ~started_at:t.started_at
-      in
-      let* process_info, termination_reason = await ?cancellation ~timeout t in
-      let+ () = Running_jobs.stop id in
-      let times =
-        { Proc.Times.elapsed_time = Time.diff process_info.end_time t.started_at
-        ; resource_usage = process_info.resource_usage
-        }
-      in
-      t, process_info, termination_reason, times, None, []
-    in
-    let* t, process_info, termination_reason, times, remote_started_at, trace_args =
-      match build with
-      | None -> local ()
-      | Some build ->
-        (match Build.action_runner build with
-         | None -> local ()
-         | Some action_runner ->
-           (match
-              runner_request
-                ~dir
-                ~env
-                ~metadata
-                ~prog
-                ~args
-                ~stdin_from
-                ~stdout_to:prepared_outputs.stdout
-                ~stderr_to:prepared_outputs.stderr
-                ~setpgid
-                ~timeout
-                ~queued
-            with
-            | None -> local ()
-            | Some request ->
-              Io.release prepared_outputs.stdout;
-              Io.release prepared_outputs.stderr;
-              let+ { Process_runner.started_at
-                   ; process_info
-                   ; termination_reason
-                   ; times
-                   ; trace_args
-                   }
-                =
-                Action_runner.exec_process
-                  action_runner
-                  ~run_id:(Build.run_id build)
-                  ~cancellation:(Build.cancellation build)
-                  request
-              in
-              let dummy_process =
-                { started_at
-                ; pid = process_info.pid
-                ; is_process_group_leader = Option.is_some setpgid
-                ; response_file = None
-                ; stdout = prepared_outputs.stdout_capture
-                ; stderr = prepared_outputs.stderr_capture
-                ; stdout_on_success = prepared_outputs.stdout_on_success
-                ; stderr_on_success = prepared_outputs.stderr_on_success
-                ; stdout_limit = prepared_outputs.stdout_limit
-                ; stderr_limit = prepared_outputs.stderr_limit
-                }
-              in
-              ( dummy_process
-              , process_info
-              , termination_reason
-              , times
-              , Some started_at
-              , trace_args )))
-    in
-    Option.iter build ~f:(fun (_ : Build.t) ->
-      let user_cpu_time, system_cpu_time =
-        match times.resource_usage with
-        | None -> None, None
-        | Some { Proc.Resource_usage.user_cpu_time; system_cpu_time; _ } ->
-          Some user_cpu_time, Some system_cpu_time
-      in
-      Metrics.Build.add_process_times
-        ~elapsed_time:times.elapsed_time
-        ~user_cpu_time
-        ~system_cpu_time);
-    let result = Result.make t process_info fail_mode in
-    (match remote_started_at with
-     | None ->
-       report_process_finished
-         ~metadata
-         ~dir
+  let dir =
+    match dir with
+    | None -> dir
+    | Some p -> if Path.is_root p then None else Some p
+  in
+  let prog_str = Path.reach_for_running ?from:dir prog in
+  let command_line =
+    lazy
+      (command_line
          ~prog:prog_str
-         ~pid:t.pid
-         ~args
-         ~started_at:t.started_at
-         ~exit_status:result.exit_status
-         ~stdout:result.stdout
-         ~stderr:result.stderr
-         times
-     | Some started_at ->
-       Dune_trace.emit Process (fun () ->
-         Dune_trace.Event.process_start
-           ~extra_args:trace_args
-           ~targets:(targets_of_purpose metadata.purpose)
-           ~pid:process_info.pid
-           ~dir
-           ~prog:prog_str
-           ~args
-           ~timeout
-           ~name:metadata.Process_metadata.name
-           ~categories:metadata.Process_metadata.categories
-           ~started_at
-           ~queued
-           ~job_slots:metadata.job_slots);
-       report_process_finished
-         ~extra_args:trace_args
-         ~metadata
+         ~args:(Array.Immutable.to_list args)
          ~dir
-         ~prog:prog_str
-         ~pid:process_info.pid
-         ~args
-         ~started_at
-         ~exit_status:result.exit_status
-         ~stdout:result.stdout
-         ~stderr:result.stderr
-         times);
-    Fiber.return
-      (match termination_reason with
-       | Cancel ->
-         (* if the cancellation token was fired, then we:
-
-            1) aren't interested in printing the output from the cancelled job
-
-            2) allowing callers to continue work with the already stale value
-            we're about to return. *)
-         Result.close result;
-         raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
-       | Timeout -> `Timeout, times
-       | Normal ->
-         let output = Result.Out.get result.stdout ^ Result.Out.get result.stderr in
-         Log.command ~command_line ~output ~exit_status:process_info.status;
-         let res =
-           match display, result.exit_status, output with
-           | Quiet, Ok n, "" -> n (* Optimisation for the common case *)
-           | Verbose, _, _ ->
-             Handle_exit_status.verbose
-               result.exit_status
-               ~id
-               ~metadata
-               ~dir
-               ~command_line:fancy_command_line
-               ~output
-           | _ ->
-             Handle_exit_status.non_verbose
-               result.exit_status
-               ~prog:prog_str
-               ~dir
-               ~command_line
-               ~output
-               ~metadata
-               ~verbosity:display
-               ~has_unexpected_stdout:result.stdout.unexpected_output
-               ~has_unexpected_stderr:result.stderr.unexpected_output
+         ~stdout_to
+         ~stderr_to
+         ~stdin_from)
+  in
+  let timeout = Failure_mode.timeout fail_mode in
+  let env = Option.value env ~default:Env.initial in
+  let env =
+    let { Process_metadata.purpose; _ } = metadata in
+    match purpose with
+    | Internal_job -> Dtemp.add_to_env env ~purpose
+    | Build_job _ -> env
+  in
+  let* ( id
+       , queued
+       , fancy_command_line
+       , t
+       , process_info
+       , termination_reason
+       , times
+       , remote_started_at
+       , trace_args )
+    =
+    with_job_slot (fun () ->
+      let queued = Time.diff (Time.now ()) start in
+      let id = Running_jobs.Id.gen () in
+      let fancy_command_line =
+        match display with
+        | Verbose ->
+          let open Pp.O in
+          let cmdline =
+            Fancy.command_line
+              ~prog:prog_str
+              ~args:(Array.Immutable.to_list args)
+              ~dir
+              ~stdout_to
+              ~stderr_to
+              ~stdin_from
+          in
+          Console.print_user_message
+            (User_message.make
+               [ Pp.tag User_message.Style.Kwd (Pp.verbatim "Running")
+                 ++ pp_id id
+                 ++ Pp.verbatim ": "
+                 ++ cmdline
+               ]);
+          cmdline
+        | _ -> Pp.nop
+      in
+      let prepared_outputs = prepare_outputs ~stdout:stdout_to ~stderr:stderr_to in
+      let local () =
+        let t =
+          spawn
+            ?dir
+            ~env
+            ~prepared_outputs
+            ~stdin:stdin_from
+            ~queued
+            ~setpgid
+            ~prog
+            ~args
+            ~metadata
+            ~timeout
+            ~sandbox
+            ()
+        in
+        let* () =
+          let description =
+            match metadata.Process_metadata.purpose with
+            | Process_metadata.Internal_job -> Pp.text "(internal)"
+            | Process_metadata.Build_job None -> Pp.text "(no targets)"
+            | Process_metadata.Build_job (Some target) ->
+              Targets.Validated.head target
+              |> Path.Build.to_string_maybe_quoted
+              |> Pp.verbatim
+          in
+          Running_jobs.start id t.pid ~description ~started_at:t.started_at
+        in
+        let* process_info, termination_reason = await ?cancellation ~timeout t in
+        let+ () = Running_jobs.stop id in
+        let times =
+          { Proc.Times.elapsed_time = Time.diff process_info.end_time t.started_at
+          ; resource_usage = process_info.resource_usage
+          }
+        in
+        t, process_info, termination_reason, times, None, []
+      in
+      let+ t, process_info, termination_reason, times, remote_started_at, trace_args =
+        match build with
+        | None -> local ()
+        | Some build ->
+          (match Build.action_runner build with
+           | None -> local ()
+           | Some action_runner ->
+             (match
+                runner_request
+                  ~dir
+                  ~env
+                  ~metadata
+                  ~prog
+                  ~args
+                  ~stdin_from
+                  ~stdout_to:prepared_outputs.stdout
+                  ~stderr_to:prepared_outputs.stderr
+                  ~setpgid
+                  ~timeout
+                  ~queued
+              with
+              | None -> local ()
+              | Some request ->
+                Io.release prepared_outputs.stdout;
+                Io.release prepared_outputs.stderr;
+                let+ { Process_runner.started_at
+                     ; process_info
+                     ; termination_reason
+                     ; times
+                     ; trace_args
+                     }
+                  =
+                  Action_runner.exec_process
+                    action_runner
+                    ~run_id:(Build.run_id build)
+                    ~cancellation:(Build.cancellation build)
+                    request
+                in
+                let dummy_process =
+                  { started_at
+                  ; pid = process_info.pid
+                  ; is_process_group_leader = Option.is_some setpgid
+                  ; response_file = None
+                  ; stdout = prepared_outputs.stdout_capture
+                  ; stderr = prepared_outputs.stderr_capture
+                  ; stdout_on_success = prepared_outputs.stdout_on_success
+                  ; stderr_on_success = prepared_outputs.stderr_on_success
+                  ; stdout_limit = prepared_outputs.stdout_limit
+                  ; stderr_limit = prepared_outputs.stderr_limit
+                  }
+                in
+                ( dummy_process
+                , process_info
+                , termination_reason
+                , times
+                , Some started_at
+                , trace_args )))
+      in
+      ( id
+      , queued
+      , fancy_command_line
+      , t
+      , process_info
+      , termination_reason
+      , times
+      , remote_started_at
+      , trace_args ))
+  in
+  let result = Result.make t process_info fail_mode in
+  Fiber.finalize_now
+    ~finally:(fun () -> Result.close result)
+    (fun () ->
+       Option.iter build ~f:(fun (_ : Build.t) ->
+         let user_cpu_time, system_cpu_time =
+           match times.resource_usage with
+           | None -> None, None
+           | Some { Proc.Resource_usage.user_cpu_time; system_cpu_time; _ } ->
+             Some user_cpu_time, Some system_cpu_time
          in
-         Result.close result;
-         `Finished res, times))
+         Metrics.Build.add_process_times
+           ~elapsed_time:times.elapsed_time
+           ~user_cpu_time
+           ~system_cpu_time);
+       (match remote_started_at with
+        | None ->
+          report_process_finished
+            ~metadata
+            ~dir
+            ~prog:prog_str
+            ~pid:t.pid
+            ~args
+            ~started_at:t.started_at
+            ~exit_status:result.exit_status
+            ~stdout:result.stdout
+            ~stderr:result.stderr
+            times
+        | Some started_at ->
+          Dune_trace.emit Process (fun () ->
+            Dune_trace.Event.process_start
+              ~extra_args:trace_args
+              ~targets:(targets_of_purpose metadata.purpose)
+              ~pid:process_info.pid
+              ~dir
+              ~prog:prog_str
+              ~args
+              ~timeout
+              ~name:metadata.Process_metadata.name
+              ~categories:metadata.Process_metadata.categories
+              ~started_at
+              ~queued
+              ~job_slots:metadata.job_slots);
+          report_process_finished
+            ~extra_args:trace_args
+            ~metadata
+            ~dir
+            ~prog:prog_str
+            ~pid:process_info.pid
+            ~args
+            ~started_at
+            ~exit_status:result.exit_status
+            ~stdout:result.stdout
+            ~stderr:result.stderr
+            times);
+       Fiber.return
+         (match termination_reason with
+          | Cancel ->
+            (* if the cancellation token was fired, then we:
+
+               1) aren't interested in printing the output from the cancelled job
+
+               2) allowing callers to continue work with the already stale value
+               we're about to return. *)
+            raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
+          | Timeout -> `Timeout, times
+          | Normal ->
+            let output = Result.Out.get result.stdout ^ Result.Out.get result.stderr in
+            Log.command ~command_line ~output ~exit_status:process_info.status;
+            let res =
+              match display, result.exit_status, output with
+              | Quiet, Ok n, "" -> n (* Optimisation for the common case *)
+              | Verbose, _, _ ->
+                Handle_exit_status.verbose
+                  result.exit_status
+                  ~id
+                  ~metadata
+                  ~dir
+                  ~command_line:fancy_command_line
+                  ~output
+              | _ ->
+                Handle_exit_status.non_verbose
+                  result.exit_status
+                  ~prog:prog_str
+                  ~dir
+                  ~command_line
+                  ~output
+                  ~metadata
+                  ~verbosity:display
+                  ~has_unexpected_stdout:result.stdout.unexpected_output
+                  ~has_unexpected_stderr:result.stderr.unexpected_output
+            in
+            `Finished res, times))
 ;;
 
 let run_with_job_slot

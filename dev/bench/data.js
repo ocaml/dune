@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797034763221,
+  "lastUpdate": 1797035441323,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725769,6 +725769,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1583367953000003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "696f99585b946ab7983707ac0ff007eb264f23a6",
+          "message": "chore: ignore local Pi state (#17828)\n\nIgnore local Pi files such as subagent schedules at the repository root\nso they do not get picked up by version control. The existing\n`.pi/prompts` symlink stays tracked.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-12T01:10:54+01:00",
+          "tree_id": "aa44780859bef82a47bc5f1cb211febaff7970ce",
+          "url": "https://github.com/ocaml/dune/commit/696f99585b946ab7983707ac0ff007eb264f23a6"
+        },
+        "date": 1797035133670,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1250056038466667,
             "unit": "seconds"
           }
         ]

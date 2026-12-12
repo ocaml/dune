@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797065642830,
+  "lastUpdate": 1797066585267,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726651,6 +726651,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4057693426866664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f02b75a652a5fe930267f130b4f0dddc60ddb91f",
+          "message": "refactor(monitor): remove --list flag and registry list formatting (#17881)\n\nRemoves `--list` from `dune-monitor` along with the now-unused\n`Workspace_registry.format_list` and\n`Workspace_registry.Instance.format` helpers.\n\n`dune monitor` is for interactive monitoring; non-interactive instance\nlisting belongs in `dune` itself (e.g., `dune rpc status --all`).\n`Workspace_registry.discover` remains for the interactive Workspace\nSwitcher (`W`).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T16:50:27+08:00",
+          "tree_id": "891fc4c3e1182c9071a32fa21a61ddc1d4d340cf",
+          "url": "https://github.com/ocaml/dune/commit/f02b75a652a5fe930267f130b4f0dddc60ddb91f"
+        },
+        "date": 1797066102594,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2266494660066667,
             "unit": "seconds"
           }
         ]

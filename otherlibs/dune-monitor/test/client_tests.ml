@@ -662,6 +662,7 @@ let%expect_test "rpc_loop switches live to a workspace instance from registry" =
               { root = Path.External.of_string target_root
               ; pid = Pid.me ()
               ; where = `Unix sock_path
+              ; mode = Watch
               });
          let* () =
            with_timeout 3.0 "timed out waiting for switched workspace" connected_p
@@ -1051,6 +1052,7 @@ let%expect_test "workspace switch clears connection state and trace_path immedia
                 { root = Path.External.of_string root2
                 ; pid = Pid.me ()
                 ; where = `Unix sock2
+                ; mode = Watch
                 });
            let* () = ws2_accepted in
            let status =
@@ -1086,6 +1088,7 @@ let%expect_test "rpc_loop handles invalid IP host in switched workspace without 
             { root = Path.External.of_string root
             ; pid = Pid.me ()
             ; where = `Ip (`Host "not-an-ip", `Port 1234)
+            ; mode = Watch
             });
        let loop_p =
          Lwt.catch
@@ -1158,6 +1161,7 @@ let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instan
                    { root = Path.External.of_string deep
                    ; pid = Pid.me ()
                    ; where = `Unix abs_sock
+                   ; mode = Watch
                    });
               let loop_p =
                 Lwt.catch
@@ -1666,6 +1670,7 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
                 { root = Path.External.of_string target_root
                 ; pid = Pid.me ()
                 ; where = `Unix target_sock
+                ; mode = Watch
                 });
            let* switched = wait_or_timeout 0.25 connected_p in
            printfn "switch interrupted slow connect: %b" (Option.is_some switched);

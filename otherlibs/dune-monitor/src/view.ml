@@ -57,26 +57,47 @@ let step_selection ~equal ~dir items current =
   match items with
   | [] -> None
   | first :: _ ->
-    let arr = Array.of_list items in
-    let n = Array.length arr in
     (match current with
      | None ->
        (match dir with
         | `Next -> Some first
-        | `Prev -> Some arr.(n - 1))
+        | `Prev -> List.last items)
      | Some cur ->
-       let rec find i =
-         if i >= n then None else if equal arr.(i) cur then Some i else find (i + 1)
-       in
-       (match find 0 with
+       (match List.findi items ~f:(fun item -> equal item cur) with
         | None -> Some first
-        | Some idx ->
+        | Some (_, idx) ->
+          let n = List.length items in
           let next_idx =
             match dir with
             | `Next -> (idx + 1) mod n
             | `Prev -> (idx - 1 + n) mod n
           in
-          Some arr.(next_idx)))
+          List.nth items next_idx))
+;;
+
+let handle_expandable_list_key ~equal ~ids ~selected ~expanded sb = function
+  | `ASCII (('n' | 'N') as c), _ ->
+    let dir = if Char.equal c 'n' then `Next else `Prev in
+    Lwd.set selected (step_selection ~equal ~dir ids (Lwd.peek selected));
+    `Handled
+  | `Enter, _ ->
+    let target =
+      match Lwd.peek selected, ids with
+      | Some id, ids when List.mem ids id ~equal -> Some id
+      | _, first :: _ ->
+        Lwd.set selected (Some first);
+        Some first
+      | _, [] -> None
+    in
+    (match target with
+     | None -> `Unhandled
+     | Some id ->
+       let next =
+         if Option.equal equal (Lwd.peek expanded) (Some id) then None else Some id
+       in
+       Lwd.set expanded next;
+       `Handled)
+  | key -> scroll_keyboard_handler sb key
 ;;
 
 let append_uchar text uchar =
@@ -97,6 +118,16 @@ let backspace_utf_8 text =
     String.sub text ~pos:0 ~len:(start (len - 1)))
 ;;
 
+let edit_line_key text (key : Ui.key) =
+  match key with
+  | `Backspace, _ -> Some (backspace_utf_8 text)
+  | `ASCII 'u', [ `Ctrl ] -> Some ""
+  | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
+    Some (text ^ String.make 1 c)
+  | `Uchar uchar, [] -> Some (append_uchar text uchar)
+  | _ -> None
+;;
+
 module Filter_bar = struct
   type state =
     | Inactive
@@ -113,23 +144,18 @@ module Filter_bar = struct
 
   let contains_ci ~needle haystack =
     let nlen = String.length needle in
-    if nlen = 0
-    then true
-    else (
-      let hlen = String.length haystack in
-      if nlen > hlen
-      then false
-      else (
-        let needle = String.lowercase_ascii needle in
-        let haystack = String.lowercase_ascii haystack in
-        let rec loop i =
-          if i + nlen > hlen
-          then false
-          else if String.equal (String.sub haystack ~pos:i ~len:nlen) needle
-          then true
-          else loop (i + 1)
-        in
-        loop 0))
+    let hlen = String.length haystack in
+    let rec matches_at i j =
+      if j = nlen
+      then true
+      else
+        Char.equal
+          (Char.lowercase_ascii haystack.[i + j])
+          (Char.lowercase_ascii needle.[j])
+        && matches_at i (j + 1)
+    in
+    let rec loop i = if i + nlen > hlen then false else matches_at i 0 || loop (i + 1) in
+    nlen = 0 || loop 0
   ;;
 
   let handle_key t (key : Ui.key) : Ui.may_handle =
@@ -138,12 +164,7 @@ module Filter_bar = struct
       (match key with
        | `Escape, _ -> Lwd.set t Inactive
        | `Enter, _ -> Lwd.set t (if String.is_empty q then Inactive else Active q)
-       | `Backspace, _ -> Lwd.set t (Editing (backspace_utf_8 q))
-       | `ASCII 'u', [ `Ctrl ] -> Lwd.set t (Editing "")
-       | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
-         Lwd.set t (Editing (q ^ String.make 1 c))
-       | `Uchar uchar, [] -> Lwd.set t (Editing (append_uchar q uchar))
-       | _ -> ());
+       | _ -> Option.iter (edit_line_key q key) ~f:(fun q -> Lwd.set t (Editing q)));
       `Handled
     | Inactive ->
       (match key with
@@ -277,8 +298,6 @@ module Diagnostics_view = struct
     let filter = Filter_bar.create () in
     let selected_id = Lwd.var None in
     let diff_preview = Lwd.var (None : (Diagnostic.t * I.t) option) in
-    let visible_diags_ref = ref [] in
-    let diag_y_offsets = ref Diagnostic_id.Map.empty in
     let render_cache = ref Diagnostic_id.Map.empty in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let message_images =
@@ -305,7 +324,6 @@ module Diagnostics_view = struct
           List.filter after_warn ~f:(fun d ->
             Filter_bar.contains_ci ~needle:query (diagnostic_search_text d))
       in
-      visible_diags_ref := filtered;
       let w = max 20 (w - 1) in
       let old_cache = !render_cache in
       let new_cache, rendered =
@@ -325,7 +343,7 @@ module Diagnostics_view = struct
       render_cache := new_cache;
       List.rev rendered, hidden_warnings, query
     in
-    let image =
+    let image_and_offsets =
       let+ messages, hidden_warnings, query = message_images
       and+ _ = Lwd.get collapse_version
       and+ selected = Lwd.get selected_id
@@ -336,7 +354,6 @@ module Diagnostics_view = struct
       let collapse_state = !collapse in
       match messages with
       | [] ->
-        diag_y_offsets := Diagnostic_id.Map.empty;
         let msg =
           if not (String.is_empty query)
           then
@@ -349,7 +366,7 @@ module Diagnostics_view = struct
               (if hidden_warnings = 1 then "" else "s")
           else "No diagnostics."
         in
-        Ui.atom (I.string dim_attr msg)
+        Ui.atom (I.string dim_attr msg), Diagnostic_id.Map.empty
       | messages ->
         let total = List.length messages in
         let max_w =
@@ -358,29 +375,24 @@ module Diagnostics_view = struct
             ~init:(max 1 (t_width - 1))
             ~f:(fun acc (_, img) -> max acc (I.width img))
         in
-        let _, offsets, rendered_rev =
+        let _, _, offsets, rendered_rev =
           List.fold_left
             messages
-            ~init:(0, Diagnostic_id.Map.empty, [])
-            ~f:(fun (y, offsets, acc) ((diag : Diagnostic.t), msg) ->
-              let index = List.length acc in
+            ~init:(0, 0, Diagnostic_id.Map.empty, [])
+            ~f:(fun (index, y, offsets, acc) ((diag : Diagnostic.t), msg) ->
               let id = diag.id in
               let is_hidden = Collapse_state.is_hidden collapse_state id in
-              let is_selected =
-                match selected with
-                | Some sel -> Diagnostic_id.equal sel id
-                | None -> false
-              in
+              let is_selected = Option.equal Diagnostic_id.equal selected (Some id) in
               let cursor =
                 if is_selected then I.string active_tab_attr ">" else I.empty
               in
               let status =
                 I.hcat
-                  [ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                  [ I.string divider_attr "["
                   ; I.string user_feedback_attr (string_of_int (index + 1))
                   ; I.string divider_attr "/"
                   ; I.string user_feedback_attr (string_of_int total)
-                  ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                  ; I.string divider_attr "]"
                   ]
               in
               let severity_badge =
@@ -404,18 +416,18 @@ module Diagnostics_view = struct
               in
               let toggle_indicator =
                 I.hcat
-                  [ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                  [ I.string divider_attr "["
                   ; I.string helper_attr (if is_hidden then "+" else "-")
-                  ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                  ; I.string divider_attr "]"
                   ]
               in
               let synopsis =
                 if is_hidden
                 then
                   I.hcat
-                    [ I.hpad 1 0 @@ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                    [ I.hpad 1 0 @@ I.string divider_attr "["
                     ; synopsis_of_image ~attr:helper_attr ~t_width msg
-                    ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                    ; I.string divider_attr "]"
                     ]
                 else I.empty
               in
@@ -456,30 +468,24 @@ module Diagnostics_view = struct
                   | _ -> Ui.vcat [ header; Ui.atom msg ])
               in
               let offsets = Diagnostic_id.Map.set offsets id y in
-              y + Ui.layout_height node, offsets, node :: acc)
+              index + 1, y + Ui.layout_height node, offsets, node :: acc)
         in
-        diag_y_offsets := offsets;
         let rendered = List.rev rendered_rev in
-        Ui.vcat
-          (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
+        ( Ui.vcat
+            (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
+        , offsets )
     in
+    let+ messages, _, _ = message_images
+    and+ _, offsets = image_and_offsets
+    and+ filter_state = Filter_bar.state filter
+    and+ sb = Scrollbox.make scrollbox_state (Lwd.map ~f:fst image_and_offsets) in
     let selected () =
       match Lwd.peek selected_id with
       | None -> None
       | Some id ->
-        let in_visible =
-          List.exists !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
-            Diagnostic_id.equal d.id id)
-        in
-        if not in_visible
-        then None
-        else
-          List.find
-            (Monitor_state.current_diagnostics state)
-            ~f:(fun (d : Diagnostic.t) -> Diagnostic_id.equal d.id id)
+        List.find_map messages ~f:(fun ((d : Diagnostic.t), _) ->
+          if Diagnostic_id.equal d.id id then Some d else None)
     in
-    let+ filter_state = Filter_bar.state filter
-    and+ sb = Scrollbox.make scrollbox_state image in
     let keyboard_handler key =
       match Filter_bar.handle_key filter key with
       | `Handled -> `Handled
@@ -493,16 +499,13 @@ module Diagnostics_view = struct
            `Handled
          | `ASCII (('n' | 'N') as c), _ ->
            let dir = if Char.equal c 'n' then `Next else `Prev in
-           let visible =
-             List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
-           in
+           let visible = List.map messages ~f:(fun ((d : Diagnostic.t), _) -> d.id) in
            let next =
              step_selection ~equal:Diagnostic_id.equal ~dir visible (Lwd.peek selected_id)
            in
            Lwd.set selected_id next;
            Option.iter next ~f:(fun id ->
-             Option.iter (Diagnostic_id.Map.find !diag_y_offsets id) ~f:(fun y ->
-               sb.scroll_to ~y));
+             Option.iter (Diagnostic_id.Map.find offsets id) ~f:(fun y -> sb.scroll_to ~y));
            `Handled
          | `ASCII 'd', _ ->
            (match selected () with
@@ -582,12 +585,9 @@ end
 
 module Jobs_view = struct
   let pp_to_single_line pp =
-    let s = Format.asprintf "%a" Pp.to_fmt pp in
-    String.map s ~f:(function
-      | '\n' | '\r' | '\t' -> ' '
-      | c -> c)
-    |> String.trim
+    Drawing.pp_to_plain_string ~margin:max_int pp
     |> Drawing.sanitize_string
+    |> String.trim
   ;;
 
   let format_active_meta (proc : Monitor_state.Active_process.t) =
@@ -630,16 +630,14 @@ module Jobs_view = struct
   ;;
 
   let render_slow_detail (a : Monitor_state.Slow_action.t) =
-    let lines = ref [] in
-    let add line =
-      lines := I.string dim_attr ("    " ^ Drawing.sanitize_string line) :: !lines
-    in
-    let out, err =
+    let detail line = I.string dim_attr ("    " ^ Drawing.sanitize_string line) in
+    let base, out, err =
       match a.kind with
       | Sandbox ->
-        Option.iter a.dir ~f:(fun dir -> add ("Dir: " ^ dir));
-        add "Categories: sandbox";
-        [], []
+        ( List.filter_opt
+            [ Option.map a.dir ~f:(fun dir -> "Dir: " ^ dir); Some "Categories: sandbox" ]
+        , []
+        , [] )
       | Process
           { command
           ; target_files
@@ -650,34 +648,31 @@ module Jobs_view = struct
           ; cpu = _
           ; maxrss = _
           } ->
-        add ("Command: " ^ command);
-        Option.iter a.dir ~f:(fun dir -> add ("Dir: " ^ dir));
-        (match target_files with
-         | [] -> ()
-         | ts -> add ("Targets: " ^ String.concat ~sep:", " ts));
-        (match categories with
-         | [] -> ()
-         | cats -> add ("Categories: " ^ String.concat ~sep:", " cats));
-        (match status with
-         | Ok -> add "Status: exit 0"
-         | Exit_code code -> add (Printf.sprintf "Status: exit %d" code)
-         | Error err -> add ("Status: " ^ err));
-        let out =
-          match stdout with
-          | Some s when not (String.is_empty s) ->
-            render_output_preview ~prefix:"Stdout" s
+        let status_line =
+          match status with
+          | Ok -> "Status: exit 0"
+          | Exit_code code -> Printf.sprintf "Status: exit %d" code
+          | Error err -> "Status: " ^ err
+        in
+        let preview ~prefix = function
+          | Some s when not (String.is_empty s) -> render_output_preview ~prefix s
           | _ -> []
         in
-        let err =
-          match stderr with
-          | Some s when not (String.is_empty s) ->
-            render_output_preview ~prefix:"Stderr" s
-          | _ -> []
-        in
-        out, err
+        ( List.filter_opt
+            [ Some ("Command: " ^ command)
+            ; Option.map a.dir ~f:(fun dir -> "Dir: " ^ dir)
+            ; (match target_files with
+               | [] -> None
+               | ts -> Some ("Targets: " ^ String.concat ~sep:", " ts))
+            ; (match categories with
+               | [] -> None
+               | cats -> Some ("Categories: " ^ String.concat ~sep:", " cats))
+            ; Some status_line
+            ]
+        , preview ~prefix:"Stdout" stdout
+        , preview ~prefix:"Stderr" stderr )
     in
-    let base = List.rev !lines in
-    match base @ out @ err with
+    match List.map base ~f:detail @ out @ err with
     | [] -> [ I.string dim_attr "    No additional action details." ]
     | all -> all
   ;;
@@ -686,7 +681,6 @@ module Jobs_view = struct
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let selected_id = Lwd.var None in
     let expanded_id = Lwd.var None in
-    let latest_ids = ref [] in
     let info_header =
       let+ jobs = Monitor_state.jobs state
       and+ server_info = Monitor_state.server_info state
@@ -732,7 +726,6 @@ module Jobs_view = struct
       and+ selected = Lwd.get selected_id
       and+ expanded = Lwd.get expanded_id
       and+ { Drawing.Size.width = w; _ } = term_size in
-      latest_ids := List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id);
       let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
       let live_lines =
         match jobs with
@@ -789,16 +782,8 @@ module Jobs_view = struct
           in
           let rows =
             List.concat_map actions ~f:(fun (a : Monitor_state.Slow_action.t) ->
-              let is_selected =
-                match selected with
-                | Some id -> id = a.id
-                | None -> false
-              in
-              let is_expanded =
-                match expanded with
-                | Some id -> id = a.id
-                | None -> false
-              in
+              let is_selected = Option.equal Int.equal selected (Some a.id) in
+              let is_expanded = Option.equal Int.equal expanded (Some a.id) in
               let prefix = if is_selected then ">" else " " in
               let wall = Trace_event.format_span a.dur in
               let cpu, rss, failed =
@@ -842,34 +827,16 @@ module Jobs_view = struct
       Ui.atom (I.vcat (live_lines @ slow_lines))
     in
     let+ info_header = info_header
+    and+ slowest = Monitor_state.slowest_actions state
     and+ sb = Scrollbox.make scrollbox_state content in
-    let keyboard_handler = function
-      | `ASCII (('n' | 'N') as c), _ ->
-        let dir = if Char.equal c 'n' then `Next else `Prev in
-        Lwd.set
-          selected_id
-          (step_selection ~equal:Int.equal ~dir !latest_ids (Lwd.peek selected_id));
-        `Handled
-      | `Enter, _ ->
-        let target =
-          match Lwd.peek selected_id, !latest_ids with
-          | Some id, ids when List.exists ids ~f:(Int.equal id) -> Some id
-          | _, first :: _ ->
-            Lwd.set selected_id (Some first);
-            Some first
-          | _, [] -> None
-        in
-        (match target with
-         | None -> `Unhandled
-         | Some id ->
-           let next =
-             match Lwd.peek expanded_id with
-             | Some cur when Int.equal cur id -> None
-             | _ -> Some id
-           in
-           Lwd.set expanded_id next;
-           `Handled)
-      | key -> scroll_keyboard_handler sb key
+    let ids = List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id) in
+    let keyboard_handler =
+      handle_expandable_list_key
+        ~equal:Int.equal
+        ~ids
+        ~selected:selected_id
+        ~expanded:expanded_id
+        sb
     in
     let body =
       match info_header with
@@ -936,6 +903,11 @@ module Trace_view = struct
         ; generation : int
         }
 
+  let effective_pause_state ~generation = function
+    | Paused { generation = paused_gen; _ } when paused_gen <> generation -> Live
+    | pstate -> pstate
+  ;;
+
   let attr_of_event (ev : Trace_event.t) =
     match ev.kind with
     | Process_finish { status; _ } when not (Trace_event.Exit_status.is_ok status) ->
@@ -962,22 +934,13 @@ module Trace_view = struct
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let pause_state = Lwd.var Live in
     let category_filter = Lwd.var Category_filter.All in
-    let latest_events = ref ([] : Trace_event.t list) in
-    let latest_total = ref 0 in
-    let latest_generation = ref 0 in
     let header =
       let+ summary = Monitor_state.trace_summary state
       and+ rpc_info = Monitor_state.server_info state
       and+ pstate = Lwd.get pause_state
       and+ filter = Lwd.get category_filter
       and+ { Drawing.Size.width = w; _ } = term_size in
-      latest_total := summary.total_events;
-      latest_generation := summary.generation;
-      let pstate =
-        match pstate with
-        | Paused { generation; _ } when generation <> summary.generation -> Live
-        | _ -> pstate
-      in
+      let pstate = effective_pause_state ~generation:summary.generation pstate in
       let path_str =
         Option.map summary.trace_path ~f:Path.External.to_string
         |> Option.value ~default:"<none>"
@@ -1062,11 +1025,9 @@ module Trace_view = struct
       and+ pstate = Lwd.get pause_state
       and+ cat_filter = Lwd.get category_filter
       and+ filter_state = Filter_bar.state filter in
-      latest_events := events;
       let shown =
-        match pstate with
+        match effective_pause_state ~generation:summary.generation pstate with
         | Live -> events
-        | Paused { generation; _ } when generation <> summary.generation -> events
         | Paused { events = frozen; _ } -> frozen
       in
       let by_category = List.filter shown ~f:(Category_filter.matches cat_filter) in
@@ -1100,6 +1061,8 @@ module Trace_view = struct
         Ui.atom (I.vcat rows)
     in
     let+ header = header
+    and+ events = Monitor_state.trace_events state
+    and+ summary = Monitor_state.trace_summary state
     and+ filter_state = Filter_bar.state filter
     and+ sb = Scrollbox.make scrollbox_state content in
     let keyboard_handler key =
@@ -1109,14 +1072,13 @@ module Trace_view = struct
         (match key with
          | `ASCII ' ', _ ->
            let next =
-             match Lwd.peek pause_state with
-             | Paused { generation; _ } when generation = !latest_generation -> Live
-             | Live | Paused _ ->
+             match
+               effective_pause_state ~generation:summary.generation (Lwd.peek pause_state)
+             with
+             | Paused _ -> Live
+             | Live ->
                Paused
-                 { events = !latest_events
-                 ; total = !latest_total
-                 ; generation = !latest_generation
-                 }
+                 { events; total = summary.total_events; generation = summary.generation }
            in
            Lwd.set pause_state next;
            `Handled
@@ -1149,44 +1111,59 @@ module Builds_view = struct
   ;;
 
   let render_detail (r : Monitor_state.Build_round.t) =
-    let lines = ref [] in
-    let add line =
-      lines := I.string dim_attr ("    " ^ Drawing.sanitize_string line) :: !lines
-    in
     let restart_duration =
       match r.status with
       | Running -> None
       | Finished { stats; _ } -> stats.restart_duration
     in
-    (match restart_duration, r.restarts with
-     | Some span, n when Time.Span.to_ns span > 0 || n > 0 ->
-       add (Printf.sprintf "Restarts: %d (overhead %s)" n (Trace_event.format_span span))
-     | None, n when n > 0 -> add (Printf.sprintf "Restarts: %d" n)
-     | _ -> ());
-    (match r.reasons with
-     | [] -> ()
-     | rs -> add ("Reasons: " ^ String.concat ~sep:", " rs));
-    (match r.triggers with
-     | [] -> ()
-     | ts -> add ("Triggers: " ^ String.concat ~sep:", " ts));
-    (match r.status with
-     | Running -> ()
-     | Finished { dur; stats } ->
-       (match stats.process_count, stats.process_elapsed with
-        | Some count, Some elapsed ->
-          add
-            (Printf.sprintf
-               "Processes: %d (action time %s, parallelism %s)"
-               count
-               (Trace_event.format_span elapsed)
-               (parallelism_str ~dur ~process_elapsed:stats.process_elapsed))
-        | Some count, None -> add (Printf.sprintf "Processes: %d" count)
-        | _ -> ());
-       (match stats.memo_compute_nodes, stats.memo_restore_nodes with
-        | Some comp, Some rest ->
-          add (Printf.sprintf "Memo: %d computed, %d restored" comp rest)
-        | _ -> ()));
-    match List.rev !lines with
+    let restarts_line =
+      match restart_duration, r.restarts with
+      | Some span, n when Time.Span.to_ns span > 0 || n > 0 ->
+        Some
+          (Printf.sprintf "Restarts: %d (overhead %s)" n (Trace_event.format_span span))
+      | None, n when n > 0 -> Some (Printf.sprintf "Restarts: %d" n)
+      | _ -> None
+    in
+    let processes_line, memo_line =
+      match r.status with
+      | Running -> None, None
+      | Finished { dur; stats } ->
+        let processes =
+          match stats.process_count, stats.process_elapsed with
+          | Some count, Some elapsed ->
+            Some
+              (Printf.sprintf
+                 "Processes: %d (action time %s, parallelism %s)"
+                 count
+                 (Trace_event.format_span elapsed)
+                 (parallelism_str ~dur ~process_elapsed:stats.process_elapsed))
+          | Some count, None -> Some (Printf.sprintf "Processes: %d" count)
+          | _ -> None
+        in
+        let memo =
+          match stats.memo_compute_nodes, stats.memo_restore_nodes with
+          | Some comp, Some rest ->
+            Some (Printf.sprintf "Memo: %d computed, %d restored" comp rest)
+          | _ -> None
+        in
+        processes, memo
+    in
+    let lines =
+      List.filter_opt
+        [ restarts_line
+        ; (match r.reasons with
+           | [] -> None
+           | rs -> Some ("Reasons: " ^ String.concat ~sep:", " rs))
+        ; (match r.triggers with
+           | [] -> None
+           | ts -> Some ("Triggers: " ^ String.concat ~sep:", " ts))
+        ; processes_line
+        ; memo_line
+        ]
+      |> List.map ~f:(fun line ->
+        I.string dim_attr ("    " ^ Drawing.sanitize_string line))
+    in
+    match lines with
     | [] -> [ I.string dim_attr "    No additional round details." ]
     | ls -> ls
   ;;
@@ -1195,13 +1172,11 @@ module Builds_view = struct
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let selected_run = Lwd.var None in
     let expanded_run = Lwd.var None in
-    let latest_runs = ref [] in
     let content =
       let+ rounds = Monitor_state.build_rounds state
       and+ selected = Lwd.get selected_run
       and+ expanded = Lwd.get expanded_run
       and+ { Drawing.Size.width = w; _ } = term_size in
-      latest_runs := List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.id);
       match rounds with
       | [] -> Ui.atom (I.string dim_attr "No build rounds recorded yet.")
       | rounds ->
@@ -1222,12 +1197,8 @@ module Builds_view = struct
         let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
         let rows =
           List.concat_map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
-            let matches = function
-              | Some id -> Round_id.equal id r.id
-              | None -> false
-            in
-            let is_selected = matches selected in
-            let is_expanded = matches expanded in
+            let is_selected = Option.equal Round_id.equal selected (Some r.id) in
+            let is_expanded = Option.equal Round_id.equal expanded (Some r.id) in
             let prefix = if is_selected then ">" else " " in
             let run_str =
               Printf.sprintf "%s#%-5d" prefix (Trace_event.Run_id.to_int r.run_id)
@@ -1298,34 +1269,16 @@ module Builds_view = struct
         in
         Ui.atom (I.vcat (header :: rule :: rows))
     in
-    let+ sb = Scrollbox.make scrollbox_state content in
-    let keyboard_handler = function
-      | `ASCII (('n' | 'N') as c), _ ->
-        let dir = if Char.equal c 'n' then `Next else `Prev in
-        Lwd.set
-          selected_run
-          (step_selection ~equal:Round_id.equal ~dir !latest_runs (Lwd.peek selected_run));
-        `Handled
-      | `Enter, _ ->
-        let target =
-          match Lwd.peek selected_run, !latest_runs with
-          | Some id, runs when List.mem runs id ~equal:Round_id.equal -> Some id
-          | _, first :: _ ->
-            Lwd.set selected_run (Some first);
-            Some first
-          | _, [] -> None
-        in
-        (match target with
-         | None -> `Unhandled
-         | Some id ->
-           let next =
-             match Lwd.peek expanded_run with
-             | Some cur when Round_id.equal cur id -> None
-             | _ -> Some id
-           in
-           Lwd.set expanded_run next;
-           `Handled)
-      | key -> scroll_keyboard_handler sb key
+    let+ rounds = Monitor_state.build_rounds state
+    and+ sb = Scrollbox.make scrollbox_state content in
+    let ids = List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.id) in
+    let keyboard_handler =
+      handle_expandable_list_key
+        ~equal:Round_id.equal
+        ~ids
+        ~selected:selected_run
+        ~expanded:expanded_run
+        sb
     in
     sb.ui |> Ui.keyboard_area keyboard_handler
   ;;
@@ -1418,9 +1371,9 @@ let status_bar ~state ~term_size ~toggle_help =
   let help_button =
     let image =
       I.hcat
-        [ I.uchar helper_attr (Uchar.of_char '[') 1 1
-        ; I.char user_feedback_attr '?' 1 1
-        ; I.uchar helper_attr (Uchar.of_char ']') 1 1
+        [ I.string helper_attr "["
+        ; I.string user_feedback_attr "?"
+        ; I.string helper_attr "]"
         ]
     in
     on_left_click (Ui.atom image) toggle_help
@@ -1457,206 +1410,68 @@ let toast_bar ~state ~term_size =
       ]
 ;;
 
-module Workspace_switcher = struct
+module Modal = struct
   type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
+    | None
+    | Help
+    | Workspaces of { selected : int }
+    | Shutdown_confirm
+    | Server_info
+    | Build_prompt of
+        { input : string
+        ; preset : int option
+        }
+
+  type state =
+    { active : t Lwd.var
+    ; focus : Nottui.Focus.handle
     }
 
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let selected_idx = Lwd.var 0 in
-    let focus_handle = Nottui.Focus.make () in
-    let latest_workspaces = ref ([] : Workspace_registry.Instance.t list) in
-    let set_enabled value =
-      if value
-      then (
-        Lwd.set selected_idx 0;
-        Nottui.Focus.request focus_handle)
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
-    in
-    let open_ () =
-      Monitor_state.request_workspaces_refresh state;
-      set_enabled true
-    in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ workspaces = Monitor_state.workspaces state
-      and+ active_root = Monitor_state.workspace_root state
-      and+ sel = Lwd.get selected_idx
-      and+ size = term_size in
-      latest_workspaces := workspaces;
-      if not is_enabled
-      then Ui.empty
-      else (
-        let n = List.length workspaces in
-        let sel = if n = 0 then 0 else max 0 (min sel (n - 1)) in
-        let body_lines =
-          match workspaces with
-          | [] -> [ I.string dim_attr "No running Dune RPC instances found." ]
-          | ws ->
-            List.mapi ws ~f:(fun i (inst : Workspace_registry.Instance.t) ->
-              let is_sel = i = sel in
-              let is_active =
-                match active_root with
-                | Some root -> Path.External.equal root inst.root
-                | None -> false
-              in
-              let prefix = if is_sel then "> " else "  " in
-              let active_tag = if is_active then " [active]" else "" in
-              let text =
-                Printf.sprintf
-                  "%s%s (pid %d)%s"
-                  prefix
-                  (Path.External.to_string inst.root)
-                  (Pid.to_int inst.pid)
-                  active_tag
-                |> Drawing.sanitize_string
-              in
-              let attr =
-                if is_sel then active_tab_attr else if is_active then ok_attr else A.empty
-              in
-              I.string attr text)
-        in
-        let footer = I.string dim_attr "j/k move, Enter switch, r refresh, Esc close" in
-        let image =
-          I.vcat (body_lines @ [ I.string A.empty ""; footer ])
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Workspaces"
-               ~title_attr:helper_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ -> `Handled
-        in
-        let keyboard_handler : Ui.key -> Ui.may_handle = function
-          | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
-            set_enabled false;
-            `Handled
-          | (`Arrow `Down | `ASCII 'j'), _ ->
-            let count = List.length !latest_workspaces in
-            if count > 0
-            then (
-              let cur = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
-              Lwd.set selected_idx ((cur + 1) mod count));
-            `Handled
-          | (`Arrow `Up | `ASCII 'k'), _ ->
-            let count = List.length !latest_workspaces in
-            if count > 0
-            then (
-              let cur = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
-              Lwd.set selected_idx ((cur - 1 + count) mod count));
-            `Handled
-          | `ASCII 'r', _ ->
-            Monitor_state.request_workspaces_refresh state;
-            `Handled
-          | `Enter, _ ->
-            let ws = !latest_workspaces in
-            let count = List.length ws in
-            if count > 0
-            then (
-              let idx = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
-              Option.iter (List.nth ws idx) ~f:(fun inst ->
-                Monitor_state.request_workspace_switch state inst));
-            set_enabled false;
-            `Handled
-          | _ -> `Handled
-        in
-        Ui.atom image
-        |> Ui.mouse_area mouse_handler
-        |> Ui.keyboard_area ~focus keyboard_handler)
-    in
-    { ui; open_; close }
+  let create () = { active = Lwd.var None; focus = Nottui.Focus.make () }
+
+  let open_ t modal =
+    Nottui.Focus.request t.focus;
+    Lwd.set t.active modal
   ;;
-end
 
-module Shutdown_confirm = struct
-  type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
-    ; is_enabled : unit -> bool
-    ; handle_key : Ui.key -> Ui.may_handle
-    }
-
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let focus_handle = Nottui.Focus.make () in
-    let set_enabled value =
-      if value
-      then Nottui.Focus.request focus_handle
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
-    in
-    let open_ () =
-      set_enabled true;
-      Monitor_state.set_toast
-        state
-        (Some
-           { Monitor_state.Toast.kind = Error
-           ; message =
-               "Press 'X' again to shut down Dune server, any other key to cancel."
-           })
-    in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let is_enabled () = Lwd.peek enabled in
-    let cancel () =
-      set_enabled false;
-      Monitor_state.set_toast
-        state
-        (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." })
-    in
-    let handle_key : Ui.key -> Ui.may_handle = function
-      | `ASCII 'X', _ ->
-        set_enabled false;
-        Monitor_state.enqueue_action state Shutdown;
-        `Handled
-      | _ ->
-        cancel ();
-        `Handled
-    in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ size = term_size in
-      if not is_enabled
-      then Ui.empty
-      else (
-        let image =
-          I.vcat
-            [ I.string error_attr "Press 'X' again to shut down Dune server."
-            ; I.string dim_attr "Press any other key or click to cancel."
-            ]
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Confirm Shutdown"
-               ~title_attr:error_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ ->
-            cancel ();
-            `Handled
-        in
-        Ui.atom image |> Ui.mouse_area mouse_handler |> Ui.keyboard_area ~focus handle_key)
-    in
-    { ui; open_; close; is_enabled; handle_key }
+  let close t =
+    Nottui.Focus.release t.focus;
+    Lwd.set t.active None
   ;;
-end
 
-module Server_info_modal = struct
-  type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
-    }
+  let set t modal = Lwd.set t.active modal
+  let peek t = Lwd.peek t.active
+
+  let help_screen_lines =
+    [ "Press 'q' to quit"
+    ; "Press '?' to toggle this screen"
+    ; "Press 1-4 to select a pane, Tab for next, Shift-Tab for previous"
+    ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
+    ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
+    ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
+    ; "Trace: Space pause/resume, 'c' cycle category filter"
+    ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
+    ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
+    ; "Concurrency: '+'/'-' adjust concurrency (-j)"
+    ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
+    ]
+  ;;
+
+  let build_presets = [| "@check"; "@all"; "@runtest"; "@doc"; "@install" |]
+
+  let render_presets ~selected =
+    let items =
+      Array.to_list build_presets
+      |> List.mapi ~f:(fun i name ->
+        let attr =
+          if Option.equal Int.equal selected (Some i)
+          then active_tab_attr
+          else user_feedback_attr
+        in
+        I.string attr (" " ^ name ^ " "))
+    in
+    I.hcat (I.string dim_attr " " :: items)
+  ;;
 
   let field_line label value =
     I.hcat
@@ -1667,322 +1482,330 @@ module Server_info_modal = struct
 
   let bool_flag b = if b then "on" else "off"
 
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let focus_handle = Nottui.Focus.make () in
-    let set_enabled value =
-      if value
-      then Nottui.Focus.request focus_handle
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
-    in
-    let open_ () =
-      Monitor_state.request_server_info_refresh state;
-      set_enabled true
-    in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ server_info = Monitor_state.server_info state
-      and+ summary = Monitor_state.trace_summary state
-      and+ size = term_size in
-      if not is_enabled
-      then Ui.empty
-      else (
-        let trace_lines =
-          match summary.server_info with
-          | None -> []
-          | Some { version; pid; root } ->
-            let dune_parts =
-              List.filter_opt
-                [ version
-                ; Option.map pid ~f:(fun p -> Printf.sprintf "pid %d" (Pid.to_int p))
-                ]
-            in
-            List.filter_opt
-              [ (match dune_parts with
-                 | [] -> None
-                 | ps -> Some (field_line "Dune" (String.concat ~sep:", " ps)))
-              ; Option.map root ~f:(field_line "Root")
-              ]
-        in
-        let rpc_lines =
-          match server_info with
-          | None ->
-            [ I.string
-                dim_attr
-                "Server info unavailable (not connected or unsupported by server)."
-            ]
-          | Some
-              { Dune_rpc.Private.Server_info.watch_mode
-              ; concurrency
-              ; auto_promote
-              ; stop_on_first_error
-              ; contexts
-              ; clients
-              } ->
-            let contexts_str =
-              match contexts with
-              | [] -> "none"
-              | ctxs ->
-                List.map
-                  ctxs
-                  ~f:(fun { Dune_rpc.Private.Server_info.Context.name; profile } ->
-                    Printf.sprintf "%s (%s)" name profile)
-                |> String.concat ~sep:", "
-            in
-            let flags_str =
-              Printf.sprintf
-                "auto-promote=%s, stop-on-first-error=%s"
-                (bool_flag auto_promote)
-                (bool_flag stop_on_first_error)
-            in
-            let client_lines =
-              match clients with
-              | [] -> [ field_line "Clients (0)" "none" ]
-              | cs ->
-                let header =
-                  I.string helper_attr (Printf.sprintf "Clients (%d):" (List.length cs))
-                in
-                let items =
-                  List.map cs ~f:(fun c ->
-                    I.string user_feedback_attr ("  - " ^ Drawing.sanitize_string c))
-                in
-                header :: items
-            in
-            [ field_line "Mode" (watch_mode_label watch_mode)
-            ; field_line "Concurrency" (Printf.sprintf "-j %d" concurrency)
-            ; field_line "Flags" flags_str
-            ; field_line "Contexts" contexts_str
-            ]
-            @ client_lines
-        in
-        let footer = I.string dim_attr "r refresh, I/Esc/q or click to close" in
-        let image =
-          I.vcat (trace_lines @ rpc_lines @ [ I.string A.empty ""; footer ])
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Server Info"
-               ~title_attr:helper_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ ->
-            set_enabled false;
-            `Handled
-        in
-        let keyboard_handler : Ui.key -> Ui.may_handle = function
-          | (`Escape | `ASCII 'I' | `ASCII 'q'), _ ->
-            set_enabled false;
-            `Handled
-          | `ASCII 'r', _ ->
-            Monitor_state.request_server_info_refresh state;
-            `Handled
-          | _ -> `Handled
-        in
-        Ui.atom image
-        |> Ui.mouse_area mouse_handler
-        |> Ui.keyboard_area ~focus keyboard_handler)
-    in
-    { ui; open_; close }
-  ;;
-end
-
-module Build_prompt = struct
-  type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
-    }
-
-  let presets = [| "@check"; "@all"; "@runtest"; "@doc"; "@install" |]
-
-  let render_presets ~selected =
-    let items =
-      Array.to_list presets
-      |> List.mapi ~f:(fun i name ->
-        let attr =
-          match selected with
-          | Some sel when sel = i -> active_tab_attr
-          | _ -> user_feedback_attr
-        in
-        I.string attr (" " ^ name ^ " "))
-    in
-    I.hcat (I.string dim_attr " " :: items)
+  let open_shutdown_confirm t ~state =
+    open_ t Shutdown_confirm;
+    Monitor_state.set_toast
+      state
+      (Some
+         { Monitor_state.Toast.kind = Error
+         ; message = "Press 'X' again to shut down Dune server, any other key to cancel."
+         })
   ;;
 
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let input = Lwd.var "" in
-    let selected_preset = Lwd.var None in
-    let focus_handle = Nottui.Focus.make () in
-    let set_enabled value =
-      if value
-      then (
-        Lwd.set input "";
-        Lwd.set selected_preset None;
-        Nottui.Focus.request focus_handle)
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
+  let cancel_shutdown t ~state =
+    close t;
+    Monitor_state.set_toast
+      state
+      (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." })
+  ;;
+
+  let handle_shutdown_key t ~state : Ui.key -> Ui.may_handle = function
+    | `ASCII 'X', _ ->
+      close t;
+      Monitor_state.enqueue_action state Shutdown;
+      `Handled
+    | _ ->
+      cancel_shutdown t ~state;
+      `Handled
+  ;;
+
+  let consume_mouse ~x:_ ~y:_ = function
+    | `Left | `Middle | `Right | `Scroll _ -> `Handled
+  ;;
+
+  let close_on_mouse t ~x:_ ~y:_ = function
+    | `Left | `Middle | `Right | `Scroll _ ->
+      close t;
+      `Handled
+  ;;
+
+  let ui t ~state ~term_size =
+    let frame spec =
+      let+ focus = Nottui.Focus.status t.focus
+      and+ size = term_size
+      and+ title, title_attr, body, mouse_handler, keyboard_handler = spec in
+      body
+      |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
+      |> Drawing.centered_box ~attr:divider_attr ~title ~title_attr ~size
+      |> Ui.atom
+      |> Ui.mouse_area mouse_handler
+      |> Ui.keyboard_area ~focus keyboard_handler
     in
-    let open_ () = set_enabled true in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let select_preset idx =
-      Lwd.set selected_preset (Some idx);
-      Lwd.set input presets.(idx)
-    in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ text = Lwd.get input
-      and+ preset = Lwd.get selected_preset
-      and+ size = term_size in
-      if not is_enabled
-      then Ui.empty
-      else (
-        let prompt_line =
-          I.hcat
-            [ I.string helper_attr "Target(s): "
-            ; I.string user_feedback_attr text
-            ; I.string active_tab_attr "_"
-            ]
-        in
-        let presets_header = I.string dim_attr "Presets (Tab / Up/Down):" in
-        let presets_line = render_presets ~selected:preset in
-        let footer = I.string dim_attr "Enter build, Ctrl-U clear, Esc cancel" in
-        let image =
-          I.vcat
-            [ prompt_line
-            ; I.string A.empty ""
-            ; presets_header
-            ; presets_line
-            ; I.string A.empty ""
-            ; footer
-            ]
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Build Targets"
-               ~title_attr:helper_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ -> `Handled
-        in
-        let keyboard_handler : Ui.key -> Ui.may_handle = function
-          | `Escape, _ ->
-            set_enabled false;
-            `Handled
-          | `Enter, _ ->
-            let targets = String.extract_blank_separated_words (Lwd.peek input) in
-            (match targets with
-             | [] -> `Handled
-             | targets ->
-               set_enabled false;
-               Monitor_state.enqueue_action state (Build_targets targets);
-               `Handled)
-          | `Backspace, _ ->
-            Lwd.set input (backspace_utf_8 (Lwd.peek input));
-            Lwd.set selected_preset None;
-            `Handled
-          | `ASCII 'u', [ `Ctrl ] ->
-            Lwd.set input "";
-            Lwd.set selected_preset None;
-            `Handled
-          | (`Tab | `Arrow `Down), _ ->
-            let n = Array.length presets in
-            let next =
-              match Lwd.peek selected_preset with
-              | None -> 0
-              | Some i -> (i + 1) mod n
-            in
-            select_preset next;
-            `Handled
-          | `Arrow `Up, _ ->
-            let n = Array.length presets in
-            let next =
-              match Lwd.peek selected_preset with
-              | None -> n - 1
-              | Some i -> (i - 1 + n) mod n
-            in
-            select_preset next;
-            `Handled
-          | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
-            Lwd.set input (Lwd.peek input ^ String.make 1 c);
-            Lwd.set selected_preset None;
-            `Handled
-          | `Uchar uchar, [] ->
-            Lwd.set input (append_uchar (Lwd.peek input) uchar);
-            Lwd.set selected_preset None;
-            `Handled
-          | _ -> `Handled
-        in
-        Ui.atom image
-        |> Ui.mouse_area mouse_handler
-        |> Ui.keyboard_area ~focus keyboard_handler)
-    in
-    { ui; open_; close }
+    let* modal = Lwd.get t.active in
+    match modal with
+    | None -> Lwd.return Ui.empty
+    | Help ->
+      let img = List.map help_screen_lines ~f:(I.string helper_attr) |> I.vcat in
+      let body =
+        I.vcat
+          [ img
+          ; I.string A.empty ""
+          ; I.string helper_attr "🐪 Developed by the Dune team 🐪"
+            |> I.hsnap ~align:`Middle (I.width img)
+          ]
+      in
+      let keyboard_handler : Ui.key -> Ui.may_handle =
+        fun _ ->
+        close t;
+        `Handled
+      in
+      frame (Lwd.return ("Help", helper_attr, body, close_on_mouse t, keyboard_handler))
+    | Workspaces { selected } ->
+      frame
+        (let+ workspaces = Monitor_state.workspaces state
+         and+ active_root = Monitor_state.workspace_root state in
+         let n = List.length workspaces in
+         let sel = if n = 0 then 0 else max 0 (min selected (n - 1)) in
+         let body_lines =
+           match workspaces with
+           | [] -> [ I.string dim_attr "No running Dune RPC instances found." ]
+           | ws ->
+             List.mapi ws ~f:(fun i (inst : Workspace_registry.Instance.t) ->
+               let is_sel = i = sel in
+               let is_active =
+                 Option.equal Path.External.equal active_root (Some inst.root)
+               in
+               let prefix = if is_sel then "> " else "  " in
+               let active_tag = if is_active then " [active]" else "" in
+               let text =
+                 Printf.sprintf
+                   "%s%s (pid %d)%s"
+                   prefix
+                   (Path.External.to_string inst.root)
+                   (Pid.to_int inst.pid)
+                   active_tag
+                 |> Drawing.sanitize_string
+               in
+               let attr =
+                 if is_sel
+                 then active_tab_attr
+                 else if is_active
+                 then ok_attr
+                 else A.empty
+               in
+               I.string attr text)
+         in
+         let footer = I.string dim_attr "j/k move, Enter switch, r refresh, Esc close" in
+         let body = I.vcat (body_lines @ [ I.string A.empty ""; footer ]) in
+         let current_selected () =
+           match peek t with
+           | Workspaces { selected } -> selected
+           | _ -> selected
+         in
+         let keyboard_handler : Ui.key -> Ui.may_handle = function
+           | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
+             close t;
+             `Handled
+           | (`Arrow `Down | `ASCII 'j'), _ ->
+             let count = List.length workspaces in
+             if count > 0
+             then (
+               let cur = max 0 (min (current_selected ()) (count - 1)) in
+               set t (Workspaces { selected = (cur + 1) mod count }));
+             `Handled
+           | (`Arrow `Up | `ASCII 'k'), _ ->
+             let count = List.length workspaces in
+             if count > 0
+             then (
+               let cur = max 0 (min (current_selected ()) (count - 1)) in
+               set t (Workspaces { selected = (cur - 1 + count) mod count }));
+             `Handled
+           | `ASCII 'r', _ ->
+             Monitor_state.request_workspaces_refresh state;
+             `Handled
+           | `Enter, _ ->
+             let count = List.length workspaces in
+             if count > 0
+             then (
+               let idx = max 0 (min (current_selected ()) (count - 1)) in
+               Option.iter (List.nth workspaces idx) ~f:(fun inst ->
+                 Monitor_state.request_workspace_switch state inst));
+             close t;
+             `Handled
+           | _ -> `Handled
+         in
+         "Workspaces", helper_attr, body, consume_mouse, keyboard_handler)
+    | Shutdown_confirm ->
+      let body =
+        I.vcat
+          [ I.string error_attr "Press 'X' again to shut down Dune server."
+          ; I.string dim_attr "Press any other key or click to cancel."
+          ]
+      in
+      let mouse_handler ~x:_ ~y:_ = function
+        | `Left | `Middle | `Right | `Scroll _ ->
+          cancel_shutdown t ~state;
+          `Handled
+      in
+      frame
+        (Lwd.return
+           ( "Confirm Shutdown"
+           , error_attr
+           , body
+           , mouse_handler
+           , handle_shutdown_key t ~state ))
+    | Server_info ->
+      frame
+        (let+ server_info = Monitor_state.server_info state
+         and+ summary = Monitor_state.trace_summary state in
+         let trace_lines =
+           match summary.server_info with
+           | None -> []
+           | Some { version; pid; root } ->
+             let dune_parts =
+               List.filter_opt
+                 [ version
+                 ; Option.map pid ~f:(fun p -> Printf.sprintf "pid %d" (Pid.to_int p))
+                 ]
+             in
+             List.filter_opt
+               [ (match dune_parts with
+                  | [] -> None
+                  | ps -> Some (field_line "Dune" (String.concat ~sep:", " ps)))
+               ; Option.map root ~f:(field_line "Root")
+               ]
+         in
+         let rpc_lines =
+           match server_info with
+           | None ->
+             [ I.string
+                 dim_attr
+                 "Server info unavailable (not connected or unsupported by server)."
+             ]
+           | Some
+               { Dune_rpc.Private.Server_info.watch_mode
+               ; concurrency
+               ; auto_promote
+               ; stop_on_first_error
+               ; contexts
+               ; clients
+               } ->
+             let contexts_str =
+               match contexts with
+               | [] -> "none"
+               | ctxs ->
+                 List.map
+                   ctxs
+                   ~f:(fun { Dune_rpc.Private.Server_info.Context.name; profile } ->
+                     Printf.sprintf "%s (%s)" name profile)
+                 |> String.concat ~sep:", "
+             in
+             let flags_str =
+               Printf.sprintf
+                 "auto-promote=%s, stop-on-first-error=%s"
+                 (bool_flag auto_promote)
+                 (bool_flag stop_on_first_error)
+             in
+             let client_lines =
+               match clients with
+               | [] -> [ field_line "Clients (0)" "none" ]
+               | cs ->
+                 let header =
+                   I.string helper_attr (Printf.sprintf "Clients (%d):" (List.length cs))
+                 in
+                 let items =
+                   List.map cs ~f:(fun c ->
+                     I.string user_feedback_attr ("  - " ^ Drawing.sanitize_string c))
+                 in
+                 header :: items
+             in
+             [ field_line "Mode" (watch_mode_label watch_mode)
+             ; field_line "Concurrency" (Printf.sprintf "-j %d" concurrency)
+             ; field_line "Flags" flags_str
+             ; field_line "Contexts" contexts_str
+             ]
+             @ client_lines
+         in
+         let footer = I.string dim_attr "r refresh, I/Esc/q or click to close" in
+         let body = I.vcat (trace_lines @ rpc_lines @ [ I.string A.empty ""; footer ]) in
+         let keyboard_handler : Ui.key -> Ui.may_handle = function
+           | (`Escape | `ASCII 'I' | `ASCII 'q'), _ ->
+             close t;
+             `Handled
+           | `ASCII 'r', _ ->
+             Monitor_state.request_server_info_refresh state;
+             `Handled
+           | _ -> `Handled
+         in
+         "Server Info", helper_attr, body, close_on_mouse t, keyboard_handler)
+    | Build_prompt { input; preset } ->
+      let prompt_line =
+        I.hcat
+          [ I.string helper_attr "Target(s): "
+          ; I.string user_feedback_attr input
+          ; I.string active_tab_attr "_"
+          ]
+      in
+      let presets_header = I.string dim_attr "Presets (Tab / Up/Down):" in
+      let presets_line = render_presets ~selected:preset in
+      let footer = I.string dim_attr "Enter build, Ctrl-U clear, Esc cancel" in
+      let body =
+        I.vcat
+          [ prompt_line
+          ; I.string A.empty ""
+          ; presets_header
+          ; presets_line
+          ; I.string A.empty ""
+          ; footer
+          ]
+      in
+      let current () =
+        match peek t with
+        | Build_prompt { input; preset } -> input, preset
+        | _ -> input, preset
+      in
+      let select_preset idx =
+        set t (Build_prompt { input = build_presets.(idx); preset = Some idx })
+      in
+      let keyboard_handler : Ui.key -> Ui.may_handle = function
+        | `Escape, _ ->
+          close t;
+          `Handled
+        | `Enter, _ ->
+          let text, _ = current () in
+          (match String.extract_blank_separated_words text with
+           | [] -> `Handled
+           | targets ->
+             close t;
+             Monitor_state.enqueue_action state (Build_targets targets);
+             `Handled)
+        | (`Tab | `Arrow `Down), _ ->
+          let _, cur_preset = current () in
+          let n = Array.length build_presets in
+          let next =
+            match cur_preset with
+            | None -> 0
+            | Some i -> (i + 1) mod n
+          in
+          select_preset next;
+          `Handled
+        | `Arrow `Up, _ ->
+          let _, cur_preset = current () in
+          let n = Array.length build_presets in
+          let next =
+            match cur_preset with
+            | None -> n - 1
+            | Some i -> (i - 1 + n) mod n
+          in
+          select_preset next;
+          `Handled
+        | key ->
+          let text, _ = current () in
+          Option.iter (edit_line_key text key) ~f:(fun input ->
+            set t (Build_prompt { input; preset = None }));
+          `Handled
+      in
+      frame
+        (Lwd.return ("Build Targets", helper_attr, body, consume_mouse, keyboard_handler))
   ;;
 end
 
 let document ~state ~term_size ~on_quit =
-  let help_box =
-    let help_screen_lines =
-      [ "Press 'q' to quit"
-      ; "Press '?' to toggle this screen"
-      ; "Press 1-4 to select a pane, Tab for next, Shift-Tab for previous"
-      ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
-      ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
-      ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
-      ; "Trace: Space pause/resume, 'c' cycle category filter"
-      ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
-      ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
-      ; "Concurrency: '+'/'-' adjust concurrency (-j)"
-      ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
-      ]
-    in
-    Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size
-  in
-  let workspace_switcher = Workspace_switcher.make ~state ~term_size in
-  let shutdown_confirm = Shutdown_confirm.make ~state ~term_size in
-  let server_info_modal = Server_info_modal.make ~state ~term_size in
-  let build_prompt = Build_prompt.make ~state ~term_size in
+  let modal = Modal.create () in
   let toggle_help () =
-    workspace_switcher.close ();
-    shutdown_confirm.close ();
-    server_info_modal.close ();
-    build_prompt.close ();
-    help_box.toggle ()
-  in
-  let open_workspace_switcher () =
-    help_box.close ();
-    shutdown_confirm.close ();
-    server_info_modal.close ();
-    build_prompt.close ();
-    workspace_switcher.open_ ()
-  in
-  let open_shutdown_confirm () =
-    help_box.close ();
-    workspace_switcher.close ();
-    server_info_modal.close ();
-    build_prompt.close ();
-    shutdown_confirm.open_ ()
-  in
-  let open_server_info () =
-    help_box.close ();
-    workspace_switcher.close ();
-    shutdown_confirm.close ();
-    build_prompt.close ();
-    server_info_modal.open_ ()
-  in
-  let open_build_prompt () =
-    help_box.close ();
-    workspace_switcher.close ();
-    shutdown_confirm.close ();
-    server_info_modal.close ();
-    build_prompt.open_ ()
+    match Modal.peek modal with
+    | Help -> Modal.close modal
+    | _ -> Modal.open_ modal Help
   in
   let diagnostics_view = Diagnostics_view.make ~state ~term_size in
   let jobs_view = Jobs_view.make ~state ~term_size in
@@ -1996,11 +1819,7 @@ let document ~state ~term_size ~on_quit =
     | Trace -> trace_view
     | Builds -> builds_view
   in
-  let+ help_ui = help_box.ui
-  and+ switcher_ui = workspace_switcher.ui
-  and+ shutdown_ui = shutdown_confirm.ui
-  and+ server_info_ui = server_info_modal.ui
-  and+ build_prompt_ui = build_prompt.ui
+  let+ modal_ui = Modal.ui modal ~state ~term_size
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
@@ -2014,90 +1833,85 @@ let document ~state ~term_size ~on_quit =
     Monitor_state.set_toast state (Some { Monitor_state.Toast.kind = Error; message })
   in
   let keyboard_handler key =
-    if shutdown_confirm.is_enabled ()
-    then shutdown_confirm.handle_key key
-    else (
-      match key with
-      | `ASCII 'q', _ ->
-        on_quit ();
-        `Handled
-      | `ASCII '?', _ ->
-        toggle_help ();
-        `Handled
-      | `ASCII '1', _ ->
-        Monitor_state.set_active_tab state Diagnostics;
-        `Handled
-      | `ASCII '2', _ ->
-        Monitor_state.set_active_tab state Jobs;
-        `Handled
-      | `ASCII '3', _ ->
-        Monitor_state.set_active_tab state Trace;
-        `Handled
-      | `ASCII '4', _ ->
-        Monitor_state.set_active_tab state Builds;
-        `Handled
-      | `Tab, [ `Shift ] ->
-        Monitor_state.previous_tab state;
-        `Handled
-      | `Tab, _ ->
-        Monitor_state.next_tab state;
-        `Handled
-      | `ASCII 'b', _ ->
-        open_build_prompt ();
-        `Handled
-      | `ASCII 'P', _ ->
-        Monitor_state.enqueue_action state Promote_all;
-        `Handled
-      | `ASCII 'f', _ ->
-        Monitor_state.enqueue_action state Format;
-        `Handled
-      | `ASCII 't', _ ->
-        Monitor_state.enqueue_action state Runtest;
-        `Handled
-      | `ASCII 'r', _ ->
-        Monitor_state.enqueue_action state Flush_file_watcher;
-        `Handled
-      | `ASCII 'I', _ ->
-        open_server_info ();
-        `Handled
-      | `ASCII '+', _ ->
-        (match Monitor_state.current_concurrency state with
-         | None -> show_concurrency_unavailable ()
-         | Some concurrency ->
-           Monitor_state.enqueue_action state (Set_concurrency (concurrency + 1)));
-        `Handled
-      | `ASCII '-', _ ->
-        (match Monitor_state.current_concurrency state with
-         | None -> show_concurrency_unavailable ()
-         | Some concurrency ->
-           if concurrency <= 1
-           then
-             Monitor_state.set_toast
-               state
-               (Some
-                  { Monitor_state.Toast.kind = Info
-                  ; message = "Concurrency is already at minimum (-j 1)."
-                  })
-           else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
-        `Handled
-      | `ASCII 'W', _ ->
-        open_workspace_switcher ();
-        `Handled
-      | `ASCII 'X', _ ->
-        open_shutdown_confirm ();
-        `Handled
-      | `Escape, _ ->
-        Monitor_state.set_toast state None;
-        `Handled
-      | _ -> `Unhandled)
+    match Modal.peek modal with
+    | Shutdown_confirm -> Modal.handle_shutdown_key modal ~state key
+    | _ ->
+      (match key with
+       | `ASCII 'q', _ ->
+         on_quit ();
+         `Handled
+       | `ASCII '?', _ ->
+         toggle_help ();
+         `Handled
+       | `ASCII '1', _ ->
+         Monitor_state.set_active_tab state Diagnostics;
+         `Handled
+       | `ASCII '2', _ ->
+         Monitor_state.set_active_tab state Jobs;
+         `Handled
+       | `ASCII '3', _ ->
+         Monitor_state.set_active_tab state Trace;
+         `Handled
+       | `ASCII '4', _ ->
+         Monitor_state.set_active_tab state Builds;
+         `Handled
+       | `Tab, [ `Shift ] ->
+         Monitor_state.previous_tab state;
+         `Handled
+       | `Tab, _ ->
+         Monitor_state.next_tab state;
+         `Handled
+       | `ASCII 'b', _ ->
+         Modal.open_ modal (Build_prompt { input = ""; preset = None });
+         `Handled
+       | `ASCII 'P', _ ->
+         Monitor_state.enqueue_action state Promote_all;
+         `Handled
+       | `ASCII 'f', _ ->
+         Monitor_state.enqueue_action state Format;
+         `Handled
+       | `ASCII 't', _ ->
+         Monitor_state.enqueue_action state Runtest;
+         `Handled
+       | `ASCII 'r', _ ->
+         Monitor_state.enqueue_action state Flush_file_watcher;
+         `Handled
+       | `ASCII 'I', _ ->
+         Monitor_state.request_server_info_refresh state;
+         Modal.open_ modal Server_info;
+         `Handled
+       | `ASCII '+', _ ->
+         (match Monitor_state.current_concurrency state with
+          | None -> show_concurrency_unavailable ()
+          | Some concurrency ->
+            Monitor_state.enqueue_action state (Set_concurrency (concurrency + 1)));
+         `Handled
+       | `ASCII '-', _ ->
+         (match Monitor_state.current_concurrency state with
+          | None -> show_concurrency_unavailable ()
+          | Some concurrency ->
+            if concurrency <= 1
+            then
+              Monitor_state.set_toast
+                state
+                (Some
+                   { Monitor_state.Toast.kind = Info
+                   ; message = "Concurrency is already at minimum (-j 1)."
+                   })
+            else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
+         `Handled
+       | `ASCII 'W', _ ->
+         Monitor_state.request_workspaces_refresh state;
+         Modal.open_ modal (Workspaces { selected = 0 });
+         `Handled
+       | `ASCII 'X', _ ->
+         Modal.open_shutdown_confirm modal ~state;
+         `Handled
+       | `Escape, _ ->
+         Monitor_state.set_toast state None;
+         `Handled
+       | _ -> `Unhandled)
   in
-  Ui.zcat
-    [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]
-    ; switcher_ui
-    ; server_info_ui
-    ; build_prompt_ui
-    ; help_ui
-    ; shutdown_ui
-    ]
+  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; modal_ui ]
   |> Ui.keyboard_area keyboard_handler
 ;;

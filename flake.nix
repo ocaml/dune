@@ -141,7 +141,7 @@
             "ocamlformat_" + ocamlformat_attr;
           ocamlformat = pkgs.ocamlPackages.${ocamlformatAttr};
           docInputs = with pkgs.python3.pkgs; [
-            sphinx-autobuild
+            sphinx
             furo
             sphinx-copybutton
             sphinx-design
@@ -176,7 +176,8 @@
                 spawn
                 uutf
               ])
-              ++ docInputs;
+              ++ docInputs
+              ++ [ pkgs.python3.pkgs.sphinx-autobuild ];
             meta.description = ''
               The development shell for building and testing Dune: the
               packages of the core shell and of every shard shell, plus

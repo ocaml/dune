@@ -33,6 +33,17 @@ module Clflags = struct
   let t = Fdecl.create to_dyn
   let set x = Fdecl.set t x
   let t () = Fdecl.get t
+
+  let filter_packages ~vendored packages =
+    match t () with
+    | No_restriction -> packages
+    | Restrict { names; command_line_option = _ } ->
+      if vendored
+      then packages
+      else
+        Package.Name.Map.filter packages ~f:(fun p ->
+          Package.Name.Set.mem names (Package.name p))
+  ;;
 end
 
 type t = Package.t Package.Name.Map.t option
@@ -60,6 +71,15 @@ let mask packages ~vendored : t =
   match Clflags.t () with
   | No_restriction -> if Package.Name.Map.is_empty disabled then None else Some enabled
   | Restrict { names; command_line_option } ->
+    Package.Name.Set.inter vendored names
+    |> Package.Name.Set.iter ~f:(fun name ->
+      User_error.raise
+        [ Pp.textf
+            "Package %s is vendored and so will never be masked. It is redundant to pass \
+             it to %s."
+            (Package.Name.to_string name)
+            command_line_option
+        ]);
     Package.Name.Set.iter names ~f:(fun pkg_name ->
       if not (Package.Name.Map.mem packages pkg_name)
       then (
@@ -89,27 +109,4 @@ let filter_packages (t : t) packages =
       match p, mask with
       | Some _, Some _ -> p
       | _ -> None)
-;;
-
-let filter_packages_in_project ~vendored project =
-  match Clflags.t () with
-  | No_restriction -> project
-  | Restrict { names; command_line_option } ->
-    (match vendored with
-     | false -> Dune_project.filter_packages project ~f:(Package.Name.Set.mem names)
-     | true ->
-       let () =
-         Dune_project.packages project
-         |> Package.Name.Set.of_keys
-         |> Package.Name.Set.inter names
-         |> Package.Name.Set.iter ~f:(fun name ->
-           User_error.raise
-             [ Pp.textf
-                 "Package %s is vendored and so will never be masked. It is redundant to \
-                  pass it to %s."
-                 (Package.Name.to_string name)
-                 command_line_option
-             ])
-       in
-       project)
 ;;

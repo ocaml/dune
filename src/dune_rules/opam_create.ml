@@ -473,18 +473,23 @@ let add_opam_file_rule sctx ~project ~pkg =
     Super_context.add_rule sctx ~mode ~dir opam_rule
 ;;
 
-let add_opam_file_rules sctx project =
+let packages project ~vendored =
+  Dune_project.including_hidden_packages project
+  |> Only_packages.Clflags.filter_packages ~vendored
+;;
+
+let add_opam_file_rules sctx project ~vendored =
   Memo.when_ (Dune_project.generate_opam_files project) (fun () ->
-    let packages = Dune_project.packages project in
+    let packages = packages project ~vendored in
     Memo.parallel_iter_seq
       (Dune_lang.Package_name.Map.to_seq packages)
       ~f:(fun (_name, (pkg : Package.t)) -> add_opam_file_rule sctx ~project ~pkg))
 ;;
 
-let add_rules sctx project =
+let add_rules sctx project ~vendored =
   Memo.when_ (Dune_project.generate_opam_files project) (fun () ->
     let context = Super_context.context sctx in
-    let packages = Dune_project.packages project in
+    let packages = packages project ~vendored in
     Memo.parallel_iter_seq
       (Dune_lang.Package_name.Map.to_seq packages)
       ~f:(fun (_name, (pkg : Package.t)) ->
@@ -530,13 +535,15 @@ let gen_rules sctx ~dir ~nearest_src_dir ~src_dir =
              Filename.Set.singleton Filename.opam
            | `Relative_to_project | `Inside_opam_directory -> Filename.Set.empty
          in
+         let vendored = Source_tree.Dir.status nearest_src_dir = Vendored in
          let rules =
            Rules.collect_unit (fun () ->
              let* sctx = sctx in
-             let+ () = if project_rules then add_rules sctx project else Memo.return ()
+             let+ () =
+               if project_rules then add_rules sctx project ~vendored else Memo.return ()
              and+ () =
                if inside_generated_opam_directory
-               then add_opam_file_rules sctx project
+               then add_opam_file_rules sctx project ~vendored
                else Memo.return ()
              in
              ())

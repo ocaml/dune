@@ -182,12 +182,11 @@ the disabled package (while still generating its opam file):
   > (library (public_name enabled_pkg))
   > EOF
   $ dune build @install
-  Error: The package disabled_pkg does not have any user defined stanzas
-  attached to it. If this is intentional, add (allow_empty) to the package
-  definition in the dune-project file
-  -> required by _build/default/disabled_pkg.install
-  -> required by alias install
-  [1]
+  $ ls _build/default/*.install
+  _build/default/enabled_pkg.install
+  $ ls *.opam
+  disabled_pkg.opam
+  enabled_pkg.opam
 
 Same when the disabled package has (allow_empty):
 
@@ -204,7 +203,6 @@ Same when the disabled package has (allow_empty):
   > EOF
   $ dune build @install
   $ ls _build/default/*.install
-  _build/default/disabled_pkg.install
   _build/default/enabled_pkg.install
   $ ls *.opam
   disabled_pkg.opam
@@ -213,4 +211,8 @@ Same when the disabled package has (allow_empty):
 META and dune-package rules should not be generated for disabled packages:
 
   $ dune build META.disabled_pkg
+  Error: Don't know how to build META.disabled_pkg
+  [1]
   $ dune build disabled_pkg.dune-package
+  Error: Don't know how to build disabled_pkg.dune-package
+  [1]

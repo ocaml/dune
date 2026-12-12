@@ -14,7 +14,6 @@ end
 type t
 
 val to_dyn : t -> Dyn.t
-val packages : t -> Package.t Package.Name.Map.t
 val exclusive_package : t -> dir:Path.Source.t -> Package_id.t option
 val name : t -> Dune_project_name.t
 val version : t -> Package_version.t option
@@ -147,7 +146,10 @@ val encode : t -> Dune_sexp.t list
 val dune_site_extension : unit Extension.t
 val opam_file_location : t -> [ `Relative_to_project | `Inside_opam_directory ]
 val allow_approximate_merlin : t -> Loc.t option
-val filter_packages : t -> f:(Package.Name.t -> bool) -> t
+
+(** All packages declared in the project, including packages disabled by
+    [enabled_if] or masked by [-p] / [--only-packages]. Rule generation should
+    usually use [Dune_load.packages_of_project] instead. *)
 val including_hidden_packages : t -> Package.t Package.Name.Map.t
 
 module Melange_syntax : sig

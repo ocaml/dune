@@ -34,6 +34,12 @@ module Csexp_rpc = Rpc.Csexp_rpc
 type build_request =
   | Build of Dune_lang.Dep_conf.t list
   | Runtest of string list
+  | Resolve_program of
+      { context : Dune_engine.Context_name.t
+      ; dir : Path.Source.t
+      ; prog : string
+      ; result : Decl.Resolve_program.response option ref
+      }
 
 type build =
   | Disabled
@@ -469,6 +475,45 @@ let handler (t : t) : unit Handler.t =
          | Failure _ -> Build_failed)
     in
     Handler.implement_request_with_id rpc Decl.simulate_file_watcher_queue_overflow f
+  in
+  let () =
+    let f session request_id { Decl.Resolve_program.context; dir; prog } =
+      match t.build with
+      | Disabled -> Fiber.return Decl.Resolve_program.Not_in_watch_mode
+      | Enabled _ ->
+        let context =
+          match Dune_engine.Context_name.of_string_opt context with
+          | Some context -> context
+          | None ->
+            let error =
+              Dune_rpc.Response.Error.create
+                ~kind:Invalid_request
+                ~message:(sprintf "Invalid context name %S." context)
+                ()
+            in
+            raise (Dune_rpc.Response.Error.E error)
+        in
+        let dir = For_handlers.source_path_of_string dir in
+        let result = ref None in
+        let+ outcome =
+          submit_build_request
+            t
+            session
+            request_id
+            (Resolve_program { context; dir; prog; result })
+        in
+        (match outcome with
+         | Failure errors ->
+           Decl.Resolve_program.Build_failed (diagnostics_of_errors errors)
+         | Success ->
+           (match !result with
+            | Some resp -> resp
+            | None ->
+              Code_error.raise
+                "resolve-program build succeeded without producing a result"
+                [ "prog", Dyn.string prog ]))
+    in
+    Handler.implement_request_with_id rpc Decl.resolve_program f
   in
   let () =
     let shutdown _ () =

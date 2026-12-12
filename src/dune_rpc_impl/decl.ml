@@ -99,7 +99,68 @@ module List_methods = struct
   ;;
 end
 
+module Resolve_program = struct
+  type request =
+    { context : string
+    ; dir : string
+    ; prog : string
+    }
+
+  let request_sexp =
+    let open Conv in
+    record
+      (Record.make (fun context dir prog -> { context; dir; prog })
+       |> Record.field "context" (required string) ~get:(fun { context; _ } -> context)
+       |> Record.field "dir" (required string) ~get:(fun { dir; _ } -> dir)
+       |> Record.field "prog" (required string) ~get:(fun { prog; _ } -> prog)
+       |> Record.finish)
+  ;;
+
+  type response =
+    | Build of string
+    | External of string
+    | Not_found of string list
+    | Not_in_watch_mode
+    | Build_failed of Compound_user_error.t list
+
+  let response_sexp =
+    let open Conv in
+    let build = constr "build" string (fun p -> Build p) in
+    let external_ = constr "external" string (fun p -> External p) in
+    let not_found = constr "not_found" (list string) (fun c -> Not_found c) in
+    let not_in_watch_mode =
+      constr "not_in_watch_mode" unit (fun () -> Not_in_watch_mode)
+    in
+    let build_failed =
+      constr "build_failed" (list Compound_user_error.sexp) (fun errs ->
+        Build_failed errs)
+    in
+    sum
+      [ econstr build
+      ; econstr external_
+      ; econstr not_found
+      ; econstr not_in_watch_mode
+      ; econstr build_failed
+      ]
+      (function
+        | Build p -> case p build
+        | External p -> case p external_
+        | Not_found c -> case c not_found
+        | Not_in_watch_mode -> case () not_in_watch_mode
+        | Build_failed errs -> case errs build_failed)
+  ;;
+
+  let v1 = Decl.Request.make_current_gen ~req:request_sexp ~resp:response_sexp ~version:1
+
+  let decl =
+    Decl.Request.make
+      ~method_:(Method.Name.of_string "resolve-program")
+      ~generations:[ v1 ]
+  ;;
+end
+
 let status = Status.decl
 let pkg_enabled = Pkg_enabled.decl
 let simulate_file_watcher_queue_overflow = Queue_overflow.decl
 let list_methods = List_methods.decl
+let resolve_program = Resolve_program.decl

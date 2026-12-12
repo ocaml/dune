@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797062190258,
+  "lastUpdate": 1797062396266,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518531,6 +518531,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43787597167333336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "431da6473a11215c71475390c7d9c848789fd7b8",
+          "message": "refactor(lang): reuse lang_version in Package.decode (#17875)\n\nPackage.decode already reads Syntax.get_exn Stanza.syntax at the top of\nthe fields parser, but shadowed version with the package's version field\nand queried Syntax.get_exn Stanza.syntax a second time as lang_version.\nBind lang_version once and reuse it.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T15:47:17+08:00",
+          "tree_id": "e4d3ff8c36fa2cbd0769e201a24aae9370b6c830",
+          "url": "https://github.com/ocaml/dune/commit/431da6473a11215c71475390c7d9c848789fd7b8"
+        },
+        "date": 1797062395053,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 39.504612236073335,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.33854106588000005,
             "unit": "seconds"
           }
         ]

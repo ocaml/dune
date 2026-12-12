@@ -17,11 +17,11 @@ For example:
      (deps foo.c bar.c)
      (action (run ocamlopt %{deps})))
 
-This example builds an executable which is linked against a pair of native
-object files, ``foo.o`` and ``bar.o``. The ``extra_objects`` field takes a list
-of object names, which correspond to the object file names with their path and
-extension omitted (in contrast, ``(rule)`` manipulates file names, so the
-extension needs to be provided).
+This example links ``foo.o`` and ``bar.o`` into the executable. In both
+``library`` and ``executable`` stanzas, list paths in ``extra_objects``
+relative to the stanza's build directory and omit the object file extension.
+For example, use ``sub/foo`` for ``sub/foo.o``. In a ``rule``, include the
+extension in the target name.
 
 In this example, the sources corresponding to the objects (``foo.c`` and
 ``bar.c``)  are assumed to be present in the same directory as the OCaml source

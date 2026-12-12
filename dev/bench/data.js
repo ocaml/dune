@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797091684584,
+  "lastUpdate": 1797092011605,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519007,6 +519007,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3756178326533333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d7213b8bbbc7567dad88f8377ed9b5f860674825",
+          "message": "refactor(compile): simplify CMI argument selection (#17895)\n\nMatch on `cm_kind` and use `Module.has` to check for an interface\nwithout looking up its path.\n\n019ffd87-afd6-7983-99f9-1a7139620b20\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-12T07:53:00-08:00",
+          "tree_id": "62a48ab4c20622f372584443ba3fd9cc754d0c0e",
+          "url": "https://github.com/ocaml/dune/commit/d7213b8bbbc7567dad88f8377ed9b5f860674825"
+        },
+        "date": 1797092010603,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.308083639639996,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5333922866533333,
             "unit": "seconds"
           }
         ]

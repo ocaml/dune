@@ -205,6 +205,11 @@ let packages () =
   packages
 ;;
 
+let packages_of_project project =
+  let+ { mask; _ } = load () in
+  Dune_project.including_hidden_packages project |> Only_packages.filter_packages mask
+;;
+
 let dune_files context =
   let* t = load () in
   t.dune_files context

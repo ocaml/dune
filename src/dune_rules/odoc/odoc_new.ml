@@ -419,17 +419,8 @@ module Valid = struct
                       | None -> false)
                 in
                 (proj, lib_db, libs) :: libs_acc
-              in
-              let pkg_acc =
-                let pkgs =
-                  let proj_pkgs = Dune_project.packages proj |> Package.Name.Map.keys in
-                  if Only_packages.mem_all mask
-                  then proj_pkgs
-                  else List.filter ~f:(Only_packages.mem mask) proj_pkgs
-                in
-                pkgs @ pkg_acc
-              in
-              libs_acc, pkg_acc)))
+              and+ pkgs = Dune_load.packages_of_project proj in
+              libs_acc, Package.Name.Map.keys pkgs @ pkg_acc)))
       in
       let* libs, packages = libs_and_pkgs in
       let+ libs_list =
@@ -2007,7 +1998,8 @@ let setup_all_html_rules sctx ~all =
 
 let gen_project_rules sctx project =
   let ctx = Super_context.context sctx in
-  Dune_project.packages project
+  let* packages = Dune_load.packages_of_project project in
+  packages
   |> Dune_lang.Package_name.Map.to_seq
   |> Memo.parallel_iter_seq ~f:(fun (_, (pkg : Package.t)) ->
     let dir =

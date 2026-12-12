@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797095295331,
+  "lastUpdate": 1797096058434,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727533,6 +727533,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.189037653386667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7febe4c6c3715fee755b120cbeb04d30e9360a71",
+          "message": "refactor(memo): inline deduplicate_errors into Error_handler.report_error (#17740)\n\nPreviously, `Error_handler.t` hid per-scope deduplication state inside a\n`deduplicate_errors` closure created by `with_error_handler`. As a\nresult, `report_error` fetched `Call_stack`, folded every stack frame\nonto the error, and entered `Fiber.collect_errors` before\n`deduplicate_errors` discarded duplicates (even though `Exn_set` unwraps\n`Error.E` and ignores the stack):\n\n```text\nBefore:\n  report_error err\n    -> Call_stack.get_call_stack_without_state ()\n    -> List.fold_left stack ~f:Error.extend_stack\n    -> Fiber.collect_errors (deduplicate_errors: Exn_set.mem -> skip!)\n\nAfter:\n  report_error err\n    -> Exn_set.mem scope.reported err -> skip immediately\n    -> Call_stack.get_call_stack_without_state ()\n    -> List.fold_left stack ~f:Error.extend_stack\n    -> Fiber.collect_errors (fun () -> scope.handler err)\n```\n\nStore `{ handler; mutable reported : Exn_set.t }` directly in\n`Error_handler.var` and check `Exn_set.mem` before extending the stack\nor invoking the handler.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T01:03:32+08:00",
+          "tree_id": "425fd552d6e1f20c32eed25630588e0e2cb8b7aa",
+          "url": "https://github.com/ocaml/dune/commit/7febe4c6c3715fee755b120cbeb04d30e9360a71"
+        },
+        "date": 1797095687811,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.273938782166667,
             "unit": "seconds"
           }
         ]

@@ -1228,11 +1228,13 @@ let complete_build build =
 ;;
 
 let run_with_error_collection ?restart_started_at ~build_started_at ~build collect_errors =
-  let build =
+  let open Fiber.O in
+  let* build =
     match build with
-    | Some build -> build
+    | Some build -> Fiber.return build
     | None ->
-      (match Process.Build.get () with
+      Process.Build.get ()
+      >>| (function
        | Some build -> build
        | None ->
          Process.Build.create
@@ -1241,7 +1243,6 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
            ~cancellation:(Fiber.Cancel.create ()))
   in
   let run_id = Process.Build.run_id build in
-  let open Fiber.O in
   let f () =
     Dune_trace.emit ~buffered:false Build (fun () ->
       Dune_trace.Event.watch_build_start

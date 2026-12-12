@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797066865531,
+  "lastUpdate": 1797067773196,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726714,6 +726714,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2266494660066667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "930f3ed46d514262ca181d6d89602e00c4bbccf0",
+          "message": "test: reproduce odoc and META rule bugs for packages disabled by enabled_if (#17882)\n\nAdd regression tests demonstrating three bugs on main when a package is\ndisabled via enabled_if:\n\n- dune build @doc fails with 'No rule found for alias\n  _doc/_html/disabled_pkg/doc'.\n- When all packages in a project are disabled, dune build @doc-new still\n  runs and emits a spurious 'Failed to lookup child page dummy' warning.\n- dune build META.disabled_pkg and dune build disabled_pkg.dune-package\n  still succeed even though disabled_pkg is masked.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T17:13:09+08:00",
+          "tree_id": "e53571e69799f7489efa2e96a41d877d3fe7215c",
+          "url": "https://github.com/ocaml/dune/commit/930f3ed46d514262ca181d6d89602e00c4bbccf0"
+        },
+        "date": 1797067308305,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 4.02474085444,
             "unit": "seconds"
           }
         ]

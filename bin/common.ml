@@ -1379,9 +1379,9 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
            in
            let registry, build, required =
              match builder.watch with
-             | Yes Passive -> `Add, rpc_build (), true
-             | Yes Eager -> `Add, rpc_build (), false
-             | No -> `Skip, Dune_rpc_impl.Server.Disabled, false
+             | Yes Passive -> `Watch, rpc_build (), true
+             | Yes Eager -> `Watch, rpc_build (), false
+             | No -> `Batch, Dune_rpc_impl.Server.Disabled, false
            in
            let server =
              Dune_rpc_impl.Server.create

@@ -256,7 +256,7 @@ let%expect_test "Rpc.Registry.register with relative roots" =
     in
     Unix.mkdir "subproj" 0o777;
     List.iter [ "."; "subproj" ] ~f:(fun root ->
-      let reg = Rpc.Registry.create ~root ~where:(`Unix "rpc.sock") `Add in
+      let reg = Rpc.Registry.create ~root ~where:(`Unix "rpc.sock") `Watch in
       Exn.protect
         ~finally:(fun () -> Rpc.Registry.cleanup reg)
         ~f:(fun () ->
@@ -331,4 +331,59 @@ let%expect_test "poll retries after transient scandir failure" =
     {|
     first: error Failure("transient")
     second: scans=2 added=1 |}]
+;;
+
+let%expect_test "batch registry uses dune/rpc-batch and does not affect Poll" =
+  let case () =
+    let cwd = Sys.getcwd () in
+    let scrub s =
+      match String.drop_prefix s ~prefix:cwd with
+      | None -> s
+      | Some suffix -> "$CWD" ^ suffix
+    in
+    let xdg_runtime_dir = Filename.concat cwd "_runtime_dir" in
+    Unix.mkdir xdg_runtime_dir 0o777;
+    let config =
+      Registry.Config.create
+        (Xdg.create
+           ~env:(function
+             | "XDG_RUNTIME_DIR" -> Some xdg_runtime_dir
+             | _ -> None)
+           ())
+    in
+    printfn "watch_dir=%s" (scrub (Registry.Config.watch_dir config));
+    printfn "batch_dir=%s" (scrub (Registry.Config.batch_dir config));
+    let dune =
+      Registry.Dune.create ~where:(`Unix "rpc") ~root:"project" ~pid:(Pid.of_int_exn 456)
+    in
+    let (`Caller_should_write file) = Registry.Config.register_batch config dune in
+    printfn "batch_file=%s" (scrub file.path);
+    let round_trip =
+      match Registry.Dune.of_file file with
+      | Error _ -> false
+      | Ok decoded -> Ordering.is_eq (Registry.Dune.compare dune decoded)
+    in
+    printfn "round trip: %b" round_trip;
+    let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p (Filename.dirname file.path) in
+    Io.String_path.write_file_exn file.path file.contents;
+    let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p (Registry.Config.watch_dir config) in
+    let registry = Registry.create config in
+    let+ refresh = Poll_active.poll registry in
+    match refresh with
+    | Error exn -> raise exn
+    | Ok refresh ->
+      printfn
+        "added=%d removed=%d errored=%d"
+        (List.length (Registry.Refresh.added refresh))
+        (List.length (Registry.Refresh.removed refresh))
+        (List.length (Registry.Refresh.errored refresh))
+  in
+  run case;
+  [%expect
+    {|
+    watch_dir=$CWD/_runtime_dir/dune/rpc
+    batch_dir=$CWD/_runtime_dir/dune/rpc-batch
+    batch_file=$CWD/_runtime_dir/dune/rpc-batch/456.csexp
+    round trip: true
+    added=0 removed=0 errored=0 |}]
 ;;

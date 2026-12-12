@@ -42,18 +42,16 @@ val path_kind
   :  Path.Outside_build_dir.t
   -> (File_kind.t, Unix_error.Detailed.t) result Memo.t
 
-(** Digest the contents of a source or external file and declare a dependency on
-    it. When [force_update = true], evict the file from all digest caches and
-    force the recomputation of the digest. This can be useful if Dune made a
-    change to the file and therefore knows that the cached digest is stale and
-    is about to be invalidated by an incoming file-system event. By not using
-    the cache in this situation, it's possible to avoid unnecessary restarts. *)
-val file_digest
-  :  ?force_update:bool
-  -> Path.Outside_build_dir.t
+(** Track the contents after promotion without replacing any digest already
+    observed by another reader. If [promoted] is true, resample the destination
+    to account for the write. *)
+val promoted_file_digest
+  :  promoted:bool
+  -> Path.Source.t
   -> Dune_digest.Digest_result.t Memo.t
 
-(** Like [file_digest] but raises a user error if the resulting digest is not [Ok _]. *)
+(** Digest a file and declare a dependency on it, raising a user error if it is
+    unavailable. *)
 val file_digest_exn
   :  loc:(unit -> Loc.t option Memo.t)
   -> Path.Outside_build_dir.t

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797064735601,
+  "lastUpdate": 1797065448830,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726588,6 +726588,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6143863598133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "109025706+KushagraGupta02@users.noreply.github.com",
+            "name": "Kushagra Gupta",
+            "username": "KushagraGupta02"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cadae7da5d39caf122f38101a982e5d5d3f27a20",
+          "message": "test: show that --force re-runs ocamldep (#17672)\n\nAdds a test for #16624: `dune build @runtest --force` re-runs ocamldep\non every module, not only the test attached to the alias. The test\nrecords the current output.\n\nSigned-off-by: Kushagra Gupta <guptakushagra002@gmail.com>",
+          "timestamp": "2026-12-12T16:33:57+08:00",
+          "tree_id": "6c3bedbd0b6bf37c88a4738e1a6e685622e40e9a",
+          "url": "https://github.com/ocaml/dune/commit/cadae7da5d39caf122f38101a982e5d5d3f27a20"
+        },
+        "date": 1797065115748,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4057693426866664,
             "unit": "seconds"
           }
         ]

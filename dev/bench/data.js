@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797082736955,
+  "lastUpdate": 1797083079503,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518803,6 +518803,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4551062285733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9de7cdd0bfb1383fad938574c520dc7eb0cecc71",
+          "message": "fix(opam): convert package enabled_if directly to opam available filter (#17859)\n\nOpam_create previously converted Blang.t to Package_constraint.t and\nformatted it with Package_dependency.opam_constraint. Because\nPackage_constraint.t models dependency version constraints rather than\nopam filter expressions, this caused several bugs:\n\n- Boolean constants (true/false) were emitted as quoted strings\n  (\"true\"/\"false\"), and Const b emitted invalid = \"true\".\n- Empty (and) / (or) failed with an unlocated error.\n- Negated comparisons ((not (= ...))) were emitted without parentheses\n  (!os = \"linux\").\n- Interpolated strings (\"%{os}-%{architecture}\") crashed with\n  Assert_failure, and literal % characters were not escaped for opam\n  filter string interpolation.\n\nExpose String_with_vars.parts and convert Blang.t directly to\nOpamParserTypes.FullPos.value in Opam_create, handling booleans,\nempty/singleton logical ops, negation parens, string interpolation, and\n% escaping (%%).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T21:23:16+08:00",
+          "tree_id": "01b60bddfd8329d26e02d05179fd038b7e19b976",
+          "url": "https://github.com/ocaml/dune/commit/9de7cdd0bfb1383fad938574c520dc7eb0cecc71"
+        },
+        "date": 1797083078374,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 66.60591826422001,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5741532436733334,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797083968285,
+  "lastUpdate": 1797084532843,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727092,6 +727092,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.8935143696466668,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fa9c50f2164cc8d955805cb98816f1c1ac6e140a",
+          "message": "test(melange): cover invalidation of included compiler flags (#17831)\n\nCover flags-only rebuilds and subsequent no-op builds for mixed\nOCaml/Melange libraries.\n\n019ffd87-afd6-7983-99f9-1a7139620b20\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-12T05:47:21-08:00",
+          "tree_id": "d0be997219110405a581364b739f2f5540dab63c",
+          "url": "https://github.com/ocaml/dune/commit/fa9c50f2164cc8d955805cb98816f1c1ac6e140a"
+        },
+        "date": 1797084273849,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4951068478666665,
             "unit": "seconds"
           }
         ]

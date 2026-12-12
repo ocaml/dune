@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797051486306,
+  "lastUpdate": 1797051746129,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518497,6 +518497,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3324191076933334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7bb0a3652f0e399d2fd357d4ebf9aae009448deb",
+          "message": "refactor(stdune): rename Io.copy_file to Io.copy_file_exn (#17868)\n\nRename `Io.copy_file` to `Io.copy_file_exn` across the codebase\n(matching `read_file_exn` / `write_file_exn`) in preparation for\nintroducing a result-returning `Io.copy_file`. Also drops the broken\n`String_path.copy_file` override that pointed directly at the macOS-only\n`Copyfile.copyfile`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T12:47:15+08:00",
+          "tree_id": "4149b3b63131429e723f71aea3433c5ec37cee6d",
+          "url": "https://github.com/ocaml/dune/commit/7bb0a3652f0e399d2fd357d4ebf9aae009448deb"
+        },
+        "date": 1797051744703,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 49.50576950852667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43787597167333336,
             "unit": "seconds"
           }
         ]

@@ -364,7 +364,7 @@ let%expect_test
       printfn "%s" (Trace_event.summary ev);
       (match ev.kind with
        | Build_start { maxrss = Some r; _ } -> printfn "  maxrss=%d" r
-       | File_watcher (Warning _) -> printfn "  warning=true"
+       | File_watcher_warning _ -> printfn "  warning=true"
        | _ -> ()));
   [%expect
     {|
@@ -378,7 +378,7 @@ let%expect_test
       maxrss=20480 |}]
 ;;
 
-let%expect_test "trace_event parses config/init, cram/cram, and pkg/fetch" =
+let%expect_test "trace_event parses config/init and falls back to generic for cram/pkg" =
   let events =
     [ list
         [ atom "config"
@@ -424,8 +424,8 @@ let%expect_test "trace_event parses config/init, cram/cram, and pkg/fetch" =
   [%expect
     {|
     config/init dune 3.22.0 pid=4321 /ws/project
-    cram/cram test/my.t (2 cmds) slowest=dune build [850.0ms]
-    pkg/fetch [1.20s] https://example.org/foo.tar.gz -> _build/foo.tar.gz |}]
+    cram/cram test=test/my.t
+    pkg/fetch [1.20s] url=https://example.org/foo.tar.gz target=_build/foo.tar.gz |}]
 ;;
 
 let%expect_test "trace_event parses sandbox and truncates large process stdout/stderr" =

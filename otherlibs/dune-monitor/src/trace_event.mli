@@ -8,22 +8,12 @@ module Watcher_warning : sig
   val to_string : t -> string
 end
 
-module File_watcher : sig
-  type t =
-    | Warning of Watcher_warning.t
-    | Event of
-        { kind : string
-        ; path : string option
-        }
-end
-
 module Run_id : sig
   type t
 
   val of_int : int -> t
   val to_int : t -> int
   val equal : t -> t -> bool
-  val compare : t -> t -> Ordering.t
 end
 
 module Exit_status : sig
@@ -39,10 +29,8 @@ module Build_outcome : sig
   type t =
     | Success
     | Failure
-    | Interrupted
     | Other of string
 
-  val of_string : string -> t
   val to_string : t -> string
 end
 
@@ -58,15 +46,6 @@ module Build_stats : sig
     ; memo_restore_nodes : int option
     ; memo_compute_nodes : int option
     }
-end
-
-module Byte_size : sig
-  type t
-
-  val of_bytes : int64 -> t option
-  val of_words : int -> t option
-  val to_bytes : t -> int64
-  val to_string : t -> string
 end
 
 module Kind : sig
@@ -89,17 +68,14 @@ module Kind : sig
         { prog : string
         ; args : string list
         ; pid : Pid.t option
-        ; dir : string option
         ; categories : string list
         ; target_files : string list
         ; queued : Time.Span.t option
         ; job_slots : int option
         }
     | Sandbox of
-        { op : string
-        ; loc : string option
+        { loc : string option
         ; dir : string option
-        ; queued : Time.Span.t option
         }
     | Build_start of
         { run_id : Run_id.t option
@@ -115,7 +91,8 @@ module Kind : sig
         ; stats : Build_stats.t
         ; maxrss : int option
         }
-    | File_watcher of File_watcher.t
+    | File_watcher_warning of Watcher_warning.t
+    | File_watcher_event of { path : string option }
     | Promote of
         { how : string option
         ; src : string option
@@ -126,27 +103,16 @@ module Kind : sig
     | Cache_miss of
         { target : string option
         ; reason : string option
-        ; scope : [ `Shared | `Workspace_local ]
         }
     | Gc of
-        { heap : Byte_size.t option
+        { heap : int64 option
         ; major_collections : int option
         ; minor_collections : int option
-        }
-    | Cram of
-        { test : string option
-        ; command_count : int
-        ; slowest_command : (string * Time.Span.t) option
-        }
-    | Pkg_fetch of
-        { url : string option
-        ; target : string option
         }
     | Config_init of
         { version : string option
         ; pid : Pid.t option
         ; root : string option
-        ; argv : string list
         }
     | Config_exit
     | Generic of (string * string) list
@@ -155,7 +121,6 @@ end
 type t =
   { cat : string
   ; name : string
-  ; ts : Time.t
   ; dur : Time.Span.t option
   ; kind : Kind.t
   }

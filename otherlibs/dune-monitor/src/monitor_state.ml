@@ -94,13 +94,12 @@ module Trace_summary = struct
     { version : string option
     ; pid : Pid.t option
     ; root : string option
-    ; argv : string list
     }
 
   type t =
     { total_events : int
     ; cache_stats : cache_stats option
-    ; last_heap : Trace_event.Byte_size.t option
+    ; last_heap : int64 option
     ; last_maxrss : int option
     ; watcher_warning : Trace_event.Watcher_warning.t option
     ; server_info : server_info option
@@ -180,9 +179,7 @@ end
 
 module Active_process = struct
   type t =
-    { pid : Pid.t
-    ; dir : string option
-    ; categories : string list
+    { categories : string list
     ; target_files : string list
     ; queued : Time.Span.t option
     ; job_slots : int option
@@ -541,7 +538,7 @@ let truncate_rounds rounds =
 
 let update_build_rounds t rounds (event : Trace_event.t) =
   match event.kind with
-  | File_watcher (Event { path = Some path; _ }) ->
+  | File_watcher_event { path = Some path } ->
     t.pending_triggers
     <- add_unique_capped ~max_len:max_round_items t.pending_triggers path;
     rounds, false
@@ -632,14 +629,11 @@ let format_full_cmd prog args =
 
 let update_process_tracking t active slowest (event : Trace_event.t) =
   match event.kind with
-  | Process_start { pid = Some pid; dir; categories; target_files; queued; job_slots; _ }
-    ->
+  | Process_start { pid = Some pid; categories; target_files; queued; job_slots; _ } ->
     let active =
       if Int.Map.cardinal active >= max_active_processes then Int.Map.empty else active
     in
-    let info : Active_process.t =
-      { pid; dir; categories; target_files; queued; job_slots }
-    in
+    let info : Active_process.t = { categories; target_files; queued; job_slots } in
     Int.Map.set active (Pid.to_int pid) info, slowest, true, false
   | Process_finish
       { prog
@@ -701,15 +695,15 @@ let update_process_tracking t active slowest (event : Trace_event.t) =
       | _ -> slowest, false
     in
     active, slowest, active_changed, slow_changed
-  | Sandbox { op; loc; dir; _ } ->
+  | Sandbox { loc; dir } ->
     (match event.dur with
      | Some dur when Time.Span.to_ns dur > 0 ->
        let id = t.next_slow_action_id in
        t.next_slow_action_id <- id + 1;
        let label =
          match loc with
-         | Some loc -> Printf.sprintf "sandbox/%s (%s)" op loc
-         | None -> Printf.sprintf "sandbox/%s" op
+         | Some loc -> Printf.sprintf "sandbox/%s (%s)" event.name loc
+         | None -> Printf.sprintf "sandbox/%s" event.name
        in
        let item : Slow_action.t = { id; kind = Sandbox; label; dir; dur } in
        let slowest, slow_changed = insert_slow_action slowest item in
@@ -785,13 +779,13 @@ let add_trace_events t = function
           in
           let watcher_warning =
             match event.kind with
-            | File_watcher (Warning w) -> Some w
+            | File_watcher_warning w -> Some w
             | _ -> s.watcher_warning
           in
           let server_info =
             match event.kind with
-            | Config_init { version; pid; root; argv } ->
-              Some { Trace_summary.version; pid; root; argv }
+            | Config_init { version; pid; root } ->
+              Some { Trace_summary.version; pid; root }
             | _ -> s.server_info
           in
           let rounds, r_changed = update_build_rounds t rounds event in

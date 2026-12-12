@@ -46,13 +46,12 @@ module Trace_summary : sig
     { version : string option
     ; pid : Pid.t option
     ; root : string option
-    ; argv : string list
     }
 
   type t =
     { total_events : int
     ; cache_stats : cache_stats option
-    ; last_heap : Trace_event.Byte_size.t option
+    ; last_heap : int64 option
     ; last_maxrss : int option
     ; watcher_warning : Trace_event.Watcher_warning.t option
     ; server_info : server_info option
@@ -114,9 +113,7 @@ end
 
 module Active_process : sig
   type t =
-    { pid : Pid.t
-    ; dir : string option
-    ; categories : string list
+    { categories : string list
     ; target_files : string list
     ; queued : Time.Span.t option
     ; job_slots : int option

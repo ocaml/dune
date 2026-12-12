@@ -11,22 +11,12 @@ module Watcher_warning = struct
   ;;
 end
 
-module File_watcher = struct
-  type t =
-    | Warning of Watcher_warning.t
-    | Event of
-        { kind : string
-        ; path : string option
-        }
-end
-
 module Run_id = struct
   type t = int
 
   let of_int x = x
   let to_int x = x
   let equal = Int.equal
-  let compare = Int.compare
 end
 
 module Exit_status = struct
@@ -45,20 +35,17 @@ module Build_outcome = struct
   type t =
     | Success
     | Failure
-    | Interrupted
     | Other of string
 
   let of_string = function
     | "success" -> Success
     | "failure" -> Failure
-    | "interrupted" -> Interrupted
     | other -> Other other
   ;;
 
   let to_string = function
     | Success -> "success"
     | Failure -> "failure"
-    | Interrupted -> "interrupted"
     | Other s -> s
   ;;
 end
@@ -75,21 +62,6 @@ module Build_stats = struct
     ; memo_restore_nodes : int option
     ; memo_compute_nodes : int option
     }
-end
-
-module Byte_size = struct
-  type t = int64
-
-  let of_bytes n = if Int64.compare n 0L < 0 then None else Some n
-
-  let of_words words =
-    if words < 0
-    then None
-    else Some (Int64.mul (Int64.of_int words) (Int64.of_int (Sys.word_size / 8)))
-  ;;
-
-  let to_bytes t = t
-  let to_string t = Bytes_unit.pp t
 end
 
 module Kind = struct
@@ -112,17 +84,14 @@ module Kind = struct
         { prog : string
         ; args : string list
         ; pid : Pid.t option
-        ; dir : string option
         ; categories : string list
         ; target_files : string list
         ; queued : Time.Span.t option
         ; job_slots : int option
         }
     | Sandbox of
-        { op : string
-        ; loc : string option
+        { loc : string option
         ; dir : string option
-        ; queued : Time.Span.t option
         }
     | Build_start of
         { run_id : Run_id.t option
@@ -138,7 +107,8 @@ module Kind = struct
         ; stats : Build_stats.t
         ; maxrss : int option
         }
-    | File_watcher of File_watcher.t
+    | File_watcher_warning of Watcher_warning.t
+    | File_watcher_event of { path : string option }
     | Promote of
         { how : string option
         ; src : string option
@@ -149,27 +119,16 @@ module Kind = struct
     | Cache_miss of
         { target : string option
         ; reason : string option
-        ; scope : [ `Shared | `Workspace_local ]
         }
     | Gc of
-        { heap : Byte_size.t option
+        { heap : int64 option
         ; major_collections : int option
         ; minor_collections : int option
-        }
-    | Cram of
-        { test : string option
-        ; command_count : int
-        ; slowest_command : (string * Time.Span.t) option
-        }
-    | Pkg_fetch of
-        { url : string option
-        ; target : string option
         }
     | Config_init of
         { version : string option
         ; pid : Pid.t option
         ; root : string option
-        ; argv : string list
         }
     | Config_exit
     | Generic of (string * string) list
@@ -178,10 +137,15 @@ end
 type t =
   { cat : string
   ; name : string
-  ; ts : Time.t
   ; dur : Time.Span.t option
   ; kind : Kind.t
   }
+
+let bytes_of_words words =
+  if words < 0
+  then None
+  else Some (Int64.mul (Int64.of_int words) (Int64.of_int (Sys.word_size / 8)))
+;;
 
 let find_field fields key =
   List.find_map fields ~f:(function
@@ -197,13 +161,8 @@ let find_atom fields key =
 
 let find_int fields key = Option.bind (find_atom fields key) ~f:Int.of_string
 let find_span fields key = Option.map (find_int fields key) ~f:Time.Span.of_ns
-
-let find_bool fields key =
-  match find_atom fields key with
-  | Some "true" -> Some true
-  | Some "false" -> Some false
-  | _ -> None
-;;
+let find_bool fields key = Option.bind (find_atom fields key) ~f:Bool.of_string
+let find_run_id fields = Option.map (find_int fields "run_id") ~f:Run_id.of_int
 
 let find_record fields key =
   match find_field fields key with
@@ -221,10 +180,10 @@ let find_string_list fields key =
 ;;
 
 let parse_times = function
-  | Csexp.Atom s -> Option.map (Int.of_string s) ~f:(fun ts -> Time.of_ns ts, None)
+  | Csexp.Atom ts -> Option.map (Int.of_string ts) ~f:(fun _ -> None)
   | Csexp.List [ Atom ts; Atom dur ] ->
     (match Int.of_string ts, Int.of_string dur with
-     | Some ts, Some dur -> Some (Time.of_ns ts, Some (Time.Span.of_ns dur))
+     | Some _, Some dur -> Some (Some (Time.Span.of_ns dur))
      | _ -> None)
   | _ -> None
 ;;
@@ -253,32 +212,7 @@ let find_rusage fields =
 ;;
 
 let find_maxrss fields =
-  let _, _, maxrss = find_rusage fields in
-  maxrss
-;;
-
-let parse_cram_commands fields =
-  match find_field fields "commands" with
-  | Some (Csexp.List cmds) ->
-    List.fold_left cmds ~init:(0, None) ~f:(fun (count, slowest) entry ->
-      match entry with
-      | Csexp.List cmd_fields ->
-        let cmd = find_string_list cmd_fields "command" |> String.concat ~sep:" " in
-        let real = find_span cmd_fields "real" in
-        let slowest =
-          match cmd, real with
-          | "", _ | _, None -> slowest
-          | cmd, Some span ->
-            (match slowest with
-             | None -> Some (cmd, span)
-             | Some (_, prev_span) ->
-               if Time.Span.to_ns span > Time.Span.to_ns prev_span
-               then Some (cmd, span)
-               else slowest)
-        in
-        count + 1, slowest
-      | _ -> count, slowest)
-  | _ -> 0, None
+  Option.bind (find_record fields "rusage") ~f:(fun rusage -> find_int rusage "maxrss")
 ;;
 
 let find_pid fields key =
@@ -324,29 +258,26 @@ let parse_kind ~cat ~name fields =
     let prog = Option.value (find_atom fields "prog") ~default:"<unknown>" in
     let args = find_string_list fields "process_args" in
     let pid = find_pid fields "pid" in
-    let dir = find_atom fields "dir" in
     let categories = find_string_list fields "categories" in
     let target_files = find_string_list fields "target_files" in
     let queued = find_span fields "queued" in
     let job_slots = find_int fields "job_slots" in
-    Kind.Process_start
-      { prog; args; pid; dir; categories; target_files; queued; job_slots }
-  | "sandbox", op ->
+    Kind.Process_start { prog; args; pid; categories; target_files; queued; job_slots }
+  | "sandbox", _ ->
     let loc = find_atom fields "loc" in
     let dir = find_atom fields "dir" in
-    let queued = find_span fields "queued" in
-    Kind.Sandbox { op; loc; dir; queued }
+    Kind.Sandbox { loc; dir }
   | "build", "build-start" ->
-    let run_id = Option.map (find_int fields "run_id") ~f:Run_id.of_int in
+    let run_id = find_run_id fields in
     let restart = Option.value (find_bool fields "restart") ~default:false in
     let maxrss = find_maxrss fields in
     Kind.Build_start { run_id; restart; maxrss }
   | "build", "build-restart" ->
-    let run_id = Option.map (find_int fields "run_id") ~f:Run_id.of_int in
+    let run_id = find_run_id fields in
     let reasons = find_string_list fields "reasons" in
     Kind.Build_restart { run_id; reasons }
   | "build", "build-finish" ->
-    let run_id = Option.map (find_int fields "run_id") ~f:Run_id.of_int in
+    let run_id = find_run_id fields in
     let outcome = Option.map (find_atom fields "outcome") ~f:Build_outcome.of_string in
     let restart_duration = find_span fields "restart_duration" in
     let maxrss = find_maxrss fields in
@@ -389,11 +320,9 @@ let parse_kind ~cat ~name fields =
       }
     in
     Kind.Build_finish { run_id; stats; maxrss }
-  | "file_watcher", "queue_overflow" -> Kind.File_watcher (Warning Queue_overflow)
-  | "file_watcher", "watcher_terminated" -> Kind.File_watcher (Warning Watcher_terminated)
-  | "file_watcher", kind ->
-    let path = find_atom fields "path" in
-    Kind.File_watcher (Event { kind; path })
+  | "file_watcher", "queue_overflow" -> Kind.File_watcher_warning Queue_overflow
+  | "file_watcher", "watcher_terminated" -> Kind.File_watcher_warning Watcher_terminated
+  | "file_watcher", _ -> Kind.File_watcher_event { path = find_atom fields "path" }
   | "promote", "promote" ->
     let how = find_atom fields "how" in
     let src = find_atom fields "src" in
@@ -408,30 +337,21 @@ let parse_kind ~cat ~name fields =
   | "cache", "miss" ->
     let target = find_atom fields "head" in
     let reason = find_atom fields "reason" in
-    Kind.Cache_miss { target; reason; scope = `Shared }
+    Kind.Cache_miss { target; reason }
   | "cache", "workspace_local_miss" ->
     let target = find_atom fields "target" in
     let reason = find_atom fields "reason" in
-    Kind.Cache_miss { target; reason; scope = `Workspace_local }
+    Kind.Cache_miss { target; reason }
   | "gc", "gc" ->
-    let heap = Option.bind (find_int fields "heap_words") ~f:Byte_size.of_words in
+    let heap = Option.bind (find_int fields "heap_words") ~f:bytes_of_words in
     let major_collections = find_int fields "major_collections" in
     let minor_collections = find_int fields "minor_collections" in
     Kind.Gc { heap; major_collections; minor_collections }
-  | "cram", "cram" ->
-    let test = find_atom fields "test" in
-    let command_count, slowest_command = parse_cram_commands fields in
-    Kind.Cram { test; command_count; slowest_command }
-  | "pkg", "fetch" ->
-    let url = find_atom fields "url" in
-    let target = find_atom fields "target" in
-    Kind.Pkg_fetch { url; target }
   | "config", "init" ->
     let version = find_atom fields "version" in
     let pid = find_pid fields "pid" in
     let root = find_atom fields "root" in
-    let argv = find_string_list fields "argv" in
-    Kind.Config_init { version; pid; root; argv }
+    Kind.Config_init { version; pid; root }
   | "config", "exit" when Option.is_none (find_atom fields "digest") -> Kind.Config_exit
   | _, _ -> Kind.Generic (generic_fields fields)
 ;;
@@ -439,9 +359,9 @@ let parse_kind ~cat ~name fields =
 let of_sexp (sexp : Csexp.t) =
   match sexp with
   | Csexp.List (Atom cat :: Atom name :: ts :: fields) ->
-    Option.map (parse_times ts) ~f:(fun (ts, dur) ->
+    Option.map (parse_times ts) ~f:(fun dur ->
       let kind = parse_kind ~cat ~name fields in
-      { cat; name; ts; dur; kind })
+      { cat; name; dur; kind })
   | _ -> None
 ;;
 
@@ -463,7 +383,9 @@ let format_cmd prog args =
   | args -> prog ^ " " ^ String.concat ~sep:" " args
 ;;
 
-let summary { cat; name; dur; kind; _ } =
+let summary { cat; name; dur; kind } =
+  let join_opt xs = List.filter_opt xs |> String.concat ~sep:" " in
+  let format_run_id id = Printf.sprintf "run #%d" (Run_id.to_int id) in
   let dur_str =
     match dur with
     | None -> ""
@@ -487,38 +409,26 @@ let summary { cat; name; dur; kind; _ } =
         | Some pid -> Printf.sprintf "pid=%d " (Pid.to_int pid)
       in
       pid_str ^ format_cmd prog args
-    | Sandbox { op; loc; dir; _ } ->
-      List.filter_opt [ Some op; loc; dir ] |> String.concat ~sep:" "
+    | Sandbox { loc; dir } -> join_opt [ Some name; loc; dir ]
     | Build_start { run_id; _ } ->
-      (match run_id with
-       | Some id -> Printf.sprintf "run #%d" (Run_id.to_int id)
-       | None -> "started")
+      Option.map run_id ~f:format_run_id |> Option.value ~default:"started"
     | Build_restart { run_id; reasons } ->
-      let run_part =
-        Option.map run_id ~f:(fun id -> Printf.sprintf "run #%d" (Run_id.to_int id))
-      in
       let reason_part =
         match reasons with
         | [] -> None
         | rs -> Some (String.concat ~sep:", " rs)
       in
-      List.filter_opt [ run_part; reason_part ] |> String.concat ~sep:" "
+      join_opt [ Option.map run_id ~f:format_run_id; reason_part ]
     | Build_finish { run_id; stats = { outcome; validated; failed; _ }; _ } ->
-      let parts =
-        List.filter_opt
-          [ Option.map run_id ~f:(fun id -> Printf.sprintf "run #%d" (Run_id.to_int id))
-          ; Option.map outcome ~f:Build_outcome.to_string
-          ; Option.map validated ~f:(Printf.sprintf "validated=%d")
-          ; Option.bind failed ~f:(fun n ->
-              if n > 0 then Some (Printf.sprintf "failed=%d" n) else None)
-          ]
-      in
-      String.concat ~sep:" " parts
-    | File_watcher (Warning warn) -> "WARNING: " ^ Watcher_warning.to_string warn
-    | File_watcher (Event { kind; path }) ->
-      (match path with
-       | Some p -> Printf.sprintf "%s %s" kind p
-       | None -> kind)
+      join_opt
+        [ Option.map run_id ~f:format_run_id
+        ; Option.map outcome ~f:Build_outcome.to_string
+        ; Option.map validated ~f:(Printf.sprintf "validated=%d")
+        ; Option.bind failed ~f:(fun n ->
+            if n > 0 then Some (Printf.sprintf "failed=%d" n) else None)
+        ]
+    | File_watcher_warning warn -> "WARNING: " ^ Watcher_warning.to_string warn
+    | File_watcher_event { path } -> join_opt [ Some name; path ]
     | Promote { how; src; dst } ->
       let target =
         match src, dst with
@@ -527,54 +437,24 @@ let summary { cat; name; dur; kind; _ } =
         | Some s, None -> Some s
         | None, None -> None
       in
-      List.filter_opt [ how; target ] |> String.concat ~sep:" "
+      join_opt [ how; target ]
     | Log { message } -> Option.value message ~default:""
-    | Cache_hit { head } ->
-      let parts = "hit" :: List.filter_opt [ head ] in
-      String.concat ~sep:" " parts
-    | Cache_miss { target; reason; scope = _ } ->
-      let parts =
-        "miss"
-        :: List.filter_opt
-             [ target; Option.map reason ~f:(fun r -> Printf.sprintf "(%s)" r) ]
-      in
-      String.concat ~sep:" " parts
+    | Cache_hit { head } -> join_opt [ Some "hit"; head ]
+    | Cache_miss { target; reason } ->
+      join_opt
+        [ Some "miss"; target; Option.map reason ~f:(fun r -> Printf.sprintf "(%s)" r) ]
     | Gc { heap; major_collections; minor_collections } ->
-      let parts =
-        List.filter_opt
-          [ Option.map heap ~f:(fun h -> Printf.sprintf "heap=%s" (Byte_size.to_string h))
-          ; Option.map major_collections ~f:(Printf.sprintf "major=%d")
-          ; Option.map minor_collections ~f:(Printf.sprintf "minor=%d")
-          ]
-      in
-      String.concat ~sep:" " parts
-    | Cram { test; command_count; slowest_command } ->
-      let parts =
-        List.filter_opt
-          [ test
-          ; (if command_count > 0
-             then
-               Some
-                 (Printf.sprintf
-                    "(%d cmd%s)"
-                    command_count
-                    (if command_count = 1 then "" else "s"))
-             else None)
-          ; Option.map slowest_command ~f:(fun (cmd, span) ->
-              Printf.sprintf "slowest=%s [%s]" cmd (format_span span))
-          ]
-      in
-      String.concat ~sep:" " parts
-    | Pkg_fetch { url; target } ->
-      List.filter_opt [ url; Option.map target ~f:(fun t -> "-> " ^ t) ]
-      |> String.concat ~sep:" "
-    | Config_init { version; pid; root; argv = _ } ->
-      List.filter_opt
+      join_opt
+        [ Option.map heap ~f:(fun h -> Printf.sprintf "heap=%s" (Bytes_unit.pp h))
+        ; Option.map major_collections ~f:(Printf.sprintf "major=%d")
+        ; Option.map minor_collections ~f:(Printf.sprintf "minor=%d")
+        ]
+    | Config_init { version; pid; root } ->
+      join_opt
         [ Option.map version ~f:(fun v -> "dune " ^ v)
         ; Option.map pid ~f:(fun p -> Printf.sprintf "pid=%d" (Pid.to_int p))
         ; root
         ]
-      |> String.concat ~sep:" "
     | Config_exit -> "dune exited"
     | Generic fields ->
       let fields =

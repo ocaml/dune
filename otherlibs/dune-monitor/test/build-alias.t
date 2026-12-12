@@ -9,4 +9,5 @@ Selecting the monitor's first preset (@check) should run the alias rule.
   initial terminal mode is raw: true
   exit status: 0
   $ stop_dune_quiet
-  $ test -f _build/default/stamp
+  $ cat _build/default/stamp
+  checked

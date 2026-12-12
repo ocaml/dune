@@ -195,7 +195,7 @@ let () =
          write_all master "b";
          wait_sequence master pending " @check ";
          write_all master "\t\r";
-         wait_sequence master pending ": @check.";
+         wait_sequence master pending "Build succeeded: @check.";
          write_all master "q";
          let _, status = wait_draining master pending [] pid in
          reaped := true;

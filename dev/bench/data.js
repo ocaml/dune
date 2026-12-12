@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797036644248,
+  "lastUpdate": 1797036918029,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518191,6 +518191,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4681599083400001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9fbb83b32bd4f353615d886d6bb246991ae34d16",
+          "message": "fix(monitor): preserve Unicode input in build targets and filters (#17820)\n\nKeep non-ASCII text when editing build targets and filters. Backspace\nnow removes a whole UTF-8 character rather than a single byte. Stacked\non #17819.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-12T01:33:00+01:00",
+          "tree_id": "2d47d8a09f5509c96abbb1c54cc81f76026e48f8",
+          "url": "https://github.com/ocaml/dune/commit/9fbb83b32bd4f353615d886d6bb246991ae34d16"
+        },
+        "date": 1797036916448,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.75266232868,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46105541406666667,
             "unit": "seconds"
           }
         ]

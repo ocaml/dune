@@ -445,7 +445,7 @@ let gen_project_rules =
                   ]))
     and+ () =
       (* Emit warnings for duplicate dependencies in packages *)
-      let packages = Dune_project.packages project in
+      let* packages = Dune_load.packages_of_project project in
       Dune_lang.Package.Name.Map.values packages
       |> Memo.parallel_iter ~f:(fun pkg ->
         Dune_lang.Package.duplicate_dep_warnings pkg

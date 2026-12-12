@@ -25,9 +25,6 @@ Packages disabled by enabled_if should not get @doc or @doc-new rules:
   > EOF
 
   $ dune build @doc
-  Error: No rule found for alias _doc/_html/disabled_pkg/doc
-  -> required by alias doc
-  [1]
   $ ls _build/default/_doc/_html | sort
   enabled_pkg
   index.html
@@ -52,13 +49,8 @@ nothing for them:
   > EOF
 
   $ dune build @doc
-  Error: No rule found for alias _doc/_html/disabled_pkg/doc
-  -> required by alias doc
-  [1]
   $ test -d _build/default/_doc/_html/disabled_pkg && echo "exists" || echo "absent"
   absent
   $ dune build @doc-new
-  File "page-docs.odoc":
-  Warning: Failed to lookup child page dummy
   $ test -d _build/default/_doc_new && echo "exists" || echo "absent"
-  exists
+  absent

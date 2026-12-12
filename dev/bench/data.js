@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797045891332,
+  "lastUpdate": 1797046209657,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518327,6 +518327,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.33320554694,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "78c7b6a89b20a968b0ac938e4109bdf6709b6237",
+          "message": "refactor(monitor): simplify Monitor_state channels, trace fold, and shadow state (#17857)\n\nSimplifies `otherlibs/dune-monitor/src/monitor_state.{ml,mli}` (net -115\nlines, 34 → 25 struct fields, no new RPCs):\n\n1. **Unify the 5 async UI→worker channels**:\n- Replaces the 3 ad-hoc channel mechanisms across 10 fields with\ninternal `Lwt_condition`-based `Async_queue` and `Signal` helpers\n(coalescing repeated `workspaces_refresh` triggers).\n- Changes all 5 `next_*` functions from `'a option Lwt.t` to `'a Lwt.t`,\nremoving dead `None` branches across `client.ml`, `tui.ml`, and tests.\n\n2. **Remove shadow state and collapse `add_trace_events`**:\n- Makes `diagnostics` and `jobs` `Map.t Lwd.var` the single sources of\ntruth (dropping `diagnostics_map`/`jobs_map`, using O(1) `Map.cardinal`\nin status formatting, and short-circuiting on `[]`).\n- Deletes `build_timing`/`last_in_progress` and folds `last_completed`\ninto `progress`.\n- Replaces the 10-tuple trace fold, 4 dirty booleans, and repeated\n`match event.kind` with a single exhaustive `apply_trace_event` and\n`Stdlib.( != )` change detection (preserving non-invalidating no-ops).\n\n3. **Status formatting, toast API, and Stdune helpers**:\n- Drops `~include_timing` from `format_status_from` and inlines\nsingle-caller `progress_status`.\n- Splits `set_toast` into `set_toast : t -> Toast.kind -> string ->\nunit` + `clear_toast : t -> unit`.\n- Removes unused `Rpc_health.equal` export and `Lwd_syntax.( >>| )`,\nadopts `Stdune` combinators, and extracts `clear_live_session`.",
+          "timestamp": "2026-12-12T11:00:25+08:00",
+          "tree_id": "3c507a6cc759559c434fcca9931a27fd24087cdc",
+          "url": "https://github.com/ocaml/dune/commit/78c7b6a89b20a968b0ac938e4109bdf6709b6237"
+        },
+        "date": 1797046208522,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.74432402487333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49404211632666667,
             "unit": "seconds"
           }
         ]

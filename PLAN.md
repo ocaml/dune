@@ -28,34 +28,23 @@ behaviour unless Ali explicitly agrees otherwise.
 ## The stack
 
 From the bottom:
-- `oxlulwnq`: a local duplicate of ocaml/dune#16747 ("refactor(engine):
-  remove source-copying rules", rgrinberg, `083b1650`) rebased onto main
-  (Ali's choice, 2026-11-29). See S6 for the watchpoint.
-- Five commits for main, to be submitted separately and independently
-  (none has a changelog fragment yet):
-  - `tkkpyvkx`/`mkpovypq`: rules running a locked compiler's tools depend
-    on its installation (`pkg/compiler-runtime-dependency.t`).
-  - `skpwyxsr`/`zqqqsqwt`: reject a package directory outside its project
-    (`package-dir-outside-project.t`). PR note: main only rejects a
-    directory outside the workspace.
-  - `nrwurxsr`: drop `pkg/bin-narrowing/duplicate-workspace.t`;
-    `deps-bin-pform.t` covers it.
+- Local copies of ocaml/dune#16747 (rgrinberg, `9039d2d5`):
+  `vxupmnml`, `rluoosku`, `rztlulxv`. See S6.
+- `kslrluzy`: ocaml/dune#17571 (`032ac116`), adapted to main's compiler
+  dependencies and test layout.
+- `rkvqsnym`: physical temporary paths in the action-plugin test.
+- `ovvvzrqo`: track copies of files outside the build directory.
 - `rpptuopt` "prototype: flatten package builds into a single build
   graph": the whole prototype, one commit. Change ids of the commits
   squashed into it no longer exist; say "in `rpptuopt`".
 - Commits between `rpptuopt` and `kmrtpxwr`: integrated work awaiting
   Ali's squash (`jj log`).
-- `kmrtpxwr`: DESC only, at the tip. Bookmarks
-  `prototype/flatten-dune-v2` (the PR #16995 branch) and
-  `prototype/flatten-dune-v3` are on it. The branch contains `oxlulwnq`
-  (#16747) and the five main commits; ask Ali before pushing.
+- `kmrtpxwr`: DESC only, at the tip of `prototype/flatten-dune-v2`
+  (#16995). Insert changes before it. Ask Ali before pushing.
 
-Base: main `277a0bf0` (#17531). Toolchain compilers are gone from main
-(#17132, #17531). Rudi's ocaml/dune#17493 is carried as local copies
-`ypqszour`/`ulwtyyxn` (own change ids): drop them when #17493 merges;
-never push or rebase Rudi's branch. Ali rebases onto new `main`; recheck
-the actual base for revision-specific validation and size comparisons.
-Measure the prototype's size against `nrwurxsr`, not `main@upstream`.
+#17493 is on main. Refresh local copies only; never rewrite or push
+the original PR branches. Check the actual merge base for comparisons.
+Measure the prototype alone against `ovvvzrqo`.
 `_boot` must be bootstrapped after 2026-12-07 (#17491 `.gitignore`
 filtering). Formatting needs OCamlformat 0.30.0 (#17266).
 
@@ -566,10 +555,9 @@ requirement. Promotion in mounts: see "Decisions in force".
 
 ### S6. Source-copy compatibility with ocaml/dune#16747
 
-Watchpoint (2026-12-06): #16747's head is still `083b1650` (updated
-2026-11-22). When Rudi pushes a new version, fetch `rgrinberg` and
-replace `oxlulwnq` with it. This is a rebase watchpoint, not a new
-removal investigation.
+When refreshing #16747, compare the entire series. The version at
+`9039d2d5` uses the unified file-target map and `Io.compare_files`.
+Keep the watch and cache adaptations for external origins on top.
 
 The copy table takes any origin (`Source_file_copy of Path.t`,
 `Source_tree.Dir.files`). An origin outside `_build` (workspace file or
@@ -762,51 +750,21 @@ vendored directories, unimplemented), #3911, #6830.
 
 ## Undecided simplifications (GPT-6.3 Astra review)
 
-Ideas only, not assignments or decisions. Ali has not approved any of
-these. The review was read-only (`c1f8f254..688d5044`); no proposed
-change was tested. Existing decisions and S17 still stand. If revisited,
-measure additions plus deletions against the merge base, not just lines
-removed at the tip.
+The remaining ideas need a decision before integration. Keep S17's
+constraints and measure additions plus deletions against the merge base,
+not just lines removed at the tip.
 
-Rules and source discovery:
-
-- `pkg_rules.ml`: could `Preparation` return the backing, patches,
-  effective recipe and native eligibility directly? Compute the residual
-  recipe once. Keep private preparation for `exec_dir` even on plain inputs.
-- Share relative file/directory inventory construction, not the readers:
-  staged lock files and physical sources have different filtering rules.
 - Share variable lookup primitives between leading patches and recipes,
   not evaluation. Unavailable during preparation is not undefined.
-- Move `Source_tree.find_build_dir` into `Pkg_rules` to remove the
-  `set_mount_root` callback. Keep opaque data mounts visible to the engine
-  but not to native rule lookup. Check `Per_context.valid` for context
-  validation and the redundant context check in `implicit_default_alias`.
-- Collect workspace projects and dune-file directories together in
-  `Dune_load` rather than rescanning per context in `Dune_file.scan`.
-  Keep mount scans separate and decoding lazy; preserve traversal order.
-- Construct materialised dependencies once rather than rebuilding the
-  package set, prefix and file inventories in `Layout.materialize`.
-  Preserve export order, entryless providers and opaque `export_paths`.
-- Consider `Env_path.extend_env_concat_path` in `gen_mounted_rule`.
-  In `Scope.owner_db_of`, consider caching fallback candidates per owner
-  and leaving opaque classification to `opaque_libs`. Filter eligibility
-  and reverse dependencies before forcing providers.
-
-Tests (see S19b/S19; keep shard placement and independent cold builds):
-
-- Factor the five marker recipes in `mounted-eligibility.t` locally,
-  without forcing either backend. Reuse `write_lockdir_consumer_rule` in
-  `workspace-deps/{depopt-filter,development-back-edge,install-dependencies-filter}.t`.
-- Share the authored consumer fixture between `bin-narrowing/deps-bin-pform`
-  and its `-backends` test. See S19b V7 for the unconditional portable
-  lockdir case; keep the macOS-only edge.
+- Consider dropping the redundant context check in `implicit_default_alias`.
+- See S19b V7 for the unconditional portable lockdir case; keep the
+  macOS-only edge.
 
 Separate scope questions:
 
-- For #16747: could `Io.compare_files` replace `file_contents_equal`?
-  Could `Load_rules` retain a backing directory and filtered filename set
-  instead of building a per-file path map? Keep executable-bit checks,
-  conflict diagnostics and fallback behaviour.
+- Reassess directory-backed source copies against #16747's unified
+  file-target map before considering the old spike. Keep conflict
+  diagnostics and fallback behaviour.
 - For submission: consider keeping `PLAN.md` and `DESC` off the published
   branch and reviewing on top of #16747 and #17571 when available. This
   changes the comparison base, not the required behaviour.

@@ -5,8 +5,8 @@ let sandbox_dir = Path.Build.relative Path.Build.root ".sandbox"
 let max_live_sandboxes = 250
 let live_sandbox_throttle = lazy (Fiber.Throttle.create max_live_sandboxes)
 
-let with_live_sandbox_slot ~f =
-  Fiber.Throttle.run (Lazy.force live_sandbox_throttle) ~size:1 ~f
+let with_live_sandbox_slot ~cancellation ~f =
+  Scheduler.with_throttle ?cancellation (Lazy.force live_sandbox_throttle) ~size:1 ~f
 ;;
 
 let maybe_async f =
@@ -551,7 +551,18 @@ let destroy = function
       Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir)
 ;;
 
-let with_ ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest ~targets ~f =
+let with_
+      ~mode
+      ~cancellation
+      corrections
+      ~rule_loc
+      ~dirs
+      ~deps
+      ~rule_dir
+      ~rule_digest
+      ~targets
+      ~f
+  =
   match mode with
   | None ->
     let open Fiber.O in
@@ -566,7 +577,7 @@ let with_ ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest ~target
           | Ok () -> errors
           | Error cleanup_errors -> errors @ cleanup_errors))
   | Some mode ->
-    with_live_sandbox_slot ~f:(fun () ->
+    with_live_sandbox_slot ~cancellation ~f:(fun () ->
       let open Fiber.O in
       let* sandbox =
         create_real ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest

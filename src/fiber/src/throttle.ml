@@ -67,25 +67,6 @@ module Slot = struct
     { throttle; weight = min size throttle.size; state = Released }
   ;;
 
-  let acquire t =
-    let* () = return () in
-    match t.state with
-    | Acquired -> return `Ok
-    | Waiting waiter -> Ivar.read waiter.ready
-    | Released ->
-      let throttle = t.throttle in
-      if Queue.is_empty throttle.waiting && throttle.running < throttle.size
-      then (
-        throttle.running <- throttle.running + t.weight;
-        t.state <- Acquired;
-        return `Ok)
-      else (
-        let waiter = { slot = t; ready = Ivar.create () } in
-        t.state <- Waiting waiter;
-        Queue.push throttle.waiting (Slot waiter);
-        Ivar.read waiter.ready)
-  ;;
-
   let release t =
     let* () = return () in
     let state = t.state in
@@ -98,6 +79,48 @@ module Slot = struct
     | Waiting waiter ->
       let* () = Ivar.fill waiter.ready `Cancelled in
       restart t.throttle
+  ;;
+
+  let wait_for_slot ?cancellation t waiter =
+    match cancellation with
+    | None -> Ivar.read waiter.ready
+    | Some cancel ->
+      let+ res, outcome =
+        Cancel.with_handler
+          cancel
+          ~on_cancel:(fun () -> release t)
+          (fun () -> Ivar.read waiter.ready)
+      in
+      (match outcome with
+       | Cancel.Cancelled () -> `Cancelled
+       | Not_cancelled -> res)
+  ;;
+
+  let acquire ?cancellation t =
+    let* () = return () in
+    match t.state with
+    | Acquired -> return `Ok
+    | Waiting waiter ->
+      (match cancellation with
+       | Some cancel when Cancel.fired cancel ->
+         let+ () = release t in
+         `Cancelled
+       | None | Some _ -> wait_for_slot ?cancellation t waiter)
+    | Released ->
+      (match cancellation with
+       | Some cancel when Cancel.fired cancel -> return `Cancelled
+       | None | Some _ ->
+         let throttle = t.throttle in
+         if Queue.is_empty throttle.waiting && throttle.running < throttle.size
+         then (
+           throttle.running <- throttle.running + t.weight;
+           t.state <- Acquired;
+           return `Ok)
+         else (
+           let waiter = { slot = t; ready = Ivar.create () } in
+           t.state <- Waiting waiter;
+           Queue.push throttle.waiting (Slot waiter);
+           wait_for_slot ?cancellation t waiter))
   ;;
 end
 
@@ -117,4 +140,24 @@ let run t ~size ~f =
          Queue.push t.waiting (Anonymous { weight; ivar });
          let* () = Ivar.read ivar in
          f ()))
+;;
+
+let run_cancellable t ~size ~cancellation ~f =
+  let* () = return () in
+  if Cancel.fired cancellation
+  then return `Cancelled
+  else (
+    let slot = Slot.create t ~size in
+    Slot.acquire ~cancellation slot
+    >>= function
+    | `Cancelled -> return `Cancelled
+    | `Ok ->
+      finalize
+        ~finally:(fun () -> Slot.release slot)
+        (fun () ->
+           if Cancel.fired cancellation
+           then return `Cancelled
+           else
+             let+ res = f () in
+             `Ok res))
 ;;

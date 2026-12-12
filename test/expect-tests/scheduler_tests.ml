@@ -493,3 +493,70 @@ let%expect_test "threaded progress flushes queued output before finishing" =
     second frame
     finished |}]
 ;;
+
+let%expect_test "cancelling a queued job slot does not wait for the running job" =
+  let open Fiber.O in
+  go (fun () ->
+    let holder_started = Fiber.Ivar.create () in
+    let queued_cancelled = Fiber.Ivar.create () in
+    let cancel = Fiber.Cancel.create () in
+    Fiber.all_concurrently_unit
+      [ Scheduler.with_job_slot ~job_slots:1 (fun () ->
+          let* () = Fiber.Ivar.fill holder_started () in
+          let+ () = Fiber.Ivar.read queued_cancelled in
+          print_endline "holder released after queued job cancelled")
+      ; (let* () = Fiber.Ivar.read holder_started in
+         let* res =
+           Fiber.collect_errors (fun () ->
+             Scheduler.with_job_slot ~cancellation:cancel ~job_slots:1 (fun () ->
+               print_endline "BUG: queued job ran";
+               Fiber.return ()))
+         in
+         (match res with
+          | Error [ { exn = Memo.Non_reproducible Scheduler.Run.Build_cancelled; _ } ] ->
+            print_endline "queued job cancelled"
+          | _ -> print_endline "unexpected outcome");
+         Fiber.Ivar.fill queued_cancelled ())
+      ; (let* () = Fiber.Ivar.read holder_started in
+         let* () = Scheduler.sleep (Time.Span.of_secs 0.01) in
+         Fiber.Cancel.fire cancel)
+      ]);
+  [%expect
+    {|
+    queued job cancelled
+    holder released after queued job cancelled |}]
+;;
+
+let%expect_test "cancelling a queued Job_slot does not wait for the running job" =
+  let open Fiber.O in
+  go (fun () ->
+    let holder_started = Fiber.Ivar.create () in
+    let queued_cancelled = Fiber.Ivar.create () in
+    let cancel = Fiber.Cancel.create () in
+    Fiber.all_concurrently_unit
+      [ Scheduler.with_job_slot ~job_slots:1 (fun () ->
+          let* () = Fiber.Ivar.fill holder_started () in
+          let+ () = Fiber.Ivar.read queued_cancelled in
+          print_endline "holder released after Job_slot cancelled")
+      ; (let* () = Fiber.Ivar.read holder_started in
+         let slot = Scheduler.Job_slot.create ~job_slots:1 in
+         let* res =
+           Fiber.collect_errors (fun () ->
+             Scheduler.Job_slot.run slot cancel (fun () ->
+               print_endline "BUG: cancelled Job_slot ran";
+               Fiber.return ()))
+         in
+         (match res with
+          | Error [ { exn = Memo.Non_reproducible Scheduler.Run.Build_cancelled; _ } ] ->
+            print_endline "queued Job_slot cancelled"
+          | _ -> print_endline "unexpected outcome");
+         Fiber.Ivar.fill queued_cancelled ())
+      ; (let* () = Fiber.Ivar.read holder_started in
+         let* () = Scheduler.sleep (Time.Span.of_secs 0.01) in
+         Fiber.Cancel.fire cancel)
+      ]);
+  [%expect
+    {|
+    queued Job_slot cancelled
+    holder released after Job_slot cancelled |}]
+;;

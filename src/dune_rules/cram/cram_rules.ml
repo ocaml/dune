@@ -4,6 +4,7 @@ open Memo.O
 module Spec = struct
   type t =
     { loc : Loc.t
+    ; stanza_loc : Loc.t option
     ; test_name_alias : Alias.Name.t
     ; extra_aliases : Alias.Name.Set.t
     ; deps : unit Action_builder.t list
@@ -20,6 +21,7 @@ module Spec = struct
 
   let make_empty ~test_name_alias =
     { loc = Loc.none
+    ; stanza_loc = None
     ; test_name_alias
     ; extra_aliases = Alias.Name.Set.empty
     ; enabled_if = []
@@ -37,6 +39,15 @@ module Spec = struct
 end
 
 type error = Missing_run_t of Cram_test.t
+
+module Description = struct
+  type t =
+    { name : string
+    ; package : Package.Name.t option
+    ; enabled : bool
+    ; location : string
+    }
+end
 
 let missing_run_t (error : Cram_test.t) =
   let dir =
@@ -60,6 +71,7 @@ let test_rule
       ({ test_name_alias
        ; extra_aliases
        ; loc
+       ; stanza_loc = _
        ; enabled_if
        ; deps
        ; locks
@@ -365,16 +377,20 @@ let spec_for_test ~stanzas ~dune_version test =
             @ List.filter acc.setup_scripts ~f:(fun x ->
               not (List.mem more_current_scripts x ~equal:Path.equal))
           in
+          let stanza_loc =
+            if Loc.is_none stanza.loc then acc.stanza_loc else Some stanza.loc
+          in
           ( runtest_alias
-          , { acc with
-              enabled_if
-            ; locks
-            ; deps
+          , { Spec.loc = acc.loc
+            ; stanza_loc
             ; test_name_alias
             ; extra_aliases
-            ; packages
+            ; deps
             ; sandbox
             ; env
+            ; enabled_if
+            ; locks
+            ; packages
             ; timeout
             ; conflict_markers
             ; setup_scripts
@@ -475,6 +491,39 @@ let cram_tests dir =
       >>| List.filter_opt
     in
     file_tests @ dir_tests
+;;
+
+let describe_tests ~dir ~dune_version ~tests =
+  let packages (spec : Spec.t) =
+    match Package.Name.Set.to_list spec.packages with
+    | [] -> [ None ]
+    | packages -> List.map packages ~f:Option.some
+  in
+  let location (spec : Spec.t) (test : Cram_test.t) =
+    match spec.stanza_loc with
+    | None -> Path.Source.to_string (Cram_test.script test) ^ ":1"
+    | Some loc -> Loc.to_file_colon_line loc
+  in
+  match tests with
+  | [] -> Memo.return []
+  | tests ->
+    let* stanzas = collect_stanzas ~dir in
+    let+ descriptions =
+      Memo.parallel_map tests ~f:(function
+        | Error (Missing_run_t _) -> Memo.return []
+        | Ok test ->
+          let* spec = spec_for_test ~stanzas ~dune_version (Ok test) in
+          let name = Alias.Name.to_string spec.test_name_alias in
+          let packages = packages spec in
+          let location = location spec test in
+          let+ enabled =
+            Memo.List.for_all spec.enabled_if ~f:(fun (expander, blang) ->
+              Expander.eval_blang expander blang)
+          in
+          List.map packages ~f:(fun package ->
+            { Description.name; package; enabled; location }))
+    in
+    List.concat descriptions
 ;;
 
 let rules ~sctx ~dir source_dir =

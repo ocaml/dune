@@ -33,12 +33,14 @@ own source invalidation.
 
   $ build y
   Success
+  $ wait_for_watch_build_summary 1
   $ cat _build/default/y
   original
 
   $ echo unstable > x
   $ (dune_cmd wait-for-file-to-appear "$marker"; echo updated > x) & build y
   Success
+  $ wait_for_watch_build_summary 2
   $ cat _build/default/y
   updated
 

@@ -19,6 +19,7 @@ Remove the fake ocamlformat from the dune file to see the real output
   $ cat foo.ml
   (* fake ocamlformat output *)
 
+  $ wait_for_watch_build_summary 1
   $ stop_dune
   fake ocamlformat is running: "--impl" "./foo.ml"
   File "foo.ml", line 1, characters 0-0:

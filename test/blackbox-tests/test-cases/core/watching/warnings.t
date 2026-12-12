@@ -36,6 +36,7 @@ Now A is in the promotion database.
   +  hello
   Error: Build failed with 1 error.
   [1]
+  $ wait_for_watch_build_summary 1
 
 This should be a success for A (and print nothing), and a warning for B.
   $ dune promote a.t b.t

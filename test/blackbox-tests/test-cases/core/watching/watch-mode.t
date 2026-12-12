@@ -26,6 +26,7 @@ cached failure without rerunning the action.
   $ build "(alias fail)" > second.out 2>&1
   [1]
   $ test "$(cat "$counter")" = "$count_after_first_build"
+  $ wait_for_watch_build_summary 2
   $ stop_dune_quiet
 
 The final build request reused the cached failure, so it executed fewer

@@ -32,6 +32,7 @@ The eager loop still reacts to filesystem changes after the RPC build has run.
   > EOF
   $ with_timeout dune rpc flush-file-watcher --wait
   $ with_timeout dune_cmd wait-for-file-to-appear "$changed_marker"
+  $ wait_for_build_finish
   $ stop_dune > /dev/null
 
   $ dune trace cat | jq_dune -s '
@@ -68,6 +69,7 @@ The sticky goal is not rebuilt when nothing changes (idle optimization).
   $ DUNE_PID=$!
   $ wait_for_rpc_server
   $ wait_for_file "$marker"
+  $ wait_for_watch_build_summary 1
   $ with_timeout dune rpc flush-file-watcher --wait
   $ stop_dune > /dev/null
 

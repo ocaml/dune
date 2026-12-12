@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797083714333,
+  "lastUpdate": 1797083968285,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518837,6 +518837,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5741532436733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4c798d4cfc3f412bff9fd011b2bec2b11fe77b04",
+          "message": "refactor(stdune): return structured result from Io.read_file (#17880)\n\nReturn `(string, [ `Not_found | `Is_a_dir | `Other of exn ]) result`\nfrom `Io.read_file` uniformly across both `~binary:true` and\n`~binary:false` modes (with no extra syscalls on the happy path; text\nmode classifies `Not_found` / `Is_a_dir` via `Unix.stat` only on error).\n\nMigrates callers (`Dune_cache.Local`, `Dune_pkg.Mount`,\n`Dune_pkg.Fetch`, `Cram_exec`, `Stdune.Proc`, `Dune_rpc.Action_plugin`,\nand tests) away from matching concrete `Unix.Unix_error` / `Sys_error`\nexceptions.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T21:28:58+08:00",
+          "tree_id": "f6359945bff6689c1df0fa30e852f5e7d81ac9b2",
+          "url": "https://github.com/ocaml/dune/commit/4c798d4cfc3f412bff9fd011b2bec2b11fe77b04"
+        },
+        "date": 1797083966488,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 48.14528724478,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4212248254,
             "unit": "seconds"
           }
         ]

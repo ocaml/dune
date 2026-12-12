@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797070628108,
+  "lastUpdate": 1797080914261,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726903,6 +726903,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4402423335266663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "da33664f1aa0e39384e8d3b99a39442b9cd5e974",
+          "message": "test: update package enabled_if diagnostic expectation (#17885)\n\nUpdate the expected empty-package diagnostic in package-enabled_if.t\nafter #15071.\n\n019f9d01-ed38-7332-a1c0-ec56614ff605\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-12T04:56:06-08:00",
+          "tree_id": "04c8462298b2bc42bcbf5617abf7e02d247e7447",
+          "url": "https://github.com/ocaml/dune/commit/da33664f1aa0e39384e8d3b99a39442b9cd5e974"
+        },
+        "date": 1797080542429,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1953536932599995,
             "unit": "seconds"
           }
         ]

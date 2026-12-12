@@ -44,3 +44,7 @@ val create
 
 val run : t -> unit Fiber.t
 val stop : t -> unit Fiber.t
+
+module For_tests : sig
+  val read_job_output : Dune_rpc.Job_output.Request.t -> Dune_rpc.Job_output.t option
+end

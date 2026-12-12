@@ -9,6 +9,7 @@ module Path = Path
 module Progress = Progress
 module Job = Job
 module Server_info = Server_info
+module Job_output = Job_output
 module Message = Message
 module Where = Where
 module Registry = Registry

@@ -1305,6 +1305,8 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
     printfn
       "slowest section shown: %b"
       (has_line_with lines [ "2.50s"; "ocamlopt -> default/slow.cmx" ]);
+    press_char renderer 'n';
+    press_char renderer 'n';
     press renderer `Enter;
     let expanded = sample () in
     printfn
@@ -2291,4 +2293,74 @@ let%expect_test "pressing o on promotable diagnostic jumps to first diff line wh
     default 1:0: line=4 col=0
     explicit 10:2: line=10 col=2
     explicit 1:3: line=1 col=3 |}]
+;;
+
+let%expect_test "jobs tab selection with n/N and live stdout/stderr peek with Enter" =
+  with_view ~size:(80, 20) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_now state (Time.of_epoch_secs 20.0);
+    let id2 = Dune_rpc.Private.Job.Id.create 2 in
+    Monitor_state.apply_jobs
+      state
+      [ Start (make_job 1 1001 "ocamlopt a.ml")
+      ; Start { (make_job 2 1002 "ocamlopt b.ml") with started_at = 15.0 }
+      ];
+    Monitor_state.set_active_tab state Jobs;
+    ignore (sample ());
+    (* Select first job with n, then second job with n *)
+    press_char renderer 'n';
+    printfn "n selects job 1: %b" (has_text (sample ()) ">1001");
+    press_char renderer 'n';
+    printfn "n selects job 2: %b" (has_text (sample ()) ">1002");
+    (* Press Enter to peek job 2 -> shows loading *)
+    press renderer `Enter;
+    printfn "loading shown: %b" (has_text (sample ()) "(loading output...)");
+    (* Empty output -> shows (no captured output yet) *)
+    Monitor_state.set_peeked_job_output
+      state
+      id2
+      { stdout = ""; stderr = ""; stdout_truncated = false; stderr_truncated = false };
+    printfn "empty shown: %b" (has_text (sample ()) "(no captured output yet)");
+    (* Live output with truncation + ANSI control bytes sanitized *)
+    Monitor_state.set_peeked_job_output
+      state
+      id2
+      { stdout = "line1\n\027[31mred\027[0m\n"
+      ; stderr = "warn: slow\n"
+      ; stdout_truncated = true
+      ; stderr_truncated = false
+      };
+    let lines_out = sample () in
+    printfn "stdout header truncated: %b" (has_text lines_out "[stdout] (truncated)");
+    printfn
+      "stdout sanitized: %b"
+      (List.exists lines_out ~f:(fun s ->
+         Base.String.is_substring s ~substring:"[31mred [0m"
+         && not (Base.String.is_substring s ~substring:"\027")));
+    printfn
+      "stderr header: %b"
+      (List.exists lines_out ~f:(fun s ->
+         Base.String.is_substring s ~substring:"[stderr]"
+         && not (Base.String.is_substring s ~substring:"[stderr] (truncated)")));
+    printfn "stderr line: %b" (has_text lines_out "warn: slow");
+    (* Press Enter again to toggle peek off *)
+    press renderer `Enter;
+    printfn "peek closed on second Enter: %b" (not (has_text (sample ()) "[stdout]"));
+    (* Help box documents Enter live output peek *)
+    press_char renderer '?';
+    printfn
+      "help mentions job peek: %b"
+      (has_text (sample ()) "Enter toggle live output peek"));
+  [%expect
+    {|
+    n selects job 1: true
+    n selects job 2: true
+    loading shown: true
+    empty shown: true
+    stdout header truncated: true
+    stdout sanitized: true
+    stderr header: true
+    stderr line: true
+    peek closed on second Enter: true
+    help mentions job peek: true |}]
 ;;

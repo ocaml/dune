@@ -12,6 +12,8 @@ let start id =
     (Pid.of_int_exn 1234)
     ~description:(Pp.text "job")
     ~started_at:(Time.of_ns 0)
+    ~stdout_file:None
+    ~stderr_file:None
 ;;
 
 let stop = Running_jobs.stop
@@ -90,4 +92,35 @@ let%expect_test "invalid transitions" =
     duplicate start: code error
     unknown stop: code error
     after invalid transitions: 0 |}]
+;;
+
+let%expect_test "capture files tracked while job is running" =
+  let id = Running_jobs.Id.gen () in
+  let print_files label =
+    match Running_jobs.find_capture_files id with
+    | None -> printfn "%s: none" label
+    | Some (stdout_file, stderr_file) ->
+      let pp_opt = function
+        | None -> "none"
+        | Some p -> Path.to_string p
+      in
+      printfn "%s: stdout=%s stderr=%s" label (pp_opt stdout_file) (pp_opt stderr_file)
+  in
+  print_files "before start";
+  run
+    (Running_jobs.start
+       id
+       (Pid.of_int_exn 1234)
+       ~description:(Pp.text "job")
+       ~started_at:(Time.of_ns 0)
+       ~stdout_file:(Some (Path.of_string "/tmp/job.stdout"))
+       ~stderr_file:(Some (Path.of_string "/tmp/job.stderr")));
+  print_files "while running";
+  run (stop id);
+  print_files "after stop";
+  [%expect
+    {|
+    before start: none
+    while running: stdout=/tmp/job.stdout stderr=/tmp/job.stderr
+    after stop: none |}]
 ;;

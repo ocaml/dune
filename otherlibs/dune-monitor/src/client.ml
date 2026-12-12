@@ -488,6 +488,88 @@ let server_info_refresh_loop s ~server_info_req =
     loop ()
 ;;
 
+let job_output_max_bytes = 16384
+let job_output_poll_interval = 1.0
+
+let job_output_loop s =
+  let prepared_req = ref None in
+  let prepare () =
+    match !prepared_req with
+    | Some res -> Lwt.return res
+    | None ->
+      let+ res =
+        Rpc_client.Versioned.prepare_request
+          s.client
+          Dune_rpc.Private.Public.Request.job_output
+      in
+      prepared_req := Some res;
+      res
+  in
+  let fetch id =
+    let* prepared = prepare_or_toast s ~label:"Job output peek" (prepare ()) in
+    match prepared with
+    | None ->
+      if is_active s then Monitor_state.clear_peeked_job_if s.state id;
+      Lwt.return_unit
+    | Some req ->
+      let* res =
+        Rpc_client.request
+          s.client
+          req
+          { Dune_rpc.Private.Job_output.Request.id; max_bytes = job_output_max_bytes }
+      in
+      (match res with
+       | Error { kind = Connection_dead; _ } -> Lwt.return_unit
+       | Error err ->
+         if is_active s
+         then (
+           Monitor_state.clear_peeked_job_if s.state id;
+           set_session_toast
+             s
+             Error
+             (Printf.sprintf
+                "Job output peek failed: %s"
+                (Dune_rpc.Private.Response.Error.message err)));
+         Lwt.return_unit
+       | Ok None ->
+         if is_active s then Monitor_state.clear_peeked_job_if s.state id;
+         Lwt.return_unit
+       | Ok (Some out) ->
+         if is_active s then Monitor_state.set_peeked_job_output s.state id out;
+         Lwt.return_unit)
+  in
+  let fetch_or_stop id =
+    if not (is_active s)
+    then Lwt.return `Stop
+    else pick_or_stop s [ Lwt.map (fun () -> `Done) (Lwt.protected (fetch id)) ]
+  in
+  let rec loop () =
+    if not (is_active s)
+    then Lwt.return_unit
+    else (
+      let waiters =
+        let change = Lwt.map (fun () -> `Changed) (Monitor_state.next_peek_job s.state) in
+        match Monitor_state.current_peeked_job_id s.state with
+        | None -> [ change ]
+        | Some _ ->
+          [ change; Lwt.map (fun () -> `Tick) (Lwt_unix.sleep job_output_poll_interval) ]
+      in
+      let* next = pick_or_stop s waiters in
+      match next with
+      | `Stop -> Lwt.return_unit
+      | `Changed | `Tick ->
+        (match Monitor_state.current_peeked_job_id s.state with
+         | None -> loop ()
+         | Some id ->
+           let* outcome = fetch_or_stop id in
+           (match outcome with
+            | `Stop -> Lwt.return_unit
+            | `Done -> loop ())))
+  in
+  Lwt.catch loop (fun exn ->
+    if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
+;;
+
 let run_session
       ~state
       ~plain
@@ -623,6 +705,7 @@ let run_session
                           Option.iter plain ~f:Plain.print_status)
                     in
                     let action_task = action_loop s in
+                    let job_output_task = job_output_loop s in
                     let ping_task =
                       match ping with
                       | None -> Lwt.return_unit
@@ -640,6 +723,7 @@ let run_session
                              [ disconnected_watcher
                              ; trace_task
                              ; action_task
+                             ; job_output_task
                              ; ping_task
                              ; server_info_refresh_task
                              ])

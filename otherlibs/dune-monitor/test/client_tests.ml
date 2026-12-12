@@ -1649,3 +1649,129 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
     quit_on_disconnect outcome: ok
     switch interrupted slow connect: true |}]
 ;;
+
+let%expect_test "run_session fetches live job_output when peeking and clears on None" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let job_id = Priv.Job.Id.create 7 in
+     let jobs_sent = ref false in
+     let output_calls = ref 0 in
+     let server =
+       serve_rpc
+         ~menu:(menu_with [ "job_output", 1 ])
+         ~build_dir:"/ws/_build"
+         server_chan
+         (fun oc -> function
+           | `Request (id, "poll/running-jobs", _) when not !jobs_sent ->
+             jobs_sent := true;
+             let payload =
+               Conv.to_sexp
+                 (Conv.option (Conv.list Priv.Job.Event.sexp))
+                 (Some [ Priv.Job.Event.Start (make_job 7 777 "ocamlopt slow.ml") ])
+             in
+             let+ () = reply_ok oc id payload in
+             `Continue
+           | `Request (id, "job_output", params) ->
+             let req =
+               match Conv.of_sexp Priv.Job_output.Request.sexp ~version:(0, 0) params with
+               | Ok r -> r
+               | Error _ -> Code_error.raise "invalid job_output request" []
+             in
+             incr output_calls;
+             printfn
+               "server got job_output call #%d for id=%d"
+               !output_calls
+               (Priv.Job.Id.to_int req.id);
+             let resp : Priv.Job_output.t option =
+               if !output_calls = 1
+               then
+                 Some
+                   { stdout = "compiling...\n"
+                   ; stderr = "warning 32\n"
+                   ; stdout_truncated = true
+                   ; stderr_truncated = false
+                   }
+               else None
+             in
+             let+ () =
+               reply_ok oc id (Conv.to_sexp (Conv.option Priv.Job_output.sexp) resp)
+             in
+             `Continue
+           | _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let driver =
+       let* _ = wait_lwd_until (Monitor_state.jobs state) (fun jobs -> jobs <> []) in
+       Monitor_state.set_peeked_job state (Some job_id);
+       let* peeked =
+         wait_lwd_until (Monitor_state.peeked_job state) (function
+           | Some { Monitor_state.Peeked_job.output = Some _; _ } -> true
+           | _ -> false)
+       in
+       (match peeked with
+        | Some { output = Some out; _ } ->
+          printfn
+            "peeked: stdout=%S (trunc=%b) stderr=%S (trunc=%b)"
+            out.stdout
+            out.stdout_truncated
+            out.stderr
+            out.stderr_truncated
+        | _ -> ());
+       (* Trigger second peek call -> server returns None, clearing peek *)
+       Monitor_state.set_peeked_job state (Some job_id);
+       let* _ = wait_lwd_until (Monitor_state.peeked_job state) Option.is_none in
+       printfn
+         "cleared after None: %b"
+         (Option.is_none (Monitor_state.current_peeked_job_id state));
+       wake_once quit wakeup_quit;
+       Lwt.return_unit
+     in
+     let+ _outcome, ((), ()) = Lwt.both session (Lwt.both server driver) in
+     ());
+  [%expect
+    {|
+    server got job_output call #1 for id=7
+    peeked: stdout="compiling...\n" (trunc=true) stderr="warning 32\n" (trunc=false)
+    server got job_output call #2 for id=7
+    cleared after None: true |}]
+;;
+
+let%expect_test "run_session shows toast when server does not support job_output" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let ready_p, wake_ready = Lwt.wait () in
+     let server =
+       serve_rpc ~menu:full_menu ~build_dir:"/ws/_build" server_chan (fun _oc -> function
+         | `Request (_, "poll/progress", _) ->
+           wake_once ready_p wake_ready;
+           Lwt.return `Continue
+         | _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let driver =
+       let* () = ready_p in
+       Monitor_state.set_peeked_job state (Some (Priv.Job.Id.create 9));
+       let* toast = wait_lwd_until (Monitor_state.toast state) Option.is_some in
+       (match toast with
+        | Some { Monitor_state.Toast.kind = Error; message } ->
+          printfn
+            "toast: %b"
+            (String.starts_with ~prefix:"Job output peek unsupported:" message)
+        | _ -> ());
+       printfn
+         "peek cleared after unsupported: %b"
+         (Option.is_none (Monitor_state.current_peeked_job_id state));
+       wake_once quit wakeup_quit;
+       Lwt.return_unit
+     in
+     let+ _outcome, ((), ()) = Lwt.both session (Lwt.both server driver) in
+     ());
+  [%expect
+    {|
+    toast: true
+    peek cleared after unsupported: true |}]
+;;

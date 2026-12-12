@@ -223,6 +223,19 @@ module Public = struct
     ;;
   end
 
+  module Job_output = struct
+    let v1 =
+      Decl.Request.make_current_gen
+        ~req:Job_output.Request.sexp
+        ~resp:(Conv.option Job_output.sexp)
+        ~version:1
+    ;;
+
+    let decl =
+      Decl.Request.make ~method_:(Method.Name.of_string "job_output") ~generations:[ v1 ]
+    ;;
+  end
+
   module Action_plugin = struct
     module Build_deps = struct
       type t =
@@ -298,6 +311,7 @@ module Public = struct
   let get_concurrency = Get_concurrency.decl
   let set_concurrency = Set_concurrency.decl
   let build = Build.decl
+  let job_output = Job_output.decl
 end
 
 module Server_side = struct
@@ -555,6 +569,7 @@ module Builtin = struct
     ; request Public.get_concurrency
     ; request Public.set_concurrency
     ; request Public.build
+    ; request Public.job_output
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

@@ -82,3 +82,99 @@ let%expect_test "rpc jobs after rebuild" =
     Stop 1
     Start 2 _build/default/foo |}]
 ;;
+
+let%expect_test "rpc job_output returns live output for running job" =
+  let rec wait_for_file path =
+    match Unix.stat path with
+    | _stat -> ()
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
+      Unix.sleepf 0.01;
+      wait_for_file path
+  in
+  let exec _pid =
+    run_client (fun client ->
+      let* () =
+        Fiber.return
+        @@ files
+             [ "dune-project", "(lang dune 3.10)"
+             ; ( "dune"
+               , {|
+                (rule
+                 (target foo)
+                 (deps bar)
+                 (alias runtest)
+                 (action
+                  (progn
+                   (system "printf 'live-stdout\n'; printf 'live-stderr\n' >&2; touch ready; while [ ! -f done ]; do sleep 0.02; done")
+                   (write-file foo "foo"))))
+                |}
+               )
+             ]
+      in
+      let* poll = poll_exn client Dune_rpc.Public.Sub.running_jobs in
+      let* job_output_req =
+        let+ res =
+          Client.Versioned.prepare_request client Dune_rpc.Public.Request.job_output
+        in
+        match res with
+        | Ok req -> req
+        | Error e -> raise (Dune_rpc.Version_error.E e)
+      in
+      let call_job_output ~id ~max_bytes =
+        let+ res =
+          Client.request
+            client
+            job_output_req
+            { Dune_rpc.Job_output.Request.id; max_bytes }
+        in
+        match res with
+        | Ok out -> out
+        | Error e -> raise (Dune_rpc.Response.Error.E e)
+      in
+      files [ "bar", "" ];
+      wait_for_file "_build/default/ready";
+      let* events = Client.Stream.next poll in
+      let job_id =
+        match events with
+        | Some [ Start job ] -> job.id
+        | _ -> Code_error.raise "expected single Start event" []
+      in
+      let* live = call_job_output ~id:job_id ~max_bytes:4096 in
+      (match live with
+       | None -> printfn "live: none"
+       | Some { stdout; stderr; stdout_truncated; stderr_truncated } ->
+         printfn
+           "live: stdout=%S (trunc=%b) stderr=%S (trunc=%b)"
+           stdout
+           stdout_truncated
+           stderr
+           stderr_truncated);
+      let* tail = call_job_output ~id:job_id ~max_bytes:12 in
+      (match tail with
+       | None -> printfn "tail: none"
+       | Some { stdout; stderr; stdout_truncated; stderr_truncated } ->
+         printfn
+           "tail: stdout=%S (trunc=%b) stderr=%S (trunc=%b)"
+           stdout
+           stdout_truncated
+           stderr
+           stderr_truncated);
+      files [ "_build/default/done", "" ];
+      let* stop_events = Client.Stream.next poll in
+      (match stop_events with
+       | Some [ Stop id ] when Job.Id.equal id job_id -> printfn "stopped"
+       | _ -> printfn "unexpected stop");
+      let* after = call_job_output ~id:job_id ~max_bytes:4096 in
+      (match after with
+       | None -> printfn "after stop: none"
+       | Some _ -> printfn "after stop: unexpected some");
+      Client.Stream.cancel poll)
+  in
+  run (fun () -> with_dune_watch ~watch_mode_args:[ "-w"; "@runtest" ] exec);
+  [%expect
+    {|
+    live: stdout="live-stdout\nlive-stderr\n" (trunc=false) stderr="" (trunc=false)
+    tail: stdout="live-stderr\n" (trunc=true) stderr="" (trunc=false)
+    stopped
+    after stop: none |}]
+;;

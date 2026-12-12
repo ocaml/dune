@@ -641,6 +641,19 @@ module Diagnostics_view = struct
 end
 
 module Jobs_view = struct
+  module Row = struct
+    type t =
+      | Running of Dune_rpc.Private.Job.Id.t
+      | Slow of int
+
+    let equal a b =
+      match a, b with
+      | Running a, Running b -> Dune_rpc.Private.Job.Id.equal a b
+      | Slow a, Slow b -> Int.equal a b
+      | Running _, Slow _ | Slow _, Running _ -> false
+    ;;
+  end
+
   let pp_to_single_line pp =
     Drawing.pp_to_plain_string ~margin:max_int pp
     |> Drawing.sanitize_string
@@ -734,10 +747,57 @@ module Jobs_view = struct
     | all -> all
   ;;
 
+  let render_stream_section ~label ~label_attr ~truncated text =
+    if String.is_empty text
+    then []
+    else (
+      let header =
+        if truncated
+        then Printf.sprintf "  [%s] (truncated)" label
+        else Printf.sprintf "  [%s]" label
+      in
+      let lines =
+        String.split_lines text
+        |> List.map ~f:(fun line ->
+          I.string A.empty ("    " ^ Drawing.sanitize_string line))
+      in
+      I.string label_attr header :: lines)
+  ;;
+
+  let render_peek_output output =
+    match output with
+    | None -> [ I.string dim_attr "    (loading output...)" ]
+    | Some
+        { Dune_rpc.Private.Job_output.stdout; stderr; stdout_truncated; stderr_truncated }
+      ->
+      let sections =
+        render_stream_section
+          ~label:"stdout"
+          ~label_attr:user_feedback_attr
+          ~truncated:stdout_truncated
+          stdout
+        @ render_stream_section
+            ~label:"stderr"
+            ~label_attr:error_attr
+            ~truncated:stderr_truncated
+            stderr
+      in
+      (match sections with
+       | [] -> [ I.string dim_attr "    (no captured output yet)" ]
+       | lines -> lines)
+  ;;
+
   let make ~state ~term_size =
     let scrollbox_state = Lwd.var Scrollbox.State.init in
-    let selected_id = Lwd.var None in
-    let expanded_id = Lwd.var None in
+    let selected_row = Lwd.var None in
+    let expanded_slow_id = Lwd.var None in
+    let sorted_jobs =
+      let+ jobs = Monitor_state.jobs state in
+      List.sort jobs ~compare:(fun a b ->
+        Float.compare
+          (Dune_rpc.Private.Job.started_at a)
+          (Dune_rpc.Private.Job.started_at b))
+    in
     let info_header =
       let+ jobs = Monitor_state.jobs state
       and+ server_info = Monitor_state.server_info state
@@ -776,31 +836,30 @@ module Jobs_view = struct
       | None, None -> None
     in
     let content =
-      let+ jobs = Monitor_state.jobs state
+      let+ jobs = sorted_jobs
       and+ active_procs = Monitor_state.active_processes state
       and+ slowest = Monitor_state.slowest_actions state
+      and+ peeked = Monitor_state.peeked_job state
       and+ now = Monitor_state.now state
-      and+ selected = Lwd.get selected_id
-      and+ expanded = Lwd.get expanded_id
+      and+ selected = Lwd.get selected_row
+      and+ expanded = Lwd.get expanded_slow_id
       and+ { Drawing.Size.width = w; _ } = term_size in
       let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
       let live_lines =
         match jobs with
         | [] -> [ I.string dim_attr "No running jobs." ]
         | jobs ->
-          let jobs =
-            List.sort jobs ~compare:(fun a b ->
-              Float.compare
-                (Dune_rpc.Private.Job.started_at a)
-                (Dune_rpc.Private.Job.started_at b))
-          in
           let header =
             I.string
               A.(st bold ++ fg yellow)
-              (Printf.sprintf "%-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
+              (Printf.sprintf " %-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
           in
           let rows =
-            List.map jobs ~f:(fun job ->
+            List.concat_map jobs ~f:(fun job ->
+              let id = Dune_rpc.Private.Job.id job in
+              let is_selected = Option.equal Row.equal selected (Some (Row.Running id)) in
+              let prefix = if is_selected then ">" else " " in
+              let row_attr = if is_selected then active_tab_attr else A.empty in
               let pid = Dune_rpc.Private.Job.pid job in
               let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
               let elapsed =
@@ -814,12 +873,23 @@ module Jobs_view = struct
                 | None -> ""
                 | Some proc -> format_active_meta proc
               in
-              I.hcat
-                [ I.string user_feedback_attr (Printf.sprintf "%-8d " pid)
-                ; I.string ok_attr (Printf.sprintf "%-9s " elapsed_str)
-                ; I.string A.empty desc
-                ; I.string dim_attr meta
-                ])
+              let row =
+                I.hcat
+                  [ I.string
+                      (if is_selected then active_tab_attr else user_feedback_attr)
+                      (Printf.sprintf "%s%-8d " prefix pid)
+                  ; I.string
+                      (if is_selected then active_tab_attr else ok_attr)
+                      (Printf.sprintf "%-9s " elapsed_str)
+                  ; I.string row_attr desc
+                  ; I.string (if is_selected then active_tab_attr else dim_attr) meta
+                  ]
+              in
+              match peeked with
+              | Some { Monitor_state.Peeked_job.id = peek_id; output }
+                when Dune_rpc.Private.Job.Id.equal peek_id id ->
+                row :: render_peek_output output
+              | _ -> [ row ])
           in
           header :: rule :: rows
       in
@@ -839,7 +909,7 @@ module Jobs_view = struct
           in
           let rows =
             List.concat_map actions ~f:(fun (a : Monitor_state.Slow_action.t) ->
-              let is_selected = Option.equal Int.equal selected (Some a.id) in
+              let is_selected = Option.equal Row.equal selected (Some (Row.Slow a.id)) in
               let is_expanded = Option.equal Int.equal expanded (Some a.id) in
               let prefix = if is_selected then ">" else " " in
               let wall = Trace_event.format_span a.dur in
@@ -884,16 +954,53 @@ module Jobs_view = struct
       Ui.atom (I.vcat (live_lines @ slow_lines))
     in
     let+ info_header = info_header
+    and+ jobs = sorted_jobs
     and+ slowest = Monitor_state.slowest_actions state
     and+ sb = Scrollbox.make scrollbox_state content in
-    let ids = List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id) in
-    let keyboard_handler =
-      handle_expandable_list_key
-        ~equal:Int.equal
-        ~ids
-        ~selected:selected_id
-        ~expanded:expanded_id
-        sb
+    let rows =
+      List.map jobs ~f:(fun job -> Row.Running (Dune_rpc.Private.Job.id job))
+      @ List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> Row.Slow a.id)
+    in
+    let keyboard_handler = function
+      | _, mods when has_ctrl_or_meta mods -> `Unhandled
+      | `ASCII (('n' | 'N') as c), _ ->
+        let dir = if Char.equal c 'n' then `Next else `Prev in
+        Lwd.set
+          selected_row
+          (step_selection ~equal:Row.equal ~dir rows (Lwd.peek selected_row));
+        `Handled
+      | `Enter, _ ->
+        let target =
+          match Lwd.peek selected_row, rows with
+          | Some row, rows when List.mem rows row ~equal:Row.equal -> Some row
+          | _, first :: _ ->
+            Lwd.set selected_row (Some first);
+            Some first
+          | _, [] -> None
+        in
+        (match target with
+         | None -> `Unhandled
+         | Some (Row.Running id) ->
+           let next =
+             if
+               Option.equal
+                 Dune_rpc.Private.Job.Id.equal
+                 (Monitor_state.current_peeked_job_id state)
+                 (Some id)
+             then None
+             else Some id
+           in
+           Monitor_state.set_peeked_job state next;
+           `Handled
+         | Some (Row.Slow id) ->
+           let next =
+             if Option.equal Int.equal (Lwd.peek expanded_slow_id) (Some id)
+             then None
+             else Some id
+           in
+           Lwd.set expanded_slow_id next;
+           `Handled)
+      | key -> scroll_keyboard_handler sb key
     in
     let body =
       match info_header with
@@ -1508,7 +1615,8 @@ module Modal = struct
     ; "Diagnostics: 'n'/'N', Enter, 'd' diff, 'o' open, 'y'/'Y' copy, 'm'/'w'"
     ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
     ; "Trace: Space pause/resume, 'c' cycle category filter"
-    ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
+    ; "Jobs: 'n'/'N' select row, Enter toggle live output peek / details"
+    ; "Builds: 'n'/'N' select row, Enter toggle details"
     ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
     ; "Concurrency: '+'/'-' adjust concurrency (-j)"
     ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"

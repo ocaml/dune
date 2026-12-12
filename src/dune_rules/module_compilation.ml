@@ -230,10 +230,10 @@ module Cm_files = struct
     { src; dst; obj; cmt; cms }
   ;;
 
-  let targets ~obj_dir ~cm_kind ~write_cmi m { src = _; dst; obj; cmt; cms } =
+  let targets ~obj_dir ~cm_kind ~declare_cmi m { src = _; dst; obj; cmt; cms } =
     let targets = dst :: List.filter_opt [ obj; cmt; cms ] in
     match cm_kind with
-    | (Lib_mode.Cm_kind.Ocaml Cmo | Melange Cmj) when write_cmi ->
+    | (Lib_mode.Cm_kind.Ocaml Cmo | Melange Cmj) when declare_cmi ->
       let cmi_kind = Lib_mode.Cm_kind.cmi cm_kind in
       Obj_dir.Module.cm_file_exn obj_dir m ~kind:cmi_kind :: targets
     | Ocaml (Cmi | Cmo | Cmx) | Melange (Cmi | Cmj) -> targets
@@ -423,7 +423,7 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
   | None, _ | _, None -> Memo.return ()
   | Some compiler, Some src ->
     let files = Cm_files.make cctx m ~cm_kind ~src in
-    let write_cmi =
+    let declare_cmi =
       if precompiled_cmi
       then false
       else (
@@ -436,7 +436,7 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
           && Module.kind m <> Impl_vmodule)
     in
     let* () =
-      Memo.when_ write_cmi (fun () -> copy_interface ~dir ~obj_dir ~sctx ~cm_kind m)
+      Memo.when_ declare_cmi (fun () -> copy_interface ~dir ~obj_dir ~sctx ~cm_kind m)
     in
     let rule_dir =
       let dune_version =
@@ -473,7 +473,7 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
           files
           m
     in
-    let file_targets = Cm_files.targets ~obj_dir ~cm_kind ~write_cmi m files in
+    let file_targets = Cm_files.targets ~obj_dir ~cm_kind ~declare_cmi m files in
     let can_go_in_shared_cache = cm_kind_can_go_in_shared_cache cm_kind in
     add_rule
       ~can_go_in_shared_cache

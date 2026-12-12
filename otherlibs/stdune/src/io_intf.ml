@@ -23,6 +23,11 @@ module type S = sig
     -> 'a
 
   val with_lexbuf_from_file : path -> f:(Lexing.lexbuf -> 'a) -> 'a
+
+  val lines_of_file
+    :  path
+    -> (string list, [ `Not_found | `Is_a_dir | `Other of exn ]) result
+
   val lines_of_file_exn : path -> string list
 
   (** Reads zero-separated strings from a file *)

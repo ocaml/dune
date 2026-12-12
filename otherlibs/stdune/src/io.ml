@@ -461,17 +461,18 @@ struct
     | _ | (exception Unix.Unix_error _) -> false
   ;;
 
+  let classify_read_error path exn =
+    match Unix.stat path with
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+    | { st_kind = S_DIR; _ } -> Error `Is_a_dir
+    | _ | (exception Unix.Unix_error _) -> Error (`Other exn)
+  ;;
+
   let read_file_text fn path =
-    let on_error exn =
-      match Unix.stat path with
-      | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
-      | { st_kind = S_DIR; _ } -> Error `Is_a_dir
-      | _ | (exception Unix.Unix_error _) -> Error (`Other exn)
-    in
     match with_file_in ~binary:false fn ~f:Fs_io.read_all_unless_large with
     | Ok s -> Ok s
-    | Error exn -> on_error exn
-    | exception exn -> on_error exn
+    | Error exn -> classify_read_error path exn
+    | exception exn -> classify_read_error path exn
   ;;
 
   let read_file ?(binary = true) fn =
@@ -520,7 +521,20 @@ struct
     | Error (`Other exn) -> raise exn
   ;;
 
-  let lines_of_file_exn fn = with_file_in fn ~f:input_lines ~binary:false
+  let lines_of_file fn =
+    match with_file_in fn ~f:input_lines ~binary:false with
+    | lines -> Ok lines
+    | exception exn -> classify_read_error (Path.to_string fn) exn
+  ;;
+
+  let lines_of_file_exn fn =
+    match lines_of_file fn with
+    | Ok lines -> lines
+    | Error `Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "open", Path.to_string fn))
+    | Error `Is_a_dir -> raise (Unix.Unix_error (Unix.EISDIR, "read", Path.to_string fn))
+    | Error (`Other exn) -> raise exn
+  ;;
+
   let zero_strings_of_file fn = with_file_in fn ~f:input_zero_separated ~binary:true
 
   let write_file ?(binary = true) ?perm ?(atomic = false) fn data =

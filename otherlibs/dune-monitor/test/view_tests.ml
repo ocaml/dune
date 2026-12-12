@@ -2108,3 +2108,81 @@ let%expect_test "y and Y copy diagnostic text and location via clipboard" =
     d_loc Y toast=true copy=src/main.ml:12:4
     help documents y/Y copy: true |}]
 ;;
+
+let%expect_test "Ctrl and Meta modifiers do not trigger plain key shortcuts" =
+  with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called ->
+    Monitor_state.set_connection state Connected;
+    let diag : Dune_rpc.Private.Diagnostic.t =
+      { (make_diag 1 "Sample error") with
+        promotion = [ { in_build = "_build/default/foo.ml"; in_source = "foo.ml" } ]
+      }
+    in
+    ignore (Monitor_state.apply_diagnostics state [ Add diag ]);
+    ignore (sample ());
+    let dispatch key = Renderer.dispatch_key renderer key in
+    let active_tab () =
+      Monitor_state.Tab.label (sample_lwd (Monitor_state.active_tab state))
+    in
+    let next_action_label () =
+      match try_next_action state with
+      | None -> "none"
+      | Some a -> show_action a
+    in
+    ignore (dispatch (`ASCII 'n', [ `Ctrl ]));
+    let after_ctrl_n = sample () in
+    printfn "Ctrl-n selected diag: %b" (has_text after_ctrl_n ">[-][1/1]");
+    press_char renderer 'n';
+    ignore (sample ());
+    ignore (dispatch (`ASCII 'p', [ `Meta ]));
+    printfn "Meta-p enqueued action: %s" (next_action_label ());
+    ignore (dispatch (`ASCII '2', [ `Ctrl ]));
+    printfn "after Ctrl-2 tab: %s" (active_tab ());
+    Monitor_state.set_active_tab state Diagnostics;
+    ignore (sample ());
+    ignore (dispatch (`Tab, [ `Ctrl ]));
+    printfn "after Ctrl-Tab tab: %s" (active_tab ());
+    Monitor_state.set_active_tab state Diagnostics;
+    ignore (sample ());
+    ignore (dispatch (`ASCII 'X', [ `Ctrl ]));
+    printfn "Ctrl-X opened shutdown modal: %b" (has_text (sample ()) "Confirm Shutdown");
+    press renderer `Escape;
+    ignore (sample ());
+    press_char renderer 'X';
+    ignore (sample ());
+    ignore (dispatch (`ASCII 'X', [ `Ctrl ]));
+    printfn
+      "Ctrl-X confirmed shutdown: %s (modal open: %b)"
+      (next_action_label ())
+      (has_text (sample ()) "Confirm Shutdown");
+    press renderer `Escape;
+    ignore (sample ());
+    press_char renderer 'I';
+    ignore (sample ());
+    ignore (dispatch (`ASCII 'q', [ `Ctrl ]));
+    printfn "Ctrl-q left Server Info open: %b" (has_text (sample ()) "Server Info");
+    press renderer `Escape;
+    ignore (sample ());
+    ignore (dispatch (`ASCII 'q', [ `Ctrl ]));
+    printfn "Ctrl-q triggered quit: %b" !quit_called;
+    ignore (dispatch (`Tab, [ `Shift ]));
+    printfn "after Shift-Tab tab: %s" (active_tab ());
+    Monitor_state.set_active_tab state Diagnostics;
+    ignore (sample ());
+    type_text renderer "/abc";
+    ignore (sample ());
+    ignore (dispatch (`ASCII 'u', [ `Ctrl ]));
+    printfn "Ctrl-U cleared filter: %b" (has_text (sample ()) "Filter: _"));
+  [%expect
+    {|
+    Ctrl-n selected diag: true
+    Meta-p enqueued action: promote:foo.ml
+    after Ctrl-2 tab: Jobs
+    after Ctrl-Tab tab: Jobs
+    Ctrl-X opened shutdown modal: true
+    Ctrl-X confirmed shutdown: shutdown (modal open: false)
+    Ctrl-q left Server Info open: false
+    Ctrl-q triggered quit: true
+    after Shift-Tab tab: Builds
+    Ctrl-U cleared filter: true
+    |}]
+;;

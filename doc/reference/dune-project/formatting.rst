@@ -5,24 +5,22 @@ formatting
 
    .. versionadded:: 2.0
 
-   Control automatic formatting. Several forms are accepted:
+   Control automatic formatting. By default, formatting is enabled for all
+   languages. To disable it completely (as in language 1.x), use:
 
-   - To disable automatic formatting completely (equivalent to the behavior in
-     language 1.x):
+   .. code:: dune
 
-     .. code:: dune
+      (formatting disabled)
 
-        (formatting disabled)
+   .. describe:: (enabled_for <language> ...)
 
-   - To restrict the languages that are considered for formatting:
+      Restrict formatting to the listed languages. Each `<language>` is either
+      ``dune`` (for ``dune`` files) or a :term:`dialect` name. For example:
 
-     .. code:: dune
+      .. code:: dune
 
-        (formatting
-         (enabled_for <languages>))
-
-     The list of `<languages>` can be either ``dune`` (formatting of ``dune``
-     files) or a :term:`dialect` name.
+         (formatting
+          (enabled_for dune ocaml))
 
    .. seealso:: :doc:`/howto/formatting`
 

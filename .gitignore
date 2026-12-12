@@ -37,6 +37,7 @@ start/
 
 .claude/
 .codex
+/.pi/
 .scratch/
 
 perf.data

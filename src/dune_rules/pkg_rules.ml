@@ -634,6 +634,14 @@ module Action_expander = struct
       String_expander.Memo.expand ~dir:t.paths.source_dir ~f:(expand_pform_exn t)
     ;;
 
+    let expand_pform_deferred_concat t sw =
+      String_expander.Memo.expand_result_deferred_concat
+        sw
+        ~mode:Single
+        ~f:(fun ~source pform -> expand_pform_exn t ~source pform >>| Result.ok)
+      >>| Result.ok_exn
+    ;;
+
     let value_to_string ~(paths : Path.t Paths.t) ~dir (value : Value.t) =
       match value with
       | String s -> s
@@ -645,13 +653,7 @@ module Action_expander = struct
     ;;
 
     let expand_pform_str t sw =
-      let+ parts =
-        String_expander.Memo.expand_result_deferred_concat
-          sw
-          ~mode:Single
-          ~f:(fun ~source pform -> expand_pform_exn t ~source pform >>| Result.ok)
-        >>| Result.ok_exn
-      in
+      let+ parts = expand_pform_deferred_concat t sw in
       Value.Deferred_concat.parts parts
       |> List.map ~f:(value_to_string ~paths:t.paths ~dir:t.paths.source_dir)
       |> String.concat ~sep:""
@@ -860,6 +862,15 @@ module Action_expander = struct
     ;;
   end
 
+  let run_with_path_arg arg =
+    Value.Deferred_concat.parts arg
+    |> Array.Immutable.of_list_map ~f:(fun (arg : Value.t) ->
+      match arg with
+      | String s -> Run_with_path.Spec.String s
+      | Path p | Dir p -> Path p
+      | Jobs jobs -> Jobs jobs)
+  ;;
+
   let rec expand (action : Dune_lang.Action.t) ~(expander : Expander.t) =
     let dir = expander.paths.source_dir in
     match action with
@@ -893,13 +904,7 @@ module Action_expander = struct
            Expander.expand_exe_value expander prog ~loc:prog_loc
          and+ depexts = Expander.filtered_depexts expander in
          let args =
-           Array.Immutable.of_list_map args ~f:(fun (_loc, arg) ->
-             Value.Deferred_concat.parts arg
-             |> Array.Immutable.of_list_map ~f:(fun (arg : Value.t) ->
-               match arg with
-               | String s -> Run_with_path.Spec.String s
-               | Path p | Dir p -> Path p
-               | Jobs jobs -> Jobs jobs))
+           Array.Immutable.of_list_map args ~f:(fun (_loc, arg) -> run_with_path_arg arg)
          in
          let ocamlfind_destdir = (Lazy.force expander.paths.install_roots).lib_root in
          Run_with_path.action
@@ -911,9 +916,25 @@ module Action_expander = struct
     | Progn t ->
       let+ args = Memo.parallel_map t ~f:(expand ~expander) in
       Action.Progn args
-    | System arg ->
-      let+ arg = Expander.expand_pform_str expander arg in
-      Action.System arg
+    | System arg_sw ->
+      let+ arg = Expander.expand_pform_deferred_concat expander arg_sw
+      and+ depexts = Expander.filtered_depexts expander in
+      let prog, shell_arg =
+        Env_path.system_shell_exn ~needed_to:"interpret (system ...) actions"
+      in
+      let args =
+        Array.Immutable.of_list
+          [ Array.Immutable.of_list [ Run_with_path.Spec.String shell_arg ]
+          ; run_with_path_arg arg
+          ]
+      in
+      let ocamlfind_destdir = (Lazy.force expander.paths.install_roots).lib_root in
+      Run_with_path.action
+        ~depexts
+        ~pkg:(expander.paths.name, String_with_vars.loc arg_sw)
+        (Ok prog)
+        args
+        ~ocamlfind_destdir
     | Patch p ->
       let+ patch =
         Expander.expand_pform_gen ~mode:Single expander p >>| Value.to_path ~dir

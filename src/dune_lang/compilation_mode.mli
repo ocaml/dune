@@ -4,6 +4,7 @@ type t =
   | Ocaml
   | Melange
 
+val all : t list
 val of_lib_mode : Lib_mode.t -> t
 val equal : t -> t -> bool
 val repr : t Repr.t

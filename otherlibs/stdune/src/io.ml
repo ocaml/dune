@@ -502,7 +502,7 @@ struct
     | Error (`Other exn) -> raise exn
   ;;
 
-  let lines_of_file fn = with_file_in fn ~f:input_lines ~binary:false
+  let lines_of_file_exn fn = with_file_in fn ~f:input_lines ~binary:false
   let zero_strings_of_file fn = with_file_in fn ~f:input_zero_separated ~binary:true
 
   let write_file ?(binary = true) ?perm ?(atomic = false) fn data =

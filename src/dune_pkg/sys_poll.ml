@@ -98,7 +98,7 @@ let os ~path =
 ;;
 
 let maybe_read_lines p =
-  match Io.String_path.lines_of_file p with
+  match Io.String_path.lines_of_file_exn p with
   | s -> Some s
   | exception Sys_error _ -> None
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797114847440,
+  "lastUpdate": 1797115636563,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727659,6 +727659,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4047677824266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ddeb6052c05f5944f82358042eb37635d5c9315",
+          "message": "fix(merlin): build Melange indexes with @ocaml-index (#17897)\n\nInclude existing Melange indexes alongside OCaml indexes when building\n`@ocaml-index`. Fixes the regression covered by #17894.\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-12T22:21:32Z",
+          "tree_id": "15540b1f7ac6baf6e1562222a96bdf302c83de0d",
+          "url": "https://github.com/ocaml/dune/commit/1ddeb6052c05f5944f82358042eb37635d5c9315"
+        },
+        "date": 1797115232584,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.574714811246667,
             "unit": "seconds"
           }
         ]

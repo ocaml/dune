@@ -77,6 +77,7 @@ The Rocq theory stanza is very similar in form to the OCaml
      (rocqdoc_footer <rocqdoc_footer>)
      (timing <blang expression>)
      (profiling <blang expression>)
+     (interface_deps <ordered_set_lang>)
      (no_corelib)
      (mode <rocq_build_mode>)
      (theories <rocq_theories>))
@@ -178,6 +179,30 @@ The semantics of the fields are:
   ``true``. These fields take precedence over the corresponding fields in the
   active ``env`` profile. If omitted, the ``env`` values are used, defaulting
   to ``false``. See :ref:`rocq-env` for the output file names and details.
+
+  .. versionadded:: 3.26
+
+- ``(interface_deps <ordered_set_lang>)`` lists the modules of the theory
+  whose compilation depends on the *interfaces* of the ``.vo`` files they
+  import, rather than on their full contents. ``:standard`` stands for all the
+  modules of the theory, so ``(interface_deps :standard)`` applies to every
+  module and ``(interface_deps :standard \ M)`` to every module but ``M``.
+
+  The interface of a ``.vo`` file is everything in it except the bodies of
+  opaque constants, such as proofs ended with ``Qed``, which Rocq loads only
+  when a command asks for them. With this field, a change to a proof alone
+  does not recompile the modules that import the changed module, while a
+  change to a statement, a transparent definition or anything else of the
+  interface still does. Dune writes the interface of a module ``A`` of a
+  theory with this field to ``A.vo.iface``; an imported ``.vo`` of a theory
+  without the field, or of an installed theory, is depended on in full.
+
+  A module that forces the body of an imported opaque constant must not be
+  listed: Dune would not recompile it when only that body changes. Commands
+  that do so include ``Print Assumptions``, ``Print`` of an opaque constant,
+  and plugins that read proof terms. A module that has an ``.expected`` output
+  file is always compiled against the full ``.vo`` files it imports, and so is
+  the ``rocq.extraction`` stanza.
 
   .. versionadded:: 3.26
 

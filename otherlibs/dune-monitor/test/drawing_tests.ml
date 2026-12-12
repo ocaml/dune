@@ -328,3 +328,87 @@ let%expect_test "drawing handles embedded newlines in Pp.verbatim and Pp.char" =
     |a|
     |b| |}]
 ;;
+
+let%expect_test "clipboard base64, OSC 52, truncation, format_loc, and write_osc52" =
+  let module Clipboard = Dune_monitor.Clipboard in
+  List.iter
+    [ "", ""
+    ; "f", "Zg=="
+    ; "fo", "Zm8="
+    ; "foo", "Zm9v"
+    ; "foob", "Zm9vYg=="
+    ; "fooba", "Zm9vYmE="
+    ; "foobar", "Zm9vYmFy"
+    ; "\x00\xff\x80", "AP+A"
+    ; "café", "Y2Fmw6k="
+    ]
+    ~f:(fun (input, expected) ->
+      let actual = Clipboard.base64_encode input in
+      assert (String.equal actual expected));
+  printfn "base64 vectors ok: true";
+  let std_seq = Clipboard.osc52_sequence ~tmux:false "hello" in
+  let tmux_seq = Clipboard.osc52_sequence ~tmux:true "hello" in
+  printfn "standard: %S" std_seq;
+  printfn "tmux: %S" tmux_seq;
+  let huge_ascii = String.make (Clipboard.max_bytes + 128) 'a' in
+  let expected_ascii =
+    Clipboard.osc52_sequence ~tmux:false (String.make Clipboard.max_bytes 'a')
+  in
+  printfn
+    "ascii >64KiB truncated: %b"
+    (String.equal (Clipboard.osc52_sequence ~tmux:false huge_ascii) expected_ascii);
+  let utf8_boundary = String.make (Clipboard.max_bytes - 1) 'a' ^ "é" in
+  let expected_utf8 =
+    Clipboard.osc52_sequence ~tmux:false (String.make (Clipboard.max_bytes - 1) 'a')
+  in
+  printfn
+    "utf8 boundary truncated cleanly: %b"
+    (String.equal (Clipboard.osc52_sequence ~tmux:false utf8_boundary) expected_utf8);
+  let mk_loc ~fname ~lnum ~bol ~cnum : Lexbuf.Loc.t =
+    let pos =
+      { Lexing.pos_fname = fname; pos_lnum = lnum; pos_bol = bol; pos_cnum = cnum }
+    in
+    { Lexbuf.Loc.start = pos; stop = pos }
+  in
+  let show_loc label loc =
+    let res = Option.value (Clipboard.format_loc loc) ~default:"none" in
+    printfn "%s: %s" label res
+  in
+  show_loc "file:line:col" (mk_loc ~fname:"src/foo.ml" ~lnum:12 ~bol:10 ~cnum:13);
+  show_loc "col 1" (mk_loc ~fname:"src/foo.ml" ~lnum:12 ~bol:0 ~cnum:0);
+  show_loc "col <= 0" (mk_loc ~fname:"src/foo.ml" ~lnum:12 ~bol:5 ~cnum:0);
+  show_loc "line <= 0" (mk_loc ~fname:"src/foo.ml" ~lnum:0 ~bol:0 ~cnum:0);
+  show_loc "empty fname" (mk_loc ~fname:"" ~lnum:12 ~bol:0 ~cnum:0);
+  show_loc "blank fname" (mk_loc ~fname:"   " ~lnum:12 ~bol:0 ~cnum:0);
+  let r, w = Unix.pipe () in
+  Fun.protect
+    ~finally:(fun () ->
+      Unix.close r;
+      Unix.close w)
+    (fun () ->
+       Lwt_main.run (Clipboard.write_osc52 w ~tmux:false "hello");
+       let buf = Bytes.create 64 in
+       let n = Unix.read r buf 0 64 in
+       let got = Bytes.sub_string buf ~pos:0 ~len:n in
+       printfn "pipe write exact: %b" (String.equal got std_seq));
+  let r2, w2 = Unix.pipe () in
+  Unix.close r2;
+  Unix.close w2;
+  Lwt_main.run (Clipboard.write_osc52 w2 ~tmux:false "ignored");
+  printfn "closed fd handled gracefully: true";
+  [%expect
+    {|
+    base64 vectors ok: true
+    standard: "\027]52;c;aGVsbG8=\007"
+    tmux: "\027Ptmux;\027\027]52;c;aGVsbG8=\007\027\\"
+    ascii >64KiB truncated: true
+    utf8 boundary truncated cleanly: true
+    file:line:col: src/foo.ml:12:4
+    col 1: src/foo.ml:12:1
+    col <= 0: src/foo.ml:12
+    line <= 0: src/foo.ml
+    empty fname: none
+    blank fname: none
+    pipe write exact: true
+    closed fd handled gracefully: true |}]
+;;

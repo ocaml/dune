@@ -651,7 +651,7 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
          then Lwt.return (List.rev acc)
          else
            let* a = Monitor_state.next_action state in
-           drain (n - 1) (Option.value_exn a :: acc)
+           drain (n - 1) (a :: acc)
        in
        let+ actions = drain 6 [] in
        printfn "actions: %s" (List.map actions ~f:show_action |> String.concat ~sep:", ")));
@@ -1162,9 +1162,7 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
     ignore (Renderer.dispatch_key renderer (`ASCII 'j', []));
     ignore (sample ());
     ignore (Renderer.dispatch_key renderer (`Enter, []));
-    let chosen =
-      Lwt_main.run (Monitor_state.next_workspace_switch state) |> Option.value_exn
-    in
+    let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
     printfn
       "switched to: %s (pid %d)"
       (Path.External.to_string chosen.root)
@@ -1231,7 +1229,7 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
     (* Select d_loc and press e -> queues loc *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
     ignore (Renderer.dispatch_key renderer (`ASCII 'e', []));
-    let queued = Lwt_main.run (Monitor_state.next_open_loc state) |> Option.value_exn in
+    let queued = Lwt_main.run (Monitor_state.next_open_loc state) in
     printfn "queued loc: %s:%d" queued.start.pos_fname queued.start.pos_lnum);
   [%expect
     {|
@@ -1538,9 +1536,8 @@ let%expect_test "shutdown confirmation cancels on pane keys instead of staying a
     ignore (sample ());
     let pending =
       match Lwt.state (Monitor_state.next_action state) with
-      | Lwt.Return (Some Monitor_state.Action.Shutdown) -> "shutdown"
-      | Lwt.Return (Some _) -> "other"
-      | Lwt.Return None -> "eof"
+      | Lwt.Return Monitor_state.Action.Shutdown -> "shutdown"
+      | Lwt.Return _ -> "other"
       | Lwt.Sleep -> "none"
       | Lwt.Fail _ -> "fail"
     in
@@ -1589,9 +1586,8 @@ let%expect_test
          ignore (Renderer.dispatch_key renderer (`ASCII 'p', []));
          let p_action =
            match Lwt.state (Monitor_state.next_action state) with
-           | Lwt.Return (Some (Monitor_state.Action.Promote_files _)) -> "promote"
-           | Lwt.Return (Some _) -> "other"
-           | Lwt.Return None -> "eof"
+           | Lwt.Return (Monitor_state.Action.Promote_files _) -> "promote"
+           | Lwt.Return _ -> "other"
            | Lwt.Sleep -> "none"
            | Lwt.Fail _ -> "fail"
          in
@@ -1659,9 +1655,7 @@ let%expect_test "workspace switcher clamps selection on shrink and captures mous
     ignore (sample ());
     ignore (Renderer.dispatch_key renderer (`Enter, []));
     ignore (sample ());
-    let chosen =
-      Lwt_main.run (Monitor_state.next_workspace_switch state) |> Option.value_exn
-    in
+    let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
     printfn "chosen after shrink+k: %s" (Path.External.to_string chosen.root);
     (* Open Workspace_switcher and click [?] button at (1, 0) *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
@@ -1875,8 +1869,15 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
     (* Open Server Info modal with 'I' *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'I', []));
     let modal_lines = sample () in
-    let refresh1 = Lwt_main.run (Monitor_state.next_server_info_refresh state) in
-    printfn "opening modal queued refresh: %b" (Option.is_some refresh1);
+    let refresh_queued () =
+      let p = Monitor_state.next_server_info_refresh state in
+      match Lwt.state p with
+      | Lwt.Return () -> true
+      | Lwt.Sleep | Lwt.Fail _ ->
+        Lwt.cancel p;
+        false
+    in
+    printfn "opening modal queued refresh: %b" (refresh_queued ());
     printfn "modal title visible: %b" (has_text modal_lines "Server Info");
     printfn
       "modal shows mode and concurrency: %b"
@@ -1895,8 +1896,7 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
        && has_text modal_lines "- ocamllsp");
     (* Pressing 'r' inside modal queues another refresh *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'r', []));
-    let refresh2 = Lwt_main.run (Monitor_state.next_server_info_refresh state) in
-    printfn "r inside modal queued refresh: %b" (Option.is_some refresh2);
+    printfn "r inside modal queued refresh: %b" (refresh_queued ());
     (* Pressing 'q' closes modal without quitting *)
     ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
     let after_q = sample () in
@@ -1948,7 +1948,7 @@ let%expect_test "live concurrency display and +/- keybindings" =
     let next_action () =
       let p = Monitor_state.next_action state in
       match Lwt.state p with
-      | Lwt.Return (Some a) -> Some a
+      | Lwt.Return a -> Some a
       | _ ->
         Lwt.cancel p;
         None
@@ -2071,7 +2071,7 @@ let%expect_test "b opens build target prompt with editing, presets, cancel, and 
     let after_submit = sample () in
     printfn "submit closed modal: %b" (not (has_text after_submit "Build Targets"));
     let show = function
-      | Some (Monitor_state.Action.Build_targets ts) -> String.concat ~sep:", " ts
+      | Monitor_state.Action.Build_targets ts -> String.concat ~sep:", " ts
       | _ -> "unexpected"
     in
     let a1 = Lwt_main.run (Monitor_state.next_action state) in
@@ -2108,7 +2108,7 @@ let%expect_test "Unicode target input round-trips and backspaces" =
     printfn "prompt exact: %b" (has_text (sample ()) ("Target(s): " ^ text ^ "_"));
     key (`Enter, []);
     (match Lwt.state (Monitor_state.next_action state) with
-     | Lwt.Return (Some (Monitor_state.Action.Build_targets actual)) ->
+     | Lwt.Return (Monitor_state.Action.Build_targets actual) ->
        printfn "queued: %s" (String.concat ~sep:", " actual);
        printfn "round-trip exact: %b" (List.equal String.equal targets actual)
      | _ -> print_endline "no build targets queued");

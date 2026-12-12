@@ -278,8 +278,8 @@ let run ~state ~quit ~on_quit =
                   ]
               in
               match next with
-              | `Quit | `Open None -> Lwt.return_unit
-              | `Open (Some loc) ->
+              | `Quit -> Lwt.return_unit
+              | `Open loc ->
                 let workspace_root =
                   match Monitor_state.current_workspace_root state with
                   | Some root -> root

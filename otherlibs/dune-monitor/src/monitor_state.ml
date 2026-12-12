@@ -237,6 +237,52 @@ type completed_timing =
   ; action_duration : Time.Span.t
   }
 
+module Async_queue = struct
+  type 'a t =
+    { queue : 'a Queue.t
+    ; cond : unit Lwt_condition.t
+    }
+
+  let create () = { queue = Queue.create (); cond = Lwt_condition.create () }
+
+  let push t x =
+    Queue.push t.queue x;
+    Lwt_condition.signal t.cond ()
+  ;;
+
+  let clear t = Queue.clear t.queue
+
+  let rec pop t =
+    match Queue.pop t.queue with
+    | Some x -> Lwt.return x
+    | None -> Lwt.bind (Lwt_condition.wait t.cond) (fun () -> pop t)
+  ;;
+end
+
+module Signal = struct
+  type t =
+    { mutable pending : bool
+    ; cond : unit Lwt_condition.t
+    }
+
+  let create () = { pending = false; cond = Lwt_condition.create () }
+
+  let trigger t =
+    t.pending <- true;
+    Lwt_condition.signal t.cond ()
+  ;;
+
+  let clear t = t.pending <- false
+
+  let rec wait t =
+    if t.pending
+    then (
+      t.pending <- false;
+      Lwt.return_unit)
+    else Lwt.bind (Lwt_condition.wait t.cond) (fun () -> wait t)
+  ;;
+end
+
 type t =
   { connection : Connection.t Lwd.var
   ; progress : Progress.t Lwd.var
@@ -257,27 +303,19 @@ type t =
   ; active_tab : Tab.t Lwd.var
   ; now : Time.t Lwd.var
   ; toast : Toast.t option Lwd.var
-  ; action_queue : Action.t Queue.t
-  ; mutable action_waiter : Action.t option Lwt.u option
+  ; actions : Action.t Async_queue.t
   ; rpc_health : Rpc_health.t Lwd.var
   ; server_info : Server_info.t option Lwd.var
-  ; mutable server_info_refresh_pending : bool
-  ; mutable server_info_refresh_waiter : unit option Lwt.u option
+  ; server_info_refresh : Signal.t
   ; concurrency : int option Lwd.var
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
-  ; workspace_switch_stream : Workspace_registry.Instance.t Lwt_stream.t
-  ; push_workspace_switch : Workspace_registry.Instance.t option -> unit
-  ; workspaces_refresh_stream : unit Lwt_stream.t
-  ; push_workspaces_refresh : unit option -> unit
-  ; open_loc_stream : Lexbuf.Loc.t Lwt_stream.t
-  ; push_open_loc : Lexbuf.Loc.t option -> unit
+  ; workspace_switches : Workspace_registry.Instance.t Async_queue.t
+  ; workspaces_refresh : Signal.t
+  ; open_locs : Lexbuf.Loc.t Async_queue.t
   }
 
 let create () =
-  let workspace_switch_stream, push_workspace_switch = Lwt_stream.create () in
-  let workspaces_refresh_stream, push_workspaces_refresh = Lwt_stream.create () in
-  let open_loc_stream, push_open_loc = Lwt_stream.create () in
   { connection = Lwd.var (Connection.Waiting { attempt = 0 })
   ; progress = Lwd.var Progress.Waiting
   ; last_in_progress = None
@@ -297,21 +335,16 @@ let create () =
   ; active_tab = Lwd.var Tab.Diagnostics
   ; now = Lwd.var (Time.now ())
   ; toast = Lwd.var None
-  ; action_queue = Queue.create ()
-  ; action_waiter = None
+  ; actions = Async_queue.create ()
   ; rpc_health = Lwd.var Rpc_health.Unknown
   ; server_info = Lwd.var None
-  ; server_info_refresh_pending = false
-  ; server_info_refresh_waiter = None
+  ; server_info_refresh = Signal.create ()
   ; concurrency = Lwd.var None
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
-  ; workspace_switch_stream
-  ; push_workspace_switch
-  ; workspaces_refresh_stream
-  ; push_workspaces_refresh
-  ; open_loc_stream
-  ; push_open_loc
+  ; workspace_switches = Async_queue.create ()
+  ; workspaces_refresh = Signal.create ()
+  ; open_locs = Async_queue.create ()
   }
 ;;
 
@@ -330,31 +363,14 @@ let set_toast t toast = Lwd.set t.toast toast
 
 let enqueue_action t action =
   match Lwd.peek t.connection with
-  | Connected ->
-    (match t.action_waiter with
-     | Some waiter ->
-       t.action_waiter <- None;
-       Lwt.wakeup_later waiter (Some action)
-     | None -> Queue.push t.action_queue action)
+  | Connected -> Async_queue.push t.actions action
   | Waiting _ | Disconnected ->
     set_toast
       t
       (Some { Toast.kind = Error; message = "Not connected to Dune RPC server." })
 ;;
 
-let next_action t =
-  match Queue.pop t.action_queue with
-  | Some action -> Lwt.return_some action
-  | None ->
-    let p, u = Lwt.task () in
-    t.action_waiter <- Some u;
-    Lwt.on_cancel p (fun () ->
-      match t.action_waiter with
-      | Some cur when cur == u -> t.action_waiter <- None
-      | Some _ | None -> ());
-    p
-;;
-
+let next_action t = Async_queue.pop t.actions
 let rpc_health t = Lwd.get t.rpc_health
 
 let set_rpc_health t health =
@@ -369,29 +385,8 @@ let set_server_info t info =
   then Lwd.set t.server_info info
 ;;
 
-let request_server_info_refresh t =
-  match t.server_info_refresh_waiter with
-  | Some waiter ->
-    t.server_info_refresh_waiter <- None;
-    Lwt.wakeup_later waiter (Some ())
-  | None -> t.server_info_refresh_pending <- true
-;;
-
-let next_server_info_refresh t =
-  if t.server_info_refresh_pending
-  then (
-    t.server_info_refresh_pending <- false;
-    Lwt.return_some ())
-  else (
-    let p, u = Lwt.task () in
-    t.server_info_refresh_waiter <- Some u;
-    Lwt.on_cancel p (fun () ->
-      match t.server_info_refresh_waiter with
-      | Some cur when cur == u -> t.server_info_refresh_waiter <- None
-      | Some _ | None -> ());
-    p)
-;;
-
+let request_server_info_refresh t = Signal.trigger t.server_info_refresh
+let next_server_info_refresh t = Signal.wait t.server_info_refresh
 let concurrency t = Lwd.get t.concurrency
 let current_concurrency t = Lwd.peek t.concurrency
 
@@ -415,12 +410,12 @@ let current_workspace_root t = Lwd.peek t.workspace_root
 let set_workspace_root t root = Lwd.set t.workspace_root root
 let workspaces t = Lwd.get t.workspaces
 let set_workspaces t ws = Lwd.set t.workspaces ws
-let request_workspace_switch t inst = t.push_workspace_switch (Some inst)
-let next_workspace_switch t = Lwt_stream.get t.workspace_switch_stream
-let request_workspaces_refresh t = t.push_workspaces_refresh (Some ())
-let next_workspaces_refresh t = Lwt_stream.get t.workspaces_refresh_stream
-let request_open_loc t loc = t.push_open_loc (Some loc)
-let next_open_loc t = Lwt_stream.get t.open_loc_stream
+let request_workspace_switch t inst = Async_queue.push t.workspace_switches inst
+let next_workspace_switch t = Async_queue.pop t.workspace_switches
+let request_workspaces_refresh t = Signal.trigger t.workspaces_refresh
+let next_workspaces_refresh t = Signal.wait t.workspaces_refresh
+let request_open_loc t loc = Async_queue.push t.open_locs loc
+let next_open_loc t = Async_queue.pop t.open_locs
 
 let set_connection t conn =
   (match (conn : Connection.t) with
@@ -505,8 +500,8 @@ let clear_rpc_state t =
   set_rpc_health t Unknown;
   set_server_info t None;
   set_concurrency t None;
-  Queue.clear t.action_queue;
-  t.server_info_refresh_pending <- false
+  Async_queue.clear t.actions;
+  Signal.clear t.server_info_refresh
 ;;
 
 let set_trace_path t trace_path =

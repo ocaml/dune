@@ -22,7 +22,7 @@ let kind_tag (ev : Trace_event.t) =
 
 let () =
   let path = Sys.argv.(1) in
-  let data = Result.ok_exn (Io.String_path.read_file path) in
+  let data = Io.String_path.read_file_exn path in
   let parser = Trace_tailer.Parser.create () in
   let events =
     Trace_tailer.Parser.feed

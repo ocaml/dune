@@ -57,8 +57,10 @@ let read t file =
     let file = Path.append_local dir file in
     (match Io.read_file ~binary:true file with
      | Ok s -> Some s
-     | Error (Unix.Unix_error (ENOENT, _, _)) -> None
-     | Error exn -> raise exn)
+     | Error `Not_found -> None
+     | Error `Is_a_dir ->
+       Code_error.raise "mount file is a directory" [ "file", Path.to_dyn file ]
+     | Error (`Other exn) -> raise exn)
 ;;
 
 let stat t path =

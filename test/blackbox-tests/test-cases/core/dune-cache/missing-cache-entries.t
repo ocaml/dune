@@ -82,5 +82,5 @@ Populate it to avoid the binary reader's empty-file fast path.
   $ mkdir metadata-directory
   $ touch metadata-directory/entry
   $ dune internal cache-metadata metadata-directory
-  Error: Unix.Unix_error(Unix.EISDIR, "read", "")
+  Error: Failure("cache file is a directory")
   [1]

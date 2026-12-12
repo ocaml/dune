@@ -437,16 +437,57 @@ struct
       f lb)
   ;;
 
+  let is_dir path =
+    match Unix.stat path with
+    | { st_kind = S_DIR; _ } -> true
+    | _ | (exception Unix.Unix_error _) -> false
+  ;;
+
+  let read_file_text path =
+    match Unix.openfile path [ O_RDONLY; O_CLOEXEC ] 0 with
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+    | exception Unix.Unix_error (Unix.EACCES, _, _) when Stdlib.Sys.win32 && is_dir path
+      -> Error `Is_a_dir
+    | exception exn -> Error (`Other exn)
+    | fd ->
+      let on_error exn =
+        match Unix.fstat fd with
+        | { st_kind = S_DIR; _ } -> Error `Is_a_dir
+        | _ | (exception Unix.Unix_error _) -> Error (`Other exn)
+      in
+      (match Unix.in_channel_of_descr fd with
+       | exception exn ->
+         let res = on_error exn in
+         Unix.close fd;
+         res
+       | ic ->
+         Stdlib.set_binary_mode_in ic false;
+         (try
+            Exn.protectx ic ~finally:close_in ~f:(fun ic ->
+              match Fs_io.read_all_unless_large ic with
+              | Ok s -> Ok s
+              | Error exn -> on_error exn
+              | exception exn -> on_error exn)
+          with
+          | exn -> Error (`Other exn)))
+  ;;
+
   let read_file ?(binary = true) fn =
     let start = Counter.Timer.start () in
     Counter.incr Metrics.File_read.count;
+    let path = Path.to_string fn in
     let res =
-      try
-        if binary
-        then Fs_io.read_file (Path.to_string fn)
-        else with_file_in ~binary fn ~f:Fs_io.read_all_unless_large
-      with
-      | exn -> Error exn
+      if binary
+      then (
+        match Fs_io.read_file path with
+        | Ok s -> Ok s
+        | Error (Unix.Unix_error (Unix.ENOENT, _, _)) -> Error `Not_found
+        | Error (Unix.Unix_error (Unix.EISDIR, _, _)) -> Error `Is_a_dir
+        | Error (Unix.Unix_error (Unix.EACCES, _, _)) when Stdlib.Sys.win32 && is_dir path
+          -> Error `Is_a_dir
+        | Error exn -> Error (`Other exn)
+        | exception exn -> Error (`Other exn))
+      else read_file_text path
     in
     (match res with
      | Error _ -> ()
@@ -469,7 +510,14 @@ struct
     res
   ;;
 
-  let read_file_exn ?binary fn = read_file ?binary fn |> Result.ok_exn
+  let read_file_exn ?binary fn =
+    match read_file ?binary fn with
+    | Ok s -> s
+    | Error `Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "open", Path.to_string fn))
+    | Error `Is_a_dir -> raise (Unix.Unix_error (Unix.EISDIR, "read", Path.to_string fn))
+    | Error (`Other exn) -> raise exn
+  ;;
+
   let lines_of_file fn = with_file_in fn ~f:input_lines ~binary:false
   let zero_strings_of_file fn = with_file_in fn ~f:input_zero_separated ~binary:true
 

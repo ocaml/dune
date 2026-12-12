@@ -28,7 +28,11 @@ module type S = sig
   (** Reads zero-separated strings from a file *)
   val zero_strings_of_file : path -> string list
 
-  val read_file : ?binary:bool -> path -> (string, exn) result
+  val read_file
+    :  ?binary:bool
+    -> path
+    -> (string, [ `Not_found | `Is_a_dir | `Other of exn ]) result
+
   val read_file_exn : ?binary:bool -> path -> string
 
   (** Binary descriptor-based read. Returns [None] if the file exceeds

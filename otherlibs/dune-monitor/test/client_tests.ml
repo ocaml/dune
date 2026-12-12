@@ -61,8 +61,14 @@ let read_csexp ic =
 
 let write_packet oc packet =
   let sexp = Conv.to_sexp Priv.Packet.sexp packet in
-  let* () = Lwt_io.write oc (Csexp.to_string sexp) in
-  Lwt_io.flush oc
+  Lwt.catch
+    (fun () ->
+       let* () = Lwt_io.write oc (Csexp.to_string sexp) in
+       Lwt_io.flush oc)
+    (function
+      | Lwt_io.Channel_closed _ | Unix.Unix_error ((EPIPE | ECONNRESET), _, _) ->
+        Lwt.return_unit
+      | exn -> Lwt.fail exn)
 ;;
 
 let reply_ok oc id payload = write_packet oc (Priv.Packet.Response (id, Ok payload))

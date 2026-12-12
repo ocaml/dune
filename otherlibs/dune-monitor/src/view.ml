@@ -25,7 +25,14 @@ let format_rss_mb maxrss =
   Printf.sprintf "%.1fMB" mb
 ;;
 
+let has_ctrl_or_meta mods =
+  List.exists mods ~f:(function
+    | `Ctrl | `Meta -> true
+    | `Shift -> false)
+;;
+
 let scroll_keyboard_handler (sb : Scrollbox.t) : Ui.key -> Ui.may_handle = function
+  | _, mods when has_ctrl_or_meta mods -> `Unhandled
   | (`Arrow `Down | `ASCII 'j'), _ ->
     sb.vscroll ~dir:`Down;
     `Handled
@@ -76,6 +83,7 @@ let step_selection ~equal ~dir items current =
 ;;
 
 let handle_expandable_list_key ~equal ~ids ~selected ~expanded sb = function
+  | _, mods when has_ctrl_or_meta mods -> `Unhandled
   | `ASCII (('n' | 'N') as c), _ ->
     let dir = if Char.equal c 'n' then `Next else `Prev in
     Lwd.set selected (step_selection ~equal ~dir ids (Lwd.peek selected));
@@ -120,11 +128,12 @@ let backspace_utf_8 text =
 
 let edit_line_key text (key : Ui.key) =
   match key with
-  | `Backspace, _ -> Some (backspace_utf_8 text)
+  | `Backspace, mods when not (has_ctrl_or_meta mods) -> Some (backspace_utf_8 text)
   | `ASCII 'u', [ `Ctrl ] -> Some ""
-  | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
+  | `ASCII c, mods
+    when (not (has_ctrl_or_meta mods)) && Char.code c >= 32 && Char.code c <= 126 ->
     Some (text ^ String.make 1 c)
-  | `Uchar uchar, [] -> Some (append_uchar text uchar)
+  | `Uchar uchar, mods when not (has_ctrl_or_meta mods) -> Some (append_uchar text uchar)
   | _ -> None
 ;;
 
@@ -162,22 +171,23 @@ module Filter_bar = struct
     match Lwd.peek t with
     | Editing q ->
       (match key with
-       | `Escape, _ -> Lwd.set t Inactive
-       | `Enter, _ -> Lwd.set t (if String.is_empty q then Inactive else Active q)
+       | `Escape, mods when not (has_ctrl_or_meta mods) -> Lwd.set t Inactive
+       | `Enter, mods when not (has_ctrl_or_meta mods) ->
+         Lwd.set t (if String.is_empty q then Inactive else Active q)
        | _ -> Option.iter (edit_line_key q key) ~f:(fun q -> Lwd.set t (Editing q)));
       `Handled
     | Inactive ->
       (match key with
-       | `ASCII '/', [] ->
+       | `ASCII '/', mods when not (has_ctrl_or_meta mods) ->
          Lwd.set t (Editing "");
          `Handled
        | _ -> `Unhandled)
     | Active q ->
       (match key with
-       | `ASCII '/', [] ->
+       | `ASCII '/', mods when not (has_ctrl_or_meta mods) ->
          Lwd.set t (Editing q);
          `Handled
-       | `Escape, _ ->
+       | `Escape, mods when not (has_ctrl_or_meta mods) ->
          Lwd.set t Inactive;
          `Handled
        | _ -> `Unhandled)
@@ -270,12 +280,6 @@ module Diagnostics_view = struct
     match diag.loc with
     | None -> text
     | Some (loc : Lexbuf.Loc.t) -> text ^ " " ^ loc.start.pos_fname
-  ;;
-
-  let has_ctrl_or_meta mods =
-    List.exists mods ~f:(function
-      | `Ctrl | `Meta -> true
-      | `Shift -> false)
   ;;
 
   let is_file_promoted ~workspace_root promoted in_source =
@@ -497,6 +501,7 @@ module Diagnostics_view = struct
       | `Handled -> `Handled
       | `Unhandled ->
         (match key with
+         | _, mods when has_ctrl_or_meta mods -> `Unhandled
          | `ASCII 'm', _ ->
            update_collapse Collapse_state.toggle_all;
            `Handled
@@ -550,7 +555,7 @@ module Diagnostics_view = struct
                    "Selected diagnostic has no source location."
                | Some loc -> Monitor_state.request_open_loc state loc));
            `Handled
-         | `ASCII 'y', mods when not (has_ctrl_or_meta mods) ->
+         | `ASCII 'y', _ ->
            (match selected () with
             | None ->
               Monitor_state.set_toast
@@ -564,7 +569,7 @@ module Diagnostics_view = struct
               Monitor_state.request_copy state text;
               Monitor_state.set_toast state Info "Copied diagnostic to clipboard.");
            `Handled
-         | `ASCII 'Y', mods when not (has_ctrl_or_meta mods) ->
+         | `ASCII 'Y', _ ->
            (match selected () with
             | None ->
               Monitor_state.set_toast
@@ -1104,6 +1109,7 @@ module Trace_view = struct
       | `Handled -> `Handled
       | `Unhandled ->
         (match key with
+         | _, mods when has_ctrl_or_meta mods -> `Unhandled
          | `ASCII ' ', _ ->
            let next =
              match
@@ -1530,6 +1536,7 @@ module Modal = struct
   ;;
 
   let handle_shutdown_key t ~state : Ui.key -> Ui.may_handle = function
+    | _, mods when has_ctrl_or_meta mods -> `Handled
     | `ASCII 'X', _ ->
       close t;
       Monitor_state.enqueue_action state Shutdown;
@@ -1574,10 +1581,11 @@ module Modal = struct
             |> I.hsnap ~align:`Middle (I.width img)
           ]
       in
-      let keyboard_handler : Ui.key -> Ui.may_handle =
-        fun _ ->
-        close t;
-        `Handled
+      let keyboard_handler : Ui.key -> Ui.may_handle = function
+        | _, mods when has_ctrl_or_meta mods -> `Handled
+        | _ ->
+          close t;
+          `Handled
       in
       frame (Lwd.return ("Help", helper_attr, body, close_on_mouse t, keyboard_handler))
     | Workspaces { selected } ->
@@ -1623,6 +1631,7 @@ module Modal = struct
            | _ -> selected
          in
          let keyboard_handler : Ui.key -> Ui.may_handle = function
+           | _, mods when has_ctrl_or_meta mods -> `Handled
            | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
              close t;
              `Handled
@@ -1749,6 +1758,7 @@ module Modal = struct
          let footer = I.string dim_attr "r refresh, I/Esc/q or click to close" in
          let body = I.vcat (trace_lines @ rpc_lines @ [ I.string A.empty ""; footer ]) in
          let keyboard_handler : Ui.key -> Ui.may_handle = function
+           | _, mods when has_ctrl_or_meta mods -> `Handled
            | (`Escape | `ASCII 'I' | `ASCII 'q'), _ ->
              close t;
              `Handled
@@ -1788,10 +1798,10 @@ module Modal = struct
         set t (Build_prompt { input = build_presets.(idx); preset = Some idx })
       in
       let keyboard_handler : Ui.key -> Ui.may_handle = function
-        | `Escape, _ ->
+        | `Escape, mods when not (has_ctrl_or_meta mods) ->
           close t;
           `Handled
-        | `Enter, _ ->
+        | `Enter, mods when not (has_ctrl_or_meta mods) ->
           let text, _ = current () in
           (match String.extract_blank_separated_words text with
            | [] -> `Handled
@@ -1799,7 +1809,7 @@ module Modal = struct
              close t;
              Monitor_state.enqueue_action state (Build_targets targets);
              `Handled)
-        | (`Tab | `Arrow `Down), _ ->
+        | (`Tab | `Arrow `Down), mods when not (has_ctrl_or_meta mods) ->
           let _, cur_preset = current () in
           let n = Array.length build_presets in
           let next =
@@ -1809,7 +1819,7 @@ module Modal = struct
           in
           select_preset next;
           `Handled
-        | `Arrow `Up, _ ->
+        | `Arrow `Up, mods when not (has_ctrl_or_meta mods) ->
           let _, cur_preset = current () in
           let n = Array.length build_presets in
           let next =
@@ -1867,6 +1877,7 @@ let document ~state ~term_size ~on_quit =
     | Shutdown_confirm -> Modal.handle_shutdown_key modal ~state key
     | _ ->
       (match key with
+       | _, mods when has_ctrl_or_meta mods -> `Unhandled
        | `ASCII 'q', _ ->
          on_quit ();
          `Handled

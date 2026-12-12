@@ -2174,14 +2174,14 @@ let%expect_test "Ctrl and Meta modifiers do not trigger plain key shortcuts" =
     printfn "Ctrl-U cleared filter: %b" (has_text (sample ()) "Filter: _"));
   [%expect
     {|
-    Ctrl-n selected diag: true
-    Meta-p enqueued action: promote:foo.ml
-    after Ctrl-2 tab: Jobs
-    after Ctrl-Tab tab: Jobs
-    Ctrl-X opened shutdown modal: true
-    Ctrl-X confirmed shutdown: shutdown (modal open: false)
-    Ctrl-q left Server Info open: false
-    Ctrl-q triggered quit: true
+    Ctrl-n selected diag: false
+    Meta-p enqueued action: none
+    after Ctrl-2 tab: Diagnostics
+    after Ctrl-Tab tab: Diagnostics
+    Ctrl-X opened shutdown modal: false
+    Ctrl-X confirmed shutdown: none (modal open: true)
+    Ctrl-q left Server Info open: true
+    Ctrl-q triggered quit: false
     after Shift-Tab tab: Builds
     Ctrl-U cleared filter: true
     |}]

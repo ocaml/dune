@@ -4,6 +4,8 @@ type t =
   | Ocaml
   | Melange
 
+let all = [ Ocaml; Melange ]
+
 let of_lib_mode : Lib_mode.t -> t = function
   | Ocaml _ -> Ocaml
   | Melange -> Melange
@@ -41,7 +43,7 @@ module Set = struct
 
   let to_list { ocaml; melange } =
     match ocaml, melange with
-    | true, true -> [ Ocaml; Melange ]
+    | true, true -> all
     | true, false -> [ Ocaml ]
     | false, true -> [ Melange ]
     | false, false -> []

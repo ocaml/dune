@@ -1271,6 +1271,100 @@ let%expect_test "Builds filtered order, hidden selection, expansion and live upd
     >#1 keep/one.ml #4 #2 #3 |}]
 ;;
 
+let%expect_test "Builds filter feedback when scrolled to the trigger column" =
+  with_view ~size:(32, 12) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let add path =
+      Monitor_state.add_trace_events state [ build_path path; build_finish 777 "100" [] ];
+      ignore (sample ())
+    in
+    let key k =
+      assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+      ignore (sample ())
+    in
+    let scroll dir =
+      for _ = 1 to 20 do
+        key (`Arrow dir)
+      done
+    in
+    let feedback label =
+      let lines = sample () in
+      assert (has_text lines "TRIGGER");
+      assert (not (has_text lines "0 matching"));
+      let message = List.find lines ~f:(String.ends_with ~suffix:"clear.") in
+      printfn "%s: [%s]" label (Option.value message ~default:"")
+    in
+    add "x.ml";
+    key `Enter;
+    scroll `Right;
+    assert (has_text (sample ()) "TRIGGER");
+    key (`ASCII '/');
+    key (`ASCII 'z');
+    feedback "editing";
+    key `Enter;
+    feedback "applied";
+    key `Escape;
+    scroll `Left;
+    assert (has_text (sample ()) ">#777");
+    assert (has_text (sample ()) "Triggers: x.ml");
+    key (`ASCII '/');
+    key (`ASCII 'x');
+    key `Enter;
+    scroll `Right;
+    assert (has_text (sample ()) "x.ml");
+    Monitor_state.add_trace_events
+      state
+      (List.init 100 ~f:(fun i -> build_finish i "100" []));
+    assert (not (has_text (sample ()) "x.ml"));
+    feedback "last match evicted";
+    key (`ASCII 'n');
+    add "x2.ml";
+    assert (not (has_text (sample ()) "No matching"));
+    scroll `Left;
+    assert (has_text (sample ()) "#777");
+    assert (not (has_text (sample ()) ">#777"));
+    assert (not (has_text (sample ()) "Triggers:")));
+  [%expect
+    {|
+    editing: []
+    applied: []
+    last match evicted: [] |}]
+;;
+
+let%expect_test "Builds navigation with no matches then clearing the filter" =
+  List.iter [ 'n'; 'N' ] ~f:(fun c ->
+    with_view ~size:(96, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+      Monitor_state.set_active_tab state Builds;
+      Monitor_state.add_trace_events
+        state
+        [ build_finish 1 "100" []
+        ; build_finish 2 "100" []
+        ; build_path "three.ml"
+        ; build_finish 3 "100" []
+        ];
+      ignore (sample ());
+      let key k =
+        assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+        ignore (sample ())
+      in
+      key `Enter;
+      key (`ASCII 'n');
+      assert (has_text (sample ()) ">#2");
+      assert (has_text (sample ()) "Triggers: three.ml");
+      key (`ASCII '/');
+      key (`ASCII 'x');
+      key `Enter;
+      assert (has_text (sample ()) "No matching builds; Esc clear.");
+      key (`ASCII c);
+      key `Escape;
+      assert (has_text (sample ()) "Triggers: three.ml");
+      printfn "%c: #2 still selected: %b" c (has_text (sample ()) ">#2")));
+  [%expect
+    {|
+    n: #2 still selected: false
+    N: #2 still selected: false |}]
+;;
+
 let%expect_test "Builds filter keeps the query tail visible on narrow screens" =
   let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
   let term_size = Lwd.var (size 32) in

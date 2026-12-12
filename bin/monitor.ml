@@ -60,6 +60,10 @@ let man =
        and trace events. All arguments are forwarded to $(b,dune-monitor); run $(b,dune \
        monitor -- --help) to see its options."
   ; `P
+      "Use $(b,--ascii) for ASCII decorations in the interactive monitor instead of the \
+       default Unicode decorations. Paths and messages are unchanged. This has no effect \
+       on $(b,--plain) output."
+  ; `P
       "Install the $(b,dune-monitor) package (for example via $(b,opam install \
        dune-monitor)) if it is not already available on your $(b,PATH)."
   ]

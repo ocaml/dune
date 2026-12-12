@@ -88,6 +88,7 @@ let full_menu =
 
 let default_config : Client.config =
   { mode = Plain
+  ; ascii = false
   ; quit_on_disconnect = false
   ; root = Some "/ws"
   ; build_dir = Some "_build"
@@ -385,6 +386,7 @@ let%expect_test
           let on_q1 () = wake_once q1 w1 in
           let cfg_qod : Client.config =
             { mode = Plain
+            ; ascii = false
             ; quit_on_disconnect = true
             ; root = Some root
             ; build_dir = Some "_build"
@@ -414,6 +416,7 @@ let%expect_test
             ; root = Some root
             ; build_dir = Some "_build"
             ; trace_file = None
+            ; ascii = false
             }
           in
           let served1, wake1 = Lwt.wait () in
@@ -544,6 +547,7 @@ let%expect_test "rpc_loop retries on transient empty rpc file" =
             ; root = Some root
             ; build_dir = Some "_build"
             ; trace_file = None
+            ; ascii = false
             }
           in
           let loop_p =
@@ -803,6 +807,7 @@ let%expect_test "rpc_loop switches live to a workspace instance from registry" =
                let cfg : Client.config =
                  { mode = Tui
                  ; quit_on_disconnect = false
+                 ; ascii = false
                  ; root = Some empty_root
                  ; build_dir = Some "_build"
                  ; trace_file = None
@@ -1549,6 +1554,7 @@ let%expect_test "workspace switch clears connection state and trace_path immedia
                let cfg : Client.config =
                  { mode = Tui
                  ; quit_on_disconnect = false
+                 ; ascii = false
                  ; root = Some root1
                  ; build_dir = Some "_build"
                  ; trace_file = None
@@ -1618,6 +1624,7 @@ let%expect_test "rpc_loop handles invalid IP host in switched workspace without 
             ; root = Some root
             ; build_dir = Some "_build"
             ; trace_file = None
+            ; ascii = false
             }
           in
           Monitor_state.request_workspace_switch
@@ -1742,6 +1749,7 @@ let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instan
                     let cfg : Client.config =
                       { mode = Plain
                       ; quit_on_disconnect = false
+                      ; ascii = false
                       ; root = Some deep
                       ; build_dir = Some "_build"
                       ; trace_file = None

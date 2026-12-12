@@ -41,7 +41,10 @@ let%expect_test "scroll offsets move content, resize, and shrink cleanly" =
                ]
                ~f:(I.string A.empty))))
   in
-  let root = Lwd.observe (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.get body)) in
+  let root =
+    Lwd.observe
+      (Scrollbox.make ~ascii:false (Lwd.var Scrollbox.State.init) (Lwd.get body))
+  in
   let renderer = Renderer.make () in
   let draw size =
     let _, image = stabilize_scrollbox renderer size root in
@@ -127,6 +130,7 @@ let%expect_test "scrollbar coverage on both axes" =
     let root =
       Lwd.observe
         (Scrollbox.make
+           ~ascii:false
            (Lwd.var Scrollbox.State.init)
            (Lwd.return (Ui.atom (I.char A.empty 'x' total total))))
     in
@@ -193,7 +197,10 @@ let%expect_test "scrollbar click, drag, and wheel move content" =
     |> I.vcat
   in
   let root =
-    Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image))
+    Scrollbox.make
+      ~ascii:false
+      (Lwd.var Scrollbox.State.init)
+      (Lwd.return (Ui.atom image))
     |> Lwd.map ~f:(fun (sb : Scrollbox.t) -> sb.ui)
     |> Lwd.observe
   in
@@ -271,7 +278,10 @@ let%expect_test "track presses relative to the painted thumb" =
     in
     let root =
       Lwd.observe
-        (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)))
+        (Scrollbox.make
+           ~ascii:false
+           (Lwd.var Scrollbox.State.init)
+           (Lwd.return (Ui.atom body)))
     in
     let renderer = Renderer.make () in
     let draw () = stabilize_scrollbox renderer (xy track (across + 1)) root in
@@ -328,7 +338,9 @@ let%expect_test "track presses before redraw in a padded pane" =
       |> I.string A.empty)
     |> I.vcat
   in
-  let sb = Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)) in
+  let sb =
+    Scrollbox.make ~ascii:false (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body))
+  in
   let renderer = Renderer.make () in
   let left, top = 3, 2 in
   let width, height = 11, 8 in
@@ -385,7 +397,7 @@ let%expect_test "track presses before redraw in a padded pane" =
     |}]
 ;;
 
-let exercise_scrollbar axis ~track ~padding ~grab =
+let exercise_scrollbar ~ascii axis ~track ~padding ~grab =
   let xy along across =
     match axis with
     | `Horizontal -> along, across
@@ -401,7 +413,7 @@ let exercise_scrollbar axis ~track ~padding ~grab =
   in
   let root =
     Lwd.observe
-      (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)))
+      (Scrollbox.make ~ascii (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)))
   in
   let renderer = Renderer.make () in
   let rec draw () =
@@ -419,7 +431,11 @@ let exercise_scrollbar axis ~track ~padding ~grab =
   let print label =
     let image = draw () in
     let bar =
-      List.init track ~f:(fun i -> describe_thumb_cell (xy (padding + i) 1) image)
+      List.init track ~f:(fun i ->
+        let pos = xy (padding + i) 1 in
+        if ascii
+        then render_cell Notty.Cap.dumb (cell_at pos image)
+        else describe_thumb_cell pos image)
       |> String.concat ~sep:""
     in
     printfn "%s: %s |%s|" label (content image) bar
@@ -472,7 +488,7 @@ let exercise_scrollbar axis ~track ~padding ~grab =
 
 let%expect_test "thumb geometry and anchored dragging in padded panes" =
   List.iter [ `Horizontal; `Vertical ] ~f:(fun axis ->
-    exercise_scrollbar axis ~track:8 ~padding:3 ~grab:1);
+    exercise_scrollbar ~ascii:false axis ~track:8 ~padding:3 ~grab:1);
   [%expect
     {|
     start: a |##......|
@@ -509,7 +525,7 @@ let%expect_test "thumb geometry and anchored dragging in padded panes" =
 let%expect_test "dragging on short tracks" =
   List.iter [ 2; 1 ] ~f:(fun track ->
     List.iter [ `Horizontal; `Vertical ] ~f:(fun axis ->
-      exercise_scrollbar axis ~track ~padding:0 ~grab:0));
+      exercise_scrollbar ~ascii:false axis ~track ~padding:0 ~grab:0));
   [%expect
     {|
     start: a |#.|
@@ -539,6 +555,48 @@ let%expect_test "dragging on short tracks" =
     |}]
 ;;
 
+let%expect_test "ASCII thumb cells match hit-testing, dragging and short tracks" =
+  let transcript axis =
+    exercise_scrollbar ~ascii:true axis ~track:8 ~padding:3 ~grab:1;
+    List.iter [ 2; 1 ] ~f:(fun track ->
+      exercise_scrollbar ~ascii:true axis ~track ~padding:0 ~grab:0);
+    [%expect.output]
+  in
+  let horizontal = transcript `Horizontal in
+  let vertical = transcript `Vertical in
+  if String.equal horizontal vertical
+  then print_string horizontal
+  else Printf.printf "Horizontal:\n%sVertical:\n%s" horizontal vertical;
+  [%expect
+    {|
+    start: a |##......|
+    step: b |###.....|
+    same edge: b |###.....|
+    edge to endpoint: y |......##|
+    back at edge: b |###.....|
+    same cell: b |###.....|
+    middle: n |...###..|
+    end: y |......##|
+    start again: a |##......|
+    past end: y |......##|
+    step back: x |.....###|
+    same edge: x |.....###|
+    edge to endpoint: a |##......|
+    back at edge: x |.....###|
+    start: a |#.|
+    step: b |#.|
+    same cell: b |#.|
+    end: 4 |.#|
+    start again: a |#.|
+    past end: 4 |.#|
+    start: a |#|
+    step: b |#|
+    same cell: b |#|
+    end: b |#|
+    start again: b |#|
+    past end: b |#| |}]
+;;
+
 let%expect_test "help toggles and dismisses on keyboard and mouse input" =
   List.iter
     [ 40, 12; 8, 3 ]
@@ -546,6 +604,7 @@ let%expect_test "help toggles and dismisses on keyboard and mouse input" =
       let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (width, height)) in
       let { Help_box.ui; toggle; close = _ } =
         Help_box.make
+          ~ascii:false
           ~helper_attr:A.empty
           ~divider_attr:A.empty
           ~help_screen_lines:[ "Help goes here" ]
@@ -619,7 +678,10 @@ let%expect_test "single scrollbars and cross-axis scrollbar visibility" =
   in
   List.iter images ~f:(fun image ->
     let root =
-      Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image))
+      Scrollbox.make
+        ~ascii:false
+        (Lwd.var Scrollbox.State.init)
+        (Lwd.return (Ui.atom image))
       |> Lwd.map ~f:(fun (sb : Scrollbox.t) -> sb.ui)
       |> Lwd.observe
     in
@@ -652,7 +714,7 @@ let%expect_test "scrollbox handles empty content and degenerate viewports safely
     ]
     ~f:(fun (body, size) ->
       let root =
-        Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return body)
+        Scrollbox.make ~ascii:false (Lwd.var Scrollbox.State.init) (Lwd.return body)
         |> Lwd.map ~f:(fun (sb : Scrollbox.t) -> sb.ui)
         |> Lwd.observe
       in
@@ -668,6 +730,46 @@ let%expect_test "scrollbox handles empty content and degenerate viewports safely
     1x1 |}]
 ;;
 
+let%expect_test "ASCII scrollbox keeps wheel, paging, resize and shrink behavior" =
+  let exercise ascii =
+    let full =
+      Ui.atom
+        (List.init 20 ~f:(fun row ->
+           I.string A.empty (Printf.sprintf "%02d abcdefghijklmnop" row))
+         |> I.vcat)
+    in
+    let body = Lwd.var full in
+    let root =
+      Lwd.observe (Scrollbox.make ~ascii (Lwd.var Scrollbox.State.init) (Lwd.get body))
+    in
+    let renderer = Renderer.make () in
+    let snapshots = ref [] in
+    let draw ((w, h) as size) =
+      let sb, image = stabilize_scrollbox renderer size root in
+      let content = render_plain_rows ~size:(max 0 (w - 1), max 0 (h - 1)) image in
+      snapshots := (I.width image, I.height image, content) :: !snapshots;
+      sb
+    in
+    ignore (draw (6, 4));
+    assert (
+      Renderer.dispatch_mouse renderer (`Press (`Scroll `Down), (5, 1), []) = `Handled);
+    let sb = draw (6, 4) in
+    sb.vscroll_page ~dir:`Down;
+    sb.hscroll ~dir:`Right;
+    let sb = draw (6, 4) in
+    sb.scroll_bottom ();
+    ignore (draw (8, 6));
+    Lwd.set body (Ui.atom (I.string A.empty "λ"));
+    ignore (draw (8, 6));
+    Lwd.set body full;
+    List.iter [ 0, 0; 1, 1; 6, 4 ] ~f:(fun size -> ignore (draw size));
+    Lwd.quick_release root;
+    !snapshots
+  in
+  printfn "same content and dimensions: %b" (Poly.equal (exercise true) (exercise false));
+  [%expect {| same content and dimensions: true |}]
+;;
+
 let%expect_test "scrollbox page, top, and bottom navigation" =
   let image =
     List.init 25 ~f:(fun row -> I.string A.empty (Printf.sprintf "row %02d" row))
@@ -675,7 +777,10 @@ let%expect_test "scrollbox page, top, and bottom navigation" =
   in
   let root =
     Lwd.observe
-      (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom image)))
+      (Scrollbox.make
+         ~ascii:false
+         (Lwd.var Scrollbox.State.init)
+         (Lwd.return (Ui.atom image)))
   in
   let renderer = Renderer.make () in
   let draw () =
@@ -710,7 +815,10 @@ let%expect_test "scrollbox burst scrolling and offset clamping across shrink/gro
        |> I.vcat)
   in
   let body = Lwd.var full_body in
-  let root = Lwd.observe (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.get body)) in
+  let root =
+    Lwd.observe
+      (Scrollbox.make ~ascii:false (Lwd.var Scrollbox.State.init) (Lwd.get body))
+  in
   let renderer = Renderer.make () in
   let rec draw () =
     let sb = Lwd.quick_sample root in

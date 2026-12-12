@@ -26,6 +26,7 @@ let () =
   in
   let config : Dune_monitor.Client.config =
     { mode
+    ; ascii = parsed.ascii
     ; quit_on_disconnect = parsed.quit_on_disconnect
     ; root = parsed.root
     ; build_dir = parsed.build_dir

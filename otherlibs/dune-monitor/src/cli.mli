@@ -1,6 +1,7 @@
 type parsed =
   { quit_on_disconnect : bool
   ; plain : bool
+  ; ascii : bool
   ; list_instances : bool
   ; root : string option
   ; build_dir : string option

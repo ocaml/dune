@@ -266,7 +266,7 @@ module Diagnostics_view = struct
         String.ends_with ~suffix:("/" ^ dst) in_source)
   ;;
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let collapse = ref Collapse_state.empty in
     let collapse_version = Lwd.var 0 in
     let update_collapse f =
@@ -442,7 +442,7 @@ module Diagnostics_view = struct
                             <|> severity_badge
                             <|> promo_badge
                             <|> synopsis)
-                       ; Drawing.horizontal_rule ~w:max_w ~attr:divider_attr
+                       ; Drawing.horizontal_rule ~ascii ~w:max_w ~attr:divider_attr
                        ]
                 |> Ui.mouse_area mouse_handler
               in
@@ -461,7 +461,8 @@ module Diagnostics_view = struct
         diag_y_offsets := offsets;
         let rendered = List.rev rendered_rev in
         Ui.vcat
-          (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
+          (rendered
+           @ [ Ui.atom @@ Drawing.horizontal_rule ~ascii ~w:max_w ~attr:helper_attr ])
     in
     let selected () =
       match Lwd.peek selected_id with
@@ -479,7 +480,7 @@ module Diagnostics_view = struct
             ~f:(fun (d : Diagnostic.t) -> Diagnostic_id.equal d.id id)
     in
     let+ filter_state = Filter_bar.state filter
-    and+ sb = Scrollbox.make scrollbox_state image in
+    and+ sb = Scrollbox.make ~ascii scrollbox_state image in
     let keyboard_handler key =
       match Filter_bar.handle_key filter key with
       | `Handled -> `Handled
@@ -682,7 +683,7 @@ module Jobs_view = struct
     | all -> all
   ;;
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let selected_id = Lwd.var None in
     let expanded_id = Lwd.var None in
@@ -711,7 +712,8 @@ module Jobs_view = struct
              @ hint)
         in
         Some
-          (Ui.atom (I.vcat [ line; Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w) ]))
+          (Ui.atom
+             (I.vcat [ line; Drawing.horizontal_rule ~ascii ~attr:dim_attr ~w:(max 1 w) ]))
       | None, Some concurrency ->
         let line =
           Printf.sprintf "Jobs: %d / -j %d  (+/- jobs)" (List.length jobs) concurrency
@@ -720,7 +722,7 @@ module Jobs_view = struct
           (Ui.atom
              (I.vcat
                 [ I.string helper_attr line
-                ; Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w)
+                ; Drawing.horizontal_rule ~ascii ~attr:dim_attr ~w:(max 1 w)
                 ]))
       | None, None -> None
     in
@@ -733,7 +735,7 @@ module Jobs_view = struct
       and+ expanded = Lwd.get expanded_id
       and+ { Drawing.Size.width = w; _ } = term_size in
       latest_ids := List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id);
-      let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
+      let rule = Drawing.horizontal_rule ~ascii ~attr:dim_attr ~w:(max 1 (w - 1)) in
       let live_lines =
         match jobs with
         | [] -> [ I.string dim_attr "No running jobs." ]
@@ -842,7 +844,7 @@ module Jobs_view = struct
       Ui.atom (I.vcat (live_lines @ slow_lines))
     in
     let+ info_header = info_header
-    and+ sb = Scrollbox.make scrollbox_state content in
+    and+ sb = Scrollbox.make ~ascii scrollbox_state content in
     let keyboard_handler = function
       | `ASCII (('n' | 'N') as c), _ ->
         let dir = if Char.equal c 'n' then `Next else `Prev in
@@ -959,7 +961,7 @@ module Trace_view = struct
     | Generic _ -> A.empty
   ;;
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let filter = Filter_bar.create () in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let pause_state = Lwd.var Live in
@@ -1057,7 +1059,7 @@ module Trace_view = struct
       Ui.atom
         (I.vcat
            ((I.string helper_attr line :: warn_lines)
-            @ [ Drawing.horizontal_rule ~attr:dim_attr ~w:(max 40 w) ]))
+            @ [ Drawing.horizontal_rule ~ascii ~attr:dim_attr ~w:(max 40 w) ]))
     in
     let content =
       let+ events = Monitor_state.trace_events state
@@ -1104,7 +1106,7 @@ module Trace_view = struct
     in
     let+ header = header
     and+ filter_state = Filter_bar.state filter
-    and+ sb = Scrollbox.make scrollbox_state content in
+    and+ sb = Scrollbox.make ~ascii scrollbox_state content in
     let keyboard_handler key =
       match Filter_bar.handle_key filter key with
       | `Handled -> `Handled
@@ -1194,7 +1196,7 @@ module Builds_view = struct
     | ls -> ls
   ;;
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let selected_run = Lwd.var None in
     let expanded_run = Lwd.var None in
@@ -1222,7 +1224,7 @@ module Builds_view = struct
                "RSS"
                "TRIGGER")
         in
-        let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
+        let rule = Drawing.horizontal_rule ~ascii ~attr:dim_attr ~w:(max 1 (w - 1)) in
         let rows =
           List.concat_map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
             let matches = function
@@ -1301,7 +1303,7 @@ module Builds_view = struct
         in
         Ui.atom (I.vcat (header :: rule :: rows))
     in
-    let+ sb = Scrollbox.make scrollbox_state content in
+    let+ sb = Scrollbox.make ~ascii scrollbox_state content in
     let keyboard_handler = function
       | `ASCII (('n' | 'N') as c), _ ->
         let dir = if Char.equal c 'n' then `Next else `Prev in
@@ -1334,25 +1336,31 @@ module Builds_view = struct
   ;;
 end
 
-let render_progress_bar ~width fraction =
+let render_progress_bar ~ascii ~width fraction =
   let fraction = if fraction > 1.0 then 1.0 else Float.max 0.0 fraction in
   let eighths = int_of_float ((fraction *. float_of_int width *. 8.) +. 0.5) in
   let filled = eighths / 8 in
   let edge =
     match eighths mod 8 with
     | 0 -> I.empty
+    | _ when ascii -> I.char ok_attr '+' 1 1
     | n ->
       (* Unicode's left blocks run from seven eighths down to one eighth. *)
       I.uchar ok_attr (Uchar.of_int (0x2590 - n)) 1 1
   in
   I.hcat
-    [ I.uchar ok_attr (Uchar.of_int 0x2588) filled 1
+    [ (if ascii
+       then I.char ok_attr '#' filled 1
+       else I.uchar ok_attr (Uchar.of_int 0x2588) filled 1)
     ; edge
-    ; I.uchar dim_attr (Uchar.of_int 0x2591) (width - filled - I.width edge) 1
+    ; (let remaining = width - filled - I.width edge in
+       if ascii
+       then I.char dim_attr '.' remaining 1
+       else I.uchar dim_attr (Uchar.of_int 0x2591) remaining 1)
     ]
 ;;
 
-let tab_bar ~state ~term_size =
+let tab_bar ~ascii ~state ~term_size =
   let+ active = Monitor_state.active_tab state
   and+ diags = Monitor_state.diagnostics state
   and+ jobs = Monitor_state.jobs state
@@ -1401,13 +1409,13 @@ let tab_bar ~state ~term_size =
   let width = max 1 w in
   let separator =
     match fraction with
-    | Some fraction -> render_progress_bar ~width fraction
-    | None -> Drawing.horizontal_rule ~attr:dim_attr ~w:width
+    | Some fraction -> render_progress_bar ~ascii ~width fraction
+    | None -> Drawing.horizontal_rule ~ascii ~attr:dim_attr ~w:width
   in
   Ui.vcat [ tabs; Ui.atom separator ]
 ;;
 
-let status_bar ~state ~term_size ~toggle_help =
+let status_bar ~ascii ~state ~term_size ~toggle_help =
   let help_button =
     let image =
       I.hcat
@@ -1428,11 +1436,11 @@ let status_bar ~state ~term_size ~toggle_help =
     |> I.hsnap ~align:`Left remaining
     |> I.vsnap ~align:`Top 1
   in
-  let rule = Drawing.horizontal_rule ~attr:helper_attr ~w:remaining in
+  let rule = Drawing.horizontal_rule ~ascii ~attr:helper_attr ~w:remaining in
   Ui.hcat [ help_button; Ui.atom (I.zcat [ status; rule ]) ]
 ;;
 
-let toast_bar ~state ~term_size =
+let toast_bar ~ascii ~state ~term_size =
   let+ toast = Monitor_state.toast state
   and+ { Drawing.Size.width = w; _ } = term_size in
   match toast with
@@ -1446,7 +1454,7 @@ let toast_bar ~state ~term_size =
     let text = Drawing.sanitize_string message in
     Ui.vcat
       [ Ui.atom (I.string attr text)
-      ; Ui.atom (Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 w))
+      ; Ui.atom (Drawing.horizontal_rule ~ascii ~attr:dim_attr ~w:(max 1 w))
       ]
 ;;
 
@@ -1457,7 +1465,7 @@ module Workspace_switcher = struct
     ; close : unit -> unit
     }
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let enabled = Lwd.var false in
     let selected_idx = Lwd.var 0 in
     let focus_handle = Nottui.Focus.make () in
@@ -1520,6 +1528,7 @@ module Workspace_switcher = struct
           I.vcat (body_lines @ [ I.string A.empty ""; footer ])
           |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
           |> Drawing.centered_box
+               ~ascii
                ~attr:divider_attr
                ~title:"Workspaces"
                ~title_attr:helper_attr
@@ -1578,7 +1587,7 @@ module Shutdown_confirm = struct
     ; handle_key : Ui.key -> Ui.may_handle
     }
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let enabled = Lwd.var false in
     let focus_handle = Nottui.Focus.make () in
     let set_enabled value =
@@ -1628,6 +1637,7 @@ module Shutdown_confirm = struct
             ]
           |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
           |> Drawing.centered_box
+               ~ascii
                ~attr:divider_attr
                ~title:"Confirm Shutdown"
                ~title_attr:error_attr
@@ -1660,7 +1670,7 @@ module Server_info_modal = struct
 
   let bool_flag b = if b then "on" else "off"
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let enabled = Lwd.var false in
     let focus_handle = Nottui.Focus.make () in
     let set_enabled value =
@@ -1756,6 +1766,7 @@ module Server_info_modal = struct
           I.vcat (trace_lines @ rpc_lines @ [ I.string A.empty ""; footer ])
           |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
           |> Drawing.centered_box
+               ~ascii
                ~attr:divider_attr
                ~title:"Server Info"
                ~title_attr:helper_attr
@@ -1806,7 +1817,7 @@ module Build_prompt = struct
     I.hcat (I.string dim_attr " " :: items)
   ;;
 
-  let make ~state ~term_size =
+  let make ~ascii ~state ~term_size =
     let enabled = Lwd.var false in
     let input = Lwd.var "" in
     let selected_preset = Lwd.var None in
@@ -1856,6 +1867,7 @@ module Build_prompt = struct
             ]
           |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
           |> Drawing.centered_box
+               ~ascii
                ~attr:divider_attr
                ~title:"Build Targets"
                ~title_attr:helper_attr
@@ -1920,7 +1932,7 @@ module Build_prompt = struct
   ;;
 end
 
-let document ~state ~term_size ~on_quit =
+let document ~ascii ~state ~term_size ~on_quit =
   let help_box =
     let help_screen_lines =
       [ "Press 'q' to quit"
@@ -1936,12 +1948,12 @@ let document ~state ~term_size ~on_quit =
       ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
       ]
     in
-    Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size
+    Help_box.make ~ascii ~helper_attr ~divider_attr ~help_screen_lines ~term_size
   in
-  let workspace_switcher = Workspace_switcher.make ~state ~term_size in
-  let shutdown_confirm = Shutdown_confirm.make ~state ~term_size in
-  let server_info_modal = Server_info_modal.make ~state ~term_size in
-  let build_prompt = Build_prompt.make ~state ~term_size in
+  let workspace_switcher = Workspace_switcher.make ~ascii ~state ~term_size in
+  let shutdown_confirm = Shutdown_confirm.make ~ascii ~state ~term_size in
+  let server_info_modal = Server_info_modal.make ~ascii ~state ~term_size in
+  let build_prompt = Build_prompt.make ~ascii ~state ~term_size in
   let toggle_help () =
     workspace_switcher.close ();
     shutdown_confirm.close ();
@@ -1977,10 +1989,10 @@ let document ~state ~term_size ~on_quit =
     server_info_modal.close ();
     build_prompt.open_ ()
   in
-  let diagnostics_view = Diagnostics_view.make ~state ~term_size in
-  let jobs_view = Jobs_view.make ~state ~term_size in
-  let trace_view = Trace_view.make ~state ~term_size in
-  let builds_view = Builds_view.make ~state ~term_size in
+  let diagnostics_view = Diagnostics_view.make ~ascii ~state ~term_size in
+  let jobs_view = Jobs_view.make ~ascii ~state ~term_size in
+  let trace_view = Trace_view.make ~ascii ~state ~term_size in
+  let builds_view = Builds_view.make ~ascii ~state ~term_size in
   let active_pane =
     let* tab = Monitor_state.active_tab state in
     match tab with
@@ -1994,9 +2006,9 @@ let document ~state ~term_size ~on_quit =
   and+ shutdown_ui = shutdown_confirm.ui
   and+ server_info_ui = server_info_modal.ui
   and+ build_prompt_ui = build_prompt.ui
-  and+ status_bar = status_bar ~state ~term_size ~toggle_help
-  and+ tab_bar = tab_bar ~state ~term_size
-  and+ toast_ui = toast_bar ~state ~term_size
+  and+ status_bar = status_bar ~ascii ~state ~term_size ~toggle_help
+  and+ tab_bar = tab_bar ~ascii ~state ~term_size
+  and+ toast_ui = toast_bar ~ascii ~state ~term_size
   and+ pane = active_pane in
   let show_concurrency_unavailable () =
     let message =

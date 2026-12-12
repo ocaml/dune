@@ -197,6 +197,11 @@ The semantics of the fields are:
   theory with this field to ``A.vo.iface``; an imported ``.vo`` of a theory
   without the field, or of an installed theory, is depended on in full.
 
+  Rocq records the position in the source file of each declaration in the
+  interface. An edit that changes the length of a proof therefore changes the
+  interface when another declaration follows the proof in the same file, and
+  the importers are then recompiled.
+
   A module that forces the body of an imported opaque constant must not be
   listed: Dune would not recompile it when only that body changes. Commands
   that do so include ``Print Assumptions``, ``Print`` of an opaque constant,

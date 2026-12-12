@@ -289,7 +289,8 @@ module File_restore = struct
 
   let copy ~src ~dst =
     (try Io.copy_file ~overwrite:true ~src ~dst () with
-     | Sys_error _ -> raise_notrace (E Not_found_in_cache));
+     | Sys_error _ -> raise_notrace (E Not_found_in_cache)
+     | exn -> raise_notrace (E (Error exn)));
     let src = Path.to_string src in
     match Unix.stat src with
     | exception Unix.Unix_error _ -> ()
@@ -314,10 +315,12 @@ module File_restore = struct
       let target = Path.Build.append_local artifacts.root file in
       let dst = Path.build target in
       let src = Lazy.force (Layout.file_path ~file_digest) in
-      (match mode with
-       | Hardlink -> hardlink ~src ~dst
-       | Copy -> copy ~src ~dst);
-      Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target))
+      (* Registered before the restore, so that a restore that fails partway
+         does not leave a partial file behind. *)
+      Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target));
+      match mode with
+      | Hardlink -> hardlink ~src ~dst
+      | Copy -> copy ~src ~dst
     in
     try Targets.Produced.iteri artifacts ~f:mk_file ~d:mk_dir with
     | exn ->

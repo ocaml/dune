@@ -1,6 +1,6 @@
 (env
  (_
-  (binaries ../../utils/melc_stdlib_prefix.exe)
+  (binaries ../../utils/melc_stdlib_prefix.exe ../../utils/ocaml_index.exe)
   (env-vars
    (DUNE_SANDBOX symlink))))
 
@@ -37,6 +37,10 @@
 (cram
  (deps %{bin:melc_stdlib_prefix} %{bin:merlin_configurations})
  (applies_to merlin.t))
+
+(cram
+ (deps %{bin:ocaml_index})
+ (applies_to ocaml-index.t))
 
 (cram
  (deps

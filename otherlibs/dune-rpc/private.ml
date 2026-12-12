@@ -1,5 +1,6 @@
 module Action_id = Action_id
 module Action_plugin = Action_plugin
+module Build_target = Build_target
 module Dep = Dep
 module Versioned = Versioned
 module Menu = Menu

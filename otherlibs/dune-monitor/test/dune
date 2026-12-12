@@ -62,8 +62,8 @@
 (cram
  (applies_to
   batch-monitor-client.t
+  build-alias.t
   eager-rpc-unrelated-diagnostics.t
-  install-rpc.t
   monitor-redirect.t)
  (shell bash)
  (enabled_if
@@ -80,7 +80,7 @@
   (<> "macosx" %{ocaml-config:system})))
 
 (cram
- (applies_to install-rpc.t)
+ (applies_to build-alias.t)
  (deps ./pty_driver.exe))
 
 (cram

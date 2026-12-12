@@ -489,7 +489,7 @@ let opam_package_to_lock_file_pkg_single
           | [] -> None
           | checksum :: _ -> Some (Loc.none, Checksum.of_opam_hash checksum)
         in
-        { Source.url; checksum } ))
+        { Source.url; checksum; subpath = None } ))
   in
   let info =
     let url = OpamFile.OPAM.url opam_file in
@@ -501,8 +501,13 @@ let opam_package_to_lock_file_pkg_single
           |> List.hd_opt
           |> Option.map ~f:(fun hash -> Loc.none, Checksum.of_opam_hash hash)
         in
+        let subpath =
+          OpamFile.URL.subpath url
+          |> Option.map ~f:(fun subpath ->
+            Source.subpath_of_string ~loc (OpamFilename.SubPath.normalised_string subpath))
+        in
         let url = Loc.none, OpamFile.URL.url url in
-        { Source.url; checksum })
+        { Source.url; checksum; subpath })
     in
     let dev =
       pinned

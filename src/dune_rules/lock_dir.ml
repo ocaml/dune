@@ -333,7 +333,13 @@ let source_kind (source : Dune_pkg.Source.t) =
            ; Unix_error.Detailed.pp exn
            ]
        | Ok S_REG -> Ok (`Local (`File, path))
-       | Ok S_DIR -> Ok (`Local (`Directory, path))
+       | Ok S_DIR ->
+         let path =
+           match source.subpath with
+           | None -> path
+           | Some subpath -> Path.Outside_build_dir.append_local path subpath
+         in
+         Ok (`Local (`Directory, path))
        | Ok _kind ->
          error
            [ Pp.textf

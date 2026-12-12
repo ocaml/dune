@@ -484,6 +484,13 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let f _ () =
+      let { Handler.requests; notifications } = Handler.registered_procedures rpc in
+      Fiber.return { Decl.List_methods.requests; notifications }
+    in
+    Handler.implement_request rpc Decl.list_methods f
+  in
+  let () =
+    let f _ () =
       let+ workspace = Memo.run (Workspace.workspace ()) in
       Workspace.pkg_enabled workspace
     in

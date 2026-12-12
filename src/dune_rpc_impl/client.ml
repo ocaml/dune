@@ -7,6 +7,7 @@ let client ?handler connection init ~f =
       [ Request Decl.status
       ; Request Decl.pkg_enabled
       ; Request Decl.simulate_file_watcher_queue_overflow
+      ; Request Decl.list_methods
       ]
     connection
     init

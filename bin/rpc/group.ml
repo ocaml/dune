@@ -15,6 +15,7 @@ let group =
   Cmd.group
     info
     [ Rpc_status.cmd
+    ; Rpc_list.cmd
     ; Rpc_build.cmd
     ; Rpc_ping.cmd
     ; Rpc_flush_file_watcher.cmd

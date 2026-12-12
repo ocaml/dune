@@ -181,7 +181,12 @@ struct
       | Impl_notifs -> Table.set t.implemented_notifications key value
     ;;
 
-    let registered_procedures
+    type registered_procedures =
+      { requests : (Method.Name.t * Method.Version.t list) list
+      ; notifications : (Method.Name.t * Method.Version.t list) list
+      }
+
+    let registered_procedures_by_kind
           { declared_requests = declared_request_keys, declared_request_table
           ; declared_notifications =
               declared_notification_keys, declared_notification_table
@@ -189,6 +194,12 @@ struct
           ; implemented_notifications
           }
       =
+      let normalize entries =
+        List.map entries ~f:(fun (name, gens) ->
+          name, Int.Set.of_list gens |> Int.Set.to_list)
+        |> List.sort ~compare:(fun (a, _) (b, _) ->
+          String.compare (Method.Name.to_string a) (Method.Name.to_string b))
+      in
       let batch_declarations which declared_keys declaration_table =
         Method.Name.Map.foldi declared_keys ~init:[] ~f:(fun name keys acc ->
           let generations =
@@ -220,12 +231,14 @@ struct
       in
       let implemented_requests = batch_implementations implemented_requests in
       let implemented_notifications = batch_implementations implemented_notifications in
-      List.concat
-        [ declared_requests
-        ; declared_notifications
-        ; implemented_requests
-        ; implemented_notifications
-        ]
+      { requests = normalize (declared_requests @ implemented_requests)
+      ; notifications = normalize (declared_notifications @ implemented_notifications)
+      }
+    ;;
+
+    let registered_procedures t =
+      let { requests; notifications } = registered_procedures_by_kind t in
+      requests @ notifications
     ;;
 
     let create () =

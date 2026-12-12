@@ -141,6 +141,15 @@ module Handler : sig
     -> diff:(last:'state option -> now:'state -> 'diff)
     -> unit
 
+  type registered_procedures =
+    { requests : (Method.Name.t * Method.Version.t list) list
+    ; notifications : (Method.Name.t * Method.Version.t list) list
+    }
+
+  (** Return all requests and notifications currently registered on [t] along
+      with their supported version numbers. *)
+  val registered_procedures : _ t -> registered_procedures
+
   module For_tests : sig
     (** Raw long polling machinery only good for tests *)
 

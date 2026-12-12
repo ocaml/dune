@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797089261665,
+  "lastUpdate": 1797089977482,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727281,6 +727281,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7271572240733337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac9653735d27675f608c4ba632eb29e0cdf412bc",
+          "message": "refactor(stdune): return structured result from Io.copy_file (#17878)\n\nFollow-up to #17868.\n\nAdd `Io.copy_file` returning `(unit, [ `Src_missing | `Src_is_a_dir |\n`Dst_is_a_dir | `Other of exn ]) result` uniformly across Linux\n`sendfile`, macOS `copyfile`, and the portable copy path (with no extra\nsyscalls on the happy path; portable mode classifies errors via\n`Unix.stat` only on error). `Io.copy_file_exn` delegates to it while\npreserving backtraces and error messages.\n\nMigrate error-catching callers (`File_restore.copy` and\n`Diff_promotion`) to match the structured variant rather than catching\nconcrete `Sys_error` / `Unix.Unix_error` exceptions.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T23:26:32+08:00",
+          "tree_id": "56257b1061d4d80991d1c91daf0407afb134664b",
+          "url": "https://github.com/ocaml/dune/commit/ac9653735d27675f608c4ba632eb29e0cdf412bc"
+        },
+        "date": 1797089643796,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3688617268266667,
             "unit": "seconds"
           }
         ]

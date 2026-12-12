@@ -1941,7 +1941,12 @@ module Prepare_source = struct
               let make_writable = Permissions.add Permissions.write in
               let copy ~dir file () =
                 let path = Path.relative_fname (Path.relative source_dir dir) file in
-                Io.copy_file ~overwrite:false ~chmod:make_writable ~src:path ~dst:tmp ();
+                Io.copy_file_exn
+                  ~overwrite:false
+                  ~chmod:make_writable
+                  ~src:path
+                  ~dst:tmp
+                  ();
                 Fpath.rename_exn (Path.to_string tmp) (Path.to_string path)
               in
               Fpath.traverse

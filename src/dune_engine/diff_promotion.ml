@@ -47,7 +47,12 @@ module File = struct
     let chmod = Permissions.add Permissions.write in
     Path.mkdir_p (Path.source (Path.Source.parent_exn dst));
     match
-      Io.copy_file ~overwrite:true ~chmod ~src:correction_file ~dst:(Path.source dst) ()
+      Io.copy_file_exn
+        ~overwrite:true
+        ~chmod
+        ~src:correction_file
+        ~dst:(Path.source dst)
+        ()
     with
     | () -> ()
     | exception Unix.Unix_error (e, _, _) ->
@@ -151,7 +156,7 @@ let register_intermediate how ~source_file ~correction_file =
    | `Move ->
      Unix.rename (Path.Build.to_string correction_file) (Path.Build.to_string staging)
    | `Copy ->
-     Io.copy_file
+     Io.copy_file_exn
        ~overwrite:true
        ~chmod:Permissions.(add write)
        ~src:(Path.build correction_file)

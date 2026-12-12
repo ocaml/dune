@@ -571,7 +571,7 @@ struct
     setup_copy ~overwrite:true ?chmod ~src ~dst ()
   ;;
 
-  let copy_file ~overwrite ?chmod ~src ~dst () =
+  let copy_file_exn ~overwrite ?chmod ~src ~dst () =
     let src = Path.to_string src in
     let dst = Path.to_string dst in
     Copyfile.copy_file ~overwrite ?chmod ~src ~dst ()
@@ -619,13 +619,11 @@ module String_path = struct
 
       let to_string x = x
     end)
-
-  let copy_file = Copyfile.copyfile
 end
 
 let portable_symlink ~overwrite ~src ~dst =
   if Stdlib.Sys.win32
-  then copy_file ~overwrite ~src ~dst ()
+  then copy_file_exn ~overwrite ~src ~dst ()
   else (
     let src =
       match Path.parent dst with
@@ -687,5 +685,5 @@ let portable_hardlink ~overwrite ~src ~dst =
     (* If we can't make a new hard link because we reached the limit on the
         number of hard links per file, we fall back to copying. We expect
         that this happens very rarely (probably only for empty files). *)
-    copy_file ~overwrite ~src ~dst ()
+    copy_file_exn ~overwrite ~src ~dst ()
 ;;

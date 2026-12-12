@@ -42,6 +42,35 @@ module Projects_and_dune_files =
 module Source_tree_map_reduce =
   Source_tree.Make_map_reduce_with_progress (Memo) (Projects_and_dune_files)
 
+let eval_project_packages packages =
+  let+ disabled =
+    Package.Name.Map.values packages
+    |> List.filter_map ~f:(fun package ->
+      Package.enabled_if package |> Option.map ~f:(fun expr -> package, expr))
+    |> Memo.List.map ~f:(fun (package, expr) ->
+      Blang_expand.eval
+        expr
+        ~dir:Path.root (* This value is irrelevant *)
+        ~f:(fun ~source:_ pform ->
+          match pform with
+          | Var (Os v) -> Lock_dir.Sys_vars.(os_values poll v)
+          | Var Architecture ->
+            let+ arch = Memo.Lazy.force Lock_dir.Sys_vars.poll.arch in
+            [ Value.String (Option.value ~default:"" arch) ]
+          | _ -> assert false)
+      >>| function
+      | true -> None
+      | false -> Some package)
+    >>| List.filter_opt
+    >>| Package.Name.Map.of_list_map_exn ~f:(fun pkg -> Package.name pkg, ())
+  in
+  Package.Name.Map.merge packages disabled ~f:(fun _key package disabled ->
+    match package, disabled with
+    | Some p, Some () -> Some (p, `Disabled)
+    | Some p, None -> Some (p, `Enabled)
+    | None, None | None, Some _ -> assert false)
+;;
+
 let load () =
   let status dir =
     match Source_tree.Dir.status dir with
@@ -76,33 +105,7 @@ let load () =
       ~init:(Package.Name.Map.empty, Package.Name.Set.empty)
       ~f:(fun (acc_packages, vendored) (status, (project : Dune_project.t)) ->
         let+ packages =
-          let packages = Dune_project.including_hidden_packages project in
-          let+ disabled =
-            Package.Name.Map.values packages
-            |> List.filter_map ~f:(fun package ->
-              Package.enabled_if package |> Option.map ~f:(fun expr -> package, expr))
-            |> Memo.List.map ~f:(fun (package, expr) ->
-              Blang_expand.eval
-                expr
-                ~dir:Path.root (* This value is irrelevant *)
-                ~f:(fun ~source:_ pform ->
-                  match pform with
-                  | Var (Os v) -> Lock_dir.Sys_vars.(os_values poll v)
-                  | Var Architecture ->
-                    let+ arch = Memo.Lazy.force Lock_dir.Sys_vars.poll.arch in
-                    [ Value.String (Option.value ~default:"" arch) ]
-                  | _ -> assert false)
-              >>| function
-              | true -> None
-              | false -> Some package)
-            >>| List.filter_opt
-            >>| Package.Name.Map.of_list_map_exn ~f:(fun pkg -> Package.name pkg, ())
-          in
-          Package.Name.Map.merge packages disabled ~f:(fun _key package disabled ->
-            match package, disabled with
-            | Some p, Some () -> Some (p, `Disabled)
-            | Some p, None -> Some (p, `Enabled)
-            | None, None | None, Some _ -> assert false)
+          Dune_project.including_hidden_packages project |> eval_project_packages
         in
         let vendored =
           match status with

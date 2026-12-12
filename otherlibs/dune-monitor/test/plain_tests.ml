@@ -59,8 +59,7 @@ let%expect_test "plain mode renders related diagnostic messages" =
   let buf = Buffer.create 128 in
   let output = Format.formatter_of_buffer buf in
   let plain = Plain.create ~output state in
-  let pos = { Lexing.pos_fname = "foo.ml"; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
-  let loc : Lexbuf.Loc.t = { start = pos; stop = pos } in
+  let loc = make_loc "foo.ml" 1 in
   let diag : Diagnostic.t =
     { (make_diag 1 "Type mismatch") with
       related = [ { message = Pp.verbatim "Expected type int"; loc } ]

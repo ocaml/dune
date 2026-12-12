@@ -11,13 +11,15 @@ let print_image ((width, height) as size) image =
 ;;
 
 let stabilize_scrollbox renderer size root =
-  let rec loop () =
+  let rec loop n =
     let sb = Lwd.quick_sample root in
     Renderer.update renderer size sb.Scrollbox.ui;
     let image = Renderer.image renderer in
-    if Lwd.is_damaged root then loop () else sb, image
+    if Lwd.is_damaged root
+    then if n >= 10 then failwith "stabilize_scrollbox did not converge" else loop (n + 1)
+    else sb, image
   in
-  loop ()
+  loop 1
 ;;
 
 let%expect_test "scroll offsets move content, resize, and shrink cleanly" =
@@ -125,12 +127,7 @@ let%expect_test "scrollbar coverage on both axes" =
            (Lwd.return (Ui.atom (I.char A.empty 'x' total total))))
     in
     let renderer = Renderer.make () in
-    let rec draw () =
-      let sb = Lwd.quick_sample root in
-      Renderer.update renderer (visible + 1, visible + 1) sb.ui;
-      let image = Renderer.image renderer in
-      if Lwd.is_damaged root then draw () else image
-    in
+    let draw () = snd (stabilize_scrollbox renderer (visible + 1, visible + 1) root) in
     ignore (draw ());
     ignore
       (List.fold_left offsets ~init:0 ~f:(fun prev offset ->
@@ -395,20 +392,18 @@ let exercise_scrollbar axis ~track ~padding ~grab =
   in
   let root =
     Lwd.observe
-      (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)))
+      (Lwd.map
+         (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.return (Ui.atom body)))
+         ~f:(fun sb ->
+           let ui =
+             match axis with
+             | `Horizontal -> Ui.join_x (Ui.space padding 0) sb.Scrollbox.ui
+             | `Vertical -> Ui.join_y (Ui.space 0 padding) sb.Scrollbox.ui
+           in
+           { sb with ui }))
   in
   let renderer = Renderer.make () in
-  let rec draw () =
-    let { Scrollbox.ui; _ } = Lwd.quick_sample root in
-    let ui =
-      match axis with
-      | `Horizontal -> Ui.join_x (Ui.space padding 0) ui
-      | `Vertical -> Ui.join_y (Ui.space 0 padding) ui
-    in
-    Renderer.update renderer (xy (padding + track) 2) ui;
-    let image = Renderer.image renderer in
-    if Lwd.is_damaged root then draw () else image
-  in
+  let draw () = snd (stabilize_scrollbox renderer (xy (padding + track) 2) root) in
   let content image = render_cell Notty.Cap.dumb (cell_at (xy padding 0) image) in
   let print label =
     let image = draw () in
@@ -639,17 +634,11 @@ let%expect_test "scrollbox burst scrolling and offset clamping across shrink/gro
   let body = Lwd.var full_body in
   let root = Lwd.observe (Scrollbox.make (Lwd.var Scrollbox.State.init) (Lwd.get body)) in
   let renderer = Renderer.make () in
-  let rec draw () =
-    let sb = Lwd.quick_sample root in
-    Renderer.update renderer (10, 5) sb.ui;
-    let img = Renderer.image renderer in
-    if Lwd.is_damaged root
-    then draw ()
-    else (
-      let buf = Buffer.create 9 in
-      Notty.Render.to_buffer buf Notty.Cap.dumb (0, 0) (9, 1) img;
-      printfn "top: |%s|" (String.trim (Buffer.contents buf));
-      sb)
+  let draw () =
+    let sb, img = stabilize_scrollbox renderer (10, 5) root in
+    let top = List.hd (render_plain_rows ~size:(9, 1) img) in
+    printfn "top: |%s|" (String.trim top);
+    sb
   in
   let sb = draw () in
   sb.vscroll ~dir:`Down;

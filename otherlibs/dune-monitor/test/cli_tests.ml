@@ -1,6 +1,19 @@
 open Stdune
+open Test_helpers
 module Cli = Dune_monitor.Cli
 module Client = Dune_monitor.Client
+
+let write_registry_entry rpc_dir name ~where ~root ~pid =
+  let sexp =
+    list
+      [ list [ atom "where"; Conv.to_sexp Dune_rpc.Private.Where.sexp where ]
+      ; kv "root" root
+      ; kv "pid" (Int.to_string pid)
+      ]
+  in
+  Result.ok_exn
+    (Io.String_path.write_file (Filename.concat rpc_dir name) (Csexp.to_string sexp))
+;;
 
 let%expect_test "split_eq_options splits known options and stops after --" =
   let show argv =
@@ -54,60 +67,52 @@ let%expect_test "resolve_mode precedence across plain, tty, and emacs" =
 ;;
 
 let%expect_test "client path helpers resolve workspace root and actual build dir" =
-  let root = Temp.create Dir ~prefix:"dune-monitor-ws" ~suffix:"" in
-  Fun.protect
-    ~finally:(fun () -> Temp.destroy Dir root)
-    (fun () ->
-       let root_s = Path.to_absolute_filename root in
-       let sub = Filename.concat root_s "a/b" in
-       Unix.mkdir (Filename.concat root_s "a") 0o755;
-       Unix.mkdir sub 0o755;
-       let write_file path data = Result.ok_exn (Io.String_path.write_file path data) in
-       let root_p = Path.External.of_string root_s in
-       let sub_p = Path.External.relative root_p "a/b" in
-       write_file (Filename.concat root_s "dune-project") "(lang dune 3.0)\n";
-       let found_proj = Client.find_workspace_root sub_p in
-       printfn "found project root: %b" (Path.External.equal found_proj root_p);
-       write_file (Filename.concat (Filename.concat root_s "a") "dune-workspace") "";
-       let found_ws = Client.find_workspace_root sub_p in
-       printfn
-         "dune-workspace wins over outer dune-project: %b"
-         (Path.External.equal found_ws (Path.External.relative root_p "a"));
-       let ws = Path.External.of_string "/ws" in
-       let fallback = Path.External.of_string "/ws/_build" in
-       let where_unix = `Unix "/ws/custom_build/.rpc/dune" in
-       printfn
-         "actual from reported abs: %s"
-         (Client.resolve_actual_build_dir
-            ~where:where_unix
-            ~workspace_root:ws
-            ~fallback
-            (Some "/abs/build")
-          |> Path.External.to_string);
-       printfn
-         "actual from unix socket suffix: %s"
-         (Client.resolve_actual_build_dir
-            ~where:where_unix
-            ~workspace_root:ws
-            ~fallback
-            (Some "_build")
-          |> Path.External.to_string);
-       printfn
-         "actual from ip + relative: %s"
-         (Client.resolve_actual_build_dir
-            ~where:(`Ip (`Host "127.0.0.1", `Port 1234))
-            ~workspace_root:ws
-            ~fallback
-            (Some "_build_alt")
-          |> Path.External.to_string);
-       printfn
-         "actual fallback when none: %s"
-         (Client.resolve_actual_build_dir
-            ~where:where_unix
-            ~workspace_root:ws
-            ~fallback
-            None
-          |> Path.External.to_string));
+  with_temp_dir ~prefix:"dune-monitor-ws" (fun root_s ->
+    let sub = Filename.concat root_s "a/b" in
+    Unix.mkdir (Filename.concat root_s "a") 0o755;
+    Unix.mkdir sub 0o755;
+    let write_file path data = Result.ok_exn (Io.String_path.write_file path data) in
+    let root_p = Path.External.of_string root_s in
+    let sub_p = Path.External.relative root_p "a/b" in
+    write_file (Filename.concat root_s "dune-project") "(lang dune 3.0)\n";
+    let found_proj = Client.find_workspace_root sub_p in
+    printfn "found project root: %b" (Path.External.equal found_proj root_p);
+    write_file (Filename.concat (Filename.concat root_s "a") "dune-workspace") "";
+    let found_ws = Client.find_workspace_root sub_p in
+    printfn
+      "dune-workspace wins over outer dune-project: %b"
+      (Path.External.equal found_ws (Path.External.relative root_p "a"));
+    let ws = Path.External.of_string "/ws" in
+    let fallback = Path.External.of_string "/ws/_build" in
+    let where_unix = `Unix "/ws/custom_build/.rpc/dune" in
+    printfn
+      "actual from reported abs: %s"
+      (Client.resolve_actual_build_dir
+         ~where:where_unix
+         ~workspace_root:ws
+         ~fallback
+         (Some "/abs/build")
+       |> Path.External.to_string);
+    printfn
+      "actual from unix socket suffix: %s"
+      (Client.resolve_actual_build_dir
+         ~where:where_unix
+         ~workspace_root:ws
+         ~fallback
+         (Some "_build")
+       |> Path.External.to_string);
+    printfn
+      "actual from ip + relative: %s"
+      (Client.resolve_actual_build_dir
+         ~where:(`Ip (`Host "127.0.0.1", `Port 1234))
+         ~workspace_root:ws
+         ~fallback
+         (Some "_build_alt")
+       |> Path.External.to_string);
+    printfn
+      "actual fallback when none: %s"
+      (Client.resolve_actual_build_dir ~where:where_unix ~workspace_root:ws ~fallback None
+       |> Path.External.to_string));
   [%expect
     {|
     found project root: true
@@ -120,54 +125,40 @@ let%expect_test "client path helpers resolve workspace root and actual build dir
 
 let%expect_test "workspace registry discovers alive instances and formats output" =
   let module Workspace_registry = Dune_monitor.Workspace_registry in
-  let dir = Temp.create Dir ~prefix:"dune-monitor-reg" ~suffix:"" in
-  Fun.protect
-    ~finally:(fun () -> Temp.destroy Dir dir)
-    (fun () ->
-       let runtime_dir = Path.to_absolute_filename dir in
-       let env = function
-         | "XDG_RUNTIME_DIR" -> Some runtime_dir
-         | _ -> None
-       in
-       printfn
-         "empty: %s"
-         (String.trim (Workspace_registry.format_list (Workspace_registry.discover ~env)));
-       let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
-       Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
-       Unix.mkdir rpc_dir 0o755;
-       let write_entry name ~where ~root ~pid =
-         let sexp =
-           Csexp.List
-             [ List [ Atom "where"; Conv.to_sexp Dune_rpc.Private.Where.sexp where ]
-             ; List [ Atom "root"; Atom root ]
-             ; List [ Atom "pid"; Atom (Int.to_string (Pid.to_int pid)) ]
-             ]
-         in
-         Result.ok_exn
-           (Io.String_path.write_file
-              (Filename.concat rpc_dir name)
-              (Csexp.to_string sexp))
-       in
-       let my_pid = Pid.me () in
-       write_entry
-         "b.csexp"
-         ~where:(`Ip (`Host "127.0.0.1", `Port 9999))
-         ~root:"/ws/proj-b"
-         ~pid:my_pid;
-       write_entry
-         "a.csexp"
-         ~where:(`Unix "/ws/proj-a/_build/.rpc/dune")
-         ~root:"/ws/proj-a"
-         ~pid:my_pid;
-       Result.ok_exn
-         (Io.String_path.write_file (Filename.concat rpc_dir "corrupt.csexp") "(broken");
-       let discovered = Workspace_registry.discover ~env in
-       printfn "count: %d" (List.length discovered);
-       List.iter discovered ~f:(fun (inst : Workspace_registry.Instance.t) ->
-         let formatted = Workspace_registry.Instance.format inst in
-         let prefix = "pid=" ^ Int.to_string (Pid.to_int my_pid) in
-         let rest = String.drop_prefix formatted ~prefix |> Option.value_exn in
-         printfn "entry: pid=<PID>%s" rest));
+  with_temp_dir ~prefix:"dune-monitor-reg" (fun runtime_dir ->
+    let env = function
+      | "XDG_RUNTIME_DIR" -> Some runtime_dir
+      | _ -> None
+    in
+    printfn
+      "empty: %s"
+      (String.trim (Workspace_registry.format_list (Workspace_registry.discover ~env)));
+    let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
+    Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
+    Unix.mkdir rpc_dir 0o755;
+    let my_pid = Pid.me () in
+    let my_pid_int = Pid.to_int my_pid in
+    write_registry_entry
+      rpc_dir
+      "b.csexp"
+      ~where:(`Ip (`Host "127.0.0.1", `Port 9999))
+      ~root:"/ws/proj-b"
+      ~pid:my_pid_int;
+    write_registry_entry
+      rpc_dir
+      "a.csexp"
+      ~where:(`Unix "/ws/proj-a/_build/.rpc/dune")
+      ~root:"/ws/proj-a"
+      ~pid:my_pid_int;
+    Result.ok_exn
+      (Io.String_path.write_file (Filename.concat rpc_dir "corrupt.csexp") "(broken");
+    let discovered = Workspace_registry.discover ~env in
+    printfn "count: %d" (List.length discovered);
+    List.iter discovered ~f:(fun (inst : Workspace_registry.Instance.t) ->
+      let formatted = Workspace_registry.Instance.format inst in
+      let prefix = "pid=" ^ Int.to_string my_pid_int in
+      let rest = String.drop_prefix formatted ~prefix |> Option.value_exn in
+      printfn "entry: pid=<PID>%s" rest));
   [%expect
     {|
     empty: No running Dune RPC instances found.
@@ -178,58 +169,36 @@ let%expect_test "workspace registry discovers alive instances and formats output
 
 let%expect_test "workspace registry handles pid <= 0 and non-regular entries" =
   let module Workspace_registry = Dune_monitor.Workspace_registry in
-  let dir = Temp.create Dir ~prefix:"dune-monitor-reg-bad" ~suffix:"" in
-  Fun.protect
-    ~finally:(fun () -> Temp.destroy Dir dir)
-    (fun () ->
-       let runtime_dir = Path.to_absolute_filename dir in
-       let env = function
-         | "XDG_RUNTIME_DIR" -> Some runtime_dir
-         | _ -> None
-       in
-       let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
-       Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
-       Unix.mkdir rpc_dir 0o755;
-       Unix.mkdir (Filename.concat rpc_dir "subdir") 0o755;
-       if not Sys.win32 then Unix.mkfifo (Filename.concat rpc_dir "pipe.csexp") 0o600;
-       let write_raw name contents =
-         Result.ok_exn (Io.String_path.write_file (Filename.concat rpc_dir name) contents)
-       in
-       let my_pid = Pid.me () in
-       let good_sexp =
-         Csexp.List
-           [ List
-               [ Atom "where"
-               ; Conv.to_sexp
-                   Dune_rpc.Private.Where.sexp
-                   (`Unix "/ws/good/_build/.rpc/dune")
-               ]
-           ; List [ Atom "root"; Atom "/ws/good" ]
-           ; List [ Atom "pid"; Atom (Int.to_string (Pid.to_int my_pid)) ]
-           ]
-       in
-       write_raw "good.csexp" (Csexp.to_string good_sexp);
-       let zero_pid_sexp =
-         Csexp.List
-           [ List
-               [ Atom "where"
-               ; Conv.to_sexp
-                   Dune_rpc.Private.Where.sexp
-                   (`Unix "/ws/zero/_build/.rpc/dune")
-               ]
-           ; List [ Atom "root"; Atom "/ws/zero" ]
-           ; List [ Atom "pid"; Atom "0" ]
-           ]
-       in
-       write_raw "zero.csexp" (Csexp.to_string zero_pid_sexp);
-       match Workspace_registry.discover ~env with
-       | instances ->
-         printfn
-           "ok count=%d roots=%s"
-           (List.length instances)
-           (List.map instances ~f:(fun (i : Workspace_registry.Instance.t) ->
-              Path.External.to_string i.root)
-            |> String.concat ~sep:",")
-       | exception Assert_failure _ -> printfn "raised Assert_failure");
+  with_temp_dir ~prefix:"dune-monitor-reg-bad" (fun runtime_dir ->
+    let env = function
+      | "XDG_RUNTIME_DIR" -> Some runtime_dir
+      | _ -> None
+    in
+    let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
+    Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
+    Unix.mkdir rpc_dir 0o755;
+    Unix.mkdir (Filename.concat rpc_dir "subdir") 0o755;
+    if not Sys.win32 then Unix.mkfifo (Filename.concat rpc_dir "pipe.csexp") 0o600;
+    write_registry_entry
+      rpc_dir
+      "good.csexp"
+      ~where:(`Unix "/ws/good/_build/.rpc/dune")
+      ~root:"/ws/good"
+      ~pid:(Pid.to_int (Pid.me ()));
+    write_registry_entry
+      rpc_dir
+      "zero.csexp"
+      ~where:(`Unix "/ws/zero/_build/.rpc/dune")
+      ~root:"/ws/zero"
+      ~pid:0;
+    match Workspace_registry.discover ~env with
+    | instances ->
+      printfn
+        "ok count=%d roots=%s"
+        (List.length instances)
+        (List.map instances ~f:(fun (i : Workspace_registry.Instance.t) ->
+           Path.External.to_string i.root)
+         |> String.concat ~sep:",")
+    | exception Assert_failure _ -> printfn "raised Assert_failure");
   [%expect {| ok count=1 roots=/ws/good |}]
 ;;

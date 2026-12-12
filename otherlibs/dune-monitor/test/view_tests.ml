@@ -2,7 +2,6 @@ open Stdune
 open Test_helpers
 module Monitor_state = Dune_monitor.Monitor_state
 module View = Dune_monitor.View
-module Trace_event = Dune_monitor.Trace_event
 module Renderer = Nottui.Renderer
 module I = Notty.I
 module A = Notty.A
@@ -22,6 +21,37 @@ let render_rows (width, height) image =
 
 let has_text lines sub =
   List.exists lines ~f:(fun s -> Base.String.is_substring s ~substring:sub)
+;;
+
+let has_line_with lines subs =
+  List.exists lines ~f:(fun s ->
+    List.for_all subs ~f:(fun substring -> Base.String.is_substring s ~substring))
+;;
+
+let press renderer k = ignore (Renderer.dispatch_key renderer (k, []))
+let press_char renderer c = press renderer (`ASCII c)
+let type_text renderer s = String.iter s ~f:(press_char renderer)
+let click renderer pos = ignore (Renderer.dispatch_mouse renderer (`Press `Left, pos, []))
+
+let try_next_action state =
+  let p = Monitor_state.next_action state in
+  match Lwt.state p with
+  | Lwt.Return a -> Some a
+  | Lwt.Sleep ->
+    Lwt.cancel p;
+    None
+  | Lwt.Fail exn -> raise exn
+;;
+
+let show_action = function
+  | Monitor_state.Action.Build_targets ts -> "build:" ^ String.concat ~sep:"+" ts
+  | Promote_files fs -> "promote:" ^ String.concat ~sep:"," fs
+  | Promote_all -> "promote_all"
+  | Format -> "format"
+  | Runtest -> "runtest"
+  | Flush_file_watcher -> "flush"
+  | Shutdown -> "shutdown"
+  | Set_concurrency n -> Printf.sprintf "Set_concurrency(%d)" n
 ;;
 
 let with_view_at_size term_size f =
@@ -62,7 +92,7 @@ let type_utf_8 renderer text =
       let key =
         if Uchar.to_int uchar < 128 then `ASCII (Uchar.to_char uchar) else `Uchar uchar
       in
-      ignore (Renderer.dispatch_key renderer (key, []));
+      press renderer key;
       loop (pos + Uchar.utf_decode_length decoded))
   in
   loop 0
@@ -90,30 +120,27 @@ let%expect_test "status updates stay on the first row, next to help" =
     let progress count =
       Monitor_state.set_progress
         state
-        (In_progress
-           { complete = count
+        (In_progress.to_progress
+           { In_progress.default with
+             complete = count
            ; remaining = count
-           ; failed = 0
            ; running_jobs = 1
            ; goals = 1
-           ; run = None
-           ; started_at = None
-           ; action_duration = 0.0
            })
     in
     List.iter [ 9; 100_000; 9 ] ~f:(fun count ->
       progress count;
       show ());
-    let click x = Renderer.dispatch_mouse renderer (`Press `Left, (x, 0), []) in
+    let click_top x = Renderer.dispatch_mouse renderer (`Press `Left, (x, 0), []) in
     List.iter [ 59; 5; 4; 3; 2; 1 ] ~f:(fun width ->
       Lwd.set term_size (size width);
       show ());
-    assert (click 0 = `Handled);
+    assert (click_top 0 = `Handled);
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    press renderer `Escape;
     Lwd.set term_size (size 60);
     ignore (sample ());
-    printfn "gap handles click: %b" (click 3 = `Handled));
+    printfn "gap handles click: %b" (click_top 3 = `Handled));
   [%expect
     {|
     |[?] Waiting for RPC server ―――――――――――――――――――――――――――――――――|
@@ -152,15 +179,12 @@ let%expect_test "failed status clips without wrapping above the tabs" =
 
 let%expect_test "Shift-Tab cycles through the panes" =
   with_view ~size:(80, 12) (fun ~state ~renderer ~sample ~quit_called:_ ->
-    let tab = Lwd.observe (Monitor_state.active_tab state) in
-    Fun.protect
-      ~finally:(fun () -> Lwd.quick_release tab)
-      (fun () ->
-         for _ = 1 to 4 do
-           ignore (sample ());
-           ignore (Renderer.dispatch_key renderer (`Tab, [ `Shift ]));
-           print_endline (Monitor_state.Tab.label (Lwd.quick_sample tab))
-         done));
+    for _ = 1 to 4 do
+      ignore (sample ());
+      ignore (Renderer.dispatch_key renderer (`Tab, [ `Shift ]));
+      print_endline
+        (Monitor_state.Tab.label (sample_lwd (Monitor_state.active_tab state)))
+    done);
   [%expect
     {|
     Builds
@@ -174,15 +198,14 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     Monitor_state.set_connection state Connected;
     Monitor_state.set_progress
       state
-      (In_progress
-         { complete = 3
+      (In_progress.to_progress
+         { In_progress.default with
+           complete = 3
          ; remaining = 1
          ; failed = 1
          ; running_jobs = 1
          ; goals = 1
          ; run = Some 1
-         ; started_at = None
-         ; action_duration = 0.0
          });
     Monitor_state.set_now state (Time.of_epoch_secs 105.5);
     Monitor_state.apply_jobs
@@ -193,22 +216,17 @@ let%expect_test "view renders status bar, tabs, diagnostics, jobs, trace, and qu
     Monitor_state.set_trace_path
       state
       (Some (Path.External.of_string "/ws/_build/trace.csexp"));
-    let trace_ev =
-      parse_trace_event
-        (list
-           [ atom "cache"; atom "hit"; atom "100"; list [ atom "head"; atom "foo.cmi" ] ])
-    in
-    Monitor_state.add_trace_events state [ trace_ev ];
+    Monitor_state.add_trace_events state [ cache_event ~ts:100 "hit" "foo.cmi" ];
     printfn "=== Diagnostics tab ===";
     List.iter (sample ()) ~f:(printfn "%s");
-    ignore (Renderer.dispatch_key renderer (`Tab, []));
+    press renderer `Tab;
     printfn "=== Jobs tab (via Tab) ===";
     List.iter (sample ()) ~f:(printfn "%s");
-    ignore (Renderer.dispatch_key renderer (`Tab, []));
+    press renderer `Tab;
     printfn "=== Trace tab (via Tab) ===";
     List.iter (sample ()) ~f:(printfn "%s");
-    ignore (Renderer.dispatch_key renderer (`Tab, []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
+    press renderer `Tab;
+    press_char renderer 'q';
     printfn "quit called: %b" !quit_called);
   [%expect
     {|
@@ -242,11 +260,11 @@ let%expect_test "help overlay intercepts keys without leaking to background pane
     Monitor_state.set_connection state Connected;
     ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 1 "First error") ]);
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+    press_char renderer '?';
     let help_lines = sample () in
     printfn "help visible: %b" (has_text help_lines "Press 'q'");
     (* Pressing 'm' while help is open must dismiss help, NOT collapse diagnostics *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'm', []));
+    press_char renderer 'm';
     let after_m = sample () in
     printfn "help dismissed: %b" (not (has_text after_m "Press 'q'"));
     printfn "diagnostic still expanded: %b" (has_text after_m "First error");
@@ -256,7 +274,7 @@ let%expect_test "help overlay intercepts keys without leaking to background pane
     ~f:(fun size ->
       with_view ~size (fun ~state:_ ~renderer ~sample ~quit_called:_ ->
         let before = sample () in
-        ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+        press_char renderer '?';
         let opened = sample () in
         printfn
           "%dx%d opened: %b"
@@ -274,7 +292,7 @@ let%expect_test "help overlay intercepts keys without leaking to background pane
           (fst size)
           (snd size)
           (List.equal String.equal before after_key);
-        ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+        press_char renderer '?';
         ignore (sample ());
         printfn
           "%dx%d click handled: %b"
@@ -314,7 +332,7 @@ let%expect_test "diagnostic collapse state follows diagnostic id across add and 
     ignore (Monitor_state.apply_diagnostics state [ Add d2; Add d3 ]);
     ignore (sample ());
     (* Click [-] on d2 at row 3, col 1 (row 0 = status, 1 = tabs, 2 = rule, 3 = d2 header) *)
-    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (1, 3), []));
+    click renderer (1, 3);
     let lines1 = sample () in
     printfn
       "before add d1: d2 collapsed=%b d3 visible=%b"
@@ -350,17 +368,17 @@ let%expect_test "empty panes, tab hotkeys, synopsis truncation, and tiny sizes" 
       printfn "%s: %s" label (String.concat ~sep:" | " lines)
     in
     show_nonempty "empty diag";
-    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    press_char renderer '2';
     show_nonempty "empty jobs";
-    ignore (Renderer.dispatch_key renderer (`ASCII '3', []));
+    press_char renderer '3';
     show_nonempty "empty trace";
-    ignore (Renderer.dispatch_key renderer (`ASCII '1', []));
+    press_char renderer '1';
     ignore
       (Monitor_state.apply_diagnostics
          state
          [ Add (make_diag 1 "a-very-long-diagnostic-headline-that-should-truncate") ]);
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'm', []));
+    press_char renderer 'm';
     let collapsed = sample () in
     printfn "collapsed has ellipsis: %b" (has_text collapsed "..."));
   List.iter
@@ -436,13 +454,7 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
     |]
   in
   let sample_trace i =
-    parse_trace_event
-      (list
-         [ atom "cache"
-         ; atom (if i mod 2 = 0 then "hit" else "miss")
-         ; atom (Int.to_string i)
-         ; list [ atom "head"; atom (Printf.sprintf "f%d.cmi" i) ]
-         ])
+    cache_event ~ts:i (if i mod 2 = 0 then "hit" else "miss") (Printf.sprintf "f%d.cmi" i)
   in
   Fun.protect
     ~finally:(fun () ->
@@ -485,15 +497,14 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
               (match next_int 5 with
                | 0 -> Waiting
                | 1 ->
-                 In_progress
-                   { complete = next_int 50
+                 In_progress.to_progress
+                   { In_progress.default with
+                     complete = next_int 50
                    ; remaining = next_int 50
                    ; failed = next_int 5
                    ; running_jobs = next_int 8
                    ; goals = 1
                    ; run = Some step
-                   ; started_at = None
-                   ; action_duration = 0.0
                    }
                | 2 -> Interrupted
                | 3 -> Success
@@ -505,14 +516,14 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
               (List.init count ~f:(fun i -> sample_trace (step + i)))
           | 7 ->
             let k = keys.(next_int (Array.length keys)) in
-            ignore (Renderer.dispatch_key renderer (k, []))
+            press renderer k
           | 8 ->
             let { Dune_monitor.Drawing.Size.width = w; height = h } =
               Lwd.peek term_size
             in
             let x = if w = 0 then 0 else next_int w in
             let y = if h = 0 then 0 else next_int h in
-            ignore (Renderer.dispatch_mouse renderer (`Press `Left, (x, y), []));
+            click renderer (x, y);
             ignore (Renderer.dispatch_mouse renderer (`Release, (x, y), []))
           | 9 ->
             let width = next_int 120 in
@@ -539,7 +550,7 @@ let%expect_test "removing a diagnostic prunes its collapse override" =
     let d1 = make_diag 1 "Old error" in
     ignore (Monitor_state.apply_diagnostics state [ Add d1 ]);
     ignore (sample ());
-    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (1, 3), []));
+    click renderer (1, 3);
     let collapsed = sample () in
     printfn
       "collapsed old error: %b"
@@ -561,12 +572,10 @@ let%expect_test "removing a diagnostic prunes its collapse override" =
 let%expect_test "diagnostics show related messages, badges, warning filter, and cursor" =
   with_view ~size:(80, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
-    let pos = { Lexing.pos_fname = "foo.ml"; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
-    let loc : Lexbuf.Loc.t = { start = pos; stop = pos } in
     let err : Dune_rpc.Private.Diagnostic.t =
       { (make_diag 1 "Type error") with
         promotion = [ { in_build = "_build/default/foo.ml"; in_source = "foo.ml" } ]
-      ; related = [ { message = Pp.verbatim "Defined here"; loc } ]
+      ; related = [ { message = Pp.verbatim "Defined here"; loc = make_loc "foo.ml" 1 } ]
       }
     in
     let warn : Dune_rpc.Private.Diagnostic.t =
@@ -575,16 +584,16 @@ let%expect_test "diagnostics show related messages, badges, warning filter, and 
     ignore (Monitor_state.apply_diagnostics state [ Add err; Add warn ]);
     printfn "=== initial ===";
     List.iter (sample ()) ~f:(printfn "%s");
-    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press_char renderer 'n';
+    press renderer `Enter;
     let after_toggle = sample () in
     printfn
       "selected err collapsed: %b"
       (has_text after_toggle ">[+][1/2]" && not (has_text after_toggle "Defined here"));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'w', []));
+    press_char renderer 'w';
     let after_w = sample () in
     printfn "warning hidden after w: %b" (not (has_text after_w "Unused var"));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'w', []));
+    press_char renderer 'w';
     let after_w2 = sample () in
     printfn "warning restored after w: %b" (has_text after_w2 "Unused var"));
   [%expect
@@ -615,35 +624,19 @@ let%expect_test "action keys enqueue RPC commands and shutdown requires confirma
     in
     ignore (Monitor_state.apply_diagnostics state [ Add err ]);
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'p', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'P', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'f', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 't', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'r', []));
+    type_text renderer "npPftr";
     (* First X asks for confirmation; pressing z cancels it *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    press_char renderer 'X';
     let prompt_lines = sample () in
     printfn "shutdown prompt visible: %b" (has_text prompt_lines "Press 'X' again");
-    ignore (Renderer.dispatch_key renderer (`ASCII 'z', []));
+    press_char renderer 'z';
     let cancel_lines = sample () in
     printfn "shutdown cancelled: %b" (has_text cancel_lines "Shutdown cancelled.");
     (* Double X enqueues Shutdown *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
-    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    type_text renderer "XX";
+    press renderer `Escape;
     let after_esc = sample () in
     printfn "toast cleared by Esc: %b" (not (has_text after_esc "Press 'X' again"));
-    let show_action = function
-      | Monitor_state.Action.Build_targets ts -> "build:" ^ String.concat ~sep:"+" ts
-      | Promote_files fs -> "promote:" ^ String.concat ~sep:"," fs
-      | Promote_all -> "promote_all"
-      | Format -> "format"
-      | Runtest -> "runtest"
-      | Flush_file_watcher -> "flush"
-      | Shutdown -> "shutdown"
-      | Set_concurrency _ -> "set_concurrency"
-    in
     Lwt_main.run
       (let open Lwt.Syntax in
        let rec drain n acc =
@@ -671,10 +664,7 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
     ignore (Monitor_state.apply_diagnostics state [ Add d1; Add d2 ]);
     ignore (sample ());
     (* Enter filter mode and type 'q','u','x' — must not quit! *)
-    let send_keys keys =
-      List.iter keys ~f:(fun k -> ignore (Renderer.dispatch_key renderer k))
-    in
-    send_keys [ `ASCII '/', []; `ASCII 'q', []; `ASCII 'u', []; `ASCII 'x', [] ];
+    type_text renderer "/qux";
     let lines1 = sample () in
     printfn
       "diag filter 'qux': quit=%b has_d1=%b has_d2=%b has_bar=%b"
@@ -683,28 +673,23 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
       (has_text lines1 "Unbound value qux")
       (has_text lines1 "Filter: qux_");
     (* Confirm with Enter, then clear with Ctrl-U after re-opening and test case-insensitive *)
-    send_keys [ `Enter, [] ];
+    press renderer `Enter;
     let lines_applied = sample () in
     printfn
       "diag applied bar: %b"
       (has_text lines_applied "Filter: qux  ('/' edit, Esc clear)");
-    send_keys
-      [ `ASCII '/', []
-      ; `ASCII 'u', [ `Ctrl ]
-      ; `ASCII 'M', []
-      ; `ASCII 'I', []
-      ; `ASCII 'S', []
-      ; `ASCII 'x', []
-      ; `Backspace, []
-      ; `Enter, []
-      ];
+    press_char renderer '/';
+    ignore (Renderer.dispatch_key renderer (`ASCII 'u', [ `Ctrl ]));
+    type_text renderer "MISx";
+    press renderer `Backspace;
+    press renderer `Enter;
     let lines2 = sample () in
     printfn
       "diag filter 'MIS': has_d1=%b has_d2=%b"
       (has_text lines2 "Type mismatch")
       (has_text lines2 "Unbound value qux");
     (* Escape clears active filter *)
-    send_keys [ `Escape, [] ];
+    press renderer `Escape;
     let lines3 = sample () in
     printfn
       "diag after Esc: has_d1=%b has_d2=%b has_bar=%b"
@@ -712,21 +697,19 @@ let%expect_test "interactive substring filter works in Diagnostics and Trace" =
       (has_text lines3 "Unbound value qux")
       (has_text lines3 "Filter:");
     (* Switch to Trace tab and filter events *)
-    let mk_ev name =
-      parse_trace_event
-        (list [ atom "cache"; atom "hit"; atom "10"; list [ atom "head"; atom name ] ])
-    in
-    Monitor_state.add_trace_events state [ mk_ev "foo.cmi"; mk_ev "bar.cmi" ];
-    send_keys [ `ASCII '3', [] ];
+    Monitor_state.add_trace_events
+      state
+      [ cache_event ~ts:10 "hit" "foo.cmi"; cache_event ~ts:10 "hit" "bar.cmi" ];
+    press_char renderer '3';
     ignore (sample ());
-    send_keys
-      [ `ASCII '/', []; `ASCII 'B', []; `ASCII 'A', []; `ASCII 'R', []; `Enter, [] ];
+    type_text renderer "/BAR";
+    press renderer `Enter;
     let tlines1 = sample () in
     printfn
       "trace filter 'BAR': has_foo=%b has_bar=%b"
       (has_text tlines1 "foo.cmi")
       (has_text tlines1 "bar.cmi");
-    send_keys [ `Escape, [] ];
+    press renderer `Escape;
     let tlines2 = sample () in
     printfn
       "trace after Esc: has_foo=%b has_bar=%b"
@@ -751,18 +734,15 @@ let%expect_test "Unicode input in Diagnostics and Trace filters" =
       (Monitor_state.apply_diagnostics
          state
          [ Add (make_diag 1 unicode); Add (make_diag 2 ascii) ]);
-    let event name =
-      parse_trace_event
-        (list [ atom "cache"; atom "hit"; atom "10"; list [ atom "head"; atom name ] ])
-    in
-    Monitor_state.add_trace_events state [ event unicode; event ascii ];
+    Monitor_state.add_trace_events
+      state
+      [ cache_event ~ts:10 "hit" unicode; cache_event ~ts:10 "hit" ascii ];
     List.iter [ '1'; '3' ] ~f:(fun tab ->
-      let key key = ignore (Renderer.dispatch_key renderer key) in
-      key (`ASCII tab, []);
+      press_char renderer tab;
       ignore (sample ());
-      key (`ASCII '/', []);
+      press_char renderer '/';
       type_utf_8 renderer "café/東京😀";
-      key (`Uchar (Uchar.of_int 0xe9), [ `Ctrl ]);
+      ignore (Renderer.dispatch_key renderer (`Uchar (Uchar.of_int 0xe9), [ `Ctrl ]));
       let lines = sample () in
       printfn
         "%c editing: exact=%b unicode=%b ascii=%b"
@@ -770,13 +750,13 @@ let%expect_test "Unicode input in Diagnostics and Trace filters" =
         (has_text lines "Filter: café/東京😀_")
         (has_text lines unicode)
         (has_text lines ascii);
-      key (`Enter, []);
+      press renderer `Enter;
       printfn
         "%c applied: exact=%b"
         tab
         (has_text (sample ()) "Filter: café/東京😀  ('/' edit, Esc clear)");
-      key (`ASCII '/', []);
-      key (`ASCII 'u', [ `Ctrl ]);
+      press_char renderer '/';
+      ignore (Renderer.dispatch_key renderer (`ASCII 'u', [ `Ctrl ]));
       type_utf_8 renderer "xé界😀";
       List.iter [ "xé界😀"; "xé界"; "xé"; "x"; ""; "" ] ~f:(fun query ->
         printfn
@@ -784,8 +764,8 @@ let%expect_test "Unicode input in Diagnostics and Trace filters" =
           tab
           query
           (has_text (sample ()) ("Filter: " ^ query ^ "_"));
-        key (`Backspace, []));
-      key (`Escape, []);
+        press renderer `Backspace);
+      press renderer `Escape;
       let lines = sample () in
       printfn
         "%c cleared: both=%b bar=%b"
@@ -821,31 +801,17 @@ let%expect_test
   with_view ~size:(100, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
     Monitor_state.set_active_tab state Trace;
-    let ev_build =
-      parse_trace_event
-        (list
-           [ atom "build"
-           ; atom "build-start"
-           ; atom "100"
-           ; list [ atom "run_id"; atom "1" ]
-           ])
-    in
+    let ev_build = parse_trace_event (build_start_sexp ~ts:100 ~run_id:1 []) in
     let ev_proc =
-      parse_trace_event
-        (list
-           [ atom "process"
-           ; atom "start"
-           ; atom "200"
-           ; list [ atom "prog"; atom "ocamlc" ]
-           ])
+      parse_trace_event (trace_sexp "process" "start" ~ts:200 [ kv "prog" "ocamlc" ])
     in
     let ev_warn =
-      parse_trace_event (list [ atom "file_watcher"; atom "queue_overflow"; atom "300" ])
+      parse_trace_event (trace_sexp "file_watcher" "queue_overflow" ~ts:300 [])
     in
     Monitor_state.add_trace_events state [ ev_build; ev_proc ];
     let lines = sample () in
     printfn "cache n/a shown: %b" (has_text lines "Cache: n/a (DUNE_TRACE=+cache)");
-    ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
+    press_char renderer ' ';
     Monitor_state.add_trace_events state [ ev_warn ];
     let paused_lines = sample () in
     printfn "paused header +1: %b" (has_text paused_lines "[PAUSED +1]");
@@ -853,12 +819,12 @@ let%expect_test
     printfn
       "new event hidden while paused: %b"
       (not (has_text paused_lines "WARNING: queue_overflow"));
-    ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
+    press_char renderer ' ';
     let resumed_lines = sample () in
     printfn
       "new event visible after unpause: %b"
       (has_text resumed_lines "WARNING: queue_overflow");
-    ignore (Renderer.dispatch_key renderer (`ASCII 'c', []));
+    press_char renderer 'c';
     let filtered = sample () in
     printfn "filter build header: %b" (has_text filtered "Filter: build");
     printfn "build event kept: %b" (has_text filtered "build/build-start");
@@ -876,32 +842,29 @@ let%expect_test
 ;;
 
 let%expect_test "pressing d toggles inline promotion diff preview on selected diagnostic" =
-  let dir = Temp.create Dir ~prefix:"dune-monitor-diff" ~suffix:"" in
-  Fun.protect
-    ~finally:(fun () -> Temp.destroy Dir dir)
-    (fun () ->
-       let src = Filename.concat (Path.to_absolute_filename dir) "expected.ml" in
-       let dst = Filename.concat (Path.to_absolute_filename dir) "actual.ml" in
-       Result.ok_exn (Io.String_path.write_file src "let x = 1\nlet y = 2\nlet z = 3\n");
-       Result.ok_exn (Io.String_path.write_file dst "let x = 1\nlet y = 42\nlet z = 3\n");
-       with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
-         Monitor_state.set_connection state Connected;
-         let err : Dune_rpc.Private.Diagnostic.t =
-           { (make_diag 1 "Expect test diff") with
-             promotion = [ { in_build = dst; in_source = src } ]
-           }
-         in
-         ignore (Monitor_state.apply_diagnostics state [ Add err ]);
-         ignore (sample ());
-         ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
-         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
-         let with_diff = sample () in
-         printfn "diff shows removed: %b" (has_text with_diff "-let y = 2");
-         printfn "diff shows added: %b" (has_text with_diff "+let y = 42");
-         printfn "diff shows hunk: %b" (has_text with_diff "@@ ");
-         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
-         let closed = sample () in
-         printfn "second d hides diff: %b" (not (has_text closed "+let y = 42"))));
+  with_temp_dir ~prefix:"dune-monitor-diff" (fun dir ->
+    let src = Filename.concat dir "expected.ml" in
+    let dst = Filename.concat dir "actual.ml" in
+    Result.ok_exn (Io.String_path.write_file src "let x = 1\nlet y = 2\nlet z = 3\n");
+    Result.ok_exn (Io.String_path.write_file dst "let x = 1\nlet y = 42\nlet z = 3\n");
+    with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
+      Monitor_state.set_connection state Connected;
+      let err : Dune_rpc.Private.Diagnostic.t =
+        { (make_diag 1 "Expect test diff") with
+          promotion = [ { in_build = dst; in_source = src } ]
+        }
+      in
+      ignore (Monitor_state.apply_diagnostics state [ Add err ]);
+      ignore (sample ());
+      press_char renderer 'n';
+      press_char renderer 'd';
+      let with_diff = sample () in
+      printfn "diff shows removed: %b" (has_text with_diff "-let y = 2");
+      printfn "diff shows added: %b" (has_text with_diff "+let y = 42");
+      printfn "diff shows hunk: %b" (has_text with_diff "@@ ");
+      press_char renderer 'd';
+      let closed = sample () in
+      printfn "second d hides diff: %b" (not (has_text closed "+let y = 42"))));
   [%expect
     {|
     diff shows removed: true
@@ -915,72 +878,43 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
     Monitor_state.set_connection state Connected;
     let events =
       [ parse_trace_event
-          (list
-             [ atom "file_watcher"
-             ; atom "changed"
-             ; atom "100"
-             ; list [ atom "path"; atom "src/foo.ml" ]
-             ])
+          (trace_sexp "file_watcher" "changed" ~ts:100 [ kv "path" "src/foo.ml" ])
+      ; parse_trace_event (build_start_sexp ~ts:200 ~run_id:7 [ kv "restart" "false" ])
       ; parse_trace_event
-          (list
-             [ atom "build"
-             ; atom "build-start"
-             ; atom "200"
-             ; list [ atom "run_id"; atom "7" ]
-             ; list [ atom "restart"; atom "false" ]
-             ])
+          (trace_sexp
+             "build"
+             "build-restart"
+             ~ts:300
+             [ kv "run_id" "7"; kv_list "reasons" [ atom "src/bar.ml" ] ])
       ; parse_trace_event
-          (list
-             [ atom "build"
-             ; atom "build-restart"
-             ; atom "300"
-             ; list [ atom "run_id"; atom "7" ]
-             ; list [ atom "reasons"; list [ atom "src/bar.ml" ] ]
-             ])
-      ; parse_trace_event
-          (list
-             [ atom "build"
-             ; atom "build-finish"
-             ; list [ atom "200"; atom "2000000000" ]
-             ; list [ atom "run_id"; atom "7" ]
-             ; list [ atom "outcome"; atom "success" ]
-             ; list [ atom "restart_duration"; atom "250000000" ]
-             ; list
-                 [ atom "process_times"
-                 ; list
-                     [ list [ atom "count"; atom "12" ]
-                     ; list [ atom "elapsed_time"; atom "6000000000" ]
-                     ]
-                 ]
-             ; list
-                 [ atom "rules"
-                 ; list
-                     [ list [ atom "discovered"; atom "40" ]
-                     ; list [ atom "validated"; atom "38" ]
-                     ; list [ atom "failed"; atom "0" ]
-                     ]
-                 ]
-             ; list
-                 [ atom "memo"
-                 ; list
-                     [ list [ atom "restore"; list [ list [ atom "nodes"; atom "500" ] ] ]
-                     ; list [ atom "compute"; list [ list [ atom "nodes"; atom "42" ] ] ]
-                     ]
+          (build_finish_sexp
+             ~ts:200
+             ~dur_ns:2_000_000_000L
+             ~run_id:7
+             [ kv "outcome" "success"
+             ; kv "restart_duration" "250000000"
+             ; kv_list "process_times" [ kv "count" "12"; kv "elapsed_time" "6000000000" ]
+             ; kv_list
+                 "rules"
+                 [ kv "discovered" "40"; kv "validated" "38"; kv "failed" "0" ]
+             ; kv_list
+                 "memo"
+                 [ kv_list "restore" [ kv "nodes" "500" ]
+                 ; kv_list "compute" [ kv "nodes" "42" ]
                  ]
              ])
       ]
     in
     Monitor_state.add_trace_events state events;
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
+    press_char renderer '4';
     let summary_lines = sample () in
     printfn
       "has run #7 row: %b"
-      (List.exists summary_lines ~f:(fun s ->
-         List.for_all
-           [ "#7"; "ok"; "2.00s"; "3.0x"; "38/40/0"; "src/foo.ml" ]
-           ~f:(fun substring -> Base.String.is_substring s ~substring)));
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+      (has_line_with
+         summary_lines
+         [ "#7"; "ok"; "2.00s"; "3.0x"; "38/40/0"; "src/foo.ml" ]);
+    press renderer `Enter;
     let expanded = sample () in
     printfn
       "shows restart overhead: %b"
@@ -989,7 +923,7 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
     printfn
       "shows memo breakdown: %b"
       (has_text expanded "Memo: 42 computed, 500 restored");
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press renderer `Enter;
     let collapsed = sample () in
     printfn "collapsed hides memo: %b" (not (has_text collapsed "Memo:")));
   [%expect
@@ -1001,14 +935,8 @@ let%expect_test "builds tab displays rounds and expands performance breakdown" =
     collapsed hides memo: true |}]
 ;;
 
-let build_finish run dur fields =
-  parse_trace_event
-    (List
-       (Atom "build"
-        :: Atom "build-finish"
-        :: List [ Atom "100"; Atom dur ]
-        :: List [ Atom "run_id"; Atom (Int.to_string run) ]
-        :: fields))
+let build_finish run dur_ns fields =
+  parse_trace_event (build_finish_sexp ~ts:100 ~dur_ns ~run_id:run fields)
 ;;
 
 let%expect_test "Builds selection and details with reused and evicted run IDs" =
@@ -1016,12 +944,8 @@ let%expect_test "Builds selection and details with reused and evicted run IDs" =
     let finish id count =
       build_finish
         id
-        "1000"
-        [ List
-            [ Atom "process_times"
-            ; List [ List [ Atom "count"; Atom (Int.to_string count) ] ]
-            ]
-        ]
+        1000L
+        [ kv_list "process_times" [ kv "count" (Int.to_string count) ] ]
     in
     let show () =
       let marks =
@@ -1075,38 +999,21 @@ let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promot
     printfn "initial shows promotable: %b" (has_text initial "[PROMOTABLE]");
     printfn "initial hides item 9: %b" (not (has_text initial "diagnostic_item_9"));
     (* Pressing N wraps to the last diagnostic (item 9) and auto-scrolls it into view *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'N', []));
+    press_char renderer 'N';
     let after_prev = sample () in
     printfn "after N shows item 9: %b" (has_text after_prev "diagnostic_item_9");
     (* Pressing n wraps back to item 0 and scrolls back up *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    press_char renderer 'n';
     let after_next = sample () in
     printfn "after n shows item 0: %b" (has_text after_next "diagnostic_item_0");
     (* Trace promote/promote event marks diagnostic 0 as [PROMOTED] *)
-    let promo_ev =
-      parse_trace_event
-        (list
-           [ atom "promote"
-           ; atom "promote"
-           ; atom "100"
-           ; list [ atom "src"; atom "_build/default/src/a.ml" ]
-           ; list [ atom "dst"; atom "src/a.ml" ]
-           ])
-    in
-    Monitor_state.add_trace_events state [ promo_ev ];
+    Monitor_state.add_trace_events state [ promote_event ~ts:100 ~how:None "src/a.ml" ];
     let after_promo = sample () in
     printfn "after promote shows PROMOTED: %b" (has_text after_promo "[PROMOTED]");
     (* Next build_start clears promoted state *)
-    let start_ev =
-      parse_trace_event
-        (list
-           [ atom "build"
-           ; atom "build-start"
-           ; atom "200"
-           ; list [ atom "run_id"; atom "2" ]
-           ])
-    in
-    Monitor_state.add_trace_events state [ start_ev ];
+    Monitor_state.add_trace_events
+      state
+      [ parse_trace_event (build_start_sexp ~ts:200 ~run_id:2 []) ];
     let after_start = sample () in
     printfn
       "after build-start resets to PROMOTABLE: %b"
@@ -1143,25 +1050,25 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
       "waiting status hints W: %b"
       (has_text waiting_lines "2 workspaces available; press 'W' to switch");
     (* Open modal with W *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    press_char renderer 'W';
     let modal_lines = sample () in
     printfn "modal shows Workspaces title: %b" (has_text modal_lines "Workspaces");
     printfn
       "modal marks alpha active: %b"
       (has_text modal_lines "/ws/alpha (pid 1001) [active]");
     (* q closes modal without quitting monitor *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
+    press_char renderer 'q';
     let closed_lines = sample () in
     printfn
       "q closed modal without quitting: quit=%b title_visible=%b"
       !quit_called
       (has_text closed_lines "Workspaces");
     (* Re-open, move down to beta, press Enter to request switch *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    press_char renderer 'W';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'j', []));
+    press_char renderer 'j';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press renderer `Enter;
     let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
     printfn
       "switched to: %s (pid %d)"
@@ -1191,10 +1098,6 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
     (Editor.resolve_editor ~env:(env [ "VISUAL", "   "; "EDITOR", "emacs -nw" ]));
   show_opt "unset" (Editor.resolve_editor ~env:(env []));
   let ws = Path.External.of_string "/ws" in
-  let mk_loc fname lnum : Lexbuf.Loc.t =
-    let pos = { Lexing.pos_fname = fname; pos_lnum = lnum; pos_bol = 0; pos_cnum = 0 } in
-    { start = pos; stop = pos }
-  in
   let show_cmd label editor loc =
     match Editor.target_of_loc ~workspace_root:ws loc with
     | None -> printfn "%s: no target" label
@@ -1204,31 +1107,31 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
        | Some { prog; args } ->
          printfn "%s: %s [%s]" label prog (String.concat ~sep:", " args))
   in
-  show_cmd "nvim relative" "nvim -u NONE" (mk_loc "src/foo.ml" 42);
-  show_cmd "code goto" "code -w" (mk_loc "/abs/bar.ml" 7);
-  show_cmd "hx colon" "hx" (mk_loc "lib/baz.ml" 15);
-  show_cmd "no line" "vim" (mk_loc "src/foo.ml" 0);
-  show_cmd "empty fname" "vim" (mk_loc "" 5);
+  show_cmd "nvim relative" "nvim -u NONE" (make_loc "src/foo.ml" 42);
+  show_cmd "code goto" "code -w" (make_loc "/abs/bar.ml" 7);
+  show_cmd "hx colon" "hx" (make_loc "lib/baz.ml" 15);
+  show_cmd "no line" "vim" (make_loc "src/foo.ml" 0);
+  show_cmd "empty fname" "vim" (make_loc "" 5);
   with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
     let d_noloc = make_diag 1 "No loc error" in
     let d_loc : Dune_rpc.Private.Diagnostic.t =
-      { (make_diag 2 "Located error") with loc = Some (mk_loc "src/main.ml" 19) }
+      { (make_diag 2 "Located error") with loc = Some (make_loc "src/main.ml" 19) }
     in
     ignore (Monitor_state.apply_diagnostics state [ Add d_noloc; Add d_loc ]);
     ignore (sample ());
     (* Pressing o without selection shows error toast *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'o', []));
+    press_char renderer 'o';
     let lines1 = sample () in
     printfn "toast without selection: %b" (has_text lines1 "Select a diagnostic");
     (* Select d_noloc and press o -> no source location toast *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'o', []));
+    press_char renderer 'n';
+    press_char renderer 'o';
     let lines2 = sample () in
     printfn "toast without loc: %b" (has_text lines2 "no source location");
     (* Select d_loc and press e -> queues loc *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'e', []));
+    press_char renderer 'n';
+    press_char renderer 'e';
     let queued = Lwt_main.run (Monitor_state.next_open_loc state) in
     printfn "queued loc: %s:%d" queued.start.pos_fname queued.start.pos_lnum);
   [%expect
@@ -1253,16 +1156,8 @@ let%expect_test "progress replaces the tab separator without displacing the pane
     let progress complete remaining =
       Monitor_state.set_progress
         state
-        (In_progress
-           { complete
-           ; remaining
-           ; failed = 0
-           ; running_jobs = 0
-           ; goals = 1
-           ; run = None
-           ; started_at = None
-           ; action_duration = 0.0
-           })
+        (In_progress.to_progress
+           { In_progress.default with complete; remaining; goals = 1 })
     in
     let show () =
       match sample () with
@@ -1326,15 +1221,12 @@ let%expect_test "discovering rules can move the build progress bar backwards" =
       ~f:(fun (checked, discovered) ->
         Monitor_state.set_progress
           state
-          (In_progress
-             { complete = checked
+          (In_progress.to_progress
+             { In_progress.default with
+               complete = checked
              ; remaining = discovered - checked
-             ; failed = 0
-             ; running_jobs = 0
              ; goals = 1
              ; run = Some 0
-             ; started_at = None
-             ; action_duration = 0.0
              });
         match sample () with
         | _status :: _tabs :: bar :: _ -> printfn "%d/%d: %s" checked discovered bar
@@ -1355,13 +1247,7 @@ let%expect_test "trace header shows server info" =
     Monitor_state.set_connection state Connected;
     let init_ev =
       parse_trace_event
-        (list
-           [ atom "config"
-           ; atom "init"
-           ; atom "10"
-           ; list [ atom "version"; atom "3.22.0" ]
-           ; list [ atom "pid"; atom "4321" ]
-           ])
+        (trace_sexp "config" "init" ~ts:10 [ kv "version" "3.22.0"; kv "pid" "4321" ])
     in
     Monitor_state.add_trace_events state [ init_ev ];
     Monitor_state.set_active_tab state Trace;
@@ -1382,49 +1268,44 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
     Monitor_state.add_trace_events
       state
       [ parse_trace_event
-          (list
-             [ atom "process"
-             ; atom "start"
-             ; atom "100"
-             ; list [ atom "pid"; atom "5050" ]
-             ; list [ atom "prog"; atom "ocamlopt" ]
-             ; list [ atom "target_files"; list [ atom "default/bar.cmx" ] ]
-             ; list [ atom "job_slots"; atom "2" ]
-             ; list [ atom "queued"; atom "15000000" ]
-             ; list [ atom "categories"; list [ atom "ocaml" ] ]
+          (trace_sexp
+             "process"
+             "start"
+             ~ts:100
+             [ kv "pid" "5050"
+             ; kv "prog" "ocamlopt"
+             ; kv_list "target_files" [ atom "default/bar.cmx" ]
+             ; kv "job_slots" "2"
+             ; kv "queued" "15000000"
+             ; kv_list "categories" [ atom "ocaml" ]
              ])
       ; parse_trace_event
-          (list
-             [ atom "process"
-             ; atom "finish"
-             ; list [ atom "200"; atom "2500000000" ]
-             ; list [ atom "pid"; atom "4040" ]
-             ; list [ atom "prog"; atom "/usr/bin/ocamlopt" ]
-             ; list [ atom "process_args"; list [ atom "-c"; atom "slow.ml" ] ]
-             ; list [ atom "dir"; atom "_build/default" ]
-             ; list [ atom "target_files"; list [ atom "default/slow.cmx" ] ]
-             ; list [ atom "stderr"; atom "warning 26: unused" ]
-             ; list
-                 [ atom "rusage"
-                 ; list [ list [ atom "user_cpu_time"; atom "2100000000" ] ]
-                 ]
+          (trace_dur_sexp
+             "process"
+             "finish"
+             ~ts:200
+             ~dur_ns:2_500_000_000L
+             [ kv "pid" "4040"
+             ; kv "prog" "/usr/bin/ocamlopt"
+             ; kv_list "process_args" [ atom "-c"; atom "slow.ml" ]
+             ; kv "dir" "_build/default"
+             ; kv_list "target_files" [ atom "default/slow.cmx" ]
+             ; kv "stderr" "warning 26: unused"
+             ; kv_list "rusage" [ kv "user_cpu_time" "2100000000" ]
              ])
       ];
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    press_char renderer '2';
     let lines = sample () in
     printfn
       "enriched live job shown: %b"
-      (List.exists lines ~f:(fun s ->
-         List.for_all
-           [ "5050"; "target=default/bar.cmx"; "slots=2"; "queued=15.0ms" ]
-           ~f:(fun substring -> Base.String.is_substring s ~substring)));
+      (has_line_with
+         lines
+         [ "5050"; "target=default/bar.cmx"; "slots=2"; "queued=15.0ms" ]);
     printfn
       "slowest section shown: %b"
-      (List.exists lines ~f:(fun s ->
-         Base.String.is_substring s ~substring:"2.50s"
-         && Base.String.is_substring s ~substring:"ocamlopt -> default/slow.cmx"));
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+      (has_line_with lines [ "2.50s"; "ocamlopt -> default/slow.cmx" ]);
+    press renderer `Enter;
     let expanded = sample () in
     printfn
       "detail shows command: %b"
@@ -1465,30 +1346,16 @@ let%expect_test "promoted badge ignores staged diffs and matches workspace-relat
         (count_badge lines "[PROMOTED]")
         (count_badge lines "[PROMOTABLE]")
     in
-    let promo_ev ~ts ~how dst =
-      let fields =
-        [ Csexp.List [ Atom "src"; Atom ("_build/default/" ^ dst) ]
-        ; Csexp.List [ Atom "dst"; Atom dst ]
-        ]
-        @
-        match how with
-        | None -> []
-        | Some h -> [ Csexp.List [ Atom "how"; Atom h ] ]
-      in
-      Trace_event.of_sexp
-        (Csexp.List (Atom "promote" :: Atom "promote" :: Atom (Int.to_string ts) :: fields))
-      |> Option.value_exn
-    in
     show "initial";
     Monitor_state.add_trace_events
       state
-      [ promo_ev ~ts:100 ~how:(Some "staged") "src/dune" ];
+      [ promote_event ~ts:100 ~how:(Some "staged") "src/dune" ];
     show "after staged src/dune";
-    Monitor_state.add_trace_events state [ promo_ev ~ts:200 ~how:None "dune" ];
+    Monitor_state.add_trace_events state [ promote_event ~ts:200 ~how:None "dune" ];
     show "after promoting root dune";
     Monitor_state.add_trace_events
       state
-      [ promo_ev ~ts:300 ~how:(Some "direct") "src/dune" ];
+      [ promote_event ~ts:300 ~how:(Some "direct") "src/dune" ];
     show "after promoting src/dune");
   [%expect
     {|
@@ -1503,17 +1370,15 @@ let%expect_test "builds tab handles unsanitized Build_outcome.Other" =
     Monitor_state.set_connection state Connected;
     let ev =
       parse_trace_event
-        (list
-           [ atom "build"
-           ; atom "build-finish"
-           ; list [ atom "200"; atom "1000000000" ]
-           ; list [ atom "run_id"; atom "1" ]
-           ; list [ atom "outcome"; atom "bad\noutcome" ]
-           ])
+        (build_finish_sexp
+           ~ts:200
+           ~dur_ns:1_000_000_000L
+           ~run_id:1
+           [ kv "outcome" "bad\noutcome" ])
     in
     Monitor_state.add_trace_events state [ ev ];
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
+    press_char renderer '4';
     try
       let lines = sample () in
       printfn "rendered cleanly: %b" (has_text lines "bad outcome")
@@ -1527,19 +1392,15 @@ let%expect_test "shutdown confirmation cancels on pane keys instead of staying a
     Monitor_state.set_connection state Connected;
     ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 1 "Err") ]);
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    press_char renderer 'X';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'j', []));
+    press_char renderer 'j';
     let after_j = sample () in
     printfn "cancelled after j: %b" (has_text after_j "Shutdown cancelled.");
-    ignore (Renderer.dispatch_key renderer (`ASCII 'X', []));
+    press_char renderer 'X';
     ignore (sample ());
     let pending =
-      match Lwt.state (Monitor_state.next_action state) with
-      | Lwt.Return Monitor_state.Action.Shutdown -> "shutdown"
-      | Lwt.Return _ -> "other"
-      | Lwt.Sleep -> "none"
-      | Lwt.Fail _ -> "fail"
+      try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
     in
     printfn "action after second X: %s" pending);
   [%expect
@@ -1551,77 +1412,61 @@ let%expect_test "shutdown confirmation cancels on pane keys instead of staying a
 let%expect_test
     "p on other tab, stale Enter on diagnostics/builds, and d on collapsed diag"
   =
-  let dir = Temp.create Dir ~prefix:"dune-monitor-stale" ~suffix:"" in
-  Fun.protect
-    ~finally:(fun () -> Temp.destroy Dir dir)
-    (fun () ->
-       let src = Filename.concat (Path.to_absolute_filename dir) "a.ml" in
-       let dst = Filename.concat (Path.to_absolute_filename dir) "a.ml.new" in
-       Result.ok_exn (Io.String_path.write_file src "before\n");
-       Result.ok_exn (Io.String_path.write_file dst "after\n");
-       with_view ~size:(80, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
-         Monitor_state.set_connection state Connected;
-         let d1 : Dune_rpc.Private.Diagnostic.t =
-           { (make_diag 1 "Diff error") with
-             promotion = [ { in_build = dst; in_source = src } ]
-           }
-         in
-         ignore (Monitor_state.apply_diagnostics state [ Add d1 ]);
-         ignore (sample ());
-         ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
-         (* Collapse d1, then press d: diff preview should become visible *)
-         ignore (Renderer.dispatch_key renderer (`Enter, []));
-         ignore (sample ());
-         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
-         let after_d = sample () in
-         printfn "diff visible on collapsed diag: %b" (has_text after_d "+after");
-         (* Toggle diff preview off before removing d1 to avoid Lwd mutation warning *)
-         ignore (Renderer.dispatch_key renderer (`ASCII 'd', []));
-         ignore (sample ());
-         (* Switch to Jobs tab, delete d1, then press p *)
-         ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
-         ignore (sample ());
-         ignore (Monitor_state.apply_diagnostics state [ Remove d1 ]);
-         ignore (sample ());
-         ignore (Renderer.dispatch_key renderer (`ASCII 'p', []));
-         let p_action =
-           match Lwt.state (Monitor_state.next_action state) with
-           | Lwt.Return (Monitor_state.Action.Promote_files _) -> "promote"
-           | Lwt.Return _ -> "other"
-           | Lwt.Sleep -> "none"
-           | Lwt.Fail _ -> "fail"
-         in
-         printfn "action after p on Jobs tab: %s" p_action;
-         (* Return to Diagnostics with d1 gone; stale Enter must not be handled *)
-         ignore (Renderer.dispatch_key renderer (`ASCII '1', []));
-         ignore (sample ());
-         printfn
-           "stale Enter handled on Diagnostics: %b"
-           (Renderer.dispatch_key renderer (`Enter, []) = `Handled);
-         (* Builds tab: select run #1, reset_trace, add run #2, press Enter *)
-         let mk_finish id =
-           parse_trace_event
-             (list
-                [ atom "build"
-                ; atom "build-finish"
-                ; list [ atom "100"; atom "1000000000" ]
-                ; list [ atom "run_id"; atom (Int.to_string id) ]
-                ; list [ atom "outcome"; atom "success" ]
-                ])
-         in
-         Monitor_state.add_trace_events state [ mk_finish 1 ];
-         ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
-         ignore (sample ());
-         ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
-         ignore (sample ());
-         Monitor_state.reset_trace state;
-         Monitor_state.add_trace_events state [ mk_finish 2 ];
-         ignore (sample ());
-         ignore (Renderer.dispatch_key renderer (`Enter, []));
-         let builds_after_enter = sample () in
-         printfn
-           "new run expanded after stale selected_run: %b"
-           (has_text builds_after_enter "No additional round details.")));
+  with_temp_dir ~prefix:"dune-monitor-stale" (fun dir ->
+    let src = Filename.concat dir "a.ml" in
+    let dst = Filename.concat dir "a.ml.new" in
+    Result.ok_exn (Io.String_path.write_file src "before\n");
+    Result.ok_exn (Io.String_path.write_file dst "after\n");
+    with_view ~size:(80, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
+      Monitor_state.set_connection state Connected;
+      let d1 : Dune_rpc.Private.Diagnostic.t =
+        { (make_diag 1 "Diff error") with
+          promotion = [ { in_build = dst; in_source = src } ]
+        }
+      in
+      ignore (Monitor_state.apply_diagnostics state [ Add d1 ]);
+      ignore (sample ());
+      press_char renderer 'n';
+      (* Collapse d1, then press d: diff preview should become visible *)
+      press renderer `Enter;
+      ignore (sample ());
+      press_char renderer 'd';
+      let after_d = sample () in
+      printfn "diff visible on collapsed diag: %b" (has_text after_d "+after");
+      (* Toggle diff preview off before removing d1 to avoid Lwd mutation warning *)
+      press_char renderer 'd';
+      ignore (sample ());
+      (* Switch to Jobs tab, delete d1, then press p *)
+      press_char renderer '2';
+      ignore (sample ());
+      ignore (Monitor_state.apply_diagnostics state [ Remove d1 ]);
+      ignore (sample ());
+      press_char renderer 'p';
+      let p_action =
+        try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
+      in
+      printfn "action after p on Jobs tab: %s" p_action;
+      (* Return to Diagnostics with d1 gone; stale Enter must not be handled *)
+      press_char renderer '1';
+      ignore (sample ());
+      printfn
+        "stale Enter handled on Diagnostics: %b"
+        (Renderer.dispatch_key renderer (`Enter, []) = `Handled);
+      (* Builds tab: select run #1, reset_trace, add run #2, press Enter *)
+      let mk_finish id = build_finish id 1_000_000_000L [ kv "outcome" "success" ] in
+      Monitor_state.add_trace_events state [ mk_finish 1 ];
+      press_char renderer '4';
+      ignore (sample ());
+      press_char renderer 'n';
+      ignore (sample ());
+      Monitor_state.reset_trace state;
+      Monitor_state.add_trace_events state [ mk_finish 2 ];
+      ignore (sample ());
+      press renderer `Enter;
+      let builds_after_enter = sample () in
+      printfn
+        "new run expanded after stale selected_run: %b"
+        (has_text builds_after_enter "No additional round details.")));
   [%expect
     {|
     diff visible on collapsed diag: true
@@ -1642,35 +1487,33 @@ let%expect_test "workspace switcher clamps selection on shrink and captures mous
     let ws = List.init 5 ~f:mk_ws in
     Monitor_state.set_workspaces state ws;
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    press_char renderer 'W';
     ignore (sample ());
-    for _ = 1 to 4 do
-      ignore (Renderer.dispatch_key renderer (`ASCII 'j', []))
-    done;
+    type_text renderer "jjjj";
     ignore (sample ());
     (* Shrink from 5 to 2 workspaces; visual selection is index 1, pressing k should go to 0 *)
     Monitor_state.set_workspaces state [ mk_ws 0; mk_ws 1 ];
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'k', []));
+    press_char renderer 'k';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press renderer `Enter;
     ignore (sample ());
     let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
     printfn "chosen after shrink+k: %s" (Path.External.to_string chosen.root);
     (* Open Workspace_switcher and click [?] button at (1, 0) *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'W', []));
+    press_char renderer 'W';
     ignore (sample ());
-    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (1, 0), []));
+    click renderer (1, 0);
     let after_click = sample () in
     printfn "help opened over switcher: %b" (has_text after_click "Press 'q'");
     (* Dismiss help if opened, then press q: switcher should close without quitting *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'x', []));
+    press_char renderer 'x';
     let after_x = sample () in
     printfn
       "after x: help=%b switcher=%b"
       (has_text after_x "Press 'q'")
       (has_text after_x "Workspaces");
-    ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
+    press_char renderer 'q';
     let after_q = sample () in
     printfn
       "after q: quit=%b help=%b switcher=%b"
@@ -1694,7 +1537,7 @@ let%expect_test "vertical overflow does not trigger spurious horizontal scrollba
          state
          (List.map diags ~f:(fun d -> Dune_rpc.Private.Diagnostic.Event.Add d)));
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'l', []));
+    press_char renderer 'l';
     let diag_lines = sample () in
     printfn
       "diagnostics shifted horizontally on l: %b"
@@ -1702,33 +1545,24 @@ let%expect_test "vertical overflow does not trigger spurious horizontal scrollba
     let jobs =
       List.init 10 ~f:(fun i ->
         Dune_rpc.Private.Job.Event.Start
-          { id = Dune_rpc.Private.Job.Id.create (i + 1)
-          ; pid = 100 + i
-          ; description = Pp.verbatim (Printf.sprintf "cmd %d" i)
-          ; started_at = float_of_int i
+          { (make_job (i + 1) (100 + i) (Printf.sprintf "cmd %d" i)) with
+            started_at = float_of_int i
           })
     in
     Monitor_state.apply_jobs state jobs;
-    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    press_char renderer '2';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'l', []));
+    press_char renderer 'l';
     let job_lines = sample () in
     printfn "jobs shifted horizontally on l: %b" (not (has_text job_lines "PID"));
     let builds =
       List.init 10 ~f:(fun i ->
-        parse_trace_event
-          (list
-             [ atom "build"
-             ; atom "build-finish"
-             ; list [ atom "100"; atom "1000000000" ]
-             ; list [ atom "run_id"; atom (Int.to_string (i + 1)) ]
-             ; list [ atom "outcome"; atom "success" ]
-             ]))
+        build_finish (i + 1) 1_000_000_000L [ kv "outcome" "success" ])
     in
     Monitor_state.add_trace_events state builds;
-    ignore (Renderer.dispatch_key renderer (`ASCII '4', []));
+    press_char renderer '4';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'l', []));
+    press_char renderer 'l';
     let build_lines = sample () in
     printfn "builds shifted horizontally on l: %b" (not (has_text build_lines "RUN")));
   [%expect
@@ -1742,45 +1576,42 @@ let%expect_test
     "promo_diff distinguishes newline/CRLF/missing diffs and orders -old before +new"
   =
   let module Promo_diff = Dune_monitor.Promo_diff in
-  let dir = Temp.create Dir ~prefix:"dune-monitor-pdiff" ~suffix:"" in
-  Fun.protect
-    ~finally:(fun () -> Temp.destroy Dir dir)
-    (fun () ->
-       let path name = Filename.concat (Path.to_absolute_filename dir) name in
-       let show_line = function
-         | Promo_diff.Header _ -> None
-         | Hunk s -> Some ("Hunk: " ^ s)
-         | Context s -> Some ("Ctx: " ^ s)
-         | Removed s -> Some ("Del: " ^ s)
-         | Added s -> Some ("Add: " ^ s)
-         | Note s -> Some ("Note: " ^ s)
-       in
-       let show label ~in_source ~in_build =
-         let lines =
-           Promo_diff.of_promotion { in_source; in_build } |> List.filter_map ~f:show_line
-         in
-         printfn "%s: %s" label (String.concat ~sep:" | " lines)
-       in
-       let f_nl = path "nl.txt" in
-       let f_nonl = path "nonl.txt" in
-       let f_crlf = path "crlf.txt" in
-       let f_empty = path "empty.txt" in
-       let f_missing = path "missing.txt" in
-       let f_old = path "old.txt" in
-       let f_new = path "new.txt" in
-       Result.ok_exn (Io.String_path.write_file f_nl "foo\n");
-       Result.ok_exn (Io.String_path.write_file f_nonl "foo");
-       Result.ok_exn (Io.String_path.write_file f_crlf "foo\r\n");
-       Result.ok_exn (Io.String_path.write_file f_empty "");
-       Result.ok_exn (Io.String_path.write_file f_old "a\nold\nc\n");
-       Result.ok_exn (Io.String_path.write_file f_new "a\nnew\nc\n");
-       let f_fifo = path "pipe.fifo" in
-       Unix.mkfifo f_fifo 0o600;
-       show "trailing nl" ~in_source:f_nl ~in_build:f_nonl;
-       show "crlf vs lf" ~in_source:f_crlf ~in_build:f_nl;
-       show "missing vs empty" ~in_source:f_missing ~in_build:f_empty;
-       show "replace order" ~in_source:f_old ~in_build:f_new;
-       show "fifo rejected" ~in_source:f_fifo ~in_build:f_new);
+  with_temp_dir ~prefix:"dune-monitor-pdiff" (fun dir ->
+    let path name = Filename.concat dir name in
+    let show_line = function
+      | Promo_diff.Header _ -> None
+      | Hunk s -> Some ("Hunk: " ^ s)
+      | Context s -> Some ("Ctx: " ^ s)
+      | Removed s -> Some ("Del: " ^ s)
+      | Added s -> Some ("Add: " ^ s)
+      | Note s -> Some ("Note: " ^ s)
+    in
+    let show label ~in_source ~in_build =
+      let lines =
+        Promo_diff.of_promotion { in_source; in_build } |> List.filter_map ~f:show_line
+      in
+      printfn "%s: %s" label (String.concat ~sep:" | " lines)
+    in
+    let f_nl = path "nl.txt" in
+    let f_nonl = path "nonl.txt" in
+    let f_crlf = path "crlf.txt" in
+    let f_empty = path "empty.txt" in
+    let f_missing = path "missing.txt" in
+    let f_old = path "old.txt" in
+    let f_new = path "new.txt" in
+    Result.ok_exn (Io.String_path.write_file f_nl "foo\n");
+    Result.ok_exn (Io.String_path.write_file f_nonl "foo");
+    Result.ok_exn (Io.String_path.write_file f_crlf "foo\r\n");
+    Result.ok_exn (Io.String_path.write_file f_empty "");
+    Result.ok_exn (Io.String_path.write_file f_old "a\nold\nc\n");
+    Result.ok_exn (Io.String_path.write_file f_new "a\nnew\nc\n");
+    let f_fifo = path "pipe.fifo" in
+    Unix.mkfifo f_fifo 0o600;
+    show "trailing nl" ~in_source:f_nl ~in_build:f_nonl;
+    show "crlf vs lf" ~in_source:f_crlf ~in_build:f_nl;
+    show "missing vs empty" ~in_source:f_missing ~in_build:f_empty;
+    show "replace order" ~in_source:f_old ~in_build:f_new;
+    show "fifo rejected" ~in_source:f_fifo ~in_build:f_new);
   [%expect
     {|
     trailing nl: Note: (files differ only in trailing newline: removed in build target)
@@ -1794,16 +1625,12 @@ let%expect_test "trace view unpauses across reset_trace" =
   with_view ~size:(100, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
     Monitor_state.set_active_tab state Trace;
-    let mk_ev name =
-      parse_trace_event
-        (list [ atom "cache"; atom "hit"; atom "100"; list [ atom "head"; atom name ] ])
-    in
-    Monitor_state.add_trace_events state [ mk_ev "before_reset.cmi" ];
+    Monitor_state.add_trace_events state [ cache_event ~ts:100 "hit" "before_reset.cmi" ];
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII ' ', []));
+    press_char renderer ' ';
     ignore (sample ());
     Monitor_state.reset_trace state;
-    Monitor_state.add_trace_events state [ mk_ev "after_reset.cmi" ];
+    Monitor_state.add_trace_events state [ cache_event ~ts:100 "hit" "after_reset.cmi" ];
     let lines = sample () in
     printfn "paused after reset: %b" (has_text lines "[PAUSED");
     printfn "new event visible after reset: %b" (has_text lines "after_reset.cmi"));
@@ -1815,24 +1642,15 @@ let%expect_test "trace view unpauses across reset_trace" =
 
 let%expect_test "jobs header, trace header, and server info modal display RPC server_info"
   =
-  let module Server_info = Dune_rpc.Private.Server_info in
   with_view ~size:(96, 20) (fun ~state ~renderer ~sample ~quit_called ->
     Monitor_state.set_connection state Connected;
     Monitor_state.set_now state (Time.of_epoch_secs 110.0);
     Monitor_state.apply_jobs
       state
-      [ Start
-          { id = Dune_rpc.Private.Job.Id.create 1
-          ; pid = 5150
-          ; description = Pp.verbatim "ocamlopt -c a.ml"
-          ; started_at = 108.0
-          }
-      ];
-    let info : Server_info.t =
-      { watch_mode = `Eager
-      ; concurrency = 8
-      ; auto_promote = true
-      ; stop_on_first_error = false
+      [ Start { (make_job 1 5150 "ocamlopt -c a.ml") with started_at = 108.0 } ];
+    let info =
+      { sample_server_info with
+        auto_promote = true
       ; contexts =
           [ { name = "default"; profile = "dev" }
           ; { name = "release"; profile = "release" }
@@ -1846,9 +1664,7 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
     printfn "tab bar shows Jobs (1/8): %b" (has_text jobs_lines "[2] Jobs (1/8)");
     printfn
       "jobs header shows capacity and eager badge: %b"
-      (List.exists jobs_lines ~f:(fun s ->
-         Base.String.is_substring s ~substring:"Running jobs (1/8)"
-         && Base.String.is_substring s ~substring:"[watch:eager]"));
+      (has_line_with jobs_lines [ "Running jobs (1/8)"; "[watch:eager]" ]);
     (* Trace header also shows mode and -j *)
     Monitor_state.set_active_tab state Trace;
     let trace_lines = sample () in
@@ -1867,7 +1683,7 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
     printfn "jobs header shows batch badge: %b" (has_text batch_lines "[batch]");
     Monitor_state.set_server_info state (Some info);
     (* Open Server Info modal with 'I' *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'I', []));
+    press_char renderer 'I';
     let modal_lines = sample () in
     let refresh_queued () =
       let p = Monitor_state.next_server_info_refresh state in
@@ -1895,32 +1711,32 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
        && has_text modal_lines "- monitor_cmd"
        && has_text modal_lines "- ocamllsp");
     (* Pressing 'r' inside modal queues another refresh *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'r', []));
+    press_char renderer 'r';
     printfn "r inside modal queued refresh: %b" (refresh_queued ());
     (* Pressing 'q' closes modal without quitting *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'q', []));
+    press_char renderer 'q';
     let after_q = sample () in
     printfn
       "q closed modal without quitting: quit=%b title_visible=%b"
       !quit_called
       (has_text after_q "Server Info");
     (* Re-open and dismiss with mouse click *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'I', []));
+    press_char renderer 'I';
     ignore (sample ());
-    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (10, 5), []));
+    click renderer (10, 5);
     let after_click = sample () in
     printfn "mouse click dismissed modal: %b" (not (has_text after_click "Server Info"));
     (* When server_info is unavailable, modal explains cleanly *)
     Monitor_state.set_server_info state None;
-    ignore (Renderer.dispatch_key renderer (`ASCII 'I', []));
+    press_char renderer 'I';
     let unavail_lines = sample () in
     printfn
       "unavailable message shown: %b"
       (has_text unavail_lines "Server info unavailable");
-    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    press renderer `Escape;
     ignore (sample ());
     (* Help screen documents 'I' info *)
-    ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+    press_char renderer '?';
     let help_lines = sample () in
     printfn "help documents 'I' info: %b" (has_text help_lines "'I' info"));
   [%expect
@@ -1945,25 +1761,14 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
 
 let%expect_test "live concurrency display and +/- keybindings" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
-    let next_action () =
-      let p = Monitor_state.next_action state in
-      match Lwt.state p with
-      | Lwt.Return a -> Some a
-      | _ ->
-        Lwt.cancel p;
-        None
-    in
-    let show_action = function
-      | None -> "none"
-      | Some (Monitor_state.Action.Set_concurrency n) ->
-        Printf.sprintf "Set_concurrency(%d)" n
-      | Some _ -> "other"
+    let next_action_str () =
+      try_next_action state |> Option.map ~f:show_action |> Option.value ~default:"none"
     in
     Monitor_state.set_connection state Connected;
     Monitor_state.set_progress state Success;
     ignore (sample ());
     (* Before concurrency is known (e.g. older server), pressing '+' shows toast *)
-    ignore (Renderer.dispatch_key renderer (`ASCII '+', []));
+    press_char renderer '+';
     let lines_unavail = sample () in
     printfn
       "unavailable toast: %b"
@@ -1975,19 +1780,19 @@ let%expect_test "live concurrency display and +/- keybindings" =
     printfn "status has -j 2: %b" (has_text jobs_lines "[-j 2]");
     printfn "jobs header has -j 2: %b" (has_text jobs_lines "Jobs: 0 / -j 2");
     (* '+' increments to 3 *)
-    ignore (Renderer.dispatch_key renderer (`ASCII '+', []));
-    printfn "plus: %s" (show_action (next_action ()));
+    press_char renderer '+';
+    printfn "plus: %s" (next_action_str ());
     (* '-' decrements to 1 *)
-    ignore (Renderer.dispatch_key renderer (`ASCII '-', []));
-    printfn "minus from 2: %s" (show_action (next_action ()));
+    press_char renderer '-';
+    printfn "minus from 2: %s" (next_action_str ());
     (* '-' at -j 1 clamps and sets info toast without queueing action *)
     Monitor_state.set_concurrency state (Some 1);
-    ignore (Renderer.dispatch_key renderer (`ASCII '-', []));
-    printfn "minus at 1 action: %s" (show_action (next_action ()));
+    press_char renderer '-';
+    printfn "minus at 1 action: %s" (next_action_str ());
     let min_lines = sample () in
     printfn "min toast: %b" (has_text min_lines "minimum (-j 1)");
     (* Help screen documents concurrency controls *)
-    ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+    press_char renderer '?';
     let help_lines = sample () in
     printfn
       "help mentions concurrency: %b"
@@ -2008,42 +1813,37 @@ let%expect_test "b opens build target prompt with editing, presets, cancel, and 
   with_view ~size:(96, 20) (fun ~state ~renderer ~sample ~quit_called ->
     Monitor_state.set_connection state Connected;
     ignore (sample ());
-    let type_text s =
-      String.iter s ~f:(fun c -> ignore (Renderer.dispatch_key renderer (`ASCII c, [])))
-    in
     (* Help screen mentions 'b' build *)
-    ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+    press_char renderer '?';
     let help_lines = sample () in
     printfn "help mentions b build: %b" (has_text help_lines "'b' build");
-    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    press renderer `Escape;
     ignore (sample ());
     (* Typing 'b' while filter bar is editing does not open Build Targets *)
-    ignore (Renderer.dispatch_key renderer (`ASCII '/', []));
+    press_char renderer '/';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    press_char renderer 'b';
     let filter_lines = sample () in
     printfn "filter captures b: %b" (not (has_text filter_lines "Build Targets"));
-    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    press renderer `Escape;
     ignore (sample ());
     (* Press b to open Build Targets modal *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    press_char renderer 'b';
     let modal_lines = sample () in
     printfn "modal visible: %b" (has_text modal_lines "Build Targets");
     (* Mouse click does not leak to tab bar behind modal *)
-    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (25, 1), []));
+    click renderer (25, 1);
     ignore (sample ());
-    let tab_root = Lwd.observe (Monitor_state.active_tab state) in
     printfn
       "tab unchanged on click: %b"
-      (Monitor_state.Tab.equal (Lwd.quick_sample tab_root) Diagnostics);
-    Lwd.quick_release tab_root;
+      (Monitor_state.Tab.equal (sample_lwd (Monitor_state.active_tab state)) Diagnostics);
     (* Enter on empty input keeps modal open *)
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press renderer `Enter;
     let still_open = sample () in
     printfn "empty enter keeps modal open: %b" (has_text still_open "Build Targets");
     (* Typing 'q' does not quit; Backspace and Ctrl-U edit input; Esc cancels *)
-    type_text "qux";
-    ignore (Renderer.dispatch_key renderer (`Backspace, []));
+    type_text renderer "qux";
+    press renderer `Backspace;
     let after_bs = sample () in
     printfn
       "typed q without quit and backspaced: quit=%b has_qu=%b"
@@ -2052,22 +1852,22 @@ let%expect_test "b opens build target prompt with editing, presets, cancel, and 
     ignore (Renderer.dispatch_key renderer (`ASCII 'u', [ `Ctrl ]));
     let after_ctrl_u = sample () in
     printfn "ctrl-u cleared input: %b" (has_text after_ctrl_u "Target(s): _");
-    ignore (Renderer.dispatch_key renderer (`Escape, []));
+    press renderer `Escape;
     let after_esc = sample () in
     printfn "esc closed modal: %b" (not (has_text after_esc "Build Targets"));
     (* Re-open, cycle presets with Tab, submit @check *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    press_char renderer 'b';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`Tab, []));
+    press renderer `Tab;
     let after_tab = sample () in
     printfn "tab selected @check: %b" (has_text after_tab "Target(s): @check_");
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press renderer `Enter;
     ignore (sample ());
     (* Re-open, type multiple targets, submit *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'b', []));
+    press_char renderer 'b';
     ignore (sample ());
-    type_text "  @all   bin/main.exe  ";
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    type_text renderer "  @all   bin/main.exe  ";
+    press renderer `Enter;
     let after_submit = sample () in
     printfn "submit closed modal: %b" (not (has_text after_submit "Build Targets"));
     let show = function
@@ -2097,31 +1897,30 @@ let%expect_test "b opens build target prompt with editing, presets, cancel, and 
 let%expect_test "Unicode target input round-trips and backspaces" =
   with_view ~size:(120, 20) (fun ~state ~renderer ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;
-    let key key = ignore (Renderer.dispatch_key renderer key) in
     ignore (sample ());
-    key (`ASCII 'b', []);
+    press_char renderer 'b';
     ignore (sample ());
     let targets = [ "lib/café/東京😀.exe"; "src/café.ml"; "@check" ] in
     let text = String.concat ~sep:" " targets in
     type_utf_8 renderer text;
-    key (`Uchar (Uchar.of_int 0xe9), [ `Ctrl ]);
+    ignore (Renderer.dispatch_key renderer (`Uchar (Uchar.of_int 0xe9), [ `Ctrl ]));
     printfn "prompt exact: %b" (has_text (sample ()) ("Target(s): " ^ text ^ "_"));
-    key (`Enter, []);
-    (match Lwt.state (Monitor_state.next_action state) with
-     | Lwt.Return (Monitor_state.Action.Build_targets actual) ->
+    press renderer `Enter;
+    (match try_next_action state with
+     | Some (Build_targets actual) ->
        printfn "queued: %s" (String.concat ~sep:", " actual);
        printfn "round-trip exact: %b" (List.equal String.equal targets actual)
      | _ -> print_endline "no build targets queued");
     ignore (sample ());
-    key (`ASCII 'b', []);
+    press_char renderer 'b';
     ignore (sample ());
-    key (`Tab, []);
+    press renderer `Tab;
     type_utf_8 renderer "é";
-    key (`Arrow `Down, []);
+    press renderer (`Arrow `Down);
     printfn
       "typing clears preset selection: %b"
       (has_text (sample ()) "Target(s): @check_");
-    key (`ASCII 'u', [ `Ctrl ]);
+    ignore (Renderer.dispatch_key renderer (`ASCII 'u', [ `Ctrl ]));
     type_utf_8 renderer "bin/xé界😀";
     List.iter
       [ "bin/xé界😀"; "bin/xé界"; "bin/xé"; "bin/x"; "bin/"; "bin"; "bi"; "b"; ""; "" ]
@@ -2130,8 +1929,8 @@ let%expect_test "Unicode target input round-trips and backspaces" =
           "backspace: %S exact=%b"
           text
           (has_text (sample ()) ("Target(s): " ^ text ^ "_"));
-        key (`Backspace, []));
-    key (`Escape, []);
+        press renderer `Backspace);
+    press renderer `Escape;
     printfn "cancelled: %b" (not (has_text (sample ()) "Build Targets")));
   [%expect
     {|
@@ -2158,30 +1957,33 @@ let%expect_test "jobs tab Enter recovers from stale selected_id after eviction o
     Monitor_state.set_connection state Connected;
     let mk_proc ~dur_ns name =
       parse_trace_event
-        (list
-           [ atom "process"
-           ; atom "finish"
-           ; list [ atom "100"; atom (Int.to_string dur_ns) ]
-           ; list [ atom "prog"; atom "/usr/bin/ocamlopt" ]
-           ; list [ atom "process_args"; list [ atom "-c"; atom name ] ]
+        (trace_dur_sexp
+           "process"
+           "finish"
+           ~ts:100
+           ~dur_ns
+           [ kv "prog" "/usr/bin/ocamlopt"
+           ; kv_list "process_args" [ atom "-c"; atom name ]
            ])
     in
     (* Select an initial slow action in the Jobs tab *)
-    Monitor_state.add_trace_events state [ mk_proc ~dur_ns:1_000_000_000 "evicted.ml" ];
+    Monitor_state.add_trace_events state [ mk_proc ~dur_ns:1_000_000_000L "evicted.ml" ];
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    press_char renderer '2';
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    press_char renderer 'n';
     ignore (sample ());
     (* Evict the selected action by inserting 25 slower actions *)
     let slower =
       List.init 25 ~f:(fun i ->
         let idx = i + 1 in
-        mk_proc ~dur_ns:((idx + 2) * 1_000_000_000) (Printf.sprintf "action_%d.ml" idx))
+        mk_proc
+          ~dur_ns:(Int64.mul (Int64.of_int (idx + 2)) 1_000_000_000L)
+          (Printf.sprintf "action_%d.ml" idx))
     in
     Monitor_state.add_trace_events state slower;
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press renderer `Enter;
     let after_evict = sample () in
     printfn
       "first action expanded after eviction: %b"
@@ -2193,9 +1995,9 @@ let%expect_test "jobs tab Enter recovers from stale selected_id after eviction o
       "stale Enter handled when empty: %b"
       (Renderer.dispatch_key renderer (`Enter, []) = `Handled);
     (* Add a fresh slow action after reset_trace; Enter must expand it *)
-    Monitor_state.add_trace_events state [ mk_proc ~dur_ns:2_000_000_000 "fresh.ml" ];
+    Monitor_state.add_trace_events state [ mk_proc ~dur_ns:2_000_000_000L "fresh.ml" ];
     ignore (sample ());
-    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    press renderer `Enter;
     let after_reset = sample () in
     printfn
       "first action expanded after reset: %b"

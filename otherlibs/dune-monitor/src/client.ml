@@ -228,6 +228,31 @@ let request_or_toast s ~label decl arg =
   | Some req -> request_prepared_or_toast s ~label req arg
 ;;
 
+let fetch_pending_promotions s ~notify_errors =
+  if not (is_active s)
+  then Lwt.return_unit
+  else (
+    let decl = Dune_rpc.Private.Public.Request.pending_promotions in
+    let* items =
+      if notify_errors
+      then
+        let* req =
+          prepare_or_toast
+            s
+            ~label:"Pending promotions"
+            (Rpc_client.Versioned.prepare_request s.client decl)
+        in
+        match req with
+        | None -> Lwt.return_none
+        | Some req -> request_prepared_or_toast s ~label:"Refresh promotions" req ()
+      else
+        let+ items = query_opt s.client decl () in
+        if is_active s then items else None
+    in
+    Option.iter items ~f:(Monitor_state.set_pending_promotions s.state);
+    Lwt.return_unit)
+;;
+
 let run_action s (action : Monitor_state.Action.t) =
   let module Req = Dune_rpc.Private.Public.Request in
   let toast = set_session_toast s in
@@ -276,7 +301,7 @@ let run_action s (action : Monitor_state.Action.t) =
                      "Promoted %d file%s."
                      ok_count
                      (if ok_count = 1 then "" else "s"));
-                Lwt.return_unit
+                fetch_pending_promotions s ~notify_errors:false
               | path :: rest ->
                 let* resp =
                   request_prepared_or_toast
@@ -292,7 +317,7 @@ let run_action s (action : Monitor_state.Action.t) =
             loop 0 files)
        | Promote_all ->
          toast Info "Promoting all files...";
-         let+ resp =
+         let* resp =
            request_or_toast
              s
              ~label:"Promote all"
@@ -306,7 +331,36 @@ let run_action s (action : Monitor_state.Action.t) =
           | Some (Failure errs) ->
             toast
               Error
-              (Printf.sprintf "Promote finished with %d error(s)." (List.length errs)))
+              (Printf.sprintf "Promote finished with %d error(s)." (List.length errs)));
+         fetch_pending_promotions s ~notify_errors:false
+       | Discard_promotions (`These []) ->
+         toast Error "No promotion selected to discard.";
+         Lwt.return_unit
+       | Discard_promotions targets ->
+         let rpc_targets =
+           match targets with
+           | `All -> `All
+           | `These files -> `These (List.map files ~f:rpc_path_of_string)
+         in
+         let* resp =
+           request_or_toast
+             s
+             ~label:"Discard promotions"
+             Req.discard_promotions
+             rpc_targets
+         in
+         Option.iter resp ~f:(fun () ->
+           let msg =
+             match targets with
+             | `All -> "Discarded all pending promotions."
+             | `These files ->
+               let n = List.length files in
+               Printf.sprintf "Discarded %d promotion%s." n (if n = 1 then "" else "s")
+           in
+           toast Info msg);
+         fetch_pending_promotions s ~notify_errors:false
+       | Refresh_pending_promotions { notify_errors } ->
+         fetch_pending_promotions s ~notify_errors
        | Format ->
          toast Info "Formatting workspace...";
          let+ resp =
@@ -557,6 +611,12 @@ let run_session
                         reported_build_dir
                     in
                     Monitor_state.set_connection state Connected;
+                    let refresh_promotions () =
+                      Monitor_state.enqueue_action
+                        state
+                        (Refresh_pending_promotions { notify_errors = false })
+                    in
+                    refresh_promotions ();
                     Option.iter plain ~f:Plain.print_status;
                     let session_done, wakeup_session = Lwt.wait () in
                     let finish_session () = wake_once session_done wakeup_session in
@@ -598,6 +658,9 @@ let run_session
                       poll_loop s ~finish_session ~sub:Sub.progress ~on_payload:(fun p ->
                         Monitor_state.set_now state (Time.now ());
                         Monitor_state.set_progress state p;
+                        (match (p : Dune_rpc.Private.Progress.t) with
+                         | Success | Failed -> refresh_promotions ()
+                         | Waiting | In_progress _ | Interrupted -> ());
                         Option.iter plain ~f:Plain.print_status)
                     in
                     let diagnostics_task =
@@ -606,11 +669,12 @@ let run_session
                         ~finish_session
                         ~sub:Sub.diagnostic
                         ~on_payload:(fun events ->
-                          match Monitor_state.apply_diagnostics state events with
-                          | `Add_only diags ->
-                            Option.iter plain ~f:(fun p ->
-                              Plain.print_diagnostics p diags)
-                          | `Refresh -> Option.iter plain ~f:Plain.refresh)
+                          (match Monitor_state.apply_diagnostics state events with
+                           | `Add_only diags ->
+                             Option.iter plain ~f:(fun p ->
+                               Plain.print_diagnostics p diags)
+                           | `Refresh -> Option.iter plain ~f:Plain.refresh);
+                          if not (List.is_empty events) then refresh_promotions ())
                     in
                     let jobs_task =
                       poll_loop

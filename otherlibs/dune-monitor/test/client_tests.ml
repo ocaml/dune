@@ -1649,3 +1649,127 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
     quit_on_disconnect outcome: ok
     switch interrupted slow connect: true |}]
 ;;
+
+let%expect_test "run_session refreshes and discards pending promotions via RPC" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let menu = menu_with [ "pending_promotions", 1; "discard_promotions", 1 ] in
+     let pending =
+       ref
+         [ { Priv.Pending_promotion.source = "/ws/a.txt"
+           ; correction = Some "/ws/_build/.promotion-staging/a.txt"
+           ; kind = `File
+           }
+         ; { Priv.Pending_promotion.source = "/ws/b.txt"
+           ; correction = Some "/ws/_build/.promotion-staging/b.txt"
+           ; kind = `File
+           }
+         ]
+     in
+     let server =
+       serve_rpc ~menu ~build_dir:"/ws/_build" server_chan (fun oc -> function
+         | `Notification _ -> Lwt.return `Continue
+         | `Request (id, "pending_promotions", _) ->
+           let+ () =
+             reply_ok
+               oc
+               id
+               (Conv.to_sexp (Conv.list Priv.Pending_promotion.sexp) !pending)
+           in
+           `Continue
+         | `Request (id, "discard_promotions", params) ->
+           (match params with
+            | Csexp.List [ Atom "all"; List [] ] -> pending := []
+            | Csexp.List [ Atom "these"; List paths ] ->
+              let to_drop =
+                List.filter_map paths ~f:(function
+                  | Csexp.Atom s -> Some s
+                  | _ -> None)
+                |> String.Set.of_list
+              in
+              pending
+              := List.filter !pending ~f:(fun (p : Priv.Pending_promotion.t) ->
+                   not (String.Set.mem to_drop p.source))
+            | _ -> ());
+           let+ () = reply_ok oc id (Conv.to_sexp Conv.unit ()) in
+           `Continue
+         | `Request _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let format_items items =
+       List.map items ~f:(fun (p : Priv.Pending_promotion.t) -> p.source)
+       |> String.concat ~sep:", "
+     in
+     let* initial =
+       wait_lwd_until (Monitor_state.pending_promotions state) (fun xs ->
+         List.length xs = 2)
+     in
+     printfn "initial pending: %s" (format_items initial);
+     Monitor_state.enqueue_action state (Discard_promotions (`These [ "/ws/a.txt" ]));
+     let* after_one =
+       wait_lwd_until (Monitor_state.pending_promotions state) (fun xs ->
+         List.length xs = 1)
+     in
+     printfn "after discard one: %s" (format_items after_one);
+     Monitor_state.enqueue_action state (Discard_promotions `All);
+     let* after_all =
+       wait_lwd_until (Monitor_state.pending_promotions state) List.is_empty
+     in
+     printfn "after discard all: [%s]" (format_items after_all);
+     let toast_msg =
+       match sample_lwd (Monitor_state.toast state) with
+       | None -> "none"
+       | Some t -> t.message
+     in
+     printfn "last toast: %s" toast_msg;
+     wake_once quit wakeup_quit;
+     let* _ = session in
+     let* () = server in
+     Lwt.return_unit);
+  [%expect
+    {|
+    initial pending: /ws/a.txt, /ws/b.txt
+    after discard one: /ws/b.txt
+    after discard all: []
+    last toast: Discarded all pending promotions. |}]
+;;
+
+let%expect_test "run_session gracefully handles server without pending_promotions" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let ready, wake_ready = Lwt.wait () in
+     let server =
+       serve_rpc ~menu:full_menu ~build_dir:"/ws/_build" server_chan (fun _oc -> function
+         | `Request (_, "poll/progress", _) ->
+           wake_once ready wake_ready;
+           Lwt.return `Continue
+         | `Request _ | `Notification _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let* () = ready in
+     let* () = Lwt_unix.sleep 0.02 in
+     let toast_msg () =
+       match sample_lwd (Monitor_state.toast state) with
+       | None -> "none"
+       | Some t -> t.message
+     in
+     printfn "toast after silent auto-refresh: %s" (toast_msg ());
+     Monitor_state.enqueue_action
+       state
+       (Refresh_pending_promotions { notify_errors = true });
+     let* _ = wait_lwd_until (Monitor_state.toast state) Option.is_some in
+     printfn "toast after explicit refresh: %s" (toast_msg ());
+     wake_once quit wakeup_quit;
+     let* _ = session in
+     let* () = server in
+     Lwt.return_unit);
+  [%expect
+    {|
+    toast after silent auto-refresh: none
+    toast after explicit refresh: Pending promotions unsupported: remote and local have no common version for method
+    |}]
+;;

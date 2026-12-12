@@ -125,6 +125,8 @@ module Action = struct
     | Build_targets of string list
     | Promote_files of string list
     | Promote_all
+    | Discard_promotions of [ `All | `These of string list ]
+    | Refresh_pending_promotions of { notify_errors : bool }
     | Format
     | Runtest
     | Flush_file_watcher
@@ -300,6 +302,7 @@ type t =
   ; active_processes : Active_process.t Int.Map.t Lwd.var
   ; slowest_actions : Slow_action.t list Lwd.var
   ; mutable next_slow_action_id : int
+  ; pending_promotions : Dune_rpc.Private.Pending_promotion.t list Lwd.var
   ; active_tab : Tab.t Lwd.var
   ; now : Time.t Lwd.var
   ; toast : Toast.t option Lwd.var
@@ -329,6 +332,7 @@ let create () =
   ; active_processes = Lwd.var Int.Map.empty
   ; slowest_actions = Lwd.var []
   ; next_slow_action_id = 1
+  ; pending_promotions = Lwd.var []
   ; active_tab = Lwd.var Tab.Diagnostics
   ; now = Lwd.var (Time.now ())
   ; toast = Lwd.var None
@@ -354,6 +358,8 @@ let build_rounds t = Lwd.get t.build_rounds
 let promoted_files t = Lwd.get t.promoted_files
 let active_processes t = Lwd.get t.active_processes
 let slowest_actions t = Lwd.get t.slowest_actions
+let pending_promotions t = Lwd.get t.pending_promotions
+let set_pending_promotions t promotions = Lwd.set t.pending_promotions promotions
 let active_tab t = Lwd.get t.active_tab
 let now t = Lwd.get t.now
 let toast t = Lwd.get t.toast
@@ -363,7 +369,10 @@ let clear_toast t = Lwd.set t.toast None
 let enqueue_action t action =
   match Lwd.peek t.connection with
   | Connected -> Async_queue.push t.actions action
-  | Waiting _ | Disconnected -> set_toast t Error "Not connected to Dune RPC server."
+  | Waiting _ | Disconnected ->
+    (match (action : Action.t) with
+     | Refresh_pending_promotions { notify_errors = false } -> ()
+     | _ -> set_toast t Error "Not connected to Dune RPC server.")
 ;;
 
 let next_action t = Async_queue.pop t.actions
@@ -484,6 +493,7 @@ let apply_jobs t = function
 let clear_rpc_state t =
   clear_live_session t;
   Lwd.set t.diagnostics Diagnostic_id.Map.empty;
+  Lwd.set t.pending_promotions [];
   Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;

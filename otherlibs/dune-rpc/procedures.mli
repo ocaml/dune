@@ -11,6 +11,8 @@ module Public : sig
   val format_dune_file : (Path.t * [ `Contents of string ], string) Decl.Request.t
   val promote : (Path.t, unit) Decl.Request.t
   val promote_many : (Promote_targets.t, Build_outcome_with_diagnostics.t) Decl.Request.t
+  val pending_promotions : (unit, Pending_promotion.t list) Decl.Request.t
+  val discard_promotions : ([ `All | `These of Path.t list ], unit) Decl.Request.t
   val build_dir : (unit, Path.t) Decl.Request.t
   val runtest : (string list, Build_outcome_with_diagnostics.t) Decl.Request.t
   val server_info : (unit, Server_info.t) Decl.Request.t

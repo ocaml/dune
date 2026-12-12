@@ -175,11 +175,9 @@ let first_diff_line
   | _, (Error _ | Ok (`Binary | `Too_large _)) -> None
 ;;
 
-let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
-  let src_name = promo.in_source in
-  let dst_name = promo.in_build in
+let of_paths ~source ~correction =
   let body =
-    match read_bounded src_name, read_bounded dst_name with
+    match read_bounded source, read_bounded correction with
     | Error msg, _ -> [ Note ("Cannot read source: " ^ msg) ]
     | _, Error msg -> [ Note ("Cannot read build target: " ^ msg) ]
     | Ok `Binary, _ | _, Ok `Binary -> [ Note "(binary file diff omitted)" ]
@@ -202,7 +200,11 @@ let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
         then [ Note (whitespace_only_diff_note ~src ~dst) ]
         else diff_lines src_lines dst_lines)
   in
-  Header ("--- " ^ src_name) :: Header ("+++ " ^ dst_name) :: body
+  Header ("--- " ^ source) :: Header ("+++ " ^ correction) :: body
+;;
+
+let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
+  of_paths ~source:promo.in_source ~correction:promo.in_build
 ;;
 
 let render lines =

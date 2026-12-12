@@ -410,3 +410,52 @@ let partition_db (db : db) files_to_promote =
 
 let register_delete what src = db := Delete (what, src) :: !db
 let register_create_directory src = db := Create_directory src :: !db
+
+let op_target = function
+  | File { dst; _ } -> dst
+  | Create_directory dst | Delete (_, dst) -> dst
+;;
+
+let select_op srcs =
+  match
+    List.find srcs ~f:(function
+      | File _ -> true
+      | _ -> false)
+  with
+  | Some op -> op
+  | None ->
+    (match
+       List.find srcs ~f:(function
+         | Create_directory _ -> true
+         | _ -> false)
+     with
+     | Some op -> op
+     | None ->
+       (match srcs with
+        | (Delete _ as op) :: _ -> op
+        | _ -> Code_error.raise "Diff_promotion.select_op: empty op list" []))
+;;
+
+let pending () =
+  let current = if has_pending () then !db else load_db () in
+  group_by_targets current
+  |> Path.Source.Map.to_list_map ~f:(fun _dst srcs -> select_op srcs)
+;;
+
+let discard files_to_promote =
+  let using_current_run_db = has_pending () in
+  let current = if using_current_run_db then !db else load_db () in
+  let remaining =
+    match files_to_promote with
+    | Files_to_promote.All -> []
+    | These files ->
+      let to_discard = Path.Source.Set.of_list files in
+      List.filter current ~f:(fun op ->
+        not (Path.Source.Set.mem to_discard (op_target op)))
+  in
+  if using_current_run_db
+  then (
+    db := remaining;
+    if List.is_empty remaining then dump_db [])
+  else dump_db remaining
+;;

@@ -179,11 +179,23 @@ end
 
 module Source_input = struct
   type t =
-    { files : (Path.t * Path.Local.t) list
+    { files : Path.Local.t list
     ; directories : Path.Local.t list
     }
 
   let empty = { files = []; directories = [] }
+
+  let of_dir local files subdirs =
+    { files =
+        Filename.Array.Set.to_list_map files ~f:(Path.Local.relative_fname local)
+        @ List.concat_map subdirs ~f:(fun t -> t.files)
+    ; directories = local :: List.concat_map subdirs ~f:(fun t -> t.directories)
+    }
+  ;;
+
+  let files_at t root =
+    List.map t.files ~f:(fun local -> Path.append_local root local, local)
+  ;;
 end
 
 (* Selected lock packages use the context's [.pkg/<name>] subtree. Source
@@ -409,25 +421,13 @@ let listing root =
          Memo.return
            (Error (Unix.ENOENT, "readdir", Path.Outside_build_dir.to_string dir)))
     | Ok (Some (files, dirs)) ->
-      let files =
-        Filename.Array.Set.to_list files
-        |> List.map ~f:(fun file ->
-          ( Backing.relative_fname dir file |> Backing.path
-          , Path.Local.relative_fname local file ))
-      in
       let+ subdirs =
         Filename.Array.Set.to_list dirs
         |> Memo.List.map ~f:(fun dir -> loop (Path.Local.relative_fname local dir))
       in
       let open Result.O in
       let+ subdirs = Result.List.all subdirs in
-      { Source_input.files =
-          files @ List.concat_map subdirs ~f:(fun { Source_input.files; _ } -> files)
-      ; directories =
-          local
-          :: List.concat_map subdirs ~f:(fun { Source_input.directories; _ } ->
-            directories)
-      }
+      Source_input.of_dir local files subdirs
   in
   loop Path.Local.root
 ;;
@@ -445,17 +445,6 @@ let listing =
    only depend on build or external paths. That context copies only what the
    source tree keeps, so the overlay is listed from the source tree too. *)
 let rec staged_lock_dir_files local dir =
-  let path = Source_tree.Dir.path dir in
-  let files =
-    Source_tree.Dir.filenames dir
-    |> Filename.Array.Set.to_list
-    |> List.map ~f:(fun file ->
-      ( Path.build
-          (Path.Build.append_source
-             Lock_dir.context.build_dir
-             (Path.Source.relative_fname path file))
-      , Path.Local.relative_fname local file ))
-  in
   let+ subdirs =
     Source_tree.Dir.sub_dirs dir
     |> Filename.Array.Map.to_list
@@ -463,12 +452,7 @@ let rec staged_lock_dir_files local dir =
       Source_tree.Dir.sub_dir_as_t sub
       >>= staged_lock_dir_files (Path.Local.relative_fname local name))
   in
-  { Source_input.files =
-      files @ List.concat_map subdirs ~f:(fun { Source_input.files; _ } -> files)
-  ; directories =
-      local
-      :: List.concat_map subdirs ~f:(fun { Source_input.directories; _ } -> directories)
-  }
+  Source_input.of_dir local (Source_tree.Dir.filenames dir) subdirs
 ;;
 
 (* The files of the package in its lock directory; the directory is absent
@@ -2549,34 +2533,36 @@ let dune_dep =
    source copies under [workspace_source]. *)
 let candidate_source_input candidate =
   let loc = Candidate.source_loc candidate in
-  let* source =
+  let* files, directories =
     Candidate.source_root candidate
     >>= function
-    | None -> Memo.return Source_input.empty
+    | None -> Memo.return ([], [])
     | Some root ->
       let+ source = listing ~loc root in
-      (match root, candidate.universe with
-       | Fs (In_source_dir _), Dependencies context ->
-         let root = workspace_source context (Candidate.name candidate) in
-         { source with
-           files =
-             List.map source.files ~f:(fun (_, local) ->
-               Path.build (Path.Build.append_local root local), local)
-         }
-       | Fs (In_source_dir dir), Dev_tool _ ->
-         (* Dev tools are built in the private context, which has no source
-            copies of workspace files. *)
-         User_error.raise
-           ~loc
-           [ Pp.textf
-               "The source of a dev tool package cannot be the workspace directory %s."
-               (Path.Source.to_string_maybe_quoted dir)
-           ]
-           ~hints:[ Pp.text "Use an absolute path to the directory instead." ]
-       | (Fs (External _) | Build _), _ -> source)
+      let root =
+        match root, candidate.universe with
+        | Fs (In_source_dir _), Dependencies context ->
+          Path.build (workspace_source context (Candidate.name candidate))
+        | Fs (In_source_dir dir), Dev_tool _ ->
+          (* Dev tools are built in the private context, which has no source
+             copies of workspace files. *)
+          User_error.raise
+            ~loc
+            [ Pp.textf
+                "The source of a dev tool package cannot be the workspace directory %s."
+                (Path.Source.to_string_maybe_quoted dir)
+            ]
+            ~hints:[ Pp.text "Use an absolute path to the directory instead." ]
+        | (Fs (External _) | Build _), _ -> Backing.path root
+      in
+      Source_input.files_at source root, source.directories
   in
-  let* { Source_input.files = lock_dir_files; directories = _ } =
-    lock_dir_files candidate
+  let* lock_files = lock_dir_files candidate in
+  let lock_root =
+    match candidate.files_dir with
+    | In_source_tree dir ->
+      Path.build (Path.Build.append_source Lock_dir.context.build_dir dir)
+    | (In_build_dir _ | External _) as path -> path
   in
   let+ extra_sources =
     Memo.List.map
@@ -2600,16 +2586,13 @@ let candidate_source_input candidate =
         in
         path, local)
   in
-  let files = source.Source_input.files @ lock_dir_files @ extra_sources in
-  { source with files }
+  files @ Source_input.files_at lock_files lock_root @ extra_sources, directories
 ;;
 
-let prepared_source_rule candidate ~target ~patches =
+let prepared_source_rule input ~target ~patches =
   let build =
     let open Action_builder.O in
-    let* { Source_input.files; directories } =
-      Action_builder.of_memo (candidate_source_input candidate)
-    in
+    let* files, directories = Action_builder.of_memo input in
     let+ () = Action_builder.paths (List.map files ~f:fst) in
     let copies =
       Action.progn
@@ -2651,9 +2634,10 @@ let gen_prepared_source_rules context ~dir components =
     (match candidate, preparation with
      | Some candidate, Some { patches; _ } ->
        let target = prepared_source context name in
+       let input = candidate_source_input candidate in
        Gen_rules.make
          ~directory_targets:(Path.Build.Map.singleton target Loc.none)
-         (Rules.collect_unit (fun () -> prepared_source_rule candidate ~target ~patches))
+         (Rules.collect_unit (fun () -> prepared_source_rule input ~target ~patches))
      | _ -> Gen_rules.no_rules)
   | _ -> Gen_rules.Redirect_to_parent Gen_rules.Rules.empty |> Memo.return
 ;;
@@ -2806,13 +2790,17 @@ let gen_dev_tool_rule tool name =
   | None -> Memo.return ()
   | Some candidate ->
     let { Paths.source_dir; _ } = Candidate.paths candidate in
+    let input =
+      Memo.lazy_ ~name:"dev-tool-source" (fun () -> candidate_source_input candidate)
+      |> Memo.Lazy.force
+    in
     let* pkg = Resolve.resolve Loc.none (Candidate.name candidate) universe
-    and* { Source_input.files; directories = _ } = candidate_source_input candidate in
+    and* files, _ = input in
     let* source =
       match files with
       | [] -> Memo.return (Action_builder.return ())
       | _ :: _ ->
-        let+ () = prepared_source_rule candidate ~target:source_dir ~patches:[] in
+        let+ () = prepared_source_rule input ~target:source_dir ~patches:[] in
         Action_builder.path (Path.build source_dir)
     in
     let inputs =
@@ -3328,7 +3316,7 @@ let gen_mounted_rule context candidate =
       let* { Source_input.files; directories = _ } =
         Action_builder.of_memo (listing ~loc:(Candidate.source_loc candidate) backing)
       in
-      List.map files ~f:(fun (_, local) ->
+      List.map files ~f:(fun local ->
         Path.build (Path.Build.append_local (Candidate.paths candidate).source_dir local))
       |> Action_builder.paths
   in

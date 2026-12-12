@@ -57,35 +57,55 @@ let check_point =
 
 let () = Memo.check_point := check_point
 
+let with_throttle ?cancellation throttle ~size ~f =
+  let* () = Fiber.return () in
+  match cancellation with
+  | None -> Fiber.Throttle.run throttle ~size ~f
+  | Some cancellation ->
+    Fiber.Throttle.run_cancellable throttle ~size ~cancellation ~f
+    >>| (function
+     | `Ok x -> x
+     | `Cancelled -> cancelled ())
+;;
+
 let with_job_slot ?cancellation ~job_slots f =
   let* () = Fiber.return () in
   let t = t () in
-  Fiber.Throttle.run t.job_throttle ~size:job_slots ~f:(fun () ->
-    Option.iter cancellation ~f:check_cancelled;
-    f ())
+  with_throttle ?cancellation t.job_throttle ~size:job_slots ~f
 ;;
 
 module Job_slot = struct
   type t =
     { slot : Fiber.Throttle.Slot.t
+    ; mutable cancellation : Fiber.Cancel.t option
     ; mutable requests : int
     ; mutable closed : bool
     }
 
   let create ~job_slots =
     { slot = Fiber.Throttle.Slot.create (t ()).job_throttle ~size:job_slots
+    ; cancellation = None
     ; requests = 0
     ; closed = false
     }
   ;;
 
+  let is_stopped t =
+    t.closed
+    || t.requests > 0
+    ||
+    match t.cancellation with
+    | None -> false
+    | Some c -> Fiber.Cancel.fired c
+  ;;
+
   let rec acquire t =
     let* () = Fiber.return () in
-    if t.closed || t.requests > 0
+    if is_stopped t
     then Fiber.return ()
     else
-      let* result = Fiber.Throttle.Slot.acquire t.slot in
-      if t.closed || t.requests > 0
+      let* result = Fiber.Throttle.Slot.acquire ?cancellation:t.cancellation t.slot in
+      if is_stopped t
       then Fiber.Throttle.Slot.release t.slot
       else (
         match result with
@@ -106,6 +126,7 @@ module Job_slot = struct
   ;;
 
   let run t cancellation f =
+    t.cancellation <- Some cancellation;
     Fiber.finalize
       (fun () ->
          let* () = acquire t in

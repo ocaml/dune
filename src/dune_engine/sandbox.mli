@@ -17,6 +17,7 @@ val add_deps : t -> Dep.Facts.t -> expand_aliases:bool -> unit Fiber.t
     It is not affected by the live-sandbox throttle. *)
 val with_
   :  mode:Sandbox_mode.some option
+  -> cancellation:Fiber.Cancel.t option
   -> Corrections.t
   -> rule_loc:Loc.t
   -> dirs:Path.Build.Set.t

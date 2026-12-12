@@ -99,8 +99,9 @@ module State = struct
      read it directly or poll it; see [Rpc.Long_poll.Source.Computed]. *)
   let t = ref Initializing
 
-  (* This mutable table is safe: it maps paths to lazily created mutexes. *)
-  let locks : (Path.t, Fiber.Mutex.t) Table.t = Table.create (module Path) 32
+  (* This mutable table is safe: it maps paths to lazily created locks. We use a
+     size-1 throttle so waiting on a lock can be cancelled promptly. *)
+  let locks : (Path.t, Fiber.Throttle.t) Table.t = Table.create (module Path) 32
 
   (* This mutex ensures that at most one [run] is running in parallel. *)
   let build_mutex = Fiber.Mutex.create ()
@@ -155,13 +156,14 @@ module State = struct
   ;;
 end
 
-let with_locks ~f locks =
+let with_locks ~cancellation ~f locks =
   let rec loop = function
     | [] -> f ()
     | lock :: locks ->
-      Fiber.Mutex.with_lock
-        (Table.find_or_add State.locks lock ~f:(fun _ -> Fiber.Mutex.create ()))
-        ~f:(fun () -> loop locks)
+      let throttle =
+        Table.find_or_add State.locks lock ~f:(fun _ -> Fiber.Throttle.create 1)
+      in
+      Scheduler.with_throttle ?cancellation throttle ~size:1 ~f:(fun () -> loop locks)
   in
   Path.Set.to_list locks |> loop
 ;;
@@ -508,6 +510,7 @@ and execute_action_for_rule
     =
     props
   in
+  let cancellation = Option.map (Process.Build.get ()) ~f:Process.Build.cancellation in
   let execute_action sandbox =
     let action_trace = Action_trace.create rule_digest in
     let sandbox_root = Sandbox.root sandbox in
@@ -544,7 +547,7 @@ and execute_action_for_rule
     in
     let root = Path.build (Sandbox.map_path sandbox root) in
     let execute () =
-      with_locks locks ~f:(fun () ->
+      with_locks ~cancellation locks ~f:(fun () ->
         let dynamic_deps_stages = ref [] in
         let* () =
           let input =
@@ -614,6 +617,7 @@ and execute_action_for_rule
   in
   Sandbox.with_
     ~mode:sandbox_mode
+    ~cancellation
     (Option.value ~default:Ignore corrections)
     ~rule_loc:loc
     ~dirs:sandbox_dirs

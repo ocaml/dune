@@ -79,6 +79,33 @@ let step_selection ~equal ~dir items current =
           Some arr.(next_idx)))
 ;;
 
+let handle_expandable_list_key ~equal ~ids ~selected ~expanded sb = function
+  | `ASCII (('n' | 'N') as c), _ ->
+    let dir = if Char.equal c 'n' then `Next else `Prev in
+    Lwd.set selected (step_selection ~equal ~dir ids (Lwd.peek selected));
+    `Handled
+  | `Enter, _ ->
+    let target =
+      match Lwd.peek selected, ids with
+      | Some id, ids when List.mem ids id ~equal -> Some id
+      | _, first :: _ ->
+        Lwd.set selected (Some first);
+        Some first
+      | _, [] -> None
+    in
+    (match target with
+     | None -> `Unhandled
+     | Some id ->
+       let next =
+         match Lwd.peek expanded with
+         | Some cur when equal cur id -> None
+         | _ -> Some id
+       in
+       Lwd.set expanded next;
+       `Handled)
+  | key -> scroll_keyboard_handler sb key
+;;
+
 let append_uchar text uchar =
   let buffer = Buffer.create (String.length text + 4) in
   Buffer.add_string buffer text;
@@ -277,8 +304,6 @@ module Diagnostics_view = struct
     let filter = Filter_bar.create () in
     let selected_id = Lwd.var None in
     let diff_preview = Lwd.var (None : (Diagnostic.t * I.t) option) in
-    let visible_diags_ref = ref [] in
-    let diag_y_offsets = ref Diagnostic_id.Map.empty in
     let render_cache = ref Diagnostic_id.Map.empty in
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let message_images =
@@ -305,7 +330,6 @@ module Diagnostics_view = struct
           List.filter after_warn ~f:(fun d ->
             Filter_bar.contains_ci ~needle:query (diagnostic_search_text d))
       in
-      visible_diags_ref := filtered;
       let w = max 20 (w - 1) in
       let old_cache = !render_cache in
       let new_cache, rendered =
@@ -325,7 +349,7 @@ module Diagnostics_view = struct
       render_cache := new_cache;
       List.rev rendered, hidden_warnings, query
     in
-    let image =
+    let image_and_offsets =
       let+ messages, hidden_warnings, query = message_images
       and+ _ = Lwd.get collapse_version
       and+ selected = Lwd.get selected_id
@@ -336,7 +360,6 @@ module Diagnostics_view = struct
       let collapse_state = !collapse in
       match messages with
       | [] ->
-        diag_y_offsets := Diagnostic_id.Map.empty;
         let msg =
           if not (String.is_empty query)
           then
@@ -349,7 +372,7 @@ module Diagnostics_view = struct
               (if hidden_warnings = 1 then "" else "s")
           else "No diagnostics."
         in
-        Ui.atom (I.string dim_attr msg)
+        Ui.atom (I.string dim_attr msg), Diagnostic_id.Map.empty
       | messages ->
         let total = List.length messages in
         let max_w =
@@ -458,28 +481,22 @@ module Diagnostics_view = struct
               let offsets = Diagnostic_id.Map.set offsets id y in
               y + Ui.layout_height node, offsets, node :: acc)
         in
-        diag_y_offsets := offsets;
         let rendered = List.rev rendered_rev in
-        Ui.vcat
-          (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
+        ( Ui.vcat
+            (rendered @ [ Ui.atom @@ Drawing.horizontal_rule ~w:max_w ~attr:helper_attr ])
+        , offsets )
     in
+    let+ messages, _, _ = message_images
+    and+ _, offsets = image_and_offsets
+    and+ filter_state = Filter_bar.state filter
+    and+ sb = Scrollbox.make scrollbox_state (Lwd.map ~f:fst image_and_offsets) in
     let selected () =
       match Lwd.peek selected_id with
       | None -> None
       | Some id ->
-        let in_visible =
-          List.exists !visible_diags_ref ~f:(fun (d : Diagnostic.t) ->
-            Diagnostic_id.equal d.id id)
-        in
-        if not in_visible
-        then None
-        else
-          List.find
-            (Monitor_state.current_diagnostics state)
-            ~f:(fun (d : Diagnostic.t) -> Diagnostic_id.equal d.id id)
+        List.find_map messages ~f:(fun ((d : Diagnostic.t), _) ->
+          if Diagnostic_id.equal d.id id then Some d else None)
     in
-    let+ filter_state = Filter_bar.state filter
-    and+ sb = Scrollbox.make scrollbox_state image in
     let keyboard_handler key =
       match Filter_bar.handle_key filter key with
       | `Handled -> `Handled
@@ -493,16 +510,13 @@ module Diagnostics_view = struct
            `Handled
          | `ASCII (('n' | 'N') as c), _ ->
            let dir = if Char.equal c 'n' then `Next else `Prev in
-           let visible =
-             List.map !visible_diags_ref ~f:(fun (d : Diagnostic.t) -> d.id)
-           in
+           let visible = List.map messages ~f:(fun ((d : Diagnostic.t), _) -> d.id) in
            let next =
              step_selection ~equal:Diagnostic_id.equal ~dir visible (Lwd.peek selected_id)
            in
            Lwd.set selected_id next;
            Option.iter next ~f:(fun id ->
-             Option.iter (Diagnostic_id.Map.find !diag_y_offsets id) ~f:(fun y ->
-               sb.scroll_to ~y));
+             Option.iter (Diagnostic_id.Map.find offsets id) ~f:(fun y -> sb.scroll_to ~y));
            `Handled
          | `ASCII 'd', _ ->
            (match selected () with
@@ -686,7 +700,6 @@ module Jobs_view = struct
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let selected_id = Lwd.var None in
     let expanded_id = Lwd.var None in
-    let latest_ids = ref [] in
     let info_header =
       let+ jobs = Monitor_state.jobs state
       and+ server_info = Monitor_state.server_info state
@@ -732,7 +745,6 @@ module Jobs_view = struct
       and+ selected = Lwd.get selected_id
       and+ expanded = Lwd.get expanded_id
       and+ { Drawing.Size.width = w; _ } = term_size in
-      latest_ids := List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id);
       let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
       let live_lines =
         match jobs with
@@ -842,34 +854,16 @@ module Jobs_view = struct
       Ui.atom (I.vcat (live_lines @ slow_lines))
     in
     let+ info_header = info_header
+    and+ slowest = Monitor_state.slowest_actions state
     and+ sb = Scrollbox.make scrollbox_state content in
-    let keyboard_handler = function
-      | `ASCII (('n' | 'N') as c), _ ->
-        let dir = if Char.equal c 'n' then `Next else `Prev in
-        Lwd.set
-          selected_id
-          (step_selection ~equal:Int.equal ~dir !latest_ids (Lwd.peek selected_id));
-        `Handled
-      | `Enter, _ ->
-        let target =
-          match Lwd.peek selected_id, !latest_ids with
-          | Some id, ids when List.exists ids ~f:(Int.equal id) -> Some id
-          | _, first :: _ ->
-            Lwd.set selected_id (Some first);
-            Some first
-          | _, [] -> None
-        in
-        (match target with
-         | None -> `Unhandled
-         | Some id ->
-           let next =
-             match Lwd.peek expanded_id with
-             | Some cur when Int.equal cur id -> None
-             | _ -> Some id
-           in
-           Lwd.set expanded_id next;
-           `Handled)
-      | key -> scroll_keyboard_handler sb key
+    let ids = List.map slowest ~f:(fun (a : Monitor_state.Slow_action.t) -> a.id) in
+    let keyboard_handler =
+      handle_expandable_list_key
+        ~equal:Int.equal
+        ~ids
+        ~selected:selected_id
+        ~expanded:expanded_id
+        sb
     in
     let body =
       match info_header with
@@ -936,6 +930,11 @@ module Trace_view = struct
         ; generation : int
         }
 
+  let effective_pause_state ~generation = function
+    | Paused { generation = paused_gen; _ } when paused_gen <> generation -> Live
+    | pstate -> pstate
+  ;;
+
   let attr_of_event (ev : Trace_event.t) =
     match ev.kind with
     | Process_finish { status; _ } when not (Trace_event.Exit_status.is_ok status) ->
@@ -962,22 +961,13 @@ module Trace_view = struct
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let pause_state = Lwd.var Live in
     let category_filter = Lwd.var Category_filter.All in
-    let latest_events = ref ([] : Trace_event.t list) in
-    let latest_total = ref 0 in
-    let latest_generation = ref 0 in
     let header =
       let+ summary = Monitor_state.trace_summary state
       and+ rpc_info = Monitor_state.server_info state
       and+ pstate = Lwd.get pause_state
       and+ filter = Lwd.get category_filter
       and+ { Drawing.Size.width = w; _ } = term_size in
-      latest_total := summary.total_events;
-      latest_generation := summary.generation;
-      let pstate =
-        match pstate with
-        | Paused { generation; _ } when generation <> summary.generation -> Live
-        | _ -> pstate
-      in
+      let pstate = effective_pause_state ~generation:summary.generation pstate in
       let path_str =
         Option.map summary.trace_path ~f:Path.External.to_string
         |> Option.value ~default:"<none>"
@@ -1062,11 +1052,9 @@ module Trace_view = struct
       and+ pstate = Lwd.get pause_state
       and+ cat_filter = Lwd.get category_filter
       and+ filter_state = Filter_bar.state filter in
-      latest_events := events;
       let shown =
-        match pstate with
+        match effective_pause_state ~generation:summary.generation pstate with
         | Live -> events
-        | Paused { generation; _ } when generation <> summary.generation -> events
         | Paused { events = frozen; _ } -> frozen
       in
       let by_category = List.filter shown ~f:(Category_filter.matches cat_filter) in
@@ -1100,6 +1088,8 @@ module Trace_view = struct
         Ui.atom (I.vcat rows)
     in
     let+ header = header
+    and+ events = Monitor_state.trace_events state
+    and+ summary = Monitor_state.trace_summary state
     and+ filter_state = Filter_bar.state filter
     and+ sb = Scrollbox.make scrollbox_state content in
     let keyboard_handler key =
@@ -1109,14 +1099,13 @@ module Trace_view = struct
         (match key with
          | `ASCII ' ', _ ->
            let next =
-             match Lwd.peek pause_state with
-             | Paused { generation; _ } when generation = !latest_generation -> Live
-             | Live | Paused _ ->
+             match
+               effective_pause_state ~generation:summary.generation (Lwd.peek pause_state)
+             with
+             | Paused _ -> Live
+             | Live ->
                Paused
-                 { events = !latest_events
-                 ; total = !latest_total
-                 ; generation = !latest_generation
-                 }
+                 { events; total = summary.total_events; generation = summary.generation }
            in
            Lwd.set pause_state next;
            `Handled
@@ -1195,13 +1184,11 @@ module Builds_view = struct
     let scrollbox_state = Lwd.var Scrollbox.State.init in
     let selected_run = Lwd.var None in
     let expanded_run = Lwd.var None in
-    let latest_runs = ref [] in
     let content =
       let+ rounds = Monitor_state.build_rounds state
       and+ selected = Lwd.get selected_run
       and+ expanded = Lwd.get expanded_run
       and+ { Drawing.Size.width = w; _ } = term_size in
-      latest_runs := List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.id);
       match rounds with
       | [] -> Ui.atom (I.string dim_attr "No build rounds recorded yet.")
       | rounds ->
@@ -1298,34 +1285,16 @@ module Builds_view = struct
         in
         Ui.atom (I.vcat (header :: rule :: rows))
     in
-    let+ sb = Scrollbox.make scrollbox_state content in
-    let keyboard_handler = function
-      | `ASCII (('n' | 'N') as c), _ ->
-        let dir = if Char.equal c 'n' then `Next else `Prev in
-        Lwd.set
-          selected_run
-          (step_selection ~equal:Round_id.equal ~dir !latest_runs (Lwd.peek selected_run));
-        `Handled
-      | `Enter, _ ->
-        let target =
-          match Lwd.peek selected_run, !latest_runs with
-          | Some id, runs when List.mem runs id ~equal:Round_id.equal -> Some id
-          | _, first :: _ ->
-            Lwd.set selected_run (Some first);
-            Some first
-          | _, [] -> None
-        in
-        (match target with
-         | None -> `Unhandled
-         | Some id ->
-           let next =
-             match Lwd.peek expanded_run with
-             | Some cur when Round_id.equal cur id -> None
-             | _ -> Some id
-           in
-           Lwd.set expanded_run next;
-           `Handled)
-      | key -> scroll_keyboard_handler sb key
+    let+ rounds = Monitor_state.build_rounds state
+    and+ sb = Scrollbox.make scrollbox_state content in
+    let ids = List.map rounds ~f:(fun (r : Monitor_state.Build_round.t) -> r.id) in
+    let keyboard_handler =
+      handle_expandable_list_key
+        ~equal:Round_id.equal
+        ~ids
+        ~selected:selected_run
+        ~expanded:expanded_run
+        sb
     in
     sb.ui |> Ui.keyboard_area keyboard_handler
   ;;

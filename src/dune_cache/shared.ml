@@ -288,9 +288,13 @@ module File_restore = struct
   ;;
 
   let copy ~src ~dst =
-    (try Io.copy_file_exn ~overwrite:true ~src ~dst () with
-     | Sys_error _ -> raise_notrace (E Not_found_in_cache)
-     | exn -> raise_notrace (E (Error exn)));
+    (match Io.copy_file ~overwrite:true ~src ~dst () with
+     | Ok () -> ()
+     | Error `Src_missing -> raise_notrace (E Not_found_in_cache)
+     | Error `Src_is_a_dir ->
+       raise_notrace (E (Error (Failure "cache entry is a directory")))
+     | Error `Dst_is_a_dir -> raise_notrace (E (Error (Failure "target is a directory")))
+     | Error (`Other exn) -> raise_notrace (E (Error exn)));
     let src = Path.to_string src in
     match Unix.stat src with
     | exception Unix.Unix_error _ -> ()

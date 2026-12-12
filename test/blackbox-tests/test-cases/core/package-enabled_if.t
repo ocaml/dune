@@ -209,3 +209,8 @@ Same when the disabled package has (allow_empty):
   $ ls *.opam
   disabled_pkg.opam
   enabled_pkg.opam
+
+META and dune-package rules should not be generated for disabled packages:
+
+  $ dune build META.disabled_pkg
+  $ dune build disabled_pkg.dune-package

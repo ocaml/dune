@@ -6,11 +6,14 @@ even without any, and its recipe is skipped.
   $ make_lockdir
   $ mkdir _eligibility
   $ printf '(lang dune 3.25)\n(package (name probe))\n' > _eligibility/dune-project
-  $ make_lockpkg probe <<EOF
+  $ make_probe() {
+  >   make_lockpkg "$1" <<EOF
   > (version 1.0)
-  > (source (copy $PWD/_eligibility))
-  > (build (system "mkdir -p %{prefix}/share/probe; echo opaque > %{prefix}/share/probe/marker"))
+  > (source (copy $PWD/$2))
+  > (build (system "mkdir -p %{prefix}/share/$1; echo opaque > %{prefix}/share/$1/marker"))
   > EOF
+  > }
+  $ make_probe probe _eligibility
   $ dune build _build/default/.pkg/probe/_install/share/probe/marker; echo "exit: $?"
   Error: Don't know how to build
   _build/default/.pkg/probe/_install/share/probe/marker
@@ -43,11 +46,7 @@ so its build loads the nested project and fails.
   $ printf '(lang dune 3.25)\n(package (name rootowned))\n' > _rootowned/dune-project
   $ mkdir _rootowned/vendored
   $ printf '(lang dune 99.0)\n' > _rootowned/vendored/dune-project
-  $ make_lockpkg rootowned <<EOF
-  > (version 1.0)
-  > (source (copy $PWD/_rootowned))
-  > (build (system "mkdir -p %{prefix}/share/rootowned; echo opaque > %{prefix}/share/rootowned/marker"))
-  > EOF
+  $ make_probe rootowned _rootowned
   $ (dune build _build/default/.pkg/rootowned/_install/share/rootowned/marker
   >  echo "exit: $?") 2>&1 | grep -v '^- [0-9]'
   File "_build/default/.pkg/rootowned/vendored/dune-project", line 1, characters 11-15:
@@ -66,11 +65,7 @@ that project has rules.
   $ printf '(lang dune 3.25)\n' > _nested/dune-project
   $ printf '(lang dune 3.25)\n(package (name nested))\n' > _nested/sub/dune-project
   $ echo '(rule (target output) (action (write-file %{target} native)))' > _nested/sub/dune
-  $ make_lockpkg nested <<EOF
-  > (version 1.0)
-  > (source (copy $PWD/_nested))
-  > (build (system "mkdir -p %{prefix}/share/nested; echo opaque > %{prefix}/share/nested/marker"))
-  > EOF
+  $ make_probe nested _nested
   $ dune build _build/default/.pkg/nested/_install/share/nested/marker
   $ cat _build/default/.pkg/nested/_install/share/nested/marker
   opaque
@@ -84,11 +79,7 @@ A package that its root project disables is built by its recipe.
   > (package (name disabled) (enabled_if false))
   > EOF
   $ echo '(rule (target output) (action (write-file %{target} native)))' > _disabled/dune
-  $ make_lockpkg disabled <<EOF
-  > (version 1.0)
-  > (source (copy $PWD/_disabled))
-  > (build (system "mkdir -p %{prefix}/share/disabled; echo opaque > %{prefix}/share/disabled/marker"))
-  > EOF
+  $ make_probe disabled _disabled
   $ dune build _build/default/.pkg/disabled/_install/share/disabled/marker
   $ cat _build/default/.pkg/disabled/_install/share/disabled/marker
   opaque
@@ -106,11 +97,7 @@ and ocaml-variants.opam.
   $ printf '(lang dune 3.25)\n' > _mycaml/dune-project
   $ echo 'opam-version: "2.0"' > _mycaml/mycaml.opam
   $ echo '(rule (target output) (action (write-file %{target} native)))' > _mycaml/dune
-  $ make_lockpkg mycaml <<EOF
-  > (version 1.0)
-  > (source (copy $PWD/_mycaml))
-  > (build (system "mkdir -p %{prefix}/share/mycaml; echo opaque > %{prefix}/share/mycaml/marker"))
-  > EOF
+  $ make_probe mycaml _mycaml
   $ dune build _build/default/.pkg/mycaml/_install/share/mycaml/marker
   $ cat _build/default/.pkg/mycaml/_install/share/mycaml/marker
   opaque

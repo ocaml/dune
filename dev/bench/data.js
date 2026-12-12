@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797064516826,
+  "lastUpdate": 1797064735601,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518565,6 +518565,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.33854106588000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f9e3389958772a995f23a71a89bd6afec98d741a",
+          "message": "refactor(source): simplify Only_packages.mask (#17874)\n\nFilter the enabled map directly in the Restrict branch instead of\nfiltering all packages ignoring status and merging the result back with\nenabled. Eliminates the nested match and redundant Map.merge.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T16:25:11+08:00",
+          "tree_id": "841c688c6894f766c6f840b5846ee2c613412b47",
+          "url": "https://github.com/ocaml/dune/commit/f9e3389958772a995f23a71a89bd6afec98d741a"
+        },
+        "date": 1797064734113,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 41.74816319601334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.37105683800000006,
             "unit": "seconds"
           }
         ]

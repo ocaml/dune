@@ -1,7 +1,8 @@
 ocamlyacc
 ---------
 
-``(ocamlyacc <names>)`` is essentially a shorthand for:
+``(ocamlyacc <names>)`` is shorthand for ``(ocamlyacc (modules <names>))``.
+For each name, Dune generates a rule equivalent to:
 
 .. code:: dune
 
@@ -19,10 +20,33 @@ To use a different rule mode, use the long form:
      (modules <names>)
      (mode    <mode>))
 
-Starting in Dune 3.25, the ``flags`` field passes additional command-line
-arguments to ``ocamlyacc``. The flags use the
-:doc:`/reference/ordered-set-language` and support
-:doc:`/concepts/variables`:
+The long form accepts the following fields:
+
+.. describe:: (modules <names>)
+
+   Lists the input files without the ``.mly`` extension. The list uses the
+   :doc:`/reference/ordered-set-language` and defaults to the empty set.
+   Since Dune 3.22, both forms support :doc:`/concepts/variables` and
+   ``:include`` in the module list.
+
+.. describe:: (mode <mode>)
+
+   Sets the :ref:`rule mode <modes>` for the generated files. Defaults to
+   ``standard``.
+
+.. describe:: (enabled_if <blang expression>)
+
+   Enables the rules only when the :doc:`/reference/boolean-language`
+   expression is true. Defaults to ``true``. Available since Dune 1.4.
+
+.. describe:: (flags <flags>)
+
+   Passes additional arguments to ``ocamlyacc``. The flags use the
+   :doc:`/reference/ordered-set-language` and support
+   :doc:`/concepts/variables`.
+   By default, Dune passes no additional arguments. Available since Dune 3.25.
+
+For example, to pass ``-q`` to ``ocamlyacc``:
 
 .. code:: dune
 

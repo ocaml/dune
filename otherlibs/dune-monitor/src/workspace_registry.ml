@@ -22,30 +22,20 @@ module Instance = struct
   ;;
 end
 
-let is_alive pid =
-  match Pid.check pid `Pid with
-  | `Alive -> true
-  | `Dead -> false
-;;
-
 let instance_of_dune (dune : Registry.Dune.t) =
-  let raw_pid = Registry.Dune.pid dune in
-  if raw_pid <= 0
-  then None
-  else (
-    let pid = Pid.of_int_exn raw_pid in
-    if not (is_alive pid)
+  let pid = Pid.of_int_exn (Registry.Dune.pid dune) in
+  match Pid.check pid `Pid with
+  | `Dead -> None
+  | `Alive ->
+    let root_s = Registry.Dune.root dune in
+    if Filename.is_relative root_s
     then None
-    else (
-      let root_s = Registry.Dune.root dune in
-      if Filename.is_relative root_s
-      then None
-      else
-        Some
-          { Instance.root = Path.External.of_string root_s
-          ; pid
-          ; where = Registry.Dune.where dune
-          }))
+    else
+      Some
+        { Instance.root = Path.External.of_string root_s
+        ; pid
+        ; where = Registry.Dune.where dune
+        }
 ;;
 
 let read_regular_file path =
@@ -81,8 +71,7 @@ let discover ~env =
     | Sys_error _ | Unix.Unix_error _ -> []
   in
   entries
-  |> List.filter ~f:(fun fname ->
-    fname <> "." && fname <> ".." && not (String.starts_with ~prefix:".#" fname))
+  |> List.filter ~f:(fun fname -> not (String.starts_with ~prefix:".#" fname))
   |> List.filter_map ~f:(fun fname -> parse_file (Filename.concat dir fname))
   |> List.sort ~compare:(fun (a : Instance.t) (b : Instance.t) ->
     match Path.External.compare a.root b.root with

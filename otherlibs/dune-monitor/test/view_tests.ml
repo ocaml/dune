@@ -965,6 +965,132 @@ let build_finish run dur fields =
         :: fields))
 ;;
 
+let%expect_test "Builds sort header from empty history through live updates" =
+  with_view ~size:(100, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let header () = List.nth (sample ()) 3 |> Option.value_exn |> String.trim in
+    let show label =
+      printfn "%s header: %s" label (header ());
+      let runs =
+        List.filter_map (sample ()) ~f:(fun line ->
+          match String.extract_blank_separated_words line with
+          | run :: _ when String.contains run '#' -> Some run
+          | _ -> None)
+      in
+      printfn "%s order: %s" label (String.concat ~sep:" " runs)
+    in
+    show "empty";
+    printfn "empty message: %b" (has_text (sample ()) "No build rounds recorded yet.");
+    Monitor_state.add_trace_events
+      state
+      [ build_finish 2 "100" []; build_finish 12 "100" []; build_finish 1 "100" [] ];
+    show "finished";
+    Monitor_state.add_trace_events
+      state
+      [ parse_trace_event
+          (List
+             [ Atom "build"
+             ; Atom "build-start"
+             ; Atom "100"
+             ; List [ Atom "run_id"; Atom "13" ]
+             ])
+      ];
+    show "running";
+    Monitor_state.add_trace_events state [ build_finish 13 "200" [] ];
+    show "updated";
+    let column label =
+      let text = header () in
+      let pos = Base.String.substr_index_exn text ~pattern:label in
+      I.width (I.string A.empty (String.take text pos))
+    in
+    let labels =
+      [ "RUN"; "OUTCOME"; "WALL"; "PROCS"; "PAR"; "RULES(v/d/f)"; "RSS"; "TRIGGER" ]
+    in
+    let positions = List.map labels ~f:column in
+    List.iter labels ~f:(fun label ->
+      let arrows =
+        match label with
+        | "RUN" | "OUTCOME" | "TRIGGER" -> [ "▲"; "▼" ]
+        | _ -> [ "▼"; "▲" ]
+      in
+      List.iter arrows ~f:(fun arrow ->
+        let pos = column label, 3 in
+        ignore (Renderer.dispatch_mouse renderer (`Press `Left, pos, []));
+        ignore (Renderer.dispatch_mouse renderer (`Release, pos, []));
+        assert (List.map labels ~f:column = positions);
+        assert (Base.String.is_substring (header ()) ~substring:(label ^ " " ^ arrow))));
+    printfn "column positions unchanged: true");
+  [%expect
+    {|
+    empty header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    empty order:
+    empty message: true
+    finished header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    finished order: #12 #2 #1
+    running header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    running order: #13 #12 #2 #1
+    updated header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    updated order: #13 #12 #2 #1
+    column positions unchanged: true |}]
+;;
+
+let%expect_test "Builds empty headers remain clickable at narrow widths" =
+  let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
+  let term_size = Lwd.var (size 8) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let header () = List.nth (sample ()) 3 |> Option.value_exn |> String.trim in
+    let click x =
+      ignore (Renderer.dispatch_mouse renderer (`Press `Left, (x, 3), []));
+      ignore (Renderer.dispatch_mouse renderer (`Release, (x, 3), []));
+      ignore (sample ())
+    in
+    printfn "narrow empty: %s" (header ());
+    click 4;
+    printfn "narrow toggled: %s" (header ());
+    Lwd.set term_size (size 96);
+    ignore (sample ());
+    (* The inactive indicator slot and trailing padding are both clickable. *)
+    click 16;
+    assert (Base.String.is_substring (header ()) ~substring:"OUTCOME ▲ WALL");
+    click 17;
+    assert (Base.String.is_substring (header ()) ~substring:"OUTCOME ▼ WALL");
+    printfn
+      "empty message retained: %b"
+      (has_text (sample ()) "No build rounds recorded yet.");
+    click 7;
+    click 3;
+    assert (String.starts_with (header ()) ~prefix:"RUN ▲");
+    Monitor_state.add_trace_events
+      state
+      [ build_finish 3 "100" []; build_finish 1 "100" []; build_finish 2 "100" [] ];
+    let show () =
+      List.filter_map (sample ()) ~f:(fun line ->
+        match String.extract_blank_separated_words line with
+        | run :: _ when String.contains run '#' -> Some run
+        | _ -> None)
+      |> String.concat ~sep:" "
+      |> print_endline
+    in
+    show ();
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    Monitor_state.add_trace_events state [ build_finish 4 "100" [] ];
+    show ();
+    Lwd.set term_size (size 8);
+    printfn "narrow live: %s" (header ());
+    Lwd.set term_size (size 96);
+    show ());
+  [%expect
+    {|
+    narrow empty: RUN ▼
+    narrow toggled: RUN ▲
+    empty message retained: true
+    #1 #2 #3
+    >#1 #2 #3 #4
+    narrow live: RUN ▲
+    >#1 #2 #3 #4 |}]
+;;
+
 let%expect_test "Builds selection and details with reused and evicted run IDs" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
     let finish id count =
@@ -1006,6 +1132,206 @@ let%expect_test "Builds selection and details with reused and evicted run IDs" =
     [>#777:1 detail=1]
     []
     [>#777:4 detail=4] |}]
+;;
+
+let%expect_test "Builds header clicks sort the scrolled table and its keyboard order" =
+  let size height = Dune_monitor.Drawing.Size.of_pair (48, height) in
+  let term_size = Lwd.var (size 12) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let finish run dur =
+      build_finish
+        run
+        dur
+        [ List
+            [ Atom "process_times"
+            ; List [ List [ Atom "count"; Atom (Int.to_string run) ] ]
+            ]
+        ]
+    in
+    let running =
+      parse_trace_event
+        (List
+           [ Atom "build"
+           ; Atom "build-start"
+           ; Atom "100"
+           ; List [ Atom "run_id"; Atom "4" ]
+           ])
+    in
+    Monitor_state.add_trace_events
+      state
+      [ finish 12 "3000000000"
+      ; finish 1 "3000000000"
+      ; finish 2 "200000000"
+      ; finish 3 "900000000"
+      ; running
+      ];
+    let key k =
+      assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+      ignore (sample ())
+    in
+    let mouse event pos = Renderer.dispatch_mouse renderer (event, pos, []) in
+    let click pos =
+      ignore (mouse (`Press `Left) pos);
+      ignore (mouse `Release pos);
+      ignore (sample ())
+    in
+    let header () = List.nth (sample ()) 3 |> Option.value_exn in
+    let show () =
+      let rows =
+        List.filter_map (sample ()) ~f:(fun line ->
+          match String.extract_blank_separated_words line with
+          | run :: _ when String.contains run '#' -> Some run
+          | "Processes:" :: count :: _ -> Some ("processes=" ^ count)
+          | _ -> None)
+      in
+      printfn "%s" (String.concat ~sep:" " rows)
+    in
+    ignore (sample ());
+    key (`ASCII '4');
+    assert (String.starts_with (header ()) ~prefix:"RUN ▼   OUTCOME   WALL");
+    show ();
+    (* Toggle via the indicator, then via the far edge of the same cell. *)
+    click (4, 3);
+    assert (String.starts_with (header ()) ~prefix:"RUN ▲   OUTCOME   WALL");
+    show ();
+    click (7, 3);
+    key `Enter;
+    show ();
+    let scroll_horizontal dir =
+      for _ = 1 to 2 do
+        assert (mouse (`Press (`Scroll dir)) (47, 11) = `Handled);
+        ignore (sample ())
+      done
+    in
+    (* Scroll until WALL is over the RUN cells. *)
+    scroll_horizontal `Down;
+    let x = String.index (header ()) 'W' |> Option.value_exn in
+    assert (x < 8);
+    click (x, 3);
+    assert (Base.String.is_substring (header ()) ~substring:"WALL ▼");
+    scroll_horizontal `Up;
+    show ();
+    (* Last padding cell before PROCS is still part of WALL. *)
+    click (27, 3);
+    assert (String.starts_with (header ()) ~prefix:"RUN     OUTCOME   WALL ▲    PROCS");
+    show ();
+    key (`ASCII 'n');
+    show ();
+    key (`ASCII 'N');
+    key `Enter;
+    show ();
+    Lwd.set term_size (size 7);
+    ignore (sample ());
+    let wheel dir =
+      assert (mouse (`Press (`Scroll dir)) (18, 3) = `Handled);
+      ignore (sample ())
+    in
+    wheel `Down;
+    assert (not (Base.String.is_substring (header ()) ~substring:"WALL"));
+    click (18, 3);
+    wheel `Up;
+    printfn
+      "after wheel and non-header click: %b"
+      (Base.String.is_substring (header ()) ~substring:"WALL ▲");
+    Lwd.set term_size (size 12);
+    ignore (sample ());
+    click (28, 3);
+    assert (Base.String.is_substring (header ()) ~substring:"PROCS ▼");
+    show ();
+    key (`ASCII 'N');
+    key `Enter;
+    Monitor_state.add_trace_events state [ finish 4 "500000000" ];
+    show ());
+  [%expect
+    {|
+    #12 #4 #3 #2 #1
+    #1 #2 #3 #4 #12
+    >#12 processes=12 #4 #3 #2 #1
+    #1 >#12 processes=12 #3 #2 #4
+    #2 #3 #1 >#12 processes=12 #4
+    #2 #3 #1 #12 processes=12 >#4
+    #2 #3 #1 >#12 #4
+    after wheel and non-header click: true
+    >#12 #3 #2 #1 #4
+    #12 >#4 processes=4 #3 #2 #1 |}]
+;;
+
+let%expect_test "Builds sorts displayed labels and optional metrics in both directions" =
+  let size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (100, 14)) in
+  with_view_at_size size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let changed path =
+      parse_trace_event
+        (List
+           [ Atom "file_watcher"
+           ; Atom "changed"
+           ; Atom "100"
+           ; List [ Atom "path"; Atom path ]
+           ])
+    in
+    let field name value : Csexp.t = List [ Atom name; Atom value ] in
+    let record name fields : Csexp.t = List [ Atom name; List fields ] in
+    let rules fields = record "rules" fields in
+    let rss value = record "rusage" [ field "maxrss" value ] in
+    let elapsed value = record "process_times" [ field "elapsed_time" value ] in
+    Monitor_state.add_trace_events
+      state
+      [ changed "a\tz"
+      ; build_finish
+          1
+          "10"
+          [ field "outcome" "success"
+          ; rules [ field "validated" "5"; field "failed" "1" ]
+          ; rss "-1"
+          ]
+      ; changed "a b"
+      ; build_finish
+          2
+          "10"
+          [ rules [ field "validated" "5"; field "discovered" "12"; field "failed" "0" ]
+          ; elapsed "0"
+          ; rss "0"
+          ]
+      ; build_finish
+          3
+          "10"
+          [ field "outcome" "okay-and-wider"
+          ; rules [ field "validated" "3"; field "discovered" "8"; field "failed" "0" ]
+          ; elapsed "20"
+          ; rss "2000"
+          ]
+      ; build_finish 4 "10" [ rules [ field "validated" "9" ]; elapsed "30"; rss "1000" ]
+      ];
+    Monitor_state.set_active_tab state Builds;
+    let column line label =
+      let pos = Base.String.substr_index_exn line ~pattern:label in
+      I.width (I.string A.empty (String.take line pos))
+    in
+    let header () = List.nth (sample ()) 3 |> Option.value_exn in
+    let wide_row =
+      List.find_exn (sample ()) ~f:(fun s ->
+        Base.String.is_substring s ~substring:"okay-and-wider")
+    in
+    assert (column (header ()) "RULES" = column wide_row "3/8/0");
+    let click label =
+      let pos = column (header ()) label, 3 in
+      ignore (Renderer.dispatch_mouse renderer (`Press `Left, pos, []));
+      ignore (Renderer.dispatch_mouse renderer (`Release, pos, []));
+      List.filter_map (sample ()) ~f:(fun line ->
+        match String.extract_blank_separated_words line with
+        | run :: _ when String.starts_with run ~prefix:"#" -> Some run
+        | _ -> None)
+      |> String.concat ~sep:" "
+    in
+    List.iter [ "OUTCOME"; "TRIGGER"; "RULES"; "PAR"; "RSS" ] ~f:(fun label ->
+      let first = click label in
+      printfn "%s: %s / %s" label first (click label)));
+  [%expect
+    {|
+    OUTCOME: #4 #2 #1 #3 / #3 #1 #4 #2
+    TRIGGER: #2 #1 #4 #3 / #1 #2 #4 #3
+    RULES: #2 #1 #3 #4 / #3 #2 #1 #4
+    PAR: #4 #3 #2 #1 / #3 #4 #2 #1
+    RSS: #3 #4 #2 #1 / #4 #3 #2 #1 |}]
 ;;
 
 let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promoted files" =

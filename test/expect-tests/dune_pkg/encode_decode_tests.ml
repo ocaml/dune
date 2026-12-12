@@ -299,7 +299,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                         , Checksum.of_string
                             "sha256=adfc38f14c0188a2ad80d61451d011d27ab8839b717492d7ad42f7cb911c54c3"
                         )
-                  ; subpath = None
+                  ; subpath = Some (Path.Local.of_string "sub/dir")
                   }
             }
         } )
@@ -414,7 +414,7 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
                               ; checksum =
                                   Some
                                     "sha256=adfc38f14c0188a2ad80d61451d011d27ab8839b717492d7ad42f7cb911c54c3"
-                              ; subpath = None
+                              ; subpath = Some "sub/dir"
                               }
                         ; extra_sources = []
                         }

@@ -215,6 +215,11 @@ let max_round_items = 10
 let max_active_processes = 512
 let max_slowest_actions = 25
 
+let truncate_list ~max_length xs =
+  match List.truncate ~max_length xs with
+  | `Truncated xs | `Not_truncated xs -> xs
+;;
+
 let add_unique_capped ~max_len xs item =
   if List.exists xs ~f:(String.equal item) || List.length xs >= max_len
   then xs
@@ -225,16 +230,15 @@ let add_all_unique_capped ~max_len xs items =
   List.fold_left items ~init:xs ~f:(add_unique_capped ~max_len)
 ;;
 
-type build_timing =
-  { run : Trace_event.Run_id.t option
-  ; started_at : Time.t option
+type completed_timing =
+  { run : int option
+  ; duration : Time.Span.t option
   ; action_duration : Time.Span.t
   }
 
-type completed_timing =
-  { run : Trace_event.Run_id.t option
-  ; duration : Time.Span.t option
-  ; action_duration : Time.Span.t
+type progress_state =
+  { current : Progress.t
+  ; last_completed : completed_timing option
   }
 
 module Async_queue = struct
@@ -285,13 +289,9 @@ end
 
 type t =
   { connection : Connection.t Lwd.var
-  ; progress : Progress.t Lwd.var
-  ; mutable last_in_progress : build_timing option
-  ; last_completed : completed_timing option Lwd.var
-  ; mutable diagnostics_map : Diagnostic.t Diagnostic_id.Map.t
-  ; diagnostics : Diagnostic.t list Lwd.var
-  ; mutable jobs_map : Job.t Job_id_map.t
-  ; jobs : Job.t list Lwd.var
+  ; progress : progress_state Lwd.var
+  ; diagnostics : Diagnostic.t Diagnostic_id.Map.t Lwd.var
+  ; jobs : Job.t Job_id_map.t Lwd.var
   ; trace_events : Trace_event.t list Lwd.var
   ; trace_summary : Trace_summary.t Lwd.var
   ; build_rounds : Build_round.t list Lwd.var
@@ -317,13 +317,9 @@ type t =
 
 let create () =
   { connection = Lwd.var (Connection.Waiting { attempt = 0 })
-  ; progress = Lwd.var Progress.Waiting
-  ; last_in_progress = None
-  ; last_completed = Lwd.var None
-  ; diagnostics_map = Diagnostic_id.Map.empty
-  ; diagnostics = Lwd.var []
-  ; jobs_map = Job_id_map.empty
-  ; jobs = Lwd.var []
+  ; progress = Lwd.var { current = Progress.Waiting; last_completed = None }
+  ; diagnostics = Lwd.var Diagnostic_id.Map.empty
+  ; jobs = Lwd.var Job_id_map.empty
   ; trace_events = Lwd.var []
   ; trace_summary = Lwd.var Trace_summary.empty
   ; build_rounds = Lwd.var []
@@ -348,8 +344,8 @@ let create () =
   }
 ;;
 
-let diagnostics t = Lwd.get t.diagnostics
-let jobs t = Lwd.get t.jobs
+let diagnostics t = Lwd.map (Lwd.get t.diagnostics) ~f:Diagnostic_id.Map.values
+let jobs t = Lwd.map (Lwd.get t.jobs) ~f:Job_id_map.values
 let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let build_rounds t = Lwd.get t.build_rounds
@@ -420,8 +416,7 @@ let next_open_loc t = Async_queue.pop t.open_locs
 let set_connection t conn =
   (match (conn : Connection.t) with
    | Disconnected ->
-     t.jobs_map <- Job_id_map.empty;
-     Lwd.set t.jobs [];
+     Lwd.set t.jobs Job_id_map.empty;
      set_rpc_health t Unknown;
      set_server_info t None;
      set_concurrency t None
@@ -429,72 +424,62 @@ let set_connection t conn =
   Lwd.set t.connection conn
 ;;
 
-let set_progress t progress =
-  (match (progress : Progress.t) with
-   | In_progress { run; started_at; action_duration; _ } ->
-     t.last_in_progress
-     <- Some
-          { run = Option.map run ~f:Trace_event.Run_id.of_int
-          ; started_at = Option.map started_at ~f:Time.of_epoch_secs
-          ; action_duration = Time.Span.of_secs action_duration
-          }
-   | Success | Failed ->
-     (match t.last_in_progress with
-      | None -> ()
-      | Some { run; started_at; action_duration } ->
-        let now = Lwd.peek t.now in
-        let duration =
-          Option.map started_at ~f:(fun started ->
-            Time.Span.max Time.Span.zero (Time.diff now started))
-        in
-        Lwd.set t.last_completed (Some { run; duration; action_duration });
-        t.last_in_progress <- None)
-   | Waiting | Interrupted -> t.last_in_progress <- None);
-  Lwd.set t.progress progress
+let set_progress t current =
+  let prev = Lwd.peek t.progress in
+  let last_completed =
+    match prev.current, (current : Progress.t) with
+    | In_progress { run; started_at; action_duration; _ }, (Success | Failed) ->
+      let now = Lwd.peek t.now in
+      let duration =
+        Option.map started_at ~f:(fun started ->
+          Time.Span.max Time.Span.zero (Time.diff now (Time.of_epoch_secs started)))
+      in
+      Some { run; duration; action_duration = Time.Span.of_secs action_duration }
+    | _, _ -> prev.last_completed
+  in
+  Lwd.set t.progress { current; last_completed }
 ;;
 
-let apply_diagnostics t events =
-  let mode, map =
-    List.fold_left
-      events
-      ~init:(`Add_only [], t.diagnostics_map)
-      ~f:(fun (mode, acc) event ->
-        match (event : Diagnostic.Event.t) with
-        | Remove diag -> `Refresh, Diagnostic_id.Map.remove acc diag.id
-        | Add diag ->
-          let mode =
-            match mode with
-            | `Add_only diags -> `Add_only (diag :: diags)
-            | `Refresh -> `Refresh
-          in
-          mode, Diagnostic_id.Map.set acc diag.id diag)
-  in
-  t.diagnostics_map <- map;
-  Lwd.set t.diagnostics (Diagnostic_id.Map.values map);
-  match mode with
-  | `Add_only diags -> `Add_only (List.rev diags)
-  | `Refresh -> `Refresh
+let apply_diagnostics t = function
+  | [] -> `Add_only []
+  | events ->
+    let mode, map =
+      List.fold_left
+        events
+        ~init:(`Add_only [], Lwd.peek t.diagnostics)
+        ~f:(fun (mode, acc) event ->
+          match (event : Diagnostic.Event.t) with
+          | Remove diag -> `Refresh, Diagnostic_id.Map.remove acc diag.id
+          | Add diag ->
+            let mode =
+              match mode with
+              | `Add_only diags -> `Add_only (diag :: diags)
+              | `Refresh -> `Refresh
+            in
+            mode, Diagnostic_id.Map.set acc diag.id diag)
+    in
+    Lwd.set t.diagnostics map;
+    (match mode with
+     | `Add_only diags -> `Add_only (List.rev diags)
+     | `Refresh -> `Refresh)
 ;;
 
-let apply_jobs t events =
-  let map =
-    List.fold_left events ~init:t.jobs_map ~f:(fun acc event ->
-      match (event : Job.Event.t) with
-      | Start job -> Job_id_map.set acc (Job.id job) job
-      | Stop id -> Job_id_map.remove acc id)
-  in
-  t.jobs_map <- map;
-  Lwd.set t.jobs (Job_id_map.values map)
+let apply_jobs t = function
+  | [] -> ()
+  | events ->
+    let map =
+      List.fold_left events ~init:(Lwd.peek t.jobs) ~f:(fun acc event ->
+        match (event : Job.Event.t) with
+        | Start job -> Job_id_map.set acc (Job.id job) job
+        | Stop id -> Job_id_map.remove acc id)
+    in
+    Lwd.set t.jobs map
 ;;
 
 let clear_rpc_state t =
-  t.diagnostics_map <- Diagnostic_id.Map.empty;
-  t.jobs_map <- Job_id_map.empty;
-  t.last_in_progress <- None;
-  Lwd.set t.last_completed None;
-  Lwd.set t.diagnostics [];
-  Lwd.set t.jobs [];
-  Lwd.set t.progress Progress.Waiting;
+  Lwd.set t.diagnostics Diagnostic_id.Map.empty;
+  Lwd.set t.jobs Job_id_map.empty;
+  Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
   set_rpc_health t Unknown;
@@ -526,110 +511,203 @@ let reset_trace t =
     }
 ;;
 
-let truncate_rounds rounds =
-  match List.truncate ~max_length:max_build_rounds rounds with
-  | `Truncated rounds | `Not_truncated rounds -> rounds
-;;
-
-let update_build_rounds t rounds (event : Trace_event.t) =
-  match event.kind with
-  | File_watcher_event { path = Some path } ->
-    t.pending_triggers
-    <- add_unique_capped ~max_len:max_round_items t.pending_triggers path;
-    rounds, false
-  | Build_start { run_id = Some run_id; restart; maxrss } ->
-    let triggers = t.pending_triggers in
-    t.pending_triggers <- [];
-    let rounds =
-      match rounds with
-      | ({ Build_round.status = Running; _ } as head) :: rest
-        when Trace_event.Run_id.equal head.run_id run_id ->
-        let updated : Build_round.t =
-          { head with
-            restarts = (if restart then head.restarts + 1 else head.restarts)
-          ; triggers =
-              add_all_unique_capped ~max_len:max_round_items head.triggers triggers
-          ; maxrss =
-              (match maxrss with
-               | Some _ -> maxrss
-               | None -> head.maxrss)
-          }
-        in
-        updated :: rest
-      | _ ->
-        let round = Build_round.empty ~run_id ~triggers ~maxrss in
-        let round = if restart then { round with restarts = 1 } else round in
-        truncate_rounds (round :: rounds)
-    in
-    rounds, true
-  | Build_restart { run_id; reasons } ->
-    (match rounds with
-     | (head : Build_round.t) :: rest
-       when match run_id with
-            | None -> true
-            | Some id -> Trace_event.Run_id.equal head.run_id id ->
-       let updated : Build_round.t =
-         { head with
-           restarts = head.restarts + 1
-         ; reasons = add_all_unique_capped ~max_len:max_round_items head.reasons reasons
-         }
-       in
-       updated :: rest, true
-     | _ -> rounds, false)
-  | Build_finish { run_id; stats; maxrss } ->
-    let apply_finish (base : Build_round.t) : Build_round.t =
-      { base with
-        status = Finished { dur = event.dur; stats }
-      ; maxrss =
-          (match maxrss with
-           | Some _ -> maxrss
-           | None -> base.maxrss)
+let build_start_round t rounds ~run_id ~restart ~maxrss =
+  let triggers = t.pending_triggers in
+  t.pending_triggers <- [];
+  match rounds with
+  | ({ Build_round.status = Running; _ } as head) :: rest
+    when Trace_event.Run_id.equal head.run_id run_id ->
+    let updated : Build_round.t =
+      { head with
+        restarts = (if restart then head.restarts + 1 else head.restarts)
+      ; triggers = add_all_unique_capped ~max_len:max_round_items head.triggers triggers
+      ; maxrss = Option.first_some maxrss head.maxrss
       }
     in
-    (match rounds, run_id with
-     | (head : Build_round.t) :: rest, Some id
-       when Trace_event.Run_id.equal head.run_id id -> apply_finish head :: rest, true
-     | (head : Build_round.t) :: rest, None -> apply_finish head :: rest, true
-     | _, Some id ->
-       let triggers = t.pending_triggers in
-       t.pending_triggers <- [];
-       let base = Build_round.empty ~run_id:id ~triggers ~maxrss in
-       truncate_rounds (apply_finish base :: rounds), true
-     | [], None -> [], false)
-  | _ -> rounds, false
+    updated :: rest
+  | _ ->
+    let round = Build_round.empty ~run_id ~triggers ~maxrss in
+    let round = if restart then { round with restarts = 1 } else round in
+    truncate_list ~max_length:max_build_rounds (round :: rounds)
+;;
+
+let build_restart_round rounds ~run_id ~reasons =
+  match rounds with
+  | (head : Build_round.t) :: rest
+    when Option.forall run_id ~f:(Trace_event.Run_id.equal head.run_id) ->
+    let updated : Build_round.t =
+      { head with
+        restarts = head.restarts + 1
+      ; reasons = add_all_unique_capped ~max_len:max_round_items head.reasons reasons
+      }
+    in
+    updated :: rest
+  | _ -> rounds
+;;
+
+let build_finish_round t rounds ~run_id ~dur ~stats ~maxrss =
+  let apply_finish (base : Build_round.t) : Build_round.t =
+    { base with
+      status = Finished { dur; stats }
+    ; maxrss = Option.first_some maxrss base.maxrss
+    }
+  in
+  match rounds, run_id with
+  | (head : Build_round.t) :: rest, Some id when Trace_event.Run_id.equal head.run_id id
+    -> apply_finish head :: rest
+  | (head : Build_round.t) :: rest, None -> apply_finish head :: rest
+  | _, Some id ->
+    let triggers = t.pending_triggers in
+    t.pending_triggers <- [];
+    let base = Build_round.empty ~run_id:id ~triggers ~maxrss in
+    truncate_list ~max_length:max_build_rounds (apply_finish base :: rounds)
+  | [], None -> rounds
 ;;
 
 let insert_slow_action slowest (item : Slow_action.t) =
   let rec insert remaining acc = function
-    | _ when remaining <= 0 -> slowest, false
-    | [] -> List.rev (item :: acc), true
+    | _ when remaining <= 0 -> slowest
+    | [] -> List.rev (item :: acc)
     | (x : Slow_action.t) :: xs ->
       (match Time.Span.compare item.dur x.dur with
        | Gt ->
-         let tail =
-           match List.truncate ~max_length:(remaining - 1) (x :: xs) with
-           | `Truncated ys | `Not_truncated ys -> ys
-         in
-         List.rev_append acc (item :: tail), true
+         let tail = truncate_list ~max_length:(remaining - 1) (x :: xs) in
+         List.rev_append acc (item :: tail)
        | Lt | Eq -> insert (remaining - 1) (x :: acc) xs)
   in
   insert max_slowest_actions [] slowest
 ;;
 
-let format_full_cmd prog args =
-  match args with
-  | [] -> prog
-  | args -> prog ^ " " ^ String.concat ~sep:" " args
+let record_process_finish
+      t
+      slowest
+      ~dur
+      ~prog
+      ~args
+      ~dir
+      ~status
+      ~categories
+      ~target_files
+      ~user_cpu
+      ~system_cpu
+      ~maxrss
+      ~stdout
+      ~stderr
+  =
+  match dur with
+  | Some dur when Time.Span.to_ns dur > 0 ->
+    let id = t.next_slow_action_id in
+    t.next_slow_action_id <- id + 1;
+    let cpu = Option.merge user_cpu system_cpu ~f:Time.Span.add in
+    let label =
+      match target_files with
+      | first :: _ -> Printf.sprintf "%s -> %s" (Filename.basename prog) first
+      | [] -> Filename.basename prog
+    in
+    let item : Slow_action.t =
+      { id
+      ; kind =
+          Process
+            { command = String.concat ~sep:" " (prog :: args)
+            ; target_files
+            ; categories
+            ; status
+            ; cpu
+            ; maxrss
+            ; stdout
+            ; stderr
+            }
+      ; label
+      ; dir
+      ; dur
+      }
+    in
+    insert_slow_action slowest item
+  | _ -> slowest
 ;;
 
-let update_process_tracking t active slowest (event : Trace_event.t) =
+let record_sandbox t slowest ~name ~dur ~loc ~dir =
+  match dur with
+  | Some dur when Time.Span.to_ns dur > 0 ->
+    let id = t.next_slow_action_id in
+    t.next_slow_action_id <- id + 1;
+    let label =
+      match loc with
+      | Some loc -> Printf.sprintf "sandbox/%s (%s)" name loc
+      | None -> Printf.sprintf "sandbox/%s" name
+    in
+    insert_slow_action slowest { id; kind = Sandbox; label; dir; dur }
+  | _ -> slowest
+;;
+
+type trace_acc =
+  { events : Trace_event.t list
+  ; summary : Trace_summary.t
+  ; rounds : Build_round.t list
+  ; promoted : String.Set.t
+  ; active : Active_process.t Int.Map.t
+  ; slowest : Slow_action.t list
+  }
+
+let apply_trace_event t acc (event : Trace_event.t) =
+  let summary = { acc.summary with total_events = acc.summary.total_events + 1 } in
+  let acc = { acc with events = event :: acc.events; summary } in
   match event.kind with
+  | Cache_hit _ ->
+    let prev = Option.value summary.cache_stats ~default:{ hits = 0; misses = 0 } in
+    { acc with
+      summary = { summary with cache_stats = Some { prev with hits = prev.hits + 1 } }
+    }
+  | Cache_miss _ ->
+    let prev = Option.value summary.cache_stats ~default:{ hits = 0; misses = 0 } in
+    { acc with
+      summary = { summary with cache_stats = Some { prev with misses = prev.misses + 1 } }
+    }
+  | Gc { heap = Some _ as last_heap; _ } ->
+    { acc with summary = { summary with last_heap } }
+  | File_watcher_warning w ->
+    { acc with summary = { summary with watcher_warning = Some w } }
+  | File_watcher_event { path = Some path } ->
+    t.pending_triggers
+    <- add_unique_capped ~max_len:max_round_items t.pending_triggers path;
+    acc
+  | Config_init { version; pid; root } ->
+    { acc with summary = { summary with server_info = Some { version; pid; root } } }
+  | Build_start { run_id; restart; maxrss } ->
+    let summary =
+      { summary with last_maxrss = Option.first_some maxrss summary.last_maxrss }
+    in
+    let rounds =
+      match run_id with
+      | None -> acc.rounds
+      | Some run_id -> build_start_round t acc.rounds ~run_id ~restart ~maxrss
+    in
+    let promoted =
+      if String.Set.is_empty acc.promoted then acc.promoted else String.Set.empty
+    in
+    { acc with summary; rounds; promoted }
+  | Build_restart { run_id; reasons } ->
+    { acc with rounds = build_restart_round acc.rounds ~run_id ~reasons }
+  | Build_finish { run_id; stats; maxrss } ->
+    let summary =
+      { summary with last_maxrss = Option.first_some maxrss summary.last_maxrss }
+    in
+    let rounds = build_finish_round t acc.rounds ~run_id ~dur:event.dur ~stats ~maxrss in
+    let active = if Int.Map.is_empty acc.active then acc.active else Int.Map.empty in
+    { acc with summary; rounds; active }
+  | Promote { how = Some "staged"; _ } | Promote { dst = None; _ } -> acc
+  | Promote { dst = Some dst; _ } ->
+    if String.Set.mem acc.promoted dst
+    then acc
+    else { acc with promoted = String.Set.add acc.promoted dst }
   | Process_start { pid = Some pid; categories; target_files; queued; job_slots; _ } ->
     let active =
-      if Int.Map.cardinal active >= max_active_processes then Int.Map.empty else active
+      if Int.Map.cardinal acc.active >= max_active_processes
+      then Int.Map.empty
+      else acc.active
     in
     let info : Active_process.t = { categories; target_files; queued; job_slots } in
-    Int.Map.set active (Pid.to_int pid) info, slowest, true, false
+    { acc with active = Int.Map.set active (Pid.to_int pid) info }
   | Process_finish
       { prog
       ; args
@@ -644,204 +722,77 @@ let update_process_tracking t active slowest (event : Trace_event.t) =
       ; stdout
       ; stderr
       } ->
-    let active, active_changed =
+    let active =
       match pid with
-      | Some pid when Int.Map.mem active (Pid.to_int pid) ->
-        Int.Map.remove active (Pid.to_int pid), true
-      | _ -> active, false
+      | Some pid when Int.Map.mem acc.active (Pid.to_int pid) ->
+        Int.Map.remove acc.active (Pid.to_int pid)
+      | _ -> acc.active
     in
-    let slowest, slow_changed =
-      match event.dur with
-      | Some dur when Time.Span.to_ns dur > 0 ->
-        let id = t.next_slow_action_id in
-        t.next_slow_action_id <- id + 1;
-        let cpu =
-          match user_cpu, system_cpu with
-          | Some u, Some s ->
-            Some (Time.Span.of_ns (Time.Span.to_ns u + Time.Span.to_ns s))
-          | Some u, None -> Some u
-          | None, Some s -> Some s
-          | None, None -> None
-        in
-        let label =
-          match target_files with
-          | first :: _ -> Printf.sprintf "%s -> %s" (Filename.basename prog) first
-          | [] -> Filename.basename prog
-        in
-        let item : Slow_action.t =
-          { id
-          ; kind =
-              Process
-                { command = format_full_cmd prog args
-                ; target_files
-                ; categories
-                ; status
-                ; cpu
-                ; maxrss
-                ; stdout
-                ; stderr
-                }
-          ; label
-          ; dir
-          ; dur
-          }
-        in
-        insert_slow_action slowest item
-      | _ -> slowest, false
+    let slowest =
+      record_process_finish
+        t
+        acc.slowest
+        ~dur:event.dur
+        ~prog
+        ~args
+        ~dir
+        ~status
+        ~categories
+        ~target_files
+        ~user_cpu
+        ~system_cpu
+        ~maxrss
+        ~stdout
+        ~stderr
     in
-    active, slowest, active_changed, slow_changed
+    { acc with active; slowest }
   | Sandbox { loc; dir } ->
-    (match event.dur with
-     | Some dur when Time.Span.to_ns dur > 0 ->
-       let id = t.next_slow_action_id in
-       t.next_slow_action_id <- id + 1;
-       let label =
-         match loc with
-         | Some loc -> Printf.sprintf "sandbox/%s (%s)" event.name loc
-         | None -> Printf.sprintf "sandbox/%s" event.name
-       in
-       let item : Slow_action.t = { id; kind = Sandbox; label; dir; dur } in
-       let slowest, slow_changed = insert_slow_action slowest item in
-       active, slowest, false, slow_changed
-     | _ -> active, slowest, false, false)
-  | Build_finish _ ->
-    if Int.Map.is_empty active
-    then active, slowest, false, false
-    else Int.Map.empty, slowest, true, false
-  | _ -> active, slowest, false, false
+    let slowest =
+      record_sandbox t acc.slowest ~name:event.name ~dur:event.dur ~loc ~dir
+    in
+    { acc with slowest }
+  | Gc { heap = None; _ }
+  | File_watcher_event { path = None }
+  | Process_start { pid = None; _ }
+  | Log _ | Config_exit | Generic _ -> acc
 ;;
 
 let add_trace_events t = function
   | [] -> ()
   | new_events ->
-    let ( events
-        , summary
-        , rounds
-        , rounds_changed
-        , promoted
-        , promoted_changed
-        , active
-        , active_changed
-        , slowest
-        , slow_changed )
-      =
-      List.fold_left
-        new_events
-        ~init:
-          ( Lwd.peek t.trace_events
-          , Lwd.peek t.trace_summary
-          , Lwd.peek t.build_rounds
-          , false
-          , Lwd.peek t.promoted_files
-          , false
-          , Lwd.peek t.active_processes
-          , false
-          , Lwd.peek t.slowest_actions
-          , false )
-        ~f:
-          (fun
-            ( events
-            , (s : Trace_summary.t)
-            , rounds
-            , rounds_changed
-            , promoted
-            , promoted_changed
-            , active
-            , active_changed
-            , slowest
-            , slow_changed )
-            (event : Trace_event.t) ->
-          let cache_stats =
-            match event.kind with
-            | Cache_hit _ ->
-              let prev = Option.value s.cache_stats ~default:{ hits = 0; misses = 0 } in
-              Some { prev with hits = prev.hits + 1 }
-            | Cache_miss _ ->
-              let prev = Option.value s.cache_stats ~default:{ hits = 0; misses = 0 } in
-              Some { prev with misses = prev.misses + 1 }
-            | _ -> s.cache_stats
-          in
-          let last_heap =
-            match event.kind with
-            | Gc { heap = Some _ as h; _ } -> h
-            | _ -> s.last_heap
-          in
-          let last_maxrss =
-            match event.kind with
-            | Build_start { maxrss = Some _ as r; _ }
-            | Build_finish { maxrss = Some _ as r; _ } -> r
-            | _ -> s.last_maxrss
-          in
-          let watcher_warning =
-            match event.kind with
-            | File_watcher_warning w -> Some w
-            | _ -> s.watcher_warning
-          in
-          let server_info =
-            match event.kind with
-            | Config_init { version; pid; root } ->
-              Some { Trace_summary.version; pid; root }
-            | _ -> s.server_info
-          in
-          let rounds, r_changed = update_build_rounds t rounds event in
-          let promoted, p_changed =
-            match event.kind with
-            | Promote { how = Some "staged"; _ } -> promoted, false
-            | Promote { dst = Some dst; _ } ->
-              if String.Set.mem promoted dst
-              then promoted, false
-              else String.Set.add promoted dst, true
-            | Build_start _ ->
-              if String.Set.is_empty promoted
-              then promoted, false
-              else String.Set.empty, true
-            | _ -> promoted, false
-          in
-          let active, slowest, a_changed, s_changed =
-            update_process_tracking t active slowest event
-          in
-          let summary : Trace_summary.t =
-            { s with
-              total_events = s.total_events + 1
-            ; cache_stats
-            ; last_heap
-            ; last_maxrss
-            ; watcher_warning
-            ; server_info
-            }
-          in
-          ( event :: events
-          , summary
-          , rounds
-          , rounds_changed || r_changed
-          , promoted
-          , promoted_changed || p_changed
-          , active
-          , active_changed || a_changed
-          , slowest
-          , slow_changed || s_changed ))
+    let rounds0 = Lwd.peek t.build_rounds in
+    let promoted0 = Lwd.peek t.promoted_files in
+    let active0 = Lwd.peek t.active_processes in
+    let slowest0 = Lwd.peek t.slowest_actions in
+    let init =
+      { events = Lwd.peek t.trace_events
+      ; summary = Lwd.peek t.trace_summary
+      ; rounds = rounds0
+      ; promoted = promoted0
+      ; active = active0
+      ; slowest = slowest0
+      }
     in
-    let events =
-      match List.truncate ~max_length:max_trace_events events with
-      | `Truncated events | `Not_truncated events -> events
+    let { events; summary; rounds; promoted; active; slowest } =
+      List.fold_left new_events ~init ~f:(apply_trace_event t)
     in
-    Lwd.set t.trace_events events;
+    Lwd.set t.trace_events (truncate_list ~max_length:max_trace_events events);
     Lwd.set t.trace_summary summary;
-    if rounds_changed then Lwd.set t.build_rounds rounds;
-    if promoted_changed then Lwd.set t.promoted_files promoted;
-    if active_changed then Lwd.set t.active_processes active;
-    if slow_changed then Lwd.set t.slowest_actions slowest
+    if Stdlib.( != ) rounds rounds0 then Lwd.set t.build_rounds rounds;
+    if Stdlib.( != ) promoted promoted0 then Lwd.set t.promoted_files promoted;
+    if Stdlib.( != ) active active0 then Lwd.set t.active_processes active;
+    if Stdlib.( != ) slowest slowest0 then Lwd.set t.slowest_actions slowest
 ;;
 
 let set_active_tab t tab = Lwd.set t.active_tab tab
 let next_tab t = Lwd.set t.active_tab (Tab.next (Lwd.peek t.active_tab))
 let previous_tab t = Lwd.set t.active_tab (Tab.previous (Lwd.peek t.active_tab))
 let set_now t now = Lwd.set t.now now
-let current_diagnostics t = Diagnostic_id.Map.values t.diagnostics_map
-let current_job_count t = Job_id_map.cardinal t.jobs_map
+let current_diagnostics t = Diagnostic_id.Map.values (Lwd.peek t.diagnostics)
+let current_job_count t = Job_id_map.cardinal (Lwd.peek t.jobs)
 
 let is_in_progress t =
-  match Lwd.peek t.progress with
+  match (Lwd.peek t.progress).current with
   | Progress.In_progress _ -> true
   | Waiting | Interrupted | Success | Failed -> false
 ;;
@@ -858,9 +809,7 @@ let format_timing_sections ~run ~duration ~action_duration =
       Some (Printf.sprintf "[%.1fx]" (action_secs /. d))
     | _ -> None
   in
-  let run_s =
-    Option.map run ~f:(fun r -> Printf.sprintf "[#%d]" (Trace_event.Run_id.to_int r))
-  in
+  let run_s = Option.map run ~f:(Printf.sprintf "[#%d]") in
   List.filter_opt [ duration_s; parallelism_s; run_s ]
 ;;
 
@@ -1002,7 +951,7 @@ let format_status_from
              ~failed
              ~running_jobs:jobs
              ~goals
-             ~run:(Option.map run ~f:Trace_event.Run_id.of_int)
+             ~run
              ~started_at:(Option.map started_at ~f:Time.of_epoch_secs)
              ~action_duration:(Time.Span.of_secs action_duration)
              ~now)
@@ -1030,7 +979,6 @@ let status_pp t =
   and+ diagnostics = Lwd.get t.diagnostics
   and+ jobs = Lwd.get t.jobs
   and+ workspaces = Lwd.get t.workspaces
-  and+ last_completed = Lwd.get t.last_completed
   and+ rpc_health = Lwd.get t.rpc_health
   and+ concurrency = Lwd.get t.concurrency
   and+ now = Lwd.get t.now in
@@ -1038,11 +986,11 @@ let status_pp t =
     ~animate_waiting:true
     ~include_timing:true
     ~connection
-    ~progress
-    ~diagnostic_count:(List.length diagnostics)
-    ~job_count:(List.length jobs)
+    ~progress:progress.current
+    ~diagnostic_count:(Diagnostic_id.Map.cardinal diagnostics)
+    ~job_count:(Job_id_map.cardinal jobs)
     ~workspace_count:(List.length workspaces)
-    ~last_completed
+    ~last_completed:progress.last_completed
     ~rpc_health
     ~concurrency
     ~now
@@ -1052,7 +1000,7 @@ let progress_fraction t =
   let open Lwd_syntax in
   let+ connection = Lwd.get t.connection
   and+ progress = Lwd.get t.progress in
-  match connection, progress with
+  match connection, progress.current with
   | Connected, Progress.In_progress { complete; remaining; _ } ->
     let total = complete + remaining in
     if total > 0 then Some (float_of_int complete /. float_of_int total) else None
@@ -1060,15 +1008,16 @@ let progress_fraction t =
 ;;
 
 let format_status_plain t =
+  let progress = Lwd.peek t.progress in
   format_status_from
     ~animate_waiting:false
     ~include_timing:false
     ~connection:(Lwd.peek t.connection)
-    ~progress:(Lwd.peek t.progress)
-    ~diagnostic_count:(Diagnostic_id.Map.cardinal t.diagnostics_map)
-    ~job_count:(Job_id_map.cardinal t.jobs_map)
+    ~progress:progress.current
+    ~diagnostic_count:(Diagnostic_id.Map.cardinal (Lwd.peek t.diagnostics))
+    ~job_count:(Job_id_map.cardinal (Lwd.peek t.jobs))
     ~workspace_count:0
-    ~last_completed:(Lwd.peek t.last_completed)
+    ~last_completed:progress.last_completed
     ~rpc_health:Rpc_health.Unknown
     ~concurrency:None
     ~now:(Lwd.peek t.now)

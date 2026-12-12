@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797048216953,
+  "lastUpdate": 1797049109697,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726273,6 +726273,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.56827647888,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dfdcb8236eb7687f46c76cd1db68fb2e584617e6",
+          "message": "fix(monitor): ignore Ctrl and Meta modifiers on plain key shortcuts (#17863)\n\nFixes keyboard matching in `otherlibs/dune-monitor/src/view.ml` so\n`Ctrl` and `Meta` modifier combinations do not fire plain single-key\nshortcuts (such as `Ctrl-q`, `Meta-p`, `Ctrl-X`, `Ctrl-2`, `Ctrl-n`, or\n`Ctrl-Tab`):\n\n- **Commit 1** adds a regression test in\n`otherlibs/dune-monitor/test/view_tests.ml` demonstrating that\n`Ctrl`/`Meta` key combos erroneously trigger quit, promote, shutdown,\ntab switch, and navigation shortcuts.\n- **Commit 2** guards plain shortcuts across panes, modals, scroll\nhandling, and `document` with `has_ctrl_or_meta`, preserving `Ctrl-U`\nline clearing in filter/build prompts and `Shift-Tab` reverse tab\nswitching.",
+          "timestamp": "2026-12-12T11:59:40+08:00",
+          "tree_id": "8533ad77ad8562b9623406660be1238dc8b98a17",
+          "url": "https://github.com/ocaml/dune/commit/dfdcb8236eb7687f46c76cd1db68fb2e584617e6"
+        },
+        "date": 1797048648241,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7611351566066666,
             "unit": "seconds"
           }
         ]

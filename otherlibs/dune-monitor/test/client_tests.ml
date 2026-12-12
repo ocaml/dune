@@ -2261,7 +2261,7 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
          let rec run_steps acc = function
            | [] -> Lwt.return (List.rev acc)
            | (action, pred) :: rest ->
-             Monitor_state.set_toast state None;
+             Monitor_state.clear_toast state;
              Monitor_state.enqueue_action state action;
              let* toast = wait_toast pred in
              run_steps (toast :: acc) rest

@@ -184,11 +184,9 @@ let poll_loop s ~finish_session ~sub ~on_payload =
     loop ()
 ;;
 
-let set_toast state kind message =
-  Monitor_state.set_toast state (Some { Monitor_state.Toast.kind; message })
+let set_session_toast s kind message =
+  if is_active s then Monitor_state.set_toast s.state kind message
 ;;
-
-let set_session_toast s kind message = if is_active s then set_toast s.state kind message
 
 let rpc_path_of_string path =
   if Filename.is_relative path
@@ -370,8 +368,8 @@ let action_loop s =
           [ Lwt.map (fun a -> `Action a) (Monitor_state.next_action s.state) ]
       in
       match next with
-      | `Stop | `Action None -> Lwt.return_unit
-      | `Action (Some action) ->
+      | `Stop -> Lwt.return_unit
+      | `Action action ->
         let* outcome =
           pick_or_stop
             s
@@ -465,13 +463,13 @@ let server_info_refresh_loop s ~server_info_req =
           pick_or_stop
             s
             [ Lwt.map
-                (fun x -> `Refresh x)
+                (fun () -> `Refresh)
                 (Monitor_state.next_server_info_refresh s.state)
             ]
         in
         match next with
-        | `Stop | `Refresh None -> Lwt.return_unit
-        | `Refresh (Some ()) ->
+        | `Stop -> Lwt.return_unit
+        | `Refresh ->
           let* res =
             pick_or_stop
               s
@@ -720,12 +718,12 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
           Lwt.pick
             [ Lwt.map (fun () -> `Stop) (Lwt.protected quit)
             ; Lwt.map (fun () -> `Stop) (Lwt.protected loop_done)
-            ; Lwt.map (fun x -> `Refresh x) (Monitor_state.next_workspaces_refresh state)
+            ; Lwt.map (fun () -> `Refresh) (Monitor_state.next_workspaces_refresh state)
             ]
         in
         match next with
-        | `Stop | `Refresh None -> Lwt.return_unit
-        | `Refresh (Some ()) ->
+        | `Stop -> Lwt.return_unit
+        | `Refresh ->
           refresh_workspaces ();
           refresh_loop ()
       in
@@ -734,10 +732,10 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
   let switch_pending = ref (Monitor_state.next_workspace_switch state) in
   let consume_switch () =
     match Lwt.state !switch_pending with
-    | Lwt.Return (Some inst) ->
+    | Lwt.Return inst ->
       switch_pending := Monitor_state.next_workspace_switch state;
       Some inst
-    | Lwt.Return None | Lwt.Sleep | Lwt.Fail _ -> None
+    | Lwt.Sleep | Lwt.Fail _ -> None
   in
   let sleep_or_stop span =
     if (not (Lwt.is_sleeping quit)) || not (Lwt.is_sleeping !switch_pending)
@@ -755,7 +753,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
     Monitor_state.set_trace_path state None;
     Monitor_state.reset_trace state;
     Monitor_state.set_workspace_root state (Some inst.root);
-    set_toast
+    Monitor_state.set_toast
       state
       Info
       (Printf.sprintf "Switched workspace to %s" (Path.External.to_string inst.root));

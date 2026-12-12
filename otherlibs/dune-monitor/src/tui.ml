@@ -236,11 +236,7 @@ let run ~state ~quit ~on_quit =
                 then Monitor_state.set_now state (Time.now ());
                 clock_loop ()
             in
-            let set_error_toast message =
-              Monitor_state.set_toast
-                state
-                (Some { Monitor_state.Toast.kind = Error; message })
-            in
+            let set_error_toast message = Monitor_state.set_toast state Error message in
             let run_in_editor cmd =
               let* entered =
                 Lwt_mutex.with_lock term_mutex (fun () ->
@@ -278,8 +274,8 @@ let run ~state ~quit ~on_quit =
                   ]
               in
               match next with
-              | `Quit | `Open None -> Lwt.return_unit
-              | `Open (Some loc) ->
+              | `Quit -> Lwt.return_unit
+              | `Open loc ->
                 let workspace_root =
                   match Monitor_state.current_workspace_root state with
                   | Some root -> root

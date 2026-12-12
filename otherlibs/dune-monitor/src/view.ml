@@ -533,19 +533,15 @@ module Diagnostics_view = struct
             | None ->
               Monitor_state.set_toast
                 state
-                (Some
-                   { Monitor_state.Toast.kind = Error
-                   ; message = "Select a diagnostic with 'n' first to open in editor."
-                   })
+                Error
+                "Select a diagnostic with 'n' first to open in editor."
             | Some diag ->
               (match diag.loc with
                | None ->
                  Monitor_state.set_toast
                    state
-                   (Some
-                      { Monitor_state.Toast.kind = Error
-                      ; message = "Selected diagnostic has no source location."
-                      })
+                   Error
+                   "Selected diagnostic has no source location."
                | Some loc -> Monitor_state.request_open_loc state loc));
            `Handled
          | `ASCII 'p', _ ->
@@ -553,11 +549,8 @@ module Diagnostics_view = struct
             | None ->
               Monitor_state.set_toast
                 state
-                (Some
-                   { Monitor_state.Toast.kind = Error
-                   ; message =
-                       "Select a diagnostic with 'n' first, or press 'P' to promote all."
-                   })
+                Error
+                "Select a diagnostic with 'n' first, or press 'P' to promote all."
             | Some diag ->
               let files =
                 List.map
@@ -1486,17 +1479,13 @@ module Modal = struct
     open_ t Shutdown_confirm;
     Monitor_state.set_toast
       state
-      (Some
-         { Monitor_state.Toast.kind = Error
-         ; message = "Press 'X' again to shut down Dune server, any other key to cancel."
-         })
+      Error
+      "Press 'X' again to shut down Dune server, any other key to cancel."
   ;;
 
   let cancel_shutdown t ~state =
     close t;
-    Monitor_state.set_toast
-      state
-      (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." })
+    Monitor_state.set_toast state Info "Shutdown cancelled."
   ;;
 
   let handle_shutdown_key t ~state : Ui.key -> Ui.may_handle = function
@@ -1830,7 +1819,7 @@ let document ~state ~term_size ~on_quit =
       then "Live concurrency control unavailable on this Dune server."
       else "Not connected to Dune RPC server."
     in
-    Monitor_state.set_toast state (Some { Monitor_state.Toast.kind = Error; message })
+    Monitor_state.set_toast state Error message
   in
   let keyboard_handler key =
     match Modal.peek modal with
@@ -1894,10 +1883,8 @@ let document ~state ~term_size ~on_quit =
             then
               Monitor_state.set_toast
                 state
-                (Some
-                   { Monitor_state.Toast.kind = Info
-                   ; message = "Concurrency is already at minimum (-j 1)."
-                   })
+                Info
+                "Concurrency is already at minimum (-j 1)."
             else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
          `Handled
        | `ASCII 'W', _ ->
@@ -1908,7 +1895,7 @@ let document ~state ~term_size ~on_quit =
          Modal.open_shutdown_confirm modal ~state;
          `Handled
        | `Escape, _ ->
-         Monitor_state.set_toast state None;
+         Monitor_state.clear_toast state;
          `Handled
        | _ -> `Unhandled)
   in

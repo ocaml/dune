@@ -31,9 +31,8 @@ package repositories selected.
 
    .. describe:: (package ...)
 
-      Defines which package is to be pinned.
-
-      This must be specified.
+      Specify a package to pin. Repeat this field to pin multiple packages
+      from the same URL.
 
       .. describe:: (name <string>)
 

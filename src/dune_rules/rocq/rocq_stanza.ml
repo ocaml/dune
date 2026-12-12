@@ -161,6 +161,7 @@ module Theory = struct
     ; rocqdoc_flags : Ordered_set_lang.Unexpanded.t
     ; rocqdoc_header : String_with_vars.t option
     ; rocqdoc_footer : String_with_vars.t option
+    ; interface_deps : Ordered_set_lang.t option
     }
 
   let boot_has_deps loc =
@@ -218,7 +219,12 @@ module Theory = struct
        and+ rocqdep_flags = Ordered_set_lang.Unexpanded.field "rocqdep_flags"
        and+ rocqdoc_flags = Ordered_set_lang.Unexpanded.field "rocqdoc_flags"
        and+ rocqdoc_header = field_o "rocqdoc_header" String_with_vars.decode
-       and+ rocqdoc_footer = field_o "rocqdoc_footer" String_with_vars.decode in
+       and+ rocqdoc_footer = field_o "rocqdoc_footer" String_with_vars.decode
+       and+ interface_deps =
+         field_o
+           "interface_deps"
+           (Dune_lang.Syntax.since Stanza.syntax (3, 26) >>> Ordered_set_lang.decode)
+       in
        (* boot libraries cannot depend on other theories *)
        check_boot_has_no_deps boot buildable;
        (* project files can only be generated when no per-module flags are configured. *)
@@ -239,6 +245,7 @@ module Theory = struct
        ; rocqdoc_flags
        ; rocqdoc_header
        ; rocqdoc_footer
+       ; interface_deps
        })
   ;;
 

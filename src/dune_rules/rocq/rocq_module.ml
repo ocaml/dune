@@ -102,6 +102,11 @@ let profile_file x ~obj_dir ~(mode : Rocq_mode.t) =
   Path.Build.relative vo_dir (x.name ^ ext ^ ".prof.json")
 ;;
 
+let vo_file x ~obj_dir =
+  let vo_dir = build_vo_dir ~obj_dir x in
+  Path.Build.relative vo_dir (x.name ^ ".vo")
+;;
+
 let output_file x ~obj_dir =
   let vo_dir = build_vo_dir ~obj_dir x in
   Path.Build.relative vo_dir (x.name ^ ".output")

@@ -45,6 +45,7 @@ val name : t -> Name.t
 val dep_file : t -> obj_dir:Path.Build.t -> Path.Build.t
 val glob_file : t -> obj_dir:Path.Build.t -> Path.Build.t
 val output_file : t -> obj_dir:Path.Build.t -> Path.Build.t
+val vo_file : t -> obj_dir:Path.Build.t -> Path.Build.t
 
 (** Output of [rocq compile -time-file] *)
 val timing_file : t -> obj_dir:Path.Build.t -> Path.Build.t

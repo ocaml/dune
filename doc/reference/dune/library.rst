@@ -106,6 +106,23 @@ order to declare a multi-directory library, you need to use the
    The default is ``no_preprocessing``, and other options are described
    in :doc:`/reference/preprocessing-spec`.
 
+.. describe:: (instrumentation (backend <name> <args>) <optional-fields>)
+
+   .. versionadded:: 2.7
+
+   Adds the backend's PPX rewriter to the library's preprocessors only when
+   the backend is active. Repeat this field to support multiple backends.
+
+   You can pass arguments to the backend since Dune 2.8 and specify extra
+   dependencies with ``(deps ...)`` since Dune 2.9. See :doc:`/instrumentation`.
+
+.. describe:: (instrumentation.backend (ppx <ppx-rewriter-name>))
+
+   .. versionadded:: 2.7
+
+   Declares the library as an :doc:`instrumentation backend </instrumentation>`
+   and specifies the PPX rewriter that instruments the code.
+
 .. describe:: (lint <preprocess-spec>)
 
    Specifies how to lint source files when building the
@@ -147,6 +164,13 @@ order to declare a multi-directory library, you need to use the
 
    See the section :doc:`/reference/foreign-archives` for more details. This
    field replaces the now-deleted field ``self_build_stubs_archive``.
+
+.. describe:: (extra_objects <object-names>)
+
+   .. versionadded:: 3.5
+
+   Packages native object files with the library. Omit the object file
+   extension from each path. See :doc:`/reference/extra-objects`.
 
 .. describe:: (install_c_headers (<names>))
 
@@ -209,6 +233,16 @@ order to declare a multi-directory library, you need to use the
    ...]`` plugin, and has runtime dependencies.
 
    You need to specify these runtime dependencies here.
+
+.. describe:: (ppx.driver (main <function>) <optional-fields>)
+
+   Declares the library as a PPX driver. Dune generates an executable that
+   calls ``<function> ()`` to run the rewriters specified in
+   :doc:`/reference/preprocessing-spec`.
+
+   Use ``flags`` for preprocessing, ``as_ppx_flags`` for staged preprocessing
+   (since Dune 1.2), and ``lint_flags`` for linting. The ``replaces`` field
+   lists other drivers that this driver supersedes.
 
 .. describe:: (virtual_deps (<opam-packages>))
 
@@ -344,6 +378,12 @@ order to declare a multi-directory library, you need to use the
    They can be configured through options using ``(inline_tests <options>)``.
 
    See :ref:`inline_tests` for a reference of corresponding options.
+
+.. describe:: (inline_tests.backend <options>)
+
+   Declares the library as an inline test backend. The options specify how
+   Dune generates, builds, and runs the test runner. See :ref:`inline_tests`
+   for details on defining a backend.
 
 .. describe:: (root_module <module>)
 

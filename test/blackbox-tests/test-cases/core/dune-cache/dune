@@ -1,3 +1,8 @@
 (cram
  (applies_to dedup.t mode-hardlink.t)
  (alias runtest-windows))
+
+(cram
+ (applies_to partial-copy.t)
+ (enabled_if
+  (= %{system} linux)))

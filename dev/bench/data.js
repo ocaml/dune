@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797114646937,
+  "lastUpdate": 1797114847440,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519143,6 +519143,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.46361942470000006,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ea505806b36a33e31fe3b344c3623207e970c4f9",
+          "message": "refactor(lang): expose Compilation_mode.all (#17900)\n\nUse the same list of compilation modes when converting a full set to a list.\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-12T22:19:02Z",
+          "tree_id": "a42dd01f72e2c758471f9d6eb8934afeb776fd96",
+          "url": "https://github.com/ocaml/dune/commit/ea505806b36a33e31fe3b344c3623207e970c4f9"
+        },
+        "date": 1797114847130,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.749776709600006,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3746294144733333,
             "unit": "seconds"
           }
         ]

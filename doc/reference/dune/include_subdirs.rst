@@ -114,18 +114,27 @@ Renaming Directories
 
 .. versionadded:: 3.25
 
-The structured form of ``include_subdirs`` uses a ``mode`` field and, in
-``qualified`` mode, accepts a ``dirs`` field to rename module group interfaces
-independently of source directory names:
+The structured form of ``include_subdirs`` requires ``(lang dune 3.25)`` or
+later, even when ``dirs`` is omitted.
+
+.. describe:: (mode <mode>)
+
+   Required. Accepts the same modes as the positional form: ``no``,
+   ``unqualified``, or ``qualified``.
+
+.. describe:: (dirs (<source> as <destination>) ...)
+
+   Optional and only allowed with ``(mode qualified)``. Renames module group
+   interfaces independently of source directory names. By default, no
+   directories are renamed.
+
+For example:
 
 .. code:: dune
 
    (include_subdirs
     (mode qualified)
     (dirs (internal as public)))
-
-The structured form requires ``(lang dune 3.25)`` or later, including when
-``dirs`` is omitted.
 
 In this example, ``internal/leaf.ml`` becomes ``Public.Leaf`` rather than
 ``Internal.Leaf``. In a wrapped library named ``example``, clients refer to it as
@@ -155,8 +164,7 @@ parent directories.
 .. note::
 
    The ``dirs`` field does not select which subdirectories are included.
-   Directories not covered by a mapping keep their usual module names. Omitting
-   ``dirs`` is equivalent to ``(include_subdirs qualified)``.
+   Directories not covered by a mapping keep their usual module names.
 
 Existing group interface files do not need to be renamed. With the mappings
 above, ``internal/internal.ml`` defines ``Public``, and
@@ -166,7 +174,6 @@ modules, such as a library's ``modules`` field, use the mapped names.
 
 Directory mappings have the following restrictions:
 
-- ``dirs`` is only allowed with ``(mode qualified)``.
 - Mappings apply only to child directories, including nested ones. Source and
   destination paths are relative to the directory containing the stanza.
 - Source and destination paths must have the same number of components. A

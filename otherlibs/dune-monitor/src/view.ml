@@ -853,18 +853,18 @@ module Jobs_view = struct
       | `Enter, _ ->
         let target =
           match Lwd.peek selected_id, !latest_ids with
-          | Some id, _ -> Some id
-          | None, first :: _ ->
+          | Some id, ids when List.exists ids ~f:(Int.equal id) -> Some id
+          | _, first :: _ ->
             Lwd.set selected_id (Some first);
             Some first
-          | None, [] -> None
+          | _, [] -> None
         in
         (match target with
          | None -> `Unhandled
          | Some id ->
            let next =
              match Lwd.peek expanded_id with
-             | Some cur when cur = id -> None
+             | Some cur when Int.equal cur id -> None
              | _ -> Some id
            in
            Lwd.set expanded_id next;

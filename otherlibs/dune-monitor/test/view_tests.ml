@@ -2106,3 +2106,57 @@ let%expect_test "Unicode target input round-trips and backspaces" =
     cancelled: true
     |}]
 ;;
+
+let%expect_test "jobs tab Enter recovers from stale selected_id after eviction or reset" =
+  with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    let mk_proc ~dur_ns name =
+      parse_trace_event
+        (list
+           [ atom "process"
+           ; atom "finish"
+           ; list [ atom "100"; atom (Int.to_string dur_ns) ]
+           ; list [ atom "prog"; atom "/usr/bin/ocamlopt" ]
+           ; list [ atom "process_args"; list [ atom "-c"; atom name ] ]
+           ])
+    in
+    (* Select an initial slow action in the Jobs tab *)
+    Monitor_state.add_trace_events state [ mk_proc ~dur_ns:1_000_000_000 "evicted.ml" ];
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII '2', []));
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    ignore (sample ());
+    (* Evict the selected action by inserting 25 slower actions *)
+    let slower =
+      List.init 25 ~f:(fun i ->
+        let idx = i + 1 in
+        mk_proc ~dur_ns:((idx + 2) * 1_000_000_000) (Printf.sprintf "action_%d.ml" idx))
+    in
+    Monitor_state.add_trace_events state slower;
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let after_evict = sample () in
+    printfn
+      "first action expanded after eviction: %b"
+      (has_text after_evict "Command: /usr/bin/ocamlopt -c action_25.ml");
+    (* Reset trace so slowest_actions is empty; Enter must not be handled *)
+    Monitor_state.reset_trace state;
+    ignore (sample ());
+    printfn
+      "stale Enter handled when empty: %b"
+      (Renderer.dispatch_key renderer (`Enter, []) = `Handled);
+    (* Add a fresh slow action after reset_trace; Enter must expand it *)
+    Monitor_state.add_trace_events state [ mk_proc ~dur_ns:2_000_000_000 "fresh.ml" ];
+    ignore (sample ());
+    ignore (Renderer.dispatch_key renderer (`Enter, []));
+    let after_reset = sample () in
+    printfn
+      "first action expanded after reset: %b"
+      (has_text after_reset "Command: /usr/bin/ocamlopt -c fresh.ml"));
+  [%expect
+    {|
+    first action expanded after eviction: true
+    stale Enter handled when empty: false
+    first action expanded after reset: true |}]
+;;

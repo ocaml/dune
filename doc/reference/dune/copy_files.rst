@@ -24,50 +24,58 @@ For example:
 
    (copy_files ../config/*.json)
 
-``<glob>`` is a path with a glob basename, such as ``../dir/*.ml`` or
-``sub/*.ml``:
+.. describe:: (files <glob>)
 
-- The directory component specifies the directory to copy from and must differ
-  from the current directory. It may use :doc:`/concepts/variables` (such as
-  ``%{project_root}``) or, since Dune 2.7, an absolute path.
-- The basename component is matched using Dune's :ref:`glob <glob>` syntax.
+   Specifies which files to copy. This field is required in the long form.
+   ``<glob>`` is a path with a glob basename, such as ``../dir/*.ml`` or
+   ``sub/*.ml``:
 
-.. note::
+   - The directory component specifies the directory to copy from and must
+     differ from the current directory. It may use :doc:`/concepts/variables`
+     (such as ``%{project_root}``) or, since Dune 2.7, an absolute path.
+   - The basename component is matched using Dune's :ref:`glob <glob>` syntax.
 
-   The ``files`` field takes the glob pattern directly. It is not a dependency
-   specification field, so forms such as ``(glob_files <glob>)`` and
-   ``(glob_files_rec <glob>)`` are not accepted. Recursive copying is not
-   supported by ``copy_files``; use explicit ``copy_files`` stanzas or rules for
-   each directory that should be copied.
+   .. note::
 
-Starting from Dune 3.17, it is an error for ``<glob>`` to match no files.
+      The ``files`` field takes a glob directly. It is not a dependency
+      specification, so forms such as ``(glob_files <glob>)`` and
+      ``(glob_files_rec <glob>)`` are not accepted. Recursive copying is not
+      supported by ``copy_files``; use explicit ``copy_files`` stanzas or rules
+      for each directory that should be copied.
+
+   Starting from Dune 3.17, it is an error for ``<glob>`` to match no files.
 
 ``<optional-fields>`` are:
 
-- ``(alias <alias-name>)`` specifies an alias to attach the copied targets to.
-  Available since Dune 2.7.
+.. describe:: (alias <alias-name>)
 
-- ``(mode <mode>)`` specifies how to handle the targets. See :ref:`modes` for
-  details. Available since Dune 2.7.
+   Specifies an alias to attach the copied targets to. Available since Dune 2.7.
 
-- ``(enabled_if <blang expression>)`` conditionally disables this stanza. The
-  condition is specified using the :doc:`/reference/boolean-language`. Available
-  since Dune 2.8.
+.. describe:: (mode <mode>)
 
-- ``(only_sources [<blang expression>])`` specifies that ``<glob>`` is matched
-  against the source tree rather than the build tree. This is useful when
-  generated targets in the source directory's build tree should be ignored. The
-  ``<blang expression>`` defaults to ``true`` when omitted (i.e.
-  ``(only_sources)``), and the field itself defaults to ``false`` when absent.
-  Available since Dune 3.14.
+   Specifies how to handle the targets. See :ref:`modes` for details. Available
+   since Dune 2.7.
 
-  For example:
+.. describe:: (enabled_if <blang expression>)
 
-  .. code:: dune
+   Conditionally disables this stanza. The condition is specified using the
+   :doc:`/reference/boolean-language`. Available since Dune 2.8.
 
-     (copy_files
-      (only_sources)
-      (files ../templates/*.html))
+.. describe:: (only_sources [<blang expression>])
+
+   Specifies that ``<glob>`` is matched against the source tree rather than the
+   build tree. This is useful when generated targets in the source directory's
+   build tree should be ignored. The ``<blang expression>`` defaults to ``true``
+   when omitted (i.e. ``(only_sources)``), and the field itself defaults to
+   ``false`` when absent. Available since Dune 3.14.
+
+   For example:
+
+   .. code:: dune
+
+      (copy_files
+       (only_sources)
+       (files ../templates/*.html))
 
 The difference between ``copy_files`` and ``copy_files#`` is the same as the
 difference between the :doc:`/reference/actions/copy` and

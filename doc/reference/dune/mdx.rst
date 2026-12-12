@@ -43,9 +43,11 @@ Where ``<optional-fields>`` are:
    Specifies the dependencies of your documentation code blocks. See
    :doc:`/concepts/dependency-spec` for more details.
 
-.. describe:: (preludes <files>)
+.. describe:: (preludes <prelude> ...)
 
-   Specifies the prelude files to pass to MDX. See
+   Specifies the prelude files to pass to MDX. Each ``<prelude>`` is either a
+   bare filename or ``(env <name> <file>)`` to load ``<file>`` only in the
+   MDX environment named ``<name>``. See
    `MDX's documentation <https://github.com/realworldocaml/mdx>`__ for more
    details on preludes.
 

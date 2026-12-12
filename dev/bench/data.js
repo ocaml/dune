@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797044208107,
+  "lastUpdate": 1797044782464,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726021,6 +726021,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.6854884847933334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3e41b2e9b8116d326f35e35a8d65d985546f43fe",
+          "message": "refactor(monitor): simplify Client session handling, optional RPC queries, and paths (#17858)\n\nSimplifies `otherlibs/dune-monitor/src/client.{ml,mli}` (net -176 lines,\nno new RPCs):\n\n1. **Unify `~quit` + `~session_done` & optional RPC helpers**:\n- Derives `let stop = Lwt.choose [ quit; session_done ]` once in\n`run_session` and threads a plain internal `session` record across\nsession loops and `run_action`, collapsing single-use\n`prepare_request_or_toast`.\n- Replaces `query_build_dir`, `query_concurrency`,\n`prepare_server_info`, `fetch_server_info`, and `ping_loop`'s inline\n`prepare_request` with `prepare_opt`/`request_opt`/`query_opt` narrowing\nexception handling to `is_rpc_disconnect`.\n- Removes duplicated `server_info` fetching inside `ping_loop`,\ntriggering `Monitor_state.request_server_info_refresh` instead so\n`server_info_refresh_loop` coalesces fetches without delaying ping\nintervals.\n\n2. **Path, finalize, and interface cleanup**:\n- Replaces hand-rolled `path_segments`/`relativize_to_cwd` with\n`Stdune.Path.reach`.\n- Removes duplicate `finish_exited ()`, joins `refresh_task` on all exit\npaths in `rpc_loop`'s `Lwt.finalize`, and removes 3 unused exports from\n`client.mli`.",
+          "timestamp": "2026-12-12T10:52:52+08:00",
+          "tree_id": "858c747ea053b0da8f04efcd0fdcec2e4dce2948",
+          "url": "https://github.com/ocaml/dune/commit/3e41b2e9b8116d326f35e35a8d65d985546f43fe"
+        },
+        "date": 1797044515616,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.614070433593333,
             "unit": "seconds"
           }
         ]

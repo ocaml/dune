@@ -18,9 +18,13 @@ module Linkage = struct
     { mode : mode
     ; ext : Filename.Extension.t
     ; flags : string list
+    ; has_launcher : bool
+      (** The output is a bytecode executable whose header runs [ocamlrun] *)
     }
 
-  let byte = { mode = Ocaml Byte; ext = Filename.Extension.bc; flags = [] }
+  let byte =
+    { mode = Ocaml Byte; ext = Filename.Extension.bc; flags = []; has_launcher = true }
+  ;;
 
   let byte_for_jsoo ocaml_version =
     { mode = Ocaml Byte_for_jsoo
@@ -31,10 +35,17 @@ module Linkage = struct
          if Ocaml.Version.supports_bytecode_hints ocaml_version
          then [ "-bytecode-hints" ]
          else [])
+    ; has_launcher = false
     }
   ;;
 
-  let native = { mode = Ocaml Native; ext = Filename.Extension.exe; flags = [] }
+  let native =
+    { mode = Ocaml Native
+    ; ext = Filename.Extension.exe
+    ; flags = []
+    ; has_launcher = false
+    }
+  ;;
 
   let is_native x =
     match x.mode with
@@ -58,6 +69,7 @@ module Linkage = struct
     { mode = Ocaml Byte_with_stubs_statically_linked_in
     ; ext
     ; flags = [ Ocaml.Version.custom_or_output_complete_exe ocaml_version ]
+    ; has_launcher = false
     }
   ;;
 
@@ -69,8 +81,21 @@ module Linkage = struct
     | Ok _ -> native
   ;;
 
-  let js = { mode = Jsoo JS; ext = Js_of_ocaml.Ext.exe ~mode:JS; flags = [] }
-  let wasm = { mode = Jsoo Wasm; ext = Js_of_ocaml.Ext.exe ~mode:Wasm; flags = [] }
+  let js =
+    { mode = Jsoo JS
+    ; ext = Js_of_ocaml.Ext.exe ~mode:JS
+    ; flags = []
+    ; has_launcher = false
+    }
+  ;;
+
+  let wasm =
+    { mode = Jsoo Wasm
+    ; ext = Js_of_ocaml.Ext.exe ~mode:Wasm
+    ; flags = []
+    ; has_launcher = false
+    }
+  ;;
 
   let is_plugin t =
     let plugin_exts = List.map Mode.all ~f:Mode.plugin_ext in
@@ -155,7 +180,12 @@ module Linkage = struct
               | Byte | Byte_for_jsoo | Byte_with_stubs_statically_linked_in -> so_flags))
         | Jsoo _ -> assert false (* Handled above *)
       in
-      { ext; mode = Ocaml link_mode; flags }
+      let has_launcher =
+        match m, link_mode with
+        | Other { kind = Exe; _ }, Byte -> true
+        | _, _ -> false
+      in
+      { ext; mode = Ocaml link_mode; flags; has_launcher }
   ;;
 end
 
@@ -218,7 +248,13 @@ let link_exe
           ~env:Action_builder.O.(env >>= Ocaml_runtime_env.toolchain sctx ~dir)
           ~forbid_action_runner:true
           (Ocaml_toolchain.compiler ocaml mode)
-          [ Command.Args.dyn ocaml_flags
+          [ As
+              (if
+                 linkage.has_launcher
+                 && Ocaml_config.supports_runtime_search ocaml.ocaml_config
+               then [ "-runtime-search"; "enable" ]
+               else [])
+          ; Command.Args.dyn ocaml_flags
           ; A "-o"
           ; Target exe
           ; As linkage.flags

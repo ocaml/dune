@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797046209657,
+  "lastUpdate": 1797046944853,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726147,6 +726147,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7226979125666673,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "144542146+zitrono@users.noreply.github.com",
+            "name": "zitrono",
+            "username": "zitrono"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fa2ab16bb6bf93efaf1bb8276a46899b315a18ac",
+          "message": "test(cache): reproduce a partial target left by a failed copy from the shared cache (#17473)\n\nAdd a cram test,\n`test/blackbox-tests/test-cases/dune-cache/partial-copy.t`, reproducing\na restore from the shared cache that fails partway in copy mode.\n\n`File_restore.copy` in `src/dune_cache/shared.ml` turns only `Sys_error`\ninto a cache miss. Any other exception from `Io.copy_file` (here\n`sendfile` failing with `EFBIG`) escapes as a build error, and\n`create_all_or_none` registers a target for removal only after its copy\nsucceeded, so the partial file stays behind. The stub reports `sendfile`\neven when `copy_file_range` made the call.\n\nThe test fills the cache with a 2 MiB target, then restores it under\n`ulimit -f 1024` with `SIGXFSZ` ignored. It records the current\nbehaviour: the build stops with `Error: sendfile(): File too large` and\nleaves a 1 MiB `_build/default/big`. The fix will update the expected\noutput: the failed copy counts as a miss, the rule runs again (and fails\non purpose, which shows that it ran), and no partial file remains.\n\nThe test runs on Linux only: its expected output is that of the Linux\ncopy path, which reports the failure as `sendfile()`.\n\nRequested in #17456.\n\n---------\n\nSigned-off-by: Konstantin Andreyev <zitrono000@gmail.com>\nCo-authored-by: Konstantin Andreyev <zitrono000@gmail.com>",
+          "timestamp": "2026-12-12T11:29:54+08:00",
+          "tree_id": "ad5ba4fd5d37abd4625d32d3d21087a25e3e8116",
+          "url": "https://github.com/ocaml/dune/commit/fa2ab16bb6bf93efaf1bb8276a46899b315a18ac"
+        },
+        "date": 1797046579608,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1231414665533332,
             "unit": "seconds"
           }
         ]

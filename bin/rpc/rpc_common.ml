@@ -187,6 +187,31 @@ let fire_request
     request_exn client request arg)
 ;;
 
+let try_fire_request
+      ~name
+      ?(warn_forwarding = false)
+      ?(lock_held_by = Global_lock.Lock_held_by.Unknown)
+      builder
+      request
+      arg
+  =
+  let open Fiber.O in
+  establish_connection ~lock_held_by ()
+  >>= function
+  | Error _ -> Fiber.return None
+  | Ok connection ->
+    send_request connection name ~f:(fun client ->
+      Client.Versioned.prepare_request client (Dune_rpc.Decl.Request.witness request)
+      >>= function
+      | Error _ -> Fiber.return None
+      | Ok decl ->
+        if should_warn ~warn_forwarding builder then warn_ignore_arguments lock_held_by;
+        Client.request client decl arg
+        >>| (function
+         | Ok response -> Some response
+         | Error e -> raise_rpc_error e))
+;;
+
 let pp_progress_status : Dune_rpc.Progress.t -> _ Pp.t = function
   | Failed | Success | Waiting -> Pp.nop
   | In_progress
@@ -338,7 +363,7 @@ let wrap_build_outcome_exn ~print_on_success build_outcome =
      | _ -> print_err_warn counts)
 ;;
 
-let build_files ~config ~lock_held_by builder paths =
+let build_files ?(warn_forwarding = true) ~config ~lock_held_by builder paths =
   let targets =
     List.map paths ~f:(fun path ->
       Dune_lang.Dep_conf.File
@@ -348,7 +373,7 @@ let build_files ~config ~lock_held_by builder paths =
   fire_request_with_progress
     ~name:"build"
     ~wait:false
-    ~warn_forwarding:true
+    ~warn_forwarding
     ~lock_held_by
     ~config
     builder

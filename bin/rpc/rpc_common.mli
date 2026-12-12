@@ -39,6 +39,17 @@ val fire_request
   -> 'a
   -> 'b Fiber.t
 
+(** Like [fire_request], but returns [None] if no RPC server is reachable or if
+    the server does not support [request]. *)
+val try_fire_request
+  :  name:string
+  -> ?warn_forwarding:bool
+  -> ?lock_held_by:Global_lock.Lock_held_by.t
+  -> Common.Builder.t
+  -> ('a, 'b) Dune_rpc.Decl.request
+  -> 'a
+  -> 'b option Fiber.t
+
 (** Like [fire_request], but also subscribe to and display the progress in the
     status line if [config] enables it. *)
 val fire_request_with_progress
@@ -74,7 +85,8 @@ val wrap_build_outcome_exn
 
 (** Build files using the running server. *)
 val build_files
-  :  config:Dune_config.t
+  :  ?warn_forwarding:bool
+  -> config:Dune_config.t
   -> lock_held_by:Global_lock.Lock_held_by.t
   -> Common.Builder.t
   -> Path.t list

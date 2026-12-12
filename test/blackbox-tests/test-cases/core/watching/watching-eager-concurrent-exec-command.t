@@ -25,9 +25,6 @@ Demonstrate running an executable from the current project:
 
 Demonstrate running an executable from PATH:
   $ dune exec echo "bar"
-  Warning: As this is not the main instance of Dune it is unable to locate the
-  executable "echo" within this project. Dune will attempt to resolve the
-  executable's name within your PATH only.
   bar
 
 Demonstrate trying to run exec in watch mode while another watch server is running:

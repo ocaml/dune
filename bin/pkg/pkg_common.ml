@@ -153,15 +153,24 @@ module Lock_dirs_arg = struct
           ])
   ;;
 
-  let read_lock_dirs t =
+  let read_lock_dirs t ~local_packages =
     let open Memo.O in
     let+ workspace = Workspace.workspace () in
     lock_dirs_of_workspace t workspace
     |> List.filter_map ~f:(fun lock_dir_path ->
       if Fpath.exists (Path.Source.to_string lock_dir_path)
       then (
+        let path = Path.source lock_dir_path in
         let res =
-          match Dune_pkg.Lock_dir.read_disk_exn (Path.source lock_dir_path) with
+          match
+            let lock_dir = Dune_pkg.Lock_dir.read_disk_unchecked path in
+            Dune_pkg.Lock_dir.check_dependencies
+              lock_dir
+              ~lock_dir_path:path
+              ~local_packages
+            |> User_error.ok_exn;
+            lock_dir
+          with
           | lock_dir -> Ok lock_dir
           | exception User_error.E e -> Error e
         in

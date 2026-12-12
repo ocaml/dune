@@ -156,6 +156,12 @@ module DB : sig
     val redirect_in_the_same_db : Loc.t * Lib_name.t -> t
   end
 
+  val resolve_in_findlib
+    :  Findlib.t
+    -> has_bigarray_library:bool
+    -> Lib_name.t
+    -> Resolve_result.t list Memo.t
+
   (** Create a new library database. [resolve] is used to resolve library names
       in this database.
 

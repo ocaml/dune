@@ -301,6 +301,27 @@ module DB = struct
         | None -> Memo.return []
         | Some rt -> Memo.List.map ~f:(resolve_redirect_to t) rt
       in
+      let installed_libs =
+        match installed_libs with
+        | `Installed installed_libs -> installed_libs
+        | `With_workspace_fallback (findlib, has_bigarray_library, instrument_with) ->
+          let resolve_findlib = Lib.DB.resolve_in_findlib findlib ~has_bigarray_library in
+          Lib.DB.create
+            ~parent:None
+            ~resolve:(fun name ->
+              resolve name
+              >>= function
+              | _ :: _ as results -> Memo.return results
+              | [] -> resolve_findlib name)
+            ~resolve_lib_id:(fun lib_id ->
+              match (lib_id : Lib_id.t) with
+              | Local _ -> resolve_lib_id lib_id
+              | External _ -> resolve_findlib (Lib_id.name lib_id) >>| List.hd)
+            ~instrument_with
+            ~all:(fun () ->
+              Findlib.all_packages findlib >>| List.map ~f:Dune_package.Entry.name)
+            ()
+      in
       Lib.DB.create
         ~parent:(Some installed_libs)
         ~resolve
@@ -360,15 +381,22 @@ module DB = struct
 
   let create ~context ~projects_by_root stanzas rocq_stanzas =
     let t = Fdecl.create Dyn.opaque in
+    let context_name = context in
     let* context = Context.DB.get context in
     let build_dir = Context.build_dir context in
-    let* lib_config =
-      let+ ocaml = Context.ocaml context in
-      ocaml.lib_config
-    in
+    let* ocaml = Context.ocaml context in
+    let lib_config = ocaml.lib_config in
     let instrument_with = Context.instrument_with context in
     let+ public_libs =
-      let+ installed_libs = Lib.DB.installed context in
+      let+ installed_libs =
+        Pkg_rules.lock_dir_active context_name
+        >>= function
+        | false -> Lib.DB.installed context >>| fun db -> `Installed db
+        | true ->
+          let+ findlib = Findlib.create context_name in
+          `With_workspace_fallback
+            (findlib, Ocaml.Version.has_bigarray_library ocaml.version, instrument_with)
+      in
       public_libs t ~instrument_with ~installed_libs stanzas
     in
     let by_dir =

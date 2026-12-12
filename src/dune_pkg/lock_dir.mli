@@ -160,6 +160,15 @@ module Write_disk : sig
   val commit : t -> unit
 end
 
+val self_contained : t -> bool
+
+val check_dependencies
+  :  t
+  -> lock_dir_path:Path.t
+  -> local_packages:Package_name.Set.t
+  -> (unit, User_message.t) result
+
+val read_disk_unchecked : Path.t -> t
 val read_disk : Path.t -> (t, User_message.t) result
 val read_disk_exn : Path.t -> t
 
@@ -170,8 +179,7 @@ module Make_load (Io : sig
     val readdir_with_kinds : Path.t -> (Filename.t * Unix.file_kind) list t
     val with_lexbuf_from_file : Path.t -> f:(Lexing.lexbuf -> 'a) -> 'a t
   end) : sig
-  val load : Path.t -> (t, User_message.t) result Io.t
-  val load_exn : Path.t -> t Io.t
+  val load : Path.t -> t Io.t
 end
 
 (** [transitive_dependency_closure t ~platform names] returns the set of package names

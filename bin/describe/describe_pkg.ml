@@ -11,8 +11,15 @@ module Show_lock = struct
     in
     Fiber.parallel_map lock_dir_paths ~f:(fun lock_dir_path ->
       let lock_dir_path = Path.source lock_dir_path in
-      let+ platform = Pkg.Pkg_common.solver_env_from_system_and_context ~lock_dir_path in
-      let lock_dir = Lock_dir.read_disk_exn lock_dir_path in
+      let lock_dir = Lock_dir.read_disk_unchecked lock_dir_path in
+      let+ platform = Pkg.Pkg_common.solver_env_from_system_and_context ~lock_dir_path
+      and+ local_packages =
+        if Lock_dir.self_contained lock_dir
+        then Fiber.return Package_name.Set.empty
+        else Memo.run (Dune_rules.Dune_load.packages ()) >>| Package_name.Set.of_keys
+      in
+      Lock_dir.check_dependencies lock_dir ~lock_dir_path ~local_packages
+      |> User_error.ok_exn;
       let packages =
         Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform
         |> Package_name.Map.values
@@ -118,9 +125,14 @@ module List_locked_dependencies = struct
   let list_locked_dependencies ~transitive ~lock_dirs () =
     let open Fiber.O in
     let* lock_dirs_by_path, local_packages =
-      Memo.both
-        (Pkg.Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs)
-        Pkg.Pkg_common.find_local_packages
+      (let open Memo.O in
+       let* local_packages = Pkg.Pkg_common.find_local_packages in
+       let+ lock_dirs_by_path =
+         Pkg.Pkg_common.Lock_dirs_arg.read_lock_dirs
+           lock_dirs
+           ~local_packages:(Package_name.Set.of_keys local_packages)
+       in
+       lock_dirs_by_path, local_packages)
       |> Memo.run
     in
     let lock_dirs_by_path =

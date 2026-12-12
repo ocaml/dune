@@ -110,6 +110,11 @@ module Stanzas_to_entries : sig
   val stanzas_to_entries
     :  Super_context.t
     -> Install.Entry.Sourced.Unexpanded.t list Package.Name.Map.t Memo.t
+
+  val entries_of_package
+    :  Super_context.t
+    -> Package.Name.t
+    -> Install.Entry.Sourced.Unexpanded.t list Memo.t
 end = struct
   let lib_ppxs ctx ~scope ~(lib : Library.t) =
     match lib.kind with
@@ -617,11 +622,9 @@ end = struct
 
   module Package_map_traversals = Memo.Map (Package.Name.Map)
 
-  let stanzas_to_entries sctx =
+  let entries_of_packages_and_stanzas sctx ~packages ~stanzas =
     let context = Super_context.context sctx in
     let ctx = Context.build_context context in
-    let* stanzas = Dune_load.dune_files ctx.name in
-    let* packages = Dune_load.packages () in
     let+ init =
       Package_map_traversals.parallel_map packages ~f:(fun _name (pkg : Package.t) ->
         let* opam_file = Package_paths.opam_file context pkg in
@@ -685,13 +688,16 @@ end = struct
             else acc))
     and+ entries =
       Dune_file.fold_static_stanzas stanzas ~init:[] ~f:(fun dune_file stanza acc ->
-        let dir = Path.Build.append_source ctx.build_dir (Dune_file.dir dune_file) in
-        let named_entries =
-          let* expander = Super_context.expander sctx ~dir
-          and* scope = Scope.DB.find_by_dir dir in
-          stanza_to_entries ~sctx ~dir ~scope ~expander stanza
-        in
-        named_entries :: acc)
+        match Stanzas.stanza_package stanza with
+        | Some pkg when Package.Name.Map.mem packages (Package.Id.name pkg) ->
+          let dir = Path.Build.append_source ctx.build_dir (Dune_file.dir dune_file) in
+          let named_entries =
+            let* expander = Super_context.expander sctx ~dir
+            and* scope = Scope.DB.find_by_dir dir in
+            stanza_to_entries ~sctx ~dir ~scope ~expander stanza
+          in
+          named_entries :: acc
+        | Some _ | None -> acc)
       |> Memo.all_concurrently
     in
     List.fold_left entries ~init ~f:(fun acc named_entries ->
@@ -713,12 +719,41 @@ end = struct
           -> Install.Entry.Unexpanded.compare a.entry b.entry))
   ;;
 
+  let entries_of_package =
+    let memo =
+      Memo.create
+        ~input:(module Super_context.As_memo_key.And_package_name)
+        "package-stanzas-to-entries"
+        (fun (sctx, pkg_name) ->
+           let ctx = Super_context.context sctx |> Context.name in
+           let* packages = Dune_load.packages () in
+           match Package.Name.Map.find packages pkg_name with
+           | None -> Memo.return []
+           | Some package ->
+             let* stanzas = Dune_load.dune_files ctx in
+             let+ map =
+               entries_of_packages_and_stanzas
+                 sctx
+                 ~packages:(Package.Name.Map.singleton pkg_name package)
+                 ~stanzas
+             in
+             Package.Name.Map.Multi.find map pkg_name)
+    in
+    fun sctx pkg -> Memo.exec memo (sctx, pkg)
+  ;;
+
   let stanzas_to_entries =
     let memo =
       Memo.create
         ~input:(module Super_context.As_memo_key)
         "stanzas-to-entries"
-        stanzas_to_entries
+        (fun sctx ->
+           let* packages = Dune_load.packages () in
+           Package.Name.Map.to_list packages
+           |> Memo.parallel_map ~f:(fun (name, _) ->
+             let+ entries = entries_of_package sctx name in
+             name, entries)
+           >>| Package.Name.Map.of_list_exn)
     in
     Memo.exec memo
   ;;
@@ -853,8 +888,8 @@ end = struct
         Lib_name.Map.add_exn acc name x)
     in
     let+ files =
-      let+ map = Stanzas_to_entries.stanzas_to_entries sctx in
-      Package.Name.Map.Multi.find map pkg_name
+      let+ entries = Stanzas_to_entries.entries_of_package sctx pkg_name in
+      entries
       |> List.map ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         let kind =
           match e.entry.kind with
@@ -1180,10 +1215,7 @@ let promote_install_file (ctx : Context.t) =
   | Opam _ -> false
 ;;
 
-let install_entries sctx package =
-  let+ packages = Stanzas_to_entries.stanzas_to_entries sctx in
-  Package.Name.Map.Multi.find packages package
-;;
+let install_entries sctx package = Stanzas_to_entries.entries_of_package sctx package
 
 let () =
   Install_layout.set_entry_resolver (fun context_name package ->
@@ -1566,38 +1598,39 @@ let gen_install_alias sctx (package : Package.t) =
 let stanzas_to_entries = Stanzas_to_entries.stanzas_to_entries
 
 let resolve_package_install_file ~loc sctx ~pkg ~section ~file =
-  let+ entries = Stanzas_to_entries.stanzas_to_entries sctx in
-  match Package.Name.Map.find entries pkg with
-  | None ->
+  let* packages = Dune_load.packages () in
+  if not (Package.Name.Map.mem packages pkg)
+  then
     User_error.raise
       ~loc
       [ Pp.textf "Package %s has no install entries." (Package.Name.to_string pkg) ]
-  | Some entries ->
+  else
+    let+ entries = Stanzas_to_entries.entries_of_package sctx pkg in
     let in_section =
       List.filter_map entries ~f:(fun (e : Install.Entry.Sourced.Unexpanded.t) ->
         if Section.equal e.entry.section section
         then Some (Install.Entry.Dst.local e.entry.dst, e.entry.src)
         else None)
     in
-    (match
-       List.find_map in_section ~f:(fun (dst, src) ->
-         if Path.Local.equal dst file then Some src else None)
-     with
-     | Some src -> src
-     | None ->
-       let file_str = Path.Local.to_string file in
-       let candidates =
-         List.map in_section ~f:(fun (dst, _) -> Path.Local.to_string dst)
-       in
-       User_error.raise
-         ~loc
-         ~hints:(User_message.did_you_mean file_str ~candidates)
-         [ Pp.textf
-             "File %s not found in section %s of package %s."
-             file_str
-             (Section.to_string section)
-             (Package.Name.to_string pkg)
-         ])
+    match
+      List.find_map in_section ~f:(fun (dst, src) ->
+        if Path.Local.equal dst file then Some src else None)
+    with
+    | Some src -> src
+    | None ->
+      let file_str = Path.Local.to_string file in
+      let candidates =
+        List.map in_section ~f:(fun (dst, _) -> Path.Local.to_string dst)
+      in
+      User_error.raise
+        ~loc
+        ~hints:(User_message.did_you_mean file_str ~candidates)
+        [ Pp.textf
+            "File %s not found in section %s of package %s."
+            file_str
+            (Section.to_string section)
+            (Package.Name.to_string pkg)
+        ]
 ;;
 
 let gen_project_rules sctx project =

@@ -220,6 +220,24 @@ let get_workspace_lock_dir ctx =
   Workspace.find_lock_dir workspace path
 ;;
 
+module Workspace_packages_map_reduce =
+  Source_tree.Dir.Make_map_reduce (Memo) (Monoid.Union (Package_name.Set))
+
+let workspace_package_names () =
+  let* root = Source_tree.root () in
+  Workspace_packages_map_reduce.map_reduce
+    root
+    ~traverse:{ Source_dir_status.Map.normal = true; vendored = true; data_only = false }
+    ~trace_event_name:"Workspace package names"
+    ~f:(fun dir ->
+      let project = Source_tree.Dir.project dir in
+      if Path.Source.equal (Source_tree.Dir.path dir) (Dune_project.root project)
+      then
+        Memo.return
+          (Dune_project.including_hidden_packages project |> Package_name.Set.of_keys)
+      else Memo.return Package_name.Set.empty)
+;;
+
 let get_with_path =
   let read_lockdir =
     Memo.exec
@@ -235,7 +253,16 @@ let get_with_path =
               | In_build_dir _ -> Build_system.build_dir path
               | In_source_tree _ | External _ -> Memo.return ()
             in
-            Load.load path))
+            let* lock_dir = Load.load path in
+            if Dune_pkg.Lock_dir.self_contained lock_dir
+            then Memo.return (Ok lock_dir)
+            else
+              let+ local_packages = workspace_package_names () in
+              Dune_pkg.Lock_dir.check_dependencies
+                lock_dir
+                ~lock_dir_path:path
+                ~local_packages
+              |> Result.map ~f:(fun () -> lock_dir)))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
     Memo.lazy_ ~name:"lock-dir-get" (fun () ->
@@ -345,8 +372,14 @@ let tool_group_up_to_date group (lock_dir : t) =
 ;;
 
 let of_tool name =
-  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
+  let path = tool_external_lock_dir name |> Path.external_ in
+  let* lock_dir = Load.load path
   and* workspace = Workspace.workspace () in
+  Dune_pkg.Lock_dir.check_dependencies
+    lock_dir
+    ~lock_dir_path:path
+    ~local_packages:Package_name.Set.empty
+  |> User_error.ok_exn;
   match
     List.find workspace.tool_groups ~f:(fun group ->
       Tool_name.equal (Workspace.Tool_group.name group) name)

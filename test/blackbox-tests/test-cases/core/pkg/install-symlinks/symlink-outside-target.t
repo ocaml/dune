@@ -73,7 +73,4 @@ The destination is at a different directory depth than the dependency file.
   >   dune_cmd subst 'readlink\([^)]*\)' 'readlink(...)' < install.log | censor
   >   false
   > fi
-  Error:
-  readlink(...): No such file or directory
-  -> required by _build/_private/default/.pkg/consumer/target
-  [1]
+  payload

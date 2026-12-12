@@ -13,6 +13,17 @@ val client_term : Common.Builder.t -> (unit -> 'a Fiber.t) -> 'a
 (** Cmdliner argument for a wait flag. *)
 val wait_term : bool Cmdliner.Term.t
 
+module Output_format : sig
+  type t =
+    | Text
+    | Json
+
+  val term : t Cmdliner.Term.t
+end
+
+val json_of_diagnostic : Dune_rpc.Diagnostic.t -> Json.t
+val json_of_build_outcome : Dune_rpc.Build_outcome_with_diagnostics.t -> Json.t
+
 (** Encode the targets as [Dune_lang.t], and then as strings suitable to
     be sent via RPC. *)
 val prepare_targets : Dune_lang.Dep_conf.t list -> string list

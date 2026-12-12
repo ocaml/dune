@@ -77,6 +77,143 @@ let wait_term =
   Arg.(value & flag & info [ "wait" ] ~doc:(Some doc))
 ;;
 
+module Output_format = struct
+  type t =
+    | Text
+    | Json
+
+  let all = [ "text", Text; "json", Json ]
+
+  let term =
+    let doc = Printf.sprintf "$(docv) must be %s." (Arg.doc_alts_enum all) in
+    Arg.(value & opt (enum all) Text & info [ "format" ] ~docv:"FORMAT" ~doc:(Some doc))
+  ;;
+end
+
+let pp_to_plain_string pp =
+  let buf = Buffer.create 64 in
+  let fmt = Format.formatter_of_buffer buf in
+  Pp.to_fmt fmt (Pp.map_tags pp ~f:(fun _ -> ()));
+  Format.pp_print_flush fmt ();
+  Buffer.contents buf
+;;
+
+let json_of_option f = function
+  | None -> `Null
+  | Some x -> f x
+;;
+
+let json_of_pos { Lexing.pos_lnum; pos_bol; pos_cnum; pos_fname = _ } =
+  Json.assoc [ "line", Json.int pos_lnum; "column", Json.int (pos_cnum - pos_bol) ]
+;;
+
+let json_of_lexbuf_loc { Dune_rpc.Loc.start; stop } =
+  Json.assoc
+    [ "file", Json.string start.pos_fname
+    ; "start", json_of_pos start
+    ; "stop", json_of_pos stop
+    ]
+;;
+
+let json_of_lexbuf_loc_opt = function
+  | None -> `Null
+  | Some loc when Loc.is_none (Loc.of_lexbuf_loc loc) -> `Null
+  | Some loc -> json_of_lexbuf_loc loc
+;;
+
+let json_of_loc_opt loc = json_of_lexbuf_loc_opt (Option.map loc ~f:Loc.to_lexbuf_loc)
+
+let json_of_severity : Dune_rpc.Diagnostic.severity -> Json.t = function
+  | Error -> Json.string "error"
+  | Warning -> Json.string "warning"
+;;
+
+let json_of_diagnostic (t : Dune_rpc.Diagnostic.t) =
+  let { Dune_rpc.Diagnostic.severity
+      ; loc
+      ; message
+      ; related
+      ; promotion
+      ; directory
+      ; id = _
+      ; targets = _
+      }
+    =
+    t
+  in
+  let related =
+    List.map related ~f:(fun { Dune_rpc.Diagnostic.Related.loc; message } ->
+      Json.assoc
+        [ "loc", json_of_lexbuf_loc loc
+        ; "message", Json.string (pp_to_plain_string message)
+        ])
+  in
+  let promotion =
+    List.map promotion ~f:(fun { Dune_rpc.Diagnostic.Promotion.in_build; in_source } ->
+      Json.assoc [ "in_build", Json.string in_build; "in_source", Json.string in_source ])
+  in
+  Json.assoc
+    [ "severity", json_of_option json_of_severity severity
+    ; "loc", json_of_lexbuf_loc_opt loc
+    ; "message", Json.string (pp_to_plain_string message)
+    ; "related", Json.list related
+    ; "promotion", Json.list promotion
+    ; "directory", json_of_option Json.string directory
+    ]
+;;
+
+let user_message_body (msg : User_message.t) =
+  let { User_message.paragraphs; hints; _ } = msg in
+  let paragraphs =
+    match hints with
+    | [] -> paragraphs
+    | _ ->
+      let open Pp.O in
+      List.append
+        paragraphs
+        (List.map hints ~f:(fun hint ->
+           Pp.tag User_message.Style.Hint (Pp.verbatim "Hint:") ++ Pp.space ++ hint))
+  in
+  List.map paragraphs ~f:Pp.box |> Pp.concat ~sep:Pp.cut |> Pp.vbox |> pp_to_plain_string
+;;
+
+let json_of_compound_user_error { Dune_rpc.Compound_user_error.main; related; severity } =
+  let { User_message.loc; dir; promotion; _ } = main in
+  let related =
+    List.map related ~f:(fun ({ User_message.loc; _ } as rel) ->
+      Json.assoc
+        [ "loc", json_of_loc_opt loc; "message", Json.string (user_message_body rel) ])
+  in
+  let promotion =
+    match promotion with
+    | None -> []
+    | Some { User_message.Diff_annot.in_build; in_source } ->
+      [ Json.assoc
+          [ "in_build", Json.string (Path.Build.to_string in_build)
+          ; "in_source", Json.string (Path.Source.to_string in_source)
+          ]
+      ]
+  in
+  Json.assoc
+    [ "severity", json_of_severity severity
+    ; "loc", json_of_loc_opt loc
+    ; "message", Json.string (user_message_body main)
+    ; "related", Json.list related
+    ; "promotion", Json.list promotion
+    ; "directory", json_of_option Json.string dir
+    ]
+;;
+
+let json_of_build_outcome = function
+  | Dune_rpc.Build_outcome_with_diagnostics.Success ->
+    Json.assoc [ "outcome", Json.string "success"; "diagnostics", Json.list [] ]
+  | Failure errors ->
+    Json.assoc
+      [ "outcome", Json.string "failure"
+      ; "diagnostics", Json.list (List.map errors ~f:json_of_compound_user_error)
+      ]
+;;
+
 let establish_connection ?(lock_held_by = Global_lock.Lock_held_by.Unknown) () =
   match active_server ~lock_held_by () with
   | Error e -> Fiber.return (Error e)

@@ -5,6 +5,7 @@ let term =
   let name_ = Arg.info [] ~docv:"TARGET" ~doc:None in
   let+ (builder : Common.Builder.t) = Common.Builder.term
   and+ wait = Rpc_common.wait_term
+  and+ format = Rpc_common.Output_format.term
   and+ targets = Arg.(value & pos_all string [] name_) in
   let common, config =
     builder
@@ -24,10 +25,15 @@ let term =
       Dune_rpc.Procedures.Public.build
       targets
   in
-  match response with
-  | Success -> print_endline "Success"
-  | Failure _ ->
+  match format, response with
+  | Text, Success -> print_endline "Success"
+  | Text, Failure _ ->
     print_endline "Failure";
+    raise Dune_util.Report_error.Already_reported
+  | Json, Success ->
+    print_endline (Json.to_string (Rpc_common.json_of_build_outcome response))
+  | Json, Failure _ ->
+    print_endline (Json.to_string (Rpc_common.json_of_build_outcome response));
     raise Dune_util.Report_error.Already_reported
 ;;
 

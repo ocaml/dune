@@ -127,8 +127,35 @@ let print_statuses statuses =
   |> Console.print
 ;;
 
+let json_of_statuses statuses =
+  List.sort statuses ~compare:(fun x y -> String.compare x.root y.root)
+  |> List.map ~f:(fun { root; pid; result } ->
+    let result_field =
+      match result with
+      | Ok n -> "clients", Json.int n
+      | Error e -> "error", Json.string e
+    in
+    Json.assoc
+      [ "root", Json.string root; "pid", Json.int (Pid.to_int pid); result_field ])
+  |> Json.list
+;;
+
+let json_of_client (client, menu) =
+  let id = Dune_rpc.Id.to_sexp client |> Sexp.to_string in
+  let menu =
+    match (menu : Dune_rpc_impl.Decl.Status.Menu.t) with
+    | Uninitialized -> `Null
+    | Menu menu ->
+      List.map menu ~f:(fun (method_, version) ->
+        Dune_rpc.Method.Name.to_string method_, Json.int version)
+      |> Json.assoc
+  in
+  Json.assoc [ "id", Json.string id; "menu", menu ]
+;;
+
 let term =
   let+ builder = Common.Builder.term
+  and+ format = Rpc_common.Output_format.term
   and+ all =
     Arg.(
       value
@@ -147,26 +174,37 @@ let term =
   then
     let* dunes = registered_dunes () in
     let+ statuses = Fiber.parallel_map ~f:get_status dunes in
-    print_statuses statuses
+    match format with
+    | Text -> print_statuses statuses
+    | Json -> print_endline (Json.to_string (json_of_statuses statuses))
   else (
     let where = Rpc_common.active_server_exn () in
     let+ clients = server_status ~where >>| User_error.ok_exn in
-    Console.print
-      [ Pp.textf "Server is listening on %s" (Dune_rpc.Where.to_string where)
-      ; Pp.text "Connected clients (including this one):"
-      ];
-    List.iter clients ~f:(fun (client, menu) ->
-      let id = Dune_rpc.Id.to_sexp client |> Sexp.to_string in
-      let message =
-        match (menu : Dune_rpc_impl.Decl.Status.Menu.t) with
-        | Uninitialized -> [ Pp.textf "Client [%s], conducting version negotiation" id ]
-        | Menu menu ->
-          [ Pp.textf "Client [%s] with the following RPC versions:" id
-          ; Pp.enumerate menu ~f:(fun (method_, version) ->
-              Pp.textf "%s: %d" (Dune_rpc.Method.Name.to_string method_) version)
-          ]
-      in
-      Console.print message))
+    match format with
+    | Text ->
+      Console.print
+        [ Pp.textf "Server is listening on %s" (Dune_rpc.Where.to_string where)
+        ; Pp.text "Connected clients (including this one):"
+        ];
+      List.iter clients ~f:(fun (client, menu) ->
+        let id = Dune_rpc.Id.to_sexp client |> Sexp.to_string in
+        let message =
+          match (menu : Dune_rpc_impl.Decl.Status.Menu.t) with
+          | Uninitialized -> [ Pp.textf "Client [%s], conducting version negotiation" id ]
+          | Menu menu ->
+            [ Pp.textf "Client [%s] with the following RPC versions:" id
+            ; Pp.enumerate menu ~f:(fun (method_, version) ->
+                Pp.textf "%s: %d" (Dune_rpc.Method.Name.to_string method_) version)
+            ]
+        in
+        Console.print message)
+    | Json ->
+      Json.assoc
+        [ "where", Json.string (Dune_rpc.Where.to_string where)
+        ; "clients", Json.list (List.map clients ~f:json_of_client)
+        ]
+      |> Json.to_string
+      |> print_endline)
 ;;
 
 let info =

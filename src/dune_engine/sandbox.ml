@@ -122,7 +122,7 @@ let link_function ~(mode : Sandbox_mode.some) =
     | Copy | Patch_back_source_tree ->
       (* We need to let the action modify its dependencies, so we copy
          dependencies and make them writable. *)
-      fun ~src ~dst -> Io.copy_file ~overwrite:false ~chmod:chmod_file ~src ~dst ()
+      fun ~src ~dst -> Io.copy_file_exn ~overwrite:false ~chmod:chmod_file ~src ~dst ()
     | Symlink ->
       (match Sys.win32 with
        | true -> win32_error mode

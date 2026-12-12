@@ -65,10 +65,10 @@ module type S = sig
     -> string list
     -> unit
 
-  (** [copy_file ~overwrite ?chmod ~src ~dst ()] copies [src] to [dst]. When
+  (** [copy_file_exn ~overwrite ?chmod ~src ~dst ()] copies [src] to [dst]. When
       [overwrite] is [false], it fails if [dst] already exists, otherwise allowing
       overwrites. [chmod] optionally adjusts the permissions. *)
-  val copy_file
+  val copy_file_exn
     :  overwrite:bool
     -> ?chmod:(Permissions.Mode.t -> Permissions.Mode.t)
     -> src:path

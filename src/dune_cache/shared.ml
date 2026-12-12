@@ -294,7 +294,7 @@ module File_restore = struct
      | Error `Src_is_a_dir ->
        raise_notrace (E (Error (Failure "cache entry is a directory")))
      | Error `Dst_is_a_dir -> raise_notrace (E (Error (Failure "target is a directory")))
-     | Error (`Other exn) -> raise_notrace (E (Error exn)));
+     | Error (`Src_error exn | `Other exn) -> raise_notrace (E (Error exn)));
     let src = Path.to_string src in
     match Unix.stat src with
     | exception Unix.Unix_error _ -> ()

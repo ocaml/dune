@@ -56,7 +56,7 @@ module File = struct
         | `Src_missing -> Pp.text "source file does not exist"
         | `Src_is_a_dir -> Pp.text "source is a directory"
         | `Dst_is_a_dir -> Pp.text "destination is a directory"
-        | `Other exn -> Exn.pp exn
+        | `Src_error exn | `Other exn -> Exn.pp exn
       in
       User_error.raise
         [ Pp.textf "failed to promote %s" (Path.Source.to_string dst); reason ]

@@ -18,9 +18,10 @@ A directory next to the workspace whose name starts with the workspace's name
 is outside the workspace:
 
   $ dune ocaml merlin dump-config "$SIBLING"
+  Path $TESTCASE_ROOT/project is not in dune workspace ($TESTCASE_ROOT/proj).
 
   $ dune ocaml dump-dot-merlin "$SIBLING"
-  No merlin configuration found.
+  Path $TESTCASE_ROOT/project is not in dune workspace ($TESTCASE_ROOT/proj).
 
   $ query_ocaml_merlin_pp "$SIBLING/foo.ml"
-  ((ERROR "No config found for file ct/foo.ml. Try calling 'dune build'."))
+  ((ERROR "Path $TESTCASE_ROOT/project/foo.ml is not in dune workspace ($TESTCASE_ROOT/proj)."))

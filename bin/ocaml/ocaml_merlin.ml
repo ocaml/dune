@@ -92,8 +92,19 @@ end = struct
     (if Sys.win32 || Sys.cygwin then String.Caseless.drop_prefix else String.drop_prefix)
       ~prefix
       p
-    (* After dropping the prefix we need to remove the leading path separator *)
-    |> Option.map ~f:(fun s -> String.drop s 1)
+    (* After dropping the prefix we need to remove the leading path separator,
+       unless the root already ends with one. Without a separator in between,
+       [p] only starts with the root's name, like a sibling directory, and
+       isn't in the workspace. *)
+    |> Option.bind ~f:(fun s ->
+      if String.is_empty s
+      then Some s
+      else if Path.is_dir_sep s.[0]
+      then Some (String.drop s 1)
+      else (
+        match String.last prefix with
+        | Some c when Path.is_dir_sep c -> Some s
+        | _ -> None))
   ;;
 
   (* Given a path [p] relative to the workspace root, [get_merlin_files_paths p]

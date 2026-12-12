@@ -1,4 +1,4 @@
-@ocaml-index builds the OCaml index but skips the Melange indexes.
+@ocaml-index builds indexes for both mixed and Melange-only libraries.
 
   $ make_melange_project 3.25 1.0
   $ mkdir bin
@@ -18,10 +18,4 @@
   $ dune build @ocaml-index
   $ test -f _build/default/.mixed.objs/cctx.ocaml-index
   $ test -f _build/default/.mixed.objs/melange/cctx.ocaml-index
-  [1]
   $ test -f _build/default/.js_only.objs/melange/cctx.ocaml-index
-  [1]
-
-Both Melange indexes can be built explicitly.
-
-  $ dune build .mixed.objs/melange/cctx.ocaml-index .js_only.objs/melange/cctx.ocaml-index

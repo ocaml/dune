@@ -459,6 +459,51 @@ let%expect_test "copy file - dst is a directory" =
     [%expect {| $DIR: Is a directory |}]
 ;;
 
+let%expect_test "copy_file structured errors" =
+  let print_result label = function
+    | Ok () -> Printf.printf "%s: Ok\n" label
+    | Error `Src_missing -> Printf.printf "%s: Src_missing\n" label
+    | Error `Src_is_a_dir -> Printf.printf "%s: Src_is_a_dir\n" label
+    | Error `Dst_is_a_dir -> Printf.printf "%s: Dst_is_a_dir\n" label
+    | Error (`Other _) -> Printf.printf "%s: Other\n" label
+  in
+  let run impl_name impl =
+    Printf.printf "== %s ==\n" impl_name;
+    Exn.protect
+      ~finally:(fun () -> Io.set_copy_impl `Best)
+      ~f:(fun () ->
+        Io.set_copy_impl impl;
+        let dir = temp_dir () in
+        let src = Path.relative dir "src" in
+        let dst = Path.relative dir "dst" in
+        let sub = Path.relative dir "sub" in
+        Io.copy_file ~overwrite:true ~src ~dst () |> print_result "missing src";
+        Io.write_file_exn src "hello";
+        Io.copy_file ~overwrite:true ~src ~dst () |> print_result "ok";
+        Io.copy_file ~overwrite:false ~src ~dst () |> print_result "dst exists";
+        Unix.mkdir (Path.to_string sub) 0o755;
+        Io.copy_file ~overwrite:true ~src:sub ~dst () |> print_result "src is dir";
+        Io.copy_file ~overwrite:true ~src ~dst:sub () |> print_result "dst is dir")
+  in
+  run "best" `Best;
+  run "portable" `Portable;
+  [%expect
+    {|
+    == best ==
+    missing src: Src_missing
+    ok: Ok
+    dst exists: Other
+    src is dir: Src_is_a_dir
+    dst is dir: Dst_is_a_dir
+    == portable ==
+    missing src: Src_missing
+    ok: Ok
+    dst exists: Other
+    src is dir: Src_is_a_dir
+    dst is dir: Dst_is_a_dir
+    |}]
+;;
+
 let%expect_test "compare_files streams and matches String.compare" =
   let dir = temp_dir () in
   let file1 = Path.relative dir "a" in

@@ -47,19 +47,19 @@ module File = struct
     let chmod = Permissions.add Permissions.write in
     Path.mkdir_p (Path.source (Path.Source.parent_exn dst));
     match
-      Io.copy_file_exn
-        ~overwrite:true
-        ~chmod
-        ~src:correction_file
-        ~dst:(Path.source dst)
-        ()
+      Io.copy_file ~overwrite:true ~chmod ~src:correction_file ~dst:(Path.source dst) ()
     with
-    | () -> ()
-    | exception Unix.Unix_error (e, _, _) ->
+    | Ok () -> ()
+    | Error err ->
+      let reason =
+        match err with
+        | `Src_missing -> Pp.text "source file does not exist"
+        | `Src_is_a_dir -> Pp.text "source is a directory"
+        | `Dst_is_a_dir -> Pp.text "destination is a directory"
+        | `Other exn -> Exn.pp exn
+      in
       User_error.raise
-        [ Pp.textf "failed to promote %s" (Path.Source.to_string dst)
-        ; Pp.text (Unix.error_message e)
-        ]
+        [ Pp.textf "failed to promote %s" (Path.Source.to_string dst); reason ]
   ;;
 
   let promote ({ src; staging; dst } as file) =

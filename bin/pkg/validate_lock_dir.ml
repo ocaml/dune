@@ -12,9 +12,14 @@ let validate_lock_dirs ~lock_dirs () =
   let* workspace = Memo.run (Workspace.workspace ()) in
   Pkg_common.error_if_pkg_management_disabled workspace;
   let* lock_dirs_by_path, local_packages =
-    Memo.both
-      (Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs)
-      Pkg_common.find_local_packages
+    (let open Memo.O in
+     let* local_packages = Pkg_common.find_local_packages in
+     let+ lock_dirs_by_path =
+       Pkg_common.Lock_dirs_arg.read_lock_dirs
+         lock_dirs
+         ~local_packages:(Package_name.Set.of_keys local_packages)
+     in
+     lock_dirs_by_path, local_packages)
     |> Memo.run
   in
   if List.is_empty lock_dirs_by_path

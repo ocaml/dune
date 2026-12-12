@@ -8,6 +8,8 @@ val set_entry_resolver
     with PATH, OCAMLPATH, etc. prepended for the layout root, and registers
     the action's dependency on every install entry the layout produces for
     the set. *)
+val root : Context_name.t -> Package.Name.Set.t -> Path.Build.t
+
 val env : Context_name.t -> Package.Name.Set.t -> Env.t Action_builder.t
 
 (** Engine dispatch for [_build/_private/<context>/.packages/<rest>]. Called

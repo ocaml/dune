@@ -15,7 +15,15 @@ let find_outdated_packages ~transitive ~lock_dirs_arg () =
           ~repositories:(Pkg_common.repositories_of_lock_dir workspace ~lock_dir_path)
       and+ local_packages = Memo.run Pkg_common.find_local_packages
       and+ platform = Pkg_common.solver_env_from_system_and_context ~lock_dir_path in
-      let lock_dir = Dune_pkg.Lock_dir.read_disk_exn lock_dir_path in
+      let lock_dir =
+        let lock_dir = Dune_pkg.Lock_dir.read_disk_unchecked lock_dir_path in
+        Dune_pkg.Lock_dir.check_dependencies
+          lock_dir
+          ~lock_dir_path
+          ~local_packages:(Package_name.Set.of_keys local_packages)
+        |> User_error.ok_exn;
+        lock_dir
+      in
       let packages =
         Dune_pkg.Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform
       in

@@ -1116,7 +1116,7 @@ type missing_dependency =
    [Error (`Missing_dependencies missing_dependencies)] where
    [missing_dependencies] is a non-empty list with an element for each package
    dependency which doesn't have a corresponding entry in [packages]. *)
-let validate_packages packages =
+let validate_packages ~local_packages packages =
   let missing_dependencies =
     Packages.to_pkg_list packages
     |> List.concat_map ~f:(fun (dependant_package : Pkg.t) ->
@@ -1126,6 +1126,7 @@ let validate_packages packages =
              we supposed to filter these upfront? *)
           if
             Package_name.Map.mem packages depend.name
+            || Package_name.Set.mem local_packages depend.name
             || Package_name.equal depend.name Dune_dep.name
           then None
           else Some { dependant_package; dependency = depend.name; loc = depend.loc })))
@@ -1148,7 +1149,10 @@ let create_latest_version
     Package_name.Map.map packages ~f:(fun (pkg : Pkg.t) ->
       Package_version.Map.singleton pkg.info.version pkg)
   in
-  (match validate_packages packages with
+  let local_package_names =
+    Package_name.Set.of_list_map local_packages ~f:(fun (p : Local_package.t) -> p.name)
+  in
+  (match validate_packages ~local_packages:local_package_names packages with
    | Ok () -> ()
    | Error (`Missing_dependencies missing_dependencies) ->
      List.map missing_dependencies ~f:(fun { dependant_package; dependency; loc = _ } ->
@@ -1541,6 +1545,44 @@ module Write_disk = struct
   let commit t = t ()
 end
 
+let self_contained { packages; _ } =
+  validate_packages ~local_packages:Package_name.Set.empty packages |> Result.is_ok
+;;
+
+let check_dependencies { packages; _ } ~lock_dir_path ~local_packages =
+  match validate_packages ~local_packages packages with
+  | Ok () -> Ok ()
+  | Error (`Missing_dependencies missing_dependencies) ->
+    List.iter missing_dependencies ~f:(fun { dependant_package; dependency; loc } ->
+      User_message.prerr
+        (User_message.make
+           ~loc
+           [ Pp.textf
+               "The package %S depends on the package %S, but %S does not appear in the \
+                lockdir %s."
+               (Package_name.to_string dependant_package.info.name)
+               (Package_name.to_string dependency)
+               (Package_name.to_string dependency)
+               (Path.to_string_maybe_quoted lock_dir_path)
+           ]));
+    Error
+      (User_error.make
+         ~hints:
+           [ Pp.concat
+               ~sep:Pp.space
+               [ Pp.text
+                   "This could indicate that the lockdir is corrupted. Delete it and \
+                    then regenerate it by running:"
+               ; User_message.command "dune pkg lock"
+               ]
+           ]
+         [ Pp.textf
+             "At least one package dependency is itself not present as a package in the \
+              lockdir %s."
+             (Path.to_string_maybe_quoted lock_dir_path)
+         ])
+;;
+
 module Make_load (Io : sig
     include Monad.S
 
@@ -1591,40 +1633,6 @@ struct
       package_name
   ;;
 
-  let check_packages packages ~lock_dir_path =
-    match validate_packages packages with
-    | Ok () -> Ok ()
-    | Error (`Missing_dependencies missing_dependencies) ->
-      List.iter missing_dependencies ~f:(fun { dependant_package; dependency; loc } ->
-        User_message.prerr
-          (User_message.make
-             ~loc
-             [ Pp.textf
-                 "The package %S depends on the package %S, but %S does not appear in \
-                  the lockdir %s."
-                 (Package_name.to_string dependant_package.info.name)
-                 (Package_name.to_string dependency)
-                 (Package_name.to_string dependency)
-                 (Path.to_string_maybe_quoted lock_dir_path)
-             ]));
-      Error
-        (User_error.make
-           ~hints:
-             [ Pp.concat
-                 ~sep:Pp.space
-                 [ Pp.text
-                     "This could indicate that the lockdir is corrupted. Delete it and \
-                      then regenerate it by running:"
-                 ; User_message.command "dune pkg lock"
-                 ]
-             ]
-           [ Pp.textf
-               "At least one package dependency is itself not present as a package in \
-                the lockdir %s."
-               (Path.to_string_maybe_quoted lock_dir_path)
-           ])
-  ;;
-
   let load lock_dir_path =
     let event =
       Dune_trace.(
@@ -1672,24 +1680,17 @@ struct
       >>| Packages.of_pkg_list
     in
     let result =
-      check_packages packages ~lock_dir_path
-      |> Result.map ~f:(fun () ->
-        { version
-        ; dependency_hash
-        ; packages
-        ; ocaml
-        ; repos
-        ; expanded_solver_variable_bindings
-        ; solved_for_platforms
-        })
+      { version
+      ; dependency_hash
+      ; packages
+      ; ocaml
+      ; repos
+      ; expanded_solver_variable_bindings
+      ; solved_for_platforms
+      }
     in
     Option.iter (Dune_trace.global ()) ~f:(fun trace -> Dune_trace.Out.finish trace event);
     result
-  ;;
-
-  let load_exn lock_dir_path =
-    let open Io.O in
-    load lock_dir_path >>| User_error.ok_exn
   ;;
 end
 
@@ -1707,8 +1708,15 @@ module Load_immediate = Make_load (struct
     let with_lexbuf_from_file = Io.with_lexbuf_from_file_exn
   end)
 
-let read_disk = Load_immediate.load
-let read_disk_exn = Load_immediate.load_exn
+let read_disk_unchecked = Load_immediate.load
+
+let read_disk lock_dir_path =
+  let lock_dir = read_disk_unchecked lock_dir_path in
+  check_dependencies lock_dir ~lock_dir_path ~local_packages:Package_name.Set.empty
+  |> Result.map ~f:(fun () -> lock_dir)
+;;
+
+let read_disk_exn lock_dir_path = read_disk lock_dir_path |> User_error.ok_exn
 
 let transitive_dependency_closure t ~platform start =
   let missing_packages =
@@ -1729,19 +1737,20 @@ let transitive_dependency_closure t ~platform start =
           (* Note that the call to [Packages.choose_pkg_for_platform] won't
              in general return [None] because [t] guarantees that its map of
              dependencies is closed under "depends on". Sometimes a package
-             (such as dune) is explicitly removed from the closure in which
-             case we will have a [None] and ignore it. *)
-          Package_name.Set.(
-            diff
-              (of_list_map
-                 ~f:(fun depend -> depend.name)
-                 ((let open Option.O in
-                   let* pkg =
-                     Packages.choose_pkg_for_platform t.packages node ~platform
-                   in
-                   Conditional_choice.choose_for_platform pkg.depends ~platform)
-                  |> Option.value ~default:[]))
-              seen)
+             (such as dune or a workspace package) is not in the lock dir, in
+             which case we skip it here. *)
+          let deps =
+            (let open Option.O in
+             let* pkg = Packages.choose_pkg_for_platform t.packages node ~platform in
+             Conditional_choice.choose_for_platform pkg.depends ~platform)
+            |> Option.value ~default:[]
+            |> List.filter_map ~f:(fun (depend : Dependency.t) ->
+              if Package_name.Map.mem t.packages depend.name
+              then Some depend.name
+              else None)
+            |> Package_name.Set.of_list
+          in
+          Package_name.Set.diff deps seen
         in
         push_set unseen_deps;
         loop (Package_name.Set.union seen unseen_deps)

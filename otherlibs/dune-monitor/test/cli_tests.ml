@@ -15,6 +15,19 @@ let write_registry_entry rpc_dir name ~where ~root ~pid =
     (Io.String_path.write_file (Filename.concat rpc_dir name) (Csexp.to_string sexp))
 ;;
 
+let with_unix_socket sock_path f =
+  let fd = Unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+  Fun.protect
+    ~finally:(fun () ->
+      (try Unix.close fd with
+       | Unix.Unix_error _ -> ());
+      try Unix.unlink sock_path with
+      | Unix.Unix_error _ -> ())
+    (fun () ->
+       Unix.bind fd (Unix.ADDR_UNIX sock_path);
+       f ())
+;;
+
 let%expect_test "split_eq_options splits known options and stops after --" =
   let show argv =
     Cli.split_eq_options (Array.of_list argv)
@@ -201,4 +214,53 @@ let%expect_test "workspace registry handles pid <= 0 and non-regular entries" =
          |> String.concat ~sep:",")
     | exception Assert_failure _ -> printfn "raised Assert_failure");
   [%expect {| ok count=1 roots=/ws/good |}]
+;;
+
+let%expect_test "workspace registry verifies Unix socket kind when PID is alive" =
+  let module Workspace_registry = Dune_monitor.Workspace_registry in
+  with_temp_dir ~prefix:"dm-reg-sock" (fun runtime_dir ->
+    let env = function
+      | "XDG_RUNTIME_DIR" -> Some runtime_dir
+      | _ -> None
+    in
+    let rpc_dir = Filename.concat (Filename.concat runtime_dir "dune") "rpc" in
+    Unix.mkdir (Filename.concat runtime_dir "dune") 0o755;
+    Unix.mkdir rpc_dir 0o755;
+    let alive_pid = Unix.getpid () in
+    let missing_sock = Filename.concat runtime_dir "missing.sock" in
+    let regular_file = Filename.concat runtime_dir "regular.sock" in
+    let live_sock = Filename.concat runtime_dir "live.sock" in
+    Result.ok_exn (Io.String_path.write_file regular_file "not a socket");
+    with_unix_socket live_sock (fun () ->
+      write_registry_entry
+        rpc_dir
+        "missing.csexp"
+        ~where:(`Unix missing_sock)
+        ~root:"/ws/missing"
+        ~pid:alive_pid;
+      write_registry_entry
+        rpc_dir
+        "regular.csexp"
+        ~where:(`Unix regular_file)
+        ~root:"/ws/regular"
+        ~pid:alive_pid;
+      write_registry_entry
+        rpc_dir
+        "live.csexp"
+        ~where:(`Unix live_sock)
+        ~root:"/ws/live"
+        ~pid:alive_pid;
+      write_registry_entry
+        rpc_dir
+        "ip.csexp"
+        ~where:(`Ip (`Host "127.0.0.1", `Port 12345))
+        ~root:"/ws/ip"
+        ~pid:alive_pid;
+      let discovered = Workspace_registry.discover ~env in
+      printfn
+        "roots: %s"
+        (List.map discovered ~f:(fun (i : Workspace_registry.Instance.t) ->
+           Path.External.to_string i.root)
+         |> String.concat ~sep:", ")));
+  [%expect {| roots: /ws/ip, /ws/live, /ws/missing, /ws/regular |}]
 ;;

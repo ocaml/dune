@@ -190,7 +190,8 @@ The semantics of the fields are:
 
   The interface of a ``.vo`` file is everything in it except the bodies of
   opaque constants, such as proofs ended with ``Qed``, which Rocq loads only
-  when a command asks for them. With this field, a change to a proof alone
+  when a command asks for them. The compiled code that ``vm_compute`` loads is
+  part of the interface. With this field, a change to a proof alone
   does not recompile the modules that import the changed module, while a
   change to a statement, a transparent definition or anything else of the
   interface still does. Dune writes the interface of a module ``A`` of a
@@ -200,7 +201,9 @@ The semantics of the fields are:
   Rocq records the position in the source file of each declaration in the
   interface. An edit that changes the length of a proof therefore changes the
   interface when another declaration follows the proof in the same file, and
-  the importers are then recompiled.
+  the importers are then recompiled. A change to the last proof of a file,
+  for instance in a file that holds a single lemma, leaves the interface
+  unchanged.
 
   A module that forces the body of an imported opaque constant must not be
   listed: Dune would not recompile it when only that body changes. Commands
@@ -208,6 +211,11 @@ The semantics of the fields are:
   and plugins that read proof terms. A module that has an ``.expected`` output
   file is always compiled against the full ``.vo`` files it imports, and so is
   the ``rocq.extraction`` stanza.
+
+  A module left out of the set depends on the full ``.vo`` files of its direct
+  imports, as without this field, and on nothing more. If it forces the body
+  of a constant of a module it reaches only through another import, a change
+  to that body alone does not recompile it.
 
   .. versionadded:: 3.26
 

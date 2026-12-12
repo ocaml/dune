@@ -297,6 +297,23 @@ module Diagnostics_view = struct
         String.ends_with ~suffix:("/" ^ dst) in_source)
   ;;
 
+  let is_default_start_loc ({ Lexbuf.Loc.start; stop = _ } : Lexbuf.Loc.t) =
+    start.pos_lnum <= 1 && start.pos_cnum - start.pos_bol <= 0
+  ;;
+
+  let open_loc_for_diagnostic (diag : Diagnostic.t) (loc : Lexbuf.Loc.t) =
+    if is_default_start_loc loc
+    then (
+      match diag.promotion with
+      | promo :: _ ->
+        (match Promo_diff.first_diff_line promo with
+         | Some line when line > 1 ->
+           { loc with start = { loc.start with pos_lnum = line } }
+         | Some _ | None -> loc)
+      | [] -> loc)
+    else loc
+  ;;
+
   let make ~state ~term_size =
     let collapse = ref Collapse_state.empty in
     let collapse_version = Lwd.var 0 in
@@ -553,7 +570,8 @@ module Diagnostics_view = struct
                    state
                    Error
                    "Selected diagnostic has no source location."
-               | Some loc -> Monitor_state.request_open_loc state loc));
+               | Some loc ->
+                 Monitor_state.request_open_loc state (open_loc_for_diagnostic diag loc)));
            `Handled
          | `ASCII 'y', _ ->
            (match selected () with

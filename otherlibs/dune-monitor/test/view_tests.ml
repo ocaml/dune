@@ -2186,3 +2186,109 @@ let%expect_test "Ctrl and Meta modifiers do not trigger plain key shortcuts" =
     Ctrl-U cleared filter: true
     |}]
 ;;
+
+let%expect_test "Promo_diff.first_diff_line locates first differing line safely" =
+  let module Promo_diff = Dune_monitor.Promo_diff in
+  with_temp_dir ~prefix:"dune-monitor-first-diff" (fun dir ->
+    let write name content =
+      let p = Filename.concat dir name in
+      Result.ok_exn (Io.String_path.write_file p content);
+      p
+    in
+    let show label ~in_source ~in_build =
+      let res =
+        match Promo_diff.first_diff_line { in_source; in_build } with
+        | None -> "none"
+        | Some line -> Int.to_string line
+      in
+      printfn "%s: %s" label res
+    in
+    let base = write "base.ml" "l1\nl2\nl3\nl4\nl5\nl6\n" in
+    let change4 = write "change4.ml" "l1\nl2\nl3\nCHANGED\nl5\nl6\n" in
+    let insert3 = write "insert3.ml" "l1\nl2\nINSERTED\nl3\nl4\nl5\nl6\n" in
+    let delete5 = write "delete5.ml" "l1\nl2\nl3\nl4\nl6\n" in
+    let append = write "append.ml" "l1\nl2\nl3\nl4\nl5\nl6\nl7\n" in
+    let same = write "same.ml" "l1\nl2\nl3\nl4\nl5\nl6\n" in
+    let no_nl = write "no_nl.ml" "l1\nl2\nl3\nl4\nl5\nl6" in
+    let binary = write "bin.dat" "l1\n\000binary\n" in
+    let missing = Filename.concat dir "missing.ml" in
+    show "change at line 4" ~in_source:base ~in_build:change4;
+    show "insert at line 3" ~in_source:base ~in_build:insert3;
+    show "delete at line 5" ~in_source:base ~in_build:delete5;
+    show "append past eof" ~in_source:base ~in_build:append;
+    show "identical" ~in_source:base ~in_build:same;
+    show "trailing nl only" ~in_source:base ~in_build:no_nl;
+    show "binary build" ~in_source:base ~in_build:binary;
+    show "missing source" ~in_source:missing ~in_build:base;
+    show "missing build" ~in_source:base ~in_build:missing);
+  [%expect
+    {|
+    change at line 4: 4
+    insert at line 3: 3
+    delete at line 5: 5
+    append past eof: 6
+    identical: none
+    trailing nl only: none
+    binary build: none
+    missing source: none
+    missing build: 1 |}]
+;;
+
+let%expect_test "pressing o on promotable diagnostic jumps to first diff line when at 1:0"
+  =
+  with_temp_dir ~prefix:"dune-monitor-open-promo" (fun dir ->
+    let src = Filename.concat dir "test.t" in
+    let dst = Filename.concat dir "test.t.corrected" in
+    Result.ok_exn (Io.String_path.write_file src "a\nb\nc\nold\ne\n");
+    Result.ok_exn (Io.String_path.write_file dst "a\nb\nc\nnew\ne\n");
+    let promo : Dune_rpc.Private.Diagnostic.Promotion.t =
+      { in_source = src; in_build = dst }
+    in
+    with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+      Monitor_state.set_connection state Connected;
+      let explicit_pos =
+        { Lexing.pos_fname = src; pos_lnum = 10; pos_bol = 100; pos_cnum = 102 }
+      in
+      let col_pos = { Lexing.pos_fname = src; pos_lnum = 1; pos_bol = 0; pos_cnum = 3 } in
+      let d_default : Dune_rpc.Private.Diagnostic.t =
+        { (make_diag 1 "Default loc promo") with
+          loc = Some (make_loc src 1)
+        ; promotion = [ promo ]
+        }
+      in
+      let d_explicit : Dune_rpc.Private.Diagnostic.t =
+        { (make_diag 2 "Explicit loc promo") with
+          loc = Some { Lexbuf.Loc.start = explicit_pos; stop = explicit_pos }
+        ; promotion = [ promo ]
+        }
+      in
+      let d_col : Dune_rpc.Private.Diagnostic.t =
+        { (make_diag 3 "Explicit col promo") with
+          loc = Some { Lexbuf.Loc.start = col_pos; stop = col_pos }
+        ; promotion = [ promo ]
+        }
+      in
+      ignore
+        (Monitor_state.apply_diagnostics
+           state
+           [ Add d_default; Add d_explicit; Add d_col ]);
+      ignore (sample ());
+      let open_next label =
+        press_char renderer 'n';
+        press_char renderer 'o';
+        let loc = Lwt_main.run (Monitor_state.next_open_loc state) in
+        printfn
+          "%s: line=%d col=%d"
+          label
+          loc.start.pos_lnum
+          (loc.start.pos_cnum - loc.start.pos_bol)
+      in
+      open_next "default 1:0";
+      open_next "explicit 10:2";
+      open_next "explicit 1:3"));
+  [%expect
+    {|
+    default 1:0: line=4 col=0
+    explicit 10:2: line=10 col=2
+    explicit 1:3: line=1 col=3 |}]
+;;

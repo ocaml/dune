@@ -109,10 +109,7 @@ module Fields = struct
 end
 
 let subpath_of_string ~loc s =
-  OpamFilename.SubPath.of_string s
-  |> OpamFilename.SubPath.normalised_string
-  |> Filename.concat Filename.current_dir_name
-  |> Path.Local.parse_string_exn ~loc
+  Filename.concat Filename.current_dir_name s |> Path.Local.parse_string_exn ~loc
 ;;
 
 let decode_fetch =

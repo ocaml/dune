@@ -10,16 +10,18 @@ library stanzas is as follows:
      (name <library-name>)
      <optional-fields>)
 
-``<library-name>`` is the real name of the library. It determines the names of
-the archive files generated for the library as well as the module name under
-which the library will be available, unless ``(wrapped false)`` is used (see
-below). It must be a valid OCaml module name, but it doesn't need to start with
-an uppercase letter.
+.. describe:: (name <library-name>)
 
-For instance, the modules of a library named ``foo`` will be available as
-``Foo.XXX``, outside of ``foo`` itself; however, it is allowed to write an
-explicit ``Foo`` module, which will be the library interface. You are free to
-expose only the modules you want.
+   ``<library-name>`` is the real name of the library. It determines the names
+   of the archive files generated for the library as well as the module name
+   under which the library will be available, unless ``(wrapped false)`` is
+   used (see below). It must be a valid OCaml module name, but it doesn't need
+   to start with an uppercase letter.
+
+   For instance, the modules of a library named ``foo`` will be available as
+   ``Foo.XXX``, outside of ``foo`` itself; however, it is allowed to write an
+   explicit ``Foo`` module, which will be the library interface. You are free to
+   expose only the modules you want.
 
 Please note: by default, libraries and other things that consume OCaml/Reason
 modules only consume modules from the directory where the stanza appear. In

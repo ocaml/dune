@@ -738,7 +738,7 @@ module Builder = struct
             ~docs
             ~docv:"FILE"
             ~doc:(Some doc)
-            ~env:(Cmd.Env.info ~doc "DUNE_WORKSPACE"))
+            ~env:(Cmd.Env.info ~doc (Env.Var.to_string Workspace.workspace_file_var)))
     and+ promote =
       one_of
         (let+ auto =

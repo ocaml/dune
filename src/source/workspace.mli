@@ -238,6 +238,8 @@ end
 (** Default name of workspace files *)
 val filename : Filename.t
 
+val workspace_file_var : Env.Var.t
+val no_workspace_var : Env.Var.t
 val workspace : unit -> t Memo.t
 
 (** Same as [workspace ()] except that if there are errors related to fields

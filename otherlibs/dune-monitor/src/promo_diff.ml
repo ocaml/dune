@@ -150,6 +150,31 @@ let whitespace_only_diff_note ~src ~dst =
   | false, false -> "(files differ only in line endings)"
 ;;
 
+let first_diff_in_lines src dst =
+  let rec loop line src dst =
+    match src, dst with
+    | s :: ss, d :: ds when String.equal s d -> loop (line + 1) ss ds
+    | _ :: _, _ -> Some line
+    | [], _ :: _ -> Some (max 1 (line - 1))
+    | [], [] -> None
+  in
+  loop 1 src dst
+;;
+
+let first_diff_line
+      ({ Dune_rpc.Private.Diagnostic.Promotion.in_source; in_build } :
+        Dune_rpc.Private.Diagnostic.Promotion.t)
+  =
+  match read_bounded in_source, read_bounded in_build with
+  | Ok (`Content src), Ok (`Content dst) ->
+    if String.equal src dst
+    then None
+    else first_diff_in_lines (String.split_lines src) (String.split_lines dst)
+  | Ok (`Content _), Ok `Missing -> Some 1
+  | (Error _ | Ok (`Binary | `Too_large _ | `Missing)), _
+  | _, (Error _ | Ok (`Binary | `Too_large _)) -> None
+;;
+
 let of_promotion (promo : Dune_rpc.Private.Diagnostic.Promotion.t) =
   let src_name = promo.in_source in
   let dst_name = promo.in_build in

@@ -1303,15 +1303,6 @@ let%expect_test "get and set live concurrency" =
 ;;
 
 let%expect_test "cancel individual build request without closing session" =
-  let cancel_request_witness =
-    let v1 =
-      Dune_rpc.Decl.Notification.make_current_gen ~conv:Dune_rpc.Id.sexp ~version:1
-    in
-    (Dune_rpc.Decl.Notification.make
-       ~method_:(Dune_rpc.Method.Name.of_string "cancel-request")
-       ~generations:[ v1 ])
-      .decl
-  in
   let show_build label = function
     | Error (e : Response.Error.t) ->
       printfn "%s: rpc error: %s" label (Dyn.to_string (Response.Error.to_dyn e))
@@ -1362,7 +1353,9 @@ let%expect_test "cancel individual build request without closing session" =
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
     with_dune_watch ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2" ] (fun _pid ->
       run_client (fun client ->
-        Client.Versioned.prepare_notification client cancel_request_witness
+        Client.Versioned.prepare_notification
+          client
+          Dune_rpc.Public.Notification.cancel_request
         >>= function
         | Error _ ->
           printfn "cancel-request: unsupported";
@@ -1438,7 +1431,19 @@ let%expect_test "cancel individual build request without closing session" =
           Fiber.return ()))
   in
   run test;
-  [%expect {| cancel-request: unsupported |}]
+  [%expect
+    {|
+    slow: failed
+    slow action cancelled: true
+    ping after cancel: ok
+    ping after unknown cancel: ok
+    keep: succeeded
+    slow output exists: false
+    keep output: keep
+    only: failed
+    only action cancelled: true
+    after: succeeded
+    after output: after |}]
 ;;
 
 let%expect_test "progress after --stop-on-first-error" =

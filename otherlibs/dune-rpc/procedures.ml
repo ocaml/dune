@@ -140,6 +140,12 @@ module Public = struct
     Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
   ;;
 
+  let cancel_request =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string "cancel-request")
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1 ]
+  ;;
+
   module Action_plugin = struct
     module Build_deps = struct
       type t =
@@ -437,6 +443,7 @@ module Builtin = struct
     ; request Public.get_concurrency
     ; request Public.set_concurrency
     ; request Public.build
+    ; notification Public.cancel_request
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

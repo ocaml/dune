@@ -251,12 +251,58 @@ let%expect_test "help overlay intercepts keys without leaking to background pane
     printfn "help dismissed: %b" (not (has_text after_m "Press 'q'"));
     printfn "diagnostic still expanded: %b" (has_text after_m "First error");
     printfn "quit called: %b" !quit_called);
+  List.iter
+    [ 40, 12; 8, 3 ]
+    ~f:(fun size ->
+      with_view ~size (fun ~state:_ ~renderer ~sample ~quit_called:_ ->
+        let before = sample () in
+        ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+        let opened = sample () in
+        printfn
+          "%dx%d opened: %b"
+          (fst size)
+          (snd size)
+          (not (List.equal String.equal before opened));
+        printfn
+          "%dx%d key handled: %b"
+          (fst size)
+          (snd size)
+          (Renderer.dispatch_key renderer (`ASCII 'x', []) = `Handled);
+        let after_key = sample () in
+        printfn
+          "%dx%d restored after key: %b"
+          (fst size)
+          (snd size)
+          (List.equal String.equal before after_key);
+        ignore (Renderer.dispatch_key renderer (`ASCII '?', []));
+        ignore (sample ());
+        printfn
+          "%dx%d click handled: %b"
+          (fst size)
+          (snd size)
+          (Renderer.dispatch_mouse renderer (`Press `Left, (0, 0), []) = `Handled);
+        let after_click = sample () in
+        printfn
+          "%dx%d restored after click: %b"
+          (fst size)
+          (snd size)
+          (List.equal String.equal before after_click)));
   [%expect
     {|
     help visible: true
     help dismissed: true
     diagnostic still expanded: true
-    quit called: false |}]
+    quit called: false
+    40x12 opened: true
+    40x12 key handled: true
+    40x12 restored after key: true
+    40x12 click handled: true
+    40x12 restored after click: true
+    8x3 opened: true
+    8x3 key handled: true
+    8x3 restored after key: true
+    8x3 click handled: true
+    8x3 restored after click: true |}]
 ;;
 
 let%expect_test "diagnostic collapse state follows diagnostic id across add and remove" =

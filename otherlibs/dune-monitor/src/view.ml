@@ -1457,351 +1457,58 @@ let toast_bar ~state ~term_size =
       ]
 ;;
 
-module Workspace_switcher = struct
+module Modal = struct
   type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
+    | None
+    | Help
+    | Workspaces of { selected : int }
+    | Shutdown_confirm
+    | Server_info
+    | Build_prompt of
+        { input : string
+        ; preset : int option
+        }
+
+  type state =
+    { active : t Lwd.var
+    ; focus : Nottui.Focus.handle
     }
 
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let selected_idx = Lwd.var 0 in
-    let focus_handle = Nottui.Focus.make () in
-    let latest_workspaces = ref ([] : Workspace_registry.Instance.t list) in
-    let set_enabled value =
-      if value
-      then (
-        Lwd.set selected_idx 0;
-        Nottui.Focus.request focus_handle)
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
-    in
-    let open_ () =
-      Monitor_state.request_workspaces_refresh state;
-      set_enabled true
-    in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ workspaces = Monitor_state.workspaces state
-      and+ active_root = Monitor_state.workspace_root state
-      and+ sel = Lwd.get selected_idx
-      and+ size = term_size in
-      latest_workspaces := workspaces;
-      if not is_enabled
-      then Ui.empty
-      else (
-        let n = List.length workspaces in
-        let sel = if n = 0 then 0 else max 0 (min sel (n - 1)) in
-        let body_lines =
-          match workspaces with
-          | [] -> [ I.string dim_attr "No running Dune RPC instances found." ]
-          | ws ->
-            List.mapi ws ~f:(fun i (inst : Workspace_registry.Instance.t) ->
-              let is_sel = i = sel in
-              let is_active =
-                match active_root with
-                | Some root -> Path.External.equal root inst.root
-                | None -> false
-              in
-              let prefix = if is_sel then "> " else "  " in
-              let active_tag = if is_active then " [active]" else "" in
-              let text =
-                Printf.sprintf
-                  "%s%s (pid %d)%s"
-                  prefix
-                  (Path.External.to_string inst.root)
-                  (Pid.to_int inst.pid)
-                  active_tag
-                |> Drawing.sanitize_string
-              in
-              let attr =
-                if is_sel then active_tab_attr else if is_active then ok_attr else A.empty
-              in
-              I.string attr text)
-        in
-        let footer = I.string dim_attr "j/k move, Enter switch, r refresh, Esc close" in
-        let image =
-          I.vcat (body_lines @ [ I.string A.empty ""; footer ])
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Workspaces"
-               ~title_attr:helper_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ -> `Handled
-        in
-        let keyboard_handler : Ui.key -> Ui.may_handle = function
-          | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
-            set_enabled false;
-            `Handled
-          | (`Arrow `Down | `ASCII 'j'), _ ->
-            let count = List.length !latest_workspaces in
-            if count > 0
-            then (
-              let cur = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
-              Lwd.set selected_idx ((cur + 1) mod count));
-            `Handled
-          | (`Arrow `Up | `ASCII 'k'), _ ->
-            let count = List.length !latest_workspaces in
-            if count > 0
-            then (
-              let cur = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
-              Lwd.set selected_idx ((cur - 1 + count) mod count));
-            `Handled
-          | `ASCII 'r', _ ->
-            Monitor_state.request_workspaces_refresh state;
-            `Handled
-          | `Enter, _ ->
-            let ws = !latest_workspaces in
-            let count = List.length ws in
-            if count > 0
-            then (
-              let idx = max 0 (min (Lwd.peek selected_idx) (count - 1)) in
-              Option.iter (List.nth ws idx) ~f:(fun inst ->
-                Monitor_state.request_workspace_switch state inst));
-            set_enabled false;
-            `Handled
-          | _ -> `Handled
-        in
-        Ui.atom image
-        |> Ui.mouse_area mouse_handler
-        |> Ui.keyboard_area ~focus keyboard_handler)
-    in
-    { ui; open_; close }
-  ;;
-end
+  let create () = { active = Lwd.var None; focus = Nottui.Focus.make () }
 
-module Shutdown_confirm = struct
-  type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
-    ; is_enabled : unit -> bool
-    ; handle_key : Ui.key -> Ui.may_handle
-    }
-
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let focus_handle = Nottui.Focus.make () in
-    let set_enabled value =
-      if value
-      then Nottui.Focus.request focus_handle
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
-    in
-    let open_ () =
-      set_enabled true;
-      Monitor_state.set_toast
-        state
-        (Some
-           { Monitor_state.Toast.kind = Error
-           ; message =
-               "Press 'X' again to shut down Dune server, any other key to cancel."
-           })
-    in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let is_enabled () = Lwd.peek enabled in
-    let cancel () =
-      set_enabled false;
-      Monitor_state.set_toast
-        state
-        (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." })
-    in
-    let handle_key : Ui.key -> Ui.may_handle = function
-      | `ASCII 'X', _ ->
-        set_enabled false;
-        Monitor_state.enqueue_action state Shutdown;
-        `Handled
-      | _ ->
-        cancel ();
-        `Handled
-    in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ size = term_size in
-      if not is_enabled
-      then Ui.empty
-      else (
-        let image =
-          I.vcat
-            [ I.string error_attr "Press 'X' again to shut down Dune server."
-            ; I.string dim_attr "Press any other key or click to cancel."
-            ]
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Confirm Shutdown"
-               ~title_attr:error_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ ->
-            cancel ();
-            `Handled
-        in
-        Ui.atom image |> Ui.mouse_area mouse_handler |> Ui.keyboard_area ~focus handle_key)
-    in
-    { ui; open_; close; is_enabled; handle_key }
-  ;;
-end
-
-module Server_info_modal = struct
-  type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
-    }
-
-  let field_line label value =
-    I.hcat
-      [ I.string helper_attr (label ^ ": ")
-      ; I.string A.empty (Drawing.sanitize_string value)
-      ]
+  let open_ t modal =
+    Nottui.Focus.request t.focus;
+    Lwd.set t.active modal
   ;;
 
-  let bool_flag b = if b then "on" else "off"
-
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let focus_handle = Nottui.Focus.make () in
-    let set_enabled value =
-      if value
-      then Nottui.Focus.request focus_handle
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
-    in
-    let open_ () =
-      Monitor_state.request_server_info_refresh state;
-      set_enabled true
-    in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ server_info = Monitor_state.server_info state
-      and+ summary = Monitor_state.trace_summary state
-      and+ size = term_size in
-      if not is_enabled
-      then Ui.empty
-      else (
-        let trace_lines =
-          match summary.server_info with
-          | None -> []
-          | Some { version; pid; root } ->
-            let dune_parts =
-              List.filter_opt
-                [ version
-                ; Option.map pid ~f:(fun p -> Printf.sprintf "pid %d" (Pid.to_int p))
-                ]
-            in
-            List.filter_opt
-              [ (match dune_parts with
-                 | [] -> None
-                 | ps -> Some (field_line "Dune" (String.concat ~sep:", " ps)))
-              ; Option.map root ~f:(field_line "Root")
-              ]
-        in
-        let rpc_lines =
-          match server_info with
-          | None ->
-            [ I.string
-                dim_attr
-                "Server info unavailable (not connected or unsupported by server)."
-            ]
-          | Some
-              { Dune_rpc.Private.Server_info.watch_mode
-              ; concurrency
-              ; auto_promote
-              ; stop_on_first_error
-              ; contexts
-              ; clients
-              } ->
-            let contexts_str =
-              match contexts with
-              | [] -> "none"
-              | ctxs ->
-                List.map
-                  ctxs
-                  ~f:(fun { Dune_rpc.Private.Server_info.Context.name; profile } ->
-                    Printf.sprintf "%s (%s)" name profile)
-                |> String.concat ~sep:", "
-            in
-            let flags_str =
-              Printf.sprintf
-                "auto-promote=%s, stop-on-first-error=%s"
-                (bool_flag auto_promote)
-                (bool_flag stop_on_first_error)
-            in
-            let client_lines =
-              match clients with
-              | [] -> [ field_line "Clients (0)" "none" ]
-              | cs ->
-                let header =
-                  I.string helper_attr (Printf.sprintf "Clients (%d):" (List.length cs))
-                in
-                let items =
-                  List.map cs ~f:(fun c ->
-                    I.string user_feedback_attr ("  - " ^ Drawing.sanitize_string c))
-                in
-                header :: items
-            in
-            [ field_line "Mode" (watch_mode_label watch_mode)
-            ; field_line "Concurrency" (Printf.sprintf "-j %d" concurrency)
-            ; field_line "Flags" flags_str
-            ; field_line "Contexts" contexts_str
-            ]
-            @ client_lines
-        in
-        let footer = I.string dim_attr "r refresh, I/Esc/q or click to close" in
-        let image =
-          I.vcat (trace_lines @ rpc_lines @ [ I.string A.empty ""; footer ])
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Server Info"
-               ~title_attr:helper_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ ->
-            set_enabled false;
-            `Handled
-        in
-        let keyboard_handler : Ui.key -> Ui.may_handle = function
-          | (`Escape | `ASCII 'I' | `ASCII 'q'), _ ->
-            set_enabled false;
-            `Handled
-          | `ASCII 'r', _ ->
-            Monitor_state.request_server_info_refresh state;
-            `Handled
-          | _ -> `Handled
-        in
-        Ui.atom image
-        |> Ui.mouse_area mouse_handler
-        |> Ui.keyboard_area ~focus keyboard_handler)
-    in
-    { ui; open_; close }
+  let close t =
+    Nottui.Focus.release t.focus;
+    Lwd.set t.active None
   ;;
-end
 
-module Build_prompt = struct
-  type t =
-    { ui : Ui.t Lwd.t
-    ; open_ : unit -> unit
-    ; close : unit -> unit
-    }
+  let set t modal = Lwd.set t.active modal
+  let peek t = Lwd.peek t.active
 
-  let presets = [| "@check"; "@all"; "@runtest"; "@doc"; "@install" |]
+  let help_screen_lines =
+    [ "Press 'q' to quit"
+    ; "Press '?' to toggle this screen"
+    ; "Press 1-4 to select a pane, Tab for next, Shift-Tab for previous"
+    ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
+    ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
+    ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
+    ; "Trace: Space pause/resume, 'c' cycle category filter"
+    ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
+    ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
+    ; "Concurrency: '+'/'-' adjust concurrency (-j)"
+    ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
+    ]
+  ;;
+
+  let build_presets = [| "@check"; "@all"; "@runtest"; "@doc"; "@install" |]
 
   let render_presets ~selected =
     let items =
-      Array.to_list presets
+      Array.to_list build_presets
       |> List.mapi ~f:(fun i name ->
         let attr =
           match selected with
@@ -1813,176 +1520,352 @@ module Build_prompt = struct
     I.hcat (I.string dim_attr " " :: items)
   ;;
 
-  let make ~state ~term_size =
-    let enabled = Lwd.var false in
-    let input = Lwd.var "" in
-    let selected_preset = Lwd.var None in
-    let focus_handle = Nottui.Focus.make () in
-    let set_enabled value =
-      if value
-      then (
-        Lwd.set input "";
-        Lwd.set selected_preset None;
-        Nottui.Focus.request focus_handle)
-      else Nottui.Focus.release focus_handle;
-      Lwd.set enabled value
+  let field_line label value =
+    I.hcat
+      [ I.string helper_attr (label ^ ": ")
+      ; I.string A.empty (Drawing.sanitize_string value)
+      ]
+  ;;
+
+  let bool_flag b = if b then "on" else "off"
+
+  let open_shutdown_confirm t ~state =
+    open_ t Shutdown_confirm;
+    Monitor_state.set_toast
+      state
+      (Some
+         { Monitor_state.Toast.kind = Error
+         ; message = "Press 'X' again to shut down Dune server, any other key to cancel."
+         })
+  ;;
+
+  let cancel_shutdown t ~state =
+    close t;
+    Monitor_state.set_toast
+      state
+      (Some { Monitor_state.Toast.kind = Info; message = "Shutdown cancelled." })
+  ;;
+
+  let handle_shutdown_key t ~state : Ui.key -> Ui.may_handle = function
+    | `ASCII 'X', _ ->
+      close t;
+      Monitor_state.enqueue_action state Shutdown;
+      `Handled
+    | _ ->
+      cancel_shutdown t ~state;
+      `Handled
+  ;;
+
+  let consume_mouse ~x:_ ~y:_ = function
+    | `Left | `Middle | `Right | `Scroll _ -> `Handled
+  ;;
+
+  let close_on_mouse t ~x:_ ~y:_ = function
+    | `Left | `Middle | `Right | `Scroll _ ->
+      close t;
+      `Handled
+  ;;
+
+  let ui t ~state ~term_size =
+    let frame spec =
+      let+ focus = Nottui.Focus.status t.focus
+      and+ size = term_size
+      and+ title, title_attr, body, mouse_handler, keyboard_handler = spec in
+      body
+      |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
+      |> Drawing.centered_box ~attr:divider_attr ~title ~title_attr ~size
+      |> Ui.atom
+      |> Ui.mouse_area mouse_handler
+      |> Ui.keyboard_area ~focus keyboard_handler
     in
-    let open_ () = set_enabled true in
-    let close () = if Lwd.peek enabled then set_enabled false in
-    let select_preset idx =
-      Lwd.set selected_preset (Some idx);
-      Lwd.set input presets.(idx)
-    in
-    let ui =
-      let+ is_enabled = Lwd.get enabled
-      and+ focus = Nottui.Focus.status focus_handle
-      and+ text = Lwd.get input
-      and+ preset = Lwd.get selected_preset
-      and+ size = term_size in
-      if not is_enabled
-      then Ui.empty
-      else (
-        let prompt_line =
-          I.hcat
-            [ I.string helper_attr "Target(s): "
-            ; I.string user_feedback_attr text
-            ; I.string active_tab_attr "_"
-            ]
-        in
-        let presets_header = I.string dim_attr "Presets (Tab / Up/Down):" in
-        let presets_line = render_presets ~selected:preset in
-        let footer = I.string dim_attr "Enter build, Ctrl-U clear, Esc cancel" in
-        let image =
-          I.vcat
-            [ prompt_line
-            ; I.string A.empty ""
-            ; presets_header
-            ; presets_line
-            ; I.string A.empty ""
-            ; footer
-            ]
-          |> I.pad ~l:1 ~r:1 ~t:1 ~b:1
-          |> Drawing.centered_box
-               ~attr:divider_attr
-               ~title:"Build Targets"
-               ~title_attr:helper_attr
-               ~size
-        in
-        let mouse_handler ~x:_ ~y:_ = function
-          | `Left | `Middle | `Right | `Scroll _ -> `Handled
-        in
-        let keyboard_handler : Ui.key -> Ui.may_handle = function
-          | `Escape, _ ->
-            set_enabled false;
-            `Handled
-          | `Enter, _ ->
-            let targets = String.extract_blank_separated_words (Lwd.peek input) in
-            (match targets with
-             | [] -> `Handled
-             | targets ->
-               set_enabled false;
-               Monitor_state.enqueue_action state (Build_targets targets);
-               `Handled)
-          | `Backspace, _ ->
-            Lwd.set input (backspace_utf_8 (Lwd.peek input));
-            Lwd.set selected_preset None;
-            `Handled
-          | `ASCII 'u', [ `Ctrl ] ->
-            Lwd.set input "";
-            Lwd.set selected_preset None;
-            `Handled
-          | (`Tab | `Arrow `Down), _ ->
-            let n = Array.length presets in
-            let next =
-              match Lwd.peek selected_preset with
-              | None -> 0
-              | Some i -> (i + 1) mod n
-            in
-            select_preset next;
-            `Handled
-          | `Arrow `Up, _ ->
-            let n = Array.length presets in
-            let next =
-              match Lwd.peek selected_preset with
-              | None -> n - 1
-              | Some i -> (i - 1 + n) mod n
-            in
-            select_preset next;
-            `Handled
-          | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
-            Lwd.set input (Lwd.peek input ^ String.make 1 c);
-            Lwd.set selected_preset None;
-            `Handled
-          | `Uchar uchar, [] ->
-            Lwd.set input (append_uchar (Lwd.peek input) uchar);
-            Lwd.set selected_preset None;
-            `Handled
-          | _ -> `Handled
-        in
-        Ui.atom image
-        |> Ui.mouse_area mouse_handler
-        |> Ui.keyboard_area ~focus keyboard_handler)
-    in
-    { ui; open_; close }
+    let* modal = Lwd.get t.active in
+    match modal with
+    | None -> Lwd.return Ui.empty
+    | Help ->
+      let img = List.map help_screen_lines ~f:(I.string helper_attr) |> I.vcat in
+      let body =
+        I.vcat
+          [ img
+          ; I.string A.empty ""
+          ; I.string helper_attr "🐪 Developed by the Dune team 🐪"
+            |> I.hsnap ~align:`Middle (I.width img)
+          ]
+      in
+      let keyboard_handler : Ui.key -> Ui.may_handle =
+        fun _ ->
+        close t;
+        `Handled
+      in
+      frame (Lwd.return ("Help", helper_attr, body, close_on_mouse t, keyboard_handler))
+    | Workspaces { selected } ->
+      frame
+        (let+ workspaces = Monitor_state.workspaces state
+         and+ active_root = Monitor_state.workspace_root state in
+         let n = List.length workspaces in
+         let sel = if n = 0 then 0 else max 0 (min selected (n - 1)) in
+         let body_lines =
+           match workspaces with
+           | [] -> [ I.string dim_attr "No running Dune RPC instances found." ]
+           | ws ->
+             List.mapi ws ~f:(fun i (inst : Workspace_registry.Instance.t) ->
+               let is_sel = i = sel in
+               let is_active =
+                 match active_root with
+                 | Some root -> Path.External.equal root inst.root
+                 | None -> false
+               in
+               let prefix = if is_sel then "> " else "  " in
+               let active_tag = if is_active then " [active]" else "" in
+               let text =
+                 Printf.sprintf
+                   "%s%s (pid %d)%s"
+                   prefix
+                   (Path.External.to_string inst.root)
+                   (Pid.to_int inst.pid)
+                   active_tag
+                 |> Drawing.sanitize_string
+               in
+               let attr =
+                 if is_sel
+                 then active_tab_attr
+                 else if is_active
+                 then ok_attr
+                 else A.empty
+               in
+               I.string attr text)
+         in
+         let footer = I.string dim_attr "j/k move, Enter switch, r refresh, Esc close" in
+         let body = I.vcat (body_lines @ [ I.string A.empty ""; footer ]) in
+         let current_selected () =
+           match peek t with
+           | Workspaces { selected } -> selected
+           | _ -> selected
+         in
+         let keyboard_handler : Ui.key -> Ui.may_handle = function
+           | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
+             close t;
+             `Handled
+           | (`Arrow `Down | `ASCII 'j'), _ ->
+             let count = List.length workspaces in
+             if count > 0
+             then (
+               let cur = max 0 (min (current_selected ()) (count - 1)) in
+               set t (Workspaces { selected = (cur + 1) mod count }));
+             `Handled
+           | (`Arrow `Up | `ASCII 'k'), _ ->
+             let count = List.length workspaces in
+             if count > 0
+             then (
+               let cur = max 0 (min (current_selected ()) (count - 1)) in
+               set t (Workspaces { selected = (cur - 1 + count) mod count }));
+             `Handled
+           | `ASCII 'r', _ ->
+             Monitor_state.request_workspaces_refresh state;
+             `Handled
+           | `Enter, _ ->
+             let count = List.length workspaces in
+             if count > 0
+             then (
+               let idx = max 0 (min (current_selected ()) (count - 1)) in
+               Option.iter (List.nth workspaces idx) ~f:(fun inst ->
+                 Monitor_state.request_workspace_switch state inst));
+             close t;
+             `Handled
+           | _ -> `Handled
+         in
+         "Workspaces", helper_attr, body, consume_mouse, keyboard_handler)
+    | Shutdown_confirm ->
+      let body =
+        I.vcat
+          [ I.string error_attr "Press 'X' again to shut down Dune server."
+          ; I.string dim_attr "Press any other key or click to cancel."
+          ]
+      in
+      let mouse_handler ~x:_ ~y:_ = function
+        | `Left | `Middle | `Right | `Scroll _ ->
+          cancel_shutdown t ~state;
+          `Handled
+      in
+      frame
+        (Lwd.return
+           ( "Confirm Shutdown"
+           , error_attr
+           , body
+           , mouse_handler
+           , handle_shutdown_key t ~state ))
+    | Server_info ->
+      frame
+        (let+ server_info = Monitor_state.server_info state
+         and+ summary = Monitor_state.trace_summary state in
+         let trace_lines =
+           match summary.server_info with
+           | None -> []
+           | Some { version; pid; root } ->
+             let dune_parts =
+               List.filter_opt
+                 [ version
+                 ; Option.map pid ~f:(fun p -> Printf.sprintf "pid %d" (Pid.to_int p))
+                 ]
+             in
+             List.filter_opt
+               [ (match dune_parts with
+                  | [] -> None
+                  | ps -> Some (field_line "Dune" (String.concat ~sep:", " ps)))
+               ; Option.map root ~f:(field_line "Root")
+               ]
+         in
+         let rpc_lines =
+           match server_info with
+           | None ->
+             [ I.string
+                 dim_attr
+                 "Server info unavailable (not connected or unsupported by server)."
+             ]
+           | Some
+               { Dune_rpc.Private.Server_info.watch_mode
+               ; concurrency
+               ; auto_promote
+               ; stop_on_first_error
+               ; contexts
+               ; clients
+               } ->
+             let contexts_str =
+               match contexts with
+               | [] -> "none"
+               | ctxs ->
+                 List.map
+                   ctxs
+                   ~f:(fun { Dune_rpc.Private.Server_info.Context.name; profile } ->
+                     Printf.sprintf "%s (%s)" name profile)
+                 |> String.concat ~sep:", "
+             in
+             let flags_str =
+               Printf.sprintf
+                 "auto-promote=%s, stop-on-first-error=%s"
+                 (bool_flag auto_promote)
+                 (bool_flag stop_on_first_error)
+             in
+             let client_lines =
+               match clients with
+               | [] -> [ field_line "Clients (0)" "none" ]
+               | cs ->
+                 let header =
+                   I.string helper_attr (Printf.sprintf "Clients (%d):" (List.length cs))
+                 in
+                 let items =
+                   List.map cs ~f:(fun c ->
+                     I.string user_feedback_attr ("  - " ^ Drawing.sanitize_string c))
+                 in
+                 header :: items
+             in
+             [ field_line "Mode" (watch_mode_label watch_mode)
+             ; field_line "Concurrency" (Printf.sprintf "-j %d" concurrency)
+             ; field_line "Flags" flags_str
+             ; field_line "Contexts" contexts_str
+             ]
+             @ client_lines
+         in
+         let footer = I.string dim_attr "r refresh, I/Esc/q or click to close" in
+         let body = I.vcat (trace_lines @ rpc_lines @ [ I.string A.empty ""; footer ]) in
+         let keyboard_handler : Ui.key -> Ui.may_handle = function
+           | (`Escape | `ASCII 'I' | `ASCII 'q'), _ ->
+             close t;
+             `Handled
+           | `ASCII 'r', _ ->
+             Monitor_state.request_server_info_refresh state;
+             `Handled
+           | _ -> `Handled
+         in
+         "Server Info", helper_attr, body, close_on_mouse t, keyboard_handler)
+    | Build_prompt { input; preset } ->
+      let prompt_line =
+        I.hcat
+          [ I.string helper_attr "Target(s): "
+          ; I.string user_feedback_attr input
+          ; I.string active_tab_attr "_"
+          ]
+      in
+      let presets_header = I.string dim_attr "Presets (Tab / Up/Down):" in
+      let presets_line = render_presets ~selected:preset in
+      let footer = I.string dim_attr "Enter build, Ctrl-U clear, Esc cancel" in
+      let body =
+        I.vcat
+          [ prompt_line
+          ; I.string A.empty ""
+          ; presets_header
+          ; presets_line
+          ; I.string A.empty ""
+          ; footer
+          ]
+      in
+      let current () =
+        match peek t with
+        | Build_prompt { input; preset } -> input, preset
+        | _ -> input, preset
+      in
+      let select_preset idx =
+        set t (Build_prompt { input = build_presets.(idx); preset = Some idx })
+      in
+      let keyboard_handler : Ui.key -> Ui.may_handle = function
+        | `Escape, _ ->
+          close t;
+          `Handled
+        | `Enter, _ ->
+          let text, _ = current () in
+          (match String.extract_blank_separated_words text with
+           | [] -> `Handled
+           | targets ->
+             close t;
+             Monitor_state.enqueue_action state (Build_targets targets);
+             `Handled)
+        | `Backspace, _ ->
+          let text, _ = current () in
+          set t (Build_prompt { input = backspace_utf_8 text; preset = None });
+          `Handled
+        | `ASCII 'u', [ `Ctrl ] ->
+          set t (Build_prompt { input = ""; preset = None });
+          `Handled
+        | (`Tab | `Arrow `Down), _ ->
+          let _, cur_preset = current () in
+          let n = Array.length build_presets in
+          let next =
+            match cur_preset with
+            | None -> 0
+            | Some i -> (i + 1) mod n
+          in
+          select_preset next;
+          `Handled
+        | `Arrow `Up, _ ->
+          let _, cur_preset = current () in
+          let n = Array.length build_presets in
+          let next =
+            match cur_preset with
+            | None -> n - 1
+            | Some i -> (i - 1 + n) mod n
+          in
+          select_preset next;
+          `Handled
+        | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
+          let text, _ = current () in
+          set t (Build_prompt { input = text ^ String.make 1 c; preset = None });
+          `Handled
+        | `Uchar uchar, [] ->
+          let text, _ = current () in
+          set t (Build_prompt { input = append_uchar text uchar; preset = None });
+          `Handled
+        | _ -> `Handled
+      in
+      frame
+        (Lwd.return ("Build Targets", helper_attr, body, consume_mouse, keyboard_handler))
   ;;
 end
 
 let document ~state ~term_size ~on_quit =
-  let help_box =
-    let help_screen_lines =
-      [ "Press 'q' to quit"
-      ; "Press '?' to toggle this screen"
-      ; "Press 1-4 to select a pane, Tab for next, Shift-Tab for previous"
-      ; "Navigate: arrows/hjkl, PgUp/PgDn, g/G or Home/End, mouse"
-      ; "Diagnostics: 'n'/'N' select, Enter, 'd' diff, 'o' open, 'm'/'w'"
-      ; "Filter Diagnostics/Trace: '/' search, Enter apply, Esc clear"
-      ; "Trace: Space pause/resume, 'c' cycle category filter"
-      ; "Jobs/Builds: 'n'/'N' select row, Enter toggle details"
-      ; "Actions: 'b' build, 'p' promote, 'P' promote all, 'f' fmt, 't' runtest"
-      ; "Concurrency: '+'/'-' adjust concurrency (-j)"
-      ; "Server: 'I' info, 'W' workspaces, 'r' flush watcher, 'X' (twice) shutdown"
-      ]
-    in
-    Help_box.make ~helper_attr ~divider_attr ~help_screen_lines ~term_size
-  in
-  let workspace_switcher = Workspace_switcher.make ~state ~term_size in
-  let shutdown_confirm = Shutdown_confirm.make ~state ~term_size in
-  let server_info_modal = Server_info_modal.make ~state ~term_size in
-  let build_prompt = Build_prompt.make ~state ~term_size in
+  let modal = Modal.create () in
   let toggle_help () =
-    workspace_switcher.close ();
-    shutdown_confirm.close ();
-    server_info_modal.close ();
-    build_prompt.close ();
-    help_box.toggle ()
-  in
-  let open_workspace_switcher () =
-    help_box.close ();
-    shutdown_confirm.close ();
-    server_info_modal.close ();
-    build_prompt.close ();
-    workspace_switcher.open_ ()
-  in
-  let open_shutdown_confirm () =
-    help_box.close ();
-    workspace_switcher.close ();
-    server_info_modal.close ();
-    build_prompt.close ();
-    shutdown_confirm.open_ ()
-  in
-  let open_server_info () =
-    help_box.close ();
-    workspace_switcher.close ();
-    shutdown_confirm.close ();
-    build_prompt.close ();
-    server_info_modal.open_ ()
-  in
-  let open_build_prompt () =
-    help_box.close ();
-    workspace_switcher.close ();
-    shutdown_confirm.close ();
-    server_info_modal.close ();
-    build_prompt.open_ ()
+    match Modal.peek modal with
+    | Help -> Modal.close modal
+    | _ -> Modal.open_ modal Help
   in
   let diagnostics_view = Diagnostics_view.make ~state ~term_size in
   let jobs_view = Jobs_view.make ~state ~term_size in
@@ -1996,11 +1879,7 @@ let document ~state ~term_size ~on_quit =
     | Trace -> trace_view
     | Builds -> builds_view
   in
-  let+ help_ui = help_box.ui
-  and+ switcher_ui = workspace_switcher.ui
-  and+ shutdown_ui = shutdown_confirm.ui
-  and+ server_info_ui = server_info_modal.ui
-  and+ build_prompt_ui = build_prompt.ui
+  let+ modal_ui = Modal.ui modal ~state ~term_size
   and+ status_bar = status_bar ~state ~term_size ~toggle_help
   and+ tab_bar = tab_bar ~state ~term_size
   and+ toast_ui = toast_bar ~state ~term_size
@@ -2014,90 +1893,85 @@ let document ~state ~term_size ~on_quit =
     Monitor_state.set_toast state (Some { Monitor_state.Toast.kind = Error; message })
   in
   let keyboard_handler key =
-    if shutdown_confirm.is_enabled ()
-    then shutdown_confirm.handle_key key
-    else (
-      match key with
-      | `ASCII 'q', _ ->
-        on_quit ();
-        `Handled
-      | `ASCII '?', _ ->
-        toggle_help ();
-        `Handled
-      | `ASCII '1', _ ->
-        Monitor_state.set_active_tab state Diagnostics;
-        `Handled
-      | `ASCII '2', _ ->
-        Monitor_state.set_active_tab state Jobs;
-        `Handled
-      | `ASCII '3', _ ->
-        Monitor_state.set_active_tab state Trace;
-        `Handled
-      | `ASCII '4', _ ->
-        Monitor_state.set_active_tab state Builds;
-        `Handled
-      | `Tab, [ `Shift ] ->
-        Monitor_state.previous_tab state;
-        `Handled
-      | `Tab, _ ->
-        Monitor_state.next_tab state;
-        `Handled
-      | `ASCII 'b', _ ->
-        open_build_prompt ();
-        `Handled
-      | `ASCII 'P', _ ->
-        Monitor_state.enqueue_action state Promote_all;
-        `Handled
-      | `ASCII 'f', _ ->
-        Monitor_state.enqueue_action state Format;
-        `Handled
-      | `ASCII 't', _ ->
-        Monitor_state.enqueue_action state Runtest;
-        `Handled
-      | `ASCII 'r', _ ->
-        Monitor_state.enqueue_action state Flush_file_watcher;
-        `Handled
-      | `ASCII 'I', _ ->
-        open_server_info ();
-        `Handled
-      | `ASCII '+', _ ->
-        (match Monitor_state.current_concurrency state with
-         | None -> show_concurrency_unavailable ()
-         | Some concurrency ->
-           Monitor_state.enqueue_action state (Set_concurrency (concurrency + 1)));
-        `Handled
-      | `ASCII '-', _ ->
-        (match Monitor_state.current_concurrency state with
-         | None -> show_concurrency_unavailable ()
-         | Some concurrency ->
-           if concurrency <= 1
-           then
-             Monitor_state.set_toast
-               state
-               (Some
-                  { Monitor_state.Toast.kind = Info
-                  ; message = "Concurrency is already at minimum (-j 1)."
-                  })
-           else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
-        `Handled
-      | `ASCII 'W', _ ->
-        open_workspace_switcher ();
-        `Handled
-      | `ASCII 'X', _ ->
-        open_shutdown_confirm ();
-        `Handled
-      | `Escape, _ ->
-        Monitor_state.set_toast state None;
-        `Handled
-      | _ -> `Unhandled)
+    match Modal.peek modal with
+    | Shutdown_confirm -> Modal.handle_shutdown_key modal ~state key
+    | _ ->
+      (match key with
+       | `ASCII 'q', _ ->
+         on_quit ();
+         `Handled
+       | `ASCII '?', _ ->
+         toggle_help ();
+         `Handled
+       | `ASCII '1', _ ->
+         Monitor_state.set_active_tab state Diagnostics;
+         `Handled
+       | `ASCII '2', _ ->
+         Monitor_state.set_active_tab state Jobs;
+         `Handled
+       | `ASCII '3', _ ->
+         Monitor_state.set_active_tab state Trace;
+         `Handled
+       | `ASCII '4', _ ->
+         Monitor_state.set_active_tab state Builds;
+         `Handled
+       | `Tab, [ `Shift ] ->
+         Monitor_state.previous_tab state;
+         `Handled
+       | `Tab, _ ->
+         Monitor_state.next_tab state;
+         `Handled
+       | `ASCII 'b', _ ->
+         Modal.open_ modal (Build_prompt { input = ""; preset = None });
+         `Handled
+       | `ASCII 'P', _ ->
+         Monitor_state.enqueue_action state Promote_all;
+         `Handled
+       | `ASCII 'f', _ ->
+         Monitor_state.enqueue_action state Format;
+         `Handled
+       | `ASCII 't', _ ->
+         Monitor_state.enqueue_action state Runtest;
+         `Handled
+       | `ASCII 'r', _ ->
+         Monitor_state.enqueue_action state Flush_file_watcher;
+         `Handled
+       | `ASCII 'I', _ ->
+         Monitor_state.request_server_info_refresh state;
+         Modal.open_ modal Server_info;
+         `Handled
+       | `ASCII '+', _ ->
+         (match Monitor_state.current_concurrency state with
+          | None -> show_concurrency_unavailable ()
+          | Some concurrency ->
+            Monitor_state.enqueue_action state (Set_concurrency (concurrency + 1)));
+         `Handled
+       | `ASCII '-', _ ->
+         (match Monitor_state.current_concurrency state with
+          | None -> show_concurrency_unavailable ()
+          | Some concurrency ->
+            if concurrency <= 1
+            then
+              Monitor_state.set_toast
+                state
+                (Some
+                   { Monitor_state.Toast.kind = Info
+                   ; message = "Concurrency is already at minimum (-j 1)."
+                   })
+            else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
+         `Handled
+       | `ASCII 'W', _ ->
+         Monitor_state.request_workspaces_refresh state;
+         Modal.open_ modal (Workspaces { selected = 0 });
+         `Handled
+       | `ASCII 'X', _ ->
+         Modal.open_shutdown_confirm modal ~state;
+         `Handled
+       | `Escape, _ ->
+         Monitor_state.set_toast state None;
+         `Handled
+       | _ -> `Unhandled)
   in
-  Ui.zcat
-    [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]
-    ; switcher_ui
-    ; server_info_ui
-    ; build_prompt_ui
-    ; help_ui
-    ; shutdown_ui
-    ]
+  Ui.zcat [ Ui.vcat [ status_bar; tab_bar; toast_ui; pane ]; modal_ui ]
   |> Ui.keyboard_area keyboard_handler
 ;;

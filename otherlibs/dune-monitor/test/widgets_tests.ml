@@ -1,15 +1,10 @@
 open Stdune
 open Test_helpers
 module Scrollbox = Dune_monitor.Scrollbox
-module Help_box = Dune_monitor.Help_box
 module Renderer = Nottui.Renderer
 module Ui = Nottui.Ui
 module I = Notty.I
 module A = Notty.A
-
-let plain_image image =
-  render_plain_rows ~size:(I.width image, I.height image) image |> String.concat ~sep:""
-;;
 
 let print_image ((width, height) as size) image =
   Test_helpers.print_image ~size (I.zcat [ image; I.char A.empty ' ' width height ])
@@ -536,56 +531,6 @@ let%expect_test "dragging on short tracks" =
     start again: b |#|
     past end: b |#|
     |}]
-;;
-
-let%expect_test "help toggles and dismisses on keyboard and mouse input" =
-  List.iter
-    [ 40, 12; 8, 3 ]
-    ~f:(fun (width, height) ->
-      let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (width, height)) in
-      let { Help_box.ui; toggle; close = _ } =
-        Help_box.make
-          ~helper_attr:A.empty
-          ~divider_attr:A.empty
-          ~help_screen_lines:[ "Help goes here" ]
-          ~term_size:(Lwd.get term_size)
-      in
-      let root = Lwd.observe ui in
-      let renderer = Renderer.make () in
-      let draw () =
-        let image = stabilize_ui renderer (width, height) root in
-        printfn "hidden: %b" (String.is_empty (String.trim (plain_image image)))
-      in
-      draw ();
-      toggle ();
-      draw ();
-      printfn
-        "key handled: %b"
-        (Renderer.dispatch_key renderer (`ASCII 'x', []) = `Handled);
-      draw ();
-      toggle ();
-      draw ();
-      printfn
-        "click handled: %b"
-        (Renderer.dispatch_mouse renderer (`Press `Left, (0, 0), []) = `Handled);
-      draw ();
-      Lwd.quick_release root);
-  [%expect
-    {|
-    hidden: true
-    hidden: false
-    key handled: true
-    hidden: true
-    hidden: false
-    click handled: true
-    hidden: true
-    hidden: true
-    hidden: false
-    key handled: true
-    hidden: true
-    hidden: false
-    click handled: true
-    hidden: true |}]
 ;;
 
 let%expect_test "single scrollbars and cross-axis scrollbar visibility" =

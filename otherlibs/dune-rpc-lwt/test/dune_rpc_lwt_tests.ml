@@ -281,7 +281,7 @@ let%expect_test "Where.get returns Ok None when rpc socket does not exist" =
       | Error (Unix.Unix_error (Unix.ENOENT, _, _)) -> print_endline "Error ENOENT"
       | Error exn -> printfn "Error %s" (Printexc.to_string exn));
      Lwt.return_unit);
-  [%expect {| Error ENOENT |}]
+  [%expect {| Ok None |}]
 ;;
 
 let%expect_test "connect_chan resolves hostnames" =
@@ -311,7 +311,7 @@ let%expect_test "connect_chan resolves hostnames" =
                printfn "error: %s" (Printexc.to_string exn);
                Lwt.return_unit))
        (fun () -> Lwt_unix.close server));
-  [%expect {| error: Failure("inet_addr_of_string") |}]
+  [%expect {| connected |}]
 ;;
 
 let%expect_test "connect_chan supports long Unix socket paths" =
@@ -363,7 +363,7 @@ let%expect_test "connect_chan supports long Unix socket paths" =
                 | _ -> printfn "error: %s" (Printexc.to_string exn));
                Lwt.return_unit))
        (fun () -> Lwt_unix.close server));
-  [%expect {| error: path too long |}]
+  [%expect {| connected |}]
 ;;
 
 let%expect_test "concurrent Client.Batch.submit does not interleave" =

@@ -64,6 +64,8 @@ The Rocq theory stanza is very similar in form to the OCaml
      (name <module_prefix>)
      (package <package>)
      (synopsis <text>)
+     (enabled_if <blang expression>)
+     (boot)
      (modules <ordered_set_lang>)
      (plugins <ocaml_plugins>)
      (flags <rocq_flags>)
@@ -228,6 +230,21 @@ The semantics of the fields are:
   all of them. This feature is however limited in two ways: it is incompatible
   with the ``(modules_flags ...)`` field, and it cannot be used for two Rocq
   theories declared in the same directory.
+
+.. describe:: (synopsis <text>)
+
+   Provides a short description of the theory.
+
+.. describe:: (enabled_if <blang expression>)
+
+   Dune generates build and install rules for the theory only when the
+   :doc:`Boolean expression </reference/boolean-language>` evaluates to
+   ``true``. The default is ``true``.
+
+.. describe:: (boot)
+
+   Marks this theory as the core library that provides the prelude (see
+   :ref:`rocq-stdlib`). A boot theory cannot depend on other Rocq theories.
 
 Rocq Dependencies
 ~~~~~~~~~~~~~~~~~
@@ -503,9 +520,14 @@ process by using the ``rocq.extraction`` stanza:
    upgrading from ``0.12`` should replace ``(extracted_modules M1 ... Mn)``
    with ``(extracted_files M1.ml M1.mli ... Mn.ml Mn.mli)``.
 
-- ``<optional-fields>`` are ``flags``, ``no_corelib``, ``theories``, and
-  ``plugins``. All of these fields have the same meaning as in the
-  ``rocq.theory`` stanza.
+- ``<optional-fields>`` are ``flags``, ``no_corelib``, ``theories``,
+  ``plugins``, and ``mode``. These fields have the same meaning as in
+  :ref:`rocq-theory`.
+
+.. describe:: (mode <rocq_build_mode>)
+
+   Selects the build mode (``vo`` or ``vos``) for the Rocq source named by
+   ``prelude``.
 
 The extracted sources can then be used in ``executable`` or ``library`` stanzas
 as any other sources.
@@ -533,8 +555,12 @@ stanza:
     (rocq.pp
      (modules <ordered_set_lang>))
 
-This will run ``rocq pp-mlg`` on all the ``.mlg`` files in
-``<ordered_set_lang>``.
+.. describe:: (modules <ordered_set_lang>)
+
+   Selects the files to preprocess with ``rocq pp-mlg`` using the
+   :doc:`/reference/ordered-set-language`. Write filenames without the
+   ``.mlg`` extension. The default, ``:standard``, selects all ``.mlg``
+   files in the current directory.
 
 .. _rocq-examples:
 

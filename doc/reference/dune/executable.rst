@@ -157,11 +157,9 @@ files for executables. See
 Linking Modes
 ~~~~~~~~~~~~~
 
-The ``modes`` field allows selecting which linking modes will be used to link
-executables. Most modes are pairs ``(<compilation-mode> <binary-kind>)``, where
-``<compilation-mode>`` describes whether the bytecode or native code backend of
-the OCaml compiler should be used and ``<binary-kind>`` describes what kind of
-file should be produced. The special mode ``byte_complete`` is described below.
+Use ``modes`` to choose which files Dune builds. Most modes are pairs
+``(<compilation-mode> <binary-kind>)`` that select the compiler backend and
+output format. The special mode ``byte_complete`` is described below.
 
 ``<compilation-mode>`` must be ``byte``, ``native``, or ``best``, where ``best``
 is ``native`` with a fallback to bytecode when native compilation isn't
@@ -169,7 +167,7 @@ available.
 
 ``<binary-kind>`` is one of:
 
-- ``c`` for producing OCaml bytecode embedded in a C file
+- ``c`` for embedding OCaml bytecode in a C file (use ``(byte c)``)
 - ``exe`` for normal executables
 - ``object`` for producing static object files that can be manually linked into
   C applications
@@ -178,7 +176,7 @@ available.
   non-OCaml application.
 - ``js`` for producing JavaScript from bytecode executables, see
   :doc:`/reference/dune-project/explicit_js_mode`.
-- ``wasm`` for producing JavaScript from bytecode executables.
+- ``wasm`` for producing Wasm modules and a JavaScript loader.
 - ``plugin`` for producing a plugin (``.cmxs`` if native or ``.cma`` if
   bytecode).
 
@@ -193,7 +191,6 @@ executables and native shared objects:
 
 Additionally, you can use the following shorthands:
 
-- ``c`` for ``(byte c)``
 - ``exe`` for ``(best exe)``
 - ``object`` for ``(best object)``
 - ``shared_object`` for ``(best shared_object)``
@@ -203,19 +200,16 @@ Additionally, you can use the following shorthands:
 - ``wasm`` for ``(byte wasm)``
 - ``plugin`` for ``(best plugin)``
 
-For instance, the following ``modes`` fields are all equivalent:
+These two forms are equivalent:
 
 .. code:: dune
 
-   (modes (exe object shared_object))
-   (modes ((best exe)
-           (best object)
-           (best shared_object)))
+   (modes exe object shared_object)
+   (modes (best exe) (best object) (best shared_object))
 
-Use the special mode ``byte_complete`` for building a bytecode executable as a
-native self-contained executable, i.e., an executable that doesn't require the
-``ocamlrun`` program to run and doesn't require the C stubs to be installed as
-shared object files. This mode has been available since Dune 3.6.
+Use ``byte_complete`` to embed the bytecode runtime and C stubs in the
+executable. You don't need a separate ``ocamlrun`` or shared libraries for
+the stubs.
 
 The extensions for the various linking modes are chosen as follows:
 
@@ -226,7 +220,7 @@ The extensions for the various linking modes are chosen as follows:
      - Extension
    * - ``byte``
      - ``.bc``
-   * - ``native`` or ``best``
+   * - ``native`` or ``exe``
      - ``.exe``
    * - ``byte_complete``
      - ``.bc.exe``
@@ -238,7 +232,7 @@ The extensions for the various linking modes are chosen as follows:
      - ``.bc%{ext_dll}``
    * - ``(native shared_object)`` or ``(best shared_object)``
      - ``%{ext_dll}``
-   * - ``c``
+   * - ``(byte c)``
      - ``.bc.c``
    * - ``js``
      - ``.bc.js``
@@ -256,16 +250,16 @@ object files. Their value depends on the OS. For instance, on Unix
 ``%{ext_obj}`` is usually ``.o`` and ``%{ext_dll}`` is usually ``.so``, while on
 Windows ``%{ext_obj}`` is ``.obj`` and ``%{ext_dll}`` is ``.dll``.
 
-When ``byte`` is specified but neither ``native`` nor ``exe`` is specified,
-Dune also builds a self-contained bytecode executable with the ``.exe``
-extension for compatibility. This is similar to ``byte_complete``, but uses the
-``.exe`` extension rather than ``.bc.exe``. ``.bc`` files require additional
-files at runtime that aren't currently tracked by Dune, so Dune doesn't run
-``.bc`` files during the build. Run the ``.bc.exe`` or ``.exe`` targets instead,
-as these are self-contained.
+If you select ``byte`` but neither ``native`` nor ``exe``, Dune also builds
+a self-contained bytecode executable for compatibility. It uses the ``.exe``
+extension instead of the ``.bc.exe`` extension used by ``byte_complete``.
+Prefer ``.exe`` or ``.bc.exe`` in build rules because ``.bc`` files may
+need additional shared libraries at runtime.
 
-Lastly, note that ``.bc`` executables cannot contain C stubs. If your executable
-contains C stubs you may want to use ``(modes exe)``.
+By default, ``byte`` mode disallows ``foreign_stubs``, ``foreign_archives``,
+and ``extra_objects`` in the executable stanza. Use ``(modes exe)`` instead,
+or put the stubs in a library and depend on it. For static linking in
+``byte`` mode, see :doc:`/reference/foreign-archives`.
 
 .. _jsoo-field:
 

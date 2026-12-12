@@ -138,3 +138,8 @@ val sleep : Time.Span.t -> unit Fiber.t
 val spawn_thread : name:string -> (unit -> unit) -> Thread.t
 val flush_file_watcher : unit -> unit Fiber.t
 val file_watcher : unit -> File_watcher.t option
+
+(** [wait_until_idle ~cancellation] suspends until the fiber loop has no
+    runnable fibers, no pending events, and no in-flight [async] thread-pool
+    tasks. Returns [`Cancelled] immediately if [cancellation] fires first. *)
+val wait_until_idle : cancellation:Fiber.Cancel.t -> [ `Idle | `Cancelled ] Fiber.t

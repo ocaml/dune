@@ -560,3 +560,61 @@ let%expect_test "cancelling a queued Job_slot does not wait for the running job"
     queued Job_slot cancelled
     holder released after Job_slot cancelled |}]
 ;;
+
+let%expect_test "wait_until_idle waits for async tasks and continuations" =
+  let open Fiber.O in
+  go (fun () ->
+    let cancel = Fiber.Cancel.create () in
+    Fiber.fork_and_join_unit
+      (fun () ->
+         let+ res = Scheduler.wait_until_idle ~cancellation:cancel in
+         match res with
+         | `Idle -> print_endline "idle reached"
+         | `Cancelled -> print_endline "BUG: cancelled")
+      (fun () ->
+         let+ () =
+           Scheduler.async_exn (fun () ->
+             Unix.sleepf 0.02;
+             print_endline "async finished")
+         in
+         print_endline "continuation finished"));
+  [%expect
+    {|
+    async finished
+    continuation finished
+    idle reached |}]
+;;
+
+let%expect_test "wait_until_idle cancels promptly while async task is running" =
+  let open Fiber.O in
+  go (fun () ->
+    let release = Mutex.create () in
+    let cond = Condition.create () in
+    let done_ = ref false in
+    let cancel = Fiber.Cancel.create () in
+    Fiber.all_concurrently_unit
+      [ (let+ () =
+           Scheduler.async_exn (fun () ->
+             Mutex.lock release;
+             while not !done_ do
+               Condition.wait cond release
+             done;
+             Mutex.unlock release)
+         in
+         print_endline "async unblocked after cancel")
+      ; (let+ res = Scheduler.wait_until_idle ~cancellation:cancel in
+         (match res with
+          | `Cancelled -> print_endline "idle waiter cancelled"
+          | `Idle -> print_endline "BUG: became idle");
+         Mutex.lock release;
+         done_ := true;
+         Condition.signal cond;
+         Mutex.unlock release)
+      ; (let* () = Scheduler.sleep (Time.Span.of_secs 0.01) in
+         Fiber.Cancel.fire cancel)
+      ]);
+  [%expect
+    {|
+    idle waiter cancelled
+    async unblocked after cancel |}]
+;;

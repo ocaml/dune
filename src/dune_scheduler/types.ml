@@ -68,6 +68,8 @@ module Scheduler = struct
     ; signal_watcher : Thread.t
     ; async_io : Async_io.t
     ; mutable preserved_child_processes : Pid.Set.t
+    ; mutable in_flight_async_tasks : int
+    ; mutable idle_waiters : [ `Idle | `Cancelled ] Fiber.Ivar.t list
     }
 
   let current : t option ref = ref None

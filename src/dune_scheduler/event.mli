@@ -39,6 +39,9 @@ module Queue : sig
   (** Return the next event. *)
   val next : t -> event
 
+  (** Return the next immediately available event without blocking. *)
+  val try_next : t -> event option
+
   val send_worker_tasks_completed : t -> Fiber.fill list -> unit
   val send_job_completed : t -> job -> Proc.Process_info.t -> unit
   val send_job_completed_ready : t -> unit

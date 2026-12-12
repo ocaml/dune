@@ -153,6 +153,13 @@ module Queue = struct
       ]
   ;;
 
+  let try_next q =
+    Mutex.lock q.mutex;
+    let ev = Event_source.(run (chain events_in_order)) q in
+    Mutex.unlock q.mutex;
+    ev
+  ;;
+
   let next q =
     Dune_trace.emit ~buffered:true Gc (fun () -> Dune_trace.Event.gc ());
     Dune_trace.emit_all ~buffered:true Fd (fun () ->

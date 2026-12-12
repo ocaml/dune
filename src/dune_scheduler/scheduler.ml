@@ -526,6 +526,8 @@ let prepare (config : Config.t) ~events ~file_watcher =
          with
          | None -> Pid.Set.empty
          | Some p -> Pid.Set.singleton p)
+    ; in_flight_async_tasks = 0
+    ; idle_waiters = []
     }
   in
   current := Some t;
@@ -533,6 +535,28 @@ let prepare (config : Config.t) ~events ~file_watcher =
 ;;
 
 let file_watcher () = (t ()).file_watcher
+
+let wait_until_idle ~cancellation =
+  let* () = Fiber.return () in
+  if Fiber.Cancel.fired cancellation
+  then Fiber.return `Cancelled
+  else (
+    let t = t () in
+    let ivar = Fiber.Ivar.create () in
+    t.idle_waiters <- ivar :: t.idle_waiters;
+    let+ res, outcome =
+      Fiber.Cancel.with_handler
+        cancellation
+        ~on_cancel:(fun () ->
+          match Fiber.Ivar.peek ivar with
+          | Some _ -> Fiber.return ()
+          | None -> Fiber.Ivar.fill ivar `Cancelled)
+        (fun () -> Fiber.Ivar.read ivar)
+    in
+    match outcome with
+    | Cancelled () -> `Cancelled
+    | Not_cancelled -> res)
+;;
 
 module Run_once = struct
   type run_error =
@@ -542,6 +566,15 @@ module Run_once = struct
 
   exception Abort of run_error
 
+  let drain_idle_waiters (t : t) =
+    let waiters = t.idle_waiters in
+    t.idle_waiters <- [];
+    List.filter_map waiters ~f:(fun ivar ->
+      match Fiber.Ivar.peek ivar with
+      | Some _ -> None
+      | None -> Some (Fiber.Fill (ivar, `Idle)))
+  ;;
+
   (** This function is the heart of the scheduler. It makes progress in
       executing fibers by doing the following:
 
@@ -550,15 +583,25 @@ module Run_once = struct
       - terminating the scheduler on signals *)
   let rec iter (t : t) : Fiber.fill list =
     Console.Status_line.refresh ();
-    match Event.Queue.next t.events with
-    | Job_complete_ready ->
-      (match Process_watcher.wait_unix t.process_watcher with
-       | [] -> iter t
-       | fills -> fills)
-    | Fiber_fill_ivar fill -> [ fill ]
-    | Shutdown reason ->
-      got_shutdown reason;
-      raise @@ Abort (Shutdown_requested reason)
+    let handle_event = function
+      | Event.Job_complete_ready ->
+        (match Process_watcher.wait_unix t.process_watcher with
+         | [] -> iter t
+         | fills -> fills)
+      | Fiber_fill_ivar fill -> [ fill ]
+      | Shutdown reason ->
+        got_shutdown reason;
+        raise @@ Abort (Shutdown_requested reason)
+    in
+    match Event.Queue.try_next t.events with
+    | Some ev -> handle_event ev
+    | None ->
+      if t.in_flight_async_tasks = 0 && not (List.is_empty t.idle_waiters)
+      then (
+        match drain_idle_waiters t with
+        | [] -> Event.Queue.next t.events |> handle_event
+        | fills -> fills)
+      else Event.Queue.next t.events |> handle_event
   ;;
 
   let run t f : _ result =
@@ -600,7 +643,10 @@ let async f =
     Event.Queue.send_worker_tasks_completed t.events [ Fiber.Fill (ivar, res) ]
   in
   Thread_pool.task (Lazy.force t.thread_pool) ~f;
-  Fiber.Ivar.read ivar
+  t.in_flight_async_tasks <- t.in_flight_async_tasks + 1;
+  let+ res = Fiber.Ivar.read ivar in
+  t.in_flight_async_tasks <- t.in_flight_async_tasks - 1;
+  res
 ;;
 
 let async_exn f =

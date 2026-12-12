@@ -458,6 +458,97 @@ let%expect_test "repeated build-start with same run_id after finish starts new r
     after second finish: count=2 [#0:finished(failure)(restarts=1), #0:finished(success)(restarts=0)] |}]
 ;;
 
+let%expect_test "recorded trigger paths retain observed associations, not reasons" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.build_rounds state) in
+  let field name value = list [ atom name; atom value ] in
+  let event category name fields =
+    parse_trace_event (list (atom category :: atom name :: atom "100" :: fields))
+  in
+  let changed path = event "file_watcher" "changed" [ field "path" path ] in
+  let build name run = event "build" name [ field "run_id" run ] in
+  let show label =
+    printfn "%s:" label;
+    List.iter (Lwd.quick_sample root) ~f:(fun (r : Monitor_state.Build_round.t) ->
+      printfn
+        "#%d paths=[%s] reasons=[%s]"
+        (Trace_event.Run_id.to_int r.run_id)
+        (String.concat ~sep:"," r.triggers)
+        (String.concat ~sep:"," r.reasons))
+  in
+  Monitor_state.add_trace_events
+    state
+    [ build "build-start" "1"
+    ; changed "src/first.ml"
+    ; changed "src/second.ml"
+    ; changed "src/first.ml"
+    ; event
+        "build"
+        "build-restart"
+        [ field "run_id" "1"
+        ; list [ atom "reasons"; list [ atom "src/second.ml changed" ] ]
+        ]
+    ; build "build-finish" "1"
+    ; event "build" "build-start" []
+    ];
+  show "matching finish leaves paths pending";
+  Monitor_state.add_trace_events state [ build "build-start" "2" ];
+  show "next start consumes paths";
+  Monitor_state.add_trace_events
+    state
+    [ changed "src/third.ml"
+    ; build "build-start" "2"
+    ; build "build-finish" "2"
+    ; changed "src/fourth.ml"
+    ; build "build-start" "2"
+    ];
+  show "running merge versus finished reused ID";
+  Monitor_state.reset_trace state;
+  let paths = List.init 11 ~f:(fun i -> changed (Printf.sprintf "p%02d" i)) in
+  Monitor_state.add_trace_events
+    state
+    (paths @ [ changed "p00"; build "build-finish" "3" ]);
+  show "unmatched finish consumes first ten distinct paths";
+  Monitor_state.add_trace_events state [ changed "discarded.ml" ];
+  Monitor_state.reset_trace state;
+  Monitor_state.add_trace_events
+    state
+    [ event
+        "file_watcher"
+        "debounce-extend"
+        [ list
+            [ atom "files"
+            ; list [ list [ field "path" "nested.ml"; field "kind" "changed" ] ]
+            ]
+        ; field "invalidation_empty" "false"
+        ]
+    ; event "file_watcher" "queue_overflow" []
+    ; event "file_watcher" "sync" [ field "id" "1"; field "retries" "0" ]
+    ; build "build-start" "4"
+    ; event
+        "build"
+        "build-restart"
+        [ list [ atom "reasons"; list [ atom "file watcher queue overflow" ] ] ]
+    ];
+  show "reset, nested paths and pathless reasons";
+  Lwd.quick_release root;
+  [%expect
+    {|
+    matching finish leaves paths pending:
+    #1 paths=[] reasons=[src/second.ml changed]
+    next start consumes paths:
+    #2 paths=[src/first.ml,src/second.ml] reasons=[]
+    #1 paths=[] reasons=[src/second.ml changed]
+    running merge versus finished reused ID:
+    #2 paths=[src/fourth.ml] reasons=[]
+    #2 paths=[src/first.ml,src/second.ml,src/third.ml] reasons=[]
+    #1 paths=[] reasons=[src/second.ml changed]
+    unmatched finish consumes first ten distinct paths:
+    #3 paths=[p00,p01,p02,p03,p04,p05,p06,p07,p08,p09] reasons=[]
+    reset, nested paths and pathless reasons:
+    #4 paths=[] reasons=[file watcher queue overflow] |}]
+;;
+
 let%expect_test "server_info state deduplicates updates and clears on disconnect/reset" =
   let module Server_info = Dune_rpc.Private.Server_info in
   let state = Monitor_state.create () in

@@ -965,6 +965,504 @@ let build_finish run dur fields =
         :: fields))
 ;;
 
+let%expect_test "Builds sort header from empty history through live updates" =
+  with_view ~size:(100, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let header () = List.nth (sample ()) 3 |> Option.value_exn |> String.trim in
+    let show label =
+      printfn "%s header: %s" label (header ());
+      let runs =
+        List.filter_map (sample ()) ~f:(fun line ->
+          match String.extract_blank_separated_words line with
+          | run :: _ when String.contains run '#' -> Some run
+          | _ -> None)
+      in
+      printfn "%s order: %s" label (String.concat ~sep:" " runs)
+    in
+    show "empty";
+    printfn "empty message: %b" (has_text (sample ()) "No build rounds recorded yet.");
+    Monitor_state.add_trace_events
+      state
+      [ build_finish 2 "100" []; build_finish 12 "100" []; build_finish 1 "100" [] ];
+    show "finished";
+    Monitor_state.add_trace_events
+      state
+      [ parse_trace_event
+          (List
+             [ Atom "build"
+             ; Atom "build-start"
+             ; Atom "100"
+             ; List [ Atom "run_id"; Atom "13" ]
+             ])
+      ];
+    show "running";
+    Monitor_state.add_trace_events state [ build_finish 13 "200" [] ];
+    show "updated";
+    let column label =
+      let text = header () in
+      let pos = Base.String.substr_index_exn text ~pattern:label in
+      I.width (I.string A.empty (String.take text pos))
+    in
+    let labels =
+      [ "RUN"; "OUTCOME"; "WALL"; "PROCS"; "PAR"; "RULES(v/d/f)"; "RSS"; "TRIGGER" ]
+    in
+    let positions = List.map labels ~f:column in
+    List.iter labels ~f:(fun label ->
+      let arrows =
+        match label with
+        | "RUN" | "OUTCOME" | "TRIGGER" -> [ "▲"; "▼" ]
+        | _ -> [ "▼"; "▲" ]
+      in
+      List.iter arrows ~f:(fun arrow ->
+        let pos = column label, 3 in
+        ignore (Renderer.dispatch_mouse renderer (`Press `Left, pos, []));
+        ignore (Renderer.dispatch_mouse renderer (`Release, pos, []));
+        assert (List.map labels ~f:column = positions);
+        assert (Base.String.is_substring (header ()) ~substring:(label ^ " " ^ arrow))));
+    printfn "column positions unchanged: true");
+  [%expect
+    {|
+    empty header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    empty order:
+    empty message: true
+    finished header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    finished order: #12 #2 #1
+    running header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    running order: #13 #12 #2 #1
+    updated header: RUN ▼   OUTCOME   WALL      PROCS  PAR    RULES(v/d/f)   RSS         TRIGGER
+    updated order: #13 #12 #2 #1
+    column positions unchanged: true |}]
+;;
+
+let%expect_test "Builds empty headers remain clickable at narrow widths" =
+  let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
+  let term_size = Lwd.var (size 8) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let header () = List.nth (sample ()) 3 |> Option.value_exn |> String.trim in
+    let click x =
+      ignore (Renderer.dispatch_mouse renderer (`Press `Left, (x, 3), []));
+      ignore (Renderer.dispatch_mouse renderer (`Release, (x, 3), []));
+      ignore (sample ())
+    in
+    printfn "narrow empty: %s" (header ());
+    click 4;
+    printfn "narrow toggled: %s" (header ());
+    Lwd.set term_size (size 96);
+    ignore (sample ());
+    (* The inactive indicator slot and trailing padding are both clickable. *)
+    click 16;
+    assert (Base.String.is_substring (header ()) ~substring:"OUTCOME ▲ WALL");
+    click 17;
+    assert (Base.String.is_substring (header ()) ~substring:"OUTCOME ▼ WALL");
+    printfn
+      "empty message retained: %b"
+      (has_text (sample ()) "No build rounds recorded yet.");
+    click 7;
+    click 3;
+    assert (String.starts_with (header ()) ~prefix:"RUN ▲");
+    Monitor_state.add_trace_events
+      state
+      [ build_finish 3 "100" []; build_finish 1 "100" []; build_finish 2 "100" [] ];
+    let show () =
+      List.filter_map (sample ()) ~f:(fun line ->
+        match String.extract_blank_separated_words line with
+        | run :: _ when String.contains run '#' -> Some run
+        | _ -> None)
+      |> String.concat ~sep:" "
+      |> print_endline
+    in
+    show ();
+    ignore (Renderer.dispatch_key renderer (`ASCII 'n', []));
+    Monitor_state.add_trace_events state [ build_finish 4 "100" [] ];
+    show ();
+    Lwd.set term_size (size 8);
+    printfn "narrow live: %s" (header ());
+    Lwd.set term_size (size 96);
+    show ());
+  [%expect
+    {|
+    narrow empty: RUN ▼
+    narrow toggled: RUN ▲
+    empty message retained: true
+    #1 #2 #3
+    >#1 #2 #3 #4
+    narrow live: RUN ▲
+    >#1 #2 #3 #4 |}]
+;;
+
+let build_path path =
+  parse_trace_event
+    (list
+       [ atom "file_watcher"
+       ; atom "changed"
+       ; atom "100"
+       ; list [ atom "path"; atom path ]
+       ])
+;;
+
+let build_start run =
+  parse_trace_event
+    (list
+       [ atom "build"
+       ; atom "build-start"
+       ; atom "100"
+       ; list [ atom "run_id"; atom (Int.to_string run) ]
+       ; list [ atom "restart"; atom "false" ]
+       ])
+;;
+
+let%expect_test "Builds filters only retained paths with normal filter editing" =
+  with_view ~size:(120, 20) (fun ~state ~renderer ~sample ~quit_called ->
+    Monitor_state.set_active_tab state Builds;
+    assert (has_text (sample ()) "/ filter trigger paths");
+    assert (has_text (sample ()) "No build rounds recorded yet.");
+    Monitor_state.add_trace_events
+      state
+      ([ build_finish 1 "100" []
+       ; build_path "src/first.ml"
+       ; build_path "src/Second[1].ml"
+       ; build_path "src/first.ml"
+       ; build_finish 2 "100" []
+       ; build_start 3
+       ; parse_trace_event
+           (list
+              [ atom "build"
+              ; atom "build-restart"
+              ; atom "100"
+              ; list [ atom "run_id"; atom "3" ]
+              ; list [ atom "reasons"; list [ atom "src/Second[1].ml changed" ] ]
+              ])
+       ; build_finish 3 "100" []
+       ]
+       @ List.init 11 ~f:(fun i -> build_path (Printf.sprintf "cap/p%02d" i))
+       @ [ build_finish 4 "100" [] ]);
+    ignore (sample ());
+    let key key =
+      assert (Renderer.dispatch_key renderer key = `Handled);
+      ignore (sample ())
+    in
+    let type_text text = String.iter text ~f:(fun c -> key (`ASCII c, [])) in
+    let search text =
+      key (`ASCII '/', []);
+      key (`ASCII 'u', [ `Ctrl ]);
+      type_text text
+    in
+    search "SECOND[1]";
+    assert (has_text (sample ()) "1 matching / 4 recorded builds");
+    assert (has_text (sample ()) "Builds (4)");
+    key (`Enter, []);
+    key (`Enter, []);
+    assert (has_text (sample ()) "Triggers: src/first.ml, src/Second[1].ml");
+    assert (not (has_text (sample ()) "Reasons:"));
+    printfn "non-first path matches literally, case-insensitively; reason excluded";
+    search "cap/p10";
+    assert (has_text (sample ()) "No matching builds; Esc clear.");
+    search "cap/p09";
+    assert (has_text (sample ()) "1 matching / 4 recorded builds");
+    search "Second.*";
+    assert (has_text (sample ()) "No matching builds; Esc clear.");
+    printfn "retention cap respected; no regex or synthetic matches";
+    search "qb";
+    List.iter [ `Tab; `Arrow `Down ] ~f:(fun k -> key (k, []));
+    assert (not !quit_called);
+    assert (not (has_text (sample ()) "Build targets:"));
+    assert (has_text (sample ()) "Filter: qb_");
+    key (`Backspace, []);
+    assert (has_text (sample ()) "Filter: q_");
+    key (`ASCII 'u', [ `Ctrl ]);
+    assert (has_text (sample ()) "4 matching / 4 recorded builds");
+    type_text "absent";
+    key (`Escape, []);
+    assert (not (has_text (sample ()) "Filter:"));
+    search "cap";
+    key (`Enter, []);
+    key (`ASCII '/', []);
+    assert (has_text (sample ()) "Filter: cap_");
+    key (`Escape, []);
+    assert (not (has_text (sample ()) "Filter:"));
+    assert (has_text (sample ()) "#1");
+    printfn "editing captures shortcuts; Backspace, Ctrl-U, Enter, resume, Esc work";
+    key (`ASCII 'q', []);
+    assert !quit_called;
+    printfn "normal-mode quit restored");
+  [%expect
+    {|
+    non-first path matches literally, case-insensitively; reason excluded
+    retention cap respected; no regex or synthetic matches
+    editing captures shortcuts; Backspace, Ctrl-U, Enter, resume, Esc work
+    normal-mode quit restored |}]
+;;
+
+let%expect_test "Builds filtered order, hidden selection, expansion and live updates" =
+  with_view ~size:(120, 24) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    Monitor_state.add_trace_events
+      state
+      [ build_path "keep/one.ml"
+      ; build_finish 1 "3000000000" []
+      ; build_path "other/two.ml"
+      ; build_finish 2 "2000000000" []
+      ; build_path "keep/three.ml"
+      ; build_finish 3 "1000000000" []
+      ];
+    ignore (sample ());
+    let key key =
+      ignore (Renderer.dispatch_key renderer key);
+      ignore (sample ())
+    in
+    let search text =
+      key (`ASCII '/', []);
+      key (`ASCII 'u', [ `Ctrl ]);
+      String.iter text ~f:(fun c -> key (`ASCII c, []));
+      key (`Enter, [])
+    in
+    let show () =
+      List.filter_map (sample ()) ~f:(fun line ->
+        match String.extract_blank_separated_words line with
+        | run :: _ when String.contains run '#' -> Some run
+        | "Triggers:" :: paths -> Some (String.concat ~sep:" " paths)
+        | _ -> None)
+      |> String.concat ~sep:" "
+      |> print_endline
+    in
+    key (`ASCII 'n', []);
+    key (`ASCII 'n', []);
+    key (`Enter, []);
+    search "keep";
+    show ();
+    key (`Escape, []);
+    show ();
+    search "keep";
+    key (`Enter, []);
+    show ();
+    let header_y =
+      List.find_mapi (sample ()) ~f:(fun i line ->
+        if String.starts_with line ~prefix:"RUN" then Some i else None)
+      |> Option.value_exn
+    in
+    ignore (Renderer.dispatch_mouse renderer (`Press `Left, (18, header_y), []));
+    ignore (Renderer.dispatch_mouse renderer (`Release, (18, header_y), []));
+    show ();
+    key (`ASCII 'N', []);
+    key (`Enter, []);
+    show ();
+    Monitor_state.add_trace_events state [ build_start 4 ];
+    show ();
+    Monitor_state.add_trace_events state [ build_path "keep/live.ml"; build_start 4 ];
+    show ();
+    Monitor_state.add_trace_events state [ build_finish 4 "2000000000" [] ];
+    show ();
+    search "absent";
+    key (`Enter, []);
+    assert (has_text (sample ()) "No matching builds; Esc clear.");
+    key (`Escape, []);
+    show ());
+  [%expect
+    {|
+    #3 #1
+    #3 >#2 other/two.ml #1
+    >#3 keep/three.ml #1
+    #1 >#3 keep/three.ml
+    >#1 keep/one.ml #3
+    >#1 keep/one.ml #3
+    >#1 keep/one.ml #3 #4
+    >#1 keep/one.ml #4 #3
+    >#1 keep/one.ml #4 #2 #3 |}]
+;;
+
+let%expect_test "Builds filter feedback when scrolled to the trigger column" =
+  with_view ~size:(32, 12) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let add path =
+      Monitor_state.add_trace_events state [ build_path path; build_finish 777 "100" [] ];
+      ignore (sample ())
+    in
+    let key k =
+      assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+      ignore (sample ())
+    in
+    let scroll dir =
+      for _ = 1 to 20 do
+        key (`Arrow dir)
+      done
+    in
+    let feedback label =
+      let lines = sample () in
+      assert (has_text lines "TRIGGER");
+      assert (not (has_text lines "0 matching"));
+      let message = List.find lines ~f:(String.ends_with ~suffix:"clear.") in
+      printfn "%s: [%s]" label (Option.value message ~default:"")
+    in
+    add "x.ml";
+    key `Enter;
+    scroll `Right;
+    assert (has_text (sample ()) "TRIGGER");
+    key (`ASCII '/');
+    key (`ASCII 'z');
+    feedback "editing";
+    key `Enter;
+    feedback "applied";
+    key `Escape;
+    scroll `Left;
+    assert (has_text (sample ()) ">#777");
+    assert (has_text (sample ()) "Triggers: x.ml");
+    key (`ASCII '/');
+    key (`ASCII 'x');
+    key `Enter;
+    scroll `Right;
+    assert (has_text (sample ()) "x.ml");
+    Monitor_state.add_trace_events
+      state
+      (List.init 100 ~f:(fun i -> build_finish i "100" []));
+    assert (not (has_text (sample ()) "x.ml"));
+    feedback "last match evicted";
+    key (`ASCII 'n');
+    add "x2.ml";
+    assert (not (has_text (sample ()) "No matching"));
+    scroll `Left;
+    assert (has_text (sample ()) "#777");
+    assert (not (has_text (sample ()) ">#777"));
+    assert (not (has_text (sample ()) "Triggers:")));
+  [%expect
+    {|
+    editing: [No matching builds; Esc clear.]
+    applied: [No matching builds; Esc clear.]
+    last match evicted: [No matching builds; Esc clear.] |}]
+;;
+
+let%expect_test "Builds navigation with no matches then clearing the filter" =
+  List.iter [ 'n'; 'N' ] ~f:(fun c ->
+    with_view ~size:(96, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+      Monitor_state.set_active_tab state Builds;
+      Monitor_state.add_trace_events
+        state
+        [ build_finish 1 "100" []
+        ; build_finish 2 "100" []
+        ; build_path "three.ml"
+        ; build_finish 3 "100" []
+        ];
+      ignore (sample ());
+      let key k =
+        assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+        ignore (sample ())
+      in
+      key `Enter;
+      key (`ASCII 'n');
+      assert (has_text (sample ()) ">#2");
+      assert (has_text (sample ()) "Triggers: three.ml");
+      key (`ASCII '/');
+      key (`ASCII 'x');
+      key `Enter;
+      assert (has_text (sample ()) "No matching builds; Esc clear.");
+      key (`ASCII c);
+      key `Escape;
+      assert (has_text (sample ()) "Triggers: three.ml");
+      printfn "%c: #2 still selected: %b" c (has_text (sample ()) ">#2")));
+  [%expect
+    {|
+    n: #2 still selected: true
+    N: #2 still selected: true |}]
+;;
+
+let%expect_test "Builds filter keeps the query tail visible on narrow screens" =
+  let size width = Dune_monitor.Drawing.Size.of_pair (width, 12) in
+  let term_size = Lwd.var (size 32) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    ignore (sample ());
+    let key k =
+      assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+      ignore (sample ())
+    in
+    key (`ASCII '/');
+    String.iter "src/filename.ml" ~f:(fun c -> key (`ASCII c));
+    assert (has_text (sample ()) "Filter: src/filename.ml_");
+    assert (has_text (sample ()) "RUN ▼");
+    Lwd.set term_size (size 8);
+    assert (has_text (sample ()) "name.ml_");
+    key `Enter;
+    assert (has_text (sample ()) "ename.ml");
+    key (`ASCII '/');
+    key `Backspace;
+    assert (has_text (sample ()) "ename.m_");
+    Lwd.set term_size (size 32);
+    assert (has_text (sample ()) "Filter: src/filename.m_"));
+  [%expect {| |}]
+;;
+
+let%expect_test "Builds filter does not revive evicted or reset rounds by run ID" =
+  with_view ~size:(96, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    let add path =
+      Monitor_state.add_trace_events state [ build_path path; build_finish 777 "100" [] ];
+      ignore (sample ())
+    in
+    let key k =
+      assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+      ignore (sample ())
+    in
+    let hide () =
+      key `Enter;
+      assert (has_text (sample ()) "Triggers:");
+      key (`ASCII '/');
+      key (`ASCII 'x');
+      key `Enter;
+      assert (has_text (sample ()) "No matching builds; Esc clear.")
+    in
+    let reuse () =
+      add "x.ml";
+      assert (has_text (sample ()) "#777");
+      assert (not (has_text (sample ()) ">#777"));
+      assert (not (has_text (sample ()) "Triggers:"));
+      key `Escape
+    in
+    add "old.ml";
+    hide ();
+    Monitor_state.add_trace_events
+      state
+      (List.init 100 ~f:(fun i -> build_finish i "100" []));
+    reuse ();
+    Monitor_state.reset_trace state;
+    add "old.ml";
+    hide ();
+    Monitor_state.reset_trace state;
+    assert (has_text (sample ()) "0 matching / 0 recorded builds");
+    reuse ());
+  [%expect {| |}]
+;;
+
+let%expect_test "Builds path filter resets scroll only on query changes" =
+  with_view ~size:(100, 10) (fun ~state ~renderer ~sample ~quit_called:_ ->
+    Monitor_state.set_active_tab state Builds;
+    Monitor_state.add_trace_events
+      state
+      (List.concat_map
+         (List.init 30 ~f:(fun i -> i + 1))
+         ~f:(fun run ->
+           [ build_path (Printf.sprintf "path/%02d.ml" run); build_finish run "100" [] ]));
+    let key k =
+      ignore (Renderer.dispatch_key renderer (k, []));
+      ignore (sample ())
+    in
+    ignore (sample ());
+    key `End;
+    assert (has_text (sample ()) "/ filter trigger paths");
+    assert (not (has_text (sample ()) "RUN"));
+    key (`ASCII '/');
+    String.iter "30.ml" ~f:(fun c -> key (`ASCII c));
+    assert (has_text (sample ()) "RUN");
+    assert (has_text (sample ()) "#30");
+    key `Escape;
+    key `End;
+    Monitor_state.add_trace_events
+      state
+      [ build_path "path/31.ml"; build_finish 31 "100" [] ];
+    assert (not (has_text (sample ()) "RUN"));
+    printfn "hint stays fixed; query resets scroll; ingestion does not");
+  [%expect {| hint stays fixed; query resets scroll; ingestion does not |}]
+;;
+
 let%expect_test "Builds selection and details with reused and evicted run IDs" =
   with_view ~size:(96, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
     let finish id count =
@@ -1006,6 +1504,206 @@ let%expect_test "Builds selection and details with reused and evicted run IDs" =
     [>#777:1 detail=1]
     []
     [>#777:4 detail=4] |}]
+;;
+
+let%expect_test "Builds header clicks sort the scrolled table and its keyboard order" =
+  let size height = Dune_monitor.Drawing.Size.of_pair (48, height + 1) in
+  let term_size = Lwd.var (size 12) in
+  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let finish run dur =
+      build_finish
+        run
+        dur
+        [ List
+            [ Atom "process_times"
+            ; List [ List [ Atom "count"; Atom (Int.to_string run) ] ]
+            ]
+        ]
+    in
+    let running =
+      parse_trace_event
+        (List
+           [ Atom "build"
+           ; Atom "build-start"
+           ; Atom "100"
+           ; List [ Atom "run_id"; Atom "4" ]
+           ])
+    in
+    Monitor_state.add_trace_events
+      state
+      [ finish 12 "3000000000"
+      ; finish 1 "3000000000"
+      ; finish 2 "200000000"
+      ; finish 3 "900000000"
+      ; running
+      ];
+    let key k =
+      assert (Renderer.dispatch_key renderer (k, []) = `Handled);
+      ignore (sample ())
+    in
+    let mouse event pos = Renderer.dispatch_mouse renderer (event, pos, []) in
+    let click pos =
+      ignore (mouse (`Press `Left) pos);
+      ignore (mouse `Release pos);
+      ignore (sample ())
+    in
+    let header () = List.nth (sample ()) 3 |> Option.value_exn in
+    let show () =
+      let rows =
+        List.filter_map (sample ()) ~f:(fun line ->
+          match String.extract_blank_separated_words line with
+          | run :: _ when String.contains run '#' -> Some run
+          | "Processes:" :: count :: _ -> Some ("processes=" ^ count)
+          | _ -> None)
+      in
+      printfn "%s" (String.concat ~sep:" " rows)
+    in
+    ignore (sample ());
+    key (`ASCII '4');
+    assert (String.starts_with (header ()) ~prefix:"RUN ▼   OUTCOME   WALL");
+    show ();
+    (* Toggle via the indicator, then via the far edge of the same cell. *)
+    click (4, 3);
+    assert (String.starts_with (header ()) ~prefix:"RUN ▲   OUTCOME   WALL");
+    show ();
+    click (7, 3);
+    key `Enter;
+    show ();
+    let scroll_horizontal dir =
+      for _ = 1 to 2 do
+        assert (mouse (`Press (`Scroll dir)) (47, 11) = `Handled);
+        ignore (sample ())
+      done
+    in
+    (* Scroll until WALL is over the RUN cells. *)
+    scroll_horizontal `Down;
+    let x = String.index (header ()) 'W' |> Option.value_exn in
+    assert (x < 8);
+    click (x, 3);
+    assert (Base.String.is_substring (header ()) ~substring:"WALL ▼");
+    scroll_horizontal `Up;
+    show ();
+    (* Last padding cell before PROCS is still part of WALL. *)
+    click (27, 3);
+    assert (String.starts_with (header ()) ~prefix:"RUN     OUTCOME   WALL ▲    PROCS");
+    show ();
+    key (`ASCII 'n');
+    show ();
+    key (`ASCII 'N');
+    key `Enter;
+    show ();
+    Lwd.set term_size (size 7);
+    ignore (sample ());
+    let wheel dir =
+      assert (mouse (`Press (`Scroll dir)) (18, 3) = `Handled);
+      ignore (sample ())
+    in
+    wheel `Down;
+    assert (not (Base.String.is_substring (header ()) ~substring:"WALL"));
+    click (18, 3);
+    wheel `Up;
+    printfn
+      "after wheel and non-header click: %b"
+      (Base.String.is_substring (header ()) ~substring:"WALL ▲");
+    Lwd.set term_size (size 12);
+    ignore (sample ());
+    click (28, 3);
+    assert (Base.String.is_substring (header ()) ~substring:"PROCS ▼");
+    show ();
+    key (`ASCII 'N');
+    key `Enter;
+    Monitor_state.add_trace_events state [ finish 4 "500000000" ];
+    show ());
+  [%expect
+    {|
+    #12 #4 #3 #2 #1
+    #1 #2 #3 #4 #12
+    >#12 processes=12 #4 #3 #2 #1
+    #1 >#12 processes=12 #3 #2 #4
+    #2 #3 #1 >#12 processes=12 #4
+    #2 #3 #1 #12 processes=12 >#4
+    #2 #3 #1 >#12 #4
+    after wheel and non-header click: true
+    >#12 #3 #2 #1 #4
+    #12 >#4 processes=4 #3 #2 #1 |}]
+;;
+
+let%expect_test "Builds sorts displayed labels and optional metrics in both directions" =
+  let size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (100, 14)) in
+  with_view_at_size size (fun ~state ~renderer ~sample ~quit_called:_ ->
+    let changed path =
+      parse_trace_event
+        (List
+           [ Atom "file_watcher"
+           ; Atom "changed"
+           ; Atom "100"
+           ; List [ Atom "path"; Atom path ]
+           ])
+    in
+    let field name value : Csexp.t = List [ Atom name; Atom value ] in
+    let record name fields : Csexp.t = List [ Atom name; List fields ] in
+    let rules fields = record "rules" fields in
+    let rss value = record "rusage" [ field "maxrss" value ] in
+    let elapsed value = record "process_times" [ field "elapsed_time" value ] in
+    Monitor_state.add_trace_events
+      state
+      [ changed "a\tz"
+      ; build_finish
+          1
+          "10"
+          [ field "outcome" "success"
+          ; rules [ field "validated" "5"; field "failed" "1" ]
+          ; rss "-1"
+          ]
+      ; changed "a b"
+      ; build_finish
+          2
+          "10"
+          [ rules [ field "validated" "5"; field "discovered" "12"; field "failed" "0" ]
+          ; elapsed "0"
+          ; rss "0"
+          ]
+      ; build_finish
+          3
+          "10"
+          [ field "outcome" "okay-and-wider"
+          ; rules [ field "validated" "3"; field "discovered" "8"; field "failed" "0" ]
+          ; elapsed "20"
+          ; rss "2000"
+          ]
+      ; build_finish 4 "10" [ rules [ field "validated" "9" ]; elapsed "30"; rss "1000" ]
+      ];
+    Monitor_state.set_active_tab state Builds;
+    let column line label =
+      let pos = Base.String.substr_index_exn line ~pattern:label in
+      I.width (I.string A.empty (String.take line pos))
+    in
+    let header () = List.nth (sample ()) 3 |> Option.value_exn in
+    let wide_row =
+      List.find_exn (sample ()) ~f:(fun s ->
+        Base.String.is_substring s ~substring:"okay-and-wider")
+    in
+    assert (column (header ()) "RULES" = column wide_row "3/8/0");
+    let click label =
+      let pos = column (header ()) label, 3 in
+      ignore (Renderer.dispatch_mouse renderer (`Press `Left, pos, []));
+      ignore (Renderer.dispatch_mouse renderer (`Release, pos, []));
+      List.filter_map (sample ()) ~f:(fun line ->
+        match String.extract_blank_separated_words line with
+        | run :: _ when String.starts_with run ~prefix:"#" -> Some run
+        | _ -> None)
+      |> String.concat ~sep:" "
+    in
+    List.iter [ "OUTCOME"; "TRIGGER"; "RULES"; "PAR"; "RSS" ] ~f:(fun label ->
+      let first = click label in
+      printfn "%s: %s / %s" label first (click label)));
+  [%expect
+    {|
+    OUTCOME: #4 #2 #1 #3 / #3 #1 #4 #2
+    TRIGGER: #2 #1 #4 #3 / #1 #2 #4 #3
+    RULES: #2 #1 #3 #4 / #3 #2 #1 #4
+    PAR: #4 #3 #2 #1 / #3 #4 #2 #1
+    RSS: #3 #4 #2 #1 / #4 #3 #2 #1 |}]
 ;;
 
 let%expect_test "n/N auto-scrolls selected diagnostic into view and marks promoted files" =

@@ -27,7 +27,8 @@
   (alias runtest)
   (alias test/blackbox-tests/runtest)
   (alias_rec test/blackbox-tests/utils/runtest)
-  (alias_rec test/blackbox-tests/test-cases/core/runtest)))
+  (alias_rec test/blackbox-tests/test-cases/core/runtest)
+  (alias_rec tools/runtest)))
 
 (alias
  (name runtest-dune-monitor)

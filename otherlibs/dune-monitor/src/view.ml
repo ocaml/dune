@@ -1425,13 +1425,8 @@ module Builds_view = struct
       in
       let rows =
         match rows with
-        | [] ->
-          let message =
-            if String.is_empty (Filter_bar.query filter_state)
-            then "No build rounds recorded yet."
-            else "No matching builds; Esc clear."
-          in
-          [ I.string dim_attr message ]
+        | [] when String.is_empty (Filter_bar.query filter_state) ->
+          [ I.string dim_attr "No build rounds recorded yet." ]
         | rows ->
           List.concat_map rows ~f:(fun (cells, row_attr, detail) ->
             let row =
@@ -1450,6 +1445,7 @@ module Builds_view = struct
     and+ filtered = displayed
     and+ { Drawing.Size.width; _ } = term_size in
     let navigation_handler = function
+      | `ASCII ('n' | 'N'), _ when List.is_empty !latest_runs -> `Handled
       | `ASCII (('n' | 'N') as c), _ ->
         let dir = if Char.equal c 'n' then `Next else `Prev in
         Lwd.set
@@ -1500,7 +1496,10 @@ module Builds_view = struct
             (List.length filtered)
             (List.length rounds)
         in
-        Ui.join_x bar (Ui.atom (I.string helper_attr counts))
+        let bar = Ui.join_x bar (Ui.atom (I.string helper_attr counts)) in
+        if List.is_empty filtered && not (String.is_empty (Filter_bar.query filter_state))
+        then Ui.join_y (Ui.atom (I.string dim_attr "No matching builds; Esc clear.")) bar
+        else bar
     in
     Ui.join_y sb.ui footer |> Ui.keyboard_area keyboard_handler
   ;;

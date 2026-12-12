@@ -1326,9 +1326,9 @@ let%expect_test "Builds filter feedback when scrolled to the trigger column" =
     assert (not (has_text (sample ()) "Triggers:")));
   [%expect
     {|
-    editing: []
-    applied: []
-    last match evicted: [] |}]
+    editing: [No matching builds; Esc clear.]
+    applied: [No matching builds; Esc clear.]
+    last match evicted: [No matching builds; Esc clear.] |}]
 ;;
 
 let%expect_test "Builds navigation with no matches then clearing the filter" =
@@ -1361,8 +1361,8 @@ let%expect_test "Builds navigation with no matches then clearing the filter" =
       printfn "%c: #2 still selected: %b" c (has_text (sample ()) ">#2")));
   [%expect
     {|
-    n: #2 still selected: false
-    N: #2 still selected: false |}]
+    n: #2 still selected: true
+    N: #2 still selected: true |}]
 ;;
 
 let%expect_test "Builds filter keeps the query tail visible on narrow screens" =

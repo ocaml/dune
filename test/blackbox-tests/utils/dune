@@ -3,7 +3,7 @@
 (executable
  (name dune_cmd)
  (modules dune_cmd)
- (libraries stdune re dune-configurator build_path_prefix_map str unix))
+ (libraries stdune csexp re dune-configurator build_path_prefix_map str unix))
 
 (executable
  (name action_trace)

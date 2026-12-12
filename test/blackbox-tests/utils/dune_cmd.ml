@@ -621,6 +621,106 @@ module Hold_rpc_client = struct
   let () = register name of_args run
 end
 
+module Fake_rpc_server = struct
+  type mode =
+    | Drop
+    | Code_error
+
+  type t =
+    { mode : mode
+    ; socket_path : string
+    ; ready_file : string
+    }
+
+  let name = "fake-rpc-server"
+  let usage = "Usage: dune_cmd fake-rpc-server (drop | code-error) <socket> <ready-file>"
+
+  let of_args = function
+    | [ "drop"; socket_path; ready_file ] -> { mode = Drop; socket_path; ready_file }
+    | [ "code-error"; socket_path; ready_file ] ->
+      { mode = Code_error; socket_path; ready_file }
+    | _ -> raise (Arg.Bad usage)
+  ;;
+
+  let write_sexp oc sexp =
+    Csexp.to_channel oc sexp;
+    flush oc
+  ;;
+
+  let read_sexp ic =
+    match Csexp.input ic with
+    | Ok _ -> ()
+    | Error _ -> ()
+  ;;
+
+  let run { mode; socket_path; ready_file } =
+    let server = Unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    Exn.protect
+      ~finally:(fun () ->
+        Unix.close server;
+        Fpath.unlink_no_err socket_path)
+      ~f:(fun () ->
+        Unix.bind server (Unix.ADDR_UNIX socket_path);
+        Unix.listen server 5;
+        Io.String_path.write_file_exn ready_file "";
+        let client, _ = Unix.accept server in
+        Exn.protect
+          ~finally:(fun () -> Unix.close client)
+          ~f:(fun () ->
+            match mode with
+            | Drop ->
+              let buf = Bytes.create 16 in
+              let (_ : int) = Unix.read client buf 0 16 in
+              ()
+            | Code_error ->
+              let ic = Unix.in_channel_of_descr client in
+              let oc = Unix.out_channel_of_descr client in
+              let atom s = Csexp.Atom s in
+              let list l = Csexp.List l in
+              let response id result =
+                list [ list [ atom "id"; id ]; list [ atom "result"; result ] ]
+              in
+              read_sexp ic;
+              write_sexp
+                oc
+                (response (list [ atom "initialize" ]) (list [ atom "ok"; list [] ]));
+              read_sexp ic;
+              write_sexp
+                oc
+                (response
+                   (list [ atom "version menu" ])
+                   (list [ atom "ok"; list [ list [ atom "ping"; atom "1" ] ] ]));
+              read_sexp ic;
+              let payload =
+                list
+                  [ list
+                      [ list [ atom "exn"; atom "Failure(\"boom\")" ]
+                      ; list
+                          [ atom "backtrace"
+                          ; atom
+                              "Raised at Foo.bar in file \"foo.ml\", line 1\n\
+                               Called from Baz.qux"
+                          ]
+                      ]
+                  ]
+              in
+              write_sexp
+                oc
+                (response
+                   (list [ atom "auto"; atom "0" ])
+                   (list
+                      [ atom "error"
+                      ; list
+                          [ list [ atom "kind"; atom "Code_error" ]
+                          ; list [ atom "message"; atom "server error" ]
+                          ; list [ atom "payload"; payload ]
+                          ]
+                      ]))))
+  ;;
+
+  let () = register name of_args run
+end
+
 (* implements `exec -a` in a portable way *)
 module Exec_a = struct
   type t =

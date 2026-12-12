@@ -270,3 +270,237 @@ module Logger = struct
     List.rev messages |> List.iter ~f:(fun msg -> printfn "%s: %s" name msg)
   ;;
 end
+
+let%expect_test "Where.get returns Ok None when rpc socket does not exist" =
+  Lwt_main.run
+    (let* dir = Lwt_io.create_temp_dir () in
+     let* res = Where.get ~env:(fun _ -> None) ~build_dir:dir in
+     (match res with
+      | Ok None -> print_endline "Ok None"
+      | Ok (Some _) -> print_endline "Ok Some"
+      | Error (Unix.Unix_error (Unix.ENOENT, _, _)) -> print_endline "Error ENOENT"
+      | Error exn -> printfn "Error %s" (Printexc.to_string exn));
+     Lwt.return_unit);
+  [%expect {| Error ENOENT |}]
+;;
+
+let%expect_test "connect_chan resolves hostnames" =
+  Lwt_main.run
+    (let server = Lwt_unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+     Lwt.finalize
+       (fun () ->
+          let* () = Lwt_unix.bind server (Unix.ADDR_INET (Unix.inet_addr_loopback, 0)) in
+          Lwt_unix.listen server 1;
+          let port =
+            match Lwt_unix.getsockname server with
+            | Unix.ADDR_INET (_, port) -> port
+            | Unix.ADDR_UNIX _ -> Code_error.raise "expected TCP socket" []
+          in
+          let accept =
+            let* peer, _ = Lwt_unix.accept server in
+            Lwt_unix.close peer
+          in
+          Lwt.catch
+            (fun () ->
+               let* ic, _ = connect_chan (`Ip (`Host "localhost", `Port port)) in
+               let* () = accept in
+               let+ () = Lwt_io.close ic in
+               print_endline "connected")
+            (fun exn ->
+               Lwt.cancel accept;
+               printfn "error: %s" (Printexc.to_string exn);
+               Lwt.return_unit))
+       (fun () -> Lwt_unix.close server));
+  [%expect {| error: Failure("inet_addr_of_string") |}]
+;;
+
+let%expect_test "connect_chan supports long Unix socket paths" =
+  Sys.chdir initial_cwd;
+  Lwt_main.run
+    (let* base = Lwt_io.create_temp_dir () in
+     let long_dir =
+       List.fold_left
+         [ "segment_01_aaaaaaaaaa"
+         ; "segment_02_bbbbbbbbbb"
+         ; "segment_03_cccccccccc"
+         ; "segment_04_dddddddddd"
+         ; "segment_05_eeeeeeeeee"
+         ; "segment_06_ffffffffff"
+         ]
+         ~init:base
+         ~f:(fun acc seg ->
+           let dir = Filename.concat acc seg in
+           Unix.mkdir dir 0o755;
+           dir)
+     in
+     let socket_path = Filename.concat long_dir "dune.sock" in
+     assert (String.length socket_path > 110);
+     let server = Lwt_unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+     Lwt.finalize
+       (fun () ->
+          let old = Sys.getcwd () in
+          Sys.chdir long_dir;
+          Fun.protect
+            ~finally:(fun () -> Sys.chdir old)
+            (fun () ->
+               Unix.bind (Lwt_unix.unix_file_descr server) (Unix.ADDR_UNIX "dune.sock"));
+          Lwt_unix.listen server 1;
+          let accept =
+            let* peer, _ = Lwt_unix.accept server in
+            Lwt_unix.close peer
+          in
+          Lwt.catch
+            (fun () ->
+               let* ic, _ = connect_chan (`Unix socket_path) in
+               let* () = accept in
+               let+ () = Lwt_io.close ic in
+               print_endline "connected")
+            (fun exn ->
+               Lwt.cancel accept;
+               (match exn with
+                | Unix.Unix_error ((Unix.EINVAL | Unix.ENAMETOOLONG), _, _) ->
+                  print_endline "error: path too long"
+                | _ -> printfn "error: %s" (Printexc.to_string exn));
+               Lwt.return_unit))
+       (fun () -> Lwt_unix.close server));
+  [%expect {| error: path too long |}]
+;;
+
+let%expect_test "concurrent Client.Batch.submit does not interleave" =
+  let module Rpc = Dune_rpc.Private in
+  let module Canonical = Csexp.Make (Stdune.Sexp) in
+  let read_packet ic =
+    let open Canonical.Parser in
+    let lexer = Lexer.create () in
+    let rec loop stack =
+      let* c = Lwt_io.read_char_opt ic in
+      match c with
+      | None -> Lwt.return_none
+      | Some c ->
+        (match Lexer.feed lexer c with
+         | Await -> loop stack
+         | (Lparen | Rparen) as tok ->
+           (match Stack.add_token tok stack with
+            | Sexp (sexp, Empty) ->
+              (match
+                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
+               with
+               | Ok pkt -> Lwt.return_some pkt
+               | Error err ->
+                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
+            | stack -> loop stack)
+         | Atom n ->
+           let bytes = Bytes.create n in
+           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
+           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
+            | Sexp (sexp, Empty) ->
+              (match
+                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
+               with
+               | Ok pkt -> Lwt.return_some pkt
+               | Error err ->
+                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
+            | stack -> loop stack))
+    in
+    loop Stack.Empty
+  in
+  let write_response oc id payload =
+    let pkt = Rpc.Packet.Response (id, Ok payload) in
+    let sexp = Stdune.Conv.to_sexp Rpc.Packet.sexp pkt in
+    let* () = Lwt_io.write oc (Canonical.to_string sexp) in
+    Lwt_io.flush oc
+  in
+  let id_tag id =
+    match Rpc.Id.to_sexp id with
+    | Stdune.Sexp.List (Stdune.Sexp.Atom tag :: _) -> tag
+    | Stdune.Sexp.Atom tag -> tag
+    | _ -> "?"
+  in
+  let respond_handshake ic oc =
+    let* init_pkt = read_packet ic in
+    let init_id =
+      match init_pkt with
+      | Some (Rpc.Packet.Request (id, _)) -> id
+      | _ -> Code_error.raise "expected initialize" []
+    in
+    let* () =
+      write_response
+        oc
+        init_id
+        (Rpc.Initialize.Response.to_response (Rpc.Initialize.Response.create ()))
+    in
+    let* menu_pkt = read_packet ic in
+    let menu_id =
+      match menu_pkt with
+      | Some (Rpc.Packet.Request (id, _)) -> id
+      | _ -> Code_error.raise "expected version_menu" []
+    in
+    let menu_resp =
+      Stdune.Conv.to_sexp
+        Rpc.Version_negotiation.Response.sexp
+        (Rpc.Version_negotiation.Response.create [ Rpc.Method.Name.of_string "ping", 1 ])
+    in
+    write_response oc menu_id menu_resp
+  in
+  Sys.chdir initial_cwd;
+  Lwt_main.run
+    (with_unix_socket_server (fun ~socket_path ~server ->
+       let server_loop =
+         let* peer, _ = Lwt_unix.accept server in
+         let ic = Lwt_io.of_fd ~mode:Input peer in
+         let oc = Lwt_io.of_fd ~mode:Output ~close:(fun () -> Lwt.return_unit) peer in
+         Lwt.finalize
+           (fun () ->
+              let* () = respond_handshake ic oc in
+              let rec read_n acc = function
+                | 0 -> Lwt.return (List.rev acc)
+                | n ->
+                  let* pkt = read_packet ic in
+                  (match pkt with
+                   | Some (Rpc.Packet.Request (id, _)) ->
+                     let* () = write_response oc id (Stdune.Sexp.List []) in
+                     read_n (id_tag id :: acc) (n - 1)
+                   | _ -> Code_error.raise "expected request" [])
+              in
+              let+ tags = read_n [] 4 in
+              printfn "order: %s" (String.concat ~sep:", " tags))
+           (fun () ->
+              Lwt.finalize (fun () -> Lwt_io.close oc) (fun () -> Lwt_io.close ic))
+       in
+       let client_loop =
+         let* ic, real_oc = connect_chan (`Unix socket_path) in
+         let oc =
+           Lwt_io.make
+             ~mode:Output
+             ~buffer:(Lwt_bytes.create 16)
+             ~close:(fun () -> Lwt_io.close real_oc)
+             (fun buf pos len ->
+                let* () = Lwt.pause () in
+                let+ () = Lwt_io.write_from_exactly_bigstring real_oc buf pos len in
+                len)
+         in
+         let init =
+           Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "batch"))
+         in
+         Client.connect (ic, oc) init ~f:(fun client ->
+           let* ping = Client.Versioned.prepare_request client Request.ping in
+           let ping =
+             match ping with
+             | Ok p -> p
+             | Error e -> raise (Version_error.E e)
+           in
+           let make_id tag = Request.Id.make (Csexp.Atom tag) in
+           let submit_batch t1 t2 =
+             let batch = Client.Batch.create client in
+             let r1 = Client.Batch.request ~id:(make_id t1) batch ping () in
+             let r2 = Client.Batch.request ~id:(make_id t2) batch ping () in
+             let* () = Client.Batch.submit batch in
+             let* _ = r1 in
+             let+ _ = r2 in
+             ()
+           in
+           Lwt.join [ submit_batch "A1" "A2"; submit_batch "B1" "B2" ])
+       in
+       Lwt.join [ server_loop; client_loop ]));
+  [%expect {| order: B1, A1, B2, A2 |}]
+;;

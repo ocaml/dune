@@ -221,7 +221,7 @@ let truncate_list ~max_length xs =
 ;;
 
 let add_unique_capped ~max_len xs item =
-  if List.exists xs ~f:(String.equal item) || List.length xs >= max_len
+  if List.mem xs item ~equal:String.equal || List.length xs >= max_len
   then xs
   else xs @ [ item ]
 ;;
@@ -355,15 +355,13 @@ let slowest_actions t = Lwd.get t.slowest_actions
 let active_tab t = Lwd.get t.active_tab
 let now t = Lwd.get t.now
 let toast t = Lwd.get t.toast
-let set_toast t toast = Lwd.set t.toast toast
+let set_toast t kind message = Lwd.set t.toast (Some { Toast.kind; message })
+let clear_toast t = Lwd.set t.toast None
 
 let enqueue_action t action =
   match Lwd.peek t.connection with
   | Connected -> Async_queue.push t.actions action
-  | Waiting _ | Disconnected ->
-    set_toast
-      t
-      (Some { Toast.kind = Error; message = "Not connected to Dune RPC server." })
+  | Waiting _ | Disconnected -> set_toast t Error "Not connected to Dune RPC server."
 ;;
 
 let next_action t = Async_queue.pop t.actions
@@ -413,13 +411,16 @@ let next_workspaces_refresh t = Signal.wait t.workspaces_refresh
 let request_open_loc t loc = Async_queue.push t.open_locs loc
 let next_open_loc t = Async_queue.pop t.open_locs
 
+let clear_live_session t =
+  Lwd.set t.jobs Job_id_map.empty;
+  set_rpc_health t Unknown;
+  set_server_info t None;
+  set_concurrency t None
+;;
+
 let set_connection t conn =
   (match (conn : Connection.t) with
-   | Disconnected ->
-     Lwd.set t.jobs Job_id_map.empty;
-     set_rpc_health t Unknown;
-     set_server_info t None;
-     set_concurrency t None
+   | Disconnected -> clear_live_session t
    | Waiting _ | Connected -> ());
   Lwd.set t.connection conn
 ;;
@@ -477,14 +478,11 @@ let apply_jobs t = function
 ;;
 
 let clear_rpc_state t =
+  clear_live_session t;
   Lwd.set t.diagnostics Diagnostic_id.Map.empty;
-  Lwd.set t.jobs Job_id_map.empty;
   Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
-  set_rpc_health t Unknown;
-  set_server_info t None;
-  set_concurrency t None;
   Async_queue.clear t.actions;
   Signal.clear t.server_info_refresh
 ;;
@@ -813,43 +811,6 @@ let format_timing_sections ~run ~duration ~action_duration =
   List.filter_opt [ duration_s; parallelism_s; run_s ]
 ;;
 
-let progress_status
-      ~complete
-      ~remaining
-      ~failed
-      ~running_jobs
-      ~goals
-      ~run
-      ~started_at
-      ~action_duration
-      ~now
-  =
-  let total = complete + remaining in
-  let percent = if total = 0 then 0 else 100 * complete / total in
-  let failed_str = if failed = 0 then "" else Printf.sprintf " (failed: %d)" failed in
-  let goals_s = if goals > 1 then Some (Printf.sprintf "[%d goals]" goals) else None in
-  let duration =
-    Option.map started_at ~f:(fun s -> Time.Span.max Time.Span.zero (Time.diff now s))
-  in
-  let extras =
-    List.filter_opt [ goals_s ] @ format_timing_sections ~run ~duration ~action_duration
-  in
-  let suffix =
-    match extras with
-    | [] -> ""
-    | parts -> " " ^ String.concat ~sep:" " parts
-  in
-  Printf.sprintf
-    "Done: %d%% (%d/%d, %d left)%s (jobs: %d)%s"
-    percent
-    complete
-    total
-    remaining
-    failed_str
-    running_jobs
-    suffix
-;;
-
 let waiting_for_file_system_changes ~completed_suffix message =
   match completed_suffix with
   | "" -> Pp.seq message (Pp.verbatim ", waiting for filesystem changes...")
@@ -864,46 +825,37 @@ let had_errors count =
   | n -> Pp.textf "Had %d errors" n
 ;;
 
-let completed_suffix ~include_timing last_completed =
-  if not include_timing
-  then ""
-  else (
-    match last_completed with
-    | None -> ""
-    | Some { run; duration; action_duration } ->
-      format_timing_sections ~run ~duration ~action_duration |> String.concat ~sep:" ")
+let completed_suffix = function
+  | None -> ""
+  | Some { run; duration; action_duration } ->
+    format_timing_sections ~run ~duration ~action_duration |> String.concat ~sep:" "
 ;;
 
-let rpc_health_suffix ~include_timing health =
-  if not include_timing
-  then Pp.nop
-  else (
-    match (health : Rpc_health.t) with
-    | Unknown -> Pp.nop
-    | Healthy { latency } ->
-      let latency_ms =
-        max 0 (int_of_float ((Time.Span.to_secs latency *. 1000.0) +. 0.5))
-      in
-      let text = Printf.sprintf " [rpc: %dms]" latency_ms in
-      if latency_ms >= 500
-      then Pp.tag User_message.Style.Warning (Pp.verbatim text)
-      else Pp.verbatim text
-    | Unresponsive { pending } ->
-      let pending_secs = max 1 (int_of_float (Time.Span.to_secs pending +. 0.5)) in
-      Pp.tag
-        User_message.Style.Error
-        (Pp.verbatim (Printf.sprintf " [rpc: unresponsive (%ds)]" pending_secs)))
+let rpc_health_suffix (health : Rpc_health.t) =
+  match health with
+  | Unknown -> Pp.nop
+  | Healthy { latency } ->
+    let latency_ms =
+      max 0 (int_of_float ((Time.Span.to_secs latency *. 1000.0) +. 0.5))
+    in
+    let text = Printf.sprintf " [rpc: %dms]" latency_ms in
+    if latency_ms >= 500
+    then Pp.tag User_message.Style.Warning (Pp.verbatim text)
+    else Pp.verbatim text
+  | Unresponsive { pending } ->
+    let pending_secs = max 1 (int_of_float (Time.Span.to_secs pending +. 0.5)) in
+    Pp.tag
+      User_message.Style.Error
+      (Pp.verbatim (Printf.sprintf " [rpc: unresponsive (%ds)]" pending_secs))
 ;;
 
-let concurrency_suffix ~include_timing = function
-  | Some concurrency when include_timing ->
-    Pp.verbatim (Printf.sprintf " [-j %d]" concurrency)
-  | _ -> Pp.nop
+let concurrency_suffix = function
+  | None -> Pp.nop
+  | Some concurrency -> Pp.verbatim (Printf.sprintf " [-j %d]" concurrency)
 ;;
 
 let format_status_from
       ~animate_waiting
-      ~include_timing
       ~connection
       ~progress
       ~diagnostic_count
@@ -918,7 +870,7 @@ let format_status_from
   | Waiting { attempt } ->
     let dots = if animate_waiting then String.make (attempt mod 4) '.' else "..." in
     let hint =
-      if include_timing && workspace_count > 0
+      if workspace_count > 0
       then
         Printf.sprintf
           " (%d workspace%s available; press 'W' to switch)"
@@ -943,33 +895,49 @@ let format_status_from
           ; started_at
           ; action_duration
           } ->
-        let jobs = max running_jobs job_count in
+        let total = complete + remaining in
+        let percent = if total = 0 then 0 else 100 * complete / total in
+        let failed_str =
+          if failed = 0 then "" else Printf.sprintf " (failed: %d)" failed
+        in
+        let goals_s = Option.some_if (goals > 1) (Printf.sprintf "[%d goals]" goals) in
+        let duration =
+          Option.map started_at ~f:(fun started ->
+            Time.Span.max Time.Span.zero (Time.diff now (Time.of_epoch_secs started)))
+        in
+        let extras =
+          Option.to_list goals_s
+          @ format_timing_sections
+              ~run
+              ~duration
+              ~action_duration:(Time.Span.of_secs action_duration)
+        in
+        let suffix =
+          match extras with
+          | [] -> ""
+          | parts -> " " ^ String.concat ~sep:" " parts
+        in
         Pp.verbatim
-          (progress_status
-             ~complete
-             ~remaining
-             ~failed
-             ~running_jobs:jobs
-             ~goals
-             ~run
-             ~started_at:(Option.map started_at ~f:Time.of_epoch_secs)
-             ~action_duration:(Time.Span.of_secs action_duration)
-             ~now)
+          (Printf.sprintf
+             "Done: %d%% (%d/%d, %d left)%s (jobs: %d)%s"
+             percent
+             complete
+             total
+             remaining
+             failed_str
+             (max running_jobs job_count)
+             suffix)
       | Interrupted -> Pp.verbatim "Restarting current build..."
       | Success ->
-        let completed_suffix = completed_suffix ~include_timing last_completed in
+        let completed_suffix = completed_suffix last_completed in
         Pp.tag User_message.Style.Success (Pp.verbatim "Success")
         |> waiting_for_file_system_changes ~completed_suffix
       | Failed ->
-        let completed_suffix = completed_suffix ~include_timing last_completed in
+        let completed_suffix = completed_suffix last_completed in
         Pp.tag User_message.Style.Error (had_errors diagnostic_count)
         |> waiting_for_file_system_changes ~completed_suffix
     in
-    Pp.seq
-      base
-      (Pp.seq
-         (concurrency_suffix ~include_timing concurrency)
-         (rpc_health_suffix ~include_timing rpc_health))
+    Pp.seq base (Pp.seq (concurrency_suffix concurrency) (rpc_health_suffix rpc_health))
 ;;
 
 let status_pp t =
@@ -984,7 +952,6 @@ let status_pp t =
   and+ now = Lwd.get t.now in
   format_status_from
     ~animate_waiting:true
-    ~include_timing:true
     ~connection
     ~progress:progress.current
     ~diagnostic_count:(Diagnostic_id.Map.cardinal diagnostics)
@@ -1003,21 +970,19 @@ let progress_fraction t =
   match connection, progress.current with
   | Connected, Progress.In_progress { complete; remaining; _ } ->
     let total = complete + remaining in
-    if total > 0 then Some (float_of_int complete /. float_of_int total) else None
+    Option.some_if (total > 0) (float_of_int complete /. float_of_int total)
   | _, _ -> None
 ;;
 
 let format_status_plain t =
-  let progress = Lwd.peek t.progress in
   format_status_from
     ~animate_waiting:false
-    ~include_timing:false
     ~connection:(Lwd.peek t.connection)
-    ~progress:progress.current
+    ~progress:(Lwd.peek t.progress).current
     ~diagnostic_count:(Diagnostic_id.Map.cardinal (Lwd.peek t.diagnostics))
     ~job_count:(Job_id_map.cardinal (Lwd.peek t.jobs))
     ~workspace_count:0
-    ~last_completed:progress.last_completed
+    ~last_completed:None
     ~rpc_health:Rpc_health.Unknown
     ~concurrency:None
     ~now:(Lwd.peek t.now)

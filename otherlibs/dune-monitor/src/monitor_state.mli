@@ -32,8 +32,6 @@ module Rpc_health : sig
     | Unknown
     | Healthy of { latency : Time.Span.t }
     | Unresponsive of { pending : Time.Span.t }
-
-  val equal : t -> t -> bool
 end
 
 module Trace_summary : sig
@@ -157,7 +155,8 @@ val slowest_actions : t -> Slow_action.t list Lwd.t
 val active_tab : t -> Tab.t Lwd.t
 val now : t -> Time.t Lwd.t
 val toast : t -> Toast.t option Lwd.t
-val set_toast : t -> Toast.t option -> unit
+val set_toast : t -> Toast.kind -> string -> unit
+val clear_toast : t -> unit
 val enqueue_action : t -> Action.t -> unit
 val next_action : t -> Action.t Lwt.t
 val rpc_health : t -> Rpc_health.t Lwd.t

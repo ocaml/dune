@@ -1968,7 +1968,7 @@ let%expect_test "live concurrency display and +/- keybindings" =
     printfn
       "unavailable toast: %b"
       (has_text lines_unavail "Live concurrency control unavailable");
-    Monitor_state.set_toast state None;
+    Monitor_state.clear_toast state;
     Monitor_state.set_concurrency state (Some 2);
     Monitor_state.set_active_tab state Jobs;
     let jobs_lines = sample () in

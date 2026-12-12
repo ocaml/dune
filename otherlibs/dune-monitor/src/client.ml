@@ -184,11 +184,9 @@ let poll_loop s ~finish_session ~sub ~on_payload =
     loop ()
 ;;
 
-let set_toast state kind message =
-  Monitor_state.set_toast state (Some { Monitor_state.Toast.kind; message })
+let set_session_toast s kind message =
+  if is_active s then Monitor_state.set_toast s.state kind message
 ;;
-
-let set_session_toast s kind message = if is_active s then set_toast s.state kind message
 
 let rpc_path_of_string path =
   if Filename.is_relative path
@@ -755,7 +753,7 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
     Monitor_state.set_trace_path state None;
     Monitor_state.reset_trace state;
     Monitor_state.set_workspace_root state (Some inst.root);
-    set_toast
+    Monitor_state.set_toast
       state
       Info
       (Printf.sprintf "Switched workspace to %s" (Path.External.to_string inst.root));

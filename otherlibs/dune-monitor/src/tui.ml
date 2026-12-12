@@ -236,11 +236,7 @@ let run ~state ~quit ~on_quit =
                 then Monitor_state.set_now state (Time.now ());
                 clock_loop ()
             in
-            let set_error_toast message =
-              Monitor_state.set_toast
-                state
-                (Some { Monitor_state.Toast.kind = Error; message })
-            in
+            let set_error_toast message = Monitor_state.set_toast state Error message in
             let run_in_editor cmd =
               let* entered =
                 Lwt_mutex.with_lock term_mutex (fun () ->

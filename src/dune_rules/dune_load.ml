@@ -2,7 +2,8 @@ open Import
 open Memo.O
 
 type t =
-  { packages : Package.t Package.Name.Map.t
+  { dune_file_dirs : Path.Local.t list
+  ; packages : Package.t Package.Name.Map.t
   ; projects : Dune_project.t list
   ; mask : Only_packages.t
   }
@@ -47,44 +48,78 @@ let duplicate_package name a b =
     ]
 ;;
 
-module Projects = Monoid.Appendable_list (struct
-    type t = status * Dune_project.t
-  end)
+module Projects_and_dune_files =
+  Monoid.Product
+    (Monoid.Appendable_list (struct
+      type t = status * Dune_project.t
+    end))
+    (Monoid.Appendable_list (struct
+         type t = Path.Local.t
+       end))
 
 module Source_tree_map_reduce =
-  Source_tree.Make_map_reduce_with_progress (Memo) (Projects)
+  Source_tree.Make_map_reduce_with_progress (Memo) (Projects_and_dune_files)
 
-let load () =
+module Mount_map_reduce = Source_tree.Dir.Make_map_reduce (Memo) (Projects_and_dune_files)
+
+let scan tree =
   let status dir =
     match Source_tree.Dir.status dir with
     | Vendored -> `Vendored
     | Normal | Data_only -> `Regular
   in
-  let* projects =
-    let f dir : Projects.t Memo.t =
-      let path = Source_tree.Dir.path dir in
-      (match Path.Source.split_first_component path with
-       | Some (name, _) when Filename.equal name Filename.pkg_dir_basename ->
-         User_error.raise
-           ~loc:(Loc.in_dir (Path.source path))
-           [ Pp.textf
-               "The directory %s is reserved for locked packages and cannot be part of \
-                the workspace."
-               (Filename.to_string Filename.pkg_dir_basename)
-           ]
-       | Some _ | None -> ());
+  let+ projects, dune_files =
+    let f dir : Projects_and_dune_files.t Memo.t =
+      let path = Source_tree.Dir.source_path dir in
       let project = Source_tree.Dir.project dir in
-      Memo.return
-        (if Path.Local.equal (Path.Source.to_local path) (Dune_project.root project)
-         then Appendable_list.singleton (status dir, project)
-         else Appendable_list.empty)
+      let projects =
+        if Path.Local.equal path (Dune_project.root project)
+        then Appendable_list.singleton (status dir, project)
+        else Appendable_list.empty
+      in
+      let dune_files =
+        match Source_tree.Dir.dune_file dir with
+        | None -> Appendable_list.empty
+        | Some _ -> Appendable_list.singleton path
+      in
+      Memo.return (projects, dune_files)
     in
-    Source_tree_map_reduce.map_reduce
-      ~traverse:Source_dir_status.Set.all
-      ~trace_event_name:"Dune load"
-      ~f
+    let traverse = Source_dir_status.Set.all in
+    match tree with
+    | `Mount root ->
+      Mount_map_reduce.map_reduce root ~traverse ~trace_event_name:"Dune files" ~f
+    | `Workspace ->
+      Source_tree_map_reduce.map_reduce
+        ~traverse
+        ~trace_event_name:"Dune load"
+        ~f:(fun dir ->
+          let path = Source_tree.Dir.path dir in
+          match Path.Source.split_first_component path with
+          | Some (name, _) when Filename.equal name Filename.pkg_dir_basename ->
+            User_error.raise
+              ~loc:(Loc.in_dir (Path.source path))
+              [ Pp.textf
+                  "The directory %s is reserved for locked packages and cannot be part \
+                   of the workspace."
+                  (Filename.to_string Filename.pkg_dir_basename)
+              ]
+          | Some _ | None -> f dir)
   in
-  let projects = Appendable_list.to_list_rev projects in
+  Appendable_list.to_list_rev projects, Appendable_list.to_list_rev dune_files
+;;
+
+let scan_mount root =
+  let+ projects, dune_file_dirs = scan (`Mount root) in
+  let (_ : Package.t Package.Name.Map.t) =
+    List.fold_left projects ~init:Package.Name.Map.empty ~f:(fun acc (_, project) ->
+      Dune_project.including_hidden_packages project
+      |> Package.Name.Map.union acc ~f:duplicate_package)
+  in
+  List.rev_map projects ~f:snd, dune_file_dirs
+;;
+
+let load () =
+  let* projects, dune_file_dirs = scan `Workspace in
   let+ all_packages, vendored_packages =
     Memo.List.fold_left
       projects
@@ -141,12 +176,17 @@ let load () =
         ; Pp.textf "It already belongs to package %s" (name p2)
         ]
   in
-  { mask; packages; projects }
+  { dune_file_dirs; mask; packages; projects }
 ;;
 
 let load =
   let memo = Memo.lazy_ ~name:"dune_load" load in
   fun () -> Memo.Lazy.force memo
+;;
+
+let workspace () =
+  let+ { projects; dune_file_dirs; _ } = load () in
+  projects, dune_file_dirs
 ;;
 
 let mask () =

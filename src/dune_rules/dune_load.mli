@@ -1,7 +1,5 @@
 (** Loads dune files from the workspace and query the workspace for various
-    global data such as dune files, projects, pcakages.
-
-    All the functions here are memoized. *)
+    global data such as dune files, projects, packages. *)
 
 open Import
 
@@ -20,12 +18,16 @@ val project_owner : Dune_project.t -> Package.Name.t option
 (** Evaluate package availability without constructing a build context. *)
 val package_enabled : Package.t -> bool Memo.t
 
-(** The error for a package defined by two projects. *)
-val duplicate_package : Package.Name.t -> Package.t -> Package.t -> 'a
+(** Projects and directories containing dune files, relative to the context
+    build directory. Workspace discovery is shared by all contexts. *)
+val workspace : unit -> (Dune_project.t list * Path.Local.t list) Memo.t
 
 val mask : unit -> Only_packages.t Memo.t
 val packages : unit -> Package.t Package.Name.Map.t Memo.t
 val projects : unit -> Dune_project.t list Memo.t
+
+(** As [workspace], confined to the supplied mount. Memoized by the caller. *)
+val scan_mount : Source_tree.Dir.t -> (Dune_project.t list * Path.Local.t list) Memo.t
 
 (** The packages whose stanzas a project keeps, [None] for all of them: those
     selected on the command line in the workspace, and only its owner, when

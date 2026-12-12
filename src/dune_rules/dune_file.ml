@@ -619,17 +619,6 @@ let registry_of_dune_files dune_files =
   |> Rule_plugin_runner.Registry.create
 ;;
 
-module Scan =
-  Source_tree.Dir.Make_map_reduce
-    (Memo)
-    (Monoid.Product
-       (Monoid.Appendable_list (struct
-         type t = Dune_project.t
-       end))
-       (Monoid.Appendable_list (struct
-            type t = Source_tree.Dir.t
-          end)))
-
 let stanzas_by_package dune_files =
   fold_static_stanzas
     dune_files
@@ -648,11 +637,6 @@ let stanzas_by_package dune_files =
   |> Package.Name.Map.map ~f:List.rev
 ;;
 
-type scan =
-  { projects : Dune_project.t list
-  ; dune_file_dirs : Path.Build.t list
-  }
-
 (* The projects and the directories with a dune file of the source tree of a
    root: a context's build directory, or the mount of a package. *)
 let scan =
@@ -662,49 +646,19 @@ let scan =
       ~input:(module Path.Build)
       (fun root ->
          let context = Install.Context.of_path root |> Option.value_exn in
-         let* tree = Pkg_rules.find_build_dir root >>| Option.value_exn in
+         let build_dir = Context_name.build_dir context in
          let+ projects, dune_file_dirs =
-           Scan.map_reduce
-             tree
-             ~traverse:Source_dir_status.Set.all
-             ~trace_event_name:"Dune files"
-             ~f:(fun dir ->
-               let project = Source_tree.Dir.project dir in
-               Memo.return
-                 ( (if
-                      Path.Local.equal
-                        (Dune_project.root project)
-                        (Source_tree.Dir.source_path dir)
-                    then Appendable_list.singleton project
-                    else Appendable_list.empty)
-                 , match Source_tree.Dir.dune_file dir with
-                   | None -> Appendable_list.empty
-                   | Some (_ : Source.Dune_file.t) -> Appendable_list.singleton dir ))
+           if Path.Build.equal root build_dir
+           then Dune_load.workspace ()
+           else
+             Pkg_rules.find_build_dir root >>| Option.value_exn >>= Dune_load.scan_mount
          in
-         let projects = Appendable_list.to_list projects in
-         let (_ : Package.t Package.Name.Map.t) =
-           List.fold_left
-             (List.rev projects)
-             ~init:Package.Name.Map.empty
-             ~f:(fun acc project ->
-               Dune_project.including_hidden_packages project
-               |> Package.Name.Map.union acc ~f:Dune_load.duplicate_package)
-         in
-         { projects
-         ; dune_file_dirs =
-             Appendable_list.to_list_rev dune_file_dirs
-             |> List.map ~f:(fun dir ->
-               Source_tree.Dir.source_path dir
-               |> Path.Build.append_local (Context_name.build_dir context))
-         })
+         projects, List.map dune_file_dirs ~f:(Path.Build.append_local build_dir))
   in
   Memo.exec memo
 ;;
 
-let projects ~root =
-  let+ { projects; _ } = scan root in
-  projects
-;;
+let projects ~root = scan root >>| fst
 
 let find_package context name =
   let* packages = Dune_load.packages () in
@@ -822,7 +776,7 @@ and rule_plugin_registry_memo =
        "rule-plugin-registry"
        ~input:(module Path.Build)
        (fun root ->
-          let* { dune_file_dirs; _ } = scan root in
+          let* _, dune_file_dirs = scan root in
           List.rev dune_file_dirs
           |> Memo.parallel_map ~f:dune_file_in_dir
           >>| List.filter_opt
@@ -855,7 +809,7 @@ let root_files =
       "source-tree-root-dune-files"
       ~input:(module Path.Build)
       (fun root ->
-         let* { dune_file_dirs; _ } = scan root in
+         let* _, dune_file_dirs = scan root in
          let+ dune_files =
            Memo.parallel_map dune_file_dirs ~f:dune_file_in_dir >>| List.filter_opt
          and+ (_ : Rule_plugin_runner.Registry.t) =

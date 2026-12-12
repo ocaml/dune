@@ -203,7 +203,13 @@ The semantics of the fields are:
   interface when another declaration follows the proof in the same file, and
   the importers are then recompiled. A change to the last proof of a file,
   for instance in a file that holds a single lemma, leaves the interface
-  unchanged.
+  unchanged. The ``rocq compile`` option ``-command-relative-locations``,
+  proposed in `rocq-prover/rocq#22973
+  <https://github.com/rocq-prover/rocq/pull/22973>`_, counts positions from
+  the start of each command; with it, an edit that changes the length of a
+  proof or of the text between commands leaves the interface of the later
+  declarations unchanged, and can be passed with ``(flags :standard
+  -command-relative-locations)``.
 
   A module that forces the body of an imported opaque constant must not be
   listed: Dune would not recompile it when only that body changes. Commands

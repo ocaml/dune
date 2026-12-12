@@ -272,38 +272,46 @@ contains C stubs you may want to use ``(modes exe)``.
 js_of_ocaml
 ~~~~~~~~~~~
 
-In ``library`` and ``executable`` stanzas, you can specify ``js_of_ocaml``
-options using ``(js_of_ocaml (<js_of_ocaml-options>))``.
+Group all options in a single ``js_of_ocaml`` field. Both ``library`` and
+``executable`` stanzas accept the following optional subfields. The three
+flag subfields use the :doc:`/reference/ordered-set-language` and support
+``(:include ...)``.
 
-``<js_of_ocaml-options>`` are all optional:
+.. describe:: (js_of_ocaml (flags <flags>))
 
-- ``(flags <flags>)`` to specify flags passed to ``js_of_ocaml compile``. This
-  field supports ``(:include ...)`` forms
+   Passes flags to ``js_of_ocaml compile``.
 
-- ``(build_runtime_flags <flags>)`` to specify flags passed to ``js_of_ocaml
-  build-runtime``. This field supports ``(:include ...)`` forms
+.. describe:: (js_of_ocaml (build_runtime_flags <flags>))
 
-- ``(link_flags <flags>)`` to specify flags passed to ``js_of_ocaml link``. This
-  field supports ``(:include ...)`` forms
+   Passes flags to ``js_of_ocaml build-runtime``.
 
-- ``(javascript_files (<files-list>))`` to specify ``js_of_ocaml`` JavaScript
-  runtime files.
+.. describe:: (js_of_ocaml (link_flags <flags>))
 
-- ``(compilation_mode <mode>)`` where ``<mode>>`` is either ``whole_program`` or ``separate``.
-  This is only available inside ``executable`` stanzas.
+   Passes flags to ``js_of_ocaml link``.
 
-- ``(sourcemap <config>)`` where ``<config>>`` is one of ``no``, ``file`` or ``inline``.
-  This is only available inside ``executable`` stanzas.
+.. describe:: (js_of_ocaml (javascript_files <file> ...))
 
-- ``(enabled_if <blang expression>)`` to specify whether the ``js`` mode is enabled. It is enabled by default.
-  This is only available inside ``executable`` stanzas.
+   Lists JavaScript runtime files, for example
+   ``(javascript_files runtime.js)``.
 
-``<flags>`` is specified in the :doc:`/reference/ordered-set-language`.
-``<blang expression>`` is specified using the :doc:`/reference/boolean-language`,
+Only executables accept these additional subfields:
 
-The default values for ``flags``, ``compilation_mode`` and ``sourcemap`` depend on the selected build profile. The
-build profile ``dev`` (the default) will enable inline sourcemap, separate compilation and pretty
-JavaScript output.
+.. describe:: (js_of_ocaml (compilation_mode <mode>))
+
+   Selects ``whole_program`` or ``separate`` compilation.
+
+.. describe:: (js_of_ocaml (sourcemap <config>))
+
+   Selects ``no``, ``file``, or ``inline`` for source maps.
+
+.. describe:: (js_of_ocaml (enabled_if <blang expression>))
+
+   Enables the ``js`` mode when the
+   :doc:`Boolean expression </reference/boolean-language>` is true.
+   The default is ``true``.
+
+The ``dev`` profile defaults to separate compilation, inline source maps,
+and pretty-printed JavaScript.
 
 See :ref:`jsoo` for more information.
 
@@ -312,18 +320,22 @@ See :ref:`jsoo` for more information.
 wasm_of_ocaml
 ~~~~~~~~~~~~~
 
-In ``library`` and ``executable`` stanzas, you can specify ``wasm_of_ocaml``
-options using ``(wasm_of_ocaml (<wasm_of_ocaml-options>))``.
+Group all options in a single ``wasm_of_ocaml`` field. It accepts the same
+subfields as :ref:`jsoo-field`, with the same restrictions on libraries.
+The options apply to ``wasm`` mode instead of ``js`` mode, with two changes:
 
-``<wasm_of_ocaml-options>`` are all optional. They are the same as the ``<js_of_ocaml-options>`` above plus:
+.. describe:: (wasm_of_ocaml (wasm_files <file> ...))
 
-- ``(wasm_files (<files-list>))`` to specify ``wasm_of_ocaml``
-  Wasm runtime files.
+   Lists Wasm runtime files, for example ``(wasm_files runtime.wat)``.
+   Both libraries and executables accept this additional subfield.
 
-For the ``(sourcemap <config>)`` option, ``<config>`` must be one of ``no`` or ``inline``. Source maps are put within the ``.bc.wasm.assets``  directory.
+.. describe:: (wasm_of_ocaml (sourcemap <config>))
 
-The default values for ``flags``, ``compilation_mode`` and ``sourcemap`` depend on the selected build profile. The
-build profile ``dev`` (the default) will enable sourcemaps, separate compilation and pretty Wasm output.
+   Accepts only ``no`` or ``inline`` and is available only for executables.
+   With ``inline``, Dune puts source maps in the ``.bc.wasm.assets`` directory.
+
+The ``dev`` profile defaults to separate compilation, source maps, and
+pretty-printed Wasm output.
 
 See :ref:`wasmoo` for more information.
 

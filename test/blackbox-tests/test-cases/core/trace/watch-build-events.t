@@ -89,12 +89,14 @@ rusage snapshots on build trace events.
 
   $ build y
   Success
+  $ wait_for_watch_build_summary 1
 
   $ echo updated > x
   $ echo second > z
 
   $ build y
   Success
+  $ wait_for_watch_build_summary 2
 
   $ stop_dune > /dev/null
 

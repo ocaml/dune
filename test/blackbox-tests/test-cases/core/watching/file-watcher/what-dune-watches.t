@@ -9,13 +9,17 @@ Show what Dune watches via inotify
   $ touch src/a.ml
   $ touch src/b.ml
 
-  $ strace -o ../log -e inotify_add_watch dune build --passive-watch-mode &
-  Success, waiting for filesystem changes...
+  $ strace -o ../log -e inotify_add_watch \
+  >   dune build --passive-watch-mode > .#dune-output 2>&1 &
+  $ wait_for_rpc_server
 
   $ dune rpc build --wait .
   Success
+  $ wait_for_watch_build_summary 1
   $ dune shutdown
   $ wait
+  $ cat .#dune-output
+  Success, waiting for filesystem changes...
 
 The pattern below excludes absolute files as Dune currently watches
 everything in the PATH, which is not very reproducible.

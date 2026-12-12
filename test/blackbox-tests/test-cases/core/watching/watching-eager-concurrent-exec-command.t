@@ -39,6 +39,7 @@ Demonstrate running an executable via an absolute path:
   $ dune exec $(which echo) "baz"
   baz
 
+  $ wait_for_watch_build_summary 1
   $ dune shutdown
   $ wait
 
@@ -74,6 +75,7 @@ ordinary dune commands.
   Success
   $ cat _build/default/runtest-output
   runtest
+  $ wait_for_line_with_timeout .#exec-watch-output foo 500
   $ dune shutdown
   $ wait_for_pid_to_exit_with_timeout "$EXEC_DUNE_PID" 200 || (cat .#exec-watch-output; false)
   $ wait "$EXEC_DUNE_PID"

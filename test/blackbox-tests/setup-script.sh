@@ -1604,6 +1604,27 @@ wait_for_success_with_timeout () {
     wait_for_line_with_timeout "$1" Success "$2"
 }
 
+# Wait until the watch server has written at least COUNT build summaries
+# ("..., waiting for filesystem changes...") to .#dune-output. The summary is
+# emitted after build-finish trace events, subreaper cleanup, and returning the
+# build loop to idle.
+wait_for_watch_build_summary () {
+    wait_for_line_count_with_timeout \
+        .#dune-output '.*, waiting for filesystem changes\.\.\.' "$1" 500
+}
+
+# Wait until the latest build-start/build-finish event in the trace is a
+# build-finish. Use this after observing a build marker when the count of
+# earlier build summaries is not fixed.
+wait_for_build_finish () {
+    wait_for_trace_jq_true '
+      include "dune";
+      [ .[] | buildEvents
+      | select(.name == "build-start" or .name == "build-finish") ]
+      | last
+      | . != null and .name == "build-finish"' 500
+}
+
 stop_dune () {
     shutdown_dune;
     wait_for_dune_exit;
@@ -1637,7 +1658,6 @@ make_fs_memo_project () {
 fs_memo_test () {
     local action="$1"
     local before between after
-    local completed='.*, waiting for filesystem changes...'
 
     echo "------------------------------------------"
     before=$(cat _build/default/result 2>/dev/null)
@@ -1646,11 +1666,11 @@ fs_memo_test () {
     start_dune
     build . | grep -v Success
     # RPC completion can precede post-build cleanup and the watch-mode summary.
-    wait_for_line_count_with_timeout .#dune-output "$completed" 1 200 || return
+    wait_for_watch_build_summary 1 || return
     between=$(cat _build/default/result)
     bash -c "$action"
     build . | grep -v Success
-    wait_for_line_count_with_timeout .#dune-output "$completed" 2 200 || return
+    wait_for_watch_build_summary 2 || return
     stop_dune >> .#tmp
     after=$(cat _build/default/result)
     cat .#tmp

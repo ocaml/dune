@@ -18,6 +18,7 @@ We test the output of the watch mode client when we have multiple errors
   Error: Build failed with 2 errors.
   [1]
 
+  $ wait_for_watch_build_summary 1
   $ stop_dune
   File "libs/bar.ml", line 1, characters 8-20:
   1 | let y = "type error" + 3

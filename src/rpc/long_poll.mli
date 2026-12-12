@@ -27,15 +27,26 @@ module Source : sig
   val wait : 'a t -> until:('a -> bool) -> unit Fiber.t
 end
 
-(** The set of pollers belonging to a single long-poll implementation. Each poller
-    progresses [Initialized] -> [Active] and may become [Cancelled]. *)
+(** The set of pollers belonging to a single long-poll implementation within a session,
+    mapping each active poller to the last value sent to it. *)
 module Active_set : sig
   type 'a t
 
   val create : unit -> 'a t
 
-  (** [cancel t poller] marks [poller] as cancelled. *)
+  (** [cancel t poller] removes [poller] from [t]. *)
   val cancel : 'a t -> Poller.t -> unit
+end
+
+(** Per-session collection of typed [Active_set.t] values, keyed by [Univ_map.Key.t]. *)
+module Active_sets : sig
+  type t
+
+  val create : unit -> t
+  val clear : t -> unit
+  val make_key : name:string -> 'a Active_set.t Univ_map.Key.t
+  val find : t -> 'a Active_set.t Univ_map.Key.t -> 'a Active_set.t option
+  val find_or_create : t -> 'a Active_set.t Univ_map.Key.t -> 'a Active_set.t
 end
 
 (** [make_on_poll set source ~equal ~diff session poller] computes the response for one

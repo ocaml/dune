@@ -45,44 +45,74 @@ module V1 = struct
     let read (i, _) =
       let open Csexp.Parser in
       let lexer = Lexer.create () in
-      let eoi () =
-        Lexer.feed_eoi lexer;
-        Lwt.return_none
+      let eoi stack =
+        match stack with
+        | Stack.Empty ->
+          Lexer.feed_eoi lexer;
+          Lwt.return_none
+        | _ -> Lwt.fail (Parse_error premature_end_of_input)
       in
-      let rec loop depth stack =
-        let open Lwt.Infix in
-        Lwt_io.read_char_opt i
-        >>= function
-        | None -> eoi ()
-        | Some c ->
-          (match Lexer.feed lexer c with
-           | Await -> loop depth stack
-           | Lparen -> loop (depth + 1) (Stack.open_paren stack)
-           | Rparen ->
-             let stack = Stack.close_paren stack in
-             let depth = depth - 1 in
-             if depth = 0
-             then Stack.to_list stack |> List.hd |> Lwt.return_some
-             else loop depth stack
-           | Atom count ->
-             let* atom =
-               let bytes = Bytes.create count in
-               let+ () = Lwt_io.read_into_exactly i bytes 0 count in
-               Bytes.to_string bytes
-             in
-             loop depth (Stack.add_atom atom stack))
+      let read_from (da : Lwt_io.direct_access) =
+        let rec loop stack =
+          if da.da_ptr < da.da_max
+          then (
+            let c = Lwt_bytes.unsafe_get da.da_buffer da.da_ptr in
+            da.da_ptr <- da.da_ptr + 1;
+            match Lexer.feed lexer c with
+            | Await -> loop stack
+            | (Lparen | Rparen) as token ->
+              (match Stack.add_token token stack with
+               | Sexp (sexp, Empty) -> Lwt.return_some sexp
+               | stack -> loop stack)
+            | Atom count ->
+              let bytes = Bytes.create count in
+              read_atom stack bytes 0 count)
+          else
+            let* n = da.da_perform () in
+            if n = 0 then eoi stack else loop stack
+        and read_atom stack bytes pos remaining =
+          if remaining = 0
+          then (
+            let atom = Bytes.unsafe_to_string bytes in
+            match Stack.add_atom atom stack with
+            | Sexp (sexp, Empty) -> Lwt.return_some sexp
+            | stack -> loop stack)
+          else (
+            let avail = da.da_max - da.da_ptr in
+            if avail > 0
+            then (
+              let len = Int.min avail remaining in
+              Lwt_bytes.blit_to_bytes da.da_buffer da.da_ptr bytes pos len;
+              da.da_ptr <- da.da_ptr + len;
+              read_atom stack bytes (pos + len) (remaining - len))
+            else
+              let* n = da.da_perform () in
+              if n = 0
+              then Lwt.fail (Parse_error premature_end_of_input)
+              else read_atom stack bytes pos remaining)
+        in
+        loop Stack.Empty
       in
       Lwt.catch
-        (fun () -> loop 0 Stack.Empty)
+        (fun () -> Lwt_io.direct_access i read_from)
         (function
-          | Lwt_io.Channel_closed _ -> eoi ()
+          | Lwt_io.Channel_closed _ -> Lwt.return_none
           | exn -> Lwt.fail exn)
     ;;
 
     let close (i, o) = Lwt.finalize (fun () -> Lwt_io.close o) (fun () -> Lwt_io.close i)
 
     let write (_, o) csexps =
-      Lwt_list.iter_s (fun sexp -> Lwt_io.write o (Csexp.to_string sexp)) csexps
+      match csexps with
+      | [] -> Lwt.return_unit
+      | [ sexp ] -> Lwt_io.write o (Csexp.to_string sexp)
+      | _ :: _ ->
+        let len =
+          List.fold_left (fun acc sexp -> acc + Csexp.serialised_length sexp) 0 csexps
+        in
+        let buf = Buffer.create len in
+        List.iter (Csexp.to_buffer buf) csexps;
+        Lwt_io.write o (Buffer.contents buf)
     ;;
   end
 

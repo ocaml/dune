@@ -58,6 +58,28 @@ dialect
 
          .. seealso:: :doc:`/howto/formatting`
 
+      .. describe:: (print_ast <action>)
+
+         Run `<action>` to display the preprocessed syntax tree for
+         ``dune describe pp``. The action should read the preprocessed file
+         from ``%{input-file}`` and write human-readable source code to
+         standard output.
+
+         If omitted, Dune uses the OCaml dialect's ``print_ast`` action.
+
+      .. describe:: (merlin_reader <program> <args>...)
+
+         Configure Merlin to use `<program> <args>...` as READER. Merlin's
+         READER is a mechanism to extend Merlin to support OCaml dialects by
+         providing a program that transforms a dialect AST into an OCaml AST.
+
+         .. seealso:: `Merlin's reader protocol
+            <https://github.com/ocaml/merlin/blob/4.14-502_preview2/src/extend/extend_protocol.ml>`__
+
+         This field is optional.
+
+         .. versionadded:: 3.16
+
    .. describe:: (interface ...)
 
       Details related to the interface files (corresponding to `*.mli`).
@@ -65,18 +87,6 @@ dialect
       This field supports the same sub-fields as ``implementation``.
 
       .. versionchanged:: 3.9 This field is made optional.
-
-   .. describe:: (merlin_reader <program> <args>...)
-
-      Configure Merlin to use `<program> <args>...` as READER. Merlin's READER
-      is a mechanism to extend Merlin to support OCaml dialects by providing
-      a program that transforms a dialect AST into an OCaml AST.
-
-      .. seealso:: `merlin/src/extend/extend_protocol.ml <https://github.com/ocaml/merlin/blob/4.14-502_preview2/src/extend/extend_protocol.ml>`_ for the protocol specification.
-
-      This field is optional.
-
-      .. versionadded:: 3.16
 
 
 Default dialects

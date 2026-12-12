@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797087711340,
+  "lastUpdate": 1797088040103,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -518905,6 +518905,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3371907379866666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "70f98fa86f4edb443b31718a8bd1250d7c20bf4c",
+          "message": "refactor(stdune): rename Io.lines_of_file to Io.lines_of_file_exn (#17889)\n\nRename `Io.lines_of_file` to `Io.lines_of_file_exn` across the codebase\n(matching `read_file_exn`, `write_file_exn`, and `copy_file_exn`) in\npreparation for introducing a result-returning `Io.lines_of_file`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T22:46:56+08:00",
+          "tree_id": "c6f7733090d2bc451c5930702742d84016ebabed",
+          "url": "https://github.com/ocaml/dune/commit/70f98fa86f4edb443b31718a8bd1250d7c20bf4c"
+        },
+        "date": 1797088039133,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.88111314659333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5257940671266668,
             "unit": "seconds"
           }
         ]

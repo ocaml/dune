@@ -151,7 +151,7 @@ module Lock_dirs_arg = struct
           ])
   ;;
 
-  let read_lock_dirs t =
+  let read_lock_dirs t ~local_packages =
     let open Memo.O in
     let+ workspace = Workspace.workspace () in
     lock_dirs_of_workspace t workspace
@@ -159,7 +159,9 @@ module Lock_dirs_arg = struct
       if Fpath.exists (Path.Source.to_string lock_dir_path)
       then (
         let res =
-          match Dune_pkg.Lock_dir.read_disk_exn (Path.source lock_dir_path) with
+          match
+            Dune_pkg.Lock_dir.read_disk_exn ~local_packages (Path.source lock_dir_path)
+          with
           | lock_dir -> Ok lock_dir
           | exception User_error.E e -> Error e
         in

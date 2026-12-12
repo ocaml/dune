@@ -57,26 +57,22 @@ let step_selection ~equal ~dir items current =
   match items with
   | [] -> None
   | first :: _ ->
-    let arr = Array.of_list items in
-    let n = Array.length arr in
     (match current with
      | None ->
        (match dir with
         | `Next -> Some first
-        | `Prev -> Some arr.(n - 1))
+        | `Prev -> List.last items)
      | Some cur ->
-       let rec find i =
-         if i >= n then None else if equal arr.(i) cur then Some i else find (i + 1)
-       in
-       (match find 0 with
+       (match List.findi items ~f:(fun item -> equal item cur) with
         | None -> Some first
-        | Some idx ->
+        | Some (_, idx) ->
+          let n = List.length items in
           let next_idx =
             match dir with
             | `Next -> (idx + 1) mod n
             | `Prev -> (idx - 1 + n) mod n
           in
-          Some arr.(next_idx)))
+          List.nth items next_idx))
 ;;
 
 let handle_expandable_list_key ~equal ~ids ~selected ~expanded sb = function
@@ -97,9 +93,7 @@ let handle_expandable_list_key ~equal ~ids ~selected ~expanded sb = function
      | None -> `Unhandled
      | Some id ->
        let next =
-         match Lwd.peek expanded with
-         | Some cur when equal cur id -> None
-         | _ -> Some id
+         if Option.equal equal (Lwd.peek expanded) (Some id) then None else Some id
        in
        Lwd.set expanded next;
        `Handled)
@@ -124,6 +118,16 @@ let backspace_utf_8 text =
     String.sub text ~pos:0 ~len:(start (len - 1)))
 ;;
 
+let edit_line_key text (key : Ui.key) =
+  match key with
+  | `Backspace, _ -> Some (backspace_utf_8 text)
+  | `ASCII 'u', [ `Ctrl ] -> Some ""
+  | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
+    Some (text ^ String.make 1 c)
+  | `Uchar uchar, [] -> Some (append_uchar text uchar)
+  | _ -> None
+;;
+
 module Filter_bar = struct
   type state =
     | Inactive
@@ -140,23 +144,18 @@ module Filter_bar = struct
 
   let contains_ci ~needle haystack =
     let nlen = String.length needle in
-    if nlen = 0
-    then true
-    else (
-      let hlen = String.length haystack in
-      if nlen > hlen
-      then false
-      else (
-        let needle = String.lowercase_ascii needle in
-        let haystack = String.lowercase_ascii haystack in
-        let rec loop i =
-          if i + nlen > hlen
-          then false
-          else if String.equal (String.sub haystack ~pos:i ~len:nlen) needle
-          then true
-          else loop (i + 1)
-        in
-        loop 0))
+    let hlen = String.length haystack in
+    let rec matches_at i j =
+      if j = nlen
+      then true
+      else
+        Char.equal
+          (Char.lowercase_ascii haystack.[i + j])
+          (Char.lowercase_ascii needle.[j])
+        && matches_at i (j + 1)
+    in
+    let rec loop i = if i + nlen > hlen then false else matches_at i 0 || loop (i + 1) in
+    nlen = 0 || loop 0
   ;;
 
   let handle_key t (key : Ui.key) : Ui.may_handle =
@@ -165,12 +164,7 @@ module Filter_bar = struct
       (match key with
        | `Escape, _ -> Lwd.set t Inactive
        | `Enter, _ -> Lwd.set t (if String.is_empty q then Inactive else Active q)
-       | `Backspace, _ -> Lwd.set t (Editing (backspace_utf_8 q))
-       | `ASCII 'u', [ `Ctrl ] -> Lwd.set t (Editing "")
-       | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
-         Lwd.set t (Editing (q ^ String.make 1 c))
-       | `Uchar uchar, [] -> Lwd.set t (Editing (append_uchar q uchar))
-       | _ -> ());
+       | _ -> Option.iter (edit_line_key q key) ~f:(fun q -> Lwd.set t (Editing q)));
       `Handled
     | Inactive ->
       (match key with
@@ -381,29 +375,24 @@ module Diagnostics_view = struct
             ~init:(max 1 (t_width - 1))
             ~f:(fun acc (_, img) -> max acc (I.width img))
         in
-        let _, offsets, rendered_rev =
+        let _, _, offsets, rendered_rev =
           List.fold_left
             messages
-            ~init:(0, Diagnostic_id.Map.empty, [])
-            ~f:(fun (y, offsets, acc) ((diag : Diagnostic.t), msg) ->
-              let index = List.length acc in
+            ~init:(0, 0, Diagnostic_id.Map.empty, [])
+            ~f:(fun (index, y, offsets, acc) ((diag : Diagnostic.t), msg) ->
               let id = diag.id in
               let is_hidden = Collapse_state.is_hidden collapse_state id in
-              let is_selected =
-                match selected with
-                | Some sel -> Diagnostic_id.equal sel id
-                | None -> false
-              in
+              let is_selected = Option.equal Diagnostic_id.equal selected (Some id) in
               let cursor =
                 if is_selected then I.string active_tab_attr ">" else I.empty
               in
               let status =
                 I.hcat
-                  [ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                  [ I.string divider_attr "["
                   ; I.string user_feedback_attr (string_of_int (index + 1))
                   ; I.string divider_attr "/"
                   ; I.string user_feedback_attr (string_of_int total)
-                  ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                  ; I.string divider_attr "]"
                   ]
               in
               let severity_badge =
@@ -427,18 +416,18 @@ module Diagnostics_view = struct
               in
               let toggle_indicator =
                 I.hcat
-                  [ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                  [ I.string divider_attr "["
                   ; I.string helper_attr (if is_hidden then "+" else "-")
-                  ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                  ; I.string divider_attr "]"
                   ]
               in
               let synopsis =
                 if is_hidden
                 then
                   I.hcat
-                    [ I.hpad 1 0 @@ I.uchar divider_attr (Uchar.of_char '[') 1 1
+                    [ I.hpad 1 0 @@ I.string divider_attr "["
                     ; synopsis_of_image ~attr:helper_attr ~t_width msg
-                    ; I.uchar divider_attr (Uchar.of_char ']') 1 1
+                    ; I.string divider_attr "]"
                     ]
                 else I.empty
               in
@@ -479,7 +468,7 @@ module Diagnostics_view = struct
                   | _ -> Ui.vcat [ header; Ui.atom msg ])
               in
               let offsets = Diagnostic_id.Map.set offsets id y in
-              y + Ui.layout_height node, offsets, node :: acc)
+              index + 1, y + Ui.layout_height node, offsets, node :: acc)
         in
         let rendered = List.rev rendered_rev in
         ( Ui.vcat
@@ -596,12 +585,9 @@ end
 
 module Jobs_view = struct
   let pp_to_single_line pp =
-    let s = Format.asprintf "%a" Pp.to_fmt pp in
-    String.map s ~f:(function
-      | '\n' | '\r' | '\t' -> ' '
-      | c -> c)
-    |> String.trim
+    Drawing.pp_to_plain_string ~margin:max_int pp
     |> Drawing.sanitize_string
+    |> String.trim
   ;;
 
   let format_active_meta (proc : Monitor_state.Active_process.t) =
@@ -644,16 +630,14 @@ module Jobs_view = struct
   ;;
 
   let render_slow_detail (a : Monitor_state.Slow_action.t) =
-    let lines = ref [] in
-    let add line =
-      lines := I.string dim_attr ("    " ^ Drawing.sanitize_string line) :: !lines
-    in
-    let out, err =
+    let detail line = I.string dim_attr ("    " ^ Drawing.sanitize_string line) in
+    let base, out, err =
       match a.kind with
       | Sandbox ->
-        Option.iter a.dir ~f:(fun dir -> add ("Dir: " ^ dir));
-        add "Categories: sandbox";
-        [], []
+        ( List.filter_opt
+            [ Option.map a.dir ~f:(fun dir -> "Dir: " ^ dir); Some "Categories: sandbox" ]
+        , []
+        , [] )
       | Process
           { command
           ; target_files
@@ -664,34 +648,31 @@ module Jobs_view = struct
           ; cpu = _
           ; maxrss = _
           } ->
-        add ("Command: " ^ command);
-        Option.iter a.dir ~f:(fun dir -> add ("Dir: " ^ dir));
-        (match target_files with
-         | [] -> ()
-         | ts -> add ("Targets: " ^ String.concat ~sep:", " ts));
-        (match categories with
-         | [] -> ()
-         | cats -> add ("Categories: " ^ String.concat ~sep:", " cats));
-        (match status with
-         | Ok -> add "Status: exit 0"
-         | Exit_code code -> add (Printf.sprintf "Status: exit %d" code)
-         | Error err -> add ("Status: " ^ err));
-        let out =
-          match stdout with
-          | Some s when not (String.is_empty s) ->
-            render_output_preview ~prefix:"Stdout" s
+        let status_line =
+          match status with
+          | Ok -> "Status: exit 0"
+          | Exit_code code -> Printf.sprintf "Status: exit %d" code
+          | Error err -> "Status: " ^ err
+        in
+        let preview ~prefix = function
+          | Some s when not (String.is_empty s) -> render_output_preview ~prefix s
           | _ -> []
         in
-        let err =
-          match stderr with
-          | Some s when not (String.is_empty s) ->
-            render_output_preview ~prefix:"Stderr" s
-          | _ -> []
-        in
-        out, err
+        ( List.filter_opt
+            [ Some ("Command: " ^ command)
+            ; Option.map a.dir ~f:(fun dir -> "Dir: " ^ dir)
+            ; (match target_files with
+               | [] -> None
+               | ts -> Some ("Targets: " ^ String.concat ~sep:", " ts))
+            ; (match categories with
+               | [] -> None
+               | cats -> Some ("Categories: " ^ String.concat ~sep:", " cats))
+            ; Some status_line
+            ]
+        , preview ~prefix:"Stdout" stdout
+        , preview ~prefix:"Stderr" stderr )
     in
-    let base = List.rev !lines in
-    match base @ out @ err with
+    match List.map base ~f:detail @ out @ err with
     | [] -> [ I.string dim_attr "    No additional action details." ]
     | all -> all
   ;;
@@ -801,16 +782,8 @@ module Jobs_view = struct
           in
           let rows =
             List.concat_map actions ~f:(fun (a : Monitor_state.Slow_action.t) ->
-              let is_selected =
-                match selected with
-                | Some id -> id = a.id
-                | None -> false
-              in
-              let is_expanded =
-                match expanded with
-                | Some id -> id = a.id
-                | None -> false
-              in
+              let is_selected = Option.equal Int.equal selected (Some a.id) in
+              let is_expanded = Option.equal Int.equal expanded (Some a.id) in
               let prefix = if is_selected then ">" else " " in
               let wall = Trace_event.format_span a.dur in
               let cpu, rss, failed =
@@ -1138,44 +1111,59 @@ module Builds_view = struct
   ;;
 
   let render_detail (r : Monitor_state.Build_round.t) =
-    let lines = ref [] in
-    let add line =
-      lines := I.string dim_attr ("    " ^ Drawing.sanitize_string line) :: !lines
-    in
     let restart_duration =
       match r.status with
       | Running -> None
       | Finished { stats; _ } -> stats.restart_duration
     in
-    (match restart_duration, r.restarts with
-     | Some span, n when Time.Span.to_ns span > 0 || n > 0 ->
-       add (Printf.sprintf "Restarts: %d (overhead %s)" n (Trace_event.format_span span))
-     | None, n when n > 0 -> add (Printf.sprintf "Restarts: %d" n)
-     | _ -> ());
-    (match r.reasons with
-     | [] -> ()
-     | rs -> add ("Reasons: " ^ String.concat ~sep:", " rs));
-    (match r.triggers with
-     | [] -> ()
-     | ts -> add ("Triggers: " ^ String.concat ~sep:", " ts));
-    (match r.status with
-     | Running -> ()
-     | Finished { dur; stats } ->
-       (match stats.process_count, stats.process_elapsed with
-        | Some count, Some elapsed ->
-          add
-            (Printf.sprintf
-               "Processes: %d (action time %s, parallelism %s)"
-               count
-               (Trace_event.format_span elapsed)
-               (parallelism_str ~dur ~process_elapsed:stats.process_elapsed))
-        | Some count, None -> add (Printf.sprintf "Processes: %d" count)
-        | _ -> ());
-       (match stats.memo_compute_nodes, stats.memo_restore_nodes with
-        | Some comp, Some rest ->
-          add (Printf.sprintf "Memo: %d computed, %d restored" comp rest)
-        | _ -> ()));
-    match List.rev !lines with
+    let restarts_line =
+      match restart_duration, r.restarts with
+      | Some span, n when Time.Span.to_ns span > 0 || n > 0 ->
+        Some
+          (Printf.sprintf "Restarts: %d (overhead %s)" n (Trace_event.format_span span))
+      | None, n when n > 0 -> Some (Printf.sprintf "Restarts: %d" n)
+      | _ -> None
+    in
+    let processes_line, memo_line =
+      match r.status with
+      | Running -> None, None
+      | Finished { dur; stats } ->
+        let processes =
+          match stats.process_count, stats.process_elapsed with
+          | Some count, Some elapsed ->
+            Some
+              (Printf.sprintf
+                 "Processes: %d (action time %s, parallelism %s)"
+                 count
+                 (Trace_event.format_span elapsed)
+                 (parallelism_str ~dur ~process_elapsed:stats.process_elapsed))
+          | Some count, None -> Some (Printf.sprintf "Processes: %d" count)
+          | _ -> None
+        in
+        let memo =
+          match stats.memo_compute_nodes, stats.memo_restore_nodes with
+          | Some comp, Some rest ->
+            Some (Printf.sprintf "Memo: %d computed, %d restored" comp rest)
+          | _ -> None
+        in
+        processes, memo
+    in
+    let lines =
+      List.filter_opt
+        [ restarts_line
+        ; (match r.reasons with
+           | [] -> None
+           | rs -> Some ("Reasons: " ^ String.concat ~sep:", " rs))
+        ; (match r.triggers with
+           | [] -> None
+           | ts -> Some ("Triggers: " ^ String.concat ~sep:", " ts))
+        ; processes_line
+        ; memo_line
+        ]
+      |> List.map ~f:(fun line ->
+        I.string dim_attr ("    " ^ Drawing.sanitize_string line))
+    in
+    match lines with
     | [] -> [ I.string dim_attr "    No additional round details." ]
     | ls -> ls
   ;;
@@ -1209,12 +1197,8 @@ module Builds_view = struct
         let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
         let rows =
           List.concat_map rounds ~f:(fun (r : Monitor_state.Build_round.t) ->
-            let matches = function
-              | Some id -> Round_id.equal id r.id
-              | None -> false
-            in
-            let is_selected = matches selected in
-            let is_expanded = matches expanded in
+            let is_selected = Option.equal Round_id.equal selected (Some r.id) in
+            let is_expanded = Option.equal Round_id.equal expanded (Some r.id) in
             let prefix = if is_selected then ">" else " " in
             let run_str =
               Printf.sprintf "%s#%-5d" prefix (Trace_event.Run_id.to_int r.run_id)
@@ -1387,9 +1371,9 @@ let status_bar ~state ~term_size ~toggle_help =
   let help_button =
     let image =
       I.hcat
-        [ I.uchar helper_attr (Uchar.of_char '[') 1 1
-        ; I.char user_feedback_attr '?' 1 1
-        ; I.uchar helper_attr (Uchar.of_char ']') 1 1
+        [ I.string helper_attr "["
+        ; I.string user_feedback_attr "?"
+        ; I.string helper_attr "]"
         ]
     in
     on_left_click (Ui.atom image) toggle_help
@@ -1480,9 +1464,9 @@ module Modal = struct
       Array.to_list build_presets
       |> List.mapi ~f:(fun i name ->
         let attr =
-          match selected with
-          | Some sel when sel = i -> active_tab_attr
-          | _ -> user_feedback_attr
+          if Option.equal Int.equal selected (Some i)
+          then active_tab_attr
+          else user_feedback_attr
         in
         I.string attr (" " ^ name ^ " "))
     in
@@ -1579,9 +1563,7 @@ module Modal = struct
              List.mapi ws ~f:(fun i (inst : Workspace_registry.Instance.t) ->
                let is_sel = i = sel in
                let is_active =
-                 match active_root with
-                 | Some root -> Path.External.equal root inst.root
-                 | None -> false
+                 Option.equal Path.External.equal active_root (Some inst.root)
                in
                let prefix = if is_sel then "> " else "  " in
                let active_tag = if is_active then " [active]" else "" in
@@ -1787,13 +1769,6 @@ module Modal = struct
              close t;
              Monitor_state.enqueue_action state (Build_targets targets);
              `Handled)
-        | `Backspace, _ ->
-          let text, _ = current () in
-          set t (Build_prompt { input = backspace_utf_8 text; preset = None });
-          `Handled
-        | `ASCII 'u', [ `Ctrl ] ->
-          set t (Build_prompt { input = ""; preset = None });
-          `Handled
         | (`Tab | `Arrow `Down), _ ->
           let _, cur_preset = current () in
           let n = Array.length build_presets in
@@ -1814,15 +1789,11 @@ module Modal = struct
           in
           select_preset next;
           `Handled
-        | `ASCII c, [] when Char.code c >= 32 && Char.code c <= 126 ->
+        | key ->
           let text, _ = current () in
-          set t (Build_prompt { input = text ^ String.make 1 c; preset = None });
+          Option.iter (edit_line_key text key) ~f:(fun input ->
+            set t (Build_prompt { input; preset = None }));
           `Handled
-        | `Uchar uchar, [] ->
-          let text, _ = current () in
-          set t (Build_prompt { input = append_uchar text uchar; preset = None });
-          `Handled
-        | _ -> `Handled
       in
       frame
         (Lwd.return ("Build Targets", helper_attr, body, consume_mouse, keyboard_handler))

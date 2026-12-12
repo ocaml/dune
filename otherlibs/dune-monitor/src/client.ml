@@ -50,24 +50,10 @@ let find_workspace_root start_dir =
   loop ~fallback:None start_dir
 ;;
 
-let path_segments path =
-  String.split_on_char path ~sep:'/' |> List.filter ~f:(fun s -> not (String.is_empty s))
-;;
-
 let relativize_to_cwd path =
   let abs = Path.External.to_string path in
-  let cwd = Path.External.to_string (Path.External.cwd ()) in
-  let rec drop_common xs ys =
-    match xs, ys with
-    | x :: xs', y :: ys' when String.equal x y -> drop_common xs' ys'
-    | _ -> xs, ys
-  in
-  let rem_cwd, rem_path = drop_common (path_segments cwd) (path_segments abs) in
-  let ups = List.map rem_cwd ~f:(fun _ -> "..") in
   let rel =
-    match ups @ rem_path with
-    | [] -> "."
-    | segs -> String.concat ~sep:"/" segs
+    Path.reach (Path.external_ path) ~from:(Path.external_ (Path.External.cwd ()))
   in
   if String.length rel < String.length abs then rel else abs
 ;;
@@ -115,109 +101,73 @@ let is_connection_closed = function
   | _ -> false
 ;;
 
+let is_rpc_disconnect = function
+  | Dune_rpc.Private.Response.Error.E _ -> true
+  | exn -> is_connection_closed exn
+;;
+
 let close_chan (ic, oc) =
   let close_quiet ch = Lwt.catch (fun () -> Lwt_io.close ch) (fun _ -> Lwt.return_unit) in
   Lwt.finalize (fun () -> close_quiet oc) (fun () -> close_quiet ic)
 ;;
 
-let query_build_dir client =
+let prepare_opt client decl =
   Lwt.catch
     (fun () ->
-       let* prepared =
-         Rpc_client.Versioned.prepare_request
-           client
-           Dune_rpc.Private.Public.Request.build_dir
-       in
-       match prepared with
-       | Error _ -> Lwt.return_none
-       | Ok req ->
-         let* resp = Rpc_client.request client req () in
-         (match resp with
-          | Ok path -> Lwt.return_some (Dune_rpc.Private.Path.to_string_absolute path)
-          | Error _ -> Lwt.return_none))
-    (fun _ -> Lwt.return_none)
+       let+ prepared = Rpc_client.Versioned.prepare_request client decl in
+       Result.to_option prepared)
+    (fun exn -> if is_rpc_disconnect exn then Lwt.return_none else Lwt.fail exn)
 ;;
 
-let query_concurrency client =
+let request_opt client req arg =
   Lwt.catch
     (fun () ->
-       let* prepared =
-         Rpc_client.Versioned.prepare_request
-           client
-           Dune_rpc.Private.Public.Request.get_concurrency
-       in
-       match prepared with
-       | Error _ -> Lwt.return_none
-       | Ok req ->
-         let* resp = Rpc_client.request client req () in
-         (match resp with
-          | Ok n -> Lwt.return_some n
-          | Error _ -> Lwt.return_none))
-    (function
-      | Dune_rpc.Private.Response.Error.E _ -> Lwt.return_none
-      | exn when is_connection_closed exn -> Lwt.return_none
-      | exn -> Lwt.fail exn)
+       let+ resp = Rpc_client.request client req arg in
+       Result.to_option resp)
+    (fun exn -> if is_rpc_disconnect exn then Lwt.return_none else Lwt.fail exn)
 ;;
 
-let is_session_active ~quit ~session_done =
-  Lwt.is_sleeping quit && Lwt.is_sleeping session_done
+let query_opt client decl arg =
+  let* prepared = prepare_opt client decl in
+  match prepared with
+  | None -> Lwt.return_none
+  | Some req -> request_opt client req arg
 ;;
 
-let pick_with_stop ~quit ~session_done promises =
-  Lwt.pick
-    (Lwt.map (fun () -> `Stop) (Lwt.protected quit)
-     :: Lwt.map (fun () -> `Stop) (Lwt.protected session_done)
-     :: promises)
+type session =
+  { state : Monitor_state.t
+  ; client : Rpc_client.t
+  ; stop : unit Lwt.t
+  }
+
+let is_active s = Lwt.is_sleeping s.stop
+
+let pick_or_stop s promises =
+  Lwt.pick (Lwt.map (fun () -> `Stop) (Lwt.no_cancel s.stop) :: promises)
 ;;
 
-let prepare_server_info client =
-  Lwt.catch
-    (fun () ->
-       let+ prepared =
-         Rpc_client.Versioned.prepare_request
-           client
-           Dune_rpc.Private.Public.Request.server_info
-       in
-       match prepared with
-       | Ok req -> Some req
-       | Error _ -> None)
-    (fun _ -> Lwt.return_none)
-;;
-
-let fetch_server_info ~client req =
-  Lwt.catch
-    (fun () ->
-       let+ resp = Rpc_client.request client req () in
-       match resp with
-       | Ok info -> Some info
-       | Error _ -> None)
-    (fun _ -> Lwt.return_none)
-;;
-
-let poll_loop ~quit ~session_done ~finish_session ~client ~sub ~on_payload =
-  let* poller = Rpc_client.poll client sub in
+let poll_loop s ~finish_session ~sub ~on_payload =
+  let* poller = Rpc_client.poll s.client sub in
   match poller with
   | Error err ->
     finish_session ();
     Lwt.return_error (Dune_rpc.Private.Version_error.message err)
   | Ok stream ->
     let rec loop () =
-      if not (is_session_active ~quit ~session_done)
+      if not (is_active s)
       then Lwt.return_ok ()
       else
         let* next =
           Lwt.catch
             (fun () ->
-               pick_with_stop
-                 ~quit
-                 ~session_done
+               pick_or_stop
+                 s
                  [ Lwt.map
                      (fun x -> `Next x)
                      (Lwt.protected (Rpc_client.Stream.next stream))
                  ])
             (function
-              | Dune_rpc.Private.Response.Error.E _ -> Lwt.return (`Next None)
-              | exn when is_connection_closed exn -> Lwt.return (`Next None)
+              | exn when is_rpc_disconnect exn -> Lwt.return (`Next None)
               | exn ->
                 finish_session ();
                 Lwt.fail exn)
@@ -238,9 +188,7 @@ let set_toast state kind message =
   Monitor_state.set_toast state (Some { Monitor_state.Toast.kind; message })
 ;;
 
-let set_session_toast ~state ~quit ~session_done kind message =
-  if is_session_active ~quit ~session_done then set_toast state kind message
-;;
+let set_session_toast s kind message = if is_active s then set_toast s.state kind message
 
 let rpc_path_of_string path =
   if Filename.is_relative path
@@ -248,15 +196,13 @@ let rpc_path_of_string path =
   else Dune_rpc.Private.Path.absolute path
 ;;
 
-let prepare_or_toast ~state ~quit ~session_done ~label prepared =
+let prepare_or_toast s ~label prepared =
   let+ res = prepared in
   match res with
   | Ok value -> Some value
   | Error err ->
     set_session_toast
-      ~state
-      ~quit
-      ~session_done
+      s
       Error
       (Printf.sprintf
          "%s unsupported: %s"
@@ -265,41 +211,28 @@ let prepare_or_toast ~state ~quit ~session_done ~label prepared =
     None
 ;;
 
-let prepare_request_or_toast ~state ~quit ~session_done ~client ~label decl =
-  prepare_or_toast
-    ~state
-    ~quit
-    ~session_done
-    ~label
-    (Rpc_client.Versioned.prepare_request client decl)
-;;
-
-let request_prepared_or_toast ~state ~quit ~session_done ~client ~label req arg =
-  let+ resp = Rpc_client.request client req arg in
+let request_prepared_or_toast s ~label req arg =
+  let+ resp = Rpc_client.request s.client req arg in
   match resp with
-  | Ok value -> if is_session_active ~quit ~session_done then Some value else None
+  | Ok value -> if is_active s then Some value else None
   | Error { kind = Connection_dead; _ } -> None
   | Error err ->
-    set_session_toast
-      ~state
-      ~quit
-      ~session_done
-      Error
-      (Printf.sprintf "%s failed: %s" label err.message);
+    set_session_toast s Error (Printf.sprintf "%s failed: %s" label err.message);
     None
 ;;
 
-let request_or_toast ~state ~quit ~session_done ~client ~label decl arg =
-  let* req = prepare_request_or_toast ~state ~quit ~session_done ~client ~label decl in
+let request_or_toast s ~label decl arg =
+  let* req =
+    prepare_or_toast s ~label (Rpc_client.Versioned.prepare_request s.client decl)
+  in
   match req with
   | None -> Lwt.return_none
-  | Some req ->
-    request_prepared_or_toast ~state ~quit ~session_done ~client ~label req arg
+  | Some req -> request_prepared_or_toast s ~label req arg
 ;;
 
-let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action.t) =
+let run_action s (action : Monitor_state.Action.t) =
   let module Req = Dune_rpc.Private.Public.Request in
-  let toast = set_session_toast ~state ~quit ~session_done in
+  let toast = set_session_toast s in
   Lwt.catch
     (fun () ->
        match action with
@@ -309,16 +242,7 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
        | Build_targets targets ->
          let label_targets = String.concat ~sep:" " targets in
          toast Info (Printf.sprintf "Building %s..." label_targets);
-         let+ res =
-           request_or_toast
-             ~state
-             ~quit
-             ~session_done
-             ~client
-             ~label:"Build"
-             Req.build
-             targets
-         in
+         let+ res = request_or_toast s ~label:"Build" Req.build targets in
          (match res with
           | None -> ()
           | Some Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
@@ -338,13 +262,10 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
        | Promote_files files ->
          toast Info "Promoting selected file(s)...";
          let* prepared =
-           prepare_request_or_toast
-             ~state
-             ~quit
-             ~session_done
-             ~client
+           prepare_or_toast
+             s
              ~label:"Promote"
-             Req.promote
+             (Rpc_client.Versioned.prepare_request s.client Req.promote)
          in
          (match prepared with
           | None -> Lwt.return_unit
@@ -361,10 +282,7 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
               | path :: rest ->
                 let* resp =
                   request_prepared_or_toast
-                    ~state
-                    ~quit
-                    ~session_done
-                    ~client
+                    s
                     ~label:"Promote"
                     req
                     (rpc_path_of_string path)
@@ -378,10 +296,7 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
          toast Info "Promoting all files...";
          let+ resp =
            request_or_toast
-             ~state
-             ~quit
-             ~session_done
-             ~client
+             s
              ~label:"Promote all"
              Req.promote_many
              { Dune_rpc.Private.Promote_targets.files = All; matching = Exact }
@@ -397,30 +312,14 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
        | Format ->
          toast Info "Formatting workspace...";
          let+ resp =
-           request_or_toast
-             ~state
-             ~quit
-             ~session_done
-             ~client
-             ~label:"Format"
-             Req.format
-             Dune_rpc.Private.Path.dune_root
+           request_or_toast s ~label:"Format" Req.format Dune_rpc.Private.Path.dune_root
          in
          (match resp with
           | None -> ()
           | Some () -> toast Info "Formatted workspace.")
        | Runtest ->
          toast Info "Running tests...";
-         let+ resp =
-           request_or_toast
-             ~state
-             ~quit
-             ~session_done
-             ~client
-             ~label:"Runtest"
-             Req.runtest
-             [ "." ]
-         in
+         let+ resp = request_or_toast s ~label:"Runtest" Req.runtest [ "." ] in
          (match resp with
           | None -> ()
           | Some Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
@@ -429,14 +328,7 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
             toast Error (Printf.sprintf "Tests failed (%d error(s))." (List.length errs)))
        | Flush_file_watcher ->
          let+ resp =
-           request_or_toast
-             ~state
-             ~quit
-             ~session_done
-             ~client
-             ~label:"Flush watcher"
-             Req.flush_file_watcher
-             ()
+           request_or_toast s ~label:"Flush watcher" Req.flush_file_watcher ()
          in
          (match resp with
           | None -> ()
@@ -445,61 +337,45 @@ let run_action ~state ~quit ~session_done ~client (action : Monitor_state.Action
        | Shutdown ->
          let* prepared =
            prepare_or_toast
-             ~state
-             ~quit
-             ~session_done
+             s
              ~label:"Shutdown"
              (Rpc_client.Versioned.prepare_notification
-                client
+                s.client
                 Dune_rpc.Private.Public.Notification.shutdown)
          in
          (match prepared with
           | None -> Lwt.return_unit
           | Some notif ->
-            let+ () = Rpc_client.notification client notif () in
+            let+ () = Rpc_client.notification s.client notif () in
             toast Info "Requested Dune server shutdown.")
        | Set_concurrency n ->
-         let+ resp =
-           request_or_toast
-             ~state
-             ~quit
-             ~session_done
-             ~client
-             ~label:"Set concurrency"
-             Req.set_concurrency
-             n
-         in
+         let+ resp = request_or_toast s ~label:"Set concurrency" Req.set_concurrency n in
          (match resp with
           | None -> ()
           | Some n ->
-            Monitor_state.set_concurrency state (Some n);
-            Monitor_state.request_server_info_refresh state;
+            Monitor_state.set_concurrency s.state (Some n);
+            Monitor_state.request_server_info_refresh s.state;
             toast Info (Printf.sprintf "Concurrency set to -j %d" n)))
     (fun exn -> if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
 ;;
 
-let action_loop ~state ~quit ~session_done ~client =
+let action_loop s =
   let rec loop () =
-    if not (is_session_active ~quit ~session_done)
+    if not (is_active s)
     then Lwt.return_unit
     else
       let* next =
-        pick_with_stop
-          ~quit
-          ~session_done
-          [ Lwt.map (fun a -> `Action a) (Monitor_state.next_action state) ]
+        pick_or_stop
+          s
+          [ Lwt.map (fun a -> `Action a) (Monitor_state.next_action s.state) ]
       in
       match next with
       | `Stop | `Action None -> Lwt.return_unit
       | `Action (Some action) ->
         let* outcome =
-          pick_with_stop
-            ~quit
-            ~session_done
-            [ Lwt.map
-                (fun () -> `Done)
-                (Lwt.protected (run_action ~state ~quit ~session_done ~client action))
-            ]
+          pick_or_stop
+            s
+            [ Lwt.map (fun () -> `Done) (Lwt.protected (run_action s action)) ]
         in
         (match outcome with
          | `Stop -> Lwt.return_unit
@@ -517,55 +393,28 @@ let default_ping_config =
   { interval = Time.Span.of_secs 5.0; timeout = Time.Span.of_secs 3.0 }
 ;;
 
-let ping_loop ~state ~quit ~session_done ~client ~server_info_req { interval; timeout } =
-  let stopped () = not (is_session_active ~quit ~session_done) in
+let ping_loop s { interval; timeout } =
   let sleep_or_stop span =
-    if stopped ()
+    if not (is_active s)
     then Lwt.return `Stop
     else
-      pick_with_stop
-        ~quit
-        ~session_done
+      pick_or_stop
+        s
         [ Lwt.map (fun () -> `Continue) (Lwt_unix.sleep (Time.Span.to_secs span)) ]
   in
-  let refresh_server_info () =
-    match server_info_req with
-    | None -> Lwt.return_unit
-    | Some info_req ->
-      if stopped ()
-      then Lwt.return_unit
-      else
-        let* res =
-          pick_with_stop
-            ~quit
-            ~session_done
-            [ Lwt.map
-                (fun info -> `Info info)
-                (Lwt.protected (fetch_server_info ~client info_req))
-            ]
-        in
-        (match res with
-         | `Info (Some info) ->
-           if not (stopped ()) then Monitor_state.set_server_info state (Some info);
-           Lwt.return_unit
-         | `Stop | `Info None -> Lwt.return_unit)
-  in
-  Lwt.catch
-    (fun () ->
-       let* prepared =
-         Rpc_client.Versioned.prepare_request client Dune_rpc.Private.Public.Request.ping
-       in
-       match prepared with
-       | Error _ -> Lwt.return_unit
-       | Ok req ->
+  let* prepared = prepare_opt s.client Dune_rpc.Private.Public.Request.ping in
+  match prepared with
+  | None -> Lwt.return_unit
+  | Some req ->
+    Lwt.catch
+      (fun () ->
          let rec wait_reply ~t0 ping_req =
-           if stopped ()
+           if not (is_active s)
            then Lwt.return `Stop
            else
              let* res =
-               pick_with_stop
-                 ~quit
-                 ~session_done
+               pick_or_stop
+                 s
                  [ Lwt.map (fun r -> `Reply r) (Lwt.protected ping_req)
                  ; Lwt.map
                      (fun () -> `Timeout)
@@ -576,21 +425,21 @@ let ping_loop ~state ~quit ~session_done ~client ~server_info_req { interval; ti
              | `Stop -> Lwt.return `Stop
              | `Reply (Ok ()) ->
                let latency = Time.Span.max Time.Span.zero (Time.diff (Time.now ()) t0) in
-               Monitor_state.set_rpc_health state (Healthy { latency });
-               let* () = refresh_server_info () in
+               Monitor_state.set_rpc_health s.state (Healthy { latency });
+               Monitor_state.request_server_info_refresh s.state;
                Lwt.return `Continue
              | `Reply (Error _) -> Lwt.return `Stop
              | `Timeout ->
                let pending = Time.Span.max Time.Span.zero (Time.diff (Time.now ()) t0) in
-               Monitor_state.set_rpc_health state (Unresponsive { pending });
+               Monitor_state.set_rpc_health s.state (Unresponsive { pending });
                wait_reply ~t0 ping_req
          in
          let rec loop () =
-           if stopped ()
+           if not (is_active s)
            then Lwt.return_unit
            else (
              let t0 = Time.now () in
-             let ping_req = Lwt.protected (Rpc_client.request client req ()) in
+             let ping_req = Lwt.protected (Rpc_client.request s.client req ()) in
              let* outcome = wait_reply ~t0 ping_req in
              match outcome with
              | `Stop -> Lwt.return_unit
@@ -601,41 +450,40 @@ let ping_loop ~state ~quit ~session_done ~client ~server_info_req { interval; ti
                 | `Continue -> loop ()))
          in
          loop ())
-    (fun exn -> if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
+      (fun exn -> if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
 ;;
 
-let server_info_refresh_loop ~state ~quit ~session_done ~client ~server_info_req =
+let server_info_refresh_loop s ~server_info_req =
   match server_info_req with
   | None -> Lwt.return_unit
   | Some info_req ->
-    let stopped () = not (is_session_active ~quit ~session_done) in
     let rec loop () =
-      if stopped ()
+      if not (is_active s)
       then Lwt.return_unit
       else
         let* next =
-          pick_with_stop
-            ~quit
-            ~session_done
-            [ Lwt.map (fun x -> `Refresh x) (Monitor_state.next_server_info_refresh state)
+          pick_or_stop
+            s
+            [ Lwt.map
+                (fun x -> `Refresh x)
+                (Monitor_state.next_server_info_refresh s.state)
             ]
         in
         match next with
         | `Stop | `Refresh None -> Lwt.return_unit
         | `Refresh (Some ()) ->
           let* res =
-            pick_with_stop
-              ~quit
-              ~session_done
+            pick_or_stop
+              s
               [ Lwt.map
                   (fun info -> `Info info)
-                  (Lwt.protected (fetch_server_info ~client info_req))
+                  (Lwt.protected (request_opt s.client info_req ()))
               ]
           in
           (match res with
            | `Stop -> Lwt.return_unit
            | `Info (Some info) ->
-             if not (stopped ()) then Monitor_state.set_server_info state (Some info);
+             if is_active s then Monitor_state.set_server_info s.state (Some info);
              loop ()
            | `Info None -> loop ())
     in
@@ -686,14 +534,18 @@ let run_session
                 then Lwt.return `Disconnected
                 else (
                   Monitor_state.clear_rpc_state state;
-                  let* reported_build_dir = query_build_dir client in
-                  let* server_info_req = prepare_server_info client in
+                  let module Req = Dune_rpc.Private.Public.Request in
+                  let* reported_build_dir =
+                    let+ path = query_opt client Req.build_dir () in
+                    Option.map path ~f:Dune_rpc.Private.Path.to_string_absolute
+                  in
+                  let* server_info_req = prepare_opt client Req.server_info in
                   let* initial_server_info =
                     match server_info_req with
                     | None -> Lwt.return_none
-                    | Some req -> fetch_server_info ~client req
+                    | Some req -> request_opt client req ()
                   in
-                  let* concurrency = query_concurrency client in
+                  let* concurrency = query_opt client Req.get_concurrency () in
                   if not (Lwt.is_sleeping quit)
                   then Lwt.return `Disconnected
                   else (
@@ -710,12 +562,13 @@ let run_session
                     Option.iter plain ~f:Plain.print_status;
                     let session_done, wakeup_session = Lwt.wait () in
                     let finish_session () = wake_once session_done wakeup_session in
+                    let stop = Lwt.choose [ quit; session_done ] in
+                    let s = { state; client; stop } in
                     let disconnected_watcher =
                       let* () =
                         Lwt.pick
                           [ Lwt.protected (Rpc_client.disconnected client)
-                          ; Lwt.protected quit
-                          ; Lwt.protected session_done
+                          ; Lwt.no_cancel stop
                           ]
                       in
                       finish_session ();
@@ -744,23 +597,15 @@ let run_session
                     in
                     let module Sub = Dune_rpc.Private.Public.Sub in
                     let progress_task =
-                      poll_loop
-                        ~quit
-                        ~session_done
-                        ~finish_session
-                        ~client
-                        ~sub:Sub.progress
-                        ~on_payload:(fun p ->
-                          Monitor_state.set_now state (Time.now ());
-                          Monitor_state.set_progress state p;
-                          Option.iter plain ~f:Plain.print_status)
+                      poll_loop s ~finish_session ~sub:Sub.progress ~on_payload:(fun p ->
+                        Monitor_state.set_now state (Time.now ());
+                        Monitor_state.set_progress state p;
+                        Option.iter plain ~f:Plain.print_status)
                     in
                     let diagnostics_task =
                       poll_loop
-                        ~quit
-                        ~session_done
+                        s
                         ~finish_session
-                        ~client
                         ~sub:Sub.diagnostic
                         ~on_payload:(fun events ->
                           match Monitor_state.apply_diagnostics state events with
@@ -771,36 +616,22 @@ let run_session
                     in
                     let jobs_task =
                       poll_loop
-                        ~quit
-                        ~session_done
+                        s
                         ~finish_session
-                        ~client
                         ~sub:Sub.running_jobs
                         ~on_payload:(fun events ->
                           Monitor_state.set_now state (Time.now ());
                           Monitor_state.apply_jobs state events;
                           Option.iter plain ~f:Plain.print_status)
                     in
-                    let action_task = action_loop ~state ~quit ~session_done ~client in
+                    let action_task = action_loop s in
                     let ping_task =
                       match ping with
                       | None -> Lwt.return_unit
-                      | Some ping_cfg ->
-                        ping_loop
-                          ~state
-                          ~quit
-                          ~session_done
-                          ~client
-                          ~server_info_req
-                          ping_cfg
+                      | Some ping_cfg -> ping_loop s ping_cfg
                     in
                     let server_info_refresh_task =
-                      server_info_refresh_loop
-                        ~state
-                        ~quit
-                        ~session_done
-                        ~client
-                        ~server_info_req
+                      server_info_refresh_loop s ~server_info_req
                     in
                     let* results =
                       Lwt.finalize
@@ -827,13 +658,11 @@ let run_session
               finish_exited ();
               close_chan chan))
       (function
-        | Csexp.Parser.Parse_error _
-        | Dune_rpc.Private.Client.Abort _
-        | Dune_rpc.Private.Response.Error.E _ -> Lwt.return `Disconnected
-        | exn when is_connection_closed exn -> Lwt.return `Disconnected
+        | Csexp.Parser.Parse_error _ | Dune_rpc.Private.Client.Abort _ ->
+          Lwt.return `Disconnected
+        | exn when is_rpc_disconnect exn -> Lwt.return `Disconnected
         | exn -> Lwt.fail exn)
   in
-  finish_exited ();
   let* () = quit_closer in
   Lwt.return result
 ;;
@@ -1031,14 +860,10 @@ let rpc_loop ~state ~plain ~quit ~on_quit ~config ~retry_delay =
             | None -> wait_and_retry target attempt)))
   in
   Lwt.finalize
-    (fun () ->
-       let* res = loop initial_target 1 in
-       finish_loop ();
-       let+ () = refresh_task in
-       res)
+    (fun () -> loop initial_target 1)
     (fun () ->
        finish_loop ();
-       Lwt.return_unit)
+       refresh_task)
 ;;
 
 let default_retry_delay = Time.Span.of_secs 0.3

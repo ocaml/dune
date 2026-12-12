@@ -12,14 +12,7 @@ type config =
   ; trace_file : string option
   }
 
-type resolved_paths =
-  { workspace_root : Path.External.t
-  ; build_dir : Path.External.t
-  }
-
 val find_workspace_root : Path.External.t -> Path.External.t
-val relativize_to_cwd : Path.External.t -> string
-val resolve_root_and_build_dir : config -> resolved_paths
 
 val resolve_actual_build_dir
   :  where:Dune_rpc.Private.Where.t

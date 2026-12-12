@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797049429601,
+  "lastUpdate": 1797049988718,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -726336,6 +726336,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7611351566066666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "084fb999372943c744c5e26e16857d6df5b69fcc",
+          "message": "feat(monitor): jump to first diff line when opening promotable diagnostics (#17865)\n\nWhen opening a promotable diagnostic in `$VISUAL`/`$EDITOR` (`o`/`e`)\nwhose reported location is the default start of file (`line <= 1, col <=\n0`), jumps directly to the first differing line in the source file (no\nnew RPCs; addresses #9428):\n\n- Adds `Promo_diff.first_diff_line` using `read_bounded` (preserving\nFIFO/binary/64 KiB safety) and an O(min(M, N)) line prefix scan without\nthe 400-line inline preview cap.\n- Updates `Diagnostics_view`'s `o`/`e` handler to substitute the first\ndiffering line when `loc` is at default `1:0` and the diagnostic has a\npromotion, while preserving explicit line or column locations untouched.\n- Adds unit tests in `otherlibs/dune-monitor/test/view_tests.ml`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-12T12:05:16+08:00",
+          "tree_id": "7003849c6fafb24e71fb3c466c0e3ac471152a12",
+          "url": "https://github.com/ocaml/dune/commit/084fb999372943c744c5e26e16857d6df5b69fcc"
+        },
+        "date": 1797049731714,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.48812009818,
             "unit": "seconds"
           }
         ]

@@ -1,8 +1,7 @@
 executable
 ----------
 
-The ``executable`` stanza must be used to describe an executable. The format of
-executable stanzas is as follows:
+The ``executable`` stanza defines one executable:
 
 .. code:: dune
 
@@ -10,45 +9,41 @@ executable stanzas is as follows:
     (name <name>)
     <optional-fields>)
 
-``<name>`` is a module name that contains the executable's main entry point.
-There can be additional modules in the current directory; you only need to
-specify the entry point. Given an ``executable`` stanza with ``(name <name>)``,
-Dune will know how to build ``<name>.exe``. If requested, it will also know how
-to build ``<name>.bc``, ``<name>.bc.js`` and ``<name>.bc.wasm.js`` (Dune 2.0
-and up also needs specific configuration (see the ``modes`` optional field
-below)).
+.. describe:: (name <name>)
 
-``<name>.exe`` is a native code executable, ``<name>.bc`` is a bytecode
-executable which requires ``ocamlrun`` to run, ``<name>.bc.js`` is a
-JavaScript generated using ``js_of_ocaml``, and ``<name>.bc.wasm.js`` is a
-Wasm loader script generated using ``wasm_of_ocaml`` (the Wasm modules are included in
-directory ``<name>.bc.wasm.assets``).
+   Names the executable and its entry point module. For ``main.ml``, write
+   ``(name main)``, not ``(name main.ml)``. By default, Dune links ``Main``
+   and the modules it depends on into ``main.exe``.
 
-Please note: in case native compilation is not available, ``<name>.exe`` will be
-a custom bytecode executable, in the sense of ``ocamlc -custom``. This means
-it's a native executable that embeds the ``ocamlrun`` virtual machine as well as
-the bytecode, so you can always rely on ``<name>.exe`` being available.
-Moreover, it is usually preferable to use ``<name>.exe`` in custom rules or when
-calling the executable by hand because running a bytecode executable often
-requires loading shared libraries that are locally built. This requires
-additional setup, such as setting specific environment variables, which Dune
-doesn't do at the moment.
+   If you omit ``name``, Dune uses ``public_name`` as the module name.
+   Since Dune language 3.0, explicit and inferred module names must start
+   with an ASCII letter and contain only ASCII letters, digits, underscores,
+   or apostrophes.
 
-Native compilation isn't available when there is no ``ocamlopt`` binary at the
-same place as ``ocamlc`` was found.
+   The installation name need not be a module name. To install ``main.exe``
+   as ``my-tool``, use ``(name main)`` and ``(public_name my-tool)``.
 
-Executables can also be linked as object or shared object files. See `linking
-modes`_ for more information.
+The default ``exe`` mode produces a native executable with ``ocamlopt``.
+If ``ocamlopt`` isn't available alongside ``ocamlc``, Dune embeds the
+bytecode and its runtime in ``<name>.exe`` instead. Prefer ``<name>.exe``
+in custom rules and when running the program by hand: a plain bytecode
+executable may need extra setup to find locally built shared libraries.
 
-Starting from Dune 3.0, it's possible to automatically generate empty interface
-files for executables. See
-:doc:`/reference/dune-project/executables_implicit_empty_intf`.
+Use ``modes`` to request other outputs:
 
-``<optional-fields>`` are:
+- ``byte`` produces ``<name>.bc``, which normally runs under ``ocamlrun``.
+- ``js`` uses ``js_of_ocaml`` to produce ``<name>.bc.js``.
+- ``wasm`` uses ``wasm_of_ocaml`` to produce a JavaScript loader,
+  ``<name>.bc.wasm.js``, and Wasm modules in ``<name>.bc.wasm.assets``.
 
-- ``(public_name <public-name>)`` specifies that the executable should be
-  installed under this name. It's the same as adding the following stanza to
-  your ``dune`` file:
+See `Linking Modes`_ for all outputs, including object and shared object files.
+
+The optional fields are:
+
+.. describe:: (public_name <public-name>)
+
+   Installs the executable in ``bin`` as ``<public-name>``. With the
+   default linking mode, this installs the same file as:
 
    .. code:: dune
 
@@ -56,103 +51,177 @@ files for executables. See
        (section bin)
        (files (<name>.exe as <public-name>)))
 
-  As a special case, ``(public_name -)`` is the same as if the field was
-  absent.
+   Installation requires at least one of these modes: ``exe``, ``native``,
+   ``byte``, or ``byte_complete``. Dune installs the output of the first
+   mode in this list that appears in ``modes``.
+
+   To skip installation, omit ``public_name`` or, since Dune language 3.8,
+   use ``(public_name -)``. In either case, you must give a ``name``.
 
 .. _shared-exe-fields:
 
-- ``(package <package>)`` if there is a ``(public_name ...)`` field, this
-  specifies the package the executables are part of it.
+.. describe:: (package <package>)
 
-- ``(libraries <library-dependencies>)`` specifies the library dependencies. See
-  :doc:`/reference/library-dependencies` for more details.
+   Selects the package for installation. This field requires ``public_name``
+   or ``public_names``. You can omit it if the project defines exactly one
+   package.
 
-- ``(link_flags <flags>)`` specifies additional flags to pass to the linker.
-  This field supports ``(:include ...)`` forms.
+.. describe:: (libraries <library-dependencies>)
 
-  Some dependencies require Dune to link executables with ``-linkall`` even if
-  it is not present in ``link_flags``. This is currently the case for
-  ``dune-site``, ``dune-site.plugins``, and ``findlib.dynload``.
+   Lists the libraries the executable depends on. See
+   :doc:`/reference/library-dependencies`.
 
-- ``(link_deps (<deps-conf list>))`` specifies the dependencies used only by the
-  linker, i.e., when using a version script. See
-  :doc:`/concepts/dependency-spec` for more details.
+.. describe:: (link_flags <flags>)
 
-- ``(modules <modules>)`` specifies which modules in the current directory Dune
-  should consider when building this executable. Modules not listed here will be
-  ignored and cannot be used inside the executable described by the current
-  stanza. It is interpreted in the same way as the ``(modules ...)`` field of
-  :doc:`library`.
+   Passes extra flags to ``ocamlc`` or ``ocamlopt`` only when linking.
+   Supports ``(:include ...)`` forms.
 
-- ``(root_module <module>)`` specifies a ``root_module`` that collects all
-  listed dependencies in ``libraries``. See the documentation for
-  ``root_module`` in the library stanza.
+   Dune adds ``-linkall`` automatically when linking with ``dune-site``,
+   ``dune-site.plugins``, or ``findlib.dynload``.
 
-- ``(modes (<modes>))`` sets the `linking modes`_. The default is ``(exe)``.
-  Before Dune 2.0, it formerly was ``(byte exe)``.
+.. describe:: (link_deps <deps>)
 
-- ``(preprocess <preprocess-spec>)`` is the same as the ``(preprocess ...)``
-  field of :doc:`library`.
+   Declares dependencies of the link step only, such as a version script.
+   This doesn't pass the files to the linker. Use ``link_flags`` for that.
+   See :doc:`/concepts/dependency-spec`.
 
-- ``(lint <preprocess-spec>)`` is the same as the ``(lint ...)`` field of
-  :doc:`library`.
+.. describe:: (modules <modules>)
 
-- ``(preprocessor_deps (<deps-conf list>))`` is the same as the
-  ``(preprocessor_deps ...)`` field of :doc:`library`.
+   Selects the stanza's modules (by default, all modules in the directory).
+   Use module names, not filenames. Include each entry point module, which
+   must have an implementation. See ``modules`` in :doc:`library`.
 
-- ``js_of_ocaml``: See the section about :ref:`jsoo-field`
+.. describe:: (root_module <module>)
 
-- ``wasm_of_ocaml``: See the section about :ref:`wasmoo-field`
+   Generates a module with aliases for the modules exposed by the libraries
+   in ``libraries``. For example, ``(root_module root)`` lets you refer to
+   ``Root.Foo`` even if a local module shadows ``Foo``. See ``root_module``
+   in :doc:`library`.
 
-- ``flags``, ``ocamlc_flags``, and ``ocamlopt_flags``: See
-  :doc:`/concepts/ocaml-flags`.
+.. describe:: (modes <modes>)
 
-- ``(modules_without_implementation <modules>)`` is the same as the
-  corresponding field of :doc:`library`.
+   Selects one or more `linking modes`_. The default is ``(modes exe)``,
+   equivalent to ``(modes (best exe))``. Before Dune language 2.0, the
+   default was ``(modes byte exe)``.
 
-- ``(allow_overlapping_dependencies)`` is the same as the corresponding field of
-  :doc:`library`.
+.. describe:: (preprocess <preprocess-spec>)
 
-- ``(optional)`` is the same as the corresponding field of :doc:`library`.
+   Controls how Dune preprocesses sources before compilation. The default is
+   ``no_preprocessing``. See :doc:`/reference/preprocessing-spec`.
 
-- ``(enabled_if <blang expression>)`` is the same as the corresponding field of
-  :doc:`library`.
+.. describe:: (lint <preprocess-spec>)
 
-- ``(promote <options>)`` allows promoting the linked executables to the source
-  tree. The options are the same as for the :ref:`rule promote mode <promote>`.
-  Adding ``(promote (until-clean))`` to an ``executable`` stanza will cause Dune
-  to copy the ``.exe`` files to the source tree and use ``dune clean`` to delete
-  them.
+   Runs checks on source files when you build ``@lint``. See
+   :ref:`lint-field`.
 
-- ``(foreign_stubs <foreign-stubs-spec>)`` specifies foreign source files, e.g.,
-  C or C++ stubs, to be linked into the executable. See
-  :doc:`/reference/foreign-stubs` for more details.
+.. describe:: (preprocessor_deps <deps>)
 
-- ``(foreign_archives <foreign-archives-list>)`` specifies archives of foreign
-  object files to be linked into the executable. See the section
-  :doc:`/reference/foreign-archives` for more details.
+   Declares extra inputs the preprocessor reads, such as generated files.
+   See :doc:`/concepts/dependency-spec`.
 
-- ``(forbidden_libraries <libraries>)`` ensures that the given libraries are not
-  linked in the resulting executable. If they end up being pulled in, either
-  through a direct or transitive dependency, Dune fails with an error message
-  explaining how the library was pulled in. This field has been available since
-  Dune 2.0.
+.. describe:: (instrumentation (backend <name> <args>) <optional-fields>)
 
-- ``(embed_in_plugin_libraries <library-list>)`` specifies a list of libraries
-  to link statically when using the ``plugin`` linking mode. By default, no
-  libraries are linked in. Note that you may need to also use the ``-linkall``
-  flag if some of the libraries listed here are not referenced from any of the
-  plugin modules.
+   .. versionadded:: 2.7
 
-- ``(ctypes <ctypes field>)`` instructs Dune to use ctypes stubgen to process
-  your type and function descriptions for binding system libraries, vendored
-  libraries, or other foreign code.  See :ref:`ctypes-stubgen` for a full
-  reference. This field is available since the 3.0 version of the Dune language.
+   Instruments the executable's modules when the named backend is active.
+   Repeat this field for multiple backends. See :doc:`/instrumentation`.
 
-- ``(empty_module_interface_if_absent)`` causes the generation of empty
-  interfaces for every module that does not have an interface file already.
-  Useful when modules are used solely for their side-effects. This field is
-  available since the 3.0 version of the Dune language.
+.. describe:: (js_of_ocaml <options>)
+
+   Configures ``js_of_ocaml`` for the ``js`` mode. See :ref:`jsoo-field`.
+
+.. describe:: (wasm_of_ocaml <options>)
+
+   Configures ``wasm_of_ocaml`` for the ``wasm`` mode. See :ref:`wasmoo-field`.
+
+.. describe:: (flags <flags>)
+
+   Passes flags to both ``ocamlc`` and ``ocamlopt`` when compiling and
+   linking. See :doc:`/concepts/ocaml-flags`.
+
+.. describe:: (ocamlc_flags <flags>)
+
+   Appends to ``flags`` when compiling or linking with ``ocamlc``.
+
+.. describe:: (ocamlopt_flags <flags>)
+
+   Appends to ``flags`` when compiling or linking with ``ocamlopt``.
+
+.. describe:: (modules_without_implementation <modules>)
+
+   Lists modules with an interface but no implementation. If you set
+   ``modules``, include these modules there too.
+
+.. describe:: (allow_overlapping_dependencies)
+
+   Allows a dependency on an installed library even if a library in the
+   workspace has the same name.
+
+.. describe:: (optional)
+
+   Skips installation if Dune can't resolve the executable's direct library
+   dependencies. Building the executable explicitly or through ``@all``
+   still fails if a required library is missing.
+
+.. describe:: (enabled_if <blang expression>)
+
+   Disables both building and installing the executable when the
+   :doc:`Boolean expression </reference/boolean-language>` is false.
+
+.. describe:: (promote <options>)
+
+   Copies linked outputs to the source tree. With the default mode,
+   ``(promote (until-clean))`` copies ``<name>.exe`` there and ``dune clean``
+   removes the copy. See :ref:`rule promote mode <promote>`.
+
+.. describe:: (foreign_stubs <foreign-stubs-spec>)
+
+   Compiles foreign sources, such as C or C++ stubs, and links the resulting
+   object files into the executable. See :doc:`/reference/foreign-stubs`.
+
+.. describe:: (foreign_archives <foreign-archives-list>)
+
+   Links separately built archives of foreign object files into the
+   executable. See :doc:`/reference/foreign-archives`.
+
+.. describe:: (extra_objects <objects>)
+
+   .. versionadded:: 3.5
+
+   Links native object files into the executable. Give paths relative to
+   the stanza's build directory, without the extension. Dune appends
+   ``%{ext_obj}``, so ``(extra_objects src/add)`` links ``src/add.o`` on
+   Unix. See :doc:`/reference/extra-objects`.
+
+.. describe:: (forbidden_libraries <libraries>)
+
+   .. versionadded:: 2.0
+
+   Rejects direct or transitive dependencies on the listed libraries. Dune
+   reports how the forbidden library entered the dependency chain.
+
+.. describe:: (embed_in_plugin_libraries <library-list>)
+
+   Statically links the listed libraries into the plugin. This requires
+   a ``plugin`` mode. By default, Dune embeds no libraries. Use
+   ``(link_flags -linkall)`` to include unreferenced library modules.
+
+.. describe:: (ctypes <ctypes field>)
+
+   .. versionadded:: 3.0
+
+   Uses ``ctypes`` to generate C bindings from your type and function
+   descriptions. See :ref:`ctypes-stubgen`.
+
+.. describe:: (empty_module_interface_if_absent)
+
+   .. versionadded:: 3.0
+
+   Generates an empty interface for every module that lacks one. Use this
+   for modules that run only for their side effects.
+
+   Since Dune language 3.0, Dune does this by default for entry point
+   modules. See :doc:`/reference/dune-project/executables_implicit_empty_intf`.
 
 Linking Modes
 ~~~~~~~~~~~~~
@@ -330,38 +399,35 @@ See :ref:`wasmoo` for more information.
 executables
 -----------
 
-There is a very subtle difference in the naming of these stanzas. One is
-``executables``, plural, and the other is ``executable``, singular. The
-``executables`` stanza is very similar as the ``executable`` stanza but can be
-used to to describe several executables sharing the same configuration, so the
-plural ``executables`` stanza is used to describe more than one executable.
+The ``executables`` stanza defines executables that share settings and can
+share modules. It accepts the same fields as ``executable``, except that
+``names`` and ``public_names`` replace ``name`` and ``public_name``.
 
+.. describe:: (names <names>)
 
-It shares the same fields as the ``executable`` stanza, except that instead of
-``(name ...)`` and ``(public_name ...)`` you must use the plural versions as
-well:
+   Lists one or more entry point modules, one per executable. If you omit
+   ``names``, Dune uses ``public_names`` instead. Each entry must then be
+   a valid module name.
 
-- ``(names <names>)`` where ``<names>`` is a list of entry point names. Compare
-  with ``executable``, where you only need to specify the modules containing the
-  entry point of each executable.
+.. describe:: (public_names <names>)
 
-- ``(public_names <names>)`` describes under what name to install each
-  executable. The list of names must be of the same length as the list in the
-  ``(names ...)`` field. Moreover, you can use ``-`` for executables that
-  shouldn't be installed.
+   Lists installation names. If you give both lists, Dune pairs entries
+   by position and requires the lists to have the same length. Use ``-``
+   to skip installation for an executable. This requires an explicit
+   ``names`` list.
 
-However, using ``executables`` the executables defined in the stanza are
-allowed to share modules.
+   For example, ``(names foo bar)`` with ``(public_names my-tool -)``
+   installs ``foo.exe`` as ``my-tool`` and leaves ``bar.exe`` uninstalled.
 
-Given modules ``Foo``, ``Bar`` and ``Baz`` the usage of ``executables`` can
-simplify the code:
+For example, if ``Foo`` and ``Bar`` both use ``Baz``, you can build
+``foo.exe`` and ``bar.exe`` with one stanza:
 
 .. code:: dune
 
    (executables
      (names foo bar))
 
-Instead of the more complex
+With separate ``executable`` stanzas, put ``Baz`` in a library to share it:
 
 .. code:: dune
 

@@ -1643,9 +1643,9 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
            server))));
   [%expect
     {|
-    quit interrupted slow connect: false
+    quit interrupted slow connect: true
     quit outcome: ok
-    quit_on_disconnect interrupted slow connect: false
-    quit_on_disconnect outcome: error=RPC server not running.
-    switch interrupted slow connect: false |}]
+    quit_on_disconnect interrupted slow connect: true
+    quit_on_disconnect outcome: ok
+    switch interrupted slow connect: true |}]
 ;;

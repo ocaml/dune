@@ -59,83 +59,62 @@ end
 module Poll_comparable = Comparable.Make (Poller)
 module Map = Poll_comparable.Map
 
-module Status = struct
-  type 'a t =
-    | Initialized
-    | Active of 'a
-    | Cancelled
-end
-
-(* The set of pollers belonging to a single long-poll implementation, tracking each
-   poller's lifecycle. Cancelled pollers are kept around so that an in-flight poll can
-   observe the cancellation; they are reclaimed by [find_and_remove_cancelled]. *)
+(* The set of pollers belonging to a single long-poll implementation within a session,
+   mapping each active poller to the last value sent to it. Cancelled pollers are removed
+   immediately; an in-flight poll racing with cancellation observes [Poller.cancelled]
+   and exits via [Poll_cancelled]. *)
 module Active_set = struct
-  type 'a t = 'a Status.t Map.t ref
+  type 'a t = 'a Map.t ref
 
   let create () = ref Map.empty
+  let find t poller = Map.find !t poller
+  let set t poller value = t := Map.set !t poller value
+  let cancel t poller = t := Map.remove !t poller
+end
 
-  let initialize (t : _ t) poller =
-    match Map.find !t poller with
-    | None | Some Cancelled -> t := Map.set !t poller Status.Initialized
-    | Some (Active _ | Initialized) -> Code_error.raise "poller already initialized" []
-  ;;
+module Active_sets = struct
+  type t = Univ_map.t ref
 
-  let cancel (t : _ t) poller =
-    match Map.find !t poller with
-    | None | Some Cancelled -> ()
-    | Some (Initialized | Active _) -> t := Map.set !t poller Status.Cancelled
-  ;;
+  let create () = ref Univ_map.empty
+  let clear t = t := Univ_map.empty
+  let make_key ~name = Univ_map.Key.create ~name Dyn.opaque
+  let find t key = Univ_map.find !t key
 
-  let update (t : _ t) poller value =
-    match Map.find !t poller with
-    | Some (Active _ | Initialized) ->
-      t := Map.set !t poller (Status.Active value);
-      `Updated
-    | Some Cancelled -> `Poller_was_cancelled
-    | None -> Code_error.raise "Active_set.update on a non-existent poller" []
-  ;;
-
-  let find_and_remove_cancelled (t : _ t) poller =
-    let res = Map.find !t poller in
-    (match res with
-     | Some Cancelled -> t := Map.remove !t poller
-     | None | Some (Active _ | Initialized) -> ());
-    res
+  let find_or_create t key =
+    match Univ_map.find !t key with
+    | Some set -> set
+    | None ->
+      let set = Active_set.create () in
+      t := Univ_map.set !t key set;
+      set
   ;;
 end
 
 let make_on_poll active_set source ~equal ~diff _session poller =
-  let cancel = Poller.cancel poller in
-  let wait_for_change last =
-    let wait () =
-      match last with
-      | None -> Fiber.return ()
-      | Some last ->
-        let until x = Fiber.Cancel.fired cancel || not (equal x last) in
-        Source.wait source ~until
+  if Poller.cancelled poller
+  then raise Poll_cancelled
+  else (
+    let cancel = Poller.cancel poller in
+    let wait_for_change last =
+      let wait () =
+        match last with
+        | None -> Fiber.return ()
+        | Some last ->
+          let until x = Fiber.Cancel.fired cancel || not (equal x last) in
+          Source.wait source ~until
+      in
+      let+ (), _ =
+        Fiber.Cancel.with_handler cancel wait ~on_cancel:(fun () -> Source.wake source)
+      in
+      ()
     in
-    let+ (), _ =
-      Fiber.Cancel.with_handler cancel wait ~on_cancel:(fun () -> Source.wake source)
-    in
-    ()
-  in
-  let send last =
+    let last = Active_set.find active_set poller in
     let* () = wait_for_change last in
     if Poller.cancelled poller
     then raise Poll_cancelled
     else (
       let now = Source.read source in
-      match Active_set.update active_set poller now with
-      | `Poller_was_cancelled -> raise Poll_cancelled
-      | `Updated ->
-        let to_send = diff ~last ~now in
-        Fiber.return (Some to_send))
-  in
-  match Active_set.find_and_remove_cancelled active_set poller with
-  | None ->
-    Active_set.initialize active_set poller;
-    send None
-  | Some Initialized -> send None
-  | Some (Active value) -> send (Some value)
-  | Some Cancelled -> raise Poll_cancelled
+      Active_set.set active_set poller now;
+      let to_send = diff ~last ~now in
+      Fiber.return (Some to_send)))
 ;;

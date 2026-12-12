@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797033760649,
+  "lastUpdate": 1797034496575,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -725706,6 +725706,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.121581293926667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "88162d3217e209ed917428f63b5a6d0adf184174",
+          "message": "ci(nix): keep ocaml-index out of test shells (#17822)\n\nThe indexing tests use an in-tree mock. Keep `ocaml-index` in the\ndeveloper shell and declare `csexp` directly in the test shells instead\nof relying on the indexer to provide it.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-12T00:55:11+01:00",
+          "tree_id": "591883624517060e6c58c4c827ba9beb0c7c2f74",
+          "url": "https://github.com/ocaml/dune/commit/88162d3217e209ed917428f63b5a6d0adf184174"
+        },
+        "date": 1797034129123,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1583367953000003,
             "unit": "seconds"
           }
         ]

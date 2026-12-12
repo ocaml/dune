@@ -12,93 +12,118 @@ follows:
       ...
       (<profilen> <settingsn>))
 
-The first form ``(<profile> <settings>)`` that corresponds to the selected build
-profile will be used to modify the environment in this directory. You can use
-``_`` to match any build profile.
+Dune uses the first entry that matches the selected build profile. For
+example, to set ``LOG_LEVEL`` to ``debug`` in the ``dev`` profile and
+``info`` in all other profiles, put this in your ``dune`` file:
 
-Profiles are not declared by ``env`` stanzas. Any valid profile name can be
-selected on the command line or in ``dune-workspace``. ``env`` stanzas only
-provide settings that are looked up later when a context is built with a
-matching profile. For example, a workspace context using ``(profile dbg)`` can
-pick up settings from an ``(env (dbg ...))`` stanza in the project.
+.. code:: dune
+
+   (env
+    (dev (env_vars (LOG_LEVEL debug)))
+    (_   (env_vars (LOG_LEVEL info))))
+
+The ``_`` entry matches any profile, so put it last. The ``env`` stanza
+provides settings, not profile declarations. You can select any valid profile
+name on the command line or in ``dune-workspace``.
 
 Fields supported in ``<settings>`` are:
 
-- any OCaml flags field. See :doc:`/concepts/ocaml-flags` for more details.
+.. describe:: (flags <flags>)
+              (ocamlc_flags <flags>)
+              (ocamlopt_flags <flags>)
+              (melange.flags <flags>)
 
-- ``(link_flags <flags>)`` specifies flags to OCaml when linking an executable.
-  See :ref:`executables stanza <shared-exe-fields>`.
+   Specify compilation flags. See :doc:`/concepts/ocaml-flags` for details,
+   including the deprecated ``melange.compile_flags`` field.
 
-- ``(c_flags <flags>)`` and ``(cxx_flags <flags>)`` specify compilation flags
-  for C and C++ stubs, respectively. See :doc:`library` for more details.
+.. describe:: (link_flags <flags>)
 
-- ``(env_vars (<var1> <val1>) .. (<varN> <valN>))`` will add the corresponding
-  variables to the environment where the build commands are executed and are
-  used by ``dune exec``. This field has been available since Dune 3.24. The
-  dashed spelling ``env-vars`` is also supported for compatibility.
+   Specifies flags to pass to OCaml when linking an executable. See the
+   :ref:`executables stanza <shared-exe-fields>`.
 
-- ``(menhir_flags <flags>)`` specifies flags for Menhir stanzas. This flag was
-  replaced by the ``(menhir)`` field (see below) starting in version 3.0 of the
-  Menhir extension.
+.. describe:: (c_flags <flags>)
+              (cxx_flags <flags>)
 
-- ``(menhir (flags <flags>) (explain <blang expression>))`` specifies the Menhir
-  settings. See :doc:`menhir` for more details. This field was introduced in version
-  3.0 of the Menhir extension.
+   Specify compilation flags for C and C++ stubs, respectively. See
+   :doc:`library` for more details.
 
-- ``(js_of_ocaml (flags <flags>)(build_runtime <flags>)(link_flags <flags>))``
-  specifies ``js_of_ocaml`` flags. See :ref:`jsoo-field` for more details.
+.. describe:: (env_vars (<var1> <val1>) ... (<varN> <valN>))
 
-- ``(js_of_ocaml (compilation_mode <mode>))`` controls whether to use separate
-  compilation or not where ``<mode>`` is either ``whole_program`` or
-  ``separate``.
+   Adds variables to the environment used by build commands and ``dune exec``.
+   The ``env_vars`` spelling is available since Dune 3.24. The dashed spelling
+   ``env-vars`` is also supported for compatibility.
 
-- ``(js_of_ocaml (sourcemap <mode>))`` controls whether to generate sourcemap
-  or not where ``<mode>`` is either ``no``, ``file`` (to generate sourcemap in a ``.map`` file next to the generated javascript file) or ``inline`` (to inline the sourcemap at the end of the generated JavaScript file).
+.. describe:: (menhir_flags <flags>)
 
-- ``(js_of_ocaml (runtest_alias <alias-name>))`` specifies the alias under which
-  :ref:`inline_tests` and tests (:ref:`tests-stanza`) run for the ``js`` mode.
+   Specifies flags for Menhir stanzas. Version 3.0 of the Menhir extension
+   replaced this field with ``menhir`` (see below).
 
-- ``(js_of_ocaml (enabled_if <blang expression>))`` specifies whether the ``js`` mode is enabled. It is enabled by default.
+.. describe:: (menhir (flags <flags>) (explain <blang expression>))
 
-- ``(wasm_of_ocaml (flags <flags>)(build_runtime <flags>)(link_flags <flags>))``
-  specifies ``wasm_of_ocaml`` flags. See :ref:`wasmoo-field` for more details.
+   Specifies the Menhir settings. See :doc:`menhir` for more details. This
+   field was introduced in version 3.0 of the Menhir extension.
 
-- ``(wasm_of_ocaml (compilation_mode <mode>))`` controls whether to use separate
-  compilation or not where ``<mode>`` is either ``whole_program`` or
-  ``separate``.
+.. describe:: (js_of_ocaml <settings>)
+              (wasm_of_ocaml <settings>)
 
-- ``(wasm_of_ocaml (sourcemap <mode>))`` controls whether to generate sourcemap
-  or not where ``<mode>`` is either ``no``, ``file`` (to generate sourcemap in a ``.map`` file next to the generated javascript file) or ``inline`` (to inline the sourcemap at the end of the generated JavaScript file).
+   Configure the ``js`` and ``wasm`` modes, respectively. See
+   :ref:`jsoo-field` and :ref:`wasmoo-field` for details. Both fields accept
+   the following settings:
 
-- ``(wasm_of_ocaml (runtest_alias <alias-name>))`` specifies the alias under which
-  :ref:`inline_tests` and tests (:ref:`tests-stanza`) run for the ``wasm`` mode.
+   - ``(flags <flags>)``, ``(build_runtime_flags <flags>)``, and
+     ``(link_flags <flags>)`` specify flags for compilation, building the
+     runtime, and linking, respectively.
+   - ``(compilation_mode <mode>)`` selects ``whole_program`` or ``separate``
+     compilation.
+   - ``(sourcemap <mode>)`` disables source maps (``no``) or generates them
+     (``inline``). For JavaScript, ``inline`` embeds the source map at the
+     end of the generated file. Only JavaScript also accepts ``file`` to
+     write a separate ``.map`` file next to it. For Wasm, ``inline`` puts
+     source maps in the ``.bc.wasm.assets`` directory.
+   - ``(runtest_alias <alias-name>)`` specifies the alias under which
+     :ref:`inline_tests` and tests (:ref:`tests-stanza`) run for this mode.
+   - ``(enabled_if <blang expression>)`` controls whether the mode is enabled.
+     Both modes are enabled by default.
 
-- ``(wasm_of_ocaml (enabled_if <blang expression>))`` specifies whether the ``wasm`` mode is enabled. It is enabled by default.
+.. describe:: (binaries <binaries>)
 
-- ``(binaries <binaries>)``, where ``<binaries>`` is a list of entries of the
-  form ``(<filepath> as <name>)``. ``(<filepath> as <name>)`` makes the binary
-  ``<filepath>`` available in the command search as just ``<name>``. For
-  instance, in a ``(run <name> ...)`` action, ``<name>`` will resolve to this
-  file path. You can also write just the file path, in which case the name will
-  be inferred from the basename of ``<filepath>`` by dropping the ``.exe``
-  suffix, if it exists. For example, ``(binaries bin/foo.exe (bin/main.exe as
-  bar))`` would add the commands ``foo`` and ``bar`` to the search path.
+   Adds binaries to the command search path. An entry of the form
+   ``(<filepath> as <name>)`` makes ``<filepath>`` available as ``<name>``.
+   For instance, in a ``(run <name> ...)`` action, ``<name>`` will resolve to
+   this file path. You can also write just the file path, in which case the
+   name will be inferred from the basename of ``<filepath>`` by dropping the
+   ``.exe`` suffix, if it exists. For example, ``(binaries bin/foo.exe
+   (bin/main.exe as bar))`` adds the commands ``foo`` and ``bar`` to the
+   search path.
 
-- ``(inline_tests <state>)``, where ``<state>`` is either ``enabled``,
-  ``disabled``, or ``ignored``. This field has been available since Dune 1.11.
-  It controls the variable's value ``%{inline_tests}``, which is read by the
-  inline test framework. The default value is ``disabled`` for the ``release``
-  profile and ``enabled`` otherwise.
+.. describe:: (inline_tests <state>)
 
-- ``(odoc <fields>)`` allows passing options to ``odoc``. See
-  :ref:`odoc-options` for more details.
+   Sets the value of ``%{inline_tests}``, which the inline test framework
+   reads, to ``enabled``, ``disabled``, or ``ignored``. The default is
+   ``disabled`` for the ``release`` profile and ``enabled`` otherwise.
+   This field has been available since Dune 1.11.
 
-- ``(rocq <rocq_fields>)`` allow passing options to Rocq. See :ref:`rocq-env`
-  for more details.
+.. describe:: (odoc <fields>)
 
-- ``(formatting <settings>)`` allows the user to set auto-formatting in the
-  current directory subtree (see
-  :doc:`/reference/dune-project/formatting`).
+   Passes options to ``odoc``. See :ref:`odoc-options` for more details.
 
-- ``(bin_annot <bool>)`` allows the user to specify whether to generate `*.cmt`
-  and `*.cmti` in the current directory subtree.
+.. describe:: (rocq <rocq_fields>)
+
+   Passes options to Rocq. See :ref:`rocq-env` for more details.
+
+.. describe:: (formatting <settings>)
+
+   Configures automatic formatting in the current directory subtree. See
+   :doc:`/reference/dune-project/formatting`.
+
+.. describe:: (bin_annot <bool>)
+
+   Controls whether to generate ``.cmt`` and ``.cmti`` files in the current
+   directory subtree. Defaults to ``true``.
+
+.. describe:: (bin_annot_cms <bool>)
+
+   Controls whether OxCaml generates ``.cms`` and ``.cmsi`` files in the
+   current directory subtree. Defaults to ``true`` with OxCaml and has no
+   effect with other compilers. To set this field, add ``(using oxcaml 0.1)``
+   to ``dune-project``.

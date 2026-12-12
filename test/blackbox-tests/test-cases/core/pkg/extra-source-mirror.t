@@ -35,8 +35,8 @@ should not re-download the file.
   >   '
   > }
 
-Matching checksums identify identical HTTP extra-source files, but changing only
-the mirror URL currently re-runs curl.
+Matching checksums identify identical HTTP extra-source files. Changing only
+the mirror URL preserves the fetch action without re-running curl.
 
   $ printf 'a\na\n' > fake-curls
   $ write_fetched_pkg http://localhost:1/a "$checksum"
@@ -46,7 +46,7 @@ the mirror URL currently re-runs curl.
   $ write_fetched_pkg http://localhost:2/a "$checksum"
   $ build_pkg foo
   $ downloads
-  ["curl"]
+  []
 
 Without a checksum, different URLs must still re-download.
 

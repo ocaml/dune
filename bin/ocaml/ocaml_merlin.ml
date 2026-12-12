@@ -83,17 +83,19 @@ end = struct
     ;;
   end
 
-  (* [make_relative_to_root p] will check that [Path.root] is a prefix of the
-     absolute path [p] and remove it if that is the case. Under Windows and
-     Cygwin environment both paths are lowarcased before the comparison *)
   let make_relative_to_root p =
     let p = Path.to_absolute_filename p in
     let prefix = Path.(to_absolute_filename root) in
-    (if Sys.win32 || Sys.cygwin then String.Caseless.drop_prefix else String.drop_prefix)
-      ~prefix
-      p
-    (* After dropping the prefix we need to remove the leading path separator *)
-    |> Option.map ~f:(fun s -> String.drop s 1)
+    let drop_prefix =
+      if Sys.win32 || Sys.cygwin then String.Caseless.drop_prefix else String.drop_prefix
+    in
+    match drop_prefix ~prefix p with
+    | None -> None
+    | Some "" -> Some ""
+    | Some rest when Path.is_dir_sep rest.[0] -> Some (String.drop rest 1)
+    | Some rest ->
+      (* A filesystem root already ends with a separator. *)
+      Option.some_if (Path.is_dir_sep prefix.[String.length prefix - 1]) rest
   ;;
 
   (* Given a path [p] relative to the workspace root, [get_merlin_files_paths p]

@@ -961,6 +961,23 @@ module Source = struct
   let is_in_build_dir s = is_in_build_dir (path_of_local (to_local s))
 end
 
+let is_path_separator =
+  if Sys.win32 || Sys.cygwin
+  then
+    function
+    | '/' | '\\' -> true
+    | _ -> false
+  else Char.equal '/'
+;;
+
+let rec drop_path_separators p i =
+  if Int.equal i (String.length p)
+  then Local.root
+  else if is_path_separator p.[i]
+  then drop_path_separators p (i + 1)
+  else Local.of_string (String.drop p i)
+;;
+
 let drop_prefix path ~prefix =
   let prefix_s = to_string prefix in
   let path_s = to_string path in
@@ -978,7 +995,7 @@ let drop_prefix path ~prefix =
       else None
     in
     let+ suffix = String.drop_prefix path_s ~prefix in
-    Local.of_string suffix
+    drop_path_separators suffix 0
 ;;
 
 let drop_prefix_exn t ~prefix =
@@ -997,15 +1014,6 @@ let is_broken_symlink = function
 ;;
 
 module Expert = struct
-  let is_path_sep =
-    if Sys.win32 || Sys.cygwin
-    then
-      function
-      | '/' | '\\' -> true
-      | _ -> false
-    else Char.equal '/'
-  ;;
-
   let drop_absolute_prefix ~prefix p =
     let prefix = External.to_string prefix in
     if not (String.starts_with ~prefix p)
@@ -1016,17 +1024,9 @@ module Expert = struct
       if Int.equal prefix_len len
       then Some Local.root
       else if
-        is_path_sep p.[prefix_len]
-        || ((not (Int.equal prefix_len 0)) && is_path_sep prefix.[prefix_len - 1])
-      then (
-        let rec drop_seps i =
-          if Int.equal i len
-          then Some Local.root
-          else if is_path_sep p.[i]
-          then drop_seps (i + 1)
-          else Some (Local.of_string (String.drop p i))
-        in
-        drop_seps prefix_len)
+        is_path_separator p.[prefix_len]
+        || ((not (Int.equal prefix_len 0)) && is_path_separator prefix.[prefix_len - 1])
+      then Some (drop_path_separators p prefix_len)
       else None)
   ;;
 

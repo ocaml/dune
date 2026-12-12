@@ -34,7 +34,7 @@ Virtual Library
 
 To define a virtual library, a ``virtual_modules`` field must be added to an
 ordinary library stanza, and the version of the Dune language must be at least
-1.5. This field defines modules for which only an interface would be present
+1.7. This field defines modules for which only an interface would be present
 (mli only):
 
 .. code:: dune

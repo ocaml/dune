@@ -304,6 +304,23 @@ order to declare a multi-directory library, you need to use the
    than one stanza and thus a ``modules`` field must be specified,
    ``<modules>`` still need to be added in ``modules``.
 
+.. describe:: (virtual_modules <modules>)
+
+   .. versionadded:: 1.7
+
+   Makes this a :doc:`virtual library </virtual-libraries>`. The
+   :doc:`ordered set </reference/ordered-set-language>` lists the modules for
+   which the library provides only an interface (``.mli`` without ``.ml``).
+   If you specify ``modules``, include the virtual modules there too.
+
+.. describe:: (default_implementation <name>)
+
+   .. versionadded:: 2.6
+
+   Specifies which implementation of this :doc:`virtual library
+   </virtual-libraries>` to use when no other implementation is linked. If
+   both libraries belong to packages, they must belong to the same package.
+
 .. describe:: (allow_overlapping_dependencies)
 
    Allows external dependencies to overlap with libraries that are present in

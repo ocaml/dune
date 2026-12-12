@@ -96,11 +96,14 @@ module String_path : sig
     -> f:(string -> ('a, [ `Retry ]) result)
     -> 'a
 
-  (** [temp_file_fd ?perm ~dir ~prefix ~suffix ()] creates a new temporary file
-      in [dir] and returns its path and open write-only descriptor. Unlike
-      [create], the file is not registered for automatic cleanup on exit. *)
+  (** [temp_file_fd ?perm ?append ~dir ~prefix ~suffix ()] creates a new
+      temporary file in [dir] and returns its path and open write-only
+      descriptor. When [append] is [true] (default [false]), the descriptor is
+      opened with [O_APPEND]. Unlike [create], the file is not registered for
+      automatic cleanup on exit. *)
   val temp_file_fd
     :  ?perm:Permissions.Mode.t
+    -> ?append:bool
     -> dir:string
     -> prefix:string
     -> suffix:string

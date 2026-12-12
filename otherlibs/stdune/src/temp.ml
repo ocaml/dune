@@ -30,18 +30,19 @@ let try_paths n ~dir ~prefix ~suffix ~f =
 let tmp_files = ref Path.Set.empty
 let tmp_dirs = ref Path.Set.empty
 
-let open_temp_file_fd ~perm path =
-  match
-    Unix.openfile
-      path
-      [ O_WRONLY; O_CREAT; O_EXCL; O_CLOEXEC; O_SHARE_DELETE ]
-      (Permissions.Mode.to_int perm)
-  with
+let open_temp_file_fd ~perm ~append path =
+  let flags =
+    let flags = [ Unix.O_WRONLY; O_CREAT; O_EXCL; O_CLOEXEC; O_SHARE_DELETE ] in
+    if append then Unix.O_APPEND :: flags else flags
+  in
+  match Unix.openfile path flags (Permissions.Mode.to_int perm) with
   | fd -> Ok (Fd.unsafe_of_unix_file_descr fd)
   | exception Unix.Unix_error (EEXIST, _, _) -> Error `Retry
 ;;
 
-let create_temp_file_fd ~perm path = open_temp_file_fd ~perm (Path.to_string path)
+let create_temp_file_fd ~perm path =
+  open_temp_file_fd ~perm ~append:false (Path.to_string path)
+;;
 
 let create_temp_file ?(perms = Permissions.Mode.private_file) path =
   create_temp_file_fd ~perm:perms path |> Result.map ~f:Fd.close
@@ -205,8 +206,15 @@ module String_path = struct
     try_paths_gen 1000 ~relative:Filename.concat ~dir ~prefix ~suffix ~f
   ;;
 
-  let temp_file_fd ?(perm = Permissions.Mode.private_file) ~dir ~prefix ~suffix () =
+  let temp_file_fd
+        ?(perm = Permissions.Mode.private_file)
+        ?(append = false)
+        ~dir
+        ~prefix
+        ~suffix
+        ()
+    =
     try_paths ~dir ~prefix ~suffix ~f:(fun path ->
-      open_temp_file_fd ~perm path |> Result.map ~f:(fun fd -> path, fd))
+      open_temp_file_fd ~perm ~append path |> Result.map ~f:(fun fd -> path, fd))
   ;;
 end

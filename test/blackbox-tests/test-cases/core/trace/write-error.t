@@ -26,8 +26,10 @@ that a failed trace is not subsequently shared with a worker. Capture the output
 separately to check the build's exit status before filtering diagnostics.
 
   $ mkdir action-traces
-  $ DUNE_ACTION_TRACE_DIR="$PWD/action-traces" \
-  >   $timeout -s KILL 5 dune build --trace-file /dev/full \
+  $ DUNE_TRACE_FAIL_AT_INIT=1 \
+  >   DUNE_ACTION_TRACE_DIR="$PWD/action-traces" \
+  >   LD_PRELOAD="$PWD/../../../utils/fail_trace_write.so" \
+  >   $timeout -s KILL 5 dune build \
   >   --action-runner result > initialization.log 2>&1
   [1]
   $ grep -E '^(Error|Warning):' initialization.log

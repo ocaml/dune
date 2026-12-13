@@ -80,7 +80,7 @@ val file_digest_exn
   -> Path.External.t
   -> Digest.t Memo.t
 
-(** Like [Io.Untracked.with_lexbuf_from_file] but declares a dependency on the
+(** Like [Io.Untracked.with_lexbuf_from_file_exn] but declares a dependency on the
     path. *)
 val with_lexbuf_from_file
   :  Path.Outside_build_dir.t

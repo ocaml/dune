@@ -103,7 +103,7 @@ let parse_string ~fname ~mode ?lexer str =
   parse ~mode ?lexer lb
 ;;
 
-let load ?lexer path ~mode = Io.with_lexbuf_from_file path ~f:(parse ~mode ?lexer)
+let load ?lexer path ~mode = Io.with_lexbuf_from_file_exn path ~f:(parse ~mode ?lexer)
 
 let insert_comments csts comments =
   (* To insert the comments, we tokenize the csts, reconciliate the token

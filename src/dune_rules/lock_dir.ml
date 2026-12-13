@@ -120,7 +120,7 @@ module Load = Make_load (struct
     let with_lexbuf_from_file path ~f =
       match Path.as_outside_build_dir path with
       | Some path -> Fs_memo.with_lexbuf_from_file path ~f
-      | None -> Io.Untracked.with_lexbuf_from_file path ~f |> return
+      | None -> Io.Untracked.with_lexbuf_from_file_exn path ~f |> return
     ;;
   end)
 

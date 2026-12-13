@@ -35,7 +35,7 @@ let collect_file file ~digest =
   with
   | true -> () (* CR-soon rgrinberg: handle json payloads as well *)
   | false ->
-    Io.with_file_in ~binary:true file ~f:(fun chan ->
+    Io.with_file_in_exn ~binary:true file ~f:(fun chan ->
       let rec loop () =
         match Csexp.input_opt chan with
         | Ok None -> ()

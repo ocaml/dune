@@ -259,7 +259,7 @@ module Count_lines = struct
     let n =
       match t with
       | Stdin -> count_lines stdin
-      | File p -> Io.with_file_in p ~binary:false ~f:count_lines
+      | File p -> Io.with_file_in_exn p ~binary:false ~f:count_lines
     in
     Printf.printf "%d\n%!" n
   ;;

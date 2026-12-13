@@ -9,7 +9,11 @@ module type S = sig
     -> path
     -> out_channel
 
-  val with_file_in : ?binary:bool (* default true *) -> path -> f:(in_channel -> 'a) -> 'a
+  val with_file_in_exn
+    :  ?binary:bool (* default true *)
+    -> path
+    -> f:(in_channel -> 'a)
+    -> 'a
 
   (** When [atomic] is [true] (default [false]), write to a temporary file
       ignored by Dune in the destination directory and rename it into place
@@ -22,7 +26,7 @@ module type S = sig
     -> f:(out_channel -> 'a)
     -> 'a
 
-  val with_lexbuf_from_file : path -> f:(Lexing.lexbuf -> 'a) -> 'a
+  val with_lexbuf_from_file_exn : path -> f:(Lexing.lexbuf -> 'a) -> 'a
 
   val lines_of_file
     :  path

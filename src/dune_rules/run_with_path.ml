@@ -116,7 +116,7 @@ module Windows_executables = struct
     let compound = metadata.Dune_engine.Process_metadata.compound in
     let prog_name = Path.basename prog in
     let parse_win32_prog_and_args prog =
-      Stdune.Io.with_file_in ~binary:true prog ~f:(fun ic ->
+      Stdune.Io.with_file_in_exn ~binary:true prog ~f:(fun ic ->
         match really_input_string ic 2 <> "#!" with
         | true -> None, []
         | false ->

@@ -1,7 +1,7 @@
 open Import
 
 let iter_sexps file ~f =
-  Io.String_path.with_file_in ~binary:true file ~f:(fun chan ->
+  Io.String_path.with_file_in_exn ~binary:true file ~f:(fun chan ->
     let rec loop () =
       match Csexp.input_opt chan with
       | Error _ | Ok None -> ()
@@ -133,7 +133,7 @@ let format_output (info : process_info) : string =
 ;;
 
 let iter_sexps_follow file ~f =
-  Io.String_path.with_file_in ~binary:true file ~f:(fun chan ->
+  Io.String_path.with_file_in_exn ~binary:true file ~f:(fun chan ->
     let rec loop () =
       match Csexp.input_opt chan with
       | Ok (Some sexp) ->

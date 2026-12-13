@@ -130,7 +130,7 @@ let subst_string s path ~map =
 ;;
 
 let subst_file path ~map opam_package_files =
-  match Io.with_file_in (Path.source path) ~f:Fs_io.read_all_unless_large with
+  match Io.with_file_in_exn (Path.source path) ~f:Fs_io.read_all_unless_large with
   | Error exn ->
     let hints =
       if Sys.word_size = 32

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797123989686,
+  "lastUpdate": 1797128215946,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727974,6 +727974,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.363223062013333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e057d2803a32ec3e46f9fd878d15ff3210c1ef94",
+          "message": "test(merlin): reproduce ignored --context default (#17905)\n\nShow that `--context default` selects the workspace's Merlin context even when the default context has its own rules.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T02:01:13Z",
+          "tree_id": "56204c00d35181b3608bb12153470d3449470f93",
+          "url": "https://github.com/ocaml/dune/commit/e057d2803a32ec3e46f9fd878d15ff3210c1ef94"
+        },
+        "date": 1797127737046,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 4.093371403886667,
             "unit": "seconds"
           }
         ]

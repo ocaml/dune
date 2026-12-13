@@ -57,12 +57,8 @@ jobs:
       # away this makes it possible to see build errors as soon as possible
       - run: opam exec -- make _boot/dune.exe
 
-      - name: Install deps on Unix
+      - name: Install hyperfine
         run: |
-          opam pin -n . --with-version=3.26.0
-          opam install . --deps-only --with-test
-          opam exec -- make dev-deps
-          # Install hyperfine
           wget https://github.com/sharkdp/hyperfine/releases/download/v1.14.0/hyperfine_1.14.0_amd64.deb
           sudo dpkg -i hyperfine_1.14.0_amd64.deb
 

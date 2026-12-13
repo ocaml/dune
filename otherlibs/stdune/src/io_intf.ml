@@ -122,8 +122,18 @@ module type S = sig
     -> unit
     -> in_channel * out_channel
 
-  val file_line : path -> int -> string
-  val file_lines : path -> start:int -> stop:int -> (string * string) list
+  val file_line
+    :  path
+    -> int
+    -> (string, [ `Not_found | `Is_a_dir | `End_of_file | `Other of exn ]) result
+
+  val file_lines
+    :  path
+    -> start:int
+    -> stop:int
+    -> ( (string * string) list
+         , [ `Not_found | `Is_a_dir | `End_of_file | `Other of exn ] )
+         result
 
   (** reads a file and prints its contents to stdout or the specified channel *)
   val cat : ?binary:bool (* default true *) -> ?dst:out_channel -> path -> unit

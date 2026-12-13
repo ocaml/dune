@@ -760,27 +760,37 @@ struct
   ;;
 
   let file_line path n =
-    with_file_in_exn ~binary:false path ~f:(fun ic ->
-      for _ = 1 to n - 1 do
-        ignore (input_line ic)
-      done;
-      input_line ic)
+    match
+      with_file_in ~binary:false path ~f:(fun ic ->
+        for _ = 1 to n - 1 do
+          ignore (input_line ic)
+        done;
+        input_line ic)
+    with
+    | Ok _ as ok -> ok
+    | Error (`Not_found | `Is_a_dir | `Other _) as err -> err
+    | exception End_of_file -> Error `End_of_file
   ;;
 
   let file_lines path ~start ~stop =
-    with_file_in_exn ~binary:true path ~f:(fun ic ->
-      let rec aux acc lnum =
-        if lnum > stop
-        then List.rev acc
-        else if lnum < start
-        then (
-          ignore (input_line ic);
-          aux acc (lnum + 1))
-        else (
-          let line = input_line ic in
-          aux ((string_of_int lnum, line) :: acc) (lnum + 1))
-      in
-      aux [] 1)
+    match
+      with_file_in ~binary:true path ~f:(fun ic ->
+        let rec aux acc lnum =
+          if lnum > stop
+          then List.rev acc
+          else if lnum < start
+          then (
+            ignore (input_line ic);
+            aux acc (lnum + 1))
+          else (
+            let line = input_line ic in
+            aux ((string_of_int lnum, line) :: acc) (lnum + 1))
+        in
+        aux [] 1)
+    with
+    | Ok _ as ok -> ok
+    | Error (`Not_found | `Is_a_dir | `Other _) as err -> err
+    | exception End_of_file -> Error `End_of_file
   ;;
 
   let cat ?binary ?dst fn =

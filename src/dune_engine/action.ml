@@ -39,6 +39,14 @@ module Prog = struct
   ;;
 end
 
+module Env_value = struct
+  type part =
+    | String of string
+    | Path of Path.t
+
+  type t = part list
+end
+
 type t =
   | Run of
       { prog : Prog.t
@@ -48,7 +56,7 @@ type t =
   | With_accepted_exit_codes of int Predicate_lang.t * t
   | Chdir of Path.Build.t * t
   | Setenv of Env.Var.t * string * t
-  | Setenv_path of Env.Var.t * Path.t * t
+  | Setenv_with_paths of Env.Var.t * Env_value.t * t
   | Redirect_out of Outputs.t * Path.Build.t * File_perm.t * t
   | Redirect_out_atomic of Path.Build.t * t
   | Redirect_in of Inputs.t * Path.t * t
@@ -165,10 +173,16 @@ let digest =
       string d (Env.Var.to_string var);
       string d value;
       loop d t ~dir
-    | Setenv_path (var, path, t) ->
+    | Setenv_with_paths (var, parts, t) ->
       int d 25;
       string d (Env.Var.to_string var);
-      digest_path d ~dir path;
+      list d parts ~f:(fun d -> function
+        | Env_value.String s ->
+          int d 0;
+          string d s
+        | Path path ->
+          int d 1;
+          digest_path d ~dir path);
       loop d t ~dir
     | Redirect_out (outputs, target, perm, t) ->
       int d 4;
@@ -267,7 +281,7 @@ let exists t ~leaf ~extension =
   let rec loop = function
     | Chdir (_, t)
     | Setenv (_, _, t)
-    | Setenv_path (_, _, t)
+    | Setenv_with_paths (_, _, t)
     | Redirect_out (_, _, _, t)
     | Redirect_out_atomic (_, t)
     | Redirect_in (_, _, t)
@@ -306,7 +320,7 @@ let optional_diff_targets =
     | With_accepted_exit_codes (_, t)
     | Chdir (_, t)
     | Setenv (_, _, t)
-    | Setenv_path (_, _, t)
+    | Setenv_with_paths (_, _, t)
     | Redirect_out (_, _, _, t)
     | Redirect_out_atomic (_, t)
     | Redirect_in (_, _, t)
@@ -339,7 +353,13 @@ let sandbox t sandbox =
     | With_accepted_exit_codes (pred, t) -> With_accepted_exit_codes (pred, loop t)
     | Chdir (dir, t) -> Chdir (target dir, loop t)
     | Setenv (var, value, t) -> Setenv (var, value, loop t)
-    | Setenv_path (var, p, t) -> Setenv_path (var, path p, loop t)
+    | Setenv_with_paths (var, parts, t) ->
+      let parts =
+        List.map parts ~f:(function
+          | Env_value.String _ as s -> s
+          | Path p -> Path (path p))
+      in
+      Setenv_with_paths (var, parts, loop t)
     | Redirect_out (outputs, fn, perm, t) ->
       Redirect_out (outputs, target fn, perm, loop t)
     | Redirect_in (inputs, fn, t) -> Redirect_in (inputs, path fn, loop t)
@@ -379,7 +399,7 @@ let is_useful_to_memoize t =
   let rec loop t =
     match t with
     | Chdir (_, t) -> loop t
-    | Setenv (_, _, t) | Setenv_path (_, _, t) -> loop t
+    | Setenv (_, _, t) | Setenv_with_paths (_, _, t) -> loop t
     | Redirect_out _ | Redirect_out_atomic _ -> true
     | Redirect_in (_, _, t) -> loop t
     | Ignore (_, t) | If_file_exists (_, t) | With_accepted_exit_codes (_, t) -> loop t

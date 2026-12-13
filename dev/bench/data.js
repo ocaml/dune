@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797161049646,
+  "lastUpdate": 1797161756926,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728667,6 +728667,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1987210447466663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "06ba0d549edbbea43f777f1b5398c135d47509af",
+          "message": "test(merlin): reproduce copy mappings that depend on build history (#17908)\n\nShow that a `copy#` followed by a plain `copy` gives different Merlin results after incremental and fresh builds of identical output.\n\nRelated to #17907.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T11:22:37Z",
+          "tree_id": "07cd4add56c1690e7602931b9584a1140a120cea",
+          "url": "https://github.com/ocaml/dune/commit/06ba0d549edbbea43f777f1b5398c135d47509af"
+        },
+        "date": 1797161425778,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.439345551906667,
             "unit": "seconds"
           }
         ]

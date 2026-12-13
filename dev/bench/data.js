@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797177414751,
+  "lastUpdate": 1797180418580,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728856,6 +728856,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2707324446066663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e0c11e5bcf19a4d22b49aacfed897a01256b1875",
+          "message": "feat(fiber): add Ivar.maybe_fill (#17939)\n\nAdds `Fiber.Ivar.maybe_fill : 'a t -> 'a -> unit fiber` which fills an\nivar if it is still empty when executed and is otherwise a no-op,\navoiding repeated `Fiber.of_thunk` + `Ivar.peek` + `Ivar.fill`\nboilerplate.\n\nUses `Ivar.maybe_fill` in:\n- `Build_system.Request.Goal.complete`\n- `Memo.Node.Computation.force`\n- `Rule_plugin.close` (`src/dune_rpc_impl/server.ml`)\n\nAdds an expect test in `src/fiber/test/ivar_tests.ml` covering repeated\nand pre-constructed `maybe_fill` fibers.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-14T00:32:05+08:00",
+          "tree_id": "305813ea8cc97329ec68d63d7d2c7f8b18bdf119",
+          "url": "https://github.com/ocaml/dune/commit/e0c11e5bcf19a4d22b49aacfed897a01256b1875"
+        },
+        "date": 1797179951969,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.753171147913333,
             "unit": "seconds"
           }
         ]

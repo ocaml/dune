@@ -25,14 +25,14 @@ val user_rule
   -> Rule_conf.t
   -> Targets.Validated.t option Memo.t
 
-(** Interpret a [(copy_files ...)] stanza and return the targets it produces. *)
+(** Return the targets and copy origins of a [(copy_files ...)] stanza. *)
 val copy_files
   :  Super_context.t
   -> dir:Path.Build.t
   -> expander:Expander.t
   -> src_dir:Path.Source.t
   -> Copy_files.t
-  -> Path.Set.t Memo.t
+  -> (Path.Set.t * Copy_line_directive.sources) Memo.t
 
 (** Interpret an [(alias ...)] stanza. *)
 val alias

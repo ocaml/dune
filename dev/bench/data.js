@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797194036140,
+  "lastUpdate": 1797194363388,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519891,6 +519891,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4844234423066667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fff36757bad32d76128bccbc452c6fb04631735d",
+          "message": "test(merlin): reproduce lost copy mappings on shared cache hits (#17909)\n\nVerify a shared cache hit for `foo.ml` and show that Merlin loses its original source.\n\nRelated to #17908.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T20:22:05Z",
+          "tree_id": "e8765b8d2cd16688515778e72258967059126eef",
+          "url": "https://github.com/ocaml/dune/commit/fff36757bad32d76128bccbc452c6fb04631735d"
+        },
+        "date": 1797194362326,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.735756413746664,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5215718335866667,
             "unit": "seconds"
           }
         ]

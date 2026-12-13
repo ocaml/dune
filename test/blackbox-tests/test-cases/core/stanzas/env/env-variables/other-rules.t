@@ -33,4 +33,6 @@ Change the value and list the targets rebuilt by the next build:
   $ setenv two
   $ dune build @all
   $ dune trace cat | jq_dune -s '[.[] | processes | .args | targets[]]'
-  []
+  [
+    "_build/default/out"
+  ]

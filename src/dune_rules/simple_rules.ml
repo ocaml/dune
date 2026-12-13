@@ -229,6 +229,18 @@ let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
         ~targets_dir:dir
     in
     let action = Action_builder.With_targets.map action ~f:(add_corrections ~rule) in
+    let* action =
+      (* The variables set by (env-vars ...) are in the action's environment,
+         so their values must be part of the rule's key. *)
+      let+ env_vars = Super_context.env_node sctx ~dir >>= Env_node.env_vars in
+      let env_deps =
+        Env.Var.Set.to_list env_vars
+        |> List.map ~f:Action_builder.env_var
+        |> Action_builder.all_unit
+      in
+      Action_builder.With_targets.map_build action ~f:(fun build ->
+        Action_builder.O.(env_deps >>> build))
+    in
     let add_rule () =
       let+ targets = add_user_rule sctx ~dir ~rule ~action ~expander in
       Some targets

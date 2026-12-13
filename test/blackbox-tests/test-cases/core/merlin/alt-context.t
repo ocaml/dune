@@ -84,9 +84,9 @@ Select alt for Merlin but also generate rules for the default context.
   $ query_ocaml_merlin_pp "$FILE2" | grep UNIT_NAME
    (UNIT_NAME bar)
 
-An explicit --context default still selects alt instead of default.
+An explicit --context default overrides the workspace's Merlin context.
 
   $ query_ocaml_merlin_pp "$FILE1" --context default | grep -E 'UNIT_NAME|ERROR'
-  ((ERROR "No config found for file foo.ml. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ query_ocaml_merlin_pp "$FILE2" --context default | grep -E 'UNIT_NAME|ERROR'
-   (UNIT_NAME bar)
+  ((ERROR "No config found for file bar.ml. Try calling 'dune build'."))

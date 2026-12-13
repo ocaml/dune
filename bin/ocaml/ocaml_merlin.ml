@@ -13,7 +13,7 @@ module Selected_context = struct
     in
     Arg.(
       value
-      & opt ctx_name_conv Context_name.default
+      & opt (some ctx_name_conv) None
       & info
           [ "context" ]
           ~docv:"CONTEXT"
@@ -35,17 +35,17 @@ end
 
 module Server : sig
   val dump
-    :  selected_context:Context_name.t
+    :  selected_context:Context_name.t option
     -> format:Output_format.t
     -> string
     -> unit Fiber.t
 
-  val dump_dot_merlin : selected_context:Context_name.t -> string -> unit Fiber.t
+  val dump_dot_merlin : selected_context:Context_name.t option -> string -> unit Fiber.t
 
   (** Once started the server will wait for commands on stdin, read the
       requested merlin dot file and return its content on stdout. The server
       will halt when receiving EOF of a bad csexp. *)
-  val start : selected_context:Context_name.t -> unit -> unit Fiber.t
+  val start : selected_context:Context_name.t option -> unit -> unit Fiber.t
 end = struct
   open Fiber.O
 
@@ -175,16 +175,17 @@ end = struct
     match to_local file with
     | Error s -> Fiber.return (Error s)
     | Ok file ->
-      (match Dune_engine.Context_name.is_default selected_context with
-       | false ->
-         Fiber.return
-           (Ok (Path.Build.append_local (Context_name.build_dir selected_context) file))
-       | true ->
-         let+ workspace = Memo.run (Workspace.workspace ()) in
-         (match workspace.merlin_context with
-          | None -> Error "no merlin context configured"
-          | Some context ->
-            Ok (Path.Build.append_local (Context_name.build_dir context) file)))
+      let+ context =
+        match selected_context with
+        | Some _ -> Fiber.return selected_context
+        | None ->
+          let+ workspace = Memo.run (Workspace.workspace ()) in
+          workspace.merlin_context
+      in
+      (match context with
+       | None -> Error "no merlin context configured"
+       | Some context ->
+         Ok (Path.Build.append_local (Context_name.build_dir context) file))
   ;;
 
   let print_merlin_conf ~selected_context file =

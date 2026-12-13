@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797129413943,
+  "lastUpdate": 1797131851764,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728100,6 +728100,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3137849751666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "70888a63b81fd427f2c2832436bfb23e27dfb73d",
+          "message": "refactor(engine): remove source-copying rules (#16747)\n\nRevives #14535.\n\nWhat we gain:\n\n1. Dependencies of rules are always `Path.Build.t` or `Path.External.t`.\n`Path.Source.t` is no longer allowed and we may safely exclude the\npossibility.\n\n2. Digesting source files becomes unnecessary. This is a useful\nperformance improvement.",
+          "timestamp": "2026-12-13T11:04:53+08:00",
+          "tree_id": "0f9e4e030101d313c5db641aaec78046fb808467",
+          "url": "https://github.com/ocaml/dune/commit/70888a63b81fd427f2c2832436bfb23e27dfb73d"
+        },
+        "date": 1797131480358,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7893017943000005,
             "unit": "seconds"
           }
         ]

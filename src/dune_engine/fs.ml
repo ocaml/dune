@@ -36,5 +36,5 @@ let with_lexbuf_from_file file ~f =
   | `Outside file -> Fs_memo.with_lexbuf_from_file ~f file
   | `Inside _ ->
     let* () = Build_system.build_file file in
-    Memo.return @@ Io.with_lexbuf_from_file file ~f
+    Memo.return @@ Io.with_lexbuf_from_file_exn file ~f
 ;;

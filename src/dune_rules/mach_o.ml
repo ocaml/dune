@@ -121,7 +121,7 @@ let requires_signature =
     loop count 8L
   in
   fun path ->
-    Io.with_file_in ~binary:true path ~f:(fun ic ->
+    Io.with_file_in_exn ~binary:true path ~f:(fun ic ->
       let magic =
         match really_input_string ic 4 with
         | bytes -> Magic.decode bytes

@@ -104,7 +104,7 @@ module Spec = struct
   ;;
 
   let action (src, dst, merlin) ~ectx:_ ~eenv:_ =
-    Io.with_file_in src ~f:(fun ic ->
+    Io.with_file_in_exn src ~f:(fun ic ->
       Path.build dst
       |> Io.with_file_out ~f:(fun oc ->
         let fn = Path.drop_optional_build_context_maybe_sandboxed src in

@@ -26,13 +26,13 @@ module Io = struct
   include Io
 
   module Untracked = struct
-    let with_lexbuf_from_file = with_lexbuf_from_file
+    let with_lexbuf_from_file_exn = with_lexbuf_from_file_exn
   end
 
   (* Encourage using [Fs_memo] equivalents if possible. The untracked versions
      are still available in the [Io.Untracked] module. *)
 
-  let with_lexbuf_from_file = `Use_fs_memo_or_untracked_module_instead
+  let with_lexbuf_from_file_exn = `Use_fs_memo_or_untracked_module_instead
 end
 
 (* Disable file operations to force to use the IO module *)

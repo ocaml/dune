@@ -473,7 +473,9 @@ struct
     Stdlib.open_out_gen flags (Permissions.Mode.to_int perm) fn
   ;;
 
-  let with_file_in ?binary fn ~f = Exn.protectx (open_in ?binary fn) ~finally:close_in ~f
+  let with_file_in_exn ?binary fn ~f =
+    Exn.protectx (open_in ?binary fn) ~finally:close_in ~f
+  ;;
 
   let with_file_out ?(binary = true) ?(perm = default_out_perm) ?(atomic = false) p ~f =
     if atomic
@@ -481,8 +483,8 @@ struct
     else Exn.protectx (open_out ~binary ~perm p) ~finally:close_out ~f
   ;;
 
-  let with_lexbuf_from_file fn ~f =
-    with_file_in fn ~f:(fun ic ->
+  let with_lexbuf_from_file_exn fn ~f =
+    with_file_in_exn fn ~f:(fun ic ->
       let lb = Lexing.from_channel ic in
       lb.lex_curr_p
       <- { pos_fname = Path.to_string fn; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 };
@@ -503,7 +505,7 @@ struct
   ;;
 
   let read_file_text fn path =
-    match with_file_in ~binary:false fn ~f:Fs_io.read_all_unless_large with
+    match with_file_in_exn ~binary:false fn ~f:Fs_io.read_all_unless_large with
     | Ok s -> Ok s
     | Error exn -> classify_read_error path exn
     | exception exn -> classify_read_error path exn
@@ -556,7 +558,7 @@ struct
   ;;
 
   let lines_of_file fn =
-    match with_file_in fn ~f:input_lines ~binary:false with
+    match with_file_in_exn fn ~f:input_lines ~binary:false with
     | lines -> Ok lines
     | exception exn -> classify_read_error (Path.to_string fn) exn
   ;;
@@ -569,7 +571,7 @@ struct
     | Error (`Other exn) -> raise exn
   ;;
 
-  let zero_strings_of_file fn = with_file_in fn ~f:input_zero_separated ~binary:true
+  let zero_strings_of_file fn = with_file_in_exn fn ~f:input_zero_separated ~binary:true
 
   let write_file ?(binary = true) ?perm ?(atomic = false) fn data =
     let start = Counter.Timer.start () in
@@ -650,8 +652,8 @@ struct
   ;;
 
   let compare_files fn1 fn2 =
-    with_file_in ~binary:true fn1 ~f:(fun ic1 ->
-      with_file_in ~binary:true fn2 ~f:(fun ic2 -> compare_channels ic1 ic2))
+    with_file_in_exn ~binary:true fn1 ~f:(fun ic1 ->
+      with_file_in_exn ~binary:true fn2 ~f:(fun ic2 -> compare_channels ic1 ic2))
   ;;
 
   let compare_text_files fn1 fn2 =
@@ -685,7 +687,7 @@ struct
   ;;
 
   let file_line path n =
-    with_file_in ~binary:false path ~f:(fun ic ->
+    with_file_in_exn ~binary:false path ~f:(fun ic ->
       for _ = 1 to n - 1 do
         ignore (input_line ic)
       done;
@@ -693,7 +695,7 @@ struct
   ;;
 
   let file_lines path ~start ~stop =
-    with_file_in ~binary:true path ~f:(fun ic ->
+    with_file_in_exn ~binary:true path ~f:(fun ic ->
       let rec aux acc lnum =
         if lnum > stop
         then List.rev acc
@@ -714,7 +716,7 @@ struct
       | Some dst -> dst
       | None -> stdout
     in
-    with_file_in ?binary fn ~f:(fun ic -> copy_channels ic dst)
+    with_file_in_exn ?binary fn ~f:(fun ic -> copy_channels ic dst)
   ;;
 end
 

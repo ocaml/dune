@@ -447,7 +447,7 @@ module Script = struct
         ; Pp.textf "Did you forgot to call [Jbuild_plugin.V*.send]?"
         ];
     Path.build generated_dune_file
-    |> Io.Untracked.with_lexbuf_from_file ~f:(Dune_lang.Parser.parse ~mode:Many)
+    |> Io.Untracked.with_lexbuf_from_file_exn ~f:(Dune_lang.Parser.parse ~mode:Many)
     |> List.rev_append from_parent
     |> parse_stanzas ~file:(Some file) ~eval ~context
   ;;

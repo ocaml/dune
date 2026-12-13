@@ -17,7 +17,7 @@ let info = Cmd.info "format-dune-file" ~doc ~man
 let format_file ~version ~input =
   let with_input =
     match input with
-    | Some path -> fun f -> Io.with_lexbuf_from_file path ~f
+    | Some path -> fun f -> Io.with_lexbuf_from_file_exn path ~f
     | None ->
       fun f ->
         Exn.protect
@@ -34,7 +34,7 @@ let format_file ~version ~input =
   | OCaml_syntax loc ->
     (match input with
      | None -> User_error.raise ~loc [ Pp.text "OCaml syntax is not supported." ]
-     | Some path -> Io.with_file_in path ~f:(fun ic -> Io.copy_channels ic stdout))
+     | Some path -> Io.with_file_in_exn path ~f:(fun ic -> Io.copy_channels ic stdout))
 ;;
 
 let term =

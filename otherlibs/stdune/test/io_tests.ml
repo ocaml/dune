@@ -109,7 +109,7 @@ let%expect_test "write_fd returns errors without closing the descriptor" =
   let dir = temp_dir ~prefix:"io-fd" in
   let file = Path.relative dir "file" in
   Io.write_file_exn file "contents";
-  Io.with_file_in file ~f:(fun ic ->
+  Io.with_file_in_exn file ~f:(fun ic ->
     let fd = Unix.descr_of_in_channel ic |> Fd.unsafe_of_unix_file_descr in
     (match Io.write_fd fd "new contents" with
      | Error (Unix.Unix_error (EBADF, _, _)) -> print_endline "write error returned"
@@ -769,7 +769,7 @@ let%test_unit "atomic write replaces without disturbing open readers" =
     let file = Path.relative dir "data" in
     Io.write_file_exn file "before\n";
     let before_ino = (Unix.stat (Path.to_string file)).st_ino in
-    Io.with_file_in file ~f:(fun ic ->
+    Io.with_file_in_exn file ~f:(fun ic ->
       Io.write_file_exn ~atomic:true file "after\n";
       assert (String.equal (input_line ic) "before"));
     assert (String.equal (Io.read_file_exn file) "after\n");

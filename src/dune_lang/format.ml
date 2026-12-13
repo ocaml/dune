@@ -70,8 +70,8 @@ let format_string ~version input =
 ;;
 
 let format_to_channel ~version ~src oc =
-  match Io.with_lexbuf_from_file src ~f:parse with
-  | OCaml_syntax _ -> Io.with_file_in src ~f:(fun ic -> Io.copy_channels ic oc)
+  match Io.with_lexbuf_from_file_exn src ~f:parse with
+  | OCaml_syntax _ -> Io.with_file_in_exn src ~f:(fun ic -> Io.copy_channels ic oc)
   | Sexps sexps ->
     let oc = Format.formatter_of_out_channel oc in
     Format.fprintf oc "%a%!" Pp.to_fmt (pp_top_sexps ~version sexps)

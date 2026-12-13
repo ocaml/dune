@@ -76,7 +76,7 @@ module Make (D : Desc) = struct
 
   let load =
     let read_file file =
-      Io.with_file_in file ~f:(fun ic ->
+      Io.with_file_in_exn file ~f:(fun ic ->
         match really_input_string ic (String.length magic) with
         | exception End_of_file -> None
         | s ->
@@ -105,7 +105,7 @@ end
 type t = T : (module Desc with type t = 'a) * 'a -> t
 
 let load_exn path =
-  Io.with_file_in path ~f:(fun ic ->
+  Io.with_file_in_exn path ~f:(fun ic ->
     let buf = Buffer.create max_magic_length in
     let rec read_magic n =
       if n = max_magic_length

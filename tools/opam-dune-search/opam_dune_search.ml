@@ -351,7 +351,7 @@ let batches dirs ~size =
 ;;
 
 let flush_file_to channel path =
-  Io.with_file_in ~binary:true path ~f:(fun input ->
+  Io.with_file_in_exn ~binary:true path ~f:(fun input ->
     try
       Io.copy_channels input channel;
       flush channel

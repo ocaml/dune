@@ -1681,7 +1681,7 @@ module Load_immediate = Make_load (struct
       | Error e -> User_error.raise [ Pp.text (Unix_error.Detailed.to_string_hum e) ]
     ;;
 
-    let with_lexbuf_from_file = Io.with_lexbuf_from_file
+    let with_lexbuf_from_file = Io.with_lexbuf_from_file_exn
   end)
 
 let read_disk = Load_immediate.load

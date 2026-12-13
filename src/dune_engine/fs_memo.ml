@@ -1108,7 +1108,7 @@ let tracking_file_digest path =
 
 let with_lexbuf_from_file path ~f =
   let+ () = tracking_file_digest path in
-  Io.Untracked.with_lexbuf_from_file (Path.outside_build_dir path) ~f
+  Io.Untracked.with_lexbuf_from_file_exn (Path.outside_build_dir path) ~f
 ;;
 
 let file_contents path =

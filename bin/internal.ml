@@ -59,7 +59,7 @@ module Sexp_io = struct
   let parse_csexps path =
     let parsed =
       match path with
-      | Some path -> Io.with_file_in ~binary:true path ~f:Csexp.input_many
+      | Some path -> Io.with_file_in_exn ~binary:true path ~f:Csexp.input_many
       | None -> Csexp.input_many stdin
     in
     match parsed with

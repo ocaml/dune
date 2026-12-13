@@ -195,7 +195,7 @@ let extract t ~archive ~target =
     Unix.rename (Path.to_string target_in_temp) (Path.to_string target);
     Ok ())
   else
-    Io.with_file_in temp_stderr_path ~f:(fun err_channel ->
+    Io.with_file_in_exn temp_stderr_path ~f:(fun err_channel ->
       let stderr_lines = Io.input_lines err_channel in
       User_error.raise
         [ Pp.textf "failed to extract '%s'" (Path.basename archive |> Filename.to_string)

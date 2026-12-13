@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797123791354,
+  "lastUpdate": 1797123989686,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519313,6 +519313,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.45720642134,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ae2ed93d957377921f70fbefb628164cde08c886",
+          "message": "fix(merlin): reload copy mappings after a rebuild (#17904)\n\nShare `copy#` lookups within a single Merlin request so the running server sees changes after a rebuild.\n\nFixes the regression covered by #17903.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T00:43:28Z",
+          "tree_id": "912c59c16fcf172bed4a3fede2a0907bfe5caf5e",
+          "url": "https://github.com/ocaml/dune/commit/ae2ed93d957377921f70fbefb628164cde08c886"
+        },
+        "date": 1797123989276,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 39.32042627656,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.37830910753333336,
             "unit": "seconds"
           }
         ]

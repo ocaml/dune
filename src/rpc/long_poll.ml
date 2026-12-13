@@ -59,20 +59,10 @@ end
 module Poll_comparable = Comparable.Make (Poller)
 module Map = Poll_comparable.Map
 
-type 'a initial =
-  { source : 'a Source.t
-  ; on_cancel : 'a -> unit Fiber.t
-  }
-
-type 'a active =
-  { value : 'a
-  ; initial : 'a initial
-  }
-
 module Status = struct
   type 'a t =
-    | Initialized of 'a initial
-    | Active of 'a active
+    | Initialized
+    | Active of 'a
     | Cancelled
 end
 
@@ -84,30 +74,22 @@ module Active_set = struct
 
   let create () = ref Map.empty
 
-  let initialize (t : _ t) poller initial =
+  let initialize (t : _ t) poller =
     match Map.find !t poller with
-    | None | Some Cancelled -> t := Map.set !t poller (Status.Initialized initial)
-    | Some (Active _ | Initialized _) -> Code_error.raise "poller already initialized" []
+    | None | Some Cancelled -> t := Map.set !t poller Status.Initialized
+    | Some (Active _ | Initialized) -> Code_error.raise "poller already initialized" []
   ;;
 
   let cancel (t : _ t) poller =
     match Map.find !t poller with
-    | None | Some Cancelled -> Fiber.return ()
-    | Some (Initialized a) ->
-      t := Map.set !t poller Status.Cancelled;
-      a.on_cancel (Source.read a.source)
-    | Some (Active a) ->
-      t := Map.set !t poller Status.Cancelled;
-      a.initial.on_cancel (Source.read a.initial.source)
+    | None | Some Cancelled -> ()
+    | Some (Initialized | Active _) -> t := Map.set !t poller Status.Cancelled
   ;;
 
   let update (t : _ t) poller value =
     match Map.find !t poller with
-    | Some (Active active) ->
-      t := Map.set !t poller (Status.Active { active with value });
-      `Updated
-    | Some (Initialized initial) ->
-      t := Map.set !t poller (Status.Active { initial; value });
+    | Some (Active _ | Initialized) ->
+      t := Map.set !t poller (Status.Active value);
       `Updated
     | Some Cancelled -> `Poller_was_cancelled
     | None -> Code_error.raise "Active_set.update on a non-existent poller" []
@@ -117,7 +99,7 @@ module Active_set = struct
     let res = Map.find !t poller in
     (match res with
      | Some Cancelled -> t := Map.remove !t poller
-     | None | Some (Active _) | Some (Initialized _) -> ());
+     | None | Some (Active _ | Initialized) -> ());
     res
   ;;
 end
@@ -151,10 +133,9 @@ let make_on_poll active_set source ~equal ~diff _session poller =
   in
   match Active_set.find_and_remove_cancelled active_set poller with
   | None ->
-    let initial = { source; on_cancel = (fun _ -> Fiber.return ()) } in
-    Active_set.initialize active_set poller initial;
+    Active_set.initialize active_set poller;
     send None
-  | Some (Initialized _) -> send None
-  | Some (Active a) -> send (Some a.value)
+  | Some Initialized -> send None
+  | Some (Active value) -> send (Some value)
   | Some Cancelled -> raise Poll_cancelled
 ;;

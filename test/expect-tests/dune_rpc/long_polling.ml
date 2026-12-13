@@ -515,7 +515,7 @@ let%expect_test "long polling - Active_set.cancel retains cancelled poller tombs
     let poller = Rpc.Long_poll.Poller.create () in
     Weak.set weak 0 (Some poller);
     let* (_ : int option) = on_poll () poller in
-    let* () = Rpc.Long_poll.Poller.fire_cancel poller in
+    let+ () = Rpc.Long_poll.Poller.fire_cancel poller in
     Rpc.Long_poll.Active_set.cancel active_set poller
   in
   Scheduler.run (Scheduler.create ()) (poll_and_cancel ());

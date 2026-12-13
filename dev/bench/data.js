@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797120087829,
+  "lastUpdate": 1797120409307,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519211,6 +519211,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3560043666800001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f871169dcc6785be6bdd6e91f66d7db42fd818ee",
+          "message": "test(merlin): reproduce workspace prefix collisions (#17901)\n\nShow that `dune ocaml-merlin` returns the configuration for\n`project/src/shared.ml` when asked about `project-src/shared.ml` outside\nthe workspace.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-12T23:46:16Z",
+          "tree_id": "b191017ca13fa5a1816c0f1da8ba1e325ea3a2a2",
+          "url": "https://github.com/ocaml/dune/commit/f871169dcc6785be6bdd6e91f66d7db42fd818ee"
+        },
+        "date": 1797120408272,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.410293795626664,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5259102906933334,
             "unit": "seconds"
           }
         ]

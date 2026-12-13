@@ -215,7 +215,7 @@ let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
       else Sandbox_config.no_special_requirements
     in
     let () = validate_corrections ~rule in
-    let* action =
+    let* action, copies =
       let chdir = Expander.dir expander in
       Action_unexpanded.expand_with_formatted_diffs
         sctx
@@ -231,7 +231,7 @@ let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
     let action = Action_builder.With_targets.map action ~f:(add_corrections ~rule) in
     let add_rule () =
       let+ targets = add_user_rule sctx ~dir ~rule ~action ~expander in
-      Some targets
+      Some (targets, Copy_line_directive.sources ~targets copies)
     in
     (match rule_kind ~rule ~action with
      | No_alias -> add_rule ()

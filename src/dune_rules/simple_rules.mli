@@ -17,13 +17,13 @@ module Alias_rules : sig
     -> unit Memo.t
 end
 
-(** Interpret a [(rule ...)] stanza and return the targets it produces, if any. *)
+(** Return the targets and copy origins of a [(rule ...)] stanza, if any. *)
 val user_rule
   :  Super_context.t
   -> dir:Path.Build.t
   -> expander:Expander.t
   -> Rule_conf.t
-  -> Targets.Validated.t option Memo.t
+  -> (Targets.Validated.t * Copy_line_directive.sources) option Memo.t
 
 (** Return the targets and copy origins of a [(copy_files ...)] stanza. *)
 val copy_files

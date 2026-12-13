@@ -229,10 +229,12 @@ let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
         ~targets_dir:dir
     in
     let action = Action_builder.With_targets.map action ~f:(add_corrections ~rule) in
+    let add_rule () =
+      let+ targets = add_user_rule sctx ~dir ~rule ~action ~expander in
+      Some targets
+    in
     (match rule_kind ~rule ~action with
-     | No_alias ->
-       let+ targets = add_user_rule sctx ~dir ~rule ~action ~expander in
-       Some targets
+     | No_alias -> add_rule ()
      | Aliases_with_targets (aliases, alias_target) ->
        let+ () =
          Memo.parallel_iter aliases ~f:(fun alias ->
@@ -247,8 +249,8 @@ let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
              alias
              ~loc
              (Action_builder.path (Path.build alias_target)))
-       and+ targets = add_user_rule sctx ~dir ~rule ~action ~expander in
-       Some targets
+       and+ result = add_rule () in
+       result
      | Aliases_only aliases ->
        let+ () =
          match List.map ~f:(Alias.make ~dir) aliases with

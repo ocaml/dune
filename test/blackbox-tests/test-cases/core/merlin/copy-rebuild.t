@@ -1,5 +1,4 @@
-The Merlin server keeps the first copy mapping even after a rebuild changes
-the source of the same target.
+The Merlin server follows the new source of a copy# target after a rebuild.
 
   $ make_dune_project 3.16
   $ touch first.txt second.txt
@@ -20,10 +19,10 @@ Wait for the first response before rebuilding, keeping the server running.
   > } | dune ocaml-merlin > responses
   $ dune internal sexp-pp --format=csexp responses | grep -E 'UNIT_NAME|ERROR'
    (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
    (UNIT_NAME foo)
-  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
 
-A new server uses the updated mapping.
+A new server sees the same mapping.
 
   $ query_ocaml_merlin_pp first.txt | grep -E 'UNIT_NAME|ERROR'
   ((ERROR "No config found for file first.txt. Try calling 'dune build'."))

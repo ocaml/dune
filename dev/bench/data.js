@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797177142409,
+  "lastUpdate": 1797177414751,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519789,6 +519789,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43351697715333337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "36349208a7e0fe478fc624307db879af510044d0",
+          "message": "test(watch): demonstrate RPC build cancelling active build (#17933)\n\nAdds a cram test\n(`test/blackbox-tests/test-cases/core/watching/rpc-build-no-cancel.t`)\ndemonstrating that submitting an RPC build while a build is already\nrunning currently cancels the active build, kills its in-flight actions,\nand starts a second build iteration in both passive and eager watch\nmodes.\n\nA follow-up PR will let new RPC build goals join the running build pool\nwithout cancelling active work.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T23:39:43+08:00",
+          "tree_id": "704a93a18b7b86297823d0f37c029a0367869350",
+          "url": "https://github.com/ocaml/dune/commit/36349208a7e0fe478fc624307db879af510044d0"
+        },
+        "date": 1797177413207,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.993392801333336,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.42984315490666664,
             "unit": "seconds"
           }
         ]

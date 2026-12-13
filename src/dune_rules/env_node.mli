@@ -23,6 +23,10 @@ val external_env : t -> Env.t Memo.t
     shadows a binary the user bound explicitly. *)
 val base_env : t -> Env.t Memo.t
 
+(** Variables set by [(env-vars ...)] in this node or the nodes it inherits
+    from, including the workspace and context environments. *)
+val env_vars : t -> Env.Var.Set.t Memo.t
+
 (** Directories holding the binaries bound by [(env (binaries ...))], most
     specific first. *)
 val local_bin_dirs : t -> Path.t list Memo.t

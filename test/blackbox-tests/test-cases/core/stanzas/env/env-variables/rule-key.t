@@ -30,10 +30,10 @@ Change the value in the workspace:
   $ setenv two
   $ dune build ./out
   $ cat _build/default/out
-  one
+  two
 
-With the shared cache enabled, a clean build restores the output built with
-the old value:
+With the shared cache enabled, a clean build does not restore the output built
+with the old value:
 
   $ export DUNE_CACHE=enabled
   $ export DUNE_CACHE_ROOT=$PWD/.cache
@@ -46,10 +46,10 @@ the old value:
   $ rm -rf _build
   $ dune build ./out
   $ cat _build/default/out
-  three
+  four
   $ unset DUNE_CACHE DUNE_CACHE_ROOT
 
-The same happens with an (env) stanza in a dune file, including one inherited
+The same holds for an (env) stanza in a dune file, including one inherited
 from a parent directory:
 
   $ rm -f dune-workspace dune
@@ -70,4 +70,4 @@ from a parent directory:
   > EOF
   $ dune build ./sub/out
   $ cat _build/default/sub/out
-  one
+  two

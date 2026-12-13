@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797132125717,
+  "lastUpdate": 1797132828176,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728163,6 +728163,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7893017943000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5554242e2ee8638ac758c5e9dc759bcd53725a8a",
+          "message": "test(pkg): reproduce DUNE_WORKSPACE leak and nested workspace loading (#12924) (#17920)\n\nAdds a cram test reproducing both failure modes of #12924:\n\n- Outer `DUNE_WORKSPACE` (both relative and absolute paths) leaks into\npackage builds invoking nested `dune` (`(build (run dune build -p ...))`\nand `(dune)`), either failing because the relative file does not exist\nin the sandbox or loading the outer workspace file.\n- A `dune-workspace` file inside a dependency package's own source tree\nis loaded by nested `dune` invocations instead of being ignored.\n\nFollow-up fix PR: #17896.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T11:14:58+08:00",
+          "tree_id": "f561aa527b1588b67148a4e3b7177d38d17f9ce3",
+          "url": "https://github.com/ocaml/dune/commit/5554242e2ee8638ac758c5e9dc759bcd53725a8a"
+        },
+        "date": 1797132496872,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3658476995399997,
             "unit": "seconds"
           }
         ]

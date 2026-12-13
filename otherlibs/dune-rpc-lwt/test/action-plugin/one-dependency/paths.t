@@ -247,12 +247,14 @@ reached through a symlink.
   $ cat _build-external-link/default/abs-output
   third
 
-This is a bug: the same symlinked build directory breaks external absolute
-inputs, even though they work with the physical build-directory path. The
-misresolved source-tree dependency is rejected during RPC request conversion.
+External absolute inputs also work and rebuild when the external build
+directory is reached through a symlink.
 
-  $ dune build --build-dir=_build-external-link external-output > linked-external.log 2>&1
-  [1]
-  $ grep -q '^dune rpc error: server error$' linked-external.log
-  $ test ! -e _build-external-link/default/external-output
+  $ dune build --build-dir=_build-external-link external-output
+  $ cat _build-external-link/default/external-output
+  changed
+  $ printf updated > "$external_input"
+  $ dune build --build-dir=_build-external-link external-output
+  $ cat _build-external-link/default/external-output
+  updated
   $ rm "$external_input"

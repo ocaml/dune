@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797121319306,
+  "lastUpdate": 1797122800841,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -727848,6 +727848,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.36592465294,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "55989a8446fd53ac2c1a8c8daec73919b1411f50",
+          "message": "test(merlin): reproduce stale copy mappings after a rebuild (#17903)\n\nShow that a running `dune ocaml-merlin` still uses the original source after a rebuild changes the input of a `copy#` rule.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T00:34:14Z",
+          "tree_id": "9ab1e7fdfdc89ec25ffc5e93d9b77a76e6064636",
+          "url": "https://github.com/ocaml/dune/commit/55989a8446fd53ac2c1a8c8daec73919b1411f50"
+        },
+        "date": 1797122432104,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1588293268066665,
             "unit": "seconds"
           }
         ]

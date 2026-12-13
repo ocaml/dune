@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797139989414,
+  "lastUpdate": 1797140187293,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519517,6 +519517,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.37040196612666665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a08a90fa6b6be0c5cc3b369bb76c905c88b7433d",
+          "message": "fix(pkg): relocate OPAM_SWITCH_PREFIX into the sandbox (#10294) (#17919)\n\nRelocates `OPAM_SWITCH_PREFIX` into the sandbox for package\nbuild/install rules, completing the fix for #10294 (after #17662 made\ndependency packages unstaged).\n\n- Adds `Action.Setenv_path` to set an environment variable to a `Path.t`\nthat is mapped through `Action.sandbox` and formatted with\n`Path.to_absolute_filename` at execution time (keeping `Action.digest`\nworkspace-relative).\n- Uses `Action.Setenv_path` in `Pkg_rules.build_rule` for\n`OPAM_SWITCH_PREFIX` while removing the static unrelocated value from\nthe rule environment (leaving `dev_tool_env` and `ocaml_toolchain`\nunchanged).\n- Flips `sandbox-env-vars-gh10294.t` to\n`OPAM_SWITCH_PREFIX=$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/consumer/target`\nand `prefix-matches-sandbox-target=yes`.\n\nFixes #10294.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T13:18:03+08:00",
+          "tree_id": "44950108ccddd2a1a71e517a2ae7a23e98bd6657",
+          "url": "https://github.com/ocaml/dune/commit/a08a90fa6b6be0c5cc3b369bb76c905c88b7433d"
+        },
+        "date": 1797140186880,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 38.070401921493335,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3320403251133333,
             "unit": "seconds"
           }
         ]

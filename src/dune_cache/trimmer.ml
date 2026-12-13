@@ -127,18 +127,19 @@ let unused_files_size files =
      as well as copying it from the cache to a build directory, both change the
      entry's [ctime]. This means that the trimmer will start deleting entries
      starting from the one that was least recently created or used. *)
-let trim ~goal =
+let trim_unused_files files ~goal =
   (* An exact byte goal may leave zero-byte entries, so keep sorting unless
      the goal strictly exceeds the total unused size. *)
   let files =
     if goal <= 0L
     then []
     else (
-      let files = unused_files_in_cache () |> List.of_seq in
       let overhead = unused_files_size files in
       if goal > overhead
       then files
-      else List.sort files ~compare:(fun x y -> Float.compare x.ctime y.ctime))
+      else
+        List.sort files ~compare:(fun (x : Unused_file.t) y ->
+          Float.compare x.ctime y.ctime))
   in
   let rec delete (trimmed_so_far : Trimming_result.t) files =
     if trimmed_so_far.trimmed_bytes >= goal
@@ -159,6 +160,19 @@ let trim ~goal =
   in
   let trimmed_so_far = delete Trimming_result.empty files in
   trim_broken_metadata_entries ~trimmed_so_far
+;;
+
+let trim ~goal =
+  let files = if goal <= 0L then [] else unused_files_in_cache () |> List.of_seq in
+  trim_unused_files files ~goal
+;;
+
+let trim_to_size ~size =
+  (* Walk the cache once and compute the goal from the same list of files,
+     instead of walking it a second time in [overhead_size]. *)
+  let files = unused_files_in_cache () |> List.of_seq in
+  let goal = Int64.sub (unused_files_size files) size in
+  trim_unused_files files ~goal
 ;;
 
 let overhead_size () =

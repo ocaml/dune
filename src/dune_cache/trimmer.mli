@@ -22,6 +22,11 @@ end
     the trimming. *)
 val trim : goal:int64 -> Trimming_result.t
 
+(** Trim the cache so that the size of the unused files is at most [size]
+    bytes, as in [trim] with a goal of [overhead_size () - size], but listing
+    the files in the cache only once. *)
+val trim_to_size : size:int64 -> Trimming_result.t
+
 (** Compute the "overhead size" of the cache, that is, the total size of files
     in the cache that are not hardlinked from any build directory. *)
 val overhead_size : unit -> int64

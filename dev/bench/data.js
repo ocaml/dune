@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797141085269,
+  "lastUpdate": 1797141404417,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519551,6 +519551,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3320403251133333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f129b77ff2e67f69551d7784d083a283c3c411bc",
+          "message": "refactor(stdune): return structured result from Io.write_file (#17925)\n\nReturn a structured polymorphic variant error (`[ `Not_found | `Is_a_dir\n| `Other of exn ]`) from `Io.write_file` across binary/text and\natomic/non-atomic writes, matching `Io.read_file` and\n`Io.lines_of_file`.\n\n- Avoids extra syscalls on the happy path (classifies `Unix_error`\ndirectly on binary/atomic paths and falls back to `Unix.stat` only on\ntext-mode error paths).\n- Avoids catching `Fd.close` errors on the atomic write path.\n- Updates `Io.write_file_exn`, `io_tests.ml`, and switches\n`dune-monitor` tests from `Result.ok_exn (Io.String_path.write_file\n...)` to `Io.String_path.write_file_exn`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T13:27:12+08:00",
+          "tree_id": "0bc9d339dbc6900761596f5550098ee370daa15b",
+          "url": "https://github.com/ocaml/dune/commit/f129b77ff2e67f69551d7784d083a283c3c411bc"
+        },
+        "date": 1797141403299,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.7117684324,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4835057571666666,
             "unit": "seconds"
           }
         ]

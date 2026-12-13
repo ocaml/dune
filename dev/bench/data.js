@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797133016686,
+  "lastUpdate": 1797139074407,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728226,6 +728226,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3658476995399997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "635740717a73070124f06690fc6ab77a8f921450",
+          "message": "refactor(engine): forbid source-tree paths in rule dependencies (#17921)\n\nFollow-up to #16747.\n\nNow that source-copying rules and lock-directory source dependencies are\ngone, enforce that rule dependencies cannot refer to source-tree paths:\n\n- Reject `Path.In_source_tree` in `Dep.file`, `Dep.unstaged_file`,\n`Dep.file_selector`, and `Build_system.build_file_digest`.\n- Narrow `Fs_memo.file_digest_exn` from `Path.Outside_build_dir.t` to\n`Path.External.t`.\n- Update the symlinked-build-dir RPC test in\n`otherlibs/dune-rpc-lwt/test/action-plugin/one-dependency/paths.t`,\nwhere the misresolved source-tree dependency is now rejected during RPC\nrequest conversion.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T13:06:16+08:00",
+          "tree_id": "f1013faddb69f438b04e4e7b5777447616363e5a",
+          "url": "https://github.com/ocaml/dune/commit/635740717a73070124f06690fc6ab77a8f921450"
+        },
+        "date": 1797138740951,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.478120642246667,
             "unit": "seconds"
           }
         ]

@@ -668,11 +668,8 @@ module Computation = struct
          to let the latter get the discovered dependencies [deps_rev]. *)
       Call_stack.push_frame frame (fun () -> fiber frame)
     in
-    match Fiber.Ivar.peek ivar with
-    | Some _ -> Fiber.return result
-    | None ->
-      let+ () = Fiber.Ivar.fill ivar result in
-      result
+    let+ () = Fiber.Ivar.maybe_fill ivar result in
+    result
   ;;
 
   let read_but_first_check_for_cycles { ivar; dag_node } ~phase ~dep_node =

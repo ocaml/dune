@@ -86,3 +86,20 @@ let%expect_test "stack usage with consecutive Ivar.fill" =
     {|
     [PASS] |}]
 ;;
+
+let%expect_test "maybe_fill fills once and ignores subsequent fills" =
+  let ivar = Fiber.Ivar.create () in
+  let fill_second = Fiber.Ivar.maybe_fill ivar 2 in
+  let run =
+    let* () = Fiber.Ivar.maybe_fill ivar 1 in
+    let* () = fill_second in
+    let* () = Fiber.Ivar.maybe_fill ivar 3 in
+    let+ value = Fiber.Ivar.read ivar in
+    Printf.printf "value = %d\n" value
+  in
+  test unit run;
+  [%expect
+    {|
+    value = 1
+    () |}]
+;;

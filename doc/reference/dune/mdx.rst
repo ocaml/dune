@@ -74,14 +74,14 @@ Where ``<optional-fields>`` are:
 Upgrading from Version 0.1
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- The 0.2 version of the stanza requires at least MDX 1.9.0. If you encounter an
-  error such as, ``ocaml-mdx: unknown command `dune-gen'``, then you should
-  upgrade MDX.
+Version 0.2 of the stanza requires MDX 1.9.0 or later. If you see
+``ocaml-mdx: unknown command `dune-gen'``, upgrade MDX.
 
-- The field ``(packages <packages>)`` is deprecated in version 0.2. You can use
-  package items in the generic ``deps`` field instead: ``(deps (package
-  <package>) ... (package <package>))``
+.. describe:: (packages <package> ...)
 
-- Use the new ``libraries`` field to directly link libraries in the test
-  executable and remove the need for ``#require`` directives in your
-  documentation code blocks.
+   Deprecated in version 0.2. To declare package dependencies, use ``deps``
+   instead. For example, replace ``(packages foo bar)`` with
+   ``(deps (package foo) (package bar))``.
+
+Use ``libraries`` to link libraries directly into the test executable instead
+of adding ``#require`` directives to documentation code blocks.

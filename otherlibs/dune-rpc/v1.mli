@@ -161,6 +161,16 @@ module User_message : sig
       | Success
       | Ansi_styles of Ansi_color.Style.t list
   end
+
+  type t
+
+  val loc : t -> Loc.t option
+  val paragraphs : t -> Style.t Pp.t list
+  val hints : t -> Style.t Pp.t list
+  val context : t -> string option
+  val dir : t -> string option
+  val pp : t -> Style.t Pp.t
+  val to_string : t -> string
 end
 
 module Target : sig
@@ -260,6 +270,7 @@ module Job : sig
   type t
 
   val id : t -> Id.t
+  val pid : t -> int
   val description : t -> unit Pp.t
   val started_at : t -> float
 
@@ -268,6 +279,46 @@ module Job : sig
       | Start of t
       | Stop of Id.t
   end
+end
+
+(** A compound user error retains a main message, any related messages, and a
+    severity for structured error reporting. *)
+module Compound_user_error : sig
+  type t
+
+  val main : t -> User_message.t
+  val related : t -> User_message.t list
+  val severity : t -> Diagnostic.severity
+end
+
+(** Outcome of an RPC-triggered build, test, or promotion request. *)
+module Build_outcome_with_diagnostics : sig
+  type t =
+    | Success
+    | Failure of Compound_user_error.t list
+end
+
+(** Describe which files should be promoted by {!Request.promote_many}. *)
+module Files_to_promote : sig
+  type t
+
+  val all : t
+
+  (** Promote the given workspace-relative source paths. *)
+  val these : string list -> t
+end
+
+(** Targets and matching mode for {!Request.promote_many}. *)
+module Promote_targets : sig
+  module Matching : sig
+    type t =
+      | Exact
+      | Prefix
+  end
+
+  type t
+
+  val create : files:Files_to_promote.t -> matching:Matching.t -> t
 end
 
 module Server_info : sig
@@ -299,6 +350,7 @@ module Sub : sig
 
   val progress : Progress.t t
   val diagnostic : Diagnostic.Event.t list t
+  val running_jobs : Job.Event.t list t
 end
 
 module Message : sig
@@ -334,6 +386,9 @@ module Request : sig
   val diagnostics : (unit, Diagnostic.t list) t
   val flush_file_watcher : (unit, [ `Ok | `Not_in_watch_mode ]) t
 
+  (** Format files under the given directory or workspace root. *)
+  val format : (Path.t, unit) t
+
   (** format a [dune], [dune-project], or a [dune-workspace] file. The full
       path to the file is necessary so that dune knows the formatting options
       for the project this file is in *)
@@ -342,8 +397,19 @@ module Request : sig
   (** Promote a file. *)
   val promote : (Path.t, unit) t
 
+  (** Promote multiple files or all pending promotions. *)
+  val promote_many : (Promote_targets.t, Build_outcome_with_diagnostics.t) t
+
   (** Returns the location of the build directory for the current build. *)
   val build_dir : (unit, Path.t) t
+
+  (** Trigger a build for the given target arguments (same syntax as
+      [dune build]). *)
+  val build : (string list, Build_outcome_with_diagnostics.t) t
+
+  (** Run tests for the given paths (same syntax as [dune runtest]). Pass
+      [["."]] to run all tests from the workspace root. *)
+  val runtest : (string list, Build_outcome_with_diagnostics.t) t
 
   (** Returns configuration and connected clients for the running Dune server. *)
   val server_info : (unit, Server_info.t) t

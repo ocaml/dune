@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797129231066,
+  "lastUpdate": 1797129413943,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519381,6 +519381,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.50616399844,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "71344f8d97f9d0fb855f63b19c77fe590a11b381",
+          "message": "fix(merlin): honor an explicit --context default (#17906)\n\nUse the workspace's Merlin context only when `--context` is omitted.\n\nFixes the regression covered by #17905.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T02:02:05Z",
+          "tree_id": "105ed124c7e239dcbb64c5b45d263523603126ed",
+          "url": "https://github.com/ocaml/dune/commit/71344f8d97f9d0fb855f63b19c77fe590a11b381"
+        },
+        "date": 1797129413541,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 35.46923553910667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3183137726266667,
             "unit": "seconds"
           }
         ]

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797202112766,
+  "lastUpdate": 1797202387916,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519993,6 +519993,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.41597911486666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "da02ddede92915101d9bdd1e868ab1c32fa1869b",
+          "message": "refactor(rules): share rule registration across alias cases (#17951)\n\nShare the call to `add_user_rule` between rules with and without\naliases. Extracted from #17913.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T14:37:06-08:00",
+          "tree_id": "2d18a2ad87e81364471f1c2083fe26e216084397",
+          "url": "https://github.com/ocaml/dune/commit/da02ddede92915101d9bdd1e868ab1c32fa1869b"
+        },
+        "date": 1797202386395,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.777113972993334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4342680131133334,
             "unit": "seconds"
           }
         ]

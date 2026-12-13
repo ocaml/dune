@@ -339,46 +339,44 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
   if def.syntax_version >= (3, 17) && Filename_set.is_empty files
   then User_error.raise ~loc [ Pp.textf "Does not match any files" ];
   let* mode = Rule_mode_expand.expand_path ~dir ~expander def.mode in
-  (* CR-someday amokhov: We currently traverse the set [files] twice: first, to
-     add the corresponding rules, and then to convert the files to [targets]. To
-     do only one traversal we need [Memo.parallel_map_set]. *)
-  let* () =
+  let* copies =
     Filename_set.filenames files
     |> Filename.Array.Set.to_list
-    |> Memo.parallel_iter ~f:(fun basename ->
+    |> Memo.parallel_map ~f:(fun basename ->
       let file_src = Path.relative_fname src_in_build basename in
       let file_dst = Path.Build.relative_fname dir basename in
-      Super_context.add_rule
-        sctx
-        ~loc
-        ~dir
-        ~mode
-        ((if def.add_line_directive
-          then Copy_line_directive.builder context
-          else Action_builder.copy)
-           ~src:file_src
-           ~dst:file_dst))
+      let builder =
+        if def.add_line_directive
+        then Copy_line_directive.builder context
+        else Action_builder.copy
+      in
+      let+ () =
+        Super_context.add_rule sctx ~loc ~dir ~mode (builder ~src:file_src ~dst:file_dst)
+      in
+      file_dst, file_src)
   in
-  let targets =
-    Filename.Array.Set.to_list_map (Filename_set.filenames files) ~f:(fun basename ->
-      let file_dst = Path.Build.relative_fname dir basename in
-      Path.build file_dst)
-    |> Path.Set.of_list
-  in
+  let targets = Path.Set.of_list_map copies ~f:(fun (dst, _) -> Path.build dst) in
   let+ () =
     Memo.Option.iter def.alias ~f:(fun alias ->
       let alias = Alias.make alias ~dir in
       Alias_rules.check_empty ~loc ~dir alias
       >>> Rules.Produce.Alias.add_deps alias (Action_builder.path_set targets))
   in
-  targets
+  let copy_sources =
+    if def.add_line_directive
+    then
+      Path.Build.Map.of_list_map_exn copies ~f:(fun (dst, src) ->
+        dst, Action_builder.return (Path.as_in_build_dir src))
+    else Path.Build.Map.empty
+  in
+  targets, copy_sources
 ;;
 
 let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
   Expander.eval_blang expander def.enabled_if
   >>= function
   | true -> copy_files sctx ~dir ~expander ~src_dir def
-  | false -> Memo.return Path.Set.empty
+  | false -> Memo.return (Path.Set.empty, Path.Build.Map.empty)
 ;;
 
 let alias sctx ~dir ~expander (alias_conf : Alias_conf.t) =

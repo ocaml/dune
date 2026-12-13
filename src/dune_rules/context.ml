@@ -784,13 +784,20 @@ module DB = struct
   ;;
 end
 
+type mapped_exe =
+  | Direct of Path.t
+  | Wrapped of
+      { wrapper : Path.t
+      ; wrapper_args : string list
+      ; prog : Path.t
+      }
+
 let map_exe ~force_host (context : t) =
   match force_host, context.builder with
   | false, { target_exec = Some (wrapper, wrapper_args); _ } ->
-    fun prog args ->
+    fun prog ->
       (match Path.extract_build_context_dir prog with
        | Some (dir, _) when Path.equal dir (Path.build context.build_dir) ->
-         let args = wrapper_args @ (Path.to_absolute_filename prog :: args) in
          let wrapper =
            match Bin.which ~path:(Env_path.path Env.initial) wrapper with
            | Some p -> p
@@ -799,19 +806,19 @@ let map_exe ~force_host (context : t) =
                [ Pp.textf "Target exec wrapper %s could not be found in the path!" wrapper
                ]
          in
-         prog, wrapper, args
-       | _ -> prog, prog, args)
-  | _, { for_host = None; _ } -> fun prog args -> prog, prog, args
+         prog, Wrapped { wrapper; wrapper_args; prog }
+       | _ -> prog, Direct prog)
+  | _, { for_host = None; _ } -> fun prog -> prog, Direct prog
   | _, { for_host = Some (name, _); _ } ->
     let build_dir = Context_name.build_dir name in
-    fun prog args ->
+    fun prog ->
       let prog =
         match Path.extract_build_context_dir prog with
         | Some (dir, prog) when Path.equal dir (Path.build context.build_dir) ->
           Path.append_source (Path.build build_dir) prog
         | _ -> prog
       in
-      prog, prog, args
+      prog, Direct prog
 ;;
 
 let roots =

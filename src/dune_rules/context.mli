@@ -111,16 +111,19 @@ val implicit : t -> bool
 (** Compare the context names *)
 val compare : t -> t -> Ordering.t
 
+type mapped_exe =
+  | Direct of Path.t
+  | Wrapped of
+      { wrapper : Path.t
+      ; wrapper_args : string list
+      ; prog : Path.t
+      }
+
 (** [map_exe ~force_host t exe] returns a version of [exe] that is suitable for
     being executed on the current machine. When [force_host] is true, always
     runs as a native host binary, bypassing any target_exec wrapper. Returns:
-    [dependency, actual_program, actual_arguments] *)
-val map_exe
-  :  force_host:bool
-  -> t
-  -> Path.t
-  -> string list
-  -> Path.t * Path.t * string list
+    [dependency, mapped_executable] *)
+val map_exe : force_host:bool -> t -> Path.t -> Path.t * mapped_exe
 
 (** Query where build artifacts should be installed if the user doesn't specify
     an explicit installation directory. *)

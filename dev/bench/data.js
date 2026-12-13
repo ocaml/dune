@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797156272853,
+  "lastUpdate": 1797159614380,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728541,6 +728541,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7333695682066668,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f357678630c381fd97ee782d584958a5330d8574",
+          "message": "refactor(merlin): separate copy traversal from persistence (#17911)\n\nFollow copies using an explicit destination map, still loaded from `.copy-db` once per request on demand.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T10:48:28Z",
+          "tree_id": "8d9bfe083ca8114ff5975af4321da0e33f79288b",
+          "url": "https://github.com/ocaml/dune/commit/f357678630c381fd97ee782d584958a5330d8574"
+        },
+        "date": 1797159279730,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3670746639666667,
             "unit": "seconds"
           }
         ]

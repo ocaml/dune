@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797203990094,
+  "lastUpdate": 1797206012435,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -729360,6 +729360,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0511737837133333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bc9c85c8f76d15b60dd94676c54e57f2ef9d511e",
+          "message": "test(merlin): follow copy# through a temporary file (#17954)\n\nCover a `no-infer` rule that copies through an undeclared intermediate\nfile. Related to #17913.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T15:46:56-08:00",
+          "tree_id": "ad63d72013d38c726f6604293107937f5f817efb",
+          "url": "https://github.com/ocaml/dune/commit/bc9c85c8f76d15b60dd94676c54e57f2ef9d511e"
+        },
+        "date": 1797205750520,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.65508588104,
             "unit": "seconds"
           }
         ]

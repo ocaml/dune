@@ -2123,8 +2123,17 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
    in
    Action_builder.with_no_targets (Action_builder.dyn_deps deps))
   (* TODO should we add env deps on these? *)
-  >>> add_env (Pkg.exported_env pkg) build_action
+  >>>
+  let env =
+    Pkg.exported_env pkg |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
+  in
+  add_env env build_action
   |> Action_builder.With_targets.map ~f:(fun action ->
+    let action =
+      Action.Full.map action ~f:(fun action ->
+        Action.Setenv_path
+          (Opam_switch.opam_switch_prefix_var_name, pkg.paths.target_dir, action))
+    in
     let uses_dune =
       pkg.depends_on_dune
       ||

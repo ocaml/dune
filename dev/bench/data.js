@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797167401693,
+  "lastUpdate": 1797167677870,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519755,6 +519755,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3484221097333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ajumashukurov@gmail.com",
+            "name": "khan",
+            "username": "aikhanjum"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad9c324e8fe2db845d9f1c8543b60aaaed26ce18",
+          "message": "test(pkg): show how lock directory arguments are resolved (#17935)",
+          "timestamp": "2026-12-13T13:54:19+01:00",
+          "tree_id": "57083f475b598e605c47fd47b4460e695043551d",
+          "url": "https://github.com/ocaml/dune/commit/ad9c324e8fe2db845d9f1c8543b60aaaed26ce18"
+        },
+        "date": 1797167676374,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.78583092595334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43351697715333337,
             "unit": "seconds"
           }
         ]

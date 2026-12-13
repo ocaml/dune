@@ -68,14 +68,9 @@ module Rule_plugin = struct
   let initialized t = Fiber.Ivar.read t.initialized
 
   let close t =
-    let status = t.status in
     t.status <- Closed;
     Table.remove instances t.id;
-    let* () =
-      match status with
-      | Starting -> Fiber.Ivar.fill t.initialized None
-      | Initialized | Closed -> Fiber.return ()
-    in
+    let* () = Fiber.Ivar.maybe_fill t.initialized None in
     initialized t
     >>= function
     | None -> Fiber.return ()

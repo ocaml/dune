@@ -533,6 +533,15 @@ module Ivar = struct
   let create () = { state = Empty }
   let read t = Ivar_read_t t
   let fill t x = Ivar_fill_t (t, x)
+
+  let maybe_fill t x =
+    Thunk_t
+      (fun () ->
+        match t.state with
+        | Full _ -> Return_t ()
+        | Empty | Empty_with_readers _ -> Ivar_fill_t (t, x))
+  ;;
+
   let create_full a = { state = Full a }
 
   let peek t =

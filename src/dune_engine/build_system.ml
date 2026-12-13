@@ -1502,14 +1502,7 @@ module Request = struct
     let create build = { build; outcome = Fiber.Ivar.create () }
     let await t = Fiber.Ivar.read t.outcome
     let is_finished t = Option.is_some (Fiber.Ivar.peek t.outcome)
-
-    let complete t outcome =
-      Fiber.of_thunk (fun () ->
-        match Fiber.Ivar.peek t.outcome with
-        | Some _ -> Fiber.return ()
-        | None -> Fiber.Ivar.fill t.outcome outcome)
-    ;;
-
+    let complete t outcome = Fiber.Ivar.maybe_fill t.outcome outcome
     let build t = t.build
   end
 

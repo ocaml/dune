@@ -275,11 +275,18 @@ flag subfields use the :doc:`/reference/ordered-set-language` and support
 
    Passes flags to ``js_of_ocaml compile``.
 
+   .. versionchanged:: 3.0
+      Before Dune 3.0, these flags also applied to linking.
+
 .. describe:: (js_of_ocaml (build_runtime_flags <flags>))
+
+   .. versionadded:: 3.0
 
    Passes flags to ``js_of_ocaml build-runtime``.
 
 .. describe:: (js_of_ocaml (link_flags <flags>))
+
+   .. versionadded:: 3.0
 
    Passes flags to ``js_of_ocaml link``.
 
@@ -292,13 +299,19 @@ Only executables accept these additional subfields:
 
 .. describe:: (js_of_ocaml (compilation_mode <mode>))
 
+   .. versionadded:: 3.17
+
    Selects ``whole_program`` or ``separate`` compilation.
 
 .. describe:: (js_of_ocaml (sourcemap <config>))
 
+   .. versionadded:: 3.17
+
    Selects ``no``, ``file``, or ``inline`` for source maps.
 
 .. describe:: (js_of_ocaml (enabled_if <blang expression>))
+
+   .. versionadded:: 3.17
 
    If ``js`` mode is selected, Dune builds it only when this
    :doc:`expression </reference/boolean-language>` is true.
@@ -313,6 +326,8 @@ See :ref:`jsoo` for more information.
 
 wasm_of_ocaml
 ~~~~~~~~~~~~~
+
+.. versionadded:: 3.17
 
 Group all options in a single ``wasm_of_ocaml`` field. It accepts the same
 subfields as :ref:`jsoo-field`, with the same restrictions on libraries.

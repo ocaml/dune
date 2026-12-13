@@ -100,136 +100,155 @@ For usage of this stanza, see the :ref:`rocq-examples`.
 
 The semantics of the fields are:
 
-- ``<module_prefix>`` is a dot-separated list of valid Rocq module names and
-  determines the module scope under which the theory is compiled (this
-  corresponds to Rocq's ``-R`` option).
+.. describe:: (name <module_prefix>)
 
-  For example, if ``<module_prefix>`` is ``foo.Bar``, the theory modules are
-  named ``foo.Bar.module1``, ``foo.Bar.module2``, etc. Note that modules in the
-  same theory don't see the ``foo.Bar`` prefix in the same way that OCaml
-  ``wrapped`` libraries do.
+   Sets the module prefix under which Rocq compiles the theory (Rocq's ``-R``
+   option). The prefix is a dot-separated list of valid Rocq module names.
 
-  For compatibility, :ref:`Rocq lang 1.0<rocq-lang-1.0>` installs a theory named
-  ``foo.Bar`` under ``foo/Bar``. Also note that Rocq supports composing a module
-  path from different theories, thus you can name a theory ``foo.Bar`` and a
-  second one ``foo.Baz``, and Dune composes these properly. See an example of
-  :ref:`a multi-theory<rocq-example-multi-theory>` Rocq project for this.
+   For example, with ``(name foo.Bar)``, the modules are named
+   ``foo.Bar.module1``, ``foo.Bar.module2``, and so on. Modules in the theory
+   don't see the ``foo.Bar`` prefix as they would in a ``wrapped`` OCaml
+   library.
 
-- The ``modules`` field allows one to constrain the set of modules included in
-  the theory, similar to its OCaml counterpart. Modules are specified in Rocq
-  notation. That is to say, ``A/b.v`` is written ``A.b`` in this field.
+   Dune installs a theory named ``foo.Bar`` under ``foo/Bar``. Different
+   theories can share part of a module path, as in ``foo.Bar`` and ``foo.Baz``.
+   See the :ref:`multi-theory project example <rocq-example-multi-theory>`.
 
-- If the ``package`` field is present, Dune generates install rules for the
-  ``.vo`` files of the theory. ``pkg_name`` must be a valid package name.
+.. describe:: (modules <modules>)
 
-  Note that :ref:`Rocq lang 1.0<rocq-lang-1.0>` uses the Rocq install
-  setup, where all packages share a common root namespace and install
-  directory, ``lib/rocq/user-contrib/<module_prefix>``, as is
-  customary in the Make-based Rocq package ecosystem.
+   Selects the modules to include in the theory using the
+   :doc:`/reference/ordered-set-language`. Use Rocq notation for module names:
+   for example, write ``A.b`` for ``A/b.v``.
 
-  For compatibility, Dune also installs, under the ``user-contrib`` prefix, the
-  ``.cmxs`` files that appear in ``<ocaml_plugins>``. This will be dropped in
-  future versions.
+.. describe:: (package <package>)
 
-- ``<rocq_flags>`` are passed to ``rocq c`` as command-line options.
-  ``:standard`` is taken from the value set in the ``(rocq (flags <flags>))``
-  field in ``env`` profile. See :doc:`/reference/dune/env` for more
-  information.
+   Makes the theory public and installs its sources and compiled files as
+   part of the named package in the current project. The :ref:`build mode
+   <rocq-theory-mode>` determines which files Dune installs.
 
-- ``<flags_map>`` is a list of pairs of valid Rocq module names and a
-  list of ``<rocq_flags>``. Note that if a module is present here, the
-  ``:standard`` variable will be bound to the value of ``<rocq_flags>``
-  effective for the theory. This way it is possible to override the
-  default flags for particular files of the theory, for example:
+   Packages share a common namespace. Dune installs non-boot theories under
+   ``lib/coq/user-contrib`` using the module prefix as the directory path.
+   See :ref:`Rocq lang 1.0 <rocq-lang-1.0>`.
 
-  .. code:: dune
+.. _rocq-theory-flags:
 
-    (rocq.theory
-      (name Foo)
-      (modules_flags
-        (bar (:standard \ -quiet))))
+.. describe:: (flags <rocq_flags>)
 
+   Passes command-line options to ``rocq c``. ``:standard`` takes its value
+   from ``(rocq (flags <flags>))`` in the active :doc:`/reference/dune/env`
+   profile. See :ref:`rocq-env`.
 
-  It is more common to just use this field to *add* some particular
-  flags, but that should be done using ``(:standard <flag1> <flag2>
-  ...)`` as to propagate the default flags.
+.. describe:: (modules_flags <flags_map>)
 
-- ``<rocqdep_flags>`` are extra user-configurable flags passed to ``rocq dep``.
-  The default value for ``:standard`` is empty. This field exists for transient
-  use-cases, in particular disabling ``rocq dep`` warnings, but it should not
-  be used in normal operations.
+   Overrides compiler flags for individual modules. Each pair consists of a
+   Rocq module name and a list of flags. Here, ``:standard`` refers to the
+   effective flags for the theory. For example, to remove the default ``-q``
+   flag for ``bar`` only:
 
-- ``<rocqdoc_flags>`` are extra user-configurable flags passed to ``rocq doc``.
-  The default value for ``:standard`` is ``--toc``. The ``--html`` or
-  ``--latex`` flags are passed separately depending on which mode is target.
-  See the section on :ref:`Rocq Documentation<rocqdoc>` for more information.
+   .. code:: dune
 
-- ``<rocqdoc_header>`` is a file passed to ``rocq doc`` using the
-  ``--with-header`` option, to configure a custom HTML header for the
-  generated HTML pages.
+      (rocq.theory
+       (name Foo)
+       (modules_flags
+        (bar (:standard \ -q))))
 
-- ``<rocqdoc_footer>`` is a file passed to ``rocq doc`` using the
-  ``--with-footer`` option, to configure a custom HTML footer for the
-  generated HTML pages.
+   To add flags without losing the theory's flags, use
+   ``(:standard <flag1> <flag2> ...)``.
 
-- ``(timing <blang expression>)`` and ``(profiling <blang expression>)``
-  enable per-command timing and profiling information, respectively, when
-  their :doc:`Boolean expressions </reference/boolean-language>` evaluate to
-  ``true``. These fields take precedence over the corresponding fields in the
-  active ``env`` profile. If omitted, the ``env`` values are used, defaulting
-  to ``false``. See :ref:`rocq-env` for the output file names and details.
+.. describe:: (rocqdep_flags <rocqdep_flags>)
 
-  .. versionadded:: 3.26
+   Passes extra flags to ``rocq dep``. ``:standard`` comes from
+   :ref:`rocqdep_flags in env <rocq-env-dep-flags>`. Use this field only for
+   temporary changes, such as disabling ``rocq dep`` warnings.
 
-- ``(no_corelib)`` disables Dune's automatic ``Corelib`` handling. When this
-  field is present, ``Corelib`` is not added as an implicit dependency and
-  ``Corelib.Init.Prelude`` is not imported by default. See the section on
-  :ref:`rocq-stdlib` for details.
+.. describe:: (rocqdoc_flags <rocqdoc_flags>)
 
-  .. versionadded:: 3.24
+   Passes extra flags to ``rocq doc``. ``:standard`` comes from
+   :ref:`rocqdoc_flags in env <rocq-env-doc-flags>`. Dune passes ``--html``
+   or ``--latex`` separately depending on the target. See
+   :ref:`Rocq Documentation <rocqdoc>`.
 
-  .. note::
+.. describe:: (rocqdoc_header <file>)
 
-     In Rocq language 0.13 and earlier, this setting was written as
-     ``(stdlib no)``. In Rocq language 0.14 and later, ``stdlib`` was deleted:
-     use ``(no_corelib)`` instead of ``(stdlib no)``, and remove
-     ``(stdlib yes)`` entirely.
+   Passes the file to ``rocq doc`` with ``--with-header`` to customize the
+   header of the generated HTML pages.
 
-- If the ``plugins`` field is present, Dune will pass the corresponding flags to
-  Rocq so that ``rocq dep`` and ``rocq c`` can find the corresponding OCaml
-  libraries declared in ``<ocaml_plugins>``. This allows a Rocq theory to
-  depend on OCaml plugins. The field must contain a public library name.
+.. describe:: (rocqdoc_footer <file>)
 
-- Your Rocq theory can depend on other theories --- globally installed or defined
-  in the current workspace --- by adding the theories names to the
-  ``<rocq_theories>`` field. Then, Dune will ensure that the depended theories
-  are present and correctly registered with Rocq.
+   Passes the file to ``rocq doc`` with ``--with-footer`` to customize the
+   footer of the generated HTML pages.
 
-  See :ref:`Locating Theories<rocq-locating-theories>` for more information on how
-  Rocq theories are located by Dune.
+.. describe:: (timing <blang expression>)
 
-- The ``<rocq_build_mode>`` field does control what Rocq objects are
-  built. Allowed values are ``vo`` or ``vos``.
+   Enables per-command timing when the
+   :doc:`Boolean expression </reference/boolean-language>` evaluates to
+   ``true``. Overrides the :ref:`timing setting <rocq-env-timing>` in the
+   active ``env`` profile.
 
-  By default, Dune will build Rocq's ``.vo`` and ``.glob`` files.
+   .. versionadded:: 3.26
 
-  If Rocq was configured with ``-native-compiler yes``, Dune will
-  also build the corresponding ``cmxs`` native files.
+.. describe:: (profiling <blang expression>)
 
-  You may disable the compilation of native objects in this case by
-  specifying ``(mode vo)``, which can bring an important speedup in some cases.
+   Enables profiling when the
+   :doc:`Boolean expression </reference/boolean-language>` evaluates to
+   ``true``. Overrides the :ref:`profiling setting <rocq-env-profiling>` in
+   the active ``env`` profile.
 
-  If ``(mode vos)`` is set, Dune will instead output ``.vos``
-  interface files, which skip proof checking.
+   .. versionadded:: 3.26
 
-- If the ``(generate_project_file)`` is present, a ``_RocqProject`` file is
-  generated in the Rocq theory's directory (it is promoted to the source tree).
-  This file should be suitable for editor compatibility, and it provides an
-  alternative to using ``dune rocq top``. These files are attached to the
-  ``@rocqproject`` alias, so ``dune build @rocqproject`` updates and promotes
-  all of them. This feature is however limited in two ways: it is incompatible
-  with the ``(modules_flags ...)`` field, and it cannot be used for two Rocq
-  theories declared in the same directory.
+.. _rocq-theory-no-corelib:
+
+.. describe:: (no_corelib)
+
+   Disables Dune's automatic ``Corelib`` handling. Dune neither adds
+   ``Corelib`` as an implicit dependency nor imports ``Corelib.Init.Prelude``
+   by default. See :ref:`rocq-stdlib`.
+
+   .. versionadded:: 3.24
+
+   .. note::
+
+      When upgrading to Rocq language 0.14, replace ``(stdlib no)`` with
+      ``(no_corelib)`` and remove ``(stdlib yes)``.
+
+.. _rocq-theory-plugins:
+
+.. describe:: (plugins <ocaml_plugins>)
+
+   Lists the OCaml plugins the theory depends on by their public library
+   names. Dune passes the flags needed for ``rocq dep`` and ``rocq c`` to
+   find these libraries.
+
+.. _rocq-theory-theories:
+
+.. describe:: (theories <rocq_theories>)
+
+   Lists the theories this theory depends on, whether installed globally or
+   defined in the current workspace. Dune checks that these theories are
+   available and registers them with Rocq. See
+   :ref:`Locating Theories <rocq-locating-theories>`.
+
+.. _rocq-theory-mode:
+
+.. describe:: (mode <mode>)
+
+   Selects which Rocq objects to build. By default, Dune builds ``.vo`` and
+   ``.glob`` files. If Rocq's native compiler setting is ``yes`` or
+   ``ondemand``, Dune also builds native ``.cmxs`` files.
+
+   Use ``(mode vo)`` to disable native compilation, which can speed up the
+   build. Use ``(mode vos)`` to build ``.vos`` interface files instead,
+   skipping proof checking.
+
+.. describe:: (generate_project_file)
+
+   Generates a ``_RocqProject`` file in the theory's directory and promotes
+   it to the source tree. Editors can use this file as an alternative to
+   ``dune rocq top``. Run ``dune build @rocqproject`` to update and promote
+   all such files.
+
+   This field is incompatible with ``modules_flags``. Only one theory per
+   directory can use it.
 
 .. describe:: (synopsis <text>)
 
@@ -502,32 +521,51 @@ process by using the ``rocq.extraction`` stanza:
     (extracted_files <filenames>)
     <optional-fields>)
 
-- ``(prelude <name>)`` refers to the Rocq source that contains the extraction
-  commands.
+.. describe:: (prelude <name>)
 
-- ``(extracted_files <filenames>)`` is the list of files Dune expects the
-  extraction to produce. Each entry is a filename with its extension, for
-  example OCaml (``.ml``, ``.mli``), Haskell (``.hs``), or Scheme (``.scm``).
+   Names the Rocq module that contains the extraction commands. Write the
+   name without the ``.v`` extension.
 
-  .. versionadded:: 3.23
+.. describe:: (extracted_files <filenames>)
 
+   Lists the files Dune expects extraction to produce. Include each file's
+   extension, for example OCaml (``.ml``, ``.mli``), Haskell (``.hs``), or
+   Scheme (``.scm``).
 
-.. note::
+   .. versionadded:: 3.23
 
-   ``(extracted_modules <names>)`` is the predecessor to ``extracted_files``,
-   available in ``(rocq 0.12)`` and below. It accepts bare module names and
-   expects Dune to produce both a ``.ml`` and ``.mli`` file for each. Users
-   upgrading from ``0.12`` should replace ``(extracted_modules M1 ... Mn)``
-   with ``(extracted_files M1.ml M1.mli ... Mn.ml Mn.mli)``.
+   .. note::
 
-- ``<optional-fields>`` are ``flags``, ``no_corelib``, ``theories``,
-  ``plugins``, and ``mode``. These fields have the same meaning as in
-  :ref:`rocq-theory`.
+      Rocq language 0.12 and earlier used ``extracted_modules`` with bare
+      module names and expected both a ``.ml`` and a ``.mli`` file for each.
+      When upgrading, replace ``(extracted_modules M1 ... Mn)`` with
+      ``(extracted_files M1.ml M1.mli ... Mn.ml Mn.mli)``.
+
+The following optional fields also appear in :ref:`rocq-theory`. Here they
+apply to the module named by ``prelude``.
+
+.. describe:: (rocq.extraction (flags <rocq_flags>))
+
+   See :ref:`flags in rocq.theory <rocq-theory-flags>`.
+
+.. describe:: (rocq.extraction (no_corelib))
+
+   Disables the default prelude import. Unlike
+   :ref:`no_corelib in rocq.theory <rocq-theory-no-corelib>`, this field
+   leaves the boot theory as a dependency when available.
+
+.. describe:: (rocq.extraction (theories <rocq_theories>))
+
+   See :ref:`theories in rocq.theory <rocq-theory-theories>`.
+
+.. describe:: (rocq.extraction (plugins <ocaml_plugins>))
+
+   See :ref:`plugins in rocq.theory <rocq-theory-plugins>`.
 
 .. describe:: (mode <rocq_build_mode>)
 
    Selects the build mode (``vo`` or ``vos``) for the Rocq source named by
-   ``prelude``.
+   ``prelude``. See :ref:`mode in rocq.theory <rocq-theory-mode>`.
 
 The extracted sources can then be used in ``executable`` or ``library`` stanzas
 as any other sources.
@@ -954,40 +992,61 @@ Rocq Environment Fields
 The :doc:`/reference/dune/env` stanza has a ``(rocq <rocq_fields>)`` field
 with the following values for ``<rocq_fields>``:
 
-- ``(flags <flags>)``: The default flags passed to ``rocq c``. The default
-  value is ``-q``. Values set here become the ``:standard`` value in the
-  ``(rocq.theory (flags <flags>))`` field.
-- ``(rocqdep_flags <flags>)``: The default flags passed to ``rocq dep``. The
-  default value is empty. Values set here become the ``:standard`` value in
-  the ``(rocq.theory (rocqdep_flags <flags>))`` field. As noted in the
-  documentation of the ``(rocq.theory (rocqdep_flags <flags>))`` field,
-  changing the ``rocq dep`` flags is discouraged.
-- ``(rocqdoc_flags <flags>)``: The default flags passed to ``rocq doc``. The
-  default value is ``--toc``. Values set here become the ``:standard`` value
-  in the ``(rocq.theory (rocqdoc_flags <flags>))`` field.
-- ``(rocqdoc_header <file>)``: The default HTML header passed to ``rocq doc``
-  via the ``--with-header`` flag. Values set here become the ``:standard``
-  value in the ``(rocq.theory (rocqdoc_header <file>))`` field.
-- ``(rocqdoc_footer <file>)``: The default HTML footer passed to ``rocq doc``
-  via the ``--with-footer`` flag. Values set here become the ``:standard``
-  value in the ``(rocq.theory (rocqdoc_footer <file>))`` field.
-- ``(timing <blang expression>)`` controls whether ``rocq compile`` writes
-  per-command timing information for ``foo.v`` to ``foo.v.timing``, using
-  ``-time-file``. The default is ``false``.
+.. describe:: (rocq (flags <flags>))
 
-  .. versionadded:: 3.26
+   Sets the default flags for ``rocq c`` (initially ``-q``). These become
+   ``:standard`` for :ref:`flags in rocq.theory <rocq-theory-flags>` and
+   ``rocq.extraction``.
 
-- ``(profiling <blang expression>)`` controls whether ``rocq compile`` writes
-  profiling information for ``foo.v`` to ``foo.vo.prof.json``
-  (``foo.vos.prof.json`` in ``vos`` mode), using ``-profile``. The default is
-  ``false``.
+.. _rocq-env-dep-flags:
 
-  .. versionadded:: 3.26
+.. describe:: (rocq (rocqdep_flags <flags>))
 
-Both fields use the :doc:`/reference/boolean-language` and allow
-:doc:`/concepts/variables` in their expressions. An omitted field inherits the
-setting from the enclosing environment; setting it to ``false`` overrides an
-inherited setting. The corresponding fields in ``rocq.theory`` take precedence
+   Sets the default flags for ``rocq dep`` (initially empty). These become
+   ``:standard`` for ``rocqdep_flags`` in :ref:`rocq-theory`. Changing these
+   flags is discouraged.
+
+.. _rocq-env-doc-flags:
+
+.. describe:: (rocq (rocqdoc_flags <flags>))
+
+   Sets the default flags for ``rocq doc`` (initially ``--toc``). These
+   become ``:standard`` for ``rocqdoc_flags`` in :ref:`rocq-theory`.
+
+.. describe:: (rocq (rocqdoc_header <file>))
+
+   Sets the default HTML header file for ``rocq doc --with-header``. The
+   ``rocqdoc_header`` field in :ref:`rocq-theory` overrides this setting.
+
+.. describe:: (rocq (rocqdoc_footer <file>))
+
+   Sets the default HTML footer file for ``rocq doc --with-footer``. The
+   ``rocqdoc_footer`` field in :ref:`rocq-theory` overrides this setting.
+
+.. _rocq-env-timing:
+
+.. describe:: (rocq (timing <blang expression>))
+
+   Controls whether ``rocq compile`` writes per-command timing information
+   for ``foo.v`` to ``foo.v.timing`` using ``-time-file``. The default is
+   ``false``.
+
+   .. versionadded:: 3.26
+
+.. _rocq-env-profiling:
+
+.. describe:: (rocq (profiling <blang expression>))
+
+   Controls whether ``rocq compile`` writes profiling information for
+   ``foo.v`` to ``foo.vo.prof.json`` (``foo.vos.prof.json`` in ``vos`` mode)
+   using ``-profile``. The default is ``false``.
+
+   .. versionadded:: 3.26
+
+``timing`` and ``profiling`` use the :doc:`/reference/boolean-language` and
+allow :doc:`/concepts/variables`. An omitted field inherits its value from
+the enclosing environment. Set it to ``false`` to override an inherited
+setting. The corresponding fields in ``rocq.theory`` take precedence
 when present. When enabled, these fields take precedence over conflicting Rocq
 flags.
 

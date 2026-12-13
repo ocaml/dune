@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797203213650,
+  "lastUpdate": 1797203726658,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -729297,6 +729297,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0523967427266663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f8eb1c8410e5ba0639bec8cfecfc68be5dc9fcaa",
+          "message": "refactor(merlin): extract module_configs from process (#17953)\n\nSeparate per-module configuration from the rest of `Unprocessed.process`\nin preparation for #17914.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T14:58:56-08:00",
+          "tree_id": "7483e510320a9bcd693d0f64b4a1db97f36ecf91",
+          "url": "https://github.com/ocaml/dune/commit/f8eb1c8410e5ba0639bec8cfecfc68be5dc9fcaa"
+        },
+        "date": 1797203355182,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0511737837133333,
             "unit": "seconds"
           }
         ]

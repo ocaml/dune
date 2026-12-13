@@ -228,6 +228,18 @@ let request_or_toast s ~label decl arg =
   | Some req -> request_prepared_or_toast s ~label req arg
 ;;
 
+let encode_build_target target =
+  let alias kind name =
+    Dune_sexp.Encoder.(constr kind string name) |> Dune_sexp.to_string
+  in
+  match String.drop_prefix target ~prefix:"@@" with
+  | Some name -> alias "alias" name
+  | None ->
+    (match String.drop_prefix target ~prefix:"@" with
+     | Some name -> alias "alias_rec" name
+     | None -> target)
+;;
+
 let run_action s (action : Monitor_state.Action.t) =
   let module Req = Dune_rpc.Private.Public.Request in
   let toast = set_session_toast s in
@@ -240,6 +252,7 @@ let run_action s (action : Monitor_state.Action.t) =
        | Build_targets targets ->
          let label_targets = String.concat ~sep:" " targets in
          toast Info (Printf.sprintf "Building %s..." label_targets);
+         let targets = List.map targets ~f:encode_build_target in
          let+ res = request_or_toast s ~label:"Build" Req.build targets in
          (match res with
           | None -> ()

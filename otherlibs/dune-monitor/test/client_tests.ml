@@ -1472,9 +1472,9 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
        else s));
   [%expect
     {|
-    received: @check | bin/main.exe
-    received: @@child/probe | @child/probe | @_build/default/child/probe
-    received: @semi;quote"slash\%{name} | (alias probe) | (file @literal)
+    received: (alias_rec check) | bin/main.exe
+    received: (alias child/probe) | (alias_rec child/probe) | (alias_rec _build/default/child/probe)
+    received: (alias_rec "semi;quote\"slash\\\%{name}") | (alias probe) | (file @literal)
     received: bad.exe
     toast: info:Build succeeded: @check bin/main.exe.
     toast: info:Build succeeded: @@child/probe @child/probe @_build/default/child/probe.

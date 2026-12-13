@@ -260,22 +260,59 @@ stanza.
       <optional-ctypes-fields>)
     )
 
-- ``type_description``: the ``functor`` module is a description of the C
-  library types and constants written in the ``ctypes`` domain-specific
-  language you wish to bind. The ``instance`` module is the name of the
-  instantiated functor, inserted into the top-level of the
-  ``generated_entry_point`` module.
+.. describe:: (external_library_name <package-name>)
 
-- ``function_description``: the ``functor`` module is a description of the C
-  library functions written in the ``ctypes`` domain-specific language you wish
-  to bind. The ``instance`` module is the name of the instantiated functor,
-  inserted into the top-level of the ``generated_entry_point`` module. The
-  ``function_description`` field can be repeated. This is useful if you need
-  to specify sets of functions with different concurrency policies (see below).
+   Names the C library to bind. The ``pkg_config`` resolver uses this name
+   to look up the package.
 
-The instantiated types described above can be accessed from the function
-descriptions by referencing them as the module specified in optional
-``generated_types`` field.
+.. describe:: (type_description ...)
+
+   Describes the C library's types and constants using ``ctypes``.
+
+   .. describe:: (instance <types-module>)
+
+      Names the submodule of ``generated_entry_point`` that exposes the
+      instantiated types and constants.
+
+   .. describe:: (functor <type-description-module>)
+
+      Names the OCaml module that defines the ``Types`` functor.
+
+.. describe:: (function_description ...)
+
+   Describes the C library's functions using ``ctypes``. Omit this field
+   for types and constants only, or repeat it to bind groups of functions
+   with different concurrency policies.
+
+   .. describe:: (instance <functions-module>)
+
+      Names the submodule of ``generated_entry_point`` that exposes the
+      bound functions.
+
+   .. describe:: (functor <function-description-module>)
+
+      Names the OCaml module that defines the ``Functions`` functor.
+
+   The ``<optional-function-description-fields>`` are:
+
+   .. describe:: (concurrency <policy>)
+
+      Tells ``ctypes stubgen`` whether to call C functions with the runtime
+      lock held or released. The values correspond to the
+      ``concurrency_policy`` type in ``ctypes``: ``sequential`` (the
+      default), ``unlocked``, ``lwt_jobs``, or ``lwt_preemptive``.
+
+   .. describe:: (errno_policy <ignore_errno|return_errno>)
+
+      Sets the errno_policy_ passed to the code generator. With
+      ``ignore_errno`` (the default), function calls neither read nor
+      return ``errno``. With ``return_errno``, each function returns the
+      tuple ``(retval, errno)``.
+
+.. describe:: (generated_entry_point <module-name>)
+
+   Names the generated module that contains the submodules named by the
+   ``instance`` fields. We suggest calling it ``C``.
 
 The ``ctypes`` field adds generated modules to the stanza, including the
 modules of the programs that generate the stubs. If the stanza has a
@@ -285,58 +322,55 @@ that lists the missing modules.
 
 ``<optional-ctypes-fields>`` are:
 
-- ``(build_flags_resolver <pkg_config|vendored-field>)`` tells Dune how to
-  compile and link your foreign library. Specifying ``pkg_config`` will use
-  the pkg-config_ tool to query the compilation and link flags for
-  ``external_library_name``. For vendored libraries, provide the build and link
-  flags using ``vendored`` field. If ``build_flags_resolver`` is not
-  specified, the default of ``pkg_config`` will be used.
+.. describe:: (build_flags_resolver <resolver>)
 
-- ``(generated_types <module-name>)`` is the name of an intermediate module. By
-  default, it's named ``Types_generated``. You can use this module to access
-  the types defined in ``Type_description`` from your ``Function_description``
-  module(s).
+   Specifies how Dune obtains compilation and link flags. The default,
+   ``pkg_config``, queries pkg-config_ for ``external_library_name``.
 
-- ``(generated_entry_point <module-name>)`` is the name of a generated module
-  that your instantiated ``Types`` and ``Functions`` modules will instantiated
-  under. We suggest calling it ``C``.
+   For vendored libraries, use
+   ``(vendored (c_flags <flags>) (c_library_flags <flags>))``. Both flag
+   fields are optional. For a prebuilt library, specify the necessary
+   compiler and linker flags and declare the files Dune needs in ``deps``.
+   Only add a build rule if Dune needs to build the library, for example
+   with the :doc:`/reference/dune/foreign_library` stanza.
 
-- Headers can be added to the generated C files:
+   .. describe:: (c_flags <flags>)
 
-   - ``(headers (include "include1" "include2" ...))`` adds ``#include
-     <include1>``, ``#include <include2>``. It uses the
-     :doc:`reference/ordered-set-language`.
-   - ``(headers (preamble <preamble>)`` adds directly the preamble. Variables
-     can be used in ``<preamble>`` such as ``%{read: }``.
+      Specifies additional C compiler flags. When compiling generated C
+      code, Dune applies the standard foreign flags separately, so you
+      don't need to include ``:standard`` here.
 
-- ``(deps <deps-conf list>)`` declares additional dependencies, such as local
-  headers or libraries. Ctypes stub generation is sandboxed, so all such
-  dependencies must be declared. For example, use
-  ``(deps (source_tree vendor))`` for headers kept in ``vendor``. See
-  :doc:`concepts/dependency-spec` for more details.
+   .. describe:: (c_library_flags <flags>)
 
-``<optional-function-description-fields>`` are:
+      Specifies the flags for linking against the vendored library.
 
-- ``(concurrency <sequential|unlocked|lwt_jobs|lwt_preemptive>)`` tells ``ctypes
-  stubgen`` whether to call your C functions with the runtime lock held or
-  released. These correspond to the ``concurrency_policy`` type in the
-  ``ctypes`` library. If ``concurrency`` is not specified, the default of
-  ``sequential`` will be used.
+.. describe:: (generated_types <module-name>)
 
-- ``(errno_policy <ignore_errno|return_errno>)`` specifies the errno_policy_
-  passed to the code generator. With ``ignore_errno``, the errno variable is
-  not accessed or returned by function calls. With ``return_errno``, all
-  functions will return the tuple ``(retval, errno)``.
+   Names the intermediate module that exposes the instantiated types to
+   your function description modules. The default is ``Types_generated``.
 
-``<vendored-field>`` is:
+.. describe:: (headers <headers>)
 
-- ``(vendored (c_flags <flags>) (c_library_flags <flags>))`` provide the build
-  and link flags for binding your vendored code. You must also provide
-  instructions in your ``dune`` file on how to build the vendored foreign
-  library; see the :doc:`/reference/dune/foreign_library` stanza. Usually
-  the ``<flags>`` should contain ``:standard`` in order to add the default
-  flags used by the OCaml compiler for C files
-  :doc:`/reference/dune-project/use_standard_c_and_cxx_flags`.
+   Adds headers to the generated C files in one of two ways:
+
+   .. describe:: (headers (include <files>))
+
+      Adds an ``#include`` directive for each file. For example,
+      ``(headers (include foo.h))`` adds ``#include <foo.h>``. The list
+      uses the :doc:`reference/ordered-set-language`.
+
+   .. describe:: (headers (preamble <preamble>))
+
+      Inserts the preamble directly. You can use variables such as
+      ``%{read:preamble.sexp}`` in it.
+
+.. describe:: (deps <deps-conf list>)
+
+   Declares additional dependencies, such as local headers or libraries.
+   Ctypes stub generation is sandboxed, so you must declare these
+   dependencies. For example, use ``(deps (source_tree vendor))`` for
+   headers kept in ``vendor``. See :doc:`concepts/dependency-spec` for
+   more details.
 
 .. _foreign-sandboxing:
 

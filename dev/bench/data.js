@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797202942436,
+  "lastUpdate": 1797203213650,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520027,6 +520027,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4342680131133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4cfb06fdb23ca44acd27f5a373a3c2519c382919",
+          "message": "test(merlin): check copy# dependencies when building a configuration (#17952)\n\nShow which `copy#` dependencies Dune builds for `.merlin-conf` and for\nthe rule itself. Extracted from #17914.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T14:53:52-08:00",
+          "tree_id": "0216184a5c66b94217623116edbea82a09284636",
+          "url": "https://github.com/ocaml/dune/commit/4cfb06fdb23ca44acd27f5a373a3c2519c382919"
+        },
+        "date": 1797203212085,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.3446333412,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.42492098734,
             "unit": "seconds"
           }
         ]

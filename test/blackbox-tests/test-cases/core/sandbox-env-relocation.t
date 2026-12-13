@@ -1,10 +1,9 @@
-Demonstrate that build-dir paths in Action.Full.props.env are not relocated
-into the sandbox:
+Test that build-dir paths in Action.Full.props.env are relocated into the
+sandbox:
 1. (deps (package ...)) install-layout env vars (PATH, OCAMLPATH,
-CAML_LD_LIBRARY_PATH) point outside the sandbox even though the layout files
-are staged into it.
-2. (env (_ (binaries ...))) local_bin_dirs in PATH point outside the sandbox.
-3. dune-site DUNE_DIR_LOCATIONS points to the unsandboxed _build/install dir.
+CAML_LD_LIBRARY_PATH) point inside the sandbox.
+2. (env (_ (binaries ...))) local_bin_dirs in PATH point inside the sandbox.
+3. dune-site DUNE_DIR_LOCATIONS points inside the sandbox.
 
   $ cat > dune-project <<'EOF'
   > (lang dune 3.26)
@@ -62,10 +61,10 @@ are staged into it.
   $ dune build out
   $ cat _build/default/out | dune_cmd subst "$PWD" '$PWD' | dune_cmd subst '[0-9a-f]{32}' '$DIGEST'
   PWD=$PWD/_build/.sandbox/$DIGEST/default
-  mytool=$PWD/_build/default/.bin/mytool
-  pkgbin=$PWD/_build/_private/default/.packages/$DIGEST/bin/pkgbin
-  OCAMLPATH_HEAD=$PWD/_build/_private/default/.packages/$DIGEST/lib
-  CAML_LD_LIBRARY_PATH_HEAD=$PWD/_build/_private/default/.packages/$DIGEST/lib/stublibs
-  DUNE_DIR_LOCATIONS=mypkg:share:$PWD/_build/install/default/share/mypkg
+  mytool=$PWD/_build/.sandbox/$DIGEST/default/.bin/mytool
+  pkgbin=$PWD/_build/.sandbox/$DIGEST/_private/default/.packages/$DIGEST/bin/pkgbin
+  OCAMLPATH_HEAD=$PWD/_build/.sandbox/$DIGEST/_private/default/.packages/$DIGEST/lib
+  CAML_LD_LIBRARY_PATH_HEAD=$PWD/_build/.sandbox/$DIGEST/_private/default/.packages/$DIGEST/lib/stublibs
+  DUNE_DIR_LOCATIONS=mypkg:share:$PWD/_build/.sandbox/$DIGEST/install/default/share/mypkg
   staged-mytool=yes
   staged-pkgbin=yes

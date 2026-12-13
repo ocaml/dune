@@ -4,11 +4,14 @@ val set_entry_resolver
   :  (Context_name.t -> Package.Name.t -> Install.Entry.Sourced.Unexpanded.t list Memo.t)
   -> unit
 
-(** Env extension for an action depending on a package set. Returns an env
-    with PATH, OCAMLPATH, etc. prepended for the layout root, and registers
-    the action's dependency on every install entry the layout produces for
-    the set. *)
-val env : Context_name.t -> Package.Name.Set.t -> Env.t Action_builder.t
+(** Env updates for an action depending on a package set. Returns path-preserving
+    env updates for PATH, OCAMLPATH, etc. prepended for the layout root, and
+    registers the action's dependency on every install entry the layout produces
+    for the set. *)
+val env
+  :  Context_name.t
+  -> Package.Name.Set.t
+  -> Action.Full.Env_update.t list Action_builder.t
 
 (** Engine dispatch for [_build/_private/<context>/.packages/<rest>]. Called
     from [Gen_rules]; the layout dir is owned by this module. Resolves to:

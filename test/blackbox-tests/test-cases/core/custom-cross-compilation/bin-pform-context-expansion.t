@@ -27,4 +27,4 @@ view from that host context's private namespace.
   $ dune build _build/target/path-output
 
   $ env_added "$(cat _build/target/path-output)" "$PATH" | censor
-  $PWD/_build/_private/host/.binaries/$DIGEST
+  $PWD/_build/.sandbox/$DIGEST1/_private/host/.binaries/$DIGEST2

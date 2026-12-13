@@ -42,10 +42,35 @@ let expand_package_name expander swv =
   Expander.expand_str expander swv >>| fun s -> Package.Name.parse_string_exn (loc, s)
 ;;
 
+module Action_env = struct
+  type t =
+    { env : Env.t
+    ; updates : Action.Full.Env_update.t list
+    }
+
+  let empty = { env = Env.empty; updates = [] }
+
+  let add_to_action { env; updates } action =
+    action |> Action.Full.add_env env |> Action.Full.add_env_updates updates
+  ;;
+
+  let to_env { env; updates } =
+    Action.Full.make ~env Action.empty
+    |> Action.Full.add_env_updates updates
+    |> fun { Action.Full.props; _ } -> Action.Full.Props.eval_env props
+  ;;
+
+  let extend a b =
+    { env = Install.Roots.extend_env_concat_path_vars a.env b.env
+    ; updates = a.updates @ b.updates
+    }
+  ;;
+end
+
 type dep_evaluation_result =
   | Simple of Path.t list Memo.t
   | Other of Path.t list Action_builder.t
-  | Include_result of (Path.t list * Env.t) Action_builder.t
+  | Include_result of (Path.t list * Action_env.t) Action_builder.t
 
 let to_action_builder = function
   | Simple paths ->
@@ -140,7 +165,7 @@ let bin_dep_name (dep : Dep_conf.t) =
    action's real PATH; it is not usable as a standalone env. *)
 let make_bin_env expander bin_names =
   match bin_names with
-  | [] -> Action_builder.return Env.empty
+  | [] -> Action_builder.return Action_env.empty
   | _ ->
     let dir = Expander.dir expander in
     let* context =
@@ -159,19 +184,25 @@ let make_bin_env expander bin_names =
       Action_builder.of_memo (Bin_layout.create context ~artifacts ~dir bin_names)
     in
     (match layout with
-     | None -> Action_builder.return Env.empty
+     | None -> Action_builder.return Action_env.empty
      | Some (layout_dir, files) ->
        let+ () = Action_builder.paths files in
-       (* The layout dir on PATH is an absolute build-tree path; dune's
-          sandbox does not relocate PATH. See [bin-pform/sandbox.t]. *)
-       Install.Roots.cons_path Env.empty ~var:Env_path.var layout_dir)
+       { Action_env.env = Env.empty
+       ; updates =
+           [ Action.Full.Env_update.Prepend_paths
+               { var = Env_path.var
+               ; sep = Bin.path_sep
+               ; paths = [ Path.build layout_dir ]
+               }
+           ]
+       })
 ;;
 
 let merge_include_envs outer include_envs =
   List.fold_left include_envs ~init:outer ~f:(fun acc env ->
     let+ acc = acc
     and+ env = env in
-    Install.Roots.extend_env_concat_path_vars acc env)
+    Action_env.extend acc env)
 ;;
 
 let package_dep_swvs (dep : Dep_conf.t) =
@@ -439,21 +470,21 @@ and combined_package_deps_builder expander pkgs =
     |> Package.Name.Set.of_list
   in
   let* env =
-    let* local_env =
+    let* local_updates =
       if Package.Name.Set.is_empty local_package_names
-      then Action_builder.return Env.empty
+      then Action_builder.return []
       else Install_layout.env context.name local_package_names
     in
-    if Package.Name.Set.is_empty lockdir_package_names
-    then Action_builder.return local_env
-    else
-      let+ lockdir_env =
+    let+ lockdir_env =
+      if Package.Name.Set.is_empty lockdir_package_names
+      then Action_builder.return Env.empty
+      else
         Action_builder.of_memo
           (Pkg_rules.env_for_packages
              ~packages:(Package.Name.Selection.Only lockdir_package_names)
              context.name)
-      in
-      Install.Roots.extend_env_concat_path_vars lockdir_env local_env
+    in
+    { Action_env.env = lockdir_env; updates = local_updates }
   in
   let dune_version = Expander.project expander |> Dune_project.dune_version in
   let+ () =
@@ -571,7 +602,7 @@ and named_paths_builder ~expander l =
   in
   let builders, package_env =
     match combined_packages_builder with
-    | None -> builders, Action_builder.return Env.empty
+    | None -> builders, Action_builder.return Action_env.empty
     | Some b ->
       let open Action_builder.O in
       let b = Action_builder.memoize "combined-package-deps" b in
@@ -583,7 +614,7 @@ and named_paths_builder ~expander l =
       let open Action_builder.O in
       let+ package_env = package_env
       and+ bin_env = bin_env in
-      Env_path.extend_env_concat_path package_env bin_env
+      Action_env.extend package_env bin_env
     in
     merge_include_envs outer include_envs
   in
@@ -633,7 +664,7 @@ let unnamed sandbox ~expander l =
   let package_swvs = List.concat_map l ~f:package_dep_swvs in
   let package_env =
     match package_swvs with
-    | [] -> Action_builder.return Env.empty
+    | [] -> Action_builder.return Action_env.empty
     | pkgs -> combined_package_deps_builder expander pkgs
   in
   let has_combined = not (List.is_empty package_swvs) in
@@ -659,7 +690,7 @@ let unnamed sandbox ~expander l =
              ())
        and+ package_env = package_env
        and+ bin_env = bin_env in
-       Env_path.extend_env_concat_path package_env bin_env)
+       Action_env.extend package_env bin_env)
   in
   action_env, List.fold_left l ~init:sandbox ~f:add_sandbox_config
 ;;

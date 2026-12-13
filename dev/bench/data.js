@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797194363388,
+  "lastUpdate": 1797196831955,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -729045,6 +729045,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8115235607333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "922cef5ddebf29ac25ae5623208acb07377f5e4a",
+          "message": "test(merlin): reproduce missing mappings when building only the configuration (#17910)\n\nShow that building only the Merlin configuration leaves the original\nsource of a `copy#` rule unmapped until the copy runs.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T13:13:45-08:00",
+          "tree_id": "667f2b903b22c8e3ccc44a2ffec246811442f649",
+          "url": "https://github.com/ocaml/dune/commit/922cef5ddebf29ac25ae5623208acb07377f5e4a"
+        },
+        "date": 1797196558545,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6481008693466666,
             "unit": "seconds"
           }
         ]

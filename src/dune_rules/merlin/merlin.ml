@@ -528,7 +528,18 @@ module Processed = struct
     to_sexp ~unit_name ~opens ~pp ~reader config
   ;;
 
-  let get_configuration { per_file_config; for_; _ } ~file ~allow_ambiguous =
+  type file =
+    { original : Path.Build.t
+    ; copies : Path.Build.t list Lazy.t
+    }
+
+  let file original = { original; copies = lazy (Copy_line_directive.DB.follow original) }
+
+  let get_configuration
+        { per_file_config; for_; _ }
+        ~file:{ original = file; copies }
+        ~allow_ambiguous
+    =
     let open Option.O in
     let* match_kind, ({ kind; _ } as module_config) =
       let find file =
@@ -539,7 +550,7 @@ module Processed = struct
       match find file with
       | Some config -> Some (Exact_or_copy, config)
       | None ->
-        (match Copy_line_directive.DB.follow file |> List.filter_map ~f:find with
+        (match Lazy.force copies |> List.filter_map ~f:find with
          | config :: rest ->
            let same_source { module_config; kind; _ } =
              String.equal config.module_config.unit_name module_config.unit_name

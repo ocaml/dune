@@ -54,7 +54,7 @@ let () =
     in
     List.iter files ~f:(fun file ->
       let path = Path.Build.relative (Path.Build.of_string "default") file in
-      match Processed.configurations config ~file:path with
+      match Processed.configurations config ~file:(Processed.file path) with
       | None -> if not json then Printf.printf "%s: none\n" file
       | Some configurations -> Nonempty_list.iter configurations ~f:(print ~json file))
   | _ -> failwith "usage: merlin_configurations [--json] CONFIG FILE..."

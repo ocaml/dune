@@ -6,18 +6,18 @@ Install actions should have the switch directory prepared:
   > (install (system "find %{prefix} | sort"))
   > EOF
 
-  $ build_pkg test
-  ../target
-  ../target/bin
-  ../target/doc
-  ../target/doc/test
-  ../target/etc
-  ../target/etc/test
-  ../target/lib
-  ../target/lib/stublibs
-  ../target/lib/test
-  ../target/lib/toplevel
-  ../target/man
-  ../target/sbin
-  ../target/share
-  ../target/share/test
+  $ build_pkg test 2>&1 | censor
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/bin
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/doc
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/doc/test
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/etc
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/etc/test
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/lib
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/lib/stublibs
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/lib/test
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/lib/toplevel
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/man
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/sbin
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/share
+  $PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/test/target/share/test

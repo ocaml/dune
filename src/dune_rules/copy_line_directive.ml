@@ -101,13 +101,12 @@ end
 module A = Action_ext.Make (Spec)
 
 let action (context : Context.t) ~src ~dst =
-  A.action (src, dst, if Context.merlin context then Spec.Yes else No)
+  A.action (src, dst, if Context.merlin context then Spec.Yes else No) |> Action.Full.make
 ;;
 
 let builder context ~src ~dst =
   let open Action_builder.O in
   Action_builder.with_file_targets
     ~file_targets:[ dst ]
-    (Action_builder.path src
-     >>> Action_builder.return (Action.Full.make (action context ~src ~dst)))
+    (Action_builder.path src >>> Action_builder.return (action context ~src ~dst))
 ;;

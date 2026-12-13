@@ -1,14 +1,12 @@
-Demonstrate ocaml/dune#10294: package build environment variables are not
-relocated into the sandbox.
+Test ocaml/dune#10294: package build environment variables inside sandboxes.
 
 Dependency path variables (PATH, OCAMLPATH, OCAMLTOP_INCLUDE_PATH, MANPATH,
 CAML_LD_LIBRARY_PATH, OCAMLFIND_IGNORE_DUPS_IN) point to
 _build/_private/default/.pkg/dep/target/... outside .sandbox/, which matches
 dependency packages not being staged into the sandbox.
 
-OPAM_SWITCH_PREFIX points to the current package's own target directory
-outside .sandbox/, rather than the sandboxed target directory being populated
-during the build/install action.
+OPAM_SWITCH_PREFIX is relocated to the current package's sandboxed target
+directory being populated during the build/install action.
 
   $ make_lockdir
 
@@ -61,5 +59,5 @@ during the build/install action.
   MANPATH=$PWD/_build/_private/default/.pkg/dep/target/man
   CAML_LD_LIBRARY_PATH=$PWD/_build/_private/default/.pkg/dep/target/lib/stublibs
   OCAMLFIND_IGNORE_DUPS_IN=$PWD/_build/_private/default/.pkg/dep/target/lib
-  OPAM_SWITCH_PREFIX=$PWD/_build/_private/default/.pkg/consumer/target
-  prefix-matches-sandbox-target=no
+  OPAM_SWITCH_PREFIX=$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/consumer/target
+  prefix-matches-sandbox-target=yes

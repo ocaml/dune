@@ -156,22 +156,24 @@ Every inline test library generates an alias with the library name prefixed by
 `runtest-`. You can build the specific inline test library by running
 ``dune build @runtest-foo`` in this case.
 
-Note that in this case Dune knew how to build and run the tests
-without any special configuration. This is because ``ppx_inline_test``
-defines an inline tests backend that's used by the library. Some
-other frameworks, such as qtest_, don't have any special library or PPX
-rewriter. To use such a framework, you must tell Dune about it,
-as it cannot guess. You can do that by adding a ``backend``
-field:
+Dune knows how to build and run these tests because ``ppx_inline_test``
+defines an inline test backend. You can also select a backend explicitly
+in ``inline_tests``.
 
-.. code:: dune
+.. describe:: (backend <library>)
 
-   (library
-    (name foo)
-    (inline_tests (backend qtest.lib)))
+   Selects the library that defines the inline test backend. Use this field
+   when Dune can't infer the backend from the library's dependencies or PPX
+   rewriters, as with qtest_:
 
-In the example above, the name `qtest.lib` comes from the `public_name` field
-in `qtest`'s own `dune` file.
+   .. code:: dune
+
+      (library
+       (name foo)
+       (inline_tests (backend qtest.lib)))
+
+   The name ``qtest.lib`` comes from the ``public_name`` field in the
+   ``dune`` file for qtest_.
 
 Note that using ``ppx_inline_test`` requires that the opam package
 ``ppx_inline_test`` be installed in your switch. If you use ``ppx_inline_test``
@@ -271,140 +273,160 @@ You may also run a group of tests located under a directory with:
 The above command will run all tests defined in tests and its subdirectories.
 
 
+Running Inline Tests Conditionally
+----------------------------------
+
+.. describe:: (enabled_if <blang expression>)
+
+   .. versionadded:: 3.0
+
+   Dune runs the library's inline tests only when this
+   :doc:`Boolean expression </reference/boolean-language>` is true.
+
 Running Tests in Bytecode or JavaScript
 ---------------------------------------
 
-By default, Dune runs inline tests in native mode, unless native
-compilation isn't available. In which case, it runs them in bytecode.
-You can change this setting to choose the modes that tests should run
-in. To do this, add a ``modes`` field to the ``inline_tests``
-field. Available modes are:
+.. describe:: (modes <mode> ...)
 
-- ``byte`` for running tests in byte code
-- ``native`` for running tests in native mode
-- ``best`` for running tests in native mode with fallback to byte code,
-  if native compilation is not available
-- ``js`` for running tests in JavaScript using Node.js
-- ``wasm`` for running tests in Wasm using Node.js
+   .. versionadded:: 1.11
 
-For instance:
+   Selects the modes in which Dune runs inline tests. The default is
+   ``best``. The available modes are:
 
-.. code:: ocaml
+   - ``byte`` for bytecode
+   - ``native`` for native code
+   - ``best`` for native code if available for the library, otherwise bytecode
+   - ``js`` for JavaScript using Node.js
+   - ``wasm`` for Wasm using Node.js (since Dune 3.17)
 
-   (library
-    (name foo)
-    (inline_tests (modes byte best js wasm))
-    (preprocess (pps ppx_expect)))
+   For example, to run the tests in several modes:
+
+   .. code:: dune
+
+      (library
+       (name foo)
+       (inline_tests (modes byte best js wasm))
+       (preprocess (pps ppx_expect)))
 
 
 Specifying Inline Test Dependencies
 -----------------------------------
 
-If your tests are reading files, you must tell Dune by adding
-a ``deps`` field the ``inline_tests`` field. The argument of this
-``deps`` field follows the usual :doc:`concepts/dependency-spec`. For instance:
+.. describe:: (deps <dep> ...)
 
-.. code:: ocaml
+   Declares dependencies of the inline tests using the usual
+   :doc:`concepts/dependency-spec`. For example, if the tests read
+   ``data.txt``, declare it as a dependency:
 
-   (library
-    (name foo)
-    (inline_tests (deps data.txt))
-    (preprocess (pps ppx_expect)))
+   .. code:: dune
+
+      (library
+       (name foo)
+       (inline_tests (deps data.txt))
+       (preprocess (pps ppx_expect)))
 
 Specifying Inline Test arguments for Parameterised Libraries
 ------------------------------------------------------------
 
-If your library is parameterised (see
-:doc:`/reference/dune/library_parameter`), you must specify which
-implementation of the parameters to use with the ``arguments`` field.  For
-example, suppose `foo` is a parameterised library that takes parameters
-`a_param` and `b_param`, you can specify the implementations of these
-parameters for inline tests as follows:
+.. describe:: (arguments <library> ...)
 
-.. code:: ocaml
+   This field requires OxCaml and Dune language 3.20 or newer.
+   Add ``(using oxcaml 0.1)`` to ``dune-project``.
 
-   (library
-    (name foo)
-    (parameters a_param b_param)
-    (inline_tests
-     (arguments a_impl b_impl)))
+   For a parameterized library, specify an implementation for each
+   :doc:`library parameter </reference/dune/library_parameter>`. For
+   example, to test ``foo`` with ``a_impl`` and ``b_impl``:
+
+   .. code:: dune
+
+      (library
+       (name foo)
+       (parameters a_param b_param)
+       (inline_tests (arguments a_impl b_impl))
+       (preprocess (pps ppx_inline_test)))
 
 
 Passing Special Arguments to the Test Runner
 --------------------------------------------
 
-Under the hood, a test executable is built by Dune. Depending on
-the backend used, this runner might take useful command line
-arguments. You can specify such flags by using a ``flags`` field, such
-as:
+.. describe:: (flags <runner-flags>)
 
-.. code:: ocaml
+   Passes command-line arguments to the test runner after the backend's
+   flags. The arguments depend on the backend and follow the
+   :doc:`reference/ordered-set-language`. For example, to show each test
+   as it runs:
 
-   (library
-    (name foo)
-    (inline_tests (flags (-foo bar)))
-    (preprocess (pps ppx_expect)))
+   .. code:: dune
 
-The argument of the ``flags`` field follows the
-:doc:`reference/ordered-set-language`.
+      (library
+       (name foo)
+       (inline_tests (flags -verbose))
+       (preprocess (pps ppx_expect)))
 
 
 Passing Special Arguments to the Test Executable
 ------------------------------------------------
 
-To control how the test executable is built, it's possible to customize a subset
-of compilation options for an executable using the ``executable`` field. Dune
-gives you this ability by simply specifying command line arguments as flags.
-You can specify such flags by using ``flags`` field. For instance:
+.. describe:: (executable <fields> ...)
 
-.. code:: ocaml
+   .. versionadded:: 2.8
 
-   (library
-    (name foo)
-    (inline_tests
-     (flags (-foo bar)
-     (executable
-      (flags (-foo bar))))
-     (preprocess (pps ppx_expect))))
+   Controls how Dune compiles and links the test runner. For example,
+   to pass ``-nolabels`` to the compiler rather than to the runner:
 
-The argument of the ``flags`` field follows the :doc:`reference/ordered-set-language`.
+   .. code:: dune
+
+      (library
+       (name foo)
+       (inline_tests
+        (executable
+         (flags (:standard -nolabels))))
+       (preprocess (pps ppx_expect)))
+
+   .. describe:: (flags <compiler-flags>)
+
+      Sets the flags passed to ``ocamlc`` and ``ocamlopt`` when compiling
+      the test runner. The flags follow the
+      :doc:`reference/ordered-set-language`.
 
 Using Additional Libraries in the Test Runner
 ---------------------------------------------
 
-When tests are not part of the library code, it's possible that tests
-require additional libraries than the library being tested. This is
-the case with qtest_, as tests are written in comments. You can specify
-such libraries using a ``libraries`` field, such as:
+.. describe:: (libraries <library> ...)
 
-.. code:: ocaml
+   Links additional libraries into the test runner. For example, qtest_
+   tests are written in comments and may use libraries that the library
+   under test doesn't need:
 
-   (library
-    (name foo)
-    (inline_tests
-     (backend qtest)
-     (libraries bar)))
+   .. code:: dune
+
+      (library
+       (name foo)
+       (inline_tests
+        (backend qtest.lib)
+        (libraries bar)))
 
 
 Changing the Flags of the Linking Step of the Test Runner
 ---------------------------------------------------------
 
-You can use the ``link_flags`` field to change the linker flags
-passed to ``ocamlopt`` when building the test runner. By default, the
-linking flags are ``-linkall``. You probably want to keep
-``-linkall`` as one of the new list of flags (unless you know what you
-are doing), forcing the linker to load your test module, since the test
-runner doesn't depend on anything itself. This field supports
-``(:include ...)`` forms.
+.. describe:: (link_flags <flags>)
 
-.. code:: dune
+   .. versionadded:: 3.0
 
-   (library
-    (name foo)
-    (inline_tests
-     (executable
-      (link_flags -linkall -noautolink -cclib -Wl,-Bstatic -cclib -lm)))
-    (preprocess (pps ppx_expect)))
+   Sets the flags Dune passes to the linker when building the test runner.
+   Specify this field inside ``executable``. Keep the default ``-linkall``
+   to load test modules even if the runner doesn't reference them directly.
+   This field supports ``(:include ...)`` forms.
+
+   .. code:: dune
+
+      (library
+       (name foo)
+       (inline_tests
+        (executable
+         (link_flags -linkall -noautolink -cclib -Wl,-Bstatic -cclib -lm)))
+       (preprocess (pps ppx_expect)))
 
 
 Defining Your Own Inline Test Backend
@@ -416,66 +438,50 @@ naturally implemented by a library or PPX rewriter that's necessary to write tes
 you should define this library as a backend. Otherwise simply create an 
 empty library with your chosen backend's name.
 
-In order to define a library as an inline tests backend, simply add an
-``inline_tests.backend`` field to the library stanza. An inline tests
-backend is specified by four parameters:
+To define a backend, add ``inline_tests.backend`` to the ``library``
+stanza. It accepts the following fields:
 
-1. How to create the test runner
-2. How to build the test runner
-3. How to run the test runner
-4. Optionally how to run the test runner to list partitions
+.. describe:: (generate_runner <action>)
 
-These four parameters can be specified inside the
-``inline_tests.backend`` field, which accepts the following fields:
+   Dune runs this :doc:`action <reference/actions/index>` in the directory
+   of the library under test. The action must write the OCaml source code
+   for the test runner to standard output. It can use these variables:
 
-.. code:: dune
+   - ``%{impl-files}`` lists the library's implementation files, such as
+     ``.ml`` and ``.re`` files.
+   - ``%{intf-files}`` lists the library's interface files, such as
+     ``.mli`` and ``.rei`` files.
 
-   (generate_runner       <action>)
-   (runner_libraries     (<ocaml-libraries>))
-   (flags                 <flags>)
-   (list_partitions_flags <flags>)
-   (extends              (<backends>))
+.. describe:: (runner_libraries <library> ...)
 
-For instance:
+   Lists the OCaml libraries the generated runner uses. For example, if
+   ``generate_runner`` emits ``My_test_framework.runtests ()``, specify
+   ``(runner_libraries my_test_framework)``.
 
-``<action>`` follows the :doc:`reference/actions/index` specification. It
-describes an action that should be executed in the library's directory using
-this backend for their tests. It's expected that the action will produce some
-OCaml code on its standard output. This code will constitute the test runner.
-The action can use the following additional variables:
+.. describe:: (flags <backend-flags>)
 
-- ``%{library-name}`` --- the name of the library being tested
-- ``%{impl-files}`` --- the list of implementation files in the
-  library, i.e., all the ``.ml`` and ``.re`` files
-- ``%{intf-files}`` --- the list of interface files in the library,
-  i.e., all the ``.mli`` and ``.rei`` files
+   Passes arguments to the runner when running tests. Use
+   ``%{library-name}`` for the name of the library under test and
+   ``%{partition}`` for the current partition if the backend defines
+   ``list_partitions_flags``.
 
-The ``runner_libraries`` field specifies what OCaml libraries the test
-runner uses. For instance, if the ``generate_runner`` actions
-generates something like ``My_test_framework.runtests ()``, then you
-should probably put ``my_test_framework`` in the ``runner_libraries``
-field.
+.. describe:: (list_partitions_flags <flags>)
 
-If your test runner needs specific flags, you should pass them in the
-``flags`` field. You can use the ``%{library-name}`` variable in this
-field.
+   .. versionadded:: 3.8
 
-If your test runner supports test partitions, you should pass the
-flags necessary for listing partitions in the
-``list_partitions_flags`` field. In such scenario, the ``flags`` field
-will also accepts a ``%{partition}`` variable.
+   Passes arguments to the runner to list test partitions. The runner
+   must print one partition name per line. Dune then runs the tests once
+   per partition. You can use ``%{library-name}`` in these flags.
 
-Finally, a backend can be an extension of another backend. In this
-case, you must specify this in the ``extends`` field. For instance,
-ppx_expect_ is an extension of ppx_inline_test_. It's possible to use
-a backend with several extensions in a library; however, there must be
-exactly one *root backend*, i.e., exactly one backend that isn't an
-extension of another one.
+.. describe:: (extends <backend> ...)
 
-When using a backend with extensions, the various fields are simply
-concatenated. The order in which they are concatenated is unspecified;
-however, if a backend ``b`` extends a backend ``a``, then ``a`` will
-always come before ``b``.
+   Lists the backends this backend extends. For example, ppx_expect_
+   extends ppx_inline_test_. If Dune finds several backends for a library,
+   one must extend all the others, directly or indirectly.
+
+   Dune concatenates the generated code, libraries, and flags from the
+   backends. If backend ``b`` extends backend ``a``, ``a`` comes before
+   ``b``. Otherwise, the order is unspecified.
 
 
 Example of Backend
@@ -496,10 +502,9 @@ The backend for such a framework looks like this:
     (inline_tests.backend
      (generate_runner (run sed "s/(\\*TEST:\\(.*\\)\\*)/let () = \\1;;/" %{impl-files}))))
 
-Now all you have to do is write ``(inline_tests ((backend
-simple_tests)))`` wherever you want to write such tests. Note that
-this is only an example. We don't recommend using ``sed`` in your
-build, as this would cause portability problems.
+To use this backend, add ``(inline_tests (backend simple_tests))`` to
+your ``library`` stanza. This is only an example. We don't recommend
+using ``sed`` in your build, as this would cause portability problems.
 
 
 Custom Tests

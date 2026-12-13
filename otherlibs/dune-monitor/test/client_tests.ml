@@ -472,7 +472,7 @@ let%expect_test "rpc_loop retries on transient empty rpc file" =
     let sock_path = Filename.concat rpc_dir "dune" in
     Unix.mkdir build_dir 0o755;
     Unix.mkdir rpc_dir 0o755;
-    Result.ok_exn (Io.String_path.write_file sock_path "");
+    Io.String_path.write_file_exn sock_path "";
     Lwt_main.run
       (let state = Monitor_state.create () in
        let quit, wakeup_quit = Lwt.wait () in
@@ -1546,10 +1546,9 @@ let make_tcp_workspace base name port =
   Unix.mkdir build_dir 0o755;
   Unix.mkdir rpc_dir 0o755;
   let where = `Ip (`Host "127.0.0.1", `Port port) in
-  Result.ok_exn
-    (Io.String_path.write_file
-       (Filename.concat rpc_dir "dune")
-       (Priv.Where.to_string where));
+  Io.String_path.write_file_exn
+    (Filename.concat rpc_dir "dune")
+    (Priv.Where.to_string where);
   root
 ;;
 

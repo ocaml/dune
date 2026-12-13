@@ -57,7 +57,7 @@ module type S = sig
     -> ?atomic:bool
     -> path
     -> string
-    -> (unit, exn) result
+    -> (unit, [ `Not_found | `Is_a_dir | `Other of exn ]) result
 
   val write_file_exn
     :  ?binary:bool

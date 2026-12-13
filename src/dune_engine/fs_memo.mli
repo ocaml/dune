@@ -73,10 +73,11 @@ val file_digest
   -> Path.Outside_build_dir.t
   -> Dune_digest.Digest_result.t Memo.t
 
-(** Like [file_digest] but raises a user error if the resulting digest is not [Ok _]. *)
+(** Digest an external file and declare a dependency on it, raising a user
+    error if it is unavailable. *)
 val file_digest_exn
   :  loc:(unit -> Loc.t option Memo.t)
-  -> Path.Outside_build_dir.t
+  -> Path.External.t
   -> Digest.t Memo.t
 
 (** Like [Io.Untracked.with_lexbuf_from_file] but declares a dependency on the

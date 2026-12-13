@@ -997,7 +997,7 @@ module Action_expander = struct
       expand action ~expander
     in
     List.fold_left updates ~init:action ~f:(fun action (k, v) ->
-      Action.Setenv (Env.Var.to_string k, v, action))
+      Action.Setenv (k, v, action))
   ;;
 
   module Artifacts_and_deps = struct

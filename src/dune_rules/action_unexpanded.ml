@@ -41,7 +41,7 @@ module Action_expander : sig
   (* Disable targets/dependencies inference detection *)
   val no_infer : 'a t -> 'a t
   val chdir : Path.Build.t -> 'a t -> 'a t
-  val set_env : var:string -> value:string t -> (value:string -> 'a) t -> 'a t
+  val set_env : var:Env.Var.t -> value:string t -> (value:string -> 'a) t -> 'a t
 
   val run
     :  'a t
@@ -218,10 +218,7 @@ end = struct
     let*! value, acc = value env acc in
     let value = Action_builder.memoize ~cutoff:String.equal "env var" value in
     let env =
-      { env with
-        expander =
-          Expander.set_local_env_var env.expander ~var:(Env.Var.of_string var) ~value
-      }
+      { env with expander = Expander.set_local_env_var env.expander ~var ~value }
     in
     let+! f, acc = t env acc in
     let b =
@@ -529,6 +526,7 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
          Action.Full.map t ~f:(O.chdir dir)))
   | Setenv (var, value, t) ->
     E.At_rule_eval_stage.string var ~f:(fun var ->
+      let var = Env.Var.of_string var in
       A.set_env
         ~var
         ~value:(E.string value)

@@ -47,7 +47,7 @@ type t =
       }
   | With_accepted_exit_codes of int Predicate_lang.t * t
   | Chdir of Path.Build.t * t
-  | Setenv of string * string * t
+  | Setenv of Env.Var.t * string * t
   | Redirect_out of Outputs.t * Path.Build.t * File_perm.t * t
   | Redirect_out_atomic of Path.Build.t * t
   | Redirect_in of Inputs.t * Path.t * t
@@ -161,7 +161,7 @@ let digest =
       loop d t ~dir:(Path.build path)
     | Setenv (var, value, t) ->
       int d 3;
-      string d var;
+      string d (Env.Var.to_string var);
       string d value;
       loop d t ~dir
     | Redirect_out (outputs, target, perm, t) ->

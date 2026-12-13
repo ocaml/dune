@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797154793849,
+  "lastUpdate": 1797155050447,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519585,6 +519585,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4835057571666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "67e47b9b601a3066907d891ec9ba7dc7a64bb16f",
+          "message": "test(watch): declare fake ocamlformat dep for rpc-relative-paths.t (#17930)\n\n`rpc-relative-paths.t` runs `dune fmt` and asserts `(* fake ocamlformat\noutput *)`, but `test/blackbox-tests/test-cases/core/watching/dune` only\ndeclared `(deps %{bin:ocamlformat})` for `fmt-test.t`.\n\nOn a cold `_build`, `rpc-relative-paths.t` could run before the fake\n`ocamlformat` binary was built and fall back to a real `ocamlformat` on\n`PATH`. Add `rpc-relative-paths.t` to the `(deps %{bin:ocamlformat})`\nstanza.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T17:25:00+08:00",
+          "tree_id": "8cc24e8689e62d3c8a453c04fab73542dd7ecff1",
+          "url": "https://github.com/ocaml/dune/commit/67e47b9b601a3066907d891ec9ba7dc7a64bb16f"
+        },
+        "date": 1797155048946,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 49.047660504793335,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.40137979278,
             "unit": "seconds"
           }
         ]

@@ -52,8 +52,7 @@ let promote_target_if_not_up_to_date
       ~promote_until_clean
   =
   let open Fiber.O in
-  (* It is OK to use [Fs_memo.Untracked.file_digest] here because below we use
-     the tracked [Fs_memo.file_digest] to subscribe to the promotion result. *)
+  (* The promotion result is tracked below, after the write. *)
   let* promoted =
     match
       Fs_memo.Untracked.file_digest (In_source_dir dst)
@@ -77,9 +76,7 @@ let promote_target_if_not_up_to_date
       let+ () = promote_source ~chmod ~delete_dst_if_it_is_a_directory:true ~src ~dst in
       true
   in
-  let+ dst_digest_result =
-    Memo.run (Fs_memo.file_digest ~force_update:promoted (In_source_dir dst))
-  in
+  let+ dst_digest_result = Memo.run (Fs_memo.promoted_file_digest ~promoted dst) in
   match Dune_digest.Digest_result.to_option dst_digest_result with
   | Some dst_digest ->
     (* It's tempting to assert [src_digest = dst_digest] here but it turns out

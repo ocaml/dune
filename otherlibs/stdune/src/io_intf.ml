@@ -9,6 +9,12 @@ module type S = sig
     -> path
     -> out_channel
 
+  val with_file_in
+    :  ?binary:bool (* default true *)
+    -> path
+    -> f:(in_channel -> 'a)
+    -> ('a, [ `Not_found | `Is_a_dir | `Other of exn ]) result
+
   val with_file_in_exn
     :  ?binary:bool (* default true *)
     -> path
@@ -25,6 +31,11 @@ module type S = sig
     -> path
     -> f:(out_channel -> 'a)
     -> 'a
+
+  val with_lexbuf_from_file
+    :  path
+    -> f:(Lexing.lexbuf -> 'a)
+    -> ('a, [ `Not_found | `Is_a_dir | `Other of exn ]) result
 
   val with_lexbuf_from_file_exn : path -> f:(Lexing.lexbuf -> 'a) -> 'a
 

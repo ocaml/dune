@@ -105,6 +105,49 @@ let%expect_test "lines_of_file returns structured errors" =
     |}]
 ;;
 
+let%expect_test "with_file_in and with_lexbuf_from_file return structured errors" =
+  let dir = temp_dir ~prefix:"io-with-file-in" in
+  let file = Path.relative dir "file" in
+  let missing = Path.relative dir "missing" in
+  Io.write_file_exn file "hello\n";
+  let print_result label = function
+    | Ok s -> Printf.printf "%s: Ok %S\n" label s
+    | Error `Not_found -> Printf.printf "%s: Not_found\n" label
+    | Error `Is_a_dir -> Printf.printf "%s: Is_a_dir\n" label
+    | Error (`Other _) -> Printf.printf "%s: Other\n" label
+  in
+  Io.with_file_in file ~f:input_line |> print_result "with_file_in file";
+  Io.String_path.with_file_in (Path.to_string file) ~f:input_line
+  |> print_result "with_file_in string_path";
+  Io.with_file_in missing ~f:input_line |> print_result "with_file_in missing";
+  Io.with_file_in dir ~f:input_line |> print_result "with_file_in dir";
+  (match Io.with_file_in file ~f:(fun _ -> raise Exit) with
+   | _ -> print_endline "unexpected return"
+   | exception Exit -> print_endline "with_file_in user exn propagated");
+  let read_lexbuf (lb : Lexing.lexbuf) =
+    lb.refill_buff lb;
+    Bytes.sub_string lb.lex_buffer ~pos:0 ~len:lb.lex_buffer_len
+  in
+  Io.with_lexbuf_from_file file ~f:read_lexbuf |> print_result "with_lexbuf file";
+  Io.with_lexbuf_from_file missing ~f:read_lexbuf |> print_result "with_lexbuf missing";
+  Io.with_lexbuf_from_file dir ~f:read_lexbuf |> print_result "with_lexbuf dir";
+  (match Io.with_lexbuf_from_file file ~f:(fun _ -> raise Exit) with
+   | _ -> print_endline "unexpected return"
+   | exception Exit -> print_endline "with_lexbuf user exn propagated");
+  [%expect
+    {|
+    with_file_in file: Ok "hello"
+    with_file_in string_path: Ok "hello"
+    with_file_in missing: Not_found
+    with_file_in dir: Is_a_dir
+    with_file_in user exn propagated
+    with_lexbuf file: Ok "hello\n"
+    with_lexbuf missing: Not_found
+    with_lexbuf dir: Is_a_dir
+    with_lexbuf user exn propagated
+    |}]
+;;
+
 let%expect_test "write_fd returns errors without closing the descriptor" =
   let dir = temp_dir ~prefix:"io-fd" in
   let file = Path.relative dir "file" in

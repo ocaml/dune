@@ -76,7 +76,7 @@ module Make (D : Desc) = struct
 
   let load =
     let read_file file =
-      Io.with_file_in_exn file ~f:(fun ic ->
+      Io.with_file_in file ~f:(fun ic ->
         match really_input_string ic (String.length magic) with
         | exception End_of_file -> None
         | s ->
@@ -91,14 +91,35 @@ module Make (D : Desc) = struct
             | d -> Some d)
           else None)
     in
-    let read_file =
+    let unwrap file = function
+      | Ok v -> v
+      | Error `Not_found -> None
+      | Error `Is_a_dir ->
+        raise (Unix.Unix_error (Unix.EISDIR, "read", Path.to_string file))
+      | Error (`Other exn) -> raise exn
+    in
+    let load_with_trace file =
+      let start = Time.now () in
+      let res = Result.try_with (fun () -> read_file file) in
+      (match res with
+       | Ok (Error `Not_found) -> ()
+       | _ ->
+         Dune_trace.emit Persistent (fun () ->
+           Dune_trace.Event.persistent
+             ~file
+             ~module_:D.name
+             `Load
+             ~start
+             ~stop:(Time.now ())));
+      unwrap file (Result.ok_exn res)
+    in
+    let load =
       lazy
         (match Dune_trace.global () with
-         | None -> read_file
-         | Some _ -> fun file -> with_record `Load ~file ~f:(fun () -> read_file file))
+         | None -> fun file -> unwrap file (read_file file)
+         | Some _ -> load_with_trace)
     in
-    fun file ->
-      if Fpath.exists (Path.to_string file) then (Lazy.force read_file) file else None
+    fun file -> (Lazy.force load) file
   ;;
 end
 

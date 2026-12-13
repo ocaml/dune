@@ -1513,67 +1513,138 @@ module Request = struct
     | Complete_goals
     | Do_not_complete_goals
 
+  type running =
+    { pool : Fiber.Pool.t
+    ; mutable in_flight : int
+    ; mutable errors : Memo.Exn_set.t list
+    }
+
+  type state =
+    | Pending of Goal.t list
+    | Running of running
+    | Closed
+
   type t =
-    { goals : Goal.t list
+    { mutable state : state
+    ; mutable goals_count : int
     ; mutable completion : completion
     }
 
-  let create goals = { goals; completion = Complete_goals }
+  let create goals =
+    { state = Pending goals
+    ; goals_count = List.length goals
+    ; completion = Complete_goals
+    }
+  ;;
+
   let cancel_completion t = t.completion <- Do_not_complete_goals
-  let goals t = t.goals
-  let number_of_goals t = List.length t.goals
+  let number_of_goals t = t.goals_count
+
+  let should_complete_goal t =
+    let open Fiber.O in
+    let pending = Diff_promotion.has_pending () in
+    let+ () =
+      (* Process source invalidations before completing the request; an
+         invalidation may cancel completion so the request waits for the
+         restarted build instead of receiving a stale result. *)
+      Scheduler.flush_file_watcher ()
+    in
+    match t.completion, !Clflags.promote with
+    | Do_not_complete_goals, _ -> false
+    | Complete_goals, Some Automatically when pending -> false
+    | Complete_goals, _ -> true
+  ;;
+
+  let run_goal t running goal =
+    let open Fiber.O in
+    let released = ref false in
+    let release () =
+      if !released
+      then Fiber.return ()
+      else (
+        released := true;
+        running.in_flight <- running.in_flight - 1;
+        if running.in_flight = 0
+        then (
+          t.state <- Closed;
+          Fiber.Pool.close running.pool)
+        else Fiber.return ())
+    in
+    Fiber.finalize ~finally:release (fun () ->
+      let* res =
+        Memo.run_and_collect_errors (fun () ->
+          Goal.build goal |> Action_builder.evaluate_and_collect_facts |> Memo.map ~f:fst)
+      in
+      let outcome =
+        match res with
+        | Ok () -> Some Build_outcome.Success
+        | Error exns ->
+          running.errors <- exns :: running.errors;
+          if Memo.Exn_set.for_all exns ~f:caused_by_cancellation
+          then None
+          else (
+            let errors =
+              Memo.Exn_set.to_list exns
+              |> List.filter ~f:(fun exn -> not (caused_by_cancellation exn))
+              |> List.concat_map ~f:Error.of_exn
+            in
+            Some (Failure errors))
+      in
+      match outcome with
+      | None -> release ()
+      | Some outcome ->
+        let* should_complete = should_complete_goal t in
+        let* () = release () in
+        if should_complete then Goal.complete goal outcome else Fiber.return ())
+  ;;
+
+  let try_add_goal t goal =
+    match t.state with
+    | Closed -> None
+    | Pending goals ->
+      t.state <- Pending (goal :: goals);
+      t.goals_count <- t.goals_count + 1;
+      Some (Fiber.return ())
+    | Running running ->
+      running.in_flight <- running.in_flight + 1;
+      t.goals_count <- t.goals_count + 1;
+      Some (Fiber.Pool.task running.pool ~f:(fun () -> run_goal t running goal))
+  ;;
 end
 
 let run_build_requests ?restart_started_at ~build_started_at ~build (request : Request.t) =
   let open Fiber.O in
-  let finish_request goal outcome =
-    let* pending =
-      let pending = Diff_promotion.has_pending () in
-      let+ () =
-        (* Process source invalidations before completing the request; an
-           invalidation may cancel completion so the request waits for the
-           restarted build instead of receiving a stale result. *)
-        Scheduler.flush_file_watcher ()
-      in
-      pending
-    in
-    match request.completion, !Clflags.promote with
-    | Do_not_complete_goals, _ -> Fiber.return ()
-    | Complete_goals, Some Automatically when pending -> Fiber.return ()
-    | Complete_goals, _ -> Request.Goal.complete goal outcome
-  in
-  let run_request goal =
-    Memo.run_and_collect_errors (fun () ->
-      Request.Goal.build goal
-      |> Action_builder.evaluate_and_collect_facts
-      |> Memo.map ~f:fst)
-    >>= function
-    | Ok () ->
-      let+ () = finish_request goal Success in
-      Ok ()
-    | Error exns when Memo.Exn_set.for_all exns ~f:caused_by_cancellation ->
-      Fiber.return (Error exns)
-    | Error exns ->
-      let errors =
-        Memo.Exn_set.to_list exns
-        |> List.filter ~f:(fun exn -> not (caused_by_cancellation exn))
-        |> List.concat_map ~f:Error.of_exn
-      in
-      let+ () = finish_request goal (Failure errors) in
-      Error exns
-  in
   run_with_error_collection
     ?restart_started_at
     ~build_started_at
     ~build:(Some build)
     (fun () ->
        Memo.with_error_handler ~handle_error_no_raise:report_early_exn (fun () ->
-         Request.goals request |> Fiber.parallel_map ~f:run_request)
-       >>| List.filter_map ~f:(function
-         | Ok () -> None
-         | Error exns -> Some exns)
-       >>| fun exns ->
-       match Memo.Exn_set.(to_list (union_all exns)) with
+         match request.state with
+         | Closed ->
+           Code_error.raise "Build_system.Request cannot be run more than once" []
+         | Running _ -> Code_error.raise "Build_system.Request is already running" []
+         | Pending [] ->
+           request.state <- Closed;
+           Fiber.return []
+         | Pending goals ->
+           let pool = Fiber.Pool.create () in
+           let running = { Request.pool; in_flight = List.length goals; errors = [] } in
+           request.state <- Running running;
+           let+ () =
+             Fiber.finalize_now
+               (fun () ->
+                  let* () =
+                    Fiber.sequential_iter goals ~f:(fun goal ->
+                      Fiber.Pool.task pool ~f:(fun () ->
+                        Request.run_goal request running goal))
+                  in
+                  Fiber.Pool.run pool)
+               ~finally:(fun () -> request.state <- Closed)
+           in
+           running.errors)
+       >>| fun errors ->
+       match Memo.Exn_set.(to_list (union_all errors)) with
        | [] -> Ok ()
        | exns -> Error exns)
 ;;

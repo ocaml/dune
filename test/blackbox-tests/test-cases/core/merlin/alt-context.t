@@ -71,3 +71,22 @@ Request config for default context using --context
 
   $ query_ocaml_merlin_pp "$FILE1" --context alt | grep -i "$lib1" | sed 's/^[^:]*:[^:]*://'
   ((ERROR "No config found for file foo.ml. Try calling 'dune build'."))
+
+Select alt for Merlin but also generate rules for the default context.
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.16)
+  > (context (default (generate_merlin_rules)))
+  > (context (default (name alt) (merlin)))
+  > EOF
+  $ dune build @check
+  $ test -f _build/default/.merlin-conf/lib-foo
+  $ query_ocaml_merlin_pp "$FILE2" | grep UNIT_NAME
+   (UNIT_NAME bar)
+
+An explicit --context default still selects alt instead of default.
+
+  $ query_ocaml_merlin_pp "$FILE1" --context default | grep -E 'UNIT_NAME|ERROR'
+  ((ERROR "No config found for file foo.ml. Try calling 'dune build'."))
+  $ query_ocaml_merlin_pp "$FILE2" --context default | grep -E 'UNIT_NAME|ERROR'
+   (UNIT_NAME bar)

@@ -43,8 +43,14 @@ module type S = sig
       -> menu:Menu.t
       -> 'state Handler.t
 
+    type registered_procedures =
+      { requests : (Method.Name.t * Method.Version.t list) list
+      ; notifications : (Method.Name.t * Method.Version.t list) list
+      }
+
     val create : unit -> 'state t
     val registered_procedures : 'a t -> (Method.Name.t * Method.Version.t list) list
+    val registered_procedures_by_kind : 'a t -> registered_procedures
 
     (** A *declaration* of a procedure is a claim that this side of the session
         is able to *initiate* that procedure. Correspondingly, *implementing* a

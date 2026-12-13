@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797159804896,
+  "lastUpdate": 1797160765105,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728604,6 +728604,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3670746639666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e047ada14f6ba6fc675836196462a3d6cb100f44",
+          "message": "test(merlin): reproduce stale mappings after removing copy# (#17907)\n\nShow that Merlin still follows a mapping after an ordinary `copy` replaces `copy#`.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T10:53:23Z",
+          "tree_id": "82631c5ac9886693f3815076380bcf8b4369ea58",
+          "url": "https://github.com/ocaml/dune/commit/e047ada14f6ba6fc675836196462a3d6cb100f44"
+        },
+        "date": 1797160274456,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1987210447466663,
             "unit": "seconds"
           }
         ]

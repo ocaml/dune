@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797180737460,
+  "lastUpdate": 1797181370028,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -728919,6 +728919,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.753171147913333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "af6b4f1eaa454371dbee3163ad666555980e7e84",
+          "message": "nix: keep Sphinx live preview out of the static doc shell (#17855)\n\nUse Sphinx directly in the static documentation shell for `make doc`.\nKeep `sphinx-autobuild` in the development shells for `make livedoc`.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-13T17:51:32+01:00",
+          "tree_id": "556b547f436a6c6b5c543f5a55857dff3c04fc57",
+          "url": "https://github.com/ocaml/dune/commit/af6b4f1eaa454371dbee3163ad666555980e7e84"
+        },
+        "date": 1797180905071,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7208367639466666,
             "unit": "seconds"
           }
         ]

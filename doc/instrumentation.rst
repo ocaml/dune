@@ -20,11 +20,12 @@ the precise instrumentation backend in your project.
 Specifying What to Instrument
 =============================
 
-When an instrumentation backend is activated, Dune will only instrument
-libraries and executables for which the user has requested instrumentation.
+.. versionadded:: 2.7
 
-To request instrumentation, one must add the following field to a library or
-executable stanza:
+Dune instruments code only when its stanza requests an active backend. Add
+an ``instrumentation`` field to a ``library``, ``library_parameter``,
+``executable``, ``executables``, ``test``, ``tests``, or ``melange.emit``
+stanza:
 
 .. code:: dune
 
@@ -34,10 +35,26 @@ executable stanza:
      (backend <name> <args>)
      <optional-fields>))
 
-The backend ``<name>`` can be passed into arguments using ``<args>``.
+The ``instrumentation`` settings are:
 
-This field can be repeated multiple times in order to support various
-backends. For instance:
+.. describe:: (backend <name> <args>)
+
+   Names the instrumentation backend library. Any arguments after ``<name>``
+   are passed to its PPX rewriter when the backend is active. This field is
+   required.
+
+   .. versionchanged:: 2.8
+      You can pass arguments to the backend.
+
+.. describe:: (deps <deps-conf list>)
+
+   .. versionadded:: 2.9
+
+   Specifies extra dependencies, such as a generated file that the rewriter
+   reads. This field is optional. Dune applies these dependencies only when
+   the backend is active. See :doc:`concepts/dependency-spec`.
+
+Repeat ``instrumentation`` to support multiple backends. For example:
 
 .. code:: dune
 
@@ -47,24 +64,12 @@ backends. For instance:
     (instrumentation (backend bisect_ppx --bisect-silent yes))
     (instrumentation (backend landmarks)))
 
-This will instruct Dune that when either the ``bisect_ppx`` or ``landmarks``
-instrumentation is activated, the library should be instrumented with this
-backend.
+By default, neither backend instruments ``foo``. Activating ``bisect_ppx``
+or ``landmarks`` adds that backend's PPX rewriter to the library's list of
+rewriters.
 
-By default, these fields are simply ignored; however, when the corresponding
-instrumentation backend is activated, Dune will implicitly add the relevant
-``ppx`` rewriter to the list of ``ppx`` rewriters.
-
-At the moment, it isn't possible to instrument code that's preprocessed via an
-action preprocessors. As these preprocessors are quite rare nowadays, there is
-no plan to add support for them in the future.
-
-``<optional-fields>`` are:
-
-- ``(deps <deps-conf list>)`` specifies extra instrumentation dependencies, for
-  instance, if it reads a generated file. The dependencies are only applied
-  when the instrumentation is actually enabled. The specification of
-  dependencies is described in :doc:`concepts/dependency-spec`.
+You can't combine ``instrumentation`` with an action preprocessor or
+``future_syntax``.
 
 Enabling/Disabling Instrumentation
 ==================================
@@ -115,14 +120,10 @@ command-line flag, which takes precedence over the global field.
 Declaring an Instrumentation Backend
 ====================================
 
-Instrumentation backends are libraries with the special field
-``(instrumentation.backend)``. This field instructs Dune that the library can
-be used as an instrumentation backend, and it also provides the parameters
-specific to this backend.
+.. versionadded:: 2.7
 
-Currently, Dune will only support ``ppx`` instrumentation tools, and the
-instrumentation library must specify the ``ppx`` rewriters that instruments the
-code. This can be done as follows:
+To declare a library as an instrumentation backend, add the
+``instrumentation.backend`` field to its ``library`` stanza:
 
 .. code:: dune
 
@@ -131,9 +132,11 @@ code. This can be done as follows:
     (instrumentation.backend
       (ppx <ppx-rewriter-name>)))
 
-When such an instrumentation backend is activated, Dune will implicitly add the
-mentioned ``ppx`` rewriter to the list of ``ppx`` rewriters for libraries and
-executables that specify this instrumentation backend.
+.. describe:: (ppx <ppx-rewriter-name>)
+
+   Names the PPX rewriter that instruments the code. This field is required
+   because Dune only supports PPX instrumentation. When the backend is
+   active, Dune adds the rewriter to each stanza that requests the backend.
 
 .. _bisect_ppx: https://github.com/aantron/bisect_ppx
 .. _landmarks: https://github.com/LexiFi/landmarks

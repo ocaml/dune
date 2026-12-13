@@ -55,10 +55,7 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     Path.mkdir_p dir;
     exec t ~ectx ~eenv:{ eenv with working_dir = dir }
   | Setenv (var, value, t) ->
-    exec
-      t
-      ~ectx
-      ~eenv:{ eenv with env = Env.add eenv.env ~var:(Env.Var.of_string var) ~value }
+    exec t ~ectx ~eenv:{ eenv with env = Env.add eenv.env ~var ~value }
   | Redirect_out (Stdout, fn, perm, Echo s) ->
     let perm = File_perm.to_unix_perm perm in
     Io.write_file_exn ~perm (Path.build fn) (String.concat s ~sep:" ");

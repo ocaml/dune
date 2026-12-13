@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797197883353,
+  "lastUpdate": 1797198152546,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519959,6 +519959,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3915291697266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3c6e863c308d66f504fcc2edc2e17c901cb54ce6",
+          "message": "refactor(rules): collect origins of copy_files# targets (#17912)\n\nExpose `copy_files#` origins alongside generated files in directory\ncontents.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T13:27:02-08:00",
+          "tree_id": "4efb74da5a7f747ef86fad225b54980fc4687c81",
+          "url": "https://github.com/ocaml/dune/commit/3c6e863c308d66f504fcc2edc2e17c901cb54ce6"
+        },
+        "date": 1797198150791,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.34051954633333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.41597911486666667,
             "unit": "seconds"
           }
         ]

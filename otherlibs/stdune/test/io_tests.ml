@@ -4,8 +4,8 @@ let temp_dir ~prefix = Temp.create Dir ~prefix ~suffix:"test"
 
 let%expect_test "read_file and write_file return results" =
   let dir = temp_dir ~prefix:"io" in
-  let ok_read = function
-    | Ok s -> s
+  let ok_io = function
+    | Ok x -> x
     | Error _ -> assert false
   in
   List.iter [ true; false ] ~f:(fun binary ->
@@ -14,14 +14,14 @@ let%expect_test "read_file and write_file return results" =
     let filename = Path.to_string file in
     let contents = "hello\n\000world\n" in
     let perm = Permissions.Mode.of_int 0o600 in
-    Io.write_file ~binary ~perm file contents |> Result.ok_exn;
-    let read = Io.String_path.read_file ~binary filename |> ok_read in
+    Io.write_file ~binary ~perm file contents |> ok_io;
+    let read = Io.String_path.read_file ~binary filename |> ok_io in
     Printf.printf "round trip: %b\n" (String.equal contents read);
     Printf.printf
       "permissions respected: %b\n"
       (Sys.win32 || Int.equal (Unix.stat filename).st_perm 0o600);
-    Io.String_path.write_file ~binary ~perm filename "" |> Result.ok_exn;
-    Printf.printf "truncated: %S\n" (Io.read_file ~binary file |> ok_read));
+    Io.String_path.write_file ~binary ~perm filename "" |> ok_io;
+    Printf.printf "truncated: %S\n" (Io.read_file ~binary file |> ok_io));
   [%expect
     {|
     binary: true
@@ -38,7 +38,7 @@ let%expect_test "read_file and write_file return results" =
 let%expect_test "read_file and write_file return IO errors" =
   let dir = temp_dir ~prefix:"io" in
   let missing = Path.relative dir "missing/file" in
-  let print_read_error = function
+  let print_io_error = function
     | Ok _ -> print_endline "unexpected success"
     | Error `Not_found -> print_endline "Not_found"
     | Error `Is_a_dir -> print_endline "Is_a_dir"
@@ -52,10 +52,10 @@ let%expect_test "read_file and write_file return IO errors" =
   in
   List.iter [ true; false ] ~f:(fun binary ->
     Printf.printf "binary: %b\n" binary;
-    Io.read_file ~binary missing |> print_read_error;
-    Io.write_file ~binary missing "contents" |> print_error;
-    Io.String_path.read_file ~binary (Path.to_string dir) |> print_read_error;
-    Io.String_path.write_file ~binary (Path.to_string dir) "contents" |> print_error;
+    Io.read_file ~binary missing |> print_io_error;
+    Io.write_file ~binary missing "contents" |> print_io_error;
+    Io.String_path.read_file ~binary (Path.to_string dir) |> print_io_error;
+    Io.String_path.write_file ~binary (Path.to_string dir) "contents" |> print_io_error;
     (match Io.read_file_exn ~binary missing with
      | _ -> print_endline "unexpected success"
      | exception exn -> print_error (Error exn));
@@ -66,18 +66,18 @@ let%expect_test "read_file and write_file return IO errors" =
     {|
     binary: true
     Not_found
-    Unix_error
+    Not_found
     Is_a_dir
-    Unix_error
+    Is_a_dir
     Unix_error
     Unix_error
     binary: false
     Not_found
-    Sys_error
+    Not_found
     Is_a_dir
-    Sys_error
+    Is_a_dir
     Unix_error
-    Sys_error
+    Unix_error
     |}]
 ;;
 
@@ -632,20 +632,23 @@ let sorted_entries dir =
 
 let%expect_test "atomic write_file, write_lines, and String_path round trip" =
   let dir = Temp.create Dir ~prefix:"io-atomic" ~suffix:"test" in
+  let ok_write = function
+    | Ok () -> ()
+    | Error _ -> assert false
+  in
   List.iter [ true; false ] ~f:(fun binary ->
     Printf.printf "binary: %b\n" binary;
     let file = Path.relative dir (Printf.sprintf "file-%b" binary) in
     let filename = Path.to_string file in
     let contents = "hello\n\000world\n" in
     let perm = Permissions.Mode.of_int 0o600 in
-    Io.write_file ~binary ~perm ~atomic:true file contents |> Result.ok_exn;
+    Io.write_file ~binary ~perm ~atomic:true file contents |> ok_write;
     let read = Io.String_path.read_file_exn ~binary filename in
     Printf.printf "round trip: %b\n" (String.equal contents read);
     Printf.printf
       "permissions respected: %b\n"
       (Sys.win32 || Int.equal (Unix.stat filename).st_perm 0o600);
-    Io.String_path.write_file ~binary ~perm ~atomic:true filename "updated"
-    |> Result.ok_exn;
+    Io.String_path.write_file ~binary ~perm ~atomic:true filename "updated" |> ok_write;
     Printf.printf "updated: %S\n" (Io.read_file_exn ~binary file));
   let lines_file = Path.relative dir "lines" in
   Io.write_lines ~atomic:true lines_file [ "first"; "second" ];
@@ -782,6 +785,12 @@ let%expect_test "atomic writes report errors and leave no temporary files" =
   let missing = Path.relative dir "missing/file" in
   let subdir = Path.relative dir "subdir" in
   Path.mkdir_p subdir;
+  let print_write_error = function
+    | Ok () -> print_endline "unexpected success"
+    | Error `Not_found -> print_endline "Not_found"
+    | Error `Is_a_dir -> print_endline "Is_a_dir"
+    | Error (`Other _) -> print_endline "Other"
+  in
   let print_error = function
     | Ok _ -> print_endline "unexpected success"
     | Error (Unix.Unix_error _) -> print_endline "Unix_error"
@@ -790,8 +799,8 @@ let%expect_test "atomic writes report errors and leave no temporary files" =
   in
   List.iter [ true; false ] ~f:(fun binary ->
     Printf.printf "binary: %b\n" binary;
-    Io.write_file ~binary ~atomic:true missing "contents" |> print_error;
-    Io.write_file ~binary ~atomic:true subdir "contents" |> print_error;
+    Io.write_file ~binary ~atomic:true missing "contents" |> print_write_error;
+    Io.write_file ~binary ~atomic:true subdir "contents" |> print_write_error;
     match
       Io.with_file_out ~binary ~atomic:true subdir ~f:(fun oc -> output_string oc "x")
     with
@@ -801,12 +810,12 @@ let%expect_test "atomic writes report errors and leave no temporary files" =
   [%expect
     {|
     binary: true
-    Unix_error
-    Unix_error
+    Not_found
+    Is_a_dir
     Unix_error
     binary: false
-    Unix_error
-    Unix_error
+    Not_found
+    Is_a_dir
     Unix_error
     entries: subdir
     |}]

@@ -422,14 +422,34 @@ let with_named_atomic_temp_file ~perm ~dir path ~f =
 let write_file_atomic ~perm ~path ~data =
   let dir = Filename.dirname path in
   match Atomic_tmpfile.open_ ~perm ~dir with
+  | exception exn -> Error exn
   | Some fd ->
-    Exn.protectx fd ~finally:Fd.close ~f:(fun fd ->
-      Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data |> Result.ok_exn;
-      Atomic_tmpfile.link_into_place fd ~dir ~dst:path)
+    let res =
+      match Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data with
+      | Error _ as err -> err
+      | Ok () ->
+        (match Atomic_tmpfile.link_into_place fd ~dir ~dst:path with
+         | () -> Ok ()
+         | exception exn -> Error exn)
+    in
+    Fd.close fd;
+    res
   | None ->
-    with_named_atomic_temp_file ~perm ~dir path ~f:(fun fd ->
-      Exn.protectx fd ~finally:Fd.close ~f:(fun fd ->
-        Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data |> Result.ok_exn))
+    (match Temp.String_path.temp_file_fd ~perm ~dir ~prefix:".#dune" ~suffix:"tmp" () with
+     | exception exn -> Error exn
+     | temp_path, fd ->
+       let res = Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data in
+       Fd.close fd;
+       (match res with
+        | Error _ as err ->
+          Fpath.unlink_no_err temp_path;
+          err
+        | Ok () ->
+          (match Fpath.rename_exn temp_path path with
+           | () -> Ok ()
+           | exception exn ->
+             Fpath.unlink_no_err temp_path;
+             Error exn)))
 ;;
 
 let with_file_out_atomic ~binary ~perm path ~f =
@@ -571,33 +591,64 @@ struct
 
   let zero_strings_of_file fn = with_file_in fn ~f:input_zero_separated ~binary:true
 
+  let classify_write_unix_error path = function
+    | Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+    | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Is_a_dir
+    | Unix.Unix_error ((Unix.EACCES | Unix.EEXIST), _, _)
+      when Stdlib.Sys.win32 && is_dir path -> Error `Is_a_dir
+    | exn -> Error (`Other exn)
+  ;;
+
+  let classify_write_error path exn =
+    match exn with
+    | Unix.Unix_error _ -> classify_write_unix_error path exn
+    | _ ->
+      if String.equal path ""
+      then Error `Not_found
+      else (
+        match Unix.stat path with
+        | { st_kind = S_DIR; _ } -> Error `Is_a_dir
+        | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
+          (match Unix.stat (Filename.dirname path) with
+           | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+           | _ | (exception Unix.Unix_error _) -> Error (`Other exn))
+        | _ | (exception Unix.Unix_error _) -> Error (`Other exn))
+  ;;
+
   let write_file ?(binary = true) ?perm ?(atomic = false) fn data =
     let start = Counter.Timer.start () in
     Counter.incr Metrics.File_write.count;
     Counter.add Metrics.File_write.bytes (String.length data);
+    let path = Path.to_string fn in
+    let perm = Option.value ~default:default_out_perm perm in
     let res =
-      try
-        let perm = Option.value ~default:default_out_perm perm in
-        if binary
-        then
+      if binary
+      then (
+        let res =
           if atomic
-          then Ok (write_file_atomic ~perm ~path:(Path.to_string fn) ~data)
-          else
-            Fs_io.write_file
-              ~perm:(Permissions.Mode.to_int perm)
-              ~data
-              ~path:(Path.to_string fn)
-        else
-          Ok (with_file_out ~binary ~perm ~atomic fn ~f:(fun oc -> output_string oc data))
-      with
-      | exn -> Error exn
+          then write_file_atomic ~perm ~path ~data
+          else Fs_io.write_file ~perm:(Permissions.Mode.to_int perm) ~data ~path
+        in
+        match res with
+        | Ok () -> Ok ()
+        | Error exn -> classify_write_unix_error path exn)
+      else (
+        match
+          with_file_out ~binary ~perm ~atomic fn ~f:(fun oc -> output_string oc data)
+        with
+        | () -> Ok ()
+        | exception exn -> classify_write_error path exn)
     in
     Counter.Timer.stop Metrics.File_write.time start;
     res
   ;;
 
   let write_file_exn ?binary ?perm ?atomic fn data =
-    write_file ?binary ?perm ?atomic fn data |> Result.ok_exn
+    match write_file ?binary ?perm ?atomic fn data with
+    | Ok () -> ()
+    | Error `Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "open", Path.to_string fn))
+    | Error `Is_a_dir -> raise (Unix.Unix_error (Unix.EISDIR, "open", Path.to_string fn))
+    | Error (`Other exn) -> raise exn
   ;;
 
   let write_lines ?binary ?perm ?atomic fn lines =

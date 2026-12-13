@@ -845,8 +845,8 @@ let%expect_test "pressing d toggles inline promotion diff preview on selected di
   with_temp_dir ~prefix:"dune-monitor-diff" (fun dir ->
     let src = Filename.concat dir "expected.ml" in
     let dst = Filename.concat dir "actual.ml" in
-    Result.ok_exn (Io.String_path.write_file src "let x = 1\nlet y = 2\nlet z = 3\n");
-    Result.ok_exn (Io.String_path.write_file dst "let x = 1\nlet y = 42\nlet z = 3\n");
+    Io.String_path.write_file_exn src "let x = 1\nlet y = 2\nlet z = 3\n";
+    Io.String_path.write_file_exn dst "let x = 1\nlet y = 42\nlet z = 3\n";
     with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
       Monitor_state.set_connection state Connected;
       let err : Dune_rpc.Private.Diagnostic.t =
@@ -1415,8 +1415,8 @@ let%expect_test
   with_temp_dir ~prefix:"dune-monitor-stale" (fun dir ->
     let src = Filename.concat dir "a.ml" in
     let dst = Filename.concat dir "a.ml.new" in
-    Result.ok_exn (Io.String_path.write_file src "before\n");
-    Result.ok_exn (Io.String_path.write_file dst "after\n");
+    Io.String_path.write_file_exn src "before\n";
+    Io.String_path.write_file_exn dst "after\n";
     with_view ~size:(80, 16) (fun ~state ~renderer ~sample ~quit_called:_ ->
       Monitor_state.set_connection state Connected;
       let d1 : Dune_rpc.Private.Diagnostic.t =
@@ -1599,12 +1599,12 @@ let%expect_test
     let f_missing = path "missing.txt" in
     let f_old = path "old.txt" in
     let f_new = path "new.txt" in
-    Result.ok_exn (Io.String_path.write_file f_nl "foo\n");
-    Result.ok_exn (Io.String_path.write_file f_nonl "foo");
-    Result.ok_exn (Io.String_path.write_file f_crlf "foo\r\n");
-    Result.ok_exn (Io.String_path.write_file f_empty "");
-    Result.ok_exn (Io.String_path.write_file f_old "a\nold\nc\n");
-    Result.ok_exn (Io.String_path.write_file f_new "a\nnew\nc\n");
+    Io.String_path.write_file_exn f_nl "foo\n";
+    Io.String_path.write_file_exn f_nonl "foo";
+    Io.String_path.write_file_exn f_crlf "foo\r\n";
+    Io.String_path.write_file_exn f_empty "";
+    Io.String_path.write_file_exn f_old "a\nold\nc\n";
+    Io.String_path.write_file_exn f_new "a\nnew\nc\n";
     let f_fifo = path "pipe.fifo" in
     Unix.mkfifo f_fifo 0o600;
     show "trailing nl" ~in_source:f_nl ~in_build:f_nonl;
@@ -2192,7 +2192,7 @@ let%expect_test "Promo_diff.first_diff_line locates first differing line safely"
   with_temp_dir ~prefix:"dune-monitor-first-diff" (fun dir ->
     let write name content =
       let p = Filename.concat dir name in
-      Result.ok_exn (Io.String_path.write_file p content);
+      Io.String_path.write_file_exn p content;
       p
     in
     let show label ~in_source ~in_build =
@@ -2239,8 +2239,8 @@ let%expect_test "pressing o on promotable diagnostic jumps to first diff line wh
   with_temp_dir ~prefix:"dune-monitor-open-promo" (fun dir ->
     let src = Filename.concat dir "test.t" in
     let dst = Filename.concat dir "test.t.corrected" in
-    Result.ok_exn (Io.String_path.write_file src "a\nb\nc\nold\ne\n");
-    Result.ok_exn (Io.String_path.write_file dst "a\nb\nc\nnew\ne\n");
+    Io.String_path.write_file_exn src "a\nb\nc\nold\ne\n";
+    Io.String_path.write_file_exn dst "a\nb\nc\nnew\ne\n";
     let promo : Dune_rpc.Private.Diagnostic.Promotion.t =
       { in_source = src; in_build = dst }
     in

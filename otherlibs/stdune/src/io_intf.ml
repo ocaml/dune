@@ -83,7 +83,14 @@ module type S = sig
     -> src:path
     -> dst:path
     -> unit
-    -> (unit, [ `Src_missing | `Src_is_a_dir | `Dst_is_a_dir | `Other of exn ]) result
+    -> ( unit
+         , [ `Src_missing
+           | `Src_is_a_dir
+           | `Dst_is_a_dir
+           | `Src_error of exn
+           | `Other of exn
+           ] )
+         result
 
   val copy_file_exn
     :  overwrite:bool

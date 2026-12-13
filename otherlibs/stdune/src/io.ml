@@ -185,14 +185,14 @@ module Copyfile = struct
     let setup_copy ~overwrite ?(chmod = Fun.id) ~src ~dst () =
       match Unix.openfile src [ O_RDONLY; O_CLOEXEC ] 0 with
       | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
-      | exception exn -> Error (`Other (Exn_with_backtrace.capture exn))
+      | exception exn -> Error (`Src_error (Exn_with_backtrace.capture exn))
       | fd_src ->
         let fd_src = Fd.unsafe_of_unix_file_descr fd_src in
         (match Unix.fstat (Fd.unsafe_to_unix_file_descr fd_src) with
          | exception exn ->
            let bt = Exn_with_backtrace.capture exn in
            Fd.close fd_src;
-           Error (`Other bt)
+           Error (`Src_error bt)
          | src_stat ->
            (match src_stat.st_kind with
             | S_DIR ->
@@ -257,12 +257,22 @@ module Copyfile = struct
   let copyfile ~overwrite ?chmod ~src ~dst () =
     match Unix.stat src with
     | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
-    | exception exn -> Error (`Other (Exn_with_backtrace.capture exn))
+    | exception exn -> Error (`Src_error (Exn_with_backtrace.capture exn))
     | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
     | src_stats ->
       (match copyfile src dst overwrite with
        | exception Unix.Unix_error (Unix.EPERM, "unlink", _) -> Error `Dst_is_a_dir
        | exception Unix.Unix_error (Unix.ENOENT, "realpath", _) -> Error `Src_missing
+       | exception (Unix.Unix_error (_, "realpath", _) as exn) ->
+         Error (`Src_error (Exn_with_backtrace.capture exn))
+       | exception (Unix.Unix_error (Unix.EACCES, "copyfile", _) as exn) ->
+         let bt = Exn_with_backtrace.capture exn in
+         (match Unix.openfile src [ O_RDONLY; O_CLOEXEC ] 0 with
+          | fd ->
+            Unix.close fd;
+            Error (`Other bt)
+          | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+          | exception src_exn -> Error (`Src_error (Exn_with_backtrace.capture src_exn)))
        | exception exn -> Error (`Other (Exn_with_backtrace.capture exn))
        | () ->
          (match chmod with
@@ -279,23 +289,47 @@ module Copyfile = struct
              | exception exn -> Error (`Other (Exn_with_backtrace.capture exn)))))
   ;;
 
-  let copy_file_portable ~overwrite ?chmod ~src ~dst () =
-    try
-      Exn.protectx
-        (setup_copy ~overwrite ?chmod ~src ~dst ())
-        ~finally:close_both
-        ~f:(fun (ic, oc) -> copy_channels ic oc);
-      Ok ()
-    with
-    | exn ->
+  let copy_file_portable ~overwrite ?(chmod = Fun.id) ~src ~dst () =
+    match Stdlib.open_in_bin src with
+    | exception exn ->
       let bt = Exn_with_backtrace.capture exn in
       (match Unix.stat src with
        | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
        | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
-       | _ | (exception Unix.Unix_error _) ->
-         (match Unix.stat dst with
-          | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
-          | _ | (exception Unix.Unix_error _) -> Error (`Other bt)))
+       | _ | (exception Unix.Unix_error _) -> Error (`Src_error bt))
+    | ic ->
+      (match Unix.fstat (Unix.descr_of_in_channel ic) with
+       | exception exn ->
+         let bt = Exn_with_backtrace.capture exn in
+         close_in_noerr ic;
+         Error (`Src_error bt)
+       | { st_kind = S_DIR; _ } ->
+         close_in_noerr ic;
+         Error `Src_is_a_dir
+       | src_stat ->
+         let perm =
+           src_stat.st_perm |> Permissions.Mode.of_int |> chmod |> Permissions.Mode.to_int
+         in
+         let creation = if overwrite then Open_trunc else Open_excl in
+         (match
+            Stdlib.open_out_gen
+              [ Open_wronly; Open_creat; creation; Open_binary ]
+              perm
+              dst
+          with
+          | exception exn ->
+            let bt = Exn_with_backtrace.capture exn in
+            close_in_noerr ic;
+            (match Unix.stat dst with
+             | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
+             | _ | (exception Unix.Unix_error _) -> Error (`Other bt))
+          | oc ->
+            (try
+               Exn.protectx (ic, oc) ~finally:close_both ~f:(fun (ic, oc) ->
+                 copy_channels ic oc);
+               Ok ()
+             with
+             | exn -> Error (`Other (Exn_with_backtrace.capture exn)))))
   ;;
 
   let copy_file_best =
@@ -320,7 +354,7 @@ module Copyfile = struct
       raise (Sys_error (Printf.sprintf "%s: No such file or directory" src))
     | Error `Src_is_a_dir -> raise (Sys_error "Is a directory")
     | Error `Dst_is_a_dir -> raise (Sys_error (Printf.sprintf "%s: Is a directory" dst))
-    | Error (`Other exn) -> Exn_with_backtrace.reraise exn
+    | Error (`Src_error exn | `Other exn) -> Exn_with_backtrace.reraise exn
   ;;
 end
 
@@ -640,6 +674,7 @@ struct
     let dst = Path.to_string dst in
     match Copyfile.copy_file ~overwrite ?chmod ~src ~dst () with
     | (Ok () | Error (`Src_missing | `Src_is_a_dir | `Dst_is_a_dir)) as res -> res
+    | Error (`Src_error { Exn_with_backtrace.exn; _ }) -> Error (`Src_error exn)
     | Error (`Other { Exn_with_backtrace.exn; _ }) -> Error (`Other exn)
   ;;
 

@@ -52,7 +52,7 @@ reruns the affected action.
   {"cache_type":"dir_contents","path":"dir/file-6","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":"dir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/file-6","result":"changed"}
+  {"cache_type":"file_digest","path":"dir/file-6","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"path_stat","path":"dir","result":"unchanged"}
   {"cache_type":"path_stat","path":"dir/file-6","result":"changed"}
@@ -148,7 +148,7 @@ However, deleting [another-dir] isn't handled correctly.
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"another-dir","result":"skipped"}
   {"cache_type":"file_digest","path":"dir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/file-7","result":"changed"}
+  {"cache_type":"file_digest","path":"dir/file-7","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
   {"cache_type":"path_stat","path":"another-dir","result":"changed"}
@@ -170,7 +170,7 @@ should fix this too.
   ------------------------------------------
   {"cache_type":"dir_contents","path":"dep","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
-  {"cache_type":"file_digest","path":"dep","result":"changed"}
+  {"cache_type":"file_digest","path":"dep","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"path_stat","path":"dep","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}

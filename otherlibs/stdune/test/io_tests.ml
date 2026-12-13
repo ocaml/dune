@@ -499,6 +499,7 @@ let%expect_test "copy_file structured errors" =
     | Error `Src_missing -> Printf.printf "%s: Src_missing\n" label
     | Error `Src_is_a_dir -> Printf.printf "%s: Src_is_a_dir\n" label
     | Error `Dst_is_a_dir -> Printf.printf "%s: Dst_is_a_dir\n" label
+    | Error (`Src_error _) -> Printf.printf "%s: Src_error\n" label
     | Error (`Other _) -> Printf.printf "%s: Other\n" label
   in
   let run impl_name impl =
@@ -511,6 +512,7 @@ let%expect_test "copy_file structured errors" =
         let src = Path.relative dir "src" in
         let dst = Path.relative dir "dst" in
         let sub = Path.relative dir "sub" in
+        let loop = Path.relative dir "loop" in
         Io.copy_file ~overwrite:true ~src ~dst () |> print_result "missing src";
         let payload = String.make 150_000 'x' ^ "tail" in
         Io.write_file_exn src payload;
@@ -519,7 +521,23 @@ let%expect_test "copy_file structured errors" =
         Io.copy_file ~overwrite:false ~src ~dst () |> print_result "dst exists";
         Unix.mkdir (Path.to_string sub) 0o755;
         Io.copy_file ~overwrite:true ~src:sub ~dst () |> print_result "src is dir";
-        Io.copy_file ~overwrite:true ~src ~dst:sub () |> print_result "dst is dir")
+        Io.copy_file ~overwrite:true ~src ~dst:sub () |> print_result "dst is dir";
+        Unix.symlink "loop" (Path.to_string loop);
+        Io.copy_file ~overwrite:true ~src:loop ~dst () |> print_result "cyclic src";
+        if
+          (not Sys.win32)
+          && Unix.geteuid () <> 0
+          && (impl = `Portable || Platform.OS.value = Linux)
+        then (
+          let unreadable = Path.relative dir "unreadable" in
+          Io.write_file_exn unreadable "secret";
+          Unix.chmod (Path.to_string unreadable) 0o000;
+          Exn.protect
+            ~finally:(fun () -> Unix.chmod (Path.to_string unreadable) 0o644)
+            ~f:(fun () ->
+              match Io.copy_file ~overwrite:true ~src:unreadable ~dst () with
+              | Error (`Src_error _) -> ()
+              | _ -> assert false)))
   in
   run "best" `Best;
   run "portable" `Portable;
@@ -531,12 +549,14 @@ let%expect_test "copy_file structured errors" =
     dst exists: Other
     src is dir: Src_is_a_dir
     dst is dir: Dst_is_a_dir
+    cyclic src: Src_error
     == portable ==
     missing src: Src_missing
     ok: Ok
     dst exists: Other
     src is dir: Src_is_a_dir
     dst is dir: Dst_is_a_dir
+    cyclic src: Src_error
     |}]
 ;;
 

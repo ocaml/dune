@@ -1,5 +1,5 @@
-RPC build requests sent while the eager loop is building cancel the current
-iteration and restart it with the RPC request incorporated.
+RPC build requests sent while the eager loop is building join the active build
+without cancelling it.
 
   $ make_dune_project 3.18
 

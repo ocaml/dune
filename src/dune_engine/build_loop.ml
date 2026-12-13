@@ -2,20 +2,6 @@ open Import
 open Fiber.O
 module Trigger = Fiber.Trigger
 
-type active_build =
-  { process : Process.Build.t
-  ; request : Build_system.Request.t
-  }
-
-type status =
-  | (* We are not doing a build. Just accumulating invalidations until the next
-       build starts. *)
-    Standing_by
-  | (* Running a build *) Building of active_build
-  | (* Cancellation requested. Build jobs are immediately rejected in this
-       state *)
-    Restarting_build of active_build
-
 module Rpc_request_id = struct
   module T = struct
     type t =
@@ -47,6 +33,21 @@ module Rpc_request_id = struct
   module C = Comparable.Make (T)
   module Map = C.Map
 end
+
+type active_build =
+  { process : Process.Build.t
+  ; request : Build_system.Request.t
+  ; rpc_requests : (Rpc_request_id.t * Build_system.Request.Goal.t) list ref
+  }
+
+type status =
+  | (* We are not doing a build. Just accumulating invalidations until the next
+       build starts. *)
+    Standing_by
+  | (* Running a build *) Building of active_build
+  | (* Cancellation requested. Build jobs are immediately rejected in this
+       state *)
+    Restarting_build of active_build
 
 type t =
   { mutable status : status
@@ -171,7 +172,8 @@ let request_restart t invalidation =
     add_pending_reset t invalidation;
     t.input_change_generation <- t.input_change_generation + 1;
     (match t.status with
-     | Building { request; process = _ } | Restarting_build { request; process = _ } ->
+     | Building { request; process = _; rpc_requests = _ }
+     | Restarting_build { request; process = _; rpc_requests = _ } ->
        Build_system.Request.cancel_completion request
      | Standing_by -> ());
     let* () =
@@ -332,6 +334,7 @@ let run_current_build
       ~run_id
       ~finish_when_rpc_requests_finished
       ~request
+      ~rpc_requests
   =
   let* () = reset_wakeup t in
   (match t.status with
@@ -340,9 +343,8 @@ let run_current_build
   let process =
     Process.Build.create ~action_runner ~run_id ~cancellation:(Fiber.Cancel.create ())
   in
-  t.status <- Building { process; request };
+  t.status <- Building { process; request; rpc_requests };
   let build_started_at = Time.now () in
-  let goals = Build_system.Request.number_of_goals request in
   clear_status_overlay t;
   set_build_duration_section
     t
@@ -350,7 +352,7 @@ let run_current_build
        (fun () ->
          build_timing_status
            run_id
-           ~goals
+           ~goals:(Build_system.Request.number_of_goals request)
            ~build_duration:(Time.diff (Time.now ()) build_started_at)
            ~action_duration:(Metrics.Build.action_duration ())));
   t.current_build_started_at <- Some build_started_at;
@@ -387,7 +389,12 @@ let run_current_build
    | `Done ->
      set_build_duration_section
        t
-       (Constant (build_timing_status run_id ~goals ~build_duration ~action_duration)));
+       (Constant
+          (build_timing_status
+             run_id
+             ~goals:(Build_system.Request.number_of_goals request)
+             ~build_duration
+             ~action_duration)));
   outcome, next, build_start_input_change_generation, build_start_wakeup_generation
 ;;
 
@@ -434,7 +441,8 @@ let cancel_all_rpc_requests t = cancel_rpc_requests t ~f:(fun _ _ -> true)
 let current_run_id t =
   match t.status with
   | Standing_by -> None
-  | Building { process; request = _ } | Restarting_build { process; request = _ } ->
+  | Building { process; request = _; rpc_requests = _ }
+  | Restarting_build { process; request = _; rpc_requests = _ } ->
     Some (Process.Build.run_id process)
 ;;
 
@@ -443,7 +451,8 @@ let current_build_started_at t = t.current_build_started_at
 let goals_count t =
   match t.status with
   | Standing_by -> 0
-  | Building { request; process = _ } | Restarting_build { request; process = _ } ->
+  | Building { request; process = _; rpc_requests = _ }
+  | Restarting_build { request; process = _; rpc_requests = _ } ->
     Build_system.Request.number_of_goals request
 ;;
 
@@ -457,7 +466,19 @@ let submit_rpc_request t ~session_id ~request_id ~build =
        "RPC build request with this id is already active"
        [ "id", Rpc_request_id.to_dyn id ]
    | None -> t.rpc_requests <- Rpc_request_id.Map.add_exn t.rpc_requests id request);
-  let* () = request_rebuild_due_to_rpc_request t in
+  let* () =
+    match t.status with
+    | Building active
+      when (not (Fiber.Cancel.fired (Process.Build.cancellation active.process)))
+           && (not (Debouncer.is_pending t.file_event_debouncer))
+           && Option.is_none t.pending_reset ->
+      (match Build_system.Request.try_add_goal active.request request with
+       | Some run_task ->
+         active.rpc_requests := (id, request) :: !(active.rpc_requests);
+         run_task
+       | None -> trigger_wakeup t)
+    | Standing_by | Building _ | Restarting_build _ -> trigger_wakeup t
+  in
   let+ outcome = Build_system.Request.Goal.await request in
   t.rpc_requests <- Rpc_request_id.Map.remove t.rpc_requests id;
   outcome
@@ -503,6 +524,7 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
       let* () = reset_wakeup t in
       Fiber.return { wakeup_generation = t.wakeup_generation; sticky_built_at = None }
     | false, _, _ ->
+      let active_rpc_requests = ref rpc_requests in
       let* res, next, input_change_generation, wakeup_generation =
         let request =
           Build_system.Request.create
@@ -531,6 +553,7 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
           ~run_id
           ~finish_when_rpc_requests_finished
           ~request
+          ~rpc_requests:active_rpc_requests
       in
       (match next with
        | `Restart -> loop ()
@@ -546,7 +569,7 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
                   |> Build_system_error.Id.Map.values)
            in
            let* () =
-             Fiber.sequential_iter rpc_requests ~f:(fun (id, request) ->
+             Fiber.sequential_iter !active_rpc_requests ~f:(fun (id, request) ->
                t.rpc_requests <- Rpc_request_id.Map.remove t.rpc_requests id;
                Build_system.Request.Goal.complete request outcome)
            in

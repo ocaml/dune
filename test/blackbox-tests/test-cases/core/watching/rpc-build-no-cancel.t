@@ -1,5 +1,5 @@
-Submitting a new RPC build while a build is already running currently cancels
-the active build and kills its in-flight actions.
+Submitting a new RPC build while a build is already running joins the active
+build without cancelling it or killing its in-flight actions.
 
   $ # Needed when upgrading this test to Dune language 3.25:
   $ # export DUNE_CONFIG__LANDLOCK=disabled
@@ -46,12 +46,12 @@ running.
   $ cat _build/default/slow-target
   slow
   $ wc -l < "$slow_starts" | tr -d ' '
-  2
+  1
   $ test -e "$slow_cancelled" && echo "cancelled: yes" || echo "cancelled: no"
-  cancelled: yes
+  cancelled: no
   $ stop_dune_quiet
   $ dune trace cat | jq_dune -s '[ .[] | buildEvents | select(.name == "build-start") ] | length'
-  2
+  1
 
 2. Eager watch mode: submitting an RPC build while the eager sticky build is
 running.
@@ -93,8 +93,8 @@ running.
   $ cat _build/default/eager-target
   eager
   $ wc -l < "$eager_starts" | tr -d ' '
-  2
+  1
   $ test -e "$eager_cancelled" && echo "cancelled: yes" || echo "cancelled: no"
-  cancelled: yes
+  cancelled: no
   $ dune trace cat | jq_dune -s '[ .[] | buildEvents | select(.name == "build-start") ] | length'
-  2
+  1

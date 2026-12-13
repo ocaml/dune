@@ -23,6 +23,10 @@ module Dune : sig
   (** Source directory *)
   val src_root : t -> Path.Build.t
 
+  (** Whether the theory has rules for the interfaces of its [.vo] files, see
+      [(interface_deps ...)] *)
+  val interfaces : t -> bool
+
   (** ML libraries *)
   val libraries : t -> (Loc.t * Lib.t) list Resolve.t
 end

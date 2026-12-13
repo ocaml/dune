@@ -86,12 +86,15 @@ and Dune : sig
     ; libraries : (Loc.t * Lib.t) list Resolve.t
     ; theories_closure : R.t list Resolve.t Lazy.t
     ; package : Package.t option
+    ; interfaces : bool
+      (** Whether the theory has rules for the interfaces of its [.vo] files *)
     }
 
   val to_dyn : t -> Dyn.t
   val src_root : t -> Path.Build.t
   val obj_root : t -> Path.Build.t
   val implicit : t -> bool
+  val interfaces : t -> bool
 
   (** ML libraries *)
   val libraries : t -> (Loc.t * Lib.t) list Resolve.t
@@ -108,6 +111,8 @@ end = struct
     ; libraries : (Loc.t * Lib.t) list Resolve.t
     ; theories_closure : R.t list Resolve.t Lazy.t
     ; package : Package.t option
+    ; interfaces : bool
+      (** Whether the theory has rules for the interfaces of its [.vo] files *)
     }
 
   let to_dyn
@@ -122,6 +127,7 @@ end = struct
         ; libraries
         ; theories_closure
         ; package
+        ; interfaces
         }
     =
     Dyn.(
@@ -139,12 +145,14 @@ end = struct
         ; ( "theories_closure"
           , Resolve.to_dyn (Dyn.list R.to_dyn) (Lazy.force theories_closure) )
         ; "package", Dyn.option Package.to_dyn package
+        ; "interfaces", Dyn.bool interfaces
         ])
   ;;
 
   let src_root t = t.src_root
   let obj_root t = t.obj_root
   let implicit t = t.implicit
+  let interfaces t = t.interfaces
   let libraries t = t.libraries
 end
 
@@ -453,6 +461,9 @@ module DB = struct
             (Resolve.bind theories ~f:(fun theories ->
                List.map theories ~f:snd |> top_closure))
       ; package = s.package
+      ; interfaces =
+          Option.is_some s.interface_deps
+          && not (Option.equal Poly.equal s.buildable.mode (Some Rocq_mode.VosOnly))
       }
     ;;
 

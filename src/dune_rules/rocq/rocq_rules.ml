@@ -677,7 +677,7 @@ let memo_get_dep_map =
     (fun (dir, wrapper_name) -> get_dep_map ~dir ~wrapper_name)
 ;;
 
-let deps_of ~dir ~boot_type ~wrapper_name ~mode rocq_module =
+let deps_of ~dir ~boot_type ~wrapper_name ~mode ~interface_vos rocq_module =
   let open Action_builder.O in
   let vo_target =
     let ext =
@@ -704,7 +704,17 @@ let deps_of ~dir ~boot_type ~wrapper_name ~mode rocq_module =
       | Bootstrap.No_corelib -> deps
       | Bootstrap.Corelib lib -> Path.relative (Rocq_lib.obj_root lib) prelude :: deps
     in
-    Action_builder.paths deps
+    (* A [.vo] whose interface has a rule is replaced by its interface. The
+       compile still reads the [.vo]: the rule of the interface depends on the
+       [.vo], so it is up to date when the compile runs, which is not
+       sandboxed. *)
+    let* interface_vos = interface_vos in
+    List.map deps ~f:(fun dep ->
+      match Path.as_in_build_dir dep with
+      | Some vo when Path.Build.Set.mem interface_vos vo ->
+        Path.build (Rocq_vo_interface.file vo)
+      | Some _ | None -> dep)
+    |> Action_builder.paths
 ;;
 
 let generic_rocq_args
@@ -805,6 +815,7 @@ let setup_rocqc_rule
       ~theory_dirs
       ~rocq_sources
       ~package_ocamlpath
+      ~interface_vos
       rocq_module
   =
   (* Process rocqdep and generate rules *)
@@ -871,7 +882,14 @@ let setup_rocqc_rule
       ~rocq_prog:`Rocqc
       ~package_ocamlpath
   in
-  let deps_of = deps_of ~dir ~boot_type ~wrapper_name ~mode rocq_module in
+  let interface_vos =
+    (* The output of a module with an expected output is a target, and the
+       usual way to force an opaque body is a command that prints it. *)
+    match output_file with
+    | Some _ -> Action_builder.return Path.Build.Set.empty
+    | None -> interface_vos
+  in
+  let deps_of = deps_of ~dir ~boot_type ~wrapper_name ~mode ~interface_vos rocq_module in
   let cflag = Command.Args.A "compile" in
   let open Action_builder.With_targets.O in
   Super_context.add_rule
@@ -893,6 +911,14 @@ let setup_rocqc_rule
               ; timing_args
               ; Dep (Rocq_module.source rocq_module)
               ])
+;;
+
+let rocq_modules_of_dune_theory ~sctx theory ~dir =
+  Action_builder.of_memo
+  @@
+  let* dir_contents = Dir_contents.get sctx ~dir in
+  let+ rocq_sources = Dir_contents.rocq dir_contents in
+  Rocq_sources.library rocq_sources ~name:(Rocq_lib.name theory)
 ;;
 
 let rocq_modules_of_theory ~sctx lib =
@@ -1065,6 +1091,39 @@ let extraction_context ~context ~scope (buildable : Rocq_stanza.Buildable.t) =
   theories_deps, package_ocamlpath
 ;;
 
+(* The [.vo] files that have a rule for their interface: those of the theory
+   and of the theories it depends on that set [(interface_deps ...)] *)
+let interface_vos ~sctx ~dir (s : Rocq_stanza.Theory.t) rocq_modules theories_deps =
+  let open Action_builder.O in
+  Action_builder.memoize "rocq interface vos"
+  @@
+  let own =
+    match s.interface_deps with
+    | None -> []
+    | Some _ -> List.map rocq_modules ~f:(Rocq_module.vo_file ~obj_dir:dir)
+  in
+  let* theories_deps = Resolve.Memo.read theories_deps in
+  let+ deps =
+    Action_builder.List.map theories_deps ~f:(fun theory ->
+      match theory with
+      | Rocq_lib.Dune lib when Rocq_lib.Dune.interfaces lib ->
+        let obj_dir = Rocq_lib.Dune.src_root lib in
+        let+ modules = rocq_modules_of_dune_theory ~sctx theory ~dir:obj_dir in
+        List.map modules ~f:(Rocq_module.vo_file ~obj_dir)
+      | Rocq_lib.Dune _ | Rocq_lib.Legacy _ -> Action_builder.return [])
+  in
+  Path.Build.Set.of_list (List.concat (own :: deps))
+;;
+
+let setup_interface_rules ~sctx ~dir ~loc ~mode (s : Rocq_stanza.Theory.t) rocq_modules =
+  match s.interface_deps, (mode : Rocq_mode.t) with
+  | None, _ | Some _, VosOnly -> Memo.return ()
+  | Some _, (VoOnly | Native) ->
+    Memo.parallel_iter rocq_modules ~f:(fun rocq_module ->
+      let vo = Rocq_module.vo_file rocq_module ~obj_dir:dir in
+      Super_context.add_rule ~loc ~dir sctx (Rocq_vo_interface.rule ~vo))
+;;
+
 let setup_theory_rules ~sctx ~dir ~dir_contents (s : Rocq_stanza.Theory.t) =
   let* scope = Scope.DB.find_by_dir dir in
   let name = s.name in
@@ -1084,6 +1143,12 @@ let setup_theory_rules ~sctx ~dir ~dir_contents (s : Rocq_stanza.Theory.t) =
     Rocq_sources.directories rocq_dir_contents ~name |> Path.Build.Set.of_list
   in
   let rocq_modules = Rocq_sources.library rocq_dir_contents ~name in
+  let interface_modules =
+    match s.interface_deps with
+    | None -> []
+    | Some modules -> Rocq_module.eval ~dir modules ~standard:rocq_modules
+  in
+  let interface_vos = interface_vos ~sctx ~dir s rocq_modules theories_deps in
   let source_rule =
     let theories =
       let open Resolve.Memo.O in
@@ -1125,6 +1190,7 @@ let setup_theory_rules ~sctx ~dir ~dir_contents (s : Rocq_stanza.Theory.t) =
         ~stanza_rocqdep_flags:s.rocqdep_flags
         ~package_ocamlpath
         rocq_modules
+  >>> setup_interface_rules ~sctx ~dir ~loc ~mode s rocq_modules
   >>> Memo.parallel_iter rocq_modules ~f:(fun rocq_module ->
     setup_rocqc_rule
       ~scope
@@ -1145,6 +1211,12 @@ let setup_theory_rules ~sctx ~dir ~dir_contents (s : Rocq_stanza.Theory.t) =
       ~theory_dirs
       ~rocq_sources:rocq_dir_contents
       ~package_ocamlpath
+      ~interface_vos:
+        (if
+           List.exists interface_modules ~f:(fun m ->
+             Path.equal (Rocq_module.source m) (Rocq_module.source rocq_module))
+         then interface_vos
+         else Action_builder.return Path.Build.Set.empty)
       rocq_module
     >>> setup_output_diff_rule
           ~loc
@@ -1321,7 +1393,8 @@ let setup_extraction_rules ~sctx ~dir ~dir_contents (s : Rocq_stanza.Extraction.
         ~wrapper_name
         ~use_corelib:s.buildable.use_corelib
         ~theory_dirs:Path.Build.Set.empty
-        ~rocq_sources
+        ~rocq_sources (* Extraction reads the bodies of opaque constants *)
+        ~interface_vos:(Action_builder.return Path.Build.Set.empty)
         rocq_module
   >>> setup_output_diff_rule ~loc ~dir ~sctx ~rocq_lang_version ~rocq_sources rocq_module
 ;;
@@ -1359,5 +1432,11 @@ let deps_of ~dir ~use_corelib ~wrapper_name ~mode rocq_module =
     let* scope = Scope.DB.find_by_dir dir in
     Bootstrap.make ~scope ~use_corelib ~wrapper_name rocq_module
   in
-  deps_of ~dir ~boot_type ~wrapper_name ~mode rocq_module
+  deps_of
+    ~dir
+    ~boot_type
+    ~wrapper_name
+    ~mode
+    ~interface_vos:(Action_builder.return Path.Build.Set.empty)
+    rocq_module
 ;;

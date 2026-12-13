@@ -8,7 +8,7 @@ module DB : sig
   val load_destinations : unit -> Path.Build.t list Path.Build.Map.t
 end
 
-val action : Context.t -> src:Path.t -> dst:Path.Build.t -> Action.t
+val action : Context.t -> src:Path.t -> dst:Path.Build.t -> Action.Full.t
 
 val builder
   :  Context.t

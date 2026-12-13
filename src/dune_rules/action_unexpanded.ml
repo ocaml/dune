@@ -580,7 +580,7 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
       |> Memo.map ~f:(fun context ->
         let+ x = E.dep x
         and+ y = E.target y in
-        Copy_line_directive.action context ~src:x ~dst:y |> Action.Full.make))
+        Copy_line_directive.action context ~src:x ~dst:y))
   | System x ->
     let+ x = E.string x in
     O.System x |> Action.Full.make

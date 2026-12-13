@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797155950822,
+  "lastUpdate": 1797156272853,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519619,6 +519619,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.40137979278,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "19101514223a27b825419eefa5413bea38e3733e",
+          "message": "test(rpc): demonstrate in-flight close and cancelled poller leaks (#17923)\n\nAdd expect tests in `test/expect-tests/dune_rpc/long_polling.ml`\ndemonstrating two additional `Long_poll` memory leaks alongside the\nexisting idle-poller leak test (#15415):\n\n- Closing a session while a poll request is in flight retains the\npoller's last observed state in the handler-global `Active_set`.\n- Calling `Active_set.cancel` without a subsequent poll leaves a\n`Status.Cancelled` tombstone in the map, retaining the `Poller.t`\nindefinitely.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-13T17:38:40+08:00",
+          "tree_id": "c86f49626d9cfc62ea7137c26a4ca0fa36045140",
+          "url": "https://github.com/ocaml/dune/commit/19101514223a27b825419eefa5413bea38e3733e"
+        },
+        "date": 1797156271660,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.413508443919994,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4862929001933333,
             "unit": "seconds"
           }
         ]

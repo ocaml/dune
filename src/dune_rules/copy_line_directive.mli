@@ -1,7 +1,7 @@
 open Import
 
 module DB : sig
-  val follow : Path.Build.t -> Path.Build.t list
+  val load_destinations : unit -> Path.Build.t list Path.Build.Map.t
 end
 
 val action : Context.t -> src:Path.t -> dst:Path.Build.t -> Action.t

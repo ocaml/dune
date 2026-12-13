@@ -528,12 +528,36 @@ module Processed = struct
     to_sexp ~unit_name ~opens ~pp ~reader config
   ;;
 
+  let follow_copies =
+    let rec loop destinations visited acc = function
+      | [] -> List.rev acc
+      | path :: rest ->
+        if Path.Build.Set.mem visited path
+        then loop destinations visited acc rest
+        else (
+          let visited = Path.Build.Set.add visited path in
+          let rest =
+            match Path.Build.Map.find destinations path with
+            | None -> rest
+            | Some paths -> paths @ rest
+          in
+          loop destinations visited (path :: acc) rest)
+    in
+    fun destinations path ->
+      let paths = Path.Build.Map.find destinations path |> Option.value ~default:[] in
+      loop destinations (Path.Build.Set.singleton path) [] paths
+  ;;
+
   type file =
     { original : Path.Build.t
     ; copies : Path.Build.t list Lazy.t
     }
 
-  let file original = { original; copies = lazy (Copy_line_directive.DB.follow original) }
+  let file original =
+    { original
+    ; copies = lazy (follow_copies (Copy_line_directive.DB.load_destinations ()) original)
+    }
+  ;;
 
   let get_configuration
         { per_file_config; for_; _ }

@@ -44,27 +44,6 @@ module DB = struct
       |> Path.Build.Map.map ~f:(List.sort ~compare:Path.Build.compare)
   ;;
 
-  let follow =
-    let rec loop destinations visited acc = function
-      | [] -> List.rev acc
-      | path :: rest ->
-        if Path.Build.Set.mem visited path
-        then loop destinations visited acc rest
-        else (
-          let visited = Path.Build.Set.add visited path in
-          let rest =
-            match Path.Build.Map.find destinations path with
-            | None -> rest
-            | Some paths -> paths @ rest
-          in
-          loop destinations visited (path :: acc) rest)
-    in
-    fun path ->
-      let destinations = load_destinations () in
-      let paths = Path.Build.Map.find destinations path |> Option.value ~default:[] in
-      loop destinations (Path.Build.Set.singleton path) [] paths
-  ;;
-
   let set ~src ~dst =
     let t = Lazy.force t in
     let _, src = Path.Build.split_sandbox_root src in

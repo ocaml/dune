@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797121120083,
+  "lastUpdate": 1797121319306,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -519245,6 +519245,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5259102906933334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "345cf77d21b2bc7f327ec80eaf6f5e7bab1824f8",
+          "message": "fix(merlin): check the workspace root at a directory boundary (#17902)\n\nReject paths outside the workspace that share its name prefix instead of\nreturning another file's Merlin configuration.\n\nStacked on #17901.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-12T23:46:53Z",
+          "tree_id": "735629e1c0f304caacdb5375c2db477d87257548",
+          "url": "https://github.com/ocaml/dune/commit/345cf77d21b2bc7f327ec80eaf6f5e7bab1824f8"
+        },
+        "date": 1797121318892,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 39.134242585693336,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3826881875733334,
             "unit": "seconds"
           }
         ]

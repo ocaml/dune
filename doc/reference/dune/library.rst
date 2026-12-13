@@ -220,12 +220,14 @@ order to declare a multi-directory library, you need to use the
    ``ppx_deriver`` are split is historical, and hopefully we won't need two
    options soon.
 
-   Both PPX kinds support an optional field: ``(cookies <cookies>)``, where
-   ``<cookies>`` is a list of pairs ``(<name> <value>)`` with ``<name>`` being
-   the cookie name and ``<value>`` a string that supports
-   :doc:`/concepts/variables` evaluated by each preprocessor invocation (note:
-   libraries that share cookies with the same name should agree on their
-   expanded value).
+   Both PPX kinds support the following optional field:
+
+   .. describe:: (cookies (<name> <value>) ...)
+
+      Passes named cookies to the PPX driver. Each ``<value>`` is a string
+      that can contain :doc:`/concepts/variables`. Dune expands them for each
+      preprocessor invocation. Libraries that request the same cookie must
+      agree on its expanded value.
 
 .. describe:: (ppx_runtime_libraries (<library-names>))
 
@@ -236,13 +238,31 @@ order to declare a multi-directory library, you need to use the
 
 .. describe:: (ppx.driver (main <function>) <optional-fields>)
 
-   Declares the library as a PPX driver. Dune generates an executable that
-   calls ``<function> ()`` to run the rewriters specified in
-   :doc:`/reference/preprocessing-spec`.
+   Declares the library as a PPX driver. The three flag fields use the
+   :doc:`/reference/ordered-set-language`.
 
-   Use ``flags`` for preprocessing, ``as_ppx_flags`` for staged preprocessing
-   (since Dune 1.2), and ``lint_flags`` for linting. The ``replaces`` field
-   lists other drivers that this driver supersedes.
+   .. describe:: (main <function>)
+
+      Dune generates an executable that calls ``<function> ()`` to run the
+      rewriters specified in :doc:`/reference/preprocessing-spec`.
+
+   .. describe:: (flags <driver-flags>)
+
+      Flags passed to the driver for preprocessing with ``pps``.
+
+   .. describe:: (as_ppx_flags <driver-flags>)
+
+      .. versionadded:: 1.2
+
+      Flags passed to the driver for staged preprocessing with ``staged_pps``.
+
+   .. describe:: (lint_flags <driver-flags>)
+
+      Flags passed to the driver for linting.
+
+   .. describe:: (replaces <library-names>)
+
+      Lists the other PPX driver libraries that this driver supersedes.
 
 .. describe:: (virtual_deps (<opam-packages>))
 

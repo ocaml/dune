@@ -43,15 +43,11 @@ A package that conditionally depends on packages depending on the OS:
   
   Additionally, some packages will only be built on specific platforms.
   
-  arch = arm64; os = linux:
-  - linux-only.0.0.1
-  
-  arch = arm64; os = macos:
-  - macos-only.0.0.1
-  
+  arch = arm64; os = linux
   arch = x86_64; os = linux:
   - linux-only.0.0.1
   
+  arch = arm64; os = macos
   arch = x86_64; os = macos:
   - macos-only.0.0.1
 

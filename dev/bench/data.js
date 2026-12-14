@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797221204458,
+  "lastUpdate": 1797221400302,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520299,6 +520299,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4352012777333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b69055ce776e99ca1a61c534b0484e22f5d761c7",
+          "message": "test(merlin): follow a dynamic copy through another rule (#17965)\n\nCover a copy# through a dynamically chosen intermediate file. Related to #17914 and #17916.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T03:58:05Z",
+          "tree_id": "33ccdf566c75557c52a3920e7115fc9b3aba07bd",
+          "url": "https://github.com/ocaml/dune/commit/b69055ce776e99ca1a61c534b0484e22f5d761c7"
+        },
+        "date": 1797221399884,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 37.840347391213335,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3633346743866667,
             "unit": "seconds"
           }
         ]

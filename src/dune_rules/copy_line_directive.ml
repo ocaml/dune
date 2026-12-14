@@ -5,7 +5,7 @@ type kind =
   | Fallback
 
 type copy =
-  { src : Path.t Action_builder.t
+  { src : Path.Build.t option Action_builder.t
   ; dst : Path.Build.t Action_builder.t
   ; kind : kind
   ; known : bool
@@ -49,7 +49,7 @@ let origins ~(targets : Targets.Validated.t) copies =
       ~init:(empty, empty)
       ~f:(fun (temps, outputs) (kind, src, dst, output) ->
         let origin =
-          match Path.as_in_build_dir src with
+          match src with
           | None -> None
           | Some path
             when kind = Fallback && not (Path.Build.equal path (remove_extension dst)) ->

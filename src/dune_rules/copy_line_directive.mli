@@ -5,7 +5,7 @@ type kind =
   | Fallback
 
 type copy =
-  { src : Path.t Action_builder.t
+  { src : Path.Build.t option Action_builder.t
   ; dst : Path.Build.t Action_builder.t
   ; kind : kind
   ; known : bool
@@ -19,7 +19,7 @@ val remove_extension : Path.Build.t -> Path.Build.t
     outputs and bypassing temporary or subsequently overwritten files. *)
 val origins
   :  targets:Targets.Validated.t
-  -> (kind * Path.t * Path.Build.t) list
+  -> (kind * Path.Build.t option * Path.Build.t) list
   -> link option Path.Build.Map.t
 
 module DB : sig

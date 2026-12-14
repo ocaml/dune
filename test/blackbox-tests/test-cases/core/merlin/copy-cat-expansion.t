@@ -1,5 +1,5 @@
-A single cat argument may expand to one or several paths. Merlin loses
-the fallback mapping even when exactly one path is selected.
+A single cat argument may expand to one or several paths. Only a
+single path forwards the fallback mapping.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -22,8 +22,8 @@ the fallback mapping even when exactly one path is selected.
   let value = 44
   let extra = 1
   $ query_ocaml_merlin_pp first.txt | grep -E 'ERROR|UNIT_NAME'
-  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ query_ocaml_merlin_pp second.txt | grep -E 'ERROR|UNIT_NAME'
-  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo__Bar)
   $ query_ocaml_merlin_pp third.txt | grep -E 'ERROR|UNIT_NAME'
   ((ERROR "No config found for file third.txt. Try calling 'dune build'."))

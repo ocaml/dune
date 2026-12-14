@@ -588,6 +588,11 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
         ~value:(E.string value)
         (let+ t = expand t in
          fun ~value -> Action.Full.map t ~f:(fun t -> O.Setenv (var, value, t))))
+  | Redirect_out (((Stdout | Outputs) as outputs), dst, perm, Cat [ src ])
+    when not (String_with_vars.has_pforms src) ->
+    (* A variable can expand to several files. Only a single input is a copy. *)
+    let+ src, dst = E.copy Fallback src dst in
+    Action.Full.make (O.Redirect_out (outputs, dst, perm, O.Cat [ src ]))
   | Redirect_out (outputs, fn, perm, t) ->
     let+ fn = E.target fn
     and+ t = expand t in

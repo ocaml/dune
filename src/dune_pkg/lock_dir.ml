@@ -1770,17 +1770,7 @@ let check_if_solved_for_platform ({ solved_for_platforms; _ } : t) ~platform =
         ~hints:
           [ Pp.text "Try adding the following to dune-workspace:"
           ; (let open Dune_sexp in
-             let suggested_env =
-               let variables_to_keep =
-                 (* These variables have the most impact on solutions. Leave
-                    out other variables like distro and version as they often
-                    don't contribute to solutions and just bloat the config and
-                    increase solve times for no benefit. *)
-                 Package_variable_name.Set.of_list
-                   [ Package_variable_name.arch; Package_variable_name.os ]
-               in
-               Solver_env.Variables.remove_all_except platform variables_to_keep
-             in
+             let suggested_env = Solver_env.Variables.default_platform platform in
              let sexp_for_dune_workspace =
                List
                  [ Atom (Atom.of_string "lock_dir")

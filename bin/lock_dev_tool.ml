@@ -72,9 +72,7 @@ let compiler_pins = Memo.O.(Pkg.Lock.project_pins >>| Pin.DB.filter_compilers)
 let solve ~dev_tool ~local_packages =
   let open Memo.O in
   let* solver_env_from_current_system =
-    Pkg.Pkg_common.poll_solver_env_from_current_system ()
-    |> Memo.of_reproducible_fiber
-    >>| Option.some
+    Pkg.Pkg_common.poll_solver_env_from_current_system () |> Memo.of_reproducible_fiber
   and* workspace = Workspace.workspace ()
   and* compiler_pins = compiler_pins
   and* dune_version = Source_tree.root_dune_version () in

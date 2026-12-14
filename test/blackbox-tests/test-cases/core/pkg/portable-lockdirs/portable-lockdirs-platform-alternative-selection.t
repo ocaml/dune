@@ -53,15 +53,11 @@ The common package accepts either implementation:
   
   Additionally, some packages will only be built on specific platforms.
   
-  arch = arm64; os = linux:
-  - linux-impl.0.0.1
-  
-  arch = arm64; os = macos:
-  - macos-impl.0.0.1
-  
+  arch = arm64; os = linux
   arch = x86_64; os = linux:
   - linux-impl.0.0.1
   
+  arch = arm64; os = macos
   arch = x86_64; os = macos:
   - macos-impl.0.0.1
 

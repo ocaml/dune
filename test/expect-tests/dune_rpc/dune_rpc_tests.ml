@@ -7,7 +7,6 @@ open Common
 open Drpc
 
 let () = Printexc.record_backtrace false
-let () = Log.init No_log_file
 
 let init ?(id = Id.make (Csexp.Atom "test-client")) ?(version = 1, 1) () =
   { Initialize.Request.dune_version = version

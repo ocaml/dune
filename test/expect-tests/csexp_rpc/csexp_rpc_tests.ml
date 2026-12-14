@@ -419,3 +419,40 @@ let%expect_test "csexp server stop after serve releases tcp port" =
   print_endline "rebound";
   [%expect {| rebound |}]
 ;;
+
+let%expect_test "csexp session handles malformed syntax" =
+  let test_malformed payload =
+    let run () =
+      let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+      let fd = Fd.unsafe_of_unix_file_descr fd1 in
+      let session = Session.of_fd fd in
+      let* res = Fiber.collect_errors (fun () -> Session.read session) in
+      (match res with
+       | Ok None -> printfn "%S -> Ok None (closed=%b)" payload (Fd.is_closed fd)
+       | Ok (Some sexp) -> printfn "%S -> Ok (Some %s)" payload (Csexp.to_string sexp)
+       | Error exns ->
+         List.iter exns ~f:(fun { Exn_with_backtrace.exn; _ } ->
+           printfn
+             "%S -> raised %s (closed=%b)"
+             payload
+             (Printexc.to_string exn)
+             (Fd.is_closed fd)));
+      let+ () = Session.close session in
+      Unix.close fd2
+    in
+    run_scheduler run
+  in
+  let old_verbose = !Log.verbose in
+  Exn.protect
+    ~f:(fun () ->
+      Log.verbose := true;
+      test_malformed ")";
+      test_malformed "x")
+    ~finally:(fun () -> Log.verbose := old_verbose);
+  [%expect
+    {|
+    ")" -> raised Csexp.Make(Sexp).Parser.Parse_error("right parenthesis without matching left parenthesis") (closed=false)
+    "x" -> raised Csexp.Make(Sexp).Parser.Parse_error("invalid character 'x', expected '(', ')' or '0'..'9'") (closed=false)
+    |}]
+;;

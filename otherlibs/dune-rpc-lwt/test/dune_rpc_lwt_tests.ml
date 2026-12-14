@@ -777,3 +777,22 @@ let%expect_test "V1 build, runtest, promote_many, and running_jobs" =
     success
     |}]
 ;;
+
+let%expect_test "Fiber.fork_and_join_unit runs left when right raises synchronously" =
+  let left_ran = ref false in
+  let err =
+    Lwt_main.run
+      (Lwt.catch
+         (fun () ->
+            Dune_rpc_lwt.V1.Private.Fiber.fork_and_join_unit
+              (fun () ->
+                 let+ () = Lwt.pause () in
+                 left_ran := true)
+              (fun () -> failwith "sync boom"))
+         (function
+           | Failure msg -> Lwt.return msg
+           | exn -> Lwt.fail exn))
+  in
+  printfn "left_ran=%b err=%s" !left_ran err;
+  [%expect {| left_ran=false err=sync boom |}]
+;;

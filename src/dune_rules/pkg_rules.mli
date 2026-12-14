@@ -32,6 +32,20 @@ val which
   -> Filename.t
   -> Path.t option Memo.t
 
+(** [tool_group_binaries ctx group] are the programs installed by the tools
+    that [group] lists, keyed by name. Programs that only come from the
+    dependencies of those tools are left out. Asking for them builds the
+    tools. *)
+val tool_group_binaries
+  :  Context_name.t
+  -> Workspace.Tool_group.t
+  -> Path.t Filename.Map.t Memo.t
+
+(** [tool_group_env ctx group] is the environment the tools of [group] expect
+    to run in: the variables set by the tools' packages and by everything
+    they depend on, including the packages shared with the context. *)
+val tool_group_env : Context_name.t -> Workspace.Tool_group.t -> Env.t Memo.t
+
 (** [env_for_packages ~packages context] is an env holding environment
     variables constructed from the [packages] in the lock directory. Only those
     packages are included, not their dependencies. [All] means the whole lock

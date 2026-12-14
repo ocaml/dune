@@ -2440,6 +2440,25 @@ let tool_binaries name ~packages =
   binaries
 ;;
 
+let tool_group_pkgs ctx (group : Workspace.Tool_group.t) =
+  let universe = Package_universe.Tool_group (ctx, Workspace.Tool_group.name group) in
+  let* db = DB.get universe in
+  Memo.parallel_map group.tools ~f:(fun (loc, (dep : Dune_lang.Package_dependency.t)) ->
+    Resolve.resolve db loc dep.name universe)
+;;
+
+let tool_group_binaries ctx group =
+  let+ { binaries; dep_info = _ } =
+    tool_group_pkgs ctx group >>= Action_expander.Artifacts_and_deps.of_closure
+  in
+  binaries
+;;
+
+let tool_group_env ctx group =
+  let+ pkgs = tool_group_pkgs ctx group in
+  Pkg.top_closure pkgs |> Pkg.build_env_of_deps |> Value_list_env.to_env
+;;
+
 let ocamlpath universe =
   let+ all_project_deps = all_deps universe in
   let env = Pkg.build_env_of_deps all_project_deps in

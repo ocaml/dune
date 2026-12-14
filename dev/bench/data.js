@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797290182469,
+  "lastUpdate": 1797290367847,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521217,6 +521217,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.41215536232000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "164b1a710ff9d7577ff0a5dcf762e6421002c493",
+          "message": "test: replace a read-only promoted file when its input changes (#18051)\n\nMake the promoted copy read-only and rebuild after changing the input.\nOn Windows before OCaml 5.6, check that the rename fails and the\noriginal copy remains intact. Elsewhere, check that the copy is\nreplaced. #18047 makes replacement succeed on all platforms.",
+          "timestamp": "2026-12-14T23:07:18Z",
+          "tree_id": "6d96a362177d73cc7a11a464ac186f33d0595873",
+          "url": "https://github.com/ocaml/dune/commit/164b1a710ff9d7577ff0a5dcf762e6421002c493"
+        },
+        "date": 1797290367431,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 36.273850731993335,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.35210677442666666,
             "unit": "seconds"
           }
         ]

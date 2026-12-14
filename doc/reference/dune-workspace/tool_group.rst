@@ -60,6 +60,11 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
          everything they depend on. At least one package is required when the
          field is present.
 
+``dune tools lock <name>`` solves a group and writes its lock directory to
+``_build/.dev-tools.locks/<name>``. A group that inherits a context prefers the
+versions locked by that context, and its lock directory only contains the
+packages that differ from the context's.
+
 Example:
 
 .. code:: dune

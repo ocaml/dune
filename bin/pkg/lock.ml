@@ -144,11 +144,19 @@ let pp_solve_error (message, platforms) =
   |> Pp.vbox
 ;;
 
+type lock_dir_request =
+  { lock_dir : Workspace.Lock_dir.t
+  ; provided : Dune_pkg.Resolved_package.t Package_name.Map.t
+  ; parent : Dune_pkg.Lock_dir.Pkg.t Package_name.Map.t
+  }
+
 let solve_lock_dir
       (workspace : Workspace.t)
       ~dune_version
       ~local_packages
       ~project_pins
+      ~provided_packages
+      ~parent_packages
       ~print_perf_stats
       ~portable_lock_dir
       version_preference
@@ -217,6 +225,8 @@ let solve_lock_dir
          ~from_context:lock_dir.version_preference)
       repos
       ~pins
+      ~provided_packages
+      ~parent_packages
       ~local_packages:
         (Package_name.Map.map local_packages ~f:Dune_pkg.Local_package.for_solver)
       ~constraints:lock_dir.constraints
@@ -282,22 +292,29 @@ let solve
      effects after performing validation so that if materializing any
      lockdir would fail then no side effect takes place. *)
   (let+ errors, solutions =
-     let progress_indicator =
-       List.map lock_dirs ~f:Progress_indicator.Per_lockdir.create
+     let requests =
+       List.map lock_dirs ~f:(fun request ->
+         request, Progress_indicator.Per_lockdir.create request.lock_dir)
      in
-     let overlay = Progress_indicator.add_overlay progress_indicator in
+     let overlay = Progress_indicator.add_overlay (List.map ~f:snd requests) in
      let+ result =
        Fiber.finalize_now
          ~finally:(fun () -> Console.Status_line.remove_overlay overlay)
          (fun () ->
             Fiber.parallel_map
-              progress_indicator
-              ~f:(fun { Progress_indicator.Per_lockdir.lock_dir; state } ->
+              requests
+              ~f:
+                (fun
+                  ( { lock_dir = _; provided; parent }
+                  , { Progress_indicator.Per_lockdir.lock_dir; state } )
+                ->
                 solve_lock_dir
                   workspace
                   ~dune_version
                   ~local_packages
                   ~project_pins
+                  ~provided_packages:provided
+                  ~parent_packages:parent
                   ~print_perf_stats
                   ~portable_lock_dir
                   version_preference
@@ -365,7 +382,12 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
   in
   let lock_dirs =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
-    |> List.map ~f:(fun path -> Workspace.lock_dir workspace (Path.source path))
+    |> List.map ~f:(fun path ->
+      (* Provided packages is empty here, it's only populated for tools *)
+      { lock_dir = Workspace.lock_dir workspace (Path.source path)
+      ; provided = Package_name.Map.empty
+      ; parent = Package_name.Map.empty
+      })
   in
   solve
     workspace

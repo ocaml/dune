@@ -23,5 +23,12 @@ let doc = "Command group for wrapped tools."
 let info = Cmd.info ~doc "tools"
 
 let group =
-  Cmd.group info [ exec; Tools_common.install_command; which; Tools_common.env_command ]
+  Cmd.group
+    info
+    [ exec
+    ; Tools_common.install_command
+    ; which
+    ; Tools_common.env_command
+    ; Tool_group_lock.command
+    ]
 ;;

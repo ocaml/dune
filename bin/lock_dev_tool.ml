@@ -81,7 +81,12 @@ let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_p
          ~project_pins
          ~solver_env_from_current_system
          ~version_preference:None
-         ~lock_dirs:[ lock_dir ]
+         ~lock_dirs:
+           [ { Pkg.Lock.lock_dir
+             ; provided = Package_name.Map.empty
+             ; parent = Package_name.Map.empty
+             }
+           ]
          ~print_perf_stats:false
          ~portable_lock_dir:false
   in

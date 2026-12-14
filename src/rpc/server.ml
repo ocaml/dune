@@ -860,6 +860,15 @@ module Lifecycle = struct
     | count -> Pp.textf "[rpc %d]" count
   ;;
 
+  let stop t =
+    Fiber.finalize_now
+      (fun () ->
+         Fiber.finalize
+           (fun () -> Csexp_rpc.Server.stop t.server)
+           ~finally:(fun () -> close_all t.active_sessions))
+      ~finally:(fun () -> Rpc_registry.cleanup t.registry)
+  ;;
+
   let run t handler =
     let run_server () =
       let* sessions = Csexp_rpc.Server.serve t.server in
@@ -871,23 +880,12 @@ module Lifecycle = struct
            Fiber.with_error_handler run_server ~on_error:(fun exn ->
              print_uncaught_rpc_error exn;
              Exn_with_backtrace.reraise exn))
-        ~finally:(fun () ->
-          Fiber.finalize_now
-            (fun () -> close_all t.active_sessions)
-            ~finally:(fun () -> Rpc_registry.cleanup t.registry))
+        ~finally:(fun () -> stop t)
     in
     let section =
       Console.Status_line.add_section (Live (fun () -> pp_active_sessions t))
     in
     Fiber.finalize_now run_with_cleanup ~finally:(fun () ->
       Console.Status_line.remove_section section)
-  ;;
-
-  let stop t =
-    Fiber.finalize_now
-      (fun () ->
-         let* () = Csexp_rpc.Server.stop t.server in
-         close_all t.active_sessions)
-      ~finally:(fun () -> Rpc_registry.cleanup t.registry)
   ;;
 end

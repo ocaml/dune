@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797265142459,
+  "lastUpdate": 1797265415606,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520741,6 +520741,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.47920176785333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c222c8ec4d6aa47e77dd177f392ec8da54fedcc4",
+          "message": "refactor(stdune): return structured results from Io.with_file_in and Io.with_lexbuf_from_file (#17928)\n\nFollow-up to #17926. Adds `Io.with_file_in` and\n`Io.with_lexbuf_from_file` returning `('a, [ `Not_found | `Is_a_dir |\n`Other of exn ]) result`:\n\n- Catches open errors and `Sys_error` raised during `~f` (classifying\n`Is_a_dir` on read without adding syscalls to the happy path), while\npropagating non-`Sys_error` exceptions from `~f` and closing the channel\noutside the error-catching block.\n- Simplifies `Io.lines_of_file` and `Io.read_file_text` to reuse\n`with_file_in`.\n- Updates `run_with_path.ml` (drops `exception Sys_error _`),\n`persistent.ml` (drops `Fpath.exists`), and `dune_init.ml` (drops\n`Fpath.exists` and `Fpath.is_directory`).\n- Adds expect tests in `io_tests.ml`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T00:08:35+08:00",
+          "tree_id": "90d9425ffb0ca246f4523497a4025fb2d7a6bb56",
+          "url": "https://github.com/ocaml/dune/commit/c222c8ec4d6aa47e77dd177f392ec8da54fedcc4"
+        },
+        "date": 1797265414189,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.42474663276,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43051874020666664,
             "unit": "seconds"
           }
         ]

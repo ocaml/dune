@@ -794,5 +794,5 @@ let%expect_test "Fiber.fork_and_join_unit runs left when right raises synchronou
            | exn -> Lwt.fail exn))
   in
   printfn "left_ran=%b err=%s" !left_ran err;
-  [%expect {| left_ran=false err=sync boom |}]
+  [%expect {| left_ran=true err=sync boom |}]
 ;;

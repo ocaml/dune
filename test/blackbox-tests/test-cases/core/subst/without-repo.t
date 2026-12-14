@@ -59,6 +59,17 @@ An incomplete watermark at EOF must survive unchanged in every scanner state.
   >   cmp tail expected
   > done
 
+Substitution refuses to overwrite a hand-written read-only source.
+
+  $ echo '%%NAME%%' > README
+  $ chmod 444 README
+  $ dune subst
+  Error: open(README): Permission denied
+  [1]
+  $ cat README
+  %%NAME%%
+  $ rm -f README
+
 A known watermark without metadata reports its location even after a newline.
 
   $ cat > missing.txt <<'EOF'

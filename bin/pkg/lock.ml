@@ -201,15 +201,15 @@ let solve_lock_dir
   =
   let open Fiber.O in
   let lock_dir = Workspace.find_lock_dir workspace lock_dir_path in
-  let project_pins, requested_platforms =
+  let project_pins =
     match lock_dir with
-    | None -> project_pins, None
+    | None -> project_pins
     | Some lock_dir ->
       let workspace =
         Pin.DB.Workspace.of_stanza workspace.pins
         |> Pin.DB.Workspace.extract ~names:lock_dir.pins
       in
-      Pin.DB.combine_exn workspace project_pins, lock_dir.solve_for_platforms
+      Pin.DB.combine_exn workspace project_pins
   in
   let solver_env =
     Workspace.Lock_dir.combined_solver_env
@@ -217,23 +217,18 @@ let solve_lock_dir
       ~dune_version
       ~current_system:(Some solver_env_from_current_system)
   in
+  let requested_platforms = Option.bind lock_dir ~f:(fun t -> t.solve_for_platforms) in
   let solve_for_platforms =
-    let solver_env_from_context =
-      Option.bind lock_dir ~f:(fun lock_dir -> lock_dir.solver_env)
+    let platforms =
+      match portable_lock_dir, requested_platforms with
+      | false, _ -> []
+      | true, Some platforms -> platforms
+      | true, None ->
+        [ Dune_pkg.Sys_poll.host_platform_exn solver_env_from_current_system ]
     in
-    match portable_lock_dir with
-    | true ->
-      let solve_for_platforms =
-        match requested_platforms with
-        | Some platforms -> platforms
-        | None -> [ Dune_pkg.Sys_poll.host_platform_exn solver_env_from_current_system ]
-      in
-      (match solver_env_from_context with
-       | Some solver_env_from_context ->
-         List.map solve_for_platforms ~f:(fun platform_env ->
-           Solver_env.Variables.extend solver_env_from_context platform_env)
-       | None -> solve_for_platforms)
-    | false -> []
+    match Option.bind lock_dir ~f:(fun t -> t.solver_env) with
+    | None -> platforms
+    | Some env -> List.map platforms ~f:(Solver_env.Variables.extend env)
   in
   let time_start = Time.now () in
   let* repos =

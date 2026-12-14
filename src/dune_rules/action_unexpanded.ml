@@ -71,9 +71,12 @@ module Action_expander : sig
 
     (* Evaluate a path in a position of dependency, such as in [(cat <dep>)] *)
     val dep : String_with_vars.t -> Path.t t
+    val cat_input : String_with_vars.t -> Path.t list t
 
-    (* Evaluate paths in the position of dependencies, such as in [(cat <deps>)] *)
-    val deps : String_with_vars.t -> Path.t list t
+    val redirect_cat
+      :  String_with_vars.t
+      -> String_with_vars.t
+      -> (Path.t list * Path.Build.t) t
 
     (* Evaluate a path in a position of optional dependency, such as in [(diff
        <dep_if_exists> ...)] *)
@@ -442,7 +445,7 @@ end = struct
         | `Pform _ -> false)
     ;;
 
-    let copy kind src dst env acc =
+    let copy_input kind ~expand ~as_path src dst env acc =
       let track =
         match (kind : Copy_line_directive.kind), String_with_vars.text_only src with
         | Fallback, Some path -> not (String.contains (Filename.basename path) '.')
@@ -450,18 +453,36 @@ end = struct
       in
       let known_src = known_path env src in
       let known_dst = env.infer || known_path env dst in
-      let*! src, acc = dep src env acc in
+      let*! src, acc = expand src env acc in
       let+! dst, acc = target dst env acc in
       let acc =
         if not track
         then acc
         else (
+          let src = Action_builder.map src ~f:as_path in
           let copy =
             Copy_line_directive.{ src; dst; kind; known = known_src && known_dst }
           in
           { acc with copies = copy :: acc.copies })
       in
       Action_builder.both src dst, acc
+    ;;
+
+    let copy kind = copy_input kind ~expand:dep ~as_path:Path.as_in_build_dir
+
+    let cat_input sw env acc =
+      let version = Expander.project env.expander |> Dune_project.dune_version in
+      if version >= (3, 10)
+      then deps sw env acc
+      else map (dep sw) ~f:List.singleton env acc
+    ;;
+
+    let redirect_cat =
+      (* One argument may expand to many paths. A concatenation is a
+         write, but has no single source to forward. *)
+      copy_input Fallback ~expand:cat_input ~as_path:(function
+        | [ src ] -> Path.as_in_build_dir src
+        | _ -> None)
     ;;
 
     let prog_args_and_deps ~force_host sw env acc =
@@ -588,11 +609,9 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
         ~value:(E.string value)
         (let+ t = expand t in
          fun ~value -> Action.Full.map t ~f:(fun t -> O.Setenv (var, value, t))))
-  | Redirect_out (((Stdout | Outputs) as outputs), dst, perm, Cat [ src ])
-    when not (String_with_vars.has_pforms src) ->
-    (* A variable can expand to several files. Only a single input is a copy. *)
-    let+ src, dst = E.copy Fallback src dst in
-    Action.Full.make (O.Redirect_out (outputs, dst, perm, O.Cat [ src ]))
+  | Redirect_out (((Stdout | Outputs) as outputs), dst, perm, Cat [ src ]) ->
+    let+ paths, dst = E.redirect_cat src dst in
+    Action.Full.make (O.Redirect_out (outputs, dst, perm, O.Cat paths))
   | Redirect_out (outputs, fn, perm, t) ->
     let+ fn = E.target fn
     and+ t = expand t in
@@ -615,17 +634,8 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
     let l = List.concat l in
     O.Echo l |> Action.Full.make
   | Cat xs ->
-    A.with_expander (fun expander ->
-      let version = Expander.project expander |> Dune_project.dune_version in
-      let open Action_expander.O in
-      Memo.return
-        (if version >= (3, 10)
-         then
-           let+ xs = A.all (List.map xs ~f:E.deps) in
-           O.Cat (List.concat xs) |> Action.Full.make
-         else
-           let+ xs = A.all (List.map xs ~f:E.dep) in
-           O.Cat xs |> Action.Full.make))
+    let+ xs = A.all (List.map xs ~f:E.cat_input) in
+    O.Cat (List.concat xs) |> Action.Full.make
   | Copy (x, y) ->
     let+ x, y = E.copy Fallback x y in
     O.Copy (x, y) |> Action.Full.make

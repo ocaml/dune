@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797253033622,
+  "lastUpdate": 1797253350532,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520503,6 +520503,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3655066932,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d5bc33a8c96c00e4d15a6c81ba0598aee3ceea10",
+          "message": "nix: update OCaml trunk to fbae40196138 (#17987)\n\nWeekly update of the `ocaml-trunk` flake input used by the\n\"Bootstrap with OCaml trunk (Nix)\" job.",
+          "timestamp": "2026-12-14T12:46:45Z",
+          "tree_id": "b7444f983692c861a019f4fe6b3ab3badee28967",
+          "url": "https://github.com/ocaml/dune/commit/d5bc33a8c96c00e4d15a6c81ba0598aee3ceea10"
+        },
+        "date": 1797253349513,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.496589950693334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.48001999895333336,
             "unit": "seconds"
           }
         ]

@@ -711,3 +711,89 @@ let%expect_test "connect_with_menu closes channel when Chan.read raises" =
   printfn "closed=%b outcome=%s" chan.closed outcome;
   [%expect {| closed=true outcome=Failure("read boom") |}]
 ;;
+
+let%expect_test "on_terminate raising after on_upgrade failure does not kill server" =
+  let client1_id = Id.make (Atom "client-1") in
+  let client2_id = Id.make (Atom "client-2") in
+  let client1_done = Fiber.Ivar.create () in
+  let handler =
+    let on_upgrade session _menu =
+      let id = Initialize.Request.id (Session.initialize session) in
+      if Id.equal id client1_id
+      then (
+        printfn "server: upgrade client-1";
+        raise Dune_util.Report_error.Already_reported)
+      else (
+        printfn "server: upgrade client-2";
+        Fiber.return ())
+    in
+    let on_terminate session =
+      let id = Initialize.Request.id (Session.Stage1.initialize session) in
+      if Id.equal id client1_id
+      then (
+        printfn "server: terminate client-1";
+        raise Dune_util.Report_error.Already_reported)
+      else (
+        printfn "server: terminate client-2";
+        Fiber.return ())
+    in
+    let rpc = Handler.create ~on_init ~on_upgrade ~on_terminate ~version:(1, 1) () in
+    Handler.implement_request rpc decl (fun _ () ->
+      printfn "server: handled client-2 request";
+      Fiber.return ());
+    rpc
+  in
+  let make_init id =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id
+    }
+  in
+  let run =
+    let client1_chan, server1_chan = Chan.create_pair () in
+    let client2_chan, server2_chan = Chan.create_pair () in
+    let sessions = Fiber.Stream.In.of_list [ server1_chan; server2_chan ] in
+    let client1 () =
+      let* (_ : (unit, Exn_with_backtrace.t list) result) =
+        Fiber.collect_errors (fun () ->
+          Drpc.Client.connect_with_menu
+            client1_chan
+            (make_init client1_id)
+            ~private_menu:[ Request decl ]
+            ~f:(fun _ -> Chan.close client1_chan))
+      in
+      Fiber.Ivar.fill client1_done ()
+    in
+    let client2 () =
+      let* () = Fiber.Ivar.read client1_done in
+      Drpc.Client.connect_with_menu
+        client2_chan
+        (make_init client2_id)
+        ~private_menu:[ Request decl ]
+        ~f:(fun client ->
+          let* resp = request_exn client witness () in
+          (match resp with
+           | Ok () -> printfn "client-2: request ok"
+           | Error error -> print_dyn @@ Response.Error.to_dyn error);
+          Chan.close client2_chan)
+    in
+    let server () =
+      let+ () = Drpc.Server.serve sessions (Rpc.Server.make handler) in
+      printfn "server: finished."
+    in
+    Fiber.parallel_iter [ client1; client2; server ] ~f:(fun f -> f ())
+  in
+  (try Scheduler.run (Scheduler.create ()) run with
+   | exn ->
+     let exn = Exn_with_backtrace.capture exn in
+     Format.printf "%a@.@." Exn_with_backtrace.pp_uncaught exn);
+  [%expect
+    {|
+    server: upgrade client-1
+    server: terminate client-1
+    /-----------------------------------------------------------------------
+    | Internal error: Uncaught exception.
+    | Dune_util__Report_error.Already_reported
+    \-----------------------------------------------------------------------
+    |}]
+;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797286531920,
+  "lastUpdate": 1797287186571,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -731250,6 +731250,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8957835671266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "946b7fb4e998ff8012257d47ccd41260bb6bb5ed",
+          "message": "test(pkg): reproduce an install cookie loaded once per dependent package (#18046)\n\nAdds a case to `pkg/install-cookie-load-dedup.t` where two locked\npackages depend on the same package. Each of them currently deserialises\nthat package's install cookie, so the trace records two loads of the\nsame cookie in one build.\n\nThe existing case in the file (two workspace rules with `(deps (package\nbase))`) no longer loads the cookie at all, so nothing demonstrated the\nduplicate loads.\n\nA follow-up PR will memoize the load by cookie path and flip the count\nin this test from 2 to 1.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-14T22:10:29Z",
+          "tree_id": "ebc2c397101c4d694da0be01eebb4be099ba6d04",
+          "url": "https://github.com/ocaml/dune/commit/946b7fb4e998ff8012257d47ccd41260bb6bb5ed"
+        },
+        "date": 1797286711223,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.837832756293333,
             "unit": "seconds"
           }
         ]

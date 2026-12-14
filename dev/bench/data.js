@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797276863572,
+  "lastUpdate": 1797277183110,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521013,6 +521013,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5280879858933334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f5b5d52986a3d7e5f7bb739984dcb8251285e9ad",
+          "message": "test: cover promotion permissions and read-only packaging inputs (#18039)\n\nRecord the permissions of promoted files in a mixed-version workspace\nand after re-promotion. Reproduce the failures of `dune install\n--create-install-files` and `dune subst` on read-only generated files\nahead of revisiting #12519. See #12540 and #12746.",
+          "timestamp": "2026-12-14T19:20:29Z",
+          "tree_id": "d688877d586a213b12a26e83e4e7dac7a48b0b01",
+          "url": "https://github.com/ocaml/dune/commit/f5b5d52986a3d7e5f7bb739984dcb8251285e9ad"
+        },
+        "date": 1797277181817,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.91634953618,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49346425956000006,
             "unit": "seconds"
           }
         ]

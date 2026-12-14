@@ -103,7 +103,9 @@ changed if desired.
       creating the lock directory. Each platform consists of a sequence of
       ``(<name> <value>)`` pairs, as in ``solver_env``.
 
-      If not specified defaults to:
+      By default, ``dune pkg lock`` solves only for the current architecture
+      and operating system. It still uses the portable lock format. To share it
+      across platforms, list all of them explicitly. For example:
 
       .. code:: dune
 
@@ -113,5 +115,7 @@ changed if desired.
           ((arch x86_64) (os macos))
           ((arch arm64) (os macos)))
 
-      Building on a platform that is not listed here will fail. To support
-      another platform, add it to this list and run ``dune pkg lock`` again.
+      To use the lock directory on another platform, add it to the list and
+      run ``dune pkg lock`` again. When no lock directory exists, automatic
+      locking during a build always targets the current platform, regardless
+      of this setting.

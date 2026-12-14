@@ -44,7 +44,7 @@ missing lock directories produce no errors:
 
   $ dune pkg validate-lockdir --all
   Failed to parse lockdir bad.lock:
-  File "bad.lock/lock.dune", line 21, characters 0-7:
+  File "bad.lock/lock.dune", line 15, characters 0-7:
   Error: S-expression of the form (<name> <values>...) expected
   
   Error: Some lockdirs do not contain solutions for local packages:
@@ -60,7 +60,7 @@ from the readable one:
 
   $ dune describe pkg list-locked-dependencies --all
   Warning: Failed to parse lockdir bad.lock:
-  File "bad.lock/lock.dune", line 21, characters 0-7:
+  File "bad.lock/lock.dune", line 15, characters 0-7:
   Error: S-expression of the form (<name> <values>...) expected
   
   Dependencies of local packages locked in good.lock
@@ -90,12 +90,12 @@ Outdated fails on missing and unreadable lock directories:
   [1]
 
   $ dune pkg outdated --all
-  File "bad.lock/lock.dune", line 21, characters 0-7:
-  21 | garbage
+  File "bad.lock/lock.dune", line 15, characters 0-7:
+  15 | garbage
        ^^^^^^^
   Error: S-expression of the form (<name> <values>...) expected
-  File "bad2.lock/lock.dune", line 21, characters 0-7:
-  21 | garbage
+  File "bad2.lock/lock.dune", line 15, characters 0-7:
+  15 | garbage
        ^^^^^^^
   Error: S-expression of the form (<name> <values>...) expected
   Error: dune.lock/lock.dune: No such file or directory
@@ -109,12 +109,12 @@ Describe pkg lock also fails on missing and unreadable lock directories:
   [1]
 
   $ dune describe pkg lock --all
-  File "bad.lock/lock.dune", line 21, characters 0-7:
-  21 | garbage
+  File "bad.lock/lock.dune", line 15, characters 0-7:
+  15 | garbage
        ^^^^^^^
   Error: S-expression of the form (<name> <values>...) expected
-  File "bad2.lock/lock.dune", line 21, characters 0-7:
-  21 | garbage
+  File "bad2.lock/lock.dune", line 15, characters 0-7:
+  15 | garbage
        ^^^^^^^
   Error: S-expression of the form (<name> <values>...) expected
   Error: dune.lock/lock.dune: No such file or directory

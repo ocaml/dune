@@ -180,7 +180,7 @@ module Lock_dir = struct
             ~hints:
               [ Pp.text
                   "Specify at least one platform here, or remove this field to solve for \
-                   the default platforms."
+                   the current platform."
               ]
         | _ -> platforms
       in

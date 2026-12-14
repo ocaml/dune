@@ -1419,7 +1419,10 @@ module Write_disk = struct
     | _, Error e -> raise_user_error_on_check_existance dst e
   ;;
 
-  type t = unit -> unit
+  type t =
+    { previous_platforms : Solver_env.Variables.t list
+    ; commit : unit -> unit
+    }
 
   let prepare
         ~portable_lock_dir
@@ -1437,7 +1440,7 @@ module Write_disk = struct
     let remove_hidden_dir_if_exists () =
       safely_remove_lock_dir_if_exists_thunk lock_dir_hidden ()
     in
-    let _, rename_old_lock_dir_to_hidden =
+    let previous, rename_old_lock_dir_to_hidden =
       safely_rename_lock_dir_thunk ~dst:lock_dir_hidden lock_dir_path_external
     in
     let build lock_dir_path =
@@ -1478,7 +1481,12 @@ module Write_disk = struct
     in
     match Path.parent lock_dir_path_external with
     | Some parent_dir ->
-      fun () ->
+      let previous_platforms =
+        match previous with
+        | Some { solved_for_platforms = Some (_, platforms); _ } -> platforms
+        | _ -> []
+      in
+      let commit () =
         Log.log (fun () ->
           let pkgs =
             lock_dir.packages
@@ -1496,12 +1504,15 @@ module Write_disk = struct
             ]);
         Path.mkdir_p parent_dir;
         Temp.with_temp_dir ~parent_dir ~prefix:"dune" ~suffix:"lock" ~f:build
+      in
+      { previous_platforms; commit }
     | None ->
       User_error.raise
         [ Pp.textf "Temporary directory can't be created by deriving the lock dir path" ]
   ;;
 
-  let commit t = t ()
+  let previous_platforms t = t.previous_platforms
+  let commit t = t.commit ()
 end
 
 module Make_load (Io : sig

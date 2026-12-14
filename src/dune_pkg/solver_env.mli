@@ -36,18 +36,13 @@ module Variables : sig
   val pp_oneline : t -> 'a Pp.t
   val unset_multi : t -> Package_variable_name.Set.t -> t
 
-  (** Keep only the architecture and OS so that a default lock directory
-      works across distributions and OS versions. *)
-  val default_platform : t -> t
-
   (** [remove_all_except_platform_specific t] is [t] with only the bindings that
       are platform-specific. *)
   val remove_all_except_platform_specific : t -> t
 
-  (** A list of environments comprising the most common platforms. Dune will
-      solve dependencies for these platforms unless alternative platforms are
-      specified in dune-workspace. *)
-  val popular_platform_envs : t list
+  (** Keep only the architecture and OS so that a default lock directory
+      works across distributions and OS versions. *)
+  val default_platform : t -> t
 
   (** [to_env t] is the opam filter environment binding the global variables
       of [t], and nothing else. *)

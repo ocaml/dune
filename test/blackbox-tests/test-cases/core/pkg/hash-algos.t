@@ -73,13 +73,7 @@ strongest checksum to the lockfile for this package.
   
   (solved_for_platforms
    ((arch x86_64)
-    (os linux))
-   ((arch arm64)
-    (os linux))
-   ((arch x86_64)
-    (os macos))
-   ((arch arm64)
-    (os macos)))
+    (os linux)))
   (version 0.0.1)
   
   (source

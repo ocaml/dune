@@ -48,6 +48,11 @@ A macOS build can autolock without a Linux solution (#17127).
   $ create_mock_repo
   $ enable_pkg
   $ DUNE_CONFIG__OS=macos dune build
+  $ DUNE_CONFIG__OS=macos dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - foo.0.0.1
 
 A package required on only one of several requested platforms must still name
 that platform when it cannot be selected anywhere:

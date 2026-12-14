@@ -142,6 +142,51 @@ let pp_solve_error (message, platforms) =
   |> Pp.vbox
 ;;
 
+let warn_if_platform_changed ~lock_dir_path ~previous ~platform =
+  let dropped =
+    List.filter previous ~f:(fun old ->
+      not (Solver_env.Variables.is_subset platform ~of_:old))
+  in
+  if not (List.is_empty dropped)
+  then (
+    let platforms =
+      let open Dune_sexp in
+      List
+        (Atom (Atom.of_string "solve_for_platforms")
+         :: List.map (platform :: dropped) ~f:Solver_env.Variables.encode)
+    in
+    let command =
+      if Path.equal lock_dir_path (Path.source Dune_rules.Lock_dir.default_source_path)
+      then "dune pkg lock"
+      else "dune pkg lock " ^ String.quote_for_shell (Path.to_string lock_dir_path)
+    in
+    let hint =
+      if
+        Solver_env.Variables.equal
+          platform
+          (Solver_env.Variables.default_platform platform)
+      then Pp.text "To keep all platforms, add this to lock_dir in dune-workspace:"
+      else
+        Pp.text
+          "To keep all platforms, move platform settings from solver_env into this field \
+           of lock_dir in dune-workspace:"
+    in
+    User_warning.emit
+      [ Pp.concat
+          [ Pp.textf
+              "Default platform for %s changed to "
+              (Path.to_string_maybe_quoted lock_dir_path)
+          ; Solver_env.Variables.pp_oneline platform
+          ; Pp.text "."
+          ]
+      ]
+      ~hints:
+        [ hint
+        ; Dune_sexp.pp platforms
+        ; Pp.concat [ Pp.text "Then rerun "; User_message.command command; Pp.text "." ]
+        ])
+;;
+
 let solve_lock_dir
       workspace
       ~dune_version
@@ -181,7 +226,7 @@ let solve_lock_dir
       let solve_for_platforms =
         match requested_platforms with
         | Some platforms -> platforms
-        | None -> Solver_env.Variables.popular_platform_envs
+        | None -> [ Dune_pkg.Sys_poll.host_platform_exn solver_env_from_current_system ]
       in
       (match solver_env_from_context with
        | Some solver_env_from_context ->
@@ -266,9 +311,20 @@ let solve_lock_dir
     in
     progress_state := None;
     let+ lock_dir = Lock_dir.compute_missing_checksums ~pinned_packages lock_dir in
-    Ok
-      ( Lock_dir.Write_disk.prepare ~portable_lock_dir ~lock_dir_path ~files lock_dir
-      , summary_message )
+    let write =
+      Lock_dir.Write_disk.prepare ~portable_lock_dir ~lock_dir_path ~files lock_dir
+    in
+    let commit () =
+      Lock_dir.Write_disk.commit write;
+      match portable_lock_dir, requested_platforms, snd lock_dir.solved_for_platforms with
+      | true, None, [ platform ] ->
+        warn_if_platform_changed
+          ~lock_dir_path
+          ~previous:(Lock_dir.Write_disk.previous_platforms write)
+          ~platform
+      | _ -> ()
+    in
+    Ok (commit, summary_message)
 ;;
 
 let solve
@@ -345,7 +401,7 @@ let solve
     let write_disk_list, summary_messages = List.split write_disks_with_summaries in
     List.iter summary_messages ~f:Console.print_user_message;
     (* All the file IO side effects happen here: *)
-    List.iter write_disk_list ~f:Lock_dir.Write_disk.commit
+    List.iter write_disk_list ~f:(fun commit -> commit ())
 ;;
 
 let project_pins =

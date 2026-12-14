@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797288034370,
+  "lastUpdate": 1797288239220,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521149,6 +521149,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.48808616586000003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eca53320330610b6bb4bd5d7b3b45cea5e906f72",
+          "message": "test(pkg): cover lock mismatch hints with an incomplete host (#18052)\n\nReproduce the hint that suggests locking for all Linux architectures\nwhen Dune cannot detect the host architecture. This uses an explicit\nOpenBSD lock, independently of autolocking in #18038.",
+          "timestamp": "2026-12-14T22:26:07Z",
+          "tree_id": "8b7b4af5b5e3062fc89177794b454f9bdc0620b2",
+          "url": "https://github.com/ocaml/dune/commit/eca53320330610b6bb4bd5d7b3b45cea5e906f72"
+        },
+        "date": 1797288238810,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 40.017745316479996,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36617271665333334,
             "unit": "seconds"
           }
         ]

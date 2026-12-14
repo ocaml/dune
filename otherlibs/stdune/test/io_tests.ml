@@ -148,6 +148,53 @@ let%expect_test "with_file_in and with_lexbuf_from_file return structured errors
     |}]
 ;;
 
+let%expect_test "file_line and file_lines return structured errors" =
+  let dir = temp_dir ~prefix:"io-file-lines" in
+  let file = Path.relative dir "lines" in
+  let missing = Path.relative dir "missing" in
+  Io.write_lines file [ "one"; "two"; "three" ];
+  let print_line label = function
+    | Ok line -> Printf.printf "%s: Ok %S\n" label line
+    | Error `Not_found -> Printf.printf "%s: Not_found\n" label
+    | Error `Is_a_dir -> Printf.printf "%s: Is_a_dir\n" label
+    | Error `End_of_file -> Printf.printf "%s: End_of_file\n" label
+    | Error (`Other _) -> Printf.printf "%s: Other\n" label
+  in
+  let print_lines label = function
+    | Ok lines ->
+      let formatted =
+        List.map lines ~f:(fun (n, s) -> Printf.sprintf "%s:%s" n s)
+        |> String.concat ~sep:"; "
+      in
+      Printf.printf "%s: Ok [%s]\n" label formatted
+    | Error `Not_found -> Printf.printf "%s: Not_found\n" label
+    | Error `Is_a_dir -> Printf.printf "%s: Is_a_dir\n" label
+    | Error `End_of_file -> Printf.printf "%s: End_of_file\n" label
+    | Error (`Other _) -> Printf.printf "%s: Other\n" label
+  in
+  Io.file_line file 2 |> print_line "file_line ok";
+  Io.String_path.file_line (Path.to_string file) 3 |> print_line "file_line string_path";
+  Io.file_line file 4 |> print_line "file_line eof";
+  Io.file_line missing 1 |> print_line "file_line missing";
+  Io.file_line dir 1 |> print_line "file_line dir";
+  Io.file_lines file ~start:2 ~stop:3 |> print_lines "file_lines ok";
+  Io.file_lines file ~start:2 ~stop:5 |> print_lines "file_lines eof";
+  Io.file_lines missing ~start:1 ~stop:2 |> print_lines "file_lines missing";
+  Io.file_lines dir ~start:1 ~stop:2 |> print_lines "file_lines dir";
+  [%expect
+    {|
+    file_line ok: Ok "two"
+    file_line string_path: Ok "three"
+    file_line eof: End_of_file
+    file_line missing: Not_found
+    file_line dir: Is_a_dir
+    file_lines ok: Ok [2:two; 3:three]
+    file_lines eof: End_of_file
+    file_lines missing: Not_found
+    file_lines dir: Is_a_dir
+    |}]
+;;
+
 let%expect_test "write_fd returns errors without closing the descriptor" =
   let dir = temp_dir ~prefix:"io-fd" in
   let file = Path.relative dir "file" in

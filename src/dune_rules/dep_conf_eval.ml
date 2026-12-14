@@ -1,6 +1,34 @@
 open Import
 open Action_builder.O
 
+module Static_bindings = struct
+  type t =
+    { all : bool
+    ; names : String.Set.t
+    }
+
+  let simple = function
+    | Dep_conf.File path -> not (String_with_vars.has_pforms path)
+    | _ -> false
+  ;;
+
+  let create deps =
+    Bindings.fold
+      deps
+      ~init:{ all = true; names = String.Set.empty }
+      ~f:(fun binding ({ all; names } as acc) ->
+        match binding with
+        | Unnamed dep -> if simple dep then acc else { acc with all = false }
+        | Named (name, deps) ->
+          if List.for_all deps ~f:simple
+          then { all; names = String.Set.add names name }
+          else { acc with all = false })
+  ;;
+
+  let all t = t.all
+  let mem t name = String.Set.mem t.names name
+end
+
 let make_sandboxing_config config =
   let loc = Dep_conf.Sandbox_config.loc config in
   Dep_conf.Sandbox_config.fold config ~init:[] ~f:(fun kind acc ->

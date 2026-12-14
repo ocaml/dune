@@ -2,6 +2,15 @@
 
 open Import
 
+(** Bindings that can be expanded without reading generated files. *)
+module Static_bindings : sig
+  type t
+
+  val create : Dep_conf.t Bindings.t -> t
+  val all : t -> bool
+  val mem : t -> string -> bool
+end
+
 (** Evaluates unnamed dependency specifications. The returned builder both
     registers the rule's dependencies (as a side effect of evaluation) and
     produces an [Env.t] augmentation that callers should fold into the action

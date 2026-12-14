@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797267720027,
+  "lastUpdate": 1797268251309,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -730746,6 +730746,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.718648936993333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8524b3b2816de275af13d88d7dd400ab5a336fa5",
+          "message": "fix(dune-rpc-lwt): use Lwt.apply on both branches of Fiber.fork_and_join_unit (#18015)\n\nEvaluate x () before y () and wrap both calls in Lwt.apply so a\nsynchronous exception in either thunk turns into a rejected promise\nand both branches are always started and awaited by Lwt.both.\n\nBefore:\n  Lwt.both (x ()) (y ())   (* y () raises sync -> x () never runs *)\n\nAfter:\n  let px = Lwt.apply x () in\n  let py = Lwt.apply y () in\n  Lwt.both px py >|= snd\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T00:47:53+08:00",
+          "tree_id": "20e88cc5c7375a3c555e28cfa5d590908634877b",
+          "url": "https://github.com/ocaml/dune/commit/8524b3b2816de275af13d88d7dd400ab5a336fa5"
+        },
+        "date": 1797267980717,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.64917364774,
             "unit": "seconds"
           }
         ]

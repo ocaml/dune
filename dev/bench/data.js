@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797229131974,
+  "lastUpdate": 1797230254176,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -729990,6 +729990,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.4447844965266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8a6c9e0809a0792e1a536b34c4e97657b6ff09b7",
+          "message": "test(merlin): reproduce stale mappings after switching to a dynamic copy (#17969)\n\nReproduce a stale mapping after rebuilding only the configuration. Related to #17916.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T06:26:38Z",
+          "tree_id": "be5d8bd10ca07b629ba2b38075812778d8e612ce",
+          "url": "https://github.com/ocaml/dune/commit/8a6c9e0809a0792e1a536b34c4e97657b6ff09b7"
+        },
+        "date": 1797229787302,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0606652928066667,
             "unit": "seconds"
           }
         ]

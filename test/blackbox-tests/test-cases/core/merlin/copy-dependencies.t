@@ -19,6 +19,8 @@ reads its source path from a separate generated file.
   $ test ! -e _build/default/ml-source
   $ test ! -e _build/default/data-source
   $ test ! -e _build/default/foo.ml
+  $ query_ocaml_merlin_pp input.txt | grep ERROR
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
 
 Building the rule itself still expands both sources.
 
@@ -26,3 +28,7 @@ Building the rule itself still expands both sources.
   $ test -e _build/default/ml-source
   $ test -e _build/default/data-source
   $ test -e _build/default/output.txt
+  $ query_ocaml_merlin_pp input.txt | grep UNIT_NAME
+   (UNIT_NAME foo)
+  $ query_ocaml_merlin_pp data.txt | grep ERROR
+  ((ERROR "No config found for file data.txt. Try calling 'dune build'."))

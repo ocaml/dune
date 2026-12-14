@@ -9,6 +9,14 @@ Merlin follows a copy# through the source chosen by select.
   >  (name foo)
   >  (libraries (select foo.ml from (-> foo.selected.ml))))
   > EOF
+  $ dune build .merlin-conf/lib-foo
+  $ test ! -e _build/default/foo.selected.ml
+  $ test ! -e _build/default/foo.ml
+  $ query_ocaml_merlin_pp input.txt | grep UNIT_NAME
+   (UNIT_NAME foo)
+
+Building the selected module leaves the mapping unchanged.
+
   $ dune build @check foo.ml
   $ query_ocaml_merlin_pp input.txt | grep UNIT_NAME
    (UNIT_NAME foo)

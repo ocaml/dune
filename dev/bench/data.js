@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797260055039,
+  "lastUpdate": 1797260386491,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520639,6 +520639,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.53051508376,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d40f5f675c534d9a61629b5a653b51f0f3b94e73",
+          "message": "test(dune-rpc-lwt): demonstrate Fiber.fork_and_join_unit skipping left on sync raise (#17993)\n\nAdds an expect test in\n`otherlibs/dune-rpc-lwt/test/dune_rpc_lwt_tests.ml` demonstrating that\n`Dune_rpc_lwt.V1.Fiber.fork_and_join_unit f g` evaluates `Lwt.both (f\n()) (g ())` right-to-left in OCaml, so when `g ()` raises synchronously\n(as in `Client.terminate_with_error`), `f ()` (`terminate`) is never\ncalled.\n\nA follow-up PR will invoke both thunks with `Lwt.apply`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-14T22:30:45+08:00",
+          "tree_id": "864952e563a5ba75b563a776766c28d869722aad",
+          "url": "https://github.com/ocaml/dune/commit/d40f5f675c534d9a61629b5a653b51f0f3b94e73"
+        },
+        "date": 1797260385259,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 64.29223285094001,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5218865370866667,
             "unit": "seconds"
           }
         ]

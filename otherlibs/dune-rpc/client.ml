@@ -348,17 +348,12 @@ struct
       Fiber.Ivar.fill ivar `Cancelled
   ;;
 
-  let make_notification
-        (type a)
-        t
-        ({ encode } : a Versioned.notification)
-        (n : a)
-        (k : Call.t -> 'a)
-    : 'a
+  let encode_notification (type a) t ({ encode } : a Versioned.notification) (n : a)
+    : Call.t
     =
     let call = encode n in
     match t.running with
-    | true -> k call
+    | true -> call
     | false ->
       let err =
         let payload = Conv.to_sexp (Conv.record Call.fields) call in
@@ -372,27 +367,27 @@ struct
 
   let notification (type a) t (stg : a Versioned.notification) (n : a) =
     let* () = Fiber.return () in
-    make_notification t stg n (fun call ->
-      let payload = Conv.to_sexp (Conv.record Call.fields) call in
-      let* res = Chan.write t.chan [ Notification call ] in
-      match res with
-      | `Ok -> Fiber.return ()
-      | `Exn exn ->
-        let* () = terminate t (`Exn exn) in
-        raise
-          (Response.Error.E
-             (connection_dead_error
-                ~payload
-                ~message:"connection terminated while sending notification"
-                ()))
-      | `Closed ->
-        let* () = terminate t `Connection_dead in
-        raise
-          (Response.Error.E
-             (connection_dead_error
-                ~payload
-                ~message:"connection terminated while sending notification"
-                ())))
+    let call = encode_notification t stg n in
+    let payload = Conv.to_sexp (Conv.record Call.fields) call in
+    let* res = Chan.write t.chan [ Notification call ] in
+    match res with
+    | `Ok -> Fiber.return ()
+    | `Exn exn ->
+      let* () = terminate t (`Exn exn) in
+      raise
+        (Response.Error.E
+           (connection_dead_error
+              ~payload
+              ~message:"connection terminated while sending notification"
+              ()))
+    | `Closed ->
+      let* () = terminate t `Connection_dead in
+      raise
+        (Response.Error.E
+           (connection_dead_error
+              ~payload
+              ~message:"connection terminated while sending notification"
+              ()))
   ;;
 
   let disconnected t = Fiber.Ivar.read t.chan.disconnected
@@ -488,8 +483,8 @@ struct
     let create client = { client; pending = [] }
 
     let notification t n a =
-      make_notification t.client n a (fun call ->
-        t.pending <- Notification call :: t.pending)
+      let call = encode_notification t.client n a in
+      t.pending <- Notification call :: t.pending
     ;;
 
     let request

@@ -400,29 +400,29 @@ let%expect_test "supports_color" =
     isatty=false NO_COLOR="1"                        -> false
     isatty=false NO_COLOR="0"                        -> false
     isatty=false NO_COLOR=""                         -> false
-    isatty=false FORCE_COLOR="1"                     -> false
-    isatty=false FORCE_COLOR="0"                     -> false
+    isatty=false FORCE_COLOR="1"                     -> true
+    isatty=false FORCE_COLOR="0"                     -> true
     isatty=false FORCE_COLOR=""                      -> false
-    isatty=false NO_COLOR="1" FORCE_COLOR="1"        -> false
-    isatty=false TERM="dumb" FORCE_COLOR="1"         -> false
+    isatty=false NO_COLOR="1" FORCE_COLOR="1"        -> true
+    isatty=false TERM="dumb" FORCE_COLOR="1"         -> true
     isatty=false CLICOLOR="0"                        -> false
     isatty=false CLICOLOR_FORCE="1"                  -> true
     isatty=false CLICOLOR_FORCE="0"                  -> false
-    isatty=false CLICOLOR_FORCE=""                   -> true
+    isatty=false CLICOLOR_FORCE=""                   -> false
     isatty=false NO_COLOR="1" CLICOLOR_FORCE="1"     -> true
-    isatty=false FORCE_COLOR="1" CLICOLOR_FORCE="0"  -> false
-    isatty=false FORCE_COLOR="" CLICOLOR_FORCE="1"   -> true
+    isatty=false FORCE_COLOR="1" CLICOLOR_FORCE="0"  -> true
+    isatty=false FORCE_COLOR="" CLICOLOR_FORCE="1"   -> false
     isatty=true                                      -> true
     isatty=true  TERM="dumb"                         -> false
-    isatty=true  NO_COLOR="1"                        -> true
-    isatty=true  NO_COLOR="0"                        -> true
+    isatty=true  NO_COLOR="1"                        -> false
+    isatty=true  NO_COLOR="0"                        -> false
     isatty=true  NO_COLOR=""                         -> true
     isatty=true  FORCE_COLOR="1"                     -> true
     isatty=true  FORCE_COLOR="0"                     -> true
     isatty=true  FORCE_COLOR=""                      -> true
     isatty=true  NO_COLOR="1" FORCE_COLOR="1"        -> true
-    isatty=true  TERM="dumb" FORCE_COLOR="1"         -> false
-    isatty=true  CLICOLOR="0"                        -> false
+    isatty=true  TERM="dumb" FORCE_COLOR="1"         -> true
+    isatty=true  CLICOLOR="0"                        -> true
     isatty=true  CLICOLOR_FORCE="1"                  -> true
     isatty=true  CLICOLOR_FORCE="0"                  -> true
     isatty=true  CLICOLOR_FORCE=""                   -> true

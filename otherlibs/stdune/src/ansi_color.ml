@@ -474,16 +474,21 @@ let supports_color env isatty =
     match Env.(get env (Var.of_string "TERM")) with
     | Some "dumb" -> false
     | _ -> true
-  and clicolor =
-    match Env.(get env (Var.of_string "CLICOLOR")) with
-    | Some "0" -> false
-    | _ -> true
-  and clicolor_force =
-    match Env.(get env (Var.of_string "CLICOLOR_FORCE")) with
-    | None | Some "0" -> false
-    | _ -> true
+  and no_color =
+    match Env.(get env (Var.of_string "NO_COLOR")) with
+    | None | Some "" -> false
+    | Some _ -> true
+  and force_color =
+    match Env.(get env (Var.of_string "FORCE_COLOR")) with
+    | Some "" -> false
+    | Some _ -> true
+    | None ->
+      (* Deprecated alias of FORCE_COLOR *)
+      (match Env.(get env (Var.of_string "CLICOLOR_FORCE")) with
+       | None | Some "" | Some "0" -> false
+       | Some _ -> true)
   in
-  clicolor_force || (is_smart && clicolor && Lazy.force isatty)
+  force_color || ((not no_color) && is_smart && Lazy.force isatty)
 ;;
 
 let stdout_supports_color =

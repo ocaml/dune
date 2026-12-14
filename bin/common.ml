@@ -1561,15 +1561,12 @@ let command_alias ?orig_name cmd term name =
 
 let envs =
   Cmd.Env.
-    [ info
-        ~doc:
-          "If different than $(b,0), ANSI colors are supported and should be used when \
-           the program isn't piped. If equal to $(b,0), don't output ANSI color escape \
-           codes"
-        "CLICOLOR"
+    [ info ~doc:"If set and non-empty, prevents the addition of ANSI color." "NO_COLOR"
     ; info
-        ~doc:"If different than $(b,0), ANSI colors should be enabled no matter what."
-        "CLICOLOR_FORCE"
+        ~doc:
+          "If set and non-empty, forces the addition of ANSI color. Takes precedence \
+           over $(b,NO_COLOR)."
+        "FORCE_COLOR"
     ; info
         ~doc:"If set, determines the location of all the different caches used by dune."
         "DUNE_CACHE_ROOT"

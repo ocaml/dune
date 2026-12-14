@@ -23,15 +23,15 @@ Without any variable set, the output isn't a tty, so there are no colors:
 FORCE_COLOR forces colors:
 
   $ FORCE_COLOR=1 dune build 2>&1 | tr '\033' '?'
-  File "dune", line 2, characters 0-0:
-  Error: unclosed parenthesis at end of input
+  ?[0;1mFile "dune", line 2, characters 0-0:?[0m
+  ?[1;31mError?[0m: unclosed parenthesis at end of input
   [1]
 
 Any non-empty value forces colors, including 0:
 
   $ FORCE_COLOR=0 dune build 2>&1 | tr '\033' '?'
-  File "dune", line 2, characters 0-0:
-  Error: unclosed parenthesis at end of input
+  ?[0;1mFile "dune", line 2, characters 0-0:?[0m
+  ?[1;31mError?[0m: unclosed parenthesis at end of input
   [1]
 
 An empty FORCE_COLOR is ignored:
@@ -44,8 +44,8 @@ An empty FORCE_COLOR is ignored:
 FORCE_COLOR takes precedence over NO_COLOR:
 
   $ NO_COLOR=1 FORCE_COLOR=1 dune build 2>&1 | tr '\033' '?'
-  File "dune", line 2, characters 0-0:
-  Error: unclosed parenthesis at end of input
+  ?[0;1mFile "dune", line 2, characters 0-0:?[0m
+  ?[1;31mError?[0m: unclosed parenthesis at end of input
   [1]
 
 CLICOLOR_FORCE is a deprecated alias of FORCE_COLOR, but 0 doesn't force colors:
@@ -63,6 +63,6 @@ CLICOLOR_FORCE is a deprecated alias of FORCE_COLOR, but 0 doesn't force colors:
 FORCE_COLOR takes precedence over CLICOLOR_FORCE:
 
   $ FORCE_COLOR=1 CLICOLOR_FORCE=0 dune build 2>&1 | tr '\033' '?'
-  File "dune", line 2, characters 0-0:
-  Error: unclosed parenthesis at end of input
+  ?[0;1mFile "dune", line 2, characters 0-0:?[0m
+  ?[1;31mError?[0m: unclosed parenthesis at end of input
   [1]

@@ -24,21 +24,9 @@ module Session = struct
     type t =
       { ivar : unit Fiber.Ivar.t
       ; mutable state : [ `Open | `Closed | `Closing ]
-      ; finalizer : unit -> unit Fiber.t
       }
 
-    let create finalizer = { ivar = Fiber.Ivar.create (); state = `Open; finalizer }
-
-    let close t =
-      match t.state with
-      | `Closing -> Fiber.Ivar.read t.ivar
-      | `Closed -> Fiber.return ()
-      | `Open ->
-        t.state <- `Closing;
-        Fiber.finalize t.finalizer ~finally:(fun () ->
-          t.state <- `Closed;
-          Fiber.Ivar.fill t.ivar ())
-    ;;
+    let create () = { ivar = Fiber.Ivar.create (); state = `Open }
 
     let state_repr =
       Repr.variant
@@ -55,8 +43,7 @@ module Session = struct
         ]
     ;;
 
-    let repr = Repr.view state_repr ~to_:(fun { state; ivar = _; finalizer = _ } -> state)
-    let to_dyn = Repr.to_dyn repr
+    let repr = Repr.view state_repr ~to_:(fun { state; ivar = _ } -> state)
   end
 
   type 'a state =
@@ -123,6 +110,7 @@ module Session = struct
       ; version : int * int
       ; close : Close.t
       ; chan : chan
+      ; on_terminate : 'a t -> unit Fiber.t
       ; mutable menu : Menu.t option
       ; pool : Fiber.Pool.t
       ; mutable state : 'a state
@@ -130,7 +118,7 @@ module Session = struct
         (** Pending requests sent to the client. When a response is
           received, the ivar for the response will be filled. *)
       ; mutable requests_in_flight : Request.t Dune_rpc.Private.Id.Map.t
-      ; pollers : Long_poll.Poller.t Dune_rpc.Private.Id.Map.t ref
+      ; mutable pollers : Long_poll.Poller.t Dune_rpc.Private.Id.Map.t
       ; name : string
       }
 
@@ -159,37 +147,48 @@ module Session = struct
         Fiber.Ivar.fill ivar Pending_response.Closed)
     ;;
 
-    let create (type s) ~id ~pool ~name ~version (chan, s) ~finalizer =
-      let pending = Table.create (module Dune_rpc.Private.Id) 16 in
-      let pollers = ref Dune_rpc.Private.Id.Map.empty in
-      let module Chan = (val chan : Session with type t = s) in
+    let create ~id ~pool ~name ~version ~on_terminate chan =
       { version
-      ; chan = Chan (chan, s)
+      ; chan
+      ; on_terminate
       ; menu = None
-      ; close =
-          Close.create (fun () ->
-            let open Fiber.O in
-            let+ () = Chan.close s
-            and+ () = Fiber.of_thunk finalizer
-            and+ () = Fiber.Pool.close pool
-            and+ () = close_pending_requests pending
-            and+ () =
-              Dune_rpc.Private.Id.Map.values !pollers
-              |> Fiber.parallel_iter ~f:Long_poll.Poller.fire_cancel
-            in
-            ())
+      ; close = Close.create ()
       ; state = Uninitialized
       ; id
       ; pool
-      ; pending
+      ; pending = Table.create (module Dune_rpc.Private.Id) 16
       ; requests_in_flight = Dune_rpc.Private.Id.Map.empty
-      ; pollers
+      ; pollers = Dune_rpc.Private.Id.Map.empty
       ; name
       }
     ;;
 
     let menu t = t.menu
-    let close t = Close.close t.close
+
+    let close t =
+      match t.close.state with
+      | `Closing -> Fiber.Ivar.read t.close.ivar
+      | `Closed -> Fiber.return ()
+      | `Open ->
+        t.close.state <- `Closing;
+        Fiber.finalize
+          (fun () ->
+             let (Chan (chan, s)) = t.chan in
+             let module Chan = (val chan) in
+             let+ () = Chan.close s
+             and+ () = Fiber.of_thunk (fun () -> t.on_terminate t)
+             and+ () = Fiber.Pool.close t.pool
+             and+ () = close_pending_requests t.pending
+             and+ () =
+               Dune_rpc.Private.Id.Map.values t.pollers
+               |> Fiber.parallel_iter ~f:Long_poll.Poller.fire_cancel
+             in
+             ())
+          ~finally:(fun () ->
+            t.close.state <- `Closed;
+            Fiber.Ivar.fill t.close.ivar ())
+    ;;
+
     let id t = t.id
 
     let write t packet =
@@ -200,7 +199,7 @@ module Session = struct
       >>= function
       | Ok () -> Fiber.return `Ok
       | Error `Closed ->
-        let+ () = Close.close t.close in
+        let+ () = close t in
         `Closed
     ;;
 
@@ -210,7 +209,7 @@ module Session = struct
       Chan.read s
       >>= function
       | None ->
-        let+ () = Close.close t.close in
+        let+ () = close t in
         None
       | Some sexp ->
         (match Conv.of_sexp Packet.sexp ~version:t.version sexp with
@@ -221,7 +220,7 @@ module Session = struct
                `Warn
                "invalid RPC packet from sesion"
                [ "error", Conv.dyn_of_error error ]);
-           let+ () = Close.close t.close in
+           let+ () = close t in
            None)
     ;;
 
@@ -257,7 +256,7 @@ module Session = struct
                `Warn
                "unexpected response from rpc client"
                [ "response", Response.to_dyn response ]);
-           Close.close t.close)
+           close t)
       | Some { Pending_request.ivar; _ } ->
         Table.remove t.pending id;
         Fiber.Ivar.fill ivar (Pending_response.Response response)
@@ -302,7 +301,7 @@ module Session = struct
             (Repr.option (Repr.abstract Menu.to_dyn))
             ~get:(fun { menu; _ } -> menu)
         ; Repr.field "name" Repr.string ~get:(fun { name; _ } -> name)
-        ; Repr.field "close" (Repr.abstract Close.to_dyn) ~get:(fun { close; _ } -> close)
+        ; Repr.field "close" Close.repr ~get:(fun { close; _ } -> close)
         ; Repr.field
             "requests_in_flight"
             requests_in_flight_repr
@@ -387,19 +386,19 @@ module Session = struct
   let to_dyn f = Repr.to_dyn (repr (Repr.abstract f))
 
   let find_or_create_poller t id =
-    match Dune_rpc.Private.Id.Map.find !(t.base.pollers) id with
+    match Dune_rpc.Private.Id.Map.find t.base.pollers id with
     | Some poller -> poller
     | None ->
       let poller = Long_poll.Poller.create () in
-      t.base.pollers := Dune_rpc.Private.Id.Map.add_exn !(t.base.pollers) id poller;
+      t.base.pollers <- Dune_rpc.Private.Id.Map.add_exn t.base.pollers id poller;
       poller
   ;;
 
   let cancel_poller t id =
-    match Dune_rpc.Private.Id.Map.find !(t.base.pollers) id with
+    match Dune_rpc.Private.Id.Map.find t.base.pollers id with
     | None -> None
     | Some poller ->
-      t.base.pollers := Dune_rpc.Private.Id.Map.remove !(t.base.pollers) id;
+      t.base.pollers <- Dune_rpc.Private.Id.Map.remove t.base.pollers id;
       Some poller
   ;;
 
@@ -766,19 +765,15 @@ let new_session
   in
   let start =
     Fiber.Pool.with_ (fun pool ->
-      let session_fdecl = Fdecl.create Dyn.opaque in
-      Fdecl.set
-        session_fdecl
-        (Session.Stage1.create
-           ~id
-           ~pool
-           ~name
-           ~version:handler.base.version
-           chan
-           ~finalizer:(fun () ->
-             let session : _ Session.Stage1.t = Fdecl.get session_fdecl in
-             handler.base.on_terminate session));
-      let session' = Fdecl.get session_fdecl in
+      let session' =
+        Session.Stage1.create
+          ~id
+          ~pool
+          ~name
+          ~version:handler.base.version
+          ~on_terminate:handler.base.on_terminate
+          (Session.Chan chan)
+      in
       session := Some session';
       let* () = H.handle handler session' in
       let* () = Session.Stage1.close session' in

@@ -547,5 +547,5 @@ let%expect_test "csexp server stop racing with accept does not yield session" =
     Fiber.return ()
   in
   run_scheduler run;
-  [%expect {| accepted after stop: true |}]
+  [%expect {| accepted after stop: false |}]
 ;;

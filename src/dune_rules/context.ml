@@ -124,9 +124,29 @@ module Builder = struct
   let extend_paths t ~env =
     let t =
       let f (var, t) =
-        let parse ~loc:_ s = s in
-        let standard = Env_path.path env |> List.map ~f:Path.to_string in
-        Env.Var.of_string var, Ordered_set_lang.eval t ~parse ~standard ~eq:String.equal
+        let var = Env.Var.of_string var in
+        let parse ~loc s = Some loc, s in
+        let standard =
+          Env_path.path env |> List.map ~f:(fun p -> None, Path.to_string p)
+        in
+        let eq (_, a) (_, b) = String.equal a b in
+        let dirs = Ordered_set_lang.eval t ~parse ~standard ~eq in
+        (match Env.Var.compare var Env_path.var with
+         | Lt | Gt -> ()
+         | Eq ->
+           List.iter dirs ~f:(function
+             | None, _ -> ()
+             | Some loc, dir ->
+               if Global.is_in_build_dir (Path.of_string dir |> Path.to_absolute_filename)
+               then
+                 User_error.raise
+                   ~loc
+                   [ Pp.textf
+                       "%S is inside the build directory. Directories of PATH inside the \
+                        build directory are not visible to build rules."
+                       dir
+                   ]));
+        var, List.map dirs ~f:snd
       in
       List.map ~f t
     in

@@ -1,6 +1,6 @@
 Directories of PATH inside the build directory are removed from the
 environment of build rules. An explicit entry of the workspace [paths] field
-pointing there is silently dropped.
+pointing there would be silently dropped, so it is rejected instead.
 
   $ cat > dune-project <<EOF
   > (lang dune 3.0)
@@ -25,7 +25,7 @@ Entries outside of the build directory are honored:
   $ dune build ./out && cat _build/default/out
   mytool
 
-An entry inside the build directory, relative or absolute, is dropped:
+An entry inside the build directory, relative or absolute, is rejected:
 
   $ mkdir -p _build/tools
   $ cp tools/mytool _build/tools/mytool
@@ -34,11 +34,11 @@ An entry inside the build directory, relative or absolute, is dropped:
   > (context (default (paths (PATH _build/tools :standard))))
   > EOF
   $ dune build ./out
-  File "dune", line 2, characters 26-32:
-  2 |  (with-stdout-to out (run mytool)))
-                                ^^^^^^
-  Error: Program mytool not found in the tree or in PATH
-   (context: default)
+  File "dune-workspace", line 2, characters 31-43:
+  2 | (context (default (paths (PATH _build/tools :standard))))
+                                     ^^^^^^^^^^^^
+  Error: "_build/tools" is inside the build directory. Directories of PATH
+  inside the build directory are not visible to build rules.
   [1]
 
   $ cat > dune-workspace <<EOF
@@ -46,7 +46,7 @@ An entry inside the build directory, relative or absolute, is dropped:
   > (context (default (paths (PATH $PWD/_build/tools :standard))))
   > EOF
   $ dune build ./out 2>&1 | grep -o 'not found in the tree\|is inside the build directory'
-  not found in the tree
+  is inside the build directory
   [1]
 
 Entries reaching outside of the build directory through it are kept:

@@ -30,6 +30,7 @@ The project locks bar.0.0.1 and qax on top of it:
   >   cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (using unreleased 0.1)
+  > (pkg enabled)
   > (repository
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))
@@ -134,10 +135,10 @@ A package named in shared_packages must be in the context's lock dir:
   >  (tools quux)
   >  (inherit (context default) (shared_packages nosuch)))"
   $ dune tools lock quux
-  File "dune-workspace", lines 8-10, characters 0-80:
-   8 | (tool_group
-   9 |  (tools quux)
-  10 |  (inherit (context default) (shared_packages nosuch)))
+  File "dune-workspace", lines 9-11, characters 0-80:
+   9 | (tool_group
+  10 |  (tools quux)
+  11 |  (inherit (context default) (shared_packages nosuch)))
   Error: The following shared packages are not in the lock directory of context
   "default": nosuch
   [1]

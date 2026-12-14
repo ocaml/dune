@@ -31,6 +31,7 @@ foo and qux both install a program called hello:
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (using unreleased 0.1)
+  > (pkg enabled)
   > (repository
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))
@@ -102,17 +103,17 @@ out of date:
 "dune exec" skips them with a warning, so hello is no longer found:
 
   $ dune exec hello
-  File "dune-workspace", lines 8-10, characters 0-54:
-   8 | (tool_group
-   9 |  (tools foo)
-  10 |  (inherit (context default)))
+  File "dune-workspace", lines 9-11, characters 0-54:
+   9 | (tool_group
+  10 |  (tools foo)
+  11 |  (inherit (context default)))
   Warning: Skipping tool group "foo": its lock directory is out of date, the
   packages of context "default" have changed since it was locked.
   Hint: Run 'dune tools lock foo'
-  File "dune-workspace", lines 11-13, characters 0-54:
-  11 | (tool_group
-  12 |  (tools qux)
-  13 |  (inherit (context default)))
+  File "dune-workspace", lines 12-14, characters 0-54:
+  12 | (tool_group
+  13 |  (tools qux)
+  14 |  (inherit (context default)))
   Warning: Skipping tool group "qux": its lock directory is out of date, the
   packages of context "default" have changed since it was locked.
   Hint: Run 'dune tools lock qux'
@@ -122,17 +123,17 @@ out of date:
 A program that has nothing to do with the groups still runs:
 
   $ dune exec echo -- from PATH
-  File "dune-workspace", lines 8-10, characters 0-54:
-   8 | (tool_group
-   9 |  (tools foo)
-  10 |  (inherit (context default)))
+  File "dune-workspace", lines 9-11, characters 0-54:
+   9 | (tool_group
+  10 |  (tools foo)
+  11 |  (inherit (context default)))
   Warning: Skipping tool group "foo": its lock directory is out of date, the
   packages of context "default" have changed since it was locked.
   Hint: Run 'dune tools lock foo'
-  File "dune-workspace", lines 11-13, characters 0-54:
-  11 | (tool_group
-  12 |  (tools qux)
-  13 |  (inherit (context default)))
+  File "dune-workspace", lines 12-14, characters 0-54:
+  12 | (tool_group
+  13 |  (tools qux)
+  14 |  (inherit (context default)))
   Warning: Skipping tool group "qux": its lock directory is out of date, the
   packages of context "default" have changed since it was locked.
   Hint: Run 'dune tools lock qux'

@@ -36,6 +36,7 @@ The source of foo is a tarball, served by the fake curl:
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (using unreleased 0.1)
+  > (pkg enabled)
   > (repository
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))

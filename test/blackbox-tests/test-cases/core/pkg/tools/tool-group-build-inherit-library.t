@@ -60,6 +60,7 @@ bar is a library and foo is a program that uses it:
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (using unreleased 0.1)
+  > (pkg enabled)
   > (repository
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))

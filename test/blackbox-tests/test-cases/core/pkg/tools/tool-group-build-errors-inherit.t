@@ -21,6 +21,7 @@ Build failures in a tool group that inherits a context.
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (using unreleased 0.1)
+  > (pkg enabled)
   > (repository
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))

@@ -454,8 +454,8 @@ let of_tool_group (group : Workspace.Tool_group.t) =
     User_error.raise
       ~loc:group.loc
       [ Pp.textf
-          "The lock directory of tool group %S is out of date: the packages of \
-           context %S have changed since it was locked."
+          "The lock directory of tool group %S is out of date: the packages of context \
+           %S have changed since it was locked."
           name
           (Context_name.to_string parent_ctx)
       ]

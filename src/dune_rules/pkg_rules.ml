@@ -67,11 +67,7 @@ module Package_universe = struct
       Tuple.T2.hash Int.hash Context_name.hash (0, context_name)
     | Tool name -> Tuple.T2.hash Int.hash Dune_pkg.Tool_name.hash (1, name)
     | Tool_group (ctx, name) ->
-      Tuple.T3.hash
-        Int.hash
-        Context_name.hash
-        Dune_pkg.Tool_name.hash
-        (2, ctx, name)
+      Tuple.T3.hash Int.hash Context_name.hash Dune_pkg.Tool_name.hash (2, ctx, name)
   ;;
 
   let repr =

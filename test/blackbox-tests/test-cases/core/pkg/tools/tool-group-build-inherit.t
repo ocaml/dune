@@ -26,6 +26,7 @@ The project depends on bar; the group adds foo, which needs bar and baz:
   $ cat > dune-workspace <<EOF
   > (lang dune 3.25)
   > (using unreleased 0.1)
+  > (pkg enabled)
   > (repository
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))
@@ -47,10 +48,10 @@ The project depends on bar; the group adds foo, which needs bar and baz:
 The group has to be locked before it can be built:
 
   $ dune build _build/_private/default/.dev-tool/foo/foo/target
-  File "dune-workspace", lines 8-10, characters 0-54:
-   8 | (tool_group
-   9 |  (tools foo)
-  10 |  (inherit (context default)))
+  File "dune-workspace", lines 9-11, characters 0-54:
+   9 | (tool_group
+  10 |  (tools foo)
+  11 |  (inherit (context default)))
   Error: Tool group "foo" is not locked.
   Hint: Run 'dune tools lock foo'
   [1]
@@ -104,10 +105,10 @@ matches and has to be locked again:
   Dependencies common to all supported platforms:
   - bar.0.0.2
   $ dune build _build/_private/default/.dev-tool/foo/foo/target
-  File "dune-workspace", lines 8-10, characters 0-54:
-   8 | (tool_group
-   9 |  (tools foo)
-  10 |  (inherit (context default)))
+  File "dune-workspace", lines 9-11, characters 0-54:
+   9 | (tool_group
+  10 |  (tools foo)
+  11 |  (inherit (context default)))
   Error: The lock directory of tool group "foo" is out of date: the packages of
   context "default" have changed since it was locked.
   Hint: Run 'dune tools lock foo'

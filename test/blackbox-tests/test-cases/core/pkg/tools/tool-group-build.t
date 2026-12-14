@@ -1,6 +1,6 @@
 Building and running the tool of an isolated group. The project does not use
-package management; the group's dependencies build in the context's package
-pool from the group's own lock directory.
+package management; the group's packages are built from the group's own lock
+directory, apart from the context's packages.
 
   $ mkrepo
   $ mkpkg bar <<EOF
@@ -39,7 +39,7 @@ Run the tool. It is built on demand together with its dependency:
   $ dune exec foo
   hello from foo
 
-Both packages were built in the default context's package pool, and no
+Neither package was built among the default context's packages, and no
 project lock directory was created:
 
   $ ls _build/_private/default/.pkg | wc -l

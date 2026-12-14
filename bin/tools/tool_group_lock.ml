@@ -19,8 +19,7 @@ let find_group (workspace : Workspace.t) name =
 let local_package_of_group (tool_group : Workspace.Tool_group.t) =
   let name =
     Package_name.of_string
-      (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name tool_group)
-       ^ "_tool_group")
+      (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name tool_group) ^ "_tool_group")
   in
   let version = Dune_pkg.Lock_dir.Pkg_info.default_version in
   (* Version of the root*)
@@ -86,7 +85,12 @@ let resolved_package_of_shared_pkg ~platform (pkg : Dune_pkg.Lock_dir.Pkg.t) =
 
 let lock name ~portable_lock_dir =
   let open Fiber.O in
-  let* workspace, dune_version, local_packages, (request : Pkg.Lock.lock_dir_request) =
+  let* ( workspace
+       , dune_version
+       , local_packages
+       , project_pins
+       , (request : Pkg.Lock.lock_dir_request) )
+    =
     Memo.run
       (let open Memo.O in
        let* workspace = Workspace.workspace ()
@@ -102,7 +106,8 @@ let lock name ~portable_lock_dir =
        | Inherit { context = _, ctx; shared_packages } ->
          let* parent = Dune_rules.Lock_dir.get_exn ctx
          and* platform = Dune_rules.Lock_dir.Sys_vars.solver_env
-         and* parent_path = Dune_rules.Lock_dir.get_path ctx in
+         and* parent_path = Dune_rules.Lock_dir.get_path ctx
+         and* project_pins = Pkg.Lock.project_pins in
          let parent_path =
            match parent_path with
            | Some path -> path
@@ -151,15 +156,15 @@ let lock name ~portable_lock_dir =
            ( workspace
            , dune_version
            , local_packages
-           , { Pkg.Lock.lock_dir
-             ; provided = provided_package
-             ; parent = parent_packages
-             } )
+           , project_pins
+           , { Pkg.Lock.lock_dir; provided = provided_package; parent = parent_packages }
+           )
        | Lock_dir lock_dir ->
          Memo.return
            ( workspace
            , dune_version
            , local_packages
+           , Dune_pkg.Pin.DB.empty
            , { Pkg.Lock.lock_dir = { lock_dir with path }
              ; provided = Package_name.Map.empty
              ; parent = Package_name.Map.empty
@@ -172,7 +177,7 @@ let lock name ~portable_lock_dir =
     workspace
     ~dune_version
     ~local_packages
-    ~project_pins:Dune_pkg.Pin.DB.empty
+    ~project_pins
     ~solver_env_from_current_system
     ~version_preference:None
     ~lock_dirs:[ request ]

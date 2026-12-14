@@ -1,5 +1,6 @@
 Test that targets aren't re-promoted if they are up to date.
 
+  $ umask 022
   $ make_dune_project 3.26
   $ cat >dune <<EOF
   > (rule
@@ -74,6 +75,8 @@ Now test behaviour for executables, which use artifact substitution.
   $ ./hello.exe
   Hello, World!
   Has version info
+  $ dune_cmd stat permissions hello.exe
+  755
 
 Bug: Dune currently re-promotes versioned executables on every restart.
 
@@ -86,3 +89,5 @@ Bug: Dune currently re-promotes versioned executables on every restart.
     "src": "_build/default/hello.exe",
     "dst": "hello.exe"
   }
+  $ dune_cmd stat permissions hello.exe
+  755

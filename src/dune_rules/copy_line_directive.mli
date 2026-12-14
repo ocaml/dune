@@ -4,6 +4,13 @@ open Import
     require dependencies, so leave it to the configuration that needs it. *)
 type sources = Path.Build.t option Action_builder.t Path.Build.Map.t
 
+(** Resolve writes in reverse action order, preserving links to declared
+    outputs and bypassing temporary or subsequently overwritten files. *)
+val origins
+  :  targets:Targets.Validated.t
+  -> (Path.t * Path.Build.t) list
+  -> Path.Build.t option Path.Build.Map.t
+
 module DB : sig
   val load_destinations : unit -> Path.Build.t list Path.Build.Map.t
 end

@@ -231,7 +231,7 @@ let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
     let action = Action_builder.With_targets.map action ~f:(add_corrections ~rule) in
     let add_rule () =
       let+ targets = add_user_rule sctx ~dir ~rule ~action ~expander in
-      Some (targets, Copy_line_directive.sources ~targets copies)
+      Some (targets, Copy_map.sources ~targets copies)
     in
     (match rule_kind ~rule ~action with
      | No_alias -> add_rule ()
@@ -372,7 +372,7 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
           Option.map (Path.as_in_build_dir src) ~f:(fun src ->
             Copy_line_directive.Copy, src)
         in
-        dst, Copy_line_directive.Known (Memo.return origin))
+        dst, Copy_map.Known (Memo.return origin))
     else Path.Build.Map.empty
   in
   targets, copy_sources

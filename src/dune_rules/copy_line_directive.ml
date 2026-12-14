@@ -13,12 +13,6 @@ type copy =
 
 type link = kind * Path.Build.t
 
-type source =
-  | Known of link option Memo.t
-  | Dynamic of link option Action_builder.t
-
-type sources = source Path.Build.Map.t
-
 let remove_extension file =
   let dir = Path.Build.parent_exn file in
   let basename =
@@ -68,39 +62,6 @@ let origins ~(targets : Targets.Validated.t) copies =
         else Path.Build.Map.set temps dst origin, outputs)
   in
   outputs
-;;
-
-let sources ~targets = function
-  | [] -> Path.Build.Map.empty
-  | copies ->
-    let by_target =
-      let open Action_builder.O in
-      let+ copies =
-        Action_builder.List.map copies ~f:(fun { src; dst; kind; _ } ->
-          let+ src
-          and+ dst in
-          kind, src, dst)
-      in
-      origins ~targets copies
-    in
-    let find dst origins = Option.join (Path.Build.Map.find origins dst) in
-    let source =
-      if List.for_all copies ~f:(fun copy -> copy.known)
-      then (
-        let paths =
-          Memo.lazy_ ~name:"copy origins" (fun () ->
-            Memo.map (Action_builder.evaluate_and_collect_deps by_target) ~f:fst)
-        in
-        fun dst -> Known (Memo.map (Memo.Lazy.force paths) ~f:(find dst)))
-      else (
-        let paths = Action_builder.memoize "dynamic copy origins" by_target in
-        fun dst -> Dynamic (Action_builder.map paths ~f:(find dst)))
-    in
-    Targets.Validated.fold
-      targets
-      ~init:Path.Build.Map.empty
-      ~dir:(fun _ acc -> acc)
-      ~file:(fun dst acc -> Path.Build.Map.set acc dst (source dst))
 ;;
 
 module DB = struct

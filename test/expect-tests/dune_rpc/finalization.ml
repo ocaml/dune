@@ -139,12 +139,16 @@ let%expect_test "termination is always called" =
     server: init
     server: upgrade
     server: terminate
-    /-----------------------------------------------------------------------
-    | Internal error: Uncaught exception.
-    | Dune_util__Report_error.Already_reported
-    \-----------------------------------------------------------------------
-
-
+    server: finished.
+    client: sending request
+    { payload =
+        Some
+          [ [ "id"; [ "auto"; "0" ] ]
+          ; [ "req"; [ [ "method"; "double" ]; [ "params"; [] ] ] ]
+          ]
+    ; message = "request sent while connection is dead"
+    ; kind = Connection_dead
+    }
     ---------------
     { on_init = Fail; on_terminate = Print; on_upgrade = Print }
     server: init
@@ -181,9 +185,15 @@ let%expect_test "termination is always called" =
     { on_init = Fail; on_terminate = Fail; on_upgrade = Print }
     server: init
     server: terminate
+    server: finished.
     /-----------------------------------------------------------------------
     | Internal error: Uncaught exception.
-    | Dune_util__Report_error.Already_reported
+    | Response.E
+    |   { payload = Some [ [ "id"; [ "initialize" ] ] ]
+    |   ; message =
+    |       "Connection terminated. This request will never receive a response."
+    |   ; kind = Connection_dead
+    |   }
     \-----------------------------------------------------------------------
 
 
@@ -191,9 +201,15 @@ let%expect_test "termination is always called" =
     { on_init = Fail; on_terminate = Fail; on_upgrade = Fail }
     server: init
     server: terminate
+    server: finished.
     /-----------------------------------------------------------------------
     | Internal error: Uncaught exception.
-    | Dune_util__Report_error.Already_reported
+    | Response.E
+    |   { payload = Some [ [ "id"; [ "initialize" ] ] ]
+    |   ; message =
+    |       "Connection terminated. This request will never receive a response."
+    |   ; kind = Connection_dead
+    |   }
     \-----------------------------------------------------------------------
 
 
@@ -791,10 +807,11 @@ let%expect_test "on_terminate raising after on_upgrade failure does not kill ser
     {|
     server: upgrade client-1
     server: terminate client-1
-    /-----------------------------------------------------------------------
-    | Internal error: Uncaught exception.
-    | Dune_util__Report_error.Already_reported
-    \-----------------------------------------------------------------------
+    server: upgrade client-2
+    server: handled client-2 request
+    client-2: request ok
+    server: terminate client-2
+    server: finished.
     |}]
 ;;
 

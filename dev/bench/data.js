@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797275918787,
+  "lastUpdate": 1797276210805,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520979,6 +520979,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5114376411800001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ba787da45440b46bddb7337e405dc081c6c5d36",
+          "message": "refactor(pkg): defer platform defaults until solving (#18036)\n\nPreserve the distinction between an omitted `solve_for_platforms` field\nand an explicit list until `dune pkg lock` selects its targets. This\nlets #18000 change the default without affecting explicit\nconfigurations. The four default platforms remain unchanged here.",
+          "timestamp": "2026-12-14T18:53:59Z",
+          "tree_id": "f09fd887265e0cf24bf1ddb01ef1356743ee63d1",
+          "url": "https://github.com/ocaml/dune/commit/6ba787da45440b46bddb7337e405dc081c6c5d36"
+        },
+        "date": 1797276209144,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 56.14828311719333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5280879858933334,
             "unit": "seconds"
           }
         ]

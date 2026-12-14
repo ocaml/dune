@@ -27,35 +27,11 @@ module Make (Fiber : sig
     end
   end) =
 struct
-  module Handler = struct
-    type 'state t =
-      { menu : Menu.t
-      ; handle_request : Menu.t -> 'state -> Types.Request.t -> Response.t Fiber.t
-      ; handle_notification :
-          Menu.t -> 'state -> Call.t -> (unit, Response.Error.t) result Fiber.t
-      ; prepare_request :
-          'req 'resp.
-          Menu.t
-          -> ('req, 'resp) Decl.Request.witness
-          -> (('req, 'resp) Staged.request, Version_error.t) result
-      ; prepare_notification :
-          'a.
-          Menu.t
-          -> 'a Decl.Notification.witness
-          -> ('a Staged.notification, Version_error.t) result
-      }
-
-    let handle_request t = t.handle_request t.menu
-    let handle_notification t = t.handle_notification t.menu
-    let prepare_request t = t.prepare_request t.menu
-    let prepare_notification t = t.prepare_notification t.menu
-  end
-
   (* TODO: This module involves some convoluted and difficult-to-understand
      types, with multiple levels of GADTs and type packing, in the
      (possibly-misguided) twin aims of ensuring type safety and maximizing reuse
      of the actual generation management code. *)
-  module Builder = struct
+  module Builder_impl = struct
     open Decl
 
     (* A [('req, 'resp) Decl.Generation.t] contains the information necessary to
@@ -355,139 +331,156 @@ struct
       | None, _ -> fail "invalid method"
       | _, None -> fail "remote and local have no common version for method"
     ;;
+  end
 
-    let to_handler t ~session_version =
-      let handle_request menu state (id, (n : Call.t)) =
-        lookup_method_generic
-          t
-          ~menu
-          ~table:Impl_requests
-          ~key:n.method_
-          ~method_:n.method_
-          (fun e -> Fiber.return (Error (Version_error.to_response_error e)))
-          (fun (handlers, version) ->
-             match Method.Version.Map.find handlers version with
-             | None ->
-               (* CR-soon rgrinberg: we should still report something to the caller about this *)
-               raise_version_bug
-                 ~method_:n.method_
-                 ~selected:version
-                 ~verb:"unimplemented"
-                 ~known:(Method.Version.Map.keys handlers)
-             | Some (R (f, T gen)) ->
-               (match Conv.of_sexp gen.req ~version:(session_version state) n.params with
-                | Error e -> Fiber.return (Error (Response.Error.of_conv e))
-                | Ok req ->
-                  let open Fiber.O in
-                  (match gen.upgrade_req req with
-                   | exception e ->
-                     let payload = Sexp.Atom (Printexc.to_string e) in
-                     Fiber.return
-                       (Error
-                          (Response.Error.create
-                             ~message:"Unable to decode request"
-                             ~kind:Code_error
-                             ~payload
-                             ()))
-                   | req ->
-                     let+ resp = f state id req in
-                     (match gen.downgrade_resp resp with
-                      | resp -> Ok (Conv.to_sexp gen.resp resp)
-                      | exception e ->
-                        let payload = Sexp.Atom (Printexc.to_string e) in
-                        Error
-                          (Response.Error.create
-                             ~message:"Unable to encode response"
-                             ~kind:Code_error
-                             ~payload
-                             ())))))
-      in
-      let handle_notification menu state (n : Call.t) =
-        lookup_method_generic
-          t
-          ~menu
-          ~table:Impl_notifs
-          ~key:n.method_
-          ~method_:n.method_
-          (fun e -> Fiber.return (Error (Version_error.to_response_error e)))
-          (fun (handlers, version) ->
-             match Method.Version.Map.find handlers version with
-             | None ->
-               raise_version_bug
-                 ~method_:n.method_
-                 ~selected:version
-                 ~verb:"unimplemented"
-                 ~known:(Method.Version.Map.keys handlers)
-             | Some (N (f, T gen)) ->
-               (match Conv.of_sexp gen.req ~version:(session_version state) n.params with
-                | Error e -> Fiber.return (Error (Response.Error.of_conv e))
-                | Ok req ->
-                  let open Fiber.O in
-                  let+ () = f state (gen.upgrade_req req) in
-                  Ok ()))
-      in
-      let prepare_generic t ~menu ~table ~key ~method_ f =
-        lookup_method_generic
-          t
-          ~menu
-          ~table
-          ~key
-          ~method_
-          (fun e -> Error e)
-          (fun (decls, version) ->
-             match Method.Version.Map.find decls version with
-             | None ->
-               raise_version_bug
-                 ~method_
-                 ~selected:version
-                 ~verb:"undeclared"
-                 ~known:(Method.Version.Map.keys decls)
-             | Some gen -> Ok (f gen))
-      in
-      let prepare_request (type a b) menu (decl : (a, b) Decl.Request.witness)
-        : ((a, b) Staged.request, Version_error.t) result
-        =
-        let method_ = decl.method_ in
-        prepare_generic
-          t
-          ~menu
-          ~table:Declared_requests
-          ~key:(method_, decl.key)
-          ~method_
-          (fun (T gen) ->
-             let encode_req (req : a) =
-               { Call.method_; params = Conv.to_sexp gen.req (gen.downgrade_req req) }
-             in
-             let decode_resp sexp =
-               match Conv.of_sexp gen.resp ~version:(3, 0) sexp with
-               | Ok resp -> Ok (gen.upgrade_resp resp)
-               | Error e -> Error (Response.Error.of_conv e)
-             in
-             { Staged.encode_req; decode_resp })
-      in
-      let prepare_notification (type a) menu (decl : a Decl.Notification.witness)
-        : (a Staged.notification, Version_error.t) result
-        =
-        let method_ = decl.method_ in
-        prepare_generic
-          t
-          ~menu
-          ~table:Declared_notifs
-          ~key:(method_, decl.key)
-          ~method_
-          (fun (T gen) ->
-             let encode (req : a) =
-               { Call.method_; params = Conv.to_sexp gen.req (gen.downgrade_req req) }
-             in
-             { Staged.encode })
-      in
-      fun ~menu ->
-        { Handler.menu
-        ; handle_request
-        ; handle_notification
-        ; prepare_request
-        ; prepare_notification
-        }
+  module Handler = struct
+    type 'state t =
+      { menu : Menu.t
+      ; builder : 'state Builder_impl.t
+      ; session_version : Version.t
+      }
+
+    let handle_request { menu; builder; session_version } state (id, (n : Call.t)) =
+      Builder_impl.lookup_method_generic
+        builder
+        ~menu
+        ~table:Impl_requests
+        ~key:n.method_
+        ~method_:n.method_
+        (fun e -> Fiber.return (Error (Version_error.to_response_error e)))
+        (fun (handlers, version) ->
+           match Method.Version.Map.find handlers version with
+           | None ->
+             (* CR-soon rgrinberg: we should still report something to the caller about this *)
+             raise_version_bug
+               ~method_:n.method_
+               ~selected:version
+               ~verb:"unimplemented"
+               ~known:(Method.Version.Map.keys handlers)
+           | Some (R (f, T gen)) ->
+             (match Conv.of_sexp gen.req ~version:session_version n.params with
+              | Error e -> Fiber.return (Error (Response.Error.of_conv e))
+              | Ok req ->
+                let open Fiber.O in
+                (match gen.upgrade_req req with
+                 | exception e ->
+                   let payload = Sexp.Atom (Printexc.to_string e) in
+                   Fiber.return
+                     (Error
+                        (Response.Error.create
+                           ~message:"Unable to decode request"
+                           ~kind:Code_error
+                           ~payload
+                           ()))
+                 | req ->
+                   let+ resp = f state id req in
+                   (match gen.downgrade_resp resp with
+                    | resp -> Ok (Conv.to_sexp gen.resp resp)
+                    | exception e ->
+                      let payload = Sexp.Atom (Printexc.to_string e) in
+                      Error
+                        (Response.Error.create
+                           ~message:"Unable to encode response"
+                           ~kind:Code_error
+                           ~payload
+                           ())))))
+    ;;
+
+    let handle_notification { menu; builder; session_version } state (n : Call.t) =
+      Builder_impl.lookup_method_generic
+        builder
+        ~menu
+        ~table:Impl_notifs
+        ~key:n.method_
+        ~method_:n.method_
+        (fun e -> Fiber.return (Error (Version_error.to_response_error e)))
+        (fun (handlers, version) ->
+           match Method.Version.Map.find handlers version with
+           | None ->
+             raise_version_bug
+               ~method_:n.method_
+               ~selected:version
+               ~verb:"unimplemented"
+               ~known:(Method.Version.Map.keys handlers)
+           | Some (N (f, T gen)) ->
+             (match Conv.of_sexp gen.req ~version:session_version n.params with
+              | Error e -> Fiber.return (Error (Response.Error.of_conv e))
+              | Ok req ->
+                let open Fiber.O in
+                let+ () = f state (gen.upgrade_req req) in
+                Ok ()))
+    ;;
+
+    let prepare_generic builder ~menu ~table ~key ~method_ f =
+      Builder_impl.lookup_method_generic
+        builder
+        ~menu
+        ~table
+        ~key
+        ~method_
+        (fun e -> Error e)
+        (fun (decls, version) ->
+           match Method.Version.Map.find decls version with
+           | None ->
+             raise_version_bug
+               ~method_
+               ~selected:version
+               ~verb:"undeclared"
+               ~known:(Method.Version.Map.keys decls)
+           | Some gen -> Ok (f gen))
+    ;;
+
+    let prepare_request
+          (type a b)
+          { menu; builder; session_version = _ }
+          (decl : (a, b) Decl.Request.witness)
+      : ((a, b) Staged.request, Version_error.t) result
+      =
+      let method_ = decl.method_ in
+      prepare_generic
+        builder
+        ~menu
+        ~table:Declared_requests
+        ~key:(method_, decl.key)
+        ~method_
+        (fun (T gen) ->
+           let encode_req (req : a) =
+             { Call.method_; params = Conv.to_sexp gen.req (gen.downgrade_req req) }
+           in
+           let decode_resp sexp =
+             match Conv.of_sexp gen.resp ~version:(3, 0) sexp with
+             | Ok resp -> Ok (gen.upgrade_resp resp)
+             | Error e -> Error (Response.Error.of_conv e)
+           in
+           { Staged.encode_req; decode_resp })
+    ;;
+
+    let prepare_notification
+          (type a)
+          { menu; builder; session_version = _ }
+          (decl : a Decl.Notification.witness)
+      : (a Staged.notification, Version_error.t) result
+      =
+      let method_ = decl.method_ in
+      prepare_generic
+        builder
+        ~menu
+        ~table:Declared_notifs
+        ~key:(method_, decl.key)
+        ~method_
+        (fun (T gen) ->
+           let encode (req : a) =
+             { Call.method_; params = Conv.to_sexp gen.req (gen.downgrade_req req) }
+           in
+           { Staged.encode })
+    ;;
+  end
+
+  module Builder = struct
+    include Builder_impl
+
+    let to_handler builder ~session_version ~menu =
+      { Handler.menu; builder; session_version }
     ;;
   end
 end

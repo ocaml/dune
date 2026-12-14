@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797258379907,
+  "lastUpdate": 1797259034320,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -730305,6 +730305,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.050540092193333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f61d7b2401684fdb58c7bd777b6f0e87aac2aa1",
+          "message": "test(rpc): demonstrate format RPC promoting stale files on disconnect (#17991)\n\nAdds a cram test\n(`test/blackbox-tests/test-cases/core/watching/rpc-format-disconnect.t`)\ndemonstrating that when a client disconnects (or the server shuts down)\nwhile a `dune fmt` RPC request is in flight, `Procedures.Public.format`\ntreats the cancellation `Failure` as formatting diffs and calls\n`Diff_promotion.promote_files_registered_in_last_run All`, promoting\nunrelated stale files left in `_build/.to-promote` from an earlier\nbuild.\n\nA follow-up PR will guard `submit_build_request` and\n`Procedures.Public.format` against closed/shutting-down sessions.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-14T22:24:26+08:00",
+          "tree_id": "bae06c0f3bb7d2c86d1729618df819dc47ae91ea",
+          "url": "https://github.com/ocaml/dune/commit/0f61d7b2401684fdb58c7bd777b6f0e87aac2aa1"
+        },
+        "date": 1797258553383,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8350439145866666,
             "unit": "seconds"
           }
         ]

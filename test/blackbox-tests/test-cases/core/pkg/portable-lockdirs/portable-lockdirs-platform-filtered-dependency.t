@@ -2,7 +2,7 @@ Validating a portable lockdir whose local package has a dependency filtered by
 platform.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
   $ mkpkg linux-tool
 

@@ -1,7 +1,7 @@
 Test for a project whose dependencies are different depending on the platform.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
 A package that's only available on linux:
   $ mkpkg linux-only <<EOF

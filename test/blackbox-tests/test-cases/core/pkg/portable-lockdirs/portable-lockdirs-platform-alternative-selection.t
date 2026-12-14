@@ -3,7 +3,7 @@ platforms. Preserve each platform's selection when generating a portable lock
 directory.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
 Define an implementation for each operating system:
   $ LINUX_FILE=mock-opam-repository/packages/linux-impl/linux-impl.0.0.1/files/platform.txt

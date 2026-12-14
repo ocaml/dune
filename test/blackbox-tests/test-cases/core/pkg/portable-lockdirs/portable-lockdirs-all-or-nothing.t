@@ -15,9 +15,10 @@ Make a package that is only available on macos.
 
   $ make_portable_lockdirs_project
 
-The default platform set includes linux, where "foo" cannot be installed. The
+The requested platforms include linux, where "foo" cannot be installed. The
 failure is reported once for the requested platform set:
 
+  $ write_linux_macos_workspace
   $ dune pkg lock
   Error:
   Unable to solve dependencies while generating lock directory: dune.lock
@@ -45,6 +46,7 @@ No partial lock directory is written:
 A macOS build should be able to autolock without a Linux solution (#17127).
 Instead, autolocking fails because the package is not available on Linux.
 
+  $ create_mock_repo
   $ enable_pkg
   $ DUNE_CONFIG__OS=macos dune build
   File "default/.lock/_unknown_", line 1, characters 0-0:
@@ -61,6 +63,7 @@ Instead, autolocking fails because the package is not available on Linux.
 A package required on only one of several requested platforms must still name
 that platform when it cannot be selected anywhere:
 
+  $ write_linux_macos_workspace
   $ cat > dune-project <<EOF
   > (lang dune 3.18)
   > (package

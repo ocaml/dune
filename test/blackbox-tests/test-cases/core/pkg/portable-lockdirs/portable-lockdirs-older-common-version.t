@@ -3,7 +3,7 @@ platform prefers a newer, platform-specific version, the common older version
 is selected for all platforms.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
 Define 2 versions of the package foo that write their version number to a file
 during their build so we can validate which version was built. The newer

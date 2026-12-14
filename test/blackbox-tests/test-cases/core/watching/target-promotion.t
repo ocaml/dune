@@ -145,8 +145,8 @@ Show that Dune ignores the initial "dune-workspace" events (injected by Dune).
     "result": "unchanged"
   }
 
-Show that Dune ignores "promoted" events. Events for ".#promoted.dune-temp" are
-filtered out by Dune's file watcher and don't show up here. The [path_digest]
+Show that Dune ignores "promoted" events. Events in the temporary staging
+directory are filtered out by Dune's file watcher. The [path_digest]
 event for [promoted] is more interesting: the file's content did change from "hi"
 to "bye" but Dune subscribed to it *after* making the promotion, precisely to
 avoid unnecessarily restarting after receiving the event that it caused itself.

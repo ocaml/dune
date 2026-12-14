@@ -657,17 +657,7 @@ let copy_file_non_atomic ~conf ?chmod ~src ~dst () =
   let* ic, oc = Scheduler.async_exn (fun () -> Io.setup_copy ?chmod ~src ~dst ()) in
   Fiber.finalize
     ~finally:(fun () -> Scheduler.async_exn (fun () -> Io.close_both (ic, oc)))
-    (fun () ->
-       parse
-         ~input:(fun buf pos len -> Scheduler.async_exn (fun () -> input ic buf pos len))
-         ~mode:
-           (Copy
-              { conf
-              ; input_file = src
-              ; output =
-                  (fun buf pos len ->
-                    Scheduler.async_exn (fun () -> output oc buf pos len))
-              }))
+    (fun () -> copy ~conf ~input_file:src ~input:(input ic) ~output:(output oc))
 ;;
 
 (** This is just an optimisation: skip the renaming if the destination exists
@@ -711,42 +701,28 @@ let replacement_action ~delete_dst_if_it_is_a_directory ~src ~dst =
 ;;
 
 let copy_file ~conf ?chmod ?(delete_dst_if_it_is_a_directory = false) ~src ~dst () =
-  (* We create a temporary file in the same directory to ensure it's on the same
-     partition as [dst] (otherwise, [Unix.rename temp_file dst] won't work). The
-     prefix ".#" is used because Dune ignores such files and so creating this
-     file will not trigger a rebuild. *)
-  let temp_file =
-    let dst_dir = Path.parent_exn dst in
-    let dst_name = Path.basename dst |> Filename.to_string in
-    Path.relative dst_dir (sprintf ".#%s.dune-temp" dst_name)
-  in
-  let temp_file_was_renamed = ref false in
-  Fiber.finalize
-    (fun () ->
-       let open Fiber.O in
-       let* () =
-         Scheduler.async_exn (fun () -> Path.parent dst |> Option.iter ~f:Path.mkdir_p)
-       in
-       let* has_subst = copy_file_non_atomic ~conf ?chmod ~src ~dst:temp_file () in
-       let* () = Conf.run_sign_hook conf ~has_subst temp_file in
-       let* replacement =
-         Scheduler.async_exn (fun () ->
-           replacement_action ~delete_dst_if_it_is_a_directory ~src:temp_file ~dst)
-       in
-       (match replacement with
-        | Up_to_date -> ()
-        | Rename ->
-          Fpath.rename_exn (Path.to_string temp_file) (Path.to_string dst);
-          temp_file_was_renamed := true
-        | Remove_directory_and_rename ->
-          Path.rm_rf dst;
-          Fpath.rename_exn (Path.to_string temp_file) (Path.to_string dst);
-          temp_file_was_renamed := true);
-       Fiber.return ())
-    ~finally:(fun () ->
-      if !temp_file_was_renamed
-      then Fiber.return ()
-      else Scheduler.async_exn (fun () -> Fpath.unlink_no_err (Path.to_string temp_file)))
+  let open Fiber.O in
+  let parent_dir = Path.parent_exn dst in
+  let* () = Scheduler.async_exn (fun () -> Path.mkdir_p parent_dir) in
+  (* Stage alongside [dst] for an atomic rename. Randomize the directory, not
+     the basename used by code signers. Watchers ignore the [.#] prefix. *)
+  Fiber.Temp.with_temp_dir ~parent_dir ~prefix:".#dune" ~suffix:"" ~f:(fun dir ->
+    let temp_dir = Result.ok_exn dir in
+    let name = Filename.to_string (Path.basename dst) in
+    let temp_file = Path.relative temp_dir (sprintf ".#%s.dune-temp" name) in
+    let* has_subst = copy_file_non_atomic ~conf ?chmod ~src ~dst:temp_file () in
+    let* () = Conf.run_sign_hook conf ~has_subst temp_file in
+    let+ replacement =
+      Scheduler.async_exn (fun () ->
+        replacement_action ~delete_dst_if_it_is_a_directory ~src:temp_file ~dst)
+    in
+    let rename () = Fpath.rename_exn (Path.to_string temp_file) (Path.to_string dst) in
+    match replacement with
+    | Up_to_date -> ()
+    | Rename -> rename ()
+    | Remove_directory_and_rename ->
+      Path.rm_rf dst;
+      rename ())
 ;;
 
 let test_file ~src () =

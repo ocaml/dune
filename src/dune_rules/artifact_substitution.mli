@@ -49,8 +49,8 @@ val encode : ?min_len:int -> t -> string
 val decode : string -> t option
 
 (** Copy a file, performing all required substitutions. The operation is atomic,
-    i.e., the contents is first copied to a temporary file in the same directory
-    and then atomically renamed to [dst]. *)
+    i.e., the file is staged in a fresh directory next to [dst] and then
+    atomically renamed to [dst]. *)
 val copy_file
   :  conf:Conf.t
   -> ?chmod:(Permissions.Mode.t -> Permissions.Mode.t)

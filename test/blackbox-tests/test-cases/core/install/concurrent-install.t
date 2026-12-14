@@ -60,9 +60,9 @@ Exact duplicates are installed in order:
   $ cat prefix/lib/foo/race
   second
 
-Artifact-substitution staging paths also conflict with declared destinations.
-The copy to `target` stages its contents at `.#target.dune-temp`. The writer
-waits for that destination to be installed, so a sequential install times out.
+Installation is still sequential when a declared destination matches the old
+staging path for another entry. With a fresh staging directory per copy these
+entries no longer conflict.
 
   $ rm -rf prefix
   $ printf 'second\n' >second
@@ -76,9 +76,8 @@ waits for that destination to be installed, so a sequential install times out.
   >   prefix/lib/foo/.#target.dune-temp
   Installing prefix/lib/foo/target
 
-Staging paths can themselves be symlinks. Here `.#target.dune-temp` points at
-the second entry's destination. Starting both entries would make them overwrite
-the same file, so they must remain sequential.
+The same holds when the old staging path is a symlink to the second entry's
+destination.
 
   $ rm -rf prefix
   $ rm -f aliased-staging-source

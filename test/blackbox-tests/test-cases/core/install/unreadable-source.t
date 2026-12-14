@@ -21,6 +21,7 @@ permission failure.
   >   status=$?
   >   test "$status" -eq 1 &&
   >   grep -q 'Permission denied' install.log &&
-  >   test ! -e prefix/share/foo/second
+  >   test ! -e prefix/share/foo/second &&
+  >   find prefix -name '.#*'
   > fi
   $ chmod u+rw _build/default/first

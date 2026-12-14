@@ -557,6 +557,12 @@ allowing finer control. The following commands aren't needed for
 normal Dune and Merlin use, but they can provide insightful information when
 debugging or configuring non-standard projects.
 
+When a rule uses ``copy#`` to generate a module, Merlin can look up the
+module's configuration from the original source file. If the rule selects
+that file at build time, as in ``(copy# %{read:path} foo.ml)``, run
+``dune build foo.ml`` after changing the selection. Rebuilding only the
+Merlin configuration does not re-evaluate the selection.
+
 Printing the Configuration
 --------------------------
 

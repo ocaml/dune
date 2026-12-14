@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797221400302,
+  "lastUpdate": 1797224454096,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -729801,6 +729801,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.47934971504,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "81c80be72b62428813d466d30c1945194ddf9274",
+          "message": "test(merlin): keep dynamic copy destinations separate from sibling outputs (#17966)\n\nCheck that a dynamic destination does not affect the origins of other outputs. Related to #17963.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T04:50:19Z",
+          "tree_id": "e305919367aa37deb07b86ac078b68920ad7b5a3",
+          "url": "https://github.com/ocaml/dune/commit/81c80be72b62428813d466d30c1945194ddf9274"
+        },
+        "date": 1797223987221,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7200327744066666,
             "unit": "seconds"
           }
         ]

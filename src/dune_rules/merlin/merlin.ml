@@ -1,16 +1,7 @@
 open Import
 open Memo.O
 
-let remove_extension file =
-  let dir = Path.Build.parent_exn file in
-  let basename =
-    let basename = Path.Build.basename file |> Filename.to_string in
-    match String.lsplit2 basename ~on:'.' with
-    | Some (basename, _ext) -> basename
-    | None -> basename
-  in
-  Path.Build.relative dir basename
-;;
+let remove_extension = Copy_line_directive.remove_extension
 
 let source_extension ~for_ file =
   match String.lsplit2 (Path.Build.basename file |> Filename.to_string) ~on:'.' with

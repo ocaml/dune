@@ -187,9 +187,9 @@ end = struct
             Simple_rules.user_rule sctx rule ~dir ~expander
             >>| (function
              | None -> no_copies []
-             | Some targets ->
+             | Some (targets, copies) ->
                (* CR-someday amokhov: Do not ignore directory targets. *)
-               no_copies (Filename.Set.to_list targets.files))
+               Filename.Set.to_list targets.files, copies)
           | Copy_files.T def ->
             Simple_rules.copy_files sctx def ~src_dir ~dir ~expander
             >>| fun (files, copies) -> Path.Set.to_list_map files ~f:Path.basename, copies

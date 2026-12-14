@@ -158,7 +158,7 @@ let rules (t : Tests.t) ~sctx ~dir ~scope ~expander ~dir_contents =
                 let* mode =
                   Rule_mode_expand.expand_path ~expander ~dir Rule_mode.Standard
                 in
-                (let+ action =
+                (let+ action, _copies =
                    Action_unexpanded.expand
                      ~chdir:(Expander.dir expander)
                      ~loc

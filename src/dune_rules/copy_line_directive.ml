@@ -1,5 +1,6 @@
 open Import
 
+type copy = Path.t Action_builder.t * Path.Build.t Action_builder.t
 type sources = Path.Build.t option Action_builder.t Path.Build.Map.t
 
 let origins ~(targets : Targets.Validated.t) copies =
@@ -36,6 +37,31 @@ let origins ~(targets : Targets.Validated.t) copies =
         else Path.Build.Map.set temps dst origin, outputs)
   in
   outputs
+;;
+
+let sources ~targets = function
+  | [] -> Path.Build.Map.empty
+  | copies ->
+    let open Action_builder.O in
+    let by_target =
+      Action_builder.memoize
+        "copy origins"
+        (let+ copies =
+           Action_builder.List.map copies ~f:(fun (src, dst) ->
+             Action_builder.both src dst)
+         in
+         origins ~targets copies)
+    in
+    Targets.Validated.fold
+      targets
+      ~init:Path.Build.Map.empty
+      ~dir:(fun _ acc -> acc)
+      ~file:(fun dst acc ->
+        let source =
+          let+ origins = by_target in
+          Option.join (Path.Build.Map.find origins dst)
+        in
+        Path.Build.Map.set acc dst source)
 ;;
 
 module DB = struct

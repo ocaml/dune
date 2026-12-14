@@ -93,7 +93,12 @@ case ${1:-} in
     else
       opam install . --deps-only --with-test
       # Add only the dev tools needed by @runtest-core.
-      opam install ocamlfind 'ppx_expect>=v0.17' ppx_inline_test \
+      tools=(ocamlfind)
+      if [ "$os" = macOS ]; then
+        # macOS skips OCamlFormat, which otherwise pulls in cmdliner.
+        tools+=(cmdliner)
+      fi
+      opam install "${tools[@]}" 'ppx_expect>=v0.17' ppx_inline_test \
         ppx_optcomp 'ppxlib>=0.37.0'
     fi
     ;;
@@ -107,8 +112,10 @@ case ${1:-} in
       # No test in @runtest-windows needs the real ocamlformat.
       opam exec -- make test-windows
     else
-      opam exec -- make install-ocamlformat
-      opam exec -- ocamlformat --version
+      if [ "$os" != macOS ]; then
+        opam exec -- make install-ocamlformat
+        opam exec -- ocamlformat --version
+      fi
       opam exec -- make test-core
     fi
     ;;

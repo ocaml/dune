@@ -23,3 +23,7 @@ val prepare
   -> Action.Full.t Action_builder.With_targets.t
   -> Copy_line_directive.copy list
   -> Action.Full.t Action_builder.With_targets.t * (Targets.Validated.t -> sources Memo.t)
+
+(** Index destinations in deterministic lookup order, loading each dynamic
+    rule's metadata at most once per index. *)
+val destinations : t -> Path.Build.t list Path.Build.Map.t

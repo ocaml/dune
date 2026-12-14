@@ -137,3 +137,43 @@ let prepare sctx ~dir ~rule ~find (action : _ Action_builder.With_targets.t) cop
       in
       { action with build }, sources)
 ;;
+
+let destinations edges =
+  let files = Path.Build.Table.create 8 in
+  let load file =
+    Path.Build.Table.find_or_add files file ~f:(fun file ->
+      match Persist.load (Path.build file) with
+      | None -> Path.Build.Map.empty
+      | Some edges -> Path.Build.Map.of_list_exn edges)
+  in
+  (* A dynamic rule can have unrelated outputs. Only follow the requested
+     destination and its ancestors, not all entries in its metadata. *)
+  let rec visit local ((seen, index) as acc) (dst, origin) =
+    if Path.Build.Set.mem seen dst
+    then acc
+    else (
+      match origin with
+      | Deferred file ->
+        let local = load file in
+        (match Path.Build.Map.find local dst with
+         | Some (Link _ as link) -> visit local acc (dst, link)
+         | None | Some (Deferred _) -> acc)
+      | Link (kind, src) ->
+        let index =
+          match kind with
+          | Copy -> Path.Build.Map.add_multi index src dst
+          | Fallback -> index
+        in
+        let acc = Path.Build.Set.add seen dst, index in
+        (match Path.Build.Map.find local src with
+         | None -> acc
+         | Some origin -> visit local acc (src, origin)))
+  in
+  let _, index =
+    List.fold_left
+      edges
+      ~init:(Path.Build.Set.empty, Path.Build.Map.empty)
+      ~f:(visit Path.Build.Map.empty)
+  in
+  Path.Build.Map.map index ~f:(List.sort ~compare:Path.Build.compare)
+;;

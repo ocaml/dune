@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797277183110,
+  "lastUpdate": 1797279869972,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -731124,6 +731124,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8741602238133335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a73687ed4f937a546b904cd69b2771fa40ffd2a8",
+          "message": "test(pkg): cover autolocking with an incomplete host platform (#18041)\n\nHide `uname` in a fresh workspace and omit the host architecture and OS\nin turn. Record that automatic locking currently selects all four\ndefault platforms in both cases, and check that non-portable locking\nstill works without the probe. This isolates the test for #18038.",
+          "timestamp": "2026-12-14T20:12:54Z",
+          "tree_id": "5a37a121e412cbd2a93281a0708b977e772683ed",
+          "url": "https://github.com/ocaml/dune/commit/a73687ed4f937a546b904cd69b2771fa40ffd2a8"
+        },
+        "date": 1797279376826,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1955507232600002,
             "unit": "seconds"
           }
         ]

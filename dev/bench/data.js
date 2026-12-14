@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797251924384,
+  "lastUpdate": 1797252126863,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520469,6 +520469,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4516614235666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "edc29a02a1f60845cca1ae9d6db7ad1f55f3c296",
+          "message": "ci: fix sign-off and labeling for OCaml trunk updates (#17986)\n\nFollow up on #17984 by using the Actions bot as both author and\ncommitter so the generated sign-off matches the author. Apply `no\nchangelog` automatically and skip the initial changelog check only for\nthe bot’s in-repository update branch, since `create-pull-request` adds\nlabels after opening the PR.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-14T13:30:10+01:00",
+          "tree_id": "834f861816348d4c6d6afa9e13b220a9830fd144",
+          "url": "https://github.com/ocaml/dune/commit/edc29a02a1f60845cca1ae9d6db7ad1f55f3c296"
+        },
+        "date": 1797252126457,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 39.389038627446666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3655066932,
             "unit": "seconds"
           }
         ]

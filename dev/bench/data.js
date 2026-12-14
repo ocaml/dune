@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797253350532,
+  "lastUpdate": 1797254020604,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -730179,6 +730179,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7290579424333337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1809712753afeb516d7751d4e7eed4cb7027d5e6",
+          "message": "test(pkg): reproduce dune tools install failure with an absolute --build-dir (#17985)\n\nExtend the ocamlformat test to pass the same build directory first as a\nrelative path and then as an absolute path. The latter already triggers\n`Local.relative: received absolute path` on `main`, as noted in\n[#17557](https://github.com/ocaml/dune/pull/17557#discussion_r4911135706).",
+          "timestamp": "2026-12-14T12:47:43Z",
+          "tree_id": "004f6ed7a22af6c1344a0779cd82ea7a1deb0337",
+          "url": "https://github.com/ocaml/dune/commit/1809712753afeb516d7751d4e7eed4cb7027d5e6"
+        },
+        "date": 1797253540771,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.113190348406667,
             "unit": "seconds"
           }
         ]

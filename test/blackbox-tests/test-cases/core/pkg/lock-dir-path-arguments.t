@@ -8,6 +8,7 @@ be resolved like the paths other commands take (see #12230).
   >  (unset_solver_vars arch os-distribution os os-family os-version sys-ocaml-version))
   > (lock_dir
   >  (path sub/dune.lock)
+  >  (repositories)
   >  (unset_solver_vars arch os-distribution os os-family os-version sys-ocaml-version))
   > EOF
   $ cat >dune-project <<EOF
@@ -31,10 +32,22 @@ An absolute path to the same lock directory crashes:
   Internal error! Please report to https://github.com/ocaml/dune/issues,
   [1]
 
-So do the other commands that take lock directories, even when the lock
-directory exists:
+`dune pkg lock` accepts an absolute build directory, but crashes when the
+lock directory is also given as an absolute path:
 
-  $ source_lock_dir=sub/dune.lock make_lockdir
+  $ build_dir="$PWD/_other_build"
+  $ dune pkg lock --build-dir "$build_dir" sub/dune.lock
+  Solution for sub/dune.lock
+  
+  Dependencies common to all supported platforms:
+  (none)
+  $ dune pkg lock --build-dir "$build_dir" "$PWD/sub/dune.lock" 2>err
+  [1]
+  $ grep 'Local.relative' err
+    ("Local.relative: received absolute path",
+
+Validation also crashes even though the lock directory exists:
+
   $ dune pkg validate-lockdir "$PWD/sub/dune.lock" 2>&1 | grep "Internal error"
   Internal error! Please report to https://github.com/ocaml/dune/issues,
   [1]

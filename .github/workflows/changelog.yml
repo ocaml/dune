@@ -9,7 +9,13 @@ permissions:
 jobs:
   check-changelog:
     name: Entry Check
-    if: ${{ github.event.pull_request.user.login != 'rgrinberg' }}
+    # create-pull-request adds labels after the opened event.
+    if: >-
+      github.event.pull_request.user.login != 'rgrinberg' &&
+      !(github.event.action == 'opened' &&
+        github.event.pull_request.user.login == 'github-actions[bot]' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'update-ocaml-trunk')
     runs-on: ubuntu-slim
     steps:
       - name: Check for a changelog entry

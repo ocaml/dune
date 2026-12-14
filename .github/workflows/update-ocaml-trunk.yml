@@ -33,7 +33,10 @@ jobs:
           body: |
             Weekly update of the `ocaml-trunk` flake input used by the
             "Bootstrap with OCaml trunk (Nix)" job.
-          commit-message: |
+          labels: no changelog
+          author: >-
+            github-actions[bot]
+            <41898282+github-actions[bot]@users.noreply.github.com>
+          signoff: true
+          commit-message: >-
             nix: update OCaml trunk to ${{ steps.update.outputs.rev }}
-
-            Signed-off-by: Ali Caglayan <alizter@gmail.com>

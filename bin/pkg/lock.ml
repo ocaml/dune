@@ -78,7 +78,8 @@ let summary_message
       |> Platforms_map.of_list_multi
     in
     let all_platforms =
-      Platforms_map.keys pkgs_by_platforms |> Solver_env.Variables.Set.union_all
+      let _, solved_for_platforms = lock_dir.solved_for_platforms in
+      Solver_env.Variables.Set.of_list solved_for_platforms
     in
     let common_packages =
       match Platforms_map.find pkgs_by_platforms all_platforms with

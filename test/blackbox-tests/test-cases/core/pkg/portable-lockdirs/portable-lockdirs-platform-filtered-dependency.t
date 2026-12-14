@@ -18,6 +18,12 @@ A local package that depends on linux-tool only on linux:
   Solution for dune.lock
   
   Dependencies common to all supported platforms:
+  (none)
+  
+  Additionally, some packages will only be built on specific platforms.
+  
+  arch = arm64; os = linux
+  arch = x86_64; os = linux:
   - linux-tool.0.0.1
 
 The lockdir contains linux-tool, enabled on the linux platforms only:

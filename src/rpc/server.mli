@@ -172,14 +172,13 @@ module Lifecycle : sig
     type t
 
     val create
-      :  handler:handler
-      -> root:string
+      :  root:string
       -> where:Where.t
       -> registry:[ `Add | `Skip ]
       -> server:Csexp_rpc.Server.t
       -> t
 
-    val run : t -> unit Fiber.t
+    val run : t -> handler -> unit Fiber.t
     val stop : t -> unit Fiber.t
   end
   with type handler := t

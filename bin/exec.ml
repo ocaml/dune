@@ -158,11 +158,8 @@ let tool_group_binary sctx ~prog =
       | false -> Memo.return None
       | true ->
         let+ binaries =
-          Dune_rules.Pkg_rules.tool_binaries
-            name
-            ~packages:
-              (List.map group.tools ~f:(fun (_, (dep : Dune_lang.Package_dependency.t)) ->
-                 dep.name))
+          Dune_rules.Lock_dir.tool_group_tools group
+          >>= fun packages -> Dune_rules.Pkg_rules.tool_binaries name ~packages
         in
         Filename.Map.find binaries (Filename.of_string_exn prog)
         |> Option.map ~f:(fun path -> name, path))

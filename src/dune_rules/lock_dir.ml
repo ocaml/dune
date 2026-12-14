@@ -358,6 +358,22 @@ let of_tool name =
          [ Pp.textf "The lock dir is not in sync with the tool group %S" name ])
 ;;
 
+let tool_group_tools (group : Workspace.Tool_group.t) =
+  let+ lock_dir = of_tool (Workspace.Tool_group.name group)
+  and+ package = tool_group_package group
+  and+ platform = Sys_vars.solver_env in
+  let selected =
+    Package_universe.selected_dependencies_of_local_package
+      (Package_universe.create_unvalidated
+         ~platform
+         (Package_name.Map.singleton package.name package)
+         lock_dir)
+      package.name
+  in
+  List.filter_map group.tools ~f:(fun (_, { Dune_lang.Package_dependency.name; _ }) ->
+    Option.some_if (List.mem selected name ~equal:Package_name.equal) name)
+;;
+
 let lock_dirs_of_workspace (workspace : Workspace.t) =
   let module Set = Path.Source.Set in
   let+ lock_dirs_from_ctx =

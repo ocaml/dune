@@ -105,11 +105,10 @@ let lock_tool name =
   with
   | Some group ->
     let tool_name = Workspace.Tool_group.name group in
-    let+ () = Lock_dev_tool.lock_tool_group group in
-    List.map
-      group.tools
-      ~f:(fun (_, { Dune_lang.Package_dependency.name = package; _ }) ->
-        Path.build (Pkg_dev_tool.package_target_dir tool_name package))
+    let* () = Lock_dev_tool.lock_tool_group group in
+    let+ packages = Dune_rules.Lock_dir.tool_group_tools group in
+    List.map packages ~f:(fun package ->
+      Path.build (Pkg_dev_tool.package_target_dir tool_name package))
   | None ->
     (match
        List.find Pkg_dev_tool.all ~f:(fun dev_tool ->

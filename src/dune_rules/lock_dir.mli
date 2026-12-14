@@ -21,6 +21,10 @@ val tool_group_package : Workspace.Tool_group.t -> Dune_pkg.Local_package.t Memo
     with [group]. *)
 val tool_group_up_to_date : Workspace.Tool_group.t -> t -> bool Memo.t
 
+(** [tool_group_tools group] are the tools of [group] that the solver selected
+    for the current platform. *)
+val tool_group_tools : Workspace.Tool_group.t -> Package.Name.t list Memo.t
+
 val lock_dir_active : Context_name.t -> bool Memo.t
 val get_path : Context_name.t -> Path.t option Memo.t
 val context : Build_context.t

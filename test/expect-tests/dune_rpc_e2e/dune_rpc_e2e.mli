@@ -14,3 +14,4 @@ val run_client
   -> 'a Fiber.t
 
 val run : (unit -> 'a Fiber.t) -> 'a
+val wait_for_file : string -> unit Fiber.t

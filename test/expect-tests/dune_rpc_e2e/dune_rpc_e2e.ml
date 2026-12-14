@@ -181,6 +181,14 @@ let config =
   }
 ;;
 
+let rec wait_for_file path =
+  if Sys.file_exists path
+  then Fiber.return ()
+  else
+    let* () = Scheduler.sleep (Time.Span.of_secs 0.01) in
+    wait_for_file path
+;;
+
 let run run =
   let cwd = Sys.getcwd () in
   let dir = Temp.create Dir ~prefix:"dune" ~suffix:"rpc_test" in

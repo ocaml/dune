@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797206233258,
+  "lastUpdate": 1797206925328,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -729423,6 +729423,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.65508588104,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d85e80cce1e88ef651ea319fdb747edc6356b60a",
+          "message": "refactor(rules): return a full action from Copy_line_directive.action (#17957)\n\nMove `Action.Full.make` from the callers into\n`Copy_line_directive.action`. Extracted from #17917.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-13T15:48:53-08:00",
+          "tree_id": "2eadf34f5200b30d6fdc53182be36403497caa37",
+          "url": "https://github.com/ocaml/dune/commit/d85e80cce1e88ef651ea319fdb747edc6356b60a"
+        },
+        "date": 1797206435142,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0467974616,
             "unit": "seconds"
           }
         ]

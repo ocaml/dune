@@ -43,9 +43,10 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
 
    .. describe:: (inherit ...)
 
-      Solve the tools against an existing context's lock directory: with its
-      configuration, and with the versions it locked for its compiler and for
-      the ``shared_packages``. The tools are only usable from that context.
+      Solve the tools against an existing context's lock directory, with its
+      configuration. The tools are built with exactly the same compiler as the
+      context and use the versions it locked for the ``shared_packages``. The
+      tools are only usable from that context.
 
       .. describe:: (context <name>)
 
@@ -54,9 +55,10 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
 
       .. describe:: (shared_packages <name> ...)
 
-         Optional. Packages of the context, besides its compiler, whose locked
-         versions the tools must also use, along with everything they depend
-         on. At least one package is required when the field is present.
+         Optional. Packages of the context, besides its compiler, that are
+         installed with the tools at their locked versions, along with
+         everything they depend on. At least one package is required when the
+         field is present.
 
 Example:
 

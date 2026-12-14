@@ -118,3 +118,36 @@ A group inheriting another context is only usable from that context, so
   - ocaml-compiler.5.2.0
   $ (eval $(dune tools env) && command -v foo || echo "foo is not in PATH")
   foo is not in PATH
+
+The tools are built with the exact same compiler as the context, not just the
+same version of OCaml: a context using `ocaml-variants` shares it.
+
+  $ make_named_package_project x 3.26 "(ocaml-variants (= 5.2.0)) (bar (= 1))"
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > (tool_group
+  >  (tools foo)
+  >  (inherit (context default)))
+  > EOF
+
+  $ dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - bar.1
+  - ocaml-compiler.5.2.0
+  - ocaml-variants.5.2.0
+  $ dune tools install foo
+  Solution for _build/.dev-tools.locks/foo:
+  - bar.2
+  - foo.0.0.1
+  - ocaml.5.2.0
+  - ocaml-compiler.5.2.0
+  - ocaml-variants.5.2.0

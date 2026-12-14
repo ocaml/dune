@@ -290,12 +290,10 @@ let lock_ocamlformat () =
   lock_dev_tool_at_version Ocamlformat version
 ;;
 
-(* A tool group inheriting [context] must use the version locked by [context] of
-   its compiler and of the [shared_packages], and of everything these depend
-   on. This is expressed as conflicts with every other version, because
-   depending explicitely on the required version would pull all packages,
-   including ones that may not be needed. *)
-let inherited_conflicts (group : Workspace.Tool_group.t) ~context ~shared_packages =
+(* A tool group inheriting [context] is built with the exact compiler of
+   [context], and with its [shared_packages]: it depends on the versions locked
+   by [context] of these packages and of everything they depend on. *)
+let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_packages =
   let open Memo.O in
   let+ lock_dir = Dune_rules.Lock_dir.get_exn context
   and+ platform =
@@ -331,19 +329,19 @@ let inherited_conflicts (group : Workspace.Tool_group.t) ~context ~shared_packag
       |> Option.map ~f:(fun (pkg : Lock_dir.Pkg.t) ->
         { Dune_lang.Package_dependency.name
         ; constraint_ =
-            Some (Uop (Neq, String_literal (Package_version.to_string pkg.info.version)))
+            Some (Uop (Eq, String_literal (Package_version.to_string pkg.info.version)))
         }))
 ;;
 
 let lock_tool_group (group : Workspace.Tool_group.t) =
   let open Memo.O in
   let name = Workspace.Tool_group.name group in
-  let* lock_dir_config, conflicts, project_pins =
+  let* lock_dir_config, inherited, project_pins =
     match group.lock_dir with
     | Lock_dir lock_dir -> Memo.return (lock_dir, [], Pin.DB.empty)
     | Inherit { context = _, context; shared_packages } ->
-      let+ conflicts =
-        inherited_conflicts
+      let+ inherited =
+        inherited_dependencies
           group
           ~context
           ~shared_packages:(Option.value shared_packages ~default:[])
@@ -353,13 +351,13 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
         Option.value path ~default:Dune_rules.Lock_dir.default_path
         |> Workspace.lock_dir workspace
       and+ compiler_pins = compiler_pins in
-      lock_dir_config, conflicts, compiler_pins
+      lock_dir_config, inherited, compiler_pins
   in
   let local_package =
     make_local_package_wrapping_tools
       ~name:(Dune_pkg.Tool_name.to_string name ^ "_tool_group")
-      ~dependencies:(List.map group.tools ~f:snd)
-      ~conflicts
+      ~dependencies:(inherited @ List.map group.tools ~f:snd)
+      ~conflicts:[]
   in
   solve ~name ~lock_dir_config ~project_pins ~local_package
 ;;

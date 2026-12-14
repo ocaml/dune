@@ -1309,7 +1309,7 @@ module Write_disk = struct
       (match Path.stat metadata_path with
        | Ok { st_kind = S_REG; _ } ->
          (match Metadata.load metadata_path ~f:(Fun.const decode_metadata) with
-          | Ok _unused -> Ok `Is_existing_lock_dir
+          | Ok metadata -> Ok (`Is_existing_lock_dir metadata)
           | Error exn -> Error (`Failed_to_parse_metadata (metadata_path, exn)))
        | _ -> Error `No_metadata_file)
     | Error (Unix.ENOENT, _, _) -> Ok `Non_existant
@@ -1357,7 +1357,7 @@ module Write_disk = struct
   let safely_remove_lock_dir_if_exists_thunk path =
     match check_existing_lock_dir path with
     | Ok `Non_existant -> Fun.const ()
-    | Ok `Is_existing_lock_dir ->
+    | Ok (`Is_existing_lock_dir _) ->
       fun () ->
         let path =
           match path with
@@ -1374,7 +1374,7 @@ module Write_disk = struct
     match check_existing_lock_dir src with
     | Error e -> raise_user_error_on_check_existance src e
     | Ok `Non_existant -> ()
-    | Ok `Is_existing_lock_dir ->
+    | Ok (`Is_existing_lock_dir _) ->
       let dst_of ~dir fname = Path.relative_fname (Path.relative dst dir) fname in
       Fpath.traverse
         ~dir:(Path.to_string src)
@@ -1393,15 +1393,17 @@ module Write_disk = struct
      error if the lock dir already exists. [dst] is the new file name *)
   let safely_rename_lock_dir_thunk ~dst src =
     match check_existing_lock_dir src, check_existing_lock_dir dst with
-    | Ok `Is_existing_lock_dir, Ok `Non_existant ->
-      fun () ->
-        (match Unix.rename (Path.to_string src) (Path.to_string dst) with
-         | () -> ()
-         | exception Unix.Unix_error (Unix.EXDEV, _, _) ->
-           safely_copy_lock_dir_when_dst_non_existant ~dst src;
-           Path.rm_rf src)
-    | Ok `Non_existant, Ok `Non_existant -> Fun.const ()
-    | _, Ok `Is_existing_lock_dir ->
+    | Ok (`Is_existing_lock_dir metadata), Ok `Non_existant ->
+      let rename () =
+        match Unix.rename (Path.to_string src) (Path.to_string dst) with
+        | () -> ()
+        | exception Unix.Unix_error (Unix.EXDEV, _, _) ->
+          safely_copy_lock_dir_when_dst_non_existant ~dst src;
+          Path.rm_rf src
+      in
+      Some metadata, rename
+    | Ok `Non_existant, Ok `Non_existant -> None, Fun.const ()
+    | _, Ok (`Is_existing_lock_dir _) ->
       let error_reason_pp =
         Pp.textf
           "Directory %s already exists: can't rename safely"
@@ -1435,7 +1437,7 @@ module Write_disk = struct
     let remove_hidden_dir_if_exists () =
       safely_remove_lock_dir_if_exists_thunk lock_dir_hidden ()
     in
-    let rename_old_lock_dir_to_hidden =
+    let _, rename_old_lock_dir_to_hidden =
       safely_rename_lock_dir_thunk ~dst:lock_dir_hidden lock_dir_path_external
     in
     let build lock_dir_path =
@@ -1468,7 +1470,10 @@ module Write_disk = struct
               | Path src -> Io.copy_file_exn ~overwrite:true ~src ~dst ()
               | Content content -> Io.write_file_exn dst content))));
       rename_old_lock_dir_to_hidden ();
-      safely_rename_lock_dir_thunk ~dst:lock_dir_path_external lock_dir_path ();
+      let _, rename =
+        safely_rename_lock_dir_thunk ~dst:lock_dir_path_external lock_dir_path
+      in
+      rename ();
       remove_hidden_dir_if_exists ()
     in
     match Path.parent lock_dir_path_external with

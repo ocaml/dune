@@ -55,10 +55,9 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
 
       .. describe:: (shared_packages <name> ...)
 
-         Optional. Packages of the context, besides its compiler, that are
-         installed with the tools at their locked versions, along with
-         everything they depend on. At least one package is required when the
-         field is present.
+         Optional. Re-use these packages from the context, besides its
+         compiler, at their locked versions, along with everything they depend
+         on. At least one package is required when the field is present.
 
 ``dune tools lock <name>`` solves a group and writes its lock directory to
 ``_build/.dev-tools.locks/<name>``. A group that inherits a context prefers the

@@ -22,7 +22,7 @@ type t =
   ; dir : Path.Build.t
   ; dir_renames : (Filename.t list * Filename.t list) list
   ; text_files : Filename.Array.Set.t
-  ; copy_sources : Copy_line_directive.sources
+  ; copy_sources : Copy_map.sources
   ; foreign_sources : Foreign_sources.t Memo.Lazy.t
   ; mlds : (Documentation.t * Doc_sources.mld list) list Memo.Lazy.t
   ; rocq : Rocq_sources.t Memo.Lazy.t

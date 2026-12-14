@@ -35,43 +35,105 @@ let collect =
     edges
 ;;
 
-type source =
-  | Known of Copy_line_directive.link option Memo.t
-  | Dynamic of Copy_line_directive.link option Action_builder.t
+type sources = origin option Memo.t Path.Build.Map.t
 
-type sources = source Path.Build.Map.t
+module Persist = Dune_util.Persistent.Make (struct
+    type nonrec t = t
 
-let sources ~targets = function
-  | [] -> Path.Build.Map.empty
-  | copies ->
-    let by_target =
-      let open Action_builder.O in
-      let+ copies =
-        Action_builder.List.map
-          copies
-          ~f:(fun ({ src; dst; kind; _ } : Copy_line_directive.copy) ->
-            let+ src
-            and+ dst in
-            kind, src, dst)
+    let name = "merlin-copies"
+    let sharing = false
+    let version = 1
+    let repr = Repr.view Repr.string ~to_:(fun _ -> "Merlin copy origins")
+  end)
+
+let metadata_file ~dir ~(rule : Rule_conf.t) target =
+  (* Changing the rule must not pick up a previous rule's mappings if
+     only the Merlin configuration is rebuilt. *)
+  let binding =
+    Repr.view
+      Repr.(pair (option string) (list Dep_conf.repr))
+      ~to_:(function
+        | Bindings.Unnamed dep -> None, [ dep ]
+        | Named (name, deps) -> Some name, deps)
+  in
+  let digest =
+    Digest.repr
+      Repr.(pair Path.Build.repr (pair Dune_lang.Action.repr (list binding)))
+      (target, (Dune_lang.Action.remove_locs (snd rule.action), rule.deps))
+  in
+  Path.Build.relative (Path.Build.relative dir ".merlin-copies") (Digest.to_string digest)
+;;
+
+let resolve ~targets copies =
+  let open Action_builder.O in
+  let+ copies =
+    Action_builder.List.map
+      copies
+      ~f:(fun ({ src; dst; kind; _ } : Copy_line_directive.copy) ->
+        let+ src
+        and+ dst in
+        kind, src, dst)
+  in
+  Copy_line_directive.origins ~targets copies
+  |> Path.Build.Map.map ~f:(Option.map ~f:(fun link -> Link link))
+;;
+
+let by_target targets f =
+  Targets.Validated.fold
+    targets
+    ~init:Path.Build.Map.empty
+    ~dir:(fun _ acc -> acc)
+    ~file:(fun dst acc -> Path.Build.Map.set acc dst (f dst))
+;;
+
+let prepare sctx ~dir ~rule ~find (action : _ Action_builder.With_targets.t) copies =
+  if List.is_empty copies || not (Context.merlin (Super_context.context sctx))
+  then action, fun _ -> Memo.return Path.Build.Map.empty
+  else if List.for_all copies ~f:(fun (c : Copy_line_directive.copy) -> c.known)
+  then (
+    let sources targets =
+      let paths =
+        Memo.lazy_ ~name:"copy origins" (fun () ->
+          Memo.map
+            (Action_builder.evaluate_and_collect_deps (resolve ~targets copies))
+            ~f:fst)
       in
-      Copy_line_directive.origins ~targets copies
+      Memo.return
+        (by_target targets (fun dst ->
+           let+ paths = Memo.Lazy.force paths in
+           Option.join (Path.Build.Map.find paths dst)))
     in
-    let find dst origins = Option.join (Path.Build.Map.find origins dst) in
-    let source =
-      if List.for_all copies ~f:(fun (copy : Copy_line_directive.copy) -> copy.known)
-      then (
-        let paths =
-          Memo.lazy_ ~name:"copy origins" (fun () ->
-            Memo.map (Action_builder.evaluate_and_collect_deps by_target) ~f:fst)
+    action, sources)
+  else (
+    match Targets.head action.targets with
+    | None -> action, fun _ -> Memo.return Path.Build.Map.empty
+    | Some target ->
+      let file = metadata_file ~dir ~rule target in
+      (* The producer, not the configuration, needs the dynamic inputs.
+         Keep the metadata out of the user's targets and sandbox. *)
+      let build =
+        let open Action_builder.O in
+        Action_builder.record_success (Build_system.build_file (Path.build file))
+        >>> action.build
+      in
+      let sources targets =
+        let contents =
+          let open Action_builder.O in
+          let* origins = resolve ~targets copies in
+          let find dst =
+            match Path.Build.Map.find origins dst with
+            | None -> find dst
+            | Some origin -> Memo.return origin
+          in
+          let+ edges =
+            Action_builder.of_memo (collect ~roots:(Path.Build.Map.keys origins) ~find)
+          in
+          Persist.to_string edges
         in
-        fun dst -> Known (Memo.map (Memo.Lazy.force paths) ~f:(find dst)))
-      else (
-        let paths = Action_builder.memoize "dynamic copy origins" by_target in
-        fun dst -> Dynamic (Action_builder.map paths ~f:(find dst)))
-    in
-    Targets.Validated.fold
-      targets
-      ~init:Path.Build.Map.empty
-      ~dir:(fun _ acc -> acc)
-      ~file:(fun dst acc -> Path.Build.Map.set acc dst (source dst))
+        let+ () =
+          Super_context.add_rule sctx ~dir (Action_builder.write_file_dyn file contents)
+        in
+        by_target targets (fun _ -> Memo.return (Some (Deferred file)))
+      in
+      { action with build }, sources)
 ;;

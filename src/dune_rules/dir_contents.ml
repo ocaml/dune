@@ -137,7 +137,19 @@ let mlds t ~(stanza : Documentation.t) =
 module rec Load : sig
   val get : Super_context.t -> dir:Path.Build.t -> t Memo.t
   val triage : Super_context.t -> dir:Path.Build.t -> triage Memo.t
+  val copy_origin : Super_context.t -> Copy_map.lookup
 end = struct
+  let copy_origin sctx path =
+    let context_dir = Context.build_dir (Super_context.context sctx) in
+    match Path.Build.parent path with
+    | Some dir when Path.Build.is_descendant dir ~of_:context_dir ->
+      let* contents = Load.get sctx ~dir in
+      (match Path.Build.Map.find contents.copy_sources path with
+       | Some origin -> origin
+       | None -> Memo.return None)
+    | None | Some _ -> Memo.return None
+  ;;
+
   let select_deps_files ~dialects libraries =
     (* Keep non-OCaml `(select ..)` outputs in the directory contents so
        foreign stubs can depend on generated headers and similar files. *)
@@ -184,7 +196,7 @@ end = struct
                |> List.map ~f:Filename.of_string_exn)
             >>| no_copies
           | Rule_conf.T rule ->
-            Simple_rules.user_rule sctx rule ~dir ~expander
+            Simple_rules.user_rule sctx rule ~dir ~expander ~find:(copy_origin sctx)
             >>| (function
              | None -> no_copies []
              | Some (targets, copies) ->

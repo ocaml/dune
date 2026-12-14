@@ -11,10 +11,15 @@ type lookup = Path.Build.t -> origin option Memo.t
     metadata whose contents are determined at build time. *)
 val collect : roots:Path.Build.t list -> find:lookup -> t Memo.t
 
-type source =
-  | Known of Copy_line_directive.link option Memo.t
-  | Dynamic of Copy_line_directive.link option Action_builder.t
+type sources = origin option Memo.t Path.Build.Map.t
 
-type sources = source Path.Build.Map.t
-
-val sources : targets:Targets.Validated.t -> Copy_line_directive.copy list -> sources
+(** Arrange for the producing rule to build the copy map if its paths
+    depend on generated inputs. Static copies need no extra rule. *)
+val prepare
+  :  Super_context.t
+  -> dir:Path.Build.t
+  -> rule:Rule_conf.t
+  -> find:lookup
+  -> Action.Full.t Action_builder.With_targets.t
+  -> Copy_line_directive.copy list
+  -> Action.Full.t Action_builder.With_targets.t * (Targets.Validated.t -> sources Memo.t)

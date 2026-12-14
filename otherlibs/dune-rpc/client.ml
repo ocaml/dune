@@ -131,28 +131,24 @@ struct
 
   module Chan = struct
     type t =
-      { closed_read : bool
-      ; mutable closed_write : bool
+      { mutable closed_write : bool
       ; disconnected : unit Fiber.Ivar.t
       ; chan : Chan.t
       }
 
     let of_chan c =
       let disconnected = Fiber.Ivar.create () in
-      { chan = c; closed_read = false; closed_write = false; disconnected }
+      { chan = c; closed_write = false; disconnected }
     ;;
 
     let read t =
       let* () = Fiber.return () in
-      if t.closed_read
-      then Fiber.return None
-      else
-        let* result = Chan.read t.chan in
-        match result with
-        | None ->
-          let+ () = Fiber.Ivar.fill t.disconnected () in
-          None
-        | Some _ -> Fiber.return result
+      let* result = Chan.read t.chan in
+      match result with
+      | None ->
+        let+ () = Fiber.Ivar.fill t.disconnected () in
+        None
+      | Some _ -> Fiber.return result
     ;;
 
     let close t =

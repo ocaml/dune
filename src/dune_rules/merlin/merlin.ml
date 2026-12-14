@@ -234,6 +234,7 @@ module Processed = struct
     type t =
       { config : config
       ; modules : module_config list
+      ; copies : Copy_map.t
       ; pp_config : pp_flag option Module_reference.Per_item.t
       ; readers : string Nonempty_list.t String.Map.t
       ; for_ : Compilation_mode.t
@@ -245,7 +246,7 @@ module Processed = struct
 
     let name = "merlin-conf"
     let sharing = false
-    let version = 16
+    let version = 18
 
     let repr =
       Repr.view Repr.string ~to_:(fun _ -> "Use [dune ocaml dump-dot-merlin] instead")
@@ -254,7 +255,9 @@ module Processed = struct
 
   module Persist = Dune_util.Persistent.Make (D)
 
-  let index_configuration { Unindexed.config; modules; pp_config; readers; for_ } =
+  let index_configuration
+        { Unindexed.config; modules; copies = _; pp_config; readers; for_ }
+    =
     let per_file_config =
       (* Module rows are stored in reverse fold order. Keep the original order
          when choosing between entries with the same extensionless path. *)
@@ -1193,6 +1196,29 @@ module Unprocessed = struct
         { Processed.opens; module_path; unit_name; sources } :: init)
   ;;
 
+  (* Follow only chains leading to a module. A plain copy can forward
+     a filename fallback key, but it does not create a line directive. *)
+  let copy_sources sctx ~dir modules =
+    let* contents = Dir_contents.get sctx ~dir in
+    let sources = Dir_contents.copy_sources contents in
+    if Path.Build.Map.is_empty sources
+    then Memo.return []
+    else (
+      let find path =
+        match Path.Build.Map.find sources path with
+        | Some origin -> origin
+        | None ->
+          (match Path.Build.parent path with
+           | Some parent when Path.Build.equal parent dir -> Memo.return None
+           | _ -> Dir_contents.copy_origin sctx path)
+      in
+      let roots =
+        List.concat_map modules ~f:(fun (m : Processed.module_config) ->
+          List.map m.sources ~f:(fun { Processed.path; _ } -> path))
+      in
+      Copy_map.collect ~roots ~find)
+  ;;
+
   let process
         ({ modules
          ; ident = _
@@ -1327,8 +1353,14 @@ module Unprocessed = struct
         ; pp_deps
         }
       , indexes_digest )
-    and+ modules = Action_builder.of_memo (module_configs modules ~more_src_dirs) in
-    ( { Processed.Unindexed.config; modules; pp_config; readers; for_ = t.config.for_ }
+    and+ modules, copies =
+      Action_builder.of_memo
+        (let open Memo.O in
+         let* modules = module_configs modules ~more_src_dirs in
+         let+ copies = copy_sources sctx ~dir modules in
+         modules, copies)
+    in
+    ( { Processed.Unindexed.config; modules; copies; pp_config; readers; for_ }
     , indexes_digest )
   ;;
 end

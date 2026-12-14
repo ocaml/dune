@@ -46,7 +46,6 @@ end
 
 let setup_melange_sources_copy_rules ~sctx ~dir ~preprocess modules =
   let mods = Modules.fold_user_written modules ~init:[] ~f:List.cons in
-  let context = Super_context.context sctx in
   Memo.parallel_iter mods ~f:(fun m ->
     (* use the original path to set up the correct symlinks *)
     List.combine (Module.sources_without_pp m) (Module.sources m)
@@ -65,7 +64,7 @@ let setup_melange_sources_copy_rules ~sctx ~dir ~preprocess modules =
                so adding a line directive here would shift diagnostics twice. *)
             Action_builder.copy ~src ~dst
           | No_preprocessing | Future_syntax _ | Action _ | Pps { staged = true; _ } ->
-            Copy_line_directive.builder context ~src ~dst
+            Copy_line_directive.builder ~src ~dst
         in
         Super_context.add_rule sctx ~dir builder))
 ;;

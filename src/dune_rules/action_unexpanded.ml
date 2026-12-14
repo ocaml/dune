@@ -634,12 +634,8 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
     and+ y = E.target y in
     O.Symlink (x, y) |> Action.Full.make
   | Copy_and_add_line_directive (x, y) ->
-    A.with_expander (fun expander ->
-      Expander.context expander
-      |> Context.DB.get
-      |> Memo.map ~f:(fun context ->
-        let+ src, dst = E.copy Copy x y in
-        Copy_line_directive.action context ~src ~dst))
+    let+ src, dst = E.copy Copy x y in
+    Copy_line_directive.action ~src ~dst
   | System x ->
     let+ x = E.string x in
     O.System x |> Action.Full.make

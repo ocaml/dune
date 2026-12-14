@@ -351,7 +351,7 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
       let file_dst = Path.Build.relative_fname dir basename in
       let builder =
         if def.add_line_directive
-        then Copy_line_directive.builder context
+        then Copy_line_directive.builder
         else Action_builder.copy
       in
       let+ () =

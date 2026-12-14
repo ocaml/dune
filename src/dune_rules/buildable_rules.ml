@@ -16,8 +16,7 @@ let gen_select_rules sctx ~dir compile_info ~for_ =
           let* src_fn = Resolve.read src_fn in
           let src = Path.build (Path.Build.append_local dir src_fn) in
           let+ () = Action_builder.path src in
-          let context = Super_context.context sctx in
-          Copy_line_directive.action context ~src ~dst)))
+          Copy_line_directive.action ~src ~dst)))
 ;;
 
 let with_lib_deps (t : Context.t) merlin_ident ~dir ~f =

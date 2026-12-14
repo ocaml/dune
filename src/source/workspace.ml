@@ -152,8 +152,12 @@ module Lock_dir = struct
   ;;
 
   let path { path; _ } =
-    let build_as_source = Path.build_dir |> Path.to_string |> Path.Source.of_string in
-    match Path.Source.descendant path ~of_:build_as_source with
+    let build_dir = Path.to_string Path.build_dir in
+    match
+      if Filename.is_relative build_dir
+      then Path.Source.descendant path ~of_:(Path.Source.of_string build_dir)
+      else None
+    with
     | Some local ->
       (match Path.Source.explode local |> Filename.L.to_string with
        | ".dev-tools.locks" :: _ ->

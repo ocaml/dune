@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797264328391,
+  "lastUpdate": 1797264629566,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520707,6 +520707,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.49208042265333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "90b26ec19022b2f0529c85b8d0ee9de831107e33",
+          "message": "test: fix core tests after the ocamldep cache change (#17999)\n\nMove the missing-source regression test from #17553 into the core cache\nsuite so `@runtest-core` runs it. Check that preprocessed `ocamldep`\ninvocations use the action runner exactly when passed `-strict` (OCaml\n5.7 and later).",
+          "timestamp": "2026-12-14T15:52:31Z",
+          "tree_id": "fdba57ceed5e7e9b040f2f996dce2f44e33fb87f",
+          "url": "https://github.com/ocaml/dune/commit/90b26ec19022b2f0529c85b8d0ee9de831107e33"
+        },
+        "date": 1797264628685,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 59.36197002946,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.47920176785333335,
             "unit": "seconds"
           }
         ]

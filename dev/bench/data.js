@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797271750161,
+  "lastUpdate": 1797272015912,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520911,6 +520911,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.48602306874,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c74735a81e71dbad29dd5f5b12ae8bd6fe6625a",
+          "message": "fix(pkg): count platforms without dependencies in the lock summary (#18034)\n\nFollow-up to #18004. The lock summary took \"all supported platforms\" to\nbe the\nunion of the platforms of the locked packages, so a platform with no\ndependencies at all was not counted. A Linux-only dependency was then\nreported\nas common to all platforms. The summary now uses the platforms the lock\ndirectory was solved for, which moves such a package under its own\nplatforms.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-14T17:56:44Z",
+          "tree_id": "483273a4c2d05c13d14c3360b72ac38083d27292",
+          "url": "https://github.com/ocaml/dune/commit/5c74735a81e71dbad29dd5f5b12ae8bd6fe6625a"
+        },
+        "date": 1797272014480,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 50.774408542939995,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4213815759733333,
             "unit": "seconds"
           }
         ]

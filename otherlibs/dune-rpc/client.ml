@@ -670,62 +670,68 @@ struct
       create ~initialize ~chan ~handler ~on_preemptive_abort
     in
     let run () =
-      let* init =
-        let id = Id.make (List [ Atom "initialize" ]) in
-        let initialize = Initialize.Request.to_call initialize in
-        let+ res = request_untyped client (id, initialize) in
-        no_cancel_raise_connection_dead id res
-      in
-      match init with
-      | Error e -> raise (Response.Error.E e)
-      | Ok csexp ->
-        let* menu =
-          match
-            Conv.of_sexp ~version:initialize.dune_version Initialize.Response.sexp csexp
-          with
-          | Error e -> raise (Abort (Invalid_session e))
-          | Ok _resp ->
-            let id = Id.make (List [ Atom "version menu" ]) in
-            let supported_versions =
-              let request =
-                Version_negotiation.Request.create
-                  (V.Builder.registered_procedures builder)
-              in
-              Version_negotiation.Request.to_call request
-            in
-            let* resp = request_untyped client (id, supported_versions) in
-            (* we don't allow cancelling negotiation *)
-            (match no_cancel_raise_connection_dead id resp with
-             | Error e -> raise (Response.Error.E e)
-             | Ok sexp ->
-               (match
-                  Conv.of_sexp
-                    ~version:initialize.dune_version
-                    Version_negotiation.Response.sexp
-                    sexp
-                with
-                | Error e -> raise (Abort (Invalid_session e))
-                | Ok (Selected methods) ->
-                  (match Menu.of_list methods with
-                   | Ok m -> Fiber.return m
-                   | Error (method_, a, b) ->
-                     terminate_with_error
-                       client
-                       "server responded with invalid version menu"
-                       [ ( "duplicated"
-                         , Dyn.Tuple [ Method.Name.to_dyn method_; Dyn.Int a; Dyn.Int b ]
-                         )
-                       ])))
-        in
-        let handler =
-          V.Builder.to_handler
-            builder
-            ~menu
-            ~session_version:client.initialize.dune_version
-        in
-        client.handler_initialized <- true;
-        let* () = Fiber.Ivar.fill handler_var handler in
-        Fiber.finalize (fun () -> f client) ~finally:(fun () -> Chan.close chan)
+      Fiber.finalize
+        (fun () ->
+           let* init =
+             let id = Id.make (List [ Atom "initialize" ]) in
+             let initialize = Initialize.Request.to_call initialize in
+             let+ res = request_untyped client (id, initialize) in
+             no_cancel_raise_connection_dead id res
+           in
+           match init with
+           | Error e -> raise (Response.Error.E e)
+           | Ok csexp ->
+             let* menu =
+               match
+                 Conv.of_sexp
+                   ~version:initialize.dune_version
+                   Initialize.Response.sexp
+                   csexp
+               with
+               | Error e -> raise (Abort (Invalid_session e))
+               | Ok _resp ->
+                 let id = Id.make (List [ Atom "version menu" ]) in
+                 let supported_versions =
+                   let request =
+                     Version_negotiation.Request.create
+                       (V.Builder.registered_procedures builder)
+                   in
+                   Version_negotiation.Request.to_call request
+                 in
+                 let* resp = request_untyped client (id, supported_versions) in
+                 (* we don't allow cancelling negotiation *)
+                 (match no_cancel_raise_connection_dead id resp with
+                  | Error e -> raise (Response.Error.E e)
+                  | Ok sexp ->
+                    (match
+                       Conv.of_sexp
+                         ~version:initialize.dune_version
+                         Version_negotiation.Response.sexp
+                         sexp
+                     with
+                     | Error e -> raise (Abort (Invalid_session e))
+                     | Ok (Selected methods) ->
+                       (match Menu.of_list methods with
+                        | Ok m -> Fiber.return m
+                        | Error (method_, a, b) ->
+                          terminate_with_error
+                            client
+                            "server responded with invalid version menu"
+                            [ ( "duplicated"
+                              , Dyn.Tuple
+                                  [ Method.Name.to_dyn method_; Dyn.Int a; Dyn.Int b ] )
+                            ])))
+             in
+             let handler =
+               V.Builder.to_handler
+                 builder
+                 ~menu
+                 ~session_version:client.initialize.dune_version
+             in
+             client.handler_initialized <- true;
+             let* () = Fiber.Ivar.fill handler_var handler in
+             f client)
+        ~finally:(fun () -> terminate client `Connection_dead)
     in
     Fiber.fork_and_join_unit (fun () -> read_packets client packets) run
   ;;

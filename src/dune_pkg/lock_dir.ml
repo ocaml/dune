@@ -997,6 +997,8 @@ end
 type t =
   { version : Syntax.Version.t
   ; dependency_hash : (Loc.t * Local_package.Dependency_hash.t) option
+  ; parent_hash : Local_package.Dependency_hash.t option
+  ; shared_with_parent : Package_name.Set.t
   ; packages : Packages.t
   ; ocaml : (Loc.t * Package_name.t) option
   ; repos : Repositories.t
@@ -1014,6 +1016,8 @@ let remove_locs t =
 let equal
       { version
       ; dependency_hash
+      ; parent_hash
+      ; shared_with_parent
       ; packages
       ; ocaml
       ; repos
@@ -1027,6 +1031,8 @@ let equal
        (Tuple.T2.equal Loc.equal Local_package.Dependency_hash.equal)
        dependency_hash
        t.dependency_hash
+  && Option.equal Local_package.Dependency_hash.equal parent_hash t.parent_hash
+  && Package_name.Set.equal shared_with_parent t.shared_with_parent
   && Option.equal (Tuple.T2.equal Loc.equal Package_name.equal) ocaml t.ocaml
   && Repositories.equal repos t.repos
   && Packages.equal packages t.packages
@@ -1041,6 +1047,8 @@ let equal
 let to_dyn
       { version
       ; dependency_hash
+      ; parent_hash
+      ; shared_with_parent
       ; packages
       ; ocaml
       ; repos
@@ -1054,6 +1062,8 @@ let to_dyn
       , Dyn.option
           (Tuple.T2.to_dyn Loc.to_dyn_hum Local_package.Dependency_hash.to_dyn)
           dependency_hash )
+    ; "parent_hash", Dyn.option Local_package.Dependency_hash.to_dyn parent_hash
+    ; "shared_with_parent", Package_name.Set.to_dyn shared_with_parent
     ; "packages", Packages.to_dyn packages
     ; "ocaml", Dyn.option (Tuple.T2.to_dyn Loc.to_dyn_hum Package_name.to_dyn) ocaml
     ; "repos", Repositories.to_dyn repos
@@ -1100,10 +1110,29 @@ let validate_packages packages ~provided_packages =
   else Error (`Missing_dependencies missing_dependencies)
 ;;
 
+let parent_hash_of_packages (parent : Pkg.t Package_name.Map.t) =
+  Package_name.Map.to_list_map parent ~f:(fun name (pkg : Pkg.t) ->
+    name, pkg.info.version)
+  |> Dyn.list (Dyn.pair Package_name.to_dyn Package_version.to_dyn)
+  |> Local_package.Dependency_hash.of_dyn
+;;
+
+let up_to_date (t : t) ~parent =
+  match t.parent_hash with
+  | None -> `Valid
+  | Some stored ->
+    (match
+       Local_package.Dependency_hash.equal stored (parent_hash_of_packages parent)
+     with
+     | true -> `Valid
+     | false -> `Stale)
+;;
+
 let create_latest_version
       packages
       ~local_packages
       ~provided_packages
+      ~parent_packages
       ~ocaml
       ~repos
       ~expanded_solver_variable_bindings
@@ -1153,8 +1182,16 @@ let create_latest_version
       Solver_stats.Expanded_variable_bindings.remove_platform_specific
         expanded_solver_variable_bindings
   in
+  let parent_hash =
+    match Package_name.Map.is_empty parent_packages with
+    | true -> None
+    | false -> Some (parent_hash_of_packages parent_packages)
+  in
+  let shared_with_parent = Package_name.Set.remove provided_packages Dune_dep.name in
   { version
   ; dependency_hash
+  ; parent_hash
+  ; shared_with_parent
   ; packages
   ; ocaml
   ; repos = { complete; used }
@@ -1173,6 +1210,8 @@ let encode_metadata
       ~portable_lock_dir
       { version
       ; dependency_hash
+      ; parent_hash
+      ; shared_with_parent
       ; ocaml
       ; repos
       ; packages = _
@@ -1198,6 +1237,23 @@ let encode_metadata
            [ string "dependency_hash"
            ; Local_package.Dependency_hash.encode dependency_hash
            ]
+       ])
+  @ (match parent_hash with
+     | None -> []
+     | Some parent_hash ->
+       [ list
+           sexp
+           [ string "parent_hash"; Local_package.Dependency_hash.encode parent_hash ]
+       ])
+  @ (match Package_name.Set.is_empty shared_with_parent with
+     | true -> []
+     | false ->
+       [ list
+           sexp
+           (string "shared_with_parent"
+            :: List.map
+                 (Package_name.Set.to_list shared_with_parent)
+                 ~f:Package_name.encode)
        ])
   @ (match ocaml with
      | None -> []
@@ -1227,6 +1283,8 @@ let encode_metadata
 type metadata =
   { ocaml : (Loc.t * Package_name.t) option
   ; dependency_hash : (Loc.t * Local_package.Dependency_hash.t) option
+  ; parent_hash : Local_package.Dependency_hash.t option
+  ; shared_with_parent : Package_name.Set.t
   ; repos : Repositories.t
   ; expanded_solver_variable_bindings : Solver_stats.Expanded_variable_bindings.t
   ; solved_for_platforms : (Loc.t * Solver_env.Variables.t list) option
@@ -1238,6 +1296,10 @@ let decode_metadata =
     (let+ ocaml = field_o "ocaml" (located Package_name.decode)
      and+ dependency_hash =
        field_o "dependency_hash" (located Local_package.Dependency_hash.decode)
+     and+ parent_hash = field_o "parent_hash" Local_package.Dependency_hash.decode
+     and+ shared_with_parent =
+       let+ names = field "shared_with_parent" ~default:[] (repeat Package_name.decode) in
+       Package_name.Set.of_list names
      and+ repos = field "repositories" ~default:Repositories.default Repositories.decode
      and+ expanded_solver_variable_bindings =
        field
@@ -1251,6 +1313,8 @@ let decode_metadata =
      in
      { ocaml
      ; dependency_hash
+     ; parent_hash
+     ; shared_with_parent
      ; repos
      ; expanded_solver_variable_bindings
      ; solved_for_platforms
@@ -1568,12 +1632,8 @@ struct
       package_name
   ;;
 
-  let check_packages packages ~lock_dir_path =
-    match
-      validate_packages
-        packages
-        ~provided_packages:(Package_name.Set.singleton Dune_dep.name)
-    with
+  let check_packages packages ~lock_dir_path ~provided_packages =
+    match validate_packages packages ~provided_packages with
     | Ok () -> Ok ()
     | Error (`Missing_dependencies missing_dependencies) ->
       List.iter missing_dependencies ~f:(fun { dependant_package; dependency; loc } ->
@@ -1606,7 +1666,7 @@ struct
            ])
   ;;
 
-  let load lock_dir_path =
+  let load lock_dir_path ~provided_packages =
     let event =
       Dune_trace.(
         Out.start (global ()) (fun () ->
@@ -1618,6 +1678,8 @@ struct
     in
     let { ocaml
         ; dependency_hash
+        ; parent_hash
+        ; shared_with_parent
         ; repos
         ; expanded_solver_variable_bindings
         ; solved_for_platforms
@@ -1653,10 +1715,15 @@ struct
       >>| Packages.of_pkg_list
     in
     let result =
-      check_packages packages ~lock_dir_path
+      check_packages
+        packages
+        ~lock_dir_path
+        ~provided_packages:(Package_name.Set.union provided_packages shared_with_parent)
       |> Result.map ~f:(fun () ->
         { version
         ; dependency_hash
+        ; parent_hash
+        ; shared_with_parent
         ; packages
         ; ocaml
         ; repos
@@ -1668,9 +1735,9 @@ struct
     result
   ;;
 
-  let load_exn lock_dir_path =
+  let load_exn lock_dir_path ~provided_packages =
     let open Io.O in
-    load lock_dir_path >>| User_error.ok_exn
+    load lock_dir_path ~provided_packages >>| User_error.ok_exn
   ;;
 end
 

@@ -45,6 +45,21 @@ val dev_tool_external_lock_dir : Dune_pkg.Dev_tool.t -> Path.External.t
     and the tool groups declared in the workspace *)
 val tool_names : unit -> Dune_pkg.Tool_name.Set.t Memo.t
 
+(** Whether [dune tools lock] has written the group's lock dir. Untracked:
+    the lock dir is written outside the build system, possibly mid-session. *)
+val tool_group_locked : Workspace.Tool_group.t -> bool
+
+(** The tool groups whose packages build in the given context. *)
+val tool_groups_of_context : Context_name.t -> Workspace.Tool_group.t list Memo.t
+
+(** [of_tool_group group] loads the lock directory of [group].
+
+    Raises a user error if the group has not been locked yet. For a group
+    that inherits a context, it also raises if that context has been relocked
+    since: the group was solved against the old packages and must be locked
+    again. *)
+val of_tool_group : Workspace.Tool_group.t -> t Memo.t
+
 val select_lock_dir : Workspace.Lock_dir_selection.t -> Path.Source.t Memo.t
 
 (** Returns the lock directories present in the given workspace. *)

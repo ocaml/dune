@@ -181,6 +181,22 @@ let tool_names () =
   |> Dune_pkg.Tool_name.Set.of_list
 ;;
 
+let tool_group_locked group =
+  tool_external_lock_dir (Workspace.Tool_group.name group)
+  |> Path.external_
+  |> Path.to_string
+  |> Fpath.exists
+;;
+
+let tool_groups_of_context ctx =
+  let+ workspace = Workspace.workspace () in
+  List.filter workspace.tool_groups ~f:(fun (group : Workspace.Tool_group.t) ->
+    match group.lock_dir with
+    | Lock_dir _ -> true
+    | Inherit { context = _, parent; shared_packages = _ } ->
+      Context_name.equal parent ctx)
+;;
+
 let lock_dir_of_source p =
   let local = Path.Source.to_local p in
   Path.Build.append_local path_prefix local |> Path.build
@@ -235,7 +251,7 @@ let get_with_path =
               | In_build_dir _ -> Build_system.build_dir path
               | In_source_tree _ | External _ -> Memo.return ()
             in
-            Load.load path))
+            Load.load path ~provided_packages:(Package_name.Set.singleton Dune_dep.name)))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
     Memo.lazy_ ~name:"lock-dir-get" (fun () ->
@@ -332,6 +348,17 @@ let tool_group_package (group : Workspace.Tool_group.t) =
 
 let tool_group_up_to_date group (lock_dir : t) =
   let+ package = tool_group_package group in
+  let package =
+    match lock_dir.parent_hash with
+    | None -> package
+    | Some _ ->
+      (* A lock directory written by [dune tools lock] for an inheriting group
+         is solved from the tools alone. Changes to the context's packages are
+         detected with [parent_hash]. *)
+      { package with
+        dependencies = Dependency_formula.of_dependencies (List.map group.tools ~f:snd)
+      }
+  in
   match
     Package_universe.up_to_date
       (Package_name.Map.singleton package.name package)
@@ -342,7 +369,10 @@ let tool_group_up_to_date group (lock_dir : t) =
 ;;
 
 let of_tool name =
-  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
+  let* lock_dir =
+    Load.load_exn
+      (tool_external_lock_dir name |> Path.external_)
+      ~provided_packages:(Package_name.Set.singleton Dune_dep.name)
   and* workspace = Workspace.workspace () in
   match
     List.find workspace.tool_groups ~f:(fun group ->
@@ -375,6 +405,42 @@ let tool_group_tools (group : Workspace.Tool_group.t) =
   in
   List.filter_map group.tools ~f:(fun (_, { Dune_lang.Package_dependency.name; _ }) ->
     Option.some_if (List.mem selected name ~equal:Package_name.equal) name)
+;;
+
+(* Get the tool group's lock dir *)
+let of_tool_group (group : Workspace.Tool_group.t) =
+  let tool_name = Workspace.Tool_group.name group in
+  let name = Tool_name.to_string tool_name in
+  match tool_group_locked group with
+  | false ->
+    User_error.raise
+      ~loc:group.loc
+      [ Pp.textf "Tool group %S is not locked." name ]
+      ~hints:[ Pp.textf "Run 'dune tools lock %s'" name ]
+  | true ->
+    let* lock_dir =
+      Load.load_exn
+        (tool_external_lock_dir tool_name |> Path.external_)
+        ~provided_packages:(Package_name.Set.singleton Dune_dep.name)
+    in
+    (match group.lock_dir with
+     | Lock_dir _ -> Memo.return lock_dir
+     | Inherit { context = _, parent_ctx; shared_packages = _ } ->
+       let+ parent = get_exn parent_ctx
+       and+ platform = Sys_vars.solver_env in
+       let parent = packages_on_platform parent ~platform in
+       (match up_to_date lock_dir ~parent with
+        | `Valid -> lock_dir
+        | `Stale ->
+          User_error.raise
+            ~loc:group.loc
+            [ Pp.textf
+                "The lock directory of tool group %S is out of date: the packages of \
+                 context %S have changed since it was locked."
+                name
+                (Context_name.to_string parent_ctx)
+            ]
+            ~hints:[ Pp.textf "Run 'dune tools lock %s'" name ]))
 ;;
 
 let lock_dirs_of_workspace (workspace : Workspace.t) =

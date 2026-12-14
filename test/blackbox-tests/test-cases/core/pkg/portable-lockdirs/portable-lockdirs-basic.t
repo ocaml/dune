@@ -17,6 +17,42 @@ Create a package that writes a different value to some files depending on the os
 
   $ make_portable_lockdirs_project
 
+By default the lock directory should target just the current OS and architecture.
+CR: it currently targets four platforms and silently ignores a change of host.
+
+  $ DUNE_CONFIG__OS=macos DUNE_CONFIG__ARCH=arm64 dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - foo.0.0.1
+  $ sed -n '/^(solved_for_platforms/,$p' dune.lock/lock.dune
+  (solved_for_platforms
+   ((arch x86_64)
+    (os linux))
+   ((arch arm64)
+    (os linux))
+   ((arch x86_64)
+    (os macos))
+   ((arch arm64)
+    (os macos)))
+
+  $ dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - foo.0.0.1
+
+Changing only the distribution should not trigger a warning.
+
+  $ DUNE_CONFIG__OS_DISTRIBUTION=fedora dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - foo.0.0.1
+
+Request both systems and architectures explicitly.
+
+  $ write_linux_macos_workspace
   $ DUNE_TRACE=+sat dune pkg lock
   Solution for dune.lock
   

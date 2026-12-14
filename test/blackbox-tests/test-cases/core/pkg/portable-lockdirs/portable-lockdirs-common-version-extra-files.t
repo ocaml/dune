@@ -2,7 +2,7 @@ Successful portable locking preserves the extra files of the selected common
 package version and omits files belonging only to rejected versions.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
   $ VERSION1_FILE=mock-opam-repository/packages/foo/foo.1/files/version.txt
   $ VERSION2_FILE=mock-opam-repository/packages/foo/foo.2/files/version.txt

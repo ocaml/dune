@@ -1,7 +1,7 @@
 Test for a project which depends on different versions of the same package depending on the platform.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
 Define 2 versions of the package foo that write their version number to a file
 during their build so we can validate which version was built.

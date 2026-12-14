@@ -469,6 +469,18 @@ write_portable_lockdir_workspace() {
   } > dune-workspace
 }
 
+write_linux_macos_workspace() {
+  write_portable_lockdir_workspace <<-'EOF'
+	(lock_dir
+	 (repositories mock)
+	 (solve_for_platforms
+	  ((arch x86_64) (os linux))
+	  ((arch arm64) (os linux))
+	  ((arch x86_64) (os macos))
+	  ((arch arm64) (os macos))))
+	EOF
+}
+
 create_mock_repo_with_doc_workspace() {
   cat >dune-workspace <<- EOF
 	(lang dune 3.26)

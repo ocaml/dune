@@ -3,7 +3,7 @@ platform. Preserve every package selected by the per-platform solves when
 constructing the portable lock directory.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
   $ mkpkg linux-impl <<'EOF'
   > available: os = "linux"

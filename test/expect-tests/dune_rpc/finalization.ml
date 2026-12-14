@@ -797,3 +797,45 @@ let%expect_test "on_terminate raising after on_upgrade failure does not kill ser
     \-----------------------------------------------------------------------
     |}]
 ;;
+
+let%expect_test "Lifecycle.run stops server when run_server raises" =
+  let addr = Unix.ADDR_INET (Unix.inet_addr_loopback, 0) in
+  let server =
+    match Rpc.Csexp_rpc.Server.create [ addr ] ~backlog:10 with
+    | Ok server -> server
+    | Error `Already_in_use -> Code_error.raise "unexpected Already_in_use" []
+  in
+  let where : Dune_rpc.Where.t = `Ip (`Host "127.0.0.1", `Port 0) in
+  let lifecycle = Rpc.Server.Lifecycle.create ~root:"." ~where ~registry:`Skip ~server in
+  let handler = Rpc.Server.make (Handler.create ~on_init ~version:(1, 1) ()) in
+  let config =
+    { Dune_scheduler.Scheduler.Config.concurrency = 1
+    ; print_ctrl_c_warning = false
+    ; watch_exclusions = []
+    }
+  in
+  Dune_scheduler.Scheduler.Run.go config (fun () ->
+    let* (_sessions : Rpc.Csexp_rpc.Session.t Fiber.Stream.In.t) =
+      Rpc.Csexp_rpc.Server.serve server
+    in
+    let* res =
+      Fiber.collect_errors (fun () -> Rpc.Server.Lifecycle.run lifecycle handler)
+    in
+    printfn "run raised: %b" (Result.is_error res);
+    let stopped =
+      match Rpc.Csexp_rpc.Server.listening_address server with
+      | _ -> false
+      | exception Code_error.E _ -> true
+    in
+    printfn "server stopped: %b" stopped;
+    if stopped then Fiber.return () else Rpc.Csexp_rpc.Server.stop server);
+  [%expect
+    {|
+    Uncaught RPC Error
+    ("already running", {})
+    backtrace:
+
+    run raised: true
+    server stopped: false
+    |}]
+;;

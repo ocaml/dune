@@ -117,6 +117,12 @@ module Session = struct
     |> Result.ok_exn
   ;;
 
+  let is_closed t =
+    match t.state with
+    | Closed -> true
+    | Open _ -> false
+  ;;
+
   let close_fd t =
     let* () = Fiber.return () in
     match t.state with
@@ -264,9 +270,11 @@ module Session = struct
     | _ -> Unix.single_write fd bytes pos len
   ;;
 
-  let rec csexp_write_loop fd out_buf token =
+  let rec csexp_write_loop t fd out_buf token =
     if Io_buffer.flushed out_buf token
     then Fiber.return (Ok ())
+    else if is_closed t
+    then Fiber.return (Error `Cancelled)
     else
       (* We always make sure to try and write the entire buffer.
          This should minimize the amount of [write] calls we need
@@ -292,7 +300,7 @@ module Session = struct
       | Error _ as e -> Fiber.return e
       | Ok (`Exn exn) -> Fiber.return (Error (`Exn exn))
       | Ok `Cancelled -> Fiber.return (Error `Cancelled)
-      | Ok `Continue -> csexp_write_loop fd out_buf token
+      | Ok `Continue -> csexp_write_loop t fd out_buf token
   ;;
 
   let write t sexps =
@@ -302,22 +310,23 @@ module Session = struct
     match t.state with
     | Closed -> Fiber.return (Error `Closed)
     | Open { fd; out_buf; write_mutex; _ } ->
-      let* res =
-        Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+      Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+        if is_closed t
+        then Fiber.return (Error `Closed)
+        else (
           Io_buffer.write_csexps out_buf sexps;
           let flush_token = Io_buffer.flush_token out_buf in
-          csexp_write_loop fd out_buf flush_token)
-      in
-      (match res with
-       | Ok () -> Fiber.return (Ok ())
-       | Error error ->
-         (match error with
-          | `Cancelled -> ()
-          | `Exn exn ->
-            Dune_trace.emit Rpc (fun () ->
-              Dune_trace.Event.Rpc.dropped_write_client_disconnect exn));
-         let+ () = close_fd t in
-         Error `Closed)
+          csexp_write_loop t fd out_buf flush_token
+          >>= function
+          | Ok () -> Fiber.return (Ok ())
+          | Error error ->
+            (match error with
+             | `Cancelled -> ()
+             | `Exn exn ->
+               Dune_trace.emit Rpc (fun () ->
+                 Dune_trace.Event.Rpc.dropped_write_client_disconnect exn));
+            let+ () = close_fd t in
+            Error `Closed))
   ;;
 
   let close t =

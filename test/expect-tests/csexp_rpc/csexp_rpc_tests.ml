@@ -510,7 +510,7 @@ let%expect_test "csexp session concurrent write racing with close" =
   run_scheduler run;
   [%expect
     {|
-    any write succeeded: true
-    wrote to reused fd: true
+    any write succeeded: false
+    wrote to reused fd: false
     |}]
 ;;

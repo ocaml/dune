@@ -46,13 +46,33 @@ module DB = struct
       |> Path.Build.Map.map ~f:(List.sort ~compare:Path.Build.compare)
   ;;
 
+  (* A copy can read a file that the same action overwrites later. Keep
+     track of these readers so they keep the source they actually copied. *)
+  let readers = Path.Build.Table.create 16
+
   let set ~src ~dst =
     let t = Lazy.force t in
     let _, src = Path.Build.split_sandbox_root src in
     let _, dst = Path.Build.split_sandbox_root dst in
     needs_dumping := true;
-    (* A destination can change sources without retaining its old mapping. *)
-    Path.Build.Table.set t dst src
+    let record src dst =
+      Path.Build.Table.set t dst src;
+      if Path.Build.Table.mem t src
+      then (
+        let paths =
+          Path.Build.Table.find readers src |> Option.value ~default:Path.Build.Set.empty
+        in
+        Path.Build.Table.set readers src (Path.Build.Set.add paths dst))
+    in
+    (match Path.Build.Table.find readers dst with
+     | None -> ()
+     | Some paths ->
+       Path.Build.Table.remove readers dst;
+       let previous = Path.Build.Table.find_exn t dst in
+       Path.Build.Set.iter paths ~f:(fun path ->
+         if Path.Build.equal (Path.Build.Table.find_exn t path) dst
+         then record previous path));
+    record src dst
   ;;
 end
 

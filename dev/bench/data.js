@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797215264338,
+  "lastUpdate": 1797215544836,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520231,6 +520231,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.53503024358,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7ecfb74391db2615cdcdbc80ef231a648f813557",
+          "message": "test(merlin): ignore an unrelated copy sharing a module basename (#17960)\n\nCheck that an unrelated copy target does not shadow a real module for either Merlin lookup. Related to #17914.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T02:07:04Z",
+          "tree_id": "db74e83ef1ca2c8d1b965ee772e8c11e9d80ac44",
+          "url": "https://github.com/ocaml/dune/commit/7ecfb74391db2615cdcdbc80ef231a648f813557"
+        },
+        "date": 1797215543098,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.8863121933,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4553624262733334,
             "unit": "seconds"
           }
         ]

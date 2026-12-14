@@ -339,6 +339,7 @@ let executables_rules
   in
   let merlin =
     Merlin.make
+      ~compile_info
       ~requires_compile
       ~requires_hidden:(Compilation_context.requires_hidden cctx)
       ~stdlib_dir:lib_config.stdlib_dir

@@ -547,50 +547,43 @@ module Server = struct
 end
 
 module Client = struct
-  module Transport = struct
-    type t = { fd : Fd.t }
-
-    let close t = Fd.close t.fd
-
-    let create sockaddr =
-      let fd =
-        Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
-        |> Fd.unsafe_of_unix_file_descr
-      in
-      match Socket.prepare_fd fd with
-      | Ok () -> Ok { fd }
-      | Error exn -> Error exn
-    ;;
-  end
-
   type t =
-    { mutable transport : Transport.t option
+    { mutable fd : Fd.t option
     ; sockaddr : Unix.sockaddr
     }
 
-  let create sockaddr = { sockaddr; transport = None }
+  let create sockaddr = { sockaddr; fd = None }
+
+  let create_fd sockaddr =
+    let fd =
+      Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
+      |> Fd.unsafe_of_unix_file_descr
+    in
+    match Socket.prepare_fd fd with
+    | Ok () -> Ok fd
+    | Error exn -> Error exn
+  ;;
 
   let connect t =
     let* () = Fiber.return () in
     let backtrace = Printexc.get_callstack 10 in
-    match Transport.create t.sockaddr with
+    match create_fd t.sockaddr with
     | Error exn -> Fiber.return (Error { Exn_with_backtrace.exn; backtrace })
-    | Ok transport ->
-      let fd = transport.fd in
-      t.transport <- Some transport;
+    | Ok fd ->
+      t.fd <- Some fd;
       Async_io.connect Socket.connect fd t.sockaddr
       >>| (function
        | Ok () ->
-         t.transport <- None;
+         t.fd <- None;
          Ok (Session.create fd)
        | Error `Cancelled ->
-         Transport.close transport;
-         t.transport <- None;
+         Fd.close fd;
+         t.fd <- None;
          let exn = Failure "connect cancelled" in
          Error { Exn_with_backtrace.exn; backtrace }
        | Error (`Exn exn) ->
-         Transport.close transport;
-         t.transport <- None;
+         Fd.close fd;
+         t.fd <- None;
          Error { Exn_with_backtrace.exn; backtrace })
   ;;
 
@@ -602,10 +595,10 @@ module Client = struct
   ;;
 
   let stop t =
-    match t.transport with
+    match t.fd with
     | None -> ()
-    | Some transport ->
-      t.transport <- None;
-      Transport.close transport
+    | Some fd ->
+      t.fd <- None;
+      Fd.close fd
   ;;
 end

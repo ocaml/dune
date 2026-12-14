@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797217344011,
+  "lastUpdate": 1797217633991,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520265,6 +520265,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4553624262733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fcc5e13dea4e0d0e4661f2ff034cca2b04766879",
+          "message": "test(merlin): follow copies from dependency expressions via a fallback key (#17961)\n\nCover filename fallback through copy# with dependency bindings and environment variables. Related to #17914.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T02:49:51Z",
+          "tree_id": "e15db7772a968f3f4363fe9d6eeb2f64e8482ec5",
+          "url": "https://github.com/ocaml/dune/commit/fcc5e13dea4e0d0e4661f2ff034cca2b04766879"
+        },
+        "date": 1797217633153,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 56.58527128226666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4352012777333334,
             "unit": "seconds"
           }
         ]

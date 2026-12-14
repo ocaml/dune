@@ -33,6 +33,9 @@ Callback exceptions and unexpected exits currently produce internal errors.
   >       ]
   >   ]
   > let () =
+  >   if Sys.getenv_opt "FAIL_AT_START" = Some "1" then (
+  >     prerr_endline "plugin stderr: startup failed";
+  >     exit 2);
   >   if Sys.file_exists (gate ".stall-start") then (
   >     Sys.remove (gate ".stall-start");
   >     signal ".starting";
@@ -135,6 +138,30 @@ Exiting while serving a request is also reported as an internal error.
   rule-plugin-request-finish 1
   rule-plugin-request-start 1
   rule-plugin-spawn 1
+
+Exiting with code 0 while serving a request also currently produces an internal
+error.
+
+  $ echo '(plugin.generate exit)' > use/dune
+  $ dune build use > .#error-output 2>&1
+  [1]
+  $ awk '/^Error: exception /,/^  }/' .#error-output
+  Error: exception Response.E
+    { payload = Some [ [ "id"; "0" ] ]
+    ; message =
+        "Connection terminated. This request will never receive a response."
+    ; kind = Connection_dead
+    }
+
+Exiting before connecting currently reports only disconnection without location,
+exit status, or captured output.
+
+  $ echo '(plugin.generate)' > use/dune
+  $ FAIL_AT_START=1 dune build use
+  plugin stderr: startup failed
+  Error: Rule plugin "generate" disconnected.
+  -> required by rule plugin generate
+  [1]
 
 A plugin may generate further invocations of itself. The same process handles
 all four requests, and the final expansion supplies an ordinary build rule.

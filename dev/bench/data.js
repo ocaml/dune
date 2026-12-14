@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797288239220,
+  "lastUpdate": 1797288927880,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -731376,6 +731376,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4771732769666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9b0234d086cbf236f7596a1beb6540239efa7508",
+          "message": "test(pkg): show which install cookies are loaded (#18053)\n\n`pkg/install-cookie-load-dedup.t` counted every install cookie load in a\nbuild. A count cannot tell an unrelated load from the expected one, so\nthe test now prints the path of each cookie loaded.\n\nThe first case still shows no loads. The second shows the cookie of\n`base` loaded twice, once for each of the two packages that depend on\nit, which is the current behaviour.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-14T22:35:50Z",
+          "tree_id": "098cdc8e366b082e72a432cc584505debe2d3a6d",
+          "url": "https://github.com/ocaml/dune/commit/9b0234d086cbf236f7596a1beb6540239efa7508"
+        },
+        "date": 1797288444872,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.9275992902,
             "unit": "seconds"
           }
         ]

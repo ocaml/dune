@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797268480503,
+  "lastUpdate": 1797270899199,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -730809,6 +730809,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.64917364774,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dcdb7b9cb3202b09c9b280630e133126858aef6a",
+          "message": "test(pkg): cover overlapping platform sets in the lock summary (#18026)\n\nFollow-up to #18004. The tests updated there only had disjoint platform\ngroups. This adds an arm64-only dependency next to the Linux and macOS\nalternatives, so the lock summary is also exercised with overlapping\nplatform\nsets.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-14T17:27:08Z",
+          "tree_id": "e96818815c332c20e706c7e97bdb8e5def19dfec",
+          "url": "https://github.com/ocaml/dune/commit/dcdb7b9cb3202b09c9b280630e133126858aef6a"
+        },
+        "date": 1797270430131,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.72452289128,
             "unit": "seconds"
           }
         ]

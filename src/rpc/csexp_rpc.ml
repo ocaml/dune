@@ -3,85 +3,43 @@ open Fiber.O
 open Dune_scheduler
 
 module Socket = struct
-  module type Unix_socket = sig
-    val connect : Fd.t -> socket:string -> unit
-    val bind : Fd.t -> socket:string -> unit
-  end
-
-  module U = struct
-    type sockaddr = Unix.sockaddr
-
-    let connect fd sock = Unix.connect (Fd.unsafe_to_unix_file_descr fd) sock
-    let bind fd sock = Unix.bind (Fd.unsafe_to_unix_file_descr fd) sock
-  end
-
-  module Mac = struct
-    external pthread_chdir : string -> unit = "dune_pthread_chdir"
-    external reset_pthread_cwd : unit -> unit = "dune_reset_pthread_cwd"
-    external set_nosigpipe : Unix.file_descr -> unit = "dune_set_nosigpipe"
-
-    let with_chdir fd ~socket ~f =
-      let dir = Filename.dirname socket in
-      let sock = Filename.basename socket in
-      pthread_chdir dir;
-      Exn.protectx (Unix.ADDR_UNIX sock) ~f:(f fd) ~finally:(fun _ ->
-        reset_pthread_cwd ())
-    ;;
-
-    let connect fd ~socket : unit =
-      with_chdir fd ~socket ~f:(fun fd sockaddr ->
-        Unix.connect (Fd.unsafe_to_unix_file_descr fd) sockaddr)
-    ;;
-
-    let bind fd ~socket : unit =
-      with_chdir fd ~socket ~f:(fun fd sockaddr ->
-        Unix.bind (Fd.unsafe_to_unix_file_descr fd) sockaddr)
-    ;;
-  end
-
-  module Unix : Unix_socket = struct
-    let with_chdir fd ~socket ~f =
-      let old = Sys.getcwd () in
-      let dir = Filename.dirname socket in
-      let sock = Filename.basename socket in
-      Sys.chdir dir;
-      Exn.protect
-        ~finally:(fun () -> Sys.chdir old)
-        ~f:(fun () -> f fd (Unix.ADDR_UNIX sock))
-    ;;
-
-    let connect fd ~socket = with_chdir fd ~socket ~f:U.connect
-    let bind fd ~socket = with_chdir fd ~socket ~f:U.bind
-  end
-
-  module Fail : Unix_socket = struct
-    let connect _ ~socket:_ = Code_error.raise "Fail.connect" []
-    let bind _ ~socket:_ = Code_error.raise "Fail.bind" []
-  end
-
+  external pthread_chdir : string -> unit = "dune_pthread_chdir"
+  external reset_pthread_cwd : unit -> unit = "dune_reset_pthread_cwd"
+  external set_nosigpipe : Unix.file_descr -> unit = "dune_set_nosigpipe"
   external is_osx : unit -> bool = "dune_pthread_chdir_is_osx" [@@noalloc]
-
-  module Sel =
-    (val if is_osx ()
-         then (module Mac)
-         else if Sys.unix
-         then (module Unix)
-         else (module Fail)
-      : Unix_socket)
 
   let max_len = 104 (* 108 on some systems but we keep it conservative *)
 
-  let make ~original ~backup fd (sa : U.sockaddr) =
+  let with_sockaddr ~name (sa : Unix.sockaddr) ~f =
     match sa with
-    | ADDR_UNIX socket when String.length socket > max_len -> backup fd ~socket
-    | _ -> original fd sa
+    | ADDR_UNIX socket when String.length socket > max_len ->
+      let dir = Filename.dirname socket in
+      let sock = Unix.ADDR_UNIX (Filename.basename socket) in
+      if is_osx ()
+      then (
+        pthread_chdir dir;
+        Exn.protect ~f:(fun () -> f sock) ~finally:reset_pthread_cwd)
+      else if Sys.unix
+      then (
+        let old = Sys.getcwd () in
+        Sys.chdir dir;
+        Exn.protect ~f:(fun () -> f sock) ~finally:(fun () -> Sys.chdir old))
+      else Code_error.raise name [ "socket", Dyn.string socket ]
+    | _ -> f sa
   ;;
 
-  let bind = make ~original:U.bind ~backup:Sel.bind
-  let connect = make ~original:U.connect ~backup:Sel.connect
+  let connect fd sa =
+    with_sockaddr ~name:"Socket.connect" sa ~f:(fun sa ->
+      Unix.connect (Fd.unsafe_to_unix_file_descr fd) sa)
+  ;;
+
+  let bind fd sa =
+    with_sockaddr ~name:"Socket.bind" sa ~f:(fun sa ->
+      Unix.bind (Fd.unsafe_to_unix_file_descr fd) sa)
+  ;;
 
   let maybe_set_nosigpipe fd =
-    if is_osx () then Mac.set_nosigpipe (Fd.unsafe_to_unix_file_descr fd)
+    if is_osx () then set_nosigpipe (Fd.unsafe_to_unix_file_descr fd)
   ;;
 
   let prepare_fd fd =

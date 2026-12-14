@@ -156,9 +156,9 @@ let solve_lock_dir
   =
   let open Fiber.O in
   let lock_dir = Workspace.find_lock_dir workspace lock_dir_path in
-  let project_pins, solve_for_platforms =
+  let project_pins, requested_platforms =
     match lock_dir with
-    | None -> project_pins, Solver_env.Variables.popular_platform_envs
+    | None -> project_pins, None
     | Some lock_dir ->
       let workspace =
         Pin.DB.Workspace.of_stanza workspace.pins
@@ -170,7 +170,7 @@ let solve_lock_dir
     Workspace.Lock_dir.combined_solver_env
       lock_dir
       ~dune_version
-      ~current_system:solver_env_from_current_system
+      ~current_system:(Some solver_env_from_current_system)
   in
   let solve_for_platforms =
     let solver_env_from_context =
@@ -178,6 +178,11 @@ let solve_lock_dir
     in
     match portable_lock_dir with
     | true ->
+      let solve_for_platforms =
+        match requested_platforms with
+        | Some platforms -> platforms
+        | None -> Solver_env.Variables.popular_platform_envs
+      in
       (match solver_env_from_context with
        | Some solver_env_from_context ->
          List.map solve_for_platforms ~f:(fun platform_env ->
@@ -350,8 +355,7 @@ let project_pins =
 
 let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir =
   let open Fiber.O in
-  let* solver_env_from_current_system =
-    poll_solver_env_from_current_system () >>| Option.some
+  let* solver_env_from_current_system = poll_solver_env_from_current_system ()
   and* workspace, dune_version, local_packages, project_pins =
     Memo.run
     @@

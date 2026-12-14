@@ -8,7 +8,7 @@ val solve
   -> dune_version:Dune_lang.Syntax.Version.t
   -> local_packages:Dune_pkg.Local_package.t Package_name.Map.t
   -> project_pins:Dune_pkg.Pin.DB.t
-  -> solver_env_from_current_system:Dune_pkg.Solver_env.Variables.t option
+  -> solver_env_from_current_system:Dune_pkg.Solver_env.Variables.t
   -> version_preference:Dune_pkg.Version_preference.t option
   -> lock_dirs:Path.t list
   -> print_perf_stats:bool

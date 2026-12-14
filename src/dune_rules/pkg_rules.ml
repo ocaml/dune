@@ -236,11 +236,21 @@ module Install_cookie = struct
     Persistent.dump path { t with files = Section.Map.to_list t.files }
   ;;
 
-  let read (paths : Path.t Paths.t) =
-    let open Action_builder.O in
-    let path = Paths.install_cookie paths in
-    let+ () = path |> Dep.file |> Action_builder.dep in
-    load_exn path
+  let read =
+    let memo =
+      Memo.create
+        "pkg-install-cookie"
+        ~input:(module Path)
+        (fun path ->
+           let open Memo.O in
+           let+ () = Build_system.build_file path in
+           load_exn path)
+    in
+    fun (paths : Path.t Paths.t) ->
+      let open Action_builder.O in
+      let path = Paths.install_cookie paths in
+      let* () = path |> Dep.file |> Action_builder.dep in
+      Action_builder.of_memo (Memo.exec memo path)
   ;;
 end
 

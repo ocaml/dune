@@ -58,9 +58,8 @@ Two locked packages, both depending on package base:
 
   $ DUNE_TRACE="persistent" dune build out
 
-The install cookies loaded in this build. Each of a and b currently loads the
-cookie of base separately:
+The install cookies loaded in this build. a and b share one load of the cookie
+of base:
 
   $ loaded_cookies
-  _build/_private/default/.pkg/base/target/cookie
   _build/_private/default/.pkg/base/target/cookie

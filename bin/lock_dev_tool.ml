@@ -350,8 +350,8 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
         and+ path = Dune_rules.Lock_dir.get_path context in
         Option.value path ~default:Dune_rules.Lock_dir.default_path
         |> Workspace.lock_dir workspace
-      and+ compiler_pins = compiler_pins in
-      lock_dir_config, inherited, compiler_pins
+      and+ project_pins = Pkg.Lock.project_pins in
+      lock_dir_config, inherited, project_pins
   in
   let local_package =
     make_local_package_wrapping_tools

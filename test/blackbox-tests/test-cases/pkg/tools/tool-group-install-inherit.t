@@ -151,3 +151,54 @@ same version of OCaml: a context using `ocaml-variants` shares it.
   - ocaml.5.2.0
   - ocaml-compiler.5.2.0
   - ocaml-variants.5.2.0
+
+The context's pins are inherited too:
+
+  $ mkdir _bar
+  $ cat > _bar/dune-project <<EOF
+  > (lang dune 3.26)
+  > (package (name bar) (allow_empty))
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.26)
+  > (pin
+  >  (url "file://$PWD/_bar")
+  >  (package
+  >   (name bar)
+  >   (version 3)))
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (depends (ocaml (= 5.2.0)) bar))
+  > EOF
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > (tool_group
+  >  (tools foo)
+  >  (inherit
+  >   (context default)
+  >   (shared_packages bar)))
+  > EOF
+
+  $ dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - bar.3
+  - ocaml.5.2.0
+  - ocaml-base-compiler.5.2.0
+  - ocaml-compiler.5.2.0
+  $ dune tools install foo
+  Solution for _build/.dev-tools.locks/foo:
+  - bar.3
+  - foo.0.0.1
+  - ocaml.5.2.0
+  - ocaml-base-compiler.5.2.0
+  - ocaml-compiler.5.2.0

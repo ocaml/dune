@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797228142047,
+  "lastUpdate": 1797228842513,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -729927,6 +729927,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7361982975533334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1856aeb3d332b86dcc45054a85a30e8cab8c82eb",
+          "message": "test(merlin): follow a dynamically selected fallback key (#17968)\n\nCover an extensionless copy# target forwarded by a dynamic copy. Related to #17964.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T06:01:42Z",
+          "tree_id": "bde94871082bee2dec63abb65d5828dea14d9e19",
+          "url": "https://github.com/ocaml/dune/commit/1856aeb3d332b86dcc45054a85a30e8cab8c82eb"
+        },
+        "date": 1797228347831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.4447844965266667,
             "unit": "seconds"
           }
         ]

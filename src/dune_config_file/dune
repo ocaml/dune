@@ -7,7 +7,6 @@
   dune_threaded_console
   dune_lang
   dune_cache
-  dune_tui
   dune_util
   unix)
  (synopsis "Internal Dune library, do not use!"))

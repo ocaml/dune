@@ -24,52 +24,41 @@
       revdeps-dune,
     }:
     let
-      forAllSystems =
-        f:
-        nixpkgs.lib.genAttrs nixpkgs.lib.systems.flakeExposed (
-          system:
-          let
-            pkgs = nixpkgs.legacyPackages.${system}.appendOverlays [
-              (self: super: {
-                ocamlPackages = super.ocaml-ng.ocamlPackages_5_5.overrideScope (
-                  oself: osuper: {
-                    ocaml = osuper.ocaml.override {
-                      flambdaSupport = false;
-                      framePointerSupport = true;
-                    };
-                    odoc-parser = osuper.odoc-parser.overrideAttrs (old: {
-                      doCheck = false;
-                    });
-                    odoc = osuper.odoc.overrideAttrs (old: {
-                      doCheck = false;
-                    });
-                    # Templates the cross-compiled dune binary used by
-                    # `windows-static`. Lives at the top-level scope so
-                    # `nix-overlays`' cross-overlay sees it during scope
-                    # construction and `fixOCamlPackage` can pair the cross
-                    # derivation with this native template via
-                    # `findNativePackage`.
-                    dune_target = oself.callPackage ./nix/dune-target.nix {
-                      duneForBuild = oself.dune_3;
-                    };
-                  }
-                );
-                # Keep `ocaml-ng.ocamlPackages_5_5` in sync with the override
-                # above. nix-overlays' `cross/ocaml.nix:46` looks up the native
-                # OCaml via `buildPackages.ocaml-ng."ocamlPackages_5_5"`, so
-                # without this the cross-target side uses our overridden ocaml
-                # while the native side (used to build findlib's `nativeBuild-
-                # Inputs` etc.) uses the unoverridden ocaml+flambda — the
-                # mismatch shows up as cross `ocamlopt` rejecting native
-                # `topdirs.cmx` ("not a compilation unit description").
-                ocaml-ng = super.ocaml-ng // {
-                  ocamlPackages_5_5 = self.ocamlPackages;
+      pkgsFor =
+        system: framePointerSupport:
+        nixpkgs.legacyPackages.${system}.appendOverlays [
+          (self: super: {
+            ocamlPackages = super.ocaml-ng.ocamlPackages_5_5_no_flambda.overrideScope (
+              oself: osuper: {
+                ocaml = osuper.ocaml.override {
+                  inherit framePointerSupport;
                 };
-              })
-            ];
-          in
-          f pkgs
-        );
+                # Templates the cross-compiled dune binary used by
+                # `windows-static`. Lives at the top-level scope so
+                # `nix-overlays`' cross-overlay sees it during scope
+                # construction and `fixOCamlPackage` can pair the cross
+                # derivation with this native template via
+                # `findNativePackage`.
+                dune_target = oself.callPackage ./nix/dune-target.nix {
+                  duneForBuild = oself.dune_3;
+                };
+              }
+            );
+            # Keep `ocaml-ng.ocamlPackages_5_5` in sync with the override
+            # above. nix-overlays' `cross/ocaml.nix:46` looks up the native
+            # OCaml via `buildPackages.ocaml-ng."ocamlPackages_5_5"`, so
+            # without this the cross-target side uses our overridden ocaml
+            # while the native side (used to build findlib's `nativeBuild-
+            # Inputs` etc.) uses the unoverridden ocaml+flambda — the
+            # mismatch shows up as cross `ocamlopt` rejecting native
+            # `topdirs.cmx` ("not a compilation unit description").
+            ocaml-ng = super.ocaml-ng // {
+              ocamlPackages_5_5 = self.ocamlPackages;
+            };
+          })
+        ];
+      forAllSystems =
+        f: nixpkgs.lib.genAttrs nixpkgs.lib.systems.flakeExposed (system: f (pkgsFor system false));
     in
     {
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
@@ -95,74 +84,51 @@
         }
       );
 
-      packages =
+      packages = forAllSystems (
+        pkgs:
         let
-          # Nixpkgs 26.11 dropped x86_64-darwin. Keep the Intel macOS binary
-          # on the last supported release.
-          nixpkgsDarwin = builtins.getFlake (
-            "github:NixOS/nixpkgs/fca2dbd4c00c3063235e56bb91758e24fc67b7b8"
-            + "?narHash=sha256-uH9LkreZXkpZXD0QOXBkQWnAHhlVuT0wUABFw7AN9BU%3D"
+          ocamlTrunkPackages = pkgs.ocaml-ng.ocamlPackages_trunk.overrideScope (
+            _oself: osuper: {
+              ocaml =
+                (osuper.ocaml.override {
+                  flambdaSupport = false;
+                }).overrideAttrs
+                  (_: {
+                    src = ocaml-trunk;
+                  });
+            }
           );
-          dune =
-            (import ./nix/dune-package.nix {
-              inherit nixpkgs;
-              pkgs = nixpkgsDarwin.legacyPackages.x86_64-darwin;
-              src = ./.;
-            }).default;
-        in
-        forAllSystems (
-          pkgs:
-          let
-            ocamlTrunkPackages = pkgs.ocaml-ng.ocamlPackages_trunk.overrideScope (
-              _oself: osuper: {
-                ocaml =
-                  (osuper.ocaml.override {
-                    flambdaSupport = false;
-                  }).overrideAttrs
-                    (_: {
-                      src = ocaml-trunk;
-                    });
-              }
-            );
-            trunkPkgs = pkgs // {
-              ocamlPackages = ocamlTrunkPackages;
-            };
-            dune-package = import ./nix/dune-package.nix {
-              inherit nixpkgs pkgs;
-              src = ./.;
-            };
-            dune-trunk-package = import ./nix/dune-package.nix {
-              inherit nixpkgs;
-              pkgs = trunkPkgs;
-              src = ./.;
-            };
-          in
-          rec {
-            inherit (dune-package)
-              default
-              musl-static
-              windows-static
-              ;
-            dune = default;
-            dune-trunk = dune-trunk-package.default;
-            dune-static = musl-static;
-          }
-        )
-        // {
-          x86_64-darwin = {
-            inherit dune;
-            default = dune;
+          trunkPkgs = pkgs // {
+            ocamlPackages = ocamlTrunkPackages;
           };
-        };
+          dune-package = import ./nix/dune-package.nix {
+            inherit nixpkgs pkgs;
+            src = ./.;
+          };
+          dune-trunk-package = import ./nix/dune-package.nix {
+            inherit nixpkgs;
+            pkgs = trunkPkgs;
+            src = ./.;
+          };
+        in
+        rec {
+          inherit (dune-package)
+            default
+            musl-static
+            windows-static
+            ;
+          dune = default;
+          dune-trunk = dune-trunk-package.default;
+          dune-static = musl-static;
+        }
+      );
 
       devShells = forAllSystems (
         pkgs:
         let
           INSIDE_NIX = "true";
-          ocamlformat =
+          ocamlformatAttr =
             let
-              inherit (pkgs.stdenv.hostPlatform) system;
-              inherit (nixpkgs.legacyPackages.${system}) ocamlPackages;
               lists = pkgs.lib.lists;
               strings = pkgs.lib.strings;
               ocamlformat_config = strings.splitString "\n" (builtins.readFile ./.ocamlformat);
@@ -172,57 +138,51 @@
               version_string = strings.removePrefix prefix version_line;
               ocamlformat_attr = builtins.replaceStrings [ "." ] [ "_" ] version_string;
             in
-            ocamlPackages."ocamlformat_${ocamlformat_attr}";
-          testBuildInputs =
-            with pkgs;
-            [
-              jq
-              ripgrep
-              shellcheck
-              mercurial
-              unzip
-              coreutils
-              bashInteractive
-              curl
-              git
-              binaryen
-              procps
-              which
-            ]
-            ++ lib.optionals (lib.meta.availableOn stdenv.hostPlatform fish) [
-              # Fish is not installed on CI runners, and its completion backend
-              # is maintained in Dune rather than generated by Cmdliner.
-              fish
-            ]
-            ++ lib.optionals stdenv.hostPlatform.isLinux [ strace ];
-          testNativeBuildInputs =
-            pkgs:
-            with pkgs;
-            [
-              nodejs-slim
-              pkg-config
-              opam
-              ocamlformat
-            ]
-            ++ lib.optionals stdenv.hostPlatform.isLinux [ bubblewrap ];
-
+            "ocamlformat_" + ocamlformat_attr;
+          ocamlformat = pkgs.ocamlPackages.${ocamlformatAttr};
           docInputs = with pkgs.python3.pkgs; [
-            sphinx-autobuild
+            sphinx
             furo
             sphinx-copybutton
             sphinx-design
             myst-parser
           ];
+          testDeps = import ./nix/test-deps.nix { inherit pkgs ocamlformat; };
+          shardNames = builtins.attrNames testDeps.shards;
           sourceDune = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-          makeDuneDevShell = import ./nix/dev-shell.nix {
-            inherit
-              pkgs
-              INSIDE_NIX
-              testBuildInputs
-              testNativeBuildInputs
-              docInputs
-              sourceDune
-              ;
+          makeDuneDevShellWith =
+            pkgs:
+            import ./nix/dev-shell.nix {
+              inherit
+                pkgs
+                INSIDE_NIX
+                sourceDune
+                ;
+              ocamlformat = pkgs.ocamlPackages.${ocamlformatAttr};
+            };
+          makeDuneDevShell = makeDuneDevShellWith pkgs;
+          defaultShell = {
+            extraBuildInputs =
+              pkgs:
+              (with pkgs; [
+                # dev tools
+                ccls
+              ])
+              ++ (with pkgs.ocamlPackages; [
+                core_bench
+                ocaml-index
+                ocaml-lsp
+                patdiff
+                spawn
+                uutf
+              ])
+              ++ docInputs
+              ++ [ pkgs.python3.pkgs.sphinx-autobuild ];
+            meta.description = ''
+              The development shell for building and testing Dune: the
+              packages of the core shell and of every shard shell, plus
+              development tools.
+            '';
           };
 
         in
@@ -260,16 +220,23 @@
             '';
           };
 
+          core = makeDuneDevShell {
+            shards = [ ];
+            meta.description = ''
+              Provides a shell environment with what the core tests need
+              (`make test-core`), but not the tools of the external projects
+              that the shards test.
+            '';
+          };
+
           slim = makeDuneDevShell {
+            shards = pkgs.lib.remove "melange" shardNames;
             meta.description = ''
               Provides a minimal shell environment built purely from nixpkgs
               that can run the testsuite (except the melange tests).
             '';
           };
           slim-melange = makeDuneDevShell {
-            extraBuildInputs = pkgs: [
-              pkgs.ocamlPackages.melange
-            ];
             meta.description = ''
               Provides a minimal shell environment built purely from nixpkgs
               that can run the test suite
@@ -279,7 +246,7 @@
             with pkgs;
             mkShell {
               inherit INSIDE_NIX;
-              nativeBuildInputs = lib.remove pkgs.ocamlformat (testNativeBuildInputs pkgs);
+              nativeBuildInputs = [ nodejs-slim ] ++ lib.remove ocamlformat testDeps.core.nativeBuildInputs;
               meta.description = ''
                 provides a shell with just `opam` and minimal (external)
                 dependencies to run the testsuite.";
@@ -331,16 +298,15 @@
                 pkgs
                 makeDuneDevShell
                 sourceDune
-                INSIDE_NIX
                 ;
             })
-            bootstrap-ox
             ox-minimal
             ox-minimal-trunk
             ox
             ;
 
           microbench = makeDuneDevShell {
+            shards = [ ];
             extraBuildInputs = pkgs: [
               pkgs.ocamlPackages.core_bench
             ];
@@ -358,28 +324,25 @@
               the Dune binary built by from the repo.
             '';
           };
-          default = makeDuneDevShell {
-            extraBuildInputs =
-              pkgs:
-              (with pkgs; [
-                # dev tools
-                ccls
-              ])
-              ++ (with pkgs.ocamlPackages; [
-                core_bench
-                js_of_ocaml
-                js_of_ocaml-compiler
-                ocaml-lsp
-                pkgs.ocamlPackages.melange
-                utop
-                wasm_of_ocaml-compiler
-              ]);
-            meta.description = ''
-              Provides a shell environment where `dune` is provided and built
-              using the source code in this repo.
-            '';
-          };
+          default = makeDuneDevShell defaultShell;
+          fp = makeDuneDevShellWith (pkgsFor pkgs.stdenv.hostPlatform.system true) (
+            defaultShell
+            // {
+              meta.description = "The default development shell with OCaml frame pointers enabled.";
+            }
+          );
         }
+        # One shell per test shard, e.g. `.#melange` for `make test-melange`.
+        // pkgs.lib.genAttrs shardNames (
+          shard:
+          makeDuneDevShell {
+            shards = [ shard ];
+            meta.description = ''
+              Provides the shell environment of `core` plus the tools that
+              the ${shard} tests need (`make test-${shard}`).
+            '';
+          }
+        )
       );
     };
 }

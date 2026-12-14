@@ -1,8 +1,10 @@
 deprecated_library_name
 -----------------------
 
-The ``deprecated_library_name`` stanza enables redirecting an old deprecated
-name after a library has been renamed. It's syntax is as follows:
+.. versionadded:: 2.0
+
+The ``deprecated_library_name`` stanza redirects dependencies on a renamed
+library from its old public name to its new one. Both fields are required:
 
 .. code:: dune
 
@@ -10,14 +12,15 @@ name after a library has been renamed. It's syntax is as follows:
      (old_public_name <name>)
      (new_public_name <name>))
 
-When a developer uses the old public name in a list of library dependencies, it
-will be transparently replaced by the new name. Note that it's not necessary for
-the new name to exist at definition time, as it is only resolved at the point
-where the old name is used.
+.. describe:: (old_public_name <name>)
 
-The ``old_public_name`` can also be one of the names declared in the
-``deprecated_package_names`` field of the package declaration in the
-``dune-project`` file. In this case, the "old" library is understood to be a
-library whose name is not prefixed by the package name. Such a library cannot be
-defined in Dune, but other build systems allow it. This feature is meant to help
-migration from those systems.
+   Specifies the deprecated public name. It can also be one of the names in
+   the ``deprecated_package_names`` field of the package declaration in
+   ``dune-project``. This lets you migrate from build systems that, unlike
+   Dune, allow library names without the package name as a prefix.
+
+.. describe:: (new_public_name <name>)
+
+   Specifies the replacement public name, which must differ from the old name.
+   The new name need not exist when the stanza is defined. Dune resolves it
+   only when a dependency uses the old name.

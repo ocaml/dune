@@ -57,7 +57,7 @@ module Builder : sig
   val default_target : t -> Arg.Dep.t
   val term : t Cmdliner.Term.t
   val term_no_trace_no_pkg : t Cmdliner.Term.t
-  val default : t
+  val default : unit -> t
 end
 
 (** [init_with_root] creates a [Common.t] by executing a sequence of

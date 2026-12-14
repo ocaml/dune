@@ -2,16 +2,15 @@ open Stdune
 
 (** Type of display modes.
 
-    - [status_line] indictates if a status line is shown.
+    - [status_line] indicates if a status line is shown.
     - [verbosity] indicates how verbose the display will be. *)
 type t =
-  | Simple of
-      { status_line : bool
-      ; verbosity : Display.t
-      }
-  | Tui
+  { status_line : bool
+  ; verbosity : Display.t
+  }
 
 val equal : t -> t -> bool
+val tui_removed_message : string
 
 (** All the supported display modes for setting from the command line. *)
 val all : (string * t) list
@@ -19,7 +18,7 @@ val all : (string * t) list
 (** Shows a progress bar together with any errors. *)
 val progress : t
 
-(** Shows a progress bar with a verbose output showng all commands. &*)
+(** Shows a progress bar with a verbose output showing all commands. *)
 val verbose : t
 
 (** Shows a progress bar with a single line output for all the commands run. *)

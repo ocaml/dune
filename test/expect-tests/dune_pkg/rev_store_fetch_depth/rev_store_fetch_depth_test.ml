@@ -201,7 +201,7 @@ let%expect_test "second fetch uses refs for efficient negotiation (fix #13323)" 
          Code_error.raise "second fetch failed" [ "output", Dyn.list Dyn.string lines ]
      in
      let have_count =
-       Io.lines_of_file trace_file
+       Io.lines_of_file_exn trace_file
        |> List.filter ~f:(Re.execp (Re.compile (Re.str "> have")))
        |> List.length
      in

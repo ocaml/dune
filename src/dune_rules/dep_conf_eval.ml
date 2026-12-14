@@ -415,7 +415,7 @@ and combined_package_deps_builder expander pkgs =
            whole affair in order to get some information on which package
            required which transitively, when there is trouble materialising the
            dependency. See
-           test/blackbox-tests/test-cases/package-materialization/install-dirs.t
+           test/blackbox-tests/test-cases/core/package-materialization/install-dirs.t
            for an example of a poor error message as a result of this. *)
         List.find_map requested ~f:(fun (loc, requested_package) ->
           if Package.Name.equal package requested_package then Some loc else None)

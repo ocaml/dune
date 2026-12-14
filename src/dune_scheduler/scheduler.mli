@@ -38,10 +38,21 @@ type t
 (** Get the instance of the scheduler that runs the current fiber. *)
 val t : unit -> t
 
+(** [with_throttle ?cancellation throttle ~size ~f] runs [f] while holding
+    [size] slots from [throttle]. If [cancellation] is fired before the slots
+    are acquired, the queued acquisition is cancelled immediately and raises
+    [Memo.Non_reproducible Run.Build_cancelled]. *)
+val with_throttle
+  :  ?cancellation:Fiber.Cancel.t
+  -> Fiber.Throttle.t
+  -> size:int
+  -> f:(unit -> 'a Fiber.t)
+  -> 'a Fiber.t
+
 (** [with_job_slot ~job_slots f] waits until fewer than [-j <jobs>] slots are
     occupied, then calls [f] while accounting for [job_slots] slots. The total
     may exceed the concurrency limit until running jobs finish. If [cancellation]
-    is fired before the job starts, the job is cancelled. *)
+    is fired before the job starts, the job is cancelled immediately. *)
 val with_job_slot
   :  ?cancellation:Fiber.Cancel.t
   -> job_slots:int
@@ -82,6 +93,13 @@ val wait_for_build_process
 
 (** Number of jobs currently running in the background *)
 val running_jobs_count : t -> int
+
+(** Current maximum number of concurrent jobs. *)
+val concurrency : unit -> int
+
+(** Change the maximum number of concurrent jobs at runtime. [n] must be at
+    least 1. *)
+val set_concurrency : int -> unit Fiber.t
 
 (** Abort any on-going [Run.go], making it raise [Run.Shutdown_requested].
 

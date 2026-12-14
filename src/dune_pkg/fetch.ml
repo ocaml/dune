@@ -112,7 +112,13 @@ module Curl = struct
                 ]
             ]
           else [ Pp.text msg ]
-        | Error s ->
+        | Error err ->
+          let reason =
+            match err with
+            | `Not_found -> Pp.text "file does not exist"
+            | `Is_a_dir -> Pp.text "path is a directory"
+            | `Other exn -> Exn.pp exn
+          in
           [ Pp.concat
               ~sep:Pp.space
               [ User_message.command "curl"
@@ -121,7 +127,7 @@ module Curl = struct
                   "Failed to read stderr from file %s"
                   (Path.to_string_maybe_quoted stderr)
               ]
-          ; Exn.pp s
+          ; reason
           ]
       in
       Error (User_message.make error))

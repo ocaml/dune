@@ -22,12 +22,7 @@
   threads.posix
   unix
   xdg
-  base
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  ppx_inline_test.config)
+  base)
  (preprocess
   (pps ppx_expect)))
 

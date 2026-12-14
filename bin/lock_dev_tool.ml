@@ -348,7 +348,7 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
       and+ lock_dir_config =
         let+ workspace = Workspace.workspace ()
         and+ path = Dune_rules.Lock_dir.get_path context in
-        Option.value path ~default:Dune_rules.Lock_dir.default_path
+        Option.value path ~default:(Path.source Dune_rules.Lock_dir.default_source_path)
         |> Workspace.lock_dir workspace
       and+ project_pins = Pkg.Lock.project_pins in
       lock_dir_config, inherited, project_pins

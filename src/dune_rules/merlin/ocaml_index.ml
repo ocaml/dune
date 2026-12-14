@@ -191,7 +191,8 @@ let project_rule sctx project =
     in
     Rules.Produce.Alias.add_deps
       ocaml_index_alias
-      (let open Action_builder.O in
-       let* indexes, _ = context_indexes ctx ~for_:Ocaml in
-       Action_builder.paths_existing indexes))
+      (Action_builder.List.iter Compilation_mode.all ~f:(fun for_ ->
+         let open Action_builder.O in
+         let* indexes, _ = context_indexes ctx ~for_ in
+         Action_builder.paths_existing indexes)))
 ;;

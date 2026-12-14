@@ -1,18 +1,27 @@
-# This file is auto-generated. Edit workflow.yml.in instead
+# This file is auto-generated from workflow.yml.in (pr variant). Edit workflow.yml.in instead
+# This template generates two workflows (see ci/update_version.ml):
+# workflow.yml runs on pull requests; workflow-main.yml runs on main.
+# Lines starting with %%PR%% or %%MAIN%%, and blocks between %%BEGIN PR%%
+# or %%BEGIN MAIN%% and %%END%%, only appear in that variant.
+#
+# Pull requests run with read-only permissions and only restore caches. The
+# cache service enforces `cache-mode: read` for every action, including
+# ocaml/setup-ocaml, which cannot disable its own saves. `cache-mode` only
+# accepts a static value, so it cannot depend on the branch and requires a
+# separate workflow. The main workflow keeps the default cache mode, populates
+# the caches and prunes the ones it no longer uses.
+
 name: CI
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
     types: [opened, synchronize, reopened, edited]
-  workflow_dispatch:
-  merge_group:
+
+cache-mode: read
 
 concurrency:
   group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 env:
   # Keep Git maintenance in the foreground to avoid a race in opam 2.5.
@@ -28,24 +37,6 @@ permissions:
 
 jobs:
 
-#
-# Stage 1
-#
-
-  nix-build:
-    name: Bootstrap with OCaml 5.5
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - macos-latest
-          - ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix build
-
   nix-test:
     name: Tests (Nix)
     strategy:
@@ -57,23 +48,82 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i -s CI true -c make test
+      - name: Set up the core Dune cache
+        id: dune-cache
+        env:
+          PREFIX: dune-core-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**', '.ocamlformat') }}-
+          REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          db=$(realpath -m "$GITHUB_WORKSPACE/../dune-core-cache/db")
+          mkdir -p "$db" "$HOME/.cache/dune" "$HOME/.config/dune" _build
+          ln -sT "$db" "$HOME/.cache/dune/db"
+          probe=$(mktemp "$db/probe.XXXXXX")
+          ln "$probe" _build/.cache-hardlink-probe
+          rm "$probe" _build/.cache-hardlink-probe
+          # User config is ignored inside Dune tests. Do not export cache
+          # settings or relocate _build: cram tests must keep their defaults.
+          printf '%s\n' '(lang dune 3.0)' '(cache enabled)' \
+            '(cache-storage-mode hardlink)' > "$HOME/.config/dune/config"
+          {
+            echo "db=$db"
+            echo "key=$PREFIX$REVISION"
+            echo "prefix=$PREFIX"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        id: restore
+        continue-on-error: true
+        with:
+          path: ${{ steps.dune-cache.outputs.db }}
+          key: ${{ steps.dune-cache.outputs.key }}
+          restore-keys: ${{ steps.dune-cache.outputs.prefix }}
+      - run: nix develop -i -k HOME -s CI true .#core -c make test-core
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
-  nix-build-trunk:
-    name: Bootstrap with OCaml trunk (Nix)
+  # Checks that each run one command in a Nix dev shell.
+  nix-check:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Format
+            run: nix develop .#fmt -c make fmt-preview
+          - name: Documentation
+            run: LC_ALL=C nix develop .#doc -c make doc
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix build .#dune-trunk
+      - uses: ./.github/actions/nix-shell
+      - run: ${{ matrix.run }}
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
-  fmt:
-    name: Format
+  nix-build-check:
+    name: ${{ matrix.name }}
+    needs: nix-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Bootstrap with OCaml trunk (Nix)
+            run: nix build .#dune-trunk
+          # Please keep the OCaml version of the .#bootstrap-check shell in
+          # sync with the lower bound in opam/dune.opam.template and
+          # boot/bootstrap.ml
+          - name: Bootstrap with OCaml 4.02
+            run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
+          - name: Bootstrap with OCaml 4.14
+            run: nix develop -i .#bootstrap-check_4_14 -c make release
+          - name: Build microbenchmarks
+            run: nix develop .#microbench -c make dune build bench/micro
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop .#fmt -c make fmt-preview
+      - uses: ./.github/actions/nix-shell
+      - run: ${{ matrix.run }}
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
   diff-on-checkout:
     name: Ensure no files with CRLF line endings are committed to the repo
@@ -82,133 +132,39 @@ jobs:
       - uses: actions/checkout@v7
       - run: git diff --exit-code
 
-  doc:
-    name: Documentation
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop .#doc -c make doc
-        env:
-          LC_ALL: C
-
-  bootstrap:
-    name: Bootstrap with OCaml 4.02
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop -i .#bootstrap-check -c make test-bootstrap-script
-
-  nix-build-4-14:
-    name: Bootstrap with OCaml 4.14
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 2G
-      - run: nix develop -i .#bootstrap-check_4_14 -c make release
-
-  nix-build-ox:
-    # This builds OxCaml with the flake version which is typically ahead of the
-    # OxCaml opam repository
-    name: Bootstrap with OxCaml
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 2G
-      - run: nix develop -i .#bootstrap-ox -c make release
-
-#
-# Stage 2
-#
-
   build:
     name: Build (opam)
-    # we only start building our other jobs, once our main tests have passed
+    # On pull requests, start the expensive jobs only once the core tests pass.
     needs: nix-test
     strategy:
       fail-fast: false
       matrix:
-        # Please keep the list in sync with the minimal version of OCaml in
-        # dune-project, opam/dune.opam.template and bootstrap.ml
-        #
-        # CR Alizter: Move build-only matrix entries (no run_tests) to
-        # dedicated nix jobs. Some are already covered (e.g. 4.14 ubuntu by
-        # nix-build-4-14). The 32-bit entry may need to stay opam-based.
-        #
-        # We don't run tests on all versions of the Windows environment and on
-        # 4.02.x and 4.07.x in other environments
+        # CR Alizter: Move the 32-bit build-only entry to a dedicated nix job
+        # if possible; it may need to stay opam-based.
+        # Ubuntu entries are pinned to 24.04: on the ubuntu-latest 26.04 image,
+        # setup-ocaml fails to install musl-tools.
         include:
-          # OCaml trunk:
-          - ocaml-compiler: ocaml-variants.5.7.0+trunk
-            cache-prefix: ocaml-variants.5.7.0+trunk
-            os: ubuntu-latest
           # OCaml 5:
-          ## ubuntu (x86)
+          ## ubuntu (x86): build-only; tests covered by nix-test
           - ocaml-compiler: 5.5.x
-            cache-prefix: 5.5.x
-            os: ubuntu-latest
-            run_tests: true
+            os: ubuntu-24.04
           ## macos (Apple Silicon)
           - ocaml-compiler: 5.5.x
-            cache-prefix: 5.5.x
             os: macos-latest
             run_tests: true
-          ## macos (x86)
-          - ocaml-compiler: 5.5.x
-            cache-prefix: 5.5.x
-            os: macos-26-intel
           ## MSVC
           - ocaml-compiler: ocaml-compiler.5.5.2,system-msvc
             os: windows-latest
-            cache-prefix: ocaml-compiler.5.5.2-system-msvc
             run_tests: true
           ## mingw
           - ocaml-compiler: ocaml-base-compiler.5.5.2,system-mingw
             os: windows-latest
-            cache-prefix: ocaml-compiler.5.5.2-system-mingw
             run_tests: true
           # OCaml 4:
-          ## ubuntu (x86)
-          - ocaml-compiler: 4.14.x
-            cache-prefix: 4.14.x
-            os: ubuntu-latest
           ## ubuntu (x86-32)
           - ocaml-compiler: "ocaml-variants.4.14.5+options,ocaml-option-32bit"
-            cache-prefix: "ocaml-variants.4.14.5-ocaml-option-32bit"
-            os: ubuntu-latest
+            os: ubuntu-24.04
             apt_update: true
-          ## macos (Apple Silicon)
-          - ocaml-compiler: 4.14.x
-            cache-prefix: 4.14.x
-            os: macos-latest
 
     runs-on: ${{ matrix.os }}
 
@@ -224,193 +180,90 @@ jobs:
       run:
         shell: bash
 
+    # The steps live in ci/opam-ci.sh, which reads the matrix from these
+    # variables.
+    env:
+      APT_UPDATE: ${{ matrix.apt_update == true }}
+      RUN_TESTS: ${{ matrix.run_tests == true }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # The 32 bit gcc/g++ packages are by default out-of-date so we need to
-      # manually update our package listing.
-      - name: Update apt package listing
-        if: ${{ matrix.apt_update == true }}
-        run: sudo apt update
+      - name: Prepare the runner
+        run: bash ci/opam-ci.sh prepare
 
       - name: Use OCaml ${{ matrix.ocaml-compiler }}
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
 
-      - name: Load opam cache when not Windows
-        if: runner.os != 'Windows'
-        id: opam-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
-
-      - name: Load opam cache when Windows
-        if: runner.os == 'Windows'
-        id: opam-cache-windows
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
-
-      # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
-      - run: |
-          opam pin -n . --with-version=3.26.0
-          opam install dune --deps-only
-
-      - name: Install system deps on macOS
-        run: brew install coreutils pkg-config file
-        if: ${{ matrix.os == 'macos-latest' }}
+      - name: Set up opam
+        run: bash ci/opam-ci.sh setup 3.26.0
 
       # dune doesn't have any additional dependencies so we can build it right
       # away this makes it possible to see build errors as soon as possible
       - run: opam exec -- make release
 
       - name: Install deps
-        run: |
-          # CR-soon Alizter: ocaml_intrinsics_kernel v0.17 doesn't compile on
-          # MSVC. Pin before the unreleased basement dependency was added.
-          # Remove when v0.18 is released.
-          opam pin add ocaml_intrinsics_kernel https://github.com/janestreet/ocaml_intrinsics_kernel.git#15f3a84aa61b2508ffd8599a323e7f63af81f524 --no-action
-          # CR-soon Alizter: base v0.17 doesn't compile on MSVC.
-          # Pin to fork with cherry-picked fix. Remove when merged upstream.
-          # See: https://github.com/LexiFi/base/tree/fix_windows
-          opam pin add base https://github.com/Alizter/base.git#fix_windows_v0.17 --no-action
-          # CR-soon Alizter: time_now v0.17 passes GCC-specific C flags that
-          # break MSVC. Pin to fork with fix. Remove when merged upstream.
-          opam pin add time_now https://github.com/Alizter/time_now.git#fix_msvc_v0.17 --no-action
-          opam install . --deps-only --with-test
-          opam exec -- make dev-deps
-        if: ${{ matrix.run_tests }}
+        run: bash ci/opam-ci.sh deps
 
-      - name: Install OCamlFormat
-        run: |
-          opam exec -- make install-ocamlformat
-          opam exec -- ocamlformat --version
-        if: ${{ matrix.run_tests }}
+      - name: Run test suite
+        run: bash ci/opam-ci.sh test
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
-      - name: Run test suite on Unix
-        run: opam exec -- make test
-        if: ${{ matrix.os != 'windows-latest' && matrix.run_tests }}
-
-      - name: Run test suite on Win32
-        run: opam exec -- make test-windows
-        if: ${{ matrix.os == 'windows-latest' && matrix.run_tests }}
-
-      - name: Save cache when not Windows
-        uses: actions/cache/save@v6
-        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
-
-      - name: Save cache when Windows
-        uses: actions/cache/save@v6
-        if: steps.opam-cache-windows.outputs.cache-hit != 'true' && runner.os == 'Windows'
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-${{ matrix.os }}-${{ matrix.cache-prefix }}-${{ hashFiles('**/*.opam') }}
-
-  rocq:
-    name: Rocq Tests
-    needs: nix-build
+  # Further test suites, each in a Nix dev shell. `shell`, when set, names the
+  # dev shell whose cached store paths to import (see nix-cache).
+  nix-shard:
+    name: ${{ matrix.name }}
+    needs: nix-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Rocq Tests
+            shell: rocq
+            run: nix develop .#rocq -c make test-rocq
+          - name: Rocq Tests (native)
+            shell: rocq-native
+            run: nix develop .#rocq-native -c make test-rocq-native
+          - name: Wasm_of_ocaml Tests
+            run: nix develop -i -s CI true .#wasm -c make test-wasm
+          - name: OxCaml Tests (Nix)
+            shell: ox
+            run: nix develop -i .#ox -c make test-ox
+          - name: Melange Tests
+            run: nix develop -i -s CI true .#melange -c make test-melange
+          - name: Js_of_ocaml Tests
+            run: nix develop -i -s CI true .#js -c make test-js
+          - name: odoc Tests
+            run: nix develop -i -s CI true .#odoc -c make test-odoc
+          - name: Menhir Tests
+            run: nix develop -i -s CI true .#menhir -c make test-menhir
+          - name: ctypes Tests
+            run: nix develop -i -s CI true .#ctypes -c make test-ctypes
+          - name: utop Tests
+            run: nix develop -i -s CI true .#utop -c make test-utop
+          - name: MDX Tests
+            run: nix develop -i -s CI true .#mdx -c make test-mdx
+          - name: dune-monitor Tests
+            run: nix develop -i -s CI true .#dune-monitor -c make test-dune-monitor
+          - name: cinaps Tests
+            run: nix develop -i -s CI true .#cinaps -c make test-cinaps
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
+      - uses: ./.github/actions/nix-shell
         with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 5G
-      - run: nix develop .#rocq -c make test-rocq
-
-  rocq-native:
-    name: Rocq Tests (native)
-    needs: nix-build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 5G
-      - run: nix develop .#rocq-native -c make test-rocq-native
-
-  wasm:
-    name: Wasm_of_ocaml Tests
-    needs: nix-build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: latest
-
-      - name: Set-up Binaryen
-        uses: Aandreba/setup-binaryen@v1.0.0
-        with:
-          token: ${{ github.token }}
-
-      - name: Checkout Code
-        uses: actions/checkout@v7
-
-      - name: Use OCaml 5.2.x
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: 5.2.x
-      - name: Load opam cache when not Windows
-        if: runner.os != 'Windows'
-        id: opam-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-wasm-${{ hashFiles('**/*.opam') }}
-
-      - name: Install faked binaryen-bin package
-        # The binaries have already been downloaded
-        run: opam install --fake binaryen-bin
-
-      - name: Install Wasm_of_ocaml
-        run: |
-          opam install wasm_of_ocaml-compiler.6.3.2 csexp pp re spawn uutf \
-            ppx_expect ppx_optcomp
-
-      - name: Set Git User
-        run: |
-          git config --global user.name github-actions[bot]
-          git config --global user.email github-actions[bot]@users.noreply.github.com
-
-      - name: Run Tests
-        run: opam exec -- make test-wasm
-
-      - name: Save cache when not Windows
-        uses: actions/cache/save@v6
-        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-wasm-${{ hashFiles('**/*.opam') }}
+          shell: ${{ matrix.shell }}
+      - run: ${{ matrix.run }}
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}
 
   cygwin:
     name: Bootstrap on Cygwin
+    needs: nix-test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -420,163 +273,5 @@ jobs:
           packages: ocaml gcc-core make
       - name: Build Dune
         run: make release
-
-  oxcaml:
-    name: OxCaml Tests (opam)
-    needs: nix-build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Read pinned OxCaml release
-        id: release
-        run: |
-          compiler=$(jq -r '.release | "ocaml-variants.\(.variant),oxcaml-compiler.\(.version)"' nix/oxcaml.json)
-          repository=$(jq -r .opamRepository.rev nix/oxcaml.json)
-          echo "compiler=$compiler" >> "$GITHUB_OUTPUT"
-          echo "repository=$repository" >> "$GITHUB_OUTPUT"
-
-      - name: Install OCaml
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: ${{ steps.release.outputs.compiler }}
-          opam-repositories: |
-            oxcaml: "git+https://github.com/oxcaml/opam-repository.git#${{ steps.release.outputs.repository }}"
-            default: "git+https://github.com/ocaml/opam-repository.git"
-          opam-pin: false
-
-      - name: Load opam cache when not Windows
-        if: runner.os != 'Windows'
-        id: opam-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-ox-${{ hashFiles('nix/oxcaml.json', '**.opam') }}
-
-      - name: Install Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: latest
-
-      - name: Install test tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y tree
-          opam install -y binaryen-bin
-
-      - name: Pin compatible odoc
-        run: |
-          revision=$(jq -r .odoc.rev nix/oxcaml.json)
-          version=$(jq -r .odoc.version nix/oxcaml.json)
-          url="git+https://github.com/ocaml/odoc.git#$revision"
-          opam pin add -yn --with-version="$version" odoc-parser "$url"
-          opam pin add -yn --with-version="$version" odoc "$url"
-          # Retain the guards while accepting the pinned odoc port.
-          guard="$RUNNER_TEMP/odoc-guard"
-          mkdir -p "$guard"
-          opam show --raw oxcaml-odoc-patches.enabled \
-            | sed "s/\"3\\.2\\.0+ox2\"/\"$version\"/" \
-            > "$guard/oxcaml-odoc-patches.opam"
-          opam pin add -yn --kind=path --with-version=enabled \
-            oxcaml-odoc-patches "$guard"
-
-      - name: Install deps
-        run: |
-          opam install -y csexp pp re spawn uutf odoc ppx_expect \
-            ppx_inline_test ppx_optcomp wasm_of_ocaml-compiler
-
-      - name: Build dune
-        run: opam exec -- make bootstrap
-
-      - name: Run OxCaml tests
-        run: opam exec -- ./dune.exe test ./test/blackbox-tests/test-cases/oxcaml
-
-      - name: Save cache when not Windows
-        uses: actions/cache/save@v6
-        if: steps.opam-cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
-        with:
-          path: |
-            ~/.opam
-            ~/work/dune/dune/_opam
-          key: opam-ox-${{ hashFiles('nix/oxcaml.json', '**.opam') }}
-
-  nix-oxcaml:
-    name: OxCaml Tests (Nix)
-    needs: nix-build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-        with:
-          nix_conf: ${{ env.EXTRA_NIX_CONFIG }}
-      - uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 2G
-      - name: Build and test with OxCaml
-        run: nix develop -i .#ox -c make test-ox
-
-  create-local-opam-switch:
-    name: Create local opam switch
-    needs: nix-build
-    strategy:
-      fail-fast: true
-      matrix:
-        os:
-          - macos-latest
-          - ubuntu-latest
-        ocaml-compiler:
-          - 5
-    runs-on: ${{ matrix.os }}
-    steps:
-      # TODO: opam cache here?
-      - name: Use OCaml ${{ matrix.ocaml-compiler }}
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: ${{ matrix.ocaml-compiler }}
-      - uses: actions/checkout@v7
-      - name: Create an empty switch
-        run: opam switch create . --empty
-      - name: Pin local packages to local dependencies
-        run: opam pin add . -n --with-version=3.26.0
-        #                                     ^^^^^^
-        # When updating dune lang, update this too
-      - name: Install external dependencies
-        run: opam install .
-
-  build-microbench:
-    name: Build microbenchmarks
-    needs: nix-build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - run: nix develop .#microbench -c make dune build bench/micro
-
-  utop-dev-tool-test:
-    name: Test that the utop dev tool can be built and run
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: |
-            nix-${{ runner.os }}-${{ github.job }}--${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-${{ github.job }}--
-          gc-max-store-size-linux: 2G
-      - name: Set up a project, install utop as a dev tool, and run it
-        shell: nix shell -c bash -e {0}
-        run: |
-          cd $(mktemp -d)
-          dune init project foo
-          cd foo
-          echo 'let message = "Hello, World!"' > lib/foo.ml
-          echo 'print_endline Foo.message' > script.ml
-          dune pkg lock
-          dune tools install utop
-          dune utop . script.ml
+      - uses: ./.github/actions/upload-trace
+        if: ${{ !cancelled() }}

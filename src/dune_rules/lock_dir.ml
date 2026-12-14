@@ -104,16 +104,23 @@ module Load = Make_load (struct
     include Memo
 
     let readdir_with_kinds path =
-      Readdir.read_directory_with_kinds (Path.to_string path)
-      |> function
+      let+ contents =
+        match Path.as_outside_build_dir path with
+        | None -> return (Readdir.read_directory_with_kinds (Path.to_string path))
+        | Some path ->
+          Fs_memo.dir_contents path >>| Stdune.Result.map ~f:Fs_memo.Dir_contents.to_list
+      in
+      match contents with
+      | Ok contents -> contents
       | Error _ ->
         (* CR-someday rgrinberg: add some proper message here *)
         User_error.raise [ Pp.text "" ]
-      | Ok content -> return content
     ;;
 
     let with_lexbuf_from_file path ~f =
-      Io.Untracked.with_lexbuf_from_file path ~f |> return
+      match Path.as_outside_build_dir path with
+      | Some path -> Fs_memo.with_lexbuf_from_file path ~f
+      | None -> Io.Untracked.with_lexbuf_from_file_exn path ~f |> return
     ;;
   end)
 
@@ -134,16 +141,20 @@ let select_lock_dir lock_dir_selection =
   Workspace.Lock_dir_selection.eval lock_dir_selection ~dir:workspace.dir ~f:expander
 ;;
 
+let context =
+  let name = Context_name.of_string "_lock" in
+  Build_context.create ~name
+;;
+
 let default_dir = "dune.lock"
 
-(* location where project lock dirs are stored *)
+(* location where generated project lock dirs are stored *)
 let path_prefix =
   (* the lock dir is always stored in the default context *)
   let ctx_name = Context_name.default |> Context_name.to_string in
   Path.Build.L.relative Private_context.t.build_dir [ ctx_name; ".lock" ]
 ;;
 
-let default_path = Path.Build.relative path_prefix default_dir |> Path.build
 let default_source_path = Path.Source.(relative root default_dir)
 
 (* This function returns the lock dir that is created outside the build system. *)
@@ -167,18 +178,6 @@ let tool_names () =
   |> Dune_pkg.Tool_name.Set.of_list
 ;;
 
-(* This function returns the lock dir location where the build system can create
-   the lock directory. This is where lock files should be loaded from and it
-   is populated either by copy rules or the solver running. *)
-let tool_lock_dir name =
-  (* tools always live in default *)
-  let ctx_name = Context_name.default |> Context_name.to_string in
-  Path.Build.L.relative
-    Private_context.t.build_dir
-    [ ctx_name; ".dev-tool-locks"; Dune_pkg.Tool_name.to_string name ]
-  |> Path.build
-;;
-
 let lock_dir_of_source p =
   let local = Path.Source.to_local p in
   Path.Build.append_local path_prefix local |> Path.build
@@ -200,8 +199,14 @@ let get_source_path_for_context ctx_name =
 ;;
 
 let get_path ctx_name =
-  let+ source_path = get_source_path_for_context ctx_name in
-  Option.map source_path ~f:lock_dir_of_source
+  get_source_path_for_context ctx_name
+  >>= function
+  | None -> Memo.return None
+  | Some source_path ->
+    Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir source_path)
+    >>| (function
+     | true -> Some (Path.source source_path)
+     | false -> Some (lock_dir_of_source source_path))
 ;;
 
 let get_workspace_lock_dir ctx =
@@ -222,7 +227,11 @@ let get_with_path =
          "read-lock-dir"
          ~input:(module Path)
          (fun path ->
-            let* () = Build_system.build_dir path in
+            let* () =
+              match path with
+              | In_build_dir _ -> Build_system.build_dir path
+              | In_source_tree _ | External _ -> Memo.return ()
+            in
             Load.load path))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
@@ -258,8 +267,6 @@ let get_exn ctx = get ctx >>| User_error.ok_exn
 
 let of_tool name =
   let path = tool_external_lock_dir name |> Path.external_ in
-  (* Ensure the internal lock dir is built so copy rules run *)
-  let* () = Build_system.build_dir (tool_lock_dir name) in
   Load.load_exn path
 ;;
 

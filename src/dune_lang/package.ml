@@ -145,12 +145,31 @@ let decode_name ~version =
 ;;
 
 let decode =
-  let enabled_if =
-    String_with_vars.set_decoding_env
-      Pform.Env.package_enabled_if
-      (Blang.Ast.decode ~override_decode_bare_literal:None String_with_vars.decode)
-  in
   let open Decoder in
+  let enabled_if ~version =
+    let decode_bare_literal =
+      let+ sw = String_with_vars.decode in
+      match String_with_vars.text_only sw with
+      | Some ("true" | "false") -> sw
+      | Some s ->
+        User_error.raise
+          ~loc:(String_with_vars.loc sw)
+          [ Pp.textf "Expected a boolean expression (true or false), got %S." s ]
+      | None ->
+        User_error.raise
+          ~loc:(String_with_vars.loc sw)
+          [ Pp.text
+              "Variables in package 'enabled_if' expand to strings and cannot be used \
+               directly as booleans."
+          ]
+          ~hints:[ Pp.text "Compare it against a value instead, e.g. (= %{os} linux)." ]
+    in
+    String_with_vars.set_decoding_env
+      (Pform.Env.package_enabled_if ~stanza:version)
+      (Blang.Ast.decode
+         ~override_decode_bare_literal:(Some decode_bare_literal)
+         String_with_vars.decode)
+  in
   let name_map syntax of_list_map to_string name decode print_value error_msg =
     let+ names = field ~default:[] name (syntax >>> repeat decode) in
     match of_list_map names ~f:(fun (loc, s) -> s, loc) with
@@ -182,9 +201,9 @@ let decode =
   in
   fun ~dir ->
     fields
-    @@ let* version = Syntax.get_exn Stanza.syntax in
+    @@ let* lang_version = Syntax.get_exn Stanza.syntax in
        let+ loc = loc
-       and+ name = field "name" (decode_name ~version)
+       and+ name = field "name" (decode_name ~version:lang_version)
        and+ synopsis = field_o "synopsis" string
        and+ description = field_o "description" string
        and+ version =
@@ -195,14 +214,29 @@ let decode =
          field ~default:[] "conflicts" (repeat (located Package_dependency.decode))
        and+ depopts_with_locs =
          field ~default:[] "depopts" (repeat (located Package_dependency.decode))
-       and+ enabled_if = field_o "enabled_if" (Unreleased.since () >>> enabled_if)
+       and+ enabled_if =
+         field_o "enabled_if" (Unreleased.since () >>> enabled_if ~version:lang_version)
        and+ info = Package_info.decode ~since:(2, 0) ()
        and+ tags = field "tags" (enter (repeat string)) ~default:[]
        and+ exclusive_dir =
          field_o
            "dir"
            (let+ loc, s = Syntax.since Stanza.syntax (3, 21) >>> located string in
-            loc, Path.Source.relative ~error_loc:loc dir s)
+            let outside what =
+              User_error.raise
+                ~loc
+                [ Pp.textf
+                    "Directory %S is outside the project rooted at %S."
+                    what
+                    (Path.Source.to_string dir)
+                ; Pp.text "The directory of a package must be inside its project."
+                ]
+            in
+            if not (Filename.is_relative s) then outside s;
+            let path = Path.Source.relative ~error_loc:loc dir s in
+            if not (Path.Source.is_descendant path ~of_:dir)
+            then outside (Path.Source.to_string path);
+            loc, path)
        and+ deprecated_package_names =
          name_map
            (Syntax.since Stanza.syntax (2, 0))
@@ -221,8 +255,9 @@ let decode =
            (pair Section.decode Site.decode)
            Section.to_string
            "Site location name"
-       and+ allow_empty = field_b "allow_empty" ~check:(Syntax.since Stanza.syntax (3, 0))
-       and+ lang_version = Syntax.get_exn Stanza.syntax in
+       and+ allow_empty =
+         field_b "allow_empty" ~check:(Syntax.since Stanza.syntax (3, 0))
+       in
        let allow_empty = lang_version < (3, 0) || allow_empty in
        let duplicate_dep_warnings =
          List.concat

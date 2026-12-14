@@ -1,20 +1,7 @@
 (library
  (name dune_rpc_tests)
  (inline_tests)
- (libraries
-  dune_util
-  dune_rpc
-  rpc
-  stdune
-  test_scheduler
-  csexp
-  fiber
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries dune_util dune_rpc rpc stdune test_scheduler csexp fiber)
  (preprocess
   (pps ppx_expect)))
 

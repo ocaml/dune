@@ -2,25 +2,64 @@ install
 -------
 
 Dune supports installing packages on the system, i.e., copying freshly built
-artifacts from the workspace to the system. The ``install`` stanza takes three
-pieces of information:
+artifacts from the workspace to the system. The ``install`` stanza requires
+``section`` and at least one of ``files``, ``dirs``, or ``source_trees``.
+You can combine these three fields.
 
-- The list of files or directories to install
-- The package to attach these files. This field is optional if your project
-  contains a single package.
-- The section in which the files will be installed
+For example, this stanza installs ``hello.txt`` from the current directory
+into ``<prefix>/share/mypackage``:
 
-For instance:
-
-.. code::
+.. code:: dune
 
    (install
     (files hello.txt)
     (section share)
     (package mypackage))
 
-Indicate that the file ``hello.txt`` in the current directory is to be installed
-in ``<prefix>/share/mypackage``.
+.. describe:: (section <section>)
+
+   Selects the installation directory and file permissions. See the table below.
+
+.. describe:: (package <package>)
+
+   Names the package that owns the installed files. You can omit this field if
+   the project contains a single package.
+
+.. describe:: (files <file> ...)
+
+   Lists files to install. You can rename files with ``as``, match files with
+   globs, or :ref:`include a list of files <including-files-install-stanza>`.
+
+.. describe:: (dirs <dir> ...)
+
+   .. versionadded:: 3.5
+
+   Installs generated directories and their contents. You can also list
+   subdirectories of generated directories. For source directories, use
+   ``source_trees`` instead. You can rename directories with ``as`` and use
+   ``include``, but not globs.
+
+.. describe:: (source_trees <dir> ...)
+
+   .. versionadded:: 3.11
+
+   Installs source files recursively from the listed directories. See
+   `Installing Source Directories`_ for examples.
+
+.. describe:: (enabled_if <blang>)
+
+   .. versionadded:: 2.6
+
+   Enables the stanza only when the Boolean expression evaluates to ``true``.
+   Defaults to ``true``.
+
+   .. versionchanged:: 3.25
+
+      The expression can use any variable available in the current context.
+      Earlier versions allowed only ``architecture``, ``system``, ``model``,
+      ``os_type``, ``ccomp_type``, ``profile``, ``ocaml_version``,
+      ``context_name`` (since 2.7), ``arch_sixtyfour`` (since 3.11), and
+      ``env`` (since 3.15).
 
 The following sections are available:
 
@@ -247,7 +286,7 @@ has extension ``.exe`` or ``.bc`` and if it's not already present
 Installing Source Directories
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-To install entire source directories, the ``source_tree`` field can be used:
+To install entire source directories, use the ``source_trees`` field:
 
 .. code:: dune
 

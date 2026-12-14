@@ -498,6 +498,27 @@ let%expect_test "exported record wire formats" =
     ((files (a)) (matching exact))
     round trip: true
     ((files (a)) (matching prefix))
+    round trip: true |}];
+  List.iter [ `Eager; `Passive; `None ] ~f:(fun watch_mode ->
+    check
+      Server_info.sexp
+      { Server_info.watch_mode
+      ; concurrency = 8
+      ; auto_promote = true
+      ; stop_on_first_error = false
+      ; contexts =
+          [ { Server_info.Context.name = "default"; profile = "dev" }
+          ; { Server_info.Context.name = "release"; profile = "release" }
+          ]
+      ; clients = [ "monitor_cmd"; "ocamllsp" ]
+      });
+  [%expect
+    {|
+    ((auto_promote true) (clients (monitor_cmd ocamllsp)) (concurrency 8) (contexts (((name default) (profile dev)) ((name release) (profile release)))) (stop_on_first_error false) (watch_mode eager))
+    round trip: true
+    ((auto_promote true) (clients (monitor_cmd ocamllsp)) (concurrency 8) (contexts (((name default) (profile dev)) ((name release) (profile release)))) (stop_on_first_error false) (watch_mode passive))
+    round trip: true
+    ((auto_promote true) (clients (monitor_cmd ocamllsp)) (concurrency 8) (contexts (((name default) (profile dev)) ((name release) (profile release)))) (stop_on_first_error false) (watch_mode none))
     round trip: true |}]
 ;;
 
@@ -606,4 +627,43 @@ let%expect_test "V1 diagnostic record wire format" =
     round trip: true
     (((directory dir) (id 7) (loc ((start ((pos_bol 10) (pos_cnum 12) (pos_fname a.ml) (pos_lnum 2))) (stop ((pos_bol 10) (pos_cnum 18) (pos_fname a.ml) (pos_lnum 2))))) (message (Tag (Verbatim message))) (promotion (((in_build build) (in_source source)))) (related (((loc ((start ((pos_bol 10) (pos_cnum 12) (pos_fname a.ml) (pos_lnum 2))) (stop ((pos_bol 10) (pos_cnum 18) (pos_fname a.ml) (pos_lnum 2))))) (message (Tag (Verbatim message)))))) (severity warning) (targets ((Alias all)))))
     round trip: true |}]
+;;
+
+let%expect_test "public client can invoke build request without private menu" =
+  let handler =
+    let rpc = Handler.create ~on_init ~version:(3, 0) () in
+    Handler.implement_request rpc Procedures.Public.build (fun _ targets ->
+      match targets with
+      | [ "ok" ] -> Fiber.return Build_outcome_with_diagnostics.Success
+      | _ ->
+        let err =
+          Compound_user_error.make
+            ~main:(Stdune.User_message.make [ Pp.text "failed" ])
+            ~related:[]
+        in
+        Fiber.return (Build_outcome_with_diagnostics.Failure [ err ]));
+    rpc
+  in
+  let client client =
+    let call targets =
+      let+ resp = request_exn client Public.Request.build targets in
+      match resp with
+      | Error e -> printfn "rpc error: %s" e.message
+      | Ok Success -> printfn "build %s: success" (String.concat ~sep:" " targets)
+      | Ok (Failure errs) ->
+        printfn
+          "build %s: failure (%d)"
+          (String.concat ~sep:" " targets)
+          (List.length errs)
+    in
+    let* () = call [ "ok" ] in
+    call [ "bad" ]
+  in
+  let init = init ~version:(3, 0) () in
+  test ~init ~client ~handler ();
+  [%expect
+    {|
+    build ok: success
+    build bad: failure (1)
+    server: finished. |}]
 ;;

@@ -6,9 +6,6 @@ on:
       - main
 permissions:
   contents: read
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 jobs:
   check-changelog:
     name: Entry Check

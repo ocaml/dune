@@ -1,5 +1,6 @@
 (env
  (_
+  (binaries ../../utils/melc_stdlib_prefix.exe ../../utils/ocaml_index.exe)
   (env-vars
    (DUNE_SANDBOX symlink))))
 
@@ -8,8 +9,7 @@
  (deps
   %{bin:node}
   %{bin:melc}
-  (package melange))
- (alias runtest-melange))
+  (package melange)))
 
 (cram
  (applies_to
@@ -36,10 +36,11 @@
 
 (cram
  (deps %{bin:melc_stdlib_prefix} %{bin:merlin_configurations})
- (enabled_if
-  ; CR-soon Alizter: re-enable this test inside Nix
-  (not %{env:INSIDE_NIX=false}))
  (applies_to merlin.t))
+
+(cram
+ (deps %{bin:ocaml_index})
+ (applies_to ocaml-index.t))
 
 (cram
  (deps

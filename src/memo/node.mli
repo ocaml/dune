@@ -51,7 +51,7 @@ module M : sig
       ; spec : ('i, 'o) Spec.t
       ; input : 'i
       ; mutable state : State.t
-      ; mutable value : 'o Value.t
+      ; mutable value : 'o Value0.t
       ; mutable runs : Run.Pair.t
       ; mutable deps : packed Deps.t
       }
@@ -72,6 +72,22 @@ module M : sig
       }
 
     exception E of t
+  end
+
+  and Exn_set : (Set.S with type elt = Exn_with_backtrace.t)
+
+  and Collect_errors0 : sig
+    type t =
+      { exns : Exn_set.t
+      ; reproducible : bool
+      }
+  end
+
+  and Value0 : sig
+    type 'a t =
+      | Ok of 'a
+      | Error of Collect_errors0.t
+      | Uninitialized
   end
 
   and Dag : (Import.Dag.S with type value := Dep_node.packed)
@@ -96,7 +112,7 @@ module Dep_node : sig
     ; spec : ('i, 'o) Spec.t
     ; input : 'i
     ; mutable state : M.State.t
-    ; mutable value : 'o Value.t
+    ; mutable value : 'o M.Value0.t
     ; mutable runs : Run.Pair.t
       (** [last_changed_at] and [last_validated_at] for early cutoff, packed into one
         immediate [Run.Pair.t]. [last_changed_at] is the run when the value last changed;
@@ -160,8 +176,26 @@ module Error : sig
   val to_dyn : t -> Dyn.t
 end
 
-module Exn_set = Value.Exn_set
-module Collect_errors_monoid = Value.Collect_errors_monoid
+module Exn_set = M.Exn_set
+
+module Collect_errors_monoid : sig
+  type t = M.Collect_errors0.t =
+    { exns : Exn_set.t
+    ; reproducible : bool
+    }
+
+  include Monoid.S with type t := t
+end
+
+module Value : sig
+  type 'a t = 'a M.Value0.t =
+    | Ok of 'a
+    | Error of Collect_errors_monoid.t
+    | Uninitialized
+
+  val get_exn_error : 'a t -> map_exn:(exn -> exn) -> 'a Fiber.t
+end
+
 module Dag = M.Dag
 
 (** This is similar to [type t = Dag.node Lazy.t] but avoids creating a closure with a

@@ -79,26 +79,7 @@ module type Source_tree = sig
   val find_dir : Path.Source.t -> Dir.t option Memo.t
 end
 
-(** Initialise the build system. This must be called before running the build
-      system and only once. *)
-val set
-  :  contexts:Context_type.t Context_name.Map.t Memo.Lazy.t
-  -> promote_source:
-       (chmod:(Permissions.Mode.t -> Permissions.Mode.t)
-        -> delete_dst_if_it_is_a_directory:bool
-        -> src:Path.Build.t
-        -> dst:Path.Source.t
-        -> unit Fiber.t)
-  -> sandboxing_preference:Sandbox_mode.t list
-  -> rule_generator:
-       (Context_name.t -> dir:Path.Build.t -> string list -> Gen_rules.t Memo.t)
-  -> implicit_default_alias:(Path.Build.t -> unit Action_builder.t option Memo.t)
-  -> execution_parameters:
-       (Context_name.t -> dir:Path.Build.t -> Execution_parameters.t Memo.t)
-  -> source_tree:(module Source_tree)
-  -> unit
-
-type t = private
+type t =
   { contexts : Context_type.t Context_name.Map.t Memo.Lazy.t
   ; rule_generator :
       Context_name.t -> dir:Path.Build.t -> string list -> Gen_rules.t Memo.t
@@ -113,9 +94,12 @@ type t = private
       -> dst:Path.Source.t
       -> unit Fiber.t
   ; implicit_default_alias : Path.Build.t -> unit Action_builder.t option Memo.t
-  ; execution_parameters :
-      Context_name.t -> dir:Path.Build.t -> Execution_parameters.t Memo.t
+  ; execution_parameters : dir:Path.Build.t -> Execution_parameters.t Memo.t
   ; source_tree : (module Source_tree)
   }
+
+(** Initialise the build system. This must be called before running the build
+    system and only once. *)
+val set : t -> unit
 
 val get : unit -> t

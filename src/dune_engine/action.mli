@@ -46,7 +46,8 @@ type t =
       }
   | With_accepted_exit_codes of int Predicate_lang.t * t
   | Chdir of Path.Build.t * t
-  | Setenv of string * string * t
+  | Setenv of Env.Var.t * string * t
+  | Setenv_path of Env.Var.t * Path.t * t
   | Redirect_out of Outputs.t * Path.Build.t * File_perm.t * t
   | Redirect_out_atomic of Path.Build.t * t
   | Redirect_in of Inputs.t * Path.t * t

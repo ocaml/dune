@@ -144,7 +144,7 @@ let warn_ignore_arguments lock_held_by =
 let should_warn ~warn_forwarding builder =
   (not Execution_env.inside_dune)
   && warn_forwarding
-  && not (Common.Builder.equal builder Common.Builder.default)
+  && not (Common.Builder.equal builder (Common.Builder.default ()))
 ;;
 
 let with_rpc_connected_status_line f =
@@ -270,11 +270,7 @@ let fire_request_with_progress
       request
       arg
   =
-  let status_line_enabled =
-    match config.display with
-    | Tui -> true
-    | Simple { status_line; verbosity = _ } -> status_line
-  in
+  let status_line_enabled = config.display.status_line in
   fire ~name ~wait ~warn_forwarding ~lock_held_by builder (fun client ->
     if status_line_enabled
     then request_with_progress_exn client request arg
@@ -349,7 +345,7 @@ let build_files ~config ~lock_held_by builder paths =
     ~lock_held_by
     ~config
     builder
-    Dune_rpc_impl.Decl.build
+    Dune_rpc.Procedures.Public.build
     (prepare_targets targets)
   >>| wrap_build_outcome_exn ~print_on_success:false
 ;;

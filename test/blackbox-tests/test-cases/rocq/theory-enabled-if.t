@@ -58,9 +58,10 @@ library, a package without any other stanza is then reported as empty:
   > EOF
 
   $ dune build @install
-  Error: The package foo does not have any user defined stanzas attached to it.
-  If this is intentional, add (allow_empty) to the package definition in the
-  dune-project file
+  Error: The package foo does not define anything to install. If this is
+  intentional, add (allow_empty) to the package definition in the dune-project
+  file. Otherwise, add a public_name or package field to stanzas that should
+  install files as part of this package.
   -> required by _build/default/foo.install
   -> required by alias install
   [1]

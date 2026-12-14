@@ -21,7 +21,7 @@ let term =
       ~wait
       ~config
       builder
-      Dune_rpc_impl.Decl.build
+      Dune_rpc.Procedures.Public.build
       targets
   in
   match response with

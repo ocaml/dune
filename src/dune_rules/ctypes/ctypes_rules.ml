@@ -276,8 +276,47 @@ let exe_link_only ~dir ~shared_cctx ~sandbox ~env program =
     ~env
 ;;
 
+let check_modules_are_included ~sctx ~cctx ~(buildable : Buildable.t) ~loc ~dir ctypes =
+  let modules = Compilation_context.modules cctx in
+  let is_missing name = Option.is_none (Modules.With_vlib.find modules name) in
+  match List.filter (Ctypes_field.non_installable_modules ctypes) ~f:is_missing with
+  | [] -> Memo.return ()
+  | _ :: _ ->
+    let+ dir_contents = Dir_contents.get sctx ~dir in
+    let missing_functors =
+      (* The functors may come from a library dependency *)
+      let files = Dir_contents.text_files dir_contents in
+      ctypes.type_description.functor_
+      :: List.map
+           ctypes.function_description
+           ~f:(fun ({ functor_; _ } : Ctypes_field.Function_description.t) -> functor_)
+      |> List.sort_uniq ~compare:Module_name.compare
+      |> List.filter ~f:(fun m ->
+        is_missing m
+        && Filename.Array.Set.mem
+             files
+             (Filename.of_string_exn (Ctypes_field.ml_of_module_name m)))
+    in
+    let missing =
+      missing_functors @ List.filter (Ctypes_field.generated_modules ctypes) ~f:is_missing
+    in
+    let loc =
+      Ordered_set_lang.Unexpanded.loc buildable.modules.modules
+      |> Option.value ~default:loc
+    in
+    User_error.raise
+      ~loc
+      [ Pp.text
+          "The (ctypes) field needs the following modules, but they are excluded by the \
+           (modules) field:"
+      ; Pp.enumerate missing ~f:(fun m -> Pp.verbatim (Module_name.to_string m))
+      ]
+      ~hints:[ Pp.text "Add these modules to the (modules) field." ]
+;;
+
 let gen_rules ~cctx ~(buildable : Buildable.t) ~loc ~scope ~dir ~sctx =
   let ctypes = Option.value_exn buildable.ctypes in
+  let* () = check_modules_are_included ~sctx ~cctx ~buildable ~loc ~dir ctypes in
   let external_library_name = ctypes.external_library_name in
   let type_description_functor = ctypes.type_description.functor_ in
   let c_types_includer_module = ctypes.generated_types in

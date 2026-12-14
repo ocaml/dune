@@ -247,12 +247,12 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
             [ "-intf-suffix"; Filename.Extension.Or_empty.to_string (Path.extension src) ])
      else (
        (* If we're compiling an implementation, then the cmi is present *)
-       let public_vlib_module = Module.kind m = Impl_vmodule in
-       match cm_kind, Module.file m ~ml_kind:Intf, public_vlib_module with
+       match cm_kind with
        (* If there is no mli, [ocamlY -c file.ml] produces both the .cmY and
           .cmi. We choose to use ocamlc to produce the cmi and to produce the
           cmx we have to wait to avoid race conditions. *)
-       | (Ocaml Cmo | Melange Cmj), None, false ->
+       | (Ocaml Cmo | Melange Cmj)
+         when (not (Module.has m ~ml_kind:Intf)) && Module.kind m <> Impl_vmodule ->
          if force_write_cmi
          then Memo.return (Command.Args.As [ "-intf-suffix"; ".dummy-ignore-mli" ])
          else
@@ -260,9 +260,9 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
            let cmi_kind = Lib_mode.Cm_kind.cmi cm_kind in
            Command.Args.Hidden_targets
              [ Obj_dir.Module.cm_file_exn obj_dir m ~kind:cmi_kind ]
-       | (Ocaml Cmo | Melange Cmj), None, true | (Ocaml (Cmo | Cmx) | Melange Cmj), _, _
-         -> Memo.return (force_read_cmi ~obj_dir ~version:ocaml.version ~cm_kind ~src m)
-       | (Ocaml Cmi | Melange Cmi), _, _ ->
+       | Ocaml (Cmo | Cmx) | Melange Cmj ->
+         Memo.return (force_read_cmi ~obj_dir ~version:ocaml.version ~cm_kind ~src m)
+       | Ocaml Cmi | Melange Cmi ->
          let+ () = copy_interface ~dir ~obj_dir ~sctx ~cm_kind m in
          Command.Args.empty)
    in
@@ -625,7 +625,12 @@ let ocamlc_i_action ~impl_deps ~alias cctx (m : Module.t) =
         ; Command.Ml_kind.flag Impl
         ; Dep src
         ; Hidden_deps (Dep.Set.of_files (Option.to_list original))
-        ; Hidden_deps (Dep.Set.of_files [ ocaml.lib_config.stdlib_dir ])
+        ; Hidden_deps
+            (Dep.Set.singleton
+               (Dep.file_selector
+                  (File_selector.of_glob
+                     ~dir:ocaml.lib_config.stdlib_dir
+                     (Glob.of_string "*.cmi"))))
         ]
 ;;
 

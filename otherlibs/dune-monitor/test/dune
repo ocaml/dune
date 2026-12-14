@@ -1,0 +1,102 @@
+(library
+ (name dune_monitor_tests)
+ (modules
+  cli_tests
+  client_tests
+  drawing_tests
+  plain_tests
+  state_tests
+  test_helpers
+  trace_tests
+  view_tests
+  widgets_tests)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (inline_tests)
+ (libraries
+  csexp
+  dune_monitor
+  dune-rpc
+  lwd
+  lwt
+  lwt.unix
+  nottui
+  notty-community
+  pp
+  stdune
+  unix
+  ;; This is because of the (implicit_transitive_deps false)
+  ;; in dune-project
+  ppx_expect.config
+  ppx_expect.config_types
+  base
+  ppx_inline_test.config)
+ (preprocess
+  (pps ppx_expect)))
+
+(executable
+ (name dump_trace_events)
+ (modules dump_trace_events)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries dune_monitor stdune))
+
+(executable
+ (name pty_driver)
+ (modules pty_driver)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries stdune unix)
+ (foreign_stubs
+  (language c)
+  (names pty_stubs)))
+
+(cram
+ (applies_to :whole_subtree)
+ (timeout 60))
+
+(env
+ (_
+  (binaries ../../../test/blackbox-tests/utils/dune_cmd.exe)))
+
+(cram
+ (applies_to
+  batch-monitor-client.t
+  eager-rpc-unrelated-diagnostics.t
+  install-rpc.t
+  monitor-redirect.t)
+ (shell bash)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (setup_scripts ../../../test/blackbox-tests/setup-script.sh)
+ (deps
+  %{bin:dune_cmd}
+  (package dune)
+  (package dune-monitor)))
+
+(cram
+ (applies_to eager-rpc-unrelated-diagnostics.t)
+ (enabled_if
+  (<> "macosx" %{ocaml-config:system})))
+
+(cram
+ (applies_to install-rpc.t)
+ (deps ./pty_driver.exe))
+
+(cram
+ (applies_to terminal-lifecycle.t)
+ (package dune-monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (deps
+  (package dune-monitor)
+  ./pty_driver.exe))
+
+(cram
+ (applies_to trace-schema.t)
+ (package dune-monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (deps
+  (package dune)
+  ./dump_trace_events.exe))

@@ -7,7 +7,7 @@ module Position = struct
         ({ Lexing.pos_fname = f_a; pos_lnum = l_a; pos_bol = b_a; pos_cnum = c_a } as a)
         ({ Lexing.pos_fname = f_b; pos_lnum = l_b; pos_bol = b_b; pos_cnum = c_b } as b)
     =
-    a == b || (f_a = f_b && l_a = l_b && b_a = b_b && c_a = c_b)
+    a == b || (l_a = l_b && b_a = b_b && c_a = c_b && f_a = f_b)
   ;;
 
   let in_file ~fname =
@@ -56,9 +56,9 @@ module Loc = struct
   ;;
 
   let is_file_only t =
-    t.start.pos_fname = t.stop.pos_fname
-    && Position.is_file_only t.start
+    Position.is_file_only t.start
     && Position.is_file_only t.stop
+    && t.start.pos_fname = t.stop.pos_fname
   ;;
 
   let to_dyn t =

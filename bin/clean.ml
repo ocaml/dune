@@ -35,7 +35,11 @@ let command =
          mirroring how [dune build] accepts source directories. *)
       let build_paths, source_paths =
         List.partition_map paths ~f:(fun path ->
-          let path = Path.of_string (Common.prefix_target common path) in
+          let path =
+            (if Filename.is_relative path then Common.prefix_target common path else path)
+            |> Path.of_string
+            |> Path.Expert.try_localize_external
+          in
           match Path.as_in_build_dir path with
           | Some path -> Left path
           | None ->

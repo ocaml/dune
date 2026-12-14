@@ -278,7 +278,10 @@ module V2 = struct
     then (
       let path = Source_tree.Dir.path dir in
       let fn = Path.Source.relative_fname path Dune_file.fname in
-      if Io.with_lexbuf_from_file (Path.source fn) ~f:Dune_lang.Dune_file_script.is_script
+      if
+        Io.with_lexbuf_from_file_exn
+          (Path.source fn)
+          ~f:Dune_lang.Dune_file_script.is_script
       then
         User_warning.emit
           ~loc:(Loc.in_file (Path.source fn))

@@ -10,16 +10,18 @@ library stanzas is as follows:
      (name <library-name>)
      <optional-fields>)
 
-``<library-name>`` is the real name of the library. It determines the names of
-the archive files generated for the library as well as the module name under
-which the library will be available, unless ``(wrapped false)`` is used (see
-below). It must be a valid OCaml module name, but it doesn't need to start with
-an uppercase letter.
+.. describe:: (name <library-name>)
 
-For instance, the modules of a library named ``foo`` will be available as
-``Foo.XXX``, outside of ``foo`` itself; however, it is allowed to write an
-explicit ``Foo`` module, which will be the library interface. You are free to
-expose only the modules you want.
+   ``<library-name>`` is the real name of the library. It determines the names
+   of the archive files generated for the library as well as the module name
+   under which the library will be available, unless ``(wrapped false)`` is
+   used (see below). It must be a valid OCaml module name, but it doesn't need
+   to start with an uppercase letter.
+
+   For instance, the modules of a library named ``foo`` will be available as
+   ``Foo.XXX``, outside of ``foo`` itself; however, it is allowed to write an
+   explicit ``Foo`` module, which will be the library interface. You are free to
+   expose only the modules you want.
 
 Please note: by default, libraries and other things that consume OCaml/Reason
 modules only consume modules from the directory where the stanza appear. In
@@ -104,6 +106,23 @@ order to declare a multi-directory library, you need to use the
    The default is ``no_preprocessing``, and other options are described
    in :doc:`/reference/preprocessing-spec`.
 
+.. describe:: (instrumentation (backend <name> <args>) <optional-fields>)
+
+   .. versionadded:: 2.7
+
+   Adds the backend's PPX rewriter to the library's preprocessors only when
+   the backend is active. Repeat this field to support multiple backends.
+
+   You can pass arguments to the backend since Dune 2.8 and specify extra
+   dependencies with ``(deps ...)`` since Dune 2.9. See :doc:`/instrumentation`.
+
+.. describe:: (instrumentation.backend (ppx <ppx-rewriter-name>))
+
+   .. versionadded:: 2.7
+
+   Declares the library as an :doc:`instrumentation backend </instrumentation>`
+   and specifies the PPX rewriter that instruments the code.
+
 .. describe:: (lint <preprocess-spec>)
 
    Specifies how to lint source files when building the
@@ -145,6 +164,13 @@ order to declare a multi-directory library, you need to use the
 
    See the section :doc:`/reference/foreign-archives` for more details. This
    field replaces the now-deleted field ``self_build_stubs_archive``.
+
+.. describe:: (extra_objects <object-names>)
+
+   .. versionadded:: 3.5
+
+   Packages native object files with the library. Omit the object file
+   extension from each path. See :doc:`/reference/extra-objects`.
 
 .. describe:: (install_c_headers (<names>))
 
@@ -194,12 +220,14 @@ order to declare a multi-directory library, you need to use the
    ``ppx_deriver`` are split is historical, and hopefully we won't need two
    options soon.
 
-   Both PPX kinds support an optional field: ``(cookies <cookies>)``, where
-   ``<cookies>`` is a list of pairs ``(<name> <value>)`` with ``<name>`` being
-   the cookie name and ``<value>`` a string that supports
-   :doc:`/concepts/variables` evaluated by each preprocessor invocation (note:
-   libraries that share cookies with the same name should agree on their
-   expanded value).
+   Both PPX kinds support the following optional field:
+
+   .. describe:: (cookies (<name> <value>) ...)
+
+      Passes named cookies to the PPX driver. Each ``<value>`` is a string
+      that can contain :doc:`/concepts/variables`. Dune expands them for each
+      preprocessor invocation. Libraries that request the same cookie must
+      agree on its expanded value.
 
 .. describe:: (ppx_runtime_libraries (<library-names>))
 
@@ -207,6 +235,34 @@ order to declare a multi-directory library, you need to use the
    ...]`` plugin, and has runtime dependencies.
 
    You need to specify these runtime dependencies here.
+
+.. describe:: (ppx.driver (main <function>) <optional-fields>)
+
+   Declares the library as a PPX driver. The three flag fields use the
+   :doc:`/reference/ordered-set-language`.
+
+   .. describe:: (main <function>)
+
+      Dune generates an executable that calls ``<function> ()`` to run the
+      rewriters specified in :doc:`/reference/preprocessing-spec`.
+
+   .. describe:: (flags <driver-flags>)
+
+      Flags passed to the driver for preprocessing with ``pps``.
+
+   .. describe:: (as_ppx_flags <driver-flags>)
+
+      .. versionadded:: 1.2
+
+      Flags passed to the driver for staged preprocessing with ``staged_pps``.
+
+   .. describe:: (lint_flags <driver-flags>)
+
+      Flags passed to the driver for linting.
+
+   .. describe:: (replaces <library-names>)
+
+      Lists the other PPX driver libraries that this driver supersedes.
 
 .. describe:: (virtual_deps (<opam-packages>))
 
@@ -302,6 +358,23 @@ order to declare a multi-directory library, you need to use the
    than one stanza and thus a ``modules`` field must be specified,
    ``<modules>`` still need to be added in ``modules``.
 
+.. describe:: (virtual_modules <modules>)
+
+   .. versionadded:: 1.7
+
+   Makes this a :doc:`virtual library </virtual-libraries>`. The
+   :doc:`ordered set </reference/ordered-set-language>` lists the modules for
+   which the library provides only an interface (``.mli`` without ``.ml``).
+   If you specify ``modules``, include the virtual modules there too.
+
+.. describe:: (default_implementation <name>)
+
+   .. versionadded:: 2.6
+
+   Specifies which implementation of this :doc:`virtual library
+   </virtual-libraries>` to use when no other implementation is linked. If
+   both libraries belong to packages, they must belong to the same package.
+
 .. describe:: (allow_overlapping_dependencies)
 
    Allows external dependencies to overlap with libraries that are present in
@@ -325,6 +398,12 @@ order to declare a multi-directory library, you need to use the
    They can be configured through options using ``(inline_tests <options>)``.
 
    See :ref:`inline_tests` for a reference of corresponding options.
+
+.. describe:: (inline_tests.backend <options>)
+
+   Declares the library as an inline test backend. The options specify how
+   Dune generates, builds, and runs the test runner. See :ref:`inline_tests`
+   for details on defining a backend.
 
 .. describe:: (root_module <module>)
 

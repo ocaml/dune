@@ -13,58 +13,80 @@ The syntax is as follows:
      (action <action>)
      <optional-fields>)
 
-``<action>`` is what you run to produce the targets from the dependencies, or
-to build the attached aliases. See :doc:`/reference/actions/index` for more
-details.
-
 A rule must either have at least one target or be attached to at least one
-alias. Targets may be listed explicitly with ``target`` or ``targets``, or
-inferred from the action. Alias-only rules are useful for commands that don't
-produce files, such as benchmarks.
+alias. Dune must know the targets statically. You can omit both ``target`` and
+``targets`` if Dune can infer the targets from the action (see `inferred
+rules`_) or if the rule is only attached to an alias. Alias-only rules are
+useful for commands that don't produce files, such as benchmarks.
+
+.. describe:: (action <action>)
+
+   Specifies the action Dune runs to produce the targets from the dependencies
+   or to build the attached aliases. This field is required in the long form.
+   See :doc:`/reference/actions/index` for more details.
 
 ``<optional-fields>`` are:
 
-- ``(target <filename>)`` or ``(targets <filenames>)`` is a list of filenames
-  (if defined with ``targets``) or exactly one filename (if defined with
-  ``target``). Dune needs to statically know file targets of each rule.
-  ``(targets)`` can be omitted if it can be inferred from the action. See
-  `inferred rules`_. It can also be omitted when the rule is only attached to
-  an alias.
+.. describe:: (target <target>)
 
-- ``(deps <deps-conf list>)`` specifies the dependencies of the rule. See
-  :doc:`/concepts/dependency-spec` for more details.
+   Declares exactly one target. Available since Dune 1.11.
 
-- ``(mode <mode>)`` specifies how to handle the targets. See `modes`_ for
-  details.
+.. describe:: (targets <target list>)
 
-- ``(fallback)`` is deprecated and is the same as ``(mode fallback)``.
+   Declares a list of targets instead of using ``target``. Both forms accept
+   filenames and `directory targets`_.
 
-- ``(locks (<lock-names>))`` specifies that the action must be run while holding
-  the following locks. See :doc:`/concepts/locks` for more details.
+.. describe:: (deps <deps-conf list>)
 
-- ``(alias <alias-name>)`` specifies this rule's alias. If the rule has file
-  targets, building this alias builds those targets. If the rule has no file
-  targets, building this alias runs the rule's action.
+   Specifies the dependencies of the rule. See :doc:`/concepts/dependency-spec`
+   for more details.
 
-- ``(aliases <alias-name list>)`` specifies many aliases for this rule.
+.. describe:: (mode <mode>)
 
-- ``(package <package>)`` specifies this rule's package. This rule will be
-  unavailable when installing other packages in release mode.
+   Specifies how to handle the targets. For example, ``(mode fallback)``
+   tells Dune to ignore the rule if all its targets are already in the source
+   tree. See `modes`_ for details.
 
-- ``(enabled_if <blang expression>)`` specifies the Boolean condition that must
-  be true for the rule to be considered. The condition is specified using the
-  :doc:`/reference/boolean-language`, and the field allows for
-  :doc:`/concepts/variables` to appear in the expressions.
+.. describe:: (locks <lock-names>)
 
-- ``(corrections <setting>)`` controls whether the rule's action may produce
-  correction files that Dune reports as promotions. See `Corrections`_ for
-  details. This field has been available since Dune 3.23.
+   Specifies the locks Dune must hold while running the action. See
+   :doc:`/concepts/locks` for more details.
 
-- ``(job_slots <action>)`` or ``(job_slots (deps <deps>) (action <action>))``
-  specifies how many job slots the rule's action takes. Use it when the action
-  runs its own parallel work, such as another build system. See `Job slots`_
-  for details. This experimental field requires ``(using job_slots 0.1)`` in
-  ``dune-project`` and has been available since Dune 3.26.
+.. describe:: (alias <alias-name>)
+
+   Attaches the rule to one alias. Building the alias builds the rule's targets
+   or, if there are no targets, runs the rule's action. Available since
+   Dune 2.0.
+
+.. describe:: (aliases <alias-name list>)
+
+   Attaches the rule to multiple aliases instead of using ``alias``. Available
+   since Dune 3.5.
+
+.. describe:: (package <package>)
+
+   Specifies this rule's package. This rule will be unavailable when installing
+   other packages in release mode.
+
+.. describe:: (enabled_if <blang expression>)
+
+   Specifies the Boolean condition that must be true for Dune to consider the
+   rule. The condition uses the :doc:`/reference/boolean-language` and may
+   contain :doc:`/concepts/variables`.
+
+.. describe:: (corrections <setting>)
+
+   Controls whether the rule's action may produce correction files that Dune
+   reports as promotions. See `Corrections`_ for details. This field has been
+   available since Dune 3.23.
+
+.. describe:: (job_slots <action>)
+              (job_slots (deps <deps>) (action <action>))
+
+   Specifies how many job slots the rule's action takes. Use it when the action
+   runs its own parallel work, such as another build system. See `Job slots`_
+   for details. This experimental field requires ``(using job_slots 0.1)`` in
+   ``dune-project`` and has been available since Dune 3.26.
 
 Please note: contrary to makefiles or other build systems, user rules currently
 don't support patterns, such as a rule to produce ``%.y`` from ``%.x`` for any
@@ -96,16 +118,23 @@ using the ``mode`` field. The following modes are available:
 
 - ``promote`` or ``(promote <options>)`` - in this mode, the files in the source
   tree will be ignored. Once the rule has been executed, the targets will be
-  copied back to the source tree. The following options are available:
+  copied back to the source tree. Since Dune 1.10, ``promote`` accepts the
+  following options, alone or in combination:
 
-  - ``(until-clean)`` means that ``dune clean`` will remove the promoted files
-    from the source tree.
-  - ``(into <dir>)`` means that the files are promoted in ``<dir>`` instead of
-    the current directory. This feature has been available since Dune 1.8.
-  - ``(only <predicate>)`` means that only a subset of the targets should be
-    promoted. The argument is similar to the argument of :doc:`subdir`,
-    specified using the :doc:`/reference/predicate-language`.
-    This feature has been available since Dune 1.10.
+  .. describe:: (promote (until-clean))
+
+     Makes ``dune clean`` remove the promoted files from the source tree.
+
+  .. describe:: (promote (into <dir>))
+
+     Promotes files to ``<dir>`` instead of the current directory. Dune has
+     supported promotion to another directory since Dune 1.8.
+
+  .. describe:: (promote (only <predicate>))
+
+     Promotes only the targets that match ``<predicate>``. As with
+     :doc:`subdir`, specify the predicate using the
+     :doc:`/reference/predicate-language`.
 
 There are two use cases for ``promote`` rules. The first one is when the
 generated code is easier to review than the generator, so it's easier to commit
@@ -178,20 +207,28 @@ compound form with ``deps`` and ``action`` fields:
     (deps (:script probe.sh) config)
     (action (run bash %{script})))
 
-The ``deps`` field is optional in the compound form and uses the same
-:doc:`/concepts/dependency-spec` syntax as ``rule``, including named
-dependencies that can be substituted in the ``job_slots`` action. Before Dune
-runs the rule's action, it runs the ``job_slots`` action with the total number
-of job slots in the ``DUNE_JOBS`` environment variable. The ``job_slots``
-action uses one slot and always runs in its own sandbox. Dune infers
-dependencies from the ``job_slots`` action and stages only its inferred and
-declared ``job_slots`` dependencies for the slot calculation, not the enclosing
-rule's inputs. The ``job_slots`` action must print a positive integer; zero and
-negative values are errors.
-Dune caps this integer at the total number of job slots. Each process that the
-rule's action starts takes this many slots. The rule's action sees the number
-in the ``DUNE_JOB_SLOTS`` environment variable. An action without the field sees
-``DUNE_JOB_SLOTS=1``.
+.. describe:: (job_slots (deps <deps>) ...)
+
+   Declares dependencies for the ``job_slots`` action. This optional field
+   uses the same :doc:`/concepts/dependency-spec` syntax as ``rule``. You can
+   refer to named dependencies in the ``job_slots`` action.
+
+.. describe:: (job_slots (action <action>))
+
+   Specifies the action that calculates how many slots to request. This field
+   is required in the compound form.
+
+In both forms, Dune runs the ``job_slots`` action before the rule's action and
+sets ``DUNE_JOBS`` to the total number of job slots. The ``job_slots`` action
+uses one slot and always runs in its own sandbox. Dune stages only the
+``job_slots`` action's inferred and declared dependencies in this sandbox, not
+the enclosing rule's inputs.
+
+The ``job_slots`` action must print a positive integer. Dune rejects zero and
+negative values and caps the request at the total number of job slots.
+Each process that the rule's action starts takes this many slots. The rule's
+action sees the number in the ``DUNE_JOB_SLOTS`` environment variable. Without
+``job_slots``, the rule's action sees ``DUNE_JOB_SLOTS=1``.
 
 For example, this rule gives half of the job slots, rounded up, to ``cargo``:
 

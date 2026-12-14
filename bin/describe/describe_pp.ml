@@ -84,8 +84,7 @@ let execute_pp_action ~sctx file pp_file dump_file =
       let+ (_ : Dep.Facts.t) = Build_system.build_deps deps |> Memo.run in
       ()
     in
-    let* result = Dune_engine.Action_exec.exec input ~build_deps in
-    Dune_engine.Action_exec.Exec_result.ok_exn result
+    Dune_engine.Action_exec.exec input ~build_deps
   in
   Memo.of_non_reproducible_fiber ok
 ;;

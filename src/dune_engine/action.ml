@@ -47,7 +47,8 @@ type t =
       }
   | With_accepted_exit_codes of int Predicate_lang.t * t
   | Chdir of Path.Build.t * t
-  | Setenv of string * string * t
+  | Setenv of Env.Var.t * string * t
+  | Setenv_path of Env.Var.t * Path.t * t
   | Redirect_out of Outputs.t * Path.Build.t * File_perm.t * t
   | Redirect_out_atomic of Path.Build.t * t
   | Redirect_in of Inputs.t * Path.t * t
@@ -161,8 +162,13 @@ let digest =
       loop d t ~dir:(Path.build path)
     | Setenv (var, value, t) ->
       int d 3;
-      string d var;
+      string d (Env.Var.to_string var);
       string d value;
+      loop d t ~dir
+    | Setenv_path (var, path, t) ->
+      int d 25;
+      string d (Env.Var.to_string var);
+      digest_path d ~dir path;
       loop d t ~dir
     | Redirect_out (outputs, target, perm, t) ->
       int d 4;
@@ -261,6 +267,7 @@ let exists t ~leaf ~extension =
   let rec loop = function
     | Chdir (_, t)
     | Setenv (_, _, t)
+    | Setenv_path (_, _, t)
     | Redirect_out (_, _, _, t)
     | Redirect_out_atomic (_, t)
     | Redirect_in (_, _, t)
@@ -290,7 +297,7 @@ let runs_process t =
 let maybe_sandbox_path sandbox p =
   match Path.as_in_build_dir p with
   | None -> p
-  | Some p -> Path.build (Sandbox.map_path sandbox p)
+  | Some p -> Path.build (Sandbox.map_dep_path sandbox p)
 ;;
 
 let optional_diff_targets =
@@ -299,6 +306,7 @@ let optional_diff_targets =
     | With_accepted_exit_codes (_, t)
     | Chdir (_, t)
     | Setenv (_, _, t)
+    | Setenv_path (_, _, t)
     | Redirect_out (_, _, _, t)
     | Redirect_out_atomic (_, t)
     | Redirect_in (_, _, t)
@@ -331,6 +339,7 @@ let sandbox t sandbox =
     | With_accepted_exit_codes (pred, t) -> With_accepted_exit_codes (pred, loop t)
     | Chdir (dir, t) -> Chdir (target dir, loop t)
     | Setenv (var, value, t) -> Setenv (var, value, loop t)
+    | Setenv_path (var, p, t) -> Setenv_path (var, path p, loop t)
     | Redirect_out (outputs, fn, perm, t) ->
       Redirect_out (outputs, target fn, perm, loop t)
     | Redirect_in (inputs, fn, t) -> Redirect_in (inputs, path fn, loop t)
@@ -370,7 +379,7 @@ let is_useful_to_memoize t =
   let rec loop t =
     match t with
     | Chdir (_, t) -> loop t
-    | Setenv (_, _, t) -> loop t
+    | Setenv (_, _, t) | Setenv_path (_, _, t) -> loop t
     | Redirect_out _ | Redirect_out_atomic _ -> true
     | Redirect_in (_, _, t) -> loop t
     | Ignore (_, t) | If_file_exists (_, t) | With_accepted_exit_codes (_, t) -> loop t

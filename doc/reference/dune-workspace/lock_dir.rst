@@ -24,8 +24,8 @@ changed if desired.
    .. describe:: (repositories <name list>)
 
       The repositories to be used for finding a package solution, specified
-      in priority order. Supports ``:standard`` which contains ``upstream`` and
-      ``overlay``.
+      in priority order. ``:standard`` expands to ``overlay``, ``relocatable``,
+      and ``upstream``, in that order.
 
       Additional repositories can be defined using the
       :doc:`/reference/dune-workspace/repository` stanza.

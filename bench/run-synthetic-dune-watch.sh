@@ -37,7 +37,7 @@ with_timeout () {
 }
 
 stop_dune () {
-    with_timeout dune shutdown;
+    with_timeout "$path_to_dune" shutdown;
     wait $DUNE_PID;
     cat .#dune-output;
 }

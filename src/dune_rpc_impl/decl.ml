@@ -34,26 +34,6 @@ module Status = struct
   ;;
 end
 
-module Build = struct
-  let v1 =
-    Decl.Request.make_current_gen
-      ~req:(Conv.list Conv.string)
-      ~resp:Dune_rpc.Build_outcome_with_diagnostics.sexp_v1
-      ~version:1
-  ;;
-
-  let v2 =
-    Decl.Request.make_current_gen
-      ~req:(Conv.list Conv.string)
-      ~resp:Dune_rpc.Build_outcome_with_diagnostics.sexp_v2
-      ~version:2
-  ;;
-
-  let decl =
-    Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
-  ;;
-end
-
 module Pkg_enabled = struct
   let v1 =
     Decl.Request.make_current_gen
@@ -92,7 +72,34 @@ module Queue_overflow = struct
   ;;
 end
 
-let build = Build.decl
+module List_methods = struct
+  type t =
+    { requests : (Method.Name.t * Method.Version.t list) list
+    ; notifications : (Method.Name.t * Method.Version.t list) list
+    }
+
+  let sexp =
+    let open Conv in
+    let entries = list (pair Method.Name.sexp (list int)) in
+    record
+      (Record.make (fun requests notifications -> { requests; notifications })
+       |> Record.field "requests" (required entries) ~get:(fun { requests; _ } ->
+         requests)
+       |> Record.field
+            "notifications"
+            (required entries)
+            ~get:(fun { notifications; _ } -> notifications)
+       |> Record.finish)
+  ;;
+
+  let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:sexp ~version:1
+
+  let decl =
+    Decl.Request.make ~method_:(Method.Name.of_string "list-methods") ~generations:[ v1 ]
+  ;;
+end
+
 let status = Status.decl
 let pkg_enabled = Pkg_enabled.decl
 let simulate_file_watcher_queue_overflow = Queue_overflow.decl
+let list_methods = List_methods.decl

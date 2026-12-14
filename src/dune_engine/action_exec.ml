@@ -1,17 +1,6 @@
 open Import
 open Stdune.Action_types
 open Action_intf.Exec
-
-module Exec_result = struct
-  type t = (unit, Exn_with_backtrace.t list) Result.t
-
-  let ok_exn (t : t) =
-    match t with
-    | Ok t -> Fiber.return t
-    | Error errs -> Fiber.reraise_all errs
-  ;;
-end
-
 open Fiber.O
 
 let exec_run ~(ectx : context) ~(eenv : env) ~can_run_in_action_runner prog args =
@@ -66,10 +55,13 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     Path.mkdir_p dir;
     exec t ~ectx ~eenv:{ eenv with working_dir = dir }
   | Setenv (var, value, t) ->
+    exec t ~ectx ~eenv:{ eenv with env = Env.add eenv.env ~var ~value }
+  | Setenv_path (var, path, t) ->
     exec
       t
       ~ectx
-      ~eenv:{ eenv with env = Env.add eenv.env ~var:(Env.Var.of_string var) ~value }
+      ~eenv:
+        { eenv with env = Env.add eenv.env ~var ~value:(Path.to_absolute_filename path) }
   | Redirect_out (Stdout, fn, perm, Echo s) ->
     let perm = File_perm.to_unix_perm perm in
     Io.write_file_exn ~perm (Path.build fn) (String.concat s ~sep:" ");
@@ -107,7 +99,7 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
   | Copy (src, dst) ->
     let dst = Path.build dst in
     Path.parent dst |> Option.iter ~f:Path.mkdir_p;
-    let copy_file ~src ~dst = Io.copy_file ~overwrite:true ~src ~dst () in
+    let copy_file ~src ~dst = Io.copy_file_exn ~overwrite:true ~src ~dst () in
     let mkdir ~src:_ ~dst = Path.mkdir_p dst in
     let on_unsupported ~src kind =
       User_error.raise
@@ -120,7 +112,7 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     in
     let () =
       (* NOTE(anmonteiro): we may reconsider relaxing the directory target
-           constraint (see [test/blackbox-tests/test-cases/pkg/source-with-directory-symlink.t]).
+           constraint (see [test/blackbox-tests/test-cases/core/pkg/source-with-directory-symlink.t]).
 
            [Copy] stays file-oriented by default. We only use recursive copying
            when [dst] is a directory target. *)
@@ -349,20 +341,5 @@ let exec
     ; exit_codes = Predicate.create (Int.equal 0)
     }
   in
-  let attach_rule_loc (exn : Exn_with_backtrace.t) =
-    match exn.exn with
-    | Unix.Unix_error (error, syscall, arg) ->
-      { exn with
-        exn =
-          User_error.E
-            (User_error.make
-               ~loc:rule_loc
-               [ Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg) ])
-      }
-    | Sys_error msg ->
-      { exn with exn = User_error.E (User_error.make ~loc:rule_loc [ Pp.text msg ]) }
-    | _ -> exn
-  in
-  Fiber.collect_errors (fun () -> exec t ~ectx ~eenv)
-  >>| Result.map_error ~f:(List.map ~f:attach_rule_loc)
+  exec t ~ectx ~eenv
 ;;

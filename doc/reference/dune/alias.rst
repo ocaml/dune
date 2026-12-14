@@ -41,7 +41,7 @@ alias
 
       This field is required.
 
-   .. describe:: (deps <deps-conf list)
+   .. describe:: (deps <deps-conf list>)
 
       Specifies the dependencies of the alias.
 

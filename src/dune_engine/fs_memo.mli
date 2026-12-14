@@ -42,6 +42,26 @@ val path_kind
   :  Path.Outside_build_dir.t
   -> (File_kind.t, Unix_error.Detailed.t) result Memo.t
 
+(** Track a source file copied into the build directory without digesting it. *)
+val track_source_file_copy : src:Path.Source.t -> dst:Path.Build.t -> unit Memo.t
+
+(** Destination metadata remains valid until Dune removes or overwrites the
+    copy. Source invalidation only discards source freshness information. *)
+module Source_file_copy_cache : sig
+  val find : src:Path.Source.t -> dst:Path.Build.t -> src_stats:Stat.t -> Digest.t option
+
+  val store
+    :  src:Path.Source.t
+    -> dst:Path.Build.t
+    -> src_stats:Stat.t
+    -> dst_stats:Stat.t
+    -> dst_digest:Digest.t
+    -> unit
+
+  val remove : Path.Build.t -> unit
+  val remove_subtree : Path.Build.t -> unit
+end
+
 (** Digest the contents of a source or external file and declare a dependency on
     it. When [force_update = true], evict the file from all digest caches and
     force the recomputation of the digest. This can be useful if Dune made a
@@ -53,13 +73,14 @@ val file_digest
   -> Path.Outside_build_dir.t
   -> Dune_digest.Digest_result.t Memo.t
 
-(** Like [file_digest] but raises a user error if the resulting digest is not [Ok _]. *)
+(** Digest an external file and declare a dependency on it, raising a user
+    error if it is unavailable. *)
 val file_digest_exn
   :  loc:(unit -> Loc.t option Memo.t)
-  -> Path.Outside_build_dir.t
+  -> Path.External.t
   -> Digest.t Memo.t
 
-(** Like [Io.Untracked.with_lexbuf_from_file] but declares a dependency on the
+(** Like [Io.Untracked.with_lexbuf_from_file_exn] but declares a dependency on the
     path. *)
 val with_lexbuf_from_file
   :  Path.Outside_build_dir.t

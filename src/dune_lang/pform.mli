@@ -103,8 +103,14 @@ module Var : sig
 end
 
 module Artifact : sig
+  type melange =
+    | Cm_kind of Melange.Cm_kind.t
+    | Cmt
+    | Cmti
+
   type mod_ =
     | Cm_kind of Ocaml.Cm_kind.t
+    | Melange of melange
     | Cmt
     | Cmti
 
@@ -205,7 +211,7 @@ module Env : sig
     -> extensions:(Syntax.t * Syntax.Version.t) list
     -> t
 
-  val package_enabled_if : t
+  val package_enabled_if : stanza:Syntax.Version.t -> t
   val add_user_vars : t -> string list -> t
   val parse : t -> Template.Pform.t -> pform
 

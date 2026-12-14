@@ -25,39 +25,22 @@ let best_in_dir ~dir program =
     | true -> Some path)
 ;;
 
-module rec Rec : sig
-  val which : path:Path.t list -> Filename.t -> Path.t option Memo.t
-end = struct
-  open Rec
+let which =
+  let module Input = struct
+    type t = Path.t list * Filename.t
 
-  let which_impl (path, program) =
-    match path with
-    | [] -> Memo.return None
-    | dir :: path ->
-      best_in_dir ~dir program
-      >>= (function
-       | None -> which ~path program
-       | Some prog -> Memo.return (Some prog))
-  ;;
-
-  let which =
-    let memo =
-      let module Input = struct
-        type t = Path.t list * Filename.t
-
-        let equal = Tuple.T2.equal (List.equal Path.equal) Filename.equal
-        let hash = Tuple.T2.hash (List.hash Path.hash) Filename.hash
-        let to_dyn = Dyn.opaque
-      end
-      in
-      Memo.create
-        "which"
-        ~input:(module Input)
-        ~cutoff:(Option.equal Path.equal)
-        which_impl
-    in
-    fun ~path prog -> Memo.exec memo (path, prog)
-  ;;
-end
-
-include Rec
+    let equal = Tuple.T2.equal (List.equal Path.equal) Filename.equal
+    let hash = Tuple.T2.hash (List.hash Path.hash) Filename.hash
+    let to_dyn = Dyn.opaque
+  end
+  in
+  let memo =
+    Memo.create
+      "which"
+      ~input:(module Input)
+      ~cutoff:(Option.equal Path.equal)
+      (fun (path, program) ->
+         Memo.List.find_map path ~f:(fun dir -> best_in_dir ~dir program))
+  in
+  fun ~path program -> Memo.exec memo (path, program)
+;;

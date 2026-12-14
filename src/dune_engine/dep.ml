@@ -1,20 +1,43 @@
 open Import
 
+let check_path = function
+  | Path.In_build_dir _ | External _ -> ()
+  | In_source_tree _ as path ->
+    Code_error.raise
+      "Rule dependencies must be build or external paths"
+      [ "path", Path.to_dyn path ]
+;;
+
 (* CR-someday amokhov: We probably want to add a new variant [Dir] to provide
    first-class support for depending on directory targets. *)
 module T = struct
   type t =
     | Env of Env.Var.t
     | File of Path.t
+    | Unstaged_file of Path.t
     | Alias of Alias.t
     | File_selector of File_selector.t
     | Universe
 
   let env e = Env e
-  let file f = File f
+
+  let file path =
+    check_path path;
+    File path
+  ;;
+
+  let unstaged_file path =
+    check_path path;
+    Unstaged_file path
+  ;;
+
   let alias a = Alias a
   let universe = Universe
-  let file_selector g = File_selector g
+
+  let file_selector selector =
+    check_path (File_selector.dir selector);
+    File_selector selector
+  ;;
 
   let compare x y =
     match x, y with
@@ -24,6 +47,9 @@ module T = struct
     | File x, File y -> Path.compare x y
     | File _, _ -> Lt
     | _, File _ -> Gt
+    | Unstaged_file x, Unstaged_file y -> Path.compare x y
+    | Unstaged_file _, _ -> Lt
+    | _, Unstaged_file _ -> Gt
     | Alias x, Alias y -> Alias.compare x y
     | Alias _, _ -> Lt
     | _, Alias _ -> Gt
@@ -44,6 +70,9 @@ module T = struct
           | _ -> None)
       ; Repr.case "File" Path.repr ~proj:(function
           | File f -> Some f
+          | _ -> None)
+      ; Repr.case "Unstaged_file" Path.repr ~proj:(function
+          | Unstaged_file f -> Some f
           | _ -> None)
       ; Repr.case "Alias" (Repr.abstract Alias.to_dyn) ~proj:(function
           | Alias a -> Some a
@@ -219,6 +248,12 @@ module Fact = struct
       Digest.Manual.int d 3;
       Digest.Manual.digest d digest
     ;;
+
+    let[@inline always] unstaged_file d path_digest file_digest =
+      Digest.Manual.int d 4;
+      Digest.Manual.digest d path_digest;
+      Digest.Manual.digest d file_digest
+    ;;
   end
 
   let compare a b =
@@ -296,7 +331,11 @@ module Set = struct
         let selector_digest = File_selector.digest selector in
         Digest.Manual.int digest 3;
         Digest.Manual.digest digest selector_digest
-      | Universe -> Digest.Manual.int digest 4)
+      | Universe -> Digest.Manual.int digest 4
+      | Unstaged_file path ->
+        let path_digest = Digest.string (Path.to_string path) in
+        Digest.Manual.int digest 5;
+        Digest.Manual.digest digest path_digest)
   ;;
 end
 
@@ -327,6 +366,46 @@ module Facts = struct
       | Alias facts -> if expand_aliases then Path.Set.union acc facts.files else acc)
   ;;
 
+  module For_sandboxing = struct
+    type t =
+      { staged : Path.Set.t
+      ; unstaged : Path.Set.t
+      ; dirs : Path.Build.Set.t
+      }
+
+    let empty =
+      { staged = Path.Set.empty; unstaged = Path.Set.empty; dirs = Path.Build.Set.empty }
+    ;;
+  end
+
+  let for_sandboxing t ~expand_aliases =
+    Map.foldi
+      t
+      ~init:For_sandboxing.empty
+      ~f:(fun dep fact ({ For_sandboxing.staged; unstaged; dirs } as acc) ->
+        match dep with
+        | Unstaged_file path -> { acc with unstaged = Path.Set.add unstaged path }
+        | Env _ | Universe | File _ | File_selector _ | Alias _ ->
+          (match (fact : Fact.t) with
+           | Nothing -> acc
+           | File (p, _) ->
+             let dirs =
+               match as_in_build_dir_no_source p with
+               | None -> dirs
+               | Some p -> Path.Build.Set.add dirs (Path.Build.parent_exn p)
+             in
+             { acc with staged = Path.Set.add staged p; dirs }
+           | Alias _ when not expand_aliases -> acc
+           | File_selector { file_selector_digest = _; facts } | Alias facts ->
+             { acc with
+               staged = Path.Set.union staged facts.files
+             ; dirs =
+                 Path.Build.Set.union
+                   dirs
+                   (Fact.Files.necessary_dirs_for_sandboxing facts)
+             }))
+  ;;
+
   let group_paths_as_fact_files ts =
     let fact_files, paths =
       List.fold_left ts ~init:([], Path.Map.empty) ~f:(fun acc t ->
@@ -340,27 +419,20 @@ module Facts = struct
     Fact.Files.group fact_files paths
   ;;
 
-  let necessary_dirs_for_sandboxing t ~expand_aliases =
-    Map.fold t ~init:Path.Build.Set.empty ~f:(fun fact acc ->
-      match (fact : Fact.t) with
-      | Nothing -> acc
-      | File (p, _) ->
-        (match as_in_build_dir_no_source p with
-         | None -> acc
-         | Some p ->
-           let p = Path.Build.parent_exn p in
-           Path.Build.Set.add acc p)
-      | Alias _ when not expand_aliases -> acc
-      | File_selector { file_selector_digest = _; facts } | Alias facts ->
-        Path.Build.Set.union acc (Fact.Files.necessary_dirs_for_sandboxing facts))
-  ;;
-
   let digest t digest ~env =
     Map.iteri t ~f:(fun dep fact ->
       match dep with
       | Env var ->
         Fact.Stable_for_digest.env digest (Env.Var.to_string var) (Env.get env var)
       | Universe -> ()
+      | Unstaged_file _ ->
+        (match (fact : Fact.t) with
+         | File (p, d) ->
+           Fact.Stable_for_digest.unstaged_file
+             digest
+             (Digest.string (Path.to_string p))
+             d
+         | Nothing | File_selector _ | Alias _ -> ())
       | File _ | File_selector _ | Alias _ ->
         (match (fact : Fact.t) with
          | Nothing -> ()

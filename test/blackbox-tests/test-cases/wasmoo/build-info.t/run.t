@@ -9,6 +9,7 @@ Jsoo and build-info
   $ dune install --prefix _install
   $ find _install -type f | sed 's/-[a-f0-9]*[.]wasm/.wasm/' | sort -u
   _install/bin/main
+  _install/bin/main.bc.wasm.assets/_link_info.wasm
   _install/bin/main.bc.wasm.assets/build_info.wasm
   _install/bin/main.bc.wasm.assets/build_info.wasm.map
   _install/bin/main.bc.wasm.assets/build_info__Build_info_data.wasm
@@ -43,6 +44,7 @@ Jsoo and build-info
   $ dune install --prefix _install
   $ find _install -type f | sed 's/-[a-f0-9]*[.]wasm/.wasm/' | sort -u
   _install/bin/main
+  _install/bin/main.bc.wasm.assets/_link_info.wasm
   _install/bin/main.bc.wasm.assets/build_info.wasm
   _install/bin/main.bc.wasm.assets/build_info.wasm.map
   _install/bin/main.bc.wasm.assets/build_info__Build_info_data.wasm
@@ -73,6 +75,7 @@ Jsoo and build-info
   $ dune install --prefix _install
   $ find _install -type f | sed 's/-[a-f0-9]*[.]wasm/.wasm/' | sort -u
   _install/bin/main
+  _install/bin/main.bc.wasm.assets/_link_info.wasm
   _install/bin/main.bc.wasm.assets/build_info.wasm
   _install/bin/main.bc.wasm.assets/build_info.wasm.map
   _install/bin/main.bc.wasm.assets/build_info__Build_info_data.wasm

@@ -99,7 +99,7 @@ struct
   ;;
 
   let load fn ~f =
-    Io.with_lexbuf_from_file fn ~f:(fun lb ->
+    Io.with_lexbuf_from_file_exn fn ~f:(fun lb ->
       Result.try_with (fun () -> parse_contents lb ~f))
   ;;
 

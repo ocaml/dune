@@ -140,6 +140,8 @@ let digit     = ['0'-'9']
 let hexdigit  = ['0'-'9' 'a'-'f' 'A'-'F']
 
 let atom_char = [^ ';' '(' ')' '"' '\000'-'\032' '\127'-'\255']
+(* Characters of a quoted string that stand for themselves *)
+let quoted_text = [^ '"' '\\' '%' '\n' '\r']
 let varname_char = atom_char # [ ':' '%' '{' '}' ]
 
 rule token with_comments = parse
@@ -274,6 +276,10 @@ and quoted_string = parse
   | newline as s
     { Lexing.new_line lexbuf;
       Template.Buffer.add_text s;
+      quoted_string lexbuf
+    }
+  | quoted_text+ as s
+    { Template.Buffer.add_text s;
       quoted_string lexbuf
     }
   | _ as c

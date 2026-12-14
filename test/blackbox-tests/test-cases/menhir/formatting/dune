@@ -1,0 +1,7 @@
+(env
+ (_
+  (binaries ../../../utils/ocamlformat.exe)))
+
+(cram
+ (applies_to no-gen.t)
+ (deps %{bin:ocamlformat}))

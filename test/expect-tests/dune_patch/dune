@@ -10,12 +10,6 @@
   dune_engine
   dune_scheduler
   dune_util
-  unix
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  base
-  ppx_expect.config
-  ppx_expect.config_types
-  ppx_inline_test.config)
+  unix)
  (preprocess
   (pps ppx_expect)))

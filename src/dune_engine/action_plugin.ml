@@ -8,7 +8,10 @@ include struct
 end
 
 let to_dune_dep_set =
-  let of_action_plugin_dep ~loc ~root : Dune_rpc.Dep.t -> Dep.t =
+  let of_action_plugin_dep ~loc ~logical_root ~physical_root ~physical_build_dir
+    : Dune_rpc.Dep.t -> Dep.t
+    =
+    let physical_root_path = Path.of_string physical_root in
     let to_dune_path path =
       let rec resolve root path =
         match String.drop_prefix path ~prefix:"../" with
@@ -16,12 +19,20 @@ let to_dune_dep_set =
         | None ->
           if String.equal path ".."
           then Filename.dirname root
+          else if String.equal path "."
+          then root
           else Filename.concat root path
       in
-      resolve root path
-      |> Path.of_string
-      |> Path.Expert.try_localize_external
-      |> Path.drop_optional_sandbox_root
+      let resolved = resolve physical_root path |> Path.of_string in
+      let path =
+        match Path.drop_prefix resolved ~prefix:physical_root_path with
+        | Some local -> Path.append_local logical_root local
+        | None ->
+          (match Path.drop_prefix resolved ~prefix:physical_build_dir with
+           | Some local -> Path.append_local Path.build_dir local
+           | None -> Path.Expert.try_localize_external resolved)
+      in
+      Path.drop_optional_sandbox_root path
     in
     function
     | File fn -> Dep.file (to_dune_path fn)
@@ -40,8 +51,13 @@ let to_dune_dep_set =
       Dep.file_selector selector
   in
   fun set ~loc ~root ->
-    let root = Path.to_absolute_filename root in
-    Dune_rpc.Dep.Set.to_list_map set ~f:(of_action_plugin_dep ~loc ~root)
+    let physical_root = Unix.realpath (Path.to_absolute_filename root) in
+    let physical_build_dir =
+      Unix.realpath (Path.to_absolute_filename Path.build_dir) |> Path.of_string
+    in
+    Dune_rpc.Dep.Set.to_list_map
+      set
+      ~f:(of_action_plugin_dep ~loc ~logical_root:root ~physical_root ~physical_build_dir)
     |> Dep.Set.of_list
 ;;
 

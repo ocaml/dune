@@ -450,6 +450,88 @@ let%expect_test "long polling - session close retains idle poller state" =
   [%expect {| state retained |}]
 ;;
 
+let%expect_test "long polling - session close retains in-flight poller state" =
+  let initial = ref 0 in
+  let weak = Weak.create 1 in
+  Weak.set weak 0 (Some initial);
+  let svar = Fiber.Svar.create initial in
+  let handler =
+    let rpc = rpc () in
+    Rpc.Server.Handler.implement_long_poll
+      rpc
+      sub_proc
+      (Rpc.Long_poll.Source.Svar svar)
+      ~equal:( == )
+      ~diff:(fun ~last:_ ~now:_ -> 0);
+    rpc
+  in
+  let run () =
+    let client_chan, sessions = setup_direct_client_server () in
+    let client () =
+      Client.connect_with_menu
+        client_chan
+        init
+        ~private_menu:[ Poll sub_proc ]
+        ~f:(fun client ->
+          let* poller = poll_exn client in
+          let* (_ : int option) = Client.Stream.next poller in
+          Fiber.fork_and_join_unit
+            (fun () ->
+               let+ (_ : int option) = Client.Stream.next poller in
+               ())
+            (fun () -> Chan.close client_chan))
+    in
+    let server () = Server.serve sessions (Rpc.Server.make handler) in
+    let* () = Fiber.parallel_iter [ client; server ] ~f:(fun f -> f ()) in
+    Fiber.Svar.write svar (ref 1)
+  in
+  Scheduler.run (Scheduler.create ()) (run ());
+  let rec collect = function
+    | 0 -> printfn "state retained"
+    | n ->
+      Gc.full_major ();
+      (match Weak.get weak 0 with
+       | None -> printfn "state collected"
+       | Some _ -> collect (n - 1))
+  in
+  collect 10;
+  ignore (Sys.opaque_identity handler);
+  ignore (Sys.opaque_identity svar);
+  [%expect {| state retained |}]
+;;
+
+let%expect_test "long polling - Active_set.cancel retains cancelled poller tombstone" =
+  let weak = Weak.create 1 in
+  let active_set = Rpc.Long_poll.Active_set.create () in
+  let svar = Fiber.Svar.create 0 in
+  let on_poll =
+    Rpc.Long_poll.make_on_poll
+      active_set
+      (Rpc.Long_poll.Source.Svar svar)
+      ~equal:Int.equal
+      ~diff:(fun ~last:_ ~now -> now)
+  in
+  let poll_and_cancel () =
+    let poller = Rpc.Long_poll.Poller.create () in
+    Weak.set weak 0 (Some poller);
+    let* (_ : int option) = on_poll () poller in
+    let* () = Rpc.Long_poll.Poller.fire_cancel poller in
+    Rpc.Long_poll.Active_set.cancel active_set poller
+  in
+  Scheduler.run (Scheduler.create ()) (poll_and_cancel ());
+  let rec collect = function
+    | 0 -> printfn "poller retained"
+    | n ->
+      Gc.full_major ();
+      (match Weak.get weak 0 with
+       | None -> printfn "poller collected"
+       | Some _ -> collect (n - 1))
+  in
+  collect 10;
+  ignore (Sys.opaque_identity active_set);
+  [%expect {| poller retained |}]
+;;
+
 let%expect_test "long polling - cancelling one poller does not stop another" =
   let svar = Fiber.Svar.create 0 in
   let handler = server_long_poll svar in

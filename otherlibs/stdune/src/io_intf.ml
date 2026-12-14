@@ -9,7 +9,11 @@ module type S = sig
     -> path
     -> out_channel
 
-  val with_file_in : ?binary:bool (* default true *) -> path -> f:(in_channel -> 'a) -> 'a
+  val with_file_in_exn
+    :  ?binary:bool (* default true *)
+    -> path
+    -> f:(in_channel -> 'a)
+    -> 'a
 
   (** When [atomic] is [true] (default [false]), write to a temporary file
       ignored by Dune in the destination directory and rename it into place
@@ -22,13 +26,22 @@ module type S = sig
     -> f:(out_channel -> 'a)
     -> 'a
 
-  val with_lexbuf_from_file : path -> f:(Lexing.lexbuf -> 'a) -> 'a
-  val lines_of_file : path -> string list
+  val with_lexbuf_from_file_exn : path -> f:(Lexing.lexbuf -> 'a) -> 'a
+
+  val lines_of_file
+    :  path
+    -> (string list, [ `Not_found | `Is_a_dir | `Other of exn ]) result
+
+  val lines_of_file_exn : path -> string list
 
   (** Reads zero-separated strings from a file *)
   val zero_strings_of_file : path -> string list
 
-  val read_file : ?binary:bool -> path -> (string, exn) result
+  val read_file
+    :  ?binary:bool
+    -> path
+    -> (string, [ `Not_found | `Is_a_dir | `Other of exn ]) result
+
   val read_file_exn : ?binary:bool -> path -> string
 
   (** Binary descriptor-based read. Returns [None] if the file exceeds
@@ -44,7 +57,7 @@ module type S = sig
     -> ?atomic:bool
     -> path
     -> string
-    -> (unit, exn) result
+    -> (unit, [ `Not_found | `Is_a_dir | `Other of exn ]) result
 
   val write_file_exn
     :  ?binary:bool
@@ -69,6 +82,21 @@ module type S = sig
       [overwrite] is [false], it fails if [dst] already exists, otherwise allowing
       overwrites. [chmod] optionally adjusts the permissions. *)
   val copy_file
+    :  overwrite:bool
+    -> ?chmod:(Permissions.Mode.t -> Permissions.Mode.t)
+    -> src:path
+    -> dst:path
+    -> unit
+    -> ( unit
+         , [ `Src_missing
+           | `Src_is_a_dir
+           | `Dst_is_a_dir
+           | `Src_error of exn
+           | `Other of exn
+           ] )
+         result
+
+  val copy_file_exn
     :  overwrite:bool
     -> ?chmod:(Permissions.Mode.t -> Permissions.Mode.t)
     -> src:path

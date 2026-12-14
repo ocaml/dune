@@ -1,3 +1,0 @@
-(cram
- (applies_to resolve-program.t)
- (deps %{bin:menhir}))

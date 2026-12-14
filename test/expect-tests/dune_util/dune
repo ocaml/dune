@@ -5,15 +5,6 @@
    (<> %{system} win))
   (deps
    (sandbox always)))
- (libraries
-  unix
-  dyn
-  stdune
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries unix dyn stdune)
  (preprocess
   (pps ppx_expect)))

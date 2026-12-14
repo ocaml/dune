@@ -119,7 +119,8 @@ let truncate_output source ~n =
 let read_output path ~n =
   match Stdune.Io.read_file_if_small path ~max_size:n |> Result.ok_exn with
   | Some contents -> contents
-  | None -> Stdune.Io.with_file_in path ~f:(fun ic -> truncate_output (`Channel ic) ~n)
+  | None ->
+    Stdune.Io.with_file_in_exn path ~f:(fun ic -> truncate_output (`Channel ic) ~n)
 ;;
 
 module Failure_mode = struct
@@ -212,7 +213,7 @@ module Io = struct
   ;;
 
   let close_channel : type a. a channel -> unit = function
-    | Out_chan ch -> close_out ch
+    | Out_chan ch -> Stdune.Io.close_out ch
     | In_chan ch -> close_in ch
   ;;
 
@@ -347,7 +348,8 @@ module Io = struct
   let cat t ~loc paths =
     let copy_files out =
       List.iter paths ~f:(fun path ->
-        Stdune.Io.with_file_in path ~f:(fun input -> Stdune.Io.copy_channels input out))
+        Stdune.Io.with_file_in_exn path ~f:(fun input ->
+          Stdune.Io.copy_channels input out))
     in
     match captured_stdout_policy t with
     | Print -> copy_files (out_channel t)
@@ -1876,7 +1878,7 @@ let run_capture_gen
 ;;
 
 let run_capture = run_capture_gen ~f:Stdune.Io.read_file_exn
-let run_capture_lines = run_capture_gen ?sandbox:None ~f:Stdune.Io.lines_of_file
+let run_capture_lines = run_capture_gen ?sandbox:None ~f:Stdune.Io.lines_of_file_exn
 
 let run_capture_zero_separated =
   run_capture_gen ?sandbox:None ~f:Stdune.Io.zero_strings_of_file
@@ -1907,7 +1909,7 @@ let run_capture_line
     prog
     args
     ~f:(fun fn ->
-      match Stdune.Io.lines_of_file fn with
+      match Stdune.Io.lines_of_file_exn fn with
       | [ x ] -> x
       | l ->
         let cmdline =

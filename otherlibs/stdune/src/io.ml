@@ -1,5 +1,13 @@
 let close_in = close_in
-let close_out = close_out
+
+let close_out oc =
+  match close_out oc with
+  | () -> ()
+  | exception exn ->
+    let exn = Exn_with_backtrace.capture exn in
+    close_out_noerr oc;
+    Exn_with_backtrace.reraise exn
+;;
 
 let close_both (ic, oc) =
   Exn.try_all [ (fun () -> close_out oc); (fun () -> close_in ic) ]
@@ -177,12 +185,14 @@ module Copyfile = struct
     let setup_copy ~overwrite ?(chmod = Fun.id) ~src ~dst () =
       match Unix.openfile src [ O_RDONLY; O_CLOEXEC ] 0 with
       | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+      | exception exn -> Error (`Src_error (Exn_with_backtrace.capture exn))
       | fd_src ->
         let fd_src = Fd.unsafe_of_unix_file_descr fd_src in
         (match Unix.fstat (Fd.unsafe_to_unix_file_descr fd_src) with
          | exception exn ->
+           let bt = Exn_with_backtrace.capture exn in
            Fd.close fd_src;
-           Error (`Exn (Exn_with_backtrace.capture exn))
+           Error (`Src_error bt)
          | src_stat ->
            (match src_stat.st_kind with
             | S_DIR ->
@@ -203,29 +213,17 @@ module Copyfile = struct
                 with
                 | fd_dst -> Ok (Fd.unsafe_of_unix_file_descr fd_dst, src_stat.st_size)
                 | exception exn ->
+                  let bt = Exn_with_backtrace.capture exn in
                   Fd.close fd_src;
                   (match exn with
                    | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Dst_is_a_dir
-                   | _ -> Error (`Exn (Exn_with_backtrace.capture exn)))
+                   | _ -> Error (`Other bt))
               in
               fd_src, fd_dst, src_size))
     in
     fun ~overwrite ?chmod ~src ~dst () ->
-      (* All of this exception translation is done for now to maintain the
-         same error messages as the other file copying functions.
-
-         Eventually, we should stop using exceptions for signalling these
-         errors. But that's a bit of a large change since there's a lot of
-         exception catching to audit. *)
       match setup_copy ~overwrite ?chmod ~src ~dst () with
-      | Error (`Exn exn) -> Exn_with_backtrace.reraise exn
-      | Error `Src_is_a_dir -> raise (Sys_error "Is a directory")
-      | Error `Dst_is_a_dir ->
-        let message = Printf.sprintf "%s: Is a directory" dst in
-        raise (Sys_error message)
-      | Error `Src_missing ->
-        let message = Printf.sprintf "%s: No such file or directory" src in
-        raise (Sys_error message)
+      | Error _ as err -> err
       | Ok (src, dst, src_size) ->
         let close_fds () =
           Exn.try_all [ (fun () -> Fd.close src); (fun () -> Fd.close dst) ]
@@ -237,49 +235,101 @@ module Copyfile = struct
              src_size
          with
          | exception Unix.Unix_error (EINVAL, "sendfile", _) ->
-           Exn.protectx
-             (Fd.to_in_channel src, Fd.to_out_channel dst)
-             (* we make sure to close the fd's with the channel api to make
-                sure everything has been flushed *)
-             ~f:(fun (ic, oc) -> copy_channels ic oc)
-             ~finally:close_both
-         | () -> close_fds ()
-         | exception exn ->
+           (try
+              Exn.protectx
+                (Fd.to_in_channel src, Fd.to_out_channel dst)
+                (* we make sure to close the fd's with the channel api to make
+                   sure everything has been flushed *)
+                ~f:(fun (ic, oc) -> copy_channels ic oc)
+                ~finally:close_both;
+              Ok ()
+            with
+            | exn -> Error (`Other (Exn_with_backtrace.capture exn)))
+         | () ->
            close_fds ();
-           Exn.reraise exn)
+           Ok ()
+         | exception exn ->
+           let bt = Exn_with_backtrace.capture exn in
+           close_fds ();
+           Error (`Other bt))
   ;;
 
   let copyfile ~overwrite ?chmod ~src ~dst () =
-    let src_stats =
-      match Unix.stat src with
-      | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
-        let message = Printf.sprintf "%s: No such file or directory" src in
-        raise (Sys_error message)
-      | { st_kind = S_DIR; _ } -> raise (Sys_error "Is a directory")
-      | stats -> stats
-    in
-    (try copyfile src dst overwrite with
-     | Unix.Unix_error (Unix.EPERM, "unlink", _) ->
-       let message = Printf.sprintf "%s: Is a directory" dst in
-       raise (Sys_error message)
-     | Unix.Unix_error (Unix.ENOENT, "realpath", _) ->
-       let message = Printf.sprintf "%s: No such file or directory" src in
-       raise (Sys_error message));
-    match chmod with
-    | None -> ()
-    | Some chmod ->
-      src_stats.st_perm
-      |> Permissions.Mode.of_int
-      |> chmod
-      |> Permissions.Mode.to_int
-      |> Unix.chmod dst
+    match Unix.stat src with
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+    | exception exn -> Error (`Src_error (Exn_with_backtrace.capture exn))
+    | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
+    | src_stats ->
+      (match copyfile src dst overwrite with
+       | exception Unix.Unix_error (Unix.EPERM, "unlink", _) -> Error `Dst_is_a_dir
+       | exception Unix.Unix_error (Unix.ENOENT, "realpath", _) -> Error `Src_missing
+       | exception (Unix.Unix_error (_, "realpath", _) as exn) ->
+         Error (`Src_error (Exn_with_backtrace.capture exn))
+       | exception (Unix.Unix_error (Unix.EACCES, "copyfile", _) as exn) ->
+         let bt = Exn_with_backtrace.capture exn in
+         (match Unix.openfile src [ O_RDONLY; O_CLOEXEC ] 0 with
+          | fd ->
+            Unix.close fd;
+            Error (`Other bt)
+          | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+          | exception src_exn -> Error (`Src_error (Exn_with_backtrace.capture src_exn)))
+       | exception exn -> Error (`Other (Exn_with_backtrace.capture exn))
+       | () ->
+         (match chmod with
+          | None -> Ok ()
+          | Some chmod ->
+            (match
+               src_stats.st_perm
+               |> Permissions.Mode.of_int
+               |> chmod
+               |> Permissions.Mode.to_int
+               |> Unix.chmod dst
+             with
+             | () -> Ok ()
+             | exception exn -> Error (`Other (Exn_with_backtrace.capture exn)))))
   ;;
 
-  let copy_file_portable ~overwrite ?chmod ~src ~dst () =
-    Exn.protectx
-      (setup_copy ~overwrite ?chmod ~src ~dst ())
-      ~finally:close_both
-      ~f:(fun (ic, oc) -> copy_channels ic oc)
+  let copy_file_portable ~overwrite ?(chmod = Fun.id) ~src ~dst () =
+    match Stdlib.open_in_bin src with
+    | exception exn ->
+      let bt = Exn_with_backtrace.capture exn in
+      (match Unix.stat src with
+       | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Src_missing
+       | { st_kind = S_DIR; _ } -> Error `Src_is_a_dir
+       | _ | (exception Unix.Unix_error _) -> Error (`Src_error bt))
+    | ic ->
+      (match Unix.fstat (Unix.descr_of_in_channel ic) with
+       | exception exn ->
+         let bt = Exn_with_backtrace.capture exn in
+         close_in_noerr ic;
+         Error (`Src_error bt)
+       | { st_kind = S_DIR; _ } ->
+         close_in_noerr ic;
+         Error `Src_is_a_dir
+       | src_stat ->
+         let perm =
+           src_stat.st_perm |> Permissions.Mode.of_int |> chmod |> Permissions.Mode.to_int
+         in
+         let creation = if overwrite then Open_trunc else Open_excl in
+         (match
+            Stdlib.open_out_gen
+              [ Open_wronly; Open_creat; creation; Open_binary ]
+              perm
+              dst
+          with
+          | exception exn ->
+            let bt = Exn_with_backtrace.capture exn in
+            close_in_noerr ic;
+            (match Unix.stat dst with
+             | { st_kind = S_DIR; _ } -> Error `Dst_is_a_dir
+             | _ | (exception Unix.Unix_error _) -> Error (`Other bt))
+          | oc ->
+            (try
+               Exn.protectx (ic, oc) ~finally:close_both ~f:(fun (ic, oc) ->
+                 copy_channels ic oc);
+               Ok ()
+             with
+             | exn -> Error (`Other (Exn_with_backtrace.capture exn)))))
   ;;
 
   let copy_file_best =
@@ -295,6 +345,16 @@ module Copyfile = struct
     match !copy_file_impl with
     | `Portable -> copy_file_portable ~overwrite ?chmod ~src ~dst ()
     | `Best -> copy_file_best ~overwrite ?chmod ~src ~dst ()
+  ;;
+
+  let copy_file_exn ~overwrite ?chmod ~src ~dst () =
+    match copy_file ~overwrite ?chmod ~src ~dst () with
+    | Ok () -> ()
+    | Error `Src_missing ->
+      raise (Sys_error (Printf.sprintf "%s: No such file or directory" src))
+    | Error `Src_is_a_dir -> raise (Sys_error "Is a directory")
+    | Error `Dst_is_a_dir -> raise (Sys_error (Printf.sprintf "%s: Is a directory" dst))
+    | Error (`Src_error exn | `Other exn) -> Exn_with_backtrace.reraise exn
   ;;
 end
 
@@ -362,14 +422,34 @@ let with_named_atomic_temp_file ~perm ~dir path ~f =
 let write_file_atomic ~perm ~path ~data =
   let dir = Filename.dirname path in
   match Atomic_tmpfile.open_ ~perm ~dir with
+  | exception exn -> Error exn
   | Some fd ->
-    Exn.protectx fd ~finally:Fd.close ~f:(fun fd ->
-      Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data |> Result.ok_exn;
-      Atomic_tmpfile.link_into_place fd ~dir ~dst:path)
+    let res =
+      match Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data with
+      | Error _ as err -> err
+      | Ok () ->
+        (match Atomic_tmpfile.link_into_place fd ~dir ~dst:path with
+         | () -> Ok ()
+         | exception exn -> Error exn)
+    in
+    Fd.close fd;
+    res
   | None ->
-    with_named_atomic_temp_file ~perm ~dir path ~f:(fun fd ->
-      Exn.protectx fd ~finally:Fd.close ~f:(fun fd ->
-        Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data |> Result.ok_exn))
+    (match Temp.String_path.temp_file_fd ~perm ~dir ~prefix:".#dune" ~suffix:"tmp" () with
+     | exception exn -> Error exn
+     | temp_path, fd ->
+       let res = Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data in
+       Fd.close fd;
+       (match res with
+        | Error _ as err ->
+          Fpath.unlink_no_err temp_path;
+          err
+        | Ok () ->
+          (match Fpath.rename_exn temp_path path with
+           | () -> Ok ()
+           | exception exn ->
+             Fpath.unlink_no_err temp_path;
+             Error exn)))
 ;;
 
 let with_file_out_atomic ~binary ~perm path ~f =
@@ -413,7 +493,9 @@ struct
     Stdlib.open_out_gen flags (Permissions.Mode.to_int perm) fn
   ;;
 
-  let with_file_in ?binary fn ~f = Exn.protectx (open_in ?binary fn) ~finally:close_in ~f
+  let with_file_in_exn ?binary fn ~f =
+    Exn.protectx (open_in ?binary fn) ~finally:close_in ~f
+  ;;
 
   let with_file_out ?(binary = true) ?(perm = default_out_perm) ?(atomic = false) p ~f =
     if atomic
@@ -421,24 +503,50 @@ struct
     else Exn.protectx (open_out ~binary ~perm p) ~finally:close_out ~f
   ;;
 
-  let with_lexbuf_from_file fn ~f =
-    with_file_in fn ~f:(fun ic ->
+  let with_lexbuf_from_file_exn fn ~f =
+    with_file_in_exn fn ~f:(fun ic ->
       let lb = Lexing.from_channel ic in
       lb.lex_curr_p
       <- { pos_fname = Path.to_string fn; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 };
       f lb)
   ;;
 
+  let is_dir path =
+    match Unix.stat path with
+    | { st_kind = S_DIR; _ } -> true
+    | _ | (exception Unix.Unix_error _) -> false
+  ;;
+
+  let classify_read_error path exn =
+    match Unix.stat path with
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+    | { st_kind = S_DIR; _ } -> Error `Is_a_dir
+    | _ | (exception Unix.Unix_error _) -> Error (`Other exn)
+  ;;
+
+  let read_file_text fn path =
+    match with_file_in_exn ~binary:false fn ~f:Fs_io.read_all_unless_large with
+    | Ok s -> Ok s
+    | Error exn -> classify_read_error path exn
+    | exception exn -> classify_read_error path exn
+  ;;
+
   let read_file ?(binary = true) fn =
     let start = Counter.Timer.start () in
     Counter.incr Metrics.File_read.count;
+    let path = Path.to_string fn in
     let res =
-      try
-        if binary
-        then Fs_io.read_file (Path.to_string fn)
-        else with_file_in ~binary fn ~f:Fs_io.read_all_unless_large
-      with
-      | exn -> Error exn
+      if binary
+      then (
+        match Fs_io.read_file path with
+        | Ok s -> Ok s
+        | Error (Unix.Unix_error (Unix.ENOENT, _, _)) -> Error `Not_found
+        | Error (Unix.Unix_error (Unix.EISDIR, _, _)) -> Error `Is_a_dir
+        | Error (Unix.Unix_error (Unix.EACCES, _, _)) when Stdlib.Sys.win32 && is_dir path
+          -> Error `Is_a_dir
+        | Error exn -> Error (`Other exn)
+        | exception exn -> Error (`Other exn))
+      else read_file_text fn path
     in
     (match res with
      | Error _ -> ()
@@ -461,37 +569,88 @@ struct
     res
   ;;
 
-  let read_file_exn ?binary fn = read_file ?binary fn |> Result.ok_exn
-  let lines_of_file fn = with_file_in fn ~f:input_lines ~binary:false
-  let zero_strings_of_file fn = with_file_in fn ~f:input_zero_separated ~binary:true
+  let read_file_exn ?binary fn =
+    match read_file ?binary fn with
+    | Ok s -> s
+    | Error `Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "open", Path.to_string fn))
+    | Error `Is_a_dir -> raise (Unix.Unix_error (Unix.EISDIR, "read", Path.to_string fn))
+    | Error (`Other exn) -> raise exn
+  ;;
+
+  let lines_of_file fn =
+    match with_file_in_exn fn ~f:input_lines ~binary:false with
+    | lines -> Ok lines
+    | exception exn -> classify_read_error (Path.to_string fn) exn
+  ;;
+
+  let lines_of_file_exn fn =
+    match lines_of_file fn with
+    | Ok lines -> lines
+    | Error `Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "open", Path.to_string fn))
+    | Error `Is_a_dir -> raise (Unix.Unix_error (Unix.EISDIR, "read", Path.to_string fn))
+    | Error (`Other exn) -> raise exn
+  ;;
+
+  let zero_strings_of_file fn = with_file_in_exn fn ~f:input_zero_separated ~binary:true
+
+  let classify_write_unix_error path = function
+    | Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+    | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Is_a_dir
+    | Unix.Unix_error ((Unix.EACCES | Unix.EEXIST), _, _)
+      when Stdlib.Sys.win32 && is_dir path -> Error `Is_a_dir
+    | exn -> Error (`Other exn)
+  ;;
+
+  let classify_write_error path exn =
+    match exn with
+    | Unix.Unix_error _ -> classify_write_unix_error path exn
+    | _ ->
+      if String.equal path ""
+      then Error `Not_found
+      else (
+        match Unix.stat path with
+        | { st_kind = S_DIR; _ } -> Error `Is_a_dir
+        | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
+          (match Unix.stat (Filename.dirname path) with
+           | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Error `Not_found
+           | _ | (exception Unix.Unix_error _) -> Error (`Other exn))
+        | _ | (exception Unix.Unix_error _) -> Error (`Other exn))
+  ;;
 
   let write_file ?(binary = true) ?perm ?(atomic = false) fn data =
     let start = Counter.Timer.start () in
     Counter.incr Metrics.File_write.count;
     Counter.add Metrics.File_write.bytes (String.length data);
+    let path = Path.to_string fn in
+    let perm = Option.value ~default:default_out_perm perm in
     let res =
-      try
-        let perm = Option.value ~default:default_out_perm perm in
-        if binary
-        then
+      if binary
+      then (
+        let res =
           if atomic
-          then Ok (write_file_atomic ~perm ~path:(Path.to_string fn) ~data)
-          else
-            Fs_io.write_file
-              ~perm:(Permissions.Mode.to_int perm)
-              ~data
-              ~path:(Path.to_string fn)
-        else
-          Ok (with_file_out ~binary ~perm ~atomic fn ~f:(fun oc -> output_string oc data))
-      with
-      | exn -> Error exn
+          then write_file_atomic ~perm ~path ~data
+          else Fs_io.write_file ~perm:(Permissions.Mode.to_int perm) ~data ~path
+        in
+        match res with
+        | Ok () -> Ok ()
+        | Error exn -> classify_write_unix_error path exn)
+      else (
+        match
+          with_file_out ~binary ~perm ~atomic fn ~f:(fun oc -> output_string oc data)
+        with
+        | () -> Ok ()
+        | exception exn -> classify_write_error path exn)
     in
     Counter.Timer.stop Metrics.File_write.time start;
     res
   ;;
 
   let write_file_exn ?binary ?perm ?atomic fn data =
-    write_file ?binary ?perm ?atomic fn data |> Result.ok_exn
+    match write_file ?binary ?perm ?atomic fn data with
+    | Ok () -> ()
+    | Error `Not_found -> raise (Unix.Unix_error (Unix.ENOENT, "open", Path.to_string fn))
+    | Error `Is_a_dir -> raise (Unix.Unix_error (Unix.EISDIR, "open", Path.to_string fn))
+    | Error (`Other exn) -> raise exn
   ;;
 
   let write_lines ?binary ?perm ?atomic fn lines =
@@ -544,8 +703,8 @@ struct
   ;;
 
   let compare_files fn1 fn2 =
-    with_file_in ~binary:true fn1 ~f:(fun ic1 ->
-      with_file_in ~binary:true fn2 ~f:(fun ic2 -> compare_channels ic1 ic2))
+    with_file_in_exn ~binary:true fn1 ~f:(fun ic1 ->
+      with_file_in_exn ~binary:true fn2 ~f:(fun ic2 -> compare_channels ic1 ic2))
   ;;
 
   let compare_text_files fn1 fn2 =
@@ -566,11 +725,20 @@ struct
   let copy_file ~overwrite ?chmod ~src ~dst () =
     let src = Path.to_string src in
     let dst = Path.to_string dst in
-    Copyfile.copy_file ~overwrite ?chmod ~src ~dst ()
+    match Copyfile.copy_file ~overwrite ?chmod ~src ~dst () with
+    | (Ok () | Error (`Src_missing | `Src_is_a_dir | `Dst_is_a_dir)) as res -> res
+    | Error (`Src_error { Exn_with_backtrace.exn; _ }) -> Error (`Src_error exn)
+    | Error (`Other { Exn_with_backtrace.exn; _ }) -> Error (`Other exn)
+  ;;
+
+  let copy_file_exn ~overwrite ?chmod ~src ~dst () =
+    let src = Path.to_string src in
+    let dst = Path.to_string dst in
+    Copyfile.copy_file_exn ~overwrite ?chmod ~src ~dst ()
   ;;
 
   let file_line path n =
-    with_file_in ~binary:false path ~f:(fun ic ->
+    with_file_in_exn ~binary:false path ~f:(fun ic ->
       for _ = 1 to n - 1 do
         ignore (input_line ic)
       done;
@@ -578,7 +746,7 @@ struct
   ;;
 
   let file_lines path ~start ~stop =
-    with_file_in ~binary:true path ~f:(fun ic ->
+    with_file_in_exn ~binary:true path ~f:(fun ic ->
       let rec aux acc lnum =
         if lnum > stop
         then List.rev acc
@@ -599,7 +767,7 @@ struct
       | Some dst -> dst
       | None -> stdout
     in
-    with_file_in ?binary fn ~f:(fun ic -> copy_channels ic dst)
+    with_file_in_exn ?binary fn ~f:(fun ic -> copy_channels ic dst)
   ;;
 end
 
@@ -611,13 +779,11 @@ module String_path = struct
 
       let to_string x = x
     end)
-
-  let copy_file = Copyfile.copyfile
 end
 
 let portable_symlink ~overwrite ~src ~dst =
   if Stdlib.Sys.win32
-  then copy_file ~overwrite ~src ~dst ()
+  then copy_file_exn ~overwrite ~src ~dst ()
   else (
     let src =
       match Path.parent dst with
@@ -679,5 +845,5 @@ let portable_hardlink ~overwrite ~src ~dst =
     (* If we can't make a new hard link because we reached the limit on the
         number of hard links per file, we fall back to copying. We expect
         that this happens very rarely (probably only for empty files). *)
-    copy_file ~overwrite ~src ~dst ()
+    copy_file_exn ~overwrite ~src ~dst ()
 ;;

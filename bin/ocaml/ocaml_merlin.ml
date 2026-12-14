@@ -13,7 +13,7 @@ module Selected_context = struct
     in
     Arg.(
       value
-      & opt ctx_name_conv Context_name.default
+      & opt (some ctx_name_conv) None
       & info
           [ "context" ]
           ~docv:"CONTEXT"
@@ -35,17 +35,17 @@ end
 
 module Server : sig
   val dump
-    :  selected_context:Context_name.t
+    :  selected_context:Context_name.t option
     -> format:Output_format.t
     -> string
     -> unit Fiber.t
 
-  val dump_dot_merlin : selected_context:Context_name.t -> string -> unit Fiber.t
+  val dump_dot_merlin : selected_context:Context_name.t option -> string -> unit Fiber.t
 
   (** Once started the server will wait for commands on stdin, read the
       requested merlin dot file and return its content on stdout. The server
       will halt when receiving EOF of a bad csexp. *)
-  val start : selected_context:Context_name.t -> unit -> unit Fiber.t
+  val start : selected_context:Context_name.t option -> unit -> unit Fiber.t
 end = struct
   open Fiber.O
 
@@ -83,17 +83,19 @@ end = struct
     ;;
   end
 
-  (* [make_relative_to_root p] will check that [Path.root] is a prefix of the
-     absolute path [p] and remove it if that is the case. Under Windows and
-     Cygwin environment both paths are lowarcased before the comparison *)
   let make_relative_to_root p =
     let p = Path.to_absolute_filename p in
     let prefix = Path.(to_absolute_filename root) in
-    (if Sys.win32 || Sys.cygwin then String.Caseless.drop_prefix else String.drop_prefix)
-      ~prefix
-      p
-    (* After dropping the prefix we need to remove the leading path separator *)
-    |> Option.map ~f:(fun s -> String.drop s 1)
+    let drop_prefix =
+      if Sys.win32 || Sys.cygwin then String.Caseless.drop_prefix else String.drop_prefix
+    in
+    match drop_prefix ~prefix p with
+    | None -> None
+    | Some "" -> Some ""
+    | Some rest when Path.is_dir_sep rest.[0] -> Some (String.drop rest 1)
+    | Some rest ->
+      (* A filesystem root already ends with a separator. *)
+      Option.some_if (Path.is_dir_sep prefix.[String.length prefix - 1]) rest
   ;;
 
   (* Given a path [p] relative to the workspace root, [get_merlin_files_paths p]
@@ -114,6 +116,7 @@ end = struct
   module Merlin = Dune_rules.Merlin
 
   let load_merlin_file file =
+    let lookup = Merlin.Processed.file file in
     (* We search for an appropriate merlin configuration in the current
        directory and its parents *)
     let rec find_closest path first_error = function
@@ -127,7 +130,7 @@ end = struct
         (match Merlin.Processed.load_file file_path with
          | Error msg -> find_closest path (Option.first_some first_error (Some msg)) files
          | Ok config ->
-           (match Merlin.Processed.get config ~file with
+           (match Merlin.Processed.get config ~file:lookup with
             | Some config -> Ok config
             | None -> find_closest path first_error files))
     in
@@ -172,16 +175,17 @@ end = struct
     match to_local file with
     | Error s -> Fiber.return (Error s)
     | Ok file ->
-      (match Dune_engine.Context_name.is_default selected_context with
-       | false ->
-         Fiber.return
-           (Ok (Path.Build.append_local (Context_name.build_dir selected_context) file))
-       | true ->
-         let+ workspace = Memo.run (Workspace.workspace ()) in
-         (match workspace.merlin_context with
-          | None -> Error "no merlin context configured"
-          | Some context ->
-            Ok (Path.Build.append_local (Context_name.build_dir context) file)))
+      let+ context =
+        match selected_context with
+        | Some _ -> Fiber.return selected_context
+        | None ->
+          let+ workspace = Memo.run (Workspace.workspace ()) in
+          workspace.merlin_context
+      in
+      (match context with
+       | None -> Error "no merlin context configured"
+       | Some context ->
+         Ok (Path.Build.append_local (Context_name.build_dir context) file))
   ;;
 
   let print_merlin_conf ~selected_context file =

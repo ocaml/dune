@@ -1,12 +1,11 @@
-# OxCaml-related devShells: `bootstrap-ox`, `ox-minimal`,
-# `ox-minimal-trunk`, and `ox`. All consume `nix/oxcaml.nix` for the
-# compiler + package-set wiring; only `ox-minimal-trunk` is impure
-# (needs `--impure` because of fetchGit main).
+# OxCaml-related devShells: `ox-minimal`, `ox-minimal-trunk`, and
+# `ox`. All consume `nix/oxcaml.nix` for the compiler + package-set
+# wiring; only `ox-minimal-trunk` is impure (needs `--impure` because
+# of fetchGit main).
 {
   pkgs,
   makeDuneDevShell,
   sourceDune,
-  INSIDE_NIX,
 }:
 
 let
@@ -32,18 +31,6 @@ let
   });
 in
 {
-  bootstrap-ox = pkgs.mkShell {
-    inherit INSIDE_NIX;
-    buildInputs = [
-      pkgs.gnumake
-      oxcaml-setup.compiler
-    ];
-    meta.description = ''
-      Provides a minimal shell environment with OxCaml in order to
-      test the bootstrapping script.
-    '';
-  };
-
   ox-minimal = makeDuneDevShell {
     includeTestDeps = false;
     packageOverrides =
@@ -62,9 +49,11 @@ in
   # `main` branch. Doubles as the trunk-build smoke test:
   # `.github/workflows/revdeps-dev-build.yml` runs
   #   nix develop .#ox-minimal-trunk --impure -c true
-  # which forces the trunk compiler to build while keeping the rest
-  # of the closure to the same minimal set as `ox-minimal`. Requires
-  # `--impure` because the fetchGit ref moves.
+  # to build the trunk compiler, then
+  #   nix develop .#ox-minimal-trunk --impure -c make test-bootstrap
+  # to bootstrap Dune with it, keeping the rest of the closure to the
+  # same minimal set as `ox-minimal`. Requires `--impure` because the
+  # fetchGit ref moves.
   ox-minimal-trunk = makeDuneDevShell {
     includeTestDeps = false;
     packageOverrides =
@@ -97,20 +86,24 @@ in
   ox = makeDuneDevShell {
     excludeTestNativeBuildInputs = [ "opam" ];
     excludeOcamlLibs = [
-      "mdx"
+      "lwd"
       "merlin"
+      "nottui"
+      "notty-community"
       "ocaml-index"
-      "ocaml-lsp-server"
       "ppx_quick_test"
+      "sherlodoc"
+      "utop"
     ];
-    extraBuildInputs =
-      pkgs:
-      [ pkgs.tree ]
-      ++ (with pkgs.ocamlPackages; [
-        js_of_ocaml
-        js_of_ocaml-compiler
-        wasm_of_ocaml-compiler
-      ]);
+    shards = [
+      "js"
+      "wasm"
+      "odoc"
+      "menhir"
+      "ctypes"
+      "cinaps"
+    ];
+    extraBuildInputs = pkgs: [ pkgs.tree ];
     packageOverrides =
       oself: osuper:
       (oxcaml-setup.packageSet oself osuper)

@@ -1,0 +1,121 @@
+Test basic cache store/restore functionality in the default [hardlink] mode.
+
+Dune supports setting the cache directory in two ways, via the [XDG_CACHE_HOME]
+variable, and via the [DUNE_CACHE_ROOT] variable. Here we test the former.
+
+  $ export XDG_CACHE_HOME=$(dune_cmd native-path $PWD/.xdg-cache)
+  $ setup_xdg_runtime_dir
+
+  $ setup_basic_shared_cache_project default
+
+Test that after the build, the generated targets are shared with their cache
+entries. The source copy is a build-system primitive and is not shared with the
+cache.
+
+Build target1 with cache tracing enabled. We expect to see both workspace-local
+and shared cache misses, because we've never built target1 before.
+
+  $ export DUNE_TRACE=cache
+  $ dune build --config-file=config target1
+
+All cache metadata is read-only.
+
+  $ find .xdg-cache/dune/db/meta -type f \
+  >   -exec dune_cmd stat permissions {} \; | cut -c1 | sort -u
+  4
+
+Verify we see cache miss events for the generated target in the trace:
+
+  $ dune trace cat | jq_dune -s 'cacheMissesMatching("target1")'
+  {
+    "name": "workspace_local_miss",
+    "target": "_build/default/target1",
+    "reason": "never seen this target before"
+  }
+  {
+    "name": "miss",
+    "target": "_build/default/target1",
+    "reason": "not found in cache"
+  }
+  $ dune trace cat | jq_dune -s '
+  > [ .[] | cacheMisses | select((.args.target // .args.head) == "_build/default/source") ]
+  > | length'
+  0
+
+  $ dune_cmd stat hardlinks _build/default/source
+  1
+  $ dune_cmd stat hardlinks _build/default/target1
+  2
+  $ dune_cmd stat hardlinks _build/default/target2
+  2
+  $ dune_cmd exists _build/default/beacon
+  true
+
+Test that rebuilding works. Now we expect to see only workspace-local cache
+misses, because we've cleaned _build/default but not the shared cache.
+
+  $ rm -rf _build/
+  $ dune build --config-file=config target1
+
+Verify we see only workspace-local miss events for the generated target (shared
+cache hits should not appear as misses):
+
+  $ dune trace cat | jq_dune -s 'cacheMissesMatching("target1")'
+  {
+    "name": "workspace_local_miss",
+    "target": "_build/default/target1",
+    "reason": "never seen this target before"
+  }
+  $ dune trace cat | jq_dune -s '
+  > [ .[] | cacheMisses | select((.args.target // .args.head) == "_build/default/source") ]
+  > | length'
+  0
+
+  $ dune_cmd stat hardlinks _build/default/source
+  1
+  $ dune_cmd stat hardlinks _build/default/target1
+  2
+  $ dune_cmd stat hardlinks _build/default/target2
+  2
+  $ dune_cmd exists _build/default/beacon
+  false
+  $ cat _build/default/source
+  \_o< COIN
+  $ cat _build/default/target1
+  \_o< COIN
+  $ cat _build/default/target2
+  \_o< COIN
+  \_o< COIN
+
+Test that the zero build is indeed a zero build (nothing should be rebuilt).
+No cache misses should appear in the trace.
+
+  $ dune build --config-file=config target1
+
+  $ dune trace cat | jq_dune -s '[ .[] | cacheMisses ] | length'
+  0
+
+Test that the cache stores all historical build results.
+
+  $ setup_shared_cache_history_project
+  $ cp dune-v1 dune
+  $ dune build --config-file=config t2
+  running
+  running
+  $ cat _build/default/t2
+  v1
+  v1
+  $ cp dune-v2 dune
+  $ dune build --config-file=config t2
+  running
+  running
+  $ cat _build/default/t2
+  v2
+  v2
+  $ cp dune-v1 dune
+  $ dune build --config-file=config t2
+  $ cat _build/default/t1
+  v1
+  $ cat _build/default/t2
+  v1
+  v1

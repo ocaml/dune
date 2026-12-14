@@ -17,9 +17,22 @@
  (action
   (with-stdout-to
    %{target}
-   (run ../../ci/update_version.exe workflow.yml.in))))
+   (run ../../ci/update_version.exe --variant pr workflow.yml.in))))
 
 (rule
  (aliases runtest)
  (action
   (diff workflow.yml workflow.yml.gen)))
+
+(rule
+ (deps workflow.yml.in)
+ (target workflow-main.yml.gen)
+ (action
+  (with-stdout-to
+   %{target}
+   (run ../../ci/update_version.exe --variant main workflow.yml.in))))
+
+(rule
+ (aliases runtest)
+ (action
+  (diff workflow-main.yml workflow-main.yml.gen)))

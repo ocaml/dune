@@ -105,7 +105,7 @@ let link_even_if_there_are_too_many_links_already ~src ~dst =
       ~f:(function
       | Error e -> raise e
       | Ok temp_file ->
-        Io.copy_file ~overwrite:true ~src ~dst:temp_file ();
+        Io.copy_file_exn ~overwrite:true ~src ~dst:temp_file ();
         (* This replaces [src], which has too many links already, with a fresh
            copy we've just created in the [temp_file]. *)
         let src = Path.to_string src in
@@ -129,7 +129,7 @@ let store_targets_to ~temp_dir ~(targets : _ Targets.Produced.t) ~mode : unit Or
   let portable_hardlink_or_copy =
     match (mode : Mode.t) with
     | Hardlink -> Io.portable_hardlink ~overwrite:true
-    | Copy -> fun ~src ~dst -> Io.copy_file ~overwrite:true ~src ~dst ()
+    | Copy -> fun ~src ~dst -> Io.copy_file_exn ~overwrite:true ~src ~dst ()
   in
   Result.try_with (fun () ->
     (* CR-someday rleshchinskiy: We recreate the directory structure here but it might be
@@ -288,8 +288,13 @@ module File_restore = struct
   ;;
 
   let copy ~src ~dst =
-    (try Io.copy_file ~overwrite:true ~src ~dst () with
-     | Sys_error _ -> raise_notrace (E Not_found_in_cache));
+    (match Io.copy_file ~overwrite:true ~src ~dst () with
+     | Ok () -> ()
+     | Error `Src_missing -> raise_notrace (E Not_found_in_cache)
+     | Error `Src_is_a_dir ->
+       raise_notrace (E (Error (Failure "cache entry is a directory")))
+     | Error `Dst_is_a_dir -> raise_notrace (E (Error (Failure "target is a directory")))
+     | Error (`Src_error exn | `Other exn) -> raise_notrace (E (Error exn)));
     let src = Path.to_string src in
     match Unix.stat src with
     | exception Unix.Unix_error _ -> ()
@@ -314,10 +319,12 @@ module File_restore = struct
       let target = Path.Build.append_local artifacts.root file in
       let dst = Path.build target in
       let src = Lazy.force (Layout.file_path ~file_digest) in
-      (match mode with
-       | Hardlink -> hardlink ~src ~dst
-       | Copy -> copy ~src ~dst);
-      Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target))
+      (* Registered before the restore, so that a restore that fails partway
+         does not leave a partial file behind. *)
+      Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target));
+      match mode with
+      | Hardlink -> hardlink ~src ~dst
+      | Copy -> copy ~src ~dst
     in
     try Targets.Produced.iteri artifacts ~f:mk_file ~d:mk_dir with
     | exn ->

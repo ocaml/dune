@@ -1,0 +1,7 @@
+(executable
+ (name main)
+ (public_name dune-monitor)
+ (package dune-monitor)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries dune_monitor lwt.unix unix))

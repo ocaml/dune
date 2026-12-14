@@ -162,7 +162,7 @@ end = struct
               (Path.to_absolute_filename full_path)
           ]
       else (
-        match Io.with_lexbuf_from_file ~f:Dune_lang.Format.parse full_path with
+        match Io.with_lexbuf_from_file_exn ~f:Dune_lang.Format.parse full_path with
         | Dune_lang.Format.Sexps content -> content
         | Dune_lang.Format.OCaml_syntax _ ->
           User_error.raise

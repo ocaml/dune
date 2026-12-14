@@ -13,7 +13,7 @@ module Where =
       end
     end)
     (struct
-      let read_file f = Io.String_path.read_file f
+      let read_file f = Result.try_with (fun () -> Io.String_path.read_file_exn f)
 
       let analyze_path s =
         match (Unix.stat s).st_kind with

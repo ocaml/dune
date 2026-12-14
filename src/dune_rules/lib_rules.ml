@@ -564,7 +564,6 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
   let sctx = Compilation_context.super_context cctx in
   let dir = Compilation_context.dir cctx in
   let scope = Compilation_context.scope cctx in
-  let* requires_compile = Compilation_context.requires_compile cctx in
   let lib_config = (Compilation_context.ocaml cctx).lib_config in
   let top_sorted_modules =
     let impl_only = Modules.With_vlib.impl_only modules in
@@ -606,6 +605,7 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
     Memo.when_
       (Library.has_foreign lib || List.is_non_empty vlib_stubs_o_files)
       (fun () ->
+         let* requires_compile = Compilation_context.requires_compile cctx in
          build_stubs
            lib
            ~cctx
@@ -630,8 +630,7 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
   and+ () =
     Unused_libs_rules.gen_rules_for_context cctx compile_info ~loc:lib.buildable.loc
   and+ merlin =
-    let+ requires_hidden = Compilation_context.requires_hidden cctx
-    and+ parameters = Compilation_context.parameters cctx in
+    let+ parameters = Compilation_context.parameters cctx in
     let flags = Compilation_context.flags cctx in
     let preprocess =
       match for_ with
@@ -639,8 +638,8 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
       | Melange -> lib.buildable.melange_preprocess
     in
     Merlin.make
-      ~requires_compile
-      ~requires_hidden
+      ~requires_compile:(Compilation_context.requires_compile cctx)
+      ~requires_hidden:(Compilation_context.requires_hidden cctx)
       ~stdlib_dir:lib_config.stdlib_dir
       ~flags
       ~modules

@@ -8,6 +8,7 @@
 
 {
   rocq = makeDuneDevShell {
+    shards = [ ];
     extraOCamlOverlays = [
       (oself: osuper: {
         rocq-core = pkgs.rocqPackages_9_2.rocq-core.override {
@@ -33,6 +34,7 @@
   };
 
   rocq-native = makeDuneDevShell {
+    shards = [ ];
     extraOCamlOverlays = [
       (oself: osuper: {
         rocq-core-native =

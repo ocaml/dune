@@ -49,7 +49,7 @@ end = struct
       ~combine:Path.Set.union
       ~f:(fun (dep : Dep.t) ->
         match dep with
-        | File p -> Memo.return (Path.Set.singleton p)
+        | File p | Unstaged_file p -> Memo.return (Path.Set.singleton p)
         | File_selector g ->
           let+ filenames = Build_system.eval_pred g in
           (* Alas, we can't use filename sets here because we end up putting paths coming

@@ -3,19 +3,18 @@
  (deps
   %{bin:node}
   %{bin:js_of_ocaml}
-  (package js_of_ocaml))
- (alias runtest-js))
+  (package js_of_ocaml)))
 
 (cram
  (applies_to simple.t no-check-prim.t)
  (deps
-  (source_tree ../js-compiler-fixtures/technologic/common)
-  (source_tree ../js-compiler-fixtures/technologic/js)))
+  (source_tree ../../utils/js-compiler-fixtures/technologic/common)
+  (source_tree ../../utils/js-compiler-fixtures/technologic/js)))
 
 (cram
  (applies_to jsoo-config.t jsoo-config-effects.t)
  (deps
-  (source_tree ../js-compiler-fixtures/config)))
+  (source_tree ../../utils/js-compiler-fixtures/config)))
 
 (cram
  (applies_to inline-tests.t)

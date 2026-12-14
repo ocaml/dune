@@ -135,9 +135,7 @@ let run_server ?(watch_mode_args = [ "--passive-watch-mode" ]) ?env ~root_dir ()
 
 let dune_build client what =
   printfn "Building %s" what;
-  let+ res =
-    request_exn client (Dune_rpc.Decl.Request.witness Dune_rpc_impl.Decl.build) [ what ]
-  in
+  let+ res = request_exn client Request.build [ what ] in
   match res with
   | Error e ->
     Format.eprintf

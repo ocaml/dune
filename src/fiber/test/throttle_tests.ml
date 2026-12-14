@@ -239,3 +239,63 @@ let%expect_test "throttle releases slots after errors" =
     running: 0
     () |}]
 ;;
+
+let%expect_test "run_cancellable cancels queued waiter while slot is held" =
+  let throttle = Fiber.Throttle.create 1 in
+  let cancel = Fiber.Cancel.create () in
+  let holder_started = Fiber.Ivar.create () in
+  let queued_cancelled = Fiber.Ivar.create () in
+  Scheduler.run
+    (Fiber.all_concurrently_unit
+       [ Fiber.Throttle.run throttle ~size:1 ~f:(fun () ->
+           let* () = Fiber.Ivar.fill holder_started () in
+           let+ () = Fiber.Ivar.read queued_cancelled in
+           printfn "holder finishing (running: %d)" (Fiber.Throttle.running throttle))
+       ; (let* () = Fiber.Ivar.read holder_started in
+          let* res =
+            Fiber.Throttle.run_cancellable
+              throttle
+              ~size:1
+              ~cancellation:cancel
+              ~f:(fun () ->
+                print_endline "BUG: cancelled job ran";
+                Fiber.return ())
+          in
+          printfn
+            "queued result: %s"
+            (match res with
+             | `Ok () -> "ok"
+             | `Cancelled -> "cancelled");
+          Fiber.Ivar.fill queued_cancelled ())
+       ; (let* () = Fiber.Ivar.read holder_started in
+          let* () = Scheduler.yield () in
+          Fiber.Cancel.fire cancel)
+       ]);
+  printfn "running after all: %d" (Fiber.Throttle.running throttle);
+  [%expect
+    {|
+    queued result: cancelled
+    holder finishing (running: 1)
+    running after all: 0 |}]
+;;
+
+let%expect_test "run_cancellable succeeds on uncontended fast path" =
+  let throttle = Fiber.Throttle.create 1 in
+  let cancel = Fiber.Cancel.create () in
+  let res =
+    Scheduler.run
+      (Fiber.Throttle.run_cancellable throttle ~size:1 ~cancellation:cancel ~f:(fun () ->
+         printfn "inside (running: %d)" (Fiber.Throttle.running throttle);
+         Fiber.return 42))
+  in
+  printfn
+    "result: %s, running: %d"
+    (match res with
+     | `Ok n -> Int.to_string n
+     | `Cancelled -> "cancelled")
+    (Fiber.Throttle.running throttle);
+  [%expect
+    {|
+    inside (running: 1)
+    result: 42, running: 0 |}]
+;;

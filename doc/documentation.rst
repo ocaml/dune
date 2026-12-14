@@ -160,9 +160,10 @@ Passing Options to ``odoc``
 See :doc:`/reference/dune/env` for more details on the ``(env ...)``
 stanza. ``<optional-fields>`` are:
 
-- ``(warnings <mode>)`` specifies how warnings should be handled. ``<mode>``
-  can be: ``fatal`` or ``nonfatal``. The default value is ``nonfatal``. This
-  field is available since Dune 2.4.0 and requires odoc_ 1.5.0.
+.. describe:: (warnings <mode>)
+
+   Controls whether odoc_ warnings fail the build for the selected profile.
+   ``<mode>`` can be ``fatal`` or ``nonfatal`` (the default).
 
 .. _odoc: https://github.com/ocaml-doc/odoc
 

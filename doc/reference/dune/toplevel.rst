@@ -1,10 +1,8 @@
 toplevel
 --------
 
-The ``toplevel`` stanza allows one to define custom toplevels. Custom toplevels
-automatically load a set of specified libraries and are runnable like normal
-executables. The ``name`` field must be a nonempty filename without directory
-components. Example:
+The ``toplevel`` stanza defines a custom OCaml toplevel. For example, this
+stanza creates ``tt.exe`` with the ``str`` library loaded at startup:
 
 .. code:: dune
 
@@ -12,13 +10,26 @@ components. Example:
     (name tt)
     (libraries str))
 
-This will create a toplevel with the ``str`` library loaded. We may build and
-run this toplevel with:
+To build and run it from the directory containing the ``dune`` file:
 
 .. code:: console
 
    $ dune exec ./tt.exe
 
-``(preprocess (pps ...))`` is the same as the ``(preprocess (pps ...))`` field
-of :doc:`library`. Currently, ``action`` and ``future_syntax`` are not
-supported in the toplevel.
+.. describe:: (name <name>)
+
+   Required. Dune builds ``<name>.exe``. The name must be a nonempty
+   filename without directory components. Neither ``.`` nor ``..`` is valid.
+
+.. describe:: (libraries <library names>)
+
+   Lists additional libraries to load at startup. The list is empty by
+   default. It accepts only library names, not ``select`` or ``re_export``
+   forms.
+
+.. describe:: (preprocess <preprocess-spec>)
+
+   Both ``(pps ...)`` and ``(staged_pps ...)`` apply PPX rewriters to
+   toplevel input. They use the same syntax as in :doc:`library`.
+   The default is ``no_preprocessing``. The ``toplevel`` stanza does not
+   support ``action``, ``future_syntax``, or ``per-module``.

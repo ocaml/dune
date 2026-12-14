@@ -1,0 +1,4 @@
+(cram
+ (applies_to rpc-client-errors.t)
+ (enabled_if
+  (<> %{ocaml-config:system} win)))

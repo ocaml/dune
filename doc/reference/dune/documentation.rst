@@ -11,20 +11,23 @@ comments.
 
 Where ``<optional-fields>`` are:
 
-- ``(package <name>)`` defines the package this documentation should be attached
-  to. If this is absent, Dune will try to infer it based on the location of the
-  stanza.
+.. describe:: (package <name>)
 
-- ``(mld_files <arg>)``: the ``<arg>`` field follows the
-  :doc:`/reference/ordered-set-language`. This is a set of extensionless MLD file
-  basenames attached to the package, where ``:standard`` refers to all the
-  ``.mld`` files in the stanza's directory.
+   Specifies the package to attach the documentation to. You can omit this
+   field only if the project defines exactly one package.
 
-- ``(files <arg>)``: the ``files`` field accepts the same arguments as the one
-  from the :ref:`install stanza <including-files-install-stanza>`. It allows to
-  install ``mld`` files as well as asset files, and specify where they are in the
-  hierarchy of documentation (with the ``as`` and ``with_prefix`` keyword). Note
-  that dune supports installing those files, but not yet building the
-  documentation with a non-flat hierarchy, or with non-mld files.
+.. describe:: (mld_files <arg>)
+
+   Selects manual pages using the :doc:`/reference/ordered-set-language`.
+   Give file basenames without the ``.mld`` extension. The default,
+   ``:standard``, selects all ``.mld`` files in the stanza's directory.
+
+.. describe:: (files <arg>)
+
+   Installs ``.mld`` files and assets using the same arguments as the
+   :ref:`install stanza <including-files-install-stanza>`. Use ``as`` and
+   ``with_prefix`` to specify their location in the documentation hierarchy.
+   Dune can install these files, but it can only build documentation from
+   ``.mld`` files in a flat hierarchy.
 
 For more information, see :ref:`documentation`.

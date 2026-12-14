@@ -23,6 +23,58 @@ let%expect_test "turn on and shutdown" =
     shutting down |}]
 ;;
 
+let%expect_test "server_info reports server config, contexts, and clients" =
+  let test () =
+    Io.String_path.write_file_exn
+      "dune-workspace"
+      "(lang dune 3.0)\n(profile release)\n(context default)\n";
+    with_dune_watch
+      ~watch_mode_args:
+        [ "--passive-watch-mode"; "-j"; "3"; "--auto-promote"; "--stop-on-first-error" ]
+      (fun _pid ->
+         run_client (fun client ->
+           let* req = Client.Versioned.prepare_request client Request.server_info in
+           let req =
+             match req with
+             | Ok req -> req
+             | Error e -> raise (Dune_rpc.Version_error.E e)
+           in
+           let+ res = Client.request client req () in
+           match res with
+           | Error e -> printfn "Error: %s" (Dyn.to_string (Response.Error.to_dyn e))
+           | Ok info ->
+             let watch_mode =
+               match info.watch_mode with
+               | `Eager -> "eager"
+               | `Passive -> "passive"
+               | `None -> "none"
+             in
+             let contexts =
+               List.map
+                 info.contexts
+                 ~f:(fun { Dune_rpc.Server_info.Context.name; profile } ->
+                   sprintf "%s(%s)" name profile)
+               |> String.concat ~sep:", "
+             in
+             let clients = String.concat ~sep:", " info.clients in
+             printfn "watch_mode=%s" watch_mode;
+             printfn "concurrency=%d" info.concurrency;
+             printfn "auto_promote=%b" info.auto_promote;
+             printfn "stop_on_first_error=%b" info.stop_on_first_error;
+             printfn "contexts=%s" contexts;
+             printfn "clients=%s" clients))
+  in
+  run test;
+  [%expect
+    {|
+    watch_mode=passive
+    concurrency=3
+    auto_promote=true
+    stop_on_first_error=true
+    contexts=default(release)
+    clients=test |}]
+;;
+
 let files = List.iter ~f:(fun (f, contents) -> Io.String_path.write_file_exn f contents)
 
 let on_diagnostic_event ids diagnostics =
@@ -1038,4 +1090,49 @@ let%expect_test "cyclic dependency error" =
         ]
       ]
       |}])
+;;
+
+let%expect_test "get and set live concurrency" =
+  let show_concurrency label = function
+    | Error (e : Response.Error.t) ->
+      printfn
+        "%s: error (%s): %s"
+        label
+        (match e.kind with
+         | Invalid_request -> "invalid_request"
+         | Code_error -> "code_error"
+         | Connection_dead -> "connection_dead")
+        e.message
+    | Ok n -> printfn "%s: -j=%d" label n
+  in
+  let test () =
+    files [ "dune-project", "(lang dune 3.10)" ];
+    with_dune_watch ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2" ] (fun _pid ->
+      run_client (fun client ->
+        let* r = request_exn client Request.get_concurrency () in
+        show_concurrency "initial" r;
+        let* r = request_exn client Request.set_concurrency 4 in
+        show_concurrency "set 4" r;
+        let* r = request_exn client Request.get_concurrency () in
+        show_concurrency "after set 4" r;
+        let* r = request_exn client Request.set_concurrency 0 in
+        show_concurrency "invalid 0" r;
+        let* r = request_exn client Request.set_concurrency (-2) in
+        show_concurrency "invalid -2" r;
+        let* r = request_exn client Request.get_concurrency () in
+        show_concurrency "after invalid" r;
+        let* r = request_exn client Request.set_concurrency 1 in
+        show_concurrency "set 1" r;
+        Fiber.return ()))
+  in
+  run test;
+  [%expect
+    {|
+    initial: -j=2
+    set 4: -j=4
+    after set 4: -j=4
+    invalid 0: error (invalid_request): Invalid concurrency 0: must be at least 1.
+    invalid -2: error (invalid_request): Invalid concurrency -2: must be at least 1.
+    after invalid: -j=4
+    set 1: -j=1 |}]
 ;;

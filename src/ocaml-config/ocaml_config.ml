@@ -298,7 +298,7 @@ module Vars = struct
   ;;
 
   let load_makefile_config file =
-    let lines = Io.lines_of_file file in
+    let lines = Io.lines_of_file_exn file in
     List.filter_map lines ~f:(fun line ->
       let line = String.trim line in
       if line = "" || line.[0] = '#' then None else String.lsplit2 line ~on:'=')

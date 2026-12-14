@@ -12,7 +12,9 @@ ssize_t write(int fd, const void *buf, size_t len) {
   if (!real_write) real_write = dlsym(RTLD_NEXT, "write");
 
   /* Match the event header, not a process event's exit-status argument. */
-  const char *event = getenv("DUNE_TRACE_FAIL_AT_EXIT")
+  const char *event = getenv("DUNE_TRACE_FAIL_AT_INIT")
+      ? "(6:config4:init"
+      : getenv("DUNE_TRACE_FAIL_AT_EXIT")
       ? "(6:config4:exit"
       : "(7:process15:signal_received";
   if (memmem(buf, len, event, strlen(event))) {

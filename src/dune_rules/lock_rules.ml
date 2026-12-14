@@ -319,95 +319,12 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
   Gen_rules.make ~directory_targets rules
 ;;
 
-let copy_lock_dir ~target ~lock_dir ~deps ~files =
-  let open Action_builder.O in
-  Action_builder.deps deps
-  >>> (Path.Set.to_list_map files ~f:(fun src ->
-         let dst =
-           Path.drop_prefix_exn src ~prefix:lock_dir |> Path.Build.append_local target
-         in
-         Action.progn [ Action.mkdir (Path.Build.parent_exn dst); Action.copy src dst ])
-       |> Action.concurrent
-       |> Action.Full.make
-       |> Action_builder.return)
-  |> Action_builder.with_targets
-       ~targets:
-         (Targets.create
-            ~files:Path.Build.Set.empty
-            ~dirs:(Path.Build.Set.singleton target))
-;;
-
-let scan_lock_directory =
-  let rec scan dir =
-    let open Memo.O in
-    Fs_memo.dir_contents dir
-    >>= function
-    | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
-    | Error unix_error ->
-      User_error.raise
-        [ Pp.textf
-            "Failed to read directory %s:"
-            (Path.Outside_build_dir.to_string_maybe_quoted dir)
-        ; Unix_error.Detailed.pp unix_error
-        ]
-    | Ok entries ->
-      Fs_memo.Dir_contents.to_list entries
-      |> Memo.map_reduce
-           ~empty:Path.Set.empty
-           ~combine:Path.Set.union
-           ~f:(fun (entry, kind) ->
-             let path = Path.Outside_build_dir.relative_fname dir entry in
-             match (kind : File_kind.t) with
-             | S_REG -> Memo.return (Path.Set.singleton (Path.outside_build_dir path))
-             | S_DIR -> scan path
-             | kind ->
-               User_error.raise
-                 [ Pp.textf
-                     "Lock directory contains file %S with unsupported kind %S"
-                     (Path.Outside_build_dir.to_string_maybe_quoted path)
-                     (File_kind.to_string kind)
-                 ])
-  in
-  fun lock_dir_path ->
-    let+ files = scan lock_dir_path in
-    Dep.Set.of_source_files ~files ~empty_directories:Path.Set.empty, files
-;;
-
-let setup_copy_rules ~dir:target ~lock_dir =
-  let+ deps, files = scan_lock_directory lock_dir in
-  let directory_targets, rules =
-    match Path.Set.is_empty files with
-    | true -> Path.Build.Map.empty, Rules.empty
-    | false ->
-      let directory_targets = Path.Build.Map.singleton target Loc.none in
-      let { Action_builder.With_targets.build; targets } =
-        copy_lock_dir ~target ~lock_dir:(Path.outside_build_dir lock_dir) ~deps ~files
-      in
-      let rule = Rule.make ~targets build in
-      directory_targets, Rules.of_rules [ rule ]
-  in
-  Gen_rules.make ~directory_targets (Memo.return rules)
-;;
-
 let setup_lock_rules_with_source (workspace : Workspace.t) ~dir ~lock_dir =
-  let* source =
-    let lock_dir = Path.Source.append_local workspace.dir lock_dir in
-    let+ exists = Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir lock_dir) in
-    match exists with
-    | true -> `Source_tree lock_dir
-    | false -> `Generated
-  in
-  match source with
-  | `Source_tree lock_dir ->
-    let dir = Path.Build.append_source dir lock_dir in
-    setup_copy_rules ~dir ~lock_dir:(Path.Outside_build_dir.In_source_dir lock_dir)
-  | `Generated -> Memo.return (setup_lock_rules ~dir ~lock_dir)
-;;
-
-let setup_tool_lock_rules ~dir name =
-  let dir = Path.Build.relative dir (Dune_pkg.Tool_name.to_string name) in
-  let lock_dir = Path.Outside_build_dir.External (Lock_dir.tool_external_lock_dir name) in
-  setup_copy_rules ~dir ~lock_dir
+  let lock_dir_src = Path.Source.append_local workspace.dir lock_dir in
+  Fs_memo.dir_exists (Path.Outside_build_dir.In_source_dir lock_dir_src)
+  >>| function
+  | true -> Gen_rules.no_rules
+  | false -> setup_lock_rules ~dir ~lock_dir
 ;;
 
 let setup_rules ~components ~dir =
@@ -422,16 +339,8 @@ let setup_rules ~components ~dir =
       let+ lock_rule = setup_lock_rules_with_source workspace ~dir ~lock_dir in
       Gen_rules.combine rules lock_rule)
   | ".lock" :: _ :: _ -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
-  | [ ".dev-tool-locks" ] ->
-    let* names = Lock_dir.tool_names () in
-    Memo.List.fold_left
-      (Dune_pkg.Tool_name.Set.to_list names)
-      ~init:empty
-      ~f:(fun rules name ->
-        let+ tool_rules = setup_tool_lock_rules ~dir name in
-        Gen_rules.combine rules tool_rules)
   | [] ->
-    let sub_dirs = [ Filename.lock_dir_basename; Filename.dev_tool_locks_dir_basename ] in
+    let sub_dirs = [ Filename.lock_dir_basename ] in
     let build_dir_only_sub_dirs =
       Gen_rules.Build_only_sub_dirs.singleton ~dir @@ Subdir_set.of_list sub_dirs
     in

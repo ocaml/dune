@@ -345,7 +345,7 @@ module File_ops_real (W : sig
       else Mode.create ~user:(read + write) ~group:read ~other:read ()
     in
     let chmod _ = mode in
-    let plain_copy () = Io.copy_file ~overwrite:true ~chmod ~src ~dst () in
+    let plain_copy () = Io.copy_file_exn ~overwrite:true ~chmod ~src ~dst () in
     match kind with
     | Substitute -> Artifact_substitution.copy_file ~conf ~src ~dst ~chmod ()
     | Special sf ->
@@ -669,11 +669,7 @@ let run
           ])
     else None
   in
-  let verbosity =
-    match config.display with
-    | Simple display -> display.verbosity
-    | Tui -> Quiet
-  in
+  let verbosity = config.display.verbosity in
   let open Fiber.O in
   let (module Ops) = file_operations ~verbosity ~dry_run ~workspace in
   let files_deleted_in = ref Path.Set.empty in

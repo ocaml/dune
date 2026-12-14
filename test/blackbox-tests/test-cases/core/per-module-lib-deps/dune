@@ -1,0 +1,4 @@
+(cram
+ (applies_to cross-lib-pps-runtime-no-ocamldep-barrier.t)
+ (deps
+  (package ppxlib)))

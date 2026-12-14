@@ -13,12 +13,6 @@
   dune_engine
   dune_scheduler
   fiber
-  memo
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+  memo)
  (preprocess
   (pps ppx_expect)))

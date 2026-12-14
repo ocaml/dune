@@ -112,46 +112,54 @@ let collect_entries sctx =
   let open Memo.O in
   let* dune_files = Dune_load.dune_files (Context.name ctx) in
   Dune_file.fold_static_stanzas dune_files ~init:[] ~f:(fun dune_file stanza acc ->
-    let dir =
-      Path.Build.append_source (Context.build_dir ctx) (Dune_file.dir dune_file)
+    let stanza =
+      match Stanza.repr stanza with
+      | Library.T lib when Buildable.has_foreign_stubs lib.buildable ->
+        Some (`Library lib)
+      | (Executables.T exes | Tests.T { exes; _ })
+        when Buildable.has_foreign_stubs exes.buildable -> Some (`Executables exes)
+      | Foreign_library.T lib -> Some (`Foreign_library lib)
+      | _ -> None
     in
-    (let* expander = Super_context.expander sctx ~dir
-     and* dir_contents = Dir_contents.get sctx ~dir
-     and* scope = Scope.DB.find_by_dir dir in
-     let* foreign_sources = Dir_contents.foreign_sources dir_contents in
-     match Stanza.repr stanza with
-     | Library.T lib when Buildable.has_foreign_stubs lib.buildable ->
-       Foreign_sources.for_lib_opt foreign_sources ~name:(Library.best_name lib)
-       |> (function
-        | None -> Memo.return None
-        | Some sources ->
-          get_lib_requires ~dir ~scope lib
-          >>| fun requires ->
-          Some
-            (collect_from_foreign_sources
-               ~sctx
-               ~dir
-               ~expander
-               ~dir_contents
-               ~requires
-               sources))
-     | (Executables.T exes | Tests.T { exes; _ })
-       when Buildable.has_foreign_stubs exes.buildable ->
-       let requires = Resolve.return [] in
-       Foreign_sources.for_exes_opt
-         foreign_sources
-         ~first_exe:(snd (Nonempty_list.hd exes.names))
-       |> Option.map
-            ~f:(collect_from_foreign_sources ~sctx ~dir ~expander ~dir_contents ~requires)
-       |> Memo.return
-     | Foreign_library.T lib ->
-       let requires = Resolve.return [] in
-       Foreign_sources.for_archive_opt foreign_sources ~archive_name:lib.archive_name
-       |> Option.map
-            ~f:(collect_from_foreign_sources ~sctx ~dir ~expander ~dir_contents ~requires)
-       |> Memo.return
-     | _ -> Memo.return None)
-    :: acc)
+    match stanza with
+    | None -> acc
+    | Some stanza ->
+      let dir =
+        Path.Build.append_source (Context.build_dir ctx) (Dune_file.dir dune_file)
+      in
+      (let* expander = Super_context.expander sctx ~dir
+       and* dir_contents = Dir_contents.get sctx ~dir in
+       let* foreign_sources = Dir_contents.foreign_sources dir_contents in
+       let sources =
+         match stanza with
+         | `Library lib ->
+           Foreign_sources.for_lib_opt foreign_sources ~name:(Library.best_name lib)
+         | `Executables exes ->
+           Foreign_sources.for_exes_opt
+             foreign_sources
+             ~first_exe:(snd (Nonempty_list.hd exes.names))
+         | `Foreign_library lib ->
+           Foreign_sources.for_archive_opt foreign_sources ~archive_name:lib.archive_name
+       in
+       match sources with
+       | None -> Memo.return None
+       | Some sources ->
+         let+ requires =
+           match stanza with
+           | `Library lib ->
+             let* scope = Scope.DB.find_by_dir dir in
+             get_lib_requires ~dir ~scope lib
+           | `Executables _ | `Foreign_library _ -> Memo.return (Resolve.return [])
+         in
+         Some
+           (collect_from_foreign_sources
+              ~sctx
+              ~dir
+              ~expander
+              ~dir_contents
+              ~requires
+              sources))
+      :: acc)
   |> Memo.all_concurrently
   >>| List.filter_map ~f:Fun.id
 ;;
@@ -162,22 +170,20 @@ let gen_rules sctx =
   let* root_project = Dune_load.find_project ~dir:build_dir in
   if not (Dune_project.generate_compile_commands root_project)
   then Memo.return ()
-  else
-    let* entry_builders = collect_entries sctx in
-    if List.is_empty entry_builders
-    then Memo.return ()
-    else (
-      let gen_path = Path.Build.relative build_dir filename in
-      let mode = Rule.Mode.Promote { lifetime = Until_clean; into = None; only = None } in
-      let* () =
-        Action_builder.write_file_dyn
-          gen_path
-          (let open Action_builder.O in
-           let+ entries = Action_builder.all entry_builders >>| List.concat in
-           Json.to_string (`List (List.map entries ~f:entry_to_json)))
-        |> Super_context.add_rule sctx ~mode ~dir:build_dir
-      in
-      Rules.Produce.Alias.add_deps
-        (Alias.make Alias0.check ~dir:build_dir)
-        (Action_builder.path (Path.build gen_path)))
+  else (
+    let gen_path = Path.Build.relative build_dir filename in
+    let mode = Rule.Mode.Promote { lifetime = Until_clean; into = None; only = None } in
+    let* () =
+      Action_builder.write_file_dyn
+        gen_path
+        (let open Action_builder.O in
+         (* Source discovery can need the root rules, e.g. for copy_files. *)
+         let* entry_builders = Action_builder.of_memo (collect_entries sctx) in
+         let+ entries = Action_builder.all entry_builders >>| List.concat in
+         Json.to_string (`List (List.map entries ~f:entry_to_json)))
+      |> Super_context.add_rule sctx ~mode ~dir:build_dir
+    in
+    Rules.Produce.Alias.add_deps
+      (Alias.make Alias0.check ~dir:build_dir)
+      (Action_builder.path (Path.build gen_path)))
 ;;

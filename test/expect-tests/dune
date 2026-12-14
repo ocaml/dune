@@ -18,10 +18,6 @@
   dune_engine
   dune_scheduler
   dune_threaded_console
-  dune_tui
-  dune_notty
-  dune_nottui
-  dune_lwd
   dune_rules
   source
   fiber
@@ -30,12 +26,7 @@
   memo
   unix
   threads.posix
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+  base)
  (inline_tests)
  (preprocess
   (pps ppx_expect)))

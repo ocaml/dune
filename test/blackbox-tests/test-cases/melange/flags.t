@@ -156,16 +156,20 @@ support includes.
   >  (melange.compile_flags :standard (:include flags.sexp)))
   > EOF
 
+  $ show_compile_flags() {
+  >   dune trace cat | jq_dune -sc '
+  >   [.[] | processes
+  >    | select(.args.target_files // []
+  >             | any(endswith(".cmo") or endswith(".cmj")))
+  >    | {target: (.args.target_files
+  >                | map(select(endswith(".cmo") or endswith(".cmj")))
+  >                | first | basename),
+  >       flags: (.args.process_args | map(select(startswith("+"))))}]
+  >   | sort_by(.target)'
+  > }
+
   $ dune build foo.cma .foo.objs/melange/foo.cmj
-  $ dune trace cat | jq_dune -sc '
-  > [.[] | processes
-  >  | select(.args.target_files // []
-  >           | any(endswith(".cmo") or endswith(".cmj")))
-  >  | {target: (.args.target_files
-  >              | map(select(endswith(".cmo") or endswith(".cmj")))
-  >              | first | basename),
-  >     flags: (.args.process_args | map(select(startswith("+"))))}]
-  > | sort_by(.target)'
+  $ show_compile_flags
   [{"target":"foo.cmj","flags":["+43","+41","+42"]},{"target":"foo.cmo","flags":["+43"]}]
 
 The old spelling remains accepted but is deprecated from 3.26.
@@ -199,16 +203,21 @@ The new spelling requires Dune 3.26.
   $ make_melange_project 3.26 1.0
   $ echo 'let another = 43' >> foo.ml
   $ dune build foo.cma .foo.objs/melange/foo.cmj
-  $ dune trace cat | jq_dune -sc '
-  > [.[] | processes
-  >  | select(.args.target_files // []
-  >           | any(endswith(".cmo") or endswith(".cmj")))
-  >  | {target: (.args.target_files
-  >              | map(select(endswith(".cmo") or endswith(".cmj")))
-  >              | first | basename),
-  >     flags: (.args.process_args | map(select(startswith("+"))))}]
-  > | sort_by(.target)'
+  $ show_compile_flags
   [{"target":"foo.cmj","flags":["+41","+42"]},{"target":"foo.cmo","flags":["+43"]}]
+
+Changing only the included flags rebuilds the Melange artifact.
+
+  $ echo '(-w +44)' > flags.sexp
+  $ dune build foo.cma .foo.objs/melange/foo.cmj
+  $ show_compile_flags
+  [{"target":"foo.cmj","flags":["+41","+44"]}]
+
+Repeating the build without changes does not recompile either artifact.
+
+  $ dune build foo.cma .foo.objs/melange/foo.cmj
+  $ show_compile_flags
+  []
 
 Both fields in the same library or env configuration are rejected.
 

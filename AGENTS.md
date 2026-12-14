@@ -91,7 +91,6 @@ Dune is a self-hosting OCaml build system that uses itself to build itself.
   - `src/dune_pkg` - package management
   - `src/fiber` - async/concurrency library
   - `src/stdune` - dune's standard library
-  - `src/dune_tui` - terminal UI components
 - `test` - dune's test suite (`.t` files are cram tests)
 - `vendor` - 3rd party code pulled into dune
 

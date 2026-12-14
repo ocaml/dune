@@ -223,8 +223,14 @@ end
 module Artifact = struct
   open Ocaml
 
+  type melange =
+    | Cm_kind of Melange.Cm_kind.t
+    | Cmt
+    | Cmti
+
   type mod_ =
     | Cm_kind of Ocaml.Cm_kind.t
+    | Melange of melange
     | Cmt
     | Cmti
 
@@ -232,6 +238,9 @@ module Artifact = struct
     let open Dyn in
     function
     | Cm_kind x -> Ocaml.Cm_kind.to_dyn x
+    | Melange (Cm_kind x) -> variant "Melange" [ Melange.Cm_kind.to_dyn x ]
+    | Melange Cmt -> variant "Melange" [ variant "Cmt" [] ]
+    | Melange Cmti -> variant "Melange" [ variant "Cmti" [] ]
     | Cmt -> variant "Cmt" []
     | Cmti -> variant "Cmti" []
   ;;
@@ -240,11 +249,25 @@ module Artifact = struct
     | Mod of mod_
     | Lib of Mode.t
 
+  let compare_melange (x : melange) (y : melange) =
+    match x, y with
+    | Cm_kind x, Cm_kind y -> Melange.Cm_kind.compare x y
+    | Cm_kind _, _ -> Lt
+    | _, Cm_kind _ -> Gt
+    | Cmt, Cmt -> Eq
+    | Cmt, _ -> Lt
+    | _, Cmt -> Gt
+    | Cmti, Cmti -> Eq
+  ;;
+
   let compare_mod x y =
     match x, y with
     | Cm_kind x, Cm_kind y -> Ocaml.Cm_kind.compare x y
     | Cm_kind _, _ -> Lt
     | _, Cm_kind _ -> Gt
+    | Melange x, Melange y -> compare_melange x y
+    | Melange _, _ -> Lt
+    | _, Melange _ -> Gt
     | Cmt, Cmt -> Eq
     | Cmt, _ -> Lt
     | _, Cmt -> Gt
@@ -260,15 +283,27 @@ module Artifact = struct
   ;;
 
   let ext = function
-    | Mod Cmt -> Filename.Extension.cmt
-    | Mod Cmti -> Filename.Extension.cmti
+    | Mod (Cmt | Melange Cmt) -> Filename.Extension.cmt
+    | Mod (Cmti | Melange Cmti) -> Filename.Extension.cmti
     | Mod (Cm_kind cm_kind) -> Cm_kind.ext cm_kind
+    | Mod (Melange (Cm_kind cm_kind)) -> Melange.Cm_kind.ext cm_kind
     | Lib mode -> Mode.compiled_lib_ext mode
+  ;;
+
+  let name = function
+    | Mod (Melange (Cm_kind Cmj)) -> "cmj"
+    | Mod (Melange _) as artifact ->
+      "melange." ^ (ext artifact |> Filename.Extension.drop_dot)
+    | artifact -> ext artifact |> Filename.Extension.drop_dot
   ;;
 
   let all =
     Mod Cmt
     :: Mod Cmti
+    :: Mod (Melange (Cm_kind Cmi))
+    :: Mod (Melange (Cm_kind Cmj))
+    :: Mod (Melange Cmt)
+    :: Mod (Melange Cmti)
     :: (List.map ~f:(fun kind -> Mod (Cm_kind kind)) Cm_kind.all
         @ List.map ~f:(fun mode -> Lib mode) Mode.all)
   ;;
@@ -423,7 +458,7 @@ module Macro = struct
     | Pkg -> Ok "pkg"
     | Pkg_self -> Ok "pkg-self"
     | Ppx -> Ok "ppx"
-    | Artifact a -> Ok (Artifact.ext a |> Filename.Extension.drop_dot)
+    | Artifact a -> Ok (Artifact.name a)
   ;;
 end
 
@@ -652,18 +687,15 @@ module Env = struct
       }
   ;;
 
-  let os ?what ~version () =
-    List.map Var.Os.all ~f:(fun v -> Var.Os.to_string v, since ?what ~version (Var.Os v))
-  ;;
-
   let initial =
     let macros =
       let macro (x : Macro.t) = No_info x in
       let artifact x =
-        let name = Artifact.ext x |> Filename.Extension.drop_dot in
+        let name = Artifact.name x in
         let version =
           match x with
           | Mod Cmt | Mod Cmti -> 3, 21
+          | Mod (Melange _) -> 3, 26
           | _ -> 2, 0
         in
         name, since ~version (Macro.Artifact x)
@@ -695,6 +727,8 @@ module Env = struct
          ; "ocaml-config", macro Ocaml_config
          ; "env", since ~version:(1, 4) Macro.Env
          ; "melange.emit", since ~version:(3, 25) Macro.Melange_emit
+         ; ( "melange.cmj"
+           , since ~version:(3, 26) (Macro.Artifact (Mod (Melange (Cm_kind Cmj)))) )
          ; "ppx", since ~version:(3, 21) Macro.Ppx
          ; "pkg", since ~version:(3, 24) Macro.Pkg
          ; "rocq", macro Rocq_config
@@ -775,8 +809,11 @@ module Env = struct
         ; "git-sha", since ~version:(3, 24) Var.Git_sha
         ]
       in
-      String.Map.of_list_exn
-        (List.concat [ lowercased; uppercased; other; os ~version:(3, 20) () ])
+      let os =
+        List.map Var.Os.all ~f:(fun v ->
+          Var.Os.to_string v, since ~version:(3, 20) (Var.Os v))
+      in
+      String.Map.of_list_exn (List.concat [ lowercased; uppercased; other; os ])
     in
     fun ~stanza:syntax_version ~extensions ->
       let extensions =
@@ -786,19 +823,18 @@ module Env = struct
   ;;
 
   let package_enabled_if =
-    let syntax_version = 3, 21 in
-    let syntax_lang = Unreleased.syntax in
     let vars =
-      let os = os ~what:syntax_lang ~version:syntax_version () in
+      let os = List.map Var.Os.all ~f:(fun v -> Var.Os.to_string v, No_info (Var.Os v)) in
       (* CR-someday rgrinberg: This has to be disabled for multi context builds *)
-      ("architecture", No_info Var.Architecture) :: os
+      ("architecture", No_info Var.Architecture) :: os |> String.Map.of_list_exn
     in
-    { syntax_version = 0, 1
-    ; syntax_lang = Unreleased.syntax
-    ; vars = String.Map.of_list_exn vars
-    ; macros = String.Map.empty
-    ; extensions = Syntax.Map.singleton Unreleased.syntax syntax_version
-    }
+    fun ~stanza:syntax_version ->
+      { syntax_version
+      ; syntax_lang = Stanza.syntax
+      ; vars
+      ; macros = String.Map.empty
+      ; extensions = Syntax.Map.singleton Stanza.syntax syntax_version
+      }
   ;;
 
   let lt_renamed_input_file t =

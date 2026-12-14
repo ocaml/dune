@@ -1,3 +1,4 @@
+module Archive_driver = Archive_driver
 module Fetch = Fetch
 module Checksum = Checksum
 module Source = Source

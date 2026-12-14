@@ -5,8 +5,8 @@ let sandbox_dir = Path.Build.relative Path.Build.root ".sandbox"
 let max_live_sandboxes = 250
 let live_sandbox_throttle = lazy (Fiber.Throttle.create max_live_sandboxes)
 
-let with_live_sandbox_slot ~f =
-  Fiber.Throttle.run (Lazy.force live_sandbox_throttle) ~size:1 ~f
+let with_live_sandbox_slot ~cancellation ~f =
+  Scheduler.with_throttle ?cancellation (Lazy.force live_sandbox_throttle) ~size:1 ~f
 ;;
 
 let maybe_async f =
@@ -57,6 +57,7 @@ type real =
   ; corrections : Corrections.t
   ; mode : Sandbox_mode.some
   ; mutable deps : Path.Set.t
+  ; unstaged_deps : Path.Set.t
   ; mutex : Fiber.Mutex.t
   ; loc : Loc.t
   }
@@ -122,7 +123,7 @@ let link_function ~(mode : Sandbox_mode.some) =
     | Copy | Patch_back_source_tree ->
       (* We need to let the action modify its dependencies, so we copy
          dependencies and make them writable. *)
-      fun ~src ~dst -> Io.copy_file ~overwrite:false ~chmod:chmod_file ~src ~dst ()
+      fun ~src ~dst -> Io.copy_file_exn ~overwrite:false ~chmod:chmod_file ~src ~dst ()
     | Symlink ->
       (match Sys.win32 with
        | true -> win32_error mode
@@ -178,6 +179,19 @@ let rec is_covered paths path =
   | Some parent -> is_covered paths parent
 ;;
 
+let map_dep_path t p =
+  match t with
+  | No_sandbox _ -> p
+  | Sandboxed t ->
+    let path = Path.build p in
+    if
+      (not (Path.Set.is_empty t.unstaged_deps))
+      && is_covered t.unstaged_deps path
+      && not (is_covered t.deps path)
+    then p
+    else map_real_path t p
+;;
+
 let link_deps t ~deps =
   let link = Staged.unstage (link_function ~mode:t.mode) in
   Path.Set.iter deps ~f:(fun path ->
@@ -220,8 +234,9 @@ let add_deps t facts ~expand_aliases =
   match t with
   | No_sandbox _ -> Fiber.return ()
   | Sandboxed t ->
-    let dirs = Dep.Facts.necessary_dirs_for_sandboxing facts ~expand_aliases in
-    let deps = Dep.Facts.paths facts ~expand_aliases in
+    let { Dep.Facts.For_sandboxing.staged = deps; dirs; unstaged = _ } =
+      Dep.Facts.for_sandboxing facts ~expand_aliases
+    in
     Fiber.Mutex.with_lock t.mutex ~f:(fun () ->
       let open Fiber.O in
       let+ (_ : Time.t * Time.t * Time.Span.t option) =
@@ -336,6 +351,7 @@ let create_real
       ~rule_loc
       ~dirs
       ~deps
+      ~unstaged_deps
       ~rule_dir
       ~rule_digest
   =
@@ -348,6 +364,7 @@ let create_real
     { dir = sandbox_dir
     ; snapshot = None
     ; deps
+    ; unstaged_deps
     ; mutex = Fiber.Mutex.create ()
     ; mode
     ; loc = rule_loc
@@ -551,7 +568,19 @@ let destroy = function
       Dune_trace.Event.sandbox `Destroy ~start ~stop ~queued t.loc ~dir:t.dir)
 ;;
 
-let with_ ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest ~targets ~f =
+let with_
+      ~mode
+      ~cancellation
+      corrections
+      ~rule_loc
+      ~dirs
+      ~deps
+      ~unstaged_deps
+      ~rule_dir
+      ~rule_digest
+      ~targets
+      ~f
+  =
   match mode with
   | None ->
     let open Fiber.O in
@@ -566,10 +595,18 @@ let with_ ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest ~target
           | Ok () -> errors
           | Error cleanup_errors -> errors @ cleanup_errors))
   | Some mode ->
-    with_live_sandbox_slot ~f:(fun () ->
+    with_live_sandbox_slot ~cancellation ~f:(fun () ->
       let open Fiber.O in
       let* sandbox =
-        create_real ~mode corrections ~rule_loc ~dirs ~deps ~rule_dir ~rule_digest
+        create_real
+          ~mode
+          corrections
+          ~rule_loc
+          ~dirs
+          ~deps
+          ~unstaged_deps
+          ~rule_dir
+          ~rule_digest
       in
       let sandbox = Sandboxed sandbox in
       (* CR-someday rgrinberg: Dynamic actions may discover dependencies

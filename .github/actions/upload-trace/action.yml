@@ -1,0 +1,13 @@
+name: Upload the Dune trace
+description: >-
+  Upload the trace of the last Dune invocation (_build/trace.csexp) as a
+  workflow artifact, to inspect with `dune trace cat`.
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v7
+      with:
+        name: dune-trace-${{ github.job }}-${{ strategy.job-index }}
+        path: _build/trace.csexp
+        if-no-files-found: ignore
+        retention-days: 7

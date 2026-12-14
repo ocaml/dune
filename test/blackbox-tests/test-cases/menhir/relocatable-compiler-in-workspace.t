@@ -6,7 +6,7 @@ stdlib must stay external in that layout. This test would fail with an internal
 error if the conditional guard on the reclassification were removed, and it
 protects against regressions for future changes to that bit of logic. Only a
 standard library inside _build is a build artifact that the sandbox must
-materialize; see relocatable-compiler-sandbox.t in the pkg tests.
+materialize; see relocatable-compiler-sandbox.t.
 
 Install a wrapper compiler under _opam. It delegates to the test compiler and
 locates its standard library relative to its own path, as a compiler

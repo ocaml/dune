@@ -18,7 +18,7 @@ let%expect_test "cache-check-probability 0.1" =
   parse "(cache-check-probability 0.1)";
   [%expect
     {|
-    { display = Simple { verbosity = Quiet; status_line = false }
+    { display = { verbosity = Quiet; status_line = false }
     ; concurrency = Auto
     ; terminal_persistence = Clear_on_rebuild
     ; sandboxing_preference = []
@@ -43,7 +43,7 @@ let%expect_test "cache-storage-mode copy" =
   parse "(cache-storage-mode copy)";
   [%expect
     {|
-    { display = Simple { verbosity = Quiet; status_line = false }
+    { display = { verbosity = Quiet; status_line = false }
     ; concurrency = Auto
     ; terminal_persistence = Clear_on_rebuild
     ; sandboxing_preference = []
@@ -68,7 +68,7 @@ let%expect_test "cache-storage-mode hardlink" =
   parse "(cache-storage-mode hardlink)";
   [%expect
     {|
-    { display = Simple { verbosity = Quiet; status_line = false }
+    { display = { verbosity = Quiet; status_line = false }
     ; concurrency = Auto
     ; terminal_persistence = Clear_on_rebuild
     ; sandboxing_preference = []

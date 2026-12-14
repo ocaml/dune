@@ -133,6 +133,7 @@ let o_files
       in
       Foreign.Objects.build_paths exes.buildable.extra_objects ~ext_obj ~dir
     in
+    let* requires_compile = requires_compile in
     let+ o_files =
       Foreign_rules.build_o_files
         ~sctx
@@ -240,7 +241,7 @@ let executables_rules
       ~instances
   in
   let lib_config = ocaml.lib_config in
-  let* requires_compile = Compilation_context.requires_compile cctx in
+  let requires_compile = Compilation_context.requires_compile cctx in
   let* () =
     Unused_libs_rules.gen_rules_for_context cctx compile_info ~loc:exes.buildable.loc
   in
@@ -336,11 +337,10 @@ let executables_rules
     in
     Memo.parallel_iter dep_graphs.for_exes ~f:(Check_rules.add_cycle_check sctx ~dir)
   in
-  let+ merlin =
-    let+ requires_hidden = Compilation_context.requires_hidden cctx in
+  let merlin =
     Merlin.make
       ~requires_compile
-      ~requires_hidden
+      ~requires_hidden:(Compilation_context.requires_hidden cctx)
       ~stdlib_dir:lib_config.stdlib_dir
       ~flags
       ~modules
@@ -354,7 +354,7 @@ let executables_rules
       ~for_
       ~parameters:(Resolve.return [])
   in
-  cctx, merlin
+  Memo.return (cctx, merlin)
 ;;
 
 let rules ~sctx ~dir_contents ~scope ~expander (exes : Executables.t) =

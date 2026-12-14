@@ -1,17 +1,6 @@
 (library
  (name dune_memo_unit_tests)
  (inline_tests)
- (libraries
-  dune_tests_common
-  stdune
-  fiber
-  memo
-  test_scheduler
-  ;; This is because of the (implicit_transitive_deps false)
-  ;; in dune-project
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  ppx_inline_test.config)
+ (libraries dune_tests_common stdune fiber memo test_scheduler)
  (preprocess
   (pps ppx_expect)))

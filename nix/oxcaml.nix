@@ -1,4 +1,4 @@
-# Compiler and package pins shared by the Nix shells and CI.
+# OxCaml compiler and package pins, read from ./oxcaml.json.
 # Resolve compiler revs and hashes with `nix flake prefetch --json`.
 { pkgs }:
 

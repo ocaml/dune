@@ -121,13 +121,14 @@ let%expect_test "reading a zero-sized procfs directory" =
   printfn "reported size: %d" st_size;
   (match Io.String_path.read_file path with
    | Ok contents -> printfn "read: %S" contents
-   | Error (Unix.Unix_error (EISDIR, _, _)) -> print_endline "read: EISDIR"
-   | Error exn -> raise exn);
+   | Error `Is_a_dir -> print_endline "read: Is_a_dir"
+   | Error `Not_found -> print_endline "read: Not_found"
+   | Error (`Other exn) -> raise exn);
   [%expect
     {|
     directory: true
     reported size: 0
-    read: EISDIR
+    read: Is_a_dir
     |}]
 ;;
 

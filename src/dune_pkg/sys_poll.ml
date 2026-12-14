@@ -97,11 +97,7 @@ let os ~path =
     >>| apply_or_skip_empty normalise_os
 ;;
 
-let maybe_read_lines p =
-  match Io.String_path.lines_of_file p with
-  | s -> Some s
-  | exception Sys_error _ -> None
-;;
+let maybe_read_lines p = Io.String_path.lines_of_file p |> Result.to_option
 
 let parse_os_release lines =
   List.filter_map lines ~f:(fun line ->

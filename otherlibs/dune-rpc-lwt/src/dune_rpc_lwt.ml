@@ -45,44 +45,74 @@ module V1 = struct
     let read (i, _) =
       let open Csexp.Parser in
       let lexer = Lexer.create () in
-      let eoi () =
-        Lexer.feed_eoi lexer;
-        Lwt.return_none
+      let eoi stack =
+        match stack with
+        | Stack.Empty ->
+          Lexer.feed_eoi lexer;
+          Lwt.return_none
+        | _ -> Lwt.fail (Parse_error premature_end_of_input)
       in
-      let rec loop depth stack =
-        let open Lwt.Infix in
-        Lwt_io.read_char_opt i
-        >>= function
-        | None -> eoi ()
-        | Some c ->
-          (match Lexer.feed lexer c with
-           | Await -> loop depth stack
-           | Lparen -> loop (depth + 1) (Stack.open_paren stack)
-           | Rparen ->
-             let stack = Stack.close_paren stack in
-             let depth = depth - 1 in
-             if depth = 0
-             then Stack.to_list stack |> List.hd |> Lwt.return_some
-             else loop depth stack
-           | Atom count ->
-             let* atom =
-               let bytes = Bytes.create count in
-               let+ () = Lwt_io.read_into_exactly i bytes 0 count in
-               Bytes.to_string bytes
-             in
-             loop depth (Stack.add_atom atom stack))
+      let read_from (da : Lwt_io.direct_access) =
+        let rec loop stack =
+          if da.da_ptr < da.da_max
+          then (
+            let c = Lwt_bytes.unsafe_get da.da_buffer da.da_ptr in
+            da.da_ptr <- da.da_ptr + 1;
+            match Lexer.feed lexer c with
+            | Await -> loop stack
+            | (Lparen | Rparen) as token ->
+              (match Stack.add_token token stack with
+               | Sexp (sexp, Empty) -> Lwt.return_some sexp
+               | stack -> loop stack)
+            | Atom count ->
+              let bytes = Bytes.create count in
+              read_atom stack bytes 0 count)
+          else
+            let* n = da.da_perform () in
+            if n = 0 then eoi stack else loop stack
+        and read_atom stack bytes pos remaining =
+          if remaining = 0
+          then (
+            let atom = Bytes.unsafe_to_string bytes in
+            match Stack.add_atom atom stack with
+            | Sexp (sexp, Empty) -> Lwt.return_some sexp
+            | stack -> loop stack)
+          else (
+            let avail = da.da_max - da.da_ptr in
+            if avail > 0
+            then (
+              let len = Int.min avail remaining in
+              Lwt_bytes.blit_to_bytes da.da_buffer da.da_ptr bytes pos len;
+              da.da_ptr <- da.da_ptr + len;
+              read_atom stack bytes (pos + len) (remaining - len))
+            else
+              let* n = da.da_perform () in
+              if n = 0
+              then Lwt.fail (Parse_error premature_end_of_input)
+              else read_atom stack bytes pos remaining)
+        in
+        loop Stack.Empty
       in
       Lwt.catch
-        (fun () -> loop 0 Stack.Empty)
+        (fun () -> Lwt_io.direct_access i read_from)
         (function
-          | Lwt_io.Channel_closed _ -> eoi ()
+          | Lwt_io.Channel_closed _ -> Lwt.return_none
           | exn -> Lwt.fail exn)
     ;;
 
     let close (i, o) = Lwt.finalize (fun () -> Lwt_io.close o) (fun () -> Lwt_io.close i)
 
     let write (_, o) csexps =
-      Lwt_list.iter_s (fun sexp -> Lwt_io.write o (Csexp.to_string sexp)) csexps
+      match csexps with
+      | [] -> Lwt.return_unit
+      | [ sexp ] -> Lwt_io.write o (Csexp.to_string sexp)
+      | _ :: _ ->
+        let len =
+          List.fold_left (fun acc sexp -> acc + Csexp.serialised_length sexp) 0 csexps
+        in
+        let buf = Buffer.create len in
+        List.iter (Csexp.to_buffer buf) csexps;
+        Lwt_io.write o (Buffer.contents buf)
     ;;
   end
 
@@ -112,22 +142,110 @@ module V1 = struct
                   | Unix.S_SOCK -> Ok `Unix_socket
                   | S_REG -> Ok `Normal_file
                   | _ -> Ok `Other))
-            (fun e -> Lwt.return (Error e))
+            (function
+              | Unix.Unix_error (Unix.ENOENT, _, _) -> Lwt.return (Ok `Other)
+              | e -> Lwt.return (Error e))
         ;;
       end)
 
+  let max_unix_socket_len = 104
+
+  let relativize_socket_path socket =
+    if Filename.is_relative socket
+    then socket
+    else (
+      match Sys.getcwd () with
+      | exception Sys_error _ -> socket
+      | cwd ->
+        let prefix =
+          if String.ends_with ~suffix:Filename.dir_sep cwd
+          then cwd
+          else cwd ^ Filename.dir_sep
+        in
+        (match Stdune.String.drop_prefix socket ~prefix with
+         | Some rel when String.length rel <= max_unix_socket_len -> rel
+         | _ -> socket))
+  ;;
+
+  let connect_unix_long fd socket =
+    let dir = Filename.dirname socket in
+    let base = Filename.basename socket in
+    if String.length base > max_unix_socket_len
+    then Lwt_unix.connect fd (Unix.ADDR_UNIX socket)
+    else (
+      ignore (Unix.stat dir : Unix.stats);
+      Lwt_unix.set_blocking fd false;
+      let unix_fd = Lwt_unix.unix_file_descr fd in
+      let in_progress =
+        let old = Sys.getcwd () in
+        Sys.chdir dir;
+        Fun.protect
+          ~finally:(fun () -> Sys.chdir old)
+          (fun () ->
+             let rec try_connect () =
+               match Unix.connect unix_fd (Unix.ADDR_UNIX base) with
+               | () -> false
+               | exception Unix.Unix_error (Unix.EINTR, _, _) -> try_connect ()
+               | exception Unix.Unix_error (Unix.EINPROGRESS, _, _) -> true
+             in
+             try_connect ())
+      in
+      if not in_progress
+      then Lwt.return_unit
+      else
+        let* () = Lwt_unix.wait_write fd in
+        match Unix.getsockopt_error unix_fd with
+        | None -> Lwt.return_unit
+        | Some err -> Lwt.fail (Unix.Unix_error (err, "connect", socket)))
+  ;;
+
+  let connect_unix socket =
+    let socket = relativize_socket_path socket in
+    let fd = Lwt_unix.socket Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    Lwt.catch
+      (fun () ->
+         let+ () =
+           if Sys.unix && String.length socket > max_unix_socket_len
+           then connect_unix_long fd socket
+           else Lwt_unix.connect fd (Unix.ADDR_UNIX socket)
+         in
+         fd)
+      (fun exn ->
+         let* () = Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit) in
+         Lwt.fail exn)
+  ;;
+
+  let connect_ip ~host ~port =
+    let* addrs =
+      Lwt_unix.getaddrinfo host (Int.to_string port) [ Unix.AI_SOCKTYPE Unix.SOCK_STREAM ]
+    in
+    match addrs with
+    | [] ->
+      Lwt.fail_with
+        (Printf.sprintf "Unable to resolve dune rpc host %S (port %d)" host port)
+    | first :: rest ->
+      let rec try_addrs { Unix.ai_family; ai_socktype; ai_protocol; ai_addr; _ } rest =
+        let fd = Lwt_unix.socket ai_family ai_socktype ai_protocol in
+        Lwt.catch
+          (fun () ->
+             let+ () = Lwt_unix.connect fd ai_addr in
+             fd)
+          (fun exn ->
+             let* () =
+               Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit)
+             in
+             match rest with
+             | [] -> Lwt.fail exn
+             | next :: rest -> try_addrs next rest)
+      in
+      try_addrs first rest
+  ;;
+
   let connect_chan where =
     let+ fd =
-      let domain, sockaddr =
-        match where with
-        | `Unix socket -> Unix.PF_UNIX, Unix.ADDR_UNIX socket
-        | `Ip (`Host host, `Port port) ->
-          let addr = Unix.inet_addr_of_string host in
-          Unix.PF_INET, Unix.ADDR_INET (addr, port)
-      in
-      let fd = Lwt_unix.socket domain Unix.SOCK_STREAM 0 in
-      let+ () = Lwt_unix.connect fd sockaddr in
-      fd
+      match where with
+      | `Unix socket -> connect_unix socket
+      | `Ip (`Host host, `Port port) -> connect_ip ~host ~port
     in
     let output =
       Lwt_io.of_fd fd ~mode:Output ~close:(fun () ->

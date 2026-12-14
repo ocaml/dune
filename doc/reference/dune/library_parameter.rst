@@ -65,6 +65,12 @@ you need to add ``(using oxcaml 0.1)`` :doc:`extension
     The default is ``no_preprocessing``, and other options are described
     in :doc:`/reference/preprocessing-spec`.
 
+  .. describe:: (instrumentation (backend <name> <args>) <optional-fields>)
+
+     Applies the backend's PPX rewriter to the parameter interface when the
+     backend is active. Repeat this field to support multiple backends.
+     See :doc:`/instrumentation`.
+
   .. describe:: (lint <preprocess-spec>)
 
     Specifies how to lint source files when building the

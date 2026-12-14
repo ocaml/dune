@@ -49,12 +49,17 @@ module File = struct
     match
       Io.copy_file ~overwrite:true ~chmod ~src:correction_file ~dst:(Path.source dst) ()
     with
-    | () -> ()
-    | exception Unix.Unix_error (e, _, _) ->
+    | Ok () -> ()
+    | Error err ->
+      let reason =
+        match err with
+        | `Src_missing -> Pp.text "source file does not exist"
+        | `Src_is_a_dir -> Pp.text "source is a directory"
+        | `Dst_is_a_dir -> Pp.text "destination is a directory"
+        | `Src_error exn | `Other exn -> Exn.pp exn
+      in
       User_error.raise
-        [ Pp.textf "failed to promote %s" (Path.Source.to_string dst)
-        ; Pp.text (Unix.error_message e)
-        ]
+        [ Pp.textf "failed to promote %s" (Path.Source.to_string dst); reason ]
   ;;
 
   let promote ({ src; staging; dst } as file) =
@@ -151,7 +156,7 @@ let register_intermediate how ~source_file ~correction_file =
    | `Move ->
      Unix.rename (Path.Build.to_string correction_file) (Path.Build.to_string staging)
    | `Copy ->
-     Io.copy_file
+     Io.copy_file_exn
        ~overwrite:true
        ~chmod:Permissions.(add write)
        ~src:(Path.build correction_file)

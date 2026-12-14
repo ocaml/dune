@@ -29,7 +29,7 @@ module Build = struct
   let with_lexbuf_from_file t ~f =
     let path = Path.build t in
     let+ () = Build_system.build_file path in
-    Io.Untracked.with_lexbuf_from_file path ~f
+    Io.Untracked.with_lexbuf_from_file_exn path ~f
   ;;
 end
 

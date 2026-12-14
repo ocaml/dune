@@ -1,0 +1,24 @@
+(executable
+ (name opam_dune_search)
+ (libraries
+  cmdliner
+  dune_digest
+  dune_engine
+  dune_lang
+  dune_pkg
+  dune_scheduler
+  dune_util
+  fiber
+  opam_format
+  stdune
+  unix))
+
+(cram
+ (deps opam_dune_search.exe ../../test/blackbox-tests/utils/curl)
+ (enabled_if
+  (and
+   (<> %{os_type} Win32)
+   %{bin-available:bash}
+   %{bin-available:tar}
+   %{bin-available:md5sum}
+   %{bin-available:rg})))

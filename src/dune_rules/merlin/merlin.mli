@@ -51,16 +51,22 @@ module Processed : sig
       print the resulting configuration in dot-merlin syntax. *)
   val print_generic_dot_merlin : Path.t list -> unit
 
-  val get : t -> file:Path.Build.t -> Sexp.t option
+  type file
+
+  (** Create once per request to share copy lookup across configurations.
+      A build may change the mappings between requests. *)
+  val file : Path.Build.t -> file
+
+  val get : t -> file:file -> Sexp.t option
 
   (** Unlike [get], this omits matches whose source kind or copy destination is
       ambiguous. Counterparts refer only to files present in the source tree. *)
-  val configurations : t -> file:Path.Build.t -> file_configuration Nonempty_list.t option
+  val configurations : t -> file:file -> file_configuration Nonempty_list.t option
 end
 
 val make
-  :  requires_compile:Lib.t list Resolve.t
-  -> requires_hidden:Lib.t list Resolve.t
+  :  requires_compile:Lib.t list Resolve.Memo.t
+  -> requires_hidden:Lib.t list Resolve.Memo.t
   -> stdlib_dir:Path.t
   -> flags:Ocaml_flags.t
   -> preprocess:

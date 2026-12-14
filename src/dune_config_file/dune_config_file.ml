@@ -521,7 +521,7 @@ module Dune_config = struct
   let hash = Poly.hash
 
   let default =
-    { display = Simple { verbosity = Quiet; status_line = not Execution_env.inside_dune }
+    { display = { verbosity = Quiet; status_line = not Execution_env.inside_dune }
     ; concurrency = Auto
     ; terminal_persistence = Clear_on_rebuild
     ; sandboxing_preference = []
@@ -549,7 +549,14 @@ module Dune_config = struct
       S.since_fmt ~fmt:(S.Error_msg.since_config ~what) Stanza.syntax ver loc
     in
     let field_o n v d = field_o n (check v >>> d) in
-    let+ display = field_o "display" (1, 0) (enum Display.all)
+    let decode_display =
+      let* next = peek in
+      match next with
+      | Some (Atom (loc, A "tui")) ->
+        User_error.raise ~loc [ Pp.text Display.tui_removed_message ]
+      | _ -> enum Display.all
+    in
+    let+ display = field_o "display" (1, 0) decode_display
     and+ concurrency = field_o "jobs" (1, 0) Concurrency.decode
     and+ terminal_persistence =
       field_o "terminal-persistence" (1, 0) (enum Terminal_persistence.all)
@@ -669,11 +676,9 @@ module Dune_config = struct
     (* Progress isn't meaningful if inside a terminal (or emacs), so disable it if
        the output is getting piped to a file or something. *)
     let config =
-      match config.display with
-      | Simple { verbosity; _ }
-        when (not output_is_a_tty) && not Execution_env.inside_emacs ->
-        { config with display = Simple { verbosity; status_line = false } }
-      | _ -> config
+      if (not output_is_a_tty) && not Execution_env.inside_emacs
+      then { config with display = { config.display with status_line = false } }
+      else config
     in
     (* Similarly, terminal clearing is meaningless if stderr doesn't support ANSI
        codes, so revert-back to Preserve in that case *)
@@ -687,10 +692,7 @@ module Dune_config = struct
     Console.Backend.set (Display.console_backend t.display);
     if watch then Console.init t.terminal_persistence;
     Stdune.Io.set_copy_impl Config.(get copy_file);
-    Log.verbose
-    := match t.display with
-       | Simple { verbosity = Verbose; _ } -> true
-       | _ -> false
+    Log.verbose := Stdune.Display.equal t.display.verbosity Verbose
   ;;
 
   let auto_concurrency =
@@ -756,10 +758,7 @@ module Dune_config = struct
         Log.info "Auto-detected concurrency" [ "concurrency", Dyn.int n ];
         n
     in
-    (Stdune.Clflags.display
-     := match t.display with
-        | Tui -> Stdune.Display.Quiet
-        | Simple { verbosity; _ } -> verbosity);
+    Stdune.Clflags.display := t.display.verbosity;
     { Dune_scheduler.Scheduler.Config.concurrency
     ; print_ctrl_c_warning
     ; watch_exclusions

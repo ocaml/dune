@@ -44,6 +44,9 @@ $(BIN):
 
 dev: $(BIN)
 	$(BIN) build @install
+	@if test -x _build/install/default/bin/dune-monitor; then \
+		ln -sf ../_build/install/default/bin/dune-monitor _boot/; \
+	fi
 
 watch: $(BIN)
 	$(BIN) build @install --watch

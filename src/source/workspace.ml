@@ -450,10 +450,9 @@ module Tool_group = struct
             | [ (loc, { Dune_lang.Package_dependency.name; _ }) ] ->
               { implicit = true; loc; name = Dune_pkg.Tool_name.of_package_name name }
             | _ ->
-              Code_error.raise
-                "Tool_group.name: anonymous group with several tools"
-                [ ( "tools"
-                  , Dyn.list Dune_lang.Package_dependency.to_dyn (List.map tools ~f:snd) )
+              User_error.raise
+                ~loc
+                [ Pp.text "A tool group with several tools must have a (name ...) field."
                 ])
        in
        { loc; name; tools; lock_dir })

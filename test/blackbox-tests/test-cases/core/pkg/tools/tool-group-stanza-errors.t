@@ -43,6 +43,21 @@ A group must declare at least one tool:
   Error: A tool group must declare at least one tool.
   [1]
 
+A group with several tools must be named:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools foo bar))
+  > EOF
+  $ dune build
+  File "dune-workspace", lines 3-4, characters 0-29:
+  3 | (tool_group
+  4 |  (tools foo bar))
+  Error: A tool group with several tools must have a (name ...) field.
+  [1]
+
 A tool must be a valid opam package name:
 
   $ cat > dune-workspace <<EOF

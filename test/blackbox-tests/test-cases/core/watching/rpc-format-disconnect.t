@@ -43,10 +43,10 @@ Start `dune fmt`, wait until `@fmt` is running, then disconnect the client:
   $ dune rpc ping --wait
   Server appears to be responding normally
 
-BUG: cancelling `format` on client disconnect promotes the stale `other.txt`:
+Cancelling `format` on disconnect must not promote the stale `other.txt`:
 
   $ cat other.txt
-  stale-promotion
+  original
   $ stop_dune_quiet
 
 Shutting down the server while `dune fmt` is running also cancels the RPC build
@@ -87,7 +87,7 @@ request and must not promote stale files from an earlier build.
   $ wait_for_pid_to_exit_with_timeout "$FMT" 200 || (cat fmt.out; false)
   $ wait "$FMT" || true
 
-BUG: cancelling `format` on server shutdown promotes the stale `other.txt`:
+Cancelling `format` on server shutdown must not promote the stale `other.txt`:
 
   $ cat other.txt
-  stale-promotion
+  original

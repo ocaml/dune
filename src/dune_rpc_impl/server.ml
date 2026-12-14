@@ -107,6 +107,7 @@ module Clients = struct
     Session.Stage1.id session |> Session.Id.Map.remove t
   ;;
 
+  let mem_session t (session : _ Session.t) = Session.id session |> Session.Id.Map.mem t
   let to_list = Session.Id.Map.to_list
   let to_list_map = Session.Id.Map.to_list_map
 
@@ -124,6 +125,7 @@ type t =
   ; watch_mode : Watch_mode_config.t
   ; build : build
   ; mutable clients : Clients.t
+  ; mutable shutting_down : bool
   }
 
 let repr =
@@ -138,19 +140,6 @@ let () =
     match !current with
     | None -> Dyn.Option None
     | Some server -> to_dyn server)
-;;
-
-let stop (t : t) =
-  let+ () =
-    match t.action_runner with
-    | None -> Fiber.return ()
-    | Some runner -> Action_runner.stop runner
-  and+ () =
-    match t.lifecycle with
-    | None -> Fiber.return ()
-    | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle
-  in
-  ()
 ;;
 
 let current_errors () =
@@ -172,15 +161,23 @@ let raise_invalid_request message =
        (Dune_rpc.Response.Error.create ~kind:Invalid_request ~message ()))
 ;;
 
+let session_active t session =
+  (not t.shutting_down) && Clients.mem_session t.clients session
+;;
+
 let submit_build_request t session request_id kind =
+  let* () = Fiber.return () in
   match t.build with
   | Disabled -> raise_invalid_request "Build requests require a watch-mode server."
   | Enabled { build_loop; build_action } ->
-    Build_loop.submit_rpc_request
-      build_loop
-      ~session_id:(Session.id session)
-      ~request_id
-      ~build:(build_action kind)
+    if session_active t session
+    then
+      Build_loop.submit_rpc_request
+        build_loop
+        ~session_id:(Session.id session)
+        ~request_id
+        ~build:(build_action kind)
+    else Fiber.return (Build_outcome.Failure [])
 ;;
 
 let cancel_build_requests_for_session t session =
@@ -196,6 +193,21 @@ let cancel_all_build_requests t =
   match t.build with
   | Disabled -> Fiber.return ()
   | Enabled { build_loop; _ } -> Build_loop.cancel_all_rpc_requests build_loop
+;;
+
+let stop (t : t) =
+  t.shutting_down <- true;
+  let+ () =
+    match t.action_runner with
+    | None -> Fiber.return ()
+    | Some runner -> Action_runner.stop runner
+  and+ () = cancel_all_build_requests t
+  and+ () =
+    match t.lifecycle with
+    | None -> Fiber.return ()
+    | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle
+  in
+  ()
 ;;
 
 let handler (t : t) : unit Handler.t =
@@ -406,16 +418,19 @@ let handler (t : t) : unit Handler.t =
       (* A 'successful' formatting means there is nothing to promote. *)
       | Success -> ()
       | Failure _ ->
-        (match
-           Diff_promotion.promote_files_registered_in_last_run
-             ~matching:Exact
-             Dune_rpc.Files_to_promote.All
-         with
-         | [] -> ()
-         | (_non_empty : Path.Source.t list) ->
-           Code_error.raise
-             "promote_files_registered_in_last_run All should always return an empty list"
-             [])
+        if session_active t session
+        then (
+          match
+            Diff_promotion.promote_files_registered_in_last_run
+              ~matching:Exact
+              Dune_rpc.Files_to_promote.All
+          with
+          | [] -> ()
+          | (_non_empty : Path.Source.t list) ->
+            Code_error.raise
+              "promote_files_registered_in_last_run All should always return an empty \
+               list"
+              [])
     in
     Handler.implement_request_with_id rpc Procedures.Public.format f
   in
@@ -449,6 +464,7 @@ let handler (t : t) : unit Handler.t =
   in
   let () =
     let shutdown _ () =
+      t.shutting_down <- true;
       let+ () =
         let+ () = cancel_all_build_requests t
         and+ () =
@@ -680,7 +696,15 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
         [ "syscall", Dyn.string syscall; "error", Dyn.string (Unix.error_message error) ];
       None
   in
-  let t = { lifecycle; action_runner; watch_mode; build; clients = Clients.empty } in
+  let t =
+    { lifecycle
+    ; action_runner
+    ; watch_mode
+    ; build
+    ; clients = Clients.empty
+    ; shutting_down = false
+    }
+  in
   current := Some t;
   t
 ;;

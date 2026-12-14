@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797286201300,
+  "lastUpdate": 1797286531920,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521081,6 +521081,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.45856213876,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "43e22e9bc1b5782216d31034d63bfb1c7981ead5",
+          "message": "test(subst): preserve hand-written read-only sources (#18042)\n\nCheck that `dune subst` reports a permission error and leaves the\nwatermark intact when a hand-written source is read-only.",
+          "timestamp": "2026-12-14T21:59:13Z",
+          "tree_id": "ea18ffcaf04e717b070e80e1e8de8faf538bdd92",
+          "url": "https://github.com/ocaml/dune/commit/43e22e9bc1b5782216d31034d63bfb1c7981ead5"
+        },
+        "date": 1797286530766,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 64.08426321658,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5576983374400001,
             "unit": "seconds"
           }
         ]

@@ -1,4 +1,4 @@
-Building the Merlin configuration alone does not register a copy# mapping.
+Building the Merlin configuration alone registers the copy# mapping.
 The target is declared explicitly because the action uses no-infer.
 
   $ make_dune_project 3.16
@@ -16,9 +16,9 @@ The target is declared explicitly because the action uses no-infer.
   $ query_ocaml_merlin_pp foo.ml | grep UNIT_NAME
    (UNIT_NAME foo)
   $ query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
 
-Building the target makes the original source visible to Merlin.
+Building the target leaves the mapping unchanged.
 
   $ dune build foo.ml
   $ query_ocaml_merlin_pp input.txt | grep UNIT_NAME

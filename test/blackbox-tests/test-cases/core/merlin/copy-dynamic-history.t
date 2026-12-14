@@ -1,5 +1,5 @@
-Changing a static copy# to a dynamic one leaves the previous mapping
-visible when rebuilding only the configuration.
+Changing a static copy# to a dynamic one removes the previous mapping
+even when rebuilding only the configuration.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -23,7 +23,7 @@ Change the source to a dynamic one. Build only the configuration.
   $ dune build .merlin-conf/lib-foo
   $ test ! -e _build/default/path
   $ query_ocaml_merlin_pp first.txt | grep -E 'ERROR|UNIT_NAME'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
 
 Repeat from clean.
 
@@ -35,3 +35,18 @@ Repeat from clean.
   $ dune build @check
   $ query_ocaml_merlin_pp second.txt | grep UNIT_NAME
    (UNIT_NAME foo)
+
+Change only the value of the dynamic input. Rebuilding the producer
+updates the mapping without changing the configuration.
+
+  $ cat > dune <<EOF
+  > (library (name foo))
+  > (rule (action (with-stdout-to path (echo first.txt))))
+  > (rule (action (copy# %{read:path} foo.ml)))
+  > EOF
+  $ dune build .merlin-conf/lib-foo foo.ml
+  $ cmp _previous/default/.merlin-conf/lib-foo _build/default/.merlin-conf/lib-foo
+  $ query_ocaml_merlin_pp first.txt | grep UNIT_NAME
+   (UNIT_NAME foo)
+  $ query_ocaml_merlin_pp second.txt | grep ERROR
+  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))

@@ -116,7 +116,6 @@ end = struct
   module Merlin = Dune_rules.Merlin
 
   let load_merlin_file file =
-    let lookup = Merlin.Processed.file file in
     (* We search for an appropriate merlin configuration in the current
        directory and its parents *)
     let rec find_closest path first_error = function
@@ -130,7 +129,7 @@ end = struct
         (match Merlin.Processed.load_file file_path with
          | Error msg -> find_closest path (Option.first_some first_error (Some msg)) files
          | Ok config ->
-           (match Merlin.Processed.get config ~file:lookup with
+           (match Merlin.Processed.get config ~file with
             | Some config -> Ok config
             | None -> find_closest path first_error files))
     in

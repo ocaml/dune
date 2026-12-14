@@ -174,6 +174,7 @@ module Processed = struct
   type configuration =
     { config : config
     ; per_file_config : file_config Path.Build.Map.t
+    ; copies : Path.Build.t list Path.Build.Map.t Lazy.t
     ; pp_config : pp_flag option Module_reference.Per_item.t
     ; for_ : Compilation_mode.t
     }
@@ -255,9 +256,8 @@ module Processed = struct
 
   module Persist = Dune_util.Persistent.Make (D)
 
-  let index_configuration
-        { Unindexed.config; modules; copies = _; pp_config; readers; for_ }
-    =
+  let index_configuration { Unindexed.config; modules; copies; pp_config; readers; for_ } =
+    let copies = lazy (Copy_map.destinations copies) in
     let per_file_config =
       (* Module rows are stored in reverse fold order. Keep the original order
          when choosing between entries with the same extensionless path. *)
@@ -284,7 +284,7 @@ module Processed = struct
             (src, config) :: (src_without_extension, fallback) :: acc))
       |> Path.Build.Map.of_list_reduce ~f:(fun existing _ -> existing)
     in
-    { config; per_file_config; pp_config; for_ }
+    { config; per_file_config; copies; pp_config; for_ }
   ;;
 
   let load_file f =
@@ -542,22 +542,7 @@ module Processed = struct
       loop destinations (Path.Build.Set.singleton path) [] paths
   ;;
 
-  type file =
-    { original : Path.Build.t
-    ; copies : Path.Build.t list Lazy.t
-    }
-
-  let file original =
-    { original
-    ; copies = lazy (follow_copies (Copy_line_directive.DB.load_destinations ()) original)
-    }
-  ;;
-
-  let get_configuration
-        { per_file_config; for_; _ }
-        ~file:{ original = file; copies }
-        ~allow_ambiguous
-    =
+  let get_configuration { per_file_config; copies; for_; _ } ~file ~allow_ambiguous =
     let open Option.O in
     let* match_kind, ({ kind; _ } as module_config) =
       let find file =
@@ -568,7 +553,7 @@ module Processed = struct
       match find file with
       | Some config -> Some (Exact_or_copy, config)
       | None ->
-        (match Lazy.force copies |> List.filter_map ~f:find with
+        (match follow_copies (Lazy.force copies) file |> List.filter_map ~f:find with
          | config :: rest ->
            let same_source { module_config; kind; _ } =
              String.equal config.module_config.unit_name module_config.unit_name
@@ -587,8 +572,7 @@ module Processed = struct
               We choose to fallback by a lookup by filename without extension.
 
               This is too rough but, really, preprocessors should emit copy
-              line directives instead and then Dune should have the database
-              similar to Copy_line_directive to handle this. *)
+              line directives instead and Dune should track those mappings. *)
            let+ ({ module_config = { sources; _ }; _ } as fallback) =
              Path.Build.Map.find per_file_config (remove_extension file)
            in

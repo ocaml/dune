@@ -1677,7 +1677,10 @@ fs_memo_test () {
     echo "------------------------------------------"
     echo "result = '$before' -> '$between' -> '$after'"
     echo "------------------------------------------"
-    dune trace cat | jq -c 'select(.name == "fs_update") | .args' | sort
+    # Ignore external paths (e.g. watched $PATH directories touched outside the test).
+    dune trace cat \
+      | jq -c 'select(.name == "fs_update") | .args | select(.path | test("^(/|[A-Za-z]:[/\\\\])") | not)' \
+      | sort
     rm .#tmp
 }
 

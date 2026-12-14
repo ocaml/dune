@@ -63,8 +63,9 @@ module Action_expander : sig
        <target> ...)] *)
     val target : String_with_vars.t -> Path.Build.t t
 
-    val copy_with_line_directive
-      :  String_with_vars.t
+    val copy
+      :  Copy_line_directive.kind
+      -> String_with_vars.t
       -> String_with_vars.t
       -> (Path.t * Path.Build.t) t
 
@@ -441,13 +442,26 @@ end = struct
         | `Pform _ -> false)
     ;;
 
-    let copy_with_line_directive src dst env acc =
+    let copy kind src dst env acc =
+      let track =
+        match (kind : Copy_line_directive.kind), String_with_vars.text_only src with
+        | Fallback, Some path -> not (String.contains (Filename.basename path) '.')
+        | Copy, _ | Fallback, None -> true
+      in
       let known_src = known_path env src in
       let known_dst = env.infer || known_path env dst in
       let*! src, acc = dep src env acc in
       let+! dst, acc = target dst env acc in
-      let copy = Copy_line_directive.{ src; dst; known = known_src && known_dst } in
-      Action_builder.both src dst, { acc with copies = copy :: acc.copies }
+      let acc =
+        if not track
+        then acc
+        else (
+          let copy =
+            Copy_line_directive.{ src; dst; kind; known = known_src && known_dst }
+          in
+          { acc with copies = copy :: acc.copies })
+      in
+      Action_builder.both src dst, acc
     ;;
 
     let prog_args_and_deps ~force_host sw env acc =
@@ -608,8 +622,7 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
            let+ xs = A.all (List.map xs ~f:E.dep) in
            O.Cat xs |> Action.Full.make))
   | Copy (x, y) ->
-    let+ x = E.dep x
-    and+ y = E.target y in
+    let+ x, y = E.copy Fallback x y in
     O.Copy (x, y) |> Action.Full.make
   | Symlink (x, y) ->
     let+ x = E.dep x
@@ -620,7 +633,7 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
       Expander.context expander
       |> Context.DB.get
       |> Memo.map ~f:(fun context ->
-        let+ src, dst = E.copy_with_line_directive x y in
+        let+ src, dst = E.copy Copy x y in
         Copy_line_directive.action context ~src ~dst))
   | System x ->
     let+ x = E.string x in

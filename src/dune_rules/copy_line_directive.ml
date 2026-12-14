@@ -1,16 +1,34 @@
 open Import
 
+type kind =
+  | Copy
+  | Fallback
+
 type copy =
   { src : Path.t Action_builder.t
   ; dst : Path.Build.t Action_builder.t
+  ; kind : kind
   ; known : bool
   }
 
+type link = kind * Path.Build.t
+
 type source =
-  | Known of Path.Build.t option Memo.t
-  | Dynamic of Path.Build.t option Action_builder.t
+  | Known of link option Memo.t
+  | Dynamic of link option Action_builder.t
 
 type sources = source Path.Build.Map.t
+
+let remove_extension file =
+  let dir = Path.Build.parent_exn file in
+  let basename =
+    let basename = Path.Build.basename file |> Filename.to_string in
+    match String.lsplit2 basename ~on:'.' with
+    | Some (basename, _ext) -> basename
+    | None -> basename
+  in
+  Path.Build.relative dir basename
+;;
 
 let origins ~(targets : Targets.Validated.t) copies =
   (* The expander collects in reverse order. Only the last write to a
@@ -19,7 +37,7 @@ let origins ~(targets : Targets.Validated.t) copies =
     List.fold_left
       copies
       ~init:(Path.Build.Set.empty, [])
-      ~f:(fun (seen, writes) (src, dst) ->
+      ~f:(fun (seen, writes) (kind, src, dst) ->
         let output =
           match Path.Build.parent dst with
           | Some dir ->
@@ -28,18 +46,22 @@ let origins ~(targets : Targets.Validated.t) copies =
             && not (Path.Build.Set.mem seen dst)
           | None -> false
         in
-        Path.Build.Set.add seen dst, (src, dst, output) :: writes)
+        Path.Build.Set.add seen dst, (kind, src, dst, output) :: writes)
   in
   let empty = Path.Build.Map.empty in
   let _, outputs =
     List.fold_left
       writes
       ~init:(empty, empty)
-      ~f:(fun (temps, outputs) (src, dst, output) ->
+      ~f:(fun (temps, outputs) (kind, src, dst, output) ->
         let origin =
           match Path.as_in_build_dir src with
           | None -> None
-          | Some path as src -> Option.value (Path.Build.Map.find temps path) ~default:src
+          | Some path
+            when kind = Fallback && not (Path.Build.equal path (remove_extension dst)) ->
+            None
+          | Some path ->
+            Option.value (Path.Build.Map.find temps path) ~default:(Some (kind, path))
         in
         if output
         then Path.Build.Map.remove temps dst, Path.Build.Map.set outputs dst origin
@@ -54,8 +76,10 @@ let sources ~targets = function
     let by_target =
       let open Action_builder.O in
       let+ copies =
-        Action_builder.List.map copies ~f:(fun { src; dst; _ } ->
-          Action_builder.both src dst)
+        Action_builder.List.map copies ~f:(fun { src; dst; kind; _ } ->
+          let+ src
+          and+ dst in
+          kind, src, dst)
       in
       origins ~targets copies
     in

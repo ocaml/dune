@@ -37,13 +37,11 @@ let relaxed_version_constraint_of_version version =
 (* The solver satisfies dependencies for local packages, but tools are not
    local packages. As a workaround, create an empty local package which
    depends on the tool packages. *)
-let make_local_package_wrapping_tools ~name ~dependencies ~conflicts
-  : Dune_pkg.Local_package.t
-  =
+let make_local_package_wrapping_tools ~name ~dependencies : Dune_pkg.Local_package.t =
   { Dune_pkg.Local_package.name = Package_name.of_string name
   ; version = Dune_pkg.Lock_dir.Pkg_info.default_version
   ; dependencies = Dune_pkg.Dependency_formula.of_dependencies dependencies
-  ; conflicts
+  ; conflicts = []
   ; depopts = []
   ; pins = Package_name.Map.empty
   ; conflict_class = []
@@ -274,7 +272,6 @@ let lock_dev_tool_at_version dev_tool version =
       make_local_package_wrapping_tools
         ~name:(Dune_pkg.Tool_name.to_string name ^ "_dev_tool_wrapper")
         ~dependencies:(dependency :: extra_dependencies)
-        ~conflicts:[]
     in
     let lock_dir_config =
       Dune_rules.Lock_dir.tool_external_lock_dir name
@@ -290,80 +287,26 @@ let lock_ocamlformat () =
   lock_dev_tool_at_version Ocamlformat version
 ;;
 
-(* A tool group inheriting [context] is built with the exact compiler of
-   [context], and with its [shared_packages]: it depends on the versions locked
-   by [context] of these packages and of everything they depend on. *)
-let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_packages =
-  let open Memo.O in
-  let+ lock_dir = Dune_rules.Lock_dir.get_exn context
-  and+ platform =
-    Pkg.Pkg_common.poll_solver_env_from_current_system () |> Memo.of_reproducible_fiber
-  in
-  let roots =
-    let shared = List.map shared_packages ~f:snd in
-    match lock_dir.ocaml with
-    | None -> shared
-    | Some (_, compiler) -> compiler :: shared
-  in
-  match
-    Lock_dir.transitive_dependency_closure
-      lock_dir
-      ~platform
-      (Package_name.Set.of_list roots)
-  with
-  | Error (`Missing_packages missing) ->
-    User_error.raise
-      ~loc:group.loc
-      [ Pp.textf
-          "The following shared packages are not in the lock directory of context %S: %s"
-          (Context_name.to_string context)
-          (Package_name.Set.to_list missing
-           |> List.map ~f:Package_name.to_string
-           |> String.concat ~sep:", ")
-      ]
-  | Ok closure ->
-    let packages = Lock_dir.packages_on_platform lock_dir ~platform in
-    Package_name.Set.to_list closure
-    |> List.filter_map ~f:(fun name ->
-      Package_name.Map.find packages name
-      |> Option.map ~f:(fun (pkg : Lock_dir.Pkg.t) ->
-        { Dune_lang.Package_dependency.name
-        ; constraint_ =
-            Some (Uop (Eq, String_literal (Package_version.to_string pkg.info.version)))
-        }))
-;;
-
 let lock_tool_group (group : Workspace.Tool_group.t) =
   let open Memo.O in
   let name = Workspace.Tool_group.name group in
-  let* lock_dir_config, inherited, project_pins =
+  let* lock_dir_config, project_pins =
     match group.lock_dir with
-    | Lock_dir lock_dir -> Memo.return (lock_dir, [], Pin.DB.empty)
-    | Inherit { context = _, context; shared_packages } ->
-      let+ inherited =
-        inherited_dependencies
-          group
-          ~context
-          ~shared_packages:(Option.value shared_packages ~default:[])
-      and+ lock_dir_config =
+    | Lock_dir lock_dir -> Memo.return (lock_dir, Pin.DB.empty)
+    | Inherit { context = _, context; shared_packages = _ } ->
+      let+ lock_dir_config =
         let+ workspace = Workspace.workspace ()
         and+ path = Dune_rules.Lock_dir.get_path context in
         Option.value path ~default:(Path.source Dune_rules.Lock_dir.default_source_path)
         |> Workspace.lock_dir workspace
       and+ project_pins = Pkg.Lock.project_pins in
-      lock_dir_config, inherited, project_pins
-  in
-  let local_package =
-    make_local_package_wrapping_tools
-      ~name:(Dune_pkg.Tool_name.to_string name ^ "_tool_group")
-      ~dependencies:(inherited @ List.map group.tools ~f:snd)
-      ~conflicts:[]
-  in
+      lock_dir_config, project_pins
+  and* local_package = Dune_rules.Lock_dir.tool_group_package group in
   solve ~name ~lock_dir_config ~project_pins ~local_package
 ;;
 
 (* A tool group named after a builtin dev tool replaces it. Like the builtin,
-   it is only locked when its lock dir is missing. *)
+   it is only locked when its lock dir is missing or out of sync. *)
 let lock_dev_tool dev_tool =
   let open Memo.O in
   let name = Dune_pkg.Dev_tool.tool_name dev_tool in
@@ -373,13 +316,19 @@ let lock_dev_tool dev_tool =
       Dune_pkg.Tool_name.equal (Workspace.Tool_group.name group) name)
   with
   | Some group ->
-    let* lock_dir_exists =
-      Dune_engine.Fs_memo.dir_exists
-        (Path.Outside_build_dir.External (Dune_rules.Lock_dir.tool_external_lock_dir name))
+    let lock_dir = Dune_rules.Lock_dir.tool_external_lock_dir name in
+    let* up_to_date =
+      Dune_engine.Fs_memo.dir_exists (Path.Outside_build_dir.External lock_dir)
+      >>= function
+      | false -> Memo.return false
+      | true ->
+        (match Lock_dir.read_disk (Path.external_ lock_dir) with
+         | Error _ -> Memo.return false
+         | Ok lock_dir -> Dune_rules.Lock_dir.tool_group_up_to_date group lock_dir)
     in
-    if lock_dir_exists then Memo.return () else lock_tool_group group
+    if up_to_date then Memo.return () else lock_tool_group group
   | None ->
-    (match (dev_tool : Dune_pkg.Dev_tool.t) with
+    (match dev_tool with
      | Ocamlformat -> lock_ocamlformat ()
      | other -> lock_dev_tool_at_version other None)
 ;;

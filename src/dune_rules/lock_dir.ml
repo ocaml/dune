@@ -265,9 +265,97 @@ let get_with_path =
 let get ctx = get_with_path ctx >>| Result.map ~f:snd
 let get_exn ctx = get ctx >>| User_error.ok_exn
 
+(* A tool group inheriting [context] is built with the exact compiler of
+   [context], and with its [shared_packages]: it depends on the versions locked
+   by [context] of these packages and of everything they depend on. *)
+let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_packages =
+  let+ lock_dir = get_exn context
+  and+ platform = Sys_vars.solver_env in
+  let roots =
+    let shared = List.map shared_packages ~f:snd in
+    match lock_dir.ocaml with
+    | None -> shared
+    | Some (_, compiler) -> compiler :: shared
+  in
+  match
+    transitive_dependency_closure lock_dir ~platform (Package_name.Set.of_list roots)
+  with
+  | Error (`Missing_packages missing) ->
+    User_error.raise
+      ~loc:group.loc
+      [ Pp.textf
+          "The following shared packages are not in the lock directory of context %S: %s"
+          (Context_name.to_string context)
+          (Package_name.Set.to_list missing
+           |> List.map ~f:Package_name.to_string
+           |> String.concat ~sep:", ")
+      ]
+  | Ok closure ->
+    let packages = packages_on_platform lock_dir ~platform in
+    Package_name.Set.to_list closure
+    |> List.filter_map ~f:(fun name ->
+      Package_name.Map.find packages name
+      |> Option.map ~f:(fun (pkg : Pkg.t) ->
+        { Dune_lang.Package_dependency.name
+        ; constraint_ =
+            Some (Uop (Eq, String_literal (Package_version.to_string pkg.info.version)))
+        }))
+;;
+
+let tool_group_package (group : Workspace.Tool_group.t) =
+  let+ inherited =
+    match group.lock_dir with
+    | Lock_dir _ -> Memo.return []
+    | Inherit { context = _, context; shared_packages } ->
+      inherited_dependencies
+        group
+        ~context
+        ~shared_packages:(Option.value shared_packages ~default:[])
+  in
+  { Local_package.name =
+      Package_name.of_string
+        (Tool_name.to_string (Workspace.Tool_group.name group) ^ "_tool_group")
+  ; version = Pkg_info.default_version
+  ; dependencies =
+      Dependency_formula.of_dependencies (inherited @ List.map group.tools ~f:snd)
+  ; conflicts = []
+  ; depopts = []
+  ; pins = Package_name.Map.empty
+  ; conflict_class = []
+  ; loc = group.loc
+  ; command_source = Opam_file { build = []; install = [] }
+  }
+;;
+
+let tool_group_up_to_date group (lock_dir : t) =
+  let+ package = tool_group_package group in
+  match
+    Package_universe.up_to_date
+      (Package_name.Map.singleton package.name package)
+      ~dependency_hash:(Option.map ~f:snd lock_dir.dependency_hash)
+  with
+  | `Valid -> true
+  | `Invalid -> false
+;;
+
 let of_tool name =
-  let path = tool_external_lock_dir name |> Path.external_ in
-  Load.load_exn path
+  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
+  and* workspace = Workspace.workspace () in
+  match
+    List.find workspace.tool_groups ~f:(fun group ->
+      Tool_name.equal (Workspace.Tool_group.name group) name)
+  with
+  | None -> Memo.return lock_dir
+  | Some group ->
+    tool_group_up_to_date group lock_dir
+    >>| (function
+     | true -> lock_dir
+     | false ->
+       let name = Tool_name.to_string name in
+       User_error.raise
+         ~loc:group.loc
+         ~hints:[ Pp.textf "run dune tools install %s" name ]
+         [ Pp.textf "The lock dir is not in sync with the tool group %S" name ])
 ;;
 
 let lock_dirs_of_workspace (workspace : Workspace.t) =

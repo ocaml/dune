@@ -6,7 +6,21 @@ type t := Dune_pkg.Lock_dir.t
 val get_with_path : Context_name.t -> (Path.t * t, User_message.t) result Memo.t
 val get : Context_name.t -> (t, User_message.t) result Memo.t
 val get_exn : Context_name.t -> t Memo.t
+
+(** The lock dir of the tool with the given name. User error if it is a tool
+    group whose lock dir is not in sync with the group. *)
 val of_tool : Dune_pkg.Tool_name.t -> t Memo.t
+
+(** [tool_group_package group] is the local package package for a tool group.
+
+    It depends on the group's tools and on the packages it inherits from a
+    context. *)
+val tool_group_package : Workspace.Tool_group.t -> Dune_pkg.Local_package.t Memo.t
+
+(** [tool_group_up_to_date gorup lockdir] is whether [lockdir] state is in sync
+    with [group]. *)
+val tool_group_up_to_date : Workspace.Tool_group.t -> t -> bool Memo.t
+
 val lock_dir_active : Context_name.t -> bool Memo.t
 val get_path : Context_name.t -> Path.t option Memo.t
 val context : Build_context.t

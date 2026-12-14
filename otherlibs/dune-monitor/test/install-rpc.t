@@ -1,5 +1,4 @@
-The monitor offers @install, but sends it unchanged to the real watch server.
-The server interprets this as a file, unlike the build CLI's alias syntax.
+The monitor should build @install just like the CLI.
 Use a generated installed file so success cannot mean an empty alias did nothing.
 
   $ make_dune_project_with_package 3.25 repro
@@ -29,29 +28,30 @@ Its RPC client connects to a real passive watch server, not a mock responder.
   $ ./pty_driver.exe build-install-selected
   initial terminal mode is raw: true
   monitor offers @install: true
-  Build failed (1 error(s)): @install.
+  Build succeeded: @install.
   monitor exit status: 0
   $ dune diagnostics
-  Error: Don't know how to build @install
-  $ test ! -e _build/default/payload
+  $ cat _build/install/default/share/repro/payload
+  install action ran
   $ stop_dune_quiet
 
-Typing @install instead of selecting the preset takes the same failing path.
+Change the source so typing @install must rebuild the installed file.
 Restart the passive server to start with its initial progress state again.
 
+  $ echo 'typed install' > source
   $ start_dune
   $ ./pty_driver.exe build-install-typed
   initial terminal mode is raw: true
   monitor offers @install: true
-  Build failed (1 error(s)): @install.
+  Build succeeded: @install.
   monitor exit status: 0
   $ dune diagnostics
-  Error: Don't know how to build @install
-  $ test ! -e _build/default/payload
+  $ cat _build/install/default/share/repro/payload
+  typed install
 
-The CLI also succeeds when forwarding to that same watch server. The installed
-file proves this is an actual successful build, not merely an accepted request.
+The CLI also succeeds when forwarding to that same watch server.
 
+  $ echo 'install action ran' > source
   $ dune build @install
   Success
   $ cat _build/install/default/share/repro/payload
@@ -61,7 +61,6 @@ file proves this is an actual successful build, not merely an accepted request.
 
 Distinguish nonrecursive, directory-qualified and recursive aliases using
 observable actions at the root, in a child and grandchild, and in a sibling.
-Currently all shorthand forms fail before running those actions.
 
   $ mkdir -p scopes/child/grandchild scopes/sibling
   $ cd scopes
@@ -94,10 +93,10 @@ A nonrecursive alias must run only the root action.
   $ monitor_build @@probe
   initial terminal mode is raw: true
   monitor offers @install: true
-  Build failed (1 error(s)): @@probe.
+  Build succeeded: @@probe.
   monitor exit status: 0
-  Error: Don't know how to build @@probe
   $ stamps
+  _build/default/probe-stamp
 
 A directory-qualified recursive alias must include its grandchild, but not its
 sibling. These paths remain workspace-root-relative.
@@ -105,20 +104,25 @@ sibling. These paths remain workspace-root-relative.
   $ monitor_build @child/probe
   initial terminal mode is raw: true
   monitor offers @install: true
-  Build failed (1 error(s)): @child/probe.
+  Build succeeded: @child/probe.
   monitor exit status: 0
-  Error: Don't know how to build @child/probe
   $ stamps
+  _build/default/child/grandchild/probe-stamp
+  _build/default/child/probe-stamp
+  _build/default/probe-stamp
 
 A recursive alias at the root must include the sibling as well.
 
   $ monitor_build @probe
   initial terminal mode is raw: true
   monitor offers @install: true
-  Build failed (1 error(s)): @probe.
+  Build succeeded: @probe.
   monitor exit status: 0
-  Error: Don't know how to build @probe
   $ stamps
+  _build/default/child/grandchild/probe-stamp
+  _build/default/child/probe-stamp
+  _build/default/probe-stamp
+  _build/default/sibling/probe-stamp
 
 Ordinary files already work, and genuinely unknown targets must still fail.
 
@@ -139,12 +143,14 @@ Ordinary files already work, and genuinely unknown targets must still fail.
 Raw RPC arguments keep their dependency-expression contract: @probe is a file,
 whereas (alias probe) is a nonrecursive alias.
 
+  $ mv _build _monitor_build
   $ start_dune
   $ dune rpc build --wait @probe
   Failure
   [1]
   $ dune diagnostics
   Error: Don't know how to build @probe
+  $ test ! -e _build/default/probe-stamp
   $ dune rpc build --wait '(alias probe)'
   Success
   $ cat _build/default/probe-stamp

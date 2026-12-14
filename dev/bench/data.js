@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797214416256,
+  "lastUpdate": 1797214744285,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520197,6 +520197,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.31340977392666663,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8bdcf377723fbc4b3676cc715902cf0a80b67853",
+          "message": "test(merlin): keep implementation dependencies out of interface builds (#17959)\n\nCover copy paths that depend on the interface of the generated module. Related to #17914.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T02:02:53Z",
+          "tree_id": "5bb508938270e86a9f1efde3454f9cacbddf98fa",
+          "url": "https://github.com/ocaml/dune/commit/8bdcf377723fbc4b3676cc715902cf0a80b67853"
+        },
+        "date": 1797214743234,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.888276297426664,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.53503024358,
             "unit": "seconds"
           }
         ]

@@ -98,7 +98,9 @@ module V1 = struct
       Lwt.catch
         (fun () -> Lwt_io.direct_access i read_from)
         (function
-          | Lwt_io.Channel_closed _ -> Lwt.return_none
+          | Lwt_io.Channel_closed _
+          | Unix.Unix_error (ECONNRESET, _, _)
+          | Csexp.Parser.Parse_error _ -> Lwt.return_none
           | exn -> Lwt.fail exn)
     ;;
 
@@ -252,7 +254,7 @@ module V1 = struct
     let output =
       Lwt_io.of_fd fd ~mode:Output ~close:(fun () ->
         (try Lwt_unix.shutdown fd Unix.SHUTDOWN_SEND with
-         | Unix.Unix_error (ENOTCONN, _, _) -> ());
+         | Unix.Unix_error ((ENOTCONN | EINVAL | ECONNRESET | EPIPE), _, _) -> ());
         Lwt.return_unit)
     in
     let input =

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797261502576,
+  "lastUpdate": 1797261824945,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520673,6 +520673,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5218865370866667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "quentin@tarides.com",
+            "name": "mefyl",
+            "username": "mefyl"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b4910bf86f746369b1e837ed320a2478268c6d47",
+          "message": "Fix caching of invalid ocamldep output before OCaml 5.7. (#17553)\n\n## Description\n\n`ocamldep` introduced the `-strict` flags starting at OCaml version 5.7,\nto properly err on missing input file. We selectively pass this flag if\nthe version is recent enough. If not, this PR manually checks the file\nstill exists after `ocamldep` ran, so that older versions cannot taint\nthe cache.\n\n## Related Issue and Motivation\n\nFixes #16532\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-14T16:07:27+01:00",
+          "tree_id": "89c1e6a3d263611b12c514de201fcd2e77cc7578",
+          "url": "https://github.com/ocaml/dune/commit/b4910bf86f746369b1e837ed320a2478268c6d47"
+        },
+        "date": 1797261823863,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.549689036699995,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49208042265333335,
             "unit": "seconds"
           }
         ]

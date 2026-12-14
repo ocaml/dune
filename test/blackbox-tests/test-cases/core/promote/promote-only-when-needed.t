@@ -1,6 +1,6 @@
 Test that targets aren't re-promoted if they are up to date.
 
-  $ make_dune_project 3.0
+  $ make_dune_project 3.26
   $ cat >dune <<EOF
   > (rule
   >  (targets promoted)
@@ -28,8 +28,11 @@ Dune doesn't promote the file again if it's unchanged.
   $ cat promoted
   Hello, world!
 
-Dune does promotes the file again if it's changed.
+Dune promotes the file again if it's changed.
 
+  $ dune_cmd stat permissions promoted
+  644
+  $ chmod +w promoted
   $ echo hi > promoted
   $ dune build promoted
   $ showPromotions
@@ -39,6 +42,8 @@ Dune does promotes the file again if it's changed.
   }
   $ cat promoted
   Hello, world!
+  $ dune_cmd stat permissions promoted
+  644
 
 Now test behaviour for executables, which use artifact substitution.
 

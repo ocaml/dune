@@ -2,6 +2,42 @@ open Import
 
 type sources = Path.Build.t option Action_builder.t Path.Build.Map.t
 
+let origins ~(targets : Targets.Validated.t) copies =
+  (* The expander collects in reverse order. Only the last write to a
+     declared target is visible to other rules. *)
+  let _, writes =
+    List.fold_left
+      copies
+      ~init:(Path.Build.Set.empty, [])
+      ~f:(fun (seen, writes) (src, dst) ->
+        let output =
+          match Path.Build.parent dst with
+          | Some dir ->
+            Path.Build.equal dir targets.root
+            && Filename.Set.mem targets.files (Path.Build.basename dst)
+            && not (Path.Build.Set.mem seen dst)
+          | None -> false
+        in
+        Path.Build.Set.add seen dst, (src, dst, output) :: writes)
+  in
+  let empty = Path.Build.Map.empty in
+  let _, outputs =
+    List.fold_left
+      writes
+      ~init:(empty, empty)
+      ~f:(fun (temps, outputs) (src, dst, output) ->
+        let origin =
+          match Path.as_in_build_dir src with
+          | None -> None
+          | Some path as src -> Option.value (Path.Build.Map.find temps path) ~default:src
+        in
+        if output
+        then Path.Build.Map.remove temps dst, Path.Build.Map.set outputs dst origin
+        else Path.Build.Map.set temps dst origin, outputs)
+  in
+  outputs
+;;
+
 module DB = struct
   (* Needed to tell resolve the configuration of sources merlin gives us.
 

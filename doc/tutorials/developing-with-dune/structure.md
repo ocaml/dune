@@ -18,7 +18,9 @@ Run the following command to install [cmdliner](https://ocaml.org/p/cmdliner/1.3
 opam install cmdliner.1.3.0
 ```
 
-Let's create a library. Create `lib/dune` with the `(ocamllex)` and `(menhir)` stanzas from the original `dune` file and a new `(library)` stanza:
+Let's create a library. Create `lib/dune` with the
+{doc}`(ocamllex) </reference/dune/ocamllex>` and `(menhir)` stanzas from the
+original `dune` file and a new `(library)` stanza:
 
 :::{literalinclude} structure/lib/dune
 :language: dune

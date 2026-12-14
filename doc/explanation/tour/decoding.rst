@@ -17,7 +17,8 @@ use simple decoders to write a decoder for a record type. This decoder
 abstraction is monadic, but the applicative subset is sufficient for most
 decoders.
 
-As an example, here is how ``(copy_files)`` is parsed:
+As an example, here is how :doc:`(copy_files) </reference/dune/copy_files>`
+is parsed:
 
 `src/dune_rules/stanzas/copy_files.ml <https://github.com/ocaml/dune/blob/3.15.0/src/dune_rules/stanzas/copy_files.ml#L31-L50>`_
   .. code-block:: ocaml
@@ -60,8 +61,9 @@ Let's unpack this: ``(>>>)`` will run a ``unit Decoder.t`` on the input before
 passing the input to an actual decoder. The first decoder can be used to
 implement a check and trigger an error in some cases.
 
-Here, it is used for versioning. For example the ``(copy_files)`` stanza
-started supporting ``(enabled_if``) in version 2.8. Decoding this field is
+Here, it is used for versioning. For example the
+:doc:`(copy_files) </reference/dune/copy_files>` stanza started supporting
+``(enabled_if``) in version 2.8. Decoding this field is
 protected by this ``since`` call: it means that if the language version in
 :doc:`/reference/dune-project/index` file is greater than 2.8. In particular,
 this ensures that the project can not be built with Dune versions older than

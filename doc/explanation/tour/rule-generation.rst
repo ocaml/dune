@@ -42,7 +42,7 @@ other arguments), and returning ``unit Memo.t``.
 
 An example rule is the :doc:`/reference/dune/mdx` stanza, implemented in
 :file:`src/dune_rules/mdx.ml`. There are several steps in setting up rules and
-alias actions for a ``(mdx)`` stanza:
+alias actions for a :doc:`(mdx) </reference/dune/mdx>` stanza:
 
 - Run ``ocaml-mdx deps`` on the input file to discover extra dependencies.
 - Run ``ocaml-mdx dune-gen`` to produce a ``mdx_gen.ml-gen`` OCaml source file.

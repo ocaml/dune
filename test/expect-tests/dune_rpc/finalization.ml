@@ -506,3 +506,79 @@ let%expect_test "client-side request write raises after close" =
   client: sending request
   |}]
 ;;
+
+let%expect_test "buffered packet read after session close" =
+  let handler =
+    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    Handler.implement_request rpc decl (fun _ () ->
+      printfn "server: handling request";
+      Fiber.return ());
+    rpc
+  in
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let run =
+    let client_chan, sessions = setup_direct_client_server () in
+    let client () =
+      let module Client =
+        Dune_rpc.Client.Make
+          (Rpc.Private.Fiber)
+          (struct
+            include Chan
+
+            let write t packets =
+              write t packets
+              >>| function
+              | Ok () -> ()
+              | Error `Closed -> ()
+            ;;
+          end)
+      in
+      Client.connect_with_menu
+        client_chan
+        init
+        ~private_menu:[ Request decl ]
+        ~f:(fun _client ->
+          let unexpected_resp =
+            Packet.Response (Id.make (Atom "unknown"), Ok (Sexp.Atom "unexpected"))
+            |> Conv.to_sexp Packet.sexp
+          in
+          let req_pkt =
+            Packet.Request
+              ( Id.make (Atom "r1")
+              , { Call.method_ = Method.Name.of_string "double"; params = Sexp.List [] }
+              )
+            |> Conv.to_sexp Packet.sexp
+          in
+          let* (_ : (unit, [ `Closed ]) result) =
+            Chan.write client_chan [ unexpected_resp; req_pkt ]
+          in
+          Chan.close client_chan)
+    in
+    let server () =
+      let+ () = Drpc.Server.serve sessions (Rpc.Server.make handler) in
+      printfn "server: finished."
+    in
+    Fiber.parallel_iter [ client; server ] ~f:(fun f -> f ())
+  in
+  Scheduler.run (Scheduler.create ()) run;
+  [%expect
+    {|
+    Internal error! Please report to https://github.com/ocaml/dune/issues,
+    providing the file _build/trace.csexp, if possible. This includes build
+    commands, message logs, and file paths.
+    Description:
+      ("pool is closed. new tasks may not be submitted", {})
+
+    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
+    little-death that brings total obliteration.  I will fully express my cases.
+    Execution will pass over me and through me.  And when it has gone past, I
+    will unwind the stack along its path.  Where the cases are handled there will
+    be nothing.  Only I will remain.
+    server: finished.
+    |}]
+;;

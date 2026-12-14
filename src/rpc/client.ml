@@ -66,10 +66,5 @@ module Connection = struct
 end
 
 let client ?handler ~private_menu connection init ~f =
-  let f client =
-    Fiber.finalize
-      (fun () -> f client)
-      ~finally:(fun () -> Csexp_rpc.Session.close connection)
-  in
   connect_with_menu ?handler ~private_menu connection init ~f
 ;;

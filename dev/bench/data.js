@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797267398712,
+  "lastUpdate": 1797267720027,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520809,6 +520809,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.35356227943333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "03bfdf5bcff0c00ccb2802182a69f8bbf1a07b35",
+          "message": "fix(csexp_rpc): catch Parse_error in Session.read (#18012)\n\nCatch `Csexp.Parser.Parse_error` raised by `Lexer.feed` and\n`Stack.add_token` in `Session.read` and return `Error exn` so the\nexisting error handler logs the warning, emits the trace event, closes\nthe session FD, and returns `None`.\n\nFlips the regression test from the previous commit to pass cleanly.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T00:42:05+08:00",
+          "tree_id": "8cb1ef1f41e14dc77483e1498397fd3f696f4851",
+          "url": "https://github.com/ocaml/dune/commit/03bfdf5bcff0c00ccb2802182a69f8bbf1a07b35"
+        },
+        "date": 1797267718922,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.364734079133335,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4925725937066667,
             "unit": "seconds"
           }
         ]

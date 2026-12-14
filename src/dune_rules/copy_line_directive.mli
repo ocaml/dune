@@ -1,10 +1,16 @@
 open Import
 
-type copy = Path.t Action_builder.t * Path.Build.t Action_builder.t
+type copy =
+  { src : Path.t Action_builder.t
+  ; dst : Path.Build.t Action_builder.t
+  ; known : bool
+  }
 
-(** Source paths keyed by declared destination. Expanding a path may itself
-    require dependencies, so leave it to the configuration that needs it. *)
-type sources = Path.Build.t option Action_builder.t Path.Build.Map.t
+type source =
+  | Known of Path.Build.t option Memo.t
+  | Dynamic of Path.Build.t option Action_builder.t
+
+type sources = source Path.Build.Map.t
 
 (** Resolve writes in reverse action order, preserving links to declared
     outputs and bypassing temporary or subsequently overwritten files. *)

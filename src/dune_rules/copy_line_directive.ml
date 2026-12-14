@@ -1,7 +1,16 @@
 open Import
 
-type copy = Path.t Action_builder.t * Path.Build.t Action_builder.t
-type sources = Path.Build.t option Action_builder.t Path.Build.Map.t
+type copy =
+  { src : Path.t Action_builder.t
+  ; dst : Path.Build.t Action_builder.t
+  ; known : bool
+  }
+
+type source =
+  | Known of Path.Build.t option Memo.t
+  | Dynamic of Path.Build.t option Action_builder.t
+
+type sources = source Path.Build.Map.t
 
 let origins ~(targets : Targets.Validated.t) copies =
   (* The expander collects in reverse order. Only the last write to a
@@ -42,26 +51,32 @@ let origins ~(targets : Targets.Validated.t) copies =
 let sources ~targets = function
   | [] -> Path.Build.Map.empty
   | copies ->
-    let open Action_builder.O in
     let by_target =
-      Action_builder.memoize
-        "copy origins"
-        (let+ copies =
-           Action_builder.List.map copies ~f:(fun (src, dst) ->
-             Action_builder.both src dst)
-         in
-         origins ~targets copies)
+      let open Action_builder.O in
+      let+ copies =
+        Action_builder.List.map copies ~f:(fun { src; dst; _ } ->
+          Action_builder.both src dst)
+      in
+      origins ~targets copies
+    in
+    let find dst origins = Option.join (Path.Build.Map.find origins dst) in
+    let source =
+      if List.for_all copies ~f:(fun copy -> copy.known)
+      then (
+        let paths =
+          Memo.lazy_ ~name:"copy origins" (fun () ->
+            Memo.map (Action_builder.evaluate_and_collect_deps by_target) ~f:fst)
+        in
+        fun dst -> Known (Memo.map (Memo.Lazy.force paths) ~f:(find dst)))
+      else (
+        let paths = Action_builder.memoize "dynamic copy origins" by_target in
+        fun dst -> Dynamic (Action_builder.map paths ~f:(find dst)))
     in
     Targets.Validated.fold
       targets
       ~init:Path.Build.Map.empty
       ~dir:(fun _ acc -> acc)
-      ~file:(fun dst acc ->
-        let source =
-          let+ origins = by_target in
-          Option.join (Path.Build.Map.find origins dst)
-        in
-        Path.Build.Map.set acc dst source)
+      ~file:(fun dst acc -> Path.Build.Map.set acc dst (source dst))
 ;;
 
 module DB = struct

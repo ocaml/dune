@@ -880,9 +880,11 @@ module Unprocessed = struct
     { ident : Merlin_ident.t
     ; config : config
     ; modules : Modules.With_vlib.t
+    ; compile_info : Lib.Compile.t
     }
 
   let make
+        ~compile_info
         ~requires_compile
         ~requires_hidden
         ~stdlib_dir
@@ -924,7 +926,7 @@ module Unprocessed = struct
       ; parameters
       }
     in
-    { ident; config; modules }
+    { ident; config; modules; compile_info }
   ;;
 
   let encode_command =
@@ -1198,9 +1200,24 @@ module Unprocessed = struct
 
   (* Follow only chains leading to a module. A plain copy can forward
      a filename fallback key, but it does not create a line directive. *)
-  let copy_sources sctx ~dir modules =
-    let* contents = Dir_contents.get sctx ~dir in
-    let sources = Dir_contents.copy_sources contents in
+  let copy_sources sctx ~dir ~for_ ~compile_info modules =
+    let* contents = Dir_contents.get sctx ~dir
+    and* selects = Lib.Compile.resolved_selects compile_info ~for_ |> Resolve.Memo.peek in
+    let sources =
+      List.fold_left
+        (Result.value selects ~default:[])
+        ~init:(Dir_contents.copy_sources contents)
+        ~f:(fun sources { Lib.Compile.Resolved_select.src_fn; dst_fn; loc = _ } ->
+          match Resolve.peek src_fn with
+          | Error _ -> sources
+          | Ok src ->
+            let dst = Ml_sources.source_in_dir ~dir dst_fn ~for_ in
+            let src = Path.Build.append_local dir src in
+            Path.Build.Map.set
+              sources
+              dst
+              (Memo.return (Some (Copy_map.Link (Copy, src)))))
+    in
     if Path.Build.Map.is_empty sources
     then Memo.return []
     else (
@@ -1221,6 +1238,7 @@ module Unprocessed = struct
 
   let process
         ({ modules
+         ; compile_info
          ; ident = _
          ; config =
              { stdlib_dir
@@ -1357,7 +1375,7 @@ module Unprocessed = struct
       Action_builder.of_memo
         (let open Memo.O in
          let* modules = module_configs modules ~more_src_dirs in
-         let+ copies = copy_sources sctx ~dir modules in
+         let+ copies = copy_sources sctx ~dir ~for_ ~compile_info modules in
          modules, copies)
     in
     ( { Processed.Unindexed.config; modules; copies; pp_config; readers; for_ }

@@ -652,6 +652,7 @@ let setup_emit_cmj_rules
     in
     ( cctx
     , Merlin.make
+        ~compile_info
         ~requires_compile:(Compilation_context.requires_compile cctx)
         ~requires_hidden:(Compilation_context.requires_hidden cctx)
         ~stdlib_dir

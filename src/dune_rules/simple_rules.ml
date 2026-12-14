@@ -180,7 +180,7 @@ let add_corrections ~(rule : Rule_conf.t) action =
     |> Action.Full.add_corrections Produce
 ;;
 
-let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
+let user_rule sctx ~dir ~expander ~find (rule : Rule_conf.t) =
   Expander.eval_blang expander rule.enabled_if
   >>= function
   | false ->
@@ -230,8 +230,10 @@ let user_rule sctx ~dir ~expander (rule : Rule_conf.t) =
     in
     let action = Action_builder.With_targets.map action ~f:(add_corrections ~rule) in
     let add_rule () =
-      let+ targets = add_user_rule sctx ~dir ~rule ~action ~expander in
-      Some (targets, Copy_map.sources ~targets copies)
+      let action, sources = Copy_map.prepare sctx ~dir ~rule ~find action copies in
+      let* targets = add_user_rule sctx ~dir ~rule ~action ~expander in
+      let+ sources = sources targets in
+      Some (targets, sources)
     in
     (match rule_kind ~rule ~action with
      | No_alias -> add_rule ()
@@ -369,10 +371,9 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
     then
       Path.Build.Map.of_list_map_exn copies ~f:(fun (dst, src) ->
         let origin =
-          Option.map (Path.as_in_build_dir src) ~f:(fun src ->
-            Copy_line_directive.Copy, src)
+          Option.map (Path.as_in_build_dir src) ~f:(fun src -> Copy_map.Link (Copy, src))
         in
-        dst, Copy_map.Known (Memo.return origin))
+        dst, Memo.return origin)
     else Path.Build.Map.empty
   in
   targets, copy_sources

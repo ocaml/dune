@@ -22,6 +22,7 @@ val user_rule
   :  Super_context.t
   -> dir:Path.Build.t
   -> expander:Expander.t
+  -> find:Copy_map.lookup
   -> Rule_conf.t
   -> (Targets.Validated.t * Copy_map.sources) option Memo.t
 

@@ -52,6 +52,25 @@ val tool_group_locked : Workspace.Tool_group.t -> bool
 (** The tool groups whose packages build in the given context. *)
 val tool_groups_of_context : Context_name.t -> Workspace.Tool_group.t list Memo.t
 
+(** [find_tool_group name] looks up the tool group called [name] in the
+    workspace.
+
+    Only call this with the name of a group that is known to exist: a missing
+    group is treated as a bug in dune, not as a mistake in the user's
+    workspace. *)
+val find_tool_group : Dune_pkg.Tool_name.t -> Workspace.Tool_group.t Memo.t
+
+(** [load_tool_group group] reads the lock directory of [group] as it is on
+    disk, without asking whether it is still up to date.
+
+    This is for code that only needs to know what the lock directory contains,
+    such as the rules that download package sources. A group whose lock is out
+    of date should not get in the way of those. To build the group's packages,
+    use {!of_tool_group}, which does the check.
+
+    The group must already be locked. *)
+val load_tool_group : Workspace.Tool_group.t -> t Memo.t
+
 (** [of_tool_group group] loads the lock directory of [group].
 
     Raises a user error if the group has not been locked yet. For a group

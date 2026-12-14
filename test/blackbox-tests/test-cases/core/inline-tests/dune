@@ -1,6 +1,6 @@
 (cram
  (applies_to
-  clicolor-force-inline-tests-github6607.t
+  force-color-inline-tests-github6607.t
   reason-expect.t
   concurrent-fail.t)
  (deps
@@ -16,7 +16,7 @@
   (package ppx_inline_test)))
 
 (cram
- (applies_to clicolor-force-inline-tests-github6607.t)
+ (applies_to force-color-inline-tests-github6607.t)
  (deps
   (package stdune)
   (package dyn)

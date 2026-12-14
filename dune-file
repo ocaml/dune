@@ -7,6 +7,7 @@
   (flags :standard %{dune-warnings} -alert -unstable)
   (env-vars
    ; Workaround for #6607
+   (FORCE_COLOR "")
    (CLICOLOR_FORCE 0))))
 
 ; Every test that is not part of a shard below. Run it with

@@ -1,4 +1,4 @@
-This shows that the test suite is impacted by CLICOLOR_FORCE=1 (#6607).
+This shows that the test suite is impacted by FORCE_COLOR=1 (#6607).
 This environment variable should only impact the output of dune, not behavior
 visible from within the test suite.
 
@@ -20,18 +20,18 @@ visible from within the test suite.
   >   [%expect]
   > EOF
 
-When running with `CLICOLOR_FORCE=0`, no escape codes are present in the output
+When running without `FORCE_COLOR`, no escape codes are present in the output
 string. But when it is set to `1`, escape codes are present.
 Remarks:
 - it is necessary to pipe into `tr` to see the difference because otherwise these
 escape codes are stripped by cram, and it is necessary
 - it is necessary to call `dune clean` because `dune` does not know that the
-runtest depends on `CLICOLOR_FORCE`.
+runtest depends on `FORCE_COLOR`.
 
 The expected outcome would be that both of these runs output the same corrected
 file.
 
-  $ CLICOLOR_FORCE=0 dune runtest --auto-promote
+  $ dune runtest --auto-promote
   File "l.ml", line 1, characters 0-0:
   --- l.ml
   +++ l.ml.corrected
@@ -50,7 +50,7 @@ file.
     User_message.print (User_error.make []);
     [%expect {| Error: |}]
   $ dune clean
-  $ CLICOLOR_FORCE=1 dune runtest --auto-promote
+  $ FORCE_COLOR=1 dune runtest --auto-promote
   File "l.ml", line 1, characters 0-0:
   --- l.ml
   +++ l.ml.corrected

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797227816272,
+  "lastUpdate": 1797228142047,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520367,6 +520367,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4771761629066667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "51685ef15444d8a59892b757794b5976ad52e5e0",
+          "message": "test(merlin): follow a fallback key passed through cat (#17967)\n\nCover an extensionless copy# target forwarded with cat. Related to #17964.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-14T05:46:11Z",
+          "tree_id": "e49b4f0a941a88d4e2428ef6970f207ab7420741",
+          "url": "https://github.com/ocaml/dune/commit/51685ef15444d8a59892b757794b5976ad52e5e0"
+        },
+        "date": 1797228140876,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.04125405016,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5063546953666668,
             "unit": "seconds"
           }
         ]

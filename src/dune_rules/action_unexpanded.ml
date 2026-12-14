@@ -445,7 +445,11 @@ end = struct
     let copy kind src dst env acc =
       let track =
         match (kind : Copy_line_directive.kind), String_with_vars.text_only src with
-        | Fallback, Some path -> not (String.contains (Filename.basename path) '.')
+        | Fallback, Some path ->
+          (* Even if the source cannot be a fallback key, this write may
+             overwrite the destination of an earlier copy. *)
+          (not (List.is_empty acc.copies))
+          || not (String.contains (Filename.basename path) '.')
         | Copy, _ | Fallback, None -> true
       in
       let known_src = known_path env src in

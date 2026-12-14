@@ -134,6 +134,11 @@ module Process = struct
           s)
     ;;
 
+    let contents = function
+      | Uncaptured -> ""
+      | Pipe p -> Mutex.protect p.mutex (fun () -> Buffer.contents p.buffer)
+    ;;
+
     let discard = function
       | Uncaptured -> ()
       | Pipe p -> Mutex.protect p.mutex (fun () -> Buffer.reset p.buffer)
@@ -148,6 +153,8 @@ module Process = struct
     ; cancellation : Fiber.Cancel.t
     ; exited : unit Fiber.Ivar.t
     ; output : Output.t
+    ; mutable exit_status : Unix.process_status option
+    ; mutable in_flight : int
     }
 
   let trace t event =
@@ -156,6 +163,10 @@ module Process = struct
         ~name:(Name.to_string t.name)
         ~pid:t.pid
         event)
+  ;;
+
+  let pp_verbatim_lines s =
+    Pp.vbox (Pp.concat_map (String.split_lines s) ~sep:Pp.cut ~f:Pp.verbatim)
   ;;
 
   let pp_output = function
@@ -171,19 +182,57 @@ module Process = struct
     | output -> Console.print_user_message (User_message.make (pp_output output))
   ;;
 
-  let finish_output t ~cancelled =
-    if cancelled then Output.discard t.output else print_output (Output.drain t.output)
+  let finish_output t ~cancelled ~status =
+    if cancelled
+    then Output.discard t.output
+    else if t.in_flight = 0 && Poly.equal status (Unix.WEXITED 0)
+    then print_output (Output.drain t.output)
   ;;
 
-  let disconnected t =
-    User_error.raise [ Pp.textf "Rule plugin %S disconnected." (Name.to_string t.name) ]
+  let pp_rpc_error name (error : Rpc.Response.Error.t) =
+    let { Rpc.Response.Error.kind; message; payload } = error in
+    let header = Pp.textf "Rule plugin %S failed:" (Name.to_string name) in
+    let details =
+      match kind, message, payload with
+      | Code_error, "unexpected error", Some (Sexp.List (_ :: _ as exns)) ->
+        (match
+           List.fold_left exns ~init:(Some []) ~f:(fun acc sexp ->
+             match acc, sexp with
+             | Some msgs, Sexp.Atom msg -> Some (msg :: msgs)
+             | _, _ -> None)
+         with
+         | Some msgs -> List.rev_map msgs ~f:pp_verbatim_lines
+         | None -> [ pp_verbatim_lines message; Sexp.pp (Sexp.List exns) ])
+      | _, message, None -> [ pp_verbatim_lines message ]
+      | _, message, Some payload -> [ pp_verbatim_lines message; Sexp.pp payload ]
+    in
+    header :: details
   ;;
 
-  let await_initialized t =
-    Rpc_plugin.initialized t.rpc
-    >>= function
-    | Some session -> Fiber.return session
-    | None -> disconnected t
+  let disconnected t ~loc =
+    let* () = Fiber.Ivar.read t.exited in
+    if Fiber.Cancel.fired t.cancellation || Fiber.Cancel.fired t.build_cancellation
+    then raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled);
+    let output = Output.contents t.output in
+    let message =
+      match t.exit_status with
+      | Some (Unix.WEXITED 0) ->
+        Pp.textf "Rule plugin %S exited unexpectedly with code 0." (Name.to_string t.name)
+      | Some (Unix.WEXITED n) ->
+        Pp.textf "Rule plugin %S exited with code %d." (Name.to_string t.name) n
+      | Some (Unix.WSIGNALED s) ->
+        Pp.textf
+          "Rule plugin %S got signal %s."
+          (Name.to_string t.name)
+          (Signal.name (Signal.of_int s))
+      | Some (Unix.WSTOPPED s) ->
+        Pp.textf
+          "Rule plugin %S was stopped by signal %s."
+          (Name.to_string t.name)
+          (Signal.name (Signal.of_int s))
+      | None -> Pp.textf "Rule plugin %S disconnected." (Name.to_string t.name)
+    in
+    User_error.raise ~loc (message :: pp_output output)
   ;;
 
   let stop t =
@@ -208,13 +257,14 @@ module Process = struct
     in
     let wait_for_exit () =
       (* CR-soon rgrinberg: add a timeout *)
-      let* (_ : Proc.Process_info.t), termination_reason =
+      let* { Proc.Process_info.status; _ }, termination_reason =
         Scheduler.wait_for_build_process
           ~cancellation:t.cancellation
           t.pid
           ~is_process_group_leader:true
       in
       trace t Exited;
+      t.exit_status <- Some status;
       let cancelled =
         match termination_reason with
         | Cancel | Timeout -> true
@@ -222,13 +272,13 @@ module Process = struct
           Fiber.Cancel.fired t.cancellation || Fiber.Cancel.fired t.build_cancellation
       in
       let+ () = if cancelled then Output.close t.output else Fiber.return () in
-      cancelled
+      cancelled, status
     in
     let run_process () =
-      let* (), cancelled =
+      let* (), (cancelled, status) =
         Fiber.fork_and_join (fun () -> Output.read_loop t.output) wait_for_exit
       in
-      finish_output t ~cancelled;
+      finish_output t ~cancelled ~status;
       let* () = Rpc_plugin.close t.rpc in
       Fiber.Ivar.fill t.exited ()
     in
@@ -243,7 +293,7 @@ module Process = struct
     ()
   ;;
 
-  let create ~build ~name ~prog ~cwd ~env =
+  let create ~build ~definition_loc ~name ~prog ~cwd ~env =
     let id =
       let instance = Instance_id.to_int (Instance_id.gen ()) in
       Rpc.Id.make (Sexp.Atom (Printf.sprintf "dune-rules-plugin-%d" instance))
@@ -272,17 +322,27 @@ module Process = struct
           ~args:(Array.Immutable.of_list [])
           ~stdin:(Lazy.force Dev_null.in_)
       in
-      match write_fd with
-      | None -> spawn ()
-      | Some fd ->
-        (try
-           Exn.protect
-             ~finally:(fun () -> Fd.close fd)
-             ~f:(fun () -> spawn ~stdout:fd ~stderr:fd ())
-         with
-         | exn ->
-           Output.close_now output;
-           raise exn)
+      try
+        match write_fd with
+        | None -> spawn ()
+        | Some fd ->
+          (try
+             Exn.protect
+               ~finally:(fun () -> Fd.close fd)
+               ~f:(fun () -> spawn ~stdout:fd ~stderr:fd ())
+           with
+           | exn ->
+             Output.close_now output;
+             raise exn)
+      with
+      | Unix.Unix_error (err, _, _) ->
+        User_error.raise
+          ~loc:definition_loc
+          [ Pp.textf
+              "Failed to start rule plugin %S: %s"
+              (Name.to_string name)
+              (Unix.error_message err)
+          ]
     in
     Scheduler.preserve_child_process pid;
     let exited = Fiber.Ivar.create () in
@@ -295,6 +355,8 @@ module Process = struct
       ; cancellation = Fiber.Cancel.create ()
       ; exited
       ; output
+      ; exit_status = None
+      ; in_flight = 0
       }
     in
     trace t Spawn;
@@ -303,34 +365,51 @@ module Process = struct
 
   module Request_id = Id.Make ()
 
-  let load_rules t arguments =
-    let* result =
-      Fiber.collect_errors (fun () ->
-        let* session = await_initialized t in
-        let id =
-          Sexp.Atom (Request_id.gen () |> Request_id.to_int |> Int.to_string)
-          |> Rpc.Id.make
-        in
-        trace t Request_start;
-        Fiber.finalize_now
-          ~finally:(fun () -> trace t Request_finish)
-          (fun () ->
-             Rpc_server.Session.request
-               session
-               (Rpc.Decl.Request.witness Protocol.load_rules)
-               id
-               arguments))
-    in
-    if Fiber.Cancel.fired t.cancellation || Fiber.Cancel.fired t.build_cancellation
-    then
-      let* () = stop t in
-      raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
-    else (
-      match result with
-      | Ok response ->
-        print_output (Output.drain t.output);
-        Fiber.return response
-      | Error exns -> Fiber.reraise_all exns)
+  let load_rules t ~loc arguments =
+    t.in_flight <- t.in_flight + 1;
+    Fiber.finalize_now
+      ~finally:(fun () -> t.in_flight <- t.in_flight - 1)
+      (fun () ->
+         let* result =
+           Fiber.collect_errors (fun () ->
+             Rpc_plugin.initialized t.rpc
+             >>= function
+             | None -> Fiber.return (Error `Disconnected)
+             | Some session ->
+               let id =
+                 Sexp.Atom (Request_id.gen () |> Request_id.to_int |> Int.to_string)
+                 |> Rpc.Id.make
+               in
+               trace t Request_start;
+               Fiber.finalize_now
+                 ~finally:(fun () -> trace t Request_finish)
+                 (fun () ->
+                    let+ response =
+                      Rpc_server.Session.request
+                        session
+                        (Rpc.Decl.Request.witness Protocol.load_rules)
+                        id
+                        arguments
+                    in
+                    Ok response))
+         in
+         if Fiber.Cancel.fired t.cancellation || Fiber.Cancel.fired t.build_cancellation
+         then
+           let* () = stop t in
+           raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
+         else (
+           match result with
+           | Ok (Ok response) ->
+             print_output (Output.drain t.output);
+             Fiber.return response
+           | Ok (Error `Disconnected) -> disconnected t ~loc
+           | Error [ { Exn_with_backtrace.exn = Rpc.Response.Error.E error; _ } ] ->
+             (match error.kind with
+              | Connection_dead -> disconnected t ~loc
+              | Code_error | Invalid_request ->
+                let output = Output.drain t.output in
+                User_error.raise ~loc (pp_rpc_error t.name error @ pp_output output))
+           | Error exns -> Fiber.reraise_all exns))
   ;;
 end
 
@@ -353,7 +432,7 @@ let stop_processes () =
   Fiber.parallel_iter running ~f:Process.stop
 ;;
 
-let get_process ~key ~name ~prog ~cwd ~env =
+let get_process ~key ~definition_loc ~name ~prog ~cwd ~env =
   Fiber.Mutex.with_lock process_mutex ~f:(fun () ->
     let build =
       match Build.get () with
@@ -375,7 +454,7 @@ let get_process ~key ~name ~prog ~cwd ~env =
         | None -> Fiber.return ()
         | Some process -> Process.stop process
       in
-      let process = Process.create ~build ~name ~prog ~cwd ~env in
+      let process = Process.create ~build ~definition_loc ~name ~prog ~cwd ~env in
       Table.set processes key process;
       let+ () =
         Fiber.Pool.task pool ~f:(fun () ->
@@ -480,11 +559,12 @@ module Registry = struct
       let prog = Path.to_absolute_filename (Path.build executable) in
       let cwd = Path.source definition_dir in
       let* env = Context.installed_env host in
-      get_process ~key ~name:definition_name ~prog ~cwd ~env |> Memo.of_reproducible_fiber
+      get_process ~key ~definition_loc ~name:definition_name ~prog ~cwd ~env
+      |> Memo.of_reproducible_fiber
     in
     let+ response =
       List.map arguments ~f:Dune_lang.Ast.remove_locs
-      |> Process.load_rules process
+      |> Process.load_rules process ~loc
       |> Memo.of_reproducible_fiber
     in
     List.map response ~f:(Dune_lang.Ast.add_loc ~loc)

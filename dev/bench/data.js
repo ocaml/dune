@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797272015912,
+  "lastUpdate": 1797275058565,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -730935,6 +730935,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0502245239133337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8a66a5d6adf231d6082d18e33c92a10277e5adb",
+          "message": "refactor(pkg): remove unused Lock_dir.Packages.pkgs_by_platform (#18037)\n\nFollow-up to #18004, which removed the only caller of\n`Lock_dir.Packages.pkgs_by_platform`. This removes the function and its\ndeclaration.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-14T18:53:32Z",
+          "tree_id": "6b807296ec0089546e98f8909ea09dbe619629b3",
+          "url": "https://github.com/ocaml/dune/commit/d8a66a5d6adf231d6082d18e33c92a10277e5adb"
+        },
+        "date": 1797274583948,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7724905094333336,
             "unit": "seconds"
           }
         ]

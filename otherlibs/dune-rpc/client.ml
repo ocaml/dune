@@ -727,8 +727,10 @@ struct
                        ])))
         in
         let handler =
-          V.Builder.to_handler builder ~menu ~session_version:(fun () ->
-            client.initialize.dune_version)
+          V.Builder.to_handler
+            builder
+            ~menu
+            ~session_version:client.initialize.dune_version
         in
         client.handler_initialized <- true;
         let* () = Fiber.Ivar.fill handler_var handler in

@@ -39,7 +39,7 @@ module type S = sig
 
     val to_handler
       :  'state t
-      -> session_version:('state -> Version.t)
+      -> session_version:Version.t
       -> menu:Menu.t
       -> 'state Handler.t
 

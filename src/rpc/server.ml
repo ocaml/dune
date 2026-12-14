@@ -444,7 +444,7 @@ module H = struct
 
   type 'a stage1 =
     { base : 'a base
-    ; to_handler : Menu.t -> 'a Session.t V.Handler.t
+    ; builder : 'a Session.t V.Builder.t
     ; known_versions : Int.Set.t Method.Name.Map.t
     }
 
@@ -588,7 +588,10 @@ module H = struct
                >>= (function
                 | `Closed -> Fiber.return ()
                 | `Ok ->
-                  let handler = t.to_handler menu in
+                  let session_version =
+                    (Session.Stage1.initialize session).dune_version
+                  in
+                  let handler = V.Builder.to_handler t.builder ~session_version ~menu in
                   session.menu <- Some menu;
                   let session = Session.of_stage1 session handler in
                   let* () = t.base.on_upgrade session menu in
@@ -641,19 +644,12 @@ module H = struct
       }
 
     let to_handler { builder; on_terminate; on_init; version; on_upgrade } =
-      let to_handler menu =
-        V.Builder.to_handler builder ~menu ~session_version:(fun s ->
-          (Session.Stage1.initialize s.base).dune_version)
-      in
       let known_versions =
         V.Builder.registered_procedures builder
         |> Method.Name.Map.of_list_map_exn ~f:(fun (name, gens) ->
           name, Int.Set.of_list gens)
       in
-      { to_handler
-      ; base = { on_init; on_terminate; on_upgrade; version }
-      ; known_versions
-      }
+      { builder; base = { on_init; on_terminate; on_upgrade; version }; known_versions }
     ;;
 
     let create

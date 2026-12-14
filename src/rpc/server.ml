@@ -738,73 +738,49 @@ type t = Server : 'a H.stage1 -> t
 
 let make (type a) (h : a H.Builder.t) : t = Server (H.Builder.to_handler h)
 
-type served_session =
-  { id : Session.Id.t
-  ; close : unit Fiber.t
-  ; start : unit Fiber.t
-  }
-
-let new_session
-      (type s)
-      (Server handler)
-      ~name
-      ((module Chan : Session with type t = s), raw_session)
-  =
-  let chan = (module Chan : Session with type t = s), raw_session in
-  let id = Session.Id.gen () in
-  let session = ref None in
-  let close =
-    Fiber.of_thunk (fun () ->
-      match !session with
-      | None -> Chan.close raw_session
-      | Some session -> Session.Stage1.close session)
-  in
-  let start =
-    Fiber.Pool.with_ (fun pool ->
-      let session' =
-        Session.Stage1.create
-          ~id
-          ~pool
-          ~name
-          ~version:handler.base.version
-          ~on_terminate:handler.base.on_terminate
-          (Session.Chan chan)
-      in
-      session := Some session';
-      let* () = H.handle handler session' in
-      let* () = Session.Stage1.close session' in
-      session := None;
-      Fiber.return ())
-  in
-  { id; close; start }
-;;
+type active_session = Active_session : _ Session.Stage1.t -> active_session
 
 let close_all active_sessions =
   let sessions = Table.values active_sessions in
   Table.clear active_sessions;
   Console.Status_line.refresh ();
-  Fiber.parallel_iter sessions ~f:(fun { close; _ } -> close)
+  Fiber.parallel_iter sessions ~f:(fun (Active_session session) ->
+    Session.Stage1.close session)
 ;;
 
 module Make (S : Session) = struct
   open Fiber.O
 
-  let serve_with_active_sessions active_sessions sessions server =
-    Fiber.Stream.In.parallel_iter sessions ~f:(fun session ->
+  let serve_with_active_sessions active_sessions sessions (Server handler) =
+    Fiber.Stream.In.parallel_iter sessions ~f:(fun raw_session ->
+      let id = Session.Id.gen () in
+      let pool = Fiber.Pool.create () in
       let session =
-        let name = S.name session in
-        new_session server ~name ((module S), session)
+        Session.Stage1.create
+          ~id
+          ~pool
+          ~name:(S.name raw_session)
+          ~version:handler.base.version
+          ~on_terminate:handler.base.on_terminate
+          (Session.Chan ((module S), raw_session))
       in
-      Table.set active_sessions session.id session;
+      Table.set active_sessions id (Active_session session);
       Console.Status_line.refresh ();
       Fiber.finalize_now
         (fun () ->
-           let id = session.id in
            Event.emit (Session `Start) id;
            let+ res =
              Fiber.map_reduce_errors
                (module Monoid.Unit)
-               (fun () -> session.start)
+               (fun () ->
+                  Fiber.fork_and_join_unit
+                    (fun () -> Fiber.Pool.run pool)
+                    (fun () ->
+                       Fiber.finalize
+                         (fun () ->
+                            let* () = H.handle handler session in
+                            Session.Stage1.close session)
+                         ~finally:(fun () -> Fiber.Pool.close pool)))
                ~on_error:(fun exn ->
                  (* TODO report errors in dune_stats as well *)
                  (match exn.exn with
@@ -816,7 +792,7 @@ module Make (S : Session) = struct
                       ; "error", Exn_with_backtrace.to_dyn exn
                       ];
                     Dune_util.Report_error.report exn);
-                 session.close)
+                 Session.Stage1.close session)
            in
            Event.emit (Session `Stop) id;
            match res with
@@ -825,7 +801,7 @@ module Make (S : Session) = struct
              (* already reported above *)
              ())
         ~finally:(fun () ->
-          Table.remove active_sessions session.id;
+          Table.remove active_sessions id;
           Console.Status_line.refresh ()))
   ;;
 
@@ -855,7 +831,7 @@ module Lifecycle = struct
     { handler : t
     ; registry : Rpc_registry.t
     ; server : Csexp_rpc.Server.t
-    ; active_sessions : (Session.Id.t, served_session) Table.t
+    ; active_sessions : (Session.Id.t, active_session) Table.t
     }
 
   let create ~handler ~root ~where ~registry:registry_mode ~server =

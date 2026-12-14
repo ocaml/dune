@@ -1,5 +1,5 @@
 A plain copy overwrites a copy# destination. The module contains only
-the second input, but Merlin still associates it with the first one.
+the second input, and neither input has a copy# mapping.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -20,6 +20,6 @@ the second input, but Merlin still associates it with the first one.
   $ cat _build/default/foo.ml
   let value = 43
   $ query_ocaml_merlin_pp first.txt | grep -E 'ERROR|UNIT_NAME'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ query_ocaml_merlin_pp second.txt | grep -E 'ERROR|UNIT_NAME'
   ((ERROR "No config found for file second.txt. Try calling 'dune build'."))

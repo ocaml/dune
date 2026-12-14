@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797258103274,
+  "lastUpdate": 1797258379907,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520571,6 +520571,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.42929249214666676,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "33bd5f9d8c6c44be1f50f580e24aa5a0698ed97e",
+          "message": "test(watch): remove sleep race in fs-memo-symlinks.t (#17989)\n\nFixes a timing flake in\n`test/blackbox-tests/test-cases/core/watching/file-watcher/fs-memo-symlinks.t`\nwhere `path_stat` for `dir` intermittently reported `\"changed\"` instead\nof `\"unchanged\"`.\n\nPreviously, the test ran:\n\n```sh\nfs_memo_test \"rm another-dir/file-7; sleep 0.001; rmdir another-dir\"\n```\n\nBecause inotify watches `another-dir`'s inode under the symlink path\n`dir`, deleting `another-dir/file-7` triggers `Watcher.invalidate` on\n`dir`, which runs `Path.Untracked.stat` on `dir`. With only a 1 ms gap\nbefore `rmdir another-dir`, `another-dir` can already be gone by the\ntime Dune processes the first event, causing `stat \"dir\"` to return\n`ENOENT` on the broken symlink (`\"changed\"`) instead of `S_DIR`\n(`\"unchanged\"`).\n\nRemove `another-dir/file-7` before starting the watch session so\n`fs_memo_test \"rmdir another-dir\"` deterministically tests deleting the\nsymlink target directory without any timing race.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-14T22:13:09+08:00",
+          "tree_id": "5dc6770ab59598f57eb6f321f2ef539b862c0bef",
+          "url": "https://github.com/ocaml/dune/commit/33bd5f9d8c6c44be1f50f580e24aa5a0698ed97e"
+        },
+        "date": 1797258378399,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.85574371717333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4748575955533334,
             "unit": "seconds"
           }
         ]

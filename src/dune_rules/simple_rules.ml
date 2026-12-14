@@ -368,7 +368,7 @@ let copy_files sctx ~dir ~expander ~src_dir (def : Copy_files.t) =
     if def.add_line_directive
     then
       Path.Build.Map.of_list_map_exn copies ~f:(fun (dst, src) ->
-        dst, Action_builder.return (Path.as_in_build_dir src))
+        dst, Copy_line_directive.Known (Memo.return (Path.as_in_build_dir src)))
     else Path.Build.Map.empty
   in
   targets, copy_sources

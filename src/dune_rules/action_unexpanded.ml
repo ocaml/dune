@@ -48,6 +48,7 @@ module Action_expander : sig
     -> chdir:Path.Build.t
     -> targets_dir:Path.Build.t option
     -> expander:Expander.t
+    -> deps:Dep_conf.t Bindings.t
     -> ('a Action_builder.With_targets.t * Copy_line_directive.copy list) Memo.t
 
   val with_expander : (Expander.t -> 'a t Memo.t) -> 'a t
@@ -119,6 +120,8 @@ end = struct
     { expander : Expander.t
     ; infer : bool
     ; dir : Path.Build.t
+    ; bindings : Dep_conf_eval.Static_bindings.t Lazy.t
+    ; local_env : bool
     }
 
   type 'a t = env -> collector -> ('a Action_builder.t * collector) Memo.t
@@ -158,12 +161,13 @@ end = struct
     fun l env acc -> loop [] l env acc
   ;;
 
-  let run t ~chdir ~targets_dir ~expander =
+  let run t ~chdir ~targets_dir ~expander ~deps:rule_deps =
     let deps = Action_builder.return Path.Set.empty in
     let acc =
       { file_targets = Path.Build.Map.empty; copies = []; deps; deps_if_exist = deps }
     in
-    let env = { expander; infer = true; dir = chdir } in
+    let bindings = lazy (Dep_conf_eval.Static_bindings.create rule_deps) in
+    let env = { expander; infer = true; dir = chdir; bindings; local_env = false } in
     Memo.map (t env acc) ~f:(fun (b, acc) ->
       let { file_targets; copies; deps; deps_if_exist } = acc in
       (* A file can be inferred as both a dependency and a target, for
@@ -227,7 +231,10 @@ end = struct
     let*! value, acc = value env acc in
     let value = Action_builder.memoize ~cutoff:String.equal "env var" value in
     let env =
-      { env with expander = Expander.set_local_env_var env.expander ~var ~value }
+      { env with
+        expander = Expander.set_local_env_var env.expander ~var ~value
+      ; local_env = true
+      }
     in
     let+! f, acc = t env acc in
     let b =
@@ -417,10 +424,30 @@ end = struct
 
     let target = add_or_remove_target ~what:"Target" ~f:Path.Build.Map.set
 
+    (* Collecting deps skips building a [%{dep:...}], but even a [No_deps]
+       expansion can read generated files. Only inspect simple bindings. *)
+    let known_path env sw =
+      let module Bindings = Dep_conf_eval.Static_bindings in
+      (not (String_with_vars.has_pforms sw))
+      || List.for_all (String_with_vars.parts sw) ~f:(function
+        | `Text _ -> true
+        | `Pform (Pform.Var (Target | Targets | Workspace_root | Project_root)) -> true
+        | `Pform (Pform.Var (Context_name | Profile)) -> true
+        | `Pform (Pform.Var (User_var name)) ->
+          Bindings.mem (Lazy.force env.bindings) name
+        | `Pform (Pform.Var Deps) -> Bindings.all (Lazy.force env.bindings)
+        | `Pform (Pform.Macro { macro = Dep; _ }) -> true
+        | `Pform (Pform.Macro { macro = Env; _ }) -> not env.local_env
+        | `Pform _ -> false)
+    ;;
+
     let copy_with_line_directive src dst env acc =
+      let known_src = known_path env src in
+      let known_dst = env.infer || known_path env dst in
       let*! src, acc = dep src env acc in
       let+! dst, acc = target dst env acc in
-      Action_builder.both src dst, { acc with copies = (src, dst) :: acc.copies }
+      let copy = Copy_line_directive.{ src; dst; known = known_src && known_dst } in
+      Action_builder.both src dst, { acc with copies = copy :: acc.copies }
     ;;
 
     let prog_args_and_deps ~force_host sw env acc =
@@ -698,7 +725,7 @@ let expand_targetless
   in
   let* { Action_builder.With_targets.build = action; targets }, _ =
     expand_action ~format_generated_diffs t
-    |> Action_expander.run ~chdir ~targets_dir:None ~expander
+    |> Action_expander.run ~chdir ~targets_dir:None ~expander ~deps:deps_written_by_user
     |> Action_builder.of_memo
   in
   if not (Targets.is_empty targets)
@@ -754,7 +781,11 @@ let expand_internal
   in
   let+! { Action_builder.With_targets.build = action; targets }, copies =
     expand_action ~format_generated_diffs t
-    |> Action_expander.run ~chdir ~targets_dir:(Some targets_dir) ~expander
+    |> Action_expander.run
+         ~chdir
+         ~targets_dir:(Some targets_dir)
+         ~expander
+         ~deps:deps_written_by_user
   in
   let targets =
     match (targets_written_by_user : _ Targets_spec.t) with

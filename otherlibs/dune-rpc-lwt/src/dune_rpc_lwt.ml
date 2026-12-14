@@ -13,7 +13,9 @@ module V1 = struct
 
     let fork_and_join_unit (x : unit -> unit Lwt.t) y =
       let open Lwt in
-      Lwt.both (x ()) (y ()) >|= snd
+      let px = Lwt.apply x () in
+      let py = Lwt.apply y () in
+      Lwt.both px py >|= snd
     ;;
 
     let finalize f ~finally = Lwt.finalize f finally

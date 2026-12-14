@@ -621,7 +621,7 @@ let%expect_test "long polling - Stream.cancel does not leak cancelled entries in
   test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
   [%expect
     {|
-    live_words growth bounded: false
+    live_words growth bounded: true
     server: finished.
     |}]
 ;;

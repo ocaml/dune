@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797266383200,
+  "lastUpdate": 1797266617098,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -520775,6 +520775,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43051874020666664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ed48b3197b7dbcfe13bc06e2e36fc6ad1d1b2d17",
+          "message": "test(watch): ignore external paths in fs_memo_test trace output (#18008)\n\nDune's file watcher watches directories on PATH (see\nwhat-dune-watches.t),\nso unrelated background writes in any PATH directory emit fs_update\ntrace\nevents with external (absolute) paths during fs-memo*.t tests and cause\nspurious test diffs.\n\nFilter fs_memo_test's jq query to skip absolute paths so only\nin-workspace\nrelative paths are checked.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T00:32:34+08:00",
+          "tree_id": "7bcc3d652b990d8352b30c868158e92e08200673",
+          "url": "https://github.com/ocaml/dune/commit/ed48b3197b7dbcfe13bc06e2e36fc6ad1d1b2d17"
+        },
+        "date": 1797266615424,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 44.14533397885333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.35356227943333335,
             "unit": "seconds"
           }
         ]

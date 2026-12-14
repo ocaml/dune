@@ -452,7 +452,9 @@ let%expect_test "csexp session handles malformed syntax" =
     ~finally:(fun () -> Log.verbose := old_verbose);
   [%expect
     {|
-    ")" -> raised Csexp.Make(Sexp).Parser.Parse_error("right parenthesis without matching left parenthesis") (closed=false)
-    "x" -> raised Csexp.Make(Sexp).Parser.Parse_error("invalid character 'x', expected '(', ')' or '0'..'9'") (closed=false)
+    Warning: malformed csexp rpc packet id: 5 error: "Csexp.Make(Sexp).Parser.Parse_error(\"right parenthesis without matching left parenthesis\")"
+    ")" -> Ok None (closed=true)
+    Warning: malformed csexp rpc packet id: 6 error: "Csexp.Make(Sexp).Parser.Parse_error(\"invalid character 'x', expected '(', ')' or '0'..'9'\")"
+    "x" -> Ok None (closed=true)
     |}]
 ;;

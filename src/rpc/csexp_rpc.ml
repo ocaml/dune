@@ -190,14 +190,14 @@ module Session = struct
         | Ok `Eof -> Fiber.return (eof parser)
         | Ok `Continue ->
           let char = Io_buffer.read_char_exn in_buf in
-          let token = Lexer.feed lexer char in
-          (match token with
+          (match Lexer.feed lexer char with
+           | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
            | Atom n ->
              Buffer.clear buf;
              atom parser n
            | (Lparen | Rparen | Await) as token ->
-             let parser = Stack.add_token token parser in
-             (match parser with
+             (match Stack.add_token token parser with
+              | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
               | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
               | parser -> read parser))
       and atom parser n =

@@ -1,5 +1,8 @@
 Dune terminates a plugin process that has not connected when the build is
-interrupted. Use SIGTERM because the shell starts background jobs with SIGINT
+interrupted. The plugin raises an uncaught exception on SIGTERM, as plugins
+built on Dune's scheduler do. Check that the exception is shown to the user.
+
+Send SIGTERM to Dune because the shell starts background jobs with SIGINT
 ignored, which macOS sigwait cannot observe.
 
   $ cat > dune-project <<'EOF'
@@ -17,6 +20,8 @@ ignored, which macOS sigwait cannot observe.
   > EOF
   $ cat > plugin/rules.ml <<'EOF'
   > let () =
+  >   Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ ->
+  >     failwith "shutdown: signal TERM received"));
   >   let output = open_out "started" in
   >   Printf.fprintf output "%d\n%!" (Unix.getpid ());
   >   close_out output;
@@ -41,3 +46,5 @@ ignored, which macOS sigwait cannot observe.
   >   echo "plugin process is still running"
   >   kill -KILL "$PLUGIN_PID"
   > fi
+  $ grep '^Fatal error: exception ' dune.output
+  Fatal error: exception Failure("shutdown: signal TERM received")

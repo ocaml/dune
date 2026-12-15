@@ -17,6 +17,8 @@ class DuneLexerTests(unittest.TestCase):
         tokens = list(DuneLexer().get_tokens(source))
         self.assertEqual("".join(text for _, text in tokens), source)
         forms = [text for kind, text in tokens if kind is String.Backtick]
-        # Embedded and quoted forms are not recognized yet.
-        self.assertEqual(forms, ["%{bin:tool}", "%{expanded}"])
-        self.assertNotIn((Comment.Single, ";%{comment}"), tokens)
+        self.assertEqual(forms, [
+            "%{target}", "%{deps}", "%{bin:tool}", "%{after_backslash}",
+            "%{expanded}",
+        ])
+        self.assertIn((Comment.Single, ";%{comment}"), tokens)

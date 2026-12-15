@@ -843,3 +843,86 @@ let%expect_test "Client.connect rejects notification before handshake without ha
   [%expect
     {| result: Code_error: received unexpected notification before handshake completed |}]
 ;;
+
+let%expect_test "Client.connect treats malformed csexp as clean disconnect" =
+  Sys.chdir initial_cwd;
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "malformed"))
+  in
+  Lwt_main.run
+    (with_unix_socket_server (fun ~socket_path ~server ->
+       let server_loop =
+         let* peer, _ = Lwt_unix.accept server in
+         let buf = Bytes.create 1 in
+         let* (_ : int) = Lwt_unix.read peer buf 0 1 in
+         let oc = Lwt_io.of_fd ~mode:Output peer in
+         let* () = Lwt_io.write oc "not-a-csexp" in
+         let* () = Lwt_io.flush oc in
+         Lwt_io.close oc
+       in
+       let client_loop =
+         let* chan = connect_chan (`Unix socket_path) in
+         Lwt.catch
+           (fun () ->
+              Lwt_unix.with_timeout 0.2 (fun () ->
+                Client.connect chan initialize ~f:(fun _ -> Lwt.return "connected")))
+           (function
+             | Lwt_unix.Timeout -> Lwt.return "timeout"
+             | Csexp.Parser.Parse_error _ -> Lwt.return "Parse_error"
+             | Response.Error.E err ->
+               Lwt.return
+                 (match Response.Error.kind err with
+                  | Connection_dead -> "Connection_dead"
+                  | _ -> "other Response.Error")
+             | exn -> Lwt.return (Printexc.to_string exn))
+       in
+       let* res, () = Lwt.both client_loop server_loop in
+       printfn "result: %s" res;
+       Lwt.return_unit));
+  [%expect {| result: Parse_error |}]
+;;
+
+let%expect_test "Client.connect treats peer reset as clean disconnect" =
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "peer-reset"))
+  in
+  Lwt_main.run
+    (let server = Lwt_unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+     Lwt.finalize
+       (fun () ->
+          let* () = Lwt_unix.bind server (Unix.ADDR_INET (Unix.inet_addr_loopback, 0)) in
+          Lwt_unix.listen server 1;
+          let port =
+            match Lwt_unix.getsockname server with
+            | Unix.ADDR_INET (_, port) -> port
+            | Unix.ADDR_UNIX _ -> Code_error.raise "expected TCP socket" []
+          in
+          let server_loop =
+            let* peer, _ = Lwt_unix.accept server in
+            let buf = Bytes.create 1 in
+            let* (_ : int) = Lwt_unix.read peer buf 0 1 in
+            Lwt_unix.setsockopt_optint peer Unix.SO_LINGER (Some 0);
+            Lwt_unix.close peer
+          in
+          let client_loop =
+            let* chan = connect_chan (`Ip (`Host "127.0.0.1", `Port port)) in
+            Lwt.catch
+              (fun () ->
+                 Lwt_unix.with_timeout 0.2 (fun () ->
+                   Client.connect chan initialize ~f:(fun _ -> Lwt.return "connected")))
+              (function
+                | Lwt_unix.Timeout -> Lwt.return "timeout"
+                | Unix.Unix_error (ECONNRESET, _, _) -> Lwt.return "ECONNRESET"
+                | Response.Error.E err ->
+                  Lwt.return
+                    (match Response.Error.kind err with
+                     | Connection_dead -> "Connection_dead"
+                     | _ -> "other Response.Error")
+                | exn -> Lwt.return (Printexc.to_string exn))
+          in
+          let* res, () = Lwt.both client_loop server_loop in
+          printfn "result: %s" res;
+          Lwt.return_unit)
+       (fun () -> Lwt_unix.close server));
+  [%expect {| result: ECONNRESET |}]
+;;

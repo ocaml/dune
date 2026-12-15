@@ -840,5 +840,6 @@ let%expect_test "Client.connect rejects notification before handshake without ha
        let* res, () = Lwt.both client_loop server_loop in
        printfn "result: %s" res;
        Lwt.return_unit));
-  [%expect {| result: timeout |}]
+  [%expect
+    {| result: Code_error: received unexpected notification before handshake completed |}]
 ;;

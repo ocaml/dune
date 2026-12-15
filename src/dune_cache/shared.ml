@@ -354,12 +354,41 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
       result)
 ;;
 
+(* A restore in [Copy] mode reads the metadata file and copies every artifact.
+   When the cache is on a slow file system (a network file system, for example)
+   this takes a long time, and if it ran in the scheduler thread it would block
+   every other fiber: no other restore and no new job could start. We thus run
+   it in the thread pool, which lets many rules restore at the same time.
+
+   In [Hardlink] mode a restore is a few fast system calls, and the fallback
+   for [EMLINK] uses [Temp], which is not thread safe. We keep it inline. *)
+let restore_in_background (mode : Mode.t) =
+  match mode with
+  | Hardlink -> false
+  | Copy ->
+    (match Config.(get background_shared_cache_restore) with
+     | `Enabled -> true
+     | `Disabled -> false)
+;;
+
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
   : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
   let open Fiber.O in
-  let+ () = Fiber.return () in
-  match restore_artifacts ~mode ~rule_digest ~target_dir:targets.root with
+  let* () = Fiber.return () in
+  let restore () = restore_artifacts ~mode ~rule_digest ~target_dir:targets.root in
+  let+ result =
+    if restore_in_background mode
+    then (
+      (* Background threads must not force a lazy value that another thread can
+         force at the same time. We force the shared ones here. The remaining
+         lazy values in [restore] are created per call. *)
+      ignore (Lazy.force Layout.metadata_storage_dir : Path.t);
+      ignore (Lazy.force Layout.file_storage_dir : Path.t);
+      Dune_scheduler.Scheduler.async_exn restore)
+    else Fiber.return (restore ())
+  in
+  match result with
   | Not_found_in_cache -> Hit_or_miss.Miss Miss_reason.Not_found_in_cache
   | Error exn -> Miss (Error (Printexc.to_string exn))
   | Restored artifacts ->

@@ -103,6 +103,13 @@ let background_sandboxes =
     ~default:background_default
 ;;
 
+let background_shared_cache_restore =
+  make
+    ~name:"background_shared_cache_restore"
+    ~of_string:Toggle.of_string
+    ~default:`Disabled
+;;
+
 let background_file_system_operations_in_rule_execution =
   make
     ~name:"background_file_system_operations_in_rule_execution"

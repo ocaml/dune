@@ -527,9 +527,7 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
              Pkg_rules.ocaml_toolchain builder.name
              >>= (function
               | None -> toolchain `Lock
-              | Some toolchain ->
-                let+ toolchain, _ = Action_builder.evaluate_and_collect_facts toolchain in
-                toolchain, `Lock)
+              | Some toolchain -> Memo.return (toolchain, `Lock))
          in
          Ocaml_toolchain.register_response_file_support ocaml;
          ocaml, env)

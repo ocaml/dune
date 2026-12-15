@@ -237,8 +237,6 @@ module Install_cookie = struct
   ;;
 end
 
-(* What an installed package provides to its dependents, as recorded in its
-   install cookie. *)
 module Installed = struct
   type t =
     { files : Path.t list Section.Map.t
@@ -246,16 +244,15 @@ module Installed = struct
     ; variables : OpamVariable.variable_contents Package_variable_name.Map.t
     }
 
-  let load (paths : Path.t Paths.t) (info : Pkg_info.t) =
-    let open Memo.O in
+  let load paths info =
     let path = Paths.install_cookie paths in
     let+ () = Build_system.build_file path in
     let { Install_cookie.Gen.files; variables } = Install_cookie.load_exn path in
     let binaries =
       Section.Map.Multi.find files Bin
       |> List.map ~f:(fun bin ->
-        ( Filename.of_string_exn (Bin.strip_exe (Path.basename bin |> Filename.to_string))
-        , bin ))
+        let name = Path.basename bin |> Filename.to_string |> Bin.strip_exe in
+        Filename.of_string_exn name, bin)
     in
     let variables =
       Package_variable_name.Map.superpose
@@ -395,12 +392,6 @@ module Pkg = struct
     ; exported_env : string Env_update.t list
     ; installed : Installed.t Memo.Lazy.t
     }
-
-  let installed t =
-    let open Action_builder.O in
-    Action_builder.path (Paths.install_cookie t.paths)
-    >>> Action_builder.of_memo (Memo.Lazy.force t.installed)
-  ;;
 
   module Top_closure = Top_closure.Make (Id.Set) (Monad.Id)
 
@@ -1040,20 +1031,22 @@ module Action_expander = struct
     let empty = { binaries = Filename.Map.empty; dep_info = Package.Name.Map.empty }
 
     let of_closure closure =
-      Memo.parallel_map closure ~f:(fun (pkg : Pkg.t) ->
-        let+ installed = Memo.Lazy.force pkg.installed in
-        pkg, installed)
-      >>| List.fold_left ~init:empty ~f:(fun acc ((pkg : Pkg.t), installed) ->
-        let { binaries; dep_info } = acc in
-        let { Installed.binaries = bins; variables; files = _ } = installed in
-        let binaries =
-          List.fold_left bins ~init:binaries ~f:(fun acc (name, bin) ->
-            Filename.Map.set acc name bin)
-        in
-        let dep_info =
-          Package.Name.Map.add_exn dep_info pkg.info.name (variables, pkg.paths)
-        in
-        { binaries; dep_info })
+      let+ packages =
+        Memo.parallel_map closure ~f:(fun (pkg : Pkg.t) ->
+          let+ installed = Memo.Lazy.force pkg.installed in
+          pkg, installed)
+      in
+      List.fold_left
+        packages
+        ~init:empty
+        ~f:(fun { binaries; dep_info } ({ Pkg.info; paths; _ }, installed) ->
+          let { Installed.binaries = bins; variables; _ } = installed in
+          let binaries =
+            List.fold_left bins ~init:binaries ~f:(fun acc (name, bin) ->
+              Filename.Map.set acc name bin)
+          in
+          let dep_info = Package.Name.Map.add_exn dep_info info.name (variables, paths) in
+          { binaries; dep_info })
     ;;
   end
 
@@ -2314,26 +2307,23 @@ let ocaml_toolchain context =
   match lock_dir.ocaml with
   | None -> Memo.return None
   | Some ocaml ->
-    let+ pkg = resolve_pkg_dep context ocaml in
-    let toolchain =
-      let open Action_builder.O in
-      let transitive_deps = pkg :: Pkg.deps_closure pkg in
-      let* env, binaries =
-        Action_builder.List.fold_left
-          ~init:(Global.rule_env (), Path.Set.empty)
-          ~f:(fun (env, binaries) pkg ->
-            let env = Env.extend_env env (Pkg.exported_env pkg) in
-            let+ { Installed.binaries = installed; _ } = Pkg.installed pkg in
-            let binaries =
-              Path.Set.of_list_map installed ~f:snd |> Path.Set.union binaries
-            in
-            env, binaries)
-          transitive_deps
-      in
-      let path = Env_path.path (Global.rule_env ()) in
-      Action_builder.of_memo @@ Ocaml_toolchain.of_binaries ~path context env binaries
+    let* pkg = resolve_pkg_dep context ocaml in
+    let* env, binaries =
+      Memo.List.fold_left
+        (pkg :: Pkg.deps_closure pkg)
+        ~init:(Global.rule_env (), Path.Set.empty)
+        ~f:(fun (env, binaries) pkg ->
+          let env = Env.extend_env env (Pkg.exported_env pkg) in
+          let+ { Installed.binaries = bins; _ } = Memo.Lazy.force pkg.installed in
+          let binaries =
+            List.fold_left bins ~init:binaries ~f:(fun acc (_, bin) ->
+              Path.Set.add acc bin)
+          in
+          env, binaries)
     in
-    Some (Action_builder.memoize "ocaml_toolchain" toolchain)
+    let path = Env_path.path (Global.rule_env ()) in
+    let+ toolchain = Ocaml_toolchain.of_binaries ~path context env binaries in
+    Some toolchain
 ;;
 
 let all_deps universe =
@@ -2491,16 +2481,16 @@ let package_prefixes ctx =
 
 let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =
   let open Action_builder.O in
-  let* ({ paths; _ } as pkg) =
+  let* { paths; installed; _ } =
     Action_builder.of_memo (resolve_pkg_dep context_name (loc, pkg_name))
   in
-  let* { Installed.files; _ } = Pkg.installed pkg in
+  let* { Installed.files; _ } = Action_builder.of_memo (Memo.Lazy.force installed) in
   let section_dir =
     let install_paths = Lazy.force paths.install_paths in
     Install.Paths.get install_paths section
   in
   let path = Path.append_local section_dir file in
-  let installed = Section.Map.find files section |> Option.value ~default:[] in
+  let installed = Section.Map.Multi.find files section in
   match List.exists installed ~f:(Path.equal path) with
   | true ->
     let+ () = Action_builder.path path in

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797294614925,
+  "lastUpdate": 1797294918574,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521285,6 +521285,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.40863879606000003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d82b9fa11d18d11374541c5fe18694c262eb1cf3",
+          "message": "fix: replace read-only promoted files on Windows (#18047)\n\nUse the Windows-aware rename helper from #13713 when promoting a changed\ntarget. On Windows with OCaml before 5.6, `Unix.rename` fails when the\nexisting destination is read-only.\n\nDepends on #18051 (regression test).",
+          "timestamp": "2026-12-15T00:05:35Z",
+          "tree_id": "00ec9e262384d64d9eac258637c44968faf8a8a3",
+          "url": "https://github.com/ocaml/dune/commit/d82b9fa11d18d11374541c5fe18694c262eb1cf3"
+        },
+        "date": 1797294917687,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 59.04355530212666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46144512652666664,
             "unit": "seconds"
           }
         ]

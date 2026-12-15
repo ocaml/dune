@@ -34,9 +34,8 @@ module Active_set : sig
 
   val create : unit -> 'a t
 
-  (** [cancel t poller] marks [poller] as cancelled, running its [on_cancel] hook with the
-      source's current value. *)
-  val cancel : 'a t -> Poller.t -> unit Fiber.t
+  (** [cancel t poller] marks [poller] as cancelled. *)
+  val cancel : 'a t -> Poller.t -> unit
 end
 
 (** [make_on_poll set source ~equal ~diff session poller] computes the response for one

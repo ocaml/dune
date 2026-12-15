@@ -715,7 +715,9 @@ module H = struct
       implement_poll
         rpc
         proc
-        ~on_cancel:(fun _session poller -> Long_poll.Active_set.cancel active_set poller)
+        ~on_cancel:(fun _session poller ->
+          Long_poll.Active_set.cancel active_set poller;
+          Fiber.return ())
         ~on_poll:(Long_poll.make_on_poll active_set source ~equal ~diff)
     ;;
 

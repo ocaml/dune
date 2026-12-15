@@ -415,3 +415,29 @@ let partition_db (db : db) files_to_promote =
 
 let register_delete what src = db := Delete (what, src) :: !db
 let register_create_directory src = db := Create_directory src :: !db
+
+let select_op srcs =
+  match
+    List.find srcs ~f:(function
+      | File _ -> true
+      | _ -> false)
+  with
+  | Some op -> op
+  | None ->
+    (match
+       List.find srcs ~f:(function
+         | Create_directory _ -> true
+         | _ -> false)
+     with
+     | Some op -> op
+     | None ->
+       (match srcs with
+        | (Delete _ as op) :: _ -> op
+        | _ -> Code_error.raise "Diff_promotion.select_op: empty op list" []))
+;;
+
+let pending () =
+  let current = if has_pending () then !db else load_db () in
+  group_by_targets current
+  |> Path.Source.Map.to_list_map ~f:(fun _dst srcs -> select_op srcs)
+;;

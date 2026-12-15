@@ -5,6 +5,7 @@ module Call = Call
 module Loc = Loc
 module Target = Target
 module Diagnostic = Diagnostic
+module Pending_promotion = Pending_promotion
 module Path = Path
 module Progress = Progress
 module Job = Job

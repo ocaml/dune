@@ -152,6 +152,21 @@ module Public = struct
     ;;
   end
 
+  module Pending_promotions = struct
+    let v1 =
+      Decl.Request.make_current_gen
+        ~req:Conv.unit
+        ~resp:(Conv.list Pending_promotion.sexp)
+        ~version:1
+    ;;
+
+    let decl =
+      Decl.Request.make
+        ~method_:(Method.Name.of_string "pending_promotions")
+        ~generations:[ v1 ]
+    ;;
+  end
+
   module Build_dir = struct
     let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:Path.sexp ~version:1
 
@@ -292,6 +307,7 @@ module Public = struct
   let format_dune_file = Format_dune_file.decl
   let promote = Promote.decl
   let promote_many = Promote_many.decl
+  let pending_promotions = Pending_promotions.decl
   let build_dir = Build_dir.decl
   let runtest = Runtest.decl
   let server_info = Server_info.decl
@@ -549,6 +565,7 @@ module Builtin = struct
     ; request Public.format_dune_file
     ; request Public.promote
     ; request Public.promote_many
+    ; request Public.pending_promotions
     ; request Public.build_dir
     ; request Public.runtest
     ; request Public.server_info

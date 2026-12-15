@@ -185,13 +185,15 @@ let run t =
     in
     Server.serve (Fiber.Stream.In.of_list [ t.connection ]) handler
   in
-  Fiber.fork_and_join_unit
-    (fun () -> Fiber.fork_and_join_unit (fun () -> Fiber.Pool.run t.pool) serve_session)
-    (fun () ->
-       let* (_status : Proc.Process_info.t) =
-         Scheduler.wait_for_process t.pid ~is_process_group_leader:false
-       in
-       disconnect t)
+  let+ () = Fiber.Pool.run t.pool
+  and+ () = serve_session ()
+  and+ () =
+    let* (_status : Proc.Process_info.t) =
+      Scheduler.wait_for_process t.pid ~is_process_group_leader:false
+    in
+    disconnect t
+  in
+  ()
 ;;
 
 let stop t =

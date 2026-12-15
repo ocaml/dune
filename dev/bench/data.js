@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797294918574,
+  "lastUpdate": 1797297414503,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -731628,6 +731628,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.32712340392,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e11a24c285d1dac7c55985179a3f9a4fb701dabb",
+          "message": "fix(pkg): use the project host when finding the dev-tool compiler (#18057)\n\nUse the build rules’ host platform to look up the project compiler for\ndev tools. This prevents a `uname` under `_build` on `PATH` from making\n`dune tools exec ocamllsp` report a missing compiler, as reproduced in\n#18056.",
+          "timestamp": "2026-12-15T01:10:28Z",
+          "tree_id": "61d971ae7ac8bf652b78e987a6ebdcb5151303d1",
+          "url": "https://github.com/ocaml/dune/commit/e11a24c285d1dac7c55985179a3f9a4fb701dabb"
+        },
+        "date": 1797297157243,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4270281164733336,
             "unit": "seconds"
           }
         ]

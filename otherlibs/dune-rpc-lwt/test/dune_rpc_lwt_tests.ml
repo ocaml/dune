@@ -879,7 +879,7 @@ let%expect_test "Client.connect treats malformed csexp as clean disconnect" =
        let* res, () = Lwt.both client_loop server_loop in
        printfn "result: %s" res;
        Lwt.return_unit));
-  [%expect {| result: Parse_error |}]
+  [%expect {| result: Connection_dead |}]
 ;;
 
 let%expect_test "Client.connect treats peer reset as clean disconnect" =
@@ -924,5 +924,5 @@ let%expect_test "Client.connect treats peer reset as clean disconnect" =
           printfn "result: %s" res;
           Lwt.return_unit)
        (fun () -> Lwt_unix.close server));
-  [%expect {| result: ECONNRESET |}]
+  [%expect {| result: Connection_dead |}]
 ;;

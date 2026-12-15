@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797313466523,
+  "lastUpdate": 1797313796805,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521455,6 +521455,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.43601676012,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "788ef571e8189ca8874b5c6d1e099ddfe95397b7",
+          "message": "refactor(dune-rpc): remove field_witness GADT and CPS lookup in Versioned.Builder (#18021)\n\nSimplify the internal registration and dispatch machinery in\notherlibs/dune-rpc/versioned.ml by accessing the four procedure tables\ndirectly instead of routing every read, write, and lookup through a GADT\nfield witness and continuation-passing helpers.\n\nBefore:\n- A 3-parameter field_witness GADT plus get/set abstracted over the four\n  builder tables (declared/implemented requests and notifications)\n- An 8-argument register_generic handled all four registration paths\n- Dispatch went through CPS lookup_method_generic and prepare_generic\n- Builder_impl had to be defined before Handler and re-included in\n  Builder solely for lookup_method_generic and field_witness\n\nAfter:\n- Registration uses merge_generations and declare_in helpers accessing\n  the four tables directly\n- Dispatch uses a direct Result.t-returning lookup_version helper\n- Handler and Builder share the plain builder record type directly with\n  no intermediate Builder_impl module\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T13:33:47+08:00",
+          "tree_id": "a1f2fdd5bcf0abe8ad8803de9003b1c71ff57ce7",
+          "url": "https://github.com/ocaml/dune/commit/788ef571e8189ca8874b5c6d1e099ddfe95397b7"
+        },
+        "date": 1797313795781,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 64.57838690266667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5490369126933333,
             "unit": "seconds"
           }
         ]

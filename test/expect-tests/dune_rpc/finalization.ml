@@ -836,6 +836,6 @@ let%expect_test "Lifecycle.run stops server when run_server raises" =
     backtrace:
 
     run raised: true
-    server stopped: false
+    server stopped: true
     |}]
 ;;

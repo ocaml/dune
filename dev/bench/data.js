@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797355042036,
+  "lastUpdate": 1797355597820,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732573,6 +732573,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1584992444866664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bc9c646ee20e2d0cd99ff0f1aac117e5cae26184",
+          "message": "fix(dune-rpc): fix post-handshake abort and error deadlock (#18090)\n\nFix the deadlock regression from #18070 when buffered notifications and\nan abort or protocol error arrive immediately after the version-menu\nresponse (before set_handler runs):\n\n1. Gate on_preemptive_abort on not t.handshake_received instead of\n   not (is_handler_initialized t), so post-handshake notify/abort waits\n   on await_handler alongside earlier buffered notifications instead of\n   jumping ahead and dropping them.\n\n2. Track termination reason in t.state (Running | Terminated reason) and\n   never enter f or overwrite Closed -> Initialized if the client\n   already terminated before set_handler runs:\n   - On Terminated (`Exn _), return None from run so fork_and_join_unit\n     propagates the single original exception immediately instead of\n     deadlocking inside f.\n- On Terminated `Connection_dead, raise Response.Error.E Connection_dead\n     instead of entering f on an already-closed connection.\n- On mid-session close, close_handler transitions Initialized -> Closed\n     and require_handler raises Connection_dead instead of Code_error.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T01:15:38+08:00",
+          "tree_id": "f97e0197fd502befda9c787891ca096fb89378be",
+          "url": "https://github.com/ocaml/dune/commit/bc9c646ee20e2d0cd99ff0f1aac117e5cae26184"
+        },
+        "date": 1797355339032,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.4561077429666667,
             "unit": "seconds"
           }
         ]

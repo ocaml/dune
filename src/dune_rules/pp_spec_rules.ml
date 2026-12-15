@@ -23,16 +23,19 @@ let pp_input_file (file : Module.File.t) ~ml_kind =
 ;;
 
 let pp_input_path m ~ml_kind =
-  Module.source m ~ml_kind |> Option.value_exn |> pp_input_file ~ml_kind
+  Module.source m ~ml_kind
+  |> Option.value_exn
+  |> pp_input_file ~ml_kind
+  |> Path.as_in_build_dir_exn
 ;;
 
 let loc_filename_arg_for_pp ~input_path ~loc_filename =
-  if Path.equal input_path loc_filename
+  if Path.Build.equal input_path loc_filename
   then Command.Args.empty
   else
     S
       [ A "-loc-filename"
-      ; A (Path.drop_optional_build_context_maybe_sandboxed loc_filename |> Path.to_string)
+      ; A (Path.Build.drop_build_context_exn loc_filename |> Path.Source.to_string)
       ]
 ;;
 
@@ -70,7 +73,7 @@ let correction_diff sctx ~dir ~source ~target =
 
 let promote_correction sctx ~dir (m : Module.t) build ~suffix ~ml_kind =
   let open Action_builder.O in
-  let source = pp_input_path m ~ml_kind |> Path.as_in_build_dir_exn in
+  let source = pp_input_path m ~ml_kind in
   let target = Path.Build.extend_basename source ~suffix in
   let+ action = build
   and+ diff = correction_diff sctx ~dir ~source ~target in
@@ -327,14 +330,12 @@ let pp_one_module
         let* () = Memo.when_ lint (fun () -> lint_module ~ast ~source:m) in
         pped_module ast ~f:(fun ml_kind src dst ->
           let loc_filename = pp_input_path m ~ml_kind in
-          let loc_filename_arg =
-            loc_filename_arg_for_pp ~input_path:(Path.build src) ~loc_filename
-          in
+          let loc_filename_arg = loc_filename_arg_for_pp ~input_path:src ~loc_filename in
           let hidden_deps =
             let source =
               Module.source m ~ml_kind |> Option.value_exn |> Module.File.path
             in
-            Dep.Set.of_files [ source; loc_filename ]
+            Dep.Set.of_files [ source; Path.build loc_filename ]
           in
           Super_context.add_rule
             sctx
@@ -344,7 +345,7 @@ let pp_one_module
                sctx
                ~dir
                ~suffix:(Filename.of_string_exn corrected_suffix)
-               (loc_filename |> Path.as_in_build_dir_exn)
+               loc_filename
                (Action_builder.with_file_targets
                   ~file_targets:[ dst ]
                   (let open Action_builder.O in

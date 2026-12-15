@@ -179,6 +179,7 @@ distclean: clean
 
 .PHONY: doc
 doc:
+	python3 -m unittest discover -s doc/exts -p 'test_*.py'
 	sphinx-build -W doc doc/_build
 
 # livedoc-deps: you may need to [pip3 install sphinx-autobuild] and [pip3 install -r doc/requirements.txt]

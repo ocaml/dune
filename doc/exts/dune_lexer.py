@@ -9,18 +9,20 @@ def after_paren(r):
 class DuneLexer(RegexLexer):
     name = "dune"
 
-    atom = r'[^\s()"]+'
+    atom = r'(?:(?!%\{)[^\s();"])+'
+    pform = (r'%\{[^\s();"%{}]+\}', String.Backtick)
 
     tokens = {
         "root": [
             (r";.*$", Comment.Single),
             (r"(\(|\))", Punctuation),
-            # pforms (%{var} and %{fun:arg}
-            (r"%{[^}]+}", String.Backtick),
+            pform,
+            (r"%\{", Name),
             (r":[-\w]+", String.Symbol),
             # placeholders like <arg> and ... that appear in docs
             (r"<[-\w ]+>", Generic.Emph),
             (r"\.\.\.", Generic.Emph),
+            (r'"\\>[^\n]*', String.Double),
             (r'"\\\|', String.Double, "string-multiline"),
             (r'"', String, "string"),
             # instead of hardcoding "builtin" names,
@@ -30,7 +32,13 @@ class DuneLexer(RegexLexer):
             (r"\s+", Text),
         ],
         "string": [
-            (r'(\\\\|\\"|[^"])*"', String, "#pop"),
+            (r'"', String, "#pop"),
+            pform,
+            (r'\\.|[^"\\%]+|[%\\]', String),
         ],
-        "string-multiline": [(r"[^\n]*\n", String, "#pop")],
+        "string-multiline": [
+            (r"\n", String, "#pop"),
+            pform,
+            (r'\\.|[^\n\\%]+|[%\\]', String),
+        ],
     }

@@ -408,7 +408,12 @@ module Server = struct
          | Error `Cancelled ->
            let+ () = stop t in
            Ok None
-         | Ok (fd, _) -> Fiber.return (Ok (Some fd)))
+         | Ok (fd, _) ->
+           if not t.running
+           then (
+             Fd.close fd;
+             Fiber.return (Ok None))
+           else Fiber.return (Ok (Some fd)))
     ;;
   end
 

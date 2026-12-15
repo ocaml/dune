@@ -53,28 +53,6 @@ module Connection = struct
        | Error { Exn_with_backtrace.exn; backtrace = _ } ->
          Error (connect_error where exn))
   ;;
-
-  let connect_exn where = connect where >>| User_error.ok_exn
-
-  let is_retryable_connect_error { Exn_with_backtrace.exn; _ } =
-    match exn with
-    | Unix.Unix_error ((Unix.ENOENT | Unix.ECONNREFUSED), "connect", _) -> true
-    | _ -> false
-  ;;
-
-  let connect_retrying_exn where ~retry_delay =
-    let sock = Where.to_socket where in
-    let rec loop () =
-      connect_sock sock
-      >>= function
-      | Ok connection -> Fiber.return connection
-      | Error exn when is_retryable_connect_error exn ->
-        let* () = Dune_scheduler.Scheduler.sleep retry_delay in
-        loop ()
-      | Error exn -> Exn_with_backtrace.reraise exn
-    in
-    loop ()
-  ;;
 end
 
 let client ?handler ~private_menu connection init ~f =

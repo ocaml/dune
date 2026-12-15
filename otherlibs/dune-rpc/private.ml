@@ -13,7 +13,6 @@ module Version_error = Version_error
 module Decl = Decl
 module Sub = Sub
 module Public = Public
-module Server_notifications = Server_notifications
 module Client = Client
 module Glob = Glob
 module Rule_plugin = Rule_plugin

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797349420758,
+  "lastUpdate": 1797349751713,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521625,6 +521625,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4607630302066667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "96487be43b9e56aa087d7803c3110aecc9dad9e5",
+          "message": "refactor(rpc): eliminate Fdecl knot-tying in Dune_rpc_impl.Server (#18072)\n\nPass the RPC handler to `Rpc.Server.Lifecycle.run` instead of\n`Rpc.Server.Lifecycle.create`, breaking the circular dependency between\n`Lifecycle.t` and `Dune_rpc_impl.Server.t`:\n\n  Before:\n    create -> Fdecl.create (t)\n           -> handler t (reads Fdecl.get t in every callback)\n           -> Lifecycle.create ~handler\n           -> Fdecl.set t res\n\n  After:\n    create -> Lifecycle.create ~root ~where ~registry ~server\n    run t  -> Lifecycle.run lifecycle (Rpc.Server.make (handler t))\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T23:32:41+08:00",
+          "tree_id": "3f24144e4393241ef1dbec90b28388003f589a4d",
+          "url": "https://github.com/ocaml/dune/commit/96487be43b9e56aa087d7803c3110aecc9dad9e5"
+        },
+        "date": 1797349750561,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 64.16879916679333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5301810198466667,
             "unit": "seconds"
           }
         ]

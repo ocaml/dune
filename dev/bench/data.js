@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797343899667,
+  "lastUpdate": 1797344441274,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732132,6 +732132,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8534544215466666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a5d4c635d0c15b1ad3230f74223355858ddf7c7",
+          "message": "fix(rpc): report Connection_dead, ECONNREFUSED, and Code_error cleanly (#17893)\n\nClean up RPC client error reporting (fixes #17363, fixes #15676):\n\n- Catch `Response.Error.E` and `Version_error.E` in\n`Rpc_common.send_request` and `Rpc_status.server_response_map` so server\ndisconnects during handshake report a clean user error (or per-server\nerror in `dune rpc status --all`) instead of crashing with a backtrace\nand the internal crash litany.\n- Format `Connection_dead` as `\"Lost connection to RPC server.\"` and\nraise `Connection_dead` instead of silent `Already_reported` when\n`Chan.write` hits ``Error `Closed``.\n- Format `ECONNREFUSED` on Unix sockets cleanly with a hint about an\nexited server and drop stack traces from `Connection.connect_error`.\n- Surface concise `Details:` from `Code_error`/`Invalid_request`\npayloads while stripping server-side backtraces.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T21:58:25+08:00",
+          "tree_id": "1281e09327ddcdc196d0ba3886349316a615ccb5",
+          "url": "https://github.com/ocaml/dune/commit/2a5d4c635d0c15b1ad3230f74223355858ddf7c7"
+        },
+        "date": 1797344067924,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2018292381599998,
             "unit": "seconds"
           }
         ]

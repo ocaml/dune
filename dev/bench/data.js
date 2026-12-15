@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797343573275,
+  "lastUpdate": 1797343899667,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521557,6 +521557,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4617276516400001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "53c7d7de879c4756a480005417c48934cf58a3aa",
+          "message": "fix(dune-rpc): terminate client on read_packets and Chan.read errors (#18065)\n\nEnsure `read_packets` always terminates the client (closing the channel\nand unblocking pending requests) when packet handling or `Chan.read`\nraises an exception:\n\nBefore:\n  Chan.read raises / handle_packet raises Abort\n    -> skips `terminate` at the end of `read_packets`\n    -> channel stays open and `run` hangs waiting on pending requests\n\nAfter:\n  - Replace `Chan.t.disconnected : unit Fiber.Ivar.t` with\n    `mutable disconnected : [ `Pending of unit Fiber.Ivar.t | `Filled ]`\n    and `Chan.mark_disconnected`, so disconnection is signaled at most\n    once across EOF, `Chan.read` errors, and `Chan.close`.\n- Wrap `handle_packet` and `Fiber.parallel_iter` in\n`Fiber.collect_errors`\n    so any exception calls `terminate t (`Exn exn)` before re-raising.\n- Sequence `terminate_with_error` (`let* () = terminate t (`Exn exn) in\nraise exn`)\n    instead of `Fiber.fork_and_join_unit` so termination completes and\n    records the exception before raising.\n\nFlips the preemptive-abort and `Chan.read` exception tests in\n`test/expect-tests/dune_rpc/finalization.ml` to confirm the channel is\nclosed.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T21:55:12+08:00",
+          "tree_id": "f4e10daff8c2542984b3e4547da89ef32e1d0443",
+          "url": "https://github.com/ocaml/dune/commit/53c7d7de879c4756a480005417c48934cf58a3aa"
+        },
+        "date": 1797343898510,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.64925330487333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4928976825533333,
             "unit": "seconds"
           }
         ]

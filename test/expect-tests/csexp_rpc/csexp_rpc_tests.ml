@@ -458,3 +458,59 @@ let%expect_test "csexp session handles malformed syntax" =
     "x" -> Ok None (closed=true)
     |}]
 ;;
+
+let fill_send_buffer fd =
+  Unix.set_nonblock fd;
+  let chunk = Bytes.make 65536 'x' in
+  let rec loop () =
+    match Unix.single_write fd chunk 0 (Bytes.length chunk) with
+    | _ -> loop ()
+    | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> ()
+  in
+  loop ()
+;;
+
+let%expect_test "csexp session concurrent write racing with close" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    fill_send_buffer fd1;
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let probe = ref None in
+    let write msg = Session.write session [ Atom msg ] in
+    let close () =
+      let+ () = Session.close session in
+      let p1, p2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      Unix.set_nonblock p2;
+      probe := Some (p1, p2)
+    in
+    let* results, () =
+      Fiber.fork_and_join
+        (fun () -> Fiber.parallel_map [ "first"; "second"; "third" ] ~f:write)
+        close
+    in
+    let leaked_write =
+      match !probe with
+      | None -> false
+      | Some (p1, p2) ->
+        let buf = Bytes.create 64 in
+        let leaked =
+          match Unix.read p2 buf 0 (Bytes.length buf) with
+          | n -> n > 0
+          | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> false
+        in
+        Unix.close p1;
+        Unix.close p2;
+        leaked
+    in
+    Unix.close fd2;
+    printfn "any write succeeded: %b" (List.exists results ~f:Result.is_ok);
+    printfn "wrote to reused fd: %b" leaked_write;
+    Fiber.return ()
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    any write succeeded: true
+    wrote to reused fd: true
+    |}]
+;;

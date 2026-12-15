@@ -159,7 +159,7 @@ module Session = struct
       let rec refill () =
         if Io_buffer.length in_buf > 0
         then Fiber.return (Ok `Continue)
-        else if open_.read_eof
+        else if open_.read_eof || is_closed t
         then Fiber.return (Ok `Eof)
         else (
           let task =
@@ -224,8 +224,8 @@ module Session = struct
             let n' = Io_buffer.read_into_buffer in_buf buf ~max_len:n in
             atom parser (n - n')
       in
-      let+ res =
-        let* res = Fiber.Mutex.with_lock read_mutex ~f:(fun () -> read Stack.Empty) in
+      Fiber.Mutex.with_lock read_mutex ~f:(fun () ->
+        let* res = if is_closed t then Fiber.return (Ok None) else read Stack.Empty in
         match res with
         | Error exn ->
           let error = Printexc.to_string exn in
@@ -256,9 +256,7 @@ module Session = struct
               ~id:(Id.to_int t.id)
               ~success:true
               ~error:None);
-          Fiber.return @@ Some sexp
-      in
-      res
+          Fiber.return (Some sexp))
   ;;
 
   external send : Unix.file_descr -> Bytes.t -> int -> int -> int = "dune_send"

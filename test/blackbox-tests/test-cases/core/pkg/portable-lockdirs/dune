@@ -1,2 +1,11 @@
 (cram
  (applies_to :whole_subtree))
+
+; These tests hide uname to simulate an incomplete host.
+
+(cram
+ (applies_to
+  portable-lockdirs-autolock-missing-host.t
+  portable-lockdirs-mismatch-missing-host.t)
+ (enabled_if
+  (= %{os_type} Unix)))

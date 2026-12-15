@@ -283,15 +283,16 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
            ~dune_version
            ~current_system:(Some solver_env_from_current_system)
        in
-       let portable_lock_dir =
+       let portable_lock_dir, solve_for_platforms =
          match Config.get Compile_time.portable_lock_dir with
-         | `Enabled -> true
-         | `Disabled -> false
+         | `Enabled ->
+           true, [ Dune_pkg.Sys_poll.host_platform_exn solver_env_from_current_system ]
+         | `Disabled -> false, []
        in
        let solver_env, platform_overlays =
          Opam_solver.base_solver_env_and_platforms
            solver_env
-           ~solve_for_platforms:Solver_env.Variables.popular_platform_envs
+           ~solve_for_platforms
            ~portable_lock_dir
        in
        lock_action

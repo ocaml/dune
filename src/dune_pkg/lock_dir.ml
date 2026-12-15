@@ -1309,7 +1309,7 @@ module Write_disk = struct
       (match Path.stat metadata_path with
        | Ok { st_kind = S_REG; _ } ->
          (match Metadata.load metadata_path ~f:(Fun.const decode_metadata) with
-          | Ok _unused -> Ok `Is_existing_lock_dir
+          | Ok metadata -> Ok (`Is_existing_lock_dir metadata)
           | Error exn -> Error (`Failed_to_parse_metadata (metadata_path, exn)))
        | _ -> Error `No_metadata_file)
     | Error (Unix.ENOENT, _, _) -> Ok `Non_existant
@@ -1357,7 +1357,7 @@ module Write_disk = struct
   let safely_remove_lock_dir_if_exists_thunk path =
     match check_existing_lock_dir path with
     | Ok `Non_existant -> Fun.const ()
-    | Ok `Is_existing_lock_dir ->
+    | Ok (`Is_existing_lock_dir _) ->
       fun () ->
         let path =
           match path with
@@ -1374,7 +1374,7 @@ module Write_disk = struct
     match check_existing_lock_dir src with
     | Error e -> raise_user_error_on_check_existance src e
     | Ok `Non_existant -> ()
-    | Ok `Is_existing_lock_dir ->
+    | Ok (`Is_existing_lock_dir _) ->
       let dst_of ~dir fname = Path.relative_fname (Path.relative dst dir) fname in
       Fpath.traverse
         ~dir:(Path.to_string src)
@@ -1393,15 +1393,17 @@ module Write_disk = struct
      error if the lock dir already exists. [dst] is the new file name *)
   let safely_rename_lock_dir_thunk ~dst src =
     match check_existing_lock_dir src, check_existing_lock_dir dst with
-    | Ok `Is_existing_lock_dir, Ok `Non_existant ->
-      fun () ->
-        (match Unix.rename (Path.to_string src) (Path.to_string dst) with
-         | () -> ()
-         | exception Unix.Unix_error (Unix.EXDEV, _, _) ->
-           safely_copy_lock_dir_when_dst_non_existant ~dst src;
-           Path.rm_rf src)
-    | Ok `Non_existant, Ok `Non_existant -> Fun.const ()
-    | _, Ok `Is_existing_lock_dir ->
+    | Ok (`Is_existing_lock_dir metadata), Ok `Non_existant ->
+      let rename () =
+        match Unix.rename (Path.to_string src) (Path.to_string dst) with
+        | () -> ()
+        | exception Unix.Unix_error (Unix.EXDEV, _, _) ->
+          safely_copy_lock_dir_when_dst_non_existant ~dst src;
+          Path.rm_rf src
+      in
+      Some metadata, rename
+    | Ok `Non_existant, Ok `Non_existant -> None, Fun.const ()
+    | _, Ok (`Is_existing_lock_dir _) ->
       let error_reason_pp =
         Pp.textf
           "Directory %s already exists: can't rename safely"
@@ -1417,7 +1419,10 @@ module Write_disk = struct
     | _, Error e -> raise_user_error_on_check_existance dst e
   ;;
 
-  type t = unit -> unit
+  type t =
+    { previous_platforms : Solver_env.Variables.t list
+    ; commit : unit -> unit
+    }
 
   let prepare
         ~portable_lock_dir
@@ -1435,7 +1440,7 @@ module Write_disk = struct
     let remove_hidden_dir_if_exists () =
       safely_remove_lock_dir_if_exists_thunk lock_dir_hidden ()
     in
-    let rename_old_lock_dir_to_hidden =
+    let previous, rename_old_lock_dir_to_hidden =
       safely_rename_lock_dir_thunk ~dst:lock_dir_hidden lock_dir_path_external
     in
     let build lock_dir_path =
@@ -1468,12 +1473,20 @@ module Write_disk = struct
               | Path src -> Io.copy_file_exn ~overwrite:true ~src ~dst ()
               | Content content -> Io.write_file_exn dst content))));
       rename_old_lock_dir_to_hidden ();
-      safely_rename_lock_dir_thunk ~dst:lock_dir_path_external lock_dir_path ();
+      let _, rename =
+        safely_rename_lock_dir_thunk ~dst:lock_dir_path_external lock_dir_path
+      in
+      rename ();
       remove_hidden_dir_if_exists ()
     in
     match Path.parent lock_dir_path_external with
     | Some parent_dir ->
-      fun () ->
+      let previous_platforms =
+        match previous with
+        | Some { solved_for_platforms = Some (_, platforms); _ } -> platforms
+        | _ -> []
+      in
+      let commit () =
         Log.log (fun () ->
           let pkgs =
             lock_dir.packages
@@ -1491,12 +1504,15 @@ module Write_disk = struct
             ]);
         Path.mkdir_p parent_dir;
         Temp.with_temp_dir ~parent_dir ~prefix:"dune" ~suffix:"lock" ~f:build
+      in
+      { previous_platforms; commit }
     | None ->
       User_error.raise
         [ Pp.textf "Temporary directory can't be created by deriving the lock dir path" ]
   ;;
 
-  let commit t = t ()
+  let previous_platforms t = t.previous_platforms
+  let commit t = t.commit ()
 end
 
 module Make_load (Io : sig
@@ -1752,32 +1768,36 @@ let check_if_solved_for_platform ({ solved_for_platforms; _ } : t) ~platform =
     | true -> ()
     | false ->
       let loc = loc_in_source_tree loc in
+      let hints =
+        match Sys_poll.host_platform platform with
+        | Error hint -> [ hint ]
+        | Ok suggested_env ->
+          let open Dune_sexp in
+          let sexp_for_dune_workspace =
+            List
+              [ Atom (Atom.of_string "lock_dir")
+              ; List
+                  [ Atom (Atom.of_string "solve_for_platforms")
+                  ; Solver_env.Variables.encode suggested_env
+                  ]
+              ]
+          in
+          [ Pp.text "Try adding the following to dune-workspace:"
+          ; Dune_sexp.pp sexp_for_dune_workspace
+          ; Pp.concat
+              ~sep:Pp.space
+              [ Pp.text "...and then rerun"; User_message.command "dune pkg lock" ]
+          ]
+      in
       User_error.raise
         ~loc
+        ~hints
         [ Pp.text
             "The lockdir does not contain a solution compatible with the current \
              platform."
         ; Pp.text "The current platform is:"
         ; Solver_env.Variables.pp platform
-        ]
-        ~hints:
-          [ Pp.text "Try adding the following to dune-workspace:"
-          ; (let open Dune_sexp in
-             let suggested_env = Solver_env.Variables.default_platform platform in
-             let sexp_for_dune_workspace =
-               List
-                 [ Atom (Atom.of_string "lock_dir")
-                 ; List
-                     [ Atom (Atom.of_string "solve_for_platforms")
-                     ; Solver_env.Variables.encode suggested_env
-                     ]
-                 ]
-             in
-             Dune_sexp.pp sexp_for_dune_workspace)
-          ; Pp.concat
-              ~sep:Pp.space
-              [ Pp.text "...and then rerun"; User_message.command "dune pkg lock" ]
-          ])
+        ])
 ;;
 
 let packages_on_platform t ~platform =

@@ -159,6 +159,9 @@ module Write_disk : sig
     -> lock_dir
     -> t
 
+  (** Platforms recorded in the lock directory being replaced, if any. *)
+  val previous_platforms : t -> Solver_env.Variables.t list
+
   val commit : t -> unit
 end
 

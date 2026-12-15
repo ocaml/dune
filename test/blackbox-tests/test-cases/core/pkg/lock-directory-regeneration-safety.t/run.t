@@ -29,13 +29,7 @@ Create a lock directory that didn't originally exist
   
   (solved_for_platforms
    ((arch x86_64)
-    (os linux))
-   ((arch arm64)
-    (os linux))
-   ((arch x86_64)
-    (os macos))
-   ((arch arm64)
-    (os macos)))
+    (os linux)))
 
 Re-create a lock directory in the newly created lock dir
   $ dune_pkg_lock_normalized
@@ -53,13 +47,7 @@ Re-create a lock directory in the newly created lock dir
   
   (solved_for_platforms
    ((arch x86_64)
-    (os linux))
-   ((arch arm64)
-    (os linux))
-   ((arch x86_64)
-    (os macos))
-   ((arch arm64)
-    (os macos)))
+    (os linux)))
 
 Attempt to create a lock directory inside an existing directory without a lock.dune file
 

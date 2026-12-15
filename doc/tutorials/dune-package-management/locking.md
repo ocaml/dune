@@ -40,6 +40,10 @@ export the configuration of a switch.
 
 ## Updating a lock directory
 
+By default, relocking targets only the current OS and architecture. To keep
+other platforms, list them in `solve_for_platforms` in the `lock_dir` stanza
+of `dune-workspace` before updating.
+
 To update a lock directory, rerun
 
 ```

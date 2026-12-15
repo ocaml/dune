@@ -3,13 +3,14 @@ open Fiber.O
 open Types
 include Types.Async_io
 
-let filter_queue q ~f =
-  let new_q = Queue.create () in
-  Queue.iter q ~f:(fun x -> if f x then Queue.push new_q x);
-  new_q
+let mark_task_filled_locked (task : _ task) =
+  match task.status with
+  | Waiting -> task.status <- Filled
+  | Filled ->
+    Code_error.raise "async io task already filled" [ "id", Task_id.to_dyn task.id ]
 ;;
 
-let wakeup_loop t =
+let wakeup_loop (t : t) =
   match t.state with
   | Init { wakeup; loop } | Running ({ wakeup; loop }, _) | Shutting_down { wakeup; loop }
     -> Lev.Async.send wakeup loop
@@ -22,25 +23,40 @@ let retire_watcher t loop fd ({ io; _ } : watcher) =
   Table.remove t.watchers fd
 ;;
 
-let retire_timer_watcher loop ({ watcher; _ } as timer : timer) =
-  Option.iter watcher ~f:(fun watcher ->
-    Lev.Timer.stop watcher loop;
-    Lev.Timer.destroy watcher);
-  timer.watcher <- None
-;;
-
-let retire_timer t loop id timer =
-  retire_timer_watcher loop timer;
-  Table.remove t.timers id
+let retire_timer_on_destroy_locked t loop (timer : timer) =
+  (match timer.state with
+   | Pending -> timer.state <- Aborted
+   | Armed watcher ->
+     Lev.Timer.stop watcher loop;
+     Lev.Timer.destroy watcher;
+     timer.state <- Aborted
+   | Cancelling watcher ->
+     Lev.Timer.stop watcher loop;
+     Lev.Timer.destroy watcher;
+     timer.state <- Done
+   | Aborted | Done ->
+     Code_error.raise
+       "unexpected async io timer state during shutdown"
+       [ "id", Task_id.to_dyn timer.id ]);
+  Table.remove t.timers timer.id
 ;;
 
 let remove_task_from_fd waiters fd task_id =
   match Table.find waiters fd with
-  | None -> ()
+  | None ->
+    Code_error.raise
+      "async io task missing from waiter table"
+      [ "id", Task_id.to_dyn task_id; "fd", Fd.to_dyn fd ]
   | Some q ->
-    let new_q =
-      filter_queue q ~f:(fun (Task (t, _)) -> not (Task_id.equal t.id task_id))
-    in
+    let removed = ref false in
+    let new_q = Queue.create () in
+    Queue.iter q ~f:(fun (Task (t, _) as entry) ->
+      if Task_id.equal t.id task_id then removed := true else Queue.push new_q entry);
+    if not !removed
+    then
+      Code_error.raise
+        "async io task missing from fd waiter queue"
+        [ "id", Task_id.to_dyn task_id; "fd", Fd.to_dyn fd ];
     if Queue.is_empty new_q then Table.remove waiters fd else Table.set waiters fd new_q
 ;;
 
@@ -57,7 +73,7 @@ let drain_until_ready fd waiters queue acc =
   match Queue.pop queue with
   | None -> acc
   | Some (Task (task, value)) ->
-    task.status <- `Filled;
+    mark_task_filled_locked task;
     cleanup_other_fds waiters ~except:fd task;
     Fiber.Fill (task.ivar, Ok value) :: acc
 ;;
@@ -66,12 +82,9 @@ let rec drain_cancel fd waiters q acc =
   match Queue.pop q with
   | None -> acc
   | Some (Task (task, _)) ->
-    (match task.status with
-     | `Filled -> drain_cancel fd waiters q acc
-     | `Waiting ->
-       task.status <- `Filled;
-       cleanup_other_fds waiters ~except:fd task;
-       drain_cancel fd waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc))
+    mark_task_filled_locked task;
+    cleanup_other_fds waiters ~except:fd task;
+    drain_cancel fd waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc)
 ;;
 
 let maybe_cancel table fd acc =
@@ -88,20 +101,24 @@ let compare_timers (a : timer) (b : timer) =
   | order -> order
 ;;
 
-let service_ready_timer t loop ({ id; ivar; watcher; _ } as timer : timer) fills =
-  match timer.status, watcher with
-  | `Filled, _ | `Waiting, None -> fills
-  | `Waiting, Some _ ->
-    retire_timer t loop id timer;
-    timer.status <- `Filled;
+let service_ready_timer t loop ({ id; ivar; _ } as timer : timer) fills =
+  match timer.state with
+  | Cancelling _ -> fills
+  | Armed watcher ->
+    Lev.Timer.stop watcher loop;
+    Lev.Timer.destroy watcher;
+    timer.state <- Done;
+    Table.remove t.timers id;
     Fiber.Fill (ivar, Ok ()) :: fills
+  | Pending | Aborted | Done ->
+    Code_error.raise "unexpected async io ready timer state" [ "id", Task_id.to_dyn id ]
 ;;
 
 let start_timer_locked t loop ({ after; _ } as timer : timer) =
   let watcher =
     Lev.Timer.create ~after (fun _watcher -> t.ready_timers <- timer :: t.ready_timers)
   in
-  timer.watcher <- Some watcher;
+  timer.state <- Armed watcher;
   Lev.Timer.start watcher loop
 ;;
 
@@ -192,15 +209,20 @@ let sync_watchers_locked t loop =
 
 let sync_timers_locked t loop =
   Table.filteri_inplace t.timers ~f:(fun ~key:_ ~data:(timer : timer) ->
-    match timer.status with
-    | `Filled ->
-      retire_timer_watcher loop timer;
+    match timer.state with
+    | Pending ->
+      start_timer_locked t loop timer;
+      true
+    | Armed _ -> true
+    | Cancelling watcher ->
+      Lev.Timer.stop watcher loop;
+      Lev.Timer.destroy watcher;
+      timer.state <- Done;
       false
-    | `Waiting ->
-      (match timer.watcher with
-       | Some _ -> ()
-       | None -> start_timer_locked t loop timer);
-      true)
+    | Aborted | Done ->
+      Code_error.raise
+        "completed timer still in timer table"
+        [ "id", Task_id.to_dyn timer.id ])
 ;;
 
 let process_closures_locked t loop fills =
@@ -230,27 +252,35 @@ module Task = struct
     let cancel_fd_task (t : _ task) =
       Mutex.protect t.select.mutex (fun () ->
         match t.status with
-        | `Filled -> Fiber.return ()
-        | `Waiting ->
-          let table =
-            match t.what with
-            | `Read -> t.select.readers
-            | `Write -> t.select.writers
-          in
-          remove_task_from_waiters table t;
-          wakeup_loop t.select;
-          t.status <- `Filled;
+        | Filled -> Fiber.return ()
+        | Waiting ->
+          (match t.select.state with
+           | Destroyed -> ()
+           | Init _ | Running _ | Shutting_down _ ->
+             let table =
+               match t.what with
+               | `Read -> t.select.readers
+               | `Write -> t.select.writers
+             in
+             remove_task_from_waiters table t;
+             wakeup_loop t.select);
+          mark_task_filled_locked t;
           Fiber.Ivar.fill t.ivar (Error `Cancelled))
     in
     let cancel_timer_task (t : timer) =
       Mutex.protect t.select.mutex (fun () ->
-        match t.status with
-        | `Filled -> Fiber.return ()
-        | `Waiting ->
-          t.status <- `Filled;
-          (match t.watcher with
-           | None -> Table.remove t.select.timers t.id
-           | Some _ -> wakeup_loop t.select);
+        match t.state with
+        | Done | Cancelling _ -> Fiber.return ()
+        | Aborted ->
+          t.state <- Done;
+          Fiber.Ivar.fill t.ivar (Error `Cancelled)
+        | Pending ->
+          t.state <- Done;
+          Table.remove t.select.timers t.id;
+          Fiber.Ivar.fill t.ivar (Error `Cancelled)
+        | Armed watcher ->
+          t.state <- Cancelling watcher;
+          wakeup_loop t.select;
           Fiber.Ivar.fill t.ivar (Error `Cancelled))
     in
     function
@@ -259,7 +289,7 @@ module Task = struct
   ;;
 end
 
-let destroy_loop_resources_locked t { loop; wakeup } =
+let destroy_loop_resources_locked (t : t) { loop; wakeup } =
   match t.state with
   | Destroyed -> ()
   | Init _ | Running _ | Shutting_down _ ->
@@ -268,8 +298,8 @@ let destroy_loop_resources_locked t { loop; wakeup } =
           List.iter (Table.to_list t.watchers) ~f:(fun (fd, watcher) ->
             retire_watcher t loop fd watcher))
       ; (fun () ->
-          List.iter (Table.to_list t.timers) ~f:(fun (id, timer) ->
-            retire_timer t loop id timer))
+          List.iter (Table.to_list t.timers) ~f:(fun (_id, timer) ->
+            retire_timer_on_destroy_locked t loop timer))
       ; (fun () ->
           t.ready_fds <- [];
           t.ready_timers <- [];
@@ -284,7 +314,7 @@ let destroy_loop_resources_locked t { loop; wakeup } =
       ]
 ;;
 
-let shutdown t =
+let shutdown (t : t) =
   let thread =
     Mutex.protect t.mutex (fun () ->
       match t.state with
@@ -300,7 +330,7 @@ let shutdown t =
   Option.iter thread ~f:Thread.join
 ;;
 
-let start ~name t ({ loop; _ } as resources) =
+let start ~name (t : t) ({ loop; _ } as resources) =
   Thread0.spawn ~name (fun () ->
     let rec run () =
       ignore (Lev.Loop.run loop Lev.Loop.Once : [ `No_more_active_watchers | `Otherwise ]);
@@ -325,7 +355,7 @@ let start ~name t ({ loop; _ } as resources) =
       Mutex.protect t.mutex (fun () -> destroy_loop_resources_locked t resources)))
 ;;
 
-let ensure_running_locked t =
+let ensure_running_locked (t : t) =
   match t.state with
   | Running _ -> ()
   | Init resources -> t.state <- Running (resources, start ~name:"async-io" t resources)
@@ -344,8 +374,7 @@ let sleep t after =
         ; deadline
         ; select = t
         ; id = Task_id.gen ()
-        ; watcher = None
-        ; status = `Waiting
+        ; state = Pending
         }
       in
       Table.add_exn t.timers timer.id timer;
@@ -444,7 +473,7 @@ let enqueue_ready (type a) (entries : (a * Fd.t) list) what : a Task.t =
     ; what
     ; id = Task_id.gen ()
     ; fds = List.map entries ~f:snd
-    ; status = `Waiting
+    ; status = Waiting
     }
   in
   List.iter queues ~f:(fun (value, q) -> Queue.push q (Task (task, value)));

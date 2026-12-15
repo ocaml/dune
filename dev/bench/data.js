@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797355802019,
+  "lastUpdate": 1797356451406,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732636,6 +732636,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.4561077429666667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0c3b551975af4b3cfe88bc4848e0dbc1938c1236",
+          "message": "fix(csexp_rpc): close accepted FD if Transport.stop raced with accept (#18088)\n\nIf a client connection completes on the async-io thread just before\n`Server.Transport.stop` cancels the accept task, `Async_io.Task.await`\nstill resolves to `Ok (fd, _)` after `t.running` is already `false`:\n\n  async-io: accept() -> fills task with Ok (fd, _)\nmain: Transport.stop -> t.running <- false; cancel (no-op); close\nlisteners\n  accept:   wakes with Ok (fd, _) while t.running = false\n            -> close fd via Fd.close and return Ok None\n\nBecause the newly accepted `fd` has never been registered with\n`Async_io`,\nclosing it directly via `Fd.close` avoids an unnecessary async-io\nround-trip.\n\nFlips the regression test from #18095 to pass (`accepted after stop:\nfalse`).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T01:24:30+08:00",
+          "tree_id": "e5d78b3d53d769cd5d659c5802e3eb5f9cdcda7d",
+          "url": "https://github.com/ocaml/dune/commit/0c3b551975af4b3cfe88bc4848e0dbc1938c1236"
+        },
+        "date": 1797355976071,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.9188358583266667,
             "unit": "seconds"
           }
         ]

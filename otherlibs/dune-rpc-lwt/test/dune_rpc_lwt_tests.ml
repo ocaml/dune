@@ -366,9 +366,10 @@ let%expect_test "connect_chan supports long Unix socket paths" =
   [%expect {| connected |}]
 ;;
 
-let%expect_test "concurrent Client.Batch.submit does not interleave" =
-  let module Rpc = Dune_rpc.Private in
-  let module Canonical = Csexp.Make (Stdune.Sexp) in
+module Mock_server = struct
+  module Rpc = Dune_rpc.Private
+  module Canonical = Csexp.Make (Stdune.Sexp)
+
   let read_packet ic =
     let open Canonical.Parser in
     let lexer = Lexer.create () in
@@ -403,13 +404,28 @@ let%expect_test "concurrent Client.Batch.submit does not interleave" =
             | stack -> loop stack))
     in
     loop Stack.Empty
-  in
-  let write_response oc id payload =
-    let pkt = Rpc.Packet.Response (id, Ok payload) in
+  ;;
+
+  let read_initialize ic =
+    let+ pkt = read_packet ic in
+    match pkt with
+    | Some (Rpc.Packet.Request (id, _)) -> id
+    | _ -> Code_error.raise "expected initialize" []
+  ;;
+
+  let write_packet oc pkt =
     let sexp = Stdune.Conv.to_sexp Rpc.Packet.sexp pkt in
     let* () = Lwt_io.write oc (Canonical.to_string sexp) in
     Lwt_io.flush oc
-  in
+  ;;
+
+  let write_response oc id payload =
+    write_packet oc (Rpc.Packet.Response (id, Ok payload))
+  ;;
+end
+
+let%expect_test "concurrent Client.Batch.submit does not interleave" =
+  let open Mock_server in
   let id_tag id =
     match Rpc.Id.to_sexp id with
     | Stdune.Sexp.List (Stdune.Sexp.Atom tag :: _) -> tag
@@ -417,12 +433,7 @@ let%expect_test "concurrent Client.Batch.submit does not interleave" =
     | _ -> "?"
   in
   let respond_handshake ic oc =
-    let* init_pkt = read_packet ic in
-    let init_id =
-      match init_pkt with
-      | Some (Rpc.Packet.Request (id, _)) -> id
-      | _ -> Code_error.raise "expected initialize" []
-    in
+    let* init_id = read_initialize ic in
     let* () =
       write_response
         oc
@@ -506,49 +517,7 @@ let%expect_test "concurrent Client.Batch.submit does not interleave" =
 ;;
 
 let%expect_test "buffered Channel.read handles large payloads spanning refills" =
-  let module Rpc = Dune_rpc.Private in
-  let module Canonical = Csexp.Make (Stdune.Sexp) in
-  let read_packet ic =
-    let open Canonical.Parser in
-    let lexer = Lexer.create () in
-    let rec loop stack =
-      let* c = Lwt_io.read_char_opt ic in
-      match c with
-      | None -> Lwt.return_none
-      | Some c ->
-        (match Lexer.feed lexer c with
-         | Await -> loop stack
-         | (Lparen | Rparen) as tok ->
-           (match Stack.add_token tok stack with
-            | Sexp (sexp, Empty) ->
-              (match
-                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
-               with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack)
-         | Atom n ->
-           let bytes = Bytes.create n in
-           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
-           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
-            | Sexp (sexp, Empty) ->
-              (match
-                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
-               with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack))
-    in
-    loop Stack.Empty
-  in
-  let write_response oc id payload =
-    let pkt = Rpc.Packet.Response (id, Ok payload) in
-    let sexp = Stdune.Conv.to_sexp Rpc.Packet.sexp pkt in
-    let* () = Lwt_io.write oc (Canonical.to_string sexp) in
-    Lwt_io.flush oc
-  in
+  let open Mock_server in
   let large_payload =
     String.init 20_000 ~f:(fun i -> Char.chr (Char.code 'a' + (i mod 26)))
   in
@@ -561,12 +530,7 @@ let%expect_test "buffered Channel.read handles large payloads spanning refills" 
          let oc = Lwt_io.of_fd ~mode:Output ~close:(fun () -> Lwt.return_unit) peer in
          Lwt.finalize
            (fun () ->
-              let* init_pkt = read_packet ic in
-              let init_id =
-                match init_pkt with
-                | Some (Rpc.Packet.Request (id, _)) -> id
-                | _ -> Code_error.raise "expected initialize" []
-              in
+              let* init_id = read_initialize ic in
               let* () =
                 write_response
                   oc
@@ -798,8 +762,7 @@ let%expect_test "Fiber.fork_and_join_unit runs left when right raises synchronou
 ;;
 
 let%expect_test "Client.connect rejects notification before handshake without hanging" =
-  let module Rpc = Dune_rpc.Private in
-  let module Canonical = Csexp.Make (Stdune.Sexp) in
+  let open Mock_server in
   Sys.chdir initial_cwd;
   let initialize =
     Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "early-notif"))
@@ -808,9 +771,8 @@ let%expect_test "Client.connect rejects notification before handshake without ha
     (with_unix_socket_server (fun ~socket_path ~server ->
        let server_loop =
          let* peer, _ = Lwt_unix.accept server in
-         let buf = Bytes.create 1 in
-         let* (_ : int) = Lwt_unix.read peer buf 0 1 in
-         let oc = Lwt_io.of_fd ~mode:Output peer in
+         let ic = Lwt_io.of_fd ~mode:Input peer in
+         let oc = Lwt_io.of_fd ~mode:Output ~close:(fun () -> Lwt.return_unit) peer in
          let log_pkt =
            let params =
              Stdune.Conv.to_sexp
@@ -820,11 +782,15 @@ let%expect_test "Client.connect rejects notification before handshake without ha
            let call =
              { Rpc.Call.method_ = Rpc.Procedures.Server_side.log.decl.method_; params }
            in
-           Stdune.Conv.to_sexp Rpc.Packet.sexp (Rpc.Packet.Notification call)
+           Rpc.Packet.Notification call
          in
-         let* () = Lwt_io.write oc (Canonical.to_string log_pkt) in
-         let* () = Lwt_io.flush oc in
-         Lwt_io.close oc
+         Lwt.finalize
+           (fun () ->
+              (* Closing with unread request bytes can reset the socket on Linux. *)
+              let* _ = read_initialize ic in
+              write_packet oc log_pkt)
+           (fun () ->
+              Lwt.finalize (fun () -> Lwt_io.close oc) (fun () -> Lwt_io.close ic))
        in
        let client_loop =
          let* chan = connect_chan (`Unix socket_path) in

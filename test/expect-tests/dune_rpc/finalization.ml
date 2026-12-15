@@ -1034,3 +1034,91 @@ let%expect_test "buffered log followed by error after version menu does not dead
   printfn "f_entered=%b outcome=%s" !f_entered outcome;
   [%expect {| f_entered=true outcome=Test_scheduler.Never |}]
 ;;
+
+let%expect_test "buffered response after terminate does not raise unexpected response" =
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let init_resp =
+    Conv.to_sexp
+      Packet.sexp
+      (Packet.Response
+         ( Id.make (List [ Atom "initialize" ])
+         , Ok (Initialize.Response.to_response (Initialize.Response.create ())) ))
+  in
+  let menu_resp =
+    let menu =
+      Conv.to_sexp
+        Version_negotiation.Response.sexp
+        (Version_negotiation.Response.create [ Method.Name.of_string "double", 1 ])
+    in
+    Conv.to_sexp
+      Packet.sexp
+      (Packet.Response (Id.make (List [ Atom "version menu" ]), Ok menu))
+  in
+  let req1_id = Id.make (Atom "r1") in
+  let req1_resp = Conv.to_sexp Packet.sexp (Packet.Response (req1_id, Ok (List []))) in
+  let step = ref 0 in
+  let init_written = Fiber.Ivar.create () in
+  let menu_written = Fiber.Ivar.create () in
+  let release_buffered_resp = Fiber.Ivar.create () in
+  let chan =
+    Mock_chan.create
+      ~reads:
+        [ (fun () ->
+            let+ () = Fiber.Ivar.read init_written in
+            Some init_resp)
+        ; (fun () ->
+            let+ () = Fiber.Ivar.read menu_written in
+            Some menu_resp)
+        ; (fun () ->
+            let+ () = Fiber.Ivar.read release_buffered_resp in
+            Some req1_resp)
+        ; (fun () -> Fiber.return None)
+        ]
+      ~on_write:(fun _ ->
+        incr step;
+        match !step with
+        | 1 -> Fiber.Ivar.fill init_written ()
+        | 2 -> Fiber.Ivar.fill menu_written ()
+        | 3 -> Fiber.return ()
+        | _ -> raise Dune_util.Report_error.Already_reported)
+  in
+  let outcome =
+    try
+      Scheduler.run
+        (Scheduler.create ())
+        (Mock_client.connect_with_menu
+           chan
+           init
+           ~private_menu:[ Request decl ]
+           ~f:(fun client ->
+             let* staged = Mock_client.Versioned.prepare_request client witness in
+             let staged =
+               match staged with
+               | Ok s -> s
+               | Error e -> raise (Version_error.E e)
+             in
+             Fiber.fork_and_join_unit
+               (fun () ->
+                  let* _ =
+                    Fiber.collect_errors (fun () ->
+                      Mock_client.request ~id:req1_id client staged ())
+                  in
+                  Fiber.return ())
+               (fun () ->
+                  let* _ =
+                    Fiber.collect_errors (fun () -> Mock_client.request client staged ())
+                  in
+                  Fiber.Ivar.fill release_buffered_resp ())));
+      "ok"
+    with
+    | Code_error.E e -> "Code_error: " ^ e.message
+    | exn -> Printexc.to_string exn
+  in
+  printfn "outcome=%s" outcome;
+  [%expect {| outcome=Code_error: unexpected response |}]
+;;

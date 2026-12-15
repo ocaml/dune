@@ -678,7 +678,7 @@ let%expect_test "connect_with_menu closes channel on preemptive abort" =
     | exn -> Printexc.to_string exn
   in
   printfn "closed=%b outcome=%s" chan.closed outcome;
-  [%expect {| closed=false outcome=aborted: server abort |}]
+  [%expect {| closed=true outcome=aborted: server abort |}]
 ;;
 
 let%expect_test "connect_with_menu closes channel when Chan.read raises" =
@@ -709,5 +709,5 @@ let%expect_test "connect_with_menu closes channel when Chan.read raises" =
     | exn -> Printexc.to_string exn
   in
   printfn "closed=%b outcome=%s" chan.closed outcome;
-  [%expect {| closed=false outcome=Failure("read boom") |}]
+  [%expect {| closed=true outcome=Failure("read boom") |}]
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797293592841,
+  "lastUpdate": 1797293839163,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521251,6 +521251,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.35210677442666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "da8eb73245e7b8b62274d36de225f34996194eee",
+          "message": "test(pkg): reproduce dev-tool compiler lookup using a different host (#18056)\n\nPut a `uname` reporting a different architecture under `_build` on\n`PATH`. Automatic locking ignores it, but `dune tools exec ocamllsp`\nuses it when looking up the project compiler and reports that the\ncompiler package is missing.",
+          "timestamp": "2026-12-15T00:02:11Z",
+          "tree_id": "54b89e8069806b8dd1944d433347f2df3a06cbe9",
+          "url": "https://github.com/ocaml/dune/commit/da8eb73245e7b8b62274d36de225f34996194eee"
+        },
+        "date": 1797293836656,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 45.66809155527333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.40863879606000003,
             "unit": "seconds"
           }
         ]

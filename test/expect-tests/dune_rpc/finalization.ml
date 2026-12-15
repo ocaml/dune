@@ -1139,5 +1139,5 @@ let%expect_test "buffered response after terminate does not raise unexpected res
     | exn -> Printexc.to_string exn
   in
   printfn "outcome=%s" outcome;
-  [%expect {| outcome=Code_error: unexpected response |}]
+  [%expect {| outcome=ok |}]
 ;;

@@ -692,7 +692,9 @@ struct
       | Error (exn :: _) -> on_error exn
     in
     let* res =
-      Fiber.collect_errors (fun () -> Fiber.parallel_iter packets ~f:handle_packet)
+      Fiber.collect_errors (fun () ->
+        Fiber.parallel_iter packets ~f:(fun packet ->
+          if t.running then handle_packet packet else Fiber.return ()))
     in
     match res with
     | Ok () -> terminate t `Connection_dead
@@ -764,17 +766,23 @@ struct
         ~(handler : Handler.t)
         ~f
     =
-    let packets () =
-      let+ read = Chan.read chan in
-      Option.map read ~f:(fun sexp ->
-        match Conv.of_sexp Packet.sexp ~version:initialize.dune_version sexp with
-        | Error e -> raise (Abort (Invalid_session e))
-        | Ok message -> message)
-    in
     let builder = setup_versioning ~handler ~private_menu in
     let client =
       let on_preemptive_abort = handler.abort in
       create ~initialize ~chan ~on_preemptive_abort
+    in
+    let packets () =
+      if not client.running
+      then Fiber.return None
+      else
+        let+ read = Chan.read chan in
+        if not client.running
+        then None
+        else
+          Option.map read ~f:(fun sexp ->
+            match Conv.of_sexp Packet.sexp ~version:initialize.dune_version sexp with
+            | Error e -> raise (Abort (Invalid_session e))
+            | Ok message -> message)
     in
     let run () =
       Fiber.finalize

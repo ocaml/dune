@@ -193,6 +193,16 @@ let gen_rules_for_source (source : Source.t) =
   in
   let make_target = make_target source in
   let action =
+    let local_dep =
+      if OpamUrl.is_local url && url.backend = `rsync
+      then
+        Path.of_string_allow_outside_workspace url.path
+        |> Path.to_absolute_filename
+        |> Path.External.of_string
+        |> Path.external_
+        |> Action_builder.path
+      else Action_builder.return ()
+    in
     let url =
       let open Action_builder.O in
       let* () = Action_builder.return () in
@@ -201,7 +211,8 @@ let gen_rules_for_source (source : Source.t) =
     fun ~target ~kind ->
       Action_builder.with_no_targets
         (let open Action_builder.O in
-         let+ url = url in
+         let+ url = url
+         and+ () = local_dep in
          action ~url:(loc_url, url) ~checksum ~target ~kind
          |> Action.Full.make ~can_go_in_shared_cache:true)
   in
@@ -231,6 +242,52 @@ let gen_rules = function
   | _ -> Memo.return Gen_rules.no_rules
 ;;
 
+module Check_subpath = struct
+  module Spec = struct
+    type ('path, 'target) t =
+      { src_dir : 'path
+      ; loc : Loc.t
+      ; subpath : Path.Local.t
+      }
+
+    let name = "check-subpath"
+    let version = 1
+    let runs_process = false
+    let can_run_in_action_runner = false
+    let bimap t f _ = { t with src_dir = f t.src_dir }
+    let is_useful_to_memoize = false
+
+    let encode { src_dir; loc = _; subpath } path _ : Sexp.t =
+      List [ path src_dir; Atom (Path.Local.to_string subpath) ]
+    ;;
+
+    let action { src_dir; loc; subpath } ~ectx:_ ~eenv:_ =
+      let open Fiber.O in
+      let+ () = Fiber.return () in
+      match Path.Untracked.stat src_dir with
+      | Ok { st_kind = S_DIR; _ } -> ()
+      | Ok _ ->
+        User_error.raise
+          ~loc
+          [ Pp.textf
+              "subpath %S is not a directory in the source"
+              (Path.Local.to_string subpath)
+          ]
+      | Error _ ->
+        User_error.raise
+          ~loc
+          [ Pp.textf
+              "subpath %S does not exist in the source"
+              (Path.Local.to_string subpath)
+          ]
+    ;;
+  end
+
+  module A = Action_ext.Make (Spec)
+
+  let action ~src_dir ~loc ~subpath = A.action { Spec.src_dir; loc; subpath }
+end
+
 let fetch ~target kind (source : Source.t) =
   let source_kind = Source.kind source in
   let src =
@@ -251,12 +308,13 @@ let fetch ~target kind (source : Source.t) =
     let action =
       match source_kind with
       | `Fetch ->
-        let src_dir =
-          match source.subpath with
-          | None -> src
-          | Some subpath -> Path.append_local src subpath
-        in
-        Action.copy src_dir target
+        (match source.subpath with
+         | None -> Action.copy src target
+         | Some subpath ->
+           let src_dir = Path.append_local src subpath in
+           let loc = Dune_pkg.Lock_dir.loc_in_source_tree (fst source.url) in
+           Action.progn
+             [ Check_subpath.action ~src_dir ~loc ~subpath; Action.copy src_dir target ])
       | `Directory_or_archive _ ->
         (* For local sources, we don't need an intermediate step copying to the
            .fetch context. This would just add pointless additional overhead. *)

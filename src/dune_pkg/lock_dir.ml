@@ -740,7 +740,13 @@ module Pkg = struct
            in
            let source = Option.map source ~f:make_source in
            let extra_sources =
-             List.map extra_sources ~f:(fun (path, source) -> path, make_source source)
+             List.map extra_sources ~f:(fun (path, source) ->
+               match make_source source with
+               | { Source.subpath = None; _ } as source -> path, source
+               | { Source.url = loc, _; _ } ->
+                 User_error.raise
+                   ~loc
+                   [ Pp.text "extra sources do not support a subpath" ])
            in
            { Pkg_info.name; version; dev; avoid; source; extra_sources }
          in

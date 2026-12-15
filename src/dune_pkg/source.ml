@@ -109,14 +109,17 @@ module Fields = struct
 end
 
 let subpath_of_string ~loc s =
-  Filename.concat Filename.current_dir_name s |> Path.Local.parse_string_exn ~loc
+  match Filename.concat Filename.current_dir_name s |> Path.Local.of_string with
+  | subpath -> Option.some_if (not (Path.Local.is_root subpath)) subpath
+  | exception User_error.E _ ->
+    User_error.raise ~loc [ Pp.textf "subpath %S points outside of the source" s ]
 ;;
 
 let decode_fetch =
   let open Decoder in
   let+ url_loc, url = field Fields.url OpamUrl.decode_loc
   and+ checksum = field_o Fields.checksum (located string)
-  and+ subpath = field_o Fields.subpath (plain_string subpath_of_string) in
+  and+ subpath = field Fields.subpath ~default:None (plain_string subpath_of_string) in
   let checksum =
     match checksum with
     | None -> None

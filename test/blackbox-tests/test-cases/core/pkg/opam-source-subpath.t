@@ -117,10 +117,7 @@ A git source with a subpath:
   $ build_pkg git-subpath
   from nested
 
-A subpath may not point outside of the source.
-
-BUG: The error leaks a synthetic `./` prefix (`./../sub`) and reports "path
-outside the workspace" rather than a subpath-specific error quoting `../sub`:
+A subpath may not point outside of the source:
 
   $ make_lockpkg escape <<EOF
   > (version 0.0.1)
@@ -134,14 +131,11 @@ outside the workspace" rather than a subpath-specific error quoting `../sub`:
   File "dune.lock/escape.pkg", line 6, characters 11-17:
   6 |   (subpath ../sub)))
                  ^^^^^^
-  Error: path outside the workspace: ./../sub from .
+  Error: subpath "../sub" points outside of the source
   [1]
   $ rm ${default_lock_dir}/escape.pkg
 
-BUG: Modifying a local archive that has a subpath does not invalidate the
-build, because `Source.kind` routes it through `_fetch` without declaring a
-dependency on the local archive file. Expected: rebuilding should pick up the
-updated archive and `source/hello.txt` should contain "from mutable v2":
+Modifying a local archive that has a subpath invalidates the build:
 
   $ mkdir -p _mutable/sub
   $ echo "from mutable v1" > _mutable/sub/hello.txt
@@ -159,12 +153,25 @@ updated archive and `source/hello.txt` should contain "from mutable v2":
   $ echo "from mutable v2" > _mutable/sub/hello.txt
   $ tar czf mutable.tar.gz _mutable
   $ build_pkg local-archive-stale
+  from mutable v2
   $ cat _build/_private/default/.pkg/local-archive-stale/source/hello.txt
-  from mutable v1
+  from mutable v2
 
-BUG: A missing subpath in a fetched archive fails with a raw internal
-`opendir(_build/_fetch/...)` error attributed to `(url ...)`. Expected: a
-clear user error pointing at `(subpath does-not-exist)`:
+A local archive given by a relative path can have a subpath:
+
+  $ make_lockpkg relative-archive <<EOF
+  > (version 0.0.1)
+  > (source
+  >  (fetch
+  >   (url file://mutable.tar.gz)
+  >   (subpath sub)))
+  > (build (run cat hello.txt))
+  > EOF
+  $ build_pkg relative-archive
+  from mutable v2
+
+A missing subpath in a fetched archive is reported. The error points at
+`(url ...)` since the subpath has no location of its own:
 
   $ make_lockpkg missing-subpath <<EOF
   > (version 0.0.1)
@@ -175,17 +182,14 @@ clear user error pointing at `(subpath does-not-exist)`:
   >   (subpath does-not-exist)))
   > (build (run cat hello.txt))
   > EOF
-  $ build_pkg missing-subpath 2>&1 | dune_cmd subst 'checksum-sha256=[0-9a-f]+-dir' 'checksum-HASH-dir'
+  $ build_pkg missing-subpath
   File "dune.lock/missing-subpath.pkg", line 4, characters 7-35:
   4 |   (url http://0.0.0.0:1/mono.tar.gz)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  Error:
-  opendir(_build/_fetch/checksum-HASH-dir/does-not-exist/): No such file or directory
+  Error: subpath "does-not-exist" does not exist in the source
   [1]
 
-BUG: A subpath pointing to a regular file in a fetched archive fails with a
-raw internal `opendir(_build/_fetch/...)` error attributed to `(url ...)`.
-Expected: a clear user error pointing at `(subpath root.txt)`:
+A subpath pointing to a regular file in a fetched archive is reported:
 
   $ make_lockpkg file-subpath <<EOF
   > (version 0.0.1)
@@ -196,18 +200,14 @@ Expected: a clear user error pointing at `(subpath root.txt)`:
   >   (subpath root.txt)))
   > (build (run cat hello.txt))
   > EOF
-  $ build_pkg file-subpath 2>&1 | dune_cmd subst 'checksum-sha256=[0-9a-f]+-dir' 'checksum-HASH-dir'
+  $ build_pkg file-subpath
   File "dune.lock/file-subpath.pkg", line 4, characters 7-35:
   4 |   (url http://0.0.0.0:1/mono.tar.gz)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  Error:
-  opendir(_build/_fetch/checksum-HASH-dir/root.txt/): Not a directory
+  Error: subpath "root.txt" is not a directory in the source
   [1]
 
-BUG: A local `file://` entry in `extra_sources` with a `subpath` crashes Dune
-with an internal `Code_error` because `Source.kind` routes it to
-`Fetch_rules.fetch File`. Expected: `subpath` should be rejected with a user
-error on `extra_sources` (or not affect `Source.kind`):
+`subpath` is rejected on `extra_sources`:
 
   $ echo "extra" > extra.txt
   $ make_lockpkg extra-source-subpath <<EOF
@@ -219,21 +219,13 @@ error on `extra_sources` (or not affect `Source.kind`):
   >    (subpath sub))))
   > (build (run cat extra.txt))
   > EOF
-  $ build_pkg extra-source-subpath 2>&1 | sed -n '/Internal error/,/Raised/p'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("fetch_local: unpack is not set",
-     { url =
-         "file://$TESTCASE_ROOT/extra.txt"
-     })
-  Raised at Stdune__Code_error.raise in file
+  $ build_pkg extra-source-subpath 2>&1 | grep Error
+  Error: extra sources do not support a subpath
   [1]
   $ rm ${default_lock_dir}/extra-source-subpath.pkg
 
-BUG: Root and empty `x-subpath` values (`"."` and `""`) are recorded as
-`(subpath .)` in lock files instead of being omitted:
+Root and empty `x-subpath` values (`"."` and `""`) are omitted from lock
+files:
 
   $ rm -rf ${default_lock_dir}
   $ mkpkg dot-subpath <<EOF
@@ -260,12 +252,9 @@ BUG: Root and empty `x-subpath` values (`"."` and `""`) are recorded as
   - dot-subpath.0.0.1
   - empty-subpath.0.0.1
   $ grep subpath ${default_lock_dir}/dot-subpath.0.0.1.pkg ${default_lock_dir}/empty-subpath.0.0.1.pkg
-  dune.lock/dot-subpath.0.0.1.pkg:  (subpath .)))
-  dune.lock/empty-subpath.0.0.1.pkg:  (subpath .)))
+  [1]
 
-BUG: An escaping `x-subpath` during `dune pkg lock` fails with a misleading
-"path outside the workspace" error and leaks a synthetic `./` prefix.
-Expected: a subpath-specific user error quoting `../sub`:
+An escaping `x-subpath` is rejected when locking:
 
   $ rm -rf ${default_lock_dir}
   $ mkpkg bad-subpath <<EOF
@@ -282,5 +271,5 @@ Expected: a subpath-specific user error quoting `../sub`:
   >  (depends bad-subpath))
   > EOF
   File "$TESTCASE_ROOT/mock-opam-repository/packages/bad-subpath/bad-subpath.0.0.1/opam", line 1, characters 0-0:
-  Error: path outside the workspace: ./../sub from .
+  Error: subpath "../sub" points outside of the source
   [1]

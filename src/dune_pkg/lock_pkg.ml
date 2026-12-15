@@ -503,8 +503,10 @@ let opam_package_to_lock_file_pkg_single
         in
         let subpath =
           OpamFile.URL.subpath url
-          |> Option.map ~f:(fun subpath ->
-            Source.subpath_of_string ~loc (OpamFilename.SubPath.normalised_string subpath))
+          |> Option.bind ~f:(fun subpath ->
+            subpath
+            |> OpamFilename.SubPath.normalised_string
+            |> Source.subpath_of_string ~loc)
         in
         let url = Loc.none, OpamFile.URL.url url in
         { Source.url; checksum; subpath })

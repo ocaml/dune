@@ -639,7 +639,7 @@ let%expect_test "connect_with_menu closes channel on handshake failure" =
     | exn -> Printexc.to_string exn
   in
   printfn "closed=%b outcome=%s" chan.closed outcome;
-  [%expect {| closed=false outcome=bad init |}]
+  [%expect {| closed=true outcome=bad init |}]
 ;;
 
 let%expect_test "connect_with_menu closes channel on preemptive abort" =

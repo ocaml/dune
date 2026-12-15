@@ -839,3 +839,198 @@ let%expect_test "Lifecycle.run stops server when run_server raises" =
     server stopped: false
     |}]
 ;;
+
+let%expect_test "buffered log followed by abort after version menu does not deadlock" =
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let init_resp =
+    Conv.to_sexp
+      Packet.sexp
+      (Packet.Response
+         ( Id.make (List [ Atom "initialize" ])
+         , Ok (Initialize.Response.to_response (Initialize.Response.create ())) ))
+  in
+  let menu_resp =
+    let menu =
+      Conv.to_sexp
+        Version_negotiation.Response.sexp
+        (Version_negotiation.Response.create
+           [ Procedures.Server_side.log.decl.method_, 1
+           ; Procedures.Server_side.abort.decl.method_, 1
+           ])
+    in
+    Conv.to_sexp
+      Packet.sexp
+      (Packet.Response (Id.make (List [ Atom "version menu" ]), Ok menu))
+  in
+  let log_pkt =
+    let params =
+      Conv.to_sexp Message.sexp { Message.payload = None; message = "hello" }
+    in
+    let call = { Call.method_ = Procedures.Server_side.log.decl.method_; params } in
+    Conv.to_sexp Packet.sexp (Packet.Notification call)
+  in
+  let abort_pkt =
+    let params = Conv.to_sexp Message.sexp { Message.payload = None; message = "bye" } in
+    let call = { Call.method_ = Procedures.Server_side.abort.decl.method_; params } in
+    Conv.to_sexp Packet.sexp (Packet.Notification call)
+  in
+  let step = ref 0 in
+  let init_written = Fiber.Ivar.create () in
+  let menu_written = Fiber.Ivar.create () in
+  let chan =
+    Mock_chan.create
+      ~reads:
+        [ (fun () ->
+            let+ () = Fiber.Ivar.read init_written in
+            Some init_resp)
+        ; (fun () ->
+            let+ () = Fiber.Ivar.read menu_written in
+            Some menu_resp)
+        ; (fun () -> Fiber.return (Some log_pkt))
+        ; (fun () -> Fiber.return (Some abort_pkt))
+        ; (fun () -> Fiber.return None)
+        ]
+      ~on_write:(fun _ ->
+        incr step;
+        match !step with
+        | 1 -> Fiber.Ivar.fill init_written ()
+        | 2 -> Fiber.Ivar.fill menu_written ()
+        | _ -> Fiber.return ())
+  in
+  let log_ivar = Fiber.Ivar.create () in
+  let log_received = ref None in
+  let handler =
+    Mock_client.Handler.create
+      ~log:(fun msg ->
+        log_received := Some msg.message;
+        Fiber.Ivar.fill log_ivar msg.message)
+      ()
+  in
+  let outcome =
+    try
+      let res =
+        Scheduler.run
+          (Scheduler.create ())
+          (Fiber.collect_errors (fun () ->
+             Mock_client.connect_with_menu
+               ~handler
+               chan
+               init
+               ~private_menu:[]
+               ~f:(fun _ ->
+                 let+ (_ : string) = Fiber.Ivar.read log_ivar in
+                 ())))
+      in
+      match res with
+      | Ok () -> "ok"
+      | Error [ { Exn_with_backtrace.exn = Dune_rpc.Client.Abort (Server_aborted m); _ } ]
+        -> "aborted: " ^ m.message
+      | Error exns ->
+        String.concat
+          ~sep:", "
+          (List.map exns ~f:(fun (e : Exn_with_backtrace.t) -> Printexc.to_string e.exn))
+    with
+    | exn -> Printexc.to_string exn
+  in
+  printfn "log=%s outcome=%s" (Option.value !log_received ~default:"<none>") outcome;
+  [%expect {| log=<none> outcome=Test_scheduler.Never |}]
+;;
+
+let%expect_test "buffered log followed by error after version menu does not deadlock" =
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let init_resp =
+    Conv.to_sexp
+      Packet.sexp
+      (Packet.Response
+         ( Id.make (List [ Atom "initialize" ])
+         , Ok (Initialize.Response.to_response (Initialize.Response.create ())) ))
+  in
+  let menu_resp =
+    let menu =
+      Conv.to_sexp
+        Version_negotiation.Response.sexp
+        (Version_negotiation.Response.create
+           [ Procedures.Server_side.log.decl.method_, 1 ])
+    in
+    Conv.to_sexp
+      Packet.sexp
+      (Packet.Response (Id.make (List [ Atom "version menu" ]), Ok menu))
+  in
+  let log_pkt =
+    let params =
+      Conv.to_sexp Message.sexp { Message.payload = None; message = "hello" }
+    in
+    let call = { Call.method_ = Procedures.Server_side.log.decl.method_; params } in
+    Conv.to_sexp Packet.sexp (Packet.Notification call)
+  in
+  let bad_resp =
+    Conv.to_sexp Packet.sexp (Packet.Response (Id.make (Atom "unknown"), Ok (List [])))
+  in
+  let step = ref 0 in
+  let init_written = Fiber.Ivar.create () in
+  let menu_written = Fiber.Ivar.create () in
+  let chan =
+    Mock_chan.create
+      ~reads:
+        [ (fun () ->
+            let+ () = Fiber.Ivar.read init_written in
+            Some init_resp)
+        ; (fun () ->
+            let+ () = Fiber.Ivar.read menu_written in
+            Some menu_resp)
+        ; (fun () -> Fiber.return (Some log_pkt))
+        ; (fun () -> Fiber.return (Some bad_resp))
+        ; (fun () -> Fiber.return None)
+        ]
+      ~on_write:(fun _ ->
+        incr step;
+        match !step with
+        | 1 -> Fiber.Ivar.fill init_written ()
+        | 2 -> Fiber.Ivar.fill menu_written ()
+        | _ -> Fiber.return ())
+  in
+  let log_ivar = Fiber.Ivar.create () in
+  let f_entered = ref false in
+  let handler =
+    Mock_client.Handler.create ~log:(fun msg -> Fiber.Ivar.fill log_ivar msg.message) ()
+  in
+  let outcome =
+    try
+      let res =
+        Scheduler.run
+          (Scheduler.create ())
+          (Fiber.collect_errors (fun () ->
+             Mock_client.connect_with_menu
+               ~handler
+               chan
+               init
+               ~private_menu:[]
+               ~f:(fun _ ->
+                 f_entered := true;
+                 let+ (_ : string) = Fiber.Ivar.read log_ivar in
+                 ())))
+      in
+      match res with
+      | Ok () -> "ok"
+      | Error [ { Exn_with_backtrace.exn = Code_error.E e; _ } ] ->
+        "Code_error: " ^ e.message
+      | Error exns ->
+        String.concat
+          ~sep:", "
+          (List.map exns ~f:(fun (e : Exn_with_backtrace.t) -> Printexc.to_string e.exn))
+    with
+    | exn -> Printexc.to_string exn
+  in
+  printfn "f_entered=%b outcome=%s" !f_entered outcome;
+  [%expect {| f_entered=true outcome=Test_scheduler.Never |}]
+;;

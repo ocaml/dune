@@ -87,7 +87,6 @@ in
     excludeTestNativeBuildInputs = [ "opam" ];
     excludeOcamlLibs = [
       "lwd"
-      "merlin"
       "nottui"
       "notty-community"
       "ocaml-index"

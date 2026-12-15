@@ -45,7 +45,6 @@ in
     ocamlLibs = with pkgs.ocamlPackages; [
       csexp
       lwt
-      merlin
       pp
       ppx_expect
       ppx_optcomp

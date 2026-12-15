@@ -201,14 +201,12 @@ let cancel_all_build_requests t =
   | Enabled { build_loop; _ } -> Build_loop.cancel_all_rpc_requests build_loop
 ;;
 
-let handler (t : t Fdecl.t) : unit Handler.t =
+let handler (t : t) : unit Handler.t =
   let on_init session (_ : Initialize.Request.t) =
-    let t = Fdecl.get t in
     t.server.clients <- Clients.add_session t.server.clients session;
     Fiber.return ()
   in
   let on_terminate session =
-    let t = Fdecl.get t in
     t.server.clients <- Clients.remove_session t.server.clients session;
     cancel_build_requests_for_session t session
   in
@@ -320,7 +318,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
         |> Running_jobs.Id.Map.cardinal
       in
       let goals, run, started_at =
-        match (Fdecl.get t).build with
+        match t.build with
         | Disabled -> 0, None, None
         | Enabled { build_loop; _ } ->
           ( Build_loop.goals_count build_loop
@@ -357,7 +355,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   let () = Handler.implement_request rpc Procedures.Public.ping (fun _ -> Fiber.return) in
   let implement_build_request decl ~f =
     let handler session request_id input =
-      let+ outcome = submit_build_request (Fdecl.get t) session request_id (f input) in
+      let+ outcome = submit_build_request t session request_id (f input) in
       match outcome with
       | Success -> Dune_rpc.Build_outcome_with_diagnostics.Success
       | Failure ->
@@ -392,7 +390,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
         |> Dune_lang.String_with_vars.make_text Loc.none
       in
       submit_build_request
-        (Fdecl.get t)
+        t
         session
         request_id
         (Build [ Dune_lang.Dep_conf.Alias_rec alias ])
@@ -415,7 +413,6 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let f _ () =
-      let t = Fdecl.get t in
       match t.server.watch_mode with
       | No -> Fiber.return `Not_in_watch_mode
       | Yes _ ->
@@ -430,7 +427,6 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let f session request_id () =
-      let t = Fdecl.get t in
       let open Decl.Queue_overflow in
       match t.server.watch_mode, t.build with
       | No, _ | Yes _, Disabled -> Fiber.return Not_in_watch_mode
@@ -445,7 +441,6 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let shutdown _ () =
-      let t = Fdecl.get t in
       let terminate_sessions () =
         Fiber.fork_and_join_unit
           (fun () -> cancel_all_build_requests t)
@@ -465,7 +460,6 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let f _ () =
-      let t = Fdecl.get t in
       let clients =
         Clients.to_list_map t.server.clients ~f:(fun _id (entry : Clients.entry) ->
           ( Initialize.Request.id (Session.Stage1.initialize entry.session)
@@ -564,7 +558,6 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let f _ () =
-      let t = Fdecl.get t in
       let watch_mode =
         match t.server.watch_mode with
         | No -> `None
@@ -634,13 +627,11 @@ let handler (t : t Fdecl.t) : unit Handler.t =
 
 let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
   Global_lock.lock_exn ();
-  let t = Fdecl.create Dyn.opaque in
   let socket_file = Where.rpc_socket_file () in
   Fpath.unlink_no_err (Path.Build.to_string socket_file);
   let lifecycle =
     try
-      let handler = Rpc.Server.make (handler t)
-      and server =
+      let server =
         Path.mkdir_p (Path.build (Path.Build.parent_exn socket_file));
         match Csexp_rpc.Server.create [ Where.to_socket where ] ~backlog:100 with
         | Ok s ->
@@ -661,7 +652,7 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
                 (Path.Build.to_string_maybe_quoted (Where.rpc_socket_file ()))
             ]
       in
-      Some (Rpc.Server.Lifecycle.create ~handler ~root ~where ~registry ~server)
+      Some (Rpc.Server.Lifecycle.create ~root ~where ~registry ~server)
     with
     | Unix.Unix_error (error, syscall, _) when not required ->
       Log.info
@@ -672,7 +663,6 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
   let server = { lifecycle; action_runner; watch_mode; clients = Clients.empty } in
   let res = { server; build } in
   current := Some server;
-  Fdecl.set t res;
   res
 ;;
 
@@ -681,7 +671,8 @@ let run t =
     (fun () ->
        match t.server.lifecycle with
        | None -> Fiber.return ()
-       | Some lifecycle -> Rpc.Server.Lifecycle.run lifecycle)
+       | Some lifecycle ->
+         Rpc.Server.Lifecycle.run lifecycle (Rpc.Server.make (handler t)))
     (fun () ->
        match t.server.action_runner with
        | None -> Fiber.return ()

@@ -839,16 +839,15 @@ let serve sessions server =
 
 module Lifecycle = struct
   type nonrec t =
-    { handler : t
-    ; registry : Rpc_registry.t
+    { registry : Rpc_registry.t
     ; server : Csexp_rpc.Server.t
     ; active_sessions : (Session.Id.t, active_session) Table.t
     }
 
-  let create ~handler ~root ~where ~registry:registry_mode ~server =
+  let create ~root ~where ~registry:registry_mode ~server =
     let registry = Rpc_registry.create ~root ~where registry_mode in
     Rpc_registry.register registry;
-    { handler; registry; server; active_sessions = Table.create (module Session.Id) 16 }
+    { registry; server; active_sessions = Table.create (module Session.Id) 16 }
   ;;
 
   let print_uncaught_rpc_error exn =
@@ -861,10 +860,10 @@ module Lifecycle = struct
     | count -> Pp.textf "[rpc %d]" count
   ;;
 
-  let run t =
+  let run t handler =
     let run_server () =
       let* sessions = Csexp_rpc.Server.serve t.server in
-      serve_csexp t.active_sessions sessions t.handler
+      serve_csexp t.active_sessions sessions handler
     in
     let run_with_cleanup () =
       Fiber.finalize

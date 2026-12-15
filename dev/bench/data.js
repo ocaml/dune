@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797298524473,
+  "lastUpdate": 1797299289385,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -731754,6 +731754,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.5859194655266666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0ddfa202eec8347a809286b0a71ef494bda1de26",
+          "message": "fix(rpc): check session close state before submitting to Fiber.Pool (#18017)\n\nBefore:\n  Stage1.response closes session & pool\n    -> H.run_session loops and reads buffered packet\n    -> Fiber.Pool.task raises Code_error \"pool is closed\"\n\nAfter:\n  Check session.base.close.state in H.run_session before reading the\n  next packet and before calling Fiber.Pool.task, exiting cleanly once\n  the session is closing or closed.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T09:25:40+08:00",
+          "tree_id": "e428605adc7591323aa429aaeafabb9a4025d8a9",
+          "url": "https://github.com/ocaml/dune/commit/0ddfa202eec8347a809286b0a71ef494bda1de26"
+        },
+        "date": 1797298711839,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2492523618666667,
             "unit": "seconds"
           }
         ]

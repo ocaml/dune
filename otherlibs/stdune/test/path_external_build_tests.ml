@@ -88,6 +88,26 @@ let%expect_test "try_localize_external" =
     |}]
 ;;
 
+let%expect_test "try_localize_external with .." =
+  try_localize_external "/workspace/src/../lib";
+  try_localize_external "/workspace/src/..";
+  try_localize_external "/workspace/..";
+  try_localize_external "/workspace/../lib";
+  try_localize_external "/workspace/src/../../lib";
+  try_localize_external "/external-build/default/../lib";
+  try_localize_external "/external-build/../lib";
+  [%expect
+    {|
+    In_source_tree "lib"
+    In_source_tree "."
+    External "/workspace/.."
+    External "/workspace/../lib"
+    External "/workspace/src/../../lib"
+    In_build_dir "lib"
+    External "/external-build/../lib"
+    |}]
+;;
+
 let%expect_test "try_localize_external with colons" =
   try_localize_external "/workspace:foo";
   try_localize_external "/workspace/:foo";

@@ -40,3 +40,14 @@ inside it:
   $ mkdir -p ext-build
   $ dune test --root proj --build-dir $PWD/ext-build/ $PWD/ext-build/default/sub
   running the tests in proj/sub
+
+A path that leaves an absolute build directory through ".." isn't taken for a
+source path, even when the build directory is inside the workspace:
+
+  $ build=$PWD/proj/_build
+  $ dune test --root proj --build-dir $build $build/../_build/default/sub
+  Entering directory 'proj'
+  Error: This path is outside the workspace:
+  $TESTCASE_ROOT/proj/_build/../_build/default/sub
+  Leaving directory 'proj'
+  [1]

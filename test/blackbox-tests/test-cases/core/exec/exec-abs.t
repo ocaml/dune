@@ -34,7 +34,7 @@ Lets check some validation:
   Error: Program '/' not found!
   [1]
 
-A program outside the workspace runs too, but not when its path starts with the
+A program outside the workspace runs too, also when its path starts with the
 workspace root and leaves it through "..":
 
   $ cp _build/default/foo.exe outside.exe
@@ -45,5 +45,4 @@ workspace root and leaves it through "..":
   $ dune exec $outside
   hi
   $ dune exec $PWD/../outside.exe
-  Error: path outside the workspace: ../outside.exe from .
-  [1]
+  hi

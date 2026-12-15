@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797350490778,
+  "lastUpdate": 1797351628334,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732321,6 +732321,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.479686155886667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "188c095b672a2d1a6eeadd5de8120b60265c9500",
+          "message": "test(dune-rpc-lwt): demonstrate Parse_error and ECONNRESET escaping Channel.read (#18077)\n\nAdd expect tests showing that malformed csexp input and TCP peer resets\n(ECONNRESET) currently escape Dune_rpc_lwt.V1.Channel.read as raw\nexceptions instead of terminating the session cleanly as\nConnection_dead.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T00:11:03+08:00",
+          "tree_id": "1e43ded4b5840bd6ad85f90a671fb9934c63faf4",
+          "url": "https://github.com/ocaml/dune/commit/188c095b672a2d1a6eeadd5de8120b60265c9500"
+        },
+        "date": 1797351253251,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.8285362122133333,
             "unit": "seconds"
           }
         ]

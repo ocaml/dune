@@ -90,15 +90,12 @@ module Rule_plugin = struct
 end
 
 module Clients = struct
-  type entry = { session : unit Session.Stage1.t }
-  type t = entry Session.Id.Map.t
+  type t = unit Session.Stage1.t Session.Id.Map.t
 
   let empty = Session.Id.Map.empty
 
   let add_session t (session : _ Session.Stage1.t) =
-    let id = Session.Stage1.id session in
-    let result = { session } in
-    Session.Id.Map.add_exn t id result
+    Session.Id.Map.add_exn t (Session.Stage1.id session) session
   ;;
 
   let remove_session t (session : _ Session.Stage1.t) =
@@ -112,15 +109,15 @@ module Clients = struct
     Session.Stage1.to_dyn Dyn.unit
     |> Repr.abstract
     |> Repr.list
-    |> Repr.view ~to_:(fun t ->
-      Session.Id.Map.values t |> List.map ~f:(fun { session } -> session))
+    |> Repr.view ~to_:Session.Id.Map.values
   ;;
 end
 
-type server =
+type t =
   { lifecycle : Rpc.Server.Lifecycle.t option
   ; action_runner : Action_runner.t option
   ; watch_mode : Watch_mode_config.t
+  ; build : build
   ; mutable clients : Clients.t
   }
 
@@ -129,12 +126,7 @@ let repr =
 ;;
 
 let to_dyn = Repr.to_dyn repr
-let current : server option ref = ref None
-
-type t =
-  { server : server
-  ; build : build
-  }
+let current : t option ref = ref None
 
 let () =
   Debug.register ~name:"rpc" (fun () ->
@@ -146,11 +138,11 @@ let () =
 let stop (t : t) =
   Fiber.fork_and_join_unit
     (fun () ->
-       match t.server.action_runner with
+       match t.action_runner with
        | None -> Fiber.return ()
        | Some runner -> Action_runner.stop runner)
     (fun () ->
-       match t.server.lifecycle with
+       match t.lifecycle with
        | None -> Fiber.return ()
        | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle)
 ;;
@@ -203,11 +195,11 @@ let cancel_all_build_requests t =
 
 let handler (t : t) : unit Handler.t =
   let on_init session (_ : Initialize.Request.t) =
-    t.server.clients <- Clients.add_session t.server.clients session;
+    t.clients <- Clients.add_session t.clients session;
     Fiber.return ()
   in
   let on_terminate session =
-    t.server.clients <- Clients.remove_session t.server.clients session;
+    t.clients <- Clients.remove_session t.clients session;
     cancel_build_requests_for_session t session
   in
   let rpc =
@@ -413,7 +405,7 @@ let handler (t : t) : unit Handler.t =
   in
   let () =
     let f _ () =
-      match t.server.watch_mode with
+      match t.watch_mode with
       | No -> Fiber.return `Not_in_watch_mode
       | Yes _ ->
         let+ () =
@@ -428,7 +420,7 @@ let handler (t : t) : unit Handler.t =
   let () =
     let f session request_id () =
       let open Decl.Queue_overflow in
-      match t.server.watch_mode, t.build with
+      match t.watch_mode, t.build with
       | No, _ | Yes _, Disabled -> Fiber.return Not_in_watch_mode
       | Yes _, Enabled { build_loop; _ } ->
         let* () = Build_loop.simulate_file_watcher_queue_overflow build_loop in
@@ -445,9 +437,8 @@ let handler (t : t) : unit Handler.t =
         Fiber.fork_and_join_unit
           (fun () -> cancel_all_build_requests t)
           (fun () ->
-             Clients.to_list t.server.clients
-             |> Fiber.parallel_iter ~f:(fun (_, (entry : Clients.entry)) ->
-               Session.Stage1.close entry.session))
+             Clients.to_list t.clients
+             |> Fiber.parallel_iter ~f:(fun (_, session) -> Session.Stage1.close session))
       in
       let shutdown () =
         let* () = stop t in
@@ -461,9 +452,9 @@ let handler (t : t) : unit Handler.t =
   let () =
     let f _ () =
       let clients =
-        Clients.to_list_map t.server.clients ~f:(fun _id (entry : Clients.entry) ->
-          ( Initialize.Request.id (Session.Stage1.initialize entry.session)
-          , match Session.Stage1.menu entry.session with
+        Clients.to_list_map t.clients ~f:(fun _id session ->
+          ( Initialize.Request.id (Session.Stage1.initialize session)
+          , match Session.Stage1.menu session with
             | None -> Status.Menu.Uninitialized
             | Some menu -> Menu (Dune_rpc.Menu.to_list menu) ))
       in
@@ -559,7 +550,7 @@ let handler (t : t) : unit Handler.t =
   let () =
     let f _ () =
       let watch_mode =
-        match t.server.watch_mode with
+        match t.watch_mode with
         | No -> `None
         | Yes Eager -> `Eager
         | Yes Passive -> `Passive
@@ -572,8 +563,8 @@ let handler (t : t) : unit Handler.t =
       in
       let stop_on_first_error = !Clflags.stop_on_first_error in
       let clients =
-        Clients.to_list_map t.server.clients ~f:(fun _id (entry : Clients.entry) ->
-          Initialize.Request.id (Session.Stage1.initialize entry.session)
+        Clients.to_list_map t.clients ~f:(fun _id session ->
+          Initialize.Request.id (Session.Stage1.initialize session)
           |> Dune_rpc.Id.to_sexp
           |> Sexp.to_string)
       in
@@ -660,21 +651,20 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
         [ "syscall", Dyn.string syscall; "error", Dyn.string (Unix.error_message error) ];
       None
   in
-  let server = { lifecycle; action_runner; watch_mode; clients = Clients.empty } in
-  let res = { server; build } in
-  current := Some server;
-  res
+  let t = { lifecycle; action_runner; watch_mode; build; clients = Clients.empty } in
+  current := Some t;
+  t
 ;;
 
 let run t =
   Fiber.fork_and_join_unit
     (fun () ->
-       match t.server.lifecycle with
+       match t.lifecycle with
        | None -> Fiber.return ()
        | Some lifecycle ->
          Rpc.Server.Lifecycle.run lifecycle (Rpc.Server.make (handler t)))
     (fun () ->
-       match t.server.action_runner with
+       match t.action_runner with
        | None -> Fiber.return ()
        | Some runner -> Action_runner.run runner)
 ;;

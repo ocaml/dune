@@ -1,5 +1,5 @@
 A client connecting to a watch server that was killed without cleaning up its
-RPC socket reports the connection failure with a backtrace.
+RPC socket reports a clean user error without a backtrace.
 
   $ make_simple_rpc_watch_project
 
@@ -12,10 +12,8 @@ RPC socket reports the connection failure with a backtrace.
 
   $ with_timeout dune rpc ping > client.output 2>&1
   [1]
-  $ head -n 3 client.output
+  $ cat client.output
   Error: failed to connect to RPC server unix:path=_build/.rpc/dune
-  Unix.Unix_error(Unix.ECONNREFUSED, "connect", "")
-  backtrace:
-  $ grep -m1 '^Raised by primitive operation' client.output \
-  > | sed 's/ in file.*//'
-  Raised by primitive operation at Rpc__Csexp_rpc.Client.connect
+  Connection refused.
+  Hint: The RPC server listening on _build/.rpc/dune may have exited
+  unexpectedly.

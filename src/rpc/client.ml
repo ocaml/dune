@@ -20,9 +20,20 @@ module Connection = struct
 
   let connect_sock sock = Csexp_rpc.Client.create sock |> Csexp_rpc.Client.connect
 
-  let connect_error where detail =
-    User_error.make
-      [ Pp.textf "failed to connect to RPC server %s" (Where.to_string where); detail ]
+  let connect_error where exn =
+    let head = Pp.textf "failed to connect to RPC server %s" (Where.to_string where) in
+    match where, exn with
+    | `Unix path, Unix.Unix_error (Unix.ECONNREFUSED, _, _) ->
+      User_error.make
+        ~hints:
+          [ Pp.textf "The RPC server listening on %s may have exited unexpectedly." path ]
+        [ head; Pp.text "Connection refused." ]
+    | _, Unix.Unix_error (error, syscall, arg) ->
+      User_error.make
+        [ head; Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg) ]
+    | _, User_error.E msg ->
+      User_error.make [ head; Pp.text (User_message.to_string msg) ]
+    | _, exn -> User_error.make [ head; Exn.pp exn ]
   ;;
 
   let of_fd fd =
@@ -34,12 +45,13 @@ module Connection = struct
 
   let connect where =
     match Where.to_socket where with
-    | exception exn -> Fiber.return (Error (connect_error where (Exn.pp exn)))
+    | exception exn -> Fiber.return (Error (connect_error where exn))
     | sock ->
       connect_sock sock
       >>| (function
        | Ok s -> Ok s
-       | Error exn -> Error (connect_error where (Exn_with_backtrace.pp exn)))
+       | Error { Exn_with_backtrace.exn; backtrace = _ } ->
+         Error (connect_error where exn))
   ;;
 
   let connect_exn where = connect where >>| User_error.ok_exn

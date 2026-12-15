@@ -358,8 +358,8 @@ let%expect_test "csexp server stop rejects new connections" =
          let* outcome =
            match res with
            | Error _ ->
-             Client.stop client;
-             Fiber.return "connect failed"
+             let+ () = Client.stop client in
+             "connect failed"
            | Ok session ->
              let+ () = Session.close session in
              "connected"
@@ -382,7 +382,7 @@ let%expect_test "csexp client stop does not close an active session" =
     Fiber.fork_and_join_unit
       (fun () ->
          let* session = Client.connect_exn client in
-         Client.stop client;
+         let* () = Client.stop client in
          let* () = Scheduler.sleep (Time.Span.of_secs 0.1) in
          (match Fiber.Ivar.peek server_read with
           | Some () -> ()

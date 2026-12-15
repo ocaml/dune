@@ -529,6 +529,14 @@ module Client = struct
     | Error exn -> Error exn
   ;;
 
+  let close_fd t =
+    match t.fd with
+    | None -> Fiber.return ()
+    | Some fd ->
+      t.fd <- None;
+      Async_io.close fd
+  ;;
+
   let connect t =
     let* () = Fiber.return () in
     let backtrace = Printexc.get_callstack 10 in
@@ -536,20 +544,23 @@ module Client = struct
     | Error exn -> Fiber.return (Error { Exn_with_backtrace.exn; backtrace })
     | Ok fd ->
       t.fd <- Some fd;
-      Async_io.connect Socket.connect fd t.sockaddr
-      >>| (function
-       | Ok () ->
-         t.fd <- None;
-         Ok (Session.create fd)
-       | Error `Cancelled ->
-         Fd.close fd;
-         t.fd <- None;
-         let exn = Failure "connect cancelled" in
-         Error { Exn_with_backtrace.exn; backtrace }
-       | Error (`Exn exn) ->
-         Fd.close fd;
-         t.fd <- None;
-         Error { Exn_with_backtrace.exn; backtrace })
+      Fiber.finalize
+        ~finally:(fun () -> close_fd t)
+        (fun () ->
+           Async_io.connect Socket.connect fd t.sockaddr
+           >>| function
+           | Ok () ->
+             (match t.fd with
+              | Some fd' when Fd.equal fd fd' ->
+                t.fd <- None;
+                Ok (Session.create fd)
+              | _ ->
+                let exn = Failure "connect cancelled" in
+                Error { Exn_with_backtrace.exn; backtrace })
+           | Error `Cancelled ->
+             let exn = Failure "connect cancelled" in
+             Error { Exn_with_backtrace.exn; backtrace }
+           | Error (`Exn exn) -> Error { Exn_with_backtrace.exn; backtrace })
   ;;
 
   let connect_exn t =
@@ -560,10 +571,7 @@ module Client = struct
   ;;
 
   let stop t =
-    match t.fd with
-    | None -> ()
-    | Some fd ->
-      t.fd <- None;
-      Fd.close fd
+    let* () = Fiber.return () in
+    close_fd t
   ;;
 end

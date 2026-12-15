@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797352638285,
+  "lastUpdate": 1797353752312,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732447,6 +732447,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.603809061526667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e4e1d0be3fc19eb46923237cb78e8af77e5f62d",
+          "message": "fix(dune-rpc-lwt): handle ECONNRESET, Parse_error, and shutdown errors cleanly (#18082)\n\nAlign Dune_rpc_lwt.V1.Channel.read and connect_chan close handling with\nCsexp_rpc.Session:\n\n- Channel.read: treat Unix_error (ECONNRESET, _, _) and\n  Csexp.Parser.Parse_error _ as clean EOF (Lwt.return_none) so the\n  client terminates with Connection_dead instead of leaking raw I/O or\n  parser exceptions.\n- connect_chan output ~close: ignore ENOTCONN | EINVAL | ECONNRESET |\nEPIPE\n  from Lwt_unix.shutdown on already-reset or closed sockets.\n- Flip the malformed csexp and peer reset expect tests to\nConnection_dead.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T00:45:09+08:00",
+          "tree_id": "13de5c824e8c08ec71ae4ebbc3c1b5cd594fcb24",
+          "url": "https://github.com/ocaml/dune/commit/7e4e1d0be3fc19eb46923237cb78e8af77e5f62d"
+        },
+        "date": 1797353282738,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8780438160000004,
             "unit": "seconds"
           }
         ]

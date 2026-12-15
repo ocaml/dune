@@ -69,11 +69,16 @@ building them just to generate the database. Cover sources in subdirectories.
   $ dune build compile_commands.json
   $ test ! -f _build/default/stubs/generated.c
 
-Both the working directory and file identity should be absolute.
-TODO: The database currently identifies neither source correctly.
+The working directory should be absolute so that tools such as clangd can
+resolve it.
 
-  $ jq 'all(.[]; (.directory | startswith(env.PWD + "/")) and
-  >   (.file | startswith(env.PWD + "/")))' compile_commands.json
+  $ jq 'all(.[]; .directory | startswith(env.PWD + "/"))' compile_commands.json
+  true
+
+The file identity should be absolute too.
+TODO: The file currently names the build-tree copy, not the original source.
+
+  $ jq 'all(.[]; .file | startswith(env.PWD + "/"))' compile_commands.json
   false
   $ jq 'map({directory: (.directory | ltrimstr(env.PWD + "/")),
   >   file: (.file | ltrimstr(env.PWD + "/")),

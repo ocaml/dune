@@ -91,6 +91,10 @@ val system : t -> string
 val asm : t -> Prog_and_args.t
 val asm_cfi_supported : t -> bool
 val with_frame_pointers : t -> bool
+
+(** Whether [ocamlc] accepts [-runtime-search] *)
+val supports_runtime_search : t -> bool
+
 val ext_exe : t -> string
 val ext_obj : t -> string
 val ext_asm : t -> string

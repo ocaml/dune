@@ -72,17 +72,21 @@ let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_p
   let local_packages =
     Package_name.Map.singleton local_package.Dune_pkg.Local_package.name local_package
   in
-  Memo.of_reproducible_fiber
-  @@ Pkg.Lock.solve
-       workspace
-       ~dune_version
-       ~local_packages
-       ~project_pins
-       ~solver_env_from_current_system
-       ~version_preference:None
-       ~lock_dirs:[ lock_dir ]
-       ~print_perf_stats:false
-       ~portable_lock_dir:false
+  let+ () =
+    Memo.of_reproducible_fiber
+    @@ Pkg.Lock.solve
+         workspace
+         ~dune_version
+         ~local_packages
+         ~project_pins
+         ~solver_env_from_current_system
+         ~version_preference:None
+         ~lock_dirs:[ lock_dir ]
+         ~print_perf_stats:false
+         ~portable_lock_dir:false
+  in
+  Dune_engine.Fs_memo.invalidate_cache
+    (External (Dune_rules.Lock_dir.tool_external_lock_dir name))
 ;;
 
 (* Some dev tools must be built with the same version of the ocaml compiler as

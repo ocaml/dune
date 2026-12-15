@@ -12,6 +12,23 @@ let add_dev_tools_to_path env =
 
 let dev_tool_exe_path dev_tool = Path.build @@ Pkg_dev_tool.exe_path dev_tool
 
+(* Ensure all fs events are flushed so that the daemon sees any lockdir change,
+   then build [paths]. *)
+let build_files_after_locking ~config ~lock_held_by builder paths =
+  let open Fiber.O in
+  let* (_ : [ `Ok | `Not_in_watch_mode ]) =
+    Rpc.Rpc_common.fire_request
+      ~name:"flush_file_watcher"
+      ~wait:false
+      ~warn_forwarding:false
+      ~lock_held_by
+      builder
+      Dune_rpc.Procedures.Public.flush_file_watcher
+      ()
+  in
+  Rpc.Rpc_common.build_files ~config ~lock_held_by builder paths
+;;
+
 let build_dev_tool_directly dev_tool =
   let open Fiber.O in
   let+ result =
@@ -36,7 +53,7 @@ let lock_and_build_dev_tool ~common ~config builder dev_tool =
     Scheduler_setup.no_build_no_rpc ~config (fun () ->
       let* () = Lock_dev_tool.lock_dev_tool dev_tool |> Memo.run in
       let path = dev_tool_exe_path dev_tool in
-      Rpc.Rpc_common.build_files ~config ~lock_held_by builder [ path ])
+      build_files_after_locking ~config ~lock_held_by builder [ path ])
   | Ok () ->
     Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
       build_dev_tool_directly dev_tool)
@@ -159,7 +176,7 @@ let install_command =
       Scheduler_setup.no_build_no_rpc ~config (fun () ->
         let open Fiber.O in
         let* paths = Memo.run (lock_tools names) in
-        Rpc.Rpc_common.build_files ~config ~lock_held_by builder paths)
+        build_files_after_locking ~config ~lock_held_by builder paths)
     | Ok () ->
       Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
         let open Fiber.O in

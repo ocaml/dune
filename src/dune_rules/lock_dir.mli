@@ -32,6 +32,9 @@ val context : Build_context.t
 (** The default path where the lock dir will be written to manually *)
 val default_source_path : Path.Source.t
 
+(** The directory containing the lock directories of all tools. *)
+val tool_external_lock_dirs_root : unit -> Path.External.t
+
 (** The location outside the build system where the lock dir of the tool with
     the given name is written *)
 val tool_external_lock_dir : Dune_pkg.Tool_name.t -> Path.External.t

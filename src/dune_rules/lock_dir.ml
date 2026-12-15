@@ -157,13 +157,16 @@ let path_prefix =
 
 let default_source_path = Path.Source.(relative root default_dir)
 
-(* This function returns the lock dir that is created outside the build system. *)
-let tool_external_lock_dir name =
+let tool_external_lock_dirs_root () =
   let external_root =
     Path.Build.root |> Path.build |> Path.to_absolute_filename |> Path.External.of_string
   in
+  Path.External.relative external_root ".dev-tools.locks"
+;;
+
+let tool_external_lock_dir name =
   Path.External.relative
-    (Path.External.relative external_root ".dev-tools.locks")
+    (tool_external_lock_dirs_root ())
     (Dune_pkg.Tool_name.to_string name)
 ;;
 

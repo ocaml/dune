@@ -28,15 +28,7 @@
  (include ../otherlibs-core-tests.inc))
 
 (subdir
- dune-rpc-lwt
- (include ../otherlibs-core-tests.inc))
-
-(subdir
  dune-rules-plugin
- (include ../otherlibs-core-tests.inc))
-
-(subdir
- dune-rules-plugin-lwt
  (include ../otherlibs-core-tests.inc))
 
 (subdir

@@ -36,6 +36,15 @@
   (alias_rec otherlibs/dune-monitor/runtest)
   (alias_rec otherlibs/dune-monitor/unused-libs)))
 
+(alias
+ (name runtest-lwt)
+ (deps
+  (alias_rec otherlibs/dune-rpc-lwt/runtest)
+  (alias_rec otherlibs/dune-rpc-lwt/unused-libs)
+  (alias_rec otherlibs/dune-rules-plugin-lwt/runtest)
+  (alias_rec otherlibs/dune-rules-plugin-lwt/unused-libs)
+  (alias_rec test/blackbox-tests/test-cases/lwt/runtest)))
+
 ; Tests of the integration with an external project, one directory per
 ; project. Run a shard with `dune build @runtest-<shard>`; they are also part
 ; of @runtest, except where the directory gates them (Rocq, wasm, OxCaml).

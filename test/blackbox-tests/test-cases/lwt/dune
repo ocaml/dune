@@ -1,0 +1,25 @@
+(env
+ (_
+  (binaries ../../utils/action_plugin_helper.exe)))
+
+(cram
+ (applies_to landlock-policy.t)
+ (deps %{bin:action_plugin_helper})
+ (enabled_if
+  (= %{system} linux)))
+
+(cram
+ (applies_to rpc-flush-file-watcher.t rpc-registry.t)
+ (enabled_if
+  (<> "macosx" %{ocaml-config:system}))
+ (deps
+  %{bin:action_plugin_helper}
+  (package dune-rpc-lwt)
+  (package dune-rpc)
+  (package stdune)
+  (package top-closure)
+  (package ordering)
+  (package dyn)
+  (package fs-io)
+  (package ocamlc-loc)
+  (package xdg)))

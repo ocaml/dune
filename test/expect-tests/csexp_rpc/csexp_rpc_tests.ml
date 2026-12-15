@@ -514,3 +514,38 @@ let%expect_test "csexp session concurrent write racing with close" =
     wrote to reused fd: false
     |}]
 ;;
+
+let%expect_test "csexp server stop racing with accept does not yield session" =
+  let run () =
+    let server = server (ADDR_INET (Unix.inet_addr_loopback, 0)) in
+    let* sessions = Server.serve server in
+    let addr = Csexp_rpc.Server.listening_address server |> List.hd in
+    let accepted_after_stop = ref false in
+    let client_fd = Unix.socket ~cloexec:true Unix.PF_INET Unix.SOCK_STREAM 0 in
+    let* () =
+      Fiber.finalize
+        ~finally:(fun () ->
+          Unix.close client_fd;
+          Fiber.return ())
+        (fun () ->
+           let+ () =
+             let* session = Fiber.Stream.In.read sessions in
+             match session with
+             | None -> Fiber.return ()
+             | Some session ->
+               accepted_after_stop := true;
+               Session.close session
+           and+ () =
+             let* () = Fiber.return () in
+             Unix.connect client_fd addr;
+             Unix.sleepf 0.05;
+             Server.stop server
+           in
+           ())
+    in
+    printfn "accepted after stop: %b" !accepted_after_stop;
+    Fiber.return ()
+  in
+  run_scheduler run;
+  [%expect {| accepted after stop: true |}]
+;;

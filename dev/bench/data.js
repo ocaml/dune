@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797352403319,
+  "lastUpdate": 1797352638285,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521727,6 +521727,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4456532203933334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "67ad8eb27b0fd8b57ab057d67c13807080aa3230",
+          "message": "test(rpc): demonstrate Lifecycle.run leaving server open when run_server raises (#18078)\n\nAdd an expect test in test/expect-tests/dune_rpc/finalization.ml showing\nthat when run_server raises inside Rpc.Server.Lifecycle.run, its\n~finally\ncloses active sessions and cleans up the registry but leaves the\nCsexp_rpc.Server.t listening socket open (server stopped: false).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T00:12:01+08:00",
+          "tree_id": "5c4e10b13d6546bb146f2982db1c288563986435",
+          "url": "https://github.com/ocaml/dune/commit/67ad8eb27b0fd8b57ab057d67c13807080aa3230"
+        },
+        "date": 1797352635655,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 43.77430578564667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.39368713652000004,
             "unit": "seconds"
           }
         ]

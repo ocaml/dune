@@ -2652,12 +2652,11 @@ let to_dune_lib
     Compilation_mode.Per_mode.map ~f:(fun ~for_:_ ->
       List.map ~f:(fun x -> loc, mangled_name x))
   in
+  let local_info = Lib_info.as_local_exn info in
   let obj_dir =
-    match Lib_info.obj_dir lib.info |> Obj_dir.to_local with
-    | None -> assert false
-    | Some obj_dir ->
-      let has_private_modules = Obj_dir.need_dedicated_public_dir obj_dir in
-      Obj_dir.convert_to_external ~dir ~has_private_modules obj_dir
+    let obj_dir = Lib_info.obj_dir local_info in
+    let has_private_modules = Obj_dir.need_dedicated_public_dir obj_dir in
+    Obj_dir.convert_to_external ~dir ~has_private_modules obj_dir
   in
   let modules =
     let install_dir = Obj_dir.dir obj_dir in
@@ -2728,7 +2727,7 @@ let to_dune_lib
   let melange_runtime_deps = remove_public_dep_prefix melange_runtime_deps in
   let info =
     Lib_info.for_dune_package
-      info
+      local_info
       ~name
       ~ppx_runtime_deps
       ~requires

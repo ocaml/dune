@@ -667,7 +667,7 @@ let package t =
 ;;
 
 let for_dune_package
-      t
+      local
       ~name
       ~ppx_runtime_deps
       ~requires
@@ -682,6 +682,7 @@ let for_dune_package
       ~modes
       ~(modules : Modules.With_vlib.t option Compilation_mode.Per_mode.t)
   =
+  let t = of_local local in
   let foreign_objects = Source.External foreign_objects in
   let orig_src_dir =
     match !Clflags.store_orig_src_dir with
@@ -691,10 +692,10 @@ let for_dune_package
         (match t.orig_src_dir with
          | Some src_dir -> src_dir
          | None ->
-           (match Path.drop_build_context t.src_dir with
-            | None -> t.src_dir
-            | Some src_dir ->
-              Path.source src_dir |> Path.to_absolute_filename |> Path.of_string))
+           Path.Build.drop_build_context_exn local.src_dir
+           |> Path.source
+           |> Path.to_absolute_filename
+           |> Path.of_string)
   in
   let native_archives = Files (eval_native_archives_exn t ~modules:modules.ocaml) in
   let modules = Source.External modules in

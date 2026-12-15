@@ -36,9 +36,9 @@ module Variables : sig
   val pp_oneline : t -> 'a Pp.t
   val unset_multi : t -> Package_variable_name.Set.t -> t
 
-  (** [remove_all_except t names] is [t] with only the bindings whose names
-      appear in [names]. *)
-  val remove_all_except : t -> Package_variable_name.Set.t -> t
+  (** Keep only the architecture and OS so that a default lock directory
+      works across distributions and OS versions. *)
+  val default_platform : t -> t
 
   (** [remove_all_except_platform_specific t] is [t] with only the bindings that
       are platform-specific. *)

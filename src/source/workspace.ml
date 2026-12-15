@@ -29,7 +29,7 @@ module Lock_dir = struct
     ; constraints : Dune_lang.Package_dependency.t list
     ; pins : (Loc.t * string) list
     ; depopts : (Loc.t * Package.Name.t) list
-    ; solve_for_platforms : Solver_env.Variables.t list
+    ; solve_for_platforms : Solver_env.Variables.t list option
     }
 
   let repr =
@@ -66,7 +66,7 @@ module Lock_dir = struct
           ~get:(fun t -> List.map t.depopts ~f:snd)
       ; Repr.field
           "solve_for_platforms"
-          (Repr.list Solver_env.Variables.repr)
+          (Repr.option (Repr.list Solver_env.Variables.repr))
           ~get:(fun t -> t.solve_for_platforms)
       ]
   ;;
@@ -132,7 +132,10 @@ module Lock_dir = struct
     && List.equal Dune_lang.Package_dependency.equal constraints t.constraints
     && List.equal (Tuple.T2.equal Loc.equal String.equal) pins t.pins
     && List.equal (Tuple.T2.equal Loc.equal Package.Name.equal) depopts t.depopts
-    && List.equal Solver_env.Variables.equal solve_for_platforms t.solve_for_platforms
+    && Option.equal
+         (List.equal Solver_env.Variables.equal)
+         solve_for_platforms
+         t.solve_for_platforms
   ;;
 
   (* The configuration of an empty "lock_dir" stanza. *)
@@ -147,7 +150,7 @@ module Lock_dir = struct
     ; constraints = []
     ; pins = []
     ; depopts = []
-    ; solve_for_platforms = Solver_env.Variables.popular_platform_envs
+    ; solve_for_platforms = None
     }
   ;;
 
@@ -199,15 +202,12 @@ module Lock_dir = struct
       and+ depopts = field ~default:[] "depopts" (repeat (located Package.Name.decode))
       and+ pins = field ~default:[] "pins" (repeat (located string))
       and+ solve_for_platforms =
-        let+ loc, solve_for_platforms =
+        let+ loc, platforms =
           located
-          @@ field
-               ~default:Solver_env.Variables.popular_platform_envs
-               "solve_for_platforms"
-               (repeat @@ enter Solver_env.Variables.decode)
+          @@ field_o "solve_for_platforms" (repeat (enter Solver_env.Variables.decode))
         in
-        if List.is_empty solve_for_platforms
-        then
+        match platforms with
+        | Some [] ->
           User_error.raise
             ~loc
             [ Pp.text "No platforms were specified for solving dependencies." ]
@@ -215,8 +215,8 @@ module Lock_dir = struct
               [ Pp.text
                   "Specify at least one platform here, or remove this field to solve for \
                    the default platforms."
-              ];
-        solve_for_platforms
+              ]
+        | _ -> platforms
       in
       let qualifiers =
         Option.iter qualifiers ~f:(fun (_ : bool Solver_env.Qualifiers.t) ->
@@ -1151,7 +1151,7 @@ let lock_dir t path =
     ; constraints = []
     ; pins = []
     ; depopts = []
-    ; solve_for_platforms = Solver_env.Variables.popular_platform_envs
+    ; solve_for_platforms = None
     }
 ;;
 

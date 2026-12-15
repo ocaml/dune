@@ -386,13 +386,11 @@ def ocamldepActionRunnerStartCount:
   | select((.args.prog | contains("ocamldep")) and .args.action_runner?)
   ] | length;
 
-def ocamldepPreprocessorUsesActionRunner($runner_name):
+def ocamldepPreprocessorRunnerMatchesStrict($runner_name):
   [ processStartEvents
-  | select(
-      (.args.prog | contains("ocamldep"))
-      and processUsesPreprocessor
-      and .args.action_runner == $runner_name)
-  ] | length > 0;
+  | select((.args.prog | contains("ocamldep")) and processUsesPreprocessor)
+  ] | length > 0 and all(.[];
+    (.args.action_runner == $runner_name) == (processHasArg("-strict") != null));
 
 def runnerSpawnEvents:
   [ runnerEvents[]

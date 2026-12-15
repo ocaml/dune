@@ -506,3 +506,208 @@ let%expect_test "client-side request write raises after close" =
   client: sending request
   |}]
 ;;
+
+let%expect_test "buffered packet read after session close" =
+  let handler =
+    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    Handler.implement_request rpc decl (fun _ () ->
+      printfn "server: handling request";
+      Fiber.return ());
+    rpc
+  in
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let run =
+    let client_chan, sessions = setup_direct_client_server () in
+    let client () =
+      let module Client =
+        Dune_rpc.Client.Make
+          (Rpc.Private.Fiber)
+          (struct
+            include Chan
+
+            let write t packets =
+              write t packets
+              >>| function
+              | Ok () -> ()
+              | Error `Closed -> ()
+            ;;
+          end)
+      in
+      Client.connect_with_menu
+        client_chan
+        init
+        ~private_menu:[ Request decl ]
+        ~f:(fun _client ->
+          let unexpected_resp =
+            Packet.Response (Id.make (Atom "unknown"), Ok (Sexp.Atom "unexpected"))
+            |> Conv.to_sexp Packet.sexp
+          in
+          let req_pkt =
+            Packet.Request
+              ( Id.make (Atom "r1")
+              , { Call.method_ = Method.Name.of_string "double"; params = Sexp.List [] }
+              )
+            |> Conv.to_sexp Packet.sexp
+          in
+          let* (_ : (unit, [ `Closed ]) result) =
+            Chan.write client_chan [ unexpected_resp; req_pkt ]
+          in
+          Chan.close client_chan)
+    in
+    let server () =
+      let+ () = Drpc.Server.serve sessions (Rpc.Server.make handler) in
+      printfn "server: finished."
+    in
+    Fiber.parallel_iter [ client; server ] ~f:(fun f -> f ())
+  in
+  Scheduler.run (Scheduler.create ()) run;
+  [%expect {| server: finished. |}]
+;;
+
+module Mock_chan = struct
+  type t =
+    { mutable reads : (unit -> Sexp.t option Fiber.t) list
+    ; on_write : Sexp.t list -> unit Fiber.t
+    ; mutable closed : bool
+    ; closed_ivar : unit Fiber.Ivar.t
+    }
+
+  let create ~reads ~on_write =
+    { reads; on_write; closed = false; closed_ivar = Fiber.Ivar.create () }
+  ;;
+
+  let read t =
+    match t.reads with
+    | [] ->
+      let+ () = Fiber.Ivar.read t.closed_ivar in
+      None
+    | f :: rest ->
+      t.reads <- rest;
+      f ()
+  ;;
+
+  let write t packets = t.on_write packets
+
+  let close t =
+    if t.closed
+    then Fiber.return ()
+    else (
+      t.closed <- true;
+      Fiber.Ivar.fill t.closed_ivar ())
+  ;;
+end
+
+module Mock_client = Dune_rpc.Client.Make (Rpc.Private.Fiber) (Mock_chan)
+
+let%expect_test "connect_with_menu closes channel on handshake failure" =
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let init_written = Fiber.Ivar.create () in
+  let err = Response.Error.create ~kind:Invalid_request ~message:"bad init" () in
+  let bad_init_resp =
+    Conv.to_sexp
+      Packet.sexp
+      (Packet.Response (Id.make (List [ Atom "initialize" ]), Error err))
+  in
+  let chan =
+    Mock_chan.create
+      ~reads:
+        [ (fun () ->
+            let+ () = Fiber.Ivar.read init_written in
+            Some bad_init_resp)
+        ]
+      ~on_write:(fun _ -> Fiber.Ivar.fill init_written ())
+  in
+  let outcome =
+    try
+      Scheduler.run
+        (Scheduler.create ())
+        (Mock_client.connect_with_menu chan init ~private_menu:[] ~f:(fun _ ->
+           Fiber.return ()));
+      "ok"
+    with
+    | Response.Error.E e -> e.message
+    | exn -> Printexc.to_string exn
+  in
+  printfn "closed=%b outcome=%s" chan.closed outcome;
+  [%expect {| closed=false outcome=bad init |}]
+;;
+
+let%expect_test "connect_with_menu closes channel on preemptive abort" =
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let init_written = Fiber.Ivar.create () in
+  let abort_pkt =
+    let params =
+      Conv.to_sexp Message.sexp { Message.payload = None; message = "server abort" }
+    in
+    let call = { Call.method_ = Procedures.Server_side.abort.decl.method_; params } in
+    Conv.to_sexp Packet.sexp (Packet.Notification call)
+  in
+  let chan =
+    Mock_chan.create
+      ~reads:
+        [ (fun () ->
+            let+ () = Fiber.Ivar.read init_written in
+            Some abort_pkt)
+        ]
+      ~on_write:(fun _ -> Fiber.Ivar.fill init_written ())
+  in
+  let outcome =
+    try
+      Scheduler.run
+        (Scheduler.create ())
+        (Mock_client.connect_with_menu chan init ~private_menu:[] ~f:(fun _ ->
+           Fiber.return ()));
+      "ok"
+    with
+    | Dune_rpc.Client.Abort (Server_aborted { message; _ }) -> "aborted: " ^ message
+    | exn -> Printexc.to_string exn
+  in
+  printfn "closed=%b outcome=%s" chan.closed outcome;
+  [%expect {| closed=false outcome=aborted: server abort |}]
+;;
+
+let%expect_test "connect_with_menu closes channel when Chan.read raises" =
+  let init =
+    { Initialize.Request.dune_version = 1, 1
+    ; protocol_version = Protocol.latest_version
+    ; id = Id.make (Atom "test-client")
+    }
+  in
+  let init_written = Fiber.Ivar.create () in
+  let chan =
+    Mock_chan.create
+      ~reads:
+        [ (fun () ->
+            let* () = Fiber.Ivar.read init_written in
+            failwith "read boom")
+        ]
+      ~on_write:(fun _ -> Fiber.Ivar.fill init_written ())
+  in
+  let outcome =
+    try
+      Scheduler.run
+        (Scheduler.create ())
+        (Mock_client.connect_with_menu chan init ~private_menu:[] ~f:(fun _ ->
+           Fiber.return ()));
+      "ok"
+    with
+    | exn -> Printexc.to_string exn
+  in
+  printfn "closed=%b outcome=%s" chan.closed outcome;
+  [%expect {| closed=false outcome=Failure("read boom") |}]
+;;

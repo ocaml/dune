@@ -1136,3 +1136,142 @@ let%expect_test "get and set live concurrency" =
     after invalid: -j=4
     set 1: -j=1 |}]
 ;;
+
+let%expect_test "cancel individual build request without closing session" =
+  let cancel_request_witness =
+    let v1 =
+      Dune_rpc.Decl.Notification.make_current_gen ~conv:Dune_rpc.Id.sexp ~version:1
+    in
+    (Dune_rpc.Decl.Notification.make
+       ~method_:(Dune_rpc.Method.Name.of_string "cancel-request")
+       ~generations:[ v1 ])
+      .decl
+  in
+  let show_build label = function
+    | Error (e : Response.Error.t) ->
+      printfn "%s: rpc error: %s" label (Dyn.to_string (Response.Error.to_dyn e))
+    | Ok Dune_rpc.Build_outcome_with_diagnostics.Success -> printfn "%s: succeeded" label
+    | Ok (Failure _) -> printfn "%s: failed" label
+  in
+  let test () =
+    let markers = Temp.create Dir ~prefix:"cancel" ~suffix:"markers" |> Path.to_string in
+    let marker name = Filename.concat markers name in
+    let keep_started = marker "keep_started" in
+    let keep_release = marker "keep_release" in
+    let slow_started = marker "slow_started" in
+    let slow_cancelled = marker "slow_cancelled" in
+    let slow2_started = marker "slow2_started" in
+    let slow2_cancelled = marker "slow2_cancelled" in
+    let dune_file =
+      Printf.sprintf
+        {|
+(rule
+ (target keep)
+ (deps (sandbox none))
+ (action
+  (bash "touch '%s'; while [ ! -e '%s' ]; do sleep 0.01; done; echo keep > keep")))
+
+(rule
+ (target slow)
+ (deps (sandbox none))
+ (action
+  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+
+(rule
+ (target slow2)
+ (deps (sandbox none))
+ (action
+  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+
+(rule
+ (target after)
+ (action (with-stdout-to after (echo after))))
+|}
+        keep_started
+        keep_release
+        slow_cancelled
+        slow_started
+        slow2_cancelled
+        slow2_started
+    in
+    files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
+    with_dune_watch ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2" ] (fun _pid ->
+      run_client (fun client ->
+        Client.Versioned.prepare_notification client cancel_request_witness
+        >>= function
+        | Error _ ->
+          printfn "cancel-request: unsupported";
+          Fiber.return ()
+        | Ok cancel ->
+          let* build =
+            Client.Versioned.prepare_request client Request.build
+            >>| function
+            | Ok req -> req
+            | Error e -> raise (Dune_rpc.Version_error.E e)
+          in
+          let* ping =
+            Client.Versioned.prepare_request client Request.ping
+            >>| function
+            | Ok req -> req
+            | Error e -> raise (Dune_rpc.Version_error.E e)
+          in
+          let req_keep = Dune_rpc.Id.make (Atom "req-keep") in
+          let req_slow = Dune_rpc.Id.make (Atom "req-slow") in
+          let req_unknown = Dune_rpc.Id.make (Atom "req-unknown") in
+          let req_only = Dune_rpc.Id.make (Atom "req-only") in
+          let* keep_res, () =
+            Fiber.fork_and_join
+              (fun () -> Client.request ~id:req_keep client build [ "keep" ])
+              (fun () ->
+                 let* () = wait_for_file keep_started in
+                 let* slow_res, () =
+                   Fiber.fork_and_join
+                     (fun () -> Client.request ~id:req_slow client build [ "slow" ])
+                     (fun () ->
+                        let* () = wait_for_file slow_started in
+                        let* () = Client.notification client cancel req_slow in
+                        wait_for_file slow_cancelled)
+                 in
+                 show_build "slow" slow_res;
+                 printfn "slow action cancelled: %b" (Sys.file_exists slow_cancelled);
+                 let* ping_res = Client.request client ping () in
+                 printfn
+                   "ping after cancel: %s"
+                   (match ping_res with
+                    | Ok () -> "ok"
+                    | Error _ -> "error");
+                 let* () = Client.notification client cancel req_unknown in
+                 let* ping_res2 = Client.request client ping () in
+                 printfn
+                   "ping after unknown cancel: %s"
+                   (match ping_res2 with
+                    | Ok () -> "ok"
+                    | Error _ -> "error");
+                 Io.String_path.write_file_exn keep_release "";
+                 Fiber.return ())
+          in
+          show_build "keep" keep_res;
+          printfn "slow output exists: %b" (Sys.file_exists "_build/default/slow");
+          printfn
+            "keep output: %s"
+            (String.trim (Io.String_path.read_file_exn "_build/default/keep"));
+          let* only_res, () =
+            Fiber.fork_and_join
+              (fun () -> Client.request ~id:req_only client build [ "slow2" ])
+              (fun () ->
+                 let* () = wait_for_file slow2_started in
+                 let* () = Client.notification client cancel req_only in
+                 wait_for_file slow2_cancelled)
+          in
+          show_build "only" only_res;
+          printfn "only action cancelled: %b" (Sys.file_exists slow2_cancelled);
+          let* after_res = Client.request client build [ "after" ] in
+          show_build "after" after_res;
+          printfn
+            "after output: %s"
+            (String.trim (Io.String_path.read_file_exn "_build/default/after"));
+          Fiber.return ()))
+  in
+  run test;
+  [%expect {| cancel-request: unsupported |}]
+;;

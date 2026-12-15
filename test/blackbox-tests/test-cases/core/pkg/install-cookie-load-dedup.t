@@ -2,6 +2,13 @@ Each install cookie should be deserialised at most once per build.
 
   $ make_lockdir
 
+  $ loaded_cookies() {
+  >   dune trace cat | jq -r '
+  >     select(.args.module == "INSTALL-COOKIE" and .args.operation == "load")
+  >     | .args.path
+  >   '
+  > }
+
   $ make_lockpkg base <<EOF
   > (version 0.0.1)
   > (build
@@ -20,10 +27,40 @@ Two rules, both depending on package base:
 
   $ DUNE_TRACE="persistent" dune build out1 out2
 
-Count install-cookie loads in this build. Neither rule needs to load the cookie:
+The install cookies loaded in this build. Neither rule needs to load the cookie:
 
-  $ dune trace cat | jq -s '
-  >   [ .[] | select(.args.module == "INSTALL-COOKIE" and .args.operation == "load") ]
-  >   | length
-  > '
-  0
+  $ loaded_cookies
+
+Two locked packages, both depending on package base:
+
+  $ make_lockpkg a <<EOF
+  > (version 0.0.1)
+  > (depends base)
+  > (build
+  >  (run true))
+  > EOF
+
+  $ make_lockpkg b <<EOF
+  > (version 0.0.1)
+  > (depends base)
+  > (build
+  >  (run true))
+  > EOF
+
+  $ cat >dune <<EOF
+  > (rule
+  >  (deps
+  >   (package a)
+  >   (package b))
+  >  (action
+  >   (write-file out ok)))
+  > EOF
+
+  $ DUNE_TRACE="persistent" dune build out
+
+The install cookies loaded in this build. Each of a and b currently loads the
+cookie of base separately:
+
+  $ loaded_cookies
+  _build/_private/default/.pkg/base/target/cookie
+  _build/_private/default/.pkg/base/target/cookie

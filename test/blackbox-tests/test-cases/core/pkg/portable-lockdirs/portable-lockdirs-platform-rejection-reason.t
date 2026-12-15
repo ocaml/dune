@@ -83,15 +83,11 @@ macOS. The successful solve selects the pin only where it is available:
   
   Additionally, some packages will only be built on specific platforms.
   
-  arch = arm64; os = linux:
-  - foo.2
-  
-  arch = arm64; os = macos:
-  - bar.0.0.1
-  
+  arch = arm64; os = linux
   arch = x86_64; os = linux:
   - foo.2
   
+  arch = arm64; os = macos
   arch = x86_64; os = macos:
   - bar.0.0.1
 

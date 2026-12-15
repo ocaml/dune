@@ -3,6 +3,11 @@
  (applies_to :whole_subtree))
 
 (cram
+ (applies_to dev-tool-ocamllsp-host.t)
+ (enabled_if
+  (= %{os_type} Unix)))
+
+(cram
  (applies_to dev-tool-ocamllsp-basic.t)
  (deps %{bin:which}))
 

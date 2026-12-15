@@ -110,7 +110,7 @@ corresponding ``%{ocaml-config:...}`` variables expand to the same values.
   empty string when no commit sha was found. Available since Dune 3.24.
 - Artifact variables such as ``cmi:<path>`` and ``melange.emit:<path>`` expand
   to paths of build artifacts. See :ref:`variables-for-artifacts`.
-- ``env:<var>=<default`` expands to the value of the environment
+- ``env:<var>=<default>`` expands to the value of the environment
   variable ``<var>``, or ``<default>`` if it does not exist.
   For example, ``%{env:BIN=/usr/bin}``.
   Available since Dune 1.4.0.

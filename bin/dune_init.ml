@@ -152,24 +152,22 @@ end = struct
     let name = "dune" in
     let full_path = Path.relative (Path.source dir) name in
     let content =
-      if not (Fpath.exists (Path.to_string full_path))
-      then []
-      else if Fpath.is_directory (Path.to_string full_path)
-      then
+      match Io.with_lexbuf_from_file ~f:Dune_lang.Format.parse full_path with
+      | Error `Not_found -> []
+      | Error `Is_a_dir ->
         User_error.raise
           [ Pp.textf
               "\"%s\" already exists and is a directory"
               (Path.to_absolute_filename full_path)
           ]
-      else (
-        match Io.with_lexbuf_from_file_exn ~f:Dune_lang.Format.parse full_path with
-        | Dune_lang.Format.Sexps content -> content
-        | Dune_lang.Format.OCaml_syntax _ ->
-          User_error.raise
-            [ Pp.textf
-                "Cannot load dune file %s because it uses OCaml syntax"
-                (Path.to_string_maybe_quoted full_path)
-            ])
+      | Error (`Other exn) -> raise exn
+      | Ok (Dune_lang.Format.Sexps content) -> content
+      | Ok (Dune_lang.Format.OCaml_syntax _) ->
+        User_error.raise
+          [ Pp.textf
+              "Cannot load dune file %s because it uses OCaml syntax"
+              (Path.to_string_maybe_quoted full_path)
+          ]
     in
     Dune { dir; name; content }
   ;;

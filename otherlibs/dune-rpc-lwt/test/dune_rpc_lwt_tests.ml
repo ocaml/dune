@@ -777,3 +777,68 @@ let%expect_test "V1 build, runtest, promote_many, and running_jobs" =
     success
     |}]
 ;;
+
+let%expect_test "Fiber.fork_and_join_unit runs left when right raises synchronously" =
+  let left_ran = ref false in
+  let err =
+    Lwt_main.run
+      (Lwt.catch
+         (fun () ->
+            Dune_rpc_lwt.V1.Private.Fiber.fork_and_join_unit
+              (fun () ->
+                 let+ () = Lwt.pause () in
+                 left_ran := true)
+              (fun () -> failwith "sync boom"))
+         (function
+           | Failure msg -> Lwt.return msg
+           | exn -> Lwt.fail exn))
+  in
+  printfn "left_ran=%b err=%s" !left_ran err;
+  [%expect {| left_ran=true err=sync boom |}]
+;;
+
+let%expect_test "Client.connect rejects notification before handshake without hanging" =
+  let module Rpc = Dune_rpc.Private in
+  let module Canonical = Csexp.Make (Stdune.Sexp) in
+  Sys.chdir initial_cwd;
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "early-notif"))
+  in
+  Lwt_main.run
+    (with_unix_socket_server (fun ~socket_path ~server ->
+       let server_loop =
+         let* peer, _ = Lwt_unix.accept server in
+         let buf = Bytes.create 1 in
+         let* (_ : int) = Lwt_unix.read peer buf 0 1 in
+         let oc = Lwt_io.of_fd ~mode:Output peer in
+         let log_pkt =
+           let params =
+             Stdune.Conv.to_sexp
+               Rpc.Message.sexp
+               { Rpc.Message.payload = None; message = "too early" }
+           in
+           let call =
+             { Rpc.Call.method_ = Rpc.Procedures.Server_side.log.decl.method_; params }
+           in
+           Stdune.Conv.to_sexp Rpc.Packet.sexp (Rpc.Packet.Notification call)
+         in
+         let* () = Lwt_io.write oc (Canonical.to_string log_pkt) in
+         let* () = Lwt_io.flush oc in
+         Lwt_io.close oc
+       in
+       let client_loop =
+         let* chan = connect_chan (`Unix socket_path) in
+         Lwt.catch
+           (fun () ->
+              Lwt_unix.with_timeout 0.2 (fun () ->
+                Client.connect chan initialize ~f:(fun _ -> Lwt.return "connected")))
+           (function
+             | Lwt_unix.Timeout -> Lwt.return "timeout"
+             | Code_error.E e -> Lwt.return ("Code_error: " ^ e.message)
+             | exn -> Lwt.return (Printexc.to_string exn))
+       in
+       let* res, () = Lwt.both client_loop server_loop in
+       printfn "result: %s" res;
+       Lwt.return_unit));
+  [%expect {| result: timeout |}]
+;;

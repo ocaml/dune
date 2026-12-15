@@ -1,4 +1,8 @@
 (cram
+ (applies_to replace-read-only.t)
+ (alias runtest-windows))
+
+(cram
  (applies_to promote-over-running-binary.t)
  (enabled_if
   (<> %{ocaml-config:system} win)))

@@ -986,13 +986,6 @@ module Packages = struct
       Package_version.Map.values version_map
       |> List.find ~f:(Pkg.is_enabled_on_platform ~platform))
   ;;
-
-  let pkgs_by_platform t =
-    to_pkg_list t
-    |> List.fold_left ~init:Solver_env.Variables.Map.empty ~f:(fun acc (pkg : Pkg.t) ->
-      List.fold_left pkg.enabled_on_platforms ~init:acc ~f:(fun acc platform ->
-        Solver_env.Variables.Map.add_multi acc platform pkg))
-  ;;
 end
 
 type t =
@@ -1770,17 +1763,7 @@ let check_if_solved_for_platform ({ solved_for_platforms; _ } : t) ~platform =
         ~hints:
           [ Pp.text "Try adding the following to dune-workspace:"
           ; (let open Dune_sexp in
-             let suggested_env =
-               let variables_to_keep =
-                 (* These variables have the most impact on solutions. Leave
-                    out other variables like distro and version as they often
-                    don't contribute to solutions and just bloat the config and
-                    increase solve times for no benefit. *)
-                 Package_variable_name.Set.of_list
-                   [ Package_variable_name.arch; Package_variable_name.os ]
-               in
-               Solver_env.Variables.remove_all_except platform variables_to_keep
-             in
+             let suggested_env = Solver_env.Variables.default_platform platform in
              let sexp_for_dune_workspace =
                List
                  [ Atom (Atom.of_string "lock_dir")

@@ -128,37 +128,32 @@ Restoring the symlink is correctly noticed.
   {"cache_type":"path_stat","path":"dir","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
 
-However, deleting [another-dir] isn't handled correctly.
+However, deleting [another-dir] isn't handled correctly: Dune does not
+invalidate [dir] when its target directory is removed.
 
 # CR-someday amokhov: Fix this.
 
-  $ fs_memo_test "rm another-dir/file-7; sleep 0.001; rmdir another-dir"
+  $ rm another-dir/file-7
+  $ fs_memo_test "rmdir another-dir"
   ------------------------------------------
-  Success, waiting for filesystem changes...
   Executing rule...
   Success, waiting for filesystem changes...
+  Success, waiting for filesystem changes...
   ------------------------------------------
-  result = '357' -> '357' -> '35'
+  result = '357' -> '35' -> '35'
   ------------------------------------------
   {"cache_type":"dir_contents","path":".","result":"changed"}
   {"cache_type":"dir_contents","path":"another-dir","result":"changed"}
-  {"cache_type":"dir_contents","path":"dir","result":"changed"}
-  {"cache_type":"dir_contents","path":"dir/file-7","result":"skipped"}
   {"cache_type":"dir_contents","path":"dune-workspace","result":"skipped"}
   {"cache_type":"file_digest","path":".","result":"skipped"}
   {"cache_type":"file_digest","path":"another-dir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir","result":"skipped"}
-  {"cache_type":"file_digest","path":"dir/file-7","result":"skipped"}
   {"cache_type":"file_digest","path":"dune-workspace","result":"skipped"}
   {"cache_type":"path_stat","path":".","result":"unchanged"}
   {"cache_type":"path_stat","path":"another-dir","result":"changed"}
-  {"cache_type":"path_stat","path":"dir","result":"unchanged"}
-  {"cache_type":"path_stat","path":"dir/file-7","result":"skipped"}
   {"cache_type":"path_stat","path":"dune-workspace","result":"unchanged"}
 
-If we force a rebuild, Dune belatedly notices that [another-dir/file-7] is now
-unreachable but doesn't complain about the symlink [dir] now being broken. We
-should fix this too.
+If we force a rebuild, Dune still doesn't complain about the symlink [dir] now
+being broken. We should fix this too.
 
   $ fs_memo_test "echo force > dep"
   ------------------------------------------

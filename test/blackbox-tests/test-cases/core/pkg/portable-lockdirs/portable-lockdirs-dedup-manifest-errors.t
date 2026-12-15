@@ -2,7 +2,7 @@ Test that errors with opam package manifests are only printed a single time
 even when they are encountered by multiple concurrent runs of the opam solver.
 
   $ mkrepo
-  $ add_mock_repo_if_needed
+  $ write_linux_macos_workspace
 
 Project depending on a package "foo":
   $ write_portable_lockdirs_project

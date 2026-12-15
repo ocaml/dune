@@ -71,7 +71,7 @@ let pp_file_excerpt ~context_lines ~max_lines_to_print_in_full loc : tag Pp.t =
       let line_num = start.pos_lnum in
       let line_num_str = string_of_int line_num in
       let padding_width = String.length line_num_str in
-      let* line = Result.try_with (fun () -> Io.String_path.file_line file line_num) in
+      let* line = Io.String_path.file_line file line_num in
       let len = stop_c - start_c in
       let open Pp.O in
       Ok
@@ -93,9 +93,7 @@ let pp_file_excerpt ~context_lines ~max_lines_to_print_in_full loc : tag Pp.t =
       let print_lines lines padding_width =
         Pp.concat_map lines ~f:(pp_line padding_width)
       in
-      let file_lines ~start ~stop =
-        Result.try_with (fun () -> Io.String_path.file_lines file ~start ~stop)
-      in
+      let file_lines ~start ~stop = Io.String_path.file_lines file ~start ~stop in
       let num_lines = stop.pos_lnum - start.pos_lnum in
       if num_lines <= max_lines_to_print_in_full
       then
@@ -121,18 +119,20 @@ let pp_file_excerpt ~context_lines ~max_lines_to_print_in_full loc : tag Pp.t =
   if whole_file
   then Pp.nop
   else (
-    match
-      let open Result.O in
-      let* exists = Result.try_with (fun () -> Sys.file_exists start.pos_fname) in
-      if exists then pp_file_excerpt () else Result.Ok Pp.nop
-    with
+    match pp_file_excerpt () with
     | Ok pp -> pp
-    | Error exn ->
-      let backtrace = Printexc.get_backtrace () in
+    | Error `Not_found -> Pp.nop
+    | Error ((`Is_a_dir | `End_of_file | `Other _) as err) ->
+      let exn =
+        match err with
+        | `Is_a_dir -> Unix.Unix_error (Unix.EISDIR, "read", file)
+        | `End_of_file -> End_of_file
+        | `Other exn -> exn
+      in
       Format.eprintf
         "Raised when trying to print location %s@.%a@."
         (Loc0.to_dyn loc |> Dyn.to_string)
-        (Exn.pp_uncaught ~backtrace)
+        (Exn.pp_uncaught ~backtrace:"")
         exn;
       Pp.nop)
 ;;

@@ -12,7 +12,7 @@ DEV_DEPS := \
 core_bench \
 patdiff
 
-TEST_OCAMLVERSION := 5.5.0
+TEST_OCAMLVERSION := 5.5.2
 # When updating this version, don't forget to also bump the number in the docs.
 
 -include Makefile.dev
@@ -179,6 +179,7 @@ distclean: clean
 
 .PHONY: doc
 doc:
+	python3 -m unittest discover -s doc/exts -p 'test_*.py'
 	sphinx-build -W doc doc/_build
 
 # livedoc-deps: you may need to [pip3 install sphinx-autobuild] and [pip3 install -r doc/requirements.txt]

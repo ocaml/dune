@@ -205,6 +205,10 @@ struct
     | Initialized of unit V.Handler.t
     | Closed
 
+  type state =
+    | Running
+    | Terminated of [ `Connection_dead | `Exn of exn ]
+
   type t =
     { chan : Chan.t
     ; requests :
@@ -217,16 +221,14 @@ struct
           Table.t
     ; initialize : Initialize.Request.t
     ; mutable next_id : int
-    ; mutable running : bool
+    ; mutable state : state
     ; mutable handshake_received : bool
     ; mutable handler : handler_state
     ; on_preemptive_abort : Message.t -> unit Fiber.t
     }
 
-  let is_handler_initialized t =
-    match t.handler with
-    | Initialized _ -> true
-    | Pending _ | Closed -> false
+  let connection_dead_error ?payload ~message () =
+    Response.Error.create ?payload ~message ~kind:Connection_dead ()
   ;;
 
   let await_handler t =
@@ -240,7 +242,8 @@ struct
     let+ handler = await_handler t in
     match handler with
     | Some handler -> handler
-    | None -> Code_error.raise "client handler is not initialized" []
+    | None ->
+      raise (Response.Error.E (connection_dead_error ~message:"connection terminated" ()))
   ;;
 
   let set_handler t handler =
@@ -248,9 +251,7 @@ struct
     | Pending ivar ->
       t.handler <- Initialized handler;
       Fiber.Ivar.fill ivar (Some handler)
-    | Closed ->
-      t.handler <- Initialized handler;
-      Fiber.return ()
+    | Closed -> Code_error.raise "client handler is closed" []
     | Initialized _ -> Code_error.raise "client handler already initialized" []
   ;;
 
@@ -259,17 +260,19 @@ struct
     | Pending ivar ->
       t.handler <- Closed;
       Fiber.Ivar.fill ivar None
-    | Initialized _ | Closed -> Fiber.return ()
+    | Initialized _ | Closed ->
+      t.handler <- Closed;
+      Fiber.return ()
   ;;
 
   (* When the client is terminated via this function, the session is
      considered to be dead without a way to recover. *)
   let terminate t error =
     let* () = Fiber.return () in
-    match t.running with
-    | false -> Fiber.return ()
-    | true ->
-      t.running <- false;
+    match t.state with
+    | Terminated _ -> Fiber.return ()
+    | Running ->
+      t.state <- Terminated error;
       let ivars = ref [] in
       Table.filteri_inplace t.requests ~f:(fun ~key:_ ~data:ivar ->
         ivars := ivar :: !ivars;
@@ -282,6 +285,10 @@ struct
              ivars := xs;
              Some x)
       in
+      let error_result =
+        (error
+          :> [ `Connection_dead | `Exn of exn | `Completed of Response.t | `Cancelled ])
+      in
       Fiber.fork_and_join_unit
         (fun () ->
            Fiber.fork_and_join_unit
@@ -291,7 +298,7 @@ struct
            Fiber.parallel_iter ivars ~f:(fun status ->
              match status with
              | `Cancelled -> Fiber.return ()
-             | `Pending ivar -> Fiber.Ivar.fill ivar error))
+             | `Pending ivar -> Fiber.Ivar.fill ivar error_result))
   ;;
 
   let terminate_with_error t message info =
@@ -303,17 +310,13 @@ struct
     raise exn
   ;;
 
-  let connection_dead_error ?payload ~message () =
-    Response.Error.create ?payload ~message ~kind:Connection_dead ()
-  ;;
-
   let create ~chan ~initialize ~on_preemptive_abort =
     let requests = Table.create (module Id) 16 in
     { chan
     ; requests
     ; next_id = 0
     ; initialize
-    ; running = true
+    ; state = Running
     ; handshake_received = false
     ; handler = Pending (Fiber.Ivar.create ())
     ; on_preemptive_abort
@@ -321,8 +324,8 @@ struct
   ;;
 
   let prepare_request' conn (id, req) =
-    match conn.running with
-    | false ->
+    match conn.state with
+    | Terminated _ ->
       let err =
         let payload =
           Sexp.record
@@ -335,7 +338,7 @@ struct
           ()
       in
       Error err
-    | true ->
+    | Running ->
       let ivar = Fiber.Ivar.create () in
       (match Table.add conn.requests id (`Pending ivar) with
        | Ok () -> ()
@@ -417,9 +420,9 @@ struct
     : Call.t
     =
     let call = encode n in
-    match t.running with
-    | true -> call
-    | false ->
+    match t.state with
+    | Running -> call
+    | Terminated _ ->
       let err =
         let payload = Conv.to_sexp (Conv.record Call.fields) call in
         connection_dead_error
@@ -602,7 +605,7 @@ struct
           | Packet.Notification n ->
             if
               Method.Name.equal n.method_ Procedures.Server_side.abort.decl.method_
-              && not (is_handler_initialized t)
+              && not t.handshake_received
             then (
               match
                 Conv.of_sexp ~version:t.initialize.dune_version Message.sexp n.params
@@ -832,11 +835,24 @@ struct
                  ~menu
                  ~session_version:client.initialize.dune_version
              in
-             let* () = set_handler client handler in
-             f client)
+             (match client.state with
+              | Terminated (`Exn _) -> Fiber.return None
+              | Terminated `Connection_dead ->
+                raise
+                  (Response.Error.E
+                     (connection_dead_error
+                        ~message:"connection terminated before session started"
+                        ()))
+              | Running ->
+                let* () = set_handler client handler in
+                let+ res = f client in
+                Some res))
         ~finally:(fun () -> terminate client `Connection_dead)
     in
-    Fiber.fork_and_join_unit (fun () -> read_packets client packets) run
+    let+ res = Fiber.fork_and_join_unit (fun () -> read_packets client packets) run in
+    match res with
+    | Some res -> res
+    | None -> Code_error.raise "client terminated with exception without raising" []
   ;;
 
   let connect_with_menu ?(handler = Handler.default) ~private_menu chan init ~f =

@@ -113,15 +113,16 @@ let%expect_test "termination is always called" =
     server: upgrade
     server: terminate
     server: finished.
-    client: sending request
-    { payload =
-        Some
-          [ [ "id"; [ "auto"; "0" ] ]
-          ; [ "req"; [ [ "method"; "double" ]; [ "params"; [] ] ] ]
-          ]
-    ; message = "request sent while connection is dead"
-    ; kind = Connection_dead
-    }
+    /-----------------------------------------------------------------------
+    | Internal error: Uncaught exception.
+    | Response.E
+    |   { payload = None
+    |   ; message = "connection terminated before session started"
+    |   ; kind = Connection_dead
+    |   }
+    \-----------------------------------------------------------------------
+
+
     ---------------
     { on_init = Print; on_terminate = Fail; on_upgrade = Print }
     server: init
@@ -140,15 +141,16 @@ let%expect_test "termination is always called" =
     server: upgrade
     server: terminate
     server: finished.
-    client: sending request
-    { payload =
-        Some
-          [ [ "id"; [ "auto"; "0" ] ]
-          ; [ "req"; [ [ "method"; "double" ]; [ "params"; [] ] ] ]
-          ]
-    ; message = "request sent while connection is dead"
-    ; kind = Connection_dead
-    }
+    /-----------------------------------------------------------------------
+    | Internal error: Uncaught exception.
+    | Response.E
+    |   { payload = None
+    |   ; message = "connection terminated before session started"
+    |   ; kind = Connection_dead
+    |   }
+    \-----------------------------------------------------------------------
+
+
     ---------------
     { on_init = Fail; on_terminate = Print; on_upgrade = Print }
     server: init
@@ -955,7 +957,7 @@ let%expect_test "buffered log followed by abort after version menu does not dead
     | exn -> Printexc.to_string exn
   in
   printfn "log=%s outcome=%s" (Option.value !log_received ~default:"<none>") outcome;
-  [%expect {| log=<none> outcome=Test_scheduler.Never |}]
+  [%expect {| log=hello outcome=aborted: bye |}]
 ;;
 
 let%expect_test "buffered log followed by error after version menu does not deadlock" =
@@ -1049,7 +1051,7 @@ let%expect_test "buffered log followed by error after version menu does not dead
     | exn -> Printexc.to_string exn
   in
   printfn "f_entered=%b outcome=%s" !f_entered outcome;
-  [%expect {| f_entered=true outcome=Test_scheduler.Never |}]
+  [%expect {| f_entered=false outcome=Code_error: unexpected response |}]
 ;;
 
 let%expect_test "buffered response after terminate does not raise unexpected response" =

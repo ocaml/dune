@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797349751713,
+  "lastUpdate": 1797350285881,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732258,6 +732258,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 4.061465040553333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d2f17fe483e1728e5c2acff34eb8b2763baa6fdd",
+          "message": "refactor(rpc): flatten Dune_rpc_impl.Server.t and drop Clients.entry wrapper (#18074)\n\nPure refactor with no behavioral changes in\n`src/dune_rpc_impl/server.ml`:\n\n- Merge the nested `server` and `t` records into a single flat `t`\nrecord.\n- Delete the single-field `Clients.entry` wrapper (`type t = unit\nSession.Stage1.t Session.Id.Map.t`).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T23:46:30+08:00",
+          "tree_id": "6d5f4e5aac71f92f5d8e5d7a27722cc2742a4414",
+          "url": "https://github.com/ocaml/dune/commit/d2f17fe483e1728e5c2acff34eb8b2763baa6fdd"
+        },
+        "date": 1797349946244,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.479686155886667,
             "unit": "seconds"
           }
         ]

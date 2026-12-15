@@ -783,10 +783,8 @@ let serve_with_active_sessions
                   (fun () -> Fiber.Pool.run pool)
                   (fun () ->
                      Fiber.finalize
-                       (fun () ->
-                          let* () = H.handle handler session in
-                          Session.Stage1.close session)
-                       ~finally:(fun () -> Fiber.Pool.close pool)))
+                       (fun () -> H.handle handler session)
+                       ~finally:(fun () -> Session.Stage1.close session)))
              ~on_error:(fun exn ->
                (* TODO report errors in dune_stats as well *)
                (match exn.exn with

@@ -249,6 +249,8 @@ jobs:
             run: nix develop -i -s CI true .#mdx -c make test-mdx
           - name: dune-monitor Tests
             run: nix develop -i -s CI true .#dune-monitor -c make test-dune-monitor
+          - name: lwt Tests
+            run: nix develop -i -s CI true .#lwt -c make test-lwt
           - name: cinaps Tests
             run: nix develop -i -s CI true .#cinaps -c make test-cinaps
     runs-on: ubuntu-latest

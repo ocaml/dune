@@ -1,8 +1,6 @@
 (env
  (_
-  (binaries
-   ../../../utils/action_plugin_helper.exe
-   ../../../utils/ocamlformat.exe)))
+  (binaries ../../../utils/ocamlformat.exe)))
 
 (cram
  (applies_to fmt-test.t rpc-relative-paths.t)
@@ -34,20 +32,6 @@
  (enabled_if
   (= %{ocaml-config:os_type} Win32))
  (alias runtest-windows))
-
-(cram
- (applies_to rpc-flush-file-watcher.t rpc-registry.t)
- (deps
-  %{bin:action_plugin_helper}
-  (package dune-rpc-lwt)
-  (package dune-rpc)
-  (package stdune)
-  (package top-closure)
-  (package ordering)
-  (package dyn)
-  (package fs-io)
-  (package ocamlc-loc)
-  (package xdg)))
 
 (cram
  (applies_to rpc-registry-process-id.t)

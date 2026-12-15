@@ -99,6 +99,10 @@ test: $(BIN)
 test-dune-monitor: $(BIN)
 	$(BIN) build @runtest-dune-monitor
 
+.PHONY: test-lwt
+test-lwt: $(BIN)
+	$(BIN) build @runtest-lwt
+
 test-core: $(BIN)
 	$(BIN) build @runtest-core
 

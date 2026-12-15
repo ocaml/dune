@@ -1,13 +1,3 @@
-(env
- (_
-  (binaries ../../../utils/action_plugin_helper.exe)))
-
-(cram
- (applies_to landlock-policy.t)
- (deps %{bin:action_plugin_helper})
- (enabled_if
-  (= %{system} linux)))
-
 (cram
  (applies_to bwrap-errors.t)
  (enabled_if

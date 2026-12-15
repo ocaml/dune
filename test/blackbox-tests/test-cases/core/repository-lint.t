@@ -113,6 +113,7 @@ test-cases is the directory of an external project's tests (a shard).
   ctypes
   dune
   jsoo
+  lwt
   mdx
   melange
   menhir

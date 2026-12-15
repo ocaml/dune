@@ -11,6 +11,135 @@ module Build = Process.Build
 module Process = struct
   module Instance_id = Id.Make ()
 
+  module Output = struct
+    type pipe =
+      { fd : Fd.t
+      ; mutex : Mutex.t
+      ; buffer : Buffer.t
+      ; mutable closed : bool
+      }
+
+    type t =
+      | Uncaptured
+      | Pipe of pipe
+
+    let create () =
+      if !Clflags.capture_outputs
+      then (
+        let read_fd, write_fd = Spawn.safe_pipe () in
+        if not Sys.win32 then Unix.set_nonblock (Fd.unsafe_to_unix_file_descr read_fd);
+        ( Pipe
+            { fd = read_fd
+            ; mutex = Mutex.create ()
+            ; buffer = Buffer.create 256
+            ; closed = false
+            }
+        , Some write_fd ))
+      else Uncaptured, None
+    ;;
+
+    let read_available_unix_locked p buf =
+      if p.closed
+      then `Eof
+      else (
+        let raw_fd = Fd.unsafe_to_unix_file_descr p.fd in
+        let rec loop () =
+          match Unix.read raw_fd buf 0 (Bytes.length buf) with
+          | 0 -> `Eof
+          | len ->
+            Buffer.add_subbytes p.buffer buf 0 len;
+            loop ()
+          | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> `More
+          | exception Unix.Unix_error (EINTR, _, _) -> loop ()
+          | exception Unix.Unix_error _ -> `Eof
+        in
+        loop ())
+    ;;
+
+    let close_unix p =
+      let should_close =
+        Mutex.protect p.mutex (fun () ->
+          if p.closed
+          then false
+          else (
+            p.closed <- true;
+            true))
+      in
+      if should_close then Async_io.close p.fd else Fiber.return ()
+    ;;
+
+    let close = function
+      | Uncaptured -> Fiber.return ()
+      | Pipe p -> if Sys.win32 then Fiber.return () else close_unix p
+    ;;
+
+    let close_now = function
+      | Uncaptured -> ()
+      | Pipe p ->
+        Mutex.protect p.mutex (fun () ->
+          if not p.closed
+          then (
+            p.closed <- true;
+            Fd.close p.fd))
+    ;;
+
+    let read_loop_unix p =
+      let buf = Bytes.create 4096 in
+      let rec loop () =
+        let task =
+          Async_io.ready p.fd `Read ~f:(fun () ->
+            Mutex.protect p.mutex (fun () -> read_available_unix_locked p buf))
+        in
+        Async_io.Task.await task
+        >>= function
+        | Ok `More -> loop ()
+        | Ok `Eof | Error (`Cancelled | `Exn _) -> Fiber.return ()
+      in
+      Fiber.finalize loop ~finally:(fun () -> close_unix p)
+    ;;
+
+    let read_loop_win32 p =
+      let+ (_ : (unit, Exn_with_backtrace.t) result) =
+        Scheduler.async (fun () ->
+          let raw_fd = Fd.unsafe_to_unix_file_descr p.fd in
+          let buf = Bytes.create 4096 in
+          let rec loop () =
+            match Unix.read raw_fd buf 0 (Bytes.length buf) with
+            | 0 -> ()
+            | len ->
+              Mutex.protect p.mutex (fun () -> Buffer.add_subbytes p.buffer buf 0 len);
+              loop ()
+            | exception Unix.Unix_error (EINTR, _, _) -> loop ()
+            | exception Unix.Unix_error _ -> ()
+          in
+          loop ())
+      in
+      close_now (Pipe p)
+    ;;
+
+    let read_loop = function
+      | Uncaptured -> Fiber.return ()
+      | Pipe p -> if Sys.win32 then read_loop_win32 p else read_loop_unix p
+    ;;
+
+    let drain = function
+      | Uncaptured -> ""
+      | Pipe p ->
+        let buf = if Sys.win32 then Bytes.empty else Bytes.create 4096 in
+        Mutex.protect p.mutex (fun () ->
+          if not Sys.win32
+          then ignore (read_available_unix_locked p buf : [ `Eof | `More ]);
+          let s = Buffer.contents p.buffer in
+          Buffer.reset p.buffer;
+          s)
+    ;;
+
+    let discard = function
+      | Uncaptured -> ()
+      | Pipe p -> Mutex.protect p.mutex (fun () -> Buffer.reset p.buffer)
+    ;;
+  end
+
   type t =
     { name : Name.t
     ; pid : Pid.t
@@ -18,6 +147,7 @@ module Process = struct
     ; build_cancellation : Fiber.Cancel.t
     ; cancellation : Fiber.Cancel.t
     ; exited : unit Fiber.Ivar.t
+    ; output : Output.t
     }
 
   let trace t event =
@@ -26,6 +156,23 @@ module Process = struct
         ~name:(Name.to_string t.name)
         ~pid:t.pid
         event)
+  ;;
+
+  let pp_output = function
+    | "" -> []
+    | output ->
+      [ Pp.map_tags (Ansi_color.parse output) ~f:(fun styles ->
+          User_message.Style.Ansi_styles styles)
+      ]
+  ;;
+
+  let print_output = function
+    | "" -> ()
+    | output -> Console.print_user_message (User_message.make (pp_output output))
+  ;;
+
+  let finish_output t ~cancelled =
+    if cancelled then Output.discard t.output else print_output (Output.drain t.output)
   ;;
 
   let disconnected t =
@@ -61,20 +208,34 @@ module Process = struct
     in
     let wait_for_exit () =
       (* CR-soon rgrinberg: add a timeout *)
-      let* (_ : Proc.Process_info.t * Scheduler.termination_reason) =
+      let* (_ : Proc.Process_info.t), termination_reason =
         Scheduler.wait_for_build_process
           ~cancellation:t.cancellation
           t.pid
           ~is_process_group_leader:true
       in
       trace t Exited;
+      let cancelled =
+        match termination_reason with
+        | Cancel | Timeout -> true
+        | Normal ->
+          Fiber.Cancel.fired t.cancellation || Fiber.Cancel.fired t.build_cancellation
+      in
+      let+ () = if cancelled then Output.close t.output else Fiber.return () in
+      cancelled
+    in
+    let run_process () =
+      let* (), cancelled =
+        Fiber.fork_and_join (fun () -> Output.read_loop t.output) wait_for_exit
+      in
+      finish_output t ~cancelled;
       let* () = Rpc_plugin.close t.rpc in
       Fiber.Ivar.fill t.exited ()
     in
     let run () =
       if Dune_trace.enabled Action
-      then Fiber.fork_and_join_unit connection wait_for_exit
-      else wait_for_exit ()
+      then Fiber.fork_and_join_unit connection run_process
+      else run_process ()
     in
     let+ (), (_ : unit Fiber.Cancel.outcome) =
       Fiber.Cancel.with_handler t.build_cancellation run ~on_cancel:(fun () -> stop t)
@@ -98,16 +259,30 @@ module Process = struct
            ~var:(Env.Var.of_string Protocol.instance_id_env_var)
            ~value:(Csexp.to_string (Rpc.Id.to_sexp id))
     in
+    let output, write_fd = Output.create () in
     let pid =
-      Spawn.spawn
-        ~nice:None
-        ~setpgid:Spawn.Pgid.new_process_group
-        ~env
-        ~cwd:(Spawn.Working_dir.path (Path.to_absolute_filename cwd))
-        ~prog
-        ~argv0:prog
-        ~args:(Array.Immutable.of_list [])
-        ()
+      let spawn =
+        Spawn.spawn
+          ~nice:None
+          ~setpgid:Spawn.Pgid.new_process_group
+          ~env
+          ~cwd:(Spawn.Working_dir.path (Path.to_absolute_filename cwd))
+          ~prog
+          ~argv0:prog
+          ~args:(Array.Immutable.of_list [])
+          ~stdin:(Lazy.force Dev_null.in_)
+      in
+      match write_fd with
+      | None -> spawn ()
+      | Some fd ->
+        (try
+           Exn.protect
+             ~finally:(fun () -> Fd.close fd)
+             ~f:(fun () -> spawn ~stdout:fd ~stderr:fd ())
+         with
+         | exn ->
+           Output.close_now output;
+           raise exn)
     in
     Scheduler.preserve_child_process pid;
     let exited = Fiber.Ivar.create () in
@@ -119,6 +294,7 @@ module Process = struct
       ; build_cancellation = Build.cancellation build
       ; cancellation = Fiber.Cancel.create ()
       ; exited
+      ; output
       }
     in
     trace t Spawn;
@@ -151,7 +327,9 @@ module Process = struct
       raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
     else (
       match result with
-      | Ok response -> Fiber.return response
+      | Ok response ->
+        print_output (Output.drain t.output);
+        Fiber.return response
       | Error exns -> Fiber.reraise_all exns)
   ;;
 end

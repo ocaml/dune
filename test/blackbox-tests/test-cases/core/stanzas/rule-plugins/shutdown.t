@@ -1,6 +1,6 @@
 Dune terminates a plugin process that has not connected when the build is
 interrupted. The plugin raises an uncaught exception on SIGTERM, as plugins
-built on Dune's scheduler do. Check that the exception is shown to the user.
+built on Dune's scheduler do. Check that the exception is not shown to the user.
 
 Send SIGTERM to Dune because the shell starts background jobs with SIGINT
 ignored, which macOS sigwait cannot observe.
@@ -46,5 +46,4 @@ ignored, which macOS sigwait cannot observe.
   >   echo "plugin process is still running"
   >   kill -KILL "$PLUGIN_PID"
   > fi
-  $ grep '^Fatal error: exception ' dune.output
-  Fatal error: exception Failure("shutdown: signal TERM received")
+  $ cat dune.output

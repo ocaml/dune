@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797298306875,
+  "lastUpdate": 1797298524473,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521353,6 +521353,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.32111312830666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ca8edb480e36f1e227ff0ef25a12da4fb3009a60",
+          "message": "test(dune-rpc): demonstrate connect_raw skipping close on handshake, abort, and read errors (#18024)\n\nAdd regression tests demonstrating missing finalization in connect_raw:\n\n- test/expect-tests/dune_rpc/finalization.ml:\n  - Handshake failure leaves the channel open (closed=false).\n- Preemptive server abort skips terminate and leaves channel open\n(closed=false).\n- Chan.read exception skips terminate and leaves channel open\n(closed=false).\n- otherlibs/dune-rpc-lwt/test/dune_rpc_lwt_tests.ml:\n  - Non-abort notification received before handshake completion blocks\n    read_packets on the unfilled handler ivar and hangs (timeout).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T09:22:13+08:00",
+          "tree_id": "a3047763ed4e463a753e537a6e34b61f74c8c449",
+          "url": "https://github.com/ocaml/dune/commit/ca8edb480e36f1e227ff0ef25a12da4fb3009a60"
+        },
+        "date": 1797298522679,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 41.300399606886664,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3484317552733333,
             "unit": "seconds"
           }
         ]

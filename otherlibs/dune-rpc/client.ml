@@ -694,7 +694,9 @@ struct
     let* res =
       Fiber.collect_errors (fun () ->
         Fiber.parallel_iter packets ~f:(fun packet ->
-          if t.running then handle_packet packet else Fiber.return ()))
+          match t.state with
+          | Running -> handle_packet packet
+          | Terminated _ -> Fiber.return ()))
     in
     match res with
     | Ok () -> terminate t `Connection_dead
@@ -772,17 +774,17 @@ struct
       create ~initialize ~chan ~on_preemptive_abort
     in
     let packets () =
-      if not client.running
-      then Fiber.return None
-      else
+      match client.state with
+      | Terminated _ -> Fiber.return None
+      | Running ->
         let+ read = Chan.read chan in
-        if not client.running
-        then None
-        else
-          Option.map read ~f:(fun sexp ->
-            match Conv.of_sexp Packet.sexp ~version:initialize.dune_version sexp with
-            | Error e -> raise (Abort (Invalid_session e))
-            | Ok message -> message)
+        (match client.state with
+         | Terminated _ -> None
+         | Running ->
+           Option.map read ~f:(fun sexp ->
+             match Conv.of_sexp Packet.sexp ~version:initialize.dune_version sexp with
+             | Error e -> raise (Abort (Invalid_session e))
+             | Ok message -> message))
     in
     let run () =
       Fiber.finalize

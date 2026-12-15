@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797341808815,
+  "lastUpdate": 1797342116424,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521489,6 +521489,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5490369126933333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dc915266f0e62760c03d54d224e08ae43cc930b5",
+          "message": "refactor(rpc): drop unused on_cancel callback from Long_poll.Active_set (#18064)\n\n`Long_poll.Active_set` stored an `on_cancel : 'a -> unit Fiber.t`\ncallback (plus the `source` needed only to call it) on every poller, but\nthe sole caller in `make_on_poll` always passed `fun _ -> Fiber.return\n()`.\n\nDrop `on_cancel`, `initial`, and `active` so `Status.t` only carries the\nlast sent value, and make `Active_set.cancel` synchronous (`unit`\ninstead\nof `unit Fiber.t`). No behavioral changes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T21:23:49+08:00",
+          "tree_id": "72afecafdcdcf4be181ff0302a5e7898414d7f89",
+          "url": "https://github.com/ocaml/dune/commit/dc915266f0e62760c03d54d224e08ae43cc930b5"
+        },
+        "date": 1797342115517,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 59.29280247896,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.48731004863333344,
             "unit": "seconds"
           }
         ]

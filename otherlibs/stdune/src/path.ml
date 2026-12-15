@@ -1006,6 +1006,8 @@ module Expert = struct
     else Char.equal '/'
   ;;
 
+  (* [None] if [p] doesn't start with [prefix], and an error if it does but then
+     leaves it through [..] *)
   let drop_absolute_prefix ~prefix p =
     let prefix = External.to_string prefix in
     if not (String.starts_with ~prefix p)
@@ -1014,17 +1016,17 @@ module Expert = struct
       let prefix_len = String.length prefix in
       let len = String.length p in
       if Int.equal prefix_len len
-      then Some Local.root
+      then Some (Ok Local.root)
       else if
         is_path_sep p.[prefix_len]
         || ((not (Int.equal prefix_len 0)) && is_path_sep prefix.[prefix_len - 1])
       then (
         let rec drop_seps i =
           if Int.equal i len
-          then Some Local.root
+          then Some (Ok Local.root)
           else if is_path_sep p.[i]
           then drop_seps (i + 1)
-          else Some (Local.of_string (String.drop p i))
+          else Some (Local.parse_string_result (String.drop p i))
         in
         drop_seps prefix_len)
       else None)
@@ -1035,12 +1037,18 @@ module Expert = struct
     match Fdecl.get Build.build_dir with
     | External s ->
       (match drop_absolute_prefix ~prefix:s p with
-       | Some s -> Some (in_build_dir (Build.of_local s))
+       | Some (Ok s) -> Some (in_build_dir (Build.of_local s))
+       | Some (Error `Outside_the_workspace) ->
+         (* Don't fall back to a source path: [p] can lead back into the build
+            directory, which can be inside the workspace *)
+         None
        | None ->
          drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
+         |> Option.bind ~f:Result.to_option
          |> Option.map ~f:(fun s -> in_source_tree (Source0.of_local s)))
     | In_source_dir _ ->
       drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
+      |> Option.bind ~f:Result.to_option
       |> Option.map ~f:make_local_path
   ;;
 

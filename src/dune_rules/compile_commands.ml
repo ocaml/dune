@@ -100,7 +100,7 @@ let get_lib_requires ~dir ~scope (lib : Library.t) =
   let open Memo.O in
   Lib.DB.get_compile_info
     (Scope.libs scope)
-    (Local (Library.to_lib_id ~src_dir:(Path.Build.drop_build_context_exn dir) lib))
+    (Local (Library.to_lib_id ~dir lib))
     ~allow_overlaps:lib.buildable.allow_overlapping_dependencies
   >>| snd
   >>= Lib.Compile.direct_requires ~for_:Ocaml
@@ -124,9 +124,7 @@ let collect_entries sctx =
     match stanza with
     | None -> acc
     | Some stanza ->
-      let dir =
-        Path.Build.append_source (Context.build_dir ctx) (Dune_file.dir dune_file)
-      in
+      let dir = Dune_file.dir dune_file in
       (let* expander = Super_context.expander sctx ~dir
        and* dir_contents = Dir_contents.get sctx ~dir in
        let* foreign_sources = Dir_contents.foreign_sources dir_contents in

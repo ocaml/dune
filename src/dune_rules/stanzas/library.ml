@@ -461,9 +461,9 @@ let main_module_name t : Lib_info.Main_module_name.t =
     This (Some (Module_name.of_local_lib_name t.name))
 ;;
 
-let to_lib_id ~src_dir t =
+let to_lib_id ~dir t =
   let loc, _ = t.name in
-  Lib_id.Local.make ~loc ~src_dir (Lib_name.of_local t.name)
+  Lib_id.Local.make ~loc ~dir (Lib_name.of_local t.name)
 ;;
 
 let library_deps ~modes (buildable : Buildable.t) =
@@ -570,10 +570,7 @@ let to_lib_info
   let local_main_module_name = local_main_module_name conf in
   let main_module_name = main_module_name conf in
   let name = best_name conf in
-  let lib_id =
-    let src_dir = Path.drop_optional_build_context_src_exn (Path.build dir) in
-    Lib_id.Local (to_lib_id ~src_dir conf)
-  in
+  let lib_id = Lib_id.Local (to_lib_id ~dir conf) in
   let enabled =
     let+ enabled_if_result =
       let* expander = expander in

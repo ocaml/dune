@@ -160,7 +160,7 @@ end = struct
   ;;
 
   (* As a side-effect, setup user rules and copy_files rules. *)
-  let load_text_files sctx st_dir stanzas ~dir ~src_dir =
+  let load_text_files sctx st_dir stanzas ~dir =
     let from_source = Source_tree.Dir.filenames st_dir in
     match stanzas with
     | [] -> Memo.return (from_source, Path.Build.Map.empty)
@@ -191,6 +191,7 @@ end = struct
                (* CR-someday amokhov: Do not ignore directory targets. *)
                no_copies (Filename.Set.to_list targets.files))
           | Copy_files.T def ->
+            let src_dir = Source_tree.Dir.path st_dir in
             Simple_rules.copy_files sctx def ~src_dir ~dir ~expander
             >>| fun (files, copies) -> Path.Set.to_list_map files ~f:Path.basename, copies
           | Generate_sites_module_stanza.T def ->
@@ -290,9 +291,7 @@ end = struct
           let stanzas = Dune_file.stanzas d in
           let project = Dune_file.project d in
           let+ (files, copy_sources), rules =
-            Rules.collect (fun () ->
-              let src_dir = Dune_file.dir d in
-              stanzas >>= load_text_files sctx st_dir ~src_dir ~dir)
+            Rules.collect (fun () -> stanzas >>= load_text_files sctx st_dir ~dir)
           in
           let dirs =
             Memo.lazy_ ~name:"standalone-source-file-dirs" (fun () ->
@@ -495,13 +494,7 @@ end = struct
            let+ ((files, copies), subdirs), rules =
              Rules.collect (fun () ->
                Memo.fork_and_join
-                 (fun () ->
-                    stanzas
-                    >>= load_text_files
-                          sctx
-                          source_dir
-                          ~src_dir:(Dune_file.dir dune_file)
-                          ~dir)
+                 (fun () -> stanzas >>= load_text_files sctx source_dir ~dir)
                  (fun () ->
                     let* components = components in
                     Memo.parallel_map
@@ -511,12 +504,7 @@ end = struct
                           Dir_renames.translate dir_renames path_to_group_root
                         in
                         let+ files, copies =
-                          load_text_files
-                            sctx
-                            source_dir
-                            stanzas
-                            ~src_dir:(Source_tree.Dir.path source_dir)
-                            ~dir
+                          load_text_files sctx source_dir stanzas ~dir
                         in
                         ( copies
                         , { Source_file_dir.dir

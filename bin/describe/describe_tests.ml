@@ -28,20 +28,13 @@ module Crawl = struct
   open Memo.O
 
   (* Collect all (stanza, dir, expander) for test-related stanzas *)
-  let collect_test_stanzas
-        { Dune_rules.Main.contexts = _; scontexts }
-        (context : Context.t)
-    : (Stanza.t * Path.Build.t * Expander.t) list Memo.t
-    =
-    let context_name = Context.name context in
-    let sctx = Context_name.Map.find_exn scontexts context_name in
+  let collect_test_stanzas sctx : (Stanza.t * Path.Build.t * Expander.t) list Memo.t =
+    let context_name = Context.name (Super_context.context sctx) in
     let* dune_files = Dune_load.dune_files context_name in
     Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
       Dune_file.stanzas dune_file
       >>= fun stanzas ->
-      let dir =
-        Path.Build.append_source (Context.build_dir context) (Dune_file.dir dune_file)
-      in
+      let dir = Dune_file.dir dune_file in
       let* expander = Super_context.expander sctx ~dir in
       Memo.return
         (List.filter_map stanzas ~f:(fun stanza ->
@@ -129,8 +122,8 @@ module Crawl = struct
   ;;
 
   (* Main entry: crawl and describe all test stanzas *)
-  let tests build_system context : Test_description.t list Memo.t =
-    let* stanzas = collect_test_stanzas build_system context in
+  let tests sctx : Test_description.t list Memo.t =
+    let* stanzas = collect_test_stanzas sctx in
     Memo.parallel_map stanzas ~f:(fun (stanza, dir, expander) ->
       describe_stanza stanza dir expander)
     >>| List.concat
@@ -141,10 +134,9 @@ let term : unit Term.t =
   let+ builder = Common.Builder.term
   and+ context_name = Common.context_arg ~doc:(Some "Build context to use.")
   and+ format = Describe_format.arg in
-  Build.describe builder ~context_name (fun _common setup super_context ->
+  Build.describe builder ~context_name (fun _common _setup super_context ->
     let open Memo.O in
-    let context = Super_context.context super_context in
-    let* tests_data = Crawl.tests setup context in
+    let* tests_data = Crawl.tests super_context in
     let dyn_data =
       List.map tests_data ~f:Test_description.to_dyn |> fun list -> Dyn.List list
     in

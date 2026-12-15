@@ -494,14 +494,10 @@ end = struct
         then
           if lib.optional
           then (
-            let src_dir =
-              Expander.dir expander
-              |> Path.build
-              |> Path.drop_optional_build_context_src_exn
-            in
+            let dir = Expander.dir expander in
             Lib.DB.available_by_lib_id
               (Scope.libs scope)
-              (Local (Library.to_lib_id ~src_dir lib)))
+              (Local (Library.to_lib_id ~dir lib)))
           else Memo.return true
         else Memo.return false
       | Documentation.T _ -> Memo.return true
@@ -689,7 +685,7 @@ end = struct
     and+ entries =
       let* package_db = Package_db.create ctx.name in
       Dune_file.fold_static_stanzas stanzas ~init:[] ~f:(fun dune_file stanza acc ->
-        let dir = Path.Build.append_source ctx.build_dir (Dune_file.dir dune_file) in
+        let dir = Dune_file.dir dune_file in
         let named_entries =
           let* expander = Super_context.expander sctx ~dir
           and* scope = Scope.DB.find_by_dir dir in

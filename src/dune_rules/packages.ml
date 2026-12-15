@@ -9,23 +9,16 @@ let mlds_by_package_def =
     ~implicit_output:Rules.implicit_output
     ~input:(module Super_context.As_memo_key)
     (fun sctx ->
-       let ctx = Super_context.context sctx in
-       Context.name ctx
+       Super_context.context sctx
+       |> Context.name
        |> Dune_load.dune_files
        >>= Memo.parallel_map ~f:(fun dune_file ->
          Dune_file.stanzas dune_file
          >>= Memo.parallel_map ~f:(fun stanza ->
            match Stanza.repr stanza with
            | Documentation.T stanza ->
-             let+ mlds =
-               (let dir =
-                  Path.Build.append_source
-                    (Context.build_dir ctx)
-                    (Dune_file.dir dune_file)
-                in
-                Dir_contents.get sctx ~dir)
-               >>= Dir_contents.mlds ~stanza
-             in
+             let dir = Dune_file.dir dune_file in
+             let+ mlds = Dir_contents.get sctx ~dir >>= Dir_contents.mlds ~stanza in
              let name = Package.name stanza.package in
              Some (name, mlds)
            | _ -> Memo.return None)

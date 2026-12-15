@@ -132,7 +132,6 @@ module DB = struct
           ~init:(Lib_name.Map.empty, Lib_id.Map.empty, Lib_name.Map.empty)
           ~f:(fun (by_name, by_id, libname_conflict_map) (dir, stanza) ->
             let lib_id, name, r2 =
-              let src_dir = Path.drop_optional_build_context_src_exn (Path.build dir) in
               match (stanza : Library_related_stanza.t) with
               | Library_redirect s ->
                 let lib_name, redirect =
@@ -144,7 +143,7 @@ module DB = struct
                     |> Memo.Lazy.force
                   in
                   Found_or_redirect.redirect ~enabled old_public_name s.new_public_name
-                and lib_id = Library_redirect.Local.to_lib_id ~src_dir s in
+                and lib_id = Library_redirect.Local.to_lib_id ~dir s in
                 Some lib_id, lib_name, redirect
               | Deprecated_library_name s ->
                 let lib_name, deprecated_lib =
@@ -158,7 +157,7 @@ module DB = struct
                 let info =
                   let expander = Expander0.get ~dir in
                   Library.to_lib_info conf ~expander ~dir ~lib_config |> Lib_info.of_local
-                and lib_id = Library.to_lib_id ~src_dir conf in
+                and lib_id = Library.to_lib_id ~dir conf in
                 Some lib_id, Library.best_name conf, Found_or_redirect.found info
             in
             let libname_conflict_map =
@@ -263,12 +262,7 @@ module DB = struct
             let candidate =
               match stanza with
               | Library ({ project; visibility = Public p; _ } as conf) ->
-                let lib_id =
-                  let src_dir =
-                    Path.drop_optional_build_context_src_exn (Path.build dir)
-                  in
-                  Library.to_lib_id ~src_dir conf
-                in
+                let lib_id = Library.to_lib_id ~dir conf in
                 let enabled =
                   Memo.lazy_ ~name:"library-enabled" (fun () ->
                     let* expander = Expander0.get ~dir in
@@ -395,24 +389,17 @@ module DB = struct
 
   let create_from_stanzas ~projects_by_root ~(context : Context_name.t) stanzas =
     let stanzas, rocq_stanzas =
-      let build_dir = Context_name.build_dir context in
       Dune_file.fold_static_stanzas
         stanzas
         ~init:([], [])
         ~f:(fun dune_file stanza (acc, rocq_acc) ->
+          let dir = Dune_file.dir dune_file in
           match Stanza.repr stanza with
-          | Library.T lib ->
-            let ctx_dir = Path.Build.append_source build_dir (Dune_file.dir dune_file) in
-            (ctx_dir, Library_related_stanza.Library lib) :: acc, rocq_acc
+          | Library.T lib -> (dir, Library_related_stanza.Library lib) :: acc, rocq_acc
           | Deprecated_library_name.T d ->
-            let ctx_dir = Path.Build.append_source build_dir (Dune_file.dir dune_file) in
-            (ctx_dir, Deprecated_library_name d) :: acc, rocq_acc
-          | Library_redirect.Local.T d ->
-            let ctx_dir = Path.Build.append_source build_dir (Dune_file.dir dune_file) in
-            (ctx_dir, Library_redirect d) :: acc, rocq_acc
-          | Rocq_stanza.Theory.T rocq_lib ->
-            let ctx_dir = Path.Build.append_source build_dir (Dune_file.dir dune_file) in
-            acc, (ctx_dir, rocq_lib) :: rocq_acc
+            (dir, Deprecated_library_name d) :: acc, rocq_acc
+          | Library_redirect.Local.T d -> (dir, Library_redirect d) :: acc, rocq_acc
+          | Rocq_stanza.Theory.T rocq_lib -> acc, (dir, rocq_lib) :: rocq_acc
           | _ -> acc, rocq_acc)
     in
     create ~projects_by_root ~context stanzas rocq_stanzas
@@ -530,18 +517,17 @@ module DB = struct
   end
 
   let lib_entries_of_package =
-    let make_map build_dir public_libs stanzas =
+    let make_map public_libs stanzas =
       let+ libs =
         Dune_file.Memo_fold.fold_static_stanzas stanzas ~init:[] ~f:(fun d stanza acc ->
           match Stanza.repr stanza with
           | Library.T ({ enabled_if; _ } as lib) ->
-            let src_dir = Dune_file.dir d in
-            let lib_dir = Path.Build.append_source build_dir src_dir in
+            let dir = Dune_file.dir d in
             let* package_and_db =
               match lib.visibility with
               | Private None -> Memo.return None
               | Private (Some package) ->
-                let+ scope = find_by_dir lib_dir in
+                let+ scope = find_by_dir dir in
                 Some (package, libs scope)
               | Public public ->
                 Memo.return (Some (Public_lib.package public, public_libs))
@@ -550,13 +536,13 @@ module DB = struct
              | None -> Memo.return acc
              | Some (package, db) ->
                let* enabled =
-                 let* expander = Expander0.get ~dir:lib_dir in
+                 let* expander = Expander0.get ~dir in
                  Expander0.eval_blang expander enabled_if
                in
                if not enabled
                then Memo.return acc
                else
-                 Lib.DB.find_lib_id db (Local (Library.to_lib_id ~src_dir lib))
+                 Lib.DB.find_lib_id db (Local (Library.to_lib_id ~dir lib))
                  >>| (function
                   | None -> acc
                   | Some lib ->
@@ -577,7 +563,7 @@ module DB = struct
             let* ctx = Context.DB.get ctx in
             public_libs (Context.name ctx)
           and* stanzas = Dune_load.dune_files ctx in
-          make_map (Context_name.build_dir ctx) public_libs stanzas)
+          make_map public_libs stanzas)
         |> Memo.Lazy.force)
       |> Staged.unstage
     in

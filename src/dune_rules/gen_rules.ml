@@ -128,9 +128,7 @@ end = struct
       empty_none
     | Library.T lib ->
       let* enabled_if =
-        Lib.DB.available_by_lib_id
-          (Scope.libs scope)
-          (Local (Library.to_lib_id ~src_dir lib))
+        Lib.DB.available_by_lib_id (Scope.libs scope) (Local (Library.to_lib_id ~dir lib))
       in
       if_available
         (fun () ->
@@ -241,14 +239,14 @@ let define_all_alias ~dir ~project ~js_targets =
   Rules.Produce.Alias.add_deps (Alias.make Alias0.all ~dir) deps
 ;;
 
-let gen_rules_for_stanzas sctx dir_contents cctxs expander ~dune_file ~dir:ctx_dir =
+let gen_rules_for_stanzas sctx dir_contents cctxs expander ~dune_file ~src_dir =
+  let ctx_dir = Dune_file.dir dune_file in
   let gen_parser ~enabled_if ~for_ =
     Expander.eval_blang expander enabled_if
     >>= function
     | false -> Memo.return ()
     | true -> Parser_generator_rules.gen_rules sctx ~dir_contents ~dir:ctx_dir ~for_
   in
-  let src_dir = Dune_file.dir dune_file in
   let* stanzas = Dune_file.stanzas dune_file
   and* scope = Scope.DB.find_by_dir ctx_dir in
   let* { For_stanza.merlin = merlins; cctx = cctxs; js = js_targets; source_dirs } =
@@ -371,7 +369,12 @@ let gen_rules_group_part_or_root sctx dir_contents cctxs ~source_dir ~dir
     >>= function
     | Some dune_file ->
       Super_context.expander sctx ~dir
-      >>= gen_rules_for_stanzas sctx dir_contents cctxs ~dune_file ~dir
+      >>= gen_rules_for_stanzas
+            sctx
+            dir_contents
+            cctxs
+            ~dune_file
+            ~src_dir:(Source_tree.Dir.path source_dir)
     | None ->
       let project = Source_tree.Dir.project source_dir in
       let+ () = define_all_alias ~dir ~js_targets:[] ~project in

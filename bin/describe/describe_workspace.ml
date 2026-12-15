@@ -756,33 +756,15 @@ module Crawl = struct
       Some (Descr.Item.Library lib_descr)
   ;;
 
-  (* [source_path_is_in_dirs dirs p] tests whether the source path [p] is a
-     descendant of some of the provided directory [dirs]. If [dirs = None],
-     then it always succeeds, unless [options.no_recursive] is set in which
-     case it only matches the workspace root. If [dirs = Some l], then a
-     matching directory is search in the list [l]. *)
-  let source_path_is_in_dirs ~no_recursive dirs (p : Path.Source.t) =
+  let path_is_in_dirs ~root ~no_recursive dirs =
     match dirs with
-    | None -> if no_recursive then Path.Source.equal p Path.Source.root else true
+    | None -> fun p -> (not no_recursive) || Path.Build.equal p root
     | Some dirs ->
-      if no_recursive
-      then List.exists ~f:(fun dir -> Path.Source.equal p dir) dirs
-      else List.exists ~f:(fun dir -> Path.Source.is_descendant p ~of_:dir) dirs
-  ;;
-
-  (* Tests whether a dune file is located in a path that is a descendant of
-     some directory *)
-  let dune_file_is_in_dirs ~no_recursive dirs dune_file =
-    Dune_file.dir dune_file |> source_path_is_in_dirs ~no_recursive dirs
-  ;;
-
-  (* Tests whether a library is located in a path that is a descendant of some
-     directory *)
-  let lib_is_in_dirs ~no_recursive dirs (lib : Lib.t) =
-    source_path_is_in_dirs
-      ~no_recursive
-      dirs
-      (Path.drop_build_context_exn @@ Lib_info.best_src_dir @@ Lib.info lib)
+      let dirs = List.map dirs ~f:(Path.Build.append_source root) in
+      fun p ->
+        if no_recursive
+        then List.exists dirs ~f:(Path.Build.equal p)
+        else List.exists dirs ~f:(fun dir -> Path.Build.is_descendant p ~of_:dir)
   ;;
 
   (* Builds a workspace item for the root path *)
@@ -794,20 +776,15 @@ module Crawl = struct
   ;;
 
   (* Builds a workspace description for the provided dune setup and context *)
-  let workspace
-        options
-        ({ Dune_rules.Main.contexts = _; scontexts } : Dune_rules.Main.build_system)
-        (context : Context.t)
-        dirs
-    : Descr.Workspace.t Memo.t
-    =
+  let workspace options sctx dirs : Descr.Workspace.t Memo.t =
     let { Options.no_recursive; _ } = options in
-    let context_name = Context.name context in
-    let sctx = Context_name.Map.find_exn scontexts context_name in
+    let context = Super_context.context sctx in
+    let build_dir = Context.build_dir context in
+    let in_dirs = path_is_in_dirs ~root:build_dir ~no_recursive dirs in
     let open Memo.O in
     let* dune_files =
-      Dune_load.dune_files context_name
-      >>| List.filter ~f:(dune_file_is_in_dirs ~no_recursive dirs)
+      Dune_load.dune_files (Context.name context)
+      >>| List.filter ~f:(fun file -> in_dirs (Dune_file.dir file))
     in
     let* exes, exe_libs =
       (* the list of workspace items that describe executables, and the list of
@@ -817,11 +794,7 @@ module Crawl = struct
         >>= Memo.parallel_map ~f:(fun stanza ->
           match Stanza.repr stanza with
           | Executables.T exes ->
-            let dir =
-              Path.Build.append_source
-                (Context.build_dir context)
-                (Dune_file.dir dune_file)
-            in
+            let dir = Dune_file.dir dune_file in
             let project = Dune_file.project dune_file in
             executables sctx ~options ~project ~dir exes
           | _ -> Memo.return None)
@@ -841,7 +814,8 @@ module Crawl = struct
         >>| Scope.libs
         >>= Lib.DB.all)
       >>| Lib.Set.union_all
-      >>| Lib.Set.filter ~f:(lib_is_in_dirs ~no_recursive dirs)
+      >>| Lib.Set.filter ~f:(fun lib ->
+        Lib.info lib |> Lib_info.best_src_dir |> Path.as_in_build_dir_exn |> in_dirs)
     in
     let+ libs =
       (* the executables' libraries, and the project's libraries *)
@@ -911,7 +885,7 @@ let term : unit Term.t =
     in
     Dune_lang.Decoder.parse parse Univ_map.empty ast
   in
-  Build.describe builder ~context_name (fun common setup super_context ->
+  Build.describe builder ~context_name (fun common _setup super_context ->
     let open Memo.O in
     let context = Super_context.context super_context in
     let* findlib_paths = Context.findlib_paths context in
@@ -919,7 +893,7 @@ let term : unit Term.t =
        command also works correctly when it is run from a
        subdirectory *)
     Memo.Option.map dirs ~f:(Memo.List.map ~f:(find_dir common))
-    >>= Crawl.workspace options setup context
+    >>= Crawl.workspace options super_context
     >>| Sanitize_for_tests.Workspace.sanitize ~findlib_paths
     >>| Descr.Workspace.to_dyn options
     >>| Describe_format.print_dyn format)

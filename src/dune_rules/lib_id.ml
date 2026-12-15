@@ -5,24 +5,24 @@ module Local = struct
     type t =
       { name : Lib_name.t
       ; loc : Loc.t
-      ; src_dir : Path.Source.t
+      ; dir : Path.Build.t
       }
 
     let compare a b =
       match Lib_name.compare a.name b.name with
       | Eq ->
-        (match Path.Source.compare a.src_dir b.src_dir with
+        (match Path.Build.compare a.dir b.dir with
          | Eq -> Loc.compare a.loc b.loc
          | o -> o)
       | x -> x
     ;;
 
-    let to_dyn { name; loc; src_dir; _ } =
+    let to_dyn { name; loc; dir } =
       let open Dyn in
       record
         [ "name", Lib_name.to_dyn name
         ; "loc", Loc.to_dyn_hum loc
-        ; "src_dir", Path.Source.to_dyn src_dir
+        ; "dir", Path.Build.to_dyn dir
         ]
     ;;
 
@@ -32,7 +32,7 @@ module Local = struct
   include T
   include Comparable.Make (T)
 
-  let make ~loc ~src_dir name = { name; loc; src_dir }
+  let make ~loc ~dir name = { name; loc; dir }
   let name t = t.name
   let loc t = t.loc
 end

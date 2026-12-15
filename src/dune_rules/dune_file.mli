@@ -5,7 +5,7 @@ open Import
 (** A fully evaluated dune file *)
 type t
 
-val dir : t -> Path.Source.t
+val dir : t -> Path.Build.t
 val stanzas : t -> Stanza.t list Memo.t
 val static_stanzas : t -> Stanza.t list
 val project : t -> Dune_project.t

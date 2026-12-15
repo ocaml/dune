@@ -656,10 +656,7 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
 ;;
 
 let resolve_compile_info (lib : Library.t) ~dir ~scope =
-  let lib_id =
-    let src_dir = Path.Build.drop_build_context_exn dir in
-    Library.to_lib_id ~src_dir lib
-  in
+  let lib_id = Library.to_lib_id ~dir lib in
   let+ local_lib, compile_info =
     Lib.DB.get_compile_info
       (Scope.libs scope)

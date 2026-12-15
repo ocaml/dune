@@ -2,10 +2,10 @@ open Import
 open Memo.O
 
 module Dune_file_db = struct
-  type t = Dune_file.t Path.Source.Map.t
+  type t = Dune_file.t Path.Build.Map.t
 
   let make all =
-    Path.Source.Map.of_list_map_exn all ~f:(fun dune_file ->
+    Path.Build.Map.of_list_map_exn all ~f:(fun dune_file ->
       Dune_file.dir dune_file, dune_file)
   ;;
 
@@ -183,16 +183,12 @@ let find_project ~dir =
 ;;
 
 let stanzas_in_dir dir =
-  if Path.Build.is_root dir
-  then Memo.return None
-  else (
-    match Install.Context.of_path dir with
-    | None -> Memo.return None
-    | Some ctx ->
-      let dir = Path.Build.drop_build_context_exn dir in
-      let* { dune_file_by_dir; _ } = load () in
-      let+ map = dune_file_by_dir ctx in
-      Path.Source.Map.find map dir)
+  match Install.Context.of_path dir with
+  | None -> Memo.return None
+  | Some ctx ->
+    let* { dune_file_by_dir; _ } = load () in
+    let+ map = dune_file_by_dir ctx in
+    Path.Build.Map.find map dir
 ;;
 
 let mask () =

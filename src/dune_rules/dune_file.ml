@@ -2,7 +2,7 @@ open Import
 open Memo.O
 
 type t =
-  { dir : Path.Source.t
+  { dir : Path.Build.t
   ; project : Dune_project.t
   ; stanzas : Stanza.t list Memo.Lazy.t
   ; static_stanzas : Stanza.t list
@@ -479,17 +479,6 @@ module Eval = struct
 
   open Memo.O
 
-  let make_entry ~(eval : eval) (stanzas, dynamic) =
-    let file =
-      { dir = eval.dir
-      ; project = eval.project
-      ; static_stanzas = stanzas
-      ; stanzas = Memo.Lazy.of_val stanzas
-      }
-    in
-    eval, file, dynamic
-  ;;
-
   let context_independent ~eval dune_file =
     let file = Source.Dune_file.path dune_file in
     let static = Source.Dune_file.get_static_sexp dune_file in
@@ -497,7 +486,7 @@ module Eval = struct
     | Plain ->
       prepare_stanzas static ~file ~eval
       >>| (function
-       | Left result -> Left (make_entry ~eval result)
+       | Left result -> Left (eval, result)
        | Right stanzas -> Right (Conditional (eval, stanzas)))
     | Ocaml_script ->
       Memo.return
@@ -563,31 +552,28 @@ module Eval = struct
     stanzas @ nested
   ;;
 
-  let set_dynamic_stanzas t ~registry ~context ~eval ~dynamic =
+  let finish ~registry ~context (eval, (static_stanzas, dynamic)) =
+    let dir = Path.Build.append_source (Context_name.build_dir context) eval.dir in
     let stanzas =
       match dynamic with
-      | [] -> Memo.Lazy.of_val t.static_stanzas
+      | [] -> Memo.Lazy.of_val static_stanzas
       | _ :: _ ->
         Memo.lazy_ ~name:"dynamic-includes"
         @@ fun () ->
         let+ stanzas =
-          let origin =
-            Path.Build.append_source
-              (Context_name.build_dir context)
-              (Path.Source.relative_fname eval.dir Source.Dune_file.fname)
-          in
+          let origin = Path.Build.relative_fname dir Source.Dune_file.fname in
           let include_context = Include_stanza.in_build_file origin in
           collect_dynamic eval ~registry ~context include_context dynamic
         in
         List.iter stanzas ~f:check_dynamic_stanza;
-        t.static_stanzas @ stanzas
+        static_stanzas @ stanzas
     in
-    { t with stanzas }
+    { dir; project = eval.project; static_stanzas; stanzas }
   ;;
 
   let registry entries =
-    List.concat_map entries ~f:(fun (eval, dune_file, _) ->
-      List.filter_map dune_file.static_stanzas ~f:(fun stanza ->
+    List.concat_map entries ~f:(fun (eval, (static_stanzas, _)) ->
+      List.filter_map static_stanzas ~f:(fun stanza ->
         match Stanza.repr stanza with
         | Rule_plugin.Definition.T definition ->
           Some
@@ -613,7 +599,8 @@ module Eval = struct
       let+ dependent =
         Memo.parallel_map dependent ~f:(function
           | Conditional (eval, stanzas) ->
-            expand_enabled_if ~eval ~context stanzas >>| make_entry ~eval
+            let+ result = expand_enabled_if ~eval ~context stanzas in
+            eval, result
           | Script script ->
             Memo.push_stack_frame
               ~human_readable_description:(fun () ->
@@ -621,12 +608,10 @@ module Eval = struct
                   "- evaluating dune file %S in OCaml syntax"
                   (Path.Source.to_string script.file))
               (fun () -> Script.eval_one ~context script)
-            >>| make_entry ~eval:script.eval)
+            >>| fun result -> script.eval, result)
       in
       let registry = registry (List.rev_append independent dependent) in
-      let finish (eval, t, dynamic) =
-        set_dynamic_stanzas t ~registry ~context ~eval ~dynamic
-      in
+      let finish = finish ~registry ~context in
       List.rev_append
         (List.rev_map independent ~f:finish)
         (List.rev_map dependent ~f:finish)

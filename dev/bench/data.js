@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797354073605,
+  "lastUpdate": 1797354763946,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732510,6 +732510,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8780438160000004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a475775024e0c47fbd6da9c8e0f4d9a13318a4ce",
+          "message": "test(dune-rpc): demonstrate buffered response after terminate raising unexpected response (#18087)\n\nAdd an expect test in test/expect-tests/dune_rpc/finalization.ml showing\nthat a buffered Response arriving after terminate has already cleared\nt.requests raises Code_error: unexpected response.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T00:55:35+08:00",
+          "tree_id": "a63f1185dabff3d13e573ee0c1583d367c22c1c7",
+          "url": "https://github.com/ocaml/dune/commit/a475775024e0c47fbd6da9c8e0f4d9a13318a4ce"
+        },
+        "date": 1797354280005,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1584992444866664,
             "unit": "seconds"
           }
         ]

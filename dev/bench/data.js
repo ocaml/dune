@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797308801860,
+  "lastUpdate": 1797309085764,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521421,6 +521421,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4310897196133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cdfd51350db9eeb16893da1eb4113a334480fb64",
+          "message": "doc: highlight embedded percent forms in Dune examples (#18062)\n\nHighlight `%{…}` inside atoms and interpolated strings, such as\n`dir/%{target}.txt` and `\"%{deps}\"`. Keep escaped forms, raw block\nstrings and comments literal, including comments that start immediately\nafter an atom.",
+          "timestamp": "2026-12-15T04:15:20Z",
+          "tree_id": "77e4b5fbe6d598ddb8c5a0a977c7217d4eb9f9e6",
+          "url": "https://github.com/ocaml/dune/commit/cdfd51350db9eeb16893da1eb4113a334480fb64"
+        },
+        "date": 1797309084136,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.951567138806666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43601676012,
             "unit": "seconds"
           }
         ]

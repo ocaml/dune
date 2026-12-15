@@ -28,7 +28,6 @@ in
         jq
         ripgrep
         shellcheck
-        mercurial
         unzip
         coreutils
         bashInteractive

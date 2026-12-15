@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797342116424,
+  "lastUpdate": 1797342638924,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732006,6 +732006,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.4930616893599997,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d0bc32b6ba0f5dfc845ab031a7fcd6f2d18d0f1",
+          "message": "refactor(rpc): flatten H.base into H.stage1 and drop H.t wrapper (#18059)\n\nPure refactor with no behavioral changes in `src/rpc/server.ml`:\n\n- Delete the redundant single-field `H.t` wrapper and use\n`session.handler`\ndirectly in `dispatch_notification`, `dispatch_request`, and\n`run_session`.\n- Flatten `H.base` into `H.stage1`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-15T21:39:45+08:00",
+          "tree_id": "8dc4b9b6dc85a210355e7ff762b9b1418033ac75",
+          "url": "https://github.com/ocaml/dune/commit/5d0bc32b6ba0f5dfc845ab031a7fcd6f2d18d0f1"
+        },
+        "date": 1797342264083,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1967370255000005,
             "unit": "seconds"
           }
         ]

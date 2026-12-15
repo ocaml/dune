@@ -566,21 +566,7 @@ let%expect_test "buffered packet read after session close" =
     Fiber.parallel_iter [ client; server ] ~f:(fun f -> f ())
   in
   Scheduler.run (Scheduler.create ()) run;
-  [%expect
-    {|
-    Internal error! Please report to https://github.com/ocaml/dune/issues,
-    providing the file _build/trace.csexp, if possible. This includes build
-    commands, message logs, and file paths.
-    Description:
-      ("pool is closed. new tasks may not be submitted", {})
-
-    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
-    little-death that brings total obliteration.  I will fully express my cases.
-    Execution will pass over me and through me.  And when it has gone past, I
-    will unwind the stack along its path.  Where the cases are handled there will
-    be nothing.  Only I will remain.
-    server: finished.
-    |}]
+  [%expect {| server: finished. |}]
 ;;
 
 module Mock_chan = struct

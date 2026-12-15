@@ -528,21 +528,28 @@ module H = struct
 
   let run_session (type a) (t : a t) (session : a Session.t) =
     let open Fiber.O in
-    let dispatch_in_pool f = Fiber.Pool.task session.base.pool ~f in
+    let dispatch_in_pool f =
+      match session.base.close.state with
+      | `Closing | `Closed -> Fiber.return ()
+      | `Open -> Fiber.Pool.task session.base.pool ~f
+    in
     let rec loop () =
-      Session.Stage1.read session.base
-      >>= function
-      | None -> Fiber.return ()
-      | Some (message : Packet.t) ->
-        let* () =
-          match message with
-          | Response resp -> Session.Stage1.response session.base resp
-          | Notification n ->
-            dispatch_in_pool (fun () -> dispatch_notification t session n.method_ n)
-          | Request (id, r) ->
-            dispatch_in_pool (fun () -> dispatch_request t session r.method_ r id)
-        in
-        loop ()
+      match session.base.close.state with
+      | `Closing | `Closed -> Fiber.return ()
+      | `Open ->
+        Session.Stage1.read session.base
+        >>= (function
+         | None -> Fiber.return ()
+         | Some (message : Packet.t) ->
+           let* () =
+             match message with
+             | Response resp -> Session.Stage1.response session.base resp
+             | Notification n ->
+               dispatch_in_pool (fun () -> dispatch_notification t session n.method_ n)
+             | Request (id, r) ->
+               dispatch_in_pool (fun () -> dispatch_request t session r.method_ r id)
+           in
+           loop ())
     in
     loop ()
   ;;

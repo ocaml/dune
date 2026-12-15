@@ -678,10 +678,13 @@ struct
                 | `Pending ivar -> Fiber.Ivar.fill ivar (`Completed response)
                 | `Cancelled -> Fiber.return ())
              | None ->
-               terminate_with_error
-                 t
-                 "unexpected response"
-                 [ "id", Id.to_dyn id; "response", Response.to_dyn response ]))
+               if not t.running
+               then Fiber.return ()
+               else
+                 terminate_with_error
+                   t
+                   "unexpected response"
+                   [ "id", Id.to_dyn id; "response", Response.to_dyn response ]))
       in
       match res with
       | Ok () -> Fiber.return ()

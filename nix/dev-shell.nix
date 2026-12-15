@@ -4,12 +4,11 @@
 {
   pkgs,
   INSIDE_NIX,
-  ocamlformat,
   sourceDune,
 }:
 
 let
-  allShards = builtins.attrNames (import ./test-deps.nix { inherit pkgs ocamlformat; }).shards;
+  allShards = builtins.attrNames (import ./test-deps.nix { inherit pkgs; }).shards;
 in
 {
   extraBuildInputs ? (pkgs: [ ]),
@@ -98,7 +97,6 @@ let
 
   testDeps = import ./test-deps.nix {
     pkgs = pkgs';
-    inherit ocamlformat;
   };
 
   baseInputs =

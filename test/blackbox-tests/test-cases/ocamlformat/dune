@@ -1,0 +1,20 @@
+(cram
+ (applies_to :whole_subtree)
+ (deps %{bin:ocamlformat}))
+
+(cram
+ (applies_to generated-diff.t)
+ (deps
+  (package ppx_expect)
+  (package ppx_inline_test)))
+
+(cram
+ (applies_to fmt-test.t rpc-relative-paths.t)
+ (enabled_if
+  (<> "macosx" %{ocaml-config:system})))
+
+(cram
+ (applies_to lint-format.t)
+ (deps
+  (source_tree ../core/lint.t/correct_static_add)
+  (package ppxlib)))

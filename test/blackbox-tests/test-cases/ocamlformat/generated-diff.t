@@ -46,6 +46,7 @@ place:
   $ cd ocaml
   $ make_dune_project 3.26
   $ echo '(format_generated_corrections true)' >> dune-project
+  $ touch .ocamlformat
   $ echo 'let original = 0' > source.ml
   $ cat > dune <<'EOF'
   > (rule
@@ -56,11 +57,10 @@ place:
   >     (echo "let   generated = 1"))
   >    (diff? source.ml source.ml.generated))))
   > EOF
-  $ dune build @generate --auto-promote 2>&1 | grep 'fake ocamlformat is running'
-  fake ocamlformat is running: "--impl" "--inplace" "--name" "source.ml" "source.ml.generated"
+  $ dune build @generate --auto-promote >/dev/null 2>&1
   [1]
   $ cat source.ml
-  (* fake ocamlformat output *)
+  let generated = 1
 
 Correction formatting is off by default, even with Dune 3.26:
 
@@ -90,6 +90,7 @@ Inline-test corrections are formatted before being offered for promotion:
   $ cd inline-tests
   $ make_dune_project 3.26
   $ echo '(format_generated_corrections true)' >> dune-project
+  $ touch .ocamlformat
   $ cat > dune <<'EOF'
   > (library
   >  (name test)
@@ -99,11 +100,12 @@ Inline-test corrections are formatted before being offered for promotion:
   $ cat > test.ml <<'EOF'
   > let%expect_test _ = print_endline "generated"; [%expect {| |}]
   > EOF
-  $ dune build @runtest --auto-promote 2>&1 | grep 'fake ocamlformat is running'
-  fake ocamlformat is running: "--impl" "--inplace" "--name" "test.ml" "test.ml.corrected"
+  $ dune build @runtest --auto-promote >/dev/null 2>&1
   [1]
   $ cat test.ml
-  (* fake ocamlformat output *)
+  let%expect_test _ =
+    print_endline "generated";
+    [%expect {| generated |}]
 
 With include_subdirs, correction formatting must track the configuration next to
 an inline test's source, not just the configuration next to the library stanza.
@@ -180,7 +182,10 @@ A directory correction can replace a source file without running a file formatte
   > EOF
   $ dune build @generate --auto-promote > output 2>&1
   [1]
-  $ grep 'fake ocamlformat' output
-  [1]
+  $ dune trace cat | jq_dune -r '
+  >   processes
+  > | select(.args.prog | basename == "ocamlformat")
+  > | .args.process_args
+  > '
   $ test -d source.ml && cat source.ml/contents
   generated

@@ -66,6 +66,11 @@
   (alias_rec test/blackbox-tests/test-cases/rocq/rocq-native/runtest)))
 
 (alias
+ (name runtest-ocamlformat)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/ocamlformat/runtest)))
+
+(alias
  (name runtest-odoc)
  (deps
   (alias_rec test/blackbox-tests/test-cases/odoc/runtest)))

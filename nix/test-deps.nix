@@ -1,9 +1,12 @@
 # The packages that the tests need, split like the tests (see the root
 # dune-file): `core` for @runtest-core, and one list per shard with the tools
 # of its external project for @runtest-<shard>. The shard lists only hold
-# what the shard needs on top of `core`.
+# what the shard needs on top of `core`. `ocamlformat` is passed separately
+# so that shells which swap the compiler keep the one built with the default
+# compiler.
 {
   pkgs,
+  ocamlformat,
 }:
 
 let
@@ -73,8 +76,13 @@ in
       pkgs.binaryen
       pkgs.nodejs-slim
     ];
+    ocamlformat = [ ocamlformat ];
     odoc = [ odoc ];
-    menhir = [ menhir ];
+    menhir = [
+      menhir
+      # menhir/formatting/no-gen.t
+      ocamlformat
+    ];
     ctypes = [
       ctypes
       integers
@@ -83,6 +91,10 @@ in
     ];
     utop = [ utop ];
     mdx = [ mdx ];
-    cinaps = [ cinaps ];
+    cinaps = [
+      cinaps
+      # cinaps/format-generated.t
+      ocamlformat
+    ];
   };
 }

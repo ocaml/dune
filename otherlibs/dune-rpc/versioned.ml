@@ -240,7 +240,7 @@ struct
   module Builder = struct
     type 'state t = 'state builder
 
-    type registered_procedures =
+    type nonrec registered_procedures = registered_procedures =
       { requests : (Method.Name.t * Method.Version.t list) list
       ; notifications : (Method.Name.t * Method.Version.t list) list
       }

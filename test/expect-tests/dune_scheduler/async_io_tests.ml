@@ -351,6 +351,44 @@ let%expect_test "callback exception is returned as Error Exn" =
   [%expect {| caught: boom |}]
 ;;
 
+let%expect_test "connect treats EINTR as in-progress instead of retrying" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let server = Unix.socket ~cloexec:true Unix.PF_INET Unix.SOCK_STREAM 0 in
+   Unix.setsockopt server Unix.SO_REUSEADDR true;
+   Unix.bind server (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));
+   Unix.listen server 1;
+   let addr = Unix.getsockname server in
+   let client =
+     Unix.socket ~cloexec:true Unix.PF_INET Unix.SOCK_STREAM 0
+     |> Fd.unsafe_of_unix_file_descr
+   in
+   Fd.set_nonblock client;
+   let calls = ref 0 in
+   let* res =
+     Async_io.connect
+       (fun fd sockaddr ->
+          incr calls;
+          if !calls = 1
+          then (
+            (try Unix.connect (Fd.unsafe_to_unix_file_descr fd) sockaddr with
+             | Unix.Unix_error ((EINPROGRESS | EWOULDBLOCK), _, _) -> ());
+            raise (Unix.Unix_error (Unix.EINTR, "connect", "")))
+          else raise (Unix.Unix_error (Unix.EALREADY, "connect", "")))
+       client
+       addr
+   in
+   let* () = Async_io.close client in
+   Unix.close server;
+   (match res with
+    | Ok () -> Printf.printf "connected (calls = %d)\n" !calls
+    | Error (`Exn (Unix.Unix_error (Unix.EALREADY, _, _))) ->
+      Printf.printf "BUG: retried connect after EINTR (calls = %d)\n" !calls
+    | Error _ -> assert false);
+   Fiber.return ());
+  [%expect {| BUG: retried connect after EINTR (calls = 2) |}]
+;;
+
 let%expect_test "cancel armed timer" =
   (Scheduler.Run.go config
    @@ fun () ->

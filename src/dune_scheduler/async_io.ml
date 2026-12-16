@@ -34,36 +34,44 @@ let retire_timer t loop id timer =
   Table.remove t.timers id
 ;;
 
-let remove_task_from_waiters waiters task =
-  List.iter task.fds ~f:(fun fd ->
-    match Table.find waiters fd with
-    | None -> ()
-    | Some q ->
-      let new_q =
-        filter_queue q ~f:(fun (Task (t, _)) -> not (Task_id.equal t.id task.id))
-      in
-      if Queue.is_empty new_q then Table.remove waiters fd else Table.set waiters fd new_q)
+let remove_task_from_fd waiters fd task_id =
+  match Table.find waiters fd with
+  | None -> ()
+  | Some q ->
+    let new_q =
+      filter_queue q ~f:(fun (Task (t, _)) -> not (Task_id.equal t.id task_id))
+    in
+    if Queue.is_empty new_q then Table.remove waiters fd else Table.set waiters fd new_q
 ;;
 
-let drain_until_ready waiters queue acc =
+let remove_task_from_waiters waiters task =
+  List.iter task.fds ~f:(fun fd -> remove_task_from_fd waiters fd task.id)
+;;
+
+let cleanup_other_fds waiters ~except task =
+  List.iter task.fds ~f:(fun fd ->
+    if not (Fd.equal fd except) then remove_task_from_fd waiters fd task.id)
+;;
+
+let drain_until_ready fd waiters queue acc =
   match Queue.pop queue with
   | None -> acc
   | Some (Task (task, value)) ->
     task.status <- `Filled;
-    remove_task_from_waiters waiters task;
+    cleanup_other_fds waiters ~except:fd task;
     Fiber.Fill (task.ivar, Ok value) :: acc
 ;;
 
-let rec drain_cancel waiters q acc =
+let rec drain_cancel fd waiters q acc =
   match Queue.pop q with
   | None -> acc
   | Some (Task (task, _)) ->
     (match task.status with
-     | `Filled -> drain_cancel waiters q acc
+     | `Filled -> drain_cancel fd waiters q acc
      | `Waiting ->
        task.status <- `Filled;
-       remove_task_from_waiters waiters task;
-       drain_cancel waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc))
+       cleanup_other_fds waiters ~except:fd task;
+       drain_cancel fd waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc))
 ;;
 
 let maybe_cancel table fd acc =
@@ -71,7 +79,7 @@ let maybe_cancel table fd acc =
   | None -> acc
   | Some q ->
     Table.remove table fd;
-    drain_cancel table q acc
+    drain_cancel fd table q acc
 ;;
 
 let compare_timers (a : timer) (b : timer) =
@@ -101,7 +109,7 @@ let service_waiters waiters fd fills =
   match Table.find waiters fd with
   | None -> fills
   | Some q ->
-    let fills = drain_until_ready waiters q fills in
+    let fills = drain_until_ready fd waiters q fills in
     if Queue.is_empty q then Table.remove waiters fd;
     fills
 ;;

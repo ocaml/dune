@@ -185,7 +185,9 @@ let%expect_test "modify io watcher and preserve watched fd" =
   in
   let prepare =
     Prepare.create (fun prepare ->
+      Io.stop io loop;
       Io.modify io (Io.Event.Set.create ~write:true ());
+      Io.start io loop;
       Prepare.stop prepare loop;
       Prepare.destroy prepare)
   in
@@ -211,7 +213,7 @@ let%expect_test "modify active io watcher is rejected" =
   Loop.destroy loop;
   Unix.close left;
   Unix.close right;
-  [%expect {| BUG: Io.modify succeeded while active |}]
+  [%expect {| rejected active Io.modify |}]
 ;;
 
 let%expect_test "stat watcher reports updated file metadata" =

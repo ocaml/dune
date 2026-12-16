@@ -462,12 +462,21 @@ CAMLprim value lev_io_fd(value v_io) {
   CAMLreturn(data->fd);
 }
 
+static int lev_io_flags_val(value v_flags) {
+  int flags = Int_val(v_flags);
+  if (flags & ~(EV_READ | EV_WRITE)) {
+    caml_invalid_argument("Lev.Io: invalid event flags");
+  }
+  return flags;
+}
+
 CAMLprim value lev_io_create(value v_cb, value v_fd, value v_flags) {
   CAMLparam3(v_cb, v_fd, v_flags);
   CAMLlocal2(v_io, v_cb_applied);
+  int flags = lev_io_flags_val(v_flags);
   ev_io *io = caml_stat_alloc(sizeof(ev_io));
   struct lev_io_data *data = caml_stat_alloc(sizeof(struct lev_io_data));
-  ev_io_init(io, lev_io_cb, FD_val(v_fd), Int_val(v_flags));
+  ev_io_init(io, lev_io_cb, FD_val(v_fd), flags);
   v_io = caml_alloc_custom(&watcher_ops, sizeof(struct ev_io *), 0, 1);
   Ev_io_val(v_io) = io;
   v_cb_applied = caml_callback(v_cb, v_io);
@@ -482,7 +491,10 @@ CAMLprim value lev_io_create(value v_cb, value v_fd, value v_flags) {
 CAMLprim value lev_io_modify(value v_io, value v_flags) {
   CAMLparam2(v_io, v_flags);
   ev_io *io = Ev_io_val(v_io);
-  int flags = Int_val(v_flags);
+  if (ev_is_active(io)) {
+    caml_invalid_argument("Lev.Io.modify: watcher must be stopped");
+  }
+  int flags = lev_io_flags_val(v_flags);
   io->events = (io->events & EV__IOFDSET) | flags;
   CAMLreturn(Val_unit);
 }

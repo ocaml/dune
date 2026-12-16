@@ -186,6 +186,9 @@ module Io : sig
   include Watcher
 
   val fd : t -> Unix.file_descr
+
+  (** [modify t events] changes the watched event set of [t]. [t] must not be
+      active. *)
   val modify : t -> Event.Set.t -> unit
 
   val create

@@ -498,6 +498,5 @@ let connect f fd socket =
      | Ok None -> Ok ()
      | Ok (Some err) -> Error (`Exn (Unix.Unix_error (err, "connect", ""))))
   | Error (`Unix (e, x, y)) -> Fiber.return @@ Error (`Exn (Unix.Unix_error (e, x, y)))
-  | Error (`Exn _) as e -> Fiber.return e
   | Error `Cancelled as e -> Fiber.return e
 ;;

@@ -401,10 +401,9 @@ let close fd =
         let ivar = Fiber.Ivar.create () in
         Table.add_exn t.to_close fd ivar;
         let to_cancel = maybe_cancel t.readers fd [] in
-        let fills = maybe_cancel t.readers fd to_cancel in
-        let to_cancel = maybe_cancel t.writers fd [] in
+        let to_cancel = maybe_cancel t.writers fd to_cancel in
         wakeup_loop t;
-        `Cancel (ivar, fills @ maybe_cancel t.writers fd to_cancel))
+        `Cancel (ivar, to_cancel))
   in
   match to_cancel with
   | `Wait ivar -> Fiber.Ivar.read ivar

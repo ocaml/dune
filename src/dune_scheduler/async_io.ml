@@ -320,13 +320,16 @@ let start ~name t =
       let shutting_down, fills =
         Mutex.protect t.mutex (fun () ->
           let fills = process_closures_locked t [] in
-          let fills = service_ready_watchers_locked t fills in
-          let fills = service_ready_timers_locked t fills in
-          sync_watchers_locked t;
-          sync_timers_locked t;
-          destroy_retired_watchers_locked t;
-          destroy_retired_timers_locked t;
-          t.shutting_down, fills)
+          if t.shutting_down
+          then true, fills
+          else (
+            let fills = service_ready_watchers_locked t fills in
+            let fills = service_ready_timers_locked t fills in
+            sync_watchers_locked t;
+            sync_timers_locked t;
+            destroy_retired_watchers_locked t;
+            destroy_retired_timers_locked t;
+            false, fills))
       in
       Event.Queue.send_worker_tasks_completed t.scheduler_queue fills;
       if not shutting_down then loop ()

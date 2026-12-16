@@ -407,26 +407,38 @@ module Poll = struct
         }
     ;;
 
+    let legacy_to_progress ~in_progress : _ legacy -> Progress.t = function
+      | Waiting -> Waiting
+      | In_progress counts -> in_progress counts
+      | Failed -> Failed
+      | Interrupted -> Interrupted
+      | Success -> Success
+    ;;
+
+    let legacy_of_progress ~in_progress : Progress.t -> _ legacy = function
+      | Waiting -> Waiting
+      | In_progress counts ->
+        In_progress
+          (in_progress
+             ~complete:counts.complete
+             ~remaining:counts.remaining
+             ~failed:counts.failed)
+      | Failed -> Failed
+      | Interrupted -> Interrupted
+      | Success -> Success
+    ;;
+
     module V1 = struct
       let sexp = legacy_sexp (Conv.both complete remaining)
 
-      let to_progress : (int * int) legacy -> Progress.t = function
-        | Waiting -> Waiting
-        | In_progress (complete, remaining) ->
-          legacy_in_progress ~complete ~remaining ~failed:0
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let to_progress =
+        legacy_to_progress ~in_progress:(fun (complete, remaining) ->
+          legacy_in_progress ~complete ~remaining ~failed:0)
       ;;
 
-      let of_progress : Progress.t -> (int * int) legacy = function
-        | Waiting -> Waiting
-        | In_progress { complete; remaining; _ } ->
-          let counts = complete, remaining in
-          In_progress counts
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let of_progress =
+        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed:_ ->
+          complete, remaining)
       ;;
     end
 
@@ -437,22 +449,14 @@ module Poll = struct
         legacy_sexp (three complete remaining failed)
       ;;
 
-      let to_progress : (int * int * int) legacy -> Progress.t = function
-        | Waiting -> Waiting
-        | In_progress (complete, remaining, failed) ->
-          legacy_in_progress ~complete ~remaining ~failed
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let to_progress =
+        legacy_to_progress ~in_progress:(fun (complete, remaining, failed) ->
+          legacy_in_progress ~complete ~remaining ~failed)
       ;;
 
-      let of_progress : Progress.t -> (int * int * int) legacy = function
-        | Waiting -> Waiting
-        | In_progress { complete; remaining; failed; _ } ->
-          In_progress (complete, remaining, failed)
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let of_progress =
+        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed ->
+          complete, remaining, failed)
       ;;
     end
 

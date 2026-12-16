@@ -403,7 +403,7 @@ let close fd =
         `Cancel (ivar, to_cancel))
   in
   match to_cancel with
-  | `Wait ivar -> Fiber.Ivar.read ivar
+  | `Wait ivar | `Cancel (ivar, []) -> Fiber.Ivar.read ivar
   | `Cancel (ivar, to_cancel) ->
     let* () =
       Fiber.parallel_iter to_cancel ~f:(fun (Fiber.Fill (ivar, v)) ->

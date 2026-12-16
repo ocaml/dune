@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797439472124,
+  "lastUpdate": 1797443161443,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -733266,6 +733266,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0849096903733333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "65350194427dd23c814fc84cae00fe7bdd96b0d1",
+          "message": "refactor(dune-rpc): deduplicate Fiber.collect_errors handling in Client (#18154)\n\nExtract `collect_first_error` and `terminate_on_error` helpers in\n`Dune_rpc.Client` to replace the four repeated `Fiber.collect_errors`\nmatch blocks in `Chan.read`, `Chan.write`, `handle_packet`, and\n`read_packets`, replacing the `assert false` in `Chan.write` with\n`Code_error.raise`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T01:31:58+08:00",
+          "tree_id": "8174484a6adfa6fc1d3b66058a96074476ea9557",
+          "url": "https://github.com/ocaml/dune/commit/65350194427dd23c814fc84cae00fe7bdd96b0d1"
+        },
+        "date": 1797442785986,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.15910963656,
             "unit": "seconds"
           }
         ]

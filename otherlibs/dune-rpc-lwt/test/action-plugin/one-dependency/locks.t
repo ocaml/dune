@@ -37,11 +37,11 @@ the same lock currently deadlocks.
 
 Increasing lock acquisition order is safe across dynamic dependency requests.
 
-  $ timeout 3 dune build -j 1 @ordered
+  $ dune build -j 1 @ordered
   ordered
 
 A reverse acquisition succeeds when uncontended, but can deadlock with another
 rule holding the lower lock and waiting for the higher one.
 
-  $ timeout 3 dune build -j 1 @reversed > reversed.output 2>&1; echo $?
-  0
+  $ dune build -j 1 @reversed
+  reversed

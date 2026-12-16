@@ -462,7 +462,9 @@ let rec with_retry_fd f fd =
   | () -> Fiber.return (Ok ())
   | exception Unix.Unix_error (EWOULDBLOCK, x, y) when Sys.win32 ->
     Fiber.return (Error (`Unix (Unix.EINPROGRESS, x, y)))
-  | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK | EINTR), _, _) ->
+  | exception Unix.Unix_error (EINTR, x, y) ->
+    Fiber.return (Error (`Unix (Unix.EINPROGRESS, x, y)))
+  | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
     let task = ready fd `Write ~f:Fun.id in
     Task.await task
     >>= (function

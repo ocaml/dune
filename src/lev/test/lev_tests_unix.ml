@@ -167,7 +167,7 @@ let%expect_test "closed fd revents only contain Read and Write bits" =
   ignore (Loop.run loop Nowait);
   ignore (Loop.run loop Nowait);
   Loop.run_until_done loop;
-  [%expect {| BUG: unexpected bits in Io.Event.Set.t |}]
+  [%expect {| events match Read | Write |}]
 ;;
 
 let%expect_test "write to closed reader" =

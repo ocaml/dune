@@ -70,11 +70,6 @@ let maybe_cancel table fd acc =
     drain_cancel table q acc
 ;;
 
-let mark_ready watcher ready =
-  if Lev.Io.Event.Set.mem ready Read then watcher.read_ready <- true;
-  if Lev.Io.Event.Set.mem ready Write then watcher.write_ready <- true
-;;
-
 let compare_timers (a : timer) (b : timer) =
   match Time.compare a.deadline b.deadline with
   | Eq -> Task_id.compare a.id b.id
@@ -108,16 +103,19 @@ let service_waiters waiters fd fills =
 ;;
 
 let service_ready_watchers_locked t fills =
-  List.fold_left (Table.to_list t.watchers) ~init:fills ~f:(fun fills (fd, watcher) ->
-    let fills =
-      if watcher.read_ready then service_waiters t.readers fd fills else fills
-    in
-    let fills =
-      if watcher.write_ready then service_waiters t.writers fd fills else fills
-    in
-    watcher.read_ready <- false;
-    watcher.write_ready <- false;
-    fills)
+  match t.ready_fds with
+  | [] -> fills
+  | ready_fds ->
+    t.ready_fds <- [];
+    List.fold_left ready_fds ~init:fills ~f:(fun fills (fd, ready) ->
+      let fills =
+        if Lev.Io.Event.Set.mem ready Read
+        then service_waiters t.readers fd fills
+        else fills
+      in
+      if Lev.Io.Event.Set.mem ready Write
+      then service_waiters t.writers fd fills
+      else fills)
 ;;
 
 let service_ready_timers_locked t fills =
@@ -134,18 +132,14 @@ let service_ready_timers_locked t fills =
 
 let add_watcher_locked t fd ~read ~write =
   let events = Lev.Io.Event.Set.create ~read ~write () in
-  let watcher_ref = ref None in
   let io =
     Lev.Io.create
-      (fun _ _ ready ->
-         Option.iter !watcher_ref ~f:(fun watcher -> mark_ready watcher ready))
+      (fun _ _ ready -> t.ready_fds <- (fd, ready) :: t.ready_fds)
       (Fd.unsafe_to_unix_file_descr fd)
       events
   in
-  let watcher = { io; events; read_ready = false; write_ready = false } in
-  watcher_ref := Some watcher;
   Lev.Io.start io t.loop;
-  Table.add_exn t.watchers fd watcher
+  Table.add_exn t.watchers fd { io; events }
 ;;
 
 let sync_watchers_locked t =
@@ -253,6 +247,7 @@ let destroy_loop_resources_locked t =
           List.iter (Table.to_list t.timers) ~f:(fun (id, timer) ->
             retire_timer t id timer))
       ; (fun () ->
+          t.ready_fds <- [];
           t.ready_timers <- [];
           Table.clear t.readers;
           Table.clear t.writers;
@@ -354,6 +349,7 @@ let create scheduler_queue =
     ; loop
     ; wakeup
     ; watchers
+    ; ready_fds = []
     ; timers = Table.create (module Task_id) 16
     ; ready_timers = []
     ; thread = None

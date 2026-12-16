@@ -5,8 +5,6 @@ module Async_io = struct
   type watcher =
     { io : Lev.Io.t
     ; mutable events : Lev.Io.Event.Set.t
-    ; mutable read_ready : bool
-    ; mutable write_ready : bool
     }
 
   type 'a or_cancel = ('a, [ `Cancelled | `Exn of exn ]) result
@@ -25,6 +23,7 @@ module Async_io = struct
     ; loop : Lev.Loop.t
     ; wakeup : Lev.Async.t
     ; watchers : (Fd.t, watcher) Table.t
+    ; mutable ready_fds : (Fd.t * Lev.Io.Event.Set.t) list
     ; timers : (Task_id.t, timer) Table.t
     ; mutable ready_timers : timer list
     ; mutable thread : Thread.t option

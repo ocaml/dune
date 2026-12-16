@@ -86,9 +86,6 @@ static void setup_syserr_cb(void) {}
 #define Ev_cleanup_val(v) *(struct ev_cleanup **)Data_custom_val(v)
 #define Ev_loop_val(v) *(struct ev_loop **)Data_custom_val(v)
 
-#define Cb_for(__t)                                                            \
-  (void (*)(struct ev_loop *, struct __t *, int)) lev_watcher_cb
-
 #define DEF_CONST(__name, __value)                                             \
   CAMLprim value __name(value v_unit) {                                        \
     CAMLparam1(v_unit);                                                        \
@@ -425,8 +422,25 @@ static void lev_io_cb(EV_P_ ev_io *w, int revents) {
 }
 
 static void lev_watcher_cb(EV_P_ ev_watcher *w, int revents) {
+  (void)EV_A;
+  (void)revents;
   caml_callback((value)w->data, Val_unit);
 }
+
+#define DEF_WATCHER_CB(__name)                                                 \
+  static void lev_##__name##_cb(EV_P_ ev_##__name *w, int revents) {           \
+    lev_watcher_cb(EV_A_(ev_watcher *) w, revents);                            \
+  }
+
+DEF_WATCHER_CB(timer)
+DEF_WATCHER_CB(periodic)
+DEF_WATCHER_CB(cleanup)
+DEF_WATCHER_CB(async)
+DEF_WATCHER_CB(check)
+DEF_WATCHER_CB(prepare)
+DEF_WATCHER_CB(idle)
+DEF_WATCHER_CB(signal)
+DEF_WATCHER_CB(embed)
 
 static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
   // TODO do we need this?
@@ -502,7 +516,7 @@ CAMLprim value lev_timer_create(value v_cb, value v_after, value v_repeat) {
   CAMLparam3(v_cb, v_after, v_repeat);
   CAMLlocal2(v_timer, v_cb_applied);
   ev_timer *timer = caml_stat_alloc(sizeof(ev_timer));
-  ev_timer_init(timer, Cb_for(ev_timer), lev_span_to_seconds(v_after),
+  ev_timer_init(timer, lev_timer_cb, lev_span_to_seconds(v_after),
                 lev_span_to_seconds(v_repeat));
   v_timer = caml_alloc_custom(&watcher_ops, sizeof(struct ev_timer *), 0, 1);
   Ev_timer_val(v_timer) = timer;
@@ -532,7 +546,7 @@ CAMLprim value lev_periodic_create_regular(value v_cb, value v_offset,
   CAMLparam3(v_cb, v_offset, v_interval);
   CAMLlocal2(v_periodic, v_cb_applied);
   ev_periodic *periodic = caml_stat_alloc(sizeof(ev_periodic));
-  ev_periodic_init(periodic, Cb_for(ev_periodic), lev_time_to_seconds(v_offset),
+  ev_periodic_init(periodic, lev_periodic_cb, lev_time_to_seconds(v_offset),
                    lev_span_to_seconds(v_interval), NULL);
   v_periodic =
       caml_alloc_custom(&watcher_ops, sizeof(struct ev_periodic *), 0, 1);
@@ -583,7 +597,7 @@ CAMLprim value lev_periodic_destroy(value v_w) {
     CAMLparam1(v_cb);                                                          \
     CAMLlocal2(v_w, v_cb_applied);                                             \
     ev_##__name *w = caml_stat_alloc(sizeof(ev_##__name));                     \
-    ev_##__name##_init(w, Cb_for(ev_##__name));                                \
+    ev_##__name##_init(w, lev_##__name##_cb);                                  \
     v_w = caml_alloc_custom(&watcher_ops, sizeof(struct ev_##__name *), 0, 1); \
     Ev_val(ev_##__name, v_w) = w;                                              \
     v_cb_applied = caml_callback(v_cb, v_w);                                   \
@@ -667,7 +681,7 @@ CAMLprim value lev_signal_create(value v_cb, value v_signal) {
   CAMLlocal2(v_w, v_cb_applied);
   ev_signal *w = caml_stat_alloc(sizeof(ev_signal));
   int signal = caml_convert_signal_number(Int_val(v_signal));
-  ev_signal_init(w, Cb_for(ev_signal), signal);
+  ev_signal_init(w, lev_signal_cb, signal);
   v_w = caml_alloc_custom(&watcher_ops, sizeof(struct ev_signal *), 0, 1);
   Ev_val(ev_signal, v_w) = w;
   v_cb_applied = caml_callback(v_cb, v_w);
@@ -706,7 +720,7 @@ CAMLprim value lev_embed_create_manual(value v_cb, value v_loop) {
   CAMLlocal2(v_w, v_cb_applied);
   struct ev_loop *loop = Ev_loop_val(v_loop);
   ev_embed *w = caml_stat_alloc(sizeof(ev_embed));
-  ev_embed_init(w, Cb_for(ev_embed), loop);
+  ev_embed_init(w, lev_embed_cb, loop);
   v_w = caml_alloc_custom(&watcher_ops, sizeof(struct ev_embed *), 0, 1);
   Ev_val(ev_embed, v_w) = w;
   v_cb_applied = caml_callback(v_cb, v_w);

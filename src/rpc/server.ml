@@ -457,9 +457,9 @@ module H = struct
 
   (* TODO catch and convert dispatch users *)
 
-  let dispatch_notification (type a) (session : a Session.t) meth_ n =
+  let dispatch_notification (type a) (session : a Session.t) (n : Call.t) =
     let kind = Notification in
-    Event.emit (Message { kind; meth_; stage = `Start }) (Session.id session);
+    Event.emit (Message { kind; meth_ = n.method_; stage = `Start }) (Session.id session);
     let+ result = V.Handler.handle_notification session.handler session n in
     let () =
       match result with
@@ -475,12 +475,12 @@ module H = struct
           ]
       | Ok r -> r
     in
-    Event.emit (Message { kind; meth_; stage = `Stop }) (Session.id session)
+    Event.emit (Message { kind; meth_ = n.method_; stage = `Stop }) (Session.id session)
   ;;
 
-  let dispatch_request (type a) (session : a Session.t) meth_ r id =
+  let dispatch_request (type a) (session : a Session.t) (r : Call.t) id =
     let kind = Request id in
-    Event.emit (Message { kind; meth_; stage = `Start }) (Session.id session);
+    Event.emit (Message { kind; meth_ = r.method_; stage = `Start }) (Session.id session);
     let () = Session.Stage1.request_started session.base (id, r) in
     Fiber.finalize_now
       (fun () ->
@@ -509,7 +509,9 @@ module H = struct
                      ~payload
                      ()))
          in
-         Event.emit (Message { kind; meth_; stage = `Stop }) (Session.id session);
+         Event.emit
+           (Message { kind; meth_ = r.method_; stage = `Stop })
+           (Session.id session);
          match response with
          | `Cancelled -> Fiber.return ()
          | `Response response ->
@@ -539,9 +541,9 @@ module H = struct
              match message with
              | Response resp -> Session.Stage1.response session.base resp
              | Notification n ->
-               dispatch_in_pool (fun () -> dispatch_notification session n.method_ n)
+               dispatch_in_pool (fun () -> dispatch_notification session n)
              | Request (id, r) ->
-               dispatch_in_pool (fun () -> dispatch_request session r.method_ r id)
+               dispatch_in_pool (fun () -> dispatch_request session r id)
            in
            loop ())
     in

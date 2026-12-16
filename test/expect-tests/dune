@@ -15,10 +15,12 @@
   stdune
   targets
   dune_util
+  dune_trace
   dune_engine
   dune_scheduler
   dune_threaded_console
   dune_rules
+  install
   source
   fiber
   dune_lang

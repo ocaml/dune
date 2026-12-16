@@ -30,3 +30,7 @@ val fetch_git
   -> target:Path.t
   -> url:Loc.t * OpamUrl.t
   -> (unit, failure) result Fiber.t
+
+module For_tests : sig
+  val resolve_symlinks_in : Path.t -> unit
+end

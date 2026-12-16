@@ -34,3 +34,31 @@ val child_pids : t -> Pid.t option
 
 val shutdown : t -> unit
 val add_watch : t -> Path.t -> (unit, [ `Does_not_exist ]) result
+
+module For_tests : sig
+  module Watch_trie : sig
+    type 'a t
+
+    val empty : 'a t
+    val to_list : 'a t -> (Path.External.t * 'a) list
+
+    type 'a add =
+      | Under_existing_node
+      | Inserted of
+          { new_t : 'a t
+          ; removed : (Path.External.t * 'a) list
+          }
+
+    val add : 'a t -> Path.External.t -> 'a Lazy.t -> 'a add
+  end
+
+  val create_should_exclude_predicate : watch_exclusions:string list -> string -> bool
+  val parent_directory : Path.External.t -> Path.External.t option
+
+  val fsevents_standard_event
+    :  should_exclude:(string -> bool)
+    -> action:Fsevents.Event.Action.t
+    -> kind:Fsevents.Event.Kind.t
+    -> Path.t
+    -> Event.File_watcher_event.t option
+end

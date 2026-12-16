@@ -45,4 +45,5 @@ module Fs = Fs
 module For_tests = struct
   module Debouncer = Debouncer
   module Dtemp = Dtemp
+  module Workspace_cache = Workspace_cache
 end

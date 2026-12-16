@@ -19,6 +19,7 @@
   fiber
   http
   opam_core
+  re
   threads.posix
   unix
   xdg

@@ -113,34 +113,26 @@ let task t ~f =
   |> List.iter ~f:Thread.join
 ;;
 
-let%expect_test "failed task updates worker accounting" =
-  let t = create ~min_workers:0 ~max_workers:1 in
-  t.running <- 1;
-  Mutex.lock t.mutex;
-  (match run_task t (fun () -> raise Exit) with
-   | () -> Code_error.raise "run_task unexpectedly returned" []
-   | exception Code_error.E _ -> ());
-  Printf.printf "running: %d\n" t.running;
-  Printf.printf "dead: %d\n" (List.length t.dead);
-  Printf.printf "mutex unlocked: %b\n" (Mutex.try_lock t.mutex);
-  Mutex.unlock t.mutex;
-  [%expect
-    {|
-    running: 0
-    dead: 1
-    mutex unlocked: true |}]
-;;
+module For_tests = struct
+  let run_failing_task ~min_workers ~max_workers =
+    let t = create ~min_workers ~max_workers in
+    t.running <- 1;
+    Mutex.lock t.mutex;
+    (match run_task t (fun () -> raise Exit) with
+     | () -> Code_error.raise "run_task unexpectedly returned" []
+     | exception Code_error.E _ -> ());
+    let mutex_unlocked = Mutex.try_lock t.mutex in
+    if mutex_unlocked then Mutex.unlock t.mutex;
+    t.running, List.length t.dead, mutex_unlocked
+  ;;
 
-let%expect_test "queued work beyond idle capacity needs a worker" =
-  let t = create ~min_workers:0 ~max_workers:2 in
-  t.idle <- 1;
-  t.running <- 1;
-  Queue.push t.tasks (fun () -> ());
-  Printf.printf "one task: %b\n" (needs_worker t);
-  Queue.push t.tasks (fun () -> ());
-  Printf.printf "two tasks: %b\n" (needs_worker t);
-  [%expect
-    {|
-    one task: false
-    two tasks: true |}]
-;;
+  let needs_worker_after_queued ~min_workers ~max_workers ~idle ~running ~queued =
+    let t = create ~min_workers ~max_workers in
+    t.idle <- idle;
+    t.running <- running;
+    for _ = 1 to queued do
+      Queue.push t.tasks (fun () -> ())
+    done;
+    needs_worker t
+  ;;
+end

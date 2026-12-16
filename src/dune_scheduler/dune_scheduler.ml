@@ -8,6 +8,7 @@ module For_tests = struct
   module Inotify = Inotify
   module Fsevents = Fsevents
   module Fswatch_win = Fswatch_win
+  module Thread_pool = Thread_pool
   module Thread_safe_channel = Thread_safe_channel
   module Types = Types
 end

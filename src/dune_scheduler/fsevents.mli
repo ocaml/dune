@@ -39,6 +39,7 @@ module Event : sig
       (** non-specific directory event. all descendants of this directory are
           invalidated *)
 
+    val repr : t Repr.t
     val to_dyn : t -> Dyn.t
   end
 
@@ -55,11 +56,16 @@ module Event : sig
       (** multiple actions merged into one by debouncing or an uninformative
           "rename". inspect the FS to see what happened *)
 
+    val repr : t Repr.t
     val to_dyn : t -> Dyn.t
   end
 
   (** [action t] describes the action occurred to [path t] *)
   val action : t -> Action.t
+
+  module For_tests : sig
+    val decode_flag_examples : unit -> (string * Action.t * Kind.t) list
+  end
 end
 
 (** the type of fsevents watcher *)

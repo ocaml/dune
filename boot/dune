@@ -6,7 +6,6 @@
   ../dune-project
   (package csexp)
   (package pp)
-  (package ppx_expect)
   (package re)
   (source_tree ../bin)
   (source_tree ../src)

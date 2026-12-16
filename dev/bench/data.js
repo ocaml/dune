@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797356776856,
+  "lastUpdate": 1797385730842,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732699,6 +732699,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.9188358583266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2171fca97345281f5a02c3f14c09565acdf251ca",
+          "message": "refactor(dune-rpc): validate client handler state transitions (#18098)\n\nEncapsulate the client's incoming handler_state in a Handler_state\nmodule with an explicit transition validator so only the legal state\ntransitions are permitted:\n\n  Pending     -> Initialized\n  Pending     -> Closed\n  Initialized -> Closed\n  Closed      -> Closed\n\nAny invalid transition (such as Closed -> Initialized or\nInitialized -> Initialized) raises Code_error instead of silently\ncorrupting state.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T09:40:12+08:00",
+          "tree_id": "0fc16c22477cb3d5b0fb04ece44e6cf02aafd0eb",
+          "url": "https://github.com/ocaml/dune/commit/2171fca97345281f5a02c3f14c09565acdf251ca"
+        },
+        "date": 1797385356752,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.08180088282,
             "unit": "seconds"
           }
         ]

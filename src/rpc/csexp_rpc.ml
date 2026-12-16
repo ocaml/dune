@@ -347,45 +347,73 @@ module Server = struct
   module Id = Server_id
 
   module Transport = struct
+    type state =
+      [ `Running
+      | `Stopping
+      | `Stopped
+      ]
+
     type t =
       { sockets : (Unix.sockaddr * Fd.t) list
       ; mutable task : (Fd.t * Unix.sockaddr) Async_io.Task.t option
-      ; mutable running : bool
+      ; mutable state : state
       ; closed : unit Fiber.Ivar.t
       }
+
+    let state_name = function
+      | `Running -> "Running"
+      | `Stopping -> "Stopping"
+      | `Stopped -> "Stopped"
+    ;;
+
+    let transition t next =
+      match t.state, next with
+      | `Running, `Stopping | `Stopping, `Stopped -> t.state <- next
+      | from, to_ ->
+        Code_error.raise
+          "invalid transport state transition"
+          [ "from", Dyn.string (state_name from); "to", Dyn.string (state_name to_) ]
+    ;;
 
     let create sockets ~backlog =
       List.iter sockets ~f:(fun (_, fd) ->
         Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
-      { sockets; task = None; running = true; closed = Fiber.Ivar.create () }
+      { sockets; task = None; state = `Running; closed = Fiber.Ivar.create () }
     ;;
 
     let stop t =
       let* () = Fiber.return () in
-      match t.running with
-      | false -> Fiber.Ivar.read t.closed
-      | true ->
-        t.running <- false;
-        let* () =
-          match t.task with
-          | None -> Fiber.return ()
-          | Some task ->
-            t.task <- None;
-            let* () = Async_io.Task.cancel task in
-            let+ (_ : (Fd.t * Unix.sockaddr, [ `Cancelled | `Exn of exn ]) result) =
-              Async_io.Task.await task
-            in
-            ()
-        in
-        let* () = Fiber.parallel_iter t.sockets ~f:close_bound_socket in
-        Fiber.Ivar.fill t.closed ()
+      match t.state with
+      | `Stopped -> Fiber.return ()
+      | `Stopping -> Fiber.Ivar.read t.closed
+      | `Running ->
+        transition t `Stopping;
+        Fiber.finalize
+          (fun () ->
+             let* () =
+               match t.task with
+               | None -> Fiber.return ()
+               | Some task ->
+                 t.task <- None;
+                 let* () = Async_io.Task.cancel task in
+                 let+ (_ : (Fd.t * Unix.sockaddr, [ `Cancelled | `Exn of exn ]) result) =
+                   Async_io.Task.await task
+                 in
+                 ()
+             in
+             Fiber.parallel_iter t.sockets ~f:close_bound_socket)
+          ~finally:(fun () ->
+            transition t `Stopped;
+            Fiber.Ivar.fill t.closed ())
     ;;
 
     let rec accept t =
       let* () = Fiber.return () in
-      match t.running with
-      | false -> Fiber.return (Ok None)
-      | true ->
+      match t.state with
+      | `Stopping | `Stopped -> Fiber.return (Ok None)
+      | `Running ->
+        if Option.is_some t.task
+        then Code_error.raise "concurrent Csexp_rpc.Server.Transport.accept" [];
         let task =
           Async_io.ready_one t.sockets `Read ~f:(fun _ fd ->
             let fd, sockaddr =
@@ -409,18 +437,43 @@ module Server = struct
            let+ () = stop t in
            Ok None
          | Ok (fd, _) ->
-           if not t.running
-           then (
-             Fd.close fd;
-             Fiber.return (Ok None))
-           else Fiber.return (Ok (Some fd)))
+           (match t.state with
+            | `Stopping | `Stopped ->
+              Fd.close fd;
+              Fiber.return (Ok None)
+            | `Running -> Fiber.return (Ok (Some fd))))
     ;;
   end
 
+  type state =
+    [ `Listening of Transport.t
+    | `Serving of Transport.t
+    | `Closing of unit Fiber.Ivar.t
+    | `Closed
+    ]
+
   type t =
     { id : Id.t
-    ; mutable state : [ `Listening of Transport.t | `Serving of Transport.t | `Closed ]
+    ; mutable state : state
     }
+
+  let state_name = function
+    | `Listening _ -> "Listening"
+    | `Serving _ -> "Serving"
+    | `Closing _ -> "Closing"
+    | `Closed -> "Closed"
+  ;;
+
+  let transition t next =
+    match t.state, next with
+    | `Listening _, `Serving _
+    | (`Listening _ | `Serving _), `Closing _
+    | `Closing _, `Closed -> t.state <- next
+    | from, to_ ->
+      Code_error.raise
+        "invalid csexp rpc server state transition"
+        [ "from", Dyn.string (state_name from); "to", Dyn.string (state_name to_) ]
+  ;;
 
   let create sockaddrs ~backlog =
     let bound = ref [] in
@@ -461,10 +514,11 @@ module Server = struct
     let transport =
       match t.state with
       | `Closed -> Code_error.raise "already closed" []
+      | `Closing _ -> Code_error.raise "already closing" []
       | `Serving _ -> Code_error.raise "already running" []
       | `Listening transport -> transport
     in
-    t.state <- `Serving transport;
+    transition t (`Serving transport);
     let loop () =
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Start None);
@@ -488,13 +542,19 @@ module Server = struct
     let* () = Fiber.return () in
     match t.state with
     | `Closed -> Fiber.return ()
+    | `Closing closed -> Fiber.Ivar.read closed
     | `Listening transport | `Serving transport ->
+      let closed = Fiber.Ivar.create () in
+      transition t (`Closing closed);
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
-      let+ () = Transport.stop transport in
-      t.state <- `Closed;
-      Dune_trace.emit Rpc (fun () ->
-        Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop)
+      Fiber.finalize
+        (fun () -> Transport.stop transport)
+        ~finally:(fun () ->
+          transition t `Closed;
+          Dune_trace.emit Rpc (fun () ->
+            Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop);
+          Fiber.Ivar.fill closed ())
   ;;
 
   let socket_name ((addr, fd) : Unix.sockaddr * Fd.t) =
@@ -507,7 +567,7 @@ module Server = struct
     match t.state with
     | `Listening { Transport.sockets; _ } | `Serving { Transport.sockets; _ } ->
       List.map ~f:socket_name sockets
-    | `Closed -> Code_error.raise "server is already closed" []
+    | `Closing _ | `Closed -> Code_error.raise "server is already closed" []
   ;;
 end
 

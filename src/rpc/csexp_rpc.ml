@@ -475,24 +475,25 @@ module Server = struct
         Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
         |> Fd.unsafe_of_unix_file_descr
       in
-      let in_bound = ref false in
-      Exn.protect
-        ~finally:(fun () -> if not !in_bound then Fd.close fd)
-        ~f:(fun () ->
-          Fd.set_nonblock fd;
-          (match (sockaddr : Unix.sockaddr) with
-           | ADDR_UNIX _ -> ()
-           | ADDR_INET _ ->
-             Unix.setsockopt (Fd.unsafe_to_unix_file_descr fd) Unix.SO_REUSEADDR true);
-          Socket.bind fd sockaddr;
-          bound := (sockaddr, fd) :: !bound;
-          in_bound := true;
-          fd)
+      match
+        Fd.set_nonblock fd;
+        (match (sockaddr : Unix.sockaddr) with
+         | ADDR_UNIX _ -> ()
+         | ADDR_INET _ ->
+           Unix.setsockopt (Fd.unsafe_to_unix_file_descr fd) Unix.SO_REUSEADDR true);
+        Socket.bind fd sockaddr
+      with
+      | () ->
+        bound := (sockaddr, fd) :: !bound;
+        sockaddr, fd
+      | exception exn ->
+        Fd.close fd;
+        raise exn
     in
     try
       Exn.protect ~finally:cleanup ~f:(fun () ->
-        let fds = List.map sockaddrs ~f:bind_socket in
-        let transport = Transport.create (List.combine sockaddrs fds) ~backlog in
+        let sockets = List.map sockaddrs ~f:bind_socket in
+        let transport = Transport.create sockets ~backlog in
         bound := [];
         Ok { id = Id.gen (); state = `Listening transport })
     with

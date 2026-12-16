@@ -147,7 +147,7 @@
             sphinx-design
             myst-parser
           ];
-          testDeps = import ./nix/test-deps.nix { inherit pkgs ocamlformat; };
+          testDeps = import ./nix/test-deps.nix { inherit pkgs; };
           shardNames = builtins.attrNames testDeps.shards;
           sourceDune = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
           makeDuneDevShellWith =
@@ -158,7 +158,6 @@
                 INSIDE_NIX
                 sourceDune
                 ;
-              ocamlformat = pkgs.ocamlPackages.${ocamlformatAttr};
             };
           makeDuneDevShell = makeDuneDevShellWith pkgs;
           defaultShell = {
@@ -176,6 +175,7 @@
                 spawn
                 uutf
               ])
+              ++ [ ocamlformat ]
               ++ docInputs
               ++ [ pkgs.python3.pkgs.sphinx-autobuild ];
             meta.description = ''
@@ -246,7 +246,7 @@
             with pkgs;
             mkShell {
               inherit INSIDE_NIX;
-              nativeBuildInputs = [ nodejs-slim ] ++ lib.remove ocamlformat testDeps.core.nativeBuildInputs;
+              nativeBuildInputs = [ nodejs-slim ] ++ testDeps.core.nativeBuildInputs;
               meta.description = ''
                 provides a shell with just `opam` and minimal (external)
                 dependencies to run the testsuite.";

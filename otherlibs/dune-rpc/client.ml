@@ -816,77 +816,59 @@ struct
              | Error e -> raise (Abort (Invalid_session e))
              | Ok message -> message))
     in
+    let handshake () =
+      let request_or_raise id call =
+        let+ res = request_untyped client (id, call) in
+        match no_cancel_raise_connection_dead id res with
+        | Ok sexp -> sexp
+        | Error e -> raise (Response.Error.E e)
+      in
+      let decode conv sexp =
+        match Conv.of_sexp ~version:initialize.dune_version conv sexp with
+        | Ok x -> x
+        | Error e -> raise (Abort (Invalid_session e))
+      in
+      let* init_resp =
+        request_or_raise initialize_id (Initialize.Request.to_call initialize)
+      in
+      let (_ : Initialize.Response.t) = decode Initialize.Response.sexp init_resp in
+      let supported_versions =
+        V.Builder.registered_procedures builder
+        |> Version_negotiation.Request.create
+        |> Version_negotiation.Request.to_call
+      in
+      let* menu_resp = request_or_raise version_menu_id supported_versions in
+      let (Selected methods) = decode Version_negotiation.Response.sexp menu_resp in
+      match Menu.of_list methods with
+      | Ok menu -> Fiber.return menu
+      | Error (method_, a, b) ->
+        terminate_with_error
+          client
+          "server responded with invalid version menu"
+          [ "duplicated", Dyn.Tuple [ Method.Name.to_dyn method_; Dyn.Int a; Dyn.Int b ] ]
+    in
     let run () =
       Fiber.finalize
         (fun () ->
-           let* init =
-             let initialize = Initialize.Request.to_call initialize in
-             let+ res = request_untyped client (initialize_id, initialize) in
-             no_cancel_raise_connection_dead initialize_id res
+           let* menu = handshake () in
+           let handler =
+             V.Builder.to_handler
+               builder
+               ~menu
+               ~session_version:client.initialize.dune_version
            in
-           match init with
-           | Error e -> raise (Response.Error.E e)
-           | Ok csexp ->
-             let* menu =
-               match
-                 Conv.of_sexp
-                   ~version:initialize.dune_version
-                   Initialize.Response.sexp
-                   csexp
-               with
-               | Error e -> raise (Abort (Invalid_session e))
-               | Ok _resp ->
-                 let supported_versions =
-                   let request =
-                     Version_negotiation.Request.create
-                       (V.Builder.registered_procedures builder)
-                   in
-                   Version_negotiation.Request.to_call request
-                 in
-                 let* resp =
-                   request_untyped client (version_menu_id, supported_versions)
-                 in
-                 (* we don't allow cancelling negotiation *)
-                 (match no_cancel_raise_connection_dead version_menu_id resp with
-                  | Error e -> raise (Response.Error.E e)
-                  | Ok sexp ->
-                    (match
-                       Conv.of_sexp
-                         ~version:initialize.dune_version
-                         Version_negotiation.Response.sexp
-                         sexp
-                     with
-                     | Error e -> raise (Abort (Invalid_session e))
-                     | Ok (Selected methods) ->
-                       (match Menu.of_list methods with
-                        | Ok m -> Fiber.return m
-                        | Error (method_, a, b) ->
-                          terminate_with_error
-                            client
-                            "server responded with invalid version menu"
-                            [ ( "duplicated"
-                              , Dyn.Tuple
-                                  [ Method.Name.to_dyn method_; Dyn.Int a; Dyn.Int b ] )
-                            ])))
-             in
-             let handler =
-               V.Builder.to_handler
-                 builder
-                 ~menu
-                 ~session_version:client.initialize.dune_version
-             in
-             (match client.state with
-              | Terminated (`Exn _) -> Fiber.return None
-              | Terminated `Connection_dead ->
-                raise
-                  (Response.Error.E
-                     (connection_dead_error
-                        ~message:"connection terminated before session started"
-                        ()))
-              | Running ->
-                let* () = Handler_state.initialize client.handler handler in
-                let+ res = f client in
-                Some res))
+           match client.state with
+           | Terminated (`Exn _) -> Fiber.return None
+           | Terminated `Connection_dead ->
+             raise
+               (Response.Error.E
+                  (connection_dead_error
+                     ~message:"connection terminated before session started"
+                     ()))
+           | Running ->
+             let* () = Handler_state.initialize client.handler handler in
+             let+ res = f client in
+             Some res)
         ~finally:(fun () -> terminate client `Connection_dead)
     in
     let+ res = Fiber.fork_and_join_unit (fun () -> read_packets client packets) run in

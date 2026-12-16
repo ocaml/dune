@@ -70,15 +70,6 @@ let maybe_cancel table fd acc =
     drain_cancel table q acc
 ;;
 
-let add_desired desired fd event =
-  let events =
-    match Table.find desired fd with
-    | None -> Lev.Io.Event.Set.create ()
-    | Some events -> events
-  in
-  Table.set desired fd (Lev.Io.Event.Set.add events event)
-;;
-
 let mark_ready watcher ready =
   if Lev.Io.Event.Set.mem ready Read then watcher.read_ready <- true;
   if Lev.Io.Event.Set.mem ready Write then watcher.write_ready <- true
@@ -141,7 +132,8 @@ let service_ready_timers_locked t fills =
       service_ready_timer t timer fills)
 ;;
 
-let add_watcher_locked t fd events =
+let add_watcher_locked t fd ~read ~write =
+  let events = Lev.Io.Event.Set.create ~read ~write () in
   let watcher_ref = ref None in
   let io =
     Lev.Io.create
@@ -174,19 +166,11 @@ let sync_watchers_locked t =
         Lev.Io.start watcher.io t.loop;
         watcher.events <- events);
       true));
-  let desired = Table.create (module Fd) 16 in
-  List.iter (Table.keys t.readers) ~f:(fun fd -> add_desired desired fd Read);
-  List.iter (Table.keys t.writers) ~f:(fun fd -> add_desired desired fd Write);
-  List.iter (Table.keys desired) ~f:(fun fd ->
-    match Table.find t.watchers fd with
-    | Some _ -> ()
-    | None ->
-      let events =
-        match Table.find desired fd with
-        | Some events -> events
-        | None -> assert false
-      in
-      add_watcher_locked t fd events)
+  Table.iteri t.readers ~f:(fun fd _ ->
+    if not (Table.mem t.watchers fd)
+    then add_watcher_locked t fd ~read:true ~write:(Table.mem t.writers fd));
+  Table.iteri t.writers ~f:(fun fd _ ->
+    if not (Table.mem t.watchers fd) then add_watcher_locked t fd ~read:false ~write:true)
 ;;
 
 let sync_timers_locked t =

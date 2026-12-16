@@ -62,17 +62,24 @@ let remove_task_from_waiters waiters task =
       if Queue.is_empty new_q then Table.remove waiters fd else Table.set waiters fd new_q)
 ;;
 
-let drain_until_ready fd waiters queue acc =
+type ready_task = Ready_task : ('a, 'label) task * 'label * Fd.t -> ready_task
+
+let pop_ready_task fd waiters queue acc =
   match Queue.pop queue with
   | None -> acc
   | Some (Task (task, label)) ->
+    task.status <- `Filled;
+    remove_task_from_waiters waiters task;
+    Ready_task (task, label, fd) :: acc
+;;
+
+let run_ready_tasks ready_tasks fills =
+  List.fold_left ready_tasks ~init:fills ~f:(fun fills (Ready_task (task, label, fd)) ->
     let result =
       try Ok (task.job label fd) with
       | exn -> Error (`Exn exn)
     in
-    task.status <- `Filled;
-    remove_task_from_waiters waiters task;
-    Fiber.Fill (task.ivar, result) :: acc
+    Fiber.Fill (task.ivar, result) :: fills)
 ;;
 
 let rec drain_cancel waiters q acc =
@@ -125,13 +132,13 @@ let start_timer_locked t ({ after; _ } as timer : timer) =
   Lev.Timer.start watcher t.loop
 ;;
 
-let service_waiters waiters fd fills =
+let pop_ready_waiters waiters fd ready_tasks =
   match Table.find waiters fd with
-  | None -> fills
+  | None -> ready_tasks
   | Some q ->
-    let fills = drain_until_ready fd waiters q fills in
+    let ready_tasks = pop_ready_task fd waiters q ready_tasks in
     if Queue.is_empty q then Table.remove waiters fd;
-    fills
+    ready_tasks
 ;;
 
 let timers_by_wakeup_order t =
@@ -142,17 +149,21 @@ let timers_by_wakeup_order t =
     | order -> order)
 ;;
 
-let service_ready_watchers_locked t fills =
-  List.fold_left (Table.to_list t.watchers) ~init:fills ~f:(fun fills (fd, watcher) ->
-    let fills =
-      if watcher.read_ready then service_waiters t.readers fd fills else fills
+let pop_ready_watchers_locked t =
+  List.fold_left (Table.to_list t.watchers) ~init:[] ~f:(fun ready_tasks (fd, watcher) ->
+    let ready_tasks =
+      if watcher.read_ready
+      then pop_ready_waiters t.readers fd ready_tasks
+      else ready_tasks
     in
-    let fills =
-      if watcher.write_ready then service_waiters t.writers fd fills else fills
+    let ready_tasks =
+      if watcher.write_ready
+      then pop_ready_waiters t.writers fd ready_tasks
+      else ready_tasks
     in
     watcher.read_ready <- false;
     watcher.write_ready <- false;
-    fills)
+    ready_tasks)
 ;;
 
 let service_ready_timers_locked t fills =
@@ -317,20 +328,21 @@ let start ~name t =
     let rec loop () =
       ignore
         (Lev.Loop.run t.loop Lev.Loop.Once : [ `No_more_active_watchers | `Otherwise ]);
-      let shutting_down, fills =
+      let shutting_down, fills, ready_tasks =
         Mutex.protect t.mutex (fun () ->
           let fills = process_closures_locked t [] in
           if t.shutting_down
-          then true, fills
+          then true, fills, []
           else (
-            let fills = service_ready_watchers_locked t fills in
+            let ready_tasks = pop_ready_watchers_locked t in
             let fills = service_ready_timers_locked t fills in
             sync_watchers_locked t;
             sync_timers_locked t;
             destroy_retired_watchers_locked t;
             destroy_retired_timers_locked t;
-            false, fills))
+            false, fills, ready_tasks))
       in
+      let fills = run_ready_tasks ready_tasks fills in
       Event.Queue.send_worker_tasks_completed t.scheduler_queue fills;
       if not shutting_down then loop ()
     in

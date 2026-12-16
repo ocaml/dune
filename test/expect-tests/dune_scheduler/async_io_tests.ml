@@ -365,7 +365,7 @@ let%expect_test "ready callback runs without holding async_io mutex" =
       | Ok () -> print_endline "ready callback ran without holding mutex"
       | Error _ -> assert false)
    | Error _ -> assert false);
-  [%expect {| BUG: ready callback ran while holding mutex |}]
+  [%expect {| ready callback ran without holding mutex |}]
 ;;
 
 let%expect_test "callback exception is returned as Error Exn" =

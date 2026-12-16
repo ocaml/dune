@@ -141,7 +141,7 @@ module Handler : sig
     -> diff:(last:'state option -> now:'state -> 'diff)
     -> unit
 
-  type registered_procedures =
+  type registered_procedures = Versioned_intf.registered_procedures =
     { requests : (Method.Name.t * Method.Version.t list) list
     ; notifications : (Method.Name.t * Method.Version.t list) list
     }

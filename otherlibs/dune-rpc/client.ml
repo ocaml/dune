@@ -344,6 +344,23 @@ struct
     raise exn
   ;;
 
+  let write_packets t packets =
+    let* res = Chan.write t.chan packets in
+    match res with
+    | `Ok -> Fiber.return `Ok
+    | `Exn exn ->
+      let+ () = terminate t (`Exn exn) in
+      `Closed
+    | `Closed ->
+      let+ () = terminate t `Connection_dead in
+      `Closed
+  ;;
+
+  let write_packets_unit t packets =
+    let+ (_ : [ `Ok | `Closed ]) = write_packets t packets in
+    ()
+  ;;
+
   let create ~chan ~initialize ~on_preemptive_abort =
     let requests = Table.create (module Id) 16 in
     { chan
@@ -385,13 +402,7 @@ struct
     match prepare_request' conn (id, req) with
     | Error e -> Fiber.return (`Completed (Error e))
     | Ok ivar ->
-      let* res = Chan.write conn.chan [ Request (id, req) ] in
-      let* () =
-        match res with
-        | `Ok -> Fiber.return ()
-        | `Exn exn -> terminate conn (`Exn exn)
-        | `Closed -> terminate conn `Connection_dead
-      in
+      let* () = write_packets_unit conn [ Request (id, req) ] in
       Fiber.Ivar.read ivar
   ;;
 
@@ -470,20 +481,11 @@ struct
   let notification (type a) t (stg : a Versioned.notification) (n : a) =
     let* () = Fiber.return () in
     let call = encode_notification t stg n in
-    let payload = Conv.to_sexp (Conv.record Call.fields) call in
-    let* res = Chan.write t.chan [ Notification call ] in
+    let* res = write_packets t [ Notification call ] in
     match res with
     | `Ok -> Fiber.return ()
-    | `Exn exn ->
-      let* () = terminate t (`Exn exn) in
-      raise
-        (Response.Error.E
-           (connection_dead_error
-              ~payload
-              ~message:"connection terminated while sending notification"
-              ()))
     | `Closed ->
-      let* () = terminate t `Connection_dead in
+      let payload = Conv.to_sexp (Conv.record Call.fields) call in
       raise
         (Response.Error.E
            (connection_dead_error
@@ -616,11 +618,7 @@ struct
       let* () = Fiber.return () in
       let pending = List.rev t.pending in
       t.pending <- [];
-      let* res = Chan.write t.client.chan pending in
-      match res with
-      | `Ok -> Fiber.return ()
-      | `Exn exn -> terminate t.client (`Exn exn)
-      | `Closed -> terminate t.client `Connection_dead
+      write_packets_unit t.client pending
     ;;
   end
 
@@ -701,11 +699,7 @@ struct
                           ~message:"unexpected error"
                           ())
                  in
-                 let* res = Chan.write t.chan [ Response (id, result) ] in
-                 (match res with
-                  | `Ok -> Fiber.return ()
-                  | `Closed -> terminate t `Connection_dead
-                  | `Exn exn -> terminate t (`Exn exn)))
+                 write_packets_unit t [ Response (id, result) ])
           | Response (id, response) ->
             (match Table.find t.requests id with
              | Some status ->

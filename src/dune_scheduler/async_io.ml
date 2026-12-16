@@ -214,15 +214,10 @@ let process_closures_locked t fills =
   | to_close ->
     Table.clear t.to_close;
     List.fold_left to_close ~init:fills ~f:(fun fills (fd, request) ->
-      (match Table.find t.watchers fd with
-       | None -> Fd.close fd
-       | Some watcher ->
-         retire_watcher t fd watcher;
-         Fd.close fd);
-      let fills =
-        let fills = maybe_cancel t.readers fd fills in
-        maybe_cancel t.writers fd fills
-      in
+      Option.iter (Table.find t.watchers fd) ~f:(retire_watcher t fd);
+      Fd.close fd;
+      let fills = maybe_cancel t.readers fd fills in
+      let fills = maybe_cancel t.writers fd fills in
       Fiber.Fill (request, ()) :: fills)
 ;;
 

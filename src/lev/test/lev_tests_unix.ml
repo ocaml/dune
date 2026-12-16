@@ -195,6 +195,25 @@ let%expect_test "modify io watcher and preserve watched fd" =
   [%expect {| write |}]
 ;;
 
+let%expect_test "modify active io watcher is rejected" =
+  let left, right = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+  Unix.set_nonblock left;
+  Unix.set_nonblock right;
+  let loop = Loop.create () in
+  let io = Io.create (fun _ _ _ -> ()) left (Io.Event.Set.create ~read:true ()) in
+  Io.start io loop;
+  ignore (Loop.run loop Nowait);
+  (match Io.modify io (Io.Event.Set.create ~write:true ()) with
+   | () -> print_endline "BUG: Io.modify succeeded while active"
+   | exception Invalid_argument _ -> print_endline "rejected active Io.modify");
+  Io.stop io loop;
+  Io.destroy io;
+  Loop.destroy loop;
+  Unix.close left;
+  Unix.close right;
+  [%expect {| BUG: Io.modify succeeded while active |}]
+;;
+
 let%expect_test "stat watcher reports updated file metadata" =
   let path = Stdlib.Filename.temp_file "lev-stat" ".txt" in
   let oc = open_out_bin path in

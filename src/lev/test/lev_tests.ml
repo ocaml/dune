@@ -484,3 +484,27 @@ let%expect_test "loop lifetime guards" =
     stale default handle: Invalid_argument (Lev.Loop: loop has been destroyed)
     re-created default does not revive old handle: Invalid_argument (Lev.Loop: loop has been destroyed) |}]
 ;;
+
+let%expect_test "callback exception preserves Loop.depth and Loop.destroy" =
+  let loop = Loop.create () in
+  let idle = Idle.create (fun _ -> raise Idle) in
+  Idle.start idle loop;
+  (try ignore (Loop.run loop Once) with
+   | Idle -> ());
+  printf "depth after callback exception = %d\n" (Loop.depth loop);
+  Idle.stop idle loop;
+  Idle.destroy idle;
+  let cleanup_loop = Loop.create () in
+  let cleanup = Cleanup.create (fun _ -> raise Idle) in
+  Cleanup.start cleanup cleanup_loop;
+  (try Loop.destroy cleanup_loop with
+   | Idle -> ());
+  (match Loop.now cleanup_loop with
+   | _ -> print_endline "BUG: loop still alive after cleanup exception"
+   | exception Invalid_argument _ ->
+     print_endline "loop destroyed despite cleanup exception");
+  [%expect
+    {|
+    depth after callback exception = 1
+    BUG: loop still alive after cleanup exception |}]
+;;

@@ -426,38 +426,34 @@ let ready_one fds what =
 
 let ready fd what = enqueue_ready [ (), fd ] what
 
-let rec with_retry_fd f fd =
-  match f () with
-  | () -> Fiber.return (Ok ())
-  | exception Unix.Unix_error (EWOULDBLOCK, x, y) when Sys.win32 ->
-    Fiber.return (Error (`Unix (Unix.EINPROGRESS, x, y)))
-  | exception Unix.Unix_error (EINTR, x, y) ->
-    Fiber.return (Error (`Unix (Unix.EINPROGRESS, x, y)))
-  | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
-    let task = ready fd `Write in
-    Task.await task
-    >>= (function
-     | Ok () -> with_retry_fd f fd
-     | Error `Cancelled as e -> Fiber.return e)
-  | exception Unix.Unix_error (err, x, y) -> Fiber.return (Error (`Unix (err, x, y)))
+let await_connect fd =
+  let task = ready fd `Write in
+  Task.await task
+  >>| function
+  | Error `Cancelled as e -> e
+  | Ok () ->
+    (match Unix.getsockopt_error (Fd.unsafe_to_unix_file_descr fd) with
+     | exception exn -> Error (`Exn exn)
+     | None -> Ok ()
+     | Some err -> Error (`Exn (Unix.Unix_error (err, "connect", ""))))
 ;;
 
 let connect f fd socket =
+  let rec loop () =
+    match f fd socket with
+    | () -> Fiber.return (Ok ())
+    | exception Unix.Unix_error (Unix.EISCONN, _, _) when Sys.win32 ->
+      Fiber.return (Ok ())
+    | exception Unix.Unix_error (EWOULDBLOCK, _, _) when Sys.win32 -> await_connect fd
+    | exception Unix.Unix_error ((EINPROGRESS | EINTR), _, _) -> await_connect fd
+    | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
+      let task = ready fd `Write in
+      Task.await task
+      >>= (function
+       | Ok () -> loop ()
+       | Error `Cancelled as e -> Fiber.return e)
+    | exception (Unix.Unix_error _ as exn) -> Fiber.return (Error (`Exn exn))
+  in
   let* () = Fiber.return () in
-  with_retry_fd (fun () -> f fd socket) fd
-  >>= function
-  | Ok () -> Fiber.return (Ok ())
-  | Error (`Unix (Unix.EISCONN, _, _)) when Sys.win32 -> Fiber.return (Ok ())
-  | Error (`Unix (EINPROGRESS, _, _)) ->
-    let task = ready fd `Write in
-    Task.await task
-    >>| (function
-     | Error `Cancelled as e -> e
-     | Ok () ->
-       (match Unix.getsockopt_error (Fd.unsafe_to_unix_file_descr fd) with
-        | exception exn -> Error (`Exn exn)
-        | None -> Ok ()
-        | Some err -> Error (`Exn (Unix.Unix_error (err, "connect", "")))))
-  | Error (`Unix (e, x, y)) -> Fiber.return @@ Error (`Exn (Unix.Unix_error (e, x, y)))
-  | Error `Cancelled as e -> Fiber.return e
+  loop ()
 ;;

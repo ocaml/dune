@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797435791620,
+  "lastUpdate": 1797436011396,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522101,6 +522101,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.32653572220000004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "45ef2c22933734d60ffe072e18d5d101acc19a75",
+          "message": "refactor(csexp_rpc): simplify Client.create_fd and Client.connect (#18118)\n\nUse `Result.map` in `Client.create_fd` and deduplicate\n`Exn_with_backtrace` / cancellation error construction in\n`Client.connect`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T23:19:51+08:00",
+          "tree_id": "7a121f8e88242e0f93d0762fc91527cca35303d5",
+          "url": "https://github.com/ocaml/dune/commit/45ef2c22933734d60ffe072e18d5d101acc19a75"
+        },
+        "date": 1797436010973,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 43.12283585720667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3863751136133333,
             "unit": "seconds"
           }
         ]

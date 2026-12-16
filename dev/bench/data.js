@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797385995629,
+  "lastUpdate": 1797386517570,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732762,6 +732762,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.08180088282,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1670f4415ba5f44019a57f1cc004a7d069e55a3c",
+          "message": "ci(nix): remove unused merlin from core test deps (#18083)\n\nNo tests in the testsuite invoke `ocamlmerlin` or depend on `merlin`\n(`core/merlin/` tests `dune ocaml merlin` / `merlin_configurations`\ndirectly, and `core/pkg/merlin/` mocks `ocamlmerlin`). It was previously\nremoved in 6f1c2b4bf926 and inadvertently re-added in #6327.\n\nAlso drop `\"merlin\"` from `excludeOcamlLibs` in `nix/devShells/ox.nix`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T09:41:33+08:00",
+          "tree_id": "368fbaa7f162356f68f2f6716b9d4a3bae9fa00f",
+          "url": "https://github.com/ocaml/dune/commit/1670f4415ba5f44019a57f1cc004a7d069e55a3c"
+        },
+        "date": 1797386143565,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.2312377701866666,
             "unit": "seconds"
           }
         ]

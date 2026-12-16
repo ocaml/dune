@@ -136,6 +136,11 @@ struct
       ; session_version : Version.t
       }
 
+    let code_error ~message exn =
+      let payload = Sexp.Atom (Printexc.to_string exn) in
+      Error (Response.Error.create ~message ~kind:Code_error ~payload ())
+    ;;
+
     let handle_request
           { menu; builder = { implemented_requests; _ }; session_version }
           state
@@ -153,26 +158,12 @@ struct
            let open Fiber.O in
            (match gen.upgrade_req req with
             | exception e ->
-              let payload = Sexp.Atom (Printexc.to_string e) in
-              Fiber.return
-                (Error
-                   (Response.Error.create
-                      ~message:"Unable to decode request"
-                      ~kind:Code_error
-                      ~payload
-                      ()))
+              Fiber.return (code_error ~message:"Unable to decode request" e)
             | req ->
               let+ resp = f state id req in
               (match gen.downgrade_resp resp with
                | resp -> Ok (Conv.to_sexp gen.resp resp)
-               | exception e ->
-                 let payload = Sexp.Atom (Printexc.to_string e) in
-                 Error
-                   (Response.Error.create
-                      ~message:"Unable to encode response"
-                      ~kind:Code_error
-                      ~payload
-                      ()))))
+               | exception e -> code_error ~message:"Unable to encode response" e)))
     ;;
 
     let handle_notification

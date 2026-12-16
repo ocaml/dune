@@ -164,33 +164,27 @@ module Session = struct
         else if open_.read_eof || is_closed t
         then Fiber.return (Ok `Eof)
         else (
-          let task =
-            Async_io.ready fd `Read ~f:(fun () ->
-              let () = Io_buffer.maybe_resize_to_fit in_buf min_read in
-              let pos = Io_buffer.write_pos in_buf in
-              let len = Io_buffer.max_write_len in_buf in
-              match
-                Unix.read
-                  (Fd.unsafe_to_unix_file_descr fd)
-                  (Io_buffer.bytes in_buf)
-                  pos
-                  len
-              with
-              | exception Unix.Unix_error ((EAGAIN | EINTR | EWOULDBLOCK), _, _) ->
-                `Refill
-              | (exception Unix.Unix_error (ECONNRESET, _, _)) | 0 ->
-                open_.read_eof <- true;
-                `Eof
-              | len ->
-                Io_buffer.commit_write in_buf ~len;
-                `Continue)
-          in
-          Async_io.Task.await task
-          >>= function
-          | Error (`Exn e) -> Fiber.return (Error e)
-          | Error `Cancelled | Ok `Eof -> Fiber.return @@ Ok `Eof
-          | Ok `Continue -> Fiber.return @@ Ok `Continue
-          | Ok `Refill -> refill ())
+          Io_buffer.maybe_resize_to_fit in_buf min_read;
+          let pos = Io_buffer.write_pos in_buf in
+          let len = Io_buffer.max_write_len in_buf in
+          match
+            Unix.read (Fd.unsafe_to_unix_file_descr fd) (Io_buffer.bytes in_buf) pos len
+          with
+          | exception Unix.Unix_error (EINTR, _, _) -> refill ()
+          | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
+            let task = Async_io.ready fd `Read ~f:ignore in
+            Async_io.Task.await task
+            >>= (function
+             | Ok () -> refill ()
+             | Error `Cancelled -> Fiber.return (Ok `Eof)
+             | Error (`Exn e) -> Fiber.return (Error e))
+          | (exception Unix.Unix_error (ECONNRESET, _, _)) | 0 ->
+            open_.read_eof <- true;
+            Fiber.return (Ok `Eof)
+          | exception exn -> Fiber.return (Error exn)
+          | len ->
+            Io_buffer.commit_write in_buf ~len;
+            Fiber.return (Ok `Continue))
       and read parser =
         let* res = refill () in
         match res with

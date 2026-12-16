@@ -119,6 +119,7 @@ test-cases is the directory of an external project's tests (a shard).
   odoc
   opam
   oxcaml
+  ppx-expect
   rocq
   utop
   wasmoo

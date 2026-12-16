@@ -143,6 +143,9 @@ test-cinaps: $(BIN)
 test-opam: $(BIN)
 	$(BIN) build @runtest-opam
 
+test-ppx-expect: $(BIN)
+	$(BIN) build @runtest-ppx-expect
+
 test-all: $(BIN)
 	DUNE_ROCQ_TEST=enable $(BIN) build @runtest @runtest-js @runtest-rocq @runtest-melange
 

@@ -53,12 +53,10 @@ let destroy_retired_timers_locked t =
   List.iter ready ~f:Lev.Timer.destroy
 ;;
 
-let cleanup_other_tasks waiters task =
+let remove_task_from_waiters waiters task =
   List.iter task.fds ~f:(fun fd ->
     match Table.find waiters fd with
-    | None ->
-      (* XXX this should be impossible? *)
-      ()
+    | None -> ()
     | Some q ->
       let new_q =
         filter_queue q ~f:(fun (Task (t, _)) -> not (Task_id.equal t.id task.id))
@@ -75,7 +73,7 @@ let drain_until_ready fd waiters queue acc =
       | exn -> Error (`Exn exn)
     in
     task.status <- `Filled;
-    cleanup_other_tasks waiters task;
+    remove_task_from_waiters waiters task;
     Fiber.Fill (task.ivar, result) :: acc
 ;;
 
@@ -84,7 +82,7 @@ let rec drain_cancel waiters q acc =
   | None -> acc
   | Some (Task (task, _)) ->
     task.status <- `Filled;
-    cleanup_other_tasks waiters task;
+    remove_task_from_waiters waiters task;
     drain_cancel waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc)
 ;;
 
@@ -251,15 +249,7 @@ module Task = struct
             | `Read -> t.select.readers
             | `Write -> t.select.writers
           in
-          List.iter t.fds ~f:(fun fd ->
-            Table.find table fd
-            |> Option.iter ~f:(fun q ->
-              let new_q =
-                filter_queue q ~f:(fun (Task (t', _)) -> not (Task_id.equal t.id t'.id))
-              in
-              if Queue.is_empty new_q
-              then Table.remove table fd
-              else Table.set table fd new_q));
+          remove_task_from_waiters table t;
           wakeup_loop t.select;
           t.status <- `Filled;
           Fiber.Ivar.fill t.ivar (Error `Cancelled))

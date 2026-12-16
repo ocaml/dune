@@ -360,18 +360,15 @@ struct
   let prepare_request' conn (id, req) =
     match conn.state with
     | Terminated _ ->
-      let err =
-        let payload =
-          Sexp.record
-            [ "id", Id.to_sexp id; "req", Conv.to_sexp (Conv.record Call.fields) req ]
-        in
-        Response.Error.create
-          ~payload
-          ~message:"request sent while connection is dead"
-          ~kind:Connection_dead
-          ()
+      let payload =
+        Sexp.record
+          [ "id", Id.to_sexp id; "req", Conv.to_sexp (Conv.record Call.fields) req ]
       in
-      Error err
+      Error
+        (connection_dead_error
+           ~payload
+           ~message:"request sent while connection is dead"
+           ())
     | Running ->
       let ivar = Fiber.Ivar.create () in
       (match Table.add conn.requests id (`Pending ivar) with
@@ -554,14 +551,11 @@ struct
     | `Completed s -> s
     | `Connection_dead ->
       let payload = Sexp.record [ "id", Id.to_sexp id ] in
-      let error =
-        Response.Error.create
-          ~kind:Connection_dead
-          ~payload
-          ~message:"Connection terminated. This request will never receive a response."
-          ()
-      in
-      Error error
+      Error
+        (connection_dead_error
+           ~payload
+           ~message:"Connection terminated. This request will never receive a response."
+           ())
   ;;
 
   let request ?id t spec req =

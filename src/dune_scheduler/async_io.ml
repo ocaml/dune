@@ -21,7 +21,6 @@ let retire_timer t id ({ watcher; _ } as timer : timer) =
   Option.iter watcher ~f:(fun watcher ->
     Lev.Timer.stop watcher t.loop;
     Lev.Timer.destroy watcher);
-  timer.ready <- false;
   timer.watcher <- None;
   Table.remove t.timers id
 ;;
@@ -81,18 +80,25 @@ let mark_ready watcher ready =
   if Lev.Io.Event.Set.mem ready Write then watcher.write_ready <- true
 ;;
 
-let service_ready_timer t ({ id; ivar; ready; watcher; _ } as timer : timer) fills =
-  match timer.status, ready, watcher with
-  | `Filled, _, _ | `Waiting, false, _ -> fills
-  | `Waiting, true, None -> assert false
-  | `Waiting, true, Some _ ->
+let compare_timers (a : timer) (b : timer) =
+  match Time.compare a.deadline b.deadline with
+  | Eq -> Task_id.compare a.id b.id
+  | order -> order
+;;
+
+let service_ready_timer t ({ id; ivar; watcher; _ } as timer : timer) fills =
+  match timer.status, watcher with
+  | `Filled, _ | `Waiting, None -> fills
+  | `Waiting, Some _ ->
     retire_timer t id timer;
     timer.status <- `Filled;
     Fiber.Fill (ivar, Ok ()) :: fills
 ;;
 
 let start_timer_locked t ({ after; _ } as timer : timer) =
-  let watcher = Lev.Timer.create ~after (fun _watcher -> timer.ready <- true) in
+  let watcher =
+    Lev.Timer.create ~after (fun _watcher -> t.ready_timers <- timer :: t.ready_timers)
+  in
   timer.watcher <- Some watcher;
   Lev.Timer.start watcher t.loop
 ;;
@@ -106,13 +112,7 @@ let service_waiters waiters fd fills =
     fills
 ;;
 
-let timers_by_wakeup_order t =
-  Table.values t.timers
-  |> List.sort ~compare:(fun a b ->
-    match Time.compare a.deadline b.deadline with
-    | Eq -> Task_id.compare a.id b.id
-    | order -> order)
-;;
+let timers_by_wakeup_order t = Table.values t.timers |> List.sort ~compare:compare_timers
 
 let service_ready_watchers_locked t fills =
   List.fold_left (Table.to_list t.watchers) ~init:fills ~f:(fun fills (fd, watcher) ->
@@ -128,7 +128,15 @@ let service_ready_watchers_locked t fills =
 ;;
 
 let service_ready_timers_locked t fills =
-  timers_by_wakeup_order t |> List.fold_right ~init:fills ~f:(service_ready_timer t)
+  let ready = t.ready_timers in
+  t.ready_timers <- [];
+  match ready with
+  | [] -> fills
+  | [ timer ] -> service_ready_timer t timer fills
+  | _ ->
+    List.sort ready ~compare:(fun a b -> compare_timers b a)
+    |> List.fold_left ~init:fills ~f:(fun fills timer ->
+      service_ready_timer t timer fills)
 ;;
 
 let sync_watchers_locked t =
@@ -247,6 +255,7 @@ let destroy_loop_resources_locked t =
           List.iter (Table.to_list t.timers) ~f:(fun (id, timer) ->
             retire_timer t id timer))
       ; (fun () ->
+          t.ready_timers <- [];
           Table.clear t.readers;
           Table.clear t.writers;
           Table.clear t.to_close)
@@ -323,7 +332,6 @@ let sleep t after =
         ; select = t
         ; id = Task_id.gen ()
         ; watcher = None
-        ; ready = false
         ; status = `Waiting
         }
       in
@@ -348,6 +356,7 @@ let create scheduler_queue =
     ; wakeup
     ; watchers
     ; timers = Table.create (module Task_id) 16
+    ; ready_timers = []
     ; thread = None
     ; started = false
     ; shutting_down = false

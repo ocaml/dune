@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797387675666,
+  "lastUpdate": 1797388428268,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -732888,6 +732888,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.20387222888,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "14083b78e3a8ca8cdf6617b42f64616ea809f4d1",
+          "message": "refactor(dune-rpc): deduplicate Types of_call and Decl witness helpers (#18106)\n\n- Extract `of_call_with_name` shared by `Initialize.Request.of_call` and\n`Version_negotiation.Request.of_call`.\n- Extract `Decl.make_witness` shared by `Decl.Request.make` and\n`Decl.Notification.make`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T10:09:29+08:00",
+          "tree_id": "820a95687815b09dcb1f9ee85ffd251186b0dcf5",
+          "url": "https://github.com/ocaml/dune/commit/14083b78e3a8ca8cdf6617b42f64616ea809f4d1"
+        },
+        "date": 1797387859080,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.3577991666866667,
             "unit": "seconds"
           }
         ]

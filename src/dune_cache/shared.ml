@@ -242,7 +242,11 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
     ~f:(function
     | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
     | Ok temp_dir ->
-      (match store_targets_to ~temp_dir ~targets ~mode with
+      (let store () = store_targets_to ~temp_dir ~targets ~mode in
+       match (mode : Mode.t) with
+       | Hardlink -> Fiber.return (store ())
+       | Copy -> Dune_scheduler.Scheduler.async_exn store)
+      >>= (function
        | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
        | Ok () ->
          compute_digests_in ~temp_dir ~targets

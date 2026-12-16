@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797439194589,
+  "lastUpdate": 1797439472124,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522169,6 +522169,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.44509770838000007,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "964587b8f2c290a6da485f7a05b2f0a283e869b5",
+          "message": "refactor(dune-rpc): reuse connection_dead_error in Client (#18144)\n\nUse the existing `connection_dead_error` helper in `prepare_request'`\nand `no_cancel_raise_connection_dead` instead of constructing\n`Response.Error.create ~kind:Connection_dead` directly.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T23:59:32+08:00",
+          "tree_id": "a95100c4898a2bd38355ba1195cb457bce851b8b",
+          "url": "https://github.com/ocaml/dune/commit/964587b8f2c290a6da485f7a05b2f0a283e869b5"
+        },
+        "date": 1797439470650,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.84651814660666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4427421675133334,
             "unit": "seconds"
           }
         ]

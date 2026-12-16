@@ -122,10 +122,7 @@ let term =
       ];
     server_response_map ~where ~f:(fun clients ->
       List.iter clients ~f:(fun (client, menu) ->
-        let id =
-          let sexp = Conv.to_sexp Dune_rpc.Id.sexp client in
-          Sexp.to_string sexp
-        in
+        let id = Dune_rpc.Id.to_sexp client |> Sexp.to_string in
         let message =
           match (menu : Dune_rpc_impl.Decl.Status.Menu.t) with
           | Uninitialized -> [ Pp.textf "Client [%s], conducting version negotiation" id ]

@@ -69,8 +69,7 @@ let close_bound_socket (addr, fd) =
 ;;
 
 module Session = struct
-  module Session_id = Id.Make ()
-  module Id = Session_id
+  module Id = Stdune.Id.Make ()
 
   module State = struct
     type t =
@@ -343,8 +342,7 @@ module Session = struct
 end
 
 module Server = struct
-  module Server_id = Id.Make ()
-  module Id = Server_id
+  module Id = Stdune.Id.Make ()
 
   module Transport = struct
     type t =

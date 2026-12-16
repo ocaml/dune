@@ -204,29 +204,41 @@ struct
     type t
 
     val create : unit -> t
+    val is_pre_handshake : t -> bool
+    val mark_negotiated : t -> unit
     val await : t -> unit V.Handler.t option Fiber.t
     val initialize : t -> unit V.Handler.t -> unit Fiber.t
     val close : t -> unit Fiber.t
   end = struct
     type state =
-      | Pending of unit V.Handler.t option Fiber.Ivar.t
+      | Pre_handshake
+      | Negotiated of unit V.Handler.t option Fiber.Ivar.t
       | Initialized of unit V.Handler.t
       | Closed
 
     type t = { mutable state : state }
 
-    let create () = { state = Pending (Fiber.Ivar.create ()) }
+    let create () = { state = Pre_handshake }
+
+    let is_pre_handshake t =
+      match t.state with
+      | Pre_handshake -> true
+      | Negotiated _ | Initialized _ | Closed -> false
+    ;;
 
     let state_name = function
-      | Pending _ -> "Pending"
+      | Pre_handshake -> "Pre_handshake"
+      | Negotiated _ -> "Negotiated"
       | Initialized _ -> "Initialized"
       | Closed -> "Closed"
     ;;
 
     let transition t next =
       match t.state, next with
-      | Pending _, Initialized _
-      | Pending _, Closed
+      | Pre_handshake, Negotiated _
+      | Pre_handshake, Closed
+      | Negotiated _, Initialized _
+      | Negotiated _, Closed
       | Initialized _, Closed
       | Closed, Closed -> t.state <- next
       | from, to_ ->
@@ -235,29 +247,36 @@ struct
           [ "from", Dyn.string (state_name from); "to", Dyn.string (state_name to_) ]
     ;;
 
+    let mark_negotiated t =
+      match t.state with
+      | Pre_handshake -> transition t (Negotiated (Fiber.Ivar.create ()))
+      | Negotiated _ | Initialized _ | Closed -> ()
+    ;;
+
     let await t =
       match t.state with
       | Initialized handler -> Fiber.return (Some handler)
       | Closed -> Fiber.return None
-      | Pending ivar -> Fiber.Ivar.read ivar
+      | Negotiated ivar -> Fiber.Ivar.read ivar
+      | Pre_handshake -> Code_error.raise "await_handler called before handshake" []
     ;;
 
     let initialize t handler =
       match t.state with
-      | Pending ivar ->
+      | Negotiated ivar ->
         transition t (Initialized handler);
         Fiber.Ivar.fill ivar (Some handler)
-      | Initialized _ | Closed ->
+      | Pre_handshake | Initialized _ | Closed ->
         transition t (Initialized handler);
         Fiber.return ()
     ;;
 
     let close t =
       match t.state with
-      | Pending ivar ->
+      | Negotiated ivar ->
         transition t Closed;
         Fiber.Ivar.fill ivar None
-      | Initialized _ | Closed ->
+      | Pre_handshake | Initialized _ | Closed ->
         transition t Closed;
         Fiber.return ()
     ;;
@@ -280,7 +299,6 @@ struct
     ; initialize : Initialize.Request.t
     ; mutable next_id : int
     ; mutable state : state
-    ; mutable handshake_received : bool
     ; handler : Handler_state.t
     ; on_preemptive_abort : Message.t -> unit Fiber.t
     }
@@ -351,7 +369,6 @@ struct
     ; next_id = 0
     ; initialize
     ; state = Running
-    ; handshake_received = false
     ; handler = Handler_state.create ()
     ; on_preemptive_abort
     }
@@ -637,25 +654,24 @@ struct
         Fiber.collect_errors (fun () ->
           match packet with
           | Packet.Notification n ->
-            if
-              Method.Name.equal n.method_ Procedures.Server_side.abort.decl.method_
-              && not t.handshake_received
-            then (
-              match
-                Conv.of_sexp ~version:t.initialize.dune_version Message.sexp n.params
-              with
-              | Ok msg -> t.on_preemptive_abort msg
-              | Error error ->
+            if Handler_state.is_pre_handshake t.handler
+            then
+              if Method.Name.equal n.method_ Procedures.Server_side.abort.decl.method_
+              then (
+                match
+                  Conv.of_sexp ~version:t.initialize.dune_version Message.sexp n.params
+                with
+                | Ok msg -> t.on_preemptive_abort msg
+                | Error error ->
+                  terminate_with_error
+                    t
+                    "fatal: server aborted connection, but couldn't parse reason"
+                    [ "reason", Sexp.to_dyn n.params; "error", Conv.dyn_of_error error ])
+              else
                 terminate_with_error
                   t
-                  "fatal: server aborted connection, but couldn't parse reason"
-                  [ "reason", Sexp.to_dyn n.params; "error", Conv.dyn_of_error error ])
-            else if not t.handshake_received
-            then
-              terminate_with_error
-                t
-                "received unexpected notification before handshake completed"
-                [ "notification", Call.to_dyn n ]
+                  "received unexpected notification before handshake completed"
+                  [ "notification", Call.to_dyn n ]
             else
               let* handler = await_handler t in
               (match handler with
@@ -670,7 +686,7 @@ struct
                       [ "error", Response.Error.to_dyn e; "notification", Call.to_dyn n ]
                   | Ok () -> Fiber.return ()))
           | Request (id, req) ->
-            if not t.handshake_received
+            if Handler_state.is_pre_handshake t.handler
             then
               terminate_with_error
                 t
@@ -710,7 +726,7 @@ struct
             (match Table.find t.requests id with
              | Some status ->
                Table.remove t.requests id;
-               if Id.equal id version_menu_id then t.handshake_received <- true;
+               if Id.equal id version_menu_id then Handler_state.mark_negotiated t.handler;
                (match status with
                 | `Pending ivar -> Fiber.Ivar.fill ivar (`Completed response)
                 | `Cancelled -> Fiber.return ())

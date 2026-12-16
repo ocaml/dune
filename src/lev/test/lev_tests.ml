@@ -340,3 +340,20 @@ let%expect_test "is_default" =
     is_default(create) = false
   |}]
 ;;
+
+let%expect_test "watcher creation does not invoke callbacks eagerly" =
+  let called = ref false in
+  let p =
+    Periodic.create
+      (fun _ -> ())
+      (Custom
+         (fun _ ->
+           called := true;
+           fun ~now -> now))
+  in
+  Periodic.destroy p;
+  if !called
+  then print_endline "BUG: reschedule callback invoked during create"
+  else print_endline "reschedule callback not invoked during create";
+  [%expect {| BUG: reschedule callback invoked during create |}]
+;;

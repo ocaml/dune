@@ -340,3 +340,59 @@ let%expect_test "is_default" =
     is_default(create) = false
   |}]
 ;;
+
+let expect_invalid_arg label f =
+  match f () with
+  | () -> printf "%s: unexpected success\n" label
+  | exception Invalid_argument msg -> printf "%s: %s\n" label msg
+;;
+
+let%expect_test "destroyed watcher is rejected" =
+  let loop = Loop.create () in
+  let async = Async.create (fun _ -> ()) in
+  Async.start async loop;
+  expect_invalid_arg "destroy active" (fun () -> Async.destroy async);
+  Async.stop async loop;
+  Async.destroy async;
+  expect_invalid_arg "double destroy" (fun () -> Async.destroy async);
+  expect_invalid_arg "is_active" (fun () -> ignore (Async.is_active async));
+  expect_invalid_arg "is_pending" (fun () -> ignore (Async.is_pending async));
+  expect_invalid_arg "start" (fun () -> Async.start async loop);
+  expect_invalid_arg "stop" (fun () -> Async.stop async loop);
+  expect_invalid_arg "send" (fun () -> Async.send async loop);
+  expect_invalid_arg "pending" (fun () -> ignore (Async.pending async));
+  Loop.destroy loop;
+  [%expect
+    {|
+    destroy active: Lev: cannot destroy an active or pending watcher
+    double destroy: Lev: watcher has already been destroyed
+    is_active: Lev: watcher has already been destroyed
+    is_pending: Lev: watcher has already been destroyed
+    start: Lev: watcher has already been destroyed
+    stop: Lev: watcher has already been destroyed
+    send: Lev: watcher has already been destroyed
+    pending: Lev: watcher has already been destroyed |}]
+;;
+
+let%expect_test "destroyed io watcher is rejected" =
+  let loop = Loop.create () in
+  let r, w = Unix.pipe ~cloexec:true () in
+  let io = Io.create (fun _ _ _ -> ()) r (Io.Event.Set.create ~read:true ()) in
+  Io.start io loop;
+  expect_invalid_arg "destroy active io" (fun () -> Io.destroy io);
+  Io.stop io loop;
+  Io.destroy io;
+  expect_invalid_arg "double destroy io" (fun () -> Io.destroy io);
+  expect_invalid_arg "io fd" (fun () -> ignore (Io.fd io));
+  expect_invalid_arg "io modify" (fun () ->
+    Io.modify io (Io.Event.Set.create ~write:true ()));
+  Unix.close r;
+  Unix.close w;
+  Loop.destroy loop;
+  [%expect
+    {|
+    destroy active io: Lev: cannot destroy an active or pending watcher
+    double destroy io: Lev: watcher has already been destroyed
+    io fd: Lev: watcher has already been destroyed
+    io modify: Lev: watcher has already been destroyed |}]
+;;

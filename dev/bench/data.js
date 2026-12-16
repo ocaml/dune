@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797434338897,
+  "lastUpdate": 1797434517569,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522067,6 +522067,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4904445224,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1c690e8e053fb5ece6f4bc0769370cc264e065a9",
+          "message": "refactor(csexp_rpc): remove duplicate state match in Server.stop (#18108)\n\n`Server.stop` matched `t.state` twice with no suspension in between and\nfollowed `Transport.stop` with an extra `let+ () = Fiber.return ()`.\nCollapse both.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T23:09:58+08:00",
+          "tree_id": "97eee0719918005e9b15f96d00e45a757e171d7e",
+          "url": "https://github.com/ocaml/dune/commit/1c690e8e053fb5ece6f4bc0769370cc264e065a9"
+        },
+        "date": 1797434517177,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 34.87399922256667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.32653572220000004,
             "unit": "seconds"
           }
         ]

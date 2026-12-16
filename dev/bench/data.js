@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797387394518,
+  "lastUpdate": 1797387675666,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -521965,6 +521965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.48170497185333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "60d16a7c3a619ca4705c6f0fd23367c16a1366ea",
+          "message": "refactor(cli): simplify status-line finalizer and ID formatting in bin/rpc (#18110)\n\n- Use `Fiber.finalize_now` instead of `Fiber.finalize` + `Fiber.return\n()` in `Rpc_common.request_with_progress_exn`.\n- Use `Dune_rpc.Id.to_sexp` directly instead of `Conv.to_sexp\nDune_rpc.Id.sexp` in `Rpc_status`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T10:05:32+08:00",
+          "tree_id": "c0a0458486eb3d9b75c987d7010dbbdc4599d744",
+          "url": "https://github.com/ocaml/dune/commit/60d16a7c3a619ca4705c6f0fd23367c16a1366ea"
+        },
+        "date": 1797387674156,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.97720407973333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5148777239866668,
             "unit": "seconds"
           }
         ]

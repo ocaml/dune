@@ -390,11 +390,8 @@ let with_ f =
 ;;
 
 let close fd =
-  let t = Types.Scheduler.t () in
-  let t = t.async_io in
   let to_cancel =
-    Mutex.protect t.mutex (fun () ->
-      ensure_running_locked t;
+    with_ (fun t ->
       match Table.find t.to_close fd with
       | Some ivar -> `Wait ivar
       | None ->

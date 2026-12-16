@@ -9,7 +9,7 @@ let filter_queue q ~f =
   new_q
 ;;
 
-let wakeup_loop t = Lev.Async.send t.wakeup t.loop
+let wakeup_loop t = if not t.destroyed then Lev.Async.send t.wakeup t.loop
 
 let retire_watcher t fd ({ io; _ } as watcher : watcher) =
   if Lev.Io.is_active io then Lev.Io.stop io t.loop;

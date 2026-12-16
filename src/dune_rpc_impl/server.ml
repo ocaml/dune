@@ -82,7 +82,11 @@ module Rule_plugin = struct
     | None -> Fiber.return ()
     | Some t ->
       (match t.status with
-       | Initialized | Closed -> Session.close session
+       | Initialized -> Session.close session
+       | Closed ->
+         Code_error.raise
+           "closed rule plugin still registered"
+           [ "id", Dune_rpc.Id.to_dyn t.id ]
        | Starting ->
          t.status <- Initialized;
          Fiber.Ivar.fill t.initialized (Some session))

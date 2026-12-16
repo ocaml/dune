@@ -208,7 +208,9 @@ let%expect_test "csexp server stop before serve removes unix socket" =
   let path = Path.to_string (Path.relative tmp_dir "dunerpc.sock") in
   let addr = Unix.ADDR_UNIX path in
   let server = server addr in
-  run_scheduler (fun () -> Server.stop server);
+  Fiber.run
+    ~iter:(fun () -> Code_error.raise "unexpected suspension" [])
+    (Server.stop server);
   printfn "%b" (Fpath.exists path);
   [%expect {| false |}]
 ;;

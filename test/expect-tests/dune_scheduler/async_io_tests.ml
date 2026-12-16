@@ -275,3 +275,80 @@ let%expect_test "sleep after shutdown is rejected" =
       | Some _ -> print_endline "FAIL: sleep restarted the loop"));
   [%expect {| sleep rejected without restart |}]
 ;;
+
+let%expect_test "concurrent close on same fd" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let r, w = pipe () in
+   if not Sys.win32 then set_nonblock r;
+   let task = Async_io.ready r `Read ~f:ignore in
+   let* () =
+     Fiber.fork_and_join_unit (fun () -> Async_io.close r) (fun () -> Async_io.close r)
+   in
+   let+ res = Async_io.Task.await task in
+   Fd.close w;
+   match res with
+   | Error `Cancelled -> print_endline "concurrent close succeeded"
+   | Ok () | Error (`Exn _) -> assert false);
+  [%expect {| concurrent close succeeded |}]
+;;
+
+let%expect_test "ready_one wakes on second fd" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let r1, w1 = pipe () in
+   let r2, w2 = pipe () in
+   if not Sys.win32
+   then (
+     set_nonblock r1;
+     set_nonblock r2);
+   let task =
+     Async_io.ready_one
+       [ `First, r1; `Second, r2 ]
+       `Read
+       ~f:(fun which fd -> which, read_one fd)
+   in
+   write_one w2 'x';
+   let* res = Async_io.Task.await task in
+   Fd.close w1;
+   Fd.close w2;
+   let* () = Async_io.close r1 in
+   let+ () = Async_io.close r2 in
+   match res with
+   | Ok (`Second, "x") -> print_endline "second fd ready"
+   | Ok _ | Error _ -> assert false);
+  [%expect {| second fd ready |}]
+;;
+
+let%expect_test "callback exception is returned as Error Exn" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let r, w = pipe () in
+   if not Sys.win32 then set_nonblock r;
+   let task = Async_io.ready r `Read ~f:(fun () -> failwith "boom") in
+   write_one w 'a';
+   let* res = Async_io.Task.await task in
+   Fd.close w;
+   let+ () = Async_io.close r in
+   match res with
+   | Error (`Exn (Failure msg)) -> print_endline ("caught: " ^ msg)
+   | Ok _ | Error _ -> assert false);
+  [%expect {| caught: boom |}]
+;;
+
+let%expect_test "cancel completed task is a no-op" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let r, w = pipe () in
+   if not Sys.win32 then set_nonblock r;
+   let task = Async_io.ready r `Read ~f:(fun () -> read_one r) in
+   write_one w 'z';
+   let* res = Async_io.Task.await task in
+   let* () = Async_io.Task.cancel task in
+   Fd.close w;
+   let+ () = Async_io.close r in
+   match res with
+   | Ok "z" -> print_endline "cancel after completion succeeded"
+   | Ok _ | Error _ -> assert false);
+  [%expect {| cancel after completion succeeded |}]
+;;

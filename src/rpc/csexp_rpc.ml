@@ -522,9 +522,7 @@ module Client = struct
       Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
       |> Fd.unsafe_of_unix_file_descr
     in
-    match Socket.prepare_fd fd with
-    | Ok () -> Ok fd
-    | Error exn -> Error exn
+    Result.map (Socket.prepare_fd fd) ~f:(fun () -> fd)
   ;;
 
   let close_fd t =
@@ -538,8 +536,10 @@ module Client = struct
   let connect t =
     let* () = Fiber.return () in
     let backtrace = Printexc.get_callstack 10 in
+    let error exn = Error { Exn_with_backtrace.exn; backtrace } in
+    let cancelled () = error (Failure "connect cancelled") in
     match create_fd t.sockaddr with
-    | Error exn -> Fiber.return (Error { Exn_with_backtrace.exn; backtrace })
+    | Error exn -> Fiber.return (error exn)
     | Ok fd ->
       t.fd <- Some fd;
       Fiber.finalize
@@ -552,13 +552,9 @@ module Client = struct
               | Some fd' when Fd.equal fd fd' ->
                 t.fd <- None;
                 Ok (Session.create fd)
-              | _ ->
-                let exn = Failure "connect cancelled" in
-                Error { Exn_with_backtrace.exn; backtrace })
-           | Error `Cancelled ->
-             let exn = Failure "connect cancelled" in
-             Error { Exn_with_backtrace.exn; backtrace }
-           | Error (`Exn exn) -> Error { Exn_with_backtrace.exn; backtrace })
+              | _ -> cancelled ())
+           | Error `Cancelled -> cancelled ()
+           | Error (`Exn exn) -> error exn)
   ;;
 
   let connect_exn t =

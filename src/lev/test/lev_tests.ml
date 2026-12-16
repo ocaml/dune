@@ -396,3 +396,38 @@ let%expect_test "destroyed io watcher is rejected" =
     io fd: Lev: watcher has already been destroyed
     io modify: Lev: watcher has already been destroyed |}]
 ;;
+
+let%expect_test "destroyed loop is rejected" =
+  let loop = Loop.create () in
+  let async = Async.create (fun _ -> ()) in
+  let timer = Timer.create ~after:(span_of_secs 1.0) (fun _ -> ()) in
+  Loop.destroy loop;
+  expect_invalid_arg "double destroy loop" (fun () -> Loop.destroy loop);
+  expect_invalid_arg "now" (fun () -> ignore (Loop.now loop));
+  expect_invalid_arg "run" (fun () -> ignore (Loop.run loop Nowait));
+  expect_invalid_arg "async send" (fun () -> Async.send async loop);
+  expect_invalid_arg "timer start" (fun () -> Timer.start timer loop);
+  Async.destroy async;
+  Timer.destroy timer;
+  [%expect
+    {|
+    double destroy loop: Lev.Loop: loop has already been destroyed
+    now: Lev.Loop: loop has already been destroyed
+    run: Lev.Loop: loop has already been destroyed
+    async send: Lev.Loop: loop has already been destroyed
+    timer start: Lev.Loop: loop has already been destroyed |}]
+;;
+
+let%expect_test "destroying a running loop is rejected" =
+  let loop = Loop.create () in
+  let idle =
+    Idle.create (fun idle ->
+      expect_invalid_arg "destroy running loop" (fun () -> Loop.destroy loop);
+      Idle.stop idle loop)
+  in
+  Idle.start idle loop;
+  ignore (Loop.run loop Once);
+  Idle.destroy idle;
+  Loop.destroy loop;
+  [%expect {| destroy running loop: Lev.Loop: cannot destroy a running loop |}]
+;;

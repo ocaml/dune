@@ -1,29 +1,8 @@
 open Import
 open Types
 
-(* This list of methods and generations is exactly the list of existing methods
-   as of commit [3cd240e], which the initial versioning implementation was based
-   on. *)
-let compatibility_menu =
-  [ "ping", 1
-  ; "diagnostics", 1
-  ; "shutdown", 1
-  ; "subscribe", 1
-  ; "unsubscribe", 1
-  ; "build", 1
-  ; "status", 1
-  ; "notify/abort", 1
-  ; "notify/diagnostic", 1
-  ; "notify/log", 1
-  ; "notify/progress", 1
-  ]
-  |> List.map ~f:(fun (name, version) -> Method.Name.of_string name, version)
-  |> Method.Name.Map.of_list_exn
-;;
-
 type t = Method.Version.t Method.Name.Map.t
 
-let default = compatibility_menu
 let find = Method.Name.Map.find
 
 let select_common ~local_versions ~remote_versions =

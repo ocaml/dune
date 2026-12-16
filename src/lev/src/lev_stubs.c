@@ -274,6 +274,78 @@ CAMLprim value lev_child_stop(value v_w, value v_ev) {
 }
 #endif
 
+#if defined(_MSC_VER)
+#define LEV_THREAD_LOCAL __declspec(thread)
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L &&              \
+    !defined(__STDC_NO_THREADS__)
+#define LEV_THREAD_LOCAL _Thread_local
+#else
+#define LEV_THREAD_LOCAL __thread
+#endif
+
+struct lev_exn_ctx {
+  struct lev_exn_ctx *prev;
+  struct ev_loop *loop;
+  value *exn;
+  const char *invalid_arg;
+  bool has_exn;
+  bool should_break;
+};
+
+static LEV_THREAD_LOCAL struct lev_exn_ctx *lev_current_exn_ctx = NULL;
+
+static void lev_break_exn_ctx(struct lev_exn_ctx *ctx, struct ev_loop *loop) {
+  if (!ctx->should_break) {
+    return;
+  }
+  if (loop != NULL) {
+    ev_break(loop, EVBREAK_ONE);
+  }
+  if (ctx->loop != NULL && ctx->loop != loop) {
+    ev_break(ctx->loop, EVBREAK_ONE);
+  }
+}
+
+static void lev_record_exn(struct ev_loop *loop, value exn) {
+  struct lev_exn_ctx *ctx = lev_current_exn_ctx;
+  if (ctx != NULL) {
+    if (!ctx->has_exn && ctx->invalid_arg == NULL) {
+      *(ctx->exn) = exn;
+      ctx->has_exn = true;
+    }
+    lev_break_exn_ctx(ctx, loop);
+  } else {
+    caml_raise(exn);
+  }
+}
+
+static void lev_record_invalid_arg(struct ev_loop *loop, const char *msg) {
+  struct lev_exn_ctx *ctx = lev_current_exn_ctx;
+  if (ctx != NULL) {
+    if (!ctx->has_exn && ctx->invalid_arg == NULL) {
+      ctx->invalid_arg = msg;
+    }
+    lev_break_exn_ctx(ctx, loop);
+  } else {
+    caml_invalid_argument(msg);
+  }
+}
+
+static void lev_handle_callback_result(struct ev_loop *loop, value res) {
+  if (Is_exception_result(res)) {
+    lev_record_exn(loop, Extract_exception(res));
+  }
+}
+
+static void lev_raise_if_exn(struct lev_exn_ctx *ctx) {
+  if (ctx->has_exn) {
+    caml_raise(*(ctx->exn));
+  }
+  if (ctx->invalid_arg != NULL) {
+    caml_invalid_argument(ctx->invalid_arg);
+  }
+}
+
 #define DEF_START(__name)                                                      \
   CAMLprim value lev_##__name##_start(value v_w, value v_ev) {                 \
     CAMLparam2(v_w, v_ev);                                                     \
@@ -288,7 +360,6 @@ CAMLprim value lev_child_stop(value v_w, value v_ev) {
 DEF_START(cleanup)
 DEF_START(io)
 DEF_START(timer)
-DEF_START(periodic)
 DEF_START(signal)
 DEF_START(stat)
 DEF_START(idle)
@@ -559,6 +630,8 @@ CAMLprim value lev_loop_resume(value v_loop) {
 
 CAMLprim value lev_loop_destroy(value v_loop) {
   CAMLparam1(v_loop);
+  CAMLlocal1(v_exn);
+  v_exn = Val_unit;
   struct ev_loop *loop = lev_loop_val(v_loop);
   struct lev_loop *l = Lev_loop_val(v_loop);
   bool is_default = l->is_default;
@@ -572,7 +645,17 @@ CAMLprim value lev_loop_destroy(value v_loop) {
   if (is_default) {
     lev_default_loop_destroying = true;
   }
+  struct lev_exn_ctx ctx = {
+      .prev = lev_current_exn_ctx,
+      .loop = loop,
+      .exn = &v_exn,
+      .invalid_arg = NULL,
+      .has_exn = false,
+      .should_break = false,
+  };
+  lev_current_exn_ctx = &ctx;
   ev_loop_destroy(loop);
+  lev_current_exn_ctx = ctx.prev;
   l = Lev_loop_val(v_loop);
   l->loop = NULL;
   l->destroying = false;
@@ -581,6 +664,7 @@ CAMLprim value lev_loop_destroy(value v_loop) {
     lev_default_loop_destroying = false;
     lev_default_loop_generation++;
   }
+  lev_raise_if_exn(&ctx);
   CAMLreturn(Val_unit);
 }
 
@@ -623,26 +707,40 @@ CAMLprim value lev_ev_create(value v_flags) {
 
 CAMLprim value lev_ev_run(value v_ev, value v_run) {
   CAMLparam2(v_ev, v_run);
+  CAMLlocal1(v_exn);
+  v_exn = Val_unit;
   struct ev_loop *loop = lev_loop_val(v_ev);
   int run = Int_val(v_run);
+  struct lev_exn_ctx ctx = {
+      .prev = lev_current_exn_ctx,
+      .loop = loop,
+      .exn = &v_exn,
+      .invalid_arg = NULL,
+      .has_exn = false,
+      .should_break = true,
+  };
+  lev_current_exn_ctx = &ctx;
   bool ret = ev_run(loop, run);
+  lev_current_exn_ctx = ctx.prev;
+  lev_raise_if_exn(&ctx);
   CAMLreturn(Val_bool(ret));
 }
 
 static void lev_io_cb(EV_P_ ev_io *w, int revents) {
-  (void)EV_A;
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   value v_data = meta->data;
-  caml_callback3(Field(v_data, 0), Field(v_data, 1), Field(v_data, 2),
-                 Val_int(revents & (EV_READ | EV_WRITE)));
+  value res = caml_callback3_exn(Field(v_data, 0), Field(v_data, 1),
+                                 Field(v_data, 2),
+                                 Val_int(revents & (EV_READ | EV_WRITE)));
+  lev_handle_callback_result(EV_A, res);
 }
 
 static void lev_watcher_cb(EV_P_ ev_watcher *w, int revents) {
-  (void)EV_A;
   (void)revents;
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   value v_data = meta->data;
-  caml_callback(Field(v_data, 0), Field(v_data, 1));
+  value res = caml_callback_exn(Field(v_data, 0), Field(v_data, 1));
+  lev_handle_callback_result(EV_A, res);
 }
 
 #define DEF_WATCHER_CB(__name)                                                 \
@@ -665,12 +763,24 @@ DEF_WATCHER_CB(stat)
 
 static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
   CAMLparam0();
-  CAMLlocal1(v_stamp);
+  CAMLlocal1(v_res);
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   value v_data = meta->data;
-  v_stamp = caml_callback2(Field(v_data, 2), Field(v_data, 1),
-                           lev_time_of_seconds(now));
-  ev_tstamp result = lev_time_to_seconds(v_stamp);
+  value v_now = lev_time_of_seconds(now);
+  v_res = caml_callback2_exn(Field(v_data, 2), Field(v_data, 1), v_now);
+  ev_tstamp result = now;
+  if (Is_exception_result(v_res)) {
+    lev_record_exn(meta->loop, Extract_exception(v_res));
+  } else if (Long_val(v_res) < Long_val(v_now)) {
+    lev_record_invalid_arg(
+        meta->loop,
+        "Lev.Periodic: reschedule callback returned time in the past");
+  } else {
+    result = lev_time_to_seconds(v_res);
+    if (result < now) {
+      result = now;
+    }
+  }
   CAMLdrop;
   return result;
 }
@@ -772,6 +882,32 @@ CAMLprim value lev_periodic_create_regular(value v_cb, value v_offset,
   CAMLreturn(v_periodic);
 }
 
+CAMLprim value lev_periodic_start(value v_w, value v_ev) {
+  CAMLparam2(v_w, v_ev);
+  CAMLlocal1(v_exn);
+  v_exn = Val_unit;
+  ev_periodic *w = (ev_periodic *)lev_watcher_val(v_w);
+  struct ev_loop *ev = lev_loop_val(v_ev);
+  lev_check_watcher_loop((ev_watcher *)w, ev);
+  lev_set_watcher_loop((ev_watcher *)w, ev, v_ev);
+  struct lev_exn_ctx ctx = {
+      .prev = lev_current_exn_ctx,
+      .loop = ev,
+      .exn = &v_exn,
+      .invalid_arg = NULL,
+      .has_exn = false,
+      .should_break = false,
+  };
+  lev_current_exn_ctx = &ctx;
+  ev_periodic_start(ev, w);
+  lev_current_exn_ctx = ctx.prev;
+  if (ctx.has_exn || ctx.invalid_arg != NULL) {
+    ev_periodic_stop(ev, w);
+    lev_raise_if_exn(&ctx);
+  }
+  CAMLreturn(Val_unit);
+}
+
 CAMLprim value lev_periodic_create_custom(value v_cb, value v_reschedule) {
   CAMLparam2(v_cb, v_reschedule);
   CAMLlocal2(v_periodic, v_data);
@@ -824,8 +960,9 @@ static void lev_child_cb(EV_P_ ev_child *w, int revents) {
   }
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   value v_data = meta->data;
-  caml_callback3(Field(v_data, 0), Field(v_data, 1), Val_int(w->rpid),
-                 v_status);
+  value res = caml_callback3_exn(Field(v_data, 0), Field(v_data, 1),
+                                 Val_int(w->rpid), v_status);
+  lev_handle_callback_result(EV_A, res);
   CAMLdrop;
 }
 
@@ -866,11 +1003,24 @@ CAMLprim value lev_embed_start(value v_w, value v_ev) {
 
 CAMLprim value lev_embed_sweep(value v_embed, value v_loop) {
   CAMLparam2(v_loop, v_embed);
+  CAMLlocal1(v_exn);
+  v_exn = Val_unit;
   struct ev_loop *loop = lev_loop_val(v_loop);
   ev_embed *embed = (ev_embed *)lev_watcher_val(v_embed);
   lev_check_watcher_loop((ev_watcher *)embed, loop);
-  (void)lev_loop_val(lev_embed_other_val(embed));
+  struct ev_loop *other = lev_loop_val(lev_embed_other_val(embed));
+  struct lev_exn_ctx ctx = {
+      .prev = lev_current_exn_ctx,
+      .loop = other,
+      .exn = &v_exn,
+      .invalid_arg = NULL,
+      .has_exn = false,
+      .should_break = true,
+  };
+  lev_current_exn_ctx = &ctx;
   ev_embed_sweep(loop, embed);
+  lev_current_exn_ctx = ctx.prev;
+  lev_raise_if_exn(&ctx);
   CAMLreturn(Val_unit);
 }
 

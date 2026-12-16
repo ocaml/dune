@@ -584,7 +584,7 @@ struct
   end
 
   let no_cancel_raise_connection_dead id = function
-    | `Cancelled -> assert false
+    | `Cancelled -> Code_error.raise "unexpected cancellation" [ "id", Id.to_dyn id ]
     | `Exn exn -> raise exn
     | `Completed s -> s
     | `Connection_dead ->

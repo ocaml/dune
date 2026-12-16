@@ -423,14 +423,7 @@ let ready_one (type a label) (fds : (label * Fd.t) list) what ~f:job : a Task.t 
   in
   let queues =
     List.map fds ~f:(fun (label, fd) ->
-      let q =
-        match Table.find table fd with
-        | Some q -> q
-        | None ->
-          let q = Queue.create () in
-          Table.add_exn table fd q;
-          q
-      in
+      let q = Table.find_or_add table fd ~f:(fun _ -> Queue.create ()) in
       label, q)
   in
   let task =

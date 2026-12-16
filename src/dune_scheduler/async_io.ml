@@ -3,8 +3,6 @@ open Fiber.O
 open Types
 include Types.Async_io
 
-type timer = Types.Async_io.timer
-
 let filter_queue q ~f =
   let new_q = Queue.create () in
   Queue.iter q ~f:(fun x -> if f x then Queue.push new_q x);

@@ -296,7 +296,19 @@ DEF_START(check)
 DEF_START(async)
 DEF_START(prepare)
 #if EV_CHILD_ENABLE
-DEF_START(child)
+CAMLprim value lev_child_start(value v_w, value v_ev) {
+  CAMLparam2(v_w, v_ev);
+  ev_child *w = (ev_child *)lev_watcher_val(v_w);
+  struct ev_loop *ev = lev_loop_val(v_ev);
+  if (!ev_is_default_loop(ev)) {
+    caml_invalid_argument(
+        "Lev.Child.start: child watchers require the default loop");
+  }
+  lev_check_watcher_loop((ev_watcher *)w, ev);
+  lev_set_watcher_loop((ev_watcher *)w, ev, v_ev);
+  ev_child_start(ev, w);
+  CAMLreturn(Val_unit);
+}
 #else
 CAMLprim value lev_child_start(value v_w, value v_ev) {
   caml_failwith("unimplemented");
@@ -858,7 +870,10 @@ CAMLprim value lev_embed_start(value v_w, value v_ev) {
   ev_embed *embed = (ev_embed *)lev_watcher_val(v_w);
   struct ev_loop *ev = lev_loop_val(v_ev);
   lev_check_watcher_loop((ev_watcher *)embed, ev);
-  (void)lev_loop_val(lev_embed_other_val(embed));
+  struct ev_loop *other = lev_loop_val(lev_embed_other_val(embed));
+  if (other == ev) {
+    caml_invalid_argument("Lev.Embed.start: cannot embed a loop in itself");
+  }
   lev_set_watcher_loop((ev_watcher *)embed, ev, v_ev);
   ev_embed_start(ev, embed);
   CAMLreturn(Val_unit);

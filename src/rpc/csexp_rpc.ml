@@ -137,13 +137,16 @@ module Session = struct
 
   let min_read = 8192
 
-  let read =
-    fun t ->
+  let emit_packet_read t ~success ~error =
+    Dune_trace.emit Rpc (fun () ->
+      Dune_trace.Event.Rpc.packet_read ~id:(Id.to_int t.id) ~success ~error)
+  ;;
+
+  let read t =
     let* () = Fiber.return () in
     match t.state with
     | Closed ->
-      Dune_trace.emit Rpc (fun () ->
-        Dune_trace.Event.Rpc.packet_read ~id:(Id.to_int t.id) ~success:true ~error:None);
+      emit_packet_read t ~success:true ~error:None;
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
       let lexer = Lexer.create () in
@@ -229,11 +232,7 @@ module Session = struct
         match res with
         | Error exn ->
           let error = Printexc.to_string exn in
-          Dune_trace.emit Rpc (fun () ->
-            Dune_trace.Event.Rpc.packet_read
-              ~id:(Id.to_int t.id)
-              ~success:false
-              ~error:(Some error));
+          emit_packet_read t ~success:false ~error:(Some error);
           (match exn with
            | Csexp.Parser.Parse_error _ ->
              Log.warn
@@ -243,19 +242,11 @@ module Session = struct
           let+ () = close_fd t in
           None
         | Ok None ->
-          Dune_trace.emit Rpc (fun () ->
-            Dune_trace.Event.Rpc.packet_read
-              ~id:(Id.to_int t.id)
-              ~success:true
-              ~error:None);
+          emit_packet_read t ~success:true ~error:None;
           let+ () = close_fd t in
           None
         | Ok (Some sexp) ->
-          Dune_trace.emit Rpc (fun () ->
-            Dune_trace.Event.Rpc.packet_read
-              ~id:(Id.to_int t.id)
-              ~success:true
-              ~error:None);
+          emit_packet_read t ~success:true ~error:None;
           Fiber.return (Some sexp))
   ;;
 

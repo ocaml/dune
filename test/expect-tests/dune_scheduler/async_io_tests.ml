@@ -352,3 +352,24 @@ let%expect_test "cancel completed task is a no-op" =
    | Ok _ | Error _ -> assert false);
   [%expect {| cancel after completion succeeded |}]
 ;;
+
+let%expect_test "close cancels ready_one task with duplicate fds" =
+  let r, w = pipe () in
+  if not Sys.win32 then set_nonblock r;
+  (try
+     Scheduler.Run.go config
+     @@ fun () ->
+     let task =
+       Async_io.ready_one [ `First, r; `Second, r ] `Read ~f:(fun which _fd -> which)
+     in
+     let* () = Async_io.close r in
+     let+ res = Async_io.Task.await task in
+     match res with
+     | Error `Cancelled -> print_endline "ready_one cancelled"
+     | Ok _ | Error (`Exn _) -> assert false
+   with
+   | Failure msg -> print_endline ("BUG: " ^ msg));
+  Fd.close w;
+  Fd.close r;
+  [%expect {| BUG: Fiber.Ivar.fill |}]
+;;

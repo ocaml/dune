@@ -134,20 +134,12 @@ DEF_BACKEND_SET(embeddable, ev_embeddable_backends)
 
 static const ev_tstamp lev_ns_per_second = 1000000000.0;
 
-static ev_tstamp lev_time_to_seconds(value v_time) {
-  return ((ev_tstamp)Long_val(v_time)) / lev_ns_per_second;
+static ev_tstamp lev_ns_to_seconds(value v_ns) {
+  return ((ev_tstamp)Long_val(v_ns)) / lev_ns_per_second;
 }
 
-static ev_tstamp lev_span_to_seconds(value v_span) {
-  return ((ev_tstamp)Long_val(v_span)) / lev_ns_per_second;
-}
-
-static value lev_time_of_seconds(ev_tstamp seconds) {
-  return Val_long((intnat)(seconds * lev_ns_per_second));
-}
-
-static value lev_span_of_seconds(ev_tstamp seconds) {
-  return Val_long((intnat)(seconds * lev_ns_per_second));
+static value lev_ns_of_seconds(ev_tstamp seconds) {
+  return Val_long((intnat)(int64_t)(seconds * lev_ns_per_second));
 }
 
 struct lev_loop {
@@ -668,13 +660,12 @@ CAMLprim value lev_ev_default(value v_flags) {
 CAMLprim value lev_ev_now(value v_ev) {
   CAMLparam1(v_ev);
   struct ev_loop *loop = lev_loop_val(v_ev);
-  ev_tstamp now = ev_now(loop);
-  CAMLreturn(lev_time_of_seconds(now));
+  CAMLreturn(lev_ns_of_seconds(ev_now(loop)));
 }
 
 CAMLprim value lev_sleep(value v_ts) {
   CAMLparam1(v_ts);
-  ev_tstamp delay = lev_span_to_seconds(v_ts);
+  ev_tstamp delay = lev_ns_to_seconds(v_ts);
   caml_release_runtime_system();
   ev_sleep(delay);
   caml_acquire_runtime_system();
@@ -746,7 +737,7 @@ static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
   CAMLlocal1(v_res);
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   value v_data = meta->data;
-  value v_now = lev_time_of_seconds(now);
+  value v_now = lev_ns_of_seconds(now);
   v_res = caml_callback2_exn(Field(v_data, 2), Field(v_data, 1), v_now);
   ev_tstamp result = now;
   if (Is_exception_result(v_res)) {
@@ -756,7 +747,7 @@ static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
         meta->loop,
         "Lev.Periodic: reschedule callback returned time in the past");
   } else {
-    result = lev_time_to_seconds(v_res);
+    result = lev_ns_to_seconds(v_res);
     if (result < now) {
       result = now;
     }
@@ -811,8 +802,8 @@ CAMLprim value lev_io_modify(value v_io, value v_flags) {
 CAMLprim value lev_timer_create(value v_cb, value v_after, value v_repeat) {
   CAMLparam3(v_cb, v_after, v_repeat);
   CAMLlocal2(v_timer, v_data);
-  ev_tstamp after = lev_span_to_seconds(v_after);
-  ev_tstamp repeat = lev_span_to_seconds(v_repeat);
+  ev_tstamp after = lev_ns_to_seconds(v_after);
+  ev_tstamp repeat = lev_ns_to_seconds(v_repeat);
   if (repeat < 0.) {
     caml_invalid_argument("Lev.Timer.create: negative repeat");
   }
@@ -829,7 +820,7 @@ CAMLprim value lev_timer_remaining(value v_timer, value v_ev) {
   ev_timer *timer = (ev_timer *)lev_watcher_val(v_timer);
   struct ev_loop *ev = lev_loop_val(v_ev);
   lev_check_watcher_loop((ev_watcher *)timer, ev);
-  CAMLreturn(lev_span_of_seconds(ev_timer_remaining(ev, timer)));
+  CAMLreturn(lev_ns_of_seconds(ev_timer_remaining(ev, timer)));
 }
 
 CAMLprim value lev_timer_again(value v_timer, value v_ev) {
@@ -846,8 +837,8 @@ CAMLprim value lev_periodic_create_regular(value v_cb, value v_offset,
                                            value v_interval) {
   CAMLparam3(v_cb, v_offset, v_interval);
   CAMLlocal2(v_periodic, v_data);
-  ev_tstamp offset = lev_time_to_seconds(v_offset);
-  ev_tstamp interval = lev_span_to_seconds(v_interval);
+  ev_tstamp offset = lev_ns_to_seconds(v_offset);
+  ev_tstamp interval = lev_ns_to_seconds(v_interval);
   if (interval < 0.) {
     caml_invalid_argument("Lev.Periodic.create: negative interval");
   }
@@ -918,7 +909,6 @@ DEF_SIMPLE_CREATE(idle)
 static void lev_child_cb(EV_P_ ev_child *w, int revents) {
   CAMLparam0();
   CAMLlocal1(v_status);
-  (void)EV_A;
   (void)revents;
   int status = w->rstatus;
   if (WIFEXITED(status)) {
@@ -1114,7 +1104,7 @@ CAMLprim value lev_stat_create(value v_cb, value v_path, value v_interval) {
     caml_invalid_argument("Lev.Stat.create: path contains null byte");
   }
   size_t path_len = caml_string_length(v_path);
-  ev_tstamp interval = lev_span_to_seconds(v_interval);
+  ev_tstamp interval = lev_ns_to_seconds(v_interval);
   v_w = lev_alloc_watcher_custom();
   v_data = lev_alloc_pair(v_cb, v_w);
   struct lev_stat *box = caml_stat_alloc(sizeof(*box) + path_len);

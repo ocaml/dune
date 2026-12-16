@@ -508,7 +508,7 @@ let%expect_test "ready rejects already-closed fd" =
    in
    t.started <- false;
    Fiber.return ());
-  [%expect {| BUG: ready accepted closed fd |}]
+  [%expect {| closed fd rejected |}]
 ;;
 
 let%expect_test "close cancels ready_one task with duplicate fds" =

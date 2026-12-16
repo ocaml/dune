@@ -9,6 +9,7 @@ module For_tests = struct
   module Fsevents = Fsevents
   module Fswatch_win = Fswatch_win
   module Thread_safe_channel = Thread_safe_channel
+  module Types = Types
 end
 
 module For_benchmarks = struct

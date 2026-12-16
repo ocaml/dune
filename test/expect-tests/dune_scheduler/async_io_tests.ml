@@ -336,6 +336,56 @@ let%expect_test "callback exception is returned as Error Exn" =
   [%expect {| caught: boom |}]
 ;;
 
+let%expect_test "cancel armed timer" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let t = (For_tests.Types.Scheduler.t ()).async_io in
+   let long_timer = Async_io.sleep t (Time.Span.of_secs 10.) in
+   let short_timer = Async_io.sleep t Time.Span.zero in
+   let* () =
+     Async_io.Task.await short_timer
+     >>| function
+     | Ok () -> ()
+     | Error _ -> assert false
+   in
+   let* () = Async_io.Task.cancel long_timer in
+   let+ res = Async_io.Task.await long_timer in
+   match res with
+   | Error `Cancelled -> print_endline "armed timer cancelled"
+   | Ok () | Error (`Exn _) -> assert false);
+  [%expect {| armed timer cancelled |}]
+;;
+
+let%expect_test "cancel armed timer does not stop watcher on caller thread" =
+  let events = Event.Queue.create () in
+  let (t : For_tests.Types.Async_io.t) = Async_io.create events in
+  t.started <- true;
+  let task = Async_io.sleep t (Time.Span.of_secs 10.) in
+  let timer =
+    match Table.values t.timers with
+    | [ timer ] -> timer
+    | _ -> assert false
+  in
+  let watcher = Lev.Timer.create ~after:timer.after ignore in
+  timer.watcher <- Some watcher;
+  Lev.Timer.start watcher t.loop;
+  let res =
+    Fiber.run
+      ~iter:(fun () -> assert false)
+      (let* () = Async_io.Task.cancel task in
+       Async_io.Task.await task)
+  in
+  (match res with
+   | Error `Cancelled -> ()
+   | Ok () | Error (`Exn _) -> assert false);
+  if Lev.Timer.is_active watcher
+  then print_endline "timer watcher left active for loop thread"
+  else print_endline "BUG: Task.cancel stopped timer watcher on caller thread";
+  t.started <- false;
+  Async_io.shutdown t;
+  [%expect {| BUG: Task.cancel stopped timer watcher on caller thread |}]
+;;
+
 let%expect_test "cancel completed task is a no-op" =
   (Scheduler.Run.go config
    @@ fun () ->

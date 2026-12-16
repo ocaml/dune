@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797437540115,
+  "lastUpdate": 1797437818931,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522135,6 +522135,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3863751136133333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8baadc90386fe002fc886d02dffee1a322a10a18",
+          "message": "refactor(dune_scheduler): use Table.find_or_add in Async_io.ready_one (#18135)\n\nReplace the manual `Table.find` / `Table.add_exn` lookup in\n`Async_io.ready_one` with `Table.find_or_add`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-16T23:39:52+08:00",
+          "tree_id": "c2a86a5b226a2f4aa60e9893de58dd037bd85643",
+          "url": "https://github.com/ocaml/dune/commit/8baadc90386fe002fc886d02dffee1a322a10a18"
+        },
+        "date": 1797437817433,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.00384599376667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.44509770838000007,
             "unit": "seconds"
           }
         ]

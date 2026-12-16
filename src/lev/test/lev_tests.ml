@@ -357,3 +357,42 @@ let%expect_test "watcher creation does not invoke callbacks eagerly" =
   else print_endline "reschedule callback not invoked during create";
   [%expect {| reschedule callback not invoked during create |}]
 ;;
+
+let expect_invalid_arg label f =
+  match f () with
+  | () -> printf "%s: UNEXPECTED SUCCESS\n" label
+  | exception Invalid_argument msg -> printf "%s: Invalid_argument (%s)\n" label msg
+;;
+
+let%expect_test "watcher lifetime and loop checks" =
+  let loop1 = Loop.create () in
+  let loop2 = Loop.create () in
+  let idle = Idle.create ignore in
+  let idle2 = Idle.create ignore in
+  let hash_before = Stdlib.Hashtbl.hash idle in
+  let tbl = Stdlib.Hashtbl.create 4 in
+  Stdlib.Hashtbl.add tbl idle "kept";
+  Idle.start idle loop1;
+  expect_invalid_arg "destroy active" (fun () -> Idle.destroy idle);
+  expect_invalid_arg "start on other loop" (fun () -> Idle.start idle loop2);
+  expect_invalid_arg "stop on other loop" (fun () -> Idle.stop idle loop2);
+  Idle.stop idle loop1;
+  Idle.destroy idle;
+  Idle.destroy idle2;
+  assert (Stdlib.Hashtbl.hash idle = hash_before);
+  assert (Stdlib.Hashtbl.find tbl idle = "kept");
+  assert (Stdlib.compare idle idle2 <> 0);
+  expect_invalid_arg "double destroy" (fun () -> Idle.destroy idle);
+  expect_invalid_arg "is_active after destroy" (fun () -> ignore (Idle.is_active idle));
+  expect_invalid_arg "start after destroy" (fun () -> Idle.start idle loop1);
+  Loop.destroy loop1;
+  Loop.destroy loop2;
+  [%expect
+    {|
+    destroy active: Invalid_argument (Lev.Watcher.destroy: watcher is active or pending)
+    start on other loop: Invalid_argument (Lev.Watcher: watcher is associated with a different loop)
+    stop on other loop: Invalid_argument (Lev.Watcher: watcher is associated with a different loop)
+    double destroy: Invalid_argument (Lev.Watcher: watcher has been destroyed)
+    is_active after destroy: Invalid_argument (Lev.Watcher: watcher has been destroyed)
+    start after destroy: Invalid_argument (Lev.Watcher: watcher has been destroyed) |}]
+;;

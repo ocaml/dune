@@ -144,6 +144,21 @@ let store_targets_to ~temp_dir ~(targets : _ Targets.Produced.t) ~mode : unit Or
         portable_hardlink_or_copy ~src:path_in_build_dir ~dst:path_in_temp_dir))
 ;;
 
+(* In [Copy] mode, step I writes every target to the cache. When the cache is on
+   a slow file system (a network file system, for example) this takes a long
+   time, and if it ran in the scheduler thread it would block every other
+   fiber. We thus run it in the thread pool.
+
+   In [Hardlink] mode, step I is a few fast system calls. We keep it inline. *)
+let store_targets_in_background (mode : Mode.t) =
+  match mode with
+  | Hardlink -> false
+  | Copy ->
+    (match Config.(get background_shared_cache_store) with
+     | `Enabled -> true
+     | `Disabled -> false)
+;;
+
 (* Step II of [store_skipping_metadata].
 
      Computing digests can be slow, so we do that in parallel. *)
@@ -240,7 +255,11 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
     ~f:(function
     | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
     | Ok temp_dir ->
-      (match store_targets_to ~temp_dir ~targets ~mode with
+      let store () = store_targets_to ~temp_dir ~targets ~mode in
+      (if store_targets_in_background mode
+       then Dune_scheduler.Scheduler.async_exn store
+       else Fiber.return (store ()))
+      >>= (function
        | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
        | Ok () ->
          compute_digests_in ~temp_dir ~targets

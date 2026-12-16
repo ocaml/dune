@@ -110,6 +110,13 @@ let background_shared_cache_restore =
     ~default:`Disabled
 ;;
 
+let background_shared_cache_store =
+  make
+    ~name:"background_shared_cache_store"
+    ~of_string:Toggle.of_string
+    ~default:`Disabled
+;;
+
 let background_file_system_operations_in_rule_execution =
   make
     ~name:"background_file_system_operations_in_rule_execution"

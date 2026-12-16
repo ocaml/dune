@@ -37,6 +37,10 @@ val background_sandboxes : Toggle.t t
     only when the cache storage mode is [copy]. *)
 val background_shared_cache_restore : Toggle.t t
 
+(** Copy targets to the shared cache in background threads. This applies only
+    when the cache storage mode is [copy]. *)
+val background_shared_cache_store : Toggle.t t
+
 (** Run file operations when executing rules in background threads *)
 val background_file_system_operations_in_rule_execution : Toggle.t t
 

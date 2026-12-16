@@ -307,11 +307,15 @@ struct
     | Terminated _ -> Fiber.return ()
     | Running ->
       t.state <- Terminated error;
-      let ivars = ref [] in
-      Table.filteri_inplace t.requests ~f:(fun ~key:_ ~data:ivar ->
-        ivars := ivar :: !ivars;
-        false);
-      let ivars () =
+      let ivars =
+        Table.fold t.requests ~init:[] ~f:(fun status acc ->
+          match status with
+          | `Cancelled -> acc
+          | `Pending ivar -> ivar :: acc)
+        |> ref
+      in
+      Table.clear t.requests;
+      let next_ivar () =
         Fiber.return
           (match !ivars with
            | [] -> None
@@ -329,10 +333,8 @@ struct
              (fun () -> Chan.close t.chan)
              (fun () -> Handler_state.close t.handler))
         (fun () ->
-           Fiber.parallel_iter ivars ~f:(fun status ->
-             match status with
-             | `Cancelled -> Fiber.return ()
-             | `Pending ivar -> Fiber.Ivar.fill ivar error_result))
+           Fiber.parallel_iter next_ivar ~f:(fun ivar ->
+             Fiber.Ivar.fill ivar error_result))
   ;;
 
   let terminate_with_error t message info =

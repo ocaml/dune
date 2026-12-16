@@ -753,21 +753,7 @@ struct
 
     let abort m = raise (Abort (Server_aborted m))
     let default = { log; abort }
-
-    let create ?log ?abort () =
-      let t =
-        let t = default in
-        match log with
-        | None -> t
-        | Some log -> { t with log }
-      in
-      let t =
-        match abort with
-        | None -> t
-        | Some abort -> { t with abort }
-      in
-      t
-    ;;
+    let create ?(log = log) ?(abort = abort) () = { log; abort }
   end
 
   type proc =

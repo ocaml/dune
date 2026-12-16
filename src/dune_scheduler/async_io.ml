@@ -477,7 +477,8 @@ let rec with_retry_fd f fd =
     >>= (function
      | Ok () -> with_retry_fd f fd
      | Error `Cancelled as e -> Fiber.return e
-     | Error (`Exn _) -> assert false)
+     | Error (`Exn exn) ->
+       Code_error.raise "unexpected exception in Async_io.ready" [ "exn", Exn.to_dyn exn ])
   | exception Unix.Unix_error (err, x, y) -> Fiber.return (Error (`Unix (err, x, y)))
 ;;
 

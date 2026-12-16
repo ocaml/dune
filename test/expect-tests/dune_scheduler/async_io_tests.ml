@@ -276,6 +276,21 @@ let%expect_test "sleep after shutdown is rejected" =
   [%expect {| sleep rejected without restart |}]
 ;;
 
+let%expect_test "sleep while shutting down is rejected" =
+  let events = Event.Queue.create () in
+  let (t : For_tests.Types.Async_io.t) = Async_io.create events in
+  t.started <- true;
+  t.shutting_down <- true;
+  (try
+     ignore (Async_io.sleep t Time.Span.zero);
+     print_endline "BUG: sleep succeeded while shutting down"
+   with
+   | Code_error.E _ -> print_endline "sleep rejected while shutting down");
+  t.started <- false;
+  Async_io.shutdown t;
+  [%expect {| BUG: sleep succeeded while shutting down |}]
+;;
+
 let%expect_test "concurrent close on same fd" =
   (Scheduler.Run.go config
    @@ fun () ->

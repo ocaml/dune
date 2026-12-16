@@ -136,15 +136,16 @@ let () =
 ;;
 
 let stop (t : t) =
-  Fiber.fork_and_join_unit
-    (fun () ->
-       match t.action_runner with
-       | None -> Fiber.return ()
-       | Some runner -> Action_runner.stop runner)
-    (fun () ->
-       match t.lifecycle with
-       | None -> Fiber.return ()
-       | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle)
+  let+ () =
+    match t.action_runner with
+    | None -> Fiber.return ()
+    | Some runner -> Action_runner.stop runner
+  and+ () =
+    match t.lifecycle with
+    | None -> Fiber.return ()
+    | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle
+  in
+  ()
 ;;
 
 let current_errors () =
@@ -160,16 +161,15 @@ let diff_map_entry ~on_add ~on_remove last now =
   | Some _, Some _ | None, None -> None
 ;;
 
+let raise_invalid_request message =
+  raise
+    (Dune_rpc.Response.Error.E
+       (Dune_rpc.Response.Error.create ~kind:Invalid_request ~message ()))
+;;
+
 let submit_build_request t session request_id kind =
   match t.build with
-  | Disabled ->
-    let error =
-      Dune_rpc.Response.Error.create
-        ~kind:Invalid_request
-        ~message:"Build requests require a watch-mode server."
-        ()
-    in
-    raise (Dune_rpc.Response.Error.E error)
+  | Disabled -> raise_invalid_request "Build requests require a watch-mode server."
   | Enabled { build_loop; build_action } ->
     Build_loop.submit_rpc_request
       build_loop
@@ -433,19 +433,15 @@ let handler (t : t) : unit Handler.t =
   in
   let () =
     let shutdown _ () =
-      let terminate_sessions () =
-        Fiber.fork_and_join_unit
-          (fun () -> cancel_all_build_requests t)
-          (fun () ->
-             Clients.to_list t.clients
-             |> Fiber.parallel_iter ~f:(fun (_, session) -> Session.Stage1.close session))
+      let+ () = cancel_all_build_requests t
+      and+ () =
+        Clients.to_list t.clients
+        |> Fiber.parallel_iter ~f:(fun (_, session) -> Session.Stage1.close session)
+      and+ () =
+        let+ () = stop t in
+        Scheduler.shutdown `Ok
       in
-      let shutdown () =
-        let* () = stop t in
-        Scheduler.shutdown `Ok;
-        Fiber.return ()
-      in
-      Fiber.fork_and_join_unit terminate_sessions shutdown
+      ()
     in
     Handler.implement_notification rpc Procedures.Public.shutdown shutdown
   in
@@ -597,14 +593,9 @@ let handler (t : t) : unit Handler.t =
   let () =
     let f _ n =
       if n < 1
-      then (
-        let error =
-          Dune_rpc.Response.Error.create
-            ~kind:Invalid_request
-            ~message:(Printf.sprintf "Invalid concurrency %d: must be at least 1." n)
-            ()
-        in
-        raise (Dune_rpc.Response.Error.E error));
+      then
+        raise_invalid_request
+          (Printf.sprintf "Invalid concurrency %d: must be at least 1." n);
       let+ () = Scheduler.set_concurrency n in
       Scheduler.concurrency ()
     in
@@ -657,14 +648,14 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
 ;;
 
 let run t =
-  Fiber.fork_and_join_unit
-    (fun () ->
-       match t.lifecycle with
-       | None -> Fiber.return ()
-       | Some lifecycle ->
-         Rpc.Server.Lifecycle.run lifecycle (Rpc.Server.make (handler t)))
-    (fun () ->
-       match t.action_runner with
-       | None -> Fiber.return ()
-       | Some runner -> Action_runner.run runner)
+  let+ () =
+    match t.lifecycle with
+    | None -> Fiber.return ()
+    | Some lifecycle -> Rpc.Server.Lifecycle.run lifecycle (Rpc.Server.make (handler t))
+  and+ () =
+    match t.action_runner with
+    | None -> Fiber.return ()
+    | Some runner -> Action_runner.run runner
+  in
+  ()
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797428810512,
+  "lastUpdate": 1797429136697,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522033,6 +522033,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4407103942800001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "78c54fe11325fadd32b80e561481017dc1263c1a",
+          "message": "test(action-plugin): use a Cram timeout for locks.t (#18113)\n\nIn the [failed main\nrun](https://github.com/ocaml/dune/actions/runs/49699002099/job/153097262555),\nthe trace shows `@ordered` received `SIGTERM` before `ocamlc -config`\neven started. Give `locks.t` a 60-second Cram timeout and check the\noutput of both successful builds. Keep the three-second timeout only for\n`@shared`, where the test expects a deadlock.",
+          "timestamp": "2026-12-16T13:36:06Z",
+          "tree_id": "78cf53d753f1838d0d922ad8fee9276334c43cd5",
+          "url": "https://github.com/ocaml/dune/commit/78c54fe11325fadd32b80e561481017dc1263c1a"
+        },
+        "date": 1797429135575,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.869417137000006,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4904445224,
             "unit": "seconds"
           }
         ]

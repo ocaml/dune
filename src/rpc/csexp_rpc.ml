@@ -278,25 +278,20 @@ module Session = struct
          This should minimize the amount of [write] calls we need
          to do *)
       let* task =
-        let task =
-          Async_io.ready fd `Write ~f:(fun () ->
-            let bytes = Io_buffer.bytes out_buf in
-            let pos = Io_buffer.pos out_buf in
-            let len = Io_buffer.length out_buf in
-            match write fd bytes pos len with
-            | exception Unix.Unix_error ((EAGAIN | EINTR | EWOULDBLOCK), _, _) ->
-              `Continue
-            | exception Unix.Unix_error (EPIPE, _, _) -> `Cancelled
-            | exception exn -> `Exn exn
-            | written ->
-              Io_buffer.read out_buf written;
-              `Continue)
-        in
-        Async_io.Task.await task
+        Async_io.ready fd `Write ~f:(fun () ->
+          let bytes = Io_buffer.bytes out_buf in
+          let pos = Io_buffer.pos out_buf in
+          let len = Io_buffer.length out_buf in
+          match write fd bytes pos len with
+          | exception Unix.Unix_error ((EAGAIN | EINTR | EWOULDBLOCK), _, _) -> `Continue
+          | exception Unix.Unix_error (EPIPE, _, _) -> `Cancelled
+          | written ->
+            Io_buffer.read out_buf written;
+            `Continue)
+        |> Async_io.Task.await
       in
       match task with
       | Error _ as e -> Fiber.return e
-      | Ok (`Exn exn) -> Fiber.return (Error (`Exn exn))
       | Ok `Cancelled -> Fiber.return (Error `Cancelled)
       | Ok `Continue -> csexp_write_loop t fd out_buf token
   ;;

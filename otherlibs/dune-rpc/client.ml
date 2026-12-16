@@ -200,10 +200,68 @@ struct
     ;;
   end
 
-  type handler_state =
-    | Pending of unit V.Handler.t option Fiber.Ivar.t
-    | Initialized of unit V.Handler.t
-    | Closed
+  module Handler_state : sig
+    type t
+
+    val create : unit -> t
+    val await : t -> unit V.Handler.t option Fiber.t
+    val initialize : t -> unit V.Handler.t -> unit Fiber.t
+    val close : t -> unit Fiber.t
+  end = struct
+    type state =
+      | Pending of unit V.Handler.t option Fiber.Ivar.t
+      | Initialized of unit V.Handler.t
+      | Closed
+
+    type t = { mutable state : state }
+
+    let create () = { state = Pending (Fiber.Ivar.create ()) }
+
+    let state_name = function
+      | Pending _ -> "Pending"
+      | Initialized _ -> "Initialized"
+      | Closed -> "Closed"
+    ;;
+
+    let transition t next =
+      match t.state, next with
+      | Pending _, Initialized _
+      | Pending _, Closed
+      | Initialized _, Closed
+      | Closed, Closed -> t.state <- next
+      | from, to_ ->
+        Code_error.raise
+          "invalid client handler state transition"
+          [ "from", Dyn.string (state_name from); "to", Dyn.string (state_name to_) ]
+    ;;
+
+    let await t =
+      match t.state with
+      | Initialized handler -> Fiber.return (Some handler)
+      | Closed -> Fiber.return None
+      | Pending ivar -> Fiber.Ivar.read ivar
+    ;;
+
+    let initialize t handler =
+      match t.state with
+      | Pending ivar ->
+        transition t (Initialized handler);
+        Fiber.Ivar.fill ivar (Some handler)
+      | Initialized _ | Closed ->
+        transition t (Initialized handler);
+        Fiber.return ()
+    ;;
+
+    let close t =
+      match t.state with
+      | Pending ivar ->
+        transition t Closed;
+        Fiber.Ivar.fill ivar None
+      | Initialized _ | Closed ->
+        transition t Closed;
+        Fiber.return ()
+    ;;
+  end
 
   type state =
     | Running
@@ -223,7 +281,7 @@ struct
     ; mutable next_id : int
     ; mutable state : state
     ; mutable handshake_received : bool
-    ; mutable handler : handler_state
+    ; handler : Handler_state.t
     ; on_preemptive_abort : Message.t -> unit Fiber.t
     }
 
@@ -231,12 +289,7 @@ struct
     Response.Error.create ?payload ~message ~kind:Connection_dead ()
   ;;
 
-  let await_handler t =
-    match t.handler with
-    | Initialized handler -> Fiber.return (Some handler)
-    | Closed -> Fiber.return None
-    | Pending ivar -> Fiber.Ivar.read ivar
-  ;;
+  let await_handler t = Handler_state.await t.handler
 
   let require_handler t =
     let+ handler = await_handler t in
@@ -244,25 +297,6 @@ struct
     | Some handler -> handler
     | None ->
       raise (Response.Error.E (connection_dead_error ~message:"connection terminated" ()))
-  ;;
-
-  let set_handler t handler =
-    match t.handler with
-    | Pending ivar ->
-      t.handler <- Initialized handler;
-      Fiber.Ivar.fill ivar (Some handler)
-    | Closed -> Code_error.raise "client handler is closed" []
-    | Initialized _ -> Code_error.raise "client handler already initialized" []
-  ;;
-
-  let close_handler t =
-    match t.handler with
-    | Pending ivar ->
-      t.handler <- Closed;
-      Fiber.Ivar.fill ivar None
-    | Initialized _ | Closed ->
-      t.handler <- Closed;
-      Fiber.return ()
   ;;
 
   (* When the client is terminated via this function, the session is
@@ -293,7 +327,7 @@ struct
         (fun () ->
            Fiber.fork_and_join_unit
              (fun () -> Chan.close t.chan)
-             (fun () -> close_handler t))
+             (fun () -> Handler_state.close t.handler))
         (fun () ->
            Fiber.parallel_iter ivars ~f:(fun status ->
              match status with
@@ -318,7 +352,7 @@ struct
     ; initialize
     ; state = Running
     ; handshake_received = false
-    ; handler = Pending (Fiber.Ivar.create ())
+    ; handler = Handler_state.create ()
     ; on_preemptive_abort
     }
   ;;
@@ -854,7 +888,7 @@ struct
                         ~message:"connection terminated before session started"
                         ()))
               | Running ->
-                let* () = set_handler client handler in
+                let* () = Handler_state.initialize client.handler handler in
                 let+ res = f client in
                 Some res))
         ~finally:(fun () -> terminate client `Connection_dead)

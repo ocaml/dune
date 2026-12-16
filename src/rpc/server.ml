@@ -717,16 +717,13 @@ module H = struct
         ~on_poll:(Long_poll.make_on_poll active_set source ~equal ~diff)
     ;;
 
-    type registered_procedures =
+    type registered_procedures = Versioned_intf.registered_procedures =
       { requests : (Method.Name.t * Method.Version.t list) list
       ; notifications : (Method.Name.t * Method.Version.t list) list
       }
 
     let registered_procedures (t : _ t) =
-      let { V.Builder.requests; notifications } =
-        V.Builder.registered_procedures_by_kind t.builder
-      in
-      { requests; notifications }
+      V.Builder.registered_procedures_by_kind t.builder
     ;;
 
     module For_tests = struct

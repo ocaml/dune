@@ -488,15 +488,10 @@ module Server = struct
     let* () = Fiber.return () in
     match t.state with
     | `Closed -> Fiber.return ()
-    | `Listening _ | `Serving _ ->
+    | `Listening transport | `Serving transport ->
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
-      let* () =
-        match t.state with
-        | `Closed -> Fiber.return ()
-        | `Listening transport | `Serving transport -> Transport.stop transport
-      in
-      let+ () = Fiber.return () in
+      let+ () = Transport.stop transport in
       t.state <- `Closed;
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop)

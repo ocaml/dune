@@ -203,6 +203,11 @@ module Session = struct
         `Closed
     ;;
 
+    let write_unit t packet =
+      let+ (_ : [ `Closed | `Ok ]) = write t packet in
+      ()
+    ;;
+
     let read t =
       let (Chan (chan, s)) = t.chan in
       let module Chan = (val chan) in
@@ -237,11 +242,7 @@ module Session = struct
          | None ->
            let ivar = Fiber.Ivar.create () in
            Table.add_exn t.pending id (Pending_request.create req ivar);
-           let+ () =
-             Fiber.Pool.task t.pool ~f:(fun () ->
-               let+ (_ : [> `Closed | `Ok ]) = write t (Request req) in
-               ())
-           in
+           let+ () = Fiber.Pool.task t.pool ~f:(fun () -> write_unit t (Request req)) in
            ivar)
     ;;
 
@@ -331,8 +332,7 @@ module Session = struct
   let prepare_notification t decl = V.Handler.prepare_notification t.handler decl
 
   let send_notification t { Versioned_intf.Staged.encode } n =
-    let+ (_ : [> `Closed | `Ok ]) = Stage1.write t.base (Notification (encode n)) in
-    ()
+    Stage1.write_unit t.base (Notification (encode n))
   ;;
 
   let raise_connection_dead id =
@@ -451,7 +451,7 @@ module H = struct
       ; method_ = Method.Name.of_string "notify/abort"
       }
     in
-    let* (_ : [> `Closed | `Ok ]) = Session.Stage1.write session (Notification call) in
+    let* () = Session.Stage1.write_unit session (Notification call) in
     Session.Stage1.close session
   ;;
 
@@ -515,10 +515,7 @@ module H = struct
          match response with
          | `Cancelled -> Fiber.return ()
          | `Response response ->
-           let+ (_ : [> `Closed | `Ok ]) =
-             Session.Stage1.write session.base (Response (id, response))
-           in
-           ())
+           Session.Stage1.write_unit session.base (Response (id, response)))
       ~finally:(fun () -> Session.Stage1.request_finished session.base id)
   ;;
 
@@ -566,11 +563,7 @@ module H = struct
              "Notification unexpected. You must complete version negotiation first."
        | Request (id, call) ->
          (match Version_negotiation.Request.of_call ~version:t.version call with
-          | Error e ->
-            let+ (_ : [> `Closed | `Ok ]) =
-              Session.Stage1.write session (Response (id, Error e))
-            in
-            ()
+          | Error e -> Session.Stage1.write_unit session (Response (id, Error e))
           | Ok (Menu client_versions) ->
             (match
                Menu.select_common
@@ -614,11 +607,7 @@ module H = struct
          abort session ~message:"Notification unexpected. You must initialize first."
        | Request (id, call) ->
          (match Initialize.Request.of_call ~version:t.version call with
-          | Error e ->
-            let+ (_ : [> `Closed | `Ok ]) =
-              Session.Stage1.write session (Response (id, Error e))
-            in
-            ()
+          | Error e -> Session.Stage1.write_unit session (Response (id, Error e))
           | Ok init ->
             let protocol_ver = Initialize.Request.protocol_version init in
             if protocol_ver <> Protocol.latest_version

@@ -140,6 +140,9 @@ test-mdx: $(BIN)
 test-cinaps: $(BIN)
 	$(BIN) build @runtest-cinaps
 
+test-opam: $(BIN)
+	$(BIN) build @runtest-opam
+
 test-all: $(BIN)
 	DUNE_ROCQ_TEST=enable $(BIN) build @runtest @runtest-js @runtest-rocq @runtest-melange
 

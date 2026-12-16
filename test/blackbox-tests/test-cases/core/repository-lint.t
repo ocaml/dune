@@ -117,6 +117,7 @@ test-cases is the directory of an external project's tests (a shard).
   melange
   menhir
   odoc
+  opam
   oxcaml
   rocq
   utop

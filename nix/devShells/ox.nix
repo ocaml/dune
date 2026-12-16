@@ -84,7 +84,6 @@ in
   };
 
   ox = makeDuneDevShell {
-    excludeTestNativeBuildInputs = [ "opam" ];
     excludeOcamlLibs = [
       "lwd"
       "nottui"

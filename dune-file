@@ -96,6 +96,11 @@
   (alias_rec test/blackbox-tests/test-cases/cinaps/runtest)))
 
 (alias
+ (name runtest-opam)
+ (deps
+  (alias_rec test/blackbox-tests/test-cases/opam/runtest)))
+
+(alias
  (name runtest-oxcaml)
  (deps
   (alias_rec test/blackbox-tests/test-cases/oxcaml/runtest)))

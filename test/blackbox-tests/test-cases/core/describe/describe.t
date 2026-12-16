@@ -54,7 +54,7 @@ Setup
   > 
   > (executable
   >  (name main3)
-  >  (libraries cmdliner)
+  >  (libraries csexp)
   >  (modules main3))
   > 
   > (library
@@ -394,14 +394,6 @@ not stable across different setups.
          (wrapper dune)))))
      (include_dirs (_build/default/.bar.objs/byte))))
    (library
-    ((name cmdliner)
-     (uid $DIGEST3)
-     (local false)
-     (requires ())
-     (source_dir /FINDLIB/cmdliner)
-     (modules ())
-     (include_dirs (/FINDLIB/cmdliner))))
-   (library
     ((name compiler-libs)
      (uid $DIGEST5)
      (local false)
@@ -417,6 +409,14 @@ not stable across different setups.
      (source_dir /FINDLIB/compiler-libs)
      (modules ())
      (include_dirs (/FINDLIB/compiler-libs))))
+   (library
+    ((name csexp)
+     (uid $DIGEST3)
+     (local false)
+     (requires ())
+     (source_dir /FINDLIB/csexp)
+     (modules ())
+     (include_dirs (/FINDLIB/csexp))))
    (library
     ((name dummy_ppx)
      (uid $DIGEST7)
@@ -976,14 +976,6 @@ not stable across different setups.
           (for_impl ()))))))
      (include_dirs (_build/default/.bar.objs/byte))))
    (library
-    ((name cmdliner)
-     (uid $DIGEST3)
-     (local false)
-     (requires ())
-     (source_dir /FINDLIB/cmdliner)
-     (modules ())
-     (include_dirs (/FINDLIB/cmdliner))))
-   (library
     ((name compiler-libs)
      (uid $DIGEST5)
      (local false)
@@ -999,6 +991,14 @@ not stable across different setups.
      (source_dir /FINDLIB/compiler-libs)
      (modules ())
      (include_dirs (/FINDLIB/compiler-libs))))
+   (library
+    ((name csexp)
+     (uid $DIGEST3)
+     (local false)
+     (requires ())
+     (source_dir /FINDLIB/csexp)
+     (modules ())
+     (include_dirs (/FINDLIB/csexp))))
    (library
     ((name dummy_ppx)
      (uid $DIGEST7)

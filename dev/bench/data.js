@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797443430646,
+  "lastUpdate": 1797444823236,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -733329,6 +733329,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.15910963656,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "61e971f47b61df0974df1484b91af6a676300ee6",
+          "message": "refactor(rpc): avoid duplicating Handler.t fields in H.stage1 (#18151)\n\nDefine `Handler` before `H` and embed `handler : 'a Handler.t` in\n`H.stage1` instead of repeating all five fields and copying them in\n`to_handler`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T01:39:56+08:00",
+          "tree_id": "b6460f4bb4d3b0917de1782a825286929feed094",
+          "url": "https://github.com/ocaml/dune/commit/61e971f47b61df0974df1484b91af6a676300ee6"
+        },
+        "date": 1797444566180,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3890622898,
             "unit": "seconds"
           }
         ]

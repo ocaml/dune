@@ -268,33 +268,53 @@ module Task = struct
   ;;
 end
 
-let destroy_loop_resources t =
-  Mutex.protect t.mutex (fun () ->
-    List.iter (Table.to_list t.watchers) ~f:(fun (fd, watcher) ->
-      retire_watcher t fd watcher);
-    List.iter (Table.to_list t.timers) ~f:(fun (id, timer) -> retire_timer t id timer);
-    List.iter t.retired ~f:(fun { io; _ } -> Lev.Io.destroy io);
-    t.retired <- [];
-    List.iter t.retired_timers ~f:Lev.Timer.destroy;
-    t.retired_timers <- [];
-    if Lev.Async.is_active t.wakeup then Lev.Async.stop t.wakeup t.loop;
-    Lev.Async.destroy t.wakeup)
+let destroy_loop_resources_locked t =
+  if not t.destroyed
+  then
+    Exn.try_all
+      [ (fun () ->
+          List.iter (Table.to_list t.watchers) ~f:(fun (fd, watcher) ->
+            retire_watcher t fd watcher))
+      ; (fun () ->
+          List.iter (Table.to_list t.timers) ~f:(fun (id, timer) ->
+            retire_timer t id timer))
+      ; (fun () ->
+          List.iter t.retired ~f:(fun { io; _ } -> Lev.Io.destroy io);
+          t.retired <- [])
+      ; (fun () ->
+          List.iter t.retired_timers ~f:Lev.Timer.destroy;
+          t.retired_timers <- [])
+      ; (fun () ->
+          Table.clear t.readers;
+          Table.clear t.writers;
+          Table.clear t.to_close)
+      ; (fun () ->
+          if Lev.Async.is_active t.wakeup then Lev.Async.stop t.wakeup t.loop;
+          Lev.Async.destroy t.wakeup)
+      ; (fun () -> Lev.Loop.destroy t.loop)
+      ; (fun () -> t.destroyed <- true)
+      ]
 ;;
 
 let shutdown t =
-  if not t.destroyed
-  then (
-    if t.started
-    then (
-      Mutex.protect t.mutex (fun () -> t.shutting_down <- true);
-      wakeup_loop t;
-      Option.iter t.thread ~f:Thread.join;
-      t.thread <- None;
-      t.started <- false)
-    else (
-      destroy_loop_resources t;
-      Lev.Loop.destroy t.loop);
-    t.destroyed <- true)
+  let thread =
+    Mutex.protect t.mutex (fun () ->
+      if t.destroyed || t.shutting_down
+      then None
+      else (
+        t.shutting_down <- true;
+        if t.started
+        then (
+          wakeup_loop t;
+          let thread = t.thread in
+          t.thread <- None;
+          t.started <- false;
+          thread)
+        else (
+          destroy_loop_resources_locked t;
+          None)))
+  in
+  Option.iter thread ~f:Thread.join
 ;;
 
 let start ~name t =
@@ -317,11 +337,7 @@ let start ~name t =
       if not shutting_down then loop ()
     in
     Exn.protect ~f:loop ~finally:(fun () ->
-      Exn.try_all
-        [ (fun () -> destroy_loop_resources t)
-        ; (fun () -> Lev.Loop.destroy t.loop)
-        ; (fun () -> t.destroyed <- true)
-        ]))
+      Mutex.protect t.mutex (fun () -> destroy_loop_resources_locked t)))
 ;;
 
 let ensure_running_locked t =

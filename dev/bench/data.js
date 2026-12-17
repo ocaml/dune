@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797534064432,
+  "lastUpdate": 1797534352113,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522883,6 +522883,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.37647937044666674,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e32446eb273a91602754a7770ee14ba3ac92bce4",
+          "message": "test(dune_scheduler): drop remaining mangled module names in async_io_tests (#18221)\n\nReplace the last two `Dune_scheduler__` references in\n`test/expect-tests/dune_scheduler/async_io_tests.ml` (`sleep after\nshutdown is rejected`) with the exported `Event` and `For_tests.Types`\nmodules introduced/used by #18146 and #18147.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T02:19:14+08:00",
+          "tree_id": "97e5178e774dbb249f008dc6432e840e0990796f",
+          "url": "https://github.com/ocaml/dune/commit/e32446eb273a91602754a7770ee14ba3ac92bce4"
+        },
+        "date": 1797534351262,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 56.14244682821334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4359079578466667,
             "unit": "seconds"
           }
         ]

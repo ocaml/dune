@@ -11,44 +11,19 @@ let filter_queue q ~f =
 
 let wakeup_loop t = if not t.destroyed then Lev.Async.send t.wakeup t.loop
 
-let retire_watcher t fd ({ io; _ } as watcher : watcher) =
-  if Lev.Io.is_active io then Lev.Io.stop io t.loop;
-  Table.remove t.watchers fd;
-  t.retired <- watcher :: t.retired
+let retire_watcher t fd ({ io; _ } : watcher) =
+  Lev.Io.stop io t.loop;
+  Lev.Io.destroy io;
+  Table.remove t.watchers fd
 ;;
 
 let retire_timer t id ({ watcher; _ } as timer : timer) =
   Option.iter watcher ~f:(fun watcher ->
-    if Lev.Timer.is_active watcher then Lev.Timer.stop watcher t.loop;
-    t.retired_timers <- watcher :: t.retired_timers);
+    Lev.Timer.stop watcher t.loop;
+    Lev.Timer.destroy watcher);
   timer.ready <- false;
   timer.watcher <- None;
   Table.remove t.timers id
-;;
-
-let destroy_retired_watchers_locked t =
-  let pending, ready =
-    List.fold_left
-      t.retired
-      ~init:([], [])
-      ~f:(fun (pending, ready) ({ io; _ } as watcher) ->
-        if Lev.Io.is_pending io
-        then watcher :: pending, ready
-        else pending, watcher :: ready)
-  in
-  t.retired <- pending;
-  List.iter ready ~f:(fun { io; _ } -> Lev.Io.destroy io)
-;;
-
-let destroy_retired_timers_locked t =
-  let pending, ready =
-    List.fold_left t.retired_timers ~init:([], []) ~f:(fun (pending, ready) timer ->
-      if Lev.Timer.is_pending timer
-      then timer :: pending, ready
-      else pending, timer :: ready)
-  in
-  t.retired_timers <- pending;
-  List.iter ready ~f:Lev.Timer.destroy
 ;;
 
 let remove_task_from_waiters waiters task =
@@ -110,12 +85,9 @@ let service_ready_timer t ({ id; ivar; ready; watcher; _ } as timer : timer) fil
   match timer.status, ready, watcher with
   | `Filled, _, _ | `Waiting, false, _ -> fills
   | `Waiting, true, None -> assert false
-  | `Waiting, true, Some watcher ->
-    timer.ready <- false;
+  | `Waiting, true, Some _ ->
+    retire_timer t id timer;
     timer.status <- `Filled;
-    timer.watcher <- None;
-    Table.remove t.timers id;
-    t.retired_timers <- watcher :: t.retired_timers;
     Fiber.Fill (ivar, Ok ()) :: fills
 ;;
 
@@ -170,7 +142,7 @@ let sync_watchers_locked t =
     | Some watcher, Some events ->
       if not (Lev.Io.Event.Set.equal watcher.events events)
       then (
-        if Lev.Io.is_active watcher.io then Lev.Io.stop watcher.io t.loop;
+        Lev.Io.stop watcher.io t.loop;
         Lev.Io.modify watcher.io events;
         Lev.Io.start watcher.io t.loop;
         watcher.events <- events));
@@ -275,17 +247,11 @@ let destroy_loop_resources_locked t =
           List.iter (Table.to_list t.timers) ~f:(fun (id, timer) ->
             retire_timer t id timer))
       ; (fun () ->
-          List.iter t.retired ~f:(fun { io; _ } -> Lev.Io.destroy io);
-          t.retired <- [])
-      ; (fun () ->
-          List.iter t.retired_timers ~f:Lev.Timer.destroy;
-          t.retired_timers <- [])
-      ; (fun () ->
           Table.clear t.readers;
           Table.clear t.writers;
           Table.clear t.to_close)
       ; (fun () ->
-          if Lev.Async.is_active t.wakeup then Lev.Async.stop t.wakeup t.loop;
+          Lev.Async.stop t.wakeup t.loop;
           Lev.Async.destroy t.wakeup)
       ; (fun () -> Lev.Loop.destroy t.loop)
       ; (fun () -> t.destroyed <- true)
@@ -328,8 +294,6 @@ let start ~name t =
             let fills = service_ready_timers_locked t fills in
             sync_watchers_locked t;
             sync_timers_locked t;
-            destroy_retired_watchers_locked t;
-            destroy_retired_timers_locked t;
             false, fills))
       in
       Event.Queue.send_worker_tasks_completed t.scheduler_queue fills;
@@ -383,9 +347,7 @@ let create scheduler_queue =
     ; loop
     ; wakeup
     ; watchers
-    ; retired = []
     ; timers = Table.create (module Task_id) 16
-    ; retired_timers = []
     ; thread = None
     ; started = false
     ; shutting_down = false

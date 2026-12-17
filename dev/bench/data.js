@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797522787234,
+  "lastUpdate": 1797523437257,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734085,6 +734085,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.3646594138333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0480b23fd2d3e8fb72b7048732fea6e4157fcac6",
+          "message": "fix(rpc): close listening socket if RPC server setup fails (#17477)\n\nWhen `Dune_rpc_impl.Server.create` binds a listening socket and then\nfails while writing the endpoint file or registering in\n`XDG_RUNTIME_DIR`, the server has never been served (so its listening\nsockets have never been registered with `Async_io`).\n\n- Add `Csexp_rpc.Server.close_unserved` to synchronously close and\nunlink\n  the listening sockets of an unserved server (raising `Code_error` if\n  called after `serve`).\n- Wrap post-bind setup in `Dune_rpc_impl.Server.create` with\n  `Exn.protect` to call `Csexp_rpc.Server.close_unserved` and unlink\n  `_build/.rpc/dune` on any exception.\n- Flip `rpc-bind-failure.t` so `_build/.rpc/dune` is removed when\n  `XDG_RUNTIME_DIR` registration fails.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T23:43:20+08:00",
+          "tree_id": "772fabac255a0cb8b6aa1f63905bcc33e74ef9bd",
+          "url": "https://github.com/ocaml/dune/commit/0480b23fd2d3e8fb72b7048732fea6e4157fcac6"
+        },
+        "date": 1797523159114,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.7337153730800003,
             "unit": "seconds"
           }
         ]

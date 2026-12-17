@@ -12,7 +12,21 @@ let of_int_exn t =
   t
 ;;
 
-let conv = Conv.iso Conv.int to_int of_int_exn
+let conv =
+  Conv.iso
+    Conv.int
+    (fun t ->
+       if t > 0
+       then t
+       else
+         Conv.error
+           (Parse_error
+              { message = "pid must be positive"
+              ; payload = [ "pid", Sexp.Atom (Int.to_string t) ]
+              }))
+    to_int
+;;
+
 let me () = Unix.getpid ()
 
 let signal pid where signal =

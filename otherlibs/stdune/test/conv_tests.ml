@@ -210,6 +210,7 @@ let%expect_test "Pid.conv validates positive pids" =
     42
     42 -> Ok (pid 42)
     1 -> Ok (pid 1)
-    0 -> Ok (pid 0)
-    -1 -> Ok (pid -1) |}]
+    0 -> Parse_error { message = "pid must be positive"; payload = [ ("pid", "0") ] }
+    -1 -> Parse_error { message = "pid must be positive"; payload = [ ("pid", "-1") ] }
+    |}]
 ;;

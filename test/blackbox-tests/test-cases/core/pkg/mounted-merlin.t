@@ -11,9 +11,19 @@ directories are in the mount (workspace libraries: merlin/src-dirs-of-deps.t).
   $ echo '(executable (name main) (libraries foo))' > bin/dune
   $ echo 'let () = print_int Foo.B.y' > bin/main.ml
 
+Generator origins and missing Merlin configurations lose the mount's context:
+
+  $ echo '(ocamllex lexer)' >> _source/lib/dune
+  $ echo 'rule read = parse eof { () }' > _source/lib/lexer.mll
+  $ dune describe workspace | grep '(ocamllex '
+         (ocamllex .pkg/foo/lib/lexer.mll)))
+  $ mount=$pkg_root/foo
+  $ echo "(File $mount/lib/a.ml)" | dune internal sexp-to-csexp |
+  >   dune ocaml-merlin | dune internal sexp-pp --format=csexp
+  ((ERROR "No config found for file .pkg/foo/lib/a.ml. Try calling 'dune build'."))
+
 The library through the mount:
 
-  $ mount=$pkg_root/foo
   $ dune build $mount/lib/.merlin-conf/lib-foo 2>&1
   $ dune ocaml merlin dump-config --format=json $PWD/$mount/lib 2>&1 | jq_dune -r 'merlinEntry("A") | merlinConfigItemsNamed(["S"]) | .[1]' | sort -u
   $TESTCASE_ROOT/_build/default/.pkg/foo/lib

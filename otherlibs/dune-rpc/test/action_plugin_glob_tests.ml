@@ -84,3 +84,33 @@ let%expect_test _ =
   test glob "a" ~expect:true;
   [%expect {| [pass] "[!._]*" matches "a" == true |}]
 ;;
+
+let%expect_test "matching_extensions" =
+  let module Ext = Stdune.Filename.Extension in
+  let glob = Glob.matching_extensions [ Ext.ml ] in
+  test glob "foo.ml" ~expect:true;
+  [%expect {| [pass] "*.ml" matches "foo.ml" == true |}];
+  test glob "foo.mli" ~expect:false;
+  [%expect {| [fail] "*.ml" matches "foo.mli" == true |}];
+  test glob "foo.ml.bak" ~expect:false;
+  [%expect {| [fail] "*.ml" matches "foo.ml.bak" == true |}];
+  test glob "foo.ml\nbar" ~expect:false;
+  [%expect {| [fail] "*.ml" matches "foo.ml\nbar" == true |}];
+  test glob "foo\nbar.ml" ~expect:true;
+  [%expect {| [pass] "*.ml" matches "foo\nbar.ml" == true |}];
+  test glob ".ml" ~expect:false;
+  [%expect {| [fail] "*.ml" matches ".ml" == true |}];
+  test glob ".foo.ml" ~expect:false;
+  [%expect {| [fail] "*.ml" matches ".foo.ml" == true |}];
+  test glob "dir/foo.ml" ~expect:false;
+  [%expect {| [fail] "*.ml" matches "dir/foo.ml" == true |}];
+  let glob = Glob.matching_extensions [ Ext.ml; Ext.mli ] in
+  test glob "foo.ml" ~expect:true;
+  [%expect {| [pass] "*{.ml,.mli}" matches "foo.ml" == true |}];
+  test glob "foo.mli" ~expect:true;
+  [%expect {| [pass] "*{.ml,.mli}" matches "foo.mli" == true |}];
+  test glob "foo.ml.bak" ~expect:false;
+  [%expect {| [fail] "*{.ml,.mli}" matches "foo.ml.bak" == true |}];
+  test glob "foo.mlis" ~expect:false;
+  [%expect {| [fail] "*{.ml,.mli}" matches "foo.mlis" == true |}]
+;;

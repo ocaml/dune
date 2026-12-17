@@ -1342,11 +1342,9 @@ let report_early_exn exn =
 let handle_final_exns exns =
   match !Clflags.report_errors_config with
   | Early -> ()
-  | Deterministic ->
-    List.iter exns ~f:(fun exn ->
-      if not (caused_by_cancellation exn) then Dune_util.Report_error.report exn)
+  | Deterministic -> List.iter exns ~f:Dune_util.Report_error.report
   | Twice ->
-    (match List.filter exns ~f:(fun exn -> not (caused_by_cancellation exn)) with
+    (match exns with
      | [] -> ()
      | exns ->
        Console.print [ Pp.verbatim "==== Error Summary ====" ];
@@ -1409,7 +1407,9 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
     Fiber.finalize_now
       (fun () ->
          let* () = State.reset_errors () in
-         let* outcome = collect_errors () in
+         let* outcome =
+           Memo.with_error_handler ~handle_error_no_raise:report_early_exn collect_errors
+         in
          let progress =
            match !State.t with
            | Building progress -> progress
@@ -1430,12 +1430,15 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
              State.set Build_succeeded__now_waiting_for_changes;
              Fiber.return (Ok res)
            | Error exns ->
-             handle_final_exns exns;
+             let cancelled, real_exns =
+               Memo.Exn_set.to_list exns |> List.partition ~f:caused_by_cancellation
+             in
+             handle_final_exns real_exns;
              finalize_diff_promotion ();
              let final_status =
-               if List.exists exns ~f:caused_by_cancellation
-               then State.Restarting_current_build
-               else Build_failed__now_waiting_for_changes
+               match cancelled with
+               | _ :: _ -> State.Restarting_current_build
+               | [] -> Build_failed__now_waiting_for_changes
              in
              State.set final_status;
              Fiber.return (Error `Already_reported)
@@ -1555,22 +1558,20 @@ let run_build_requests ?restart_started_at ~build_started_at ?build (request : R
       Error exns
   in
   run_with_error_collection ?restart_started_at ~build_started_at ~build (fun () ->
-    Memo.with_error_handler ~handle_error_no_raise:report_early_exn (fun () ->
-      Request.goals request |> Fiber.parallel_map ~f:run_request)
+    Request.goals request
+    |> Fiber.parallel_map ~f:run_request
     >>| List.filter_map ~f:(function
       | Ok () -> None
       | Error exns -> Some exns)
     >>| fun exns ->
-    match Memo.Exn_set.(to_list (union_all exns)) with
-    | [] -> Ok ()
-    | exns -> Error exns)
+    let exns = Memo.Exn_set.union_all exns in
+    if Memo.Exn_set.is_empty exns then Ok () else Error exns)
 ;;
 
 let run_exn f =
   let open Fiber.O in
   run_with_error_collection ~build_started_at:(Time.now ()) ~build:None (fun () ->
-    Fiber.collect_errors (fun () ->
-      Memo.run_with_error_handler ~handle_error_no_raise:report_early_exn f))
+    Memo.run_and_collect_errors f)
   >>| function
   | Ok res -> res
   | Error `Already_reported -> raise Dune_util.Report_error.Already_reported

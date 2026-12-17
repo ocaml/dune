@@ -329,5 +329,5 @@ let%expect_test "poll retries after transient scandir failure" =
   [%expect
     {|
     first: error Failure("transient")
-    second: scans=1 added=0 |}]
+    second: scans=2 added=1 |}]
 ;;

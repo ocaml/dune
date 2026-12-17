@@ -7,7 +7,7 @@ module Async_io = struct
     ; mutable events : Lev.Io.Event.Set.t
     }
 
-  type 'a or_cancel = ('a, [ `Cancelled | `Exn of exn ]) result
+  type 'a or_cancel = ('a, [ `Cancelled ]) result
 
   type status =
     [ `Filled

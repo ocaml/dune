@@ -177,8 +177,7 @@ module Session = struct
             Async_io.Task.await task
             >>= (function
              | Ok () -> refill ()
-             | Error `Cancelled -> Fiber.return (Ok `Eof)
-             | Error (`Exn e) -> Fiber.return (Error e))
+             | Error `Cancelled -> Fiber.return (Ok `Eof))
           | (exception Unix.Unix_error (ECONNRESET, _, _)) | 0 ->
             open_.read_eof <- true;
             Fiber.return (Ok `Eof)
@@ -275,7 +274,7 @@ module Session = struct
         Async_io.Task.await task
         >>= (function
          | Ok () -> csexp_write_loop t fd out_buf token
-         | Error _ as e -> Fiber.return e)
+         | Error `Cancelled as e -> Fiber.return e)
       | exception Unix.Unix_error (EPIPE, _, _) -> Fiber.return (Error `Cancelled)
       | exception exn -> Fiber.return (Error (`Exn exn)))
   ;;
@@ -367,7 +366,7 @@ module Server = struct
                | Some task ->
                  t.task <- None;
                  let* () = Async_io.Task.cancel task in
-                 let+ (_ : (Unix.sockaddr * Fd.t, [ `Cancelled | `Exn of exn ]) result) =
+                 let+ (_ : (Unix.sockaddr * Fd.t, [ `Cancelled ]) result) =
                    Async_io.Task.await task
                  in
                  ()
@@ -418,10 +417,7 @@ module Server = struct
             | Ok _ -> accept t
             | Error `Cancelled ->
               let+ () = stop t in
-              Ok None
-            | Error (`Exn exn) ->
-              let+ () = stop t in
-              Error (Exn_with_backtrace.capture exn)))
+              Ok None))
     ;;
   end
 

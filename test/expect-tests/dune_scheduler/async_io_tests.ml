@@ -268,23 +268,30 @@ let%expect_test "sleep after shutdown is rejected" =
      print_endline "FAIL: sleep succeeded"
    with
    | Code_error.E _ ->
-     (match t.thread with
-      | None -> print_endline "sleep rejected without restart"
-      | Some _ -> print_endline "FAIL: sleep restarted the loop"));
+     (match t.state with
+      | Destroyed -> print_endline "sleep rejected without restart"
+      | Init _ | Running _ | Shutting_down _ ->
+        print_endline "FAIL: sleep restarted the loop"));
   [%expect {| sleep rejected without restart |}]
+;;
+
+let init_resources (t : For_tests.Types.Async_io.t) =
+  match t.state with
+  | Init resources -> resources
+  | Running _ | Shutting_down _ | Destroyed -> assert false
 ;;
 
 let%expect_test "sleep while shutting down is rejected" =
   let events = Event.Queue.create () in
   let (t : For_tests.Types.Async_io.t) = Async_io.create events in
-  t.started <- true;
-  t.shutting_down <- true;
+  let resources = init_resources t in
+  t.state <- Shutting_down resources;
   (try
      ignore (Async_io.sleep t Time.Span.zero);
      print_endline "BUG: sleep succeeded while shutting down"
    with
    | Code_error.E _ -> print_endline "sleep rejected while shutting down");
-  t.started <- false;
+  t.state <- Init resources;
   Async_io.shutdown t;
   [%expect {| sleep rejected while shutting down |}]
 ;;
@@ -410,7 +417,8 @@ let%expect_test "cancel armed timer" =
 let%expect_test "cancel armed timer does not stop watcher on caller thread" =
   let events = Event.Queue.create () in
   let (t : For_tests.Types.Async_io.t) = Async_io.create events in
-  t.started <- true;
+  let resources = init_resources t in
+  t.state <- Running (resources, Thread.self ());
   let task = Async_io.sleep t (Time.Span.of_secs 10.) in
   let timer =
     match Table.values t.timers with
@@ -419,7 +427,7 @@ let%expect_test "cancel armed timer does not stop watcher on caller thread" =
   in
   let watcher = Lev.Timer.create ~after:timer.after ignore in
   timer.watcher <- Some watcher;
-  Lev.Timer.start watcher t.loop;
+  Lev.Timer.start watcher resources.loop;
   let res =
     Fiber.run
       ~iter:(fun () -> assert false)
@@ -432,7 +440,7 @@ let%expect_test "cancel armed timer does not stop watcher on caller thread" =
   if Lev.Timer.is_active watcher
   then print_endline "timer watcher left active for loop thread"
   else print_endline "BUG: Task.cancel stopped timer watcher on caller thread";
-  t.started <- false;
+  t.state <- Init resources;
   Async_io.shutdown t;
   [%expect {| timer watcher left active for loop thread |}]
 ;;
@@ -465,7 +473,8 @@ let%expect_test "ready rejects already-closed fd" =
    let r, w = pipe () in
    Fd.close r;
    Fd.close w;
-   t.started <- true;
+   let resources = init_resources t in
+   t.state <- Running (resources, Thread.self ());
    let* () =
      match Async_io.ready r `Read with
      | exception Code_error.E _ ->
@@ -475,7 +484,7 @@ let%expect_test "ready rejects already-closed fd" =
        print_endline "BUG: ready accepted closed fd";
        Async_io.Task.cancel task
    in
-   t.started <- false;
+   t.state <- Init resources;
    Fiber.return ());
   [%expect {| closed fd rejected |}]
 ;;

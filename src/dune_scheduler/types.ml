@@ -14,22 +14,28 @@ module Async_io = struct
     | `Waiting
     ]
 
+  type resources =
+    { loop : Lev.Loop.t
+    ; wakeup : Lev.Async.t
+    }
+
+  type state =
+    | Init of resources
+    | Running of resources * Thread.t
+    | Shutting_down of resources
+    | Destroyed
+
   type t =
     { readers : (Fd.t, packed_task Queue.t) Table.t
     ; writers : (Fd.t, packed_task Queue.t) Table.t
     ; to_close : (Fd.t, unit Fiber.Ivar.t) Table.t
     ; mutex : Mutex.t
     ; scheduler_queue : Event.Queue.t
-    ; loop : Lev.Loop.t
-    ; wakeup : Lev.Async.t
     ; watchers : (Fd.t, watcher) Table.t
     ; mutable ready_fds : (Fd.t * Lev.Io.Event.Set.t) list
     ; timers : (Task_id.t, timer) Table.t
     ; mutable ready_timers : timer list
-    ; mutable thread : Thread.t option
-    ; mutable started : bool
-    ; mutable shutting_down : bool
-    ; mutable destroyed : bool
+    ; mutable state : state
     }
 
   and timer =

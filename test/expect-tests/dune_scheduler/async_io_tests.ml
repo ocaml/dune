@@ -308,6 +308,23 @@ let%expect_test "concurrent close on same fd" =
   [%expect {| concurrent close succeeded |}]
 ;;
 
+let%expect_test "cancel timer after shutdown does not touch destroyed loop" =
+  let events = Event.Queue.create () in
+  let t = Async_io.create events in
+  let timer = Async_io.sleep t (Time.Span.of_secs 10.) in
+  Async_io.shutdown t;
+  let res =
+    Fiber.run
+      ~iter:(fun () -> assert false)
+      (let* () = Async_io.Task.cancel timer in
+       Async_io.Task.await timer)
+  in
+  (match res with
+   | Error `Cancelled -> print_endline "cancelled after shutdown"
+   | Ok () | Error (`Exn _) -> assert false);
+  [%expect {| cancelled after shutdown |}]
+;;
+
 let%expect_test "ready_one wakes on second fd" =
   (Scheduler.Run.go config
    @@ fun () ->

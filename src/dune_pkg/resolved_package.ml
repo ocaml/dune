@@ -218,10 +218,10 @@ let digest res_pkg =
     ; "dune_build", Atom (dune_build res_pkg |> Bool.to_string)
     ; ( "extra_files"
       , Atom
-          (extra_files res_pkg
-           |> Option.map ~f:digest_extra_files
-           |> Dune_digest.Feed.compute_digest
-                (Dune_digest.Feed.option Dune_digest.Feed.digest)
+          ((match extra_files res_pkg with
+            | None -> ""
+            | Some files -> digest_extra_files files |> Dune_digest.to_string)
+           |> Dune_digest.string
            |> Dune_digest.to_string) )
     ]
   |> Sexp.to_string

@@ -92,7 +92,6 @@ let of_opam_file_basename basename =
   of_string_opt name
 ;;
 
-let digest_feed = Dune_digest.Feed.string
 let hash_name = hash
 
 module Selection = struct

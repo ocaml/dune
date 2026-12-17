@@ -18,7 +18,6 @@ let false_ = "false"
 let string = Fun.id
 let equal = String.equal
 let hash = String.hash
-let digest_feed = Dune_digest.Feed.string
 let compare = String.compare
 let to_string = Fun.id
 let repr = Repr.view Repr.string ~to_:to_string

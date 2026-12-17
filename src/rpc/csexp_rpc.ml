@@ -325,55 +325,39 @@ module Server = struct
 
   module Transport = struct
     type state =
-      [ `Running
-      | `Stopping
-      | `Stopped
-      ]
+      | Running
+      | Stopping of unit Fiber.Ivar.t
+      | Stopped
 
     type t =
       { sockets : (Unix.sockaddr * Fd.t) list
       ; mutable task : unit Async_io.Task.t option
       ; mutable state : state
-      ; closed : unit Fiber.Ivar.t
       }
-
-    let state_name = function
-      | `Running -> "Running"
-      | `Stopping -> "Stopping"
-      | `Stopped -> "Stopped"
-    ;;
-
-    let transition t next =
-      match t.state, next with
-      | `Running, (`Stopping | `Stopped) | `Stopping, `Stopped -> t.state <- next
-      | from, to_ ->
-        Code_error.raise
-          "invalid transport state transition"
-          [ "from", Dyn.string (state_name from); "to", Dyn.string (state_name to_) ]
-    ;;
 
     let create sockets ~backlog =
       List.iter sockets ~f:(fun (_, fd) ->
         Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
-      { sockets; task = None; state = `Running; closed = Fiber.Ivar.create () }
+      { sockets; task = None; state = Running }
     ;;
 
     let close_sync t =
       match t.state with
-      | `Stopped -> ()
-      | `Stopping -> Code_error.raise "close_sync called on a stopping transport" []
-      | `Running ->
-        transition t `Stopped;
+      | Stopped -> ()
+      | Stopping _ -> Code_error.raise "close_sync called on a stopping transport" []
+      | Running ->
+        t.state <- Stopped;
         List.iter t.sockets ~f:close_bound_socket_sync
     ;;
 
     let stop t =
       let* () = Fiber.return () in
       match t.state with
-      | `Stopped -> Fiber.return ()
-      | `Stopping -> Fiber.Ivar.read t.closed
-      | `Running ->
-        transition t `Stopping;
+      | Stopped -> Fiber.return ()
+      | Stopping closed -> Fiber.Ivar.read closed
+      | Running ->
+        let closed = Fiber.Ivar.create () in
+        t.state <- Stopping closed;
         Fiber.finalize
           (fun () ->
              let* () =
@@ -389,8 +373,11 @@ module Server = struct
              in
              Fiber.parallel_iter t.sockets ~f:close_bound_socket)
           ~finally:(fun () ->
-            transition t `Stopped;
-            Fiber.Ivar.fill t.closed ())
+            (match t.state with
+             | Stopping _ -> t.state <- Stopped
+             | Running | Stopped ->
+               Code_error.raise "expected Stopping transport state" []);
+            Fiber.Ivar.fill closed ())
     ;;
 
     let rec try_accept = function
@@ -411,8 +398,8 @@ module Server = struct
     let rec accept t =
       let* () = Fiber.return () in
       match t.state with
-      | `Stopping | `Stopped -> Fiber.return (Ok None)
-      | `Running ->
+      | Stopping _ | Stopped -> Fiber.return (Ok None)
+      | Running ->
         if Option.is_some t.task
         then Code_error.raise "concurrent Csexp_rpc.Server.Transport.accept" [];
         (match try_accept t.sockets with
@@ -437,34 +424,15 @@ module Server = struct
   end
 
   type state =
-    [ `Listening of Transport.t
-    | `Serving of Transport.t
-    | `Closing of unit Fiber.Ivar.t
-    | `Closed
-    ]
+    | Listening of Transport.t
+    | Serving of Transport.t
+    | Closing of unit Fiber.Ivar.t
+    | Closed
 
   type t =
     { id : Id.t
     ; mutable state : state
     }
-
-  let state_name = function
-    | `Listening _ -> "Listening"
-    | `Serving _ -> "Serving"
-    | `Closing _ -> "Closing"
-    | `Closed -> "Closed"
-  ;;
-
-  let transition t next =
-    match t.state, next with
-    | `Listening _, (`Serving _ | `Closed)
-    | (`Listening _ | `Serving _), `Closing _
-    | `Closing _, `Closed -> t.state <- next
-    | from, to_ ->
-      Code_error.raise
-        "invalid csexp rpc server state transition"
-        [ "from", Dyn.string (state_name from); "to", Dyn.string (state_name to_) ]
-  ;;
 
   let create sockaddrs ~backlog =
     let bound = ref [] in
@@ -497,7 +465,7 @@ module Server = struct
         let sockets = List.map sockaddrs ~f:bind_socket in
         let transport = Transport.create sockets ~backlog in
         bound := [];
-        Ok { id = Id.gen (); state = `Listening transport })
+        Ok { id = Id.gen (); state = Listening transport })
     with
     | Unix.Unix_error (EADDRINUSE, _, _) -> Error `Already_in_use
   ;;
@@ -505,12 +473,12 @@ module Server = struct
   let serve (t : t) =
     let transport =
       match t.state with
-      | `Closed -> Code_error.raise "already closed" []
-      | `Closing _ -> Code_error.raise "already closing" []
-      | `Serving _ -> Code_error.raise "already running" []
-      | `Listening transport -> transport
+      | Closed -> Code_error.raise "already closed" []
+      | Closing _ -> Code_error.raise "already closing" []
+      | Serving _ -> Code_error.raise "already running" []
+      | Listening transport -> transport
     in
-    transition t (`Serving transport);
+    t.state <- Serving transport;
     let loop () =
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Start None);
@@ -533,17 +501,20 @@ module Server = struct
   let stop t =
     let* () = Fiber.return () in
     match t.state with
-    | `Closed -> Fiber.return ()
-    | `Closing closed -> Fiber.Ivar.read closed
-    | `Listening transport | `Serving transport ->
+    | Closed -> Fiber.return ()
+    | Closing closed -> Fiber.Ivar.read closed
+    | Listening transport | Serving transport ->
       let closed = Fiber.Ivar.create () in
-      transition t (`Closing closed);
+      t.state <- Closing closed;
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
       Fiber.finalize
         (fun () -> Transport.stop transport)
         ~finally:(fun () ->
-          transition t `Closed;
+          (match t.state with
+           | Closing _ -> t.state <- Closed
+           | Listening _ | Serving _ | Closed ->
+             Code_error.raise "expected Closing server state" []);
           Dune_trace.emit Rpc (fun () ->
             Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop);
           Fiber.Ivar.fill closed ())
@@ -551,12 +522,12 @@ module Server = struct
 
   let close_unserved t =
     match t.state with
-    | `Closed -> ()
-    | `Listening transport ->
-      transition t `Closed;
+    | Closed -> ()
+    | Listening transport ->
+      t.state <- Closed;
       Transport.close_sync transport
-    | `Closing _ -> Code_error.raise "close_unserved called on a closing server" []
-    | `Serving _ -> Code_error.raise "close_unserved called on a serving server" []
+    | Closing _ -> Code_error.raise "close_unserved called on a closing server" []
+    | Serving _ -> Code_error.raise "close_unserved called on a serving server" []
   ;;
 
   let socket_name ((addr, fd) : Unix.sockaddr * Fd.t) =
@@ -567,9 +538,10 @@ module Server = struct
 
   let listening_address t =
     match t.state with
-    | `Listening { Transport.sockets; _ } | `Serving { Transport.sockets; _ } ->
+    | Listening { Transport.sockets; _ } | Serving { Transport.sockets; _ } ->
       List.map ~f:socket_name sockets
-    | `Closing _ | `Closed -> Code_error.raise "server is already closed" []
+    | Closing _ -> Code_error.raise "server is closing" []
+    | Closed -> Code_error.raise "server is already closed" []
   ;;
 end
 

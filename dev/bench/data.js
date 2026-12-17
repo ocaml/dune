@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797472714851,
+  "lastUpdate": 1797473032938,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522339,6 +522339,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.44902775607333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1c7ee8fef7145a280acbbd990f2d16f7195e3113",
+          "message": "fix(dune_scheduler): stop timer watchers on the async-io loop thread (#18140)\n\n`Task.cancel` on a timer called `retire_timer` (which calls\n`Lev.Timer.stop`) directly from the scheduler thread while the async-io\nthread is running `Lev.Loop.run` without holding `t.mutex`. Libev timer\nwatchers are not thread-safe.\n\nWhen cancelling an unarmed timer (`watcher = None`), remove it from\n`t.timers` without waking the loop. When cancelling an armed timer\n(`watcher = Some _`), mark it `` `Filled `` and wake the loop so\n`sync_timers_locked` stops and retires the watcher on the loop thread.\n\nBuilds on #18146 and flips its repro test to confirm the watcher is left\nactive for the loop thread.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T09:35:36+08:00",
+          "tree_id": "8bb9287ccd16bbf8afc255ad54246e5c1becc680",
+          "url": "https://github.com/ocaml/dune/commit/1c7ee8fef7145a280acbbd990f2d16f7195e3113"
+        },
+        "date": 1797473031767,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.63521435566667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.48816255419333343,
             "unit": "seconds"
           }
         ]

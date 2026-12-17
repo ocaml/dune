@@ -50,7 +50,7 @@ end
 
 type t =
   { mutable status : status
-  ; mutable pending_reset : Memo.Invalidation.t option
+  ; mutable pending_reset : Memo.Invalidation.t
   ; mutable watch_restart_started_at : Time.t option
   ; mutable status_overlay : Console.Status_line.overlay option
   ; mutable build_duration_section : Console.Status_line.section option
@@ -139,11 +139,7 @@ let trigger_wakeup t =
 ;;
 
 let add_pending_reset t invalidation =
-  t.pending_reset
-  <- Some
-       (match t.pending_reset with
-        | None -> invalidation
-        | Some pending -> Memo.Invalidation.combine pending invalidation)
+  t.pending_reset <- Memo.Invalidation.combine t.pending_reset invalidation
 ;;
 
 let request_rebuild_due_to_rpc_request t =
@@ -153,8 +149,6 @@ let request_rebuild_due_to_rpc_request t =
     | Restarting_build _ | Standing_by -> Fiber.return ()
     | Building active ->
       t.status <- Restarting_build active;
-      if Option.is_none t.pending_reset
-      then t.pending_reset <- Some Memo.Invalidation.empty;
       Fiber.Cancel.fire (Process.Build.cancellation active.process)
   in
   trigger_wakeup t
@@ -270,7 +264,7 @@ let rec handle_file_events t file_watcher =
 
 let create () =
   { status = Standing_by
-  ; pending_reset = None
+  ; pending_reset = Memo.Invalidation.empty
   ; watch_restart_started_at = None
   ; status_overlay = None
   ; build_duration_section = None
@@ -514,15 +508,13 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
         in
         let run_id = next_watch_run_id t in
         let () =
-          match t.pending_reset with
-          | None -> ()
-          | Some invalidation ->
-            t.pending_reset <- None;
-            if not (Memo.Invalidation.is_empty invalidation)
-            then (
-              let details_hum = Memo.Invalidation.details_hum invalidation in
-              Console.maybe_clear_screen ~details_hum);
-            Memo.reset invalidation
+          let invalidation = t.pending_reset in
+          t.pending_reset <- Memo.Invalidation.empty;
+          if not (Memo.Invalidation.is_empty invalidation)
+          then (
+            let details_hum = Memo.Invalidation.details_hum invalidation in
+            Console.maybe_clear_screen ~details_hum);
+          Memo.reset_if_necessary invalidation
         in
         let finish_when_rpc_requests_finished = Option.is_none sticky_goal_to_build in
         run_current_build

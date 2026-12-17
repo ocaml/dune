@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797471713585,
+  "lastUpdate": 1797471997748,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522305,6 +522305,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.38668764506000003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2f1d9baea76b6ead22431a3757b578b949c40397",
+          "message": "fix(dune_scheduler): skip servicing and syncing on Async_io shutdown tick (#18150)\n\nWhen `t.shutting_down` is true on the final loop iteration, skip\nservicing ready watchers/timers and syncing/starting new `Lev` watchers\nright before teardown (still draining pending `to_close` fds).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T09:26:00+08:00",
+          "tree_id": "f08dde311406c8cf800b3820b2061558f0093620",
+          "url": "https://github.com/ocaml/dune/commit/2f1d9baea76b6ead22431a3757b578b949c40397"
+        },
+        "date": 1797471996025,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 54.135594346080005,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.44902775607333334,
             "unit": "seconds"
           }
         ]

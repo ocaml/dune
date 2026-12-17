@@ -314,10 +314,12 @@ let%expect_test "run_session returns Version_error when server omits required po
   [%expect {| version error: true |}]
 ;;
 
-let serve_one_connection ~sock_path ~build_dir ~diag_msg ~on_served =
+let serve_one_connection ~sock_path ~build_dir ~diag_msg ~keep_open ~on_served =
   with_unix_listener sock_path (fun server ->
     let* client_fd, _ = Lwt_unix.accept server in
     let diag_sent = ref false in
+    let progress_sent = ref false in
+    let jobs_sent = ref false in
     serve_rpc ~menu:full_menu ~build_dir (chan_of_fd client_fd) (fun oc -> function
       | `Request (id, "poll/diagnostic", _) when not !diag_sent ->
         diag_sent := true;
@@ -330,8 +332,9 @@ let serve_one_connection ~sock_path ~build_dir ~diag_msg ~on_served =
                (Some [ Add (make_diag 1 diag_msg) ]))
         in
         on_served ();
-        `Stop
-      | `Request (id, "poll/progress", _) ->
+        if keep_open then `Continue else `Stop
+      | `Request (id, "poll/progress", _) when not !progress_sent ->
+        progress_sent := true;
         let+ () =
           reply_ok
             oc
@@ -339,7 +342,8 @@ let serve_one_connection ~sock_path ~build_dir ~diag_msg ~on_served =
             (Conv.to_sexp (Conv.option Priv.Progress.sexp) (Some Priv.Progress.Failed))
         in
         `Continue
-      | `Request (id, "poll/running-jobs", _) ->
+      | `Request (id, "poll/running-jobs", _) when not !jobs_sent ->
+        jobs_sent := true;
         let+ () =
           reply_ok
             oc
@@ -400,6 +404,7 @@ let%expect_test
            ~sock_path
            ~build_dir
            ~diag_msg:"from server 1"
+           ~keep_open:false
            ~on_served:(fun () -> wake_once served1 wake1)
        in
        let* () = served1 in
@@ -413,6 +418,7 @@ let%expect_test
            ~sock_path
            ~build_dir
            ~diag_msg:"from server 2"
+           ~keep_open:true
            ~on_served:(fun () -> wake_once served2 wake2)
        in
        let* () = served2 in

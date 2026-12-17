@@ -297,3 +297,19 @@ one, the ordinary fallback still generates the installed file.
   $ dune build --profile release opam
   $ cmp _workspace/_build/default/opam/foo.opam.generated _build/default/opam
   $ test ! -e .pkg
+
+Compare the test alias for an exclusive directory standalone, installed from
+its mount, and nested in another workspace.
+
+  $ sed 's/(depends/(dir sub) (depends/' _workspace/dune-project > _foo/dune-project
+  $ mkdir _foo/sub _nested
+  $ mv _foo/dune _foo/data _foo/sub
+  $ cp -R _foo _nested/proj
+  $ dune build opam
+  $ (cd _foo && dune build opam/foo.opam.generated)
+  $ (cd _nested && make_dune_project 3.26 && dune build proj/opam/foo.opam.generated)
+  $ grep -ho '"@runtest[^"]*"' _foo/_build/default/opam/foo.opam.generated \
+  >   _build/default/opam _nested/_build/default/proj/opam/foo.opam.generated
+  "@runtest/sub"
+  "@runtest/.pkg/foo/sub"
+  "@runtest/proj/sub"

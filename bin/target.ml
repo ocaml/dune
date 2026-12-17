@@ -107,6 +107,21 @@ let target_hint (_setup : Dune_rules.Main.build_system) path =
   User_message.did_you_mean (Path.to_string path) ~candidates
 ;;
 
+let mounted_target_hint target =
+  let open Memo.O in
+  let dir = Path.Build.parent_exn target in
+  let+ loaded = Load_rules.load_build_dir ~dir in
+  match loaded with
+  | Under_directory_target _ -> []
+  | Build { rules_here; _ } ->
+    let candidates =
+      Filename.Map.keys rules_here.by_file_targets
+      @ Filename.Map.keys rules_here.by_directory_targets
+      |> List.map ~f:(fun fn -> Path.Build.to_string (Path.Build.relative_fname dir fn))
+    in
+    User_message.did_you_mean (Path.Build.to_string target) ~candidates
+;;
+
 let resolve_path path ~(setup : Dune_rules.Main.build_system)
   : (Request.t list, _) result Memo.t
   =
@@ -131,21 +146,21 @@ let resolve_path path ~(setup : Dune_rules.Main.build_system)
     in
     Error (excluded_hint @ target_hint)
   in
-  let as_source_dir src ~contexts =
-    let+ exists =
-      Memo.List.exists contexts ~f:(fun context ->
-        let dir = Path.Build.append_source (Context.build_dir context) src in
-        Dune_rules.Pkg_rules.source_tree_dir ~dir >>| Option.is_some)
-    in
-    Option.some_if
-      exists
+  let as_source_dir src =
+    (match path with
+     | In_build_dir dir -> Dune_rules.Pkg_rules.source_tree_dir ~dir
+     | _ ->
+       Memo.List.find_map setup.contexts ~f:(fun context ->
+         let dir = Path.Build.append_source (Context.build_dir context) src in
+         Dune_rules.Pkg_rules.source_tree_dir ~dir))
+    >>| Option.map ~f:(fun _ ->
       [ Request.Alias
           (Alias.in_dir
              ~name:Dune_engine.Alias.Name.default
              ~recursive:true
-             ~contexts
+             ~contexts:setup.contexts
              path)
-      ]
+      ])
   in
   let matching_targets src =
     Memo.parallel_map setup.contexts ~f:(fun ctx ->
@@ -169,20 +184,24 @@ let resolve_path path ~(setup : Dune_rules.Main.build_system)
     matching_targets src
     >>= (function
      | [] ->
-       as_source_dir src ~contexts:setup.contexts
+       as_source_dir src
        >>= (function
         | Some res -> Memo.return (Ok res)
         | None -> can't_build ~src path)
      | l -> Memo.return (Ok l))
-  | In_build_dir (ctx, src) ->
+  | In_build_dir (_ctx, src) ->
     matching_target ()
     >>= (function
      | Some res -> Memo.return (Ok res)
      | None ->
-       as_source_dir src ~contexts:[ ctx ]
+       as_source_dir src
        >>= (function
         | Some res -> Memo.return (Ok res)
-        | None -> can't_build ~src path))
+        | None ->
+          let target = Path.as_in_build_dir_exn path in
+          if Path.is_in_build_dir (Dune_rules.Pkg_rules.source_location target)
+          then mounted_target_hint target >>| fun hints -> Error hints
+          else can't_build ~src path))
   | In_private_context _ | In_install_dir _ ->
     matching_target ()
     >>= (function

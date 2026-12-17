@@ -144,7 +144,7 @@ mount or through the workspace.
   $ dune build @_build/default/.pkg/foo/runtest
   $ dune build @_build/default/.pkg/foo/mounted
   Error: Alias "mounted" specified on the command line is empty.
-  It is not defined in .pkg/foo or any of its descendants.
+  It is not defined in _build/default/.pkg/foo or any of its descendants.
   [1]
   $ dune build @runtest
   $ test ! -e cram-ran

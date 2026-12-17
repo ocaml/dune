@@ -60,6 +60,10 @@ let of_string (root : Workspace_root.t) ~recursive s ~contexts =
     in_dir ~name ~recursive ~contexts dir)
 ;;
 
+let dir_for_display dir =
+  Path.to_string_maybe_quoted (Dune_rules.Pkg_rules.source_location dir)
+;;
+
 let find_dir_specified_on_command_line ~context ~dir =
   let open Memo.O in
   let build_dir = Path.Build.append_source (Context_name.build_dir context) dir in
@@ -70,7 +74,7 @@ let find_dir_specified_on_command_line ~context ~dir =
     User_error.raise
       [ Pp.textf
           "Don't know about directory %s specified on the command line!"
-          (Path.Source.to_string_maybe_quoted dir)
+          (dir_for_display build_dir)
       ]
 ;;
 
@@ -123,7 +127,9 @@ let dep_on_alias_rec_multi_contexts ~dir:src_dir ~name ~contexts =
           (Alias.Name.to_string name)
       ; Pp.textf
           "It is not defined in %s or any of its descendants."
-          (Path.Source.to_string_maybe_quoted src_dir)
+          (match dirs with
+           | [ dir ] -> dir_for_display dir
+           | _ -> Path.Source.to_string_maybe_quoted src_dir)
       ]
 ;;
 

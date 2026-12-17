@@ -17,9 +17,6 @@
 (library
  (name dune_pkg)
  (synopsis "[Internal] Dune's packaging support")
- (foreign_stubs
-  (names md5_stubs)
-  (language c))
  (inline_tests)
  (preprocess
   (pps ppx_expect -- %{read-lines:ppx-extra-flags}))

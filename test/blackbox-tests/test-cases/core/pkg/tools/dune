@@ -1,5 +1,0 @@
-(cram
- ;; On macOS, the watcher misses the tool lock dir being renamed into place.
- (enabled_if
-  (<> "macosx" %{ocaml-config:system}))
- (applies_to tool-group-install-watch.t))

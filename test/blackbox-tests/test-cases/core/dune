@@ -5,12 +5,6 @@
   (binaries ../../utils/dunepp.exe)))
 
 (cram
- ;; Shows the watcher missing a directory renamed into place on macOS.
- (enabled_if
-  (= "macosx" %{ocaml-config:system}))
- (applies_to watch-dir-renamed-into-place-macos.t))
-
-(cram
  (applies_to lib.t libexec.t)
  (deps
   (source_tree lib-pform-fixtures)))
@@ -165,9 +159,3 @@
  (applies_to graceful-shutdown.t)
  (enabled_if
   (<> %{system} macosx)))
-
-(cram
- ;; On macOS, the watcher misses a directory renamed into place.
- (enabled_if
-  (<> "macosx" %{ocaml-config:system}))
- (applies_to watch-dir-renamed-into-place.t))

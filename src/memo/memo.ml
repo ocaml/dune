@@ -87,14 +87,7 @@ let create_with_cache
   : (i, o) Table.t
   =
   let spec =
-    Spec.create
-      ~name:(Some name)
-      ~witness:true
-      ~input
-      ~cutoff
-      ~human_readable_description
-      ?on_event
-      f
+    Spec.create ~name ~witness:true ~input ~cutoff ~human_readable_description ?on_event f
   in
   Caches.register ~invalidate:(fun () -> Invalidation.invalidate_store cache);
   { cache; spec }
@@ -270,9 +263,7 @@ let node = dep_node
 module Implicit_output = Implicit_output
 
 let node_staged ~name ~input f =
-  let spec =
-    Spec.create ~name:(Some name) ~input ~cutoff:None ~human_readable_description:None f
-  in
+  let spec = Spec.create ~name ~input ~cutoff:None ~human_readable_description:None f in
   Staged.stage (fun input -> make_dep_node ~spec ~input)
 ;;
 
@@ -282,13 +273,7 @@ let lazy_node ~name ?cutoff ?human_readable_description ?on_event f =
     Option.map human_readable_description ~f:(fun f () -> Some (f ()))
   in
   let spec =
-    Spec.create
-      ~name:(Some name)
-      ~input:(module Unit)
-      ~cutoff
-      ~human_readable_description
-      ?on_event
-      f
+    Spec.create ~name ~input:(module Unit) ~cutoff ~human_readable_description ?on_event f
   in
   make_dep_node ~spec ~input:()
 ;;
@@ -361,7 +346,7 @@ module For_tests = struct
       Some
         (Deps.For_debugging.to_dyn
            (fun (Dep_node.T dep) ->
-              Dyn.Tuple [ Dyn.option Dyn.string dep.spec.name; Dep_node.input_to_dyn dep ])
+              Dyn.Tuple [ Dyn.string dep.spec.name; Dep_node.input_to_dyn dep ])
            deps)
   ;;
 
@@ -427,7 +412,7 @@ module Var = struct
     let value = ref value in
     let spec =
       Spec.create
-        ~name:(Some name)
+        ~name
         ~input:(module Stdune.Unit)
         ~human_readable_description:None
         ~cutoff:None
@@ -450,9 +435,7 @@ module Var = struct
       Invalidation.empty
     | Some _ | None ->
       t.value := v;
-      Node.invalidate
-        t.node
-        ~reason:(Variable_changed (Stdune.Option.value_exn t.node.spec.name))
+      Node.invalidate t.node ~reason:(Variable_changed t.node.spec.name)
   ;;
 
   let read t = Node.read t.node
@@ -464,7 +447,7 @@ module Var = struct
        which is what invalidation acts on. *)
     let spec =
       Spec.create
-        ~name:(Some "Memo.Var.Unit")
+        ~name:"Memo.Var.Unit"
         ~input:(module Stdune.Unit)
         ~human_readable_description:None
         ~cutoff:None

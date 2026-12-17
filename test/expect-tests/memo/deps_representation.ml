@@ -40,11 +40,7 @@ let%expect_test "map_reduce_seq consumes a one-shot sequence once" =
   [%expect
     {|
     sum: 6
-    one-shot: Par
-      [ Singleton (Some "a", ())
-      ; Singleton (Some "b", ())
-      ; Singleton (Some "c", ())
-      ]
+    one-shot: Par [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
     pulls: 4
     |}]
 ;;
@@ -80,14 +76,14 @@ let%expect_test "map_reduce_seq preserves branch order and sequential sections" 
   [%expect
     {|
     empty: Empty
-    singleton: Singleton (Some "a", ())
+    singleton: Singleton ("a", ())
     sections: Seq
-      [ Singleton (Some "before", ())
+      [ Singleton ("before", ())
       ; Par
-          [ Seq [ Singleton (Some "a", ()); Singleton (Some "b", ()) ]
-          ; Seq [ Singleton (Some "c", ()); Singleton (Some "d", ()) ]
+          [ Seq [ Singleton ("a", ()); Singleton ("b", ()) ]
+          ; Seq [ Singleton ("c", ()); Singleton ("d", ()) ]
           ]
-      ; Singleton (Some "after", ())
+      ; Singleton ("after", ())
       ]
     |}]
 ;;
@@ -101,9 +97,9 @@ let%expect_test "dependency structure of Memo combinators" =
   [%expect {| empty: Empty |}];
   (* A single dependency is a [Singleton], whether discovered by map or bind. *)
   print_deps "map" (Memo.map (read a) ~f:(fun () -> ()));
-  [%expect {| map: Singleton (Some "a", ()) |}];
+  [%expect {| map: Singleton ("a", ()) |}];
   print_deps "bind" (Memo.bind (read a) ~f:(fun () -> Memo.return ()));
-  [%expect {| bind: Singleton (Some "a", ()) |}];
+  [%expect {| bind: Singleton ("a", ()) |}];
   (* Sequential dependencies form a [Seq] in chronological order. *)
   print_deps
     "seq"
@@ -112,21 +108,13 @@ let%expect_test "dependency structure of Memo combinators" =
      read c);
   [%expect
     {|
-    seq: Seq
-      [ Singleton (Some "a", ())
-      ; Singleton (Some "b", ())
-      ; Singleton (Some "c", ())
-      ]
+    seq: Seq [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
     |}];
   (* A parallel combinator forms a [Par]. *)
   print_deps "par" (Memo.parallel_map [ a; b; c ] ~f:read |> Memo.map ~f:ignore);
   [%expect
     {|
-    par: Par
-      [ Singleton (Some "a", ())
-      ; Singleton (Some "b", ())
-      ; Singleton (Some "c", ())
-      ]
+    par: Par [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
     |}];
   (* A single-thread parallel section is not wrapped in [Par], and nested [Seq]s are
      flattened, so the result is one flat [Seq] in chronological order. *)
@@ -141,11 +129,7 @@ let%expect_test "dependency structure of Memo combinators" =
      Memo.return ());
   [%expect
     {|
-    flatten_seqs: Seq
-      [ Singleton (Some "a", ())
-      ; Singleton (Some "b", ())
-      ; Singleton (Some "c", ())
-      ]
+    flatten_seqs: Seq [ Singleton ("a", ()); Singleton ("b", ()); Singleton ("c", ()) ]
     |}];
   (* Empty parallel and sequential sections collapse away, even when nested. *)
   let e = Memo.return () in

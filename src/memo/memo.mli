@@ -203,7 +203,7 @@ module Stack_frame : sig
   type t
 
   val to_dyn : t -> Dyn.t
-  val name : t -> string option
+  val name : t -> string
   val input : t -> Dyn.t
 
   (** Checks if the stack frame is a frame of the given memoized function and if
@@ -589,7 +589,7 @@ module For_tests : sig
       by calling [get_deps] with the name and input used during execution.
 
       Returns [None] if the dependencies were not computed yet. *)
-  val get_deps : ('i, _) Table.t -> 'i -> (string option * Dyn.t) list option
+  val get_deps : ('i, _) Table.t -> 'i -> (string * Dyn.t) list option
 
   (** Like [get_deps] but preserves the series-parallel structure
       ([Seq]/[Par]/[Singleton]/[Empty]) instead of flattening it. Each leaf is

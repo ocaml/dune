@@ -38,10 +38,7 @@ let format_debug_frame frame =
   let description =
     match Memo.Stack_frame.human_readable_description frame with
     | Some description -> description
-    | None ->
-      (match Memo.Stack_frame.name frame with
-       | Some name -> Pp.text name
-       | None -> Pp.text "<hidden stack frame>")
+    | None -> Pp.text (Memo.Stack_frame.name frame)
   in
   let input = Dyn.pp (Memo.Stack_frame.input frame) in
   Pp.box ~indent:2 Pp.O.(description ++ Pp.verbatim ":" ++ Pp.space ++ input)

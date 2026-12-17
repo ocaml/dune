@@ -168,16 +168,7 @@ module Dep_node = struct
     Input.to_dyn node.input
   ;;
 
-  let to_dyn_without_state t =
-    Dyn.Tuple
-      [ String
-          (match t.spec.name with
-           | Some name -> name
-           | None -> "<unnamed>")
-      ; input_to_dyn t
-      ]
-  ;;
-
+  let to_dyn_without_state t = Dyn.Tuple [ String t.spec.name; input_to_dyn t ]
   let last_changed_at t = Run.Pair.last_changed_at t.runs
   let last_validated_at t = Run.Pair.last_validated_at t.runs
 

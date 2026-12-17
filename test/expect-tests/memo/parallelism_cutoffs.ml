@@ -212,7 +212,7 @@ let%expect_test "map_reduce_seq keeps Memo frames and waits for failing branches
                "Memo.Error.E { exn = \"Failure(\\\"b\\\")\"; stack = [ (\"b\", ()); (\"top\", ()) ] }"
            ; backtrace = ""
            }
-    cached dependencies: Par [ Singleton (Some "a", ()); Singleton (Some "b", ()) ]
+    cached dependencies: Par [ Singleton ("a", ()); Singleton ("b", ()) ]
     |}]
 ;;
 

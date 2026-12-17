@@ -66,7 +66,7 @@ end = struct
 end
 
 type ('i, 'o) t =
-  { name : string option
+  { name : string
   ; (* [witness] is [Some] only for named tables, which may be downcast to their
          input type via [as_instance_of]; it is [None] for lazy values, stack
          frames, and variables, avoiding a [Type_eq.Id.t] allocation per such cell.

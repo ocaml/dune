@@ -25,21 +25,19 @@ let try_unlink path =
   | exception Unix.Unix_error _ -> false
 ;;
 
-let trim_broken_metadata_entries ~trimmed_so_far =
+let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimmed_so_far =
   List.fold_left
     Version.Metadata.all
     ~init:trimmed_so_far
     ~f:(fun trimmed_so_far version ->
-      let file_path =
-        Layout.Versioned.file_path (Version.Metadata.file_version version)
-      in
-      Layout.Versioned.list_metadata_entries version
+      let file_path = L.file_path (Version.Metadata.file_version version) in
+      L.list_metadata_entries version
       |> Seq.fold_left ~init:trimmed_so_far ~f:(fun trimmed_so_far path ->
         let should_be_removed =
           match Local.Artifacts.Metadata_file.load path with
           | Not_found_in_cache ->
             (* A concurrent process must have removed this metadata file. No
-                 need to try removing such "phantom" metadata files again. *)
+               need to try removing such "phantom" metadata files again. *)
             false
           | Error _exn ->
             (* If a metadata file can't be restored, let's trim it. *)
@@ -59,12 +57,19 @@ let trim_broken_metadata_entries ~trimmed_so_far =
           (match Path.stat path with
            | Error _ ->
              (* Alas, here we can't take any (non-zero) credit, since we don't
-                  know the size of the deleted file. *)
+                know the size of the deleted file. *)
              trimmed_so_far
            | Ok stats ->
              if try_unlink path
              then Trimming_result.add trimmed_so_far ~bytes:stats.st_size
              else trimmed_so_far)))
+;;
+
+let trim_broken_metadata_entries ~trimmed_so_far =
+  let trimmed_so_far =
+    trim_broken_metadata_entries_for_layout (module Layout.Versioned) ~trimmed_so_far
+  in
+  trim_broken_metadata_entries_for_layout (module Layout.Legacy) ~trimmed_so_far
 ;;
 
 let files_in_cache_for_all_supported_versions () =

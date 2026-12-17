@@ -1,0 +1,115 @@
+Error cases in the (tool_group ...) stanza itself.
+
+  $ cat > dune-project <<EOF
+  > (lang dune 3.25)
+  > EOF
+
+The tools field is required:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 3, characters 0-23:
+  3 | (tool_group (lock_dir))
+      ^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Field "tools" is missing
+  [1]
+
+Without lock_dir or inherit, the group is solved as with an empty lock_dir:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group (tools ocamlformat))
+  > EOF
+  $ dune build
+
+A group must declare at least one tool:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools)
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 1-8:
+  4 |  (tools)
+       ^^^^^^^
+  Error: A tool group must declare at least one tool.
+  [1]
+
+A group with several tools must be named:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools foo bar))
+  > EOF
+  $ dune build
+  File "dune-workspace", lines 3-4, characters 0-29:
+  3 | (tool_group
+  4 |  (tools foo bar))
+  Error: A tool group with several tools must have a (name ...) field.
+  [1]
+
+A tool must be a valid opam package name:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools foo/bar)
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 8-15:
+  4 |  (tools foo/bar)
+              ^^^^^^^
+  Error: "foo/bar" is an invalid package dependency.
+  Package names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: foo_bar would be a correct package dependency
+  [1]
+
+Unknown fields are rejected:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools ocamlformat)
+  >  (binaries ocamlformat)
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 5, characters 2-10:
+  5 |  (binaries ocamlformat)
+        ^^^^^^^^
+  Error: Unknown field "binaries"
+  [1]
+
+Group names must be valid tool names:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (name foo/bar)
+  >  (tools ocamlformat)
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 7-14:
+  4 |  (name foo/bar)
+             ^^^^^^^
+  Error: "foo/bar" is an invalid tool name.
+  Tool names can contain letters, numbers, '-', '_' and '+', and need to
+  contain at least a letter.
+  Hint: foo_bar would be a correct tool name
+  [1]

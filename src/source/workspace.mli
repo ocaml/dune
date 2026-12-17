@@ -7,10 +7,14 @@ module Pin_stanza := Dune_lang.Pin_stanza
 module Lib_name := Dune_lang.Lib_name
 
 module Lock_dir : sig
-  (** A parsed "lock_dir" stanza. *)
+  (** A lock directory, either implicit or parsed from a "lock_dir" stanza. *)
   type t =
     { loc : Loc.t
     ; path : Path.Source.t
+      (** The path to the lock directory.
+
+          CR-someday: this may NOT be in the source tree but in the build tree
+          instead, and we do all sorts of gymnastics to work around this.  *)
     ; version_preference : Dune_pkg.Version_preference.t option
     ; solver_env : Dune_pkg.Solver_env.Variables.t option (** The "solver_env" stanza. *)
     ; qualifiers : bool option Dune_pkg.Solver_env.Qualifiers.t
@@ -27,6 +31,10 @@ module Lock_dir : sig
   val equal : t -> t -> bool
   val to_dyn : t -> Dyn.t
 
+  (** The location of the lock directory on disk. Tool lock directories are
+      under the build directory, outside the source tree. *)
+  val path : t -> Path.t
+
   (** [combined_solver_env t ~dune_version ~current_system] combines
       [current_system] with the solver environment set by the lock directory
       [t], if any. See [Dune_pkg.Solver_env.combine]. *)
@@ -35,6 +43,47 @@ module Lock_dir : sig
     -> dune_version:Dune_lang.Syntax.Version.t
     -> current_system:Dune_pkg.Solver_env.Variables.t option
     -> Dune_pkg.Solver_env.t
+end
+
+module Tool_group : sig
+  (** A group that inherits from a context is solved on top of that context's
+      lock directory and is only usable from that context. [shared_packages]
+      names the context's packages (with their dependencies) that must be
+      reused; [None] means reuse where possible. The list is never empty:
+      an empty field is rejected when decoding. *)
+  type inherit_ =
+    { context : Loc.t * Context_name.t
+    ; shared_packages : (Loc.t * Package.Name.t) list option
+    }
+
+  type lock_dir =
+    | Lock_dir of Lock_dir.t
+    | Inherit of inherit_
+
+  type t =
+    { loc : Loc.t
+    ; name : name (** The name of the tool. *)
+    ; tools : (Loc.t * Dune_lang.Package_dependency.t) list
+    ; lock_dir : lock_dir
+    }
+
+  and name =
+    { implicit : bool
+      (** Whether the name was explicitely set via a "name" field.  Anonymous tool group
+          must contain a single tool and implicitly take its name. *)
+    ; loc : Loc.t (** Location of the name definition, implicit or explicit. *)
+    ; name : Dune_pkg.Tool_name.t (** Name. *)
+    }
+
+  val equal : t -> t -> bool
+  val to_dyn : t -> Dyn.t
+
+  (** The group's [name]. *)
+  val name : t -> Dune_pkg.Tool_name.t
+
+  (** Whether the tools of the group can be used from the given context: a
+      group that inherits a context is only usable from that context. *)
+  val usable_from : t -> Context_name.t -> bool
 end
 
 module Lock_dir_selection : sig
@@ -153,6 +202,7 @@ type t = private
   ; lock_dirs : Lock_dir.t list
   ; dir : Path.Source.t
   ; pins : Pin_stanza.Workspace.t
+  ; tool_groups : Tool_group.t list
   }
 
 val equal : t -> t -> bool
@@ -164,6 +214,11 @@ val hash : t -> int
 val pkg_enabled : t -> bool
 
 val find_lock_dir : t -> Path.t -> Lock_dir.t option
+
+(** [lock_dir t path] is the "lock_dir" stanza for [path], or the default
+    configuration when there is none. *)
+val lock_dir : t -> Path.t -> Lock_dir.t
+
 val default_repositories : Dune_pkg.Pkg_workspace.Repository.t list
 
 module Clflags : sig

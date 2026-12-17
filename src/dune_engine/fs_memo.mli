@@ -23,6 +23,16 @@ val init : dune_file_watcher:Dune_scheduler.File_watcher.t option -> Memo.Invali
 
 val handle_fs_event : Dune_scheduler.Event.Fs_memo_event.t -> Memo.Invalidation.t
 
+(** [invalidate_cache path] manually marks some input file as changed.
+
+    Useful when altering a file that is not a target of a rule so that dependent
+    computations are updated. Such writes to input files are extremely rare but
+    exist, for instance creating or updating a lock directory.
+
+    This ensures one-shot runs of dune see the updated files, while the daemon
+    will rely on the fs watcher. *)
+val invalidate_cache : Path.Outside_build_dir.t -> unit
+
 (** Check if a source or external file exists and declare a dependency on it. *)
 val file_exists : Path.Outside_build_dir.t -> bool Memo.t
 

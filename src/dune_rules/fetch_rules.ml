@@ -154,19 +154,21 @@ let add_sources sources (lockdir : Dune_pkg.Lock_dir.t) =
 
 let all_sources () =
   let* init =
+    let* names = Lock_dir.tool_names () in
+    (* Fs_memo can only detect a directory appearing when its parent directory
+       already exists. Always create the tools lockdirs parent directory so we
+       can notice their creation.  *)
+    let (_ : Fpath.mkdir_p_result) =
+      Fpath.mkdir_p (Path.External.to_string (Lock_dir.tool_external_lock_dirs_root ()))
+    in
     Memo.List.fold_left
-      Dune_pkg.Dev_tool.all
+      (Dune_pkg.Tool_name.Set.to_list names)
       ~init:Path.Build.Map.empty
-      ~f:(fun acc dev_tool ->
-        let dir = Lock_dir.dev_tool_external_lock_dir dev_tool in
-        let exists =
-          (* Note we use [Fpath.exists] here rather than [Fs_memo] because a
-             tool's lockdir may be generated part way through a build. *)
-          Fpath.exists (Path.to_string (Path.external_ dir))
-        in
-        match exists with
+      ~f:(fun acc name ->
+        Fs_memo.dir_exists (External (Lock_dir.tool_external_lock_dir name))
+        >>= function
         | false -> Memo.return acc
-        | true -> Lock_dir.of_dev_tool dev_tool >>| add_sources acc)
+        | true -> Lock_dir.of_tool name >>| add_sources acc)
   in
   Per_context.list ()
   >>= Memo.parallel_map ~f:(fun ctx_name ->

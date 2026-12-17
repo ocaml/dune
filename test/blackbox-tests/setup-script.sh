@@ -1551,16 +1551,9 @@ shutdown_dune_quiet () {
 }
 
 wait_for_dune_exit () {
-    # On Linux, we may run into a bash pid aliasing bug that causes wait to
-    # reject the pid. Therefore we use tail to wait instead.
-    if [ "$(uname -s)" = "Linux" ]
-    then
-        # wait for all child processes
-        tail --pid="$DUNE_PID" -f /dev/null;
-    else
-        # wait for dune to exit
-        wait "$DUNE_PID";
-    fi
+    # bash may forget the pid of a background job (pid aliasing bug), which
+    # makes wait reject it. Poll for the process instead.
+    wait_for_pid_to_exit_with_timeout "$DUNE_PID" 1000
 }
 
 wait_for_pid_to_exit_with_timeout () {

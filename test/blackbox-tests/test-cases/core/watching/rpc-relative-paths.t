@@ -3,7 +3,7 @@ RPC build requests interpret relative paths from the client's working directory.
 Root discovery is disabled inside tests, so add a workspace file and unset
 INSIDE_DUNE for commands run from subdirectories.
 
-  $ make_dune_project 3.23
+  $ make_dune_project_with_package 3.23 demo
   $ echo '(lang dune 3.23)' > dune-workspace
   $ cat > dune <<'EOF'
   > (rule
@@ -15,6 +15,11 @@ INSIDE_DUNE for commands run from subdirectories.
   >  (action (with-stdout-to %{target} (echo root))))
   > (executable
   >  (name root))
+  > (env
+  >  (_ (binaries (root.exe as root_bin))))
+  > (rule
+  >  (target rpc-ws-target)
+  >  (action (with-stdout-to %{target} (echo ws))))
   > EOF
   $ echo 'let ()=print_int (5+4)' > root.ml
   $ touch .ocamlformat
@@ -33,11 +38,34 @@ INSIDE_DUNE for commands run from subdirectories.
   >  (action (with-stdout-to %{target} (echo sub))))
   > (executable
   >  (name nested))
+  > (rule
+  >  (target rpc-dep-target)
+  >  (action (with-stdout-to %{target} (echo dep))))
+  > (rule
+  >  (target dev-target)
+  >  (action (with-stdout-to %{target} (echo profile))))
+  > (rule
+  >  (target from-read)
+  >  (action (with-stdout-to %{target} (echo read))))
+  > (rule
+  >  (target prefixed-from-read)
+  >  (action (with-stdout-to %{target} (echo prefixed-read))))
   > EOF
+  $ printf 'from-read' > sub/target-name
   $ echo 'let ()=print_int (6+5)' > sub/nested.ml
 
 Start the server from a third directory so its working directory cannot affect
 how it interprets the paths sent by the client.
+
+  $ mkdir lib
+  $ echo '(library (name mylib))' > lib/dune
+  $ echo 'let x = 1' > lib/mylib.ml
+
+  $ mkdir bin
+  $ cat > bin/dune <<'EOF'
+  > (executable (public_name tool_bin) (name tool))
+  > EOF
+  $ echo 'let () = print_endline "tool"' > bin/tool.ml
 
   $ mkdir server
   $ cat > server/dune <<'EOF'
@@ -88,6 +116,54 @@ A forwarded runtest request also uses the client's directory.
   $ (cd sub && unset INSIDE_DUNE; dune runtest) 2>/dev/null
   $ find _build/default -name 'rpc-runtest-*' -type f -print
   _build/default/sub/rpc-runtest-sub
+
+Pform targets in forwarded builds from a subdirectory are not prefixed with the
+client directory when they expand to workspace-relative paths, while relative
+payloads are rebased to the workspace root.
+
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{bin:root_bin}') 2>.#err
+  $ grep -E '^(Error:|Success)' .#err
+  Success
+  $ find _build/default -name 'root.exe' -type f -print
+  _build/default/root.exe
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{bin:tool_bin}') 2>.#err
+  [1]
+  $ grep -E '^(Error:|Success)' .#err
+  Error: Don't know how to build sub/./%{bin:tool_bin}
+  Error: Build failed with 1 error.
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{lib-private:mylib:mylib.cma}') 2>.#err
+  [1]
+  $ grep -E '^(Error:|Success)' .#err
+  Error: Don't know how to build sub/./%{lib-private:mylib:mylib.cma}
+  Error: Build failed with 1 error.
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{workspace_root}/rpc-ws-target') 2>.#err
+  [1]
+  $ grep -E '^(Error:|Success)' .#err
+  Error: Don't know how to build sub/./%{workspace_root}/rpc-ws-target
+  Error: Build failed with 1 error.
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{dep:./rpc-dep-target}') 2>.#err
+  [1]
+  $ grep -E '^(Error:|Success)' .#err
+  Error: No rule found for rpc-dep-target
+  Error: Build failed with 1 error.
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{cmi:nested}') 2>.#err
+  [1]
+  $ grep -E '^(Error:|Success)' .#err
+  Error: Module Nested does not exist.
+  Error: Build failed with 1 error.
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{profile}-target') 2>.#err
+  $ grep -E '^(Error:|Success)' .#err
+  Success
+  $ (cd sub && unset INSIDE_DUNE; dune build '%{read:target-name}') 2>.#err
+  [1]
+  $ grep -E '^(Error:|Success)' .#err
+  Error: No rule found for target-name
+  Error: Build failed with 1 error.
+  $ (cd sub && unset INSIDE_DUNE; dune build 'prefixed-%{read:target-name}') 2>.#err
+  [1]
+  $ grep -E '^(Error:|Success)' .#err
+  Error: No rule found for target-name
+  Error: Build failed with 1 error.
 
 The format RPC formats recursively from the client's directory.
 

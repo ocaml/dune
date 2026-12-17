@@ -1234,3 +1234,177 @@ let%expect_test "server rejects duplicate in-flight request id with Invalid_requ
     second_resp: Ok
     server: ok |}]
 ;;
+
+let%expect_test "server aborts session cleanly on invalid notifications" =
+  let unnegotiated_decl =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string "unnegotiated")
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version:1 ]
+  in
+  let int_decl =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string "notify-int")
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.int ~version:1 ]
+  in
+  let upgrade_decl =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string "notify-upgrade")
+      ~generations:
+        [ Decl.Notification.make_gen
+            ~conv:Conv.int
+            ~upgrade:(fun _ -> failwith "upgrade boom")
+            ~downgrade:Fun.id
+            ~version:1
+        ]
+  in
+  let run_case label call =
+    printfn "=== %s ===" label;
+    let handler =
+      let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) ~version:(3, 0) () in
+      Handler.declare_notification rpc Procedures.Server_side.abort;
+      Handler.implement_notification rpc unnegotiated_decl (fun _ () -> Fiber.return ());
+      Handler.implement_notification rpc int_decl (fun _ _ -> Fiber.return ());
+      Handler.implement_notification rpc upgrade_decl (fun _ _ -> Fiber.return ());
+      rpc
+    in
+    let c_client, c_server = Chan.create_pair () in
+    let write_packet pkt =
+      Chan.write c_client [ Conv.to_sexp Packet.sexp pkt ]
+      >>| function
+      | Ok () -> ()
+      | Error `Closed -> Code_error.raise "unexpected closed channel" []
+    in
+    let read_packet () =
+      let+ sexp = Chan.read c_client in
+      Option.map sexp ~f:(fun sexp ->
+        match Conv.of_sexp Packet.sexp ~version:(3, 0) sexp with
+        | Ok pkt -> pkt
+        | Error e ->
+          Code_error.raise "unexpected decode error" [ "e", Conv.dyn_of_error e ])
+    in
+    let rec drain () =
+      read_packet ()
+      >>= function
+      | None ->
+        print_endline "client: EOF";
+        Fiber.return ()
+      | Some (Notification { Call.method_; params }) ->
+        printfn
+          "client: notify %s %s"
+          (Method.Name.to_string method_)
+          (Sexp.to_string params);
+        drain ()
+      | Some _ ->
+        print_endline "client: other packet";
+        drain ()
+    in
+    let raw_client () =
+      let init_req =
+        Initialize.Request.to_call
+          { dune_version = 3, 0
+          ; protocol_version = Protocol.latest_version
+          ; id = Id.make (Atom "raw")
+          }
+      in
+      let* () = write_packet (Request (Id.make (Atom "init"), init_req)) in
+      let* _init_resp = read_packet () in
+      let menu_req =
+        Version_negotiation.Request.create
+          [ Procedures.Server_side.abort.decl.method_, [ 1 ]
+          ; Method.Name.of_string "notify-int", [ 1 ]
+          ; Method.Name.of_string "notify-upgrade", [ 1 ]
+          ]
+        |> Version_negotiation.Request.to_call
+      in
+      let* () = write_packet (Request (Id.make (Atom "menu"), menu_req)) in
+      let* _menu_resp = read_packet () in
+      let* () = write_packet (Notification call) in
+      let* () = drain () in
+      Chan.close c_client
+    in
+    let server () =
+      let sessions = Fiber.Stream.In.of_list [ c_server ] in
+      Fiber.collect_errors (fun () ->
+        Drpc.Server.serve sessions (Rpc.Server.make handler))
+      >>| function
+      | Ok () -> print_endline "server: ok"
+      | Error ({ Exn_with_backtrace.exn; _ } :: _) ->
+        printfn "server: %s" (Printexc.to_string exn)
+      | Error [] -> print_endline "server: error"
+    in
+    Scheduler.run (Scheduler.create ()) (Fiber.fork_and_join_unit server raw_client)
+  in
+  run_case
+    "unknown"
+    { Call.method_ = Method.Name.of_string "unknown"; params = Conv.to_sexp Conv.unit () };
+  run_case
+    "unnegotiated"
+    { Call.method_ = Method.Name.of_string "unnegotiated"
+    ; params = Conv.to_sexp Conv.unit ()
+    };
+  run_case
+    "malformed params"
+    { Call.method_ = Method.Name.of_string "notify-int"; params = Atom "not-an-int" };
+  run_case
+    "upgrade raises"
+    { Call.method_ = Method.Name.of_string "notify-upgrade"
+    ; params = Conv.to_sexp Conv.int 1
+    };
+  [%expect
+    {|
+    === unknown ===
+    Internal error! Please report to https://github.com/ocaml/dune/issues,
+    providing the file _build/trace.csexp, if possible. This includes build
+    commands, message logs, and file paths.
+    Description:
+      ("received badly-versioned notification",
+       { notification = { method_ = "unknown"; params = [] }
+       ; description =
+           { payload = Some [ [ "method"; "unknown" ] ]
+           ; message = "invalid method"
+           ; kind = Invalid_request
+           }
+       })
+
+    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
+    little-death that brings total obliteration.  I will fully express my cases.
+    Execution will pass over me and through me.  And when it has gone past, I
+    will unwind the stack along its path.  Where the cases are handled there will
+    be nothing.  Only I will remain.
+    client: EOF
+    server: ok
+    === unnegotiated ===
+    Internal error! Please report to https://github.com/ocaml/dune/issues,
+    providing the file _build/trace.csexp, if possible. This includes build
+    commands, message logs, and file paths.
+    Description:
+      ("received badly-versioned notification",
+       { notification = { method_ = "unnegotiated"; params = [] }
+       ; description =
+           { payload = Some [ [ "method"; "unnegotiated" ] ]
+           ; message = "remote and local have no common version for method"
+           ; kind = Invalid_request
+           }
+       })
+    client: EOF
+    server: ok
+    === malformed params ===
+    Internal error! Please report to https://github.com/ocaml/dune/issues,
+    providing the file _build/trace.csexp, if possible. This includes build
+    commands, message logs, and file paths.
+    Description:
+      ("received badly-versioned notification",
+       { notification = { method_ = "notify-int"; params = "not-an-int" }
+       ; description =
+           { payload = None
+           ; message = "unable to read int"
+           ; kind = Invalid_request
+           }
+       })
+    client: EOF
+    server: ok
+    === upgrade raises ===
+    Error: exception Failure("upgrade boom")
+    client: EOF
+    server: ok |}]
+;;

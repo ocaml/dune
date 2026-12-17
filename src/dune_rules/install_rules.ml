@@ -1503,50 +1503,72 @@ let gen_package_install_file_rules sctx (package : Package.t) =
     action
 ;;
 
-let memo =
-  Memo.create
-    ~input:(module Super_context.As_memo_key.And_package_name)
-    ~human_readable_description:(fun (_, pkg) ->
-      Pp.textf
-        "Computing installable artifacts for package %s"
-        (Package.Name.to_string pkg)
-      |> Option.some)
-    "install-rules-and-pkg-entries"
-    (fun (sctx, pkg) ->
-       Memo.return
-         (Scheme.Approximation
-            ( (let ctx = Super_context.context sctx in
-               Dir_set.subtree (Install.Context.dir ~context:(Context.name ctx)))
-            , Thunk
-                (fun () ->
-                  let+ rules =
-                    symlinked_entries sctx pkg >>| snd >>| Rules.of_rules >>| Rules.to_map
-                  in
-                  Scheme.Finite rules) )))
-;;
-
-let scheme sctx pkg = Memo.exec memo (sctx, pkg)
-
-let scheme_per_ctx_memo =
+let symlink_rules_per_ctx =
   Memo.create
     ~input:(module Super_context.As_memo_key)
-    "install-rule-scheme"
+    "install-symlink-rules"
     (fun sctx ->
-       Dune_load.packages ()
-       >>| Package.Name.Map.values
-       >>= Memo.parallel_map ~f:(fun pkg -> scheme sctx (Package.name pkg))
-       >>| Scheme.all
-       >>= Scheme.evaluate ~union:Rules.Dir_rules.union)
+       let install_root =
+         Install.Context.dir ~context:(Context.name (Super_context.context sctx))
+       in
+       let+ by_dir =
+         Dune_load.packages ()
+         >>| Package.Name.Map.values
+         >>= Memo.parallel_map ~f:(fun pkg ->
+           let+ _, rules = symlinked_entries sctx (Package.name pkg) in
+           let rules = Rules.of_rules rules |> Rules.to_map in
+           (match
+              Path.Build.Map.foldi rules ~init:[] ~f:(fun p _ acc ->
+                if Path.Build.is_descendant p ~of_:install_root then acc else p :: acc)
+            with
+            | [] -> ()
+            | violations ->
+              Code_error.raise
+                "Scheme attempted to generate rules in a directory it promised not to \
+                 touch"
+                [ "directories", Dyn.list Path.Build.to_dyn violations ]);
+           rules)
+         >>| List.fold_left ~init:Path.Build.Map.empty ~f:(fun acc rules ->
+           Path.Build.Map.union acc rules ~f:(fun _ r1 r2 ->
+             Some (Rules.Dir_rules.union r1 r2)))
+       in
+       let subdirs =
+         let rec add_ancestors acc dir =
+           if Path.Build.equal dir install_root
+           then acc
+           else (
+             match Path.Build.parent dir with
+             | None -> acc
+             | Some parent ->
+               let child = Path.Build.basename dir in
+               let existing =
+                 Path.Build.Map.find acc parent
+                 |> Option.value ~default:Filename.Set.empty
+               in
+               if Filename.Set.mem existing child
+               then acc
+               else
+                 add_ancestors
+                   (Path.Build.Map.set acc parent (Filename.Set.add existing child))
+                   parent)
+         in
+         Path.Build.Map.foldi by_dir ~init:Path.Build.Map.empty ~f:(fun dir _ acc ->
+           add_ancestors acc dir)
+       in
+       by_dir, subdirs)
 ;;
 
 let symlink_rules sctx ~dir =
-  let+ rules, subdirs =
-    Memo.exec scheme_per_ctx_memo sctx >>= Scheme.Evaluated.get_rules ~dir
+  let+ by_dir, subdirs = Memo.exec symlink_rules_per_ctx sctx in
+  let subdirs =
+    Path.Build.Map.find subdirs dir |> Option.value ~default:Filename.Set.empty
   in
-  ( Subdir_set.of_set subdirs
-  , match rules with
+  let rules =
+    match Path.Build.Map.find by_dir dir with
     | None -> Rules.empty
-    | Some rules -> Rules.of_dir_rules ~dir rules )
+    | Some rules -> Rules.of_dir_rules ~dir rules
+  in
+  Subdir_set.of_set subdirs, rules
 ;;
 
 let gen_install_alias sctx (package : Package.t) =

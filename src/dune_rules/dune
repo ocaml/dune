@@ -30,7 +30,6 @@
   ocaml_config
   opam_format
   predicate_lang
-  scheme
   source
   stdune
   unix

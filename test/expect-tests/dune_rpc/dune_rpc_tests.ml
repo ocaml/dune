@@ -766,5 +766,5 @@ let%expect_test "Rpc.Client reports Connection_dead when writing to a closed ses
       res)
   in
   print_endline result;
-  [%expect {| Already_reported |}]
+  [%expect {| Connection_dead |}]
 ;;

@@ -11,7 +11,13 @@ include
         write t packets
         >>| function
         | Ok () -> ()
-        | Error `Closed -> raise Dune_util.Report_error.Already_reported
+        | Error `Closed ->
+          (* [Dune_rpc.V1.Client.Make]'s [Chan.write] returns [unit fiber], so
+             we cannot return [`Closed] without breaking the public V1 type.
+             The session is already closed, so let the reader observe EOF and
+             terminate pending requests with [Connection_dead] instead of
+             raising here (which would terminate them with [`Exn]). *)
+          ()
       ;;
     end)
 

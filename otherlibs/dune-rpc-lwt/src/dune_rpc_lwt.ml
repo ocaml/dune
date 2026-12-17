@@ -107,16 +107,23 @@ module V1 = struct
     let close (i, o) = Lwt.finalize (fun () -> Lwt_io.close o) (fun () -> Lwt_io.close i)
 
     let write (_, o) csexps =
+      let write_and_flush str =
+        Lwt_io.atomic
+          (fun o ->
+             let* () = Lwt_io.write o str in
+             Lwt_io.flush o)
+          o
+      in
       match csexps with
       | [] -> Lwt.return_unit
-      | [ sexp ] -> Lwt_io.write o (Csexp.to_string sexp)
+      | [ sexp ] -> write_and_flush (Csexp.to_string sexp)
       | _ :: _ ->
         let len =
           List.fold_left (fun acc sexp -> acc + Csexp.serialised_length sexp) 0 csexps
         in
         let buf = Buffer.create len in
         List.iter (Csexp.to_buffer buf) csexps;
-        Lwt_io.write o (Buffer.contents buf)
+        write_and_flush (Buffer.contents buf)
     ;;
   end
 

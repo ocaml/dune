@@ -949,5 +949,5 @@ let%expect_test "Client.connect surfaces output channel write errors instead of 
            | exn -> Lwt.return (Printexc.to_string exn)))
   in
   printfn "result: %s" res;
-  [%expect {| result: timeout |}]
+  [%expect {| result: EPIPE |}]
 ;;

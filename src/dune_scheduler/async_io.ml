@@ -430,6 +430,9 @@ let close fd =
 let ready_one (type a label) (fds : (label * Fd.t) list) what ~f:job : a Task.t =
   with_
   @@ fun t ->
+  List.iter fds ~f:(fun (_, fd) ->
+    if Fd.is_closed fd
+    then Code_error.raise "Async_io.ready_one called on closed fd" [ "fd", Fd.to_dyn fd ]);
   let ivar = Fiber.Ivar.create () in
   let table =
     match what with

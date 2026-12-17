@@ -345,7 +345,7 @@ module Server = struct
 
     let transition t next =
       match t.state, next with
-      | `Running, `Stopping | `Stopping, `Stopped -> t.state <- next
+      | `Running, (`Stopping | `Stopped) | `Stopping, `Stopped -> t.state <- next
       | from, to_ ->
         Code_error.raise
           "invalid transport state transition"
@@ -356,6 +356,15 @@ module Server = struct
       List.iter sockets ~f:(fun (_, fd) ->
         Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
       { sockets; task = None; state = `Running; closed = Fiber.Ivar.create () }
+    ;;
+
+    let close_sync t =
+      match t.state with
+      | `Stopped -> ()
+      | `Stopping -> Code_error.raise "close_sync called on a stopping transport" []
+      | `Running ->
+        transition t `Stopped;
+        List.iter t.sockets ~f:close_bound_socket_sync
     ;;
 
     let stop t =
@@ -448,7 +457,7 @@ module Server = struct
 
   let transition t next =
     match t.state, next with
-    | `Listening _, `Serving _
+    | `Listening _, (`Serving _ | `Closed)
     | (`Listening _ | `Serving _), `Closing _
     | `Closing _, `Closed -> t.state <- next
     | from, to_ ->
@@ -538,6 +547,16 @@ module Server = struct
           Dune_trace.emit Rpc (fun () ->
             Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop);
           Fiber.Ivar.fill closed ())
+  ;;
+
+  let close_unserved t =
+    match t.state with
+    | `Closed -> ()
+    | `Listening transport ->
+      transition t `Closed;
+      Transport.close_sync transport
+    | `Closing _ -> Code_error.raise "close_unserved called on a closing server" []
+    | `Serving _ -> Code_error.raise "close_unserved called on a serving server" []
   ;;
 
   let socket_name ((addr, fd) : Unix.sockaddr * Fd.t) =

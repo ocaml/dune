@@ -52,6 +52,10 @@ module Server : sig
       clients can connect. *)
   val stop : t -> unit Fiber.t
 
+  (** [close_unserved t] synchronously closes and unlinks the listening sockets
+      of a server on which [serve] has not been called. *)
+  val close_unserved : t -> unit
+
   (** [serve t] accepts clients from [t]. It must be called at most once. *)
   val serve : t -> Session.t Fiber.Stream.In.t Fiber.t
 

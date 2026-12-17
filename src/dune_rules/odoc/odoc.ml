@@ -838,7 +838,7 @@ let setup_lib_odocl_rules sctx lib ~requires =
   Memo.With_implicit_output.exec setup_lib_odocl_rules_def (sctx, lib, requires)
 ;;
 
-let setup_pkg_rules_def memo_name f =
+let setup_pkg_odocl_rules_def =
   let module Input = struct
     module Super_context = Super_context.As_memo_key
 
@@ -854,14 +854,6 @@ let setup_pkg_rules_def memo_name f =
     let to_dyn (_, package, _) = Package.Name.to_dyn package
   end
   in
-  Memo.With_implicit_output.create
-    memo_name
-    ~input:(module Input)
-    ~implicit_output:Rules.implicit_output
-    f
-;;
-
-let setup_pkg_odocl_rules_def =
   let f (sctx, pkg, for_) =
     let* libs = Super_context.context sctx |> Context.name |> libs_of_pkg ~pkg in
     let* requires =
@@ -877,7 +869,11 @@ let setup_pkg_odocl_rules_def =
     in
     Memo.return ()
   in
-  setup_pkg_rules_def "setup-package-odocls-rules" f
+  Memo.With_implicit_output.create
+    "setup-package-odocls-rules"
+    ~input:(module Input)
+    ~implicit_output:Rules.implicit_output
+    f
 ;;
 
 let setup_pkg_odocl_rules sctx ~pkg ~for_ : unit Memo.t =
@@ -956,7 +952,7 @@ let setup_lib_html_rules sctx ~search_db lib =
 ;;
 
 let setup_pkg_html_rules_def =
-  let f (sctx, pkg, _for_) =
+  let f (sctx, pkg) =
     let ctx = Super_context.context sctx in
     let* libs = Context.name ctx |> libs_of_pkg ~pkg in
     let dir = Paths.html ctx (Pkg pkg) in
@@ -976,11 +972,15 @@ let setup_pkg_html_rules_def =
     let* () = add_format_alias_deps ctx Html (Pkg pkg) all_odocs in
     add_format_alias_deps ctx Json (Pkg pkg) all_odocs
   in
-  setup_pkg_rules_def "setup-package-html-rules" f
+  Memo.With_implicit_output.create
+    "setup-package-html-rules"
+    ~input:(module Super_context.As_memo_key.And_package_name)
+    ~implicit_output:Rules.implicit_output
+    f
 ;;
 
-let setup_pkg_html_rules sctx ~pkg ~for_ : unit Memo.t =
-  Memo.With_implicit_output.exec setup_pkg_html_rules_def (sctx, pkg, for_)
+let setup_pkg_html_rules sctx ~pkg : unit Memo.t =
+  Memo.With_implicit_output.exec setup_pkg_html_rules_def (sctx, pkg)
 ;;
 
 let setup_pkg_markdown_rules sctx ~pkg =
@@ -1276,7 +1276,7 @@ let gen_rules sctx ~dir rest =
        in
        let setup_pkg_rules =
          match what with
-         | `Odocl -> setup_pkg_odocl_rules
+         | `Odocl -> setup_pkg_odocl_rules ~for_
          | `Html -> setup_pkg_html_rules
        in
        let+ () =
@@ -1295,14 +1295,14 @@ let gen_rules sctx ~dir rest =
                 let* search_db = search_db_for_lib sctx lib in
                 setup_lib_html_rules sctx ~search_db lib)
            | Public (_, pkg) | Private (_, Some pkg) ->
-             setup_pkg_rules sctx ~pkg:(Package.name pkg) ~for_)
+             setup_pkg_rules sctx ~pkg:(Package.name pkg))
        and+ () =
          let* packages = Dune_load.packages () in
          Package.Name.of_string lib_unique_name_or_pkg
          |> Package.Name.Map.find packages
          |> Memo.Option.iter ~f:(fun pkg ->
            let pkg = Package.name pkg in
-           setup_pkg_rules sctx ~pkg ~for_)
+           setup_pkg_rules sctx ~pkg)
        in
        ())
   | _ -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)

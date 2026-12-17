@@ -292,15 +292,15 @@ let exec
       }
       ~build_deps
   =
+  let purpose = Process_metadata.Build_job targets in
   let env =
-    Dtemp.add_to_env env ~purpose:(Process_metadata.Build_job targets)
+    Dtemp.add_to_env env ~purpose
     |> Env.add ~var:(Env.Var.of_string "DUNE_JOB_SLOTS") ~value:(Int.to_string job_slots)
   in
   let ectx =
-    let metadata =
-      Process_metadata.create ~purpose:(Process_metadata.Build_job targets) ()
-    in
-    { root; metadata = { metadata with job_slots }; sandbox; rule_loc; build_deps }
+    let metadata = { Process_metadata.default with purpose; job_slots } in
+    let temporary_copies = ref Path.Build.Map.empty in
+    { root; metadata; sandbox; rule_loc; build_deps; temporary_copies }
   and eenv =
     let env =
       match

@@ -49,7 +49,6 @@ module DB = struct
   let set ~src ~dst =
     let t = Lazy.force t in
     let _, src = Path.Build.split_sandbox_root src in
-    let _, dst = Path.Build.split_sandbox_root dst in
     needs_dumping := true;
     (* A destination can change sources without retaining its old mapping. *)
     Path.Build.Table.set t dst src
@@ -62,24 +61,14 @@ module DB = struct
       Path.Build.is_descendant path ~of_:(Path.Build.relative_fname root dir))
   ;;
 
-  (* An undeclared intermediate exists only in its sandbox. Key it by its
-     full path and forward its source to the copies that read it. *)
-  let temporary = Path.Build.Table.create 16
-  let last_run = ref None
-
-  let record { Action.Ext.Exec.metadata = { purpose; _ }; _ } ~src ~dst =
-    match Path.Build.split_sandbox_root dst, purpose with
-    | (Some _, path), Build_job (Some targets) ->
-      let run = Option.map (Process.Build.get ()) ~f:Process.Build.run_id in
-      if not (Option.equal Dune_engine.Run_id.equal run !last_run)
-      then (
-        Path.Build.Table.clear temporary;
-        last_run := run);
-      let src = Path.Build.Table.find temporary src |> Option.value ~default:src in
-      if is_target targets path
-      then set ~src ~dst:path
-      else Path.Build.Table.set temporary dst src
-    | _ -> set ~src ~dst
+  let record { Action.temporary_copies = copies; metadata; _ } ~src ~dst =
+    let src = Path.Build.Map.find !copies src |> Option.value ~default:src in
+    let sandbox, path = Path.Build.split_sandbox_root dst in
+    match sandbox, metadata.purpose with
+    | Some _, Build_job (Some targets) when not (is_target targets path) ->
+      (* Only later copies in this action can read a sandbox-local file. *)
+      copies := Path.Build.Map.set !copies dst src
+    | _ -> set ~src ~dst:path
   ;;
 end
 

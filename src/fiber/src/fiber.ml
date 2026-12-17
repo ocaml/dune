@@ -2,7 +2,6 @@ include Core
 module Cancel = Cancel
 module Pool = Pool
 module Stream = Stream
-module Mvar = Mvar
 module Svar = Svar
 module Throttle = Throttle
 module Mutex = Mutex
@@ -20,13 +19,6 @@ let run =
 ;;
 
 type fill = Scheduler.fill = Fill : 'a ivar * 'a -> fill
-
-module Expert = struct
-  type nonrec 'a k = 'a k
-
-  let suspend = suspend
-  let resume = resume
-end
 
 module Temp = Stdune.Temp.Monad (struct
     type nonrec 'a t = 'a t

@@ -39,20 +39,6 @@ let fire t =
       invoke_handlers handlers)
 ;;
 
-let rec fills_of_handlers acc = function
-  | Handler { ivar; next; prev = _ } ->
-    fills_of_handlers (Scheduler.Fill (ivar, Cancelled ()) :: acc) next
-  | End_of_handlers -> List.rev acc
-;;
-
-let fire' t =
-  match t.state with
-  | Cancelled -> []
-  | Not_cancelled { handlers } ->
-    t.state <- Cancelled;
-    fills_of_handlers [] handlers
-;;
-
 let fired t =
   match t.state with
   | Cancelled -> true

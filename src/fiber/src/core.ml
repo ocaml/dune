@@ -9,7 +9,6 @@ type ('a, 'b) fork_and_join_state =
    while the Fiber-created computation spine is interpreted by the scheduler. *)
 type _ t =
   | Return_t : 'a -> 'a t
-  | Never_t : 'a t
   | Map_t : 'a t * ('a -> 'b) -> 'b t
   | Map2_t : 'a t * ('a -> 'b) * ('b -> 'c) -> 'c t
   | Map3_t : 'a t * ('a -> 'b) * ('b -> 'c) * ('c -> 'd) -> 'd t
@@ -28,14 +27,12 @@ type _ t =
   | Finalize_t : (unit -> 'a t) * (unit -> unit t) -> 'a t
   | Finalize_now_t : (unit -> 'a t) * (unit -> unit) -> 'a t
   | Suspend_t : ('a k -> unit) -> 'a t
-  | Resume_t : 'a k * 'a -> unit t
   | Reraise_all_t : Exn_with_backtrace.t list -> 'a t
   | Ivar_read_t : 'a ivar -> 'a t
   | Ivar_fill_t : 'a ivar * 'a -> unit t
   | Get_var_t : 'a Var_map.Key.t -> 'a t
   | Set_var_t : 'a Var_map.Key.t * 'a * (unit -> 'b t) -> 'b t
   | Update_var_t : 'a Var_map.Key.t * ('a -> 'a) * (unit -> 'b t) -> 'b t
-  | Get_apply_t : 'a Var_map.Key.t * ('a -> 'b -> 'c t) * 'b -> 'c t
   | Get_apply_map_t : 'a Var_map.Key.t * ('a -> 'b -> 'c) * 'b -> 'c t
   | Get_apply_map2_t : 'a Var_map.Key.t * ('a -> 'b -> 'c -> 'd) * 'b * 'c -> 'd t
   | Set_apply_t : 'a Var_map.Key.t * 'a * ('b -> 'c t) * 'b -> 'c t
@@ -43,7 +40,6 @@ type _ t =
   (* Pair internal operations with their state without allocating a closure. *)
   | Primitive_t : ('a -> 'b continuation -> eff) * 'a -> 'b t
   | Primitive2_t : ('a -> 'b -> 'c continuation -> eff) * 'a * 'b -> 'c t
-  | Primitive3_t : ('a -> 'b -> 'c -> 'd continuation -> eff) * 'a * 'b * 'c -> 'd t
   | Primitive4_t :
       ('a -> 'b -> 'c -> 'd -> 'e continuation -> eff) * 'a * 'b * 'c * 'd
       -> 'e t
@@ -64,7 +60,6 @@ and 'a continuation =
   | Apply_map2 : ('a -> 'b -> 'c -> 'd) * 'b * 'c * 'd continuation -> 'a continuation
   | Unwind_to : 'a continuation -> 'a continuation
   | Unwind_map_reduce_to : ('a, 'b) result continuation -> 'a continuation
-  | End : unit continuation
   | Parallel_unit_complete : int ref * unit continuation -> unit continuation
   | Map_reduce_complete :
       'a ref * int ref * ('a -> 'a -> 'a) * 'a continuation
@@ -142,7 +137,6 @@ and eff =
   | Fork : eff * work -> eff
   | Reraise : Exn_with_backtrace.t -> eff
   | Reraise_all : Exn_with_backtrace.t list -> eff
-  | Toplevel_exception : Exn_with_backtrace.t -> eff
   | Done of value
 
 and work =
@@ -152,7 +146,6 @@ and work =
   | Nfork_seq_work : int ref * 'a * 'a Seq.t * ('a -> eff) -> work
   | Nfork_array_work : 'a array * int * ('a -> eff) -> work
   | Apply_thunk_work : (unit -> 'a t) * 'a continuation -> work
-  | Continue_work : unit continuation -> work
 
 and 'a ivar = { mutable state : ('a, [ `Full | `Empty ]) ivar_state }
 
@@ -235,7 +228,6 @@ let rec continue : type a. a continuation -> a -> eff =
   | Apply_map2 (f, y, z, k) -> continue k (f x y z)
   | Unwind_to k -> Unwind (k, x)
   | Unwind_map_reduce_to k -> Unwind_map_reduce (k, Ok x)
-  | End -> End_of_fiber ()
   | Parallel_unit_complete (running, k) ->
     decr running;
     if !running = 0 then continue k () else End_of_fiber ()
@@ -312,9 +304,7 @@ let[@inline] map t ~f =
 let with_error_handler f ~on_error = With_error_handler_t (f, on_error)
 let map_reduce_errors m ~on_error f = Map_reduce_errors_t (m, on_error, f)
 let suspend f = Suspend_t f
-let resume suspended x = Resume_t (suspended, x)
 let end_of_fiber = End_of_fiber ()
-let never = Never_t
 
 let apply f x =
   try f x with
@@ -334,7 +324,6 @@ let rec eval : type a. a t -> a continuation -> eff =
   fun t k ->
   match t with
   | Return_t x -> continue k x
-  | Never_t -> Never ()
   | Map_t (t, f) -> eval t (Map (f, k))
   | Map2_t (t, f, g) -> eval t (Map2 (f, g, k))
   | Map3_t (t, f, g, h) -> eval t (Map3 (f, g, h, k))
@@ -349,7 +338,6 @@ let rec eval : type a. a t -> a continuation -> eff =
   | Finalize_t (f, finally) -> Run_finalize (f, finally, k)
   | Finalize_now_t (f, finally) -> Run_finalize_now (f, finally, k)
   | Suspend_t f -> Suspend (f, k)
-  | Resume_t (suspended, x) -> Resume (suspended, x, k)
   | Reraise_all_t exns ->
     (match exns with
      | [] -> Never ()
@@ -368,20 +356,17 @@ let rec eval : type a. a t -> a continuation -> eff =
   | Get_var_t key -> Get_var (key, k)
   | Set_var_t (key, value, f) -> Set_var (key, value, f, k)
   | Update_var_t (key, f, body) -> Update_var (key, f, body, k)
-  | Get_apply_t (key, f, x) -> Get_var (key, Apply (f, x, k))
   | Get_apply_map_t (key, f, x) -> Get_var (key, Apply_map (f, x, k))
   | Get_apply_map2_t (key, f, x, y) -> Get_var (key, Apply_map2 (f, x, y, k))
   | Set_apply_t (key, value, f, x) -> Set_var_apply (key, value, f, x, k)
   | Update_apply_t (key, f, body, x) -> Update_var_apply (key, f, body, x, k)
   | Primitive_t (f, x) -> f x k
   | Primitive2_t (f, x, y) -> f x y k
-  | Primitive3_t (f, x, y, z) -> f x y z k
   | Primitive4_t (f, w, x, y, z) -> f w x y z k
 ;;
 
 let primitive f x = Primitive_t (f, x)
 let primitive2 f x y = Primitive2_t (f, x, y)
-let primitive3 f x y z = Primitive3_t (f, x, y, z)
 let primitive4 f w x y z = Primitive4_t (f, w, x, y, z)
 
 let apply_t f x k =
@@ -437,7 +422,6 @@ let run_work = function
   | Nfork_seq_work (left_over, x, seq, f) -> nfork_seq left_over x seq f
   | Nfork_array_work (a, i, f) -> nfork_array a i f
   | Apply_thunk_work (f, k) -> apply_t f () k
-  | Continue_work k -> continue k ()
 ;;
 
 let run_parallel_iter_seq (seq : _ Seq.t) f k =
@@ -568,10 +552,6 @@ module Var = struct
     Update_var_t (key, f, fiber)
   ;;
 
-  let get_apply (key : 'a Var_map.Key.t) (f : 'a -> 'b -> 'c t) (x : 'b) : 'c t =
-    Get_apply_t (key, f, x)
-  ;;
-
   let get_apply_map (key : 'a Var_map.Key.t) (f : 'a -> 'b -> 'c) (x : 'b) : 'c t =
     Get_apply_map_t (key, f, x)
   ;;
@@ -686,15 +666,6 @@ let rec sequential_iter_seq (seq : _ Seq.t) ~f =
   | Cons (x, seq) ->
     let* () = f x in
     sequential_iter_seq seq ~f
-;;
-
-let parallel_iter_set
-      (type a s)
-      (module S : Set.S with type elt = a and type t = s)
-      set
-      ~(f : a -> unit t)
-  =
-  parallel_iter_seq (S.to_seq set) ~f
 ;;
 
 module Make_parallel_map (S : sig

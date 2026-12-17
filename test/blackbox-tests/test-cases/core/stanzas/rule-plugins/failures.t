@@ -74,7 +74,12 @@ Callback exceptions and unexpected exits currently produce internal errors.
   >             ; Sexp.atom target
   >             ]
   >         ]
-  >     | _ -> [])))
+  >     | _ -> [])));
+  >   if Sys.getenv_opt "IGNORE_SIGTERM" = Some "1" then
+  >     Sys.set_signal Sys.sigterm Sys.Signal_ignore;
+  >   if Sys.getenv_opt "IGNORE_EOF" = Some "1" then (
+  >     signal ".ignoring-eof";
+  >     wait_for ".release-exit")
   > EOF
 Keep synchronization gates under _build so they cannot trigger rebuilds.
 
@@ -340,3 +345,63 @@ or server shutdown.
   $ cat _build/default/use/plain; echo
   replacement
   $ stop_dune_quiet
+
+A plugin that ignores RPC EOF currently hangs normal build completion until it
+exits on its own.
+
+  $ rm -f "$PLUGIN_TEST_DIR/.ignoring-eof" "$PLUGIN_TEST_DIR/.terminated"
+  $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
+  $ echo '(plugin.generate pid)' > use/dune
+  $ IGNORE_EOF=1 dune build use/pid > .#dune-output 2>&1 &
+  $ DUNE_PID=$!
+  $ wait_for_file "$PLUGIN_TEST_DIR/.ignoring-eof"
+  $ read PLUGIN_PID < _build/default/use/pid
+  $ wait_for_pid_to_exit_with_timeout "$DUNE_PID" 500 || (
+  >   echo "dune hung waiting for plugin to exit"
+  >   touch "$PLUGIN_TEST_DIR/.release-exit"
+  >   wait_for_pid_to_exit_with_timeout "$DUNE_PID" 200 || \
+  >     kill -KILL "$DUNE_PID" "$PLUGIN_PID" 2>/dev/null
+  >   exit 124
+  > )
+  dune hung waiting for plugin to exit
+  [124]
+  $ wait "$DUNE_PID"
+  $ wait_for_pid_to_exit_with_timeout "$PLUGIN_PID" 200
+  $ test -e "$PLUGIN_TEST_DIR/.terminated"
+  [1]
+  $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
+  $ plugin_events
+  rule-plugin-connected 1
+  rule-plugin-disconnected 1
+  rule-plugin-exited 1
+  rule-plugin-request-finish 1
+  rule-plugin-request-start 1
+  rule-plugin-spawn 1
+
+The same hang happens when the plugin also ignores SIGTERM.
+
+  $ rm -f "$PLUGIN_TEST_DIR/.ignoring-eof" "$PLUGIN_TEST_DIR/.terminated"
+  $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
+  $ IGNORE_EOF=1 IGNORE_SIGTERM=1 dune build use/pid > .#dune-output 2>&1 &
+  $ DUNE_PID=$!
+  $ wait_for_file "$PLUGIN_TEST_DIR/.ignoring-eof"
+  $ read PLUGIN_PID < _build/default/use/pid
+  $ wait_for_pid_to_exit_with_timeout "$DUNE_PID" 500 || (
+  >   echo "dune hung waiting for plugin to exit"
+  >   touch "$PLUGIN_TEST_DIR/.release-exit"
+  >   wait_for_pid_to_exit_with_timeout "$DUNE_PID" 200 || \
+  >     kill -KILL "$DUNE_PID" "$PLUGIN_PID" 2>/dev/null
+  >   exit 124
+  > )
+  dune hung waiting for plugin to exit
+  [124]
+  $ wait "$DUNE_PID"
+  $ wait_for_pid_to_exit_with_timeout "$PLUGIN_PID" 200
+  $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
+  $ plugin_events
+  rule-plugin-connected 1
+  rule-plugin-disconnected 1
+  rule-plugin-exited 1
+  rule-plugin-request-finish 1
+  rule-plugin-request-start 1
+  rule-plugin-spawn 1

@@ -332,7 +332,7 @@ module Server = struct
 
     type t =
       { sockets : (Unix.sockaddr * Fd.t) list
-      ; mutable task : (Fd.t * Unix.sockaddr) Async_io.Task.t option
+      ; mutable task : unit Async_io.Task.t option
       ; mutable state : state
       ; closed : unit Fiber.Ivar.t
       }
@@ -373,7 +373,7 @@ module Server = struct
                | Some task ->
                  t.task <- None;
                  let* () = Async_io.Task.cancel task in
-                 let+ (_ : (Fd.t * Unix.sockaddr, [ `Cancelled | `Exn of exn ]) result) =
+                 let+ (_ : (unit, [ `Cancelled | `Exn of exn ]) result) =
                    Async_io.Task.await task
                  in
                  ()
@@ -384,6 +384,21 @@ module Server = struct
             Fiber.Ivar.fill t.closed ())
     ;;
 
+    let rec try_accept = function
+      | [] -> `Would_block
+      | ((_, fd) as socket) :: rest ->
+        (match Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd) with
+         | fd, _ ->
+           let fd = Fd.unsafe_of_unix_file_descr fd in
+           let () = Result.ok_exn (Socket.prepare_fd fd) in
+           `Accepted fd
+         | exception Unix.Unix_error (EINTR, _, _) -> try_accept (socket :: rest)
+         | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
+         | exception Unix.Unix_error (Unix.EINVAL, _, _) when Platform.OS.(value = Darwin)
+           -> try_accept rest
+         | exception exn -> `Exn (Exn_with_backtrace.capture exn))
+    ;;
+
     let rec accept t =
       let* () = Fiber.return () in
       match t.state with
@@ -391,34 +406,24 @@ module Server = struct
       | `Running ->
         if Option.is_some t.task
         then Code_error.raise "concurrent Csexp_rpc.Server.Transport.accept" [];
-        let task =
-          Async_io.ready_one t.sockets `Read ~f:(fun _ fd ->
-            let fd, sockaddr =
-              Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd)
-            in
-            let fd = Fd.unsafe_of_unix_file_descr fd in
-            let () = Result.ok_exn (Socket.prepare_fd fd) in
-            fd, sockaddr)
-        in
-        t.task <- Some task;
-        let* res = Async_io.Task.await task in
-        t.task <- None;
-        (match res with
-         | Error (`Exn (Unix.Unix_error (Unix.EAGAIN, _, _))) -> accept t
-         | Error (`Exn (Unix.Unix_error (Unix.EINVAL, _, _)))
-           when Platform.OS.(value = Darwin) -> accept t
-         | Error (`Exn exn) ->
+        (match try_accept t.sockets with
+         | `Accepted fd -> Fiber.return (Ok (Some fd))
+         | `Exn exn ->
            let+ () = stop t in
-           Error (Exn_with_backtrace.capture exn)
-         | Error `Cancelled ->
-           let+ () = stop t in
-           Ok None
-         | Ok (fd, _) ->
-           (match t.state with
-            | `Stopping | `Stopped ->
-              Fd.close fd;
-              Fiber.return (Ok None)
-            | `Running -> Fiber.return (Ok (Some fd))))
+           Error exn
+         | `Would_block ->
+           let task = Async_io.ready_one t.sockets `Read ~f:(fun _ _ -> ()) in
+           t.task <- Some task;
+           let* res = Async_io.Task.await task in
+           t.task <- None;
+           (match res with
+            | Ok () -> accept t
+            | Error `Cancelled ->
+              let+ () = stop t in
+              Ok None
+            | Error (`Exn exn) ->
+              let+ () = stop t in
+              Error (Exn_with_backtrace.capture exn)))
     ;;
   end
 

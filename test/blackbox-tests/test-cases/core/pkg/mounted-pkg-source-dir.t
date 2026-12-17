@@ -43,6 +43,25 @@ files and a dune file with a failing rule.
   Error: Don't know about directory .pkg/other specified on the command line!
   [1]
 
+A typo in a mounted target should not point at the workspace's dirs stanza.
+
+  $ cp dune dune.orig
+  $ echo '(dirs :standard)' >> dune
+  $ dune build _build/default/.pkg/foo/fooo.ml
+  Error: Don't know how to build _build/default/.pkg/foo/fooo.ml
+  Hint: directory .pkg exists on disk but is excluded by a (dirs ...) stanza at
+  dune:2
+  [1]
+  $ mv dune.orig dune
+
+Looking for suggestions should not load unrelated workspace rules.
+
+  $ echo '(dynamic_include missing)' > out/dune
+  $ dune build _build/default/.pkg/foo/stray
+  Error: Dependency cycle between:
+     dynamic_include out/missing in directory out
+  [1]
+
 Explicitly including the directory in the workspace is an error.
 
   $ echo '(dirs :standard .pkg)' >> dune

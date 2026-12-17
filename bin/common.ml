@@ -136,7 +136,6 @@ let build_info =
 module No_build = struct
   type t = { debug_backtraces : bool }
 
-  let equal t { debug_backtraces } = Bool.equal t.debug_backtraces debug_backtraces
   let debug_backtraces = debug_backtraces_term
 
   let set_debug_backtraces debug_backtraces =
@@ -653,8 +652,10 @@ module Builder = struct
     ; target_exec : string option
     ; action_runner : bool
     ; sandbox_actions : bool
+    ; has_used_args : bool
     }
 
+  let has_used_args t = t.has_used_args
   let root t = t.root
   let set_root t root = { t with root = Some root }
   let forbid_builds t = { t with allow_builds = false; no_print_directory = true }
@@ -1056,92 +1057,19 @@ module Builder = struct
     ; target_exec
     ; action_runner
     ; sandbox_actions
+    ; has_used_args = false
     }
+  ;;
+
+  let make_term ~trace ~allow_pkg_flag =
+    let+ builder, used_args = Term.with_used_args (make_term ~trace ~allow_pkg_flag) in
+    { builder with has_used_args = not (List.is_empty used_args) }
   ;;
 
   let term_no_trace_no_pkg = make_term ~trace:false ~allow_pkg_flag:false
   let term = make_term ~trace:true ~allow_pkg_flag:true
   let default_lazy = lazy (Term.eval_no_args_empty_env term)
   let default () = Lazy.force default_lazy
-
-  let equal
-        t
-        { no_build
-        ; debug_dep_path
-        ; debug_memo_cycles
-        ; debug_package_logs
-        ; wait_for_filesystem_clock
-        ; only_packages
-        ; capture_outputs
-        ; diff_command
-        ; promote
-        ; ignore_promoted_rules
-        ; force
-        ; no_print_directory
-        ; store_orig_src_dir
-        ; default_target
-        ; watch
-        ; dump_gc_stats
-        ; always_show_command_line
-        ; promote_install_files
-        ; file_watcher
-        ; workspace_config
-        ; report_errors_config
-        ; separate_error_messages
-        ; stop_on_first_error
-        ; require_dune_project_file
-        ; watch_exclusions
-        ; build_dir
-        ; root
-        ; trace_file
-        ; allow_builds
-        ; default_root_is_cwd
-        ; target_exec
-        ; action_runner
-        ; sandbox_actions
-        }
-    =
-    No_build.equal t.no_build no_build
-    && Bool.equal t.debug_dep_path debug_dep_path
-    && Bool.equal t.debug_memo_cycles debug_memo_cycles
-    && Bool.equal t.debug_package_logs debug_package_logs
-    && Bool.equal t.wait_for_filesystem_clock wait_for_filesystem_clock
-    && Only_packages.Clflags.equal t.only_packages only_packages
-    && Bool.equal t.capture_outputs capture_outputs
-    && Option.equal String.equal t.diff_command diff_command
-    && Option.equal Clflags.Promote.equal t.promote promote
-    && Bool.equal t.ignore_promoted_rules ignore_promoted_rules
-    && Bool.equal t.force force
-    && Bool.equal t.no_print_directory no_print_directory
-    && Bool.equal t.store_orig_src_dir store_orig_src_dir
-    && Arg.Dep.equal t.default_target default_target
-    && Dune_rpc_impl.Watch_mode_config.equal t.watch watch
-    && Option.equal Path.External.equal t.dump_gc_stats dump_gc_stats
-    && Bool.equal t.always_show_command_line always_show_command_line
-    && Bool.equal t.promote_install_files promote_install_files
-    && Scheduler.Run.file_watcher_equal t.file_watcher file_watcher
-    && Source.Workspace.Clflags.equal t.workspace_config workspace_config
-    && Report_errors_config.equal t.report_errors_config report_errors_config
-    && Bool.equal t.separate_error_messages separate_error_messages
-    && Bool.equal t.stop_on_first_error stop_on_first_error
-    && Bool.equal t.require_dune_project_file require_dune_project_file
-    && List.equal String.equal t.watch_exclusions watch_exclusions
-    && String.equal t.build_dir build_dir
-    && Option.equal String.equal t.root root
-    && Option.equal
-         (fun a b ->
-            match a, b with
-            | `Default, `Default -> true
-            | `User_specified a, `User_specified b -> String.equal a b
-            | _ -> false)
-         t.trace_file
-         trace_file
-    && Bool.equal t.allow_builds allow_builds
-    && Bool.equal t.default_root_is_cwd default_root_is_cwd
-    && Option.equal String.equal t.target_exec target_exec
-    && Bool.equal t.action_runner action_runner
-    && Bool.equal t.sandbox_actions sandbox_actions
-  ;;
 end
 
 type t =

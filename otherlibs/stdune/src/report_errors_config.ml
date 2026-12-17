@@ -15,13 +15,6 @@ type t =
      scheduling. *)
   | Twice
 
-(* CR-soon rgrinberg: rmeove this *)
-let equal a b =
-  match a, b with
-  | Early, Early | Deterministic, Deterministic | Twice, Twice -> true
-  | _, _ -> false
-;;
-
 let default : t =
   match Execution_env.inside_dune with
   | true -> Deterministic

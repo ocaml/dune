@@ -101,6 +101,7 @@ An explicit unavailable endpoint also reports an error for a single-server
 query. Do not include the transport's implementation backtrace in the output.
 
   $ DUNE_RPC=unix:path=missing-socket dune rpc status >failed-status 2>&1
+  [1]
   $ grep '^Error: failed to connect to RPC' failed-status
   Error: failed to connect to RPC server unix:path=missing-socket
 

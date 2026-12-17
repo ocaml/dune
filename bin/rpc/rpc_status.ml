@@ -17,30 +17,60 @@ let ( let++ ) x f =
   | Error e -> Error e
 ;;
 
-(** Get the status of a server at a given location and apply a function to the
-    list of clients *)
-let server_response_map ~where ~f =
+let rpc_error_of_exn = function
+  | User_error.E msg -> Some msg
+  | Dune_rpc.Response.Error.E e ->
+    Some (User_error.make [ Pp.text (Dune_rpc.Response.Error.message e) ])
+  | Dune_rpc.Version_error.E e ->
+    Some (User_error.make [ Pp.text (Dune_rpc.Version_error.message e) ])
+  | Dune_rpc.Client.Abort (Server_aborted { Dune_rpc.Message.message; payload = _ }) ->
+    Some (User_error.make [ Pp.text message ])
+  | Dune_rpc.Client.Abort (Invalid_session _) as exn ->
+    Some (User_error.make [ Pp.text (Printexc.to_string exn) ])
+  | Dune_util.Report_error.Already_reported ->
+    Some (User_error.make [ Pp.text "Connection terminated." ])
+  | Unix.Unix_error (error, syscall, arg) ->
+    Some
+      (User_error.make
+         [ Unix_error.Detailed.pp (Unix_error.Detailed.create error ~syscall ~arg) ])
+  | _ -> None
+;;
+
+(** Get the status of a server at a given location *)
+let server_status ~where =
   (* TODO: add timeout for status check *)
   let open Fiber.O in
-  let** conn =
-    Client.Connection.connect where >>| Result.map_error ~f:User_message.to_string
-  in
-  Dune_rpc_impl.Client.client
-    conn
-    (Dune_rpc.Initialize.Request.create ~id:(Dune_rpc.Id.make (Sexp.Atom "status")))
-    ~f:(fun session ->
-      let open Fiber.O in
-      let++ response =
+  let** conn = Client.Connection.connect where in
+  Fiber.collect_errors (fun () ->
+    Dune_rpc_impl.Client.client
+      conn
+      (Dune_rpc.Initialize.Request.create ~id:(Dune_rpc.Id.make (Sexp.Atom "status")))
+      ~f:(fun session ->
         let** decl =
           Client.Versioned.prepare_request
             session
             (Dune_rpc.Decl.Request.witness Dune_rpc_impl.Decl.status)
-          >>| Result.map_error ~f:Dune_rpc.Version_error.message
+          >>| Result.map_error ~f:(fun e ->
+            User_error.make [ Pp.text (Dune_rpc.Version_error.message e) ])
         in
-        Client.request session decl ()
-        >>| Result.map_error ~f:Dune_rpc.Response.Error.message
-      in
-      f response.Dune_rpc_impl.Decl.Status.clients)
+        let++ response =
+          Client.request session decl ()
+          >>| Result.map_error ~f:(fun e ->
+            User_error.make [ Pp.text (Dune_rpc.Response.Error.message e) ])
+        in
+        response.Dune_rpc_impl.Decl.Status.clients))
+  >>= function
+  | Ok res -> Fiber.return res
+  | Error exns ->
+    (match
+       List.partition_map exns ~f:(fun ({ Exn_with_backtrace.exn; _ } as exn_bt) ->
+         match rpc_error_of_exn exn with
+         | Some msg -> Left msg
+         | None -> Right exn_bt)
+     with
+     | msg :: _, [] -> Fiber.return (Error msg)
+     | _, (_ :: _ as unexpected) -> Fiber.reraise_all unexpected
+     | [], [] -> Code_error.raise "Fiber.collect_errors returned empty error list" [])
 ;;
 
 (** Get a list of registered Dunes from the RPC registry *)
@@ -67,7 +97,11 @@ let get_status (dune : Dune_rpc.Registry.Dune.t) =
   let pid = Dune_rpc.Registry.Dune.pid dune |> Pid.of_int_exn in
   let where = Dune_rpc.Registry.Dune.where dune in
   let open Fiber.O in
-  let+ result = server_response_map ~where ~f:List.length in
+  let+ result =
+    server_status ~where
+    >>| Result.map ~f:List.length
+    >>| Result.map_error ~f:User_message.to_string
+  in
   { root; pid; result }
 ;;
 
@@ -116,26 +150,23 @@ let term =
     print_statuses statuses
   else (
     let where = Rpc_common.active_server_exn () in
+    let+ clients = server_status ~where >>| User_error.ok_exn in
     Console.print
       [ Pp.textf "Server is listening on %s" (Dune_rpc.Where.to_string where)
       ; Pp.text "Connected clients (including this one):"
       ];
-    server_response_map ~where ~f:(fun clients ->
-      List.iter clients ~f:(fun (client, menu) ->
-        let id = Dune_rpc.Id.to_sexp client |> Sexp.to_string in
-        let message =
-          match (menu : Dune_rpc_impl.Decl.Status.Menu.t) with
-          | Uninitialized -> [ Pp.textf "Client [%s], conducting version negotiation" id ]
-          | Menu menu ->
-            [ Pp.textf "Client [%s] with the following RPC versions:" id
-            ; Pp.enumerate menu ~f:(fun (method_, version) ->
-                Pp.textf "%s: %d" (Dune_rpc.Method.Name.to_string method_) version)
-            ]
-        in
-        Console.print message))
-    >>| function
-    | Ok () -> ()
-    | Error e -> Printf.printf "Error: %s\n" e)
+    List.iter clients ~f:(fun (client, menu) ->
+      let id = Dune_rpc.Id.to_sexp client |> Sexp.to_string in
+      let message =
+        match (menu : Dune_rpc_impl.Decl.Status.Menu.t) with
+        | Uninitialized -> [ Pp.textf "Client [%s], conducting version negotiation" id ]
+        | Menu menu ->
+          [ Pp.textf "Client [%s] with the following RPC versions:" id
+          ; Pp.enumerate menu ~f:(fun (method_, version) ->
+              Pp.textf "%s: %d" (Dune_rpc.Method.Name.to_string method_) version)
+          ]
+      in
+      Console.print message))
 ;;
 
 let info =

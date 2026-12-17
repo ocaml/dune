@@ -44,7 +44,7 @@ Regression tests for RPC client error reporting.
   server error (error kind: Code_error)
 
 4. A server in the RPC registry that drops the connection during handshake
-crashes `dune rpc status --all`.
+is reported per server without crashing `dune rpc status --all`.
 
   $ export TMPDIR="$(mktemp -d)"
   $ setup_xdg_runtime_dir
@@ -56,15 +56,10 @@ crashes `dune rpc status --all`.
   $ printf '((3:pid3:122)(4:root1:.)(5:where%d:%s))' "${#WHERE}" "$WHERE" \
   > > "$XDG_RUNTIME_DIR/dune/rpc/122.csexp"
   $ with_timeout dune rpc status --all > status-drop.out 2>&1
-  [1]
   $ wait "$STATUS_DROP_PID"
-  $ awk '/^Error: exception /,/^  }/' status-drop.out
-  Error: exception Response.E
-    { payload = Some [ [ "id"; [ "initialize" ] ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
-  $ grep -c 'I must not crash\.' status-drop.out
-  1
+  $ cat status-drop.out
+  root:
+  .
+  - pid: 122
+  - clients: Connection terminated. This request will never receive a response.
   $ rm "$XDG_RUNTIME_DIR/dune/rpc/122.csexp"

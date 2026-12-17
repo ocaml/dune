@@ -179,6 +179,21 @@ report the duplicate provider, rather than selecting one by lookup order.
   _build/default/.pkg/second/_install/lib/mismatch/META:1. Either change one of
   the names, or enable them conditionally using the 'enabled_if' field.
 
+In a shared directory, the executable's explicit package only allows [second].
+The executable builds, but the toplevel silently drops its dependency.
+
+  $ printf '(lang dune 3.26)\n(package (name app) (depends second))\n' > dune-project
+  $ mv dune dune.orig
+  $ echo '(executable (public_name main) (package app) (libraries mismatch))' > dune
+  $ dune build main.exe
+  $ _build/default/main.exe
+  mismatch
+  $ dune ocaml top 2>top.log
+  $ sort top.log
+  built bridge
+  built other
+  $ mv dune.orig dune
+
 An opaque META requirement can name an undeclared native provider. The native
 public library has ordinary Dune visibility even in the opaque provider's own
 scope; it is not borrowed from the consumer's declarations.

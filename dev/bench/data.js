@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797475943740,
+  "lastUpdate": 1797495928058,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -733707,6 +733707,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.261730093806667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "07754e30519ebf89f6f986d9e728a8f556742325",
+          "message": "refactor(dune_rpc_impl): inline Dune_rules_rpc into Server (#18196)\n\n`Dune_rules_rpc` did not depend on `dune_rules` and only contained two\nsmall helpers (`format_dune_file` registration and `parse_build_arg`)\nused exclusively in `Server`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T16:14:36+08:00",
+          "tree_id": "3355b9f0028c69951241936d3dd2e87686c6cc68",
+          "url": "https://github.com/ocaml/dune/commit/07754e30519ebf89f6f986d9e728a8f556742325"
+        },
+        "date": 1797495451356,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.725312775326666,
             "unit": "seconds"
           }
         ]

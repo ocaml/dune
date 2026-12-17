@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797531119690,
+  "lastUpdate": 1797531398823,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522815,6 +522815,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4289124201733334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c40f33b8786e6f075fa52c92ef6b9ad5c5c5e07c",
+          "message": "refactor(dune_rules): remove unused tight-dep code from Lib_file_deps (#18215)\n\nRemove the unused groups_for_cm_kind, deps_of_entries,\ndeps_of_entry_modules,\nand Lib_index definitions (along with docstrings referencing nonexistent\nModule_compilation.lib_deps_for_module and Dep_rules.skip_ocamldep) from\nsrc/dune_rules/lib_file_deps.{ml,mli}. None have any callers outside\nlib_file_deps.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T01:51:05+08:00",
+          "tree_id": "9db5a319254e5412e36d64590948b337dd939d45",
+          "url": "https://github.com/ocaml/dune/commit/c40f33b8786e6f075fa52c92ef6b9ad5c5c5e07c"
+        },
+        "date": 1797531397488,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.61344058358667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4383087364933334,
             "unit": "seconds"
           }
         ]

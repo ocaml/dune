@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797527406581,
+  "lastUpdate": 1797530301174,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734337,6 +734337,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.05751072704,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9d7440413e9614b002414347d6e3c75f2419d071",
+          "message": "refactor(digest): remove legacy Digest.Feed API and dead digest_feed exports (#18214)\n\nHot-path callers have already migrated from Digest.Feed to\nDigest.Manual. Only\ntwo callers of Feed.compute_digest remain\n(bin/describe/describe_workspace.ml\nand src/dune_pkg/resolved_package.ml), and the four digest_feed exports\n(Variable_value, Package_version, Package_variable_name, Package_name)\nhave no\ncallers.\n\nReplace both remaining callers with byte-identical Digest.string calls,\ncall\nHasher.with_singleton/with_pooled directly from Digest.string*/repr*,\nand\ndelete Digest.Feed along with the four unused digest_feed exports.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T01:46:59+08:00",
+          "tree_id": "77c6269ad1695d0c392a3da18f5e0da1794bae82",
+          "url": "https://github.com/ocaml/dune/commit/9d7440413e9614b002414347d6e3c75f2419d071"
+        },
+        "date": 1797529813542,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0880297934133334,
             "unit": "seconds"
           }
         ]

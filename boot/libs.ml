@@ -202,12 +202,6 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
-  ; { path = "otherlibs/dune-action-trace"
-    ; main_module_name = Some "Dune_action_trace"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
   ; { path = "src/dune_engine"
     ; main_module_name = Some "Dune_engine"
     ; include_subdirs = No
@@ -218,7 +212,6 @@ let local_libraries =
           ; entries =
               [ "Build_path_prefix_map"
               ; "Csexp"
-              ; "Dune_action_trace"
               ; "Dune_cache"
               ; "Dune_digest"
               ; "Dune_rpc"
@@ -371,12 +364,6 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
-  ; { path = "otherlibs/chrome-trace/src"
-    ; main_module_name = Some "Chrome_trace"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
   ]
 
 let main =
@@ -389,7 +376,6 @@ let main =
         { name = "Root"
         ; entries =
             [ "Build_info"
-            ; "Chrome_trace"
             ; "Cmdliner"
             ; "Cmdliner_arg"
             ; "Cmdliner_base"

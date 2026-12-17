@@ -46,9 +46,6 @@ Non-build RPC commands do not emit a build-forwarding warning when passed common
 flags outside Dune:
 
   $ env -u INSIDE_DUNE dune rpc ping --root .
-  Warning:
-  Your build request is being forwarded to a running Dune instance. Note that
-  certain command line arguments may be ignored.
   Server appears to be responding normally
 
   $ stop_dune_quiet

@@ -53,7 +53,6 @@ let run_fmt_command ~common ~config ~preview builder =
       Rpc.Rpc_common.fire_request_with_progress
         ~name:"format"
         ~wait:false
-        ~warn_forwarding:false
         ~lock_held_by
         ~config
         builder

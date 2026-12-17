@@ -196,6 +196,7 @@ let build =
         Rpc.Rpc_common.fire_request_with_progress
           ~name:"build"
           ~wait:false
+          ~warn_forwarding:true
           ~lock_held_by
           ~config
           builder

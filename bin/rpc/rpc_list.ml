@@ -26,7 +26,6 @@ let term =
     Rpc_common.fire_request
       ~name:"list_cmd"
       ~wait
-      ~warn_forwarding:false
       builder
       Dune_rpc_impl.Decl.list_methods
       ()

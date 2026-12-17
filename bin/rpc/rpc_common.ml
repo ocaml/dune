@@ -177,7 +177,7 @@ let fire ~name ~wait ~warn_forwarding ~lock_held_by builder f =
 let fire_request
       ~name
       ~wait
-      ?(warn_forwarding = true)
+      ?(warn_forwarding = false)
       ?(lock_held_by = Global_lock.Lock_held_by.Unknown)
       builder
       request
@@ -269,7 +269,7 @@ let request_with_progress_exn client request arg =
 let fire_request_with_progress
       ~name
       ~wait
-      ?(warn_forwarding = true)
+      ?(warn_forwarding = false)
       ?(lock_held_by = Global_lock.Lock_held_by.Unknown)
       ~(config : Dune_config.t)
       builder
@@ -286,7 +286,7 @@ let fire_request_with_progress
 let fire_notification
       ~name
       ~wait
-      ?(warn_forwarding = true)
+      ?(warn_forwarding = false)
       ?(lock_held_by = Global_lock.Lock_held_by.Unknown)
       builder
       notification
@@ -348,6 +348,7 @@ let build_files ~config ~lock_held_by builder paths =
   fire_request_with_progress
     ~name:"build"
     ~wait:false
+    ~warn_forwarding:true
     ~lock_held_by
     ~config
     builder

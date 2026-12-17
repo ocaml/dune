@@ -59,6 +59,7 @@ let runtest_term =
       Rpc.Rpc_common.fire_request_with_progress
         ~name:"runtest"
         ~wait:false
+        ~warn_forwarding:true
         ~lock_held_by
         ~config
         builder

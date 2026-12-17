@@ -1408,3 +1408,99 @@ let%expect_test "server aborts session cleanly on invalid notifications" =
     client: EOF
     server: ok |}]
 ;;
+
+let%expect_test "client validates version_menu response against offered versions" =
+  let run_case ~label ~menu_entries ~extra_reads ~f =
+    let init =
+      { Initialize.Request.dune_version = 1, 1
+      ; protocol_version = Protocol.latest_version
+      ; id = Id.make (Atom "test-client")
+      }
+    in
+    let init_resp =
+      Conv.to_sexp
+        Packet.sexp
+        (Packet.Response
+           ( Id.make (List [ Atom "initialize" ])
+           , Ok (Initialize.Response.to_response (Initialize.Response.create ())) ))
+    in
+    let menu_resp =
+      let menu =
+        Conv.to_sexp
+          Version_negotiation.Response.sexp
+          (Version_negotiation.Response.create menu_entries)
+      in
+      Conv.to_sexp
+        Packet.sexp
+        (Packet.Response (Id.make (List [ Atom "version menu" ]), Ok menu))
+    in
+    let step = ref 0 in
+    let init_written = Fiber.Ivar.create () in
+    let menu_written = Fiber.Ivar.create () in
+    let chan =
+      Mock_chan.create
+        ~reads:
+          ([ (fun () ->
+               let+ () = Fiber.Ivar.read init_written in
+               Some init_resp)
+           ; (fun () ->
+               let+ () = Fiber.Ivar.read menu_written in
+               Some menu_resp)
+           ]
+           @ extra_reads)
+        ~on_write:(fun _ ->
+          incr step;
+          match !step with
+          | 1 -> Fiber.Ivar.fill init_written ()
+          | 2 -> Fiber.Ivar.fill menu_written ()
+          | _ -> Fiber.return ())
+    in
+    let entered = ref false in
+    let outcome =
+      match
+        Scheduler.run
+          (Scheduler.create ())
+          (Fiber.collect_errors (fun () ->
+             Mock_client.connect_with_menu chan init ~private_menu:[] ~f:(fun client ->
+               entered := true;
+               f client)))
+      with
+      | Ok () -> "ok"
+      | Error [ { Exn_with_backtrace.exn = Code_error.E e; _ } ] ->
+        "Code_error: " ^ e.message
+      | Error exns ->
+        String.concat
+          ~sep:", "
+          (List.map exns ~f:(fun (e : Exn_with_backtrace.t) -> Printexc.to_string e.exn))
+    in
+    printfn "%s: entered=%b closed=%b outcome=%s" label !entered chan.closed outcome
+  in
+  run_case
+    ~label:"unoffered version"
+    ~menu_entries:[ Method.Name.of_string "ping", 99 ]
+    ~extra_reads:[]
+    ~f:(fun client ->
+      let+ _ = Mock_client.Versioned.prepare_request client Public.Request.ping in
+      ());
+  run_case
+    ~label:"unoffered method"
+    ~menu_entries:[ Method.Name.of_string "unknown-method", 1 ]
+    ~extra_reads:[]
+    ~f:(fun _ -> Fiber.return ());
+  let log_pkt =
+    let params = Conv.to_sexp Message.sexp { Message.payload = None; message = "hi" } in
+    let call = { Call.method_ = Procedures.Server_side.log.decl.method_; params } in
+    Conv.to_sexp Packet.sexp (Packet.Notification call)
+  in
+  run_case
+    ~label:"unoffered server notification version"
+    ~menu_entries:[ Procedures.Server_side.log.decl.method_, 99 ]
+    ~extra_reads:[ (fun () -> Fiber.return (Some log_pkt)) ]
+    ~f:(fun _ -> Fiber.return ());
+  [%expect
+    {|
+    unoffered version: entered=true closed=true outcome=Code_error: bug with version negotiation; selected bad method version
+    unoffered method: entered=true closed=true outcome=ok
+    unoffered server notification version: entered=true closed=true outcome=Code_error: bug with version negotiation; selected bad method version
+    |}]
+;;

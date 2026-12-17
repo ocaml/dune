@@ -47,12 +47,22 @@ let add_lib (acc, pps) lib =
     , Appendable_list.cons (Lib_info.loc info, Lib_info.name info) pps )
 ;;
 
-let add_stanza db ~dir (acc, pps) stanza =
+type db =
+  { root : Lib.DB.t
+  ; overlay : Lib.DB.t option
+  }
+
+let libs_in_scope scope = function
+  | None -> Scope.libs scope
+  | Some db -> Lib.DB.with_parent db ~parent:(Some (Scope.libs scope))
+;;
+
+let add_stanza { root; overlay } ~dir (acc, pps) stanza =
   match Stanza.repr stanza with
   | Library.T l ->
     let+ lib =
       let+ resolve =
-        Lib.DB.resolve_when_exists db (l.buildable.loc, Library.best_name l)
+        Lib.DB.resolve_when_exists root (l.buildable.loc, Library.best_name l)
       in
       Option.map resolve ~f:Resolve.peek
       (* external lib with a name matching our private name *)
@@ -76,6 +86,8 @@ let add_stanza db ~dir (acc, pps) stanza =
     let+ libs =
       let* compile_info =
         let* scope = Scope.DB.find_by_dir dir in
+        let* scope = Scope.DB.for_package scope exes.package in
+        let db = libs_in_scope scope overlay in
         Scope.resolve_executable_deps scope ~db exes
       in
       let+ available = Lib.Compile.direct_requires compile_info ~for_ in
@@ -112,12 +124,14 @@ let libs_and_ppx_under_dir sctx ~db ~dir =
     Appendable_list.to_list libs, Appendable_list.to_list pps
 ;;
 
-let libs_under_dir sctx ~db ~dir = libs_and_ppx_under_dir sctx ~db ~dir >>| fst
+let libs_under_dir sctx ~db ~dir =
+  libs_and_ppx_under_dir sctx ~db:{ root = db; overlay = None } ~dir >>| fst
+;;
 
 let requires ~loc ~db ~libs =
   let open Resolve.Memo.O in
   (loc, Lib_name.of_string "utop")
-  |> Lib.DB.resolve db
+  |> Lib.DB.resolve db.root
   >>| (fun utop -> utop :: libs)
   >>= Lib.closure ~linking:true ~for_
 ;;
@@ -161,11 +175,12 @@ let lib_db sctx ~dir =
   let* scope = Scope.DB.find_by_dir dir in
   let* lock_dir_exists = Memo.Lazy.force utop_dev_tool_lock_dir_exists in
   match lock_dir_exists with
-  | false -> Memo.return (Scope.libs scope)
+  | false -> Memo.return { root = Scope.libs scope; overlay = None }
   | true ->
     let* ocamlpath = Memo.Lazy.force utop_ocamlpath in
-    Lib.DB.of_paths (Super_context.context sctx) ~paths:ocamlpath
-    >>| Lib.DB.with_parent ~parent:(Some (Scope.libs scope))
+    let+ overlay = Lib.DB.of_paths (Super_context.context sctx) ~paths:ocamlpath in
+    let overlay = Some overlay in
+    { root = libs_in_scope scope overlay; overlay }
 ;;
 
 let setup sctx ~dir =
@@ -199,7 +214,7 @@ let setup sctx ~dir =
 
 let requires_under_dir sctx ~dir =
   let* db = lib_db sctx ~dir in
-  let* libs = libs_under_dir sctx ~db ~dir:(Path.build dir) in
+  let* libs, _ = libs_and_ppx_under_dir sctx ~db ~dir:(Path.build dir) in
   let loc = Toplevel.Source.loc (source ~dir) in
   requires ~loc ~db ~libs
 ;;

@@ -180,7 +180,7 @@ report the duplicate provider, rather than selecting one by lookup order.
   the names, or enable them conditionally using the 'enabled_if' field.
 
 In a shared directory, the executable's explicit package only allows [second].
-The executable builds, but the toplevel silently drops its dependency.
+The toplevel loads the same library without building unrelated providers.
 
   $ printf '(lang dune 3.26)\n(package (name app) (depends second))\n' > dune-project
   $ mv dune dune.orig
@@ -188,10 +188,9 @@ The executable builds, but the toplevel silently drops its dependency.
   $ dune build main.exe
   $ _build/default/main.exe
   mismatch
-  $ dune ocaml top 2>top.log
-  $ sort top.log
-  built bridge
-  built other
+  $ dune ocaml top
+  #directory "$TESTCASE_ROOT/_build/default/.pkg/second/_install/lib/mismatch";;
+  #load "$TESTCASE_ROOT/_build/default/.pkg/second/_install/lib/mismatch/mismatch.cma";;
   $ mv dune.orig dune
 
 An opaque META requirement can name an undeclared native provider. The native

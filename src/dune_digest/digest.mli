@@ -4,31 +4,6 @@ open Stdune
 
 type t
 
-module Feed : sig
-  type digest := t
-  type hasher
-
-  (** Type for incrementally building up the computation of a hash. A ['a t]
-      can consume a value of type ['a] and incorporate it into a hash value. *)
-  type 'a t = hasher -> 'a -> unit
-
-  val contramap : 'a t -> f:('b -> 'a) -> 'b t
-  val string : string t
-  val bool : bool t
-  val int : int t
-  val repr : 'a Repr.t -> 'a t
-  val list : 'a t -> 'a list t
-  val option : 'a t -> 'a option t
-  val tuple2 : 'a t -> 'b t -> ('a * 'b) t
-  val tuple3 : 'a t -> 'b t -> 'c t -> ('a * 'b * 'c) t
-
-  (** Feed a digest into a hasher. *)
-  val digest : digest t
-
-  (** Compute the digest of a value given a feed for the type of that value. *)
-  val compute_digest : 'a t -> 'a -> digest
-end
-
 module Manual : sig
   (** Buffered incremental digest construction. Handles have independent state
       and may be interleaved. Each handle is single-use and consumed by [get]

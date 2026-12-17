@@ -459,9 +459,7 @@ module Crawl = struct
     if Lib.is_local lib
     then (
       let source_dir = Lib_info.src_dir (Lib.info lib) in
-      Digest.Feed.compute_digest
-        (Digest.Feed.tuple2 Digest.Feed.string Digest.Feed.string)
-        (Lib_name.to_string name, Path.to_string source_dir))
+      Digest.string (Lib_name.to_string name ^ Path.to_string source_dir))
     else Digest.string (Lib_name.to_string name)
   ;;
 

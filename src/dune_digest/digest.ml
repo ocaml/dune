@@ -277,44 +277,6 @@ and feed_repr_cases : type a. Hasher.t -> Bytes.t -> a Repr.case list -> a -> un
      | None -> feed_repr_cases hasher scratch rest value)
 ;;
 
-module Feed = struct
-  type hasher = Hasher.t
-  type 'a t = hasher -> 'a -> unit
-
-  let contramap a ~f hasher b = a hasher (f b)
-
-  let string hasher s =
-    Counter.add Metrics.Digest.Value.bytes (String.length s);
-    Blake3_mini.feed_string hasher s ~pos:0 ~len:(String.length s)
-  ;;
-
-  let bool = contramap string ~f:Bool.to_string
-  let int = contramap string ~f:Int.to_string
-  let repr repr hasher value = feed_repr hasher (Bytes.create 16) repr value
-
-  let list feed_x hasher xs =
-    int hasher (List.length xs);
-    List.iter xs ~f:(feed_x hasher)
-  ;;
-
-  let option feed_x hasher option_x = Option.iter option_x ~f:(feed_x hasher)
-
-  let tuple2 feed_a feed_b hasher (a, b) =
-    feed_a hasher a;
-    feed_b hasher b
-  ;;
-
-  let tuple3 feed_a feed_b feed_c hasher (a, b, c) =
-    feed_a hasher a;
-    feed_b hasher b;
-    feed_c hasher c
-  ;;
-
-  let digest hasher digest = contramap string ~f:to_string hasher digest
-  let compute_digest t x = Hasher.with_singleton t x
-  let compute_digest_pooled t x = Hasher.with_pooled t x
-end
-
 module Manual = struct
   type t =
     { hasher : Blake3_mini.t
@@ -469,21 +431,23 @@ module Manual = struct
   let reset = release
 end
 
-let string s = Feed.compute_digest Feed.string s
-let string_pooled s = Feed.compute_digest_pooled Feed.string s
+let string s = Hasher.with_singleton feed_string_raw s
+let string_pooled s = Hasher.with_pooled feed_string_raw s
 let to_string_raw s = Blake3_mini.Digest.to_binary s
 let digest_repr = Repr.view Repr.string ~to_:to_string
 
 let repr_with compute_digest repr a =
   let start = Counter.Timer.start () in
   Counter.incr Metrics.Digest.Value.count;
-  let res = compute_digest (Feed.repr repr) a in
+  let res =
+    compute_digest (fun hasher value -> feed_repr hasher (Bytes.create 16) repr value) a
+  in
   Counter.Timer.stop Metrics.Digest.Value.time start;
   res
 ;;
 
-let repr repr a = repr_with Feed.compute_digest repr a
-let repr_pooled repr a = repr_with Feed.compute_digest_pooled repr a
+let repr repr a = repr_with Hasher.with_singleton repr a
+let repr_pooled repr a = repr_with Hasher.with_pooled repr a
 
 let path_with_executable_bit_with string_digest =
   let string_and_bool ~digest_hex ~bool =

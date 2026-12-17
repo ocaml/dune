@@ -235,16 +235,6 @@ let resolve_program_memo t ~dir ?where ?hint ~loc bin =
   Artifacts.binary ?hint ?where ~dir ~loc artifacts bin
 ;;
 
-(* A rule only builds the opaque packages its directory declares. The command
-   line has no such list, so a program that the workspace does not define is
-   looked for in every opaque package. *)
-let resolve_command_line_program t ~dir bin =
-  let context = Context.name t.context in
-  let* artifacts = artifacts_host t ~dir
-  and* locked = Pkg_rules.locked_package_names context >>| Package.Name.Set.of_list in
-  Artifacts.binary (Artifacts.add_package_deps artifacts locked) ~dir ~loc:None bin
-;;
-
 let resolve_program t ~dir ?where ?hint ~loc bin =
   Action_builder.of_memo @@ resolve_program_memo t ~dir ?where ?hint ~loc bin
 ;;

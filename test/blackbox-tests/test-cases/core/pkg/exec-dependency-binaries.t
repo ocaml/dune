@@ -48,9 +48,7 @@ readable source for this lookup:
   $ chmod +x _other/mybin
   $ make_dune_source_lockpkg native other "$PWD/_other"
   $ dune exec mybin
-  from other
+  from foo
   $ rm -r _other
-  $ dune exec mybin 2>err
-  [1]
-  $ grep -o 'does not exist' err
-  does not exist
+  $ dune exec mybin
+  from foo

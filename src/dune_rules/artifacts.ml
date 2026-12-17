@@ -38,10 +38,9 @@ type t =
        lookup may see. *)
     native_bins : packages:Package.Name.Selection.t -> Filename.t -> origin list Memo.t
   ; (* The packages whose binaries are visible from the dir: its owning package
-       and the packages it directly depends on (or depopts on), plus those
-       the action explicitly depends on. Transitive dependencies are not
-       automatically visible. Applies to both [local_bins] and the lock
-       directory. *)
+       and the packages it directly depends on (or depopts on). Dependencies of
+       those packages are not included unless they are listed too. Applies to
+       both [local_bins] and the lock directory. *)
     visible_packages : Package.Name.Selection.t
   }
 
@@ -211,13 +210,6 @@ let add_binaries t ~dir l =
 ;;
 
 let set_visible_packages t ~visible_packages = { t with visible_packages }
-
-let add_package_deps t packages =
-  match t.visible_packages with
-  | All -> t
-  | Only visible ->
-    { t with visible_packages = Only (Package.Name.Set.union visible packages) }
-;;
 
 let create =
   fun (context : Context.t)

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797473032938,
+  "lastUpdate": 1797474474575,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -733581,6 +733581,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.71531431642,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "541898b947a0693b7ba72f710ffb5197ebbe13fe",
+          "message": "refactor(dune_rpc_impl): assert closed Rule_plugin is not registered on upgrade (#18128)\n\nSince Rule_plugin.close synchronously removes the plugin from the\ninstances table when marking it Closed, encountering a Closed entry\nduring on_upgrade indicates a broken invariant and should raise\nCode_error.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T09:59:51+08:00",
+          "tree_id": "df4354f44edd6b8383f90d84428602e8f51de455",
+          "url": "https://github.com/ocaml/dune/commit/541898b947a0693b7ba72f710ffb5197ebbe13fe"
+        },
+        "date": 1797474138266,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3700884587533335,
             "unit": "seconds"
           }
         ]

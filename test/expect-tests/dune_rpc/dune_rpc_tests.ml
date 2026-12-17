@@ -138,6 +138,39 @@ let%expect_test "call method with no matching versions" =
     server: finished. |}]
 ;;
 
+let%expect_test "prepare_request uses session_version when decoding responses" =
+  let decl =
+    simple_request
+      ~method_:(Method.Name.of_string "versioned_resp")
+      Conv.unit
+      (Conv.version ~since:(3, 5) Conv.int)
+  in
+  let handler =
+    let rpc = Handler.create ~on_init ~version:(3, 5) () in
+    Handler.implement_request rpc decl (fun _ () -> Fiber.return 42);
+    rpc
+  in
+  let client client =
+    let+ resp =
+      Fiber.collect_errors (fun () -> request_exn client (Decl.Request.witness decl) ())
+    in
+    match resp with
+    | Ok (Ok n) -> printfn "client: %d" n
+    | Ok (Error e) -> printfn "client: rpc error %s" e.message
+    | Error ({ Exn_with_backtrace.exn = Code_error.E e; _ } :: _) ->
+      printfn "client: Code_error %s" e.message
+    | Error ({ Exn_with_backtrace.exn; _ } :: _) ->
+      printfn "client: exn %s" (Printexc.to_string exn)
+    | Error [] -> printfn "client: unknown error"
+  in
+  let init = init ~version:(3, 5) () in
+  test ~init ~client ~handler ~private_menu:[ Request decl ] ();
+  [%expect
+    {|
+    client: Code_error response not matched by decl
+    server: finished. |}]
+;;
+
 module Add = struct
   type req =
     { x : int

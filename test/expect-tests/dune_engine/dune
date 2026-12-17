@@ -1,0 +1,41 @@
+(library
+ (name build_loop_error_tests)
+ (modules build_loop_error_tests)
+ (inline_tests
+  (enabled_if
+   (or
+    (= %{system} linux)
+    (= %{system} macosx)
+    (= %{os_type} Win32)))
+  (deps
+   (sandbox always)))
+ (libraries
+  dune_engine
+  dune_scheduler
+  dune_tests_common
+  dune_util
+  fiber
+  stdune)
+ (preprocess
+  (pps ppx_expect)))
+
+(library
+ (name build_loop_watcher_termination_tests)
+ (modules build_loop_watcher_termination_tests)
+ (inline_tests
+  (enabled_if
+   (or
+    (= %{system} linux)
+    (= %{system} macosx)
+    (= %{os_type} Win32)))
+  (deps
+   (sandbox always)))
+ (libraries
+  dune_engine
+  dune_scheduler
+  dune_tests_common
+  dune_util
+  fiber
+  stdune)
+ (preprocess
+  (pps ppx_expect)))

@@ -703,3 +703,68 @@ let%expect_test "public client can invoke build request without private menu" =
     build bad: failure (1)
     server: finished. |}]
 ;;
+
+let%expect_test "Rpc.Client reports Connection_dead when writing to a closed session" =
+  let config =
+    { Dune_scheduler.Scheduler.Config.concurrency = 1
+    ; print_ctrl_c_warning = false
+    ; watch_exclusions = []
+    }
+  in
+  let result =
+    Dune_scheduler.Scheduler.Run.go config ~timeout:(Time.Span.of_secs 5.0) (fun () ->
+      let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      let client_session =
+        Rpc.Csexp_rpc.Session.of_fd (Fd.unsafe_of_unix_file_descr fd1)
+      in
+      let server_session =
+        Rpc.Csexp_rpc.Session.of_fd (Fd.unsafe_of_unix_file_descr fd2)
+      in
+      let handler =
+        let rpc = Handler.create ~on_init ~version:(3, 0) () in
+        Handler.implement_request rpc Procedures.Public.ping (fun _ () -> Fiber.return ());
+        rpc
+      in
+      let sessions = Fiber.Stream.In.of_list [ server_session ] in
+      let client_f () =
+        Rpc.Client.connect
+          client_session
+          (init ~version:(3, 0) ())
+          ~f:(fun client ->
+            let* ping = Rpc.Client.Versioned.prepare_request client Public.Request.ping in
+            let ping =
+              match ping with
+              | Ok p -> p
+              | Error e -> raise (Version_error.E e)
+            in
+            let+ (), res =
+              Fiber.fork_and_join
+                (fun () -> Rpc.Csexp_rpc.Session.close client_session)
+                (fun () ->
+                   Fiber.collect_errors (fun () -> Rpc.Client.request client ping ()))
+            in
+            match res with
+            | Ok (Ok ()) -> "Ok"
+            | Ok (Error { Response.Error.kind = Connection_dead; _ }) -> "Connection_dead"
+            | Ok (Error e) -> "Rpc_error: " ^ e.message
+            | Error
+                ({ Exn_with_backtrace.exn = Dune_util.Report_error.Already_reported; _ }
+                :: _) -> "Already_reported"
+            | Error
+                ({ Exn_with_backtrace.exn = Response.Error.E { kind = Connection_dead; _ }
+                 ; _
+                 }
+                :: _) -> "raised Connection_dead"
+            | Error ({ Exn_with_backtrace.exn; _ } :: _) -> Printexc.to_string exn
+            | Error [] -> "unknown")
+      in
+      let+ (), res =
+        Fiber.fork_and_join
+          (fun () -> Rpc.Server.serve sessions (Rpc.Server.make handler))
+          client_f
+      in
+      res)
+  in
+  print_endline result;
+  [%expect {| Already_reported |}]
+;;

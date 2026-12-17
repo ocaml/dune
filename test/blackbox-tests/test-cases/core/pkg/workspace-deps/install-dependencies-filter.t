@@ -75,6 +75,24 @@ The same for optional dependencies, here locked for another package:
   plain-tool: visible
   dev-tool: absent
 
+Following consumer's dependency on ws must not revalidate ws without tests:
+
+  $ write_project "(depends (b (= :with-test false)))"
+  $ dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - consumer.0.0.1
+  $ dune pkg validate-lockdir
+  Lockdir dune.lock does not contain a solution for local packages:
+  File "dune-project", line 3, characters 0-68:
+  Error: The dependencies of local package "ws" could not be satisfied from the
+  lockdir when the solver variable 'with_test' is set to 'false':
+  Package "b" is missing
+  Error: Some lockdirs do not contain solutions for local packages:
+  - dune.lock
+  [1]
+
 The workspace package needs "b" only when "with-doc" is unset, and the lockdir
 is solved with "with-doc" set. The lockdir has no "b" and none is needed:
 

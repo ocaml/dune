@@ -93,11 +93,23 @@ module Artifacts = struct
                 (sprintf "Cannot parse file digest %S in cache metadata entry" digest)))
     ;;
 
+    let path_of_sexp path =
+      if not (Filename.is_relative path)
+      then Error (Failure (sprintf "Cannot parse cache metadata path %S" path))
+      else (
+        match Path.Local.parse_string_result path with
+        | Error `Outside_the_workspace ->
+          Error (Failure (sprintf "Cannot parse cache metadata path %S" path))
+        | Ok path when Path.Local.is_root path ->
+          Error (Failure "Cannot parse empty cache metadata path")
+        | Ok path -> Ok path)
+    ;;
+
     let of_sexp = function
       | Sexp.List [ Atom path; Atom digest ] ->
-        (match digest_of_sexp digest with
-         | Ok digest -> Ok { path = Path.Local.of_string path; digest }
-         | Error e -> Error e)
+        (match path_of_sexp path, digest_of_sexp digest with
+         | Ok path, Ok digest -> Ok { path; digest }
+         | (Error _ as e), _ | _, (Error _ as e) -> e)
       | _ -> Error (Failure "Cannot parse cache metadata entry")
     ;;
   end
@@ -126,9 +138,22 @@ module Artifacts = struct
     let of_sexp = function
       | Sexp.List [ List (Atom "metadata" :: _metadata); List (Atom "files" :: entries) ]
         ->
-        (match Result.List.map entries ~f:Metadata_entry.of_sexp with
-         | Ok entries -> Ok { entries }
-         | Error e -> Error e)
+        let rec loop seen acc = function
+          | [] -> Ok { entries = List.rev acc }
+          | entry :: rest ->
+            (match Metadata_entry.of_sexp entry with
+             | Error _ as e -> e
+             | Ok ({ path; _ } as entry) ->
+               if Path.Local.Set.mem seen path
+               then
+                 Error
+                   (Failure
+                      (sprintf
+                         "Duplicate path %S in cache metadata"
+                         (Path.Local.to_string path)))
+               else loop (Path.Local.Set.add seen path) (entry :: acc) rest)
+        in
+        loop Path.Local.Set.empty [] entries
       | _ -> Error (Failure "Cannot parse cache metadata")
     ;;
 

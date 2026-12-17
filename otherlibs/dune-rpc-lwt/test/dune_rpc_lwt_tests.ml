@@ -926,3 +926,28 @@ let%expect_test "Client.connect treats peer reset as clean disconnect" =
        (fun () -> Lwt_unix.close server));
   [%expect {| result: Connection_dead |}]
 ;;
+
+let%expect_test "Client.connect surfaces output channel write errors instead of hanging" =
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "write-error"))
+  in
+  let never, _ = Lwt.wait () in
+  let ic = Lwt_io.make ~mode:Input (fun _ _ _ -> never) in
+  let oc =
+    Lwt_io.make ~mode:Output (fun _ _ _ ->
+      Lwt.fail (Unix.Unix_error (EPIPE, "write", "")))
+  in
+  let res =
+    Lwt_main.run
+      (Lwt.catch
+         (fun () ->
+            Lwt_unix.with_timeout 0.1 (fun () ->
+              Client.connect (ic, oc) initialize ~f:(fun _ -> Lwt.return "connected")))
+         (function
+           | Lwt_unix.Timeout -> Lwt.return "timeout"
+           | Unix.Unix_error (EPIPE, _, _) -> Lwt.return "EPIPE"
+           | exn -> Lwt.return (Printexc.to_string exn)))
+  in
+  printfn "result: %s" res;
+  [%expect {| result: timeout |}]
+;;

@@ -570,42 +570,54 @@ module H = struct
   let dispatch_request (type a) (session : a Session.t) (r : Call.t) id =
     let kind = Request id in
     Event.emit (Message { kind; meth_ = r.method_; stage = `Start }) (Session.id session);
-    let () = Session.Stage1.request_started session.base (id, r) in
-    Fiber.finalize_now
-      (fun () ->
-         let* response =
-           let+ result =
-             Fiber.collect_errors (fun () ->
-               V.Handler.handle_request session.handler session (id, r))
-           in
-           match result with
-           | Ok response -> `Response response
-           | Error
-               [ { Exn_with_backtrace.exn = Long_poll.Poll_cancelled; backtrace = _ } ] ->
-             `Cancelled
-           | Error [ { Exn_with_backtrace.exn = Response.Error.E e; backtrace = _ } ] ->
-             `Response (Error e)
-           | Error xs ->
-             let payload =
-               Sexp.List
-                 (List.map xs ~f:(fun x -> Exn_with_backtrace.to_dyn x |> Sexp.of_dyn))
+    if Dune_rpc.Private.Id.Map.mem session.base.requests_in_flight id
+    then (
+      let err =
+        Response.Error.create
+          ~kind:Invalid_request
+          ~message:"request with this id is already in flight"
+          ~payload:(Id.to_sexp id)
+          ()
+      in
+      let+ () = Session.Stage1.write_unit session.base (Response (id, Error err)) in
+      Event.emit (Message { kind; meth_ = r.method_; stage = `Stop }) (Session.id session))
+    else (
+      let () = Session.Stage1.request_started session.base (id, r) in
+      Fiber.finalize_now
+        (fun () ->
+           let* response =
+             let+ result =
+               Fiber.collect_errors (fun () ->
+                 V.Handler.handle_request session.handler session (id, r))
              in
-             `Response
-               (Error
-                  (Response.Error.create
-                     ~kind:Code_error
-                     ~message:"server error"
-                     ~payload
-                     ()))
-         in
-         Event.emit
-           (Message { kind; meth_ = r.method_; stage = `Stop })
-           (Session.id session);
-         match response with
-         | `Cancelled -> Fiber.return ()
-         | `Response response ->
-           Session.Stage1.write_unit session.base (Response (id, response)))
-      ~finally:(fun () -> Session.Stage1.request_finished session.base id)
+             match result with
+             | Ok response -> `Response response
+             | Error
+                 [ { Exn_with_backtrace.exn = Long_poll.Poll_cancelled; backtrace = _ } ]
+               -> `Cancelled
+             | Error [ { Exn_with_backtrace.exn = Response.Error.E e; backtrace = _ } ] ->
+               `Response (Error e)
+             | Error xs ->
+               let payload =
+                 Sexp.List
+                   (List.map xs ~f:(fun x -> Exn_with_backtrace.to_dyn x |> Sexp.of_dyn))
+               in
+               `Response
+                 (Error
+                    (Response.Error.create
+                       ~kind:Code_error
+                       ~message:"server error"
+                       ~payload
+                       ()))
+           in
+           Event.emit
+             (Message { kind; meth_ = r.method_; stage = `Stop })
+             (Session.id session);
+           match response with
+           | `Cancelled -> Fiber.return ()
+           | `Response response ->
+             Session.Stage1.write_unit session.base (Response (id, response)))
+        ~finally:(fun () -> Session.Stage1.request_finished session.base id))
   ;;
 
   let run_session (type a) (session : a Session.t) =

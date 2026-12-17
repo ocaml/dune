@@ -1141,3 +1141,96 @@ let%expect_test "buffered response after terminate does not raise unexpected res
   printfn "outcome=%s" outcome;
   [%expect {| outcome=ok |}]
 ;;
+
+let%expect_test "server rejects duplicate in-flight request id with Invalid_request" =
+  let release = Fiber.Ivar.create () in
+  let started = Fiber.Ivar.create () in
+  let block_decl =
+    simple_request ~method_:(Method.Name.of_string "block") Conv.unit Conv.unit
+  in
+  let handler =
+    let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) ~version:(3, 0) () in
+    Handler.implement_request rpc block_decl (fun _ () ->
+      let* () = Fiber.Ivar.fill started () in
+      Fiber.Ivar.read release);
+    rpc
+  in
+  let c_client, c_server = Chan.create_pair () in
+  let write_packet pkt =
+    Chan.write c_client [ Conv.to_sexp Packet.sexp pkt ]
+    >>| function
+    | Ok () -> ()
+    | Error `Closed -> Code_error.raise "unexpected closed channel" []
+  in
+  let read_packet () =
+    let+ sexp = Chan.read c_client in
+    Option.map sexp ~f:(fun sexp ->
+      match Conv.of_sexp Packet.sexp ~version:(3, 0) sexp with
+      | Ok pkt -> pkt
+      | Error e -> Code_error.raise "unexpected decode error" [ "e", Conv.dyn_of_error e ])
+  in
+  let raw_client () =
+    let init_id = Id.make (Atom "init") in
+    let init_req =
+      Initialize.Request.to_call
+        { dune_version = 3, 0
+        ; protocol_version = Protocol.latest_version
+        ; id = Id.make (Atom "raw")
+        }
+    in
+    let* () = write_packet (Request (init_id, init_req)) in
+    let* _init_resp = read_packet () in
+    let menu_id = Id.make (Atom "menu") in
+    let menu_req =
+      Version_negotiation.Request.create [ Method.Name.of_string "block", [ 1 ] ]
+      |> Version_negotiation.Request.to_call
+    in
+    let* () = write_packet (Request (menu_id, menu_req)) in
+    let* _menu_resp = read_packet () in
+    let dup_id = Id.make (Atom "dup") in
+    let call =
+      { Call.method_ = Method.Name.of_string "block"; params = Conv.to_sexp Conv.unit () }
+    in
+    let* () = write_packet (Request (dup_id, call)) in
+    let* () = Fiber.Ivar.read started in
+    let* () = write_packet (Request (dup_id, call)) in
+    let* first_resp = read_packet () in
+    (match first_resp with
+     | None -> print_endline "first_resp: EOF"
+     | Some (Response (_, Error e)) ->
+       let kind =
+         match e.kind with
+         | Invalid_request -> "Invalid_request"
+         | Code_error -> "Code_error"
+         | Connection_dead -> "Connection_dead"
+       in
+       printfn "first_resp: %s (%s)" kind e.message
+     | Some (Response (_, Ok _)) -> print_endline "first_resp: Ok"
+     | Some _ -> print_endline "first_resp: other");
+    let* () = Fiber.Ivar.fill release () in
+    let* second_resp = read_packet () in
+    (match second_resp with
+     | None -> print_endline "second_resp: EOF"
+     | Some (Response (_, Ok _)) -> print_endline "second_resp: Ok"
+     | Some (Response (_, Error e)) -> printfn "second_resp: error %s" e.message
+     | Some _ -> print_endline "second_resp: other");
+    Chan.close c_client
+  in
+  let server () =
+    let sessions = Fiber.Stream.In.of_list [ c_server ] in
+    Fiber.collect_errors (fun () -> Drpc.Server.serve sessions (Rpc.Server.make handler))
+    >>| function
+    | Ok () -> print_endline "server: ok"
+    | Error ({ Exn_with_backtrace.exn = Code_error.E e; _ } :: _) ->
+      printfn "server: Code_error %s" e.message
+    | Error ({ Exn_with_backtrace.exn; _ } :: _) ->
+      printfn "server: %s" (Printexc.to_string exn)
+    | Error [] -> print_endline "server: error"
+  in
+  Scheduler.run (Scheduler.create ()) (Fiber.fork_and_join_unit server raw_client);
+  [%expect
+    {|
+    first_resp: Invalid_request (request with this id is already in flight)
+    second_resp: Ok
+    server: ok |}]
+;;

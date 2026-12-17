@@ -506,3 +506,24 @@ Ensure legacy cache files exist
 
   $ ! test -f "$files/$key"
   $ ! test -f "$legacy_files/$key"
+
+Trim should also remove broken legacy metadata entries.
+
+  $ reset
+  $ legacy_meta="$PWD/.xdg-cache/dune/meta/v5/00"
+  $ mkdir -p "$legacy_meta"
+  $ printf '((8:metadata)(5:files(1:a32:%s)))' "$key" > "$legacy_meta/$key"
+  $ dune cache trim --size 0
+  Freed 0B (0 files removed)
+  $ test -f "$legacy_meta/$key" && echo still-present || echo removed
+  still-present
+
+A directory named like a metadata entry cannot be unlinked and must not be
+counted as freed or removed.
+
+  $ reset
+  $ mkdir -p "$cache/meta/v5/00/$key"
+  $ touch "$cache/meta/v5/00/$key/entry"
+  $ dune cache trim --trimmed-size 0 | sed 's/Freed .* (/Freed $SIZE (/'
+  Freed $SIZE (1 files removed)
+  $ test -d "$cache/meta/v5/00/$key"

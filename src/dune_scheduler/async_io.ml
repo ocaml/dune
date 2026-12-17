@@ -252,9 +252,10 @@ module Task = struct
         match t.status with
         | `Filled -> Fiber.return ()
         | `Waiting ->
-          retire_timer t.select t.id t;
-          wakeup_loop t.select;
           t.status <- `Filled;
+          (match t.watcher with
+           | None -> Table.remove t.select.timers t.id
+           | Some _ -> wakeup_loop t.select);
           Fiber.Ivar.fill t.ivar (Error `Cancelled))
     in
     function

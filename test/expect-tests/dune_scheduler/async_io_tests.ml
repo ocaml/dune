@@ -469,7 +469,7 @@ let%expect_test "cancel armed timer does not stop watcher on caller thread" =
   else print_endline "BUG: Task.cancel stopped timer watcher on caller thread";
   t.started <- false;
   Async_io.shutdown t;
-  [%expect {| BUG: Task.cancel stopped timer watcher on caller thread |}]
+  [%expect {| timer watcher left active for loop thread |}]
 ;;
 
 let%expect_test "cancel completed task is a no-op" =

@@ -172,6 +172,11 @@ CAMLprim value dune_spawn_landlock_restrict_self(value v_ruleset_fd)
 #endif
 }
 
+/* Fil-C, a memory-safe implementation of C, does not provide vfork(2). */
+#if defined(__FILC__)
+# define vfork fork
+#endif
+
 #if defined(__APPLE__)
 
 # if defined(__MAC_OS_X_VERSION_MAX_ALLOWED)

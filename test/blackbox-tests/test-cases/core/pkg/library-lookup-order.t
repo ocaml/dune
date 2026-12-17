@@ -89,6 +89,12 @@ whether the library is named like the provider or requires a fallback scan.
   $ _build/default/main.exe
   fallback
   $ test ! -e _build/default/.pkg/first/_install/cookie
+  $ dune describe workspace | grep '^  ((name'
+  built first
+    ((names (main))
+    ((name first)
+  $ test ! -e _build/default/.pkg/first/_install/cookie
+  [1]
   $ try '(select main.ml from (mismatch -> main.with.ml) (-> main.without.ml))'
   $ _build/default/main.exe
   fallback
@@ -195,3 +201,19 @@ scope; it is not borrowed from the consumer's declarations.
   $ _build/default/main.exe
   mismatch
   $ test -f _build/default/.pkg/native/native.cmxa
+
+In a shared directory the executable's explicit package selects only [second],
+so [third] must not make its dependency ambiguous in the description.
+
+  $ printf '(lang dune 3.26)\n(package (name app) (depends second))\n' > dune-project
+  $ echo '(executable (public_name main) (package app) (libraries mismatch))' > dune
+  $ dune build main.exe
+  $ _build/default/main.exe
+  mismatch
+  $ dune describe workspace > description 2> built
+  $ sort built
+  built bridge
+  built first
+  built other
+  $ grep '^  ((name' description
+  [1]

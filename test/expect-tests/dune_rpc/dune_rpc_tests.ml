@@ -82,10 +82,11 @@ let%expect_test "Menu.select_common handles duplicate remote methods" =
   in
   let remote_versions = [ meth, [ 1 ]; meth, [ 2 ] ] in
   (match Menu.select_common ~local_versions ~remote_versions with
-   | None -> print_endline "none"
-   | Some menu -> print_endline (Dyn.to_string (Menu.to_dyn menu))
+   | Ok None -> print_endline "none"
+   | Ok (Some menu) -> print_endline (Dyn.to_string (Menu.to_dyn menu))
+   | Error method_ -> printfn "duplicate: %s" (Method.Name.to_string method_)
    | exception Code_error.E e -> printfn "Code_error: %s" e.message);
-  [%expect {| Code_error: Map.of_list_exn |}]
+  [%expect {| duplicate: ping |}]
 ;;
 
 let%expect_test "call method with matching versions" =

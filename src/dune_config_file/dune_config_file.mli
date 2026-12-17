@@ -116,7 +116,6 @@ module Dune_config : sig
     val empty : t
     val superpose : t -> t -> t
     val to_dyn : t -> Dyn.t
-    val equal : t -> t -> bool
   end
 
   (** A standard list of watch exclusions *)

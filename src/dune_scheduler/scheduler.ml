@@ -649,12 +649,6 @@ module Run = struct
     | Automatic
     | No_watcher
 
-  let file_watcher_equal a b =
-    match a, b with
-    | Automatic, Automatic | No_watcher, No_watcher -> true
-    | _, _ -> false
-  ;;
-
   let go (config : Config.t) ?timeout ?(file_watcher = No_watcher) run =
     let events = Event.Queue.create () in
     let t =

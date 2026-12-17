@@ -488,13 +488,6 @@ module Dune_config = struct
         (struct
           let field f = Dyn.option f
         end)
-
-    include
-      Make_equal
-        (M)
-        (struct
-          let field f = Option.equal f
-        end)
   end
 
   include

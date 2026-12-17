@@ -248,16 +248,14 @@ let request_with_progress_exn client request arg =
     let section =
       Console.Status_line.add_section (Live (fun () -> pp_progress_status !progress))
     in
-    Fiber.finalize
+    Fiber.finalize_now
       (fun () ->
          Fiber.fork_and_join
            (fun () ->
               Fiber.finalize (fun () -> request_exn client request arg) ~finally:cancel)
            update
          >>| fst)
-      ~finally:(fun () ->
-        Console.Status_line.remove_section section;
-        Fiber.return ())
+      ~finally:(fun () -> Console.Status_line.remove_section section)
 ;;
 
 let fire_request_with_progress

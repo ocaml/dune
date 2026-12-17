@@ -1,12 +1,9 @@
 # The packages that the tests need, split like the tests (see the root
 # dune-file): `core` for @runtest-core, and one list per shard with the tools
 # of its external project for @runtest-<shard>. The shard lists only hold
-# what the shard needs on top of `core`. `ocamlformat` is passed separately
-# so that shells which swap the compiler keep the one built with the default
-# compiler.
+# what the shard needs on top of `core`.
 {
   pkgs,
-  ocamlformat,
 }:
 
 let
@@ -19,7 +16,6 @@ in
       [
         pkg-config
         opam
-        ocamlformat
       ]
       ++ lib.optionals stdenv.hostPlatform.isLinux [ bubblewrap ];
     buildInputs =
@@ -28,7 +24,6 @@ in
         jq
         ripgrep
         shellcheck
-        mercurial
         unzip
         coreutils
         bashInteractive
@@ -46,7 +41,6 @@ in
     ocamlLibs = with pkgs.ocamlPackages; [
       csexp
       lwt
-      merlin
       pp
       ppx_expect
       ppx_optcomp

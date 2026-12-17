@@ -515,7 +515,7 @@ let%expect_test "long polling - Active_set.cancel retains cancelled poller tombs
     let poller = Rpc.Long_poll.Poller.create () in
     Weak.set weak 0 (Some poller);
     let* (_ : int option) = on_poll () poller in
-    let* () = Rpc.Long_poll.Poller.fire_cancel poller in
+    let+ () = Rpc.Long_poll.Poller.fire_cancel poller in
     Rpc.Long_poll.Active_set.cancel active_set poller
   in
   Scheduler.run (Scheduler.create ()) (poll_and_cancel ());
@@ -561,5 +561,219 @@ let%expect_test "long polling - cancelling one poller does not stop another" =
     client: first poll no more values
     client: second poll received 1
     server: finished.
+    |}]
+;;
+
+let%expect_test "long polling - Stream.cancel does not leak cancelled entries in requests"
+  =
+  let pending_cancel = ref None in
+  let handler =
+    let rpc = rpc () in
+    let on_poll _session =
+      let ivar = Fiber.Ivar.create () in
+      pending_cancel := Some ivar;
+      let+ () = Fiber.Ivar.read ivar in
+      Some 0
+    in
+    let on_cancel _session =
+      match !pending_cancel with
+      | None -> Fiber.return ()
+      | Some ivar ->
+        pending_cancel := None;
+        Fiber.Ivar.fill ivar ()
+    in
+    Rpc.Server.Handler.For_tests.implement_poll rpc sub_proc ~on_poll ~on_cancel;
+    rpc
+  in
+  let rec cancel_n client n =
+    if n = 0
+    then Fiber.return ()
+    else
+      let* poller = poll_exn client in
+      let ready = Fiber.Ivar.create () in
+      let* () =
+        Fiber.fork_and_join_unit
+          (fun () ->
+             let* () = Fiber.Ivar.read ready in
+             Client.Stream.cancel poller)
+          (fun () ->
+             Fiber.fork_and_join_unit
+               (fun () ->
+                  let+ (_ : int option) = Client.Stream.next poller in
+                  ())
+               (Fiber.Ivar.fill ready))
+      in
+      cancel_n client (n - 1)
+  in
+  let client client =
+    let* () = cancel_n client 100 in
+    Gc.full_major ();
+    let before = (Gc.quick_stat ()).live_words in
+    let* () = cancel_n client 5000 in
+    Gc.full_major ();
+    let after = (Gc.quick_stat ()).live_words in
+    printfn "live_words growth bounded: %b" (after - before < 5000);
+    Fiber.return ()
+  in
+  test ~init ~client ~handler ~private_menu:[ Poll sub_proc ] ();
+  [%expect
+    {|
+    live_words growth bounded: false
+    server: finished.
+    |}]
+;;
+
+let%expect_test "long polling - wire-level late response after cancel is ignored" =
+  let module Mock_chan = struct
+    type t =
+      { pending_reads : Sexp.t option Queue.t
+      ; mutable reader : Sexp.t option Fiber.Ivar.t option
+      ; mutable closed : bool
+      ; on_write : Sexp.t list -> unit Fiber.t
+      }
+
+    let create ~on_write =
+      { pending_reads = Queue.create (); reader = None; closed = false; on_write }
+    ;;
+
+    let push t item =
+      match t.reader with
+      | Some ivar ->
+        t.reader <- None;
+        Fiber.Ivar.fill ivar item
+      | None ->
+        Queue.push t.pending_reads item;
+        Fiber.return ()
+    ;;
+
+    let read t =
+      match Queue.pop t.pending_reads with
+      | Some item -> Fiber.return item
+      | None ->
+        if t.closed
+        then Fiber.return None
+        else (
+          let ivar = Fiber.Ivar.create () in
+          t.reader <- Some ivar;
+          Fiber.Ivar.read ivar)
+    ;;
+
+    let write t packets = t.on_write packets
+
+    let close t =
+      if t.closed
+      then Fiber.return ()
+      else (
+        t.closed <- true;
+        push t None)
+    ;;
+  end
+  in
+  let module Mock_client = Dune_rpc.Client.Make (Rpc.Private.Fiber) (Mock_chan) in
+  let chan_ref = ref None in
+  let get_chan () =
+    match !chan_ref with
+    | Some c -> c
+    | None -> Code_error.raise "missing mock chan" []
+  in
+  let poll_req_id = ref None in
+  let poll_received = Fiber.Ivar.create () in
+  let on_write packets =
+    let chan = get_chan () in
+    Fiber.sequential_iter packets ~f:(fun sexp ->
+      match Conv.of_sexp ~version Packet.sexp sexp with
+      | Error err -> Code_error.raise "bad packet" [ "err", Conv.dyn_of_error err ]
+      | Ok (Packet.Request (id, { method_; _ })) ->
+        (match Method.Name.to_string method_ with
+         | "initialize" ->
+           let resp =
+             Conv.to_sexp
+               Packet.sexp
+               (Packet.Response
+                  ( id
+                  , Ok (Initialize.Response.to_response (Initialize.Response.create ()))
+                  ))
+           in
+           Mock_chan.push chan (Some resp)
+         | "version_menu" ->
+           let menu =
+             Conv.to_sexp
+               Version_negotiation.Response.sexp
+               (Version_negotiation.Response.create
+                  [ Method.Name.of_string "poll/pulse", 1
+                  ; Method.Name.of_string "cancel-poll/pulse", 1
+                  ; Method.Name.of_string "ping", 1
+                  ])
+           in
+           Mock_chan.push
+             chan
+             (Some (Conv.to_sexp Packet.sexp (Packet.Response (id, Ok menu))))
+         | "poll/pulse" ->
+           poll_req_id := Some id;
+           Fiber.Ivar.fill poll_received ()
+         | "ping" ->
+           let resp =
+             Conv.to_sexp
+               Packet.sexp
+               (Packet.Response (id, Ok (Conv.to_sexp Conv.int 42)))
+           in
+           Mock_chan.push chan (Some resp)
+         | other -> Code_error.raise "unexpected method" [ "method", Dyn.string other ])
+      | Ok (Packet.Notification { method_; _ }) ->
+        (match Method.Name.to_string method_ with
+         | "cancel-poll/pulse" ->
+           (match !poll_req_id with
+            | None -> Fiber.return ()
+            | Some id ->
+              let late_resp =
+                Conv.to_sexp
+                  Packet.sexp
+                  (Packet.Response (id, Ok (Conv.to_sexp (Conv.option Conv.int) (Some 7))))
+              in
+              Mock_chan.push chan (Some late_resp))
+         | _ -> Fiber.return ())
+      | Ok (Packet.Response _) -> Fiber.return ())
+  in
+  let chan = Mock_chan.create ~on_write in
+  chan_ref := Some chan;
+  let run =
+    Mock_client.connect_with_menu
+      chan
+      init
+      ~private_menu:[ Poll sub_proc; Request ping_decl ]
+      ~f:(fun client ->
+        let* poller =
+          Mock_client.poll client sub_decl
+          >>| function
+          | Ok p -> p
+          | Error e -> raise (Version_error.E e)
+        in
+        let* () =
+          Fiber.fork_and_join_unit
+            (fun () ->
+               let+ res = Mock_client.Stream.next poller in
+               match res with
+               | None -> printfn "client: poll cancelled"
+               | Some v -> printfn "client: poll got %d" v)
+            (fun () ->
+               let* () = Fiber.Ivar.read poll_received in
+               Mock_client.Stream.cancel poller)
+        in
+        let* ping =
+          Mock_client.Versioned.prepare_request client ping_witness
+          >>| function
+          | Ok s -> s
+          | Error e -> raise (Version_error.E e)
+        in
+        let+ res = Mock_client.request client ping () in
+        match res with
+        | Ok n -> printfn "client: ping %d" n
+        | Error err -> printfn "client: ping error %s" err.message)
+  in
+  Scheduler.run (Scheduler.create ()) run;
+  [%expect
+    {|
+    client: poll cancelled
+    client: ping 42
     |}]
 ;;

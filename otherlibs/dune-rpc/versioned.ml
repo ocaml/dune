@@ -136,6 +136,11 @@ struct
       ; session_version : Version.t
       }
 
+    let code_error ~message exn =
+      let payload = Sexp.Atom (Printexc.to_string exn) in
+      Error (Response.Error.create ~message ~kind:Code_error ~payload ())
+    ;;
+
     let handle_request
           { menu; builder = { implemented_requests; _ }; session_version }
           state
@@ -153,26 +158,12 @@ struct
            let open Fiber.O in
            (match gen.upgrade_req req with
             | exception e ->
-              let payload = Sexp.Atom (Printexc.to_string e) in
-              Fiber.return
-                (Error
-                   (Response.Error.create
-                      ~message:"Unable to decode request"
-                      ~kind:Code_error
-                      ~payload
-                      ()))
+              Fiber.return (code_error ~message:"Unable to decode request" e)
             | req ->
               let+ resp = f state id req in
               (match gen.downgrade_resp resp with
                | resp -> Ok (Conv.to_sexp gen.resp resp)
-               | exception e ->
-                 let payload = Sexp.Atom (Printexc.to_string e) in
-                 Error
-                   (Response.Error.create
-                      ~message:"Unable to encode response"
-                      ~kind:Code_error
-                      ~payload
-                      ()))))
+               | exception e -> code_error ~message:"Unable to encode response" e)))
     ;;
 
     let handle_notification
@@ -240,7 +231,7 @@ struct
   module Builder = struct
     type 'state t = 'state builder
 
-    type registered_procedures =
+    type nonrec registered_procedures = registered_procedures =
       { requests : (Method.Name.t * Method.Version.t list) list
       ; notifications : (Method.Name.t * Method.Version.t list) list
       }
@@ -332,16 +323,20 @@ struct
       <- declare_in t.declared_notifications ~method_ ~key ~generations
     ;;
 
+    let implement_in ~declared ~implemented ~method_ ~key generations ~wrap =
+      if Univ_map.mem declared key then raise_declared_and_implemented method_;
+      let prior = Table.find implemented method_ in
+      let generations = List.map generations ~f:(fun (n, gen) -> n, wrap gen) in
+      Table.set implemented method_ (merge_generations ~method_ ~prior generations)
+    ;;
+
     let implement_request_with_id
-          { declared_requests = _, declared_requests; implemented_requests; _ }
+          { declared_requests = _, declared; implemented_requests = implemented; _ }
           ({ Decl.Request.decl = { method_; key }; generations } : _ Decl.request)
           f
       =
-      if Univ_map.mem declared_requests key then raise_declared_and_implemented method_;
-      let prior = Table.find implemented_requests method_ in
-      let generations = List.map generations ~f:(fun (n, gen) -> n, R (f, gen)) in
-      let all_generations = merge_generations ~method_ ~prior generations in
-      Table.set implemented_requests method_ all_generations
+      implement_in ~declared ~implemented ~method_ ~key generations ~wrap:(fun gen ->
+        R (f, gen))
     ;;
 
     let implement_request t proc f =
@@ -349,20 +344,16 @@ struct
     ;;
 
     let implement_notification
-          { declared_notifications = _, declared_notifications
-          ; implemented_notifications
+          { declared_notifications = _, declared
+          ; implemented_notifications = implemented
           ; _
           }
           ({ Decl.Notification.decl = { method_; key }; generations } :
             _ Decl.notification)
           f
       =
-      if Univ_map.mem declared_notifications key
-      then raise_declared_and_implemented method_;
-      let prior = Table.find implemented_notifications method_ in
-      let generations = List.map generations ~f:(fun (n, gen) -> n, N (f, gen)) in
-      let all_generations = merge_generations ~method_ ~prior generations in
-      Table.set implemented_notifications method_ all_generations
+      implement_in ~declared ~implemented ~method_ ~key generations ~wrap:(fun gen ->
+        N (f, gen))
     ;;
 
     let to_handler builder ~session_version ~menu =

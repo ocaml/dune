@@ -358,8 +358,8 @@ let%expect_test "csexp server stop rejects new connections" =
          let* outcome =
            match res with
            | Error _ ->
-             Client.stop client;
-             Fiber.return "connect failed"
+             let+ () = Client.stop client in
+             "connect failed"
            | Ok session ->
              let+ () = Session.close session in
              "connected"
@@ -382,7 +382,7 @@ let%expect_test "csexp client stop does not close an active session" =
     Fiber.fork_and_join_unit
       (fun () ->
          let* session = Client.connect_exn client in
-         Client.stop client;
+         let* () = Client.stop client in
          let* () = Scheduler.sleep (Time.Span.of_secs 0.1) in
          (match Fiber.Ivar.peek server_read with
           | Some () -> ()
@@ -510,7 +510,42 @@ let%expect_test "csexp session concurrent write racing with close" =
   run_scheduler run;
   [%expect
     {|
-    any write succeeded: true
-    wrote to reused fd: true
+    any write succeeded: false
+    wrote to reused fd: false
     |}]
+;;
+
+let%expect_test "csexp server stop racing with accept does not yield session" =
+  let run () =
+    let server = server (ADDR_INET (Unix.inet_addr_loopback, 0)) in
+    let* sessions = Server.serve server in
+    let addr = Csexp_rpc.Server.listening_address server |> List.hd in
+    let accepted_after_stop = ref false in
+    let client_fd = Unix.socket ~cloexec:true Unix.PF_INET Unix.SOCK_STREAM 0 in
+    let* () =
+      Fiber.finalize
+        ~finally:(fun () ->
+          Unix.close client_fd;
+          Fiber.return ())
+        (fun () ->
+           let+ () =
+             let* session = Fiber.Stream.In.read sessions in
+             match session with
+             | None -> Fiber.return ()
+             | Some session ->
+               accepted_after_stop := true;
+               Session.close session
+           and+ () =
+             let* () = Fiber.return () in
+             Unix.connect client_fd addr;
+             Unix.sleepf 0.05;
+             Server.stop server
+           in
+           ())
+    in
+    printfn "accepted after stop: %b" !accepted_after_stop;
+    Fiber.return ()
+  in
+  run_scheduler run;
+  [%expect {| accepted after stop: false |}]
 ;;

@@ -3,15 +3,15 @@ open Types
 open Exported_types
 
 module Public = struct
-  module Ping = struct
-    let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:Conv.unit ~version:1
+  let request_v1 method_ ~req ~resp =
+    Decl.Request.make
+      ~method_:(Method.Name.of_string method_)
+      ~generations:[ Decl.Request.make_current_gen ~req ~resp ~version:1 ]
+  ;;
 
-    let decl =
-      Decl.Request.make ~method_:(Method.Name.of_string "ping") ~generations:[ v1 ]
-    ;;
-  end
+  let ping = request_v1 "ping" ~req:Conv.unit ~resp:Conv.unit
 
-  module Diagnostics = struct
+  let diagnostics =
     let v1 =
       Decl.Request.make_gen
         ~version:1
@@ -21,33 +21,25 @@ module Public = struct
         ~downgrade_req:Fun.id
         ~upgrade_resp:(List.map ~f:Diagnostics_v1.to_diagnostic)
         ~downgrade_resp:(List.map ~f:Diagnostics_v1.of_diagnostic)
-    ;;
-
+    in
     let v2 =
       Decl.Request.make_current_gen
         ~version:2
         ~req:Conv.unit
         ~resp:(Conv.list Diagnostic.sexp)
-    ;;
+    in
+    Decl.Request.make
+      ~method_:(Method.Name.of_string "diagnostics")
+      ~generations:[ v1; v2 ]
+  ;;
 
-    let decl =
-      Decl.Request.make
-        ~method_:(Method.Name.of_string "diagnostics")
-        ~generations:[ v1; v2 ]
-    ;;
-  end
+  let shutdown =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string "shutdown")
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version:1 ]
+  ;;
 
-  module Shutdown = struct
-    let v1 = Decl.Notification.make_current_gen ~conv:Conv.unit ~version:1
-
-    let decl =
-      Decl.Notification.make
-        ~method_:(Method.Name.of_string "shutdown")
-        ~generations:[ v1 ]
-    ;;
-  end
-
-  module Format = struct
+  let format =
     let v1 =
       Decl.Request.make_gen
         ~req:Conv.unit
@@ -57,22 +49,13 @@ module Public = struct
         ~downgrade_req:(fun _ -> ())
         ~upgrade_resp:Fun.id
         ~downgrade_resp:Fun.id
-    ;;
+    in
+    let v2 = Decl.Request.make_current_gen ~req:Path.sexp ~resp:Conv.unit ~version:2 in
+    Decl.Request.make ~method_:(Method.Name.of_string "format") ~generations:[ v1; v2 ]
+  ;;
 
-    let v2 = Decl.Request.make_current_gen ~req:Path.sexp ~resp:Conv.unit ~version:2
-
-    let decl =
-      Decl.Request.make ~method_:(Method.Name.of_string "format") ~generations:[ v1; v2 ]
-    ;;
-  end
-
-  module Flush_file_watcher = struct
-    type t =
-      [ `Ok
-      | `Not_in_watch_mode
-      ]
-
-    let sexp : (t, Conv.values) Conv.t =
+  let flush_file_watcher =
+    let resp =
       let open Conv in
       let ok = constr "ok" unit (fun () -> `Ok) in
       let not_in_watch_mode =
@@ -83,50 +66,26 @@ module Public = struct
         (function
           | `Ok -> case () ok
           | `Not_in_watch_mode -> case () not_in_watch_mode)
-    ;;
+    in
+    request_v1 "flush-file-watcher" ~req:Conv.unit ~resp
+  ;;
 
-    let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:sexp ~version:1
+  let format_dune_file =
+    let req =
+      let open Conv in
+      record
+        (Record.make (fun path contents -> path, `Contents contents)
+         |> Record.field "path" (required string) ~get:fst
+         |> Record.field "contents" (required string) ~get:(fun (_, `Contents contents) ->
+           contents)
+         |> Record.finish)
+    in
+    request_v1 "format-dune-file" ~req ~resp:Conv.string
+  ;;
 
-    let decl =
-      Decl.Request.make
-        ~method_:(Method.Name.of_string "flush-file-watcher")
-        ~generations:[ v1 ]
-    ;;
-  end
+  let promote = request_v1 "promote" ~req:Path.sexp ~resp:Conv.unit
 
-  module Format_dune_file = struct
-    module V1 = struct
-      let req =
-        let open Conv in
-        record
-          (Record.make (fun path contents -> path, `Contents contents)
-           |> Record.field "path" (required string) ~get:fst
-           |> Record.field
-                "contents"
-                (required string)
-                ~get:(fun (_, `Contents contents) -> contents)
-           |> Record.finish)
-      ;;
-    end
-
-    let v1 = Decl.Request.make_current_gen ~req:V1.req ~resp:Conv.string ~version:1
-
-    let decl =
-      Decl.Request.make
-        ~method_:(Method.Name.of_string "format-dune-file")
-        ~generations:[ v1 ]
-    ;;
-  end
-
-  module Promote = struct
-    let v1 = Decl.Request.make_current_gen ~req:Path.sexp ~resp:Conv.unit ~version:1
-
-    let decl =
-      Decl.Request.make ~method_:(Method.Name.of_string "promote") ~generations:[ v1 ]
-    ;;
-  end
-
-  module Promote_many = struct
+  let promote_many =
     let v1 =
       Decl.Request.make_gen
         ~req:Files_to_promote.sexp
@@ -136,92 +95,50 @@ module Public = struct
         ~downgrade_req:(fun { Promote_targets.files; _ } -> files)
         ~upgrade_resp:Fun.id
         ~downgrade_resp:Fun.id
-    ;;
-
+    in
     let v2 =
       Decl.Request.make_current_gen
         ~req:Promote_targets.sexp
         ~resp:Build_outcome_with_diagnostics.sexp
         ~version:2
-    ;;
+    in
+    Decl.Request.make
+      ~method_:(Method.Name.of_string "promote_many")
+      ~generations:[ v1; v2 ]
+  ;;
 
-    let decl =
-      Decl.Request.make
-        ~method_:(Method.Name.of_string "promote_many")
-        ~generations:[ v1; v2 ]
-    ;;
-  end
+  let pending_promotions =
+    request_v1
+      "pending_promotions"
+      ~req:Conv.unit
+      ~resp:(Conv.list Pending_promotion.sexp)
+  ;;
 
-  module Build_dir = struct
-    let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:Path.sexp ~version:1
+  let build_dir = request_v1 "build_dir" ~req:Conv.unit ~resp:Path.sexp
 
-    let decl =
-      Decl.Request.make ~method_:(Method.Name.of_string "build_dir") ~generations:[ v1 ]
-    ;;
-  end
+  let runtest =
+    request_v1 "runtest" ~req:Conv.(list string) ~resp:Build_outcome_with_diagnostics.sexp
+  ;;
 
-  module Runtest = struct
-    let v1 =
-      Decl.Request.make_current_gen
-        ~req:Conv.(list string)
-        ~resp:Build_outcome_with_diagnostics.sexp
-        ~version:1
-    ;;
+  let server_info = request_v1 "server_info" ~req:Conv.unit ~resp:Server_info.sexp
+  let get_concurrency = request_v1 "get-concurrency" ~req:Conv.unit ~resp:Conv.int
+  let set_concurrency = request_v1 "set-concurrency" ~req:Conv.int ~resp:Conv.int
 
-    let decl =
-      Decl.Request.make ~method_:(Method.Name.of_string "runtest") ~generations:[ v1 ]
-    ;;
-  end
-
-  module Server_info = struct
-    let v1 =
-      Decl.Request.make_current_gen ~req:Conv.unit ~resp:Server_info.sexp ~version:1
-    ;;
-
-    let decl =
-      Decl.Request.make ~method_:(Method.Name.of_string "server_info") ~generations:[ v1 ]
-    ;;
-  end
-
-  module Get_concurrency = struct
-    let v1 = Decl.Request.make_current_gen ~req:Conv.unit ~resp:Conv.int ~version:1
-
-    let decl =
-      Decl.Request.make
-        ~method_:(Method.Name.of_string "get-concurrency")
-        ~generations:[ v1 ]
-    ;;
-  end
-
-  module Set_concurrency = struct
-    let v1 = Decl.Request.make_current_gen ~req:Conv.int ~resp:Conv.int ~version:1
-
-    let decl =
-      Decl.Request.make
-        ~method_:(Method.Name.of_string "set-concurrency")
-        ~generations:[ v1 ]
-    ;;
-  end
-
-  module Build = struct
+  let build =
     let v1 =
       Decl.Request.make_current_gen
         ~req:Conv.(list string)
         ~resp:Build_outcome_with_diagnostics.sexp_v1
         ~version:1
-    ;;
-
+    in
     let v2 =
       Decl.Request.make_current_gen
         ~req:Conv.(list string)
         ~resp:Build_outcome_with_diagnostics.sexp_v2
         ~version:2
-    ;;
-
-    let decl =
-      Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
-    ;;
-  end
+    in
+    Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
+  ;;
 
   module Action_plugin = struct
     module Build_deps = struct
@@ -250,54 +167,14 @@ module Public = struct
       ;;
     end
 
-    module Initialize = struct
-      let v1 =
-        Decl.Request.make_current_gen
-          ~req:Action_id.conv
-          ~resp:Initialize_response.conv
-          ~version:1
-      ;;
+    let initialize =
+      request_v1 "dap/initialize" ~req:Action_id.conv ~resp:Initialize_response.conv
+    ;;
 
-      let decl =
-        Decl.Request.make
-          ~method_:(Method.Name.of_string "dap/initialize")
-          ~generations:[ v1 ]
-      ;;
-    end
-
-    module Build_deps_request = struct
-      let v1 =
-        Decl.Request.make_current_gen
-          ~req:Build_deps.conv
-          ~resp:Conv.(option string)
-          ~version:1
-      ;;
-
-      let decl =
-        Decl.Request.make
-          ~method_:(Method.Name.of_string "dap/build-deps")
-          ~generations:[ v1 ]
-      ;;
-    end
-
-    let initialize = Initialize.decl
-    let build_deps = Build_deps_request.decl
+    let build_deps =
+      request_v1 "dap/build-deps" ~req:Build_deps.conv ~resp:Conv.(option string)
+    ;;
   end
-
-  let ping = Ping.decl
-  let diagnostics = Diagnostics.decl
-  let shutdown = Shutdown.decl
-  let format = Format.decl
-  let flush_file_watcher = Flush_file_watcher.decl
-  let format_dune_file = Format_dune_file.decl
-  let promote = Promote.decl
-  let promote_many = Promote_many.decl
-  let build_dir = Build_dir.decl
-  let runtest = Runtest.decl
-  let server_info = Server_info.decl
-  let get_concurrency = Get_concurrency.decl
-  let set_concurrency = Set_concurrency.decl
-  let build = Build.decl
 end
 
 module Server_side = struct
@@ -391,26 +268,38 @@ module Poll = struct
         }
     ;;
 
+    let legacy_to_progress ~in_progress : _ legacy -> Progress.t = function
+      | Waiting -> Waiting
+      | In_progress counts -> in_progress counts
+      | Failed -> Failed
+      | Interrupted -> Interrupted
+      | Success -> Success
+    ;;
+
+    let legacy_of_progress ~in_progress : Progress.t -> _ legacy = function
+      | Waiting -> Waiting
+      | In_progress counts ->
+        In_progress
+          (in_progress
+             ~complete:counts.complete
+             ~remaining:counts.remaining
+             ~failed:counts.failed)
+      | Failed -> Failed
+      | Interrupted -> Interrupted
+      | Success -> Success
+    ;;
+
     module V1 = struct
       let sexp = legacy_sexp (Conv.both complete remaining)
 
-      let to_progress : (int * int) legacy -> Progress.t = function
-        | Waiting -> Waiting
-        | In_progress (complete, remaining) ->
-          legacy_in_progress ~complete ~remaining ~failed:0
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let to_progress =
+        legacy_to_progress ~in_progress:(fun (complete, remaining) ->
+          legacy_in_progress ~complete ~remaining ~failed:0)
       ;;
 
-      let of_progress : Progress.t -> (int * int) legacy = function
-        | Waiting -> Waiting
-        | In_progress { complete; remaining; _ } ->
-          let counts = complete, remaining in
-          In_progress counts
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let of_progress =
+        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed:_ ->
+          complete, remaining)
       ;;
     end
 
@@ -421,22 +310,14 @@ module Poll = struct
         legacy_sexp (three complete remaining failed)
       ;;
 
-      let to_progress : (int * int * int) legacy -> Progress.t = function
-        | Waiting -> Waiting
-        | In_progress (complete, remaining, failed) ->
-          legacy_in_progress ~complete ~remaining ~failed
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let to_progress =
+        legacy_to_progress ~in_progress:(fun (complete, remaining, failed) ->
+          legacy_in_progress ~complete ~remaining ~failed)
       ;;
 
-      let of_progress : Progress.t -> (int * int * int) legacy = function
-        | Waiting -> Waiting
-        | In_progress { complete; remaining; failed; _ } ->
-          In_progress (complete, remaining, failed)
-        | Failed -> Failed
-        | Interrupted -> Interrupted
-        | Success -> Success
+      let of_progress =
+        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed ->
+          complete, remaining, failed)
       ;;
     end
 
@@ -549,6 +430,7 @@ module Builtin = struct
     ; request Public.format_dune_file
     ; request Public.promote
     ; request Public.promote_many
+    ; request Public.pending_promotions
     ; request Public.build_dir
     ; request Public.runtest
     ; request Public.server_info

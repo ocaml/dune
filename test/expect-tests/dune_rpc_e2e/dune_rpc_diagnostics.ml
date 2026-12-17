@@ -861,6 +861,92 @@ let%expect_test "promoting dune files" =
   [%expect {| |}]
 ;;
 
+let%expect_test "pending_promotions" =
+  let exec _pid =
+    run_client (fun client ->
+      let cwd = Sys.getcwd () in
+      let sanitize path =
+        match String.drop_prefix path ~prefix:cwd with
+        | None -> path
+        | Some s -> "$CWD" ^ s
+      in
+      let print_pending () =
+        let+ res = request_exn client Request.pending_promotions () in
+        match res with
+        | Error e ->
+          Format.eprintf "Error:@.%s@." (Dyn.to_string (Response.Error.to_dyn e))
+        | Ok [] -> print_endline "<no pending promotions>"
+        | Ok items ->
+          List.iter items ~f:(fun (p : Dune_rpc.Pending_promotion.t) ->
+            let kind =
+              match p.kind with
+              | `File -> "file"
+              | `Create_directory -> "create_directory"
+              | `Delete -> "delete"
+            in
+            let correction =
+              match p.correction with
+              | None -> "none"
+              | Some c -> sanitize c
+            in
+            printfn "[%s] %s <- %s" kind (sanitize p.source) correction)
+      in
+      files
+        [ "dune-project", "(lang dune 3.0)"
+        ; "x", "old-x"
+        ; "y", "old-y"
+        ; ( "dune"
+          , {|
+(rule (alias foo) (action (diff x x.gen)))
+(rule (alias foo) (action (diff y y.gen)))
+(rule (with-stdout-to x.gen (echo "new-x")))
+(rule (with-stdout-to y.gen (echo "new-y")))
+|}
+          )
+        ];
+      let* () = print_pending () in
+      [%expect {| <no pending promotions> |}];
+      let* () = dune_build client "(alias foo)" in
+      [%expect
+        {|
+          Building (alias foo)
+          Build (alias foo) failed |}];
+      let* () = print_pending () in
+      [%expect
+        {|
+        [file] $CWD/x <- $CWD/_build/.promotion-staging/x
+        [file] $CWD/y <- $CWD/_build/.promotion-staging/y |}];
+      let* res =
+        request_exn client Request.promote Dune_rpc.Path.(relative dune_root "x")
+      in
+      (match res with
+       | Ok () -> ()
+       | Error e ->
+         Format.eprintf "Error:@.%s@." (Dyn.to_string (Response.Error.to_dyn e)));
+      printfn "x after promote: %s" (Io.String_path.read_file_exn "x");
+      let* () = print_pending () in
+      [%expect
+        {|
+        x after promote: new-x
+        [file] $CWD/y <- $CWD/_build/.promotion-staging/y |}];
+      let* res =
+        request_exn client Request.promote Dune_rpc.Path.(relative dune_root "y")
+      in
+      (match res with
+       | Ok () -> ()
+       | Error e ->
+         Format.eprintf "Error:@.%s@." (Dyn.to_string (Response.Error.to_dyn e)));
+      printfn "y after promote: %s" (Io.String_path.read_file_exn "y");
+      let+ () = print_pending () in
+      [%expect
+        {|
+        y after promote: new-y
+        <no pending promotions> |}])
+  in
+  run (fun () -> with_dune_watch exec);
+  [%expect {| |}]
+;;
+
 let%expect_test "multiple errors in one file" =
   let source =
     {|

@@ -2,7 +2,6 @@ open Types
 
 type t
 
-val default : t
 val find : t -> Method.Name.t -> Method.Version.t option
 
 (** For each method known by both local and remote, choose the highest common

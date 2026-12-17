@@ -9,6 +9,7 @@
 
 #if __has_include(<sys/inotify.h>)
 #define HAVE_SYS_INOTIFY_H 1
+#define HAVE_INOTIFY_INIT 1
 #endif
 
 #ifdef _WIN32
@@ -28,7 +29,6 @@
 
 #if __has_include(<sys/epoll.h>)
 #define HAVE_SYS_EPOLL_H 1
-#define HAVE_EPOLL 1
 #define HAVE_EPOLL_CTL 1
 #endif
 
@@ -36,26 +36,17 @@
 #define HAVE_SYS_TIMERFD_H 1
 #endif
 
-#if __has_include(<sys/signalfd.h>)
+#if defined(__linux__) && __has_include(<sys/signalfd.h>)
 #define HAVE_SYS_SIGNALFD_H 1
-#define HAVE_SIGNALFD_H 1
+#define HAVE_SIGNALFD 1
 #endif
 
-#if __has_include(<sys/eventfd.h>)
-#define HAVE_SYS_SIGNALFD_H 1
-#define HAVE_SIGNALFD_H 1
-#endif
-
-#if __has_include(<sys/inotify.h>)
-#define HAVE_INOTIFY_INIT 1
+#if defined(__linux__) && __has_include(<sys/eventfd.h>)
+#define HAVE_EVENTFD 1
 #endif
 
 #if __has_include(<linux/fs.h>)
 #define HAVE_LINUX_FS_H 1
-#endif
-
-#if __has_include(<linux/aio_abi.h>)
-#define HAVE_AIO_ABI_H 1
 #endif
 
 #if __has_include(<sys/event.h>)

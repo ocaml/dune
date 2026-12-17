@@ -189,6 +189,18 @@ module Protocol = struct
   let sexp = Conv.int
 end
 
+let of_call_with_name
+      ~expected_method
+      ~expected_message
+      ~sexp
+      { Call.method_; params }
+      ~version
+  =
+  if Method.Name.equal method_ expected_method
+  then Conv.of_sexp sexp ~version params |> Result.map_error ~f:Response.Error.of_conv
+  else Error (Response.Error.create ~message:expected_message ~kind:Invalid_request ())
+;;
+
 module Initialize = struct
   module Request = struct
     type t =
@@ -207,7 +219,7 @@ module Initialize = struct
       { dune_version; protocol_version; id }
     ;;
 
-    let method_name = "initialize"
+    let method_name = Method.Name.of_string "initialize"
 
     let sexp =
       let open Conv in
@@ -220,17 +232,16 @@ module Initialize = struct
          |> Record.finish)
     ;;
 
-    let of_call { Call.method_; params } ~version =
-      if String.equal method_ method_name
-      then Conv.of_sexp sexp ~version params |> Result.map_error ~f:Response.Error.of_conv
-      else (
-        let message = "initialize request expected" in
-        Error (Response.Error.create ~message ~kind:Invalid_request ()))
+    let of_call =
+      of_call_with_name
+        ~expected_method:method_name
+        ~expected_message:"initialize request expected"
+        ~sexp
     ;;
 
     let to_call t =
       let params = Conv.to_sexp sexp t in
-      { Call.method_ = "initialize"; params }
+      { Call.method_ = method_name; params }
     ;;
   end
 
@@ -247,7 +258,7 @@ module Version_negotiation = struct
   module Request = struct
     type t = Menu of (Method.Name.t * Method.Version.t list) list
 
-    let method_name = "version_menu"
+    let method_name = Method.Name.of_string "version_menu"
     let create menu = Menu menu
 
     let sexp =
@@ -263,12 +274,11 @@ module Version_negotiation = struct
       { Call.method_ = method_name; params }
     ;;
 
-    let of_call { Call.method_; params } ~version =
-      if Method.Name.equal method_ method_name
-      then Conv.of_sexp sexp ~version params |> Result.map_error ~f:Response.Error.of_conv
-      else (
-        let message = "version negotiation request expected" in
-        Error (Response.Error.create ~message ~kind:Invalid_request ()))
+    let of_call =
+      of_call_with_name
+        ~expected_method:method_name
+        ~expected_message:"version negotiation request expected"
+        ~sexp
     ;;
   end
 
@@ -285,57 +295,6 @@ module Version_negotiation = struct
 
     let create x = Selected x
     let to_response t = Conv.to_sexp sexp t
-  end
-end
-
-module Persistent = struct
-  module Out = struct
-    type t =
-      | Packet of Sexp.t
-      | Close_connection
-
-    let sexp =
-      let open Conv in
-      let packet = constr "packet" sexp (fun p -> Packet p) in
-      let close_connection =
-        constr "close_connection" unit (fun () -> Close_connection)
-      in
-      sum
-        [ econstr packet; econstr close_connection ]
-        (function
-          | Packet p -> case p packet
-          | Close_connection -> case () close_connection)
-    ;;
-  end
-
-  module In = struct
-    type t =
-      | New_connection
-      | Packet of Csexp.t
-      | Close_connection
-
-    let to_dyn =
-      let open Dyn in
-      function
-      | New_connection -> variant "New_connection" []
-      | Close_connection -> variant "Close_connection" []
-      | Packet sexp -> variant "Packet" [ Sexp.to_dyn sexp ]
-    ;;
-
-    let sexp =
-      let open Conv in
-      let new_connection = constr "new_connection" unit (fun () -> New_connection) in
-      let packet = constr "packet" sexp (fun p -> Packet p) in
-      let close_connection =
-        constr "close_connection" unit (fun () -> Close_connection)
-      in
-      sum
-        [ econstr new_connection; econstr packet; econstr close_connection ]
-        (function
-          | New_connection -> case () new_connection
-          | Packet p -> case p packet
-          | Close_connection -> case () close_connection)
-    ;;
   end
 end
 
@@ -406,6 +365,17 @@ module Decl = struct
           -> ('real_req, 'real_resp) t
   end
 
+  let gen_to_dyn _ = Dyn.String "<generation>"
+
+  let make_witness method_ =
+    { method_
+    ; key =
+        Univ_map.Key.create
+          ~name:(Method.Name.to_string method_)
+          (Int.Map.to_dyn gen_to_dyn)
+    }
+  ;;
+
   module Request = struct
     type ('req, 'resp) gen = Method.Version.t * ('req, 'resp) Generation.t
 
@@ -434,8 +404,6 @@ module Decl = struct
         ~version
     ;;
 
-    let gen_to_dyn _ = Dyn.String "<generation>"
-
     type ('req, 'resp) witness = ('req, 'resp) Generation.t t
 
     type nonrec ('req, 'resp) t =
@@ -443,18 +411,7 @@ module Decl = struct
       ; generations : ('req, 'resp) gen list
       }
 
-    let make ~method_ ~generations =
-      { generations
-      ; decl =
-          { method_
-          ; key =
-              Univ_map.Key.create
-                ~name:(Method.Name.to_string method_)
-                (Int.Map.to_dyn gen_to_dyn)
-          }
-      }
-    ;;
-
+    let make ~method_ ~generations = { generations; decl = make_witness method_ }
     let witness t = t.decl
   end
 
@@ -484,8 +441,6 @@ module Decl = struct
       make_gen ~conv ~upgrade:Fun.id ~downgrade:Fun.id ~version
     ;;
 
-    let gen_to_dyn _ = Dyn.String "<generation>"
-
     type 'payload witness = ('payload, unit) Generation.t t
 
     type nonrec 'payload t =
@@ -493,13 +448,7 @@ module Decl = struct
       ; generations : 'payload gen list
       }
 
-    let make ~method_ ~generations =
-      { generations
-      ; decl =
-          { method_; key = Univ_map.Key.create ~name:method_ (Int.Map.to_dyn gen_to_dyn) }
-      }
-    ;;
-
+    let make ~method_ ~generations = { generations; decl = make_witness method_ }
     let witness t = t.decl
   end
 

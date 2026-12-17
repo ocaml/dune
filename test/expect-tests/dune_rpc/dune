@@ -1,7 +1,16 @@
 (library
  (name dune_rpc_tests)
  (inline_tests)
- (libraries dune_util dune_rpc rpc stdune test_scheduler csexp fiber)
+ (libraries
+  dune_util
+  dune_rpc
+  rpc
+  stdune
+  test_scheduler
+  csexp
+  fiber
+  unix
+  dune_scheduler)
  (preprocess
   (pps ppx_expect)))
 

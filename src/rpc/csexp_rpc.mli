@@ -36,7 +36,7 @@ module Client : sig
   type t
 
   val create : Unix.sockaddr -> t
-  val stop : t -> unit
+  val stop : t -> unit Fiber.t
   val connect_exn : t -> Session.t Fiber.t
   val connect : t -> (Session.t, Exn_with_backtrace.t) result Fiber.t
 end

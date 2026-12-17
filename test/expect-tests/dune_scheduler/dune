@@ -4,7 +4,7 @@
  (inline_tests)
  (preprocess
   (pps ppx_expect))
- (libraries stdune dune_scheduler unix threads.posix fiber))
+ (libraries stdune dune_scheduler lev unix threads.posix fiber))
 
 (test
  (name signal_watcher_repro)

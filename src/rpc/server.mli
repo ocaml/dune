@@ -141,7 +141,7 @@ module Handler : sig
     -> diff:(last:'state option -> now:'state -> 'diff)
     -> unit
 
-  type registered_procedures =
+  type registered_procedures = Versioned_intf.registered_procedures =
     { requests : (Method.Name.t * Method.Version.t list) list
     ; notifications : (Method.Name.t * Method.Version.t list) list
     }
@@ -172,14 +172,13 @@ module Lifecycle : sig
     type t
 
     val create
-      :  handler:handler
-      -> root:string
+      :  root:string
       -> where:Where.t
       -> registry:[ `Add | `Skip ]
       -> server:Csexp_rpc.Server.t
       -> t
 
-    val run : t -> unit Fiber.t
+    val run : t -> handler -> unit Fiber.t
     val stop : t -> unit Fiber.t
   end
   with type handler := t

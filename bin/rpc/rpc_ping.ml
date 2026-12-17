@@ -1,5 +1,4 @@
 open Import
-module Client = Root.Rpc.Client
 
 let info =
   let doc =

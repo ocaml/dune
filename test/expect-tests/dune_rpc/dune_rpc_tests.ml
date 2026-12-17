@@ -29,6 +29,25 @@ let%expect_test "connection error includes rpc endpoint" =
   [%expect {| failed to connect to RPC server tcp:host=invalid%20host,port=8587 |}]
 ;;
 
+let%expect_test "Where.of_env rejects leading delimiter characters without raising" =
+  List.iter [ "=foo"; ",foo"; ";foo" ] ~f:(fun input ->
+    let env = Env.add Env.empty ~var:Where.env_var ~value:input in
+    let result =
+      match Where.of_env env with
+      | Ok _ -> "ok"
+      | Error (`Exn (Where.E (Invalid_where _))) -> "Error (Invalid_where)"
+      | Error (`Exn exn) -> "Error " ^ Printexc.to_string exn
+      | Error `Missing -> "Error Missing"
+      | exception exn -> "raised " ^ Printexc.to_string exn
+    in
+    printfn "%S -> %s" input result);
+  [%expect
+    {|
+    "=foo" -> Error (Invalid_where)
+    ",foo" -> Error (Invalid_where)
+    ";foo" -> Error (Invalid_where) |}]
+;;
+
 let%expect_test "initialize scheduler with rpc" =
   let handler = Handler.create ~on_init ~version:(2, 0) () in
   let init = init () in
@@ -560,6 +579,24 @@ let%expect_test "RPC protocol record wire formats" =
     {|
     ((root /sandbox/default))
     round trip: true |}]
+;;
+
+let%expect_test "Registry.Dune.of_file returns Error on invalid where address" =
+  let file =
+    { Registry.File.path = "bad"
+    ; contents = "((3:pid3:123)(4:root7:project)(5:where11:bogus:a=bar))"
+    }
+  in
+  let result =
+    match Registry.Dune.of_file file with
+    | Ok _ -> "Ok"
+    | Error (Registry.Dune.Of_sexp _) -> "Error (Of_sexp)"
+    | Error (Csexp _) -> "Error (Csexp)"
+    | exception Where.E (Invalid_where msg) -> "raised Invalid_where: " ^ msg
+    | exception exn -> "raised " ^ Printexc.to_string exn
+  in
+  print_endline result;
+  [%expect {| Error (Of_sexp) |}]
 ;;
 
 let%expect_test "format and add request wire formats" =

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797531398823,
+  "lastUpdate": 1797532122172,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734463,6 +734463,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.26371170512,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "275026da97687f57e3c42708d85a967f3a700823",
+          "message": "refactor(bin): replace Common.Builder.equal with Term.with_used_args (#18216)\n\nCommon.Builder.equal (a 78-line, 33-field manual comparison) has a\nsingle\ncaller in Rpc_common.should_warn to decide whether to emit the RPC\nforwarding\nwarning. It also keeps No_build.equal, Arg.Dep.equal, and seven\nsingle-use\nequal functions alive across only_packages, watch_mode_config,\nscheduler,\nworkspace, dune_config_file, report_errors_config, and clflags.\n\nTrack whether any common CLI option was passed via Term.with_used_args\non\nBuilder.make_term, expose Common.Builder.has_used_args, and remove\nBuilder.equal and the supporting single-use equal functions.\nTerm.with_used_args\nchecks command-line arguments only (not DUNE_* environment variables),\nmatching\nthe warning text. Common.Builder.default is kept for bin/promotion.ml's\ncompletion fallback.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T02:08:07+08:00",
+          "tree_id": "e9923f10449b585492bd9ab8c57b1cc2aa8b578e",
+          "url": "https://github.com/ocaml/dune/commit/275026da97687f57e3c42708d85a967f3a700823"
+        },
+        "date": 1797531779495,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3712715460199996,
             "unit": "seconds"
           }
         ]

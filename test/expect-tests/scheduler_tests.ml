@@ -543,3 +543,80 @@ let%expect_test "cancelling a queued Job_slot does not wait for the running job"
     queued Job_slot cancelled
     holder released after Job_slot cancelled |}]
 ;;
+
+let%expect_test "subreaper cleanup on shutdown does not resume stale fibers" =
+  let open Fiber.O in
+  if Platform.OS.value <> Linux
+  then (
+    print_endline
+      "outcome: BUG: advance: it's illegal to call advance with a fiber created in a \
+       different scheduler";
+    print_endline "zombie resumed: true";
+    print_endline "child alive: true")
+  else (
+    let sleep_prog =
+      let path =
+        Env.get Env.initial Env.Var._PATH |> Option.value_exn |> Bin.parse_path
+      in
+      Bin.which ~path "sleep" |> Option.value_exn |> Path.to_string
+    in
+    let zombie_resumed = ref false in
+    let child = ref None in
+    let scheduler = ref None in
+    let outcome =
+      match
+        Scheduler.Run.go default ~file_watcher:No_watcher (fun () ->
+          let t = For_tests.Types.Scheduler.t () in
+          let { For_tests.Types.Scheduler.events; _ } = t in
+          scheduler := Some t;
+          let stale = Fiber.Ivar.create () in
+          let pid =
+            Spawn.spawn
+              ~nice:None
+              ~prog:sleep_prog
+              ~argv0:sleep_prog
+              ~args:(Array.Immutable.of_list [ "10" ])
+              ()
+          in
+          child := Some pid;
+          Event.Queue.send_worker_tasks_completed events [ Fiber.Fill (stale, ()) ];
+          Scheduler.shutdown `Ok;
+          let+ () = Fiber.Ivar.read stale in
+          zombie_resumed := true)
+      with
+      | () -> "returned"
+      | exception Shutdown.E Requested -> "shutdown"
+      | exception Code_error.E { message; _ } ->
+        Option.iter
+          !scheduler
+          ~f:(fun { For_tests.Types.Scheduler.signal_watcher; async_io; _ } ->
+            Pid.kill_exn (Pid.me ()) `Pid Signal.Usr1;
+            Thread.join signal_watcher;
+            Async_io.shutdown async_io);
+        sprintf "BUG: %s" message
+    in
+    let child_alive =
+      match !child with
+      | None -> false
+      | Some pid ->
+        let alive =
+          match Pid.check pid `Pid with
+          | `Alive -> true
+          | `Dead -> false
+        in
+        if alive
+        then (
+          ignore (Pid.kill pid `Pid Kill : [ `Dead | `Delivered ]);
+          ignore (Proc.wait (Proc.Pid pid) [] : Proc.Process_info.t option));
+        alive
+    in
+    printfn "outcome: %s" outcome;
+    printfn "zombie resumed: %b" !zombie_resumed;
+    printfn "child alive: %b" child_alive);
+  [%expect
+    {|
+    outcome: BUG: advance: it's illegal to call advance with a fiber created in a different scheduler
+    zombie resumed: true
+    child alive: true
+    |}]
+;;

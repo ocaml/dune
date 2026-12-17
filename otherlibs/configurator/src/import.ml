@@ -7,113 +7,39 @@ exception Fatal_error of string
 let die fmt = Printf.ksprintf (fun s -> raise (Fatal_error s)) fmt
 let warn fmt = Printf.ksprintf (fun msg -> prerr_endline ("Warning: " ^ msg)) fmt
 
-module Result = struct
-  type ('a, 'b) t = ('a, 'b) result =
-    | Ok of 'a
-    | Error of 'b
-
-  let to_option = function
-    | Ok x -> Some x
-    | Error _ -> None
-  ;;
-end
+module Result = Stdlib.Result
 
 module Exn = struct
-  external reraise : exn -> _ = "%reraise"
-
-  let protectx x ~f ~finally =
-    match f x with
-    | y ->
-      finally x;
-      y
-    | exception e ->
-      finally x;
-      raise e
-  ;;
-
-  let protect ~f ~finally = protectx () ~f ~finally
-
-  include struct
-    [@@@ocaml.warning "-32"]
-
-    let raise_with_backtrace exn _bt = reraise exn
-  end
+  let protect ~f ~finally = Fun.protect ~finally f
 
   include Printexc
 end
 
 module Option = struct
-  let map t ~f =
-    match t with
-    | None -> None
-    | Some x -> Some (f x)
-  ;;
-
+  let map t ~f = Option.map f t
   let some_if cond x = if cond then Some x else None
-  let some x = Some x
-
-  let iter t ~f =
-    match t with
-    | None -> ()
-    | Some x -> f x
-  ;;
+  let some = Option.some
+  let iter t ~f = Option.iter f t
 
   module O = struct
-    let ( >>= ) x f =
-      match x with
-      | None -> None
-      | Some x -> f x
-    ;;
-
+    let ( >>= ) = Option.bind
     let ( >>| ) x f = map x ~f
   end
 end
 
-module List = struct
-  include ListLabels
-
-  let rec find_map l ~f =
-    match l with
-    | [] -> None
-    | x :: l ->
-      (match f x with
-       | None -> find_map l ~f
-       | Some _ as res -> res)
-  ;;
-end
-
+module List = ListLabels
 module Array = ArrayLabels
 
 module Bool = struct
-  let of_string s =
-    match bool_of_string s with
-    | s -> Some s
-    | exception Invalid_argument _ -> None
-  ;;
+  let of_string = bool_of_string_opt
 end
 
 module Map (S : Map.OrderedType) = struct
   module M = MoreLabels.Map.Make (S)
   include M
 
-  let update (type a) (t : a t) (key : M.key) ~(f : a option -> a option) : a t =
-    let v =
-      match find key t with
-      | exception Not_found -> None
-      | v -> Some v
-    in
-    match f v, v with
-    | None, None -> t
-    | None, Some _ -> remove key t
-    | Some data, _ -> add ~key ~data t
-  ;;
-
-  let find m k =
-    match find k m with
-    | exception Not_found -> None
-    | s -> Some s
-  ;;
-
+  let update t key ~f = M.update ~key ~f t
+  let find m k = M.find_opt k m
   let set t k v = add ~key:k ~data:v t
 
   let of_list =
@@ -135,34 +61,12 @@ module Map (S : Map.OrderedType) = struct
 end
 
 module Int = struct
-  let of_string s =
-    match int_of_string s with
-    | s -> Some s
-    | exception Failure _ -> None
-  ;;
+  let of_string = int_of_string_opt
 
-  module Map = struct
-    include Map (struct
-        type t = int
-
-        let compare = compare
-      end)
-  end
+  module Map = Map (Int)
 end
 
-module Bytes = struct
-  include struct
-    [@@@ocaml.warning "-32"]
-
-    let blit_string ~(src : string) ~src_pos ~(dst : Bytes.t) ~dst_pos ~len =
-      for i = 0 to len - 1 do
-        Bytes.set dst (i + dst_pos) src.[i + src_pos]
-      done
-    ;;
-  end
-
-  include BytesLabels
-end
+module Bytes = BytesLabels
 
 module String = struct
   include StringLabels
@@ -175,11 +79,7 @@ module String = struct
     sub s ~pos:(min n len) ~len:(max (len - n) 0)
   ;;
 
-  let index s i =
-    match String.index s i with
-    | exception Not_found -> None
-    | s -> Some s
-  ;;
+  let index s i = String.index_opt s i
 
   let split_lines s =
     let rec loop ~last_is_cr ~acc i j =
@@ -203,13 +103,6 @@ module String = struct
         | _ -> loop ~acc i (j + 1) ~last_is_cr:false)
     in
     loop ~acc:[] 0 0 ~last_is_cr:false
-  ;;
-
-  let exists =
-    let rec loop s i len f =
-      if i = len then false else f (unsafe_get s i) || loop s (i + 1) len f
-    in
-    fun s ~f -> loop s 0 (length s) f
   ;;
 
   let is_empty = function
@@ -246,40 +139,16 @@ module String = struct
       | _ -> true)
   ;;
 
-  let split s ~on =
-    let rec loop i j =
-      if j = length s
-      then [ sub s ~pos:i ~len:(j - i) ]
-      else if s.[j] = on
-      then sub s ~pos:i ~len:(j - i) :: loop (j + 1) (j + 1)
-      else loop i (j + 1)
-    in
-    loop 0 0
-  ;;
+  let split s ~on = StringLabels.split_on_char ~sep:on s
 end
 
 module Io = struct
-  let open_in ?(binary = true) fn = if binary then open_in_bin fn else open_in fn
-  let open_out ?(binary = true) fn = if binary then open_out_bin fn else open_out fn
+  let with_file_in fn ~f = In_channel.with_open_bin fn f
+  let with_file_out fn ~f = Out_channel.with_open_bin fn f
+  let write_file fn data = with_file_out fn ~f:(fun oc -> output_string oc data)
 
-  let input_lines =
-    let rec loop ic acc =
-      match input_line ic with
-      | exception End_of_file -> List.rev acc
-      | line -> loop ic (line :: acc)
-    in
-    fun ic -> loop ic []
-  ;;
-
-  let with_file_in ?binary fn ~f = Exn.protectx (open_in ?binary fn) ~finally:close_in ~f
-  let with_file_out ?binary p ~f = Exn.protectx (open_out ?binary p) ~finally:close_out ~f
-
-  let write_file ?binary fn data =
-    with_file_out ?binary fn ~f:(fun oc -> output_string oc data)
-  ;;
-
-  let write_lines ?binary fn lines =
-    with_file_out ?binary fn ~f:(fun oc ->
+  let write_lines fn lines =
+    with_file_out fn ~f:(fun oc ->
       List.iter
         ~f:(fun line ->
           output_string oc line;
@@ -287,45 +156,8 @@ module Io = struct
         lines)
   ;;
 
-  let read_all =
-    (* We use 65536 because that is the size of OCaml's IO buffers. *)
-    let chunk_size = 65536 in
-    (* Generic function for channels such that seeking is unsupported or
-       broken *)
-    let read_all_generic t buffer =
-      let rec loop () =
-        Buffer.add_channel buffer t chunk_size;
-        loop ()
-      in
-      try loop () with
-      | End_of_file -> Buffer.contents buffer
-    in
-    fun t ->
-      (* Optimisation for regular files: if the channel supports seeking, we
-         compute the length of the file so that we read exactly what we need and
-         avoid an extra memory copy. We expect that most files Dune reads are
-         regular files so this optimizations seems worth it. *)
-      match in_channel_length t with
-      | exception Sys_error _ -> read_all_generic t (Buffer.create chunk_size)
-      | n ->
-        let s = really_input_string t n in
-        (* For some files [in_channel_length] returns an invalid value. For
-           instance for files in /proc it returns [0]. So we try to read one
-           more character to make sure we did indeed reach the end of the
-           file *)
-        (match input_char t with
-         | exception End_of_file -> s
-         | c ->
-           (* The [+ chunk_size] is to make sure there is at least [chunk_size]
-              free space so that the first [Buffer.add_channel buffer t
-             chunk_size] in [read_all_generic] does not grow the buffer. *)
-           let buffer = Buffer.create (String.length s + 1 + chunk_size) in
-           Buffer.add_string buffer s;
-           Buffer.add_char buffer c;
-           read_all_generic t buffer)
-  ;;
-
-  let read_file ?binary fn = with_file_in fn ~f:read_all ?binary
+  let read_all = In_channel.input_all
+  let read_file fn = with_file_in fn ~f:read_all
 
   let with_lexbuf_from_file fn ~f =
     with_file_in fn ~f:(fun ic ->
@@ -335,13 +167,4 @@ module Io = struct
   ;;
 end
 
-module Sexp = struct
-  module T = struct
-    type t =
-      | Atom of string
-      | List of t list
-  end
-
-  include T
-  include Csexp.Make (T)
-end
+module Sexp = Csexp

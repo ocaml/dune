@@ -123,19 +123,6 @@ let install_dependencies_of_local_package t name =
   |> List.filter ~f:(Package_name.Set.mem named)
 ;;
 
-let all_non_local_dependencies_of_local_packages t =
-  let all_dependencies_of_local_packages =
-    Package_name.Map.keys t.local_packages
-    |> List.map ~f:(fun p ->
-      concrete_dependencies_of_local_package ~with_test:true t p
-      |> Package_name.Set.of_list)
-    |> Package_name.Set.union_all
-  in
-  Package_name.Set.diff
-    all_dependencies_of_local_packages
-    (Package_name.Set.of_keys t.local_packages)
-;;
-
 let immediate_dependencies t name =
   match Package_name.Map.find t.lock_packages name with
   | Some pkg ->
@@ -148,7 +135,7 @@ let immediate_dependencies t name =
   | None -> []
 ;;
 
-let transitive_dependency_closure_without_test t start =
+let dependency_closure t ~seen start =
   let rec loop seen = function
     | [] -> seen
     | name :: rest ->
@@ -156,24 +143,25 @@ let transitive_dependency_closure_without_test t start =
       then loop seen rest
       else loop (Package_name.Set.add seen name) (immediate_dependencies t name @ rest)
   in
-  loop Package_name.Set.empty (Package_name.Set.to_list start)
+  loop seen (Package_name.Set.to_list start)
 ;;
 
-let check_for_unnecessary_packges_in_lock_dir
-      t
-      all_non_local_dependencies_of_local_packages
-  =
+let check_for_unnecessary_packages_in_lock_dir t =
+  let all_dependencies_of_local_packages =
+    Package_name.Map.keys t.local_packages
+    |> List.map ~f:(fun p ->
+      concrete_dependencies_of_local_package ~with_test:true t p
+      |> Package_name.Set.of_list)
+    |> Package_name.Set.union_all
+  in
   let packages = t.lock_packages in
   let unneeded_packages_in_lock_dir =
-    let transitive_closure_of_local_package_dependencies =
-      transitive_dependency_closure_without_test
-        t
-        all_non_local_dependencies_of_local_packages
-    in
+    (* All locals were resolved with the lockdir's qualifiers. Don't resolve
+       them again without tests when a locked package depends on them. *)
+    let seen = Package_name.Set.of_keys t.local_packages in
+    let needed = dependency_closure t ~seen all_dependencies_of_local_packages in
     let all_locked_packages = Package_name.Set.of_keys packages in
-    Package_name.Set.diff
-      all_locked_packages
-      transitive_closure_of_local_package_dependencies
+    Package_name.Set.diff all_locked_packages needed
   in
   if Package_name.Set.is_empty unneeded_packages_in_lock_dir
   then ()
@@ -291,8 +279,7 @@ let validate_dependency_hash local_packages (lock_dir : Lock_dir.t) =
 
 let validate t =
   validate_dependency_hash t.local_packages t.lock_dir;
-  all_non_local_dependencies_of_local_packages t
-  |> check_for_unnecessary_packges_in_lock_dir t
+  check_for_unnecessary_packages_in_lock_dir t
 ;;
 
 let create_unvalidated ~platform local_packages lock_dir =
@@ -310,6 +297,10 @@ let create ~platform local_packages lock_dir =
     Ok t
   with
   | User_error.E e -> Error e
+;;
+
+let transitive_dependency_closure_without_test t start =
+  dependency_closure t ~seen:Package_name.Set.empty start
 ;;
 
 let contains_package t package_name =

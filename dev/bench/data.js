@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797521716361,
+  "lastUpdate": 1797522586033,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734022,6 +734022,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1327486381399994,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7a7cba0daf70e7590fc283115a7e3adc9afe135e",
+          "message": "fix(rpc): return unit instead of raising Already_reported on closed write (#18192)\n\nRaising `Already_reported` from `Rpc.Client`'s `Chan.write` wrapper\nterminated the client with `Exn Already_reported` instead of\n`Connection_dead`, causing `Client.request` and `Stream.next` to crash\nsilently when racing with session close.",
+          "timestamp": "2026-12-17T23:31:50+08:00",
+          "tree_id": "aafdcda67710010f374b1977a67421b8578e0952",
+          "url": "https://github.com/ocaml/dune/commit/7a7cba0daf70e7590fc283115a7e3adc9afe135e"
+        },
+        "date": 1797522241987,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3646594138333334,
             "unit": "seconds"
           }
         ]

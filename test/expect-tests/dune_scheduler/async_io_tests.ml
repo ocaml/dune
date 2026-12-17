@@ -262,8 +262,8 @@ let%expect_test "close cancels ready_one task" =
 ;;
 
 let%expect_test "sleep after shutdown is rejected" =
-  let events = Dune_scheduler__Event.Queue.create () in
-  let (t : Dune_scheduler__Types.Async_io.t) = Async_io.create events in
+  let events = Event.Queue.create () in
+  let (t : For_tests.Types.Async_io.t) = Async_io.create events in
   Async_io.shutdown t;
   (try
      ignore (Async_io.sleep t Time.Span.zero);

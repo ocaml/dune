@@ -50,3 +50,26 @@ package graph then it's caught when loading the lockdir.
   Hint: This could indicate that the lockdir is corrupted. Delete it and then
   regenerate it by running: 'dune pkg lock'
   [1]
+
+Checking workspace dependencies needs only names, not solver metadata.
+
+  $ make_dune_project 3.26
+  $ cat > a.opam <<EOF
+  > opam-version: "2.0"
+  > conflicts: [ "z" {foo:installed} ]
+  > EOF
+  $ cp a.opam d.opam
+  $ dune describe pkg lock
+  File "a.opam", line 1, characters 0-0:
+  Error: Can't convert opam filter 'foo:installed' into dune condition. Only
+  global variables may appear in this position.
+  [1]
+
+Lock directory selection should precede workspace package discovery.
+
+  $ mkdir sub && cp dune-project a.opam sub/
+  $ dune describe pkg lock unknown.lock
+  Error: The package "a" is defined more than once:
+  - sub/a.opam:1
+  - a.opam:1
+  [1]

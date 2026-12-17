@@ -14,10 +14,26 @@
  (action
   (write-file ppx-extra-flags "")))
 
+(rule
+ (target library_flags.sexp)
+ (enabled_if
+  (= %{system} "macosx"))
+ (action
+  (write-file
+   %{target}
+   "(-cclib \"-framework CoreFoundation\" -cclib \"-framework CoreServices\")")))
+
+(rule
+ (target library_flags.sexp)
+ (enabled_if
+  (<> %{system} "macosx"))
+ (action
+  (write-file %{target} "()")))
+
 (library
  (name dune_scheduler)
  (library_flags
-  (:include flags/sexp))
+  (:include library_flags.sexp))
  (inline_tests
   (deps
    (sandbox always)))

@@ -620,7 +620,7 @@ module Crawl = struct
   ;;
 
   (* Builds a workspace item for the provided executables object *)
-  let executables sctx ~options ~project ~dir (exes : Executables.t)
+  let executables sctx ~options ~dir (exes : Executables.t)
     : (Descr.Item.t * Lib.Set.t) option Memo.t
     =
     let* expander = Super_context.expander sctx ~dir in
@@ -628,9 +628,8 @@ module Crawl = struct
     >>= function
     | false -> Memo.return None
     | true ->
-      let* scope =
-        Scope.DB.find_by_project (Super_context.context sctx |> Context.name) project
-      in
+      let* scope = Scope.DB.find_by_dir dir in
+      let* scope = Scope.DB.for_package scope exes.package in
       let* ml_sources = Dir_contents.get sctx ~dir >>= Dir_contents.ml ~for_ in
       let parser_gen_origins = Ml_sources.parser_gen_origins ml_sources in
       let* modules_, obj_dir =
@@ -817,9 +816,7 @@ module Crawl = struct
         >>= Memo.parallel_map ~f:(fun stanza ->
           match Stanza.repr stanza with
           | Executables.T exes ->
-            let dir = Dune_file.output_dir dune_file in
-            let project = Dune_file.project dune_file in
-            executables sctx ~options ~project ~dir exes
+            executables sctx ~options ~dir:(Dune_file.output_dir dune_file) exes
           | _ -> Memo.return None)
         >>| List.filter_opt)
       >>| List.concat

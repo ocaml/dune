@@ -139,8 +139,8 @@ end = struct
     | Ok config -> config
     | Error (Some msg) -> Merlin_conf.make_error msg
     | Error None ->
-      Path.Build.drop_build_context_exn file
-      |> Path.Source.to_string_maybe_quoted
+      Dune_rules.Pkg_rules.source_location file
+      |> Path.to_string_maybe_quoted
       |> Printf.sprintf "No config found for file %s. Try calling 'dune build'."
       |> Merlin_conf.make_error
   ;;

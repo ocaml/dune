@@ -520,8 +520,10 @@ module Crawl = struct
            (* Point at the source-tree generator input (e.g. [foo.mll]), like
               the other generated-origin variants, rather than its build-tree
               copy. *)
-           Path.set_extension (Module.File.path path) ~ext
-           |> Path.drop_optional_build_context
+           let path = Path.set_extension (Module.File.path path) ~ext in
+           (match Path.as_in_build_dir path with
+            | Some path -> Pkg_rules.source_location path
+            | None -> path)
            |> wrap
          in
          (match module_source_file m with

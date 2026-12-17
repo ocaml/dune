@@ -122,11 +122,10 @@ let mounted_target_hint target =
     User_message.did_you_mean (Path.Build.to_string target) ~candidates
 ;;
 
-let resolve_path path ~(setup : Dune_rules.Main.build_system)
+let resolve_path (path : Path.t) ~(setup : Dune_rules.Main.build_system)
   : (Request.t list, _) result Memo.t
   =
   let open Memo.O in
-  let checked = Util.check_path setup.contexts path in
   let can't_build ?src path =
     let open Memo.O in
     let+ target_hint = target_hint setup path
@@ -172,15 +171,9 @@ let resolve_path path ~(setup : Dune_rules.Main.build_system)
       | No -> None)
     >>| List.filter_opt
   in
-  let matching_target () =
-    Load_rules.is_target (Path.as_in_build_dir_exn path)
-    >>| function
-    | Yes _ | Under_directory_target_so_cannot_say -> Some [ Request.File path ]
-    | No -> None
-  in
-  match checked with
+  match path with
   | External _ -> Memo.return (Ok [ Request.File path ])
-  | In_source_dir src ->
+  | In_source_tree src ->
     matching_targets src
     >>= (function
      | [] ->
@@ -189,24 +182,19 @@ let resolve_path path ~(setup : Dune_rules.Main.build_system)
         | Some res -> Memo.return (Ok res)
         | None -> can't_build ~src path)
      | l -> Memo.return (Ok l))
-  | In_build_dir (_ctx, src) ->
-    matching_target ()
-    >>= (function
-     | Some res -> Memo.return (Ok res)
-     | None ->
-       as_source_dir src
-       >>= (function
-        | Some res -> Memo.return (Ok res)
-        | None ->
-          let target = Path.as_in_build_dir_exn path in
-          if Path.is_in_build_dir (Dune_rules.Pkg_rules.source_location target)
-          then mounted_target_hint target >>| fun hints -> Error hints
-          else can't_build ~src path))
-  | In_private_context _ | In_install_dir _ ->
-    matching_target ()
-    >>= (function
-     | Some res -> Memo.return (Ok res)
-     | None -> can't_build path)
+  | In_build_dir target ->
+    let checked = Util.check_path setup.contexts path in
+    let* status = Load_rules.is_target target in
+    (match status, checked with
+     | (Yes _ | Under_directory_target_so_cannot_say), _ ->
+       Memo.return (Ok [ Request.File path ])
+     | No, In_build_dir (_, src) ->
+       let* dir = as_source_dir src in
+       (match dir, Dune_rules.Pkg_rules.package_of_artifact_path target with
+        | Some res, _ -> Memo.return (Ok res)
+        | None, Some _ -> mounted_target_hint target >>| fun hints -> Error hints
+        | None, None -> can't_build ~src path)
+     | No, _ -> can't_build path)
 ;;
 
 let expand_path_from_root (root : Workspace_root.t) sctx sv =

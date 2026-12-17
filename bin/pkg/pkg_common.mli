@@ -43,8 +43,12 @@ module Lock_dirs_arg : sig
       - The user passed a list of lick directories as positional
         arguments.contents
       - The user passed the ["--all"] flag, in which case all lock directories
-        of the workspace are considered. *)
-  val term : t Term.t
+        of the workspace are considered.
+
+      The positional arguments are resolved with [Common.source_path], like
+      other paths given on the command line, so the term returns a function to
+      call once [Common.init] has run. *)
+  val term : (Common.t -> t) Term.t
 
   (** [Lock_dirs_arg.lock_dirs_of_workspace t workspace] returns the list of
       lock directories that should be considered for various operations.

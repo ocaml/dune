@@ -830,7 +830,14 @@ let%expect_test "Response.Error.sexp handles Connection_dead" =
       | Ok (_, Ok _) -> print_endline "unexpected ok"
       | Error err -> print_endline (Dyn.to_string (Conv.dyn_of_error err)))
    | exception Code_error.E e -> printfn "raised Code_error: %s" e.message);
-  [%expect {| raised Code_error: enum does not include this value |}]
+  [%expect
+    {|
+    ((id request) (result (error ((kind Code_error) (message "upstream connection dead") (payload details)))))
+    { payload = Some "details"
+    ; message = "upstream connection dead"
+    ; kind = Code_error
+    }
+    |}]
 ;;
 
 let%expect_test "server request handler raising Connection_dead" =
@@ -872,25 +879,9 @@ let%expect_test "server request handler raising Connection_dead" =
   test ~init ~client ~handler ~private_menu:[ Request decl ] ();
   [%expect
     {|
-    Internal error! Please report to https://github.com/ocaml/dune/issues,
-    providing the file _build/trace.csexp, if possible. This includes build
-    commands, message logs, and file paths.
-    Description:
-      ("enum does not include this value",
-       { valid values = [ "Invalid_request"; "Code_error" ] })
-
-    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
-    little-death that brings total obliteration.  I will fully express my cases.
-    Execution will pass over me and through me.  And when it has gone past, I
-    will unwind the stack along its path.  Where the cases are handled there will
-    be nothing.  Only I will remain.
+    client: call 0 -> Error { payload = None; message = "upstream connection dead"; kind = Code_error }
+    client: call 5 -> Ok 10
     server: finished.
-    client: call 0 -> Error { payload = Some [ [ "id"; [ "auto"; "0" ] ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
-    client: call 5 -> Raised { payload = None; message = "connection terminated"; kind = Connection_dead }
     |}]
 ;;
 
@@ -955,17 +946,9 @@ let%expect_test "client request handler raising Connection_dead" =
     ();
   [%expect
     {|
+    server: call 0 -> Error { payload = None; message = "upstream connection dead"; kind = Code_error }
+    server: call 5 -> Ok 10
     server: finished.
-    server: call 0 -> Error { payload = Some [ [ "id"; "req-1" ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
-    server: call 5 -> Error { payload = Some [ [ "id"; "req-2" ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
     |}]
 ;;
 

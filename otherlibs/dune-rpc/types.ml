@@ -128,6 +128,13 @@ module Response = struct
 
     let sexp =
       let open Conv in
+      (* [Connection_dead] is local to a transport; encode it as [Code_error]
+         on the wire so peers do not treat an upstream disconnect as a dead
+         session and older decoders remain compatible. *)
+      let wire_kind = function
+        | Invalid_request -> Invalid_request
+        | Code_error | Connection_dead -> Code_error
+      in
       record
         (Record.make (fun payload message kind -> { payload; message; kind })
          |> Record.field "payload" (optional sexp) ~get:payload
@@ -136,7 +143,7 @@ module Response = struct
               "kind"
               (required
                  (enum [ "Invalid_request", Invalid_request; "Code_error", Code_error ]))
-              ~get:kind
+              ~get:(fun { kind; _ } -> wire_kind kind)
          |> Record.finish)
     ;;
 

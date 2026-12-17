@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797475659531,
+  "lastUpdate": 1797475943740,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522407,6 +522407,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3631070830333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6bdb5e4e05da642e90cc45bee4a5362bc7e47eb3",
+          "message": "refactor(lev): simplify watcher boilerplate and drop ListLabels shadowing (#18191)\n\nSimplifies `src/lev/src/lev.ml`:\n\n- Replaces the `Watcher (struct type nonrec t = t end)` pattern across\nall 11 watcher modules with a generative functor `Make_watcher ()` that\nintroduces `type t`.\n- Drops `module List = ListLabels` (which shadowed `Stdune.List`) and\nuses `Stdune.List.find` / `Option.value_exn` directly in `Loop.backend`.\n- Uses `Option.value` instead of a manual `match` in `Periodic.create`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T10:15:11+08:00",
+          "tree_id": "7502ccb206101810f1da341aa21dc1410ea3b424",
+          "url": "https://github.com/ocaml/dune/commit/6bdb5e4e05da642e90cc45bee4a5362bc7e47eb3"
+        },
+        "date": 1797475941846,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 54.1598275502,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4511409634133334,
             "unit": "seconds"
           }
         ]

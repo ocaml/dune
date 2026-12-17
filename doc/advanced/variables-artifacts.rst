@@ -33,7 +33,7 @@ interpreted relative to the current directory:
 
   .. versionadded:: 3.26
 
-- ``cma:<path>`` and ``cmxa:<path>`` expands to the corresponding artifact's
+- ``cma:<path>`` and ``cmxa:<path>`` expand to the corresponding artifact's
   path for the library specified by ``<path>``. The basename of ``<path>``
   should be the name of the library as specified in the ``(name)`` field of a
   ``library`` stanza (*not* its public name).

@@ -7,13 +7,11 @@ Regression tests for RPC client error reporting.
   $ dune_cmd mksocket abandoned.sock
   $ DUNE_RPC=unix:path=abandoned.sock with_timeout dune rpc ping > abandoned.out 2>&1
   [1]
-  $ head -n 3 abandoned.out
+  $ cat abandoned.out
   Error: failed to connect to RPC server unix:path=abandoned.sock
-  Unix.Unix_error(Unix.ECONNREFUSED, "connect", "")
-  backtrace:
-  $ grep -m1 '^Raised by primitive operation' abandoned.out \
-  > | sed 's/ in file.*//'
-  Raised by primitive operation at Rpc__Csexp_rpc.Client.connect
+  Connection refused.
+  Hint: The RPC server listening on abandoned.sock may have exited
+  unexpectedly.
 
 2. Server disconnects during RPC client handshake (Connection_dead).
 

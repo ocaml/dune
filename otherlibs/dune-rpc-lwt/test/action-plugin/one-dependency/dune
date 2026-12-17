@@ -3,6 +3,10 @@
   (glob_files bin/*.exe)))
 
 (cram
+ (applies_to locks.t)
+ (timeout 60))
+
+(cram
  ;; See https://github.com/ocaml/dune/pull/4728, as in the watching tests.
  (applies_to watch.t)
  (enabled_if

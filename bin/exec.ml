@@ -143,6 +143,40 @@ let build_prog ~no_rebuild ~prog p =
     p
 ;;
 
+let tool_group_binary sctx ~prog =
+  let open Memo.O in
+  let context = Super_context.context sctx |> Context.name in
+  let* workspace = Workspace.workspace () in
+  let* binaries =
+    List.filter workspace.tool_groups ~f:(fun group ->
+      Workspace.Tool_group.usable_from group context)
+    |> Memo.List.filter_map ~f:(fun (group : Workspace.Tool_group.t) ->
+      let name = Workspace.Tool_group.name group in
+      Dune_engine.Fs_memo.dir_exists
+        (Path.Outside_build_dir.External (Dune_rules.Lock_dir.tool_external_lock_dir name))
+      >>= function
+      | false -> Memo.return None
+      | true ->
+        let+ binaries =
+          Dune_rules.Lock_dir.tool_group_tools group
+          >>= fun packages -> Dune_rules.Pkg_rules.tool_binaries name ~packages
+        in
+        Filename.Map.find binaries (Filename.of_string_exn prog)
+        |> Option.map ~f:(fun path -> name, path))
+  in
+  match binaries with
+  | [] -> Memo.return None
+  | [ (_, path) ] -> Memo.return (Some path)
+  | _ :: _ :: _ ->
+    User_error.raise
+      [ Pp.textf
+          "Program %S is provided by several tool groups: %s."
+          prog
+          (List.map binaries ~f:(fun (name, _) -> Dune_pkg.Tool_name.to_string name)
+           |> String.concat ~sep:", ")
+      ]
+;;
+
 let dir_of_context common sctx =
   let context = Dune_rules.Super_context.context sctx in
   Path.Build.relative (Context.build_dir context) (Common.prefix_target common "")
@@ -159,8 +193,15 @@ let get_path common sctx ~prog =
   | In_path ->
     Super_context.resolve_program_memo sctx ~dir ~loc:None prog
     >>= (function
-     | Error (_ : Action.Prog.Not_found.t) -> not_found_with_suggestions ~dir ~prog
-     | Ok p -> Memo.return p)
+     | Ok p when Path.is_in_build_dir p -> Memo.return p
+     | resolved ->
+       tool_group_binary sctx ~prog
+       >>= (function
+        | Some p -> Memo.return p
+        | None ->
+          (match resolved with
+           | Ok p -> Memo.return p
+           | Error (_ : Action.Prog.Not_found.t) -> not_found_with_suggestions ~dir ~prog)))
   | Relative_to_current_dir ->
     let path = Path.relative_to_source_in_build_or_external ~dir prog in
     Build_system.file_exists path
@@ -257,7 +298,7 @@ let build_prog_via_rpc_if_necessary ~dir ~config ~no_rebuild builder lock_held_b
         if Fpath.exists (Path.to_string path)
         then Fiber.return ()
         else program_not_built_yet prog
-      else Rpc.Rpc_common.build_file ~config ~lock_held_by builder path
+      else Rpc.Rpc_common.build_files ~config ~lock_held_by builder [ path ]
     in
     Path.to_absolute_filename path
   | Absolute ->

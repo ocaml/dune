@@ -314,10 +314,12 @@ let%expect_test "run_session returns Version_error when server omits required po
   [%expect {| version error: true |}]
 ;;
 
-let serve_one_connection ~sock_path ~build_dir ~diag_msg ~on_served =
+let serve_one_connection ~sock_path ~build_dir ~diag_msg ~keep_open ~on_served =
   with_unix_listener sock_path (fun server ->
     let* client_fd, _ = Lwt_unix.accept server in
     let diag_sent = ref false in
+    let progress_sent = ref false in
+    let jobs_sent = ref false in
     serve_rpc ~menu:full_menu ~build_dir (chan_of_fd client_fd) (fun oc -> function
       | `Request (id, "poll/diagnostic", _) when not !diag_sent ->
         diag_sent := true;
@@ -330,8 +332,9 @@ let serve_one_connection ~sock_path ~build_dir ~diag_msg ~on_served =
                (Some [ Add (make_diag 1 diag_msg) ]))
         in
         on_served ();
-        `Stop
-      | `Request (id, "poll/progress", _) ->
+        if keep_open then `Continue else `Stop
+      | `Request (id, "poll/progress", _) when not !progress_sent ->
+        progress_sent := true;
         let+ () =
           reply_ok
             oc
@@ -339,7 +342,8 @@ let serve_one_connection ~sock_path ~build_dir ~diag_msg ~on_served =
             (Conv.to_sexp (Conv.option Priv.Progress.sexp) (Some Priv.Progress.Failed))
         in
         `Continue
-      | `Request (id, "poll/running-jobs", _) ->
+      | `Request (id, "poll/running-jobs", _) when not !jobs_sent ->
+        jobs_sent := true;
         let+ () =
           reply_ok
             oc
@@ -400,6 +404,7 @@ let%expect_test
            ~sock_path
            ~build_dir
            ~diag_msg:"from server 1"
+           ~keep_open:false
            ~on_served:(fun () -> wake_once served1 wake1)
        in
        let* () = served1 in
@@ -413,6 +418,7 @@ let%expect_test
            ~sock_path
            ~build_dir
            ~diag_msg:"from server 2"
+           ~keep_open:true
            ~on_served:(fun () -> wake_once served2 wake2)
        in
        let* () = served2 in
@@ -1647,4 +1653,124 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
     quit_on_disconnect interrupted slow connect: true
     quit_on_disconnect outcome: ok
     switch interrupted slow connect: true |}]
+;;
+
+let%expect_test "run_session refreshes pending promotions via RPC" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let menu = menu_with [ "pending_promotions", 1; "promote", 1 ] in
+     let pending =
+       ref
+         [ { Priv.Pending_promotion.source = "/ws/a.txt"
+           ; correction = Some "/ws/_build/.promotion-staging/a.txt"
+           ; kind = `File
+           }
+         ; { Priv.Pending_promotion.source = "/ws/b.txt"
+           ; correction = Some "/ws/_build/.promotion-staging/b.txt"
+           ; kind = `File
+           }
+         ]
+     in
+     let server =
+       serve_rpc ~menu ~build_dir:"/ws/_build" server_chan (fun oc -> function
+         | `Notification _ -> Lwt.return `Continue
+         | `Request (id, "pending_promotions", _) ->
+           let+ () =
+             reply_ok
+               oc
+               id
+               (Conv.to_sexp (Conv.list Priv.Pending_promotion.sexp) !pending)
+           in
+           `Continue
+         | `Request (id, "promote", params) ->
+           (match params with
+            | Csexp.Atom path ->
+              pending
+              := List.filter !pending ~f:(fun (p : Priv.Pending_promotion.t) ->
+                   not (String.equal p.source path))
+            | _ -> ());
+           let+ () = reply_ok oc id (Conv.to_sexp Conv.unit ()) in
+           `Continue
+         | `Request _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let format_items items =
+       List.map items ~f:(fun (p : Priv.Pending_promotion.t) -> p.source)
+       |> String.concat ~sep:", "
+     in
+     let* initial =
+       wait_lwd_until (Monitor_state.pending_promotions state) (fun xs ->
+         List.length xs = 2)
+     in
+     printfn "initial pending: %s" (format_items initial);
+     Monitor_state.enqueue_action state (Promote_files [ "/ws/a.txt" ]);
+     let* after_promote =
+       wait_lwd_until (Monitor_state.pending_promotions state) (fun xs ->
+         List.length xs = 1)
+     in
+     printfn "after promote one: %s" (format_items after_promote);
+     let toast_msg =
+       match sample_lwd (Monitor_state.toast state) with
+       | None -> "none"
+       | Some t -> t.message
+     in
+     printfn "last toast: %s" toast_msg;
+     pending := [];
+     Monitor_state.enqueue_action
+       state
+       (Refresh_pending_promotions { notify_errors = true });
+     let* after_refresh =
+       wait_lwd_until (Monitor_state.pending_promotions state) List.is_empty
+     in
+     printfn "after explicit refresh: [%s]" (format_items after_refresh);
+     wake_once quit wakeup_quit;
+     let* _ = session in
+     let* () = server in
+     Lwt.return_unit);
+  [%expect
+    {|
+    initial pending: /ws/a.txt, /ws/b.txt
+    after promote one: /ws/b.txt
+    last toast: Promoted 1 file.
+    after explicit refresh: [] |}]
+;;
+
+let%expect_test "run_session gracefully handles server without pending_promotions" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let ready, wake_ready = Lwt.wait () in
+     let server =
+       serve_rpc ~menu:full_menu ~build_dir:"/ws/_build" server_chan (fun _oc -> function
+         | `Request (_, "poll/progress", _) ->
+           wake_once ready wake_ready;
+           Lwt.return `Continue
+         | `Request _ | `Notification _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let* () = ready in
+     let* () = Lwt_unix.sleep 0.02 in
+     let toast_msg () =
+       match sample_lwd (Monitor_state.toast state) with
+       | None -> "none"
+       | Some t -> t.message
+     in
+     printfn "toast after silent auto-refresh: %s" (toast_msg ());
+     Monitor_state.enqueue_action
+       state
+       (Refresh_pending_promotions { notify_errors = true });
+     let* _ = wait_lwd_until (Monitor_state.toast state) Option.is_some in
+     printfn "toast after explicit refresh: %s" (toast_msg ());
+     wake_once quit wakeup_quit;
+     let* _ = session in
+     let* () = server in
+     Lwt.return_unit);
+  [%expect
+    {|
+    toast after silent auto-refresh: none
+    toast after explicit refresh: Pending promotions unsupported: remote and local have no common version for method
+    |}]
 ;;

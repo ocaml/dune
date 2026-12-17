@@ -25,9 +25,8 @@ module Async_io = struct
     ; loop : Lev.Loop.t
     ; wakeup : Lev.Async.t
     ; watchers : (Fd.t, watcher) Table.t
-    ; mutable retired : watcher list
     ; timers : (Task_id.t, timer) Table.t
-    ; mutable retired_timers : Lev.Timer.t list
+    ; mutable ready_timers : timer list
     ; mutable thread : Thread.t option
     ; mutable started : bool
     ; mutable shutting_down : bool
@@ -41,7 +40,6 @@ module Async_io = struct
     ; select : t
     ; id : Task_id.t
     ; mutable watcher : Lev.Timer.t option
-    ; mutable ready : bool
     ; mutable status : status
     }
 

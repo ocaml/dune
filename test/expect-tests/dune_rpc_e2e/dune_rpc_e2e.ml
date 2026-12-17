@@ -158,11 +158,10 @@ let with_dune_watch ?watch_mode_args ?env f =
   let pid, run_server, server_stdout, server_stderr =
     run_server ?watch_mode_args ?env ~root_dir ()
   in
-  let+ res, (stdout, stderr) =
-    Fiber.fork_and_join
-      (fun () -> Fiber.fork_and_join_unit (fun () -> run_server) (fun () -> f pid))
-      (fun () -> Fiber.fork_and_join (fun () -> server_stdout) (fun () -> server_stderr))
-  in
+  let+ () = run_server
+  and+ res = Fiber.of_thunk (fun () -> f pid)
+  and+ stdout = server_stdout
+  and+ stderr = server_stderr in
   (* We wait until the tests finish to print stdout and stderr for determinism.
      But this has the disadvantage that the fiber above will not always
      terminate for failed tests. Thus, the output below will never be shown. *)
@@ -179,6 +178,14 @@ let config =
   ; print_ctrl_c_warning = false
   ; watch_exclusions = []
   }
+;;
+
+let rec wait_for_file path =
+  if Sys.file_exists path
+  then Fiber.return ()
+  else
+    let* () = Scheduler.sleep (Time.Span.of_secs 0.01) in
+    wait_for_file path
 ;;
 
 let run run =

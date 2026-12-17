@@ -736,11 +736,11 @@ let copy_file ~conf ?chmod ?(delete_dst_if_it_is_a_directory = false) ~src ~dst 
        (match replacement with
         | Up_to_date -> ()
         | Rename ->
-          Unix.rename (Path.to_string temp_file) (Path.to_string dst);
+          Fpath.rename_exn (Path.to_string temp_file) (Path.to_string dst);
           temp_file_was_renamed := true
         | Remove_directory_and_rename ->
           Path.rm_rf dst;
-          Unix.rename (Path.to_string temp_file) (Path.to_string dst);
+          Fpath.rename_exn (Path.to_string temp_file) (Path.to_string dst);
           temp_file_was_renamed := true);
        Fiber.return ())
     ~finally:(fun () ->

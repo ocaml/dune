@@ -237,27 +237,28 @@ let request_with_progress_exn client request arg =
       in
       ()
     and update () =
-      Client.Stream.next poller
-      >>= function
-      | None -> Fiber.return ()
-      | Some p ->
-        progress := p;
-        Console.Status_line.refresh ();
-        if !finished then Fiber.return () else update ()
+      if !finished
+      then Fiber.return ()
+      else
+        Client.Stream.next poller
+        >>= function
+        | None -> Fiber.return ()
+        | Some p ->
+          progress := p;
+          Console.Status_line.refresh ();
+          update ()
     in
     let section =
       Console.Status_line.add_section (Live (fun () -> pp_progress_status !progress))
     in
-    Fiber.finalize
+    Fiber.finalize_now
       (fun () ->
          Fiber.fork_and_join
            (fun () ->
               Fiber.finalize (fun () -> request_exn client request arg) ~finally:cancel)
            update
          >>| fst)
-      ~finally:(fun () ->
-        Console.Status_line.remove_section section;
-        Fiber.return ())
+      ~finally:(fun () -> Console.Status_line.remove_section section)
 ;;
 
 let fire_request_with_progress
@@ -332,10 +333,11 @@ let wrap_build_outcome_exn ~print_on_success build_outcome =
      | _ -> print_err_warn counts)
 ;;
 
-let build_file ~config ~lock_held_by builder path =
-  let target =
-    Dune_lang.Dep_conf.File
-      (Dune_lang.String_with_vars.make_text Loc.none (Path.to_string path))
+let build_files ~config ~lock_held_by builder paths =
+  let targets =
+    List.map paths ~f:(fun path ->
+      Dune_lang.Dep_conf.File
+        (Dune_lang.String_with_vars.make_text Loc.none (Path.to_string path)))
   in
   let open Fiber.O in
   fire_request_with_progress
@@ -345,6 +347,6 @@ let build_file ~config ~lock_held_by builder path =
     ~config
     builder
     Dune_rpc.Procedures.Public.build
-    (prepare_targets [ target ])
+    (prepare_targets targets)
   >>| wrap_build_outcome_exn ~print_on_success:false
 ;;

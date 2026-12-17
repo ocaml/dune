@@ -1,5 +1,4 @@
 open Stdune
-module List = ListLabels
 
 external ev_version : unit -> int * int = "lev_version"
 
@@ -233,6 +232,7 @@ module Loop = struct
   let backend t =
     let b = backend t in
     List.find Backend.all ~f:(fun backend -> Backend.Set.mem b backend)
+    |> Option.value_exn
   ;;
 
   external suspend : t -> unit = "lev_loop_suspend"
@@ -253,11 +253,8 @@ module type Watcher = sig
   val destroy : t -> unit
 end
 
-module Watcher (S : sig
-    type t
-  end) =
-struct
-  open S
+module Make_watcher () = struct
+  type t
 
   external is_active : t -> bool = "lev_watcher_is_active"
   external is_pending : t -> bool = "lev_watcher_is_pending"
@@ -298,11 +295,7 @@ module Io = struct
     end
   end
 
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external destroy : t -> unit = "lev_io_destroy"
   external fd : t -> Unix.file_descr = "lev_io_fd"
@@ -322,11 +315,7 @@ end
 let wrap_callback f t () = f t
 
 module Periodic = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external destroy : t -> unit = "lev_periodic_destroy"
 
@@ -355,11 +344,7 @@ module Periodic = struct
     match kind with
     | Custom rb -> create_custom f rb
     | Regular { offset; interval } ->
-      let interval =
-        match interval with
-        | None -> Time.Span.zero
-        | Some f -> f
-      in
+      let interval = Option.value interval ~default:Time.Span.zero in
       create_regular f offset interval
   ;;
 
@@ -368,11 +353,7 @@ module Periodic = struct
 end
 
 module Timer = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external create
     :  (t -> unit -> unit)
@@ -390,11 +371,7 @@ module Timer = struct
 end
 
 module Signal = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external stop : t -> Loop.t -> unit = "lev_signal_stop"
   external start : t -> Loop.t -> unit = "lev_signal_start"
@@ -404,11 +381,7 @@ module Signal = struct
 end
 
 module Child = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external stop : t -> Loop.t -> unit = "lev_child_stop"
   external start : t -> Loop.t -> unit = "lev_child_start"
@@ -446,11 +419,7 @@ module Child = struct
 end
 
 module Cleanup = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external stop : t -> Loop.t -> unit = "lev_cleanup_stop"
   external start : t -> Loop.t -> unit = "lev_cleanup_start"
@@ -460,11 +429,7 @@ module Cleanup = struct
 end
 
 module Stat = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external destroy : t -> unit = "lev_stat_destroy"
   external stop : t -> Loop.t -> unit = "lev_stat_stop"
@@ -480,11 +445,7 @@ module Stat = struct
 end
 
 module Embed = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external destroy : t -> unit = "lev_embed_destroy"
   external stop : t -> Loop.t -> unit = "lev_embed_stop"
@@ -507,11 +468,7 @@ module Embed = struct
 end
 
 module Idle = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external stop : t -> Loop.t -> unit = "lev_idle_stop"
   external start : t -> Loop.t -> unit = "lev_idle_start"
@@ -521,11 +478,7 @@ module Idle = struct
 end
 
 module Check = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external stop : t -> Loop.t -> unit = "lev_check_stop"
   external start : t -> Loop.t -> unit = "lev_check_start"
@@ -535,11 +488,7 @@ module Check = struct
 end
 
 module Async = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external stop : t -> Loop.t -> unit = "lev_async_stop"
   external start : t -> Loop.t -> unit = "lev_async_start"
@@ -551,11 +500,7 @@ module Async = struct
 end
 
 module Prepare = struct
-  type t
-
-  include Watcher (struct
-      type nonrec t = t
-    end)
+  include Make_watcher ()
 
   external stop : t -> Loop.t -> unit = "lev_prepare_stop"
   external start : t -> Loop.t -> unit = "lev_prepare_start"

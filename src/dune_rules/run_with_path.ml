@@ -116,37 +116,40 @@ module Windows_executables = struct
     let compound = metadata.Dune_engine.Process_metadata.compound in
     let prog_name = Path.basename prog in
     let parse_win32_prog_and_args prog =
-      Stdune.Io.with_file_in_exn ~binary:true prog ~f:(fun ic ->
+      Stdune.Io.with_file_in ~binary:true prog ~f:(fun ic ->
         match really_input_string ic 2 <> "#!" with
+        | exception End_of_file -> None, []
         | true -> None, []
         | false ->
           (* CR-someday: Limit how many bytes we read here? *)
-          let line = input_line ic in
-          let prog, args = parse_shebang_line line in
-          (match prog with
-           | None ->
-             User_error.raise
-               ?loc
-               ~compound
-               [ Pp.textf
-                   "Dune could not parse the shebang line in %s:"
-                   (Filename.to_string prog_name)
-               ; Pp.textf "  #!%s" line
-               ; Pp.textf
-                   "Dune currently only supports the following forms of shebang lines:"
-               ; Pp.textf "  #!/path/to/executable <argument>"
-               ; Pp.textf "  #!/path/to/env <executable>"
-               ; Pp.textf "  #!/path/to/env -S <executable> <arg1> <arg2> ..."
-               ; Pp.textf
-                   "If this is a valid shebang line that should be parsed by Dune, \
-                    please report upstream including the contents of the shebang line."
-               ]
-           | _ -> prog, args))
+          (match input_line ic with
+           | exception End_of_file -> None, []
+           | line ->
+             let prog, args = parse_shebang_line line in
+             (match prog with
+              | None ->
+                User_error.raise
+                  ?loc
+                  ~compound
+                  [ Pp.textf
+                      "Dune could not parse the shebang line in %s:"
+                      (Filename.to_string prog_name)
+                  ; Pp.textf "  #!%s" line
+                  ; Pp.textf
+                      "Dune currently only supports the following forms of shebang lines:"
+                  ; Pp.textf "  #!/path/to/executable <argument>"
+                  ; Pp.textf "  #!/path/to/env <executable>"
+                  ; Pp.textf "  #!/path/to/env -S <executable> <arg1> <arg2> ..."
+                  ; Pp.textf
+                      "If this is a valid shebang line that should be parsed by Dune, \
+                       please report upstream including the contents of the shebang \
+                       line."
+                  ]
+              | _ -> prog, args)))
     in
     match parse_win32_prog_and_args prog with
-    | (exception Sys_error _) | (exception End_of_file) -> prog, args
-    | None, _ -> prog, args
-    | Some cmd, extra_args ->
+    | Error (`Not_found | `Is_a_dir | `Other _) | Ok (None, _) -> prog, args
+    | Ok (Some cmd, extra_args) ->
       (match Bin.which ~path cmd with
        | None ->
          User_error.raise

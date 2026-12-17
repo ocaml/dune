@@ -28,11 +28,11 @@ module Progress_indicator = struct
     end
 
     type t =
-      { lockdir_path : Path.t
+      { lock_dir : Workspace.Lock_dir.t
       ; state : State.t option ref
       }
 
-    let create lockdir_path = { lockdir_path; state = ref None }
+    let create lock_dir = { lock_dir; state = ref None }
   end
 
   (* The progress indicator for the entire lock operation, which may
@@ -42,10 +42,12 @@ module Progress_indicator = struct
   let pp (t : t) =
     (* Only display the first non-done lockdir state, since the status
        line can only consist of a single line. *)
-    List.find_map t ~f:(fun { Per_lockdir.lockdir_path; state } ->
+    List.find_map t ~f:(fun { Per_lockdir.lock_dir; state } ->
       Option.map !state ~f:(fun state ->
         Pp.concat
-          [ Pp.textf "Locking %s: " (Path.to_string_maybe_quoted lockdir_path)
+          [ Pp.textf
+              "Locking %s: "
+              (Path.to_string_maybe_quoted (Workspace.Lock_dir.path lock_dir))
           ; Per_lockdir.State.pp state
           ]))
     |> Option.value ~default:Pp.nop
@@ -61,6 +63,8 @@ let user_lock_dir_path path =
   | External e -> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir e |> Path.source
 ;;
 
+module Platforms_map = Map.Make (Solver_env.Variables.Set)
+
 let summary_message
       ~portable_lock_dir
       ~lock_dir_path
@@ -69,56 +73,38 @@ let summary_message
   =
   if portable_lock_dir
   then (
-    let pkgs_by_platform = Lock_dir.Packages.pkgs_by_platform lock_dir.packages in
-    let opam_package_of_pkg (pkg : Lock_dir.Pkg.t) =
-      OpamPackage.create
-        (Dune_pkg.Package_name.to_opam_package_name pkg.info.name)
-        (Dune_pkg.Package_version.to_opam_package_version pkg.info.version)
-    in
-    let pkgs_by_opam_package =
+    let pkgs_by_platforms =
       Lock_dir.Packages.to_pkg_list lock_dir.packages
-      |> List.map ~f:(fun pkg -> opam_package_of_pkg pkg, pkg)
-      |> OpamPackage.Map.of_list
+      |> List.map ~f:(fun (pkg : Lock_dir.Pkg.t) ->
+        Solver_env.Variables.Set.of_list pkg.enabled_on_platforms, pkg)
+      |> Platforms_map.of_list_multi
     in
-    let opam_package_to_pkg opam_package =
-      OpamPackage.Map.find opam_package pkgs_by_opam_package
-    in
-    let opam_package_sets_by_platform =
-      Solver_env.Variables.Map.map pkgs_by_platform ~f:(fun pkgs ->
-        List.map pkgs ~f:opam_package_of_pkg |> OpamPackage.Set.of_list)
+    let all_platforms =
+      let _, solved_for_platforms = lock_dir.solved_for_platforms in
+      Solver_env.Variables.Set.of_list solved_for_platforms
     in
     let common_packages =
-      Solver_env.Variables.Map.values opam_package_sets_by_platform
-      |> List.reduce ~f:OpamPackage.Set.inter
-      |> Option.value ~default:OpamPackage.Set.empty
-    in
-    let pp_package_set package_set =
-      if OpamPackage.Set.is_empty package_set
-      then Pp.tag User_message.Style.Warning @@ Pp.text "(none)"
-      else (
-        let pkgs =
-          OpamPackage.Set.elements package_set |> List.map ~f:opam_package_to_pkg
-        in
-        Pkg_common.pp_packages pkgs)
-    in
-    let uncommon_packages_by_platform =
-      Solver_env.Variables.Map.map opam_package_sets_by_platform ~f:(fun package_set ->
-        OpamPackage.Set.diff package_set common_packages)
-      |> Solver_env.Variables.Map.filteri ~f:(fun _ package_set ->
-        not (OpamPackage.Set.is_empty package_set))
+      match Platforms_map.find pkgs_by_platforms all_platforms with
+      | None | Some [] -> Pp.tag User_message.Style.Warning @@ Pp.text "(none)"
+      | Some pkgs -> Pkg_common.pp_packages pkgs
     in
     let maybe_uncommon_packages =
-      if Solver_env.Variables.Map.is_empty uncommon_packages_by_platform
-      then []
-      else
+      match
+        Platforms_map.remove pkgs_by_platforms all_platforms |> Platforms_map.to_list
+      with
+      | [] -> []
+      | uncommon_packages ->
         Pp.nop
         :: Pp.text "Additionally, some packages will only be built on specific platforms."
-        :: (Solver_env.Variables.Map.to_list uncommon_packages_by_platform
-            |> List.concat_map ~f:(fun (platform, packages) ->
-              [ Pp.nop
-              ; Pp.concat [ Solver_env.Variables.pp_oneline platform; Pp.text ":" ]
-              ; pp_package_set packages
-              ]))
+        :: List.concat_map uncommon_packages ~f:(fun (platforms, pkgs) ->
+          [ Pp.nop
+          ; Pp.concat
+              [ Solver_env.Variables.Set.to_list platforms
+                |> Pp.concat_map ~sep:Pp.newline ~f:Solver_env.Variables.pp_oneline
+              ; Pp.text ":"
+              ]
+          ; Pkg_common.pp_packages pkgs
+          ])
     in
     Pp.tag
       User_message.Style.Success
@@ -127,7 +113,7 @@ let summary_message
          (Path.to_string_maybe_quoted (user_lock_dir_path lock_dir_path)))
     :: Pp.nop
     :: Pp.text "Dependencies common to all supported platforms:"
-    :: pp_package_set common_packages
+    :: common_packages
     :: (maybe_uncommon_packages @ maybe_perf_stats))
   else
     Pp.tag
@@ -159,7 +145,7 @@ let pp_solve_error (message, platforms) =
 ;;
 
 let solve_lock_dir
-      workspace
+      (workspace : Workspace.t)
       ~dune_version
       ~local_packages
       ~project_pins
@@ -167,34 +153,33 @@ let solve_lock_dir
       ~portable_lock_dir
       version_preference
       solver_env_from_current_system
-      lock_dir_path
+      (lock_dir : Workspace.Lock_dir.t)
       progress_state
   =
   let open Fiber.O in
-  let lock_dir = Workspace.find_lock_dir workspace lock_dir_path in
-  let project_pins, solve_for_platforms =
-    match lock_dir with
-    | None -> project_pins, Solver_env.Variables.popular_platform_envs
-    | Some lock_dir ->
-      let workspace =
-        Pin.DB.Workspace.of_stanza workspace.pins
-        |> Pin.DB.Workspace.extract ~names:lock_dir.pins
-      in
-      Pin.DB.combine_exn workspace project_pins, lock_dir.solve_for_platforms
+  let lock_dir_path = Workspace.Lock_dir.path lock_dir in
+  let project_pins =
+    let workspace =
+      Pin.DB.Workspace.of_stanza workspace.pins
+      |> Pin.DB.Workspace.extract ~names:lock_dir.pins
+    in
+    Pin.DB.combine_exn workspace project_pins
   in
   let solver_env =
     Workspace.Lock_dir.combined_solver_env
-      lock_dir
+      (Some lock_dir)
       ~dune_version
-      ~current_system:solver_env_from_current_system
+      ~current_system:(Some solver_env_from_current_system)
   in
   let solve_for_platforms =
-    let solver_env_from_context =
-      Option.bind lock_dir ~f:(fun lock_dir -> lock_dir.solver_env)
-    in
     match portable_lock_dir with
     | true ->
-      (match solver_env_from_context with
+      let solve_for_platforms =
+        match lock_dir.solve_for_platforms with
+        | Some platforms -> platforms
+        | None -> Solver_env.Variables.popular_platform_envs
+      in
+      (match lock_dir.solver_env with
        | Some solver_env_from_context ->
          List.map solve_for_platforms ~f:(fun platform_env ->
            Solver_env.Variables.extend solver_env_from_context platform_env)
@@ -212,7 +197,7 @@ let solve_lock_dir
     := Some (Progress_indicator.Per_lockdir.State.Updating_repos repo_names);
     Dune_pkg.Opam_repo.resolve_repositories
       ~available_repos:repo_map
-      ~repositories:(repositories_of_lock_dir workspace ~lock_dir_path)
+      ~repositories:lock_dir.repositories
   in
   let* pins = Pin.Project.resolve project_pins in
   let time_solve_start = Time.now () in
@@ -229,14 +214,13 @@ let solve_lock_dir
       ~platform_overlays
       (Pkg_common.Version_preference.choose
          ~from_arg:version_preference
-         ~from_context:
-           (Option.bind lock_dir ~f:(fun lock_dir -> lock_dir.version_preference)))
+         ~from_context:lock_dir.version_preference)
       repos
       ~pins
       ~local_packages:
         (Package_name.Map.map local_packages ~f:Dune_pkg.Local_package.for_solver)
-      ~constraints:(constraints_of_workspace workspace ~lock_dir_path)
-      ~selected_depopts:(depopts_of_workspace workspace ~lock_dir_path)
+      ~constraints:lock_dir.constraints
+      ~selected_depopts:(List.map lock_dir.depopts ~f:snd)
       ~portable_lock_dir
   in
   match result with
@@ -306,18 +290,20 @@ let solve
        Fiber.finalize_now
          ~finally:(fun () -> Console.Status_line.remove_overlay overlay)
          (fun () ->
-            Fiber.parallel_map progress_indicator ~f:(fun { lockdir_path; state } ->
-              solve_lock_dir
-                workspace
-                ~dune_version
-                ~local_packages
-                ~project_pins
-                ~print_perf_stats
-                ~portable_lock_dir
-                version_preference
-                solver_env_from_current_system
-                lockdir_path
-                state))
+            Fiber.parallel_map
+              progress_indicator
+              ~f:(fun { Progress_indicator.Per_lockdir.lock_dir; state } ->
+                solve_lock_dir
+                  workspace
+                  ~dune_version
+                  ~local_packages
+                  ~project_pins
+                  ~print_perf_stats
+                  ~portable_lock_dir
+                  version_preference
+                  solver_env_from_current_system
+                  lock_dir
+                  state))
      in
      List.partition_map result ~f:Result.to_either
    in
@@ -366,8 +352,7 @@ let project_pins =
 
 let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir =
   let open Fiber.O in
-  let* solver_env_from_current_system =
-    poll_solver_env_from_current_system () >>| Option.some
+  let* solver_env_from_current_system = poll_solver_env_from_current_system ()
   and* workspace, dune_version, local_packages, project_pins =
     Memo.run
     @@
@@ -380,7 +365,7 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
   in
   let lock_dirs =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
-    |> List.map ~f:Path.source
+    |> List.map ~f:(fun path -> Workspace.lock_dir workspace (Path.source path))
   in
   solve
     workspace

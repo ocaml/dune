@@ -27,6 +27,7 @@ end
 module Session = Rpc.Server.Session
 module Handler = Rpc.Server.Handler
 module Workspace = Source.Workspace
+module Source_tree = Source.Source_tree
 module Source = Rpc.Long_poll.Source
 module Csexp_rpc = Rpc.Csexp_rpc
 
@@ -82,7 +83,11 @@ module Rule_plugin = struct
     | None -> Fiber.return ()
     | Some t ->
       (match t.status with
-       | Initialized | Closed -> Session.close session
+       | Initialized -> Session.close session
+       | Closed ->
+         Code_error.raise
+           "closed rule plugin still registered"
+           [ "id", Dune_rpc.Id.to_dyn t.id ]
        | Starting ->
          t.status <- Initialized;
          Fiber.Ivar.fill t.initialized (Some session))
@@ -90,15 +95,12 @@ module Rule_plugin = struct
 end
 
 module Clients = struct
-  type entry = { session : unit Session.Stage1.t }
-  type t = entry Session.Id.Map.t
+  type t = unit Session.Stage1.t Session.Id.Map.t
 
   let empty = Session.Id.Map.empty
 
   let add_session t (session : _ Session.Stage1.t) =
-    let id = Session.Stage1.id session in
-    let result = { session } in
-    Session.Id.Map.add_exn t id result
+    Session.Id.Map.add_exn t (Session.Stage1.id session) session
   ;;
 
   let remove_session t (session : _ Session.Stage1.t) =
@@ -112,15 +114,15 @@ module Clients = struct
     Session.Stage1.to_dyn Dyn.unit
     |> Repr.abstract
     |> Repr.list
-    |> Repr.view ~to_:(fun t ->
-      Session.Id.Map.values t |> List.map ~f:(fun { session } -> session))
+    |> Repr.view ~to_:Session.Id.Map.values
   ;;
 end
 
-type server =
+type t =
   { lifecycle : Rpc.Server.Lifecycle.t option
   ; action_runner : Action_runner.t option
   ; watch_mode : Watch_mode_config.t
+  ; build : build
   ; mutable clients : Clients.t
   }
 
@@ -129,12 +131,7 @@ let repr =
 ;;
 
 let to_dyn = Repr.to_dyn repr
-let current : server option ref = ref None
-
-type t =
-  { server : server
-  ; build : build
-  }
+let current : t option ref = ref None
 
 let () =
   Debug.register ~name:"rpc" (fun () ->
@@ -144,15 +141,16 @@ let () =
 ;;
 
 let stop (t : t) =
-  Fiber.fork_and_join_unit
-    (fun () ->
-       match t.server.action_runner with
-       | None -> Fiber.return ()
-       | Some runner -> Action_runner.stop runner)
-    (fun () ->
-       match t.server.lifecycle with
-       | None -> Fiber.return ()
-       | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle)
+  let+ () =
+    match t.action_runner with
+    | None -> Fiber.return ()
+    | Some runner -> Action_runner.stop runner
+  and+ () =
+    match t.lifecycle with
+    | None -> Fiber.return ()
+    | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle
+  in
+  ()
 ;;
 
 let current_errors () =
@@ -168,16 +166,15 @@ let diff_map_entry ~on_add ~on_remove last now =
   | Some _, Some _ | None, None -> None
 ;;
 
+let raise_invalid_request message =
+  raise
+    (Dune_rpc.Response.Error.E
+       (Dune_rpc.Response.Error.create ~kind:Invalid_request ~message ()))
+;;
+
 let submit_build_request t session request_id kind =
   match t.build with
-  | Disabled ->
-    let error =
-      Dune_rpc.Response.Error.create
-        ~kind:Invalid_request
-        ~message:"Build requests require a watch-mode server."
-        ()
-    in
-    raise (Dune_rpc.Response.Error.E error)
+  | Disabled -> raise_invalid_request "Build requests require a watch-mode server."
   | Enabled { build_loop; build_action } ->
     Build_loop.submit_rpc_request
       build_loop
@@ -201,15 +198,13 @@ let cancel_all_build_requests t =
   | Enabled { build_loop; _ } -> Build_loop.cancel_all_rpc_requests build_loop
 ;;
 
-let handler (t : t Fdecl.t) : unit Handler.t =
+let handler (t : t) : unit Handler.t =
   let on_init session (_ : Initialize.Request.t) =
-    let t = Fdecl.get t in
-    t.server.clients <- Clients.add_session t.server.clients session;
+    t.clients <- Clients.add_session t.clients session;
     Fiber.return ()
   in
   let on_terminate session =
-    let t = Fdecl.get t in
-    t.server.clients <- Clients.remove_session t.server.clients session;
+    t.clients <- Clients.remove_session t.clients session;
     cancel_build_requests_for_session t session
   in
   let rpc =
@@ -320,7 +315,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
         |> Running_jobs.Id.Map.cardinal
       in
       let goals, run, started_at =
-        match (Fdecl.get t).build with
+        match t.build with
         | Disabled -> 0, None, None
         | Enabled { build_loop; _ } ->
           ( Build_loop.goals_count build_loop
@@ -357,7 +352,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   let () = Handler.implement_request rpc Procedures.Public.ping (fun _ -> Fiber.return) in
   let implement_build_request decl ~f =
     let handler session request_id input =
-      let+ outcome = submit_build_request (Fdecl.get t) session request_id (f input) in
+      let+ outcome = submit_build_request t session request_id (f input) in
       match outcome with
       | Success -> Dune_rpc.Build_outcome_with_diagnostics.Success
       | Failure ->
@@ -376,8 +371,20 @@ let handler (t : t Fdecl.t) : unit Handler.t =
     Handler.implement_request_with_id rpc decl handler
   in
   let () =
+    (* Hardcoding the version is sufficient because this command is unstable and
+       is currently only used by tests. *)
+    let dep_parser = Dune_lang.Dep_conf.command_line_parser ~stanza_version:(3, 0) in
+    let parse_build_arg s =
+      Dune_lang.Decoder.parse
+        dep_parser
+        Univ_map.empty
+        (Dune_lang.Parser.parse_string
+           ~fname:"dune rpc"
+           ~mode:Dune_lang.Parser.Mode.Single
+           s)
+    in
     implement_build_request Procedures.Public.build ~f:(fun targets ->
-      let targets = List.map targets ~f:Dune_rules_rpc.parse_build_arg in
+      let targets = List.map targets ~f:parse_build_arg in
       Build targets)
   in
   let () =
@@ -392,7 +399,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
         |> Dune_lang.String_with_vars.make_text Loc.none
       in
       submit_build_request
-        (Fdecl.get t)
+        t
         session
         request_id
         (Build [ Dune_lang.Dep_conf.Alias_rec alias ])
@@ -415,8 +422,7 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let f _ () =
-      let t = Fdecl.get t in
-      match t.server.watch_mode with
+      match t.watch_mode with
       | No -> Fiber.return `Not_in_watch_mode
       | Yes _ ->
         let+ () =
@@ -430,9 +436,8 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let f session request_id () =
-      let t = Fdecl.get t in
       let open Decl.Queue_overflow in
-      match t.server.watch_mode, t.build with
+      match t.watch_mode, t.build with
       | No, _ | Yes _, Disabled -> Fiber.return Not_in_watch_mode
       | Yes _, Enabled { build_loop; _ } ->
         let* () = Build_loop.simulate_file_watcher_queue_overflow build_loop in
@@ -445,31 +450,24 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   in
   let () =
     let shutdown _ () =
-      let t = Fdecl.get t in
-      let terminate_sessions () =
-        Fiber.fork_and_join_unit
-          (fun () -> cancel_all_build_requests t)
-          (fun () ->
-             Clients.to_list t.server.clients
-             |> Fiber.parallel_iter ~f:(fun (_, (entry : Clients.entry)) ->
-               Session.Stage1.close entry.session))
+      let+ () =
+        let+ () = cancel_all_build_requests t
+        and+ () =
+          Clients.to_list t.clients
+          |> Fiber.parallel_iter ~f:(fun (_, session) -> Session.Stage1.close session)
+        and+ () = stop t in
+        ()
       in
-      let shutdown () =
-        let* () = stop t in
-        Scheduler.shutdown `Ok;
-        Fiber.return ()
-      in
-      Fiber.fork_and_join_unit terminate_sessions shutdown
+      Scheduler.shutdown `Ok
     in
     Handler.implement_notification rpc Procedures.Public.shutdown shutdown
   in
   let () =
     let f _ () =
-      let t = Fdecl.get t in
       let clients =
-        Clients.to_list_map t.server.clients ~f:(fun _id (entry : Clients.entry) ->
-          ( Initialize.Request.id (Session.Stage1.initialize entry.session)
-          , match Session.Stage1.menu entry.session with
+        Clients.to_list_map t.clients ~f:(fun _id session ->
+          ( Initialize.Request.id (Session.Stage1.initialize session)
+          , match Session.Stage1.menu session with
             | None -> Status.Menu.Uninitialized
             | Some menu -> Menu (Dune_rpc.Menu.to_list menu) ))
       in
@@ -531,14 +529,41 @@ let handler (t : t Fdecl.t) : unit Handler.t =
     Handler.implement_request rpc Procedures.Public.promote f
   in
   let () =
+    let f _ () =
+      Diff_promotion.pending ()
+      |> List.map ~f:(fun (op : Diff_promotion.op) ->
+        match op with
+        | File file ->
+          { Dune_rpc.Pending_promotion.source =
+              Path.to_absolute_filename (Path.source (Diff_promotion.File.source file))
+          ; correction =
+              Some (Path.to_absolute_filename (Diff_promotion.File.correction_file file))
+          ; kind = `File
+          }
+        | Create_directory dir ->
+          { Dune_rpc.Pending_promotion.source =
+              Path.to_absolute_filename (Path.source dir)
+          ; correction = None
+          ; kind = `Create_directory
+          }
+        | Delete (_, path) ->
+          { Dune_rpc.Pending_promotion.source =
+              Path.to_absolute_filename (Path.source path)
+          ; correction = None
+          ; kind = `Delete
+          })
+      |> Fiber.return
+    in
+    Handler.implement_request rpc Procedures.Public.pending_promotions f
+  in
+  let () =
     let f _ () = Fiber.return Path.Build.(to_string root) in
     Handler.implement_request rpc Procedures.Public.build_dir f
   in
   let () =
     let f _ () =
-      let t = Fdecl.get t in
       let watch_mode =
-        match t.server.watch_mode with
+        match t.watch_mode with
         | No -> `None
         | Yes Eager -> `Eager
         | Yes Passive -> `Passive
@@ -551,8 +576,8 @@ let handler (t : t Fdecl.t) : unit Handler.t =
       in
       let stop_on_first_error = !Clflags.stop_on_first_error in
       let clients =
-        Clients.to_list_map t.server.clients ~f:(fun _id (entry : Clients.entry) ->
-          Initialize.Request.id (Session.Stage1.initialize entry.session)
+        Clients.to_list_map t.clients ~f:(fun _id session ->
+          Initialize.Request.id (Session.Stage1.initialize session)
           |> Dune_rpc.Id.to_sexp
           |> Sexp.to_string)
       in
@@ -585,46 +610,43 @@ let handler (t : t Fdecl.t) : unit Handler.t =
   let () =
     let f _ n =
       if n < 1
-      then (
-        let error =
-          Dune_rpc.Response.Error.create
-            ~kind:Invalid_request
-            ~message:(Printf.sprintf "Invalid concurrency %d: must be at least 1." n)
-            ()
-        in
-        raise (Dune_rpc.Response.Error.E error));
+      then
+        raise_invalid_request
+          (Printf.sprintf "Invalid concurrency %d: must be at least 1." n);
       let+ () = Scheduler.set_concurrency n in
       Scheduler.concurrency ()
     in
     Handler.implement_request rpc Procedures.Public.set_concurrency f
   in
+  let () =
+    let f _ (path, `Contents contents) =
+      let+ version =
+        Memo.run
+          (let open Memo.O in
+           let source_path = For_handlers.source_path_of_string path in
+           let+ dir = Source_tree.nearest_dir source_path in
+           let project = Source_tree.Dir.project dir in
+           Dune_lang.Dune_project.dune_version project)
+      in
+      Dune_lang.Format.format_string ~version contents
+    in
+    Handler.implement_request rpc Procedures.Public.format_dune_file f
+  in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
-  Dune_rules_rpc.register rpc;
   rpc
 ;;
 
 let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
   Global_lock.lock_exn ();
-  let t = Fdecl.create Dyn.opaque in
   let socket_file = Where.rpc_socket_file () in
   Fpath.unlink_no_err (Path.Build.to_string socket_file);
   let lifecycle =
     try
-      let handler = Rpc.Server.make (handler t)
-      and server =
-        Path.mkdir_p (Path.build (Path.Build.parent_exn socket_file));
+      Path.mkdir_p (Path.build (Path.Build.parent_exn socket_file));
+      let server =
         match Csexp_rpc.Server.create [ Where.to_socket where ] ~backlog:100 with
-        | Ok s ->
-          (match where with
-           | `Ip _ ->
-             Io.write_file_exn
-               ~atomic:true
-               (Path.build socket_file)
-               (Where.to_string where)
-           | `Unix _ -> ());
-          at_exit (fun () -> Fpath.unlink_no_err (Path.Build.to_string socket_file));
-          s
+        | Ok s -> s
         | Error `Already_in_use ->
           User_error.raise
             [ Pp.textf
@@ -633,7 +655,25 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
                 (Path.Build.to_string_maybe_quoted (Where.rpc_socket_file ()))
             ]
       in
-      Some (Rpc.Server.Lifecycle.create ~handler ~root ~where ~registry ~server)
+      let ok = ref false in
+      Exn.protect
+        ~finally:(fun () ->
+          if not !ok
+          then (
+            Csexp_rpc.Server.close_unserved server;
+            Fpath.unlink_no_err (Path.Build.to_string socket_file)))
+        ~f:(fun () ->
+          (match where with
+           | `Ip _ ->
+             Io.write_file_exn
+               ~atomic:true
+               (Path.build socket_file)
+               (Where.to_string where)
+           | `Unix _ -> ());
+          let lifecycle = Rpc.Server.Lifecycle.create ~root ~where ~registry ~server in
+          ok := true;
+          at_exit (fun () -> Fpath.unlink_no_err (Path.Build.to_string socket_file));
+          Some lifecycle)
     with
     | Unix.Unix_error (error, syscall, _) when not required ->
       Log.info
@@ -641,21 +681,20 @@ let create ~registry ~root ~build ~where ~action_runner ~required watch_mode =
         [ "syscall", Dyn.string syscall; "error", Dyn.string (Unix.error_message error) ];
       None
   in
-  let server = { lifecycle; action_runner; watch_mode; clients = Clients.empty } in
-  let res = { server; build } in
-  current := Some server;
-  Fdecl.set t res;
-  res
+  let t = { lifecycle; action_runner; watch_mode; build; clients = Clients.empty } in
+  current := Some t;
+  t
 ;;
 
 let run t =
-  Fiber.fork_and_join_unit
-    (fun () ->
-       match t.server.lifecycle with
-       | None -> Fiber.return ()
-       | Some lifecycle -> Rpc.Server.Lifecycle.run lifecycle)
-    (fun () ->
-       match t.server.action_runner with
-       | None -> Fiber.return ()
-       | Some runner -> Action_runner.run runner)
+  let+ () =
+    match t.lifecycle with
+    | None -> Fiber.return ()
+    | Some lifecycle -> Rpc.Server.Lifecycle.run lifecycle (Rpc.Server.make (handler t))
+  and+ () =
+    match t.action_runner with
+    | None -> Fiber.return ()
+    | Some runner -> Action_runner.run runner
+  in
+  ()
 ;;

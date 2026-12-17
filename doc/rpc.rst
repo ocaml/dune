@@ -30,10 +30,11 @@ We provide a client library ``dune-rpc`` to make it easy to write clients. The
 library has a versioned interface and we guarantee to maintain its stability.
 The library documentation describes the guarantees in more detail.
 
-RPC clients written with this library are guaranteed to work for all versions of
-the RPC server greater than it. In other words, a client using version ``X``
-will work with all servers ``>= X``. However, it will not work with any servers
-``< X``.
+At session startup, the client and server negotiate the highest mutually
+supported version for each RPC procedure. Clients can therefore communicate with
+both newer and older servers for any procedure version both sides support;
+calling a procedure or version the peer does not support returns a
+``Version_error.t`` when preparing the request or notification.
 
 The library contains a client implementation parameterised over a concurrency
 monad. The ``dune-rpc-lwt`` package provides an instantiation of the RPC client

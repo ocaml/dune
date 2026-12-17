@@ -358,8 +358,8 @@ let%expect_test "csexp server stop rejects new connections" =
          let* outcome =
            match res with
            | Error _ ->
-             Client.stop client;
-             Fiber.return "connect failed"
+             let+ () = Client.stop client in
+             "connect failed"
            | Ok session ->
              let+ () = Session.close session in
              "connected"
@@ -382,7 +382,7 @@ let%expect_test "csexp client stop does not close an active session" =
     Fiber.fork_and_join_unit
       (fun () ->
          let* session = Client.connect_exn client in
-         Client.stop client;
+         let* () = Client.stop client in
          let* () = Scheduler.sleep (Time.Span.of_secs 0.1) in
          (match Fiber.Ivar.peek server_read with
           | Some () -> ()
@@ -418,4 +418,134 @@ let%expect_test "csexp server stop after serve releases tcp port" =
   stop_server server;
   print_endline "rebound";
   [%expect {| rebound |}]
+;;
+
+let%expect_test "csexp session handles malformed syntax" =
+  let test_malformed payload =
+    let run () =
+      let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+      let fd = Fd.unsafe_of_unix_file_descr fd1 in
+      let session = Session.of_fd fd in
+      let* res = Fiber.collect_errors (fun () -> Session.read session) in
+      (match res with
+       | Ok None -> printfn "%S -> Ok None (closed=%b)" payload (Fd.is_closed fd)
+       | Ok (Some sexp) -> printfn "%S -> Ok (Some %s)" payload (Csexp.to_string sexp)
+       | Error exns ->
+         List.iter exns ~f:(fun { Exn_with_backtrace.exn; _ } ->
+           printfn
+             "%S -> raised %s (closed=%b)"
+             payload
+             (Printexc.to_string exn)
+             (Fd.is_closed fd)));
+      let+ () = Session.close session in
+      Unix.close fd2
+    in
+    run_scheduler run
+  in
+  let old_verbose = !Log.verbose in
+  Exn.protect
+    ~f:(fun () ->
+      Log.verbose := true;
+      test_malformed ")";
+      test_malformed "x")
+    ~finally:(fun () -> Log.verbose := old_verbose);
+  [%expect
+    {|
+    Warning: malformed csexp rpc packet id: 5 error: "Csexp.Make(Sexp).Parser.Parse_error(\"right parenthesis without matching left parenthesis\")"
+    ")" -> Ok None (closed=true)
+    Warning: malformed csexp rpc packet id: 6 error: "Csexp.Make(Sexp).Parser.Parse_error(\"invalid character 'x', expected '(', ')' or '0'..'9'\")"
+    "x" -> Ok None (closed=true)
+    |}]
+;;
+
+let fill_send_buffer fd =
+  Unix.set_nonblock fd;
+  let chunk = Bytes.make 65536 'x' in
+  let rec loop () =
+    match Unix.single_write fd chunk 0 (Bytes.length chunk) with
+    | _ -> loop ()
+    | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> ()
+  in
+  loop ()
+;;
+
+let%expect_test "csexp session concurrent write racing with close" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    fill_send_buffer fd1;
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let probe = ref None in
+    let write msg = Session.write session [ Atom msg ] in
+    let close () =
+      let+ () = Session.close session in
+      let p1, p2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      Unix.set_nonblock p2;
+      probe := Some (p1, p2)
+    in
+    let* results, () =
+      Fiber.fork_and_join
+        (fun () -> Fiber.parallel_map [ "first"; "second"; "third" ] ~f:write)
+        close
+    in
+    let leaked_write =
+      match !probe with
+      | None -> false
+      | Some (p1, p2) ->
+        let buf = Bytes.create 64 in
+        let leaked =
+          match Unix.read p2 buf 0 (Bytes.length buf) with
+          | n -> n > 0
+          | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> false
+        in
+        Unix.close p1;
+        Unix.close p2;
+        leaked
+    in
+    Unix.close fd2;
+    printfn "any write succeeded: %b" (List.exists results ~f:Result.is_ok);
+    printfn "wrote to reused fd: %b" leaked_write;
+    Fiber.return ()
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    any write succeeded: false
+    wrote to reused fd: false
+    |}]
+;;
+
+let%expect_test "csexp server stop racing with accept does not yield session" =
+  let run () =
+    let server = server (ADDR_INET (Unix.inet_addr_loopback, 0)) in
+    let* sessions = Server.serve server in
+    let addr = Csexp_rpc.Server.listening_address server |> List.hd in
+    let accepted_after_stop = ref false in
+    let client_fd = Unix.socket ~cloexec:true Unix.PF_INET Unix.SOCK_STREAM 0 in
+    let* () =
+      Fiber.finalize
+        ~finally:(fun () ->
+          Unix.close client_fd;
+          Fiber.return ())
+        (fun () ->
+           let+ () =
+             let* session = Fiber.Stream.In.read sessions in
+             match session with
+             | None -> Fiber.return ()
+             | Some session ->
+               accepted_after_stop := true;
+               Session.close session
+           and+ () =
+             let* () = Fiber.return () in
+             Unix.connect client_fd addr;
+             Unix.sleepf 0.05;
+             Server.stop server
+           in
+           ())
+    in
+    printfn "accepted after stop: %b" !accepted_after_stop;
+    Fiber.return ()
+  in
+  run_scheduler run;
+  [%expect {| accepted after stop: false |}]
 ;;

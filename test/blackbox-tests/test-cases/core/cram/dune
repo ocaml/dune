@@ -22,6 +22,7 @@
 
 (cram
  (applies_to hg-access.t)
+ (runtest_alias false)
  (enabled_if %{bin-available:hg}))
 
 (cram

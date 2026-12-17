@@ -341,3 +341,23 @@ module Server_info : sig
   val equal : t -> t -> bool
   val sexp : t Conv.value
 end
+
+module Pending_promotion : sig
+  type kind =
+    [ `File
+    | `Create_directory
+    | `Delete
+    ]
+
+  type t =
+    { source : string
+    ; correction : string option
+    ; kind : kind
+    }
+
+  val source : t -> string
+  val correction : t -> string option
+  val kind : t -> kind
+  val sexp : t Conv.value
+  val to_dyn : t -> Dyn.t
+end

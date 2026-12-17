@@ -60,6 +60,9 @@ rule address = parse
     | eof {
         fail lexbuf "address expected"
       }
+    | _ as ch {
+        fail lexbuf "invalid character %C" ch
+      }
 
 and check_eof = parse
     | eof { () }

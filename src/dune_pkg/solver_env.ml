@@ -189,6 +189,13 @@ module Variables = struct
     remove_all_except t Package_variable_name.platform_specific
   ;;
 
+  let default_platform t =
+    remove_all_except
+      t
+      (Package_variable_name.Set.of_list
+         [ Package_variable_name.arch; Package_variable_name.os ])
+  ;;
+
   let popular_platform_envs =
     let make ~os ~arch ~os_distribution ~os_family () =
       let env = empty in

@@ -9,6 +9,11 @@ module Staged = struct
   type 'payload notification = { encode : 'payload -> Call.t }
 end
 
+type registered_procedures =
+  { requests : (Method.Name.t * Method.Version.t list) list
+  ; notifications : (Method.Name.t * Method.Version.t list) list
+  }
+
 module type S = sig
   type 'a fiber
 
@@ -39,11 +44,11 @@ module type S = sig
 
     val to_handler
       :  'state t
-      -> session_version:('state -> Version.t)
+      -> session_version:Version.t
       -> menu:Menu.t
       -> 'state Handler.t
 
-    type registered_procedures =
+    type nonrec registered_procedures = registered_procedures =
       { requests : (Method.Name.t * Method.Version.t list) list
       ; notifications : (Method.Name.t * Method.Version.t list) list
       }

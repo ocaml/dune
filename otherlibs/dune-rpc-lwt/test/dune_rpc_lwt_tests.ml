@@ -777,3 +777,170 @@ let%expect_test "V1 build, runtest, promote_many, and running_jobs" =
     success
     |}]
 ;;
+
+let%expect_test "Fiber.fork_and_join_unit runs left when right raises synchronously" =
+  let left_ran = ref false in
+  let err =
+    Lwt_main.run
+      (Lwt.catch
+         (fun () ->
+            Dune_rpc_lwt.V1.Private.Fiber.fork_and_join_unit
+              (fun () ->
+                 let+ () = Lwt.pause () in
+                 left_ran := true)
+              (fun () -> failwith "sync boom"))
+         (function
+           | Failure msg -> Lwt.return msg
+           | exn -> Lwt.fail exn))
+  in
+  printfn "left_ran=%b err=%s" !left_ran err;
+  [%expect {| left_ran=true err=sync boom |}]
+;;
+
+let%expect_test "Fiber.Ivar is not poisoned when a waiter is cancelled" =
+  let module Ivar = Dune_rpc_lwt.V1.Private.Fiber.Ivar in
+  let res =
+    Lwt_main.run
+      (let ivar = Ivar.create () in
+       let* _ = Lwt.pick [ Ivar.read ivar; Lwt.return "picked" ] in
+       Lwt.catch
+         (fun () ->
+            let* () = Ivar.fill ivar "value" in
+            Ivar.read ivar)
+         (function
+           | Lwt.Canceled -> Lwt.return "Canceled"
+           | exn -> Lwt.return (Printexc.to_string exn)))
+  in
+  printfn "result: %s" res;
+  [%expect {| result: value |}]
+;;
+
+let%expect_test "Client.connect rejects notification before handshake without hanging" =
+  let module Rpc = Dune_rpc.Private in
+  let module Canonical = Csexp.Make (Stdune.Sexp) in
+  Sys.chdir initial_cwd;
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "early-notif"))
+  in
+  Lwt_main.run
+    (with_unix_socket_server (fun ~socket_path ~server ->
+       let server_loop =
+         let* peer, _ = Lwt_unix.accept server in
+         let buf = Bytes.create 1 in
+         let* (_ : int) = Lwt_unix.read peer buf 0 1 in
+         let oc = Lwt_io.of_fd ~mode:Output peer in
+         let log_pkt =
+           let params =
+             Stdune.Conv.to_sexp
+               Rpc.Message.sexp
+               { Rpc.Message.payload = None; message = "too early" }
+           in
+           let call =
+             { Rpc.Call.method_ = Rpc.Procedures.Server_side.log.decl.method_; params }
+           in
+           Stdune.Conv.to_sexp Rpc.Packet.sexp (Rpc.Packet.Notification call)
+         in
+         let* () = Lwt_io.write oc (Canonical.to_string log_pkt) in
+         let* () = Lwt_io.flush oc in
+         Lwt_io.close oc
+       in
+       let client_loop =
+         let* chan = connect_chan (`Unix socket_path) in
+         Lwt.catch
+           (fun () ->
+              Lwt_unix.with_timeout 0.2 (fun () ->
+                Client.connect chan initialize ~f:(fun _ -> Lwt.return "connected")))
+           (function
+             | Lwt_unix.Timeout -> Lwt.return "timeout"
+             | Code_error.E e -> Lwt.return ("Code_error: " ^ e.message)
+             | exn -> Lwt.return (Printexc.to_string exn))
+       in
+       let* res, () = Lwt.both client_loop server_loop in
+       printfn "result: %s" res;
+       Lwt.return_unit));
+  [%expect
+    {| result: Code_error: received unexpected notification before handshake completed |}]
+;;
+
+let%expect_test "Client.connect treats malformed csexp as clean disconnect" =
+  Sys.chdir initial_cwd;
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "malformed"))
+  in
+  Lwt_main.run
+    (with_unix_socket_server (fun ~socket_path ~server ->
+       let server_loop =
+         let* peer, _ = Lwt_unix.accept server in
+         let buf = Bytes.create 1 in
+         let* (_ : int) = Lwt_unix.read peer buf 0 1 in
+         let oc = Lwt_io.of_fd ~mode:Output peer in
+         let* () = Lwt_io.write oc "not-a-csexp" in
+         let* () = Lwt_io.flush oc in
+         Lwt_io.close oc
+       in
+       let client_loop =
+         let* chan = connect_chan (`Unix socket_path) in
+         Lwt.catch
+           (fun () ->
+              Lwt_unix.with_timeout 0.2 (fun () ->
+                Client.connect chan initialize ~f:(fun _ -> Lwt.return "connected")))
+           (function
+             | Lwt_unix.Timeout -> Lwt.return "timeout"
+             | Csexp.Parser.Parse_error _ -> Lwt.return "Parse_error"
+             | Response.Error.E err ->
+               Lwt.return
+                 (match Response.Error.kind err with
+                  | Connection_dead -> "Connection_dead"
+                  | _ -> "other Response.Error")
+             | exn -> Lwt.return (Printexc.to_string exn))
+       in
+       let* res, () = Lwt.both client_loop server_loop in
+       printfn "result: %s" res;
+       Lwt.return_unit));
+  [%expect {| result: Connection_dead |}]
+;;
+
+let%expect_test "Client.connect treats peer reset as clean disconnect" =
+  let initialize =
+    Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "peer-reset"))
+  in
+  Lwt_main.run
+    (let server = Lwt_unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+     Lwt.finalize
+       (fun () ->
+          let* () = Lwt_unix.bind server (Unix.ADDR_INET (Unix.inet_addr_loopback, 0)) in
+          Lwt_unix.listen server 1;
+          let port =
+            match Lwt_unix.getsockname server with
+            | Unix.ADDR_INET (_, port) -> port
+            | Unix.ADDR_UNIX _ -> Code_error.raise "expected TCP socket" []
+          in
+          let server_loop =
+            let* peer, _ = Lwt_unix.accept server in
+            let buf = Bytes.create 1 in
+            let* (_ : int) = Lwt_unix.read peer buf 0 1 in
+            Lwt_unix.setsockopt_optint peer Unix.SO_LINGER (Some 0);
+            Lwt_unix.close peer
+          in
+          let client_loop =
+            let* chan = connect_chan (`Ip (`Host "127.0.0.1", `Port port)) in
+            Lwt.catch
+              (fun () ->
+                 Lwt_unix.with_timeout 0.2 (fun () ->
+                   Client.connect chan initialize ~f:(fun _ -> Lwt.return "connected")))
+              (function
+                | Lwt_unix.Timeout -> Lwt.return "timeout"
+                | Unix.Unix_error (ECONNRESET, _, _) -> Lwt.return "ECONNRESET"
+                | Response.Error.E err ->
+                  Lwt.return
+                    (match Response.Error.kind err with
+                     | Connection_dead -> "Connection_dead"
+                     | _ -> "other Response.Error")
+                | exn -> Lwt.return (Printexc.to_string exn))
+          in
+          let* res, () = Lwt.both client_loop server_loop in
+          printfn "result: %s" res;
+          Lwt.return_unit)
+       (fun () -> Lwt_unix.close server));
+  [%expect {| result: Connection_dead |}]
+;;

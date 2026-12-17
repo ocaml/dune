@@ -2,7 +2,7 @@ Test directory target promotion in file-watching mode.
 
   $ echo '(lang dune 3.0)' > dune-project
   $ mkdir test; cd test
-  $ make_directory_targets_project 3.0
+  $ make_dune_project 3.26
   $ cat > dune <<EOF
   > (rule
   >  (mode promote)
@@ -45,6 +45,9 @@ Remove a directory and rebuild.
 
 Modify a file and rebuild.
 
+  $ dune_cmd stat permissions d1/b
+  644
+  $ chmod +w d1/b
   $ echo -n "*" > d1/b
   $ cat d1/a d1/b d1/d2/c
   +*+

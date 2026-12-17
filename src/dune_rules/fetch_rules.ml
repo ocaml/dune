@@ -154,19 +154,21 @@ let add_sources sources (lockdir : Dune_pkg.Lock_dir.t) =
 
 let all_sources () =
   let* init =
+    let* names = Lock_dir.tool_names () in
+    (* Fs_memo can only detect a directory appearing when its parent directory
+       already exists. Always create the tools lockdirs parent directory so we
+       can notice their creation.  *)
+    let (_ : Fpath.mkdir_p_result) =
+      Fpath.mkdir_p (Path.External.to_string (Lock_dir.tool_external_lock_dirs_root ()))
+    in
     Memo.List.fold_left
-      Dune_pkg.Dev_tool.all
+      (Dune_pkg.Tool_name.Set.to_list names)
       ~init:Path.Build.Map.empty
-      ~f:(fun acc dev_tool ->
-        let dir = Lock_dir.dev_tool_external_lock_dir dev_tool in
-        let exists =
-          (* Note we use [Fpath.exists] here rather than [Fs_memo] because a
-             tool's lockdir may be generated part way through a build. *)
-          Fpath.exists (Path.to_string (Path.external_ dir))
-        in
-        match exists with
+      ~f:(fun acc name ->
+        Fs_memo.dir_exists (External (Lock_dir.tool_external_lock_dir name))
+        >>= function
         | false -> Memo.return acc
-        | true -> Lock_dir.of_dev_tool dev_tool >>| add_sources acc)
+        | true -> Lock_dir.of_tool name >>| add_sources acc)
   in
   Per_context.list ()
   >>= Memo.parallel_map ~f:(fun ctx_name ->
@@ -229,47 +231,6 @@ let gen_rules = function
   | _ -> Memo.return Gen_rules.no_rules
 ;;
 
-module Copy = struct
-  module Spec = struct
-    type ('path, 'target) t =
-      { src_dir : 'path
-      ; dst_dir : 'target
-      }
-
-    let name = "copy-dir"
-    let version = 2
-    let runs_process = false
-    let can_run_in_action_runner = false
-    let bimap t f g = { src_dir = f t.src_dir; dst_dir = g t.dst_dir }
-    let is_useful_to_memoize = true
-
-    let encode { src_dir; dst_dir } path target : Sexp.t =
-      List [ path src_dir; target dst_dir ]
-    ;;
-
-    let action { src_dir; dst_dir } ~ectx:_ ~eenv:_ =
-      let open Fiber.O in
-      let+ () = Fiber.return () in
-      Path.mkdir_p (Path.build dst_dir);
-      let dst_dir = Path.build dst_dir in
-      Fpath.traverse
-        ~init:()
-        ~dir:(Path.to_string src_dir)
-        ~on_dir:(fun ~dir fname () ->
-          Path.relative_fname (Path.relative dst_dir dir) fname |> Path.mkdir_p)
-        ~on_file:(fun ~dir fname () ->
-          let src = Path.relative_fname (Path.relative src_dir dir) fname in
-          let dst = Path.relative_fname (Path.relative dst_dir dir) fname in
-          Io.copy_file_exn ~overwrite:true ~src ~dst ())
-        ()
-    ;;
-  end
-
-  module A = Action_ext.Make (Spec)
-
-  let action ~src_dir ~dst_dir = A.action { Spec.dst_dir; src_dir }
-end
-
 let fetch ~target kind (source : Source.t) =
   let source_kind = Source.kind source in
   let src =
@@ -289,7 +250,7 @@ let fetch ~target kind (source : Source.t) =
   | Dir ->
     let action =
       match source_kind with
-      | `Fetch -> Copy.action ~src_dir:src ~dst_dir:target
+      | `Fetch -> Action.copy src target
       | `Directory_or_archive _ ->
         (* For local sources, we don't need an intermediate step copying to the
            .fetch context. This would just add pointless additional overhead. *)

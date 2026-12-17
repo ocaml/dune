@@ -19,3 +19,16 @@ This test requires a git repository, otherwise `dune subst` does nothing.
    create mode 100644 dune-project
 
   $ dune subst
+
+Substitution through a tracked symlink updates its untracked target and
+preserves the link.
+
+  $ X=%%; echo "${X}NAME${X}" > target
+  $ ln -s target link
+  $ git add link
+  $ git commit -qm 'Track the symlink'
+  $ dune subst
+  $ readlink link
+  target
+  $ cat target
+  proj

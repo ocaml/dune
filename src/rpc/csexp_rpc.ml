@@ -3,85 +3,43 @@ open Fiber.O
 open Dune_scheduler
 
 module Socket = struct
-  module type Unix_socket = sig
-    val connect : Fd.t -> socket:string -> unit
-    val bind : Fd.t -> socket:string -> unit
-  end
-
-  module U = struct
-    type sockaddr = Unix.sockaddr
-
-    let connect fd sock = Unix.connect (Fd.unsafe_to_unix_file_descr fd) sock
-    let bind fd sock = Unix.bind (Fd.unsafe_to_unix_file_descr fd) sock
-  end
-
-  module Mac = struct
-    external pthread_chdir : string -> unit = "dune_pthread_chdir"
-    external reset_pthread_cwd : unit -> unit = "dune_reset_pthread_cwd"
-    external set_nosigpipe : Unix.file_descr -> unit = "dune_set_nosigpipe"
-
-    let with_chdir fd ~socket ~f =
-      let dir = Filename.dirname socket in
-      let sock = Filename.basename socket in
-      pthread_chdir dir;
-      Exn.protectx (Unix.ADDR_UNIX sock) ~f:(f fd) ~finally:(fun _ ->
-        reset_pthread_cwd ())
-    ;;
-
-    let connect fd ~socket : unit =
-      with_chdir fd ~socket ~f:(fun fd sockaddr ->
-        Unix.connect (Fd.unsafe_to_unix_file_descr fd) sockaddr)
-    ;;
-
-    let bind fd ~socket : unit =
-      with_chdir fd ~socket ~f:(fun fd sockaddr ->
-        Unix.bind (Fd.unsafe_to_unix_file_descr fd) sockaddr)
-    ;;
-  end
-
-  module Unix : Unix_socket = struct
-    let with_chdir fd ~socket ~f =
-      let old = Sys.getcwd () in
-      let dir = Filename.dirname socket in
-      let sock = Filename.basename socket in
-      Sys.chdir dir;
-      Exn.protect
-        ~finally:(fun () -> Sys.chdir old)
-        ~f:(fun () -> f fd (Unix.ADDR_UNIX sock))
-    ;;
-
-    let connect fd ~socket = with_chdir fd ~socket ~f:U.connect
-    let bind fd ~socket = with_chdir fd ~socket ~f:U.bind
-  end
-
-  module Fail : Unix_socket = struct
-    let connect _ ~socket:_ = Code_error.raise "Fail.connect" []
-    let bind _ ~socket:_ = Code_error.raise "Fail.bind" []
-  end
-
+  external pthread_chdir : string -> unit = "dune_pthread_chdir"
+  external reset_pthread_cwd : unit -> unit = "dune_reset_pthread_cwd"
+  external set_nosigpipe : Unix.file_descr -> unit = "dune_set_nosigpipe"
   external is_osx : unit -> bool = "dune_pthread_chdir_is_osx" [@@noalloc]
-
-  module Sel =
-    (val if is_osx ()
-         then (module Mac)
-         else if Sys.unix
-         then (module Unix)
-         else (module Fail)
-      : Unix_socket)
 
   let max_len = 104 (* 108 on some systems but we keep it conservative *)
 
-  let make ~original ~backup fd (sa : U.sockaddr) =
+  let with_sockaddr ~name (sa : Unix.sockaddr) ~f =
     match sa with
-    | ADDR_UNIX socket when String.length socket > max_len -> backup fd ~socket
-    | _ -> original fd sa
+    | ADDR_UNIX socket when String.length socket > max_len ->
+      let dir = Filename.dirname socket in
+      let sock = Unix.ADDR_UNIX (Filename.basename socket) in
+      if is_osx ()
+      then (
+        pthread_chdir dir;
+        Exn.protect ~f:(fun () -> f sock) ~finally:reset_pthread_cwd)
+      else if Sys.unix
+      then (
+        let old = Sys.getcwd () in
+        Sys.chdir dir;
+        Exn.protect ~f:(fun () -> f sock) ~finally:(fun () -> Sys.chdir old))
+      else Code_error.raise name [ "socket", Dyn.string socket ]
+    | _ -> f sa
   ;;
 
-  let bind = make ~original:U.bind ~backup:Sel.bind
-  let connect = make ~original:U.connect ~backup:Sel.connect
+  let connect fd sa =
+    with_sockaddr ~name:"Socket.connect" sa ~f:(fun sa ->
+      Unix.connect (Fd.unsafe_to_unix_file_descr fd) sa)
+  ;;
+
+  let bind fd sa =
+    with_sockaddr ~name:"Socket.bind" sa ~f:(fun sa ->
+      Unix.bind (Fd.unsafe_to_unix_file_descr fd) sa)
+  ;;
 
   let maybe_set_nosigpipe fd =
-    if is_osx () then Mac.set_nosigpipe (Fd.unsafe_to_unix_file_descr fd)
+    if is_osx () then set_nosigpipe (Fd.unsafe_to_unix_file_descr fd)
   ;;
 
   let prepare_fd fd =
@@ -111,8 +69,7 @@ let close_bound_socket (addr, fd) =
 ;;
 
 module Session = struct
-  module Session_id = Id.Make ()
-  module Id = Session_id
+  module Id = Stdune.Id.Make ()
 
   module State = struct
     type t =
@@ -159,6 +116,12 @@ module Session = struct
     |> Result.ok_exn
   ;;
 
+  let is_closed t =
+    match t.state with
+    | Closed -> true
+    | Open _ -> false
+  ;;
+
   let close_fd t =
     let* () = Fiber.return () in
     match t.state with
@@ -173,13 +136,16 @@ module Session = struct
 
   let min_read = 8192
 
-  let read =
-    fun t ->
+  let emit_packet_read t ~success ~error =
+    Dune_trace.emit Rpc (fun () ->
+      Dune_trace.Event.Rpc.packet_read ~id:(Id.to_int t.id) ~success ~error)
+  ;;
+
+  let read t =
     let* () = Fiber.return () in
     match t.state with
     | Closed ->
-      Dune_trace.emit Rpc (fun () ->
-        Dune_trace.Event.Rpc.packet_read ~id:(Id.to_int t.id) ~success:true ~error:None);
+      emit_packet_read t ~success:true ~error:None;
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
       let lexer = Lexer.create () in
@@ -195,36 +161,30 @@ module Session = struct
       let rec refill () =
         if Io_buffer.length in_buf > 0
         then Fiber.return (Ok `Continue)
-        else if open_.read_eof
+        else if open_.read_eof || is_closed t
         then Fiber.return (Ok `Eof)
         else (
-          let task =
-            Async_io.ready fd `Read ~f:(fun () ->
-              let () = Io_buffer.maybe_resize_to_fit in_buf min_read in
-              let pos = Io_buffer.write_pos in_buf in
-              let len = Io_buffer.max_write_len in_buf in
-              match
-                Unix.read
-                  (Fd.unsafe_to_unix_file_descr fd)
-                  (Io_buffer.bytes in_buf)
-                  pos
-                  len
-              with
-              | exception Unix.Unix_error ((EAGAIN | EINTR | EWOULDBLOCK), _, _) ->
-                `Refill
-              | (exception Unix.Unix_error (ECONNRESET, _, _)) | 0 ->
-                open_.read_eof <- true;
-                `Eof
-              | len ->
-                Io_buffer.commit_write in_buf ~len;
-                `Continue)
-          in
-          Async_io.Task.await task
-          >>= function
-          | Error (`Exn e) -> Fiber.return (Error e)
-          | Error `Cancelled | Ok `Eof -> Fiber.return @@ Ok `Eof
-          | Ok `Continue -> Fiber.return @@ Ok `Continue
-          | Ok `Refill -> refill ())
+          Io_buffer.maybe_resize_to_fit in_buf min_read;
+          let pos = Io_buffer.write_pos in_buf in
+          let len = Io_buffer.max_write_len in_buf in
+          match
+            Unix.read (Fd.unsafe_to_unix_file_descr fd) (Io_buffer.bytes in_buf) pos len
+          with
+          | exception Unix.Unix_error (EINTR, _, _) -> refill ()
+          | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
+            let task = Async_io.ready fd `Read ~f:ignore in
+            Async_io.Task.await task
+            >>= (function
+             | Ok () -> refill ()
+             | Error `Cancelled -> Fiber.return (Ok `Eof)
+             | Error (`Exn e) -> Fiber.return (Error e))
+          | (exception Unix.Unix_error (ECONNRESET, _, _)) | 0 ->
+            open_.read_eof <- true;
+            Fiber.return (Ok `Eof)
+          | exception exn -> Fiber.return (Error exn)
+          | len ->
+            Io_buffer.commit_write in_buf ~len;
+            Fiber.return (Ok `Continue))
       and read parser =
         let* res = refill () in
         match res with
@@ -232,14 +192,14 @@ module Session = struct
         | Ok `Eof -> Fiber.return (eof parser)
         | Ok `Continue ->
           let char = Io_buffer.read_char_exn in_buf in
-          let token = Lexer.feed lexer char in
-          (match token with
+          (match Lexer.feed lexer char with
+           | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
            | Atom n ->
              Buffer.clear buf;
              atom parser n
            | (Lparen | Rparen | Await) as token ->
-             let parser = Stack.add_token token parser in
-             (match parser with
+             (match Stack.add_token token parser with
+              | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
               | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
               | parser -> read parser))
       and atom parser n =
@@ -260,16 +220,12 @@ module Session = struct
             let n' = Io_buffer.read_into_buffer in_buf buf ~max_len:n in
             atom parser (n - n')
       in
-      let+ res =
-        let* res = Fiber.Mutex.with_lock read_mutex ~f:(fun () -> read Stack.Empty) in
+      Fiber.Mutex.with_lock read_mutex ~f:(fun () ->
+        let* res = if is_closed t then Fiber.return (Ok None) else read Stack.Empty in
         match res with
         | Error exn ->
           let error = Printexc.to_string exn in
-          Dune_trace.emit Rpc (fun () ->
-            Dune_trace.Event.Rpc.packet_read
-              ~id:(Id.to_int t.id)
-              ~success:false
-              ~error:(Some error));
+          emit_packet_read t ~success:false ~error:(Some error);
           (match exn with
            | Csexp.Parser.Parse_error _ ->
              Log.warn
@@ -279,22 +235,12 @@ module Session = struct
           let+ () = close_fd t in
           None
         | Ok None ->
-          Dune_trace.emit Rpc (fun () ->
-            Dune_trace.Event.Rpc.packet_read
-              ~id:(Id.to_int t.id)
-              ~success:true
-              ~error:None);
+          emit_packet_read t ~success:true ~error:None;
           let+ () = close_fd t in
           None
         | Ok (Some sexp) ->
-          Dune_trace.emit Rpc (fun () ->
-            Dune_trace.Event.Rpc.packet_read
-              ~id:(Id.to_int t.id)
-              ~success:true
-              ~error:None);
-          Fiber.return @@ Some sexp
-      in
-      res
+          emit_packet_read t ~success:true ~error:None;
+          Fiber.return (Some sexp))
   ;;
 
   external send : Unix.file_descr -> Bytes.t -> int -> int -> int = "dune_send"
@@ -306,35 +252,31 @@ module Session = struct
     | _ -> Unix.single_write fd bytes pos len
   ;;
 
-  let rec csexp_write_loop fd out_buf token =
+  let rec csexp_write_loop t fd out_buf token =
     if Io_buffer.flushed out_buf token
     then Fiber.return (Ok ())
-    else
+    else if is_closed t
+    then Fiber.return (Error `Cancelled)
+    else (
       (* We always make sure to try and write the entire buffer.
          This should minimize the amount of [write] calls we need
          to do *)
-      let* task =
-        let task =
-          Async_io.ready fd `Write ~f:(fun () ->
-            let bytes = Io_buffer.bytes out_buf in
-            let pos = Io_buffer.pos out_buf in
-            let len = Io_buffer.length out_buf in
-            match write fd bytes pos len with
-            | exception Unix.Unix_error ((EAGAIN | EINTR | EWOULDBLOCK), _, _) ->
-              `Continue
-            | exception Unix.Unix_error (EPIPE, _, _) -> `Cancelled
-            | exception exn -> `Exn exn
-            | written ->
-              Io_buffer.read out_buf written;
-              `Continue)
-        in
+      let bytes = Io_buffer.bytes out_buf in
+      let pos = Io_buffer.pos out_buf in
+      let len = Io_buffer.length out_buf in
+      match write fd bytes pos len with
+      | written ->
+        Io_buffer.read out_buf written;
+        csexp_write_loop t fd out_buf token
+      | exception Unix.Unix_error (EINTR, _, _) -> csexp_write_loop t fd out_buf token
+      | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
+        let task = Async_io.ready fd `Write ~f:ignore in
         Async_io.Task.await task
-      in
-      match task with
-      | Error _ as e -> Fiber.return e
-      | Ok (`Exn exn) -> Fiber.return (Error (`Exn exn))
-      | Ok `Cancelled -> Fiber.return (Error `Cancelled)
-      | Ok `Continue -> csexp_write_loop fd out_buf token
+        >>= (function
+         | Ok () -> csexp_write_loop t fd out_buf token
+         | Error _ as e -> Fiber.return e)
+      | exception Unix.Unix_error (EPIPE, _, _) -> Fiber.return (Error `Cancelled)
+      | exception exn -> Fiber.return (Error (`Exn exn)))
   ;;
 
   let write t sexps =
@@ -344,22 +286,23 @@ module Session = struct
     match t.state with
     | Closed -> Fiber.return (Error `Closed)
     | Open { fd; out_buf; write_mutex; _ } ->
-      let* res =
-        Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+      Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+        if is_closed t
+        then Fiber.return (Error `Closed)
+        else (
           Io_buffer.write_csexps out_buf sexps;
           let flush_token = Io_buffer.flush_token out_buf in
-          csexp_write_loop fd out_buf flush_token)
-      in
-      (match res with
-       | Ok () -> Fiber.return (Ok ())
-       | Error error ->
-         (match error with
-          | `Cancelled -> ()
-          | `Exn exn ->
-            Dune_trace.emit Rpc (fun () ->
-              Dune_trace.Event.Rpc.dropped_write_client_disconnect exn));
-         let+ () = close_fd t in
-         Error `Closed)
+          csexp_write_loop t fd out_buf flush_token
+          >>= function
+          | Ok () -> Fiber.return (Ok ())
+          | Error error ->
+            (match error with
+             | `Cancelled -> ()
+             | `Exn exn ->
+               Dune_trace.emit Rpc (fun () ->
+                 Dune_trace.Event.Rpc.dropped_write_client_disconnect exn));
+            let+ () = close_fd t in
+            Error `Closed))
   ;;
 
   let close t =
@@ -378,78 +321,117 @@ module Session = struct
 end
 
 module Server = struct
-  module Server_id = Id.Make ()
-  module Id = Server_id
+  module Id = Stdune.Id.Make ()
 
   module Transport = struct
+    type state =
+      | Running
+      | Stopping of unit Fiber.Ivar.t
+      | Stopped
+
     type t =
       { sockets : (Unix.sockaddr * Fd.t) list
-      ; mutable task : (Fd.t * Unix.sockaddr) Async_io.Task.t option
-      ; mutable running : bool
-      ; closed : unit Fiber.Ivar.t
+      ; mutable task : unit Async_io.Task.t option
+      ; mutable state : state
       }
 
     let create sockets ~backlog =
       List.iter sockets ~f:(fun (_, fd) ->
         Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
-      { sockets; task = None; running = true; closed = Fiber.Ivar.create () }
+      { sockets; task = None; state = Running }
+    ;;
+
+    let close_sync t =
+      match t.state with
+      | Stopped -> ()
+      | Stopping _ -> Code_error.raise "close_sync called on a stopping transport" []
+      | Running ->
+        t.state <- Stopped;
+        List.iter t.sockets ~f:close_bound_socket_sync
     ;;
 
     let stop t =
       let* () = Fiber.return () in
-      match t.running with
-      | false -> Fiber.Ivar.read t.closed
-      | true ->
-        t.running <- false;
-        let* () =
-          match t.task with
-          | None -> Fiber.return ()
-          | Some task ->
-            t.task <- None;
-            let* () = Async_io.Task.cancel task in
-            let+ (_ : (Fd.t * Unix.sockaddr, [ `Cancelled | `Exn of exn ]) result) =
-              Async_io.Task.await task
-            in
-            ()
-        in
-        let* () = Fiber.parallel_iter t.sockets ~f:close_bound_socket in
-        Fiber.Ivar.fill t.closed ()
+      match t.state with
+      | Stopped -> Fiber.return ()
+      | Stopping closed -> Fiber.Ivar.read closed
+      | Running ->
+        let closed = Fiber.Ivar.create () in
+        t.state <- Stopping closed;
+        Fiber.finalize
+          (fun () ->
+             let* () =
+               match t.task with
+               | None -> Fiber.return ()
+               | Some task ->
+                 t.task <- None;
+                 let* () = Async_io.Task.cancel task in
+                 let+ (_ : (unit, [ `Cancelled | `Exn of exn ]) result) =
+                   Async_io.Task.await task
+                 in
+                 ()
+             in
+             Fiber.parallel_iter t.sockets ~f:close_bound_socket)
+          ~finally:(fun () ->
+            (match t.state with
+             | Stopping _ -> t.state <- Stopped
+             | Running | Stopped ->
+               Code_error.raise "expected Stopping transport state" []);
+            Fiber.Ivar.fill closed ())
+    ;;
+
+    let rec try_accept = function
+      | [] -> `Would_block
+      | ((_, fd) as socket) :: rest ->
+        (match Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd) with
+         | fd, _ ->
+           let fd = Fd.unsafe_of_unix_file_descr fd in
+           let () = Result.ok_exn (Socket.prepare_fd fd) in
+           `Accepted fd
+         | exception Unix.Unix_error (EINTR, _, _) -> try_accept (socket :: rest)
+         | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
+         | exception Unix.Unix_error (Unix.EINVAL, _, _) when Platform.OS.(value = Darwin)
+           -> try_accept rest
+         | exception exn -> `Exn (Exn_with_backtrace.capture exn))
     ;;
 
     let rec accept t =
       let* () = Fiber.return () in
-      match t.running with
-      | false -> Fiber.return (Ok None)
-      | true ->
-        let task =
-          Async_io.ready_one t.sockets `Read ~f:(fun _ fd ->
-            let fd, sockaddr =
-              Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd)
-            in
-            let fd = Fd.unsafe_of_unix_file_descr fd in
-            let () = Result.ok_exn (Socket.prepare_fd fd) in
-            fd, sockaddr)
-        in
-        t.task <- Some task;
-        let* res = Async_io.Task.await task in
-        t.task <- None;
-        (match res with
-         | Error (`Exn (Unix.Unix_error (Unix.EAGAIN, _, _))) -> accept t
-         | Error (`Exn (Unix.Unix_error (Unix.EINVAL, _, _)))
-           when Platform.OS.(value = Darwin) -> accept t
-         | Error (`Exn exn) ->
+      match t.state with
+      | Stopping _ | Stopped -> Fiber.return (Ok None)
+      | Running ->
+        if Option.is_some t.task
+        then Code_error.raise "concurrent Csexp_rpc.Server.Transport.accept" [];
+        (match try_accept t.sockets with
+         | `Accepted fd -> Fiber.return (Ok (Some fd))
+         | `Exn exn ->
            let+ () = stop t in
-           Error (Exn_with_backtrace.capture exn)
-         | Error `Cancelled ->
-           let+ () = stop t in
-           Ok None
-         | Ok (fd, _) -> Fiber.return (Ok (Some fd)))
+           Error exn
+         | `Would_block ->
+           let task = Async_io.ready_one t.sockets `Read ~f:(fun _ _ -> ()) in
+           t.task <- Some task;
+           let* res = Async_io.Task.await task in
+           t.task <- None;
+           (match res with
+            | Ok () -> accept t
+            | Error `Cancelled ->
+              let+ () = stop t in
+              Ok None
+            | Error (`Exn exn) ->
+              let+ () = stop t in
+              Error (Exn_with_backtrace.capture exn)))
     ;;
   end
 
+  type state =
+    | Listening of Transport.t
+    | Serving of Transport.t
+    | Closing of unit Fiber.Ivar.t
+    | Closed
+
   type t =
     { id : Id.t
-    ; mutable state : [ `Listening of Transport.t | `Serving of Transport.t | `Closed ]
+    ; mutable state : state
     }
 
   let create sockaddrs ~backlog =
@@ -463,26 +445,27 @@ module Server = struct
         Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
         |> Fd.unsafe_of_unix_file_descr
       in
-      let in_bound = ref false in
-      Exn.protect
-        ~finally:(fun () -> if not !in_bound then Fd.close fd)
-        ~f:(fun () ->
-          Fd.set_nonblock fd;
-          (match (sockaddr : Unix.sockaddr) with
-           | ADDR_UNIX _ -> ()
-           | ADDR_INET _ ->
-             Unix.setsockopt (Fd.unsafe_to_unix_file_descr fd) Unix.SO_REUSEADDR true);
-          Socket.bind fd sockaddr;
-          bound := (sockaddr, fd) :: !bound;
-          in_bound := true;
-          fd)
+      match
+        Fd.set_nonblock fd;
+        (match (sockaddr : Unix.sockaddr) with
+         | ADDR_UNIX _ -> ()
+         | ADDR_INET _ ->
+           Unix.setsockopt (Fd.unsafe_to_unix_file_descr fd) Unix.SO_REUSEADDR true);
+        Socket.bind fd sockaddr
+      with
+      | () ->
+        bound := (sockaddr, fd) :: !bound;
+        sockaddr, fd
+      | exception exn ->
+        Fd.close fd;
+        raise exn
     in
     try
       Exn.protect ~finally:cleanup ~f:(fun () ->
-        let fds = List.map sockaddrs ~f:bind_socket in
-        let transport = Transport.create (List.combine sockaddrs fds) ~backlog in
+        let sockets = List.map sockaddrs ~f:bind_socket in
+        let transport = Transport.create sockets ~backlog in
         bound := [];
-        Ok { id = Id.gen (); state = `Listening transport })
+        Ok { id = Id.gen (); state = Listening transport })
     with
     | Unix.Unix_error (EADDRINUSE, _, _) -> Error `Already_in_use
   ;;
@@ -490,11 +473,12 @@ module Server = struct
   let serve (t : t) =
     let transport =
       match t.state with
-      | `Closed -> Code_error.raise "already closed" []
-      | `Serving _ -> Code_error.raise "already running" []
-      | `Listening transport -> transport
+      | Closed -> Code_error.raise "already closed" []
+      | Closing _ -> Code_error.raise "already closing" []
+      | Serving _ -> Code_error.raise "already running" []
+      | Listening transport -> transport
     in
-    t.state <- `Serving transport;
+    t.state <- Serving transport;
     let loop () =
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Start None);
@@ -517,19 +501,33 @@ module Server = struct
   let stop t =
     let* () = Fiber.return () in
     match t.state with
-    | `Closed -> Fiber.return ()
-    | `Listening _ | `Serving _ ->
+    | Closed -> Fiber.return ()
+    | Closing closed -> Fiber.Ivar.read closed
+    | Listening transport | Serving transport ->
+      let closed = Fiber.Ivar.create () in
+      t.state <- Closing closed;
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
-      let* () =
-        match t.state with
-        | `Closed -> Fiber.return ()
-        | `Listening transport | `Serving transport -> Transport.stop transport
-      in
-      let+ () = Fiber.return () in
-      t.state <- `Closed;
-      Dune_trace.emit Rpc (fun () ->
-        Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop)
+      Fiber.finalize
+        (fun () -> Transport.stop transport)
+        ~finally:(fun () ->
+          (match t.state with
+           | Closing _ -> t.state <- Closed
+           | Listening _ | Serving _ | Closed ->
+             Code_error.raise "expected Closing server state" []);
+          Dune_trace.emit Rpc (fun () ->
+            Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop);
+          Fiber.Ivar.fill closed ())
+  ;;
+
+  let close_unserved t =
+    match t.state with
+    | Closed -> ()
+    | Listening transport ->
+      t.state <- Closed;
+      Transport.close_sync transport
+    | Closing _ -> Code_error.raise "close_unserved called on a closing server" []
+    | Serving _ -> Code_error.raise "close_unserved called on a serving server" []
   ;;
 
   let socket_name ((addr, fd) : Unix.sockaddr * Fd.t) =
@@ -540,58 +538,59 @@ module Server = struct
 
   let listening_address t =
     match t.state with
-    | `Listening { Transport.sockets; _ } | `Serving { Transport.sockets; _ } ->
+    | Listening { Transport.sockets; _ } | Serving { Transport.sockets; _ } ->
       List.map ~f:socket_name sockets
-    | `Closed -> Code_error.raise "server is already closed" []
+    | Closing _ -> Code_error.raise "server is closing" []
+    | Closed -> Code_error.raise "server is already closed" []
   ;;
 end
 
 module Client = struct
-  module Transport = struct
-    type t = { fd : Fd.t }
-
-    let close t = Fd.close t.fd
-
-    let create sockaddr =
-      let fd =
-        Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
-        |> Fd.unsafe_of_unix_file_descr
-      in
-      match Socket.prepare_fd fd with
-      | Ok () -> Ok { fd }
-      | Error exn -> Error exn
-    ;;
-  end
-
   type t =
-    { mutable transport : Transport.t option
+    { mutable fd : Fd.t option
     ; sockaddr : Unix.sockaddr
     }
 
-  let create sockaddr = { sockaddr; transport = None }
+  let create sockaddr = { sockaddr; fd = None }
+
+  let create_fd sockaddr =
+    let fd =
+      Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
+      |> Fd.unsafe_of_unix_file_descr
+    in
+    Result.map (Socket.prepare_fd fd) ~f:(fun () -> fd)
+  ;;
+
+  let close_fd t =
+    match t.fd with
+    | None -> Fiber.return ()
+    | Some fd ->
+      t.fd <- None;
+      Async_io.close fd
+  ;;
 
   let connect t =
     let* () = Fiber.return () in
     let backtrace = Printexc.get_callstack 10 in
-    match Transport.create t.sockaddr with
-    | Error exn -> Fiber.return (Error { Exn_with_backtrace.exn; backtrace })
-    | Ok transport ->
-      let fd = transport.fd in
-      t.transport <- Some transport;
-      Async_io.connect Socket.connect fd t.sockaddr
-      >>| (function
-       | Ok () ->
-         t.transport <- None;
-         Ok (Session.create fd)
-       | Error `Cancelled ->
-         Transport.close transport;
-         t.transport <- None;
-         let exn = Failure "connect cancelled" in
-         Error { Exn_with_backtrace.exn; backtrace }
-       | Error (`Exn exn) ->
-         Transport.close transport;
-         t.transport <- None;
-         Error { Exn_with_backtrace.exn; backtrace })
+    let error exn = Error { Exn_with_backtrace.exn; backtrace } in
+    let cancelled () = error (Failure "connect cancelled") in
+    match create_fd t.sockaddr with
+    | Error exn -> Fiber.return (error exn)
+    | Ok fd ->
+      t.fd <- Some fd;
+      Fiber.finalize
+        ~finally:(fun () -> close_fd t)
+        (fun () ->
+           Async_io.connect Socket.connect fd t.sockaddr
+           >>| function
+           | Ok () ->
+             (match t.fd with
+              | Some fd' when Fd.equal fd fd' ->
+                t.fd <- None;
+                Ok (Session.create fd)
+              | _ -> cancelled ())
+           | Error `Cancelled -> cancelled ()
+           | Error (`Exn exn) -> error exn)
   ;;
 
   let connect_exn t =
@@ -602,10 +601,7 @@ module Client = struct
   ;;
 
   let stop t =
-    match t.transport with
-    | None -> ()
-    | Some transport ->
-      t.transport <- None;
-      Transport.close transport
+    let* () = Fiber.return () in
+    close_fd t
   ;;
 end

@@ -102,9 +102,6 @@ module Packages : sig
     :  t
     -> platform:Solver_env.Variables.t
     -> Pkg.t Package_name.Map.t
-
-  (** All the packages grouped by the platforms where they are enabled. *)
-  val pkgs_by_platform : t -> Pkg.t list Solver_env.Variables.Map.t
 end
 
 type t = private

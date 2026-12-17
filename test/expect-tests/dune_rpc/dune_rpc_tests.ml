@@ -7,7 +7,6 @@ open Common
 open Drpc
 
 let () = Printexc.record_backtrace false
-let () = Log.init No_log_file
 
 let init ?(id = Id.make (Csexp.Atom "test-client")) ?(version = 1, 1) () =
   { Initialize.Request.dune_version = version
@@ -28,6 +27,25 @@ let%expect_test "connection error includes rpc endpoint" =
       | [] -> ()
       | line :: _ -> print_endline line));
   [%expect {| failed to connect to RPC server tcp:host=invalid%20host,port=8587 |}]
+;;
+
+let%expect_test "Where.of_env rejects leading delimiter characters without raising" =
+  List.iter [ "=foo"; ",foo"; ";foo" ] ~f:(fun input ->
+    let env = Env.add Env.empty ~var:Where.env_var ~value:input in
+    let result =
+      match Where.of_env env with
+      | Ok _ -> "ok"
+      | Error (`Exn (Where.E (Invalid_where _))) -> "Error (Invalid_where)"
+      | Error (`Exn exn) -> "Error " ^ Printexc.to_string exn
+      | Error `Missing -> "Error Missing"
+      | exception exn -> "raised " ^ Printexc.to_string exn
+    in
+    printfn "%S -> %s" input result);
+  [%expect
+    {|
+    "=foo" -> Error (Invalid_where)
+    ",foo" -> Error (Invalid_where)
+    ";foo" -> Error (Invalid_where) |}]
 ;;
 
 let%expect_test "initialize scheduler with rpc" =
@@ -55,6 +73,20 @@ let%expect_test "no methods in common" =
   {|
   ( "Server_aborted\
    \n  [ [ \"message\"; \"Server and client have no method versions in common\" ] ]") |}]
+;;
+
+let%expect_test "Menu.select_common handles duplicate remote methods" =
+  let meth = Method.Name.of_string "ping" in
+  let local_versions =
+    Method.Name.Map.singleton meth (Method.Version.Set.of_list [ 1; 2 ])
+  in
+  let remote_versions = [ meth, [ 1 ]; meth, [ 2 ] ] in
+  (match Menu.select_common ~local_versions ~remote_versions with
+   | Ok None -> print_endline "none"
+   | Ok (Some menu) -> print_endline (Dyn.to_string (Menu.to_dyn menu))
+   | Error method_ -> printfn "duplicate: %s" (Method.Name.to_string method_)
+   | exception Code_error.E e -> printfn "Code_error: %s" e.message);
+  [%expect {| duplicate: ping |}]
 ;;
 
 let%expect_test "call method with matching versions" =
@@ -563,6 +595,24 @@ let%expect_test "RPC protocol record wire formats" =
     round trip: true |}]
 ;;
 
+let%expect_test "Registry.Dune.of_file returns Error on invalid where address" =
+  let file =
+    { Registry.File.path = "bad"
+    ; contents = "((3:pid3:123)(4:root7:project)(5:where11:bogus:a=bar))"
+    }
+  in
+  let result =
+    match Registry.Dune.of_file file with
+    | Ok _ -> "Ok"
+    | Error (Registry.Dune.Of_sexp _) -> "Error (Of_sexp)"
+    | Error (Csexp _) -> "Error (Csexp)"
+    | exception Where.E (Invalid_where msg) -> "raised Invalid_where: " ^ msg
+    | exception exn -> "raised " ^ Printexc.to_string exn
+  in
+  print_endline result;
+  [%expect {| Error (Of_sexp) |}]
+;;
+
 let%expect_test "format and add request wire formats" =
   let check (_, Decl.Generation.T { req; upgrade_req; downgrade_req; _ }) value =
     let sexp = Conv.to_sexp req (downgrade_req value) in
@@ -666,4 +716,69 @@ let%expect_test "public client can invoke build request without private menu" =
     build ok: success
     build bad: failure (1)
     server: finished. |}]
+;;
+
+let%expect_test "Rpc.Client reports Connection_dead when writing to a closed session" =
+  let config =
+    { Dune_scheduler.Scheduler.Config.concurrency = 1
+    ; print_ctrl_c_warning = false
+    ; watch_exclusions = []
+    }
+  in
+  let result =
+    Dune_scheduler.Scheduler.Run.go config ~timeout:(Time.Span.of_secs 5.0) (fun () ->
+      let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      let client_session =
+        Rpc.Csexp_rpc.Session.of_fd (Fd.unsafe_of_unix_file_descr fd1)
+      in
+      let server_session =
+        Rpc.Csexp_rpc.Session.of_fd (Fd.unsafe_of_unix_file_descr fd2)
+      in
+      let handler =
+        let rpc = Handler.create ~on_init ~version:(3, 0) () in
+        Handler.implement_request rpc Procedures.Public.ping (fun _ () -> Fiber.return ());
+        rpc
+      in
+      let sessions = Fiber.Stream.In.of_list [ server_session ] in
+      let client_f () =
+        Rpc.Client.connect
+          client_session
+          (init ~version:(3, 0) ())
+          ~f:(fun client ->
+            let* ping = Rpc.Client.Versioned.prepare_request client Public.Request.ping in
+            let ping =
+              match ping with
+              | Ok p -> p
+              | Error e -> raise (Version_error.E e)
+            in
+            let+ (), res =
+              Fiber.fork_and_join
+                (fun () -> Rpc.Csexp_rpc.Session.close client_session)
+                (fun () ->
+                   Fiber.collect_errors (fun () -> Rpc.Client.request client ping ()))
+            in
+            match res with
+            | Ok (Ok ()) -> "Ok"
+            | Ok (Error { Response.Error.kind = Connection_dead; _ }) -> "Connection_dead"
+            | Ok (Error e) -> "Rpc_error: " ^ e.message
+            | Error
+                ({ Exn_with_backtrace.exn = Dune_util.Report_error.Already_reported; _ }
+                :: _) -> "Already_reported"
+            | Error
+                ({ Exn_with_backtrace.exn = Response.Error.E { kind = Connection_dead; _ }
+                 ; _
+                 }
+                :: _) -> "raised Connection_dead"
+            | Error ({ Exn_with_backtrace.exn; _ } :: _) -> Printexc.to_string exn
+            | Error [] -> "unknown")
+      in
+      let+ (), res =
+        Fiber.fork_and_join
+          (fun () -> Rpc.Server.serve sessions (Rpc.Server.make handler))
+          client_f
+      in
+      res)
+  in
+  print_endline result;
+  [%expect {| Connection_dead |}]
 ;;

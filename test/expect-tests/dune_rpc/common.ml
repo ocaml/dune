@@ -5,6 +5,8 @@ open Dune_rpc
 open Rpc.Server
 module Scheduler = Test_scheduler
 
+let () = Log.init No_log_file
+
 module Chan = struct
   type t =
     { queue : Sexp.t Queue.t

@@ -80,7 +80,7 @@ The worker uses the same build directory as the parent process.
   custom
   $ test ! -e _build/default/custom
 
-Generated ocamldep processes only use the runner when they invoke a preprocessor.
+Generated ocamldep processes without a preprocessor never use the runner.
 
   $ rm -rf _build _custom
   $ rm -f counter dune dune.exe input plain.ml probe
@@ -97,6 +97,9 @@ Generated ocamldep processes only use the runner when they invoke a preprocessor
   0
   $ dune trace cat | jq -s 'include "dune"; runnerRequestEvents'
   []
+
+With a preprocessor, ocamldep uses the runner only with -strict (OCaml 5.7+).
+Older compilers need a separate check that the source file still exists.
 
   $ rm -rf _build
   $ rm -f plain.ml plain_dep.ml
@@ -130,7 +133,8 @@ Generated ocamldep processes only use the runner when they invoke a preprocessor
   $ echo 'let _ = Staged_dep.x' > staged.ml
 
   $ dune build --action-runner staged.cma
-  $ dune trace cat | jq -s 'include "dune"; ocamldepPreprocessorUsesActionRunner("action-runner")'
+  $ dune trace cat | jq -s 'include "dune";
+  >   ocamldepPreprocessorRunnerMatchesStrict("action-runner")'
   true
 
 Both commands in a sequence should write to the same redirected stdout,

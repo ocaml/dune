@@ -493,24 +493,6 @@ struct
     Stdlib.open_out_gen flags (Permissions.Mode.to_int perm) fn
   ;;
 
-  let with_file_in_exn ?binary fn ~f =
-    Exn.protectx (open_in ?binary fn) ~finally:close_in ~f
-  ;;
-
-  let with_file_out ?(binary = true) ?(perm = default_out_perm) ?(atomic = false) p ~f =
-    if atomic
-    then with_file_out_atomic ~binary ~perm (Path.to_string p) ~f
-    else Exn.protectx (open_out ~binary ~perm p) ~finally:close_out ~f
-  ;;
-
-  let with_lexbuf_from_file_exn fn ~f =
-    with_file_in_exn fn ~f:(fun ic ->
-      let lb = Lexing.from_channel ic in
-      lb.lex_curr_p
-      <- { pos_fname = Path.to_string fn; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 };
-      f lb)
-  ;;
-
   let is_dir path =
     match Unix.stat path with
     | { st_kind = S_DIR; _ } -> true
@@ -524,11 +506,55 @@ struct
     | _ | (exception Unix.Unix_error _) -> Error (`Other exn)
   ;;
 
-  let read_file_text fn path =
-    match with_file_in_exn ~binary:false fn ~f:Fs_io.read_all_unless_large with
-    | Ok s -> Ok s
-    | Error exn -> classify_read_error path exn
-    | exception exn -> classify_read_error path exn
+  let with_file_in ?binary fn ~f =
+    match open_in ?binary fn with
+    | exception exn -> classify_read_error (Path.to_string fn) exn
+    | ic ->
+      let res =
+        match f ic with
+        | res -> Ok res
+        | exception (Sys_error _ as exn) ->
+          if is_dir (Path.to_string fn) then Error `Is_a_dir else Error (`Other exn)
+        | exception exn ->
+          let bt = Exn_with_backtrace.capture exn in
+          close_in_noerr ic;
+          Exn_with_backtrace.reraise bt
+      in
+      close_in ic;
+      res
+  ;;
+
+  let with_file_in_exn ?binary fn ~f =
+    Exn.protectx (open_in ?binary fn) ~finally:close_in ~f
+  ;;
+
+  let with_file_out ?(binary = true) ?(perm = default_out_perm) ?(atomic = false) p ~f =
+    if atomic
+    then with_file_out_atomic ~binary ~perm (Path.to_string p) ~f
+    else Exn.protectx (open_out ~binary ~perm p) ~finally:close_out ~f
+  ;;
+
+  let with_lexbuf_from_file fn ~f =
+    with_file_in fn ~f:(fun ic ->
+      let lb = Lexing.from_channel ic in
+      lb.lex_curr_p
+      <- { pos_fname = Path.to_string fn; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 };
+      f lb)
+  ;;
+
+  let with_lexbuf_from_file_exn fn ~f =
+    with_file_in_exn fn ~f:(fun ic ->
+      let lb = Lexing.from_channel ic in
+      lb.lex_curr_p
+      <- { pos_fname = Path.to_string fn; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 };
+      f lb)
+  ;;
+
+  let read_file_text fn =
+    match with_file_in ~binary:false fn ~f:Fs_io.read_all_unless_large with
+    | Ok (Ok s) -> Ok s
+    | Ok (Error exn) -> Error (`Other exn)
+    | Error _ as err -> err
   ;;
 
   let read_file ?(binary = true) fn =
@@ -546,7 +572,7 @@ struct
           -> Error `Is_a_dir
         | Error exn -> Error (`Other exn)
         | exception exn -> Error (`Other exn))
-      else read_file_text fn path
+      else read_file_text fn
     in
     (match res with
      | Error _ -> ()
@@ -577,11 +603,7 @@ struct
     | Error (`Other exn) -> raise exn
   ;;
 
-  let lines_of_file fn =
-    match with_file_in_exn fn ~f:input_lines ~binary:false with
-    | lines -> Ok lines
-    | exception exn -> classify_read_error (Path.to_string fn) exn
-  ;;
+  let lines_of_file fn = with_file_in fn ~f:input_lines ~binary:false
 
   let lines_of_file_exn fn =
     match lines_of_file fn with
@@ -738,27 +760,37 @@ struct
   ;;
 
   let file_line path n =
-    with_file_in_exn ~binary:false path ~f:(fun ic ->
-      for _ = 1 to n - 1 do
-        ignore (input_line ic)
-      done;
-      input_line ic)
+    match
+      with_file_in ~binary:false path ~f:(fun ic ->
+        for _ = 1 to n - 1 do
+          ignore (input_line ic)
+        done;
+        input_line ic)
+    with
+    | Ok _ as ok -> ok
+    | Error (`Not_found | `Is_a_dir | `Other _) as err -> err
+    | exception End_of_file -> Error `End_of_file
   ;;
 
   let file_lines path ~start ~stop =
-    with_file_in_exn ~binary:true path ~f:(fun ic ->
-      let rec aux acc lnum =
-        if lnum > stop
-        then List.rev acc
-        else if lnum < start
-        then (
-          ignore (input_line ic);
-          aux acc (lnum + 1))
-        else (
-          let line = input_line ic in
-          aux ((string_of_int lnum, line) :: acc) (lnum + 1))
-      in
-      aux [] 1)
+    match
+      with_file_in ~binary:true path ~f:(fun ic ->
+        let rec aux acc lnum =
+          if lnum > stop
+          then List.rev acc
+          else if lnum < start
+          then (
+            ignore (input_line ic);
+            aux acc (lnum + 1))
+          else (
+            let line = input_line ic in
+            aux ((string_of_int lnum, line) :: acc) (lnum + 1))
+        in
+        aux [] 1)
+    with
+    | Ok _ as ok -> ok
+    | Error (`Not_found | `Is_a_dir | `Other _) as err -> err
+    | exception End_of_file -> Error `End_of_file
   ;;
 
   let cat ?binary ?dst fn =

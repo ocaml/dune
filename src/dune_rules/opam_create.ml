@@ -115,11 +115,16 @@ let default_build_command =
          | None ->
            from_3 ~with_subst ~with_sites ~include_install_alias:true ~runtest:"@runtest"
          | Some (_loc, dir) ->
+           let dir =
+             match Dune_load.project_owner project with
+             | None -> Path.Local.to_string dir
+             | Some _ -> Path.Local.reach dir ~from:(Dune_project.root project)
+           in
            from_3
              ~with_subst
              ~with_sites
              ~include_install_alias:false
-             ~runtest:("@runtest/" ^ Path.Local.to_string dir)))
+             ~runtest:("@runtest/" ^ dir)))
 ;;
 
 let opam_var_of_pform (pform : Pform.t) =

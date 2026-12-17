@@ -311,5 +311,5 @@ its mount, and nested in another workspace.
   $ grep -ho '"@runtest[^"]*"' _foo/_build/default/opam/foo.opam.generated \
   >   _build/default/opam _nested/_build/default/proj/opam/foo.opam.generated
   "@runtest/sub"
-  "@runtest/.pkg/foo/sub"
+  "@runtest/sub"
   "@runtest/proj/sub"

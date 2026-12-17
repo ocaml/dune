@@ -37,19 +37,19 @@ type t =
   }
 
 module Dependency_hash = struct
-  type t = Md5.t
+  type t = string
 
-  let equal = Md5.equal
-  let to_dyn = Md5.to_dyn
-  let to_string = Md5.to_hex
+  let equal = String.equal
+  let to_string = Stdlib.Digest.to_hex
+  let to_dyn s = Dyn.variant "digest" [ String (to_string s) ]
   let encode t = to_string t |> Encoder.string
 
   let decode =
     let open Decoder in
     let+ loc, hash = located string in
-    match Md5.of_hex hash with
-    | Some hash -> hash
-    | None ->
+    match Stdlib.Digest.from_hex hash with
+    | hash -> hash
+    | exception Invalid_argument _ ->
       User_error.raise
         ~loc
         [ Pp.textf "Dependency hash is not a valid md5 hash: %s" hash ]
@@ -60,7 +60,7 @@ module Dependency_hash = struct
     | false -> None
     | true ->
       let hashable = formula |> Dependency_formula.to_dyn |> Dyn.to_string in
-      Some (Md5.string hashable)
+      Some (Stdlib.Digest.string hashable)
   ;;
 end
 

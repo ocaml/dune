@@ -214,7 +214,9 @@ let%expect_test "modify io watcher and preserve watched fd" =
   in
   let prepare =
     Prepare.create (fun prepare ->
+      Io.stop io loop;
       Io.modify io (Io.Event.Set.create ~write:true ());
+      Io.start io loop;
       Prepare.stop prepare loop;
       Prepare.destroy prepare)
   in
@@ -222,6 +224,25 @@ let%expect_test "modify io watcher and preserve watched fd" =
   Io.start io loop;
   Loop.run_until_done loop;
   [%expect {| write |}]
+;;
+
+let%expect_test "modify active io watcher is rejected" =
+  let left, right = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+  Unix.set_nonblock left;
+  Unix.set_nonblock right;
+  let loop = Loop.create () in
+  let io = Io.create (fun _ _ _ -> ()) left (Io.Event.Set.create ~read:true ()) in
+  Io.start io loop;
+  ignore (Loop.run loop Nowait);
+  (match Io.modify io (Io.Event.Set.create ~write:true ()) with
+   | () -> print_endline "BUG: Io.modify succeeded while active"
+   | exception Invalid_argument _ -> print_endline "rejected active Io.modify");
+  Io.stop io loop;
+  Io.destroy io;
+  Loop.destroy loop;
+  Unix.close left;
+  Unix.close right;
+  [%expect {| rejected active Io.modify |}]
 ;;
 
 let%expect_test "stat watcher reports updated file metadata" =

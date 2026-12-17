@@ -830,20 +830,47 @@ struct
         request_or_raise initialize_id (Initialize.Request.to_call initialize)
       in
       let (_ : Initialize.Response.t) = decode Initialize.Response.sexp init_resp in
+      let offered = V.Builder.registered_procedures builder in
       let supported_versions =
-        V.Builder.registered_procedures builder
-        |> Version_negotiation.Request.create
-        |> Version_negotiation.Request.to_call
+        Version_negotiation.Request.create offered |> Version_negotiation.Request.to_call
       in
       let* menu_resp = request_or_raise version_menu_id supported_versions in
       let (Selected methods) = decode Version_negotiation.Response.sexp menu_resp in
       match Menu.of_list methods with
-      | Ok menu -> Fiber.return menu
       | Error (method_, a, b) ->
         terminate_with_error
           client
           "server responded with invalid version menu"
           [ "duplicated", Dyn.Tuple [ Method.Name.to_dyn method_; Dyn.Int a; Dyn.Int b ] ]
+      | Ok menu ->
+        let offered_versions =
+          List.fold_left
+            offered
+            ~init:Method.Name.Map.empty
+            ~f:(fun acc (method_, versions) ->
+              let versions = Method.Version.Set.of_list versions in
+              Method.Name.Map.update acc method_ ~f:(function
+                | None -> Some versions
+                | Some existing -> Some (Method.Version.Set.union existing versions)))
+        in
+        let unsupported =
+          List.filter methods ~f:(fun (method_, version) ->
+            match Method.Name.Map.find offered_versions method_ with
+            | None -> true
+            | Some versions -> not (Method.Version.Set.mem versions version))
+        in
+        (match unsupported with
+         | [] -> Fiber.return menu
+         | _ :: _ ->
+           terminate_with_error
+             client
+             "server responded with invalid version menu"
+             [ ( "unsupported"
+               , Dyn.list
+                   (fun (method_, version) ->
+                      Dyn.Tuple [ Method.Name.to_dyn method_; Dyn.Int version ])
+                   unsupported )
+             ])
     in
     let run () =
       Fiber.finalize

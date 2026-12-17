@@ -1499,8 +1499,8 @@ let%expect_test "client validates version_menu response against offered versions
     ~f:(fun _ -> Fiber.return ());
   [%expect
     {|
-    unoffered version: entered=true closed=true outcome=Code_error: bug with version negotiation; selected bad method version
-    unoffered method: entered=true closed=true outcome=ok
-    unoffered server notification version: entered=true closed=true outcome=Code_error: bug with version negotiation; selected bad method version
+    unoffered version: entered=false closed=true outcome=Code_error: server responded with invalid version menu
+    unoffered method: entered=false closed=true outcome=Code_error: server responded with invalid version menu
+    unoffered server notification version: entered=false closed=true outcome=Code_error: server responded with invalid version menu
     |}]
 ;;

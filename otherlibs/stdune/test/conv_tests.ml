@@ -216,3 +216,25 @@ let%expect_test "recursive record builder and digest" =
     round trip: true; independently constructed digests agree: true
     (Fixpoint (Record (Record_fields (Field label (Required String)) (Field children (Required (List (Recurse 0))))))) |}]
 ;;
+
+let%expect_test "Pid.conv validates positive pids" =
+  let valid = Pid.of_int_exn 42 in
+  Conv.to_sexp Pid.conv valid |> Sexp.to_string |> print_endline;
+  List.iter [ "42"; "1"; "0"; "-1" ] ~f:(fun input ->
+    let result =
+      match Conv.of_sexp Pid.conv ~version:(0, 0) (Sexp.Atom input) with
+      | Ok pid -> Dyn.Variant ("Ok", [ Pid.to_dyn pid ])
+      | Error (Parse_error _ as err) ->
+        Dyn.Variant ("Parse_error", [ Conv.dyn_of_error err ])
+      | Error (Version_error _ as err) ->
+        Dyn.Variant ("Version_error", [ Conv.dyn_of_error err ])
+    in
+    Printf.printf "%s -> %s\n" input (Dyn.to_string result));
+  [%expect
+    {|
+    42
+    42 -> Ok (pid 42)
+    1 -> Ok (pid 1)
+    0 -> Ok (pid 0)
+    -1 -> Ok (pid -1) |}]
+;;

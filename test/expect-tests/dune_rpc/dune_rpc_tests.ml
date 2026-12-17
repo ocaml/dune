@@ -577,7 +577,7 @@ let%expect_test "Registry.Dune.of_file returns Error on invalid where address" =
     | exception exn -> "raised " ^ Printexc.to_string exn
   in
   print_endline result;
-  [%expect {| raised Invalid_where: invalid connection type |}]
+  [%expect {| Error (Of_sexp) |}]
 ;;
 
 let%expect_test "format and add request wire formats" =

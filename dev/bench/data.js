@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797496246724,
+  "lastUpdate": 1797496908960,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -733770,6 +733770,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.725312775326666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "55e9ecad92fa165dc68eb7aff242fa67ca2c26f6",
+          "message": "perf(rpc): try non-blocking read before waiting for readiness in Csexp_rpc.Session (#18172)\n\nTry `Unix.read` directly on the non-blocking socket first, and only wait\non `Async_io.ready fd `Read` when it returns `EAGAIN` or `EWOULDBLOCK`\n(retrying `EINTR` directly).\n\nThis avoids round-tripping through the `async-io` background thread\nwhenever data is already buffered in the kernel, simplifies `refill`,\nand keeps `in_buf` and `open_.read_eof` mutations on the main fiber\nthread.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T16:19:16+08:00",
+          "tree_id": "4fd8bed5f6d1bf703102e494a149c846719bbcfb",
+          "url": "https://github.com/ocaml/dune/commit/55e9ecad92fa165dc68eb7aff242fa67ca2c26f6"
+        },
+        "date": 1797496427975,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7090817222733334,
             "unit": "seconds"
           }
         ]

@@ -367,10 +367,16 @@ let run_current_build
   let+ () = Scheduler.cleanup_subreaper_child_processes () in
   let build_duration = Time.diff (Time.now ()) build_started_at in
   let action_duration = Metrics.Build.action_duration () in
+  set_build_duration_section
+    t
+    (Constant (build_timing_status run_id ~goals ~build_duration ~action_duration));
   let next =
     match t.status with
     | Restarting_build _
-      when finish_when_rpc_requests_finished && all_rpc_requests_finished t ->
+      when finish_when_rpc_requests_finished
+           && all_rpc_requests_finished t
+           && not (Build_system.State.equal !Build_system.state Restarting_current_build)
+      ->
       t.status <- Standing_by;
       t.watch_restart_started_at <- None;
       `Done
@@ -382,12 +388,6 @@ let run_current_build
       t.watch_restart_started_at <- None;
       `Done
   in
-  (match next with
-   | `Restart -> ()
-   | `Done ->
-     set_build_duration_section
-       t
-       (Constant (build_timing_status run_id ~goals ~build_duration ~action_duration)));
   outcome, next, build_start_input_change_generation, build_start_wakeup_generation
 ;;
 
@@ -500,6 +500,15 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
          t.status <- Standing_by;
          t.watch_restart_started_at <- None
        | Standing_by | Building _ -> ());
+      (match !Build_system.state with
+       | Restarting_current_build ->
+         t.watch_restart_started_at <- None;
+         clear_status_overlay t;
+         Build_system.state := Initializing
+       | Initializing
+       | Building _
+       | Build_succeeded__now_waiting_for_changes
+       | Build_failed__now_waiting_for_changes -> ());
       let* () = reset_wakeup t in
       Fiber.return { wakeup_generation = t.wakeup_generation; sticky_built_at = None }
     | false, _, _ ->

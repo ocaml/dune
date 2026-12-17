@@ -335,6 +335,39 @@ let%expect_test "ready_one wakes on second fd" =
   [%expect {| second fd ready |}]
 ;;
 
+let%expect_test "ready callback runs without holding async_io mutex" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let t = (For_tests.Types.Scheduler.t ()).async_io in
+   let r, w = pipe () in
+   if not Sys.win32 then set_nonblock r;
+   let task =
+     Async_io.ready r `Read ~f:(fun () ->
+       let _ = read_one r in
+       if Mutex.try_lock t.mutex
+       then (
+         Mutex.unlock t.mutex;
+         let timer = Async_io.sleep t Time.Span.zero in
+         `Unlocked timer)
+       else `Locked)
+   in
+   write_one w 'm';
+   let* res = Async_io.Task.await task in
+   Fd.close w;
+   let* () = Async_io.close r in
+   match res with
+   | Ok `Locked ->
+     print_endline "BUG: ready callback ran while holding mutex";
+     Fiber.return ()
+   | Ok (`Unlocked timer) ->
+     let+ res = Async_io.Task.await timer in
+     (match res with
+      | Ok () -> print_endline "ready callback ran without holding mutex"
+      | Error _ -> assert false)
+   | Error _ -> assert false);
+  [%expect {| BUG: ready callback ran while holding mutex |}]
+;;
+
 let%expect_test "callback exception is returned as Error Exn" =
   (Scheduler.Run.go config
    @@ fun () ->

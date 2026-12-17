@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797523678240,
+  "lastUpdate": 1797524913942,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734148,6 +734148,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.7337153730800003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cd79b0932c9d57324661eff4bbce4f52724d8203",
+          "message": "test(monitor): keep second server open until reconnect test observes diagnostic (#18204)\n\nIn `otherlibs/dune-monitor/test/client_tests.ml`, `serve_one_connection`\nreturned `` `Stop `` immediately after replying to `poll/diagnostic`,\nshutting down and closing the accepted socket (and unlinking the path)\nbefore the client had read the reply. In `rpc_loop reconnects across\nserver restarts and respects quit_on_disconnect`, the second server\n(`s2`) closed before `wait_lwd_until` observed `\"from server 2\"`,\nleaving delivery of that diagnostic racing against disconnect teardown.\n\n- Add `~keep_open` to `serve_one_connection` and pass `~keep_open:true`\nfor `s2` (keeping `~keep_open:false` for `s1` so it still triggers a\nreconnect), so `s2` stays open until the client observes `\"from server\n2\"` and `on_quit ()` closes the connection.\n- Reply at most once per connection to `poll/progress` and\n`poll/running-jobs`, leaving subsequent polls pending until shutdown\ninstead of tight-looping while `s2` remains open.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T00:11:09+08:00",
+          "tree_id": "80f9b11c46eb5a09173a37439f0c88f2782dbb16",
+          "url": "https://github.com/ocaml/dune/commit/cd79b0932c9d57324661eff4bbce4f52724d8203"
+        },
+        "date": 1797524437154,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8219047973533335,
             "unit": "seconds"
           }
         ]

@@ -6,12 +6,10 @@ module Dirs_visited : sig
   type t
 
   val singleton : Path.Source.t -> Dir_contents.File.t -> t
-  val empty : t
   val add : t -> Path.Source.t -> Dir_contents.File.t -> t
 end = struct
   type t = Path.Source.t Dir_contents.File.Map.t
 
-  let empty = Dir_contents.File.Map.empty
   let singleton path file = Dir_contents.File.Map.singleton file path
 
   let add (t : t) (path : Path.Source.t) file =
@@ -282,7 +280,6 @@ and contents
   { Dir0.project; vcs; status = dir_status; path; files; sub_dirs; dune_file }
 
 and find_dir_raw
-      ~virtual_
       ~default_vcs
       ~dune_file
       ~status
@@ -299,13 +296,10 @@ and find_dir_raw
     else status
   in
   let* readdir =
-    if virtual_
-    then Memo.return Dir_contents.empty
-    else
-      Dir_contents.of_source_path path
-      >>| function
-      | Ok dir -> dir
-      | Error _ -> Dir_contents.empty
+    Dir_contents.of_source_path path
+    >>| function
+    | Ok dir -> dir
+    | Error _ -> Dir_contents.empty
   in
   let* project =
     if status = Data_only
@@ -333,6 +327,41 @@ and find_dir_raw
     ~gitignore
     ~dir_status:status
 
+and find_virtual_dir { Virtual_input.parent_dir; basename; dune_file; status; project }
+  : Dir0.t Memo.t
+  =
+  let path = Path.Source.relative_fname parent_dir basename in
+  let status =
+    if Dune_project.cram project && Cram_test.is_cram_suffix basename
+    then Source_dir_status.Data_only
+    else status
+  in
+  let files = Filename.Array.Set.empty in
+  let+ dune_file =
+    Dune_file.load
+      ~dir:path
+      status
+      project
+      ~gitignore:Gitignore.Stack.empty
+      ~files
+      ~parent:dune_file
+  in
+  let sub_dirs =
+    let sub_dirs =
+      match dune_file with
+      | None -> Source_dir_status.Spec.default
+      | Some dune_file -> Dune_file.sub_dir_status dune_file
+    in
+    virtual_
+      ~project
+      ~sub_dirs
+      ~parent_status:status
+      ~dune_file
+      ~path
+      ~init:Filename.Array.Map.empty
+  in
+  { Dir0.project; vcs = Dir0.Vcs.Ancestor_vcs; status; path; files; sub_dirs; dune_file }
+
 and physical_node =
   lazy
     (Memo.node_staged
@@ -351,7 +380,6 @@ and physical_node =
             ~default_vcs
             ~path
             ~basename
-            ~virtual_:false
             ~dirs_visited
             ~dune_file
             ~status
@@ -364,17 +392,7 @@ and virtual_node =
     (Memo.node_staged
        ~name:"source-tree-virtual-sub-dir"
        ~input:(module Virtual_input)
-       (fun { Virtual_input.parent_dir; basename; dune_file; status; project } ->
-          find_dir_raw
-            ~default_vcs:Dir0.Vcs.Ancestor_vcs
-            ~path:(Path.Source.relative_fname parent_dir basename)
-            ~basename
-            ~virtual_:true
-            ~dune_file
-            ~status
-            ~dirs_visited:Dirs_visited.empty
-            ~project
-            ~gitignore:Gitignore.Stack.empty)
+       find_virtual_dir
      |> Staged.unstage)
 ;;
 

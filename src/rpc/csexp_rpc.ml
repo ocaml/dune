@@ -21,9 +21,9 @@ module Socket = struct
         Exn.protect ~f:(fun () -> f sock) ~finally:reset_pthread_cwd)
       else if Sys.unix
       then (
-        let old = Sys.getcwd () in
-        Sys.chdir dir;
-        Exn.protect ~f:(fun () -> f sock) ~finally:(fun () -> Sys.chdir old))
+        let old = Unix.getcwd () in
+        Unix.chdir dir;
+        Exn.protect ~f:(fun () -> f sock) ~finally:(fun () -> Unix.chdir old))
       else Code_error.raise name [ "socket", Dyn.string socket ]
     | _ -> f sa
   ;;

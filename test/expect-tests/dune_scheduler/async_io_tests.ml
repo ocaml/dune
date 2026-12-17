@@ -543,5 +543,5 @@ let%expect_test "killed io watcher wakes all queued waiters and is retired" =
       | Error `Cancelled -> "Cancelled"
     in
     Printf.printf "t1 = %s, t2 = %s, watcher = %s\n" (show r1) (show r2) watcher_state);
-  [%expect {| t1 = Ok, t2 = Cancelled, watcher = retained (inactive) |}]
+  [%expect {| t1 = Ok, t2 = Ok, watcher = retired |}]
 ;;

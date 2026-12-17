@@ -1773,7 +1773,7 @@ let full_tree sctx =
    indexes, compiling and linking the artifacts of a package/library/fallback dir,
    and for generating the resulting HTML. *)
 
-let hierarchical_index_rules sctx ~all:_ (tree : Index_tree.info Index_tree.t) =
+let hierarchical_index_rules sctx (tree : Index_tree.info Index_tree.t) =
   let ctx = Super_context.context sctx in
   let rec inner index (Index_tree.Br ((ii : Index_tree.info), children) as t) =
     let mld = Artifact.index ctx index in
@@ -1842,7 +1842,7 @@ let hierarchical_index_rules sctx ~all:_ (tree : Index_tree.info Index_tree.t) =
   inner [] tree
 ;;
 
-let hierarchical_html_rules sctx _all tree ~search_db =
+let hierarchical_html_rules sctx tree ~search_db =
   let ctx = Super_context.context sctx in
   Index_tree.fold ~init:(Memo.return []) tree ~f:(fun index (ii : Index_tree.info) dirs ->
     let* dirs = dirs in
@@ -1868,7 +1868,7 @@ let hierarchical_html_rules sctx _all tree ~search_db =
     new_dirs @ dirs)
 ;;
 
-let hierarchical_odoc_rules sctx ~all:_ tree =
+let hierarchical_odoc_rules sctx tree =
   let ctx = Super_context.context sctx in
   Index_tree.iter_memo tree ~f:(fun index (ii : Index_tree.info) ->
     let quiet = Index.is_external index in
@@ -1896,13 +1896,13 @@ let hierarchical_odoc_rules sctx ~all:_ tree =
 ;;
 
 (* And finally the rules to drive all of the above. *)
-let setup_all_index_rules sctx ~all =
-  let+ () = full_tree sctx >>= hierarchical_index_rules sctx ~all in
+let setup_all_index_rules sctx =
+  let+ () = full_tree sctx >>= hierarchical_index_rules sctx in
   []
 ;;
 
-let setup_odoc_rules sctx ~all =
-  let+ () = full_tree sctx >>= hierarchical_odoc_rules sctx ~all in
+let setup_odoc_rules sctx =
+  let+ () = full_tree sctx >>= hierarchical_odoc_rules sctx in
   []
 ;;
 
@@ -1911,7 +1911,7 @@ let static_html_rule ctx =
   [ odoc_support ctx ]
 ;;
 
-let setup_all_html_rules sctx ~all =
+let setup_all_html_rules sctx =
   let ctx = Super_context.context sctx in
   let* tree = full_tree sctx in
   let* search_db =
@@ -1951,7 +1951,7 @@ let setup_all_html_rules sctx ~all =
     Rules.Produce.Alias.add_deps
       (Dep.html_alias (Index.html_dir ctx []))
       (Action_builder.deps deps)
-  and+ dirs = hierarchical_html_rules sctx all tree ~search_db
+  and+ dirs = hierarchical_html_rules sctx tree ~search_db
   and+ () = Odoc.setup_support_files_rule sctx ~dir:(Paths.odoc_support ctx)
   and+ () =
     let dir = Index.html_dir ctx [] in
@@ -1988,11 +1988,10 @@ let has_rules m =
 ;;
 
 let gen_rules sctx ~dir rest =
-  let all = true in
   match rest with
   | [] -> Memo.return (Build_config.Gen_rules.make_empty ~dir Subdir_set.all)
-  | [ "odoc" ] -> has_rules (setup_odoc_rules sctx ~all)
-  | [ "index" ] -> has_rules (setup_all_index_rules sctx ~all)
-  | [ "html"; "docs" ] -> has_rules (setup_all_html_rules sctx ~all)
+  | [ "odoc" ] -> has_rules (setup_odoc_rules sctx)
+  | [ "index" ] -> has_rules (setup_all_index_rules sctx)
+  | [ "html"; "docs" ] -> has_rules (setup_all_html_rules sctx)
   | _ -> Memo.return (Gen_rules.Redirect_to_parent Gen_rules.Rules.empty)
 ;;

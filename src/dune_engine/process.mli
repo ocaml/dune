@@ -129,7 +129,6 @@ val run
   -> ?stdin_from:Io.input Io.t
   -> ?env:Env.t
   -> ?metadata:Process_metadata.t
-  -> ?build:Build.t
   -> ?sandbox:Sandbox.t
   -> (unit, 'a) Failure_mode.t
   -> Path.t
@@ -159,7 +158,6 @@ val run_with_array_args
   -> ?stdin_from:Io.input Io.t
   -> ?env:Env.t
   -> ?metadata:Process_metadata.t
-  -> ?build:Build.t
   -> ?sandbox:Sandbox.t
   -> (unit, 'a) Failure_mode.t
   -> Path.t
@@ -174,7 +172,6 @@ val run_with_times
   -> ?stdin_from:Io.input Io.t
   -> ?env:Env.t
   -> ?metadata:Process_metadata.t
-  -> ?build:Build.t
   -> (Proc.Times.t, 'a) Failure_mode.t
   -> Path.t
   -> string list
@@ -188,7 +185,6 @@ val run_capture
   -> ?stdin_from:Io.input Io.t
   -> ?env:Env.t
   -> ?metadata:Process_metadata.t
-  -> ?build:Build.t
   -> ?sandbox:Sandbox.t
   -> (string, 'a) Failure_mode.t
   -> Path.t
@@ -202,7 +198,6 @@ val run_capture_line
   -> ?stdin_from:Io.input Io.t
   -> ?env:Env.t
   -> ?metadata:Process_metadata.t
-  -> ?build:Build.t
   -> (string, 'a) Failure_mode.t
   -> Path.t
   -> string list
@@ -215,7 +210,6 @@ val run_capture_lines
   -> ?stdin_from:Io.input Io.t
   -> ?env:Env.t
   -> ?metadata:Process_metadata.t
-  -> ?build:Build.t
   -> (string list, 'a) Failure_mode.t
   -> Path.t
   -> string list
@@ -228,7 +222,6 @@ val run_capture_zero_separated
   -> ?stdin_from:Io.input Io.t
   -> ?env:Env.t
   -> ?metadata:Process_metadata.t
-  -> ?build:Build.t
   -> (string list, 'a) Failure_mode.t
   -> Path.t
   -> string list

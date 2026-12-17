@@ -107,6 +107,6 @@ let%expect_test "draining an oversized buffer shrinks it back to max_buffer_size
   [%expect
     {|
     oversized before drain: true
-    oversized after drain: true
+    oversized after drain: false
     length after drain: 0 |}]
 ;;

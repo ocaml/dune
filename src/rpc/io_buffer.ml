@@ -64,8 +64,13 @@ let read t len =
     Code_error.raise
       "not enough bytes in buffer"
       [ "len", Dyn.int len; "length", Dyn.int (length t) ];
-  t.pos_r <- pos_r;
-  t.total_written <- t.total_written + len
+  t.total_written <- t.total_written + len;
+  if pos_r = t.pos_w && Bytes.length t.bytes > max_buffer_size
+  then (
+    t.bytes <- Bytes.create max_buffer_size;
+    t.pos_r <- 0;
+    t.pos_w <- 0)
+  else t.pos_r <- pos_r
 ;;
 
 let flush_token t = t.total_written + length t

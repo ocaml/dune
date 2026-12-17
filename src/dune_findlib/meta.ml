@@ -1,8 +1,10 @@
 open Import
 
 module Meta_parser = Dune_meta_parser.Meta_parser.Make (struct
-    include Stdune
-    module Lib_name = Lib_name
+    type lib_name = Lib_name.t
+
+    let parse_lib_name lb s = Lib_name.parse_string_exn (Loc.of_lexbuf lb, s)
+    let error lb msg = User_error.raise ~loc:(Loc.of_lexbuf lb) [ Pp.text msg ]
   end)
 
 include Meta_parser

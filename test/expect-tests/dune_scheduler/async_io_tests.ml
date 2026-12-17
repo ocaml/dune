@@ -489,6 +489,28 @@ let%expect_test "cancel completed task is a no-op" =
   [%expect {| cancel after completion succeeded |}]
 ;;
 
+let%expect_test "ready rejects already-closed fd" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let t = (For_tests.Types.Scheduler.t ()).async_io in
+   let r, w = pipe () in
+   Fd.close r;
+   Fd.close w;
+   t.started <- true;
+   let* () =
+     match Async_io.ready r `Read ~f:ignore with
+     | exception Code_error.E _ ->
+       print_endline "closed fd rejected";
+       Fiber.return ()
+     | task ->
+       print_endline "BUG: ready accepted closed fd";
+       Async_io.Task.cancel task
+   in
+   t.started <- false;
+   Fiber.return ());
+  [%expect {| BUG: ready accepted closed fd |}]
+;;
+
 let%expect_test "close cancels ready_one task with duplicate fds" =
   let r, w = pipe () in
   if not Sys.win32 then set_nonblock r;

@@ -30,9 +30,11 @@ module Reproducibility_check = struct
     | _, _ -> false
   ;;
 
+  let rng = lazy (Random.State.make_self_init ())
+
   let sample = function
     | Skip -> false
-    | Check_with_probability p -> Random.float 1. < p
+    | Check_with_probability p -> Random.State.float (Lazy.force rng) 1. < p
     | Check -> true
   ;;
 

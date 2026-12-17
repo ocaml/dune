@@ -7,7 +7,6 @@ module Exec = struct
     ; sandbox : Process.Sandbox.t option
     ; rule_loc : Loc.t
     ; build_deps : Dep.Set.t -> unit Fiber.t
-    ; temporary_copies : Path.Build.t Path.Build.Map.t ref
     }
 
   type env =

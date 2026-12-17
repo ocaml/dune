@@ -61,14 +61,24 @@ module DB = struct
       Path.Build.is_descendant path ~of_:(Path.Build.relative_fname root dir))
   ;;
 
-  let record { Action.temporary_copies = copies; metadata; _ } ~src ~dst =
-    let src = Path.Build.Map.find !copies src |> Option.value ~default:src in
-    let sandbox, path = Path.Build.split_sandbox_root dst in
-    match sandbox, metadata.purpose with
-    | Some _, Build_job (Some targets) when not (is_target targets path) ->
-      (* Only later copies in this action can read a sandbox-local file. *)
-      copies := Path.Build.Map.set !copies dst src
-    | _ -> set ~src ~dst:path
+  (* Keep the sandbox root on temporary destinations. Different rules can
+     use the same filename, and watch mode can reuse a sandbox path. *)
+  let temps = Path.Build.Table.create 16
+  let last_run = ref None
+
+  let record { Action.metadata; _ } ~src ~dst =
+    match Path.Build.split_sandbox_root dst, metadata.purpose with
+    | (Some _, path), Build_job (Some targets) ->
+      let run = Option.map (Process.Build.get ()) ~f:Process.Build.run_id in
+      if not (Option.equal Dune_engine.Run_id.equal !last_run run)
+      then (
+        Path.Build.Table.clear temps;
+        last_run := run);
+      let src = Path.Build.Table.find temps src |> Option.value ~default:src in
+      if is_target targets path
+      then set ~src ~dst:path
+      else Path.Build.Table.set temps dst src
+    | (_, dst), _ -> set ~src ~dst
   ;;
 end
 
@@ -107,10 +117,9 @@ module Spec = struct
         let fn = Path.drop_optional_build_context_maybe_sandboxed src in
         output_string oc (line_directive ~filename:(Path.to_string fn) ~line_number:1);
         Io.copy_channels ic oc));
-    (match merlin with
-     | No -> ()
-     | Yes ->
-       Path.as_in_build_dir src |> Option.iter ~f:(fun src -> DB.record ectx ~src ~dst));
+    (match merlin, src with
+     | Yes, In_build_dir src -> DB.record ectx ~src ~dst
+     | No, _ | Yes, (External _ | In_source_tree _) -> ());
     Fiber.return ()
   ;;
 end

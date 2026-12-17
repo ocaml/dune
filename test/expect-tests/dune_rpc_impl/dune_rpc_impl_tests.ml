@@ -97,7 +97,7 @@ let%expect_test "For_handlers.source_path_of_string checks workspace path bounda
     {|
     root: Ok .
     in-workspace: Ok sub/foo.ml
-    sibling-prefix: Ok 2/foo.ml |}]
+    sibling-prefix: User_error |}]
 ;;
 
 let%expect_test "serialize and deserialize error message with location" =

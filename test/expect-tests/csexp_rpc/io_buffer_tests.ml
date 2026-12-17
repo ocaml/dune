@@ -95,3 +95,18 @@ let%expect_test "flush token" =
     {|
     token: true |}]
 ;;
+
+let%expect_test "draining an oversized buffer shrinks it back to max_buffer_size" =
+  let buf = Io_buffer.create ~size:4096 in
+  Io_buffer.write_csexps buf [ Atom (String.make 100_000 'a') ];
+  let len = Io_buffer.length buf in
+  printfn "oversized before drain: %b" (Bytes.length (Io_buffer.bytes buf) > 65536);
+  Io_buffer.read buf len;
+  printfn "oversized after drain: %b" (Bytes.length (Io_buffer.bytes buf) > 65536);
+  printfn "length after drain: %d" (Io_buffer.length buf);
+  [%expect
+    {|
+    oversized before drain: true
+    oversized after drain: true
+    length after drain: 0 |}]
+;;

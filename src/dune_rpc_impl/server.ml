@@ -27,6 +27,7 @@ end
 module Session = Rpc.Server.Session
 module Handler = Rpc.Server.Handler
 module Workspace = Source.Workspace
+module Source_tree = Source.Source_tree
 module Source = Rpc.Long_poll.Source
 module Csexp_rpc = Rpc.Csexp_rpc
 
@@ -370,8 +371,20 @@ let handler (t : t) : unit Handler.t =
     Handler.implement_request_with_id rpc decl handler
   in
   let () =
+    (* Hardcoding the version is sufficient because this command is unstable and
+       is currently only used by tests. *)
+    let dep_parser = Dune_lang.Dep_conf.command_line_parser ~stanza_version:(3, 0) in
+    let parse_build_arg s =
+      Dune_lang.Decoder.parse
+        dep_parser
+        Univ_map.empty
+        (Dune_lang.Parser.parse_string
+           ~fname:"dune rpc"
+           ~mode:Dune_lang.Parser.Mode.Single
+           s)
+    in
     implement_build_request Procedures.Public.build ~f:(fun targets ->
-      let targets = List.map targets ~f:Dune_rules_rpc.parse_build_arg in
+      let targets = List.map targets ~f:parse_build_arg in
       Build targets)
   in
   let () =
@@ -605,9 +618,22 @@ let handler (t : t) : unit Handler.t =
     in
     Handler.implement_request rpc Procedures.Public.set_concurrency f
   in
+  let () =
+    let f _ (path, `Contents contents) =
+      let+ version =
+        Memo.run
+          (let open Memo.O in
+           let source_path = For_handlers.source_path_of_string path in
+           let+ dir = Source_tree.nearest_dir source_path in
+           let project = Source_tree.Dir.project dir in
+           Dune_lang.Dune_project.dune_version project)
+      in
+      Dune_lang.Format.format_string ~version contents
+    in
+    Handler.implement_request rpc Procedures.Public.format_dune_file f
+  in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
-  Dune_rules_rpc.register rpc;
   rpc
 ;;
 

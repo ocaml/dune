@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797526386162,
+  "lastUpdate": 1797527130209,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734274,6 +734274,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7214980215,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "67aa37383d3acd38aee4d037082455db82943f61",
+          "message": "test(merlin): reproduce a temporary copy collision across builds (#17970)\n\nReproduce two sandboxed actions sharing a temporary filename. Related to\n#17962.\n\n019ea5b2-acde-7141-bcbd-e3c833c8eefe\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-17T08:56:34-08:00",
+          "tree_id": "32c0a08890282610cb6675348802a53a08db3e0e",
+          "url": "https://github.com/ocaml/dune/commit/67aa37383d3acd38aee4d037082455db82943f61"
+        },
+        "date": 1797526752860,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.05751072704,
             "unit": "seconds"
           }
         ]

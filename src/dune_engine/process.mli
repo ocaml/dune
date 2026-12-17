@@ -106,7 +106,7 @@ module Build : sig
   (** Close plugin RPC sessions and wait for their processes to exit. *)
   val complete_rule_plugins : t -> unit Fiber.t
 
-  val get : unit -> t option
+  val get : unit -> t option Fiber.t
   val with_ : t -> (unit -> 'a Fiber.t) -> 'a Fiber.t
   val cancel_current : unit -> unit Fiber.t
 end

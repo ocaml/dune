@@ -177,8 +177,9 @@ let stop_processes () =
 
 let get_process ~key ~name ~prog ~cwd ~env =
   Fiber.Mutex.with_lock process_mutex ~f:(fun () ->
-    let build =
-      match Build.get () with
+    let* build =
+      Build.get ()
+      >>| function
       | Some build -> build
       | None ->
         Code_error.raise

@@ -279,11 +279,7 @@ let%expect_test "diagnostic location with .. prefix" =
   (try print_diagnostic_loc ~dir loc with
    | exn -> printfn "raised: %s" (Printexc.to_string exn));
   scrub_parent [%expect.output];
-  [%expect
-    {|
-    raised: File "../foo.ml", line 1, characters 0-5:
-    Error: path outside the workspace: ../foo.ml from .
-    |}]
+  [%expect {| Some TEST/../foo.ml |}]
 ;;
 
 let%expect_test "diagnostic location with Loc.none" =

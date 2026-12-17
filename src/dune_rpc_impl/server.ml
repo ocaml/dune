@@ -437,15 +437,15 @@ let handler (t : t) : unit Handler.t =
   in
   let () =
     let shutdown _ () =
-      let+ () = cancel_all_build_requests t
-      and+ () =
-        Clients.to_list t.clients
-        |> Fiber.parallel_iter ~f:(fun (_, session) -> Session.Stage1.close session)
-      and+ () =
-        let+ () = stop t in
-        Scheduler.shutdown `Ok
+      let+ () =
+        let+ () = cancel_all_build_requests t
+        and+ () =
+          Clients.to_list t.clients
+          |> Fiber.parallel_iter ~f:(fun (_, session) -> Session.Stage1.close session)
+        and+ () = stop t in
+        ()
       in
-      ()
+      Scheduler.shutdown `Ok
     in
     Handler.implement_notification rpc Procedures.Public.shutdown shutdown
   in

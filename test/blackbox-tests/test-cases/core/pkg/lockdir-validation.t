@@ -60,16 +60,16 @@ Checking workspace dependencies needs only names, not solver metadata.
   > EOF
   $ cp a.opam d.opam
   $ dune describe pkg lock
-  File "a.opam", line 1, characters 0-0:
-  Error: Can't convert opam filter 'foo:installed' into dune condition. Only
-  global variables may appear in this position.
-  [1]
+  Contents of dune.lock:
+  - b.0.0.1
+  - c.0.0.1
 
 Lock directory selection should precede workspace package discovery.
 
   $ mkdir sub && cp dune-project a.opam sub/
   $ dune describe pkg lock unknown.lock
-  Error: The package "a" is defined more than once:
-  - sub/a.opam:1
-  - a.opam:1
+  Error: The following directories are not lock directories in this workspace:
+  - unknown.lock
+  This workspace contains the following lock directories:
+  - dune.lock
   [1]

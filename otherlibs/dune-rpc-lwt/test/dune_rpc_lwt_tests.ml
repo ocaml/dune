@@ -797,6 +797,24 @@ let%expect_test "Fiber.fork_and_join_unit runs left when right raises synchronou
   [%expect {| left_ran=true err=sync boom |}]
 ;;
 
+let%expect_test "Fiber.Ivar is not poisoned when a waiter is cancelled" =
+  let module Ivar = Dune_rpc_lwt.V1.Private.Fiber.Ivar in
+  let res =
+    Lwt_main.run
+      (let ivar = Ivar.create () in
+       let* _ = Lwt.pick [ Ivar.read ivar; Lwt.return "picked" ] in
+       Lwt.catch
+         (fun () ->
+            let* () = Ivar.fill ivar "value" in
+            Ivar.read ivar)
+         (function
+           | Lwt.Canceled -> Lwt.return "Canceled"
+           | exn -> Lwt.return (Printexc.to_string exn)))
+  in
+  printfn "result: %s" res;
+  [%expect {| result: value |}]
+;;
+
 let%expect_test "Client.connect rejects notification before handshake without hanging" =
   let module Rpc = Dune_rpc.Private in
   let module Canonical = Csexp.Make (Stdune.Sexp) in

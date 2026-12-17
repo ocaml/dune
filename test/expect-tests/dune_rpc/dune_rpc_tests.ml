@@ -820,3 +820,161 @@ let%expect_test "Rpc.Client reports Connection_dead when writing to a closed ses
   print_endline result;
   [%expect {| Connection_dead |}]
 ;;
+
+let%expect_test "Response.Error.sexp handles Connection_dead" =
+  let response = Conv.record Response.fields in
+  let id = Id.make (Atom "request") in
+  let error =
+    Response.Error.create
+      ~kind:Connection_dead
+      ~message:"upstream connection dead"
+      ~payload:(Sexp.Atom "details")
+      ()
+  in
+  (match Conv.to_sexp response (id, Error error) with
+   | sexp ->
+     print_endline (Sexp.to_string sexp);
+     (match Conv.of_sexp response ~version:(3, 0) sexp with
+      | Ok (_, Error decoded) ->
+        print_endline (Dyn.to_string (Response.Error.to_dyn decoded))
+      | Ok (_, Ok _) -> print_endline "unexpected ok"
+      | Error err -> print_endline (Dyn.to_string (Conv.dyn_of_error err)))
+   | exception Code_error.E e -> printfn "raised Code_error: %s" e.message);
+  [%expect {| raised Code_error: enum does not include this value |}]
+;;
+
+let%expect_test "server request handler raising Connection_dead" =
+  let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
+  let handler =
+    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    Handler.implement_request rpc decl (fun _ x ->
+      if x = 0
+      then
+        raise
+          (Response.Error.E
+             (Response.Error.create
+                ~kind:Connection_dead
+                ~message:"upstream connection dead"
+                ()))
+      else Fiber.return (x + x));
+    rpc
+  in
+  let witness = Decl.Request.witness decl in
+  let client client =
+    let call n =
+      let+ resp = Fiber.collect_errors (fun () -> request_exn client witness n) in
+      match resp with
+      | Ok (Ok v) -> printfn "client: call %d -> Ok %d" n v
+      | Ok (Error e) ->
+        printfn "client: call %d -> Error %s" n (Dyn.to_string (Response.Error.to_dyn e))
+      | Error [ { Exn_with_backtrace.exn = Response.Error.E e; _ } ] ->
+        printfn "client: call %d -> Raised %s" n (Dyn.to_string (Response.Error.to_dyn e))
+      | Error exns ->
+        printfn
+          "client: call %d -> Exns %s"
+          n
+          (Dyn.to_string (Dyn.list Exn_with_backtrace.to_dyn exns))
+    in
+    let* () = call 0 in
+    call 5
+  in
+  let init = init () in
+  test ~init ~client ~handler ~private_menu:[ Request decl ] ();
+  [%expect
+    {|
+    Internal error! Please report to https://github.com/ocaml/dune/issues,
+    providing the file _build/trace.csexp, if possible. This includes build
+    commands, message logs, and file paths.
+    Description:
+      ("enum does not include this value",
+       { valid values = [ "Invalid_request"; "Code_error" ] })
+
+    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
+    little-death that brings total obliteration.  I will fully express my cases.
+    Execution will pass over me and through me.  And when it has gone past, I
+    will unwind the stack along its path.  Where the cases are handled there will
+    be nothing.  Only I will remain.
+    server: finished.
+    client: call 0 -> Error { payload = Some [ [ "id"; [ "auto"; "0" ] ] ]
+    ; message =
+        "Connection terminated. This request will never receive a response."
+    ; kind = Connection_dead
+    }
+    client: call 5 -> Raised { payload = None; message = "connection terminated"; kind = Connection_dead }
+    |}]
+;;
+
+let%expect_test "client request handler raising Connection_dead" =
+  let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
+  let client_finish = Fiber.Ivar.create () in
+  let pool = Fiber.Pool.create () in
+  let on_upgrade session _menu =
+    let witness = Decl.Request.witness decl in
+    let* () =
+      Fiber.Pool.task pool ~f:(fun () ->
+        let* () = Fiber.Pool.close pool in
+        let call id_name n =
+          let+ res =
+            Fiber.collect_errors (fun () ->
+              Session.request session witness (Id.make (Atom id_name)) n)
+          in
+          match res with
+          | Ok v -> printfn "server: call %d -> Ok %d" n v
+          | Error [ { Exn_with_backtrace.exn = Response.Error.E e; _ } ] ->
+            printfn
+              "server: call %d -> Error %s"
+              n
+              (Dyn.to_string (Response.Error.to_dyn e))
+          | Error exns ->
+            printfn
+              "server: call %d -> Exns %s"
+              n
+              (Dyn.to_string (Dyn.list Exn_with_backtrace.to_dyn exns))
+        in
+        let* () = call "req-1" 0 in
+        call "req-2" 5)
+    in
+    Fiber.Ivar.fill client_finish ()
+  in
+  let handler = Handler.create ~on_init ~on_upgrade ~version:(2, 0) () in
+  Handler.declare_request handler decl;
+  let client _ =
+    Fiber.fork_and_join_unit
+      (fun () -> Fiber.Ivar.read client_finish)
+      (fun () -> Fiber.Pool.run pool)
+  in
+  let init = init () in
+  test
+    ~init
+    ~client
+    ~handler
+    ~private_menu:
+      [ Handle_request
+          ( decl
+          , fun x ->
+              if x = 0
+              then
+                raise
+                  (Response.Error.E
+                     (Response.Error.create
+                        ~kind:Connection_dead
+                        ~message:"upstream connection dead"
+                        ()))
+              else Fiber.return (x * 2) )
+      ]
+    ();
+  [%expect
+    {|
+    server: finished.
+    server: call 0 -> Error { payload = Some [ [ "id"; "req-1" ] ]
+    ; message =
+        "Connection terminated. This request will never receive a response."
+    ; kind = Connection_dead
+    }
+    server: call 5 -> Error { payload = Some [ [ "id"; "req-2" ] ]
+    ; message =
+        "Connection terminated. This request will never receive a response."
+    ; kind = Connection_dead
+    }
+    |}]
+;;

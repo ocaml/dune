@@ -324,11 +324,7 @@ let relative ~source d s =
   Path.build (Path.Build.relative ~error_loc:(Dune_lang.Template.Pform.loc source) d s)
 ;;
 
-type nonrec expansion_result =
-  | Direct of value
-  | Need_full_expander of (t -> value)
-
-let static v = Direct (Without v)
+let static v : value = Without v
 
 let[@inline never] invalid_use_of_target_variable
                      t
@@ -364,21 +360,19 @@ let[@inline never] invalid_use_of_target_variable
        assert false)
 ;;
 
-let expand_read_macro ~dir ~source s ~read =
-  let path = relative ~source dir s in
+let expand_read_macro t ~source s ~read : value =
+  let path = relative ~source t.dir s in
   let read =
     let open Memo.O in
     Build_system.read_file path >>| read
   in
-  Need_full_expander
-    (fun t ->
-      if Dune_project.dune_version t.project >= (3, 0)
-      then Deps.Without read
-      else
-        (* To prevent it from working in certain position before Dune 3.0. It'd
-           be nice if we could invite the user to upgrade to (lang dune 3.0),
-           but this is a bigger refactoring. *)
-        With (Action_builder.of_memo read))
+  if Dune_project.dune_version t.project >= (3, 0)
+  then Deps.Without read
+  else
+    (* To prevent it from working in certain position before Dune 3.0. It'd
+       be nice if we could invite the user to upgrade to (lang dune 3.0),
+       but this is a bigger refactoring. *)
+    With (Action_builder.of_memo read)
 ;;
 
 let file_of_lib db context ~loc ~lib ~file =
@@ -562,8 +556,10 @@ let ocaml_config_var (var : Pform.Var.t) (ocaml_config : Ocaml_config.t) =
   | _ -> Code_error.raise "not a ocaml_config variables" [ "var", Pform.Var.to_dyn var ]
 ;;
 
-let expand_pform_var (context : Context.t) ~dir ~source (var : Pform.Var.t) =
+let expand_pform_var t ~source (var : Pform.Var.t) : value =
   let open Memo.O in
+  let context = t.context in
+  let dir = t.dir in
   let ocaml = Context.ocaml context in
   match var with
   | Pkg _ -> assert false
@@ -582,12 +578,8 @@ let expand_pform_var (context : Context.t) ~dir ~source (var : Pform.Var.t) =
   | First_dep ->
     (* This case is for %{<} which was only allowed inside jbuild files *)
     assert false
-  | Target ->
-    Need_full_expander
-      (fun t -> invalid_use_of_target_variable t ~source ~var_multiplicity:One)
-  | Targets ->
-    Need_full_expander
-      (fun t -> invalid_use_of_target_variable t ~source ~var_multiplicity:Multiple)
+  | Target -> invalid_use_of_target_variable t ~source ~var_multiplicity:One
+  | Targets -> invalid_use_of_target_variable t ~source ~var_multiplicity:Multiple
   | Profile ->
     Context.profile context |> Profile.to_string |> string |> Memo.return |> static
   | Workspace_root ->
@@ -610,7 +602,7 @@ let expand_pform_var (context : Context.t) ~dir ~source (var : Pform.Var.t) =
     static
     @@ let+ ocaml = ocaml in
        get_prog ocaml.ocamlopt
-  | Make -> Direct (Without (make (Dune_lang.Template.Pform.loc source) context))
+  | Make -> Without (make (Dune_lang.Template.Pform.loc source) context)
   | Dev_null -> path Dev_null.path |> Memo.return |> static
   | Ocaml_stdlib_dir | Ext_obj | Ext_lib | Ext_dll | Ccomp_type ->
     (let+ ocaml = ocaml in
@@ -634,18 +626,16 @@ let expand_pform_var (context : Context.t) ~dir ~source (var : Pform.Var.t) =
   | Ignoring_promoted_rules ->
     string_of_bool !Clflags.ignore_promoted_rules |> string |> Memo.return |> static
   | Project_root ->
-    Need_full_expander
-      (fun t ->
-        Without
-          ([ Value.Dir
-               (Path.Build.append_source
-                  (Context.build_dir t.context)
-                  (Dune_project.root t.project)
-                |> Path.build)
-           ]
-           |> Memo.return))
-  | Cc -> Need_full_expander (fun t -> With (cc t).c)
-  | Cxx -> Need_full_expander (fun t -> With (cc t).cxx)
+    Without
+      ([ Value.Dir
+           (Path.Build.append_source
+              (Context.build_dir context)
+              (Dune_project.root t.project)
+            |> Path.build)
+       ]
+       |> Memo.return)
+  | Cc -> With (cc t).c
+  | Cxx -> With (cc t).cxx
   | Toolchain ->
     (match Context.findlib_toolchain context with
      | Some toolchain -> Context_name.to_string toolchain
@@ -665,13 +655,10 @@ let expand_pform_var (context : Context.t) ~dir ~source (var : Pform.Var.t) =
      [ Value.of_bool (Ocaml.Version.supports_oxcaml ocaml_version) ])
     |> static
   | Dune_warnings ->
-    Need_full_expander
-      (fun { scope; _ } ->
-        Deps.Without
-          (let open Memo.O in
-           let+ scope = scope in
-           let dune_version = Dune_project.dune_version (Scope.project scope) in
-           Value.L.strings (Ocaml_flags.dune_warnings ~dune_version ~profile:Dev)))
+    Deps.Without
+      (let+ scope = t.scope in
+       let dune_version = Dune_project.dune_version (Scope.project scope) in
+       Value.L.strings (Ocaml_flags.dune_warnings ~dune_version ~profile:Dev))
   | Git_sha ->
     (let open Memo.O in
      let+ sha =
@@ -869,89 +856,74 @@ let visible_packages t =
       Package.Name.Selection.Only (Package.Name.Set.of_list (name :: selected)))
 ;;
 
-let expand_pform_macro
-      (context : Context.t)
-      ~dir
-      ~source
-      (macro_invocation : Pform.Macro_invocation.t)
-  =
+let expand_pform_macro t ~source (macro_invocation : Pform.Macro_invocation.t) : value =
+  let context = t.context in
+  let dir = t.dir in
   let s = Pform.Macro_invocation.Args.whole macro_invocation in
   match macro_invocation.macro with
   | Pkg ->
     let loc = Dune_lang.Template.Pform.loc source in
-    Need_full_expander (fun t -> With (expand_pkg_macro ~loc t macro_invocation))
+    With (expand_pkg_macro ~loc t macro_invocation)
   | Pkg_self -> Code_error.raise "pkg-self forms aren't possible here" []
   | Ocaml_config -> ocaml_config_macro source macro_invocation context
-  | Env -> Need_full_expander (fun t -> env_macro t source macro_invocation)
-  | Version -> Need_full_expander (fun t -> Deps.Without (expand_version t ~source s))
-  | Artifact a -> Need_full_expander (fun t -> Deps.With (expand_artifact ~source t a s))
-  | Melange_emit ->
-    Need_full_expander (fun t -> Deps.With (expand_melange_emit ~source t s))
+  | Env -> env_macro t source macro_invocation
+  | Version -> Deps.Without (expand_version t ~source s)
+  | Artifact a -> Deps.With (expand_artifact ~source t a s)
+  | Melange_emit -> Deps.With (expand_melange_emit ~source t s)
   | Path_no_dep ->
     (* This case is for %{path-no-dep:...} which was only allowed inside
            jbuild files *)
     assert false
   | Exe ->
-    Need_full_expander
-      (fun t ->
-        With
-          (dep
-             (match map_exe ~force_host:false t (relative ~source t.dir s) [] with
-              | dep, _, _ -> dep)))
-  | Dep -> Need_full_expander (fun t -> With (dep (relative ~source t.dir s)))
+    With
+      (dep
+         (match map_exe ~force_host:false t (relative ~source dir s) [] with
+          | dep, _, _ -> dep))
+  | Dep -> With (dep (relative ~source dir s))
   | Bin ->
-    Need_full_expander
-      (fun t ->
-        With
-          (let* prog =
-             Action_builder.of_memo
-               (let open Memo.O in
-                let* artifacts_host = t.artifacts_host in
-                Artifacts.binary
-                  ~loc:(Some (Dune_lang.Template.Pform.loc source))
-                  ~dir:t.dir
-                  artifacts_host
-                  s)
-           in
-           dep (Action.Prog.ok_exn prog)))
+    With
+      (let* prog =
+         Action_builder.of_memo
+           (let open Memo.O in
+            let* artifacts_host = t.artifacts_host in
+            Artifacts.binary
+              ~loc:(Some (Dune_lang.Template.Pform.loc source))
+              ~dir
+              artifacts_host
+              s)
+       in
+       dep (Action.Prog.ok_exn prog))
   | Lib { lib_exec; lib_private } ->
-    Need_full_expander
-      (fun t ->
-        let lib, file =
-          Pform.Macro_invocation.Args.lsplit2_exn
-            macro_invocation
-            (Dune_lang.Template.Pform.payload_loc source)
-        in
-        With (expand_lib_variable t source ~lib ~file ~lib_exec ~lib_private))
+    let lib, file =
+      Pform.Macro_invocation.Args.lsplit2_exn
+        macro_invocation
+        (Dune_lang.Template.Pform.payload_loc source)
+    in
+    With (expand_lib_variable t source ~lib ~file ~lib_exec ~lib_private)
   | Lib_available ->
-    Need_full_expander
-      (fun t ->
-        Without
-          (let lib = Lib_name.parse_string_exn (Dune_lang.Template.Pform.loc source, s) in
-           let open Memo.O in
-           let* scope = t.scope in
-           let+ available = Lib.DB.available (Scope.libs scope) lib in
-           available |> string_of_bool |> string))
+    Without
+      (let lib = Lib_name.parse_string_exn (Dune_lang.Template.Pform.loc source, s) in
+       let open Memo.O in
+       let* scope = t.scope in
+       let+ available = Lib.DB.available (Scope.libs scope) lib in
+       available |> string_of_bool |> string)
   | Bin_available ->
-    Need_full_expander
-      (fun t ->
-        Without
-          (let open Memo.O in
-           let* artifacts_host = t.artifacts_host in
-           let+ b = Artifacts.binary_available artifacts_host ~dir:t.dir s in
-           b |> string_of_bool |> string))
+    Without
+      (let open Memo.O in
+       let* artifacts_host = t.artifacts_host in
+       let+ b = Artifacts.binary_available artifacts_host ~dir s in
+       b |> string_of_bool |> string)
   | File_available ->
-    Direct
-      (Without
-         (let open Memo.O in
-          let path = relative ~source dir s in
-          let+ available = Build_system.file_exists path in
-          available |> string_of_bool |> string))
-  | Read -> expand_read_macro ~dir ~source s ~read:string
+    Without
+      (let open Memo.O in
+       let path = relative ~source dir s in
+       let+ available = Build_system.file_exists path in
+       available |> string_of_bool |> string)
+  | Read -> expand_read_macro t ~source s ~read:string
   | Read_lines ->
-    expand_read_macro ~dir ~source s ~read:(fun x -> String.split_lines x |> strings)
+    expand_read_macro t ~source s ~read:(fun x -> String.split_lines x |> strings)
   | Read_strings ->
-    expand_read_macro ~dir ~source s ~read:(fun contents ->
+    expand_read_macro t ~source s ~read:(fun contents ->
       let lines = String.split_lines contents in
       List.map lines ~f:(fun line ->
         match Scanf.unescaped line with
@@ -964,58 +936,25 @@ let expand_pform_macro
         | Ok s -> s)
       |> strings)
   | Ppx ->
-    Need_full_expander
-      (fun t ->
-        With
-          (let open Action_builder.O in
-           let+ exe =
-             let* scope = Action_builder.of_memo t.scope in
-             Pform.Macro_invocation.Args.whole macro_invocation
-             |> String.split ~on:'+'
-             |> List.map ~f:(fun name ->
-               let loc = Dune_lang.Template.Pform.loc source in
-               let name = Lib_name.parse_string_exn (loc, name) in
-               loc, name)
-             |> Ppx_exe.get_ppx_exe context ~scope
-             |> Resolve.Memo.read
-           in
-           [ Value.Path (Path.build exe) ]))
+    With
+      (let open Action_builder.O in
+       let+ exe =
+         let* scope = Action_builder.of_memo t.scope in
+         Pform.Macro_invocation.Args.whole macro_invocation
+         |> String.split ~on:'+'
+         |> List.map ~f:(fun name ->
+           let loc = Dune_lang.Template.Pform.loc source in
+           let name = Lib_name.parse_string_exn (loc, name) in
+           loc, name)
+         |> Ppx_exe.get_ppx_exe context ~scope
+         |> Resolve.Memo.read
+       in
+       [ Value.Path (Path.build exe) ])
   | Rocq_config ->
-    Need_full_expander
-      (fun t ->
-        Without
-          (let open Memo.O in
-           let* artifacts_host = t.artifacts_host in
-           Rocq_config.expand source macro_invocation ~dir:t.dir artifacts_host))
-;;
-
-let expand_pform_gen ~(context : Context.t) ~bindings ~dir ~source (pform : Pform.t)
-  : expansion_result
-  =
-  match Pform.Map.find bindings pform with
-  | Some x -> Direct x
-  | None ->
-    (match pform with
-     | Var var -> expand_pform_var context ~dir ~source var
-     | Macro macro_invocation -> expand_pform_macro context ~dir ~source macro_invocation)
-;;
-
-(* Make sure to delay exceptions *)
-let expand_pform_gen ~context ~bindings ~dir ~source pform =
-  let delay_error exn : _ Deps.t =
-    let open Memo.O in
     Without
-      (let+ () = Memo.return () in
-       reraise exn)
-  in
-  match expand_pform_gen ~context ~bindings ~source ~dir pform with
-  | exception (User_error.E _ as exn) -> Direct (delay_error exn)
-  | Direct _ as x -> x
-  | Need_full_expander f ->
-    Need_full_expander
-      (fun t ->
-        try f t with
-        | User_error.E _ as exn -> delay_error exn)
+      (let open Memo.O in
+       let* artifacts_host = t.artifacts_host in
+       Rocq_config.expand source macro_invocation ~dir artifacts_host)
 ;;
 
 let describe_source ~source =
@@ -1025,12 +964,21 @@ let describe_source ~source =
     (Loc.to_file_colon_line source.loc)
 ;;
 
-let expand_pform_gen t ~source pform =
-  match
-    expand_pform_gen ~context:t.context ~bindings:t.bindings ~dir:t.dir ~source pform
+(* Make sure to delay exceptions *)
+let expand_pform_gen t ~source (pform : Pform.t) : value =
+  try
+    match Pform.Map.find t.bindings pform with
+    | Some x -> x
+    | None ->
+      (match pform with
+       | Var var -> expand_pform_var t ~source var
+       | Macro macro_invocation -> expand_pform_macro t ~source macro_invocation)
   with
-  | Direct value -> value
-  | Need_full_expander f -> f t
+  | User_error.E _ as exn ->
+    let open Memo.O in
+    Without
+      (let+ () = Memo.return () in
+       reraise exn)
 ;;
 
 let expand_pform t ~source pform =

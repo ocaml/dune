@@ -49,7 +49,7 @@ let%expect_test "registry record wire format" =
     Registry.Config.create
       (Xdg.create
          ~env:(function
-           | "XDG_RUNTIME_DIR" -> Some "."
+           | "XDG_RUNTIME_DIR" -> Some "/runtime"
            | _ -> None)
          ())
   in
@@ -104,7 +104,7 @@ let%expect_test "poll skips scans after the registry mtime changes" =
       Registry.Config.create
         (Xdg.create
            ~env:(function
-             | "XDG_RUNTIME_DIR" -> Some "."
+             | "XDG_RUNTIME_DIR" -> Some "/runtime"
              | _ -> None)
            ())
     in
@@ -143,7 +143,7 @@ let%expect_test "turn on dune watch and wait until the connection is listed" =
   let case () =
     let runtime_dir = "_runtime_dir" in
     Unix.mkdir runtime_dir 0o777;
-    let xdg_runtime_dir = Filename.concat "." runtime_dir in
+    let xdg_runtime_dir = Filename.concat (Sys.getcwd ()) runtime_dir in
     let config =
       Registry.Config.create
         (Xdg.create
@@ -216,7 +216,7 @@ let%expect_test "poll ignores temporary dot-hash files in the registry directory
       Registry.Config.create
         (Xdg.create
            ~env:(function
-             | "XDG_RUNTIME_DIR" -> Some "."
+             | "XDG_RUNTIME_DIR" -> Some "/runtime"
              | _ -> None)
            ())
     in

@@ -55,6 +55,13 @@ let state_dir t =
   make t "XDG_STATE_HOME" (home / ".local" / "state") LocalAppData
 ;;
 
+let runtime_dir t =
+  match t.env "XDG_RUNTIME_DIR" with
+  | None -> None
+  | Some s when Filename.is_relative s -> None
+  | Some _ as s -> s
+;;
+
 let create ?win32 ~env () =
   let win32 =
     match win32 with
@@ -82,7 +89,7 @@ let create ?win32 ~env () =
   t.config_dir <- config_dir t;
   t.data_dir <- data_dir t;
   t.state_dir <- state_dir t;
-  t.runtime_dir <- env "XDG_RUNTIME_DIR";
+  t.runtime_dir <- runtime_dir t;
   t
 ;;
 

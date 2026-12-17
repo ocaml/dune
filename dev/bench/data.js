@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797498031795,
+  "lastUpdate": 1797520677877,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -733896,6 +733896,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1540513861133337,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bbc568d0058c6d07bc275433c75e4c9f38fd8ba7",
+          "message": "refactor(dune_scheduler): destroy stopped Lev watchers immediately in Async_io (#18157)\n\nBuilds on #18140.\n\nOnce timer watchers are only stopped on the async-io loop thread\n(#18140), every `Lev.Io.stop` and `Lev.Timer.stop` call runs outside\n`Lev.Loop.run`. In libev, `ev_io_stop` and `ev_timer_stop`\nunconditionally clear pending events before returning, so retired\nwatchers can never remain pending and can be destroyed immediately.\n\nThis removes `t.retired`, `t.retired_timers`,\n`destroy_retired_watchers_locked`, and `destroy_retired_timers_locked`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T23:09:54+08:00",
+          "tree_id": "61ddcb806ce7f36a530431d374819b0d088ec0fb",
+          "url": "https://github.com/ocaml/dune/commit/bbc568d0058c6d07bc275433c75e4c9f38fd8ba7"
+        },
+        "date": 1797520350163,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.37531034304,
             "unit": "seconds"
           }
         ]

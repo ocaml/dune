@@ -40,17 +40,13 @@ let remove_task_from_waiters waiters task =
       if Queue.is_empty new_q then Table.remove waiters fd else Table.set waiters fd new_q)
 ;;
 
-let drain_until_ready fd waiters queue acc =
+let drain_until_ready waiters queue acc =
   match Queue.pop queue with
   | None -> acc
-  | Some (Task (task, label)) ->
-    let result =
-      try Ok (task.job label fd) with
-      | exn -> Error (`Exn exn)
-    in
+  | Some (Task (task, value)) ->
     task.status <- `Filled;
     remove_task_from_waiters waiters task;
-    Fiber.Fill (task.ivar, result) :: acc
+    Fiber.Fill (task.ivar, Ok value) :: acc
 ;;
 
 let rec drain_cancel waiters q acc =
@@ -111,7 +107,7 @@ let service_waiters waiters fd fills =
   match Table.find waiters fd with
   | None -> fills
   | Some q ->
-    let fills = drain_until_ready fd waiters q fills in
+    let fills = drain_until_ready waiters q fills in
     if Queue.is_empty q then Table.remove waiters fd;
     fills
 ;;
@@ -207,7 +203,7 @@ let process_closures_locked t fills =
 
 module Task = struct
   type 'a t =
-    | User_task : ('a, 'label) task -> 'a t
+    | User_task : 'a task -> 'a t
     | Timer_task : timer -> unit t
 
   let await : type a. a t -> (a, [ `Cancelled | `Exn of exn ]) result Fiber.t = function
@@ -216,7 +212,7 @@ module Task = struct
   ;;
 
   let cancel : type a. a t -> unit Fiber.t =
-    let cancel_fd_task (t : (_, _) task) =
+    let cancel_fd_task (t : _ task) =
       Mutex.protect t.select.mutex (fun () ->
         match t.status with
         | `Filled -> Fiber.return ()
@@ -403,10 +399,10 @@ let close fd =
     Fiber.Ivar.read ivar
 ;;
 
-let ready_one (type a label) (fds : (label * Fd.t) list) what ~f:job : a Task.t =
+let enqueue_ready (type a) (entries : (a * Fd.t) list) what : a Task.t =
   with_
   @@ fun t ->
-  List.iter fds ~f:(fun (_, fd) ->
+  List.iter entries ~f:(fun (_, fd) ->
     if Fd.is_closed fd
     then Code_error.raise "Async_io.ready_one called on closed fd" [ "fd", Fd.to_dyn fd ]);
   let ivar = Fiber.Ivar.create () in
@@ -416,26 +412,29 @@ let ready_one (type a label) (fds : (label * Fd.t) list) what ~f:job : a Task.t 
     | `Write -> t.writers
   in
   let queues =
-    List.map fds ~f:(fun (label, fd) ->
+    List.map entries ~f:(fun (value, fd) ->
       let q = Table.find_or_add table fd ~f:(fun _ -> Queue.create ()) in
-      label, q)
+      value, q)
   in
   let task =
     { ivar
     ; select = t
-    ; job
     ; what
     ; id = Task_id.gen ()
-    ; fds = List.map fds ~f:snd
+    ; fds = List.map entries ~f:snd
     ; status = `Waiting
     }
   in
-  List.iter queues ~f:(fun (label, q) -> Queue.push q (Task (task, label)));
+  List.iter queues ~f:(fun (value, q) -> Queue.push q (Task (task, value)));
   wakeup_loop t;
   Task.User_task task
 ;;
 
-let ready fd what ~f:job = ready_one [ (), fd ] what ~f:(fun () _fd -> job ())
+let ready_one fds what =
+  enqueue_ready (List.map fds ~f:(fun ((_, fd) as entry) -> entry, fd)) what
+;;
+
+let ready fd what = enqueue_ready [ (), fd ] what
 
 let rec with_retry_fd f fd =
   match f () with
@@ -445,7 +444,7 @@ let rec with_retry_fd f fd =
   | exception Unix.Unix_error (EINTR, x, y) ->
     Fiber.return (Error (`Unix (Unix.EINPROGRESS, x, y)))
   | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
-    let task = ready fd `Write ~f:Fun.id in
+    let task = ready fd `Write in
     Task.await task
     >>= (function
      | Ok () -> with_retry_fd f fd
@@ -462,15 +461,15 @@ let connect f fd socket =
   | Ok () -> Fiber.return (Ok ())
   | Error (`Unix (Unix.EISCONN, _, _)) when Sys.win32 -> Fiber.return (Ok ())
   | Error (`Unix (EINPROGRESS, _, _)) ->
-    let task =
-      ready fd `Write ~f:(fun () ->
-        Unix.getsockopt_error (Fd.unsafe_to_unix_file_descr fd))
-    in
+    let task = ready fd `Write in
     Task.await task
     >>| (function
      | Error _ as e -> e
-     | Ok None -> Ok ()
-     | Ok (Some err) -> Error (`Exn (Unix.Unix_error (err, "connect", ""))))
+     | Ok () ->
+       (match Unix.getsockopt_error (Fd.unsafe_to_unix_file_descr fd) with
+        | exception exn -> Error (`Exn exn)
+        | None -> Ok ()
+        | Some err -> Error (`Exn (Unix.Unix_error (err, "connect", "")))))
   | Error (`Unix (e, x, y)) -> Fiber.return @@ Error (`Exn (Unix.Unix_error (e, x, y)))
   | Error `Cancelled as e -> Fiber.return e
 ;;

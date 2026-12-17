@@ -43,9 +43,8 @@ module Async_io = struct
     ; mutable status : status
     }
 
-  and ('a, 'label) task =
-    { job : 'label -> Fd.t -> 'a
-    ; ivar : 'a or_cancel Fiber.Ivar.t
+  and 'a task =
+    { ivar : 'a or_cancel Fiber.Ivar.t
     ; select : t
     ; what : [ `Read | `Write ]
     ; fds : Fd.t list
@@ -53,7 +52,7 @@ module Async_io = struct
     ; mutable status : status
     }
 
-  and packed_task = Task : (_, 'label) task * 'label -> packed_task
+  and packed_task = Task : 'a task * 'a -> packed_task
 end
 
 module Scheduler = struct

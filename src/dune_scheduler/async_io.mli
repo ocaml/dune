@@ -33,16 +33,10 @@ end
 (** [sleep t after] schedules a one-shot timer on the async-io loop. *)
 val sleep : t -> Time.Span.t -> unit Task.t
 
-(** [ready fd what ~f] wait until [what] can be done on [fd] in a non-blocking
-    way and then call [f]. Note that [f] will be called in a different thread,
-    so it should only be used for atomic or synchronized operations. *)
-val ready : Fd.t -> [ `Read | `Write ] -> f:(unit -> 'a) -> 'a Task.t
+(** [ready fd what] waits until [what] can be done on [fd] without blocking. *)
+val ready : Fd.t -> [ `Read | `Write ] -> unit Task.t
 
-val ready_one
-  :  ('label * Fd.t) list
-  -> [ `Read | `Write ]
-  -> f:('label -> Fd.t -> 'a)
-  -> 'a Task.t
+val ready_one : ('label * Fd.t) list -> [ `Read | `Write ] -> ('label * Fd.t) Task.t
 
 (** [connect fd sock] will do the equivalent of [Unix.connect fd sock] but
     without blocking. As in the other functions, you must call

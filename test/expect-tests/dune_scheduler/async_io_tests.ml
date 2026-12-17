@@ -55,7 +55,7 @@ let%expect_test "read readiness" =
    @@ fun () ->
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock r;
-   let task = Async_io.ready r `Read ~f:ignore in
+   let task = Async_io.ready r `Read in
    write_one w '0';
    Async_io.Task.await task
    >>= function
@@ -73,7 +73,7 @@ let%expect_test "write readiness" =
    @@ fun () ->
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock w;
-   let task = Async_io.ready w `Write ~f:ignore in
+   let task = Async_io.ready w `Write in
    Async_io.Task.await task
    >>= function
    | Error _ -> assert false
@@ -94,13 +94,12 @@ let%expect_test "first ready" =
    then (
      set_nonblock w1;
      set_nonblock w2);
-   let task =
-     Async_io.ready_one [ (), w1; (), w2 ] `Write ~f:(fun () fd -> write_one fd '0')
-   in
+   let task = Async_io.ready_one [ (), w1; (), w2 ] `Write in
    Async_io.Task.await task
    >>= function
    | Error _ -> assert false
-   | Ok () ->
+   | Ok ((), fd) ->
+     write_one fd '0';
      Fd.close r1;
      Fd.close r2;
      let* () = Async_io.close w1 in
@@ -114,7 +113,7 @@ let%expect_test "cancel task" =
    @@ fun () ->
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock r;
-   let task = Async_io.ready r `Read ~f:ignore in
+   let task = Async_io.ready r `Read in
    Fiber.fork_and_join_unit
      (fun () ->
         Async_io.Task.await task
@@ -133,7 +132,7 @@ let%expect_test "close cancels pending readiness" =
    @@ fun () ->
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock r;
-   let task = Async_io.ready r `Read ~f:ignore in
+   let task = Async_io.ready r `Read in
    let* res, () =
      Fiber.fork_and_join (fun () -> Async_io.Task.await task) (fun () -> Async_io.close r)
    in
@@ -151,7 +150,7 @@ let%expect_test "close cancels unawaited task" =
    @@ fun () ->
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock r;
-   let _task = Async_io.ready r `Read ~f:ignore in
+   let _task = Async_io.ready r `Read in
    Fd.close w;
    let+ () = Async_io.close r in
    print_endline "closed cleanly");
@@ -169,7 +168,7 @@ let%expect_test "close waits for the loop thread to close the fd" =
    in
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock r;
-   let _task_to_close = Async_io.ready r `Read ~f:ignore in
+   let _task_to_close = Async_io.ready r `Read in
    Fd.close w;
    let+ () = Async_io.close r in
    assert (is_closed r);
@@ -183,22 +182,23 @@ let%expect_test "re-arm when watched mask changes" =
    let a, b = socketpair () in
    set_nonblock a;
    set_nonblock b;
-   let read_task = Async_io.ready a `Read ~f:(fun () -> read_one a) in
+   let read_task = Async_io.ready a `Read in
    write_one b 'a';
    let* () =
      Async_io.Task.await read_task
      >>= function
      | Error _ -> assert false
-     | Ok s ->
-       print_endline ("read " ^ s);
+     | Ok () ->
+       print_endline ("read " ^ read_one a);
        Fiber.return ()
    in
-   let write_task = Async_io.ready a `Write ~f:(fun () -> write_one a 'b') in
+   let write_task = Async_io.ready a `Write in
    let* () =
      Async_io.Task.await write_task
      >>= function
      | Error _ -> assert false
      | Ok () ->
+       write_one a 'b';
        print_endline "wrote b";
        Fiber.return ()
    in
@@ -219,20 +219,20 @@ let%expect_test "mask switch on same fd" =
    let client, server = connected_sockets () in
    set_nonblock client;
    set_nonblock server;
-   let* writable = Async_io.Task.await (Async_io.ready client `Write ~f:ignore) in
+   let* writable = Async_io.Task.await (Async_io.ready client `Write) in
    (match writable with
     | Error _ -> assert false
     | Ok () -> ());
-   let task = Async_io.ready client `Read ~f:(fun () -> read_one client) in
+   let task = Async_io.ready client `Read in
    write_one server '1';
    Async_io.Task.await task
    >>= function
    | Error _ -> assert false
-   | Ok "1" ->
+   | Ok () ->
+     assert (read_one client = "1");
      Fd.close server;
      let+ () = Async_io.close client in
-     print_endline "successful mask switch"
-   | Ok _ -> assert false);
+     print_endline "successful mask switch");
   [%expect {| successful mask switch |}]
 ;;
 
@@ -245,9 +245,7 @@ let%expect_test "close cancels ready_one task" =
    then (
      set_nonblock r1;
      set_nonblock r2);
-   let task =
-     Async_io.ready_one [ `First, r1; `Second, r2 ] `Read ~f:(fun which _fd -> which)
-   in
+   let task = Async_io.ready_one [ `First, r1; `Second, r2 ] `Read in
    let* () = Async_io.close r1 in
    let* res = Async_io.Task.await task in
    Fd.close w1;
@@ -296,7 +294,7 @@ let%expect_test "concurrent close on same fd" =
    @@ fun () ->
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock r;
-   let task = Async_io.ready r `Read ~f:ignore in
+   let task = Async_io.ready r `Read in
    let* () =
      Fiber.fork_and_join_unit (fun () -> Async_io.close r) (fun () -> Async_io.close r)
    in
@@ -334,71 +332,21 @@ let%expect_test "ready_one wakes on second fd" =
    then (
      set_nonblock r1;
      set_nonblock r2);
-   let task =
-     Async_io.ready_one
-       [ `First, r1; `Second, r2 ]
-       `Read
-       ~f:(fun which fd -> which, read_one fd)
-   in
+   let task = Async_io.ready_one [ `First, r1; `Second, r2 ] `Read in
    write_one w2 'x';
    let* res = Async_io.Task.await task in
+   let ready =
+     match res with
+     | Ok (`Second, fd) -> read_one fd
+     | Ok _ | Error _ -> assert false
+   in
    Fd.close w1;
    Fd.close w2;
    let* () = Async_io.close r1 in
    let+ () = Async_io.close r2 in
-   match res with
-   | Ok (`Second, "x") -> print_endline "second fd ready"
-   | Ok _ | Error _ -> assert false);
+   assert (ready = "x");
+   print_endline "second fd ready");
   [%expect {| second fd ready |}]
-;;
-
-let%expect_test "ready callback runs without holding async_io mutex" =
-  (Scheduler.Run.go config
-   @@ fun () ->
-   let t = (For_tests.Types.Scheduler.t ()).async_io in
-   let r, w = pipe () in
-   if not Sys.win32 then set_nonblock r;
-   let task =
-     Async_io.ready r `Read ~f:(fun () ->
-       let _ = read_one r in
-       if Mutex.try_lock t.mutex
-       then (
-         Mutex.unlock t.mutex;
-         let timer = Async_io.sleep t Time.Span.zero in
-         `Unlocked timer)
-       else `Locked)
-   in
-   write_one w 'm';
-   let* res = Async_io.Task.await task in
-   Fd.close w;
-   let* () = Async_io.close r in
-   match res with
-   | Ok `Locked ->
-     print_endline "BUG: ready callback ran while holding mutex";
-     Fiber.return ()
-   | Ok (`Unlocked timer) ->
-     let+ res = Async_io.Task.await timer in
-     (match res with
-      | Ok () -> print_endline "ready callback ran without holding mutex"
-      | Error _ -> assert false)
-   | Error _ -> assert false);
-  [%expect {| BUG: ready callback ran while holding mutex |}]
-;;
-
-let%expect_test "callback exception is returned as Error Exn" =
-  (Scheduler.Run.go config
-   @@ fun () ->
-   let r, w = pipe () in
-   if not Sys.win32 then set_nonblock r;
-   let task = Async_io.ready r `Read ~f:(fun () -> failwith "boom") in
-   write_one w 'a';
-   let* res = Async_io.Task.await task in
-   Fd.close w;
-   let+ () = Async_io.close r in
-   match res with
-   | Error (`Exn (Failure msg)) -> print_endline ("caught: " ^ msg)
-   | Ok _ | Error _ -> assert false);
-  [%expect {| caught: boom |}]
 ;;
 
 let%expect_test "connect treats EINTR as in-progress instead of retrying" =
@@ -494,15 +442,19 @@ let%expect_test "cancel completed task is a no-op" =
    @@ fun () ->
    let r, w = pipe () in
    if not Sys.win32 then set_nonblock r;
-   let task = Async_io.ready r `Read ~f:(fun () -> read_one r) in
+   let task = Async_io.ready r `Read in
    write_one w 'z';
    let* res = Async_io.Task.await task in
    let* () = Async_io.Task.cancel task in
+   let got =
+     match res with
+     | Ok () -> read_one r
+     | Error _ -> assert false
+   in
    Fd.close w;
    let+ () = Async_io.close r in
-   match res with
-   | Ok "z" -> print_endline "cancel after completion succeeded"
-   | Ok _ | Error _ -> assert false);
+   assert (got = "z");
+   print_endline "cancel after completion succeeded");
   [%expect {| cancel after completion succeeded |}]
 ;;
 
@@ -515,7 +467,7 @@ let%expect_test "ready rejects already-closed fd" =
    Fd.close w;
    t.started <- true;
    let* () =
-     match Async_io.ready r `Read ~f:ignore with
+     match Async_io.ready r `Read with
      | exception Code_error.E _ ->
        print_endline "closed fd rejected";
        Fiber.return ()
@@ -534,9 +486,7 @@ let%expect_test "close cancels ready_one task with duplicate fds" =
   (try
      Scheduler.Run.go config
      @@ fun () ->
-     let task =
-       Async_io.ready_one [ `First, r; `Second, r ] `Read ~f:(fun which _fd -> which)
-     in
+     let task = Async_io.ready_one [ `First, r; `Second, r ] `Read in
      let* () = Async_io.close r in
      let+ res = Async_io.Task.await task in
      match res with

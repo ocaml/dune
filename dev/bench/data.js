@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797497759958,
+  "lastUpdate": 1797498031795,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522509,6 +522509,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.48552362860000003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alizter@gmail.com",
+            "name": "Ali Caglayan",
+            "username": "Alizter"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8a99c0251330123fe04a95aeb624b354624efacb",
+          "message": "refactor(pkg): use the built-in copy action for fetched directories (#18100)\n\nReplace the `copy-dir` extension with `Action.copy`. The fetch rule\nalready declares the destination as a directory target, so the engine\ncopies it recursively while the rule retains its explicit shared-cache\nsetting.\n\nSigned-off-by: Ali Caglayan <alizter@gmail.com>",
+          "timestamp": "2026-12-17T16:35:55+08:00",
+          "tree_id": "5244b70efd34e561f5ea7dcd4e34d86d6bcb98a5",
+          "url": "https://github.com/ocaml/dune/commit/8a99c0251330123fe04a95aeb624b354624efacb"
+        },
+        "date": 1797498030217,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.952461062673336,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43497076008666663,
             "unit": "seconds"
           }
         ]

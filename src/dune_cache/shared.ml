@@ -14,7 +14,7 @@ module Store_artifacts_result = struct
     | Stored of Digest.t Targets.Produced.t
     | Already_present of Digest.t Targets.Produced.t
     | Error of exn
-    | Will_not_store_due_to_non_determinism of Sexp.t
+    | Will_not_store_due_to_non_determinism of Digest.t Targets.Produced.t * Sexp.t
 
   let of_store_result ~artifacts t =
     match (t : Store_result.t) with
@@ -22,7 +22,7 @@ module Store_artifacts_result = struct
     | Already_present -> Already_present artifacts
     | Error exn -> Error exn
     | Will_not_store_due_to_non_determinism details ->
-      Will_not_store_due_to_non_determinism details
+      Will_not_store_due_to_non_determinism (artifacts, details)
   ;;
 
   let bind t ~f =
@@ -462,13 +462,13 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
      | Error exn ->
        Log.info "cache store error" [ "error", Dyn.string (Printexc.to_string exn) ];
        Fiber.return None
-     | Will_not_store_due_to_non_determinism sexp ->
+     | Will_not_store_due_to_non_determinism (targets_and_digests, sexp) ->
        (* CR-someday amokhov: We should systematically log all warnings. *)
        Log.info
          "cache store non-deterministic"
          [ "sexp", Dyn.string (Sexp.to_string sexp) ];
        User_warning.emit [ pp_error (Sexp.to_string sexp) ];
-       Fiber.return None)
+       Fiber.return (Some targets_and_digests))
 ;;
 
 module File_digest = struct

@@ -237,13 +237,16 @@ let request_with_progress_exn client request arg =
       in
       ()
     and update () =
-      Client.Stream.next poller
-      >>= function
-      | None -> Fiber.return ()
-      | Some p ->
-        progress := p;
-        Console.Status_line.refresh ();
-        if !finished then Fiber.return () else update ()
+      if !finished
+      then Fiber.return ()
+      else
+        Client.Stream.next poller
+        >>= function
+        | None -> Fiber.return ()
+        | Some p ->
+          progress := p;
+          Console.Status_line.refresh ();
+          update ()
     in
     let section =
       Console.Status_line.add_section (Live (fun () -> pp_progress_status !progress))

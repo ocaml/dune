@@ -1395,7 +1395,7 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
            in
            Dune_rpc_impl.Server.create
              ~registry
-             ~root:root.dir
+             ~root:(Path.to_absolute_filename Path.root)
              ~build
              ~where:(Lazy.force where)
              ~action_runner:(Lazy.force action_runner)

@@ -60,7 +60,7 @@ reports this server, rather than silently dropping it.
   $ dune rpc status --all 2>&1 \
   > | dune_cmd subst 'pid: [0-9]+' 'pid: $PID'
   root:
-  .
+  $TESTCASE_ROOT
   - pid: $PID
   - clients: 1
 
@@ -110,7 +110,7 @@ are recorded in the global registry.
 
   $ rm "$XDG_RUNTIME_DIR/dune/rpc/stale.csexp"
 
-Passing `--root .` currently records a relative root in the registry.
+Passing `--root .` records the absolute workspace root in the registry.
 
   $ (unset INSIDE_DUNE; dune build --root . --passive-watch-mode > .#dune-root-dot 2>&1) &
   $ DUNE_PID=$!
@@ -118,13 +118,13 @@ Passing `--root .` currently records a relative root in the registry.
   $ dune rpc status --all 2>&1 \
   > | dune_cmd subst 'pid: [0-9]+' 'pid: $PID'
   root:
-  .
+  $TESTCASE_ROOT
   - pid: $PID
   - clients: 1
   $ shutdown_dune_quiet
   $ wait_for_dune_exit
 
-Passing `--root subproj` currently records a relative root in the registry.
+Passing `--root subproj` records the absolute workspace root in the registry.
 
   $ mkdir subproj
   $ cat > subproj/dune-project <<EOF
@@ -136,7 +136,7 @@ Passing `--root subproj` currently records a relative root in the registry.
   $ dune rpc status --all 2>&1 \
   > | dune_cmd subst 'pid: [0-9]+' 'pid: $PID'
   root:
-  subproj
+  $TESTCASE_ROOT/subproj
   - pid: $PID
   - clients: 1
   $ with_timeout_quiet dune shutdown --root subproj

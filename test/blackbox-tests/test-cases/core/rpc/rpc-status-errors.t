@@ -39,7 +39,7 @@ mid-handshake and still reports healthy servers alongside it.
   $ stop_dune_quiet
   $ dune_cmd subst 'pid: [0-9]+' 'pid: $PID' < all-drop.out
   root:
-  .
+  $TESTCASE_ROOT
   - pid: $PID
   - clients: 1
   root:

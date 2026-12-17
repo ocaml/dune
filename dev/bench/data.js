@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797470781508,
+  "lastUpdate": 1797471013261,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522271,6 +522271,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3230528622466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "m@bacarella.com",
+            "name": "Michael Bacarella",
+            "username": "mbacarella"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6d50e0215b743bedcb6ff2e862f09fbf03daad22",
+          "message": "fix(spawn): use fork on Fil-C, which has no vfork (#18175)\n\n## Description\n\nFil-C, a memory-safe implementation of C, does not provide `vfork`, so\nthe spawn stubs fail to link there. Use `fork` instead, as is already\ndone on macOS.\n\n## Motivation\n\ndune will just fail to run under Fil-C since memory safety can't be\nguaranteed with `vfork`.\n\nThis PR just detects if it's being built with the Fil-C compiler and\nchanges `vfork` to `fork`.\n\nIt is anticipated this change introduces no obligations or dependencies.\nThere is already precedent in `dune`'s build flow for changing this to\n`fork` when it detects being built on macOS. Testing for being built on\nFil-C should not introduce any runtime/build time considerations, just\nchecks for a `#define`.\n\n---------\n\nSigned-off-by: Michael Bacarella <m@bacarella.com>",
+          "timestamp": "2026-12-17T09:19:30+08:00",
+          "tree_id": "9f01b8ceb6748dbf1d541e80ea06524391ad8a6e",
+          "url": "https://github.com/ocaml/dune/commit/6d50e0215b743bedcb6ff2e862f09fbf03daad22"
+        },
+        "date": 1797471011807,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 44.40813869346666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.38668764506000003,
             "unit": "seconds"
           }
         ]

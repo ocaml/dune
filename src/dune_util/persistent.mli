@@ -21,14 +21,6 @@ module type Desc = sig
   val repr : t Repr.t
 end
 
-type data = private ..
-
-module type Desc_with_data = sig
-  include Desc
-
-  type data += T of t
-end
-
 (** Create a pair of functions to write/read a persistent value to/from a file.
     [D.name] must be unique.
 
@@ -39,8 +31,6 @@ module Make (D : Desc) : sig
   val to_string : D.t -> string
   val dump : Path.t -> D.t -> unit
   val load : Path.t -> D.t option
-
-  type data += T of D.t
 end
 
 (** {1 Generic API} *)

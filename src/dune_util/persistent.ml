@@ -9,19 +9,11 @@ module type Desc = sig
   val repr : t Repr.t
 end
 
-type data = ..
-
-module type Desc_with_data = sig
-  include Desc
-
-  type data += T of t
-end
-
 let registry = String.Table.create 16
 let max_magic_length = 128
 
-let register (module D : Desc_with_data) =
-  match String.Table.add registry D.name (module D : Desc_with_data) with
+let register (module D : Desc) =
+  match String.Table.add registry D.name (module D : Desc) with
   | Ok () -> ()
   | Error _ ->
     Code_error.raise
@@ -40,17 +32,7 @@ module Make (D : Desc) = struct
         [ "magic", String magic; "max_magic_length", Int max_magic_length ]
   ;;
 
-  type data += T of D.t
-
-  let () =
-    register
-      (module struct
-        include D
-
-        type data += T = T
-      end : Desc_with_data)
-  ;;
-
+  let () = register (module D : Desc)
   let to_string (v : D.t) = magic ^ Marshal.to_string v ~sharing:D.sharing
 
   let with_record what ~file ~f =
@@ -158,7 +140,7 @@ let load_exn path =
          User_error.raise
            ~loc:(Loc.in_file path)
            [ Pp.textf "Unknown type of persistent dune file: %s." (String.escaped name) ]
-       | Some (module D : Desc_with_data) ->
+       | Some (module D : Desc) ->
          if D.version <> version
          then
            User_error.raise

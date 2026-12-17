@@ -1033,9 +1033,9 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
     V.Handler.prepare_request bad_handler (Decl.Request.witness req_v1));
   [%expect
     {|
-    req v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    req v1 (menu=2): Error: remote and local have no common version for method
     req v2 (menu=2): Ok
-    notif v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    notif v1 (menu=2): Error: remote and local have no common version for method
     notif v2 (menu=2): Ok
     req v1 (menu=99): Code_error: bug with version negotiation; selected bad method version
     |}]

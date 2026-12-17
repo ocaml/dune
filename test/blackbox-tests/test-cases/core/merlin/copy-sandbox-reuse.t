@@ -1,5 +1,5 @@
 Two separate rules use the same temporary filename in distinct sandboxes.
-Building the second target loses the first source's mapping.
+Building the second target preserves the first source's mapping.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -19,6 +19,6 @@ Building the second target loses the first source's mapping.
   $ dune build .merlin-conf/lib-foo foo.ml
   $ dune build bar.ml
   $ query_ocaml_merlin_pp first.txt | grep -E 'ERROR|UNIT_NAME'
-  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ query_ocaml_merlin_pp second.txt | grep -E 'ERROR|UNIT_NAME'
    (UNIT_NAME foo__Bar)

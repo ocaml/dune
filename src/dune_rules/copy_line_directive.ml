@@ -13,7 +13,7 @@ module DB = struct
 
       let name = "COPY-LINE-DIRECTIVE-MAP"
       let sharing = true
-      let version = 4
+      let version = 5
       let repr = Repr.abstract (Path.Build.Table.to_dyn Path.Build.to_dyn)
     end)
 
@@ -54,6 +54,33 @@ module DB = struct
     (* A destination can change sources without retaining its old mapping. *)
     Path.Build.Table.set t dst src
   ;;
+
+  let is_target { Targets.Validated.root; files; dirs } path =
+    (Path.Build.equal (Path.Build.parent_exn path) root
+     && Filename.Set.mem files (Path.Build.basename path))
+    || Filename.Set.exists dirs ~f:(fun dir ->
+      Path.Build.is_descendant path ~of_:(Path.Build.relative_fname root dir))
+  ;;
+
+  (* An undeclared intermediate exists only in its sandbox. Key it by its
+     full path and forward its source to the copies that read it. *)
+  let temporary = Path.Build.Table.create 16
+  let last_run = ref None
+
+  let record { Action.Ext.Exec.metadata = { purpose; _ }; _ } ~src ~dst =
+    match Path.Build.split_sandbox_root dst, purpose with
+    | (Some _, path), Build_job (Some targets) ->
+      let run = Option.map (Process.Build.get ()) ~f:Process.Build.run_id in
+      if not (Option.equal Dune_engine.Run_id.equal run !last_run)
+      then (
+        Path.Build.Table.clear temporary;
+        last_run := run);
+      let src = Path.Build.Table.find temporary src |> Option.value ~default:src in
+      if is_target targets path
+      then set ~src ~dst:path
+      else Path.Build.Table.set temporary dst src
+    | _ -> set ~src ~dst
+  ;;
 end
 
 let line_directive ~filename:fn ~line_number =
@@ -74,7 +101,7 @@ module Spec = struct
   type ('path, 'target) t = 'path * 'target * merlin
 
   let name = "copy-line-directive"
-  let version = 3
+  let version = 4
   let runs_process = false
   let can_run_in_action_runner = false
   let bimap (src, dst, merlin) f g = f src, g dst, merlin
@@ -84,7 +111,7 @@ module Spec = struct
     List [ path src; target dst; Atom (Bool.to_string (bool_of_merlin merlin)) ]
   ;;
 
-  let action (src, dst, merlin) ~ectx:_ ~eenv:_ =
+  let action (src, dst, merlin) ~ectx ~eenv:_ =
     Io.with_file_in_exn src ~f:(fun ic ->
       Path.build dst
       |> Io.with_file_out ~f:(fun oc ->
@@ -93,7 +120,8 @@ module Spec = struct
         Io.copy_channels ic oc));
     (match merlin with
      | No -> ()
-     | Yes -> Path.as_in_build_dir src |> Option.iter ~f:(fun src -> DB.set ~src ~dst));
+     | Yes ->
+       Path.as_in_build_dir src |> Option.iter ~f:(fun src -> DB.record ectx ~src ~dst));
     Fiber.return ()
   ;;
 end

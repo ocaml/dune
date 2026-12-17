@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797521437012,
+  "lastUpdate": 1797521716361,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -522577,6 +522577,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3473568898133334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "abb23fc8306cdc28314a6314b86448e20f1d2000",
+          "message": "refactor(csexp_rpc): simplify socket binding in Server.create (#18117)\n\nReturn `(sockaddr, fd)` directly from `bind_socket` and close `fd` in\nthe exception branch, removing the `in_bound` ref, nested `Exn.protect`,\nand `List.combine`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-17T23:20:48+08:00",
+          "tree_id": "c6692665e793d99ce2d18752229623fc97c8e1ea",
+          "url": "https://github.com/ocaml/dune/commit/abb23fc8306cdc28314a6314b86448e20f1d2000"
+        },
+        "date": 1797521714674,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.514727966386666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.45306813510000005,
             "unit": "seconds"
           }
         ]

@@ -8,7 +8,6 @@ module Reason = struct
     | Unknown
     | Path_changed of Path.t
     | Event_queue_overflow
-    | Upgrade
     | Test
     | Variable_changed of string
 
@@ -16,26 +15,17 @@ module Reason = struct
     | Unknown -> None
     | Path_changed path -> Some (Path.to_string path ^ " changed")
     | Event_queue_overflow -> Some "Event queue overflow; full rebuild required"
-    | Upgrade -> Some "Dune upgrader initiated a full rebuild"
     | Test -> Some "Rebuild initiated by an internal testsuite"
     | Variable_changed v -> Some (sprintf "Variable %s changed" v)
   ;;
 
   let equal a b =
     match a, b with
-    | Unknown, Unknown
-    | Event_queue_overflow, Event_queue_overflow
-    | Upgrade, Upgrade
-    | Test, Test -> true
+    | Unknown, Unknown | Event_queue_overflow, Event_queue_overflow | Test, Test -> true
     | Path_changed a, Path_changed b -> Path.equal a b
     | Variable_changed a, Variable_changed b -> String.equal a b
-    | ( ( Unknown
-        | Path_changed _
-        | Event_queue_overflow
-        | Upgrade
-        | Test
-        | Variable_changed _ )
-      , _ ) -> false
+    | (Unknown | Path_changed _ | Event_queue_overflow | Test | Variable_changed _), _ ->
+      false
   ;;
 end
 
@@ -143,7 +133,7 @@ let changed_paths t =
   List.filter_map (to_list t) ~f:(fun ({ Leaf.reason; _ } : Leaf.t) ->
     match reason with
     | Path_changed path -> Some path
-    | Unknown | Event_queue_overflow | Upgrade | Test | Variable_changed _ -> None)
+    | Unknown | Event_queue_overflow | Test | Variable_changed _ -> None)
   |> Path.Set.of_list
   |> Path.Set.to_list
 ;;

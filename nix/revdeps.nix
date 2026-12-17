@@ -70,7 +70,6 @@ let
         };
         dune-private-libs = mkDuneLib {
           pname = "dune-private-libs";
-          propagatedBuildInputs = with oself; [ stdune ];
         };
         dune-site = mkDuneLib {
           pname = "dune-site";
@@ -78,7 +77,7 @@ let
         };
         dune-configurator = mkDuneLib {
           pname = "dune-configurator";
-          propagatedBuildInputs = with oself; [ dune-private-libs ];
+          propagatedBuildInputs = with oself; [ csexp ];
         };
         dune-build-info = mkDuneLib {
           pname = "dune-build-info";
@@ -114,7 +113,6 @@ let
         xdg = mkDuneLib { pname = "xdg"; };
         chrome-trace = mkDuneLib {
           pname = "chrome-trace";
-          propagatedBuildInputs = with oself; [ pp ];
         };
         ocamlc-loc = mkDuneLib {
           pname = "ocamlc-loc";

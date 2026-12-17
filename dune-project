@@ -87,10 +87,6 @@ executable was built.
  (dir otherlibs/dune-private-libs)
  (synopsis "Private libraries of Dune")
  (depends
-  (csexp (>= 1.5.0))
-  (pp (>= 1.1.0))
-  (dyn (= :version))
-  (stdune (= :version))
   (ocaml (>= 4.14)))
  (maintenance_intent none)
  (description "\

@@ -1230,20 +1230,7 @@ let%expect_test "server rejects duplicate in-flight request id with Invalid_requ
   Scheduler.run (Scheduler.create ()) (Fiber.fork_and_join_unit server raw_client);
   [%expect
     {|
-    Internal error! Please report to https://github.com/ocaml/dune/issues,
-    providing the file _build/trace.csexp, if possible. This includes build
-    commands, message logs, and file paths.
-    Description:
-      ("request with this id is already in flight",
-       { request = { id = Atom "dup"; call = { method_ = "block"; params = [] } }
-       })
-
-    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
-    little-death that brings total obliteration.  I will fully express my cases.
-    Execution will pass over me and through me.  And when it has gone past, I
-    will unwind the stack along its path.  Where the cases are handled there will
-    be nothing.  Only I will remain.
-    first_resp: EOF
-    second_resp: EOF
+    first_resp: Invalid_request (request with this id is already in flight)
+    second_resp: Ok
     server: ok |}]
 ;;

@@ -234,3 +234,46 @@ let%expect_test "poll ignores temporary dot-hash files in the registry directory
   run case;
   [%expect {| added=0 removed=0 errored=0 |}]
 ;;
+
+let%expect_test "Rpc.Registry.register with relative roots" =
+  let case () =
+    let runtime_dir = Temp.create Dir ~prefix:"dune" ~suffix:"rpc_registry_root" in
+    let xdg =
+      Xdg.create
+        ~env:(function
+          | "XDG_RUNTIME_DIR" -> Some (Path.to_string runtime_dir)
+          | _ -> None)
+        ()
+    in
+    Dune_util.override_xdg xdg;
+    let config = Registry.Config.create xdg in
+    let cwd = Sys.getcwd () in
+    let scrub s =
+      match String.drop_prefix s ~prefix:cwd with
+      | None -> s
+      | Some suffix -> "$CWD" ^ suffix
+    in
+    Unix.mkdir "subproj" 0o777;
+    List.iter [ "."; "subproj" ] ~f:(fun root ->
+      let reg = Rpc.Registry.create ~root ~where:(`Unix "rpc.sock") `Add in
+      Exn.protect
+        ~finally:(fun () -> Rpc.Registry.cleanup reg)
+        ~f:(fun () ->
+          Rpc.Registry.register reg;
+          let dir = Registry.Config.watch_dir config in
+          let files = Sys.readdir dir |> Array.to_list in
+          List.iter files ~f:(fun fname ->
+            let path = Filename.concat dir fname in
+            let contents = Io.String_path.read_file_exn path in
+            match Registry.Dune.of_file { path; contents } with
+            | Error _ ->
+              Code_error.raise "failed to parse registry entry" [ "path", String path ]
+            | Ok dune -> printfn "%s -> %s" root (scrub (Registry.Dune.root dune)))));
+    Fiber.return ()
+  in
+  run case;
+  [%expect
+    {|
+    . -> .
+    subproj -> subproj |}]
+;;

@@ -103,3 +103,40 @@ query. Do not include the transport's implementation backtrace in the output.
   $ DUNE_RPC=unix:path=missing-socket dune rpc status >failed-status 2>&1
   $ grep '^Error: failed to connect to RPC' failed-status
   Error: failed to connect to RPC server unix:path=missing-socket
+
+Remove the simulated stale entry before checking how explicit relative roots
+are recorded in the global registry.
+
+  $ rm "$XDG_RUNTIME_DIR/dune/rpc/stale.csexp"
+
+Passing `--root .` currently records a relative root in the registry.
+
+  $ (unset INSIDE_DUNE; dune build --root . --passive-watch-mode > .#dune-root-dot 2>&1) &
+  $ DUNE_PID=$!
+  $ wait_for_rpc_server
+  $ dune rpc status --all 2>&1 \
+  > | dune_cmd subst 'pid: [0-9]+' 'pid: $PID'
+  root:
+  .
+  - pid: $PID
+  - clients: 1
+  $ shutdown_dune_quiet
+  $ wait_for_dune_exit
+
+Passing `--root subproj` currently records a relative root in the registry.
+
+  $ mkdir subproj
+  $ cat > subproj/dune-project <<EOF
+  > (lang dune 3.23)
+  > EOF
+  $ (unset INSIDE_DUNE; dune build --root subproj --passive-watch-mode > .#dune-root-subproj 2>&1) &
+  $ DUNE_PID=$!
+  $ (cd subproj && wait_for_rpc_server)
+  $ dune rpc status --all 2>&1 \
+  > | dune_cmd subst 'pid: [0-9]+' 'pid: $PID'
+  root:
+  subproj
+  - pid: $PID
+  - clients: 1
+  $ with_timeout_quiet dune shutdown --root subproj
+  $ wait_for_dune_exit

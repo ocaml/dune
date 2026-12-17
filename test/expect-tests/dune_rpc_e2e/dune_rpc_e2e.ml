@@ -188,6 +188,34 @@ let rec wait_for_file path =
     wait_for_file path
 ;;
 
+let sleep secs = Scheduler.sleep (Time.Span.of_secs secs)
+
+let run_rpc_build_and_disconnect ~target ~ready_file ~cancelled_file =
+  let prog = Lazy.force dune_prog in
+  let argv = [ "rpc"; "build"; "--wait"; target ] in
+  let pid =
+    Spawn.spawn
+      ~nice:None
+      ~prog
+      ~argv0:prog
+      ~args:(Array.Immutable.of_list argv)
+      ~stdout:(Lazy.force Dev_null.out)
+      ~stderr:(Lazy.force Dev_null.out)
+      ~stdin:(Lazy.force Dev_null.in_)
+      ()
+  in
+  let wait_client =
+    let+ (_ : Proc.Process_info.t) =
+      Scheduler.wait_for_process ~is_process_group_leader:false pid
+    in
+    ()
+  in
+  let* () = wait_for_file ready_file in
+  Unix.kill (Pid.to_int pid) Sys.sigterm;
+  let* () = wait_client in
+  wait_for_file cancelled_file
+;;
+
 let run run =
   let cwd = Sys.getcwd () in
   let dir = Temp.create Dir ~prefix:"dune" ~suffix:"rpc_test" in

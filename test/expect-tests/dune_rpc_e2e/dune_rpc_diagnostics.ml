@@ -1510,3 +1510,210 @@ let%expect_test "diagnostic ID stability across rebuilds" =
     Remove a.ml other
     Remove b.ml same-b |}]
 ;;
+
+let show_progress = function
+  | Dune_rpc.Progress.Waiting -> "Waiting"
+  | In_progress _ -> "In_progress"
+  | Failed -> "Failed"
+  | Interrupted -> "Interrupted"
+  | Success -> "Success"
+;;
+
+let rec wait_for_settled_progress ?(interrupted_retries = 5) client =
+  let* poller =
+    Client.poll client Dune_rpc.Public.Sub.progress
+    >>| function
+    | Ok p -> p
+    | Error e -> raise (Dune_rpc.Version_error.E e)
+  in
+  let rec wait_not_in_progress () =
+    Client.Stream.next poller
+    >>= function
+    | None -> Code_error.raise "progress stream closed unexpectedly" []
+    | Some (Dune_rpc.Progress.In_progress _) -> wait_not_in_progress ()
+    | Some p ->
+      let+ () = Client.Stream.cancel poller in
+      p
+  in
+  wait_not_in_progress ()
+  >>= function
+  | Interrupted when interrupted_retries > 0 ->
+    let* () = sleep 0.2 in
+    wait_for_settled_progress ~interrupted_retries:(interrupted_retries - 1) client
+  | p -> Fiber.return p
+;;
+
+let%expect_test "progress after --stop-on-first-error in passive watch mode" =
+  let test () =
+    let markers = Temp.create Dir ~prefix:"dune_rpc" ~suffix:"stop_first_passive" in
+    let marker name = Path.to_string (Path.relative markers name) in
+    let slow_started = marker "slow-started" in
+    let slow_cancelled = marker "slow-cancelled" in
+    let dune_file =
+      sprintf
+        {|
+(rule
+ (target slow)
+ (deps (sandbox none))
+ (action
+  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+
+(rule
+ (target fail)
+ (deps (sandbox none))
+ (action
+  (bash "while [ ! -f '%s' ]; do sleep 0.01; done; exit 1")))
+|}
+        slow_cancelled
+        slow_started
+        slow_started
+    in
+    files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
+    with_dune_watch
+      ~watch_mode_args:[ "--passive-watch-mode"; "--stop-on-first-error"; "-j"; "2" ]
+      (fun _pid ->
+         run_client (fun client ->
+           let* req =
+             Client.Versioned.prepare_request client Request.build
+             >>| function
+             | Ok req -> req
+             | Error e -> raise (Dune_rpc.Version_error.E e)
+           in
+           let* res = Client.request client req [ "slow"; "fail" ] in
+           (match res with
+            | Ok Success -> printfn "build: Success"
+            | Ok (Failure _) -> printfn "build: Failure"
+            | Error e ->
+              printfn "build: Error %s" (Dyn.to_string (Response.Error.to_dyn e)));
+           let* () = wait_for_file slow_cancelled in
+           let+ progress = wait_for_settled_progress client in
+           printfn "progress: %s" (show_progress progress)))
+  in
+  run test;
+  [%expect
+    {|
+    build: Failure
+    progress: Interrupted |}]
+;;
+
+let%expect_test "progress after --stop-on-first-error in eager watch mode" =
+  let test () =
+    let markers = Temp.create Dir ~prefix:"dune_rpc" ~suffix:"stop_first_eager" in
+    let marker name = Path.to_string (Path.relative markers name) in
+    let slow_started = marker "slow-started" in
+    let slow_cancelled = marker "slow-cancelled" in
+    let dune_file =
+      sprintf
+        {|
+(rule
+ (alias default)
+ (target slow)
+ (deps (sandbox none))
+ (action
+  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+
+(rule
+ (alias default)
+ (target fail)
+ (deps (sandbox none))
+ (action
+  (bash "while [ ! -f '%s' ]; do sleep 0.01; done; exit 1")))
+|}
+        slow_cancelled
+        slow_started
+        slow_started
+    in
+    files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
+    with_dune_watch
+      ~watch_mode_args:[ "-w"; "--stop-on-first-error"; "-j"; "2"; "@default" ]
+      (fun _pid ->
+         run_client (fun client ->
+           let* () = wait_for_file slow_cancelled in
+           let+ progress = wait_for_settled_progress client in
+           printfn "progress: %s" (show_progress progress)))
+  in
+  run test;
+  [%expect {| progress: Interrupted |}]
+;;
+
+let%expect_test "progress after sole RPC client disconnects in passive watch mode" =
+  let test () =
+    let markers = Temp.create Dir ~prefix:"dune_rpc" ~suffix:"disconnect_passive" in
+    let marker name = Path.to_string (Path.relative markers name) in
+    let slow_started = marker "slow-started" in
+    let slow_cancelled = marker "slow-cancelled" in
+    let dune_file =
+      sprintf
+        {|
+(rule
+ (target slow)
+ (deps (sandbox none))
+ (action
+  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+|}
+        slow_cancelled
+        slow_started
+    in
+    files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
+    with_dune_watch ~watch_mode_args:[ "--passive-watch-mode" ] (fun _pid ->
+      run_client (fun client ->
+        let* () =
+          run_rpc_build_and_disconnect
+            ~target:"slow"
+            ~ready_file:slow_started
+            ~cancelled_file:slow_cancelled
+        in
+        let+ progress = wait_for_settled_progress client in
+        printfn "progress: %s" (show_progress progress)))
+  in
+  run test;
+  [%expect {| progress: Interrupted |}]
+;;
+
+let%expect_test "progress after sole RPC client disconnects in eager watch mode" =
+  let test () =
+    let markers = Temp.create Dir ~prefix:"dune_rpc" ~suffix:"disconnect_eager" in
+    let marker name = Path.to_string (Path.relative markers name) in
+    let initial_done = marker "initial-done" in
+    let slow_started = marker "slow-started" in
+    let slow_cancelled = marker "slow-cancelled" in
+    let dune_file =
+      sprintf
+        {|
+(rule
+ (alias default)
+ (target ok)
+ (deps (sandbox none))
+ (action (bash "touch '%s'; echo ok > ok")))
+
+(rule
+ (target slow)
+ (deps (sandbox none))
+ (action
+  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+|}
+        initial_done
+        slow_cancelled
+        slow_started
+    in
+    files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
+    with_dune_watch ~watch_mode_args:[ "-w"; "@default" ] (fun _pid ->
+      run_client (fun client ->
+        let* () = wait_for_file initial_done in
+        let* initial_progress = wait_for_settled_progress client in
+        printfn "initial: %s" (show_progress initial_progress);
+        let* () =
+          run_rpc_build_and_disconnect
+            ~target:"slow"
+            ~ready_file:slow_started
+            ~cancelled_file:slow_cancelled
+        in
+        let+ progress = wait_for_settled_progress client in
+        printfn "after disconnect: %s" (show_progress progress)))
+  in
+  run test;
+  [%expect
+    {|
+    initial: Success
+    after disconnect: Interrupted |}]
+;;

@@ -374,6 +374,7 @@ end
 module Build = struct
   type rule_plugin =
     { initialized : unit Rpc.Server.Session.t option Fiber.Ivar.t
+    ; cancellation : Fiber.Cancel.t
     ; exited : unit Fiber.Ivar.t
     }
 
@@ -388,21 +389,40 @@ module Build = struct
     { run_id; cancellation; action_runner; rule_plugins = [] }
   ;;
 
-  let register_rule_plugin t ~initialized ~exited =
-    t.rule_plugins <- { initialized; exited } :: t.rule_plugins
+  let register_rule_plugin t ~initialized ~cancellation ~exited =
+    t.rule_plugins <- { initialized; cancellation; exited } :: t.rule_plugins
+  ;;
+
+  let rule_plugin_exit_grace_period = Time.Span.of_secs 2.
+
+  let await_rule_plugin_exit ~cancellation ~exited =
+    match Fiber.Ivar.peek exited with
+    | Some () -> Fiber.return ()
+    | None when Fiber.Cancel.fired cancellation -> Fiber.Ivar.read exited
+    | None ->
+      let timer = Scheduler.sleep_task rule_plugin_exit_grace_period in
+      Fiber.fork_and_join_unit
+        (fun () ->
+           Async_io.Task.await timer
+           >>= function
+           | Ok () -> Fiber.Cancel.fire cancellation
+           | Error `Cancelled -> Fiber.return ())
+        (fun () ->
+           let* () = Fiber.Ivar.read exited in
+           Async_io.Task.cancel timer)
   ;;
 
   let complete_rule_plugins t =
     let plugins = t.rule_plugins in
     t.rule_plugins <- [];
-    Fiber.parallel_iter plugins ~f:(fun { initialized; exited } ->
-      let* session = Fiber.Ivar.read initialized in
+    Fiber.parallel_iter plugins ~f:(fun { initialized; cancellation; exited } ->
       let* () =
-        match session with
-        | None -> Fiber.return ()
-        | Some session -> Rpc.Server.Session.close session
+        match Fiber.Ivar.peek initialized with
+        | None -> Fiber.Cancel.fire cancellation
+        | Some None -> Fiber.return ()
+        | Some (Some session) -> Rpc.Server.Session.close session
       in
-      Fiber.Ivar.read exited)
+      await_rule_plugin_exit ~cancellation ~exited)
   ;;
 
   let run_id t = t.run_id

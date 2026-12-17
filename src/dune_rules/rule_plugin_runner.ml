@@ -190,7 +190,6 @@ module Process = struct
     match Fiber.Ivar.peek t.exited with
     | Some () -> Fiber.return ()
     | None ->
-      if not (Fiber.Cancel.fired t.cancellation) then trace t Stop;
       let* () = Fiber.Cancel.fire t.cancellation in
       let* () = Rpc_plugin.close t.rpc in
       Fiber.Ivar.read t.exited
@@ -208,11 +207,19 @@ module Process = struct
     in
     let wait_for_exit () =
       (* CR-soon rgrinberg: add a timeout *)
-      let* (_ : Proc.Process_info.t), termination_reason =
-        Scheduler.wait_for_build_process
-          ~cancellation:t.cancellation
-          t.pid
-          ~is_process_group_leader:true
+      let* ( ((_ : Proc.Process_info.t), termination_reason)
+           , (_ : unit Fiber.Cancel.outcome) )
+        =
+        Fiber.Cancel.with_handler
+          t.cancellation
+          (fun () ->
+             Scheduler.wait_for_build_process
+               ~cancellation:t.cancellation
+               t.pid
+               ~is_process_group_leader:true)
+          ~on_cancel:(fun () ->
+            trace t Stop;
+            Fiber.return ())
       in
       trace t Exited;
       let cancelled =
@@ -285,14 +292,15 @@ module Process = struct
            raise exn)
     in
     Scheduler.preserve_child_process pid;
+    let cancellation = Fiber.Cancel.create () in
     let exited = Fiber.Ivar.create () in
-    let rpc = Rpc_plugin.register ~id ~build ~exited in
+    let rpc = Rpc_plugin.register ~id ~build ~cancellation ~exited in
     let t =
       { name
       ; pid
       ; rpc
       ; build_cancellation = Build.cancellation build
-      ; cancellation = Fiber.Cancel.create ()
+      ; cancellation
       ; exited
       ; output
       }

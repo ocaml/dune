@@ -346,8 +346,8 @@ or server shutdown.
   replacement
   $ stop_dune_quiet
 
-A plugin that ignores RPC EOF currently hangs normal build completion until it
-exits on its own.
+A plugin that ignores RPC EOF is terminated after a grace period so normal
+build completion does not hang.
 
   $ rm -f "$PLUGIN_TEST_DIR/.ignoring-eof" "$PLUGIN_TEST_DIR/.terminated"
   $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
@@ -363,12 +363,9 @@ exits on its own.
   >     kill -KILL "$DUNE_PID" "$PLUGIN_PID" 2>/dev/null
   >   exit 124
   > )
-  dune hung waiting for plugin to exit
-  [124]
   $ wait "$DUNE_PID"
   $ wait_for_pid_to_exit_with_timeout "$PLUGIN_PID" 200
   $ test -e "$PLUGIN_TEST_DIR/.terminated"
-  [1]
   $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
   $ plugin_events
   rule-plugin-connected 1
@@ -377,8 +374,9 @@ exits on its own.
   rule-plugin-request-finish 1
   rule-plugin-request-start 1
   rule-plugin-spawn 1
+  rule-plugin-stop 1
 
-The same hang happens when the plugin also ignores SIGTERM.
+A plugin that also ignores SIGTERM is escalated to SIGKILL and reaped.
 
   $ rm -f "$PLUGIN_TEST_DIR/.ignoring-eof" "$PLUGIN_TEST_DIR/.terminated"
   $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
@@ -393,8 +391,6 @@ The same hang happens when the plugin also ignores SIGTERM.
   >     kill -KILL "$DUNE_PID" "$PLUGIN_PID" 2>/dev/null
   >   exit 124
   > )
-  dune hung waiting for plugin to exit
-  [124]
   $ wait "$DUNE_PID"
   $ wait_for_pid_to_exit_with_timeout "$PLUGIN_PID" 200
   $ rm -f "$PLUGIN_TEST_DIR/.release-exit"
@@ -405,3 +401,4 @@ The same hang happens when the plugin also ignores SIGTERM.
   rule-plugin-request-finish 1
   rule-plugin-request-start 1
   rule-plugin-spawn 1
+  rule-plugin-stop 1

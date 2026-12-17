@@ -108,16 +108,27 @@ type t =
   ; implicit_default_alias : Path.Build.t -> unit Action_builder.t option Memo.t
   ; execution_parameters : dir:Path.Build.t -> Execution_parameters.t Memo.t
   ; source_tree : (module Source_tree)
+  ; complete_build : Process.Build.t -> unit Fiber.t
   }
 
-let t : t Fdecl.t = Fdecl.create Dyn.opaque
-let get () = Fdecl.get t
+let t : t option ref = ref None
+
+let get () =
+  match !t with
+  | None -> Code_error.raise "Build_config.get: not set" []
+  | Some t -> t
+;;
+
+let get_opt () = !t
 
 let set ({ sandboxing_preference; _ } as config) =
-  Fdecl.set
+  match !t with
+  | Some _ -> Code_error.raise "Build_config.set: already set" []
+  | None ->
     t
-    { config with
-      sandboxing_preference =
-        sandboxing_preference @ Sandbox_mode.all_except_patch_back_source_tree
-    }
+    := Some
+         { config with
+           sandboxing_preference =
+             sandboxing_preference @ Sandbox_mode.all_except_patch_back_source_tree
+         }
 ;;

@@ -133,6 +133,9 @@ val preserve_child_process : Pid.t -> unit
 (** [sleep duration] waits for [duration] to elapse. *)
 val sleep : Time.Span.t -> unit Fiber.t
 
+(** [sleep_task duration] schedules a cancellable one-shot timer for [duration]. *)
+val sleep_task : Time.Span.t -> unit Async_io.Task.t
+
 val spawn_thread : name:string -> (unit -> unit) -> Thread.t
 val flush_file_watcher : unit -> unit Fiber.t
 val file_watcher : unit -> File_watcher.t option

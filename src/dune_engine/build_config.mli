@@ -96,6 +96,7 @@ type t =
   ; implicit_default_alias : Path.Build.t -> unit Action_builder.t option Memo.t
   ; execution_parameters : dir:Path.Build.t -> Execution_parameters.t Memo.t
   ; source_tree : (module Source_tree)
+  ; complete_build : Process.Build.t -> unit Fiber.t
   }
 
 (** Initialise the build system. This must be called before running the build
@@ -103,3 +104,4 @@ type t =
 val set : t -> unit
 
 val get : unit -> t
+val get_opt : unit -> t option

@@ -37,13 +37,9 @@ module Rule_plugin : sig
     val close : t -> unit Fiber.t
   end
 
-  val register
-    :  id:Dune_rpc.Id.t
-    -> build:Dune_engine.Process.Build.t
-    -> exited:unit Fiber.Ivar.t
-    -> t
-
+  val register : id:Dune_rpc.Id.t -> t
   val initialized : t -> unit Rpc.Server.Session.t option Fiber.t
+  val peek_initialized : t -> unit Rpc.Server.Session.t option option
   val close : t -> unit Fiber.t
 end
 

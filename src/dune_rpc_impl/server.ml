@@ -154,17 +154,14 @@ module Rule_plugin = struct
 
   let instances = Table.create (module Dune_rpc.Id) 16
 
-  let register ~id ~build ~exited =
+  let register ~id =
     let t = { id; status = Starting; initialized = Fiber.Ivar.create () } in
-    Dune_engine.Process.Build.register_rule_plugin
-      build
-      ~initialized:t.initialized
-      ~exited;
     Table.add_exn instances id t;
     t
   ;;
 
   let initialized t = Fiber.Ivar.read t.initialized
+  let peek_initialized t = Fiber.Ivar.peek t.initialized
 
   let close t =
     t.status <- Closed;

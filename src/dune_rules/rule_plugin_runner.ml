@@ -234,11 +234,42 @@ module Process = struct
     User_error.raise ~loc (message :: pp_output output)
   ;;
 
+  let exit_grace_period = Time.Span.of_secs 2.
+
+  let await_exit t =
+    match Fiber.Ivar.peek t.exited with
+    | Some () -> Fiber.return ()
+    | None when Fiber.Cancel.fired t.cancellation -> Fiber.Ivar.read t.exited
+    | None ->
+      let timer = Scheduler.sleep_task exit_grace_period in
+      Fiber.fork_and_join_unit
+        (fun () ->
+           Async_io.Task.await timer
+           >>= function
+           | Ok () -> Fiber.Cancel.fire t.cancellation
+           | Error `Cancelled -> Fiber.return ())
+        (fun () ->
+           let* () = Fiber.Ivar.read t.exited in
+           Async_io.Task.cancel timer)
+  ;;
+
+  let complete t =
+    match Fiber.Ivar.peek t.exited with
+    | Some () -> Fiber.return ()
+    | None ->
+      let* () =
+        match Rpc_plugin.peek_initialized t.rpc with
+        | None -> Fiber.Cancel.fire t.cancellation
+        | Some None -> Fiber.return ()
+        | Some (Some session) -> Rpc_server.Session.close session
+      in
+      await_exit t
+  ;;
+
   let stop t =
     match Fiber.Ivar.peek t.exited with
     | Some () -> Fiber.return ()
     | None ->
-      if not (Fiber.Cancel.fired t.cancellation) then trace t Stop;
       let* () = Fiber.Cancel.fire t.cancellation in
       let* () = Rpc_plugin.close t.rpc in
       Fiber.Ivar.read t.exited
@@ -255,12 +286,19 @@ module Process = struct
         trace t Disconnected
     in
     let wait_for_exit () =
-      (* CR-soon rgrinberg: add a timeout *)
-      let* { Proc.Process_info.status; _ }, termination_reason =
-        Scheduler.wait_for_build_process
-          ~cancellation:t.cancellation
-          t.pid
-          ~is_process_group_leader:true
+      let* ( ({ Proc.Process_info.status; _ }, termination_reason)
+           , (_ : unit Fiber.Cancel.outcome) )
+        =
+        Fiber.Cancel.with_handler
+          t.cancellation
+          (fun () ->
+             Scheduler.wait_for_build_process
+               ~cancellation:t.cancellation
+               t.pid
+               ~is_process_group_leader:true)
+          ~on_cancel:(fun () ->
+            trace t Stop;
+            Fiber.return ())
       in
       trace t Exited;
       t.exit_status <- Some status;
@@ -344,14 +382,15 @@ module Process = struct
           ]
     in
     Scheduler.preserve_child_process pid;
+    let cancellation = Fiber.Cancel.create () in
     let exited = Fiber.Ivar.create () in
-    let rpc = Rpc_plugin.register ~id ~build ~exited in
+    let rpc = Rpc_plugin.register ~id in
     let t =
       { name
       ; pid
       ; rpc
       ; build_cancellation = Build.cancellation build
-      ; cancellation = Fiber.Cancel.create ()
+      ; cancellation
       ; exited
       ; output
       ; exit_status = None
@@ -432,6 +471,19 @@ let pool = Fiber.Pool.create ()
 let processes = Table.create (module Process_key) 16
 let process_mutex = Fiber.Mutex.create ()
 let stopped = ref false
+
+let complete_build build =
+  let build_cancellation = Build.cancellation build in
+  let* running =
+    Fiber.Mutex.with_lock process_mutex ~f:(fun () ->
+      Table.fold processes ~init:[] ~f:(fun process acc ->
+        if phys_equal process.Process.build_cancellation build_cancellation
+        then process :: acc
+        else acc)
+      |> Fiber.return)
+  in
+  Fiber.parallel_iter running ~f:Process.complete
+;;
 
 let get_process ~key ~definition_loc ~name ~prog ~cwd ~env =
   Fiber.Mutex.with_lock process_mutex ~f:(fun () ->

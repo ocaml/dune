@@ -12,7 +12,6 @@ end
 module Spec = Spec
 open Fiber.O
 module Console = Console
-module Debug = Memo_debug
 module Event = Spec.Event
 include Fiber
 
@@ -54,11 +53,6 @@ let () =
     Option.map dyn ~f:Dyn.to_string)
 ;;
 
-module To_open = struct
-  module Stack_frame = Stack_frame_with_state
-end
-
-open To_open
 include Parallel
 
 module Map (M : Map.S) = struct
@@ -66,20 +60,6 @@ module Map (M : Map.S) = struct
 
   let parallel_iter t ~f = parallel_iter (M.to_list t) ~f:(fun (key, data) -> f key data)
 end
-
-let pp_stack () =
-  let open Pp.O in
-  let+ stack = Call_stack.get_call_stack () in
-  Pp.vbox
-    (Pp.box (Pp.text "Memoized function stack:")
-     ++ Pp.cut
-     ++ Pp.chain stack ~f:(fun frame -> Dyn.pp (Stack_frame.to_dyn frame)))
-;;
-
-let dump_stack () =
-  let+ pp = pp_stack () in
-  Console.print [ pp ]
-;;
 
 module Stack_frame = struct
   include Dep_node.Packed
@@ -281,17 +261,8 @@ end
 module Node = struct
   type ('i, 'o) t = ('i, 'o) Dep_node.t
 
-  let input (t : (_, _) t) = t.input
   let read = Exec.exec_dep_node
   let invalidate = Invalidation.invalidate_node
-
-  module Packed = struct
-    type 'o t = T : (_, 'o) Dep_node.t -> 'o t [@@unboxed]
-
-    let read (T node) = read node
-  end
-
-  let pack node = Packed.T node
 end
 
 let node = dep_node

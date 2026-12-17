@@ -219,8 +219,6 @@ module Computation0 : sig
   val create : unit -> 'a t
 end
 
-val _print_dep_node : ?prefix:string -> ('a, 'b) Dep_node.t -> unit
-
 (** Has the node's new value changed relative to its old value, according to the cutoff
     predicate? A fresh ([Uninitialized]) value always counts as changed, as does any
     transition into or out of a non-reproducible error. *)

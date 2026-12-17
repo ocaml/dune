@@ -13,7 +13,6 @@ end
 
 let () = init ()
 let printf = Printf.printf
-let () = Memo.Debug.check_invariants := true
 
 let print_metrics () =
   Memo.Metrics.assert_invariants ();

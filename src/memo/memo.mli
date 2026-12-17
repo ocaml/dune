@@ -405,12 +405,6 @@ val create_rec
 (** Execute a memoized function. *)
 val exec : ('i, 'o) Table.t -> 'i -> 'o t
 
-(** Print the memoized call stack during execution. This is useful for debugging
-    purposes. *)
-val dump_stack : unit -> unit Fiber.t
-
-val pp_stack : unit -> _ Pp.t Fiber.t
-
 (** Get the memoized call stack during the execution of a memoized function. *)
 val get_call_stack : unit -> Stack_frame.t list t
 
@@ -450,21 +444,11 @@ val current_run : unit -> Run.t t
 module Node : sig
   type ('i, 'o) t
 
-  val input : ('i, _) t -> 'i
   val read : (_, 'o) t -> 'o memo
 
   (** Mark this node as invalid, forcing recomputation of this value. The
       consumers may be recomputed or not, depending on early cutoff. *)
   val invalidate : reason:Invalidation.Reason.t -> _ t -> Invalidation.t
-
-  (** Like [Node.t] but with the input type hidden. *)
-  module Packed : sig
-    type 'o t
-
-    val read : 'o t -> 'o memo
-  end
-
-  val pack : ('i, 'o) t -> 'o Packed.t
 end
 
 (** Create a "memoization node" that focuses on a single input/output pair of a
@@ -597,19 +581,6 @@ module Var : sig
     val invalidate : t -> reason:Invalidation.Reason.t -> Invalidation.t
     val read : t -> unit memo
   end
-end
-
-(** Diagnostics features that affect performance but are useful for debugging. *)
-module Debug : sig
-  (** If [true], Memo will record the location of [Lazy.t] values. *)
-  val track_locations_of_lazy_values : bool ref
-
-  (** If [true], Memo will perform additional checks of internal invariants. *)
-  val check_invariants : bool ref
-
-  (** If [true], Memo will print out some diagnostics. It's convenient to set
-      this flag temporarily while debugging a test. *)
-  val verbose_diagnostics : bool ref
 end
 
 module For_tests : sig

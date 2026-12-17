@@ -671,11 +671,16 @@ module H = struct
                  ~remote_versions:client_versions
                  ~local_versions:t.known_versions
              with
-             | None ->
+             | Error method_ ->
+               abort
+                 session
+                 ~message:"Client sent duplicate method in version menu"
+                 ~payload:(Sexp.record [ "method", Atom (Method.Name.to_string method_) ])
+             | Ok None ->
                abort
                  session
                  ~message:"Server and client have no method versions in common"
-             | Some menu ->
+             | Ok (Some menu) ->
                let response =
                  Version_negotiation.(
                    Conv.to_sexp Response.sexp (Response.create (Menu.to_list menu)))

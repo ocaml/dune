@@ -812,7 +812,7 @@ let%expect_test "Fiber.Ivar is not poisoned when a waiter is cancelled" =
            | exn -> Lwt.return (Printexc.to_string exn)))
   in
   printfn "result: %s" res;
-  [%expect {| result: Canceled |}]
+  [%expect {| result: value |}]
 ;;
 
 let%expect_test "Client.connect rejects notification before handshake without hanging" =

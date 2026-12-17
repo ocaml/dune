@@ -28,7 +28,7 @@ module V1 = struct
     module Ivar = struct
       type 'a t = 'a Lwt.t * 'a Lwt.u
 
-      let create () = Lwt.task ()
+      let create () = Lwt.wait ()
 
       let fill (_, u) x =
         Lwt.wakeup u x;

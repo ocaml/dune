@@ -88,25 +88,27 @@ end
 module Config = struct
   type t = Xdg.t
 
-  let watch_dir t =
-    let dir =
-      match Xdg.runtime_dir t with
-      | Some runtime -> runtime
-      | None -> Xdg.data_dir t
-    in
-    Filename.concat dir "dune/rpc"
+  let base_dir t =
+    match Xdg.runtime_dir t with
+    | Some runtime -> runtime
+    | None -> Xdg.data_dir t
   ;;
 
+  let watch_dir t = Filename.concat (base_dir t) "dune/rpc"
+  let batch_dir t = Filename.concat (base_dir t) "dune/rpc-batch"
   let create x = x
 
-  let register t dune =
+  let register_in ~dir dune =
     let file =
       let contents = Conv.to_sexp Dune.sexp dune |> Csexp.to_string in
-      let path = Filename.concat (watch_dir t) (Dune.filename dune) in
+      let path = Filename.concat dir (Dune.filename dune) in
       { File.contents; path }
     in
     `Caller_should_write file
   ;;
+
+  let register t dune = register_in ~dir:(watch_dir t) dune
+  let register_batch t dune = register_in ~dir:(batch_dir t) dune
 end
 
 type nonrec t =

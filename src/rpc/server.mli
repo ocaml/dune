@@ -174,7 +174,7 @@ module Lifecycle : sig
     val create
       :  root:string
       -> where:Where.t
-      -> registry:[ `Add | `Skip ]
+      -> registry:[ `Watch | `Batch | `Skip ]
       -> server:Csexp_rpc.Server.t
       -> t
 

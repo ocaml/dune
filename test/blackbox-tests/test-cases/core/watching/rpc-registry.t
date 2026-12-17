@@ -1,5 +1,6 @@
-Batch builds do not write to the RPC registry. Use an isolated runtime directory
-so registry queries do not see watchers started by other tests.
+Batch builds register in dune/rpc-batch rather than the watch registry
+dune/rpc. Use an isolated runtime directory so registry queries do not see
+watchers started by other tests.
 
   $ export TMPDIR="$(mktemp -d)"
   $ setup_xdg_runtime_dir
@@ -31,15 +32,23 @@ An empty registry has no statuses to print.
   <empty>
   $ dune build x
 
-  $ dune trace cat | jq -r 'select(.cat == "rpc" and .name == "registry-write") | .name'
+  $ dune trace cat \
+  > | jq -r 'select(.cat == "rpc" and .name == "registry-write") | .args.path | sub("^.*/dune/"; "dune/") | sub("/[0-9]+\\.csexp$"; "/<PID>.csexp")'
+  dune/rpc-batch/<PID>.csexp
+  $ dune rpc status --all 2>&1 | dune_cmd subst '^$' '<empty>'
+  <empty>
 
-Batch builds that start the RPC server for a dynamic action still do not write
-to the RPC registry.
+Batch builds that start the RPC server for a dynamic action also register in
+dune/rpc-batch rather than dune/rpc.
 
   $ echo batch > input
   $ DUNE_RPC=invalid-inherited-address dune build dynamic-target
 
-  $ dune trace cat | jq -r 'select(.cat == "rpc" and .name == "registry-write") | .name'
+  $ dune trace cat \
+  > | jq -r 'select(.cat == "rpc" and .name == "registry-write") | .args.path | sub("^.*/dune/"; "dune/") | sub("/[0-9]+\\.csexp$"; "/<PID>.csexp")'
+  dune/rpc-batch/<PID>.csexp
+  $ dune rpc status --all 2>&1 | dune_cmd subst '^$' '<empty>'
+  <empty>
 
 Watch mode writes a registry entry when the RPC server starts.
 

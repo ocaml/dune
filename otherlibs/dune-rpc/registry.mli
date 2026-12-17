@@ -32,7 +32,9 @@ module Config : sig
 
   val create : Xdg.t -> t
   val register : t -> Dune.t -> [ `Caller_should_write of File.t ]
+  val register_batch : t -> Dune.t -> [ `Caller_should_write of File.t ]
   val watch_dir : t -> string
+  val batch_dir : t -> string
 end
 
 type t

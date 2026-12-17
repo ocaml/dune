@@ -179,9 +179,13 @@ struct
         (match Conv.of_sexp gen.req params with
          | Error e -> Fiber.return (Error (Response.Error.of_conv e))
          | Ok req ->
-           let open Fiber.O in
-           let+ () = f state (gen.upgrade_req req) in
-           Ok ())
+           (match gen.upgrade_req req with
+            | exception e ->
+              Fiber.return (code_error ~message:"Unable to decode notification" e)
+            | req ->
+              let open Fiber.O in
+              let+ () = f state req in
+              Ok ()))
     ;;
 
     let prepare_request

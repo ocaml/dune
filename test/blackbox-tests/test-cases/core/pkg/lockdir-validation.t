@@ -80,13 +80,10 @@ Neither a self-contained lockdir nor a missing lockfile needs workspace packages
   > (version 0.0.1)
   > EOF
   $ dune describe pkg lock
-  Error: The package "a" is defined more than once:
-  - sub/a.opam:1
-  - a.opam:1
-  [1]
+  Contents of dune.lock:
+  - b.0.0.1
+  - c.0.0.1
   $ rm dune.lock/lock.dune
   $ dune describe pkg lock
-  Error: The package "a" is defined more than once:
-  - sub/a.opam:1
-  - a.opam:1
+  Error: dune.lock/lock.dune: No such file or directory
   [1]

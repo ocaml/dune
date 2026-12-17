@@ -172,6 +172,12 @@ val read_disk : Path.t -> (t, User_message.t) result
     both the workspace and the lock directory are errors. *)
 val read_disk_exn : Path.t -> local_packages:_ Package_name.Map.t -> t
 
+(** Load a lock directory without checking its dependencies. *)
+val read_disk_unchecked_exn : Path.t -> t
+
+(** Whether every dependency of a locked package is in the lock directory. *)
+val self_contained : t -> bool
+
 module Make_load (Io : sig
     include Monad.S
 

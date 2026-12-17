@@ -1699,6 +1699,11 @@ module Load_immediate = Make_load (struct
   end)
 
 let check_dependencies = Load_immediate.check_packages
+let read_disk_unchecked_exn = Load_immediate.load_exn
+
+let self_contained { packages; _ } =
+  validate_packages packages ~local_packages:Package_name.Set.empty |> Result.is_ok
+;;
 
 let read_checked lock_dir_path ~local_packages =
   let open Result.O in

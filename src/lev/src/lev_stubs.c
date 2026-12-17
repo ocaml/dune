@@ -422,7 +422,8 @@ CAMLprim value lev_ev_run(value v_ev, value v_run) {
 
 static void lev_io_cb(EV_P_ ev_io *w, int revents) {
   struct lev_io_data *data = (struct lev_io_data *)w->data;
-  caml_callback2(data->callback, data->fd, Val_int(revents));
+  caml_callback2(data->callback, data->fd,
+                 Val_int(revents & (EV_READ | EV_WRITE)));
 }
 
 static void lev_watcher_cb(EV_P_ ev_watcher *w, int revents) {

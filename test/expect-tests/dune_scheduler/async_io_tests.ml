@@ -503,3 +503,45 @@ let%expect_test "close cancels ready_one task with duplicate fds" =
    | Ok _ -> assert false);
   [%expect {| ready_one cancelled |}]
 ;;
+
+let with_libev_select f =
+  let prev = Sys.getenv_opt "LIBEV_FLAGS" in
+  Unix.putenv "LIBEV_FLAGS" "1";
+  Exn.protect ~f ~finally:(fun () ->
+    Unix.putenv "LIBEV_FLAGS" (Option.value prev ~default:"0"))
+;;
+
+let%expect_test "killed io watcher wakes all queued waiters and is retired" =
+  with_libev_select (fun () ->
+    Scheduler.Run.go config
+    @@ fun () ->
+    let t = (For_tests.Types.Scheduler.t ()).async_io in
+    let client, server = connected_sockets () in
+    set_nonblock client;
+    let resources = init_resources t in
+    assert (Lev.Loop.backend resources.loop = Select);
+    t.state <- Running (resources, Thread.self ());
+    let t1 = Async_io.ready client `Read in
+    let t2 = Async_io.ready client `Read in
+    Unix.close (Fd.unsafe_to_unix_file_descr client);
+    t.state <- Init resources;
+    let wake = Async_io.sleep t Time.Span.zero in
+    let* r1 = Async_io.Task.await t1 in
+    let* _ = Async_io.Task.await wake in
+    let watcher_state =
+      Mutex.protect t.mutex (fun () ->
+        match Table.find t.watchers client with
+        | None -> "retired"
+        | Some w ->
+          if Lev.Io.is_active w.io then "retained (active)" else "retained (inactive)")
+    in
+    let* () = Async_io.Task.cancel t2 in
+    let+ r2 = Async_io.Task.await t2 in
+    Fd.close server;
+    let show = function
+      | Ok () -> "Ok"
+      | Error `Cancelled -> "Cancelled"
+    in
+    Printf.printf "t1 = %s, t2 = %s, watcher = %s\n" (show r1) (show r2) watcher_state);
+  [%expect {| t1 = Ok, t2 = Cancelled, watcher = retained (inactive) |}]
+;;

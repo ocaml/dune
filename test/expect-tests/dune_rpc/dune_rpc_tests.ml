@@ -978,3 +978,155 @@ let%expect_test "client request handler raising Connection_dead" =
     }
     |}]
 ;;
+
+let%expect_test "Versioned prepare_request and prepare_notification with multiple decls" =
+  let module V = Dune_rpc.Versioned.Make (Rpc.Private.Fiber) in
+  let make_notif ~method_ ~version =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string method_)
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version ]
+  in
+  let req_v1 =
+    simple_request
+      ~method_:(Method.Name.of_string "multi-req")
+      ~version:1
+      Conv.int
+      Conv.int
+  in
+  let req_v2 =
+    simple_request
+      ~method_:(Method.Name.of_string "multi-req")
+      ~version:2
+      Conv.int
+      Conv.int
+  in
+  let notif_v1 = make_notif ~method_:"multi-notif" ~version:1 in
+  let notif_v2 = make_notif ~method_:"multi-notif" ~version:2 in
+  let builder = V.Builder.create () in
+  V.Builder.declare_request builder req_v1;
+  V.Builder.declare_request builder req_v2;
+  V.Builder.declare_notification builder notif_v1;
+  V.Builder.declare_notification builder notif_v2;
+  let show_prepare label f =
+    let result =
+      match f () with
+      | Ok _ -> "Ok"
+      | Error e -> "Error: " ^ Version_error.message e
+      | exception Code_error.E e -> "Code_error: " ^ e.message
+    in
+    printfn "%s: %s" label result
+  in
+  let menu =
+    match
+      Menu.of_list
+        [ Method.Name.of_string "multi-req", 2; Method.Name.of_string "multi-notif", 2 ]
+    with
+    | Ok m -> m
+    | Error _ -> Code_error.raise "unexpected duplicate" []
+  in
+  let handler = V.Builder.to_handler builder ~session_version:(3, 0) ~menu in
+  show_prepare "req v1 (menu=2)" (fun () ->
+    V.Handler.prepare_request handler (Decl.Request.witness req_v1));
+  show_prepare "req v2 (menu=2)" (fun () ->
+    V.Handler.prepare_request handler (Decl.Request.witness req_v2));
+  show_prepare "notif v1 (menu=2)" (fun () ->
+    V.Handler.prepare_notification handler (Decl.Notification.witness notif_v1));
+  show_prepare "notif v2 (menu=2)" (fun () ->
+    V.Handler.prepare_notification handler (Decl.Notification.witness notif_v2));
+  let bad_menu =
+    match Menu.of_list [ Method.Name.of_string "multi-req", 99 ] with
+    | Ok m -> m
+    | Error _ -> Code_error.raise "unexpected duplicate" []
+  in
+  let bad_handler = V.Builder.to_handler builder ~session_version:(3, 0) ~menu:bad_menu in
+  show_prepare "req v1 (menu=99)" (fun () ->
+    V.Handler.prepare_request bad_handler (Decl.Request.witness req_v1));
+  [%expect
+    {|
+    req v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    req v2 (menu=2): Ok
+    notif v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    notif v2 (menu=2): Ok
+    req v1 (menu=99): Code_error: bug with version negotiation; selected bad method version
+    |}]
+;;
+
+let%expect_test "Versioned.Builder registration invariants" =
+  let module V = Dune_rpc.Versioned.Make (Rpc.Private.Fiber) in
+  let make_notif ~method_ ~version =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string method_)
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version ]
+  in
+  let check label f =
+    let result =
+      match f () with
+      | () -> "ok"
+      | exception Code_error.E e -> "Code_error: " ^ e.message
+    in
+    printfn "%s: %s" label result
+  in
+  check "declare then implement request (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    let d2 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:2 Conv.unit Conv.unit
+    in
+    V.Builder.declare_request b d1;
+    V.Builder.implement_request b d2 (fun () () -> Fiber.return ());
+    printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
+  check "declare then implement notification (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 = make_notif ~method_:"m" ~version:1 in
+    let d2 = make_notif ~method_:"m" ~version:2 in
+    V.Builder.declare_notification b d1;
+    V.Builder.implement_notification b d2 (fun () () -> Fiber.return ());
+    printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
+  check "declare request then declare notification (same name)" (fun () ->
+    let b = V.Builder.create () in
+    let r =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    let n = make_notif ~method_:"m" ~version:1 in
+    V.Builder.declare_request b r;
+    V.Builder.declare_notification b n;
+    printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
+  check "implement notification then declare request (same name)" (fun () ->
+    let b = V.Builder.create () in
+    let n = make_notif ~method_:"m" ~version:1 in
+    let r =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    V.Builder.implement_notification b n (fun () () -> Fiber.return ());
+    V.Builder.declare_request b r);
+  check "duplicate declared request generation (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    let d2 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.int
+    in
+    V.Builder.declare_request b d1;
+    V.Builder.declare_request b d2);
+  check "duplicate declared notification generation (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 = make_notif ~method_:"m" ~version:1 in
+    let d2 = make_notif ~method_:"m" ~version:1 in
+    V.Builder.declare_notification b d1;
+    V.Builder.declare_notification b d2);
+  [%expect
+    {|
+      registered count=2
+    declare then implement request (distinct decls): ok
+      registered count=2
+    declare then implement notification (distinct decls): ok
+      registered count=2
+    declare request then declare notification (same name): ok
+    implement notification then declare request (same name): ok
+    duplicate declared request generation (distinct decls): ok
+    duplicate declared notification generation (distinct decls): ok
+    |}]
+;;

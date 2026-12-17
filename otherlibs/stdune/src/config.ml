@@ -103,18 +103,25 @@ let background_sandboxes =
     ~default:background_default
 ;;
 
+let background_threads_of_string x =
+  match Int.of_string x with
+  | Some x when x >= -1 -> Ok x
+  | Some _ -> Error (sprintf "value must be -1, 0 or a positive number")
+  | None -> Error (sprintf "could not parse %S as an integer" x)
+;;
+
 let background_shared_cache_restore =
   make
     ~name:"background_shared_cache_restore"
-    ~of_string:Toggle.of_string
-    ~default:`Disabled
+    ~of_string:background_threads_of_string
+    ~default:0
 ;;
 
 let background_shared_cache_store =
   make
     ~name:"background_shared_cache_store"
-    ~of_string:Toggle.of_string
-    ~default:`Disabled
+    ~of_string:background_threads_of_string
+    ~default:0
 ;;
 
 let background_file_system_operations_in_rule_execution =

@@ -33,13 +33,17 @@ val background_digests : Toggle.t t
 (** Build and destroy sandboxes in background threads *)
 val background_sandboxes : Toggle.t t
 
-(** Restore rules from the shared cache in background threads. This applies
-    only when the cache storage mode is [copy]. *)
-val background_shared_cache_restore : Toggle.t t
+(** How many rules can restore from the shared cache in background threads at
+    the same time. [0] restores in the scheduler thread, one rule at a time. A
+    positive number is the limit. [-1] sets no limit other than the size of the
+    thread pool. This applies only when the cache storage mode is [copy]. *)
+val background_shared_cache_restore : int t
 
-(** Copy targets to the shared cache in background threads. This applies only
-    when the cache storage mode is [copy]. *)
-val background_shared_cache_store : Toggle.t t
+(** How many rules can copy their targets to the shared cache in background
+    threads at the same time. The values have the same meaning as for
+    [background_shared_cache_restore]. This applies only when the cache
+    storage mode is [copy]. *)
+val background_shared_cache_store : int t
 
 (** Run file operations when executing rules in background threads *)
 val background_file_system_operations_in_rule_execution : Toggle.t t

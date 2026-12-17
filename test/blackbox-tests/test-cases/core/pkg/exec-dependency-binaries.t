@@ -36,3 +36,21 @@ Declaring the dependency in a directory scope keeps it available:
   $ mkdir sub
   $ cd sub && dune exec --root .. mybin
   from foo
+  $ cd ..
+
+An undeclared native package should neither shadow foo's binary nor need a
+readable source for this lookup:
+
+  $ mkdir _other
+  $ (cd _other && make_dune_project_with_package 3.25 other)
+  $ echo '(install (section bin) (files mybin))' > _other/dune
+  $ printf '#!/bin/sh\necho from other\n' > _other/mybin
+  $ chmod +x _other/mybin
+  $ make_dune_source_lockpkg native other "$PWD/_other"
+  $ dune exec mybin
+  from other
+  $ rm -r _other
+  $ dune exec mybin 2>err
+  [1]
+  $ grep -o 'does not exist' err
+  does not exist

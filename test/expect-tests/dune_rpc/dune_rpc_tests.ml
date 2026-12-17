@@ -75,6 +75,19 @@ let%expect_test "no methods in common" =
    \n  [ [ \"message\"; \"Server and client have no method versions in common\" ] ]") |}]
 ;;
 
+let%expect_test "Menu.select_common handles duplicate remote methods" =
+  let meth = Method.Name.of_string "ping" in
+  let local_versions =
+    Method.Name.Map.singleton meth (Method.Version.Set.of_list [ 1; 2 ])
+  in
+  let remote_versions = [ meth, [ 1 ]; meth, [ 2 ] ] in
+  (match Menu.select_common ~local_versions ~remote_versions with
+   | None -> print_endline "none"
+   | Some menu -> print_endline (Dyn.to_string (Menu.to_dyn menu))
+   | exception Code_error.E e -> printfn "Code_error: %s" e.message);
+  [%expect {| Code_error: Map.of_list_exn |}]
+;;
+
 let%expect_test "call method with matching versions" =
   let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
   let handler =

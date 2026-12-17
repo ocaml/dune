@@ -449,7 +449,8 @@ let of_sexp : 'a. ('a, values) t -> version:int * int -> Sexp.t -> 'a =
     | Iso_result (t, f, _) ->
       let a, k = loop t ctx in
       (match f a with
-       | Error exn -> raise exn
+       | Error (Of_sexp _ as exn) -> raise exn
+       | Error exn -> raise_of_sexp (Printexc.to_string exn)
        | Ok a -> a, k)
     | Both (x, y) ->
       let a, Fields k = loop x ctx in

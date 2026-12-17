@@ -562,6 +562,24 @@ let%expect_test "RPC protocol record wire formats" =
     round trip: true |}]
 ;;
 
+let%expect_test "Registry.Dune.of_file returns Error on invalid where address" =
+  let file =
+    { Registry.File.path = "bad"
+    ; contents = "((3:pid3:123)(4:root7:project)(5:where11:bogus:a=bar))"
+    }
+  in
+  let result =
+    match Registry.Dune.of_file file with
+    | Ok _ -> "Ok"
+    | Error (Registry.Dune.Of_sexp _) -> "Error (Of_sexp)"
+    | Error (Csexp _) -> "Error (Csexp)"
+    | exception Where.E (Invalid_where msg) -> "raised Invalid_where: " ^ msg
+    | exception exn -> "raised " ^ Printexc.to_string exn
+  in
+  print_endline result;
+  [%expect {| Error (Of_sexp) |}]
+;;
+
 let%expect_test "format and add request wire formats" =
   let check (_, Decl.Generation.T { req; upgrade_req; downgrade_req; _ }) value =
     let sexp = Conv.to_sexp req (downgrade_req value) in

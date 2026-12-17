@@ -821,7 +821,17 @@ let fsevents_standard_event_impl
       ~(kind : Fsevents.Event.Kind.t)
       path
   =
-  if Option.is_some (Path.as_in_build_dir path) || should_exclude (Path.to_string path)
+  if
+    let ignored_build_path =
+      match Path.as_in_build_dir path with
+      | None -> false
+      | Some path ->
+        (* Tool lock directories live in the build directory but are inputs. *)
+        (match Path.Build.explode path |> Filename.L.to_string with
+         | ".dev-tools.locks" :: _ -> false
+         | _ -> true)
+    in
+    ignored_build_path || should_exclude (Path.to_string path)
   then None
   else (
     let fs_memo_event kind =

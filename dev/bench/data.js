@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797525245001,
+  "lastUpdate": 1797526065958,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734211,6 +734211,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8219047973533335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3f910f372884414f8b313759842250455cfb105",
+          "message": "refactor(csexp_rpc): simplify Server and Transport state representations (#18197)\n\nFollow-up cleanup after #18125:\n\n- Move `Transport`'s `closed` ivar lazily into `Stopping of unit\nFiber.Ivar.t` to match `Server`'s `Closing` state instead of allocating\nit upfront.\n- Use standard variants instead of polymorphic variants for internal\n`Transport` and `Server` states.\n- Drop redundant `state_name`/`transition` helpers where exhaustive\n`match` arms already enforce the valid source state, and align the\n`Closing` error message in `listening_address`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T00:22:01+08:00",
+          "tree_id": "b0c9c529913c2bfaec5358a2aeeebf0208dc7e28",
+          "url": "https://github.com/ocaml/dune/commit/a3f910f372884414f8b313759842250455cfb105"
+        },
+        "date": 1797525591106,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7214980215,
             "unit": "seconds"
           }
         ]

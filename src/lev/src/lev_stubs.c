@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #endif
-#if (defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__))
+#if EV_CHILD_ENABLE
 #include <sys/wait.h>
 #endif
 #define TAG_WEXITED 0

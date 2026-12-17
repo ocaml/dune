@@ -121,5 +121,4 @@ enabled` after flushing the file watcher, without needing to trigger a build:
   > EOF
   $ with_timeout dune rpc flush-file-watcher --wait
   $ dune pkg enabled
-  [1]
   $ stop_dune_quiet

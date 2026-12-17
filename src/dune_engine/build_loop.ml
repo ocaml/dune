@@ -51,6 +51,10 @@ end
 type t =
   { mutable status : status
   ; mutable pending_reset : Memo.Invalidation.t option
+  ; mutable pending_clear_details : string list option
+    (* Saved [details_hum] when [pending_reset] is applied by [run_memo] rather
+       than a build, so the next build still reports the reason to
+       [Console.maybe_clear_screen]. *)
   ; mutable watch_restart_started_at : Time.t option
   ; mutable status_overlay : Console.Status_line.overlay option
   ; mutable build_duration_section : Console.Status_line.section option
@@ -63,6 +67,8 @@ type t =
   ; mutable next_run_id : int
   ; mutable rpc_requests : Build_system.Request.Goal.t Rpc_request_id.Map.t
   ; mutable current_build_started_at : Time.t option
+  ; memo_queries : int Fiber.Svar.t
+  ; memo_resetting : bool Fiber.Svar.t
   ; mutable state : [ `Awaiting_init | `Init ]
   }
 
@@ -278,6 +284,7 @@ let rec handle_file_events t ~closing file_watcher =
 let create () =
   { status = Standing_by
   ; pending_reset = None
+  ; pending_clear_details = None
   ; watch_restart_started_at = None
   ; status_overlay = None
   ; build_duration_section = None
@@ -288,8 +295,72 @@ let create () =
   ; next_run_id = 1
   ; rpc_requests = Rpc_request_id.Map.empty
   ; current_build_started_at = None
+  ; memo_queries = Fiber.Svar.create 0
+  ; memo_resetting = Fiber.Svar.create false
   ; state = `Awaiting_init
   }
+;;
+
+let with_memo_reset_lock t f =
+  let* () = Fiber.Svar.wait t.memo_resetting ~until:not in
+  let* () = Fiber.Svar.write t.memo_resetting true in
+  Fiber.finalize
+    ~finally:(fun () -> Fiber.Svar.write t.memo_resetting false)
+    (fun () ->
+       let+ () = Fiber.Svar.wait t.memo_queries ~until:(Int.equal 0) in
+       f ())
+;;
+
+let apply_pending_reset_for_build t =
+  let details_hum =
+    match t.pending_reset with
+    | None -> t.pending_clear_details
+    | Some invalidation ->
+      t.pending_reset <- None;
+      Memo.reset invalidation;
+      if Memo.Invalidation.is_empty invalidation
+      then t.pending_clear_details
+      else Some (Memo.Invalidation.details_hum invalidation)
+  in
+  t.pending_clear_details <- None;
+  Option.iter details_hum ~f:(fun details_hum -> Console.maybe_clear_screen ~details_hum)
+;;
+
+let apply_pending_reset_for_query t =
+  match t.status, t.pending_reset with
+  | Standing_by, Some invalidation ->
+    t.pending_reset <- None;
+    if not (Memo.Invalidation.is_empty invalidation)
+    then t.pending_clear_details <- Some (Memo.Invalidation.details_hum invalidation);
+    Memo.reset invalidation
+  | Standing_by, None | Building _, _ | Restarting_build _, _ -> ()
+;;
+
+let rec acquire_memo_query t =
+  let* () = Fiber.Svar.wait t.memo_resetting ~until:not in
+  match t.status, t.pending_reset with
+  | Standing_by, Some _ ->
+    let* () = with_memo_reset_lock t (fun () -> apply_pending_reset_for_query t) in
+    acquire_memo_query t
+  | Standing_by, None ->
+    let count = Fiber.Svar.read t.memo_queries in
+    if count = 0 then Memo.reset_if_necessary Memo.Invalidation.empty;
+    Fiber.Svar.write t.memo_queries (count + 1)
+  | Building _, _ | Restarting_build _, _ ->
+    let count = Fiber.Svar.read t.memo_queries in
+    Fiber.Svar.write t.memo_queries (count + 1)
+;;
+
+let run_memo t memo =
+  let* () = acquire_memo_query t in
+  Fiber.finalize
+    ~finally:(fun () ->
+      let count = Fiber.Svar.read t.memo_queries in
+      Fiber.Svar.write t.memo_queries (count - 1))
+    (fun () ->
+       Memo.run_with_error_handler
+         ~handle_error_no_raise:(fun _exn -> Fiber.return ())
+         (fun () -> memo))
 ;;
 
 let run t f =
@@ -304,7 +375,10 @@ let run t f =
       Exn.try_all
         [ (fun () -> clear_status_overlay t); (fun () -> clear_build_duration_section t) ])
   | Some file_watcher ->
-    Fs_memo.init ~dune_file_watcher:(Some file_watcher) |> Memo.reset;
+    let* () =
+      with_memo_reset_lock t (fun () ->
+        Fs_memo.init ~dune_file_watcher:(Some file_watcher) |> Memo.reset)
+    in
     let closing = ref false in
     Fiber.fork_and_join_unit
       (fun () -> handle_file_events t ~closing file_watcher)
@@ -332,25 +406,24 @@ let all_rpc_requests_finished t =
   |> List.for_all ~f:(fun (_, request) -> Build_system.Request.Goal.is_finished request)
 ;;
 
-let run_current_build
-      ({ watch_restart_started_at = restart_started_at
-       ; input_change_generation = build_start_input_change_generation
-       ; wakeup_generation = build_start_wakeup_generation
-       ; _
-       } as t)
-      ~action_runner
-      ~run_id
-      ~finish_when_rpc_requests_finished
-      ~request
+let run_current_build t ~action_runner ~run_id ~finish_when_rpc_requests_finished ~request
   =
+  let build_start_wakeup_generation = t.wakeup_generation in
   let* () = reset_wakeup t in
-  (match t.status with
-   | Building _ -> assert false
-   | Standing_by | Restarting_build _ -> ());
   let process =
     Process.Build.create ~action_runner ~run_id ~cancellation:(Fiber.Cancel.create ())
   in
-  t.status <- Building { process; request };
+  let* restart_started_at, build_start_input_change_generation =
+    with_memo_reset_lock t (fun () ->
+      (match t.status with
+       | Building _ -> assert false
+       | Standing_by | Restarting_build _ -> ());
+      apply_pending_reset_for_build t;
+      let restart_started_at = t.watch_restart_started_at in
+      let build_start_input_change_generation = t.input_change_generation in
+      t.status <- Building { process; request };
+      restart_started_at, build_start_input_change_generation)
+  in
   let build_started_at = Time.now () in
   let goals = Build_system.Request.number_of_goals request in
   clear_status_overlay t;
@@ -523,17 +596,6 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
                Build_system.Request.Goal.create sticky_goal :: rpc_requests_in_build)
         in
         let run_id = next_watch_run_id t in
-        let () =
-          match t.pending_reset with
-          | None -> ()
-          | Some invalidation ->
-            t.pending_reset <- None;
-            if not (Memo.Invalidation.is_empty invalidation)
-            then (
-              let details_hum = Memo.Invalidation.details_hum invalidation in
-              Console.maybe_clear_screen ~details_hum);
-            Memo.reset invalidation
-        in
         let finish_when_rpc_requests_finished = Option.is_none sticky_goal_to_build in
         run_current_build
           t

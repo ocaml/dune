@@ -167,7 +167,7 @@ let%expect_test "prepare_request uses session_version when decoding responses" =
   test ~init ~client ~handler ~private_menu:[ Request decl ] ();
   [%expect
     {|
-    client: Code_error response not matched by decl
+    client: 42
     server: finished. |}]
 ;;
 

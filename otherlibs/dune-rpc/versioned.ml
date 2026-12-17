@@ -187,7 +187,7 @@ struct
 
     let prepare_request
           (type a b)
-          { menu; builder = { declared_requests = _, table; _ }; session_version = _ }
+          { menu; builder = { declared_requests = _, table; _ }; session_version }
           ({ Decl.method_; key } : (a, b) Decl.Request.witness)
       : ((a, b) Staged.request, Version_error.t) result
       =
@@ -200,7 +200,7 @@ struct
           { Call.method_; params = Conv.to_sexp gen.req (gen.downgrade_req req) }
         in
         let decode_resp sexp =
-          match Conv.of_sexp gen.resp ~version:(3, 0) sexp with
+          match Conv.of_sexp gen.resp ~version:session_version sexp with
           | Ok resp -> Ok (gen.upgrade_resp resp)
           | Error e -> Error (Response.Error.of_conv e)
         in

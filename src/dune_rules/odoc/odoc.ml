@@ -905,15 +905,12 @@ let setup_pkg_odocl_rules_def =
       Lib.closure libs ~linking:false ~for_
     in
     let* () = Memo.parallel_iter libs ~f:(setup_lib_odocl_rules sctx ~requires)
-    and* _ =
+    and* () =
       let* pkg_odocs = odoc_artefacts sctx (Pkg pkg) in
       let pkg = Some pkg in
-      let+ () =
-        Memo.parallel_iter pkg_odocs ~f:(fun odoc ->
-          link_odoc_rules sctx ~pkg ~requires odoc)
-      in
-      pkg_odocs
-    and* _ = Memo.parallel_map libs ~f:(fun lib -> odoc_artefacts sctx (Lib lib)) in
+      Memo.parallel_iter pkg_odocs ~f:(fun odoc ->
+        link_odoc_rules sctx ~pkg ~requires odoc)
+    in
     Memo.return ()
   in
   setup_pkg_rules_def "setup-package-odocls-rules" f

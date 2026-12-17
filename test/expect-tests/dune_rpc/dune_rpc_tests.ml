@@ -43,9 +43,9 @@ let%expect_test "Where.of_env rejects leading delimiter characters without raisi
     printfn "%S -> %s" input result);
   [%expect
     {|
-    "=foo" -> raised Failure("lexing: empty token")
-    ",foo" -> raised Failure("lexing: empty token")
-    ";foo" -> raised Failure("lexing: empty token") |}]
+    "=foo" -> Error (Invalid_where)
+    ",foo" -> Error (Invalid_where)
+    ";foo" -> Error (Invalid_where) |}]
 ;;
 
 let%expect_test "initialize scheduler with rpc" =

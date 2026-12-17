@@ -34,7 +34,7 @@ Check that Dune cache can cope with missing file/metadata entries.
 
 Delete the [files/v4] storage and test that Dune can cope with this.
 
-  $ rm -rf _build "$DUNE_CACHE_ROOT"/files/v4/
+  $ rm -rf _build "$DUNE_CACHE_ROOT"/db/files/v4/
   $ dune build --config-file=config target
   $ cat _build/default/target
   \_o< COIN
@@ -42,7 +42,7 @@ Delete the [files/v4] storage and test that Dune can cope with this.
 
 Same but for the [meta/v5] storage.
 
-  $ rm -rf _build "$DUNE_CACHE_ROOT"/meta/v5/
+  $ rm -rf _build "$DUNE_CACHE_ROOT"/db/meta/v5/
   $ dune build --config-file=config target
   $ cat _build/default/target
   \_o< COIN
@@ -83,4 +83,44 @@ Populate it to avoid the binary reader's empty-file fast path.
   $ touch metadata-directory/entry
   $ dune internal cache-metadata metadata-directory
   Error: Failure("cache file is a directory")
+  [1]
+
+Malformed metadata paths and duplicate entries must be rejected as parse errors
+rather than raising internal errors.
+
+  $ key=00000000000000000000000000000000
+  $ printf '((8:metadata)(5:files(4:/abs32:%s)))' "$key" > bad-abs
+  $ dune internal cache-metadata bad-abs 2>&1 | head -n 3
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  [1]
+  $ printf '((8:metadata)(5:files(9:../escape32:%s)))' "$key" > bad-escape
+  $ dune internal cache-metadata bad-escape 2>&1 | head -n 3
+  Error: path outside the workspace: ../escape from .
+  [1]
+  $ printf '((8:metadata)(5:files(0:32:%s)))' "$key" > bad-empty
+  $ dune internal cache-metadata bad-empty 2>&1 | head -n 3
+  {"files":[{"path":".","digest":"00000000000000000000000000000000"}]}
+  $ printf '((8:metadata)(5:files(1:.32:%s)))' "$key" > bad-dot
+  $ dune internal cache-metadata bad-dot 2>&1 | head -n 3
+  {"files":[{"path":".","digest":"00000000000000000000000000000000"}]}
+  $ printf '((8:metadata)(5:files(1:a32:%s)(1:a32:%s)))' "$key" "$key" > bad-dup
+  $ dune internal cache-metadata bad-dup 2>&1 | head -n 3
+  {"files":[{"path":"a","digest":"00000000000000000000000000000000"},{"path":"a","digest":"00000000000000000000000000000000"}]}
+
+  $ target_meta=$(find "$DUNE_CACHE_ROOT/db/meta/v5" -type f -exec grep -l '6:target' {} +)
+  $ chmod u+w "$target_meta"
+  $ cp bad-dup "$target_meta"
+  $ rm -rf _build
+  $ dune build --config-file=config target 2>&1 | head -n 3
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  [1]
+  $ cp bad-abs "$target_meta"
+  $ dune cache trim --trimmed-size 0 2>&1 | head -n 3
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
   [1]

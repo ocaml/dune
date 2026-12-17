@@ -357,22 +357,22 @@ let handler (t : t) : unit Handler.t =
     Handler.declare_notification rpc Procedures.Server_side.log
   in
   let () = Handler.implement_request rpc Procedures.Public.ping (fun _ -> Fiber.return) in
+  let diagnostics_of_errors errors =
+    List.map errors ~f:(fun error ->
+      match Build_system_error.description error with
+      | `Exn exn ->
+        Dune_rpc.Compound_user_error.make
+          ~main:(Dune_util.Report_error.user_message exn)
+          ~related:[]
+      | `Diagnostic compound_user_error -> compound_user_error)
+  in
   let implement_build_request decl ~f =
     let handler session request_id input =
       let+ outcome = submit_build_request t session request_id (f input) in
       match outcome with
       | Success -> Dune_rpc.Build_outcome_with_diagnostics.Success
       | Failure errors ->
-        let diagnostics =
-          List.map errors ~f:(fun error ->
-            match Build_system_error.description error with
-            | `Exn exn ->
-              Dune_rpc.Compound_user_error.make
-                ~main:(Dune_util.Report_error.user_message exn)
-                ~related:[]
-            | `Diagnostic compound_user_error -> compound_user_error)
-        in
-        Dune_rpc.Build_outcome_with_diagnostics.Failure diagnostics
+        Dune_rpc.Build_outcome_with_diagnostics.Failure (diagnostics_of_errors errors)
     in
     Handler.implement_request_with_id rpc decl handler
   in
@@ -411,21 +411,30 @@ let handler (t : t) : unit Handler.t =
         (Build [ Dune_lang.Dep_conf.Alias_rec alias ])
       >>| function
       (* A 'successful' formatting means there is nothing to promote. *)
-      | Success -> ()
-      | Failure _ ->
-        if session_active t session
-        then (
-          match
-            Diff_promotion.promote_files_registered_in_last_run
-              ~matching:Exact
-              Dune_rpc.Files_to_promote.All
-          with
-          | [] -> ()
-          | (_non_empty : Path.Source.t list) ->
-            Code_error.raise
-              "promote_files_registered_in_last_run All should always return an empty \
-               list"
-              [])
+      | Success -> Dune_rpc.Build_outcome_with_diagnostics.Success
+      | Failure errors ->
+        if not (session_active t session)
+        then Dune_rpc.Build_outcome_with_diagnostics.Failure []
+        else (
+          let promotions, other_errors =
+            List.partition_map errors ~f:(fun error ->
+              match Build_system_error.promotion error with
+              | Some { User_message.Diff_annot.in_source; in_build = _ } -> Left in_source
+              | None -> Right error)
+          in
+          (match promotions with
+           | [] -> ()
+           | _ :: _ ->
+             ignore
+               (Diff_promotion.promote_files_registered_in_last_run
+                  ~matching:Exact
+                  (Dune_rpc.Files_to_promote.These promotions)
+                : Path.Source.t list));
+          match promotions, other_errors with
+          | _ :: _, [] -> Dune_rpc.Build_outcome_with_diagnostics.Success
+          | _, _ ->
+            Dune_rpc.Build_outcome_with_diagnostics.Failure
+              (diagnostics_of_errors other_errors))
     in
     Handler.implement_request_with_id rpc Procedures.Public.format f
   in

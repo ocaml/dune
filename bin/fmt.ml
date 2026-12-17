@@ -58,7 +58,8 @@ let run_fmt_command ~common ~config ~preview builder =
         ~config
         builder
         Dune_rpc.Procedures.Public.format
-        dir)
+        dir
+      >>| Rpc.Rpc_common.wrap_build_outcome_exn ~print_on_success:false)
 ;;
 
 let command =

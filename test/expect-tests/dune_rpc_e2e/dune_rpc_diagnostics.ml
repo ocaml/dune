@@ -821,6 +821,78 @@ let%expect_test "formatting dune files" =
   [%expect {| |}]
 ;;
 
+let%expect_test "server_info after editing dune-workspace in passive watch mode" =
+  let test () =
+    files [ "dune-workspace", "(lang dune 3.0)\n(profile release)\n(context default)\n" ];
+    with_dune_watch (fun _pid ->
+      run_client (fun client ->
+        let print_contexts label =
+          let+ res = request_exn client Request.server_info () in
+          match res with
+          | Error e ->
+            printfn "%s: Error: %s" label (Dyn.to_string (Response.Error.to_dyn e))
+          | Ok info ->
+            let contexts =
+              List.map
+                info.contexts
+                ~f:(fun { Dune_rpc.Server_info.Context.name; profile } ->
+                  sprintf "%s(%s)" name profile)
+              |> String.concat ~sep:", "
+            in
+            printfn "%s: %s" label contexts
+        in
+        let* () = print_contexts "before" in
+        files [ "dune-workspace", "(lang dune 3.0)\n(profile dev)\n(context default)\n" ];
+        let* () = flush_file_watcher client in
+        print_contexts "after"))
+  in
+  run test;
+  [%expect
+    {|
+    before: default(release)
+    after: default(release) |}]
+;;
+
+let%expect_test "format_dune_file after editing dune-project in passive watch mode" =
+  let test () =
+    files [ "dune-project", "(lang dune 2.7)\n" ];
+    let unformatted =
+      "(library (name foo) (libraries aaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb \
+       cccccccccccccccccccc dddddddddddddddddddd))"
+    in
+    with_dune_watch (fun _pid ->
+      run_client (fun client ->
+        let uri = Dune_rpc.Path.(relative dune_root "dune") in
+        let print_formatted label =
+          let+ res =
+            request_exn client Request.format_dune_file (uri, `Contents unformatted)
+          in
+          match res with
+          | Ok s -> printfn "%s:\n%s" label s
+          | Error e ->
+            printfn "%s: Error: %s" label (Dyn.to_string (Response.Error.to_dyn e))
+        in
+        let* () = print_formatted "before" in
+        files [ "dune-project", "(lang dune 3.0)\n" ];
+        let* () = flush_file_watcher client in
+        print_formatted "after"))
+  in
+  run test;
+  [%expect
+    {|
+    before:
+    (library
+     (name foo)
+     (libraries aaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb cccccccccccccccccccc
+       dddddddddddddddddddd))
+
+    after:
+    (library
+     (name foo)
+     (libraries aaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb cccccccccccccccccccc
+       dddddddddddddddddddd)) |}]
+;;
+
 let%expect_test "promoting dune files" =
   let exec _pid =
     run_client (fun client ->

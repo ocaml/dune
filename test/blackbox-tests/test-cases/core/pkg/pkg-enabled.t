@@ -104,3 +104,22 @@ If the server exits without removing its RPC socket, the local state is used:
   $ kill -9 "$server_pid"
   $ wait_for_pid_to_exit_with_timeout "$server_pid" 200
   $ dune pkg enabled
+
+Editing dune-workspace in passive watch mode should be reflected by `dune pkg
+enabled` after flushing the file watcher, without needing to trigger a build:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.20)
+  > (pkg disabled)
+  > EOF
+  $ start_dune
+  $ dune pkg enabled
+  [1]
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.20)
+  > (pkg enabled)
+  > EOF
+  $ with_timeout dune rpc flush-file-watcher --wait
+  $ dune pkg enabled
+  [1]
+  $ stop_dune_quiet

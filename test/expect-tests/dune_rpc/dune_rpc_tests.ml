@@ -29,6 +29,25 @@ let%expect_test "connection error includes rpc endpoint" =
   [%expect {| failed to connect to RPC server tcp:host=invalid%20host,port=8587 |}]
 ;;
 
+let%expect_test "Where.of_env rejects leading delimiter characters without raising" =
+  List.iter [ "=foo"; ",foo"; ";foo" ] ~f:(fun input ->
+    let env = Env.add Env.empty ~var:Where.env_var ~value:input in
+    let result =
+      match Where.of_env env with
+      | Ok _ -> "ok"
+      | Error (`Exn (Where.E (Invalid_where _))) -> "Error (Invalid_where)"
+      | Error (`Exn exn) -> "Error " ^ Printexc.to_string exn
+      | Error `Missing -> "Error Missing"
+      | exception exn -> "raised " ^ Printexc.to_string exn
+    in
+    printfn "%S -> %s" input result);
+  [%expect
+    {|
+    "=foo" -> raised Failure("lexing: empty token")
+    ",foo" -> raised Failure("lexing: empty token")
+    ";foo" -> raised Failure("lexing: empty token") |}]
+;;
+
 let%expect_test "initialize scheduler with rpc" =
   let handler = Handler.create ~on_init ~version:(2, 0) () in
   let init = init () in

@@ -40,7 +40,7 @@ module Projects_and_dune_files =
        end))
 
 module Source_tree_map_reduce =
-  Source_tree.Make_map_reduce_with_progress (Memo) (Projects_and_dune_files)
+  Source_tree.Make_map_reduce_with_progress (Projects_and_dune_files)
 
 module Package_map_traversals = Memo.Map (Package.Name.Map)
 

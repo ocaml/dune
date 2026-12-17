@@ -528,12 +528,11 @@ module Dir = struct
   end
 end
 
-module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) = struct
-  open M.O
-  include Dir.Make_map_reduce (M) (Outcome)
+module Make_map_reduce_with_progress (Outcome : Monoid) = struct
+  include Dir.Make_map_reduce (Memo) (Outcome)
 
   let map_reduce ~traverse ~trace_event_name ~f =
-    let* root = M.of_memo (root ()) in
+    let* root = root () in
     let nb_path_visited = ref 0 in
     let overlay =
       Console.Status_line.add_overlay

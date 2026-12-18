@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797534352113,
+  "lastUpdate": 1797554893202,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734589,6 +734589,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.3303190128466666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "069008e3b807392a3034d57e2f7bc86654aa9a2b",
+          "message": "fix(merlin): isolate temporary copy# paths across sandboxes (#18219)\n\nPreserve Merlin's source mappings when two sandboxed `copy#` rules reuse\na temporary filename. Addresses the regression reproduced in #17970.\nRelated to #17962.\n\n01a28468-7ddd-7b31-b372-06d9fa963812\n\n---------\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-17T16:37:11-08:00",
+          "tree_id": "5a420f3c4943b6ae4ddb2685202938d2f354e66e",
+          "url": "https://github.com/ocaml/dune/commit/069008e3b807392a3034d57e2f7bc86654aa9a2b"
+        },
+        "date": 1797554413749,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1561152719999996,
             "unit": "seconds"
           }
         ]

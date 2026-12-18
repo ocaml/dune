@@ -21,6 +21,7 @@ change dune sees:
   no d
 
   $ mv .tmp d
+  $ with_timeout dune rpc flush-file-watcher --wait
   $ build out
   Success
   $ cat _build/default/out

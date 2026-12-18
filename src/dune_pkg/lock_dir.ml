@@ -1080,8 +1080,8 @@ type missing_dependency =
 (* [validate_packages packages] returns
    [Error (`Missing_dependencies missing_dependencies)] where
    [missing_dependencies] is a non-empty list with an element for each package
-   dependency which doesn't have a corresponding entry in [packages]. *)
-let validate_packages packages =
+   dependency absent from both the lock directory and the workspace. *)
+let validate_packages packages ~local_packages =
   let missing_dependencies =
     Packages.to_pkg_list packages
     |> List.concat_map ~f:(fun (dependant_package : Pkg.t) ->
@@ -1091,6 +1091,7 @@ let validate_packages packages =
              we supposed to filter these upfront? *)
           if
             Package_name.Map.mem packages depend.name
+            || Package_name.Set.mem local_packages depend.name
             || Package_name.equal depend.name Dune_dep.name
           then None
           else Some { dependant_package; dependency = depend.name; loc = depend.loc })))
@@ -1098,6 +1099,16 @@ let validate_packages packages =
   if List.is_empty missing_dependencies
   then Ok ()
   else Error (`Missing_dependencies missing_dependencies)
+;;
+
+let dependency_hash packages ~local_packages =
+  let referenced_packages =
+    Packages.to_pkg_list packages
+    |> List.concat_map ~f:(fun (pkg : Pkg.t) ->
+      List.concat_map pkg.depends ~f:(fun choice -> choice.value))
+    |> Package_name.Set.of_list_map ~f:(fun (dep : Dependency.t) -> dep.name)
+  in
+  Local_package.For_solver.dependency_hash local_packages ~referenced_packages
 ;;
 
 let create_latest_version
@@ -1113,7 +1124,12 @@ let create_latest_version
     Package_name.Map.map packages ~f:(fun (pkg : Pkg.t) ->
       Package_version.Map.singleton pkg.info.version pkg)
   in
-  (match validate_packages packages with
+  let local_names =
+    Package_name.Set.of_list_map
+      local_packages
+      ~f:(fun { Local_package.For_solver.name; _ } -> name)
+  in
+  (match validate_packages packages ~local_packages:local_names with
    | Ok () -> ()
    | Error (`Missing_dependencies missing_dependencies) ->
      List.map missing_dependencies ~f:(fun { dependant_package; dependency; loc = _ } ->
@@ -1126,8 +1142,7 @@ let create_latest_version
      |> Code_error.raise "Invalid package table");
   let version = Syntax.greatest_supported_version_exn Dune_lang.Pkg.syntax in
   let dependency_hash =
-    Local_package.For_solver.non_local_dependencies local_packages
-    |> Local_package.Dependency_hash.of_dependency_formula
+    dependency_hash packages ~local_packages
     |> Option.map ~f:(fun dependency_hash -> Loc.none, dependency_hash)
   in
   let complete, used =
@@ -1567,8 +1582,9 @@ struct
       package_name
   ;;
 
-  let check_packages packages ~lock_dir_path =
-    match validate_packages packages with
+  let check_packages { packages; _ } ~lock_dir_path ~local_packages =
+    let local_packages = Package_name.Set.of_keys local_packages in
+    match validate_packages packages ~local_packages with
     | Ok () -> Ok ()
     | Error (`Missing_dependencies missing_dependencies) ->
       List.iter missing_dependencies ~f:(fun { dependant_package; dependency; loc } ->
@@ -1648,8 +1664,7 @@ struct
       >>| Packages.of_pkg_list
     in
     let result =
-      check_packages packages ~lock_dir_path
-      |> Result.map ~f:(fun () ->
+      Ok
         { version
         ; dependency_hash
         ; packages
@@ -1657,7 +1672,7 @@ struct
         ; repos
         ; expanded_solver_variable_bindings
         ; solved_for_platforms
-        })
+        }
     in
     Option.iter (Dune_trace.global ()) ~f:(fun trace -> Dune_trace.Out.finish trace event);
     result
@@ -1683,8 +1698,25 @@ module Load_immediate = Make_load (struct
     let with_lexbuf_from_file = Io.with_lexbuf_from_file_exn
   end)
 
-let read_disk = Load_immediate.load
-let read_disk_exn = Load_immediate.load_exn
+let check_dependencies = Load_immediate.check_packages
+let read_disk_unchecked_exn = Load_immediate.load_exn
+
+let self_contained { packages; _ } =
+  validate_packages packages ~local_packages:Package_name.Set.empty |> Result.is_ok
+;;
+
+let read_checked lock_dir_path ~local_packages =
+  let open Result.O in
+  let* t = Load_immediate.load lock_dir_path in
+  let+ () = check_dependencies t ~lock_dir_path ~local_packages in
+  t
+;;
+
+let read_disk = read_checked ~local_packages:Package_name.Map.empty
+
+let read_disk_exn lock_dir_path ~local_packages =
+  read_checked lock_dir_path ~local_packages |> User_error.ok_exn
+;;
 
 let transitive_dependency_closure t ~platform start =
   let missing_packages =

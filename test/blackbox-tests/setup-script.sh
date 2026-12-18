@@ -148,7 +148,7 @@ make_dune_project_with_package() {
 }
 
 make_workspace_lib_package() {
-  make_dune_project_with_package 3.24 workspace-lib
+  make_dune_project_with_package 3.26 workspace-lib
   mkdir src
   cat > src/dune <<-'EOF'
 	(library

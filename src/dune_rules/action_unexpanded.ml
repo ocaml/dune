@@ -413,7 +413,7 @@ end = struct
         let dir = Path.build env.dir in
         let loc = loc sw in
         let* prog, args = Expander.expand env sw ~mode:At_least_one in
-        let+ prog =
+        let* prog =
           match prog with
           | Value.Dir p ->
             User_error.raise
@@ -451,8 +451,9 @@ end = struct
         match prog with
         | Ok prog ->
           let dep, prog, args = Expander.map_exe ~force_host env.expander prog args in
+          let+ () = Pkg_rules.compiler_tool_dep dep in
           Ok prog, args, [ dep ]
-        | Error _ as v -> v, args, []
+        | Error _ as v -> Action_builder.return (v, args, [])
       in
       register_deps b env acc ~f:(function _, _, deps -> deps)
     ;;

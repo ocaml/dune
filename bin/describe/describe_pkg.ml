@@ -11,8 +11,15 @@ module Show_lock = struct
     in
     Fiber.parallel_map lock_dir_paths ~f:(fun lock_dir_path ->
       let lock_dir_path = Path.source lock_dir_path in
-      let+ platform = Pkg.Pkg_common.solver_env_from_system_and_context ~lock_dir_path in
-      let lock_dir = Lock_dir.read_disk_exn lock_dir_path in
+      let lock_dir = Lock_dir.read_disk_unchecked_exn lock_dir_path in
+      let+ platform = Pkg.Pkg_common.solver_env_from_system_and_context ~lock_dir_path
+      and+ local_packages =
+        if Lock_dir.self_contained lock_dir
+        then Fiber.return Package_name.Map.empty
+        else Memo.run (Dune_rules.Dune_load.packages ())
+      in
+      Lock_dir.check_dependencies lock_dir ~lock_dir_path ~local_packages
+      |> User_error.ok_exn;
       let packages =
         Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform
         |> Package_name.Map.values
@@ -70,8 +77,8 @@ module Dependency_hash = struct
 
   let info =
     let doc =
-      "Print the hash of the project's non-local dependencies such as what would appear \
-       in the \"dependency_hash\" field of a a lock.dune file."
+      "Print the hash of the project's non-local dependency formula. Mixed lockdirs \
+       additionally fingerprint the workspace metadata referenced by locked packages."
     in
     Cmd.info "dependency-hash" ~doc
   ;;
@@ -121,14 +128,14 @@ module List_locked_dependencies = struct
     |> Pp.vbox
   ;;
 
-  let enumerate_lock_dirs_by_path workspace ~lock_dirs =
+  let enumerate_lock_dirs_by_path workspace ~lock_dirs ~local_packages =
     let lock_dirs =
       Pkg.Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs workspace
     in
     List.filter_map lock_dirs ~f:(fun lock_dir_path ->
       if Fpath.exists (Path.Source.to_string lock_dir_path)
       then (
-        match Lock_dir.read_disk_exn (Path.source lock_dir_path) with
+        match Lock_dir.read_disk_exn (Path.source lock_dir_path) ~local_packages with
         | lock_dir -> Some (lock_dir_path, lock_dir)
         | exception User_error.E e ->
           User_warning.emit
@@ -145,9 +152,9 @@ module List_locked_dependencies = struct
     let open Fiber.O in
     let* lock_dirs_by_path, local_packages =
       let open Memo.O in
-      Memo.both
-        (Workspace.workspace () >>| enumerate_lock_dirs_by_path ~lock_dirs)
-        Pkg.Pkg_common.find_local_packages
+      (let* local_packages = Pkg.Pkg_common.find_local_packages in
+       let+ workspace = Workspace.workspace () in
+       enumerate_lock_dirs_by_path workspace ~lock_dirs ~local_packages, local_packages)
       |> Memo.run
     in
     let+ pp =

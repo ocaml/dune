@@ -520,8 +520,10 @@ module Crawl = struct
            (* Point at the source-tree generator input (e.g. [foo.mll]), like
               the other generated-origin variants, rather than its build-tree
               copy. *)
-           Path.set_extension (Module.File.path path) ~ext
-           |> Path.drop_optional_build_context
+           let path = Path.set_extension (Module.File.path path) ~ext in
+           (match Path.as_in_build_dir path with
+            | Some path -> Pkg_rules.source_location path
+            | None -> path)
            |> wrap
          in
          (match module_source_file m with
@@ -620,7 +622,7 @@ module Crawl = struct
   ;;
 
   (* Builds a workspace item for the provided executables object *)
-  let executables sctx ~options ~project ~dir (exes : Executables.t)
+  let executables sctx ~options ~dir (exes : Executables.t)
     : (Descr.Item.t * Lib.Set.t) option Memo.t
     =
     let* expander = Super_context.expander sctx ~dir in
@@ -628,9 +630,8 @@ module Crawl = struct
     >>= function
     | false -> Memo.return None
     | true ->
-      let* scope =
-        Scope.DB.find_by_project (Super_context.context sctx |> Context.name) project
-      in
+      let* scope = Scope.DB.find_by_dir dir in
+      let* scope = Scope.DB.for_package scope exes.package in
       let* ml_sources = Dir_contents.get sctx ~dir >>= Dir_contents.ml ~for_ in
       let parser_gen_origins = Ml_sources.parser_gen_origins ml_sources in
       let* modules_, obj_dir =
@@ -771,7 +772,9 @@ module Crawl = struct
   (* Tests whether a dune file is located in a path that is a descendant of
      some directory *)
   let dune_file_is_in_dirs ~no_recursive dirs dune_file =
-    Dune_file.dir dune_file |> source_path_is_in_dirs ~no_recursive dirs
+    Dune_file.dir dune_file
+    |> Path.Source.of_local
+    |> source_path_is_in_dirs ~no_recursive dirs
   ;;
 
   (* Tests whether a library is located in a path that is a descendant of some
@@ -804,7 +807,7 @@ module Crawl = struct
     let sctx = Context_name.Map.find_exn scontexts context_name in
     let open Memo.O in
     let* dune_files =
-      Dune_load.dune_files context_name
+      Dune_file.dune_files ~root:(Context_name.build_dir context_name)
       >>| List.filter ~f:(dune_file_is_in_dirs ~no_recursive dirs)
     in
     let* exes, exe_libs =
@@ -815,13 +818,7 @@ module Crawl = struct
         >>= Memo.parallel_map ~f:(fun stanza ->
           match Stanza.repr stanza with
           | Executables.T exes ->
-            let dir =
-              Path.Build.append_source
-                (Context.build_dir context)
-                (Dune_file.dir dune_file)
-            in
-            let project = Dune_file.project dune_file in
-            executables sctx ~options ~project ~dir exes
+            executables sctx ~options ~dir:(Dune_file.output_dir dune_file) exes
           | _ -> Memo.return None)
         >>| List.filter_opt)
       >>| List.concat

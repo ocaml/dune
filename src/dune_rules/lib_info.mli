@@ -190,7 +190,7 @@ val as_local_exn : external_ -> local
 val set_version : 'a t -> Package_version.t option -> 'a t
 
 val for_dune_package
-  :  Path.t t
+  :  local
   -> name:Lib_name.t
   -> ppx_runtime_deps:(Loc.t * Lib_name.t) list Compilation_mode.Per_mode.t
   -> requires:Lib_dep.t list Compilation_mode.Per_mode.t

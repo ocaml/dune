@@ -136,7 +136,8 @@ let setup_dune_files =
       (match Source_tree.Dir.dune_file source_dir with
        | None -> Action_builder.return ()
        | Some dune_file ->
-         (match Source.Dune_file.path dune_file with
+         let file = Source.Dune_file.file dune_file in
+         (match Option.bind file ~f:Source_tree_file.File.as_workspace with
           | None -> Action_builder.return ()
           | Some path -> setup_dune_file sctx ~version ~dir alias path))
 ;;
@@ -200,7 +201,7 @@ let setup_alias sctx ~dir =
     let format =
       let open Action_builder.O in
       let expander = Super_context.expander sctx ~dir in
-      let* project = Action_builder.of_memo (Dune_load.find_project ~dir) in
+      let* project = Action_builder.of_memo (Dune_file.find_project ~dir) in
       let dialects = Dune_project.dialects project in
       let version = Dune_project.dune_version project in
       gen_format_alias sctx config ~version ~dialects ~expander ~dir

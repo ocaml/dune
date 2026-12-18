@@ -114,7 +114,7 @@ module File = struct
             ~src
             ~dst
             ~dune_syntax
-            ~dir:(Some (Path.Build.drop_build_context_exn dir)))
+            ~dir:(Some (Dune_project.dir_in_context dir)))
     ;;
 
     let to_file_bindings_expanded t ~expand ~dir ~dune_syntax =

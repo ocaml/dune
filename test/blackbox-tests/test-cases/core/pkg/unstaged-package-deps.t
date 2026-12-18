@@ -43,7 +43,7 @@ changes to dependency packages still invalidate dependent builds.
   > (build
   >  (progn
   >   (system "\| echo "own:\$(cat own.txt)"
-  >           "\| echo "sandbox-pkg-dirs:\$(ls ../.. | sort | tr '\n' ' ')"
+  >           "\| echo "sandbox-pkg-dirs:\$(ls .. | sort | tr '\n' ' ')"
   >           "\| echo "via-path:\$(mid-tool)"
   >   )
   >   (run mid-tool)
@@ -94,8 +94,8 @@ via PATH and rebuilding when it changes.
   >  (deps (sandbox always) (package mid) (package leaf))
   >  (action
   >   (with-stdout-to %{target}
-  >    (system "\| test ! -e ../_private/default/.pkg/mid && echo mid-not-in-sandbox
-  >            "\| test ! -e ../_private/default/.pkg/leaf && echo leaf-not-in-sandbox
+  >    (system "\| test ! -e .pkg/mid && echo mid-not-in-sandbox
+  >            "\| test ! -e .pkg/leaf && echo leaf-not-in-sandbox
   >            "\| mid-tool
   >    ))))
   > EOF

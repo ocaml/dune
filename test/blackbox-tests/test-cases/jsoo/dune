@@ -33,3 +33,10 @@
  (applies_to bytecode-hints.t)
  (enabled_if
   (>= %{ocaml_version} 5.6.0)))
+
+(subdir
+ pkg
+ (include ../../core/pkg/pkg-tests.inc)
+ (cram
+  (applies_to mounted-jsoo.t)
+  (deps %{bin:node} %{bin:js_of_ocaml})))

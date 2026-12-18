@@ -52,7 +52,7 @@ end
 
 module Source_file_copy : sig
   type t =
-    { src : Path.Source.t
+    { src : Path.Outside_build_dir.t
     ; mutable src_stats : Fs_memo.Stats.t option
     ; dst_stats : Fs_memo.Stats.t
     ; dst_digest : Digest.t

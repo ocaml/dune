@@ -219,6 +219,7 @@ let link_exe
           ~forbid_action_runner:true
           (Ocaml_toolchain.compiler ocaml mode)
           [ Command.Args.dyn ocaml_flags
+          ; Context.compiler_dep ctx
           ; A "-o"
           ; Target exe
           ; As linkage.flags

@@ -145,9 +145,7 @@ let add_sources sources (lockdir : Dune_pkg.Lock_dir.t) =
         | Some source -> source :: sources
       in
       List.fold_left sources ~init:acc ~f:(fun acc source ->
-        match Source.kind source with
-        | `Directory_or_archive _ -> acc
-        | `Fetch -> Path.Build.Map.set acc (make_target ~kind:Dir source) source))
+        Path.Build.Map.set acc (make_target ~kind:Dir source) source))
   in
   Path.Build.Map.superpose sources from_lockdir
 ;;
@@ -240,95 +238,4 @@ let gen_rules = function
     in
     Gen_rules.make rules ~directory_targets
   | _ -> Memo.return Gen_rules.no_rules
-;;
-
-module Check_subpath = struct
-  module Spec = struct
-    type ('path, 'target) t =
-      { src_dir : 'path
-      ; loc : Loc.t
-      ; subpath : Path.Local.t
-      }
-
-    let name = "check-subpath"
-    let version = 1
-    let runs_process = false
-    let can_run_in_action_runner = false
-    let bimap t f _ = { t with src_dir = f t.src_dir }
-    let is_useful_to_memoize = false
-
-    let encode { src_dir; loc = _; subpath } path _ : Sexp.t =
-      List [ path src_dir; Atom (Path.Local.to_string subpath) ]
-    ;;
-
-    let action { src_dir; loc; subpath } ~ectx:_ ~eenv:_ =
-      let open Fiber.O in
-      let+ () = Fiber.return () in
-      match Path.Untracked.stat src_dir with
-      | Ok { st_kind = S_DIR; _ } -> ()
-      | Ok _ ->
-        User_error.raise
-          ~loc
-          [ Pp.textf
-              "subpath %S is not a directory in the source"
-              (Path.Local.to_string subpath)
-          ]
-      | Error (Unix.ENOENT, _, _) ->
-        User_error.raise
-          ~loc
-          [ Pp.textf
-              "subpath %S does not exist in the source"
-              (Path.Local.to_string subpath)
-          ]
-      | Error err ->
-        User_error.raise
-          ~loc
-          [ Pp.textf
-              "unable to access subpath %S in the source"
-              (Path.Local.to_string subpath)
-          ; Unix_error.Detailed.pp err
-          ]
-    ;;
-  end
-
-  module A = Action_ext.Make (Spec)
-
-  let action ~src_dir ~loc ~subpath = A.action { Spec.src_dir; loc; subpath }
-end
-
-let fetch ~target kind (source : Source.t) =
-  let source_kind = Source.kind source in
-  let src =
-    match source_kind with
-    | `Directory_or_archive p -> Path.external_ p
-    | `Fetch -> Path.build (make_target ~kind source)
-  in
-  let open Action_builder.With_targets.O in
-  (* [Action_builder.copy] already adds this dependency for us,
-     so this is only useful for the [Dir] clause *)
-  Dep.file src
-  |> Action_builder.dep
-  |> Action_builder.with_no_targets
-  >>>
-  match kind with
-  | File -> Action_builder.copy ~src ~dst:target
-  | Dir ->
-    let action =
-      match source_kind with
-      | `Fetch ->
-        (match source.subpath with
-         | None -> Action.copy src target
-         | Some subpath ->
-           let src_dir = Path.append_local src subpath in
-           let loc = Dune_pkg.Lock_dir.loc_in_source_tree (fst source.url) in
-           Action.progn
-             [ Check_subpath.action ~src_dir ~loc ~subpath; Action.copy src_dir target ])
-      | `Directory_or_archive _ ->
-        (* For local sources, we don't need an intermediate step copying to the
-           .fetch context. This would just add pointless additional overhead. *)
-        action ~url:source.url ~checksum:source.checksum ~target ~kind
-    in
-    Action.Full.make ~can_go_in_shared_cache:true action
-    |> Action_builder.With_targets.return
-    |> Action_builder.With_targets.add_directories ~directory_targets:[ target ]
 ;;

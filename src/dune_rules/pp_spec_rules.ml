@@ -23,36 +23,53 @@ let pp_input_file (file : Module.File.t) ~ml_kind =
 ;;
 
 let pp_input_path m ~ml_kind =
-  Module.source m ~ml_kind |> Option.value_exn |> pp_input_file ~ml_kind
+  Module.source m ~ml_kind
+  |> Option.value_exn
+  |> pp_input_file ~ml_kind
+  |> Path.as_in_build_dir_exn
 ;;
 
 let loc_filename_arg_for_pp ~input_path ~loc_filename =
-  if Path.equal input_path loc_filename
+  if Path.Build.equal input_path loc_filename
   then Command.Args.empty
   else
-    S
-      [ A "-loc-filename"
-      ; A (Path.drop_optional_build_context_maybe_sandboxed loc_filename |> Path.to_string)
-      ]
+    S [ A "-loc-filename"; A (Pkg_rules.source_location loc_filename |> Path.to_string) ]
 ;;
 
 let get_rules sctx key =
   let ctx = Super_context.context sctx in
-  let build_context = Context.build_context ctx in
-  let exe = Ppx_exe.ppx_exe_path build_context ~key in
-  let* pp_names, scope =
+  let decoded =
     match Digest.from_hex key with
     | None ->
+      let exe = Ppx_exe.ppx_exe_path (Context.build_dir ctx) ~key in
       User_error.raise
         [ Pp.textf "invalid ppx key for %s" (Path.Build.to_string_maybe_quoted exe) ]
-    | Some key ->
-      let { Ppx_exe.Key.Decoded.pps; project_root } = Ppx_exe.Key.decode key in
-      let+ scope = Scope.DB.find_by_project_root ctx project_root in
-      pps, scope
+    | Some key -> Ppx_exe.Key.decode key
   in
+  let { Ppx_exe.Key.Decoded.pps = pp_names; scope_dir; opaque_packages } = decoded in
+  let exe = Ppx_exe.decoded_exe_path (Context.name ctx) decoded ~key in
+  let* scope = Scope.DB.find_by_project_root ctx (Some scope_dir) in
   let* pps =
-    let lib_db = Scope.libs scope in
-    List.map pp_names ~f:(fun x -> Loc.none, x) |> Lib.DB.resolve_pps lib_db
+    Resolve.Memo.List.concat_map pp_names ~f:(fun name ->
+      let open Resolve.Memo.O in
+      let* libs =
+        Resolve.Memo.lift_memo
+          (match Lib_name.Map.find opaque_packages name with
+           | None -> Memo.return (Scope.libs scope)
+           | Some package_name ->
+             let open Memo.O in
+             let* libs = Scope.DB.libs_for_package (Context.name ctx) package_name in
+             (match libs with
+              | Some libs -> Memo.return libs
+              | None ->
+                User_error.raise
+                  [ Pp.textf
+                      "Package %S providing PPX library %S is no longer available."
+                      (Package.Name.to_string package_name)
+                      (Lib_name.to_string name)
+                  ]))
+      in
+      Lib.DB.resolve_pps libs [ Loc.none, name ])
   in
   Ppx_driver.build_ppx_driver sctx ~scope ~pps ~pp_names ~target:exe
 ;;
@@ -70,7 +87,7 @@ let correction_diff sctx ~dir ~source ~target =
 
 let promote_correction sctx ~dir (m : Module.t) build ~suffix ~ml_kind =
   let open Action_builder.O in
-  let source = pp_input_path m ~ml_kind |> Path.as_in_build_dir_exn in
+  let source = pp_input_path m ~ml_kind in
   let target = Path.Build.extend_basename source ~suffix in
   let+ action = build
   and+ diff = correction_diff sctx ~dir ~source ~target in
@@ -327,14 +344,12 @@ let pp_one_module
         let* () = Memo.when_ lint (fun () -> lint_module ~ast ~source:m) in
         pped_module ast ~f:(fun ml_kind src dst ->
           let loc_filename = pp_input_path m ~ml_kind in
-          let loc_filename_arg =
-            loc_filename_arg_for_pp ~input_path:(Path.build src) ~loc_filename
-          in
+          let loc_filename_arg = loc_filename_arg_for_pp ~input_path:src ~loc_filename in
           let hidden_deps =
             let source =
               Module.source m ~ml_kind |> Option.value_exn |> Module.File.path
             in
-            Dep.Set.of_files [ source; loc_filename ]
+            Dep.Set.of_files [ source; Path.build loc_filename ]
           in
           Super_context.add_rule
             sctx
@@ -344,7 +359,7 @@ let pp_one_module
                sctx
                ~dir
                ~suffix:(Filename.of_string_exn corrected_suffix)
-               (loc_filename |> Path.as_in_build_dir_exn)
+               loc_filename
                (Action_builder.with_file_targets
                   ~file_targets:[ dst ]
                   (let open Action_builder.O in

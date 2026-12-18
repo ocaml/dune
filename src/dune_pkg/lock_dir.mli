@@ -108,9 +108,8 @@ type t = private
   { version : Syntax.Version.t
   ; dependency_hash : (Loc.t * Local_package.Dependency_hash.t) option
   ; packages : Packages.t
-    (** It's guaranteed that this map will contain an entry for all dependencies
-      of all packages in this map. That is, the set of packages is closed under
-      the "depends on" relationship between packages. *)
+    (** Packages supplied by locking. Dependencies may refer to packages supplied
+        by the workspace, which are not repeated in this map. *)
   ; ocaml : (Loc.t * Package_name.t) option
   ; repos : Repositories.t
   ; expanded_solver_variable_bindings : Solver_stats.Expanded_variable_bindings.t
@@ -129,11 +128,15 @@ val to_dyn : t -> Dyn.t
     handle multiple versions of the same package. *)
 val uses_versioned_paths : t -> bool
 
-(** [create_latest_version packages ~ocaml ~repos
-    ~expanded_solver_variable_bindings] raises a [Code_error] if [packages] is
-    not closed under the "depends on" relationship between packages. Every
-    dependency of every package in [packages] must itself have a corresponding
-    entry in [packages]. *)
+(** Fingerprint the non-local requirements and the supplied workspace metadata
+    referenced by locked packages, across all platform branches. *)
+val dependency_hash
+  :  Packages.t
+  -> local_packages:Local_package.For_solver.t list
+  -> Local_package.Dependency_hash.t option
+
+(** Construct a solution completing [local_packages]. Every locked dependency
+    must be supplied by either the workspace or the lock directory. *)
 val create_latest_version
   :  Pkg.t Package_name.Map.t
   -> local_packages:Local_package.For_solver.t list
@@ -162,8 +165,18 @@ module Write_disk : sig
   val commit : t -> unit
 end
 
+(** Load and validate a lock directory without workspace packages. *)
 val read_disk : Path.t -> (t, User_message.t) result
-val read_disk_exn : Path.t -> t
+
+(** Load with the names supplied by the workspace. Dependencies absent from
+    both the workspace and the lock directory are errors. *)
+val read_disk_exn : Path.t -> local_packages:_ Package_name.Map.t -> t
+
+(** Load a lock directory without checking its dependencies. *)
+val read_disk_unchecked_exn : Path.t -> t
+
+(** Whether every dependency of a locked package is in the lock directory. *)
+val self_contained : t -> bool
 
 module Make_load (Io : sig
     include Monad.S
@@ -175,6 +188,14 @@ module Make_load (Io : sig
   val load : Path.t -> (t, User_message.t) result Io.t
   val load_exn : Path.t -> t Io.t
 end
+
+(** Every dependency of a locked package must be supplied by the lock
+    directory or by one of [local_packages]. *)
+val check_dependencies
+  :  t
+  -> lock_dir_path:Path.t
+  -> local_packages:_ Package_name.Map.t
+  -> (unit, User_message.t) result
 
 (** [transitive_dependency_closure t ~platform names] returns the set of package names
     making up the transitive closure of dependencies of the set [names], or

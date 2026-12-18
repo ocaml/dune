@@ -32,6 +32,7 @@ let enumerate = function
   | Some m -> `Set (Package.Name.Set.of_keys m)
 ;;
 
+let of_packages = Option.some
 let mem_all = Option.is_none
 
 let mem t name =

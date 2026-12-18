@@ -44,3 +44,45 @@ Public library:
   > EOF
 
   $ dune build
+
+Package metadata contains only the requested package's enabled public and
+packaged private libraries. Deprecated names need not resolve their destination.
+
+  $ mkdir -p metadata/a metadata/b
+  $ cd metadata
+  $ make_dune_project_with_package 3.21 foo
+  $ echo '(package (name bar))' >> dune-project
+  $ echo '(package (name empty) (allow_empty))' >> dune-project
+  $ touch a/foo.ml a/secret.ml a/disabled.ml b/bar.ml
+  $ cat > a/dune <<EOF
+  > (library (public_name foo) (modules foo))
+  > (library (name secret) (package foo) (modules secret))
+  > (library
+  >  (name disabled)
+  >  (public_name foo.disabled)
+  >  (modules disabled)
+  >  (enabled_if false))
+  > (deprecated_library_name
+  >  (old_public_name foo.old)
+  >  (new_public_name bar.missing))
+  > EOF
+  $ echo '(library (public_name bar))' > b/dune
+
+Request metadata for several packages without package filtering.
+
+  $ dune build META.foo foo.dune-package META.bar META.empty
+  $ grep '^package ' _build/default/META.foo
+  package "__private__" (
+  package "old" (
+  $ grep 'archive(byte)' _build/default/META.foo
+  archive(byte) = "foo.cma"
+      archive(byte) = "secret.cma"
+  $ grep 'bar.missing' _build/default/META.foo
+    requires = "bar.missing"
+    exports = "bar.missing"
+  $ grep 'disabled' _build/default/META.foo
+  [1]
+  $ grep 'archive(byte)' _build/default/META.bar
+  archive(byte) = "bar.cma"
+  $ grep 'archive(byte)' _build/default/META.empty
+  [1]

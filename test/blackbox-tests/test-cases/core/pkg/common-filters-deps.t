@@ -19,7 +19,7 @@ included.
 Like with-test, with-dev-setup is enabled for local packages, so its
 dependencies are included in the solution. with-doc is disabled.
 
-Dune will also not include dependencies marked `post` in the lock directory.
+A plain `post` dependency is still omitted when tests are enabled.
 
   $ solve "(test :with-test) (doc :with-doc) (dev-setup :with-dev-setup) (dev :with-dev) (build :build) (post :post)"
   Solution for dune.lock:

@@ -30,6 +30,7 @@ Select just foo
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
   - foo.0.0.1
+  $ cp dune-workspace foo.workspace
 
 Select both foo and bar
 
@@ -84,3 +85,16 @@ Select garbage
   Couldn't solve the package dependency formula.
   The following packages couldn't be found: z
   [1]
+
+Select a depopt whose version constraint the locked version does not satisfy.
+Only the depopt's filter decides whether it is kept, so foo is still locked:
+
+  $ mv foo.workspace dune-workspace
+  $ solve_project <<EOF
+  > (lang dune 3.18)
+  > (package
+  >  (name x)
+  >  (depopts (foo (>= 2))))
+  > EOF
+  Solution for dune.lock:
+  - foo.0.0.1

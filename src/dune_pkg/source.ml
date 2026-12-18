@@ -179,10 +179,3 @@ let repr =
 ;;
 
 let to_dyn = Repr.to_dyn repr
-
-let kind t =
-  let _, url = t.url in
-  if OpamUrl0.is_local url && url.backend = `rsync && Option.is_none t.subpath
-  then `Directory_or_archive (Path.External.of_string url.path)
-  else `Fetch
-;;

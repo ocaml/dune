@@ -81,6 +81,7 @@ let ocamldep_action ~sandbox ~sctx ~dir ~ml_kind unit =
       ; Command.Args.dyn flags
       ; Command.Ml_kind.flag ml_kind
       ; Dep source
+      ; Context.compiler_dep context
       ]
     |> Action_builder.map ~f:(fun action ->
       if strict_supported

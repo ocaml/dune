@@ -7,3 +7,7 @@
  (deps
   (package cinaps)
   %{bin:ocamlformat}))
+
+(subdir
+ pkg
+ (include ../../core/pkg/pkg-tests.inc))

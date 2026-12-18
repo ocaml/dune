@@ -70,8 +70,8 @@ Demonstrate the build command we construct for different types of projects:
   $ build_command "(build" opam-only
   (build
 
-If we build the deps, everything works fine and we see the output of the opam
-pins:
+If we build the deps, everything works fine. Only the package without a
+dune-project runs its opam build command: mixed's root project declares it
+through mixed.opam, so it is built natively.
   $ dune build @pkg-install 2>&1 | sort
-  mixed
   opam only

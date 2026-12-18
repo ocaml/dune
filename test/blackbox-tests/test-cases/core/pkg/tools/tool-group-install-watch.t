@@ -55,6 +55,10 @@ Install the group. The running dune fails to find a rule to fetch foo:
   $ (eval $(dune tools env) && foo)
   hello from foo
 
+The running dune prints its build summary after answering the build request:
+wait for both summaries before stopping it.
+
+  $ wait_for_watch_build_summary 2
   $ stop_dune | grep -E '^(Success|Error|Had)' | sed -E 's/url-[0-9a-f]+/url-$DIGEST/'
   Success, waiting for filesystem changes...
   Success, waiting for filesystem changes...

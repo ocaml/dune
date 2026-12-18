@@ -214,3 +214,10 @@ Test that we can override the environment variable from the command line
   $ DUNE_CACHE_STORAGE_MODE=copy dune build --config-file config target --cache-storage-mode=hardlink
   $ dune_cmd stat hardlinks _build/default/target
   2
+
+When the cache is disabled, an invalid DUNE_CACHE_ROOT should not be forced.
+
+  $ rm -rf _build
+  $ DUNE_CACHE=disabled DUNE_CACHE_ROOT=relative dune build --config-file config target
+  Error: $DUNE_CACHE_ROOT should be an absolute path, but is "relative"
+  [1]

@@ -148,7 +148,6 @@ let store_targets_to ~temp_dir ~(targets : _ Targets.Produced.t) ~mode : unit Or
 
      Computing digests can be slow, so we do that in parallel. *)
 let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t Fiber.t =
-  let open Fiber.O in
   Fiber.collect_errors (fun () ->
     Targets.Produced.parallel_map targets ~f:(fun path target ->
       let executable = Target.executable target in
@@ -357,7 +356,6 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
   : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
-  let open Fiber.O in
   let+ () = Fiber.return () in
   match restore_artifacts ~mode ~rule_digest ~target_dir:targets.root with
   | Not_found_in_cache -> Hit_or_miss.Miss Miss_reason.Not_found_in_cache
@@ -392,7 +390,6 @@ let lookup_impl ~rule_digest ~targets =
 let lookup ~can_go_in_shared_cache ~rule_digest ~targets
   : Digest.t Targets.Produced.t option Fiber.t
   =
-  let open Fiber.O in
   (if can_go_in_shared_cache
    then lookup_impl ~rule_digest ~targets
    else Fiber.return (Hit_or_miss.Miss Miss_reason.Cannot_go_in_shared_cache))
@@ -422,16 +419,13 @@ let lookup ~can_go_in_shared_cache ~rule_digest ~targets
 let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
   : Digest.t Targets.Produced.t option Fiber.t
   =
-  let open Fiber.O in
   let hex = Digest.to_string rule_digest in
   let pp_error msg =
-    Pp.concat
-      [ Pp.textf
-          "cache store error [%s]: %s after executing action at %s"
-          hex
-          msg
-          (Loc.to_file_colon_line loc)
-      ]
+    Pp.textf
+      "cache store error [%s]: %s after executing action at %s"
+      hex
+      msg
+      (Loc.to_file_colon_line loc)
   in
   match
     Targets.Produced.map_with_errors
@@ -519,7 +513,6 @@ end
 let compute_target_digests_or_raise_error ~loc ~produced_targets
   : Digest.t Targets.Produced.t Fiber.t
   =
-  let open Fiber.O in
   let* () = Fiber.return () in
   let compute_digest =
     (* Remove write permissions on targets. A first theoretical reason is that
@@ -594,7 +587,6 @@ let examine_targets_and_store
   match !config with
   | Enabled { storage_mode = mode; reproducibility_check = _ } when can_go_in_shared_cache
     ->
-    let open Fiber.O in
     try_to_store_to_shared_cache ~mode ~rule_digest ~produced_targets ~loc
     >>= (function
      | Some produced_targets_with_digests -> Fiber.return produced_targets_with_digests

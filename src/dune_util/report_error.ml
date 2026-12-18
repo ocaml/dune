@@ -261,5 +261,8 @@ let debug_backtraces b =
 
 let user_message { Exn_with_backtrace.exn; backtrace = _ } =
   let exn, memo_stack = unwrap_memo_error exn in
-  make_message ~exn (get_error_from_exn exn) memo_stack None
+  match exn with
+  | Already_reported ->
+    Code_error.raise "Report_error.user_message called on Already_reported" []
+  | _ -> make_message ~exn (get_error_from_exn exn) memo_stack None
 ;;

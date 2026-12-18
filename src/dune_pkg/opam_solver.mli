@@ -28,11 +28,11 @@ val solve_lock_dir
   -> local_packages:Local_package.For_solver.t Package_name.Map.t
   -> pins:Resolved_package.t Package_name.Map.t
   -> provided_packages:Resolved_package.t Package_name.Map.t
-       (** Pinned packages that live outside this lock directory, such as
-           packages already locked by a parent context. They fix versions
-           during the solve but are never written to the lock directory, and
-           locked packages may depend on them. Dune itself is always treated
-           this way. *)
+       (** Packages that live outside this lock directory, such as the ones
+           taken from a parent context. The solver cannot change their
+           versions, and they are not written to the lock directory. Dune is
+           handled the same way, but the solver adds it itself: do not pass
+           it here. *)
   -> parent_packages:Lock_dir.Pkg.t Package_name.Map.t
        (** Packages locked by a parent context on the current platform. Their
            versions are tried first during a solve; packages that end up

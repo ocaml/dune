@@ -12,10 +12,15 @@ type lock_dir_request =
         gets written. For an inheriting tool group this is the parent's
         configuration with the group's own path. *)
   ; provided : Dune_pkg.Resolved_package.t Package_name.Map.t
-    (** Packages that are marked explicitly as shared packages. The solver is not allowed to choose a different one. *)
+    (** Packages taken from the parent context as they are: the compiler, the
+        [shared_packages], and their dependencies. The solver cannot change
+        their versions, and they are not written to the lock directory. *)
   ; parent : Dune_pkg.Lock_dir.Pkg.t Package_name.Map.t
-    (** Packages from the parent context which are given as a preference to the solver. The solver can choose a different
-      version if it is not able to satisfy the preferences. *)
+    (** All the packages of the parent context. The solver tries to use the
+        same versions, but can pick another one if it has to. A package that
+        ends up the same as in the parent is not written to the lock
+        directory. A hash of these packages is stored in the lock directory,
+        to notice when the parent changes. *)
   }
 
 val solve

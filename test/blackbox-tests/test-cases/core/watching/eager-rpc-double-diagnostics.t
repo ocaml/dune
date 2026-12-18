@@ -1,6 +1,6 @@
 An eager watcher evaluates both its sticky goal and an incoming RPC goal. When
 both observe the same cached failure, the forwarded build prints the diagnostic
-twice.
+once.
 
   $ make_dune_project 3.25
 

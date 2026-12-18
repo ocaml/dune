@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797562671288,
+  "lastUpdate": 1797562946364,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523155,6 +523155,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36534609881999996,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "01aefe317ef7ac5e1683a8caad6e37dd26a0bf63",
+          "message": "refactor(cache): drop unused digest from Layout entry listings (#18254)\n\nChange `Layout.Legacy.list_file_entries`,\n`Layout.Versioned.list_file_entries`, and\n`Layout.Versioned.list_metadata_entries` to return `Path.t Seq.t`\ninstead of `(Path.t * Digest.t) Seq.t`. Every caller ignored the parsed\ndigest; filenames are still validated with `Digest.from_hex`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T10:43:51+08:00",
+          "tree_id": "8d56c5d2fb9caa6e6fdf4e5b0dafa27f6601925f",
+          "url": "https://github.com/ocaml/dune/commit/01aefe317ef7ac5e1683a8caad6e37dd26a0bf63"
+        },
+        "date": 1797562944649,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.89269904602667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4327006391000001,
             "unit": "seconds"
           }
         ]

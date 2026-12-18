@@ -176,9 +176,12 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
       | Some file_digest ->
         let path_in_temp_dir = Path.append_local temp_dir target in
         let path_in_cache = Lazy.force (Layout.file_path ~file_digest) in
-        let store_using_hardlinks () =
-          match Util.Optimistically.link ~src:path_in_temp_dir ~dst:path_in_cache with
-          | exception Unix.Unix_error (Unix.EEXIST, _, _) ->
+        let result =
+          match
+            ( (mode : Mode.t)
+            , Util.add_atomically ~mode ~src:path_in_temp_dir ~dst:path_in_cache )
+          with
+          | Hardlink, Already_present ->
             (* We end up here if the cache already contains an entry for this
                  artifact. We deduplicate by keeping only one copy, in the
                  cache. *)
@@ -212,26 +215,9 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
              with
              | exception e -> Store_result.Error e
              | () -> Already_present)
-          | exception e -> Error e
-          | () -> Stored
-        in
-        let store_using_test_and_rename () =
-          (* CR-someday amokhov: There is a race here. If [path_in_cache] is
-               created after [Fpath.exists] but before [Path.rename], it will be
-               silently overwritten. Find a good way to avoid this race. *)
-          match Fpath.exists (Path.to_string path_in_cache) with
-          | true -> Store_result.Already_present
-          | false ->
-            (match
-               Util.Optimistically.rename ~src:path_in_temp_dir ~dst:path_in_cache
-             with
-             | exception e -> Error e
-             | () -> Stored)
-        in
-        let result =
-          match (mode : Mode.t) with
-          | Hardlink -> store_using_hardlinks ()
-          | Copy -> store_using_test_and_rename ()
+          | _, Error e -> Error e
+          | _, Ok -> Stored
+          | Copy, Already_present -> Already_present
         in
         Store_result.combine results result)
 ;;

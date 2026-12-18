@@ -17,19 +17,14 @@ end
     function returns [Ok] instead of [Already_present]. *)
 val write_atomically : mode:Mode.t -> content:string -> Path.t -> Write_result.t
 
-(** The functions in this module are bare wrappers that assume that the "target
-    directory" (whatever that means for a given function) already exists. If the
-    wrapped function fails, then the "target directory" is created, and the
-    wrapped function called again.
+(** Atomically add an existing file [src] (typically a temporary file in
+    [Layout.temp_dir]) to the cache at [dst], creating [dst]'s parent directory
+    if needed.
 
-    The objective is to call [Path.mkdir_p] only when needed, as it entails an
-    additional system call. When this module was first introduced, [mkdir_p] was
-    much more expensive (one system call per path component), so the benefit is
-    much smaller now. *)
-module Optimistically : sig
-  (** Wrapper around [Path.rename]. *)
-  val rename : src:Path.t -> dst:Path.t -> unit
+    - In [Hardlink] mode, if [dst] already exists, return [Already_present].
+      Otherwise, create a hard link [dst] pointing to [src].
 
-  (** Wrapper around [Path.link]. *)
-  val link : src:Path.t -> dst:Path.t -> unit
-end
+    - In [Copy] mode, if [dst] already exists, return [Already_present].
+      Otherwise, rename [src] to [dst]. If [dst] is created between the
+      existence check and renaming, [dst] is silently overwritten. *)
+val add_atomically : mode:Mode.t -> src:Path.t -> dst:Path.t -> Write_result.t

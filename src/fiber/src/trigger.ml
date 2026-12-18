@@ -7,14 +7,6 @@ type t =
 
 let create () = { ivar = Ivar.create (); filled = false }
 
-let trigger' t =
-  if t.filled
-  then []
-  else (
-    t.filled <- true;
-    [ Scheduler.Fill (t.ivar, ()) ])
-;;
-
 let trigger t =
   if t.filled
   then return ()

@@ -28,7 +28,7 @@ let long_running_fiber () =
   loop 10
 ;;
 
-let never_fiber () = Fiber.never
+let never_fiber () = Fiber.Ivar.read (Fiber.Ivar.create ())
 let backtrace_result dyn_of_ok = Result.to_dyn dyn_of_ok (list Exn_with_backtrace.to_dyn)
 let unit_result dyn_of_ok = Result.to_dyn dyn_of_ok unit
 

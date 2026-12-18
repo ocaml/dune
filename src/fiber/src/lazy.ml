@@ -15,8 +15,6 @@ type 'a state =
 
 type 'a t = 'a state ref
 
-let of_value x = ref (Done x)
-let unit = ref (Done ())
 let create f = ref (Init f)
 
 let prep t =
@@ -52,60 +50,4 @@ let force t =
     let v = prep t in
     let* () = execute t v f in
     read v
-;;
-
-let is_value t =
-  match !t with
-  | Done _ -> true
-  | Running _ | Init _ -> false
-;;
-
-let stop = End
-
-let run_force t v f k =
-  match eval (execute t v f) stop with
-  | End_of_fiber () -> continue k ()
-  | eff -> Fork (eff, Continue_work k)
-;;
-
-let force_all_unit =
-  (* Fork all computations that haven't been forced yet. Note that this should be
-     substantially more efficient that [parallel_map ~f:force] since we ignore
-     computations which have already been forced. *)
-  let start ts =
-    sequential_iter ts ~f:(fun t ->
-      match !t with
-      | Done _ | Running _ -> return ()
-      | Init f ->
-        let v = prep t in
-        primitive3 run_force t v f)
-  in
-  (* Wait for all computations, collecting all exceptions.  *)
-  (* CR-someday rgrinberg: use [Appendable.t] for [acc] rather than [Appendable.t option]. *)
-  let rec collect acc = function
-    | [] -> return acc
-    | t :: ts ->
-      (match !t with
-       | Done _ -> collect acc ts
-       | Running v ->
-         let* r = Ivar.read v in
-         (match r with
-          | Ok _ -> collect acc ts
-          | Error exns ->
-            let exns =
-              match acc with
-              | None -> exns
-              | Some exns' -> exns @ exns'
-            in
-            collect (Some exns) ts)
-       | Init _ ->
-         (* We forked all computations previously so this should be impossible. *)
-         assert false)
-  in
-  fun ts ->
-    let* () = start ts in
-    let* r = collect None ts in
-    match r with
-    | None -> return ()
-    | Some exns -> reraise_all exns
 ;;

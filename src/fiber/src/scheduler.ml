@@ -142,7 +142,6 @@ and exec : type a. context -> a continuation -> a -> Jobs.t -> step' =
      | result -> exec ctx k result jobs)
   | Unwind_to k -> exec ctx.parent k x jobs
   | Unwind_map_reduce_to k -> unwind_map_reduce ctx k (Ok x) jobs
-  | End as k -> exec_core_continuation ctx k x jobs
   | Parallel_unit_complete _ as k -> exec_core_continuation ctx k x jobs
   | Map_reduce_complete _ as k -> exec_core_continuation ctx k x jobs
   | Array_map_complete _ as k -> exec_core_continuation ctx k x jobs
@@ -232,7 +231,6 @@ and exec_effect ctx eff jobs =
   match eff with
   | Run (t, k) -> exec_fiber ctx t k jobs
   | Done v -> Done v
-  | Toplevel_exception exn -> Exn_with_backtrace.reraise exn
   | Unwind (k, x) -> exec ctx.parent k x jobs
   | Read_ivar (ivar, k) -> read_ivar ctx ivar k jobs
   | Fill_ivar (ivar, x, k) -> fill_ivar ctx ivar x k jobs
@@ -321,7 +319,6 @@ and exec_fiber : type a. context -> a t -> a continuation -> Jobs.t -> step' =
   fun ctx t k jobs ->
   match t with
   | Return_t x -> exec ctx k x jobs
-  | Never_t -> loop jobs
   | Map_t (t, f) -> exec_fiber ctx t (Map (f, k)) jobs
   | Map2_t (t, f, g) -> exec_fiber ctx t (Map2 (f, g, k)) jobs
   | Map3_t (t, f, g, h) -> exec_fiber ctx t (Map3 (f, g, h, k)) jobs
@@ -345,8 +342,6 @@ and exec_fiber : type a. context -> a t -> a continuation -> Jobs.t -> step' =
     let k = { ctx; run = k } in
     f k;
     loop jobs
-  | Resume_t (suspended, x) ->
-    exec ctx k () (Jobs.concat jobs (Job (suspended.ctx, suspended.run, x, Empty)))
   | Reraise_all_t exns -> reraise_all ctx exns jobs
   | Ivar_read_t ivar -> read_ivar ctx ivar k jobs
   | Ivar_fill_t (ivar, x) -> fill_ivar ctx ivar x k jobs
@@ -357,7 +352,6 @@ and exec_fiber : type a. context -> a t -> a continuation -> Jobs.t -> step' =
   | Update_var_t (key, f, body) ->
     let ctx = update_var ctx key f in
     exec_fiber_thunk ctx body (Unwind_to k) jobs
-  | Get_apply_t (key, f, x) -> exec ctx (Apply (f, x, k)) (Var_map.get ctx.vars key) jobs
   | Get_apply_map_t (key, f, x) ->
     exec ctx (Apply_map (f, x, k)) (Var_map.get ctx.vars key) jobs
   | Get_apply_map2_t (key, f, x, y) ->
@@ -370,7 +364,6 @@ and exec_fiber : type a. context -> a t -> a continuation -> Jobs.t -> step' =
     exec_fiber_apply ctx body x (Unwind_to k) jobs
   | Primitive_t (f, x) -> exec_primitive1 ctx f x k jobs
   | Primitive2_t (f, x, y) -> exec_primitive2 ctx f x y k jobs
-  | Primitive3_t (f, x, y, z) -> exec_primitive3 ctx f x y z k jobs
   | Primitive4_t (f, w, x, y, z) -> exec_primitive4 ctx f w x y z k jobs
 
 and exec_primitive1
@@ -399,22 +392,6 @@ and exec_primitive2
   =
   fun ctx f x y k jobs ->
   match f x y k with
-  | exception exn -> handle_exception ctx exn jobs
-  | eff -> exec_effect ctx eff jobs
-
-and exec_primitive3
-  :  'a 'b 'c 'd.
-     context
-  -> ('a -> 'b -> 'c -> 'd continuation -> eff)
-  -> 'a
-  -> 'b
-  -> 'c
-  -> 'd continuation
-  -> Jobs.t
-  -> step'
-  =
-  fun ctx f x y z k jobs ->
-  match f x y z k with
   | exception exn -> handle_exception ctx exn jobs
   | eff -> exec_effect ctx eff jobs
 

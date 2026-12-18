@@ -30,12 +30,6 @@ val description
 
 val promotion : t -> User_message.Diff_annot.t option
 
-module Event : sig
-  type nonrec t =
-    | Add of t
-    | Remove of t
-end
-
 module Set : sig
   type error := t
   type t

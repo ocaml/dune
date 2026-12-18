@@ -13,12 +13,6 @@ type t =
       ; promotion : User_message.Diff_annot.t option
       }
 
-module Event = struct
-  type nonrec t =
-    | Add of t
-    | Remove of t
-end
-
 let of_exn (exn : Exn_with_backtrace.t) =
   let error =
     match exn.exn with
@@ -70,7 +64,7 @@ module Set = struct
   type t = error Id.Map.t
 
   let add t error = Id.Map.set t (id error) error
-  let equal a b = Id.Map.equal a b ~equal:(fun a b -> Id.equal (id a) (id b))
+  let equal a b = Id.Map.equal a b ~equal:(fun _ _ -> true)
   let current t = t
   let empty = Id.Map.empty
 end

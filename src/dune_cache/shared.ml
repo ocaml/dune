@@ -50,6 +50,13 @@ module Miss_reason = struct
   ;;
 end
 
+let remove_write_permissions perm =
+  perm
+  |> Permissions.Mode.of_int
+  |> Permissions.remove Permissions.write
+  |> Permissions.Mode.to_int
+;;
+
 module Target = struct
   type t =
     | File of { executable : bool }
@@ -65,9 +72,7 @@ module Target = struct
     match Unix.lstat path with
     | { Unix.st_kind = Unix.S_REG; st_perm; _ } ->
       let mode = Permissions.Mode.of_int st_perm in
-      Unix.chmod
-        path
-        (Permissions.remove Permissions.write mode |> Permissions.Mode.to_int);
+      Unix.chmod path (remove_write_permissions st_perm);
       let executable = Permissions.test Permissions.execute mode in
       Some (File { executable })
     | { Unix.st_kind = Unix.S_DIR; st_perm; _ } ->
@@ -499,12 +504,7 @@ module File_digest = struct
             Fiber.return (Error Broken_symlink)
           | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
        | S_REG ->
-         let perm =
-           stats.st_perm
-           |> Permissions.Mode.of_int
-           |> Permissions.remove Permissions.write
-           |> Permissions.Mode.to_int
-         in
+         let perm = remove_write_permissions stats.st_perm in
          (match Unix.chmod (Path.Build.to_string path) perm with
           | () -> refresh_async { stats with st_perm = perm } path
           | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))

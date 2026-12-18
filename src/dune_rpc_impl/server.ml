@@ -129,7 +129,9 @@ type t =
   }
 
 let repr =
-  Repr.record "rpc" [ Repr.field "connections" Clients.repr ~get:(fun t -> t.clients) ]
+  Repr.record
+    "rpc"
+    [ Repr.mutable_field "connections" Clients.repr ~get:(fun t -> t.clients) ]
 ;;
 
 let to_dyn = Repr.to_dyn repr

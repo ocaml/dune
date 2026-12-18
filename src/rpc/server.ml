@@ -295,15 +295,17 @@ module Session = struct
       Repr.record
         "Stage1"
         [ Repr.field "id" id_repr ~get:(fun { id; _ } -> id)
-        ; Repr.field "state" (session_state_repr state_repr) ~get:(fun { state; _ } ->
-            state)
-        ; Repr.field
+        ; Repr.mutable_field
+            "state"
+            (session_state_repr state_repr)
+            ~get:(fun { state; _ } -> state)
+        ; Repr.mutable_field
             "menu"
             (Repr.option (Repr.abstract Menu.to_dyn))
             ~get:(fun { menu; _ } -> menu)
         ; Repr.field "name" Repr.string ~get:(fun { name; _ } -> name)
         ; Repr.field "close" Close.repr ~get:(fun { close; _ } -> close)
-        ; Repr.field
+        ; Repr.mutable_field
             "requests_in_flight"
             requests_in_flight_repr
             ~get:(fun { requests_in_flight; _ } -> requests_in_flight)

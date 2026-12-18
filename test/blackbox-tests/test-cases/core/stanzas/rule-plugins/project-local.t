@@ -60,3 +60,13 @@ Plugin names are resolved in the project containing the invocation.
   > done
   outer
   nested
+
+Removing the outer definition must not expose the nested project's plugin.
+
+  $ rm outer-plugin/dune
+  $ dune build outer-use/result
+  File "outer-use/dune", line 1, characters 0-17:
+  1 | (plugin.generate)
+      ^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "generate" is not defined in this project.
+  [1]

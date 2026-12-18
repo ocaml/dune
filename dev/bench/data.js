@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797560857334,
+  "lastUpdate": 1797561791234,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734967,6 +734967,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7282326383266664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ec453ddc09a98169c0e98fd30f47fda378fc6730",
+          "message": "chore(opam): add explicit ocaml >= 4.14 constraint to dune-site and dune-rpc{,-lwt} (#18251)\n\nThese three were the only opam packages without a direct `ocaml` lower\nbound (they previously inherited `ocaml >= 4.14` only transitively\nthrough `dune-private-libs {= version}` or `stdune {= version}`). Add\n`(ocaml (>= 4.14))` to their stanzas in `dune-project` and update the\ngenerated opam files.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T10:18:14+08:00",
+          "tree_id": "bb849fabb802a4e4adffd523dc44e689b1d7de2c",
+          "url": "https://github.com/ocaml/dune/commit/ec453ddc09a98169c0e98fd30f47fda378fc6730"
+        },
+        "date": 1797561449753,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.36479980238,
             "unit": "seconds"
           }
         ]

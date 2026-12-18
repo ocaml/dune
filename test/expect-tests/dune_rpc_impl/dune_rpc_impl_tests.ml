@@ -420,7 +420,9 @@ let%expect_test "related diagnostics preserve paragraphs and hints" =
         ^
     Error: Main error
     File "TEST/bar.ml", line 2, characters 0-3:
-    First paragraph.Second paragraph.
+    First paragraph.
+    Second paragraph.
+    Hint: Check bar.ml
     |}]
 ;;
 

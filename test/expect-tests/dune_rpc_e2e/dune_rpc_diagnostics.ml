@@ -672,15 +672,21 @@ let%expect_test "library error location" =
           ]
         ]
       ; [ "message"
-        ; [ "Verbatim"; "Error: Library \"fake-library\" not found.\n\
-                         " ]
+        ; [ "Verbatim"
+          ; "Error: Library \"fake-library\" not found.\n\
+             -> required by library \"foo\" in _build/default\n\
+             -> required by _build/default/.foo.objs/byte/foo.cmo\n\
+             -> required by _build/default/foo.cma\n\
+             "
+          ]
         ]
       ; [ "promotion"; [] ]
       ; [ "related"; [] ]
       ; [ "severity"; "error" ]
       ; [ "targets"; [] ]
       ]
-    ] |}]
+    ]
+    |}]
 ;;
 
 let%expect_test "create and fix error" =
@@ -1197,6 +1203,7 @@ let%expect_test "cyclic dependency error simple" =
               \   Foo\n\
                -> Bar\n\
                -> Foo\n\
+               -> required by _build/default/foo.exe\n\
                "
             ]
           ]

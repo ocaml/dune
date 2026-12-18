@@ -385,7 +385,7 @@ module Valid = struct
      in the process - e.g. the indexes need to know exactly which libraries will
      be documented and where. *)
   let valid_libs_and_packages =
-    let run (ctx, _all, projects) =
+    let run (ctx, projects) =
       let* libs_and_pkgs =
         let* mask = Dune_load.mask () in
         Scope.DB.with_all ctx ~f:(fun find ->
@@ -451,39 +451,39 @@ module Valid = struct
       libs_list, packages
     in
     let module Input = struct
-      type t = Context.t * bool * Dune_project.t list
+      type t = Context.t * Dune_project.t list
 
-      let equal (c1, b1, ps1) (c2, b2, ps2) =
-        Context.equal c1 c2 && List.equal Dune_project.equal ps1 ps2 && b1 = b2
+      let equal (c1, ps1) (c2, ps2) =
+        Context.equal c1 c2 && List.equal Dune_project.equal ps1 ps2
       ;;
 
-      let hash (c, b, ps) = Poly.hash (Context.hash c, b, List.hash Dune_project.hash ps)
+      let hash (c, ps) = Poly.hash (Context.hash c, List.hash Dune_project.hash ps)
       let to_dyn _ = Dyn.Opaque
     end
     in
     Memo.create "libs_and_packages" ~input:(module Input) run
   ;;
 
-  let get ctx ~all =
+  let get ctx =
     let* projects = Dune_load.projects () in
-    Memo.exec valid_libs_and_packages (ctx, all, projects)
+    Memo.exec valid_libs_and_packages (ctx, projects)
   ;;
 
   (* Some functions to filter various values containing libraries
      against the allowlist *)
 
-  let filter_libs ctx ~all libs =
-    let+ valid_libs, _ = get ctx ~all in
+  let filter_libs ctx libs =
+    let+ valid_libs, _ = get ctx in
     List.filter libs ~f:(fun l -> List.mem valid_libs l ~equal:lib_equal)
   ;;
 
-  let filter_fallback_libs ctx ~all libs =
-    let+ valid_libs, _ = get ctx ~all in
+  let filter_fallback_libs ctx libs =
+    let+ valid_libs, _ = get ctx in
     Lib_name.Map.filter libs ~f:(fun lib -> List.mem valid_libs lib ~equal:lib_equal)
   ;;
 
-  let libs_maps ctx ~all =
-    let* libs, _packages = get ctx ~all in
+  let libs_maps ctx =
+    let* libs, _packages = get ctx in
     let local, external_ = List.partition libs ~f:Lib.is_local in
     let+ maps = libs_maps_general ctx (List.map external_ ~f:Lib.name) in
     let libs_of_pkg =
@@ -512,8 +512,8 @@ module Valid = struct
   ;;
 
   let get_categorized_memo =
-    let run (ctx, all) =
-      let* libs, packages = get ctx ~all in
+    let run ctx =
+      let* libs, packages = get ctx in
       let init =
         Memo.return
           { empty_categorized with packages = Package.Name.Set.of_list packages }
@@ -533,7 +533,7 @@ module Valid = struct
           in
           Memo.return { cats with local }
         | None ->
-          let* maps = libs_maps ctx ~all in
+          let* maps = libs_maps ctx in
           (match Lib_name.Map.find maps.loc_of_lib (Lib.name lib) with
            | None ->
              Log.info
@@ -560,17 +560,17 @@ module Valid = struct
              Memo.return { cats with externals }))
     in
     let module Input = struct
-      type t = Context.t * bool
+      type t = Context.t
 
-      let equal (c1, b1) (c2, b2) = Context.equal c1 c2 && b1 = b2
-      let hash (c, b) = Poly.hash (Context.hash c, b)
+      let equal = Context.equal
+      let hash = Context.hash
       let to_dyn _ = Dyn.Opaque
     end
     in
     Memo.create "categorized" ~input:(module Input) run
   ;;
 
-  let get_categorized ctx all = Memo.exec get_categorized_memo (ctx, all)
+  let get_categorized ctx = Memo.exec get_categorized_memo ctx
 end
 
 module Dep : sig
@@ -848,7 +848,7 @@ let compile_module
   =
   let odoc_file = Artifact.odoc_file a in
   let ctx = Super_context.context sctx in
-  let* maps = Valid.libs_maps ctx ~all in
+  let* maps = Valid.libs_maps ctx in
   let+ () =
     let action_with_targets =
       let doc_dir = Path.parent_exn (Path.build (Artifact.odoc_file a)) in
@@ -879,7 +879,7 @@ let compile_module
       in
       let file_deps =
         let open Action_builder.O in
-        let* valid_libs, _ = Action_builder.of_memo (Valid.get ctx ~all) in
+        let* valid_libs, _ = Action_builder.of_memo (Valid.get ctx) in
         Dep.deps ctx maps valid_libs package requires
       in
       let open Action_builder.With_targets.O in
@@ -970,13 +970,13 @@ let compile_mld sctx a ~parent_opt ~quiet ~is_index ~children =
 let link_odoc_rules sctx ~all (artifacts : Artifact.t list) ~quiet ~package ~libs ~indices
   =
   let ctx = Super_context.context sctx in
-  let* maps = Valid.libs_maps ctx ~all in
+  let* maps = Valid.libs_maps ctx in
   let* requires =
     let* stdlib_opt = stdlib_lib (Context.name ctx) in
     link_requires stdlib_opt libs
   in
   let* deps =
-    let+ valid_libs, _ = Valid.get ctx ~all in
+    let+ valid_libs, _ = Valid.get ctx in
     Dep.deps ctx maps valid_libs package requires
   in
   let index_deps =
@@ -1095,7 +1095,7 @@ let compile_odocs sctx ~all ~quiet artifacts parent libs =
     let* stdlib_opt = stdlib_lib (Context.name ctx) in
     let requires = compile_requires stdlib_opt libs in
     Resolve.Memo.bind requires ~f:(fun libs ->
-      let+ libs = Valid.filter_libs ctx ~all libs in
+      let+ libs = Valid.filter_libs ctx libs in
       Resolve.return libs)
   in
   Memo.parallel_iter artifacts ~f:(fun a ->
@@ -1190,7 +1190,7 @@ let fallback_artifacts
       (location : Dune_package.External_location.t)
       (libs : Lib.t Lib_name.Map.t)
   =
-  let* maps = Valid.libs_maps ctx ~all:true in
+  let* maps = Valid.libs_maps ctx in
   match Index.of_external_loc maps location with
   | None -> Memo.return []
   | Some index ->
@@ -1413,10 +1413,10 @@ module Index_tree = struct
 end
 
 let index_info_of_pkg_def =
-  let f (sctx, all, pkg_name) =
+  let f (sctx, _all, pkg_name) =
     let* maps =
       let ctx = Super_context.context sctx in
-      Valid.libs_maps ctx ~all
+      Valid.libs_maps ctx
     in
     let index = Index.of_pkg maps pkg_name in
     let+ main_index_path, main_artifacts = pkg_artifacts sctx index pkg_name in
@@ -1486,7 +1486,7 @@ let index_info_of_lib_def =
   let f : Input.t -> _ =
     fun (sctx, all, lib, package) ->
     let ctx = Super_context.context sctx in
-    let* maps = Valid.libs_maps ctx ~all in
+    let* maps = Valid.libs_maps ctx in
     let index =
       match Lib.Local.of_lib lib with
       | Some l -> Index.of_local_lib l
@@ -1550,11 +1550,11 @@ let index_info_of_lib sctx all ~package lib =
 
 let index_info_of_external_fallback_def =
   let f (ctx, location, (fallback : Classify.fallback)) =
-    let* maps = Valid.libs_maps ctx ~all:true in
+    let* maps = Valid.libs_maps ctx in
     match Index.of_external_loc maps location with
     | None -> Memo.return []
     | Some index ->
-      Valid.filter_fallback_libs ctx ~all:true fallback.libs
+      Valid.filter_fallback_libs ctx fallback.libs
       >>= fallback_artifacts ctx location
       >>| List.map ~f:(fun (artifacts, libs) ->
         (* Urgh grotty hack time. The [ocaml] dir contains the [threads] library, which
@@ -1761,7 +1761,7 @@ let toplevel_index_contents t =
 (* Here we construct the tree of all items that will end up being documented. *)
 let full_tree sctx ~all =
   let ctx = Super_context.context sctx in
-  let* categorized = Valid.get_categorized ctx all in
+  let* categorized = Valid.get_categorized ctx in
   let indexes =
     let indexes =
       Package.Name.Set.fold categorized.packages ~init:(Memo.return []) ~f:(fun pkg acc ->

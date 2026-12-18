@@ -3,7 +3,7 @@ open Stdune
 type sample =
   { label : string
   ; score : int option
-  ; marks : char array
+  ; marks : char list
   ; tags : string list
   }
 
@@ -12,7 +12,7 @@ let sample_repr =
     "sample"
     [ Repr.field "label" Repr.string ~get:(fun { label; _ } -> label)
     ; Repr.field "score" Repr.(option int) ~get:(fun { score; _ } -> score)
-    ; Repr.field "marks" Repr.(array char) ~get:(fun { marks; _ } -> marks)
+    ; Repr.field "marks" Repr.(list char) ~get:(fun { marks; _ } -> marks)
     ; Repr.field "tags" Repr.(list string) ~get:(fun { tags; _ } -> tags)
     ]
 ;;
@@ -84,13 +84,11 @@ let validate_comparable (type a) (repr : a Repr.t) =
 let%expect_test "Poly accepts structural reprs" =
   let equal_sample = Sample_compare.equal in
   let compare_sample = Sample_compare.compare in
-  let left =
-    { label = "a"; score = Some 1; marks = [| 'x'; 'y' |]; tags = [ "m"; "n" ] }
-  in
+  let left = { label = "a"; score = Some 1; marks = [ 'x'; 'y' ]; tags = [ "m"; "n" ] } in
   let right =
-    { label = "a"; score = Some 1; marks = [| 'x'; 'y' |]; tags = [ "m"; "n" ] }
+    { label = "a"; score = Some 1; marks = [ 'x'; 'y' ]; tags = [ "m"; "n" ] }
   in
-  let later = { label = "b"; score = None; marks = [| 'z' |]; tags = [ "m" ] } in
+  let later = { label = "b"; score = None; marks = [ 'z' ]; tags = [ "m" ] } in
   print_endline (Bool.to_string (equal_sample left right));
   print_endline (Ordering.to_string (compare_sample left later));
   let equal_tree = Tree_compare.equal in
@@ -141,5 +139,57 @@ let%expect_test "Poly rejects floats view and abstract reprs" =
      { path = [ "root" ]; repr_kind = "view" })
     ("Repr.Poly: repr is not sound for polymorphic comparison",
      { path = [ "root" ]; repr_kind = "abstract" })
+  |}]
+;;
+
+let%expect_test "Poly rejects mutable reprs" =
+  let module Counter = struct
+    type t =
+      { name : string
+      ; mutable count : int
+      }
+
+    let repr =
+      Repr.record
+        "counter"
+        [ Repr.field "name" Repr.string ~get:(fun { name; _ } -> name)
+        ; Repr.mutable_field "count" Repr.int ~get:(fun { count; _ } -> count)
+        ]
+    ;;
+  end
+  in
+  let counter = { Counter.name = "hits"; count = 1 } in
+  counter.count <- 2;
+  print_endline (Dyn.to_string (Repr.to_dyn Counter.repr counter));
+  let cell = ref 1 in
+  cell := 2;
+  print_endline (Dyn.to_string (Repr.to_dyn (Repr.ref Repr.int) cell));
+  print_code_error (fun () -> validate_comparable Repr.bytes);
+  print_code_error (fun () -> validate_comparable Repr.(option bytes));
+  print_code_error (fun () -> validate_comparable Repr.(array int));
+  print_code_error (fun () -> validate_comparable Repr.(list (array char)));
+  print_code_error (fun () -> validate_comparable (Repr.ref Repr.int));
+  print_code_error (fun () -> validate_comparable Counter.repr);
+  print_code_error (fun () -> validate_comparable (Repr.pair Repr.string Counter.repr));
+  [%expect
+    {|
+    { name = "hits"; count = 2 }
+    { contents = 2 }
+    ("Repr.Poly: repr is not sound for polymorphic comparison",
+     { path = [ "root" ]; repr_kind = "bytes" })
+    ("Repr.Poly: repr is not sound for polymorphic comparison",
+     { path = [ "root"; "option" ]; repr_kind = "bytes" })
+    ("Repr.Poly: repr is not sound for polymorphic comparison",
+     { path = [ "root" ]; repr_kind = "array" })
+    ("Repr.Poly: repr is not sound for polymorphic comparison",
+     { path = [ "root"; "list" ]; repr_kind = "array" })
+    ("Repr.Poly: repr is not sound for polymorphic comparison",
+     { path = [ "root"; "field:contents" ]; repr_kind = "mutable_field" })
+    ("Repr.Poly: repr is not sound for polymorphic comparison",
+     { path = [ "root"; "field:count" ]; repr_kind = "mutable_field" })
+    ("Repr.Poly: repr is not sound for polymorphic comparison",
+     { path = [ "root"; "pair:right"; "field:count" ]
+     ; repr_kind = "mutable_field"
+     })
   |}]
 ;;

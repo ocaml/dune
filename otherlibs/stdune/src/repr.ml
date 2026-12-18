@@ -30,6 +30,7 @@ and 'a field =
       { name : string
       ; repr : 'b t
       ; get : 'a -> 'b
+      ; mutable_ : bool
       }
       -> 'a field
 
@@ -108,8 +109,10 @@ let fix f =
 ;;
 
 let view repr ~to_ = View { repr; to_ }
-let field name repr ~get = Field { name; repr; get }
+let field name repr ~get = Field { name; repr; get; mutable_ = false }
+let mutable_field name repr ~get = Field { name; repr; get; mutable_ = true }
 let record name fields = Record (name, fields)
+let ref repr = record "ref" [ mutable_field "contents" repr ~get:( ! ) ]
 let case tag repr ~proj = Case1 { tag; repr; proj }
 let case0 tag ~test = Case0 { tag; test }
 let variant name cases = Variant (name, cases)
@@ -183,7 +186,7 @@ and to_dyn_fields : type a. a field list -> a -> (string * Dyn.t) list =
   fun fields value ->
   match fields with
   | [] -> []
-  | Field { name; repr; get } :: rest ->
+  | Field { name; repr; get; mutable_ = _ } :: rest ->
     (name, to_dyn repr (get value)) :: to_dyn_fields rest value
 
 and to_dyn_case : type a. string -> a case list -> a -> Dyn.t =
@@ -211,11 +214,12 @@ let validate_compare repr =
   let rec validate : type a. path:string list -> seen:Obj.t list -> a t -> unit =
     fun ~path ~seen repr ->
     match repr with
-    | Unit | Bool | Int | Int32 | Int64 | Nativeint | String | Bytes | Char -> ()
+    | Unit | Bool | Int | Int32 | Int64 | Nativeint | String | Char -> ()
+    | Bytes -> fail ~path ~repr_kind:"bytes"
     | Float -> fail ~path ~repr_kind:"float"
     | Option repr -> validate ~path:("option" :: path) ~seen repr
     | List repr -> validate ~path:("list" :: path) ~seen repr
-    | Array repr -> validate ~path:("array" :: path) ~seen repr
+    | Array _ -> fail ~path ~repr_kind:"array"
     | Pair (left, right) ->
       validate ~path:("pair:left" :: path) ~seen left;
       validate ~path:("pair:right" :: path) ~seen right
@@ -243,8 +247,10 @@ let validate_compare repr =
     fun ~path ~seen fields ->
     match fields with
     | [] -> ()
-    | Field { name; repr; _ } :: rest ->
-      validate ~path:(("field:" ^ name) :: path) ~seen repr;
+    | Field { name; repr; mutable_; get = _ } :: rest ->
+      let field_path = ("field:" ^ name) :: path in
+      if mutable_ then fail ~path:field_path ~repr_kind:"mutable_field";
+      validate ~path:field_path ~seen repr;
       validate_fields ~path ~seen rest
   and validate_cases : type a. path:string list -> seen:Obj.t list -> a case list -> unit =
     fun ~path ~seen cases ->

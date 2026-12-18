@@ -313,7 +313,8 @@ let start ~name t =
 ;;
 
 let ensure_running_locked t =
-  if t.destroyed then Code_error.raise "cannot use async io after shutdown" [];
+  if t.shutting_down || t.destroyed
+  then Code_error.raise "cannot use async io after shutdown" [];
   if not t.started
   then (
     t.thread <- Some (start ~name:"async-io" t);

@@ -170,11 +170,3 @@ let action_stdout_limit t = t.action_stdout_limit
 let action_stderr_limit t = t.action_stderr_limit
 let action_project_root t = t.action_project_root
 let use_sandbox_policy t = t.use_sandbox_policy
-let default = Fdecl.create Dyn.opaque
-let init t = Fdecl.set default t
-
-let default =
-  let open Memo.O in
-  let* () = Memo.return () in
-  Fdecl.get default
-;;

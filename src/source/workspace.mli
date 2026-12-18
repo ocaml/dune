@@ -244,9 +244,9 @@ val workspace : unit -> t Memo.t
     other than the ones of [config], they are not reported. *)
 val workspace_config : unit -> Dune_config.t Memo.t
 
-(** Update the execution parameters according to what is written in the
+(** Default execution parameters, updated according to what is written in the
     [dune-workspace] file. *)
-val update_execution_parameters : t -> Execution_parameters.t -> Execution_parameters.t
+val default_execution_parameters : unit -> Execution_parameters.t Memo.t
 
 (** All the build contexts defined in the workspace. *)
 val build_contexts : t -> Build_context.t list

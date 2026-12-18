@@ -1681,8 +1681,10 @@ let workspace =
   fun () -> Memo.Lazy.force memo
 ;;
 
-let update_execution_parameters t ep =
-  ep
+let default_execution_parameters () =
+  let open Memo.O in
+  let+ t = workspace () in
+  Execution_parameters.builtin_default
   |> Execution_parameters.set_action_stdout_on_success t.config.action_stdout_on_success
   |> Execution_parameters.set_action_stderr_on_success t.config.action_stderr_on_success
 ;;

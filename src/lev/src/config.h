@@ -59,6 +59,11 @@
 
 #if defined(__linux__) || defined(__unix__) || defined(__APPLE__)
 #define HAVE_NANOSLEEP 1
+#if !defined(__APPLE__) ||                                                     \
+    (defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) &&                 \
+     __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 101200)
+#define HAVE_CLOCK_GETTIME 1
+#endif
 #endif
 
 #endif /* _MSC_VER */

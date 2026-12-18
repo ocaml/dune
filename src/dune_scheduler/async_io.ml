@@ -194,7 +194,7 @@ module Task = struct
     | User_task : 'a task -> 'a t
     | Timer_task : timer -> unit t
 
-  let await : type a. a t -> (a, [ `Cancelled | `Exn of exn ]) result Fiber.t = function
+  let await : type a. a t -> (a, [ `Cancelled ]) result Fiber.t = function
     | User_task task -> Fiber.Ivar.read task.ivar
     | Timer_task timer -> Fiber.Ivar.read timer.ivar
   ;;
@@ -438,9 +438,7 @@ let rec with_retry_fd f fd =
     Task.await task
     >>= (function
      | Ok () -> with_retry_fd f fd
-     | Error `Cancelled as e -> Fiber.return e
-     | Error (`Exn exn) ->
-       Code_error.raise "unexpected exception in Async_io.ready" [ "exn", Exn.to_dyn exn ])
+     | Error `Cancelled as e -> Fiber.return e)
   | exception Unix.Unix_error (err, x, y) -> Fiber.return (Error (`Unix (err, x, y)))
 ;;
 
@@ -454,7 +452,7 @@ let connect f fd socket =
     let task = ready fd `Write in
     Task.await task
     >>| (function
-     | Error _ as e -> e
+     | Error `Cancelled as e -> e
      | Ok () ->
        (match Unix.getsockopt_error (Fd.unsafe_to_unix_file_descr fd) with
         | exception exn -> Error (`Exn exn)

@@ -235,7 +235,6 @@ let rec await_no_child_processes t ~deadline ~signal ~signaled =
         | Ok () ->
           let signaled = Pid.Set.union signaled unsignaled in
           await_no_child_processes t ~deadline ~signal ~signaled
-        | Error (`Exn _) -> assert false
         | Error `Cancelled ->
           (match child_process_cleanup_candidates_after_reap t with
            | Ok pids -> Fiber.return (`Timed_out pids)
@@ -322,8 +321,7 @@ let terminate_process_group =
           Async_io.Task.await (Async_io.sleep t.async_io process_group_poll_interval)
           >>= (function
            | Ok () -> loop ()
-           | Error `Cancelled -> Fiber.return `Timed_out
-           | Error (`Exn _) -> assert false)
+           | Error `Cancelled -> Fiber.return `Timed_out)
     in
     let+ res = loop () in
     let () =
@@ -396,8 +394,7 @@ let wait_for_build_process t ?cancellation ~is_process_group_leader pid =
           Async_io.Task.await sleep
           >>| function
           | Error `Cancelled -> ()
-          | Ok () -> Process_watcher.kill_process_group pid Kill ~is_process_group_leader
-          | Error (`Exn _) -> assert false)
+          | Ok () -> Process_watcher.kill_process_group pid Kill ~is_process_group_leader)
         wait
     in
     ( res
@@ -627,9 +624,7 @@ let flush_file_watcher () =
         Async_io.Task.await sleep
         >>= (function
          | Ok () -> retry ()
-         | Error `Cancelled -> Fiber.return ()
-         | Error (`Exn exn) ->
-           Code_error.raise "file watcher sync timer failed" [ "exn", Exn.to_dyn exn ])
+         | Error `Cancelled -> Fiber.return ())
     in
     Fiber.fork_and_join_unit retry (fun () ->
       Fiber.finalize
@@ -676,8 +671,7 @@ module Run = struct
                  let+ res = Async_io.Task.await sleep in
                  match res with
                  | Ok () -> Event.Queue.send_shutdown t.events Timeout
-                 | Error `Cancelled -> ()
-                 | Error (`Exn _) -> assert false)
+                 | Error `Cancelled -> ())
               (fun () ->
                  Fiber.finalize run ~finally:(fun () -> Async_io.Task.cancel sleep))
       in
@@ -717,7 +711,6 @@ let wait_for_process_with_timeout t pid waiter ~timeout ~is_process_group_leader
             (`Timeout { pid; group_leader = is_process_group_leader; timeout }));
         `Timed_out
       | Ok () | Error `Cancelled -> `Finished
-      | Error (`Exn _) -> assert false
     and+ res, termination_reason =
       let* res = waiter t ~is_process_group_leader pid in
       let+ () = Async_io.Task.cancel sleep in
@@ -757,5 +750,4 @@ let sleep dur =
   | Error `Cancelled ->
     (* cancellation mechanism isn't exposed to the user *)
     assert false
-  | Error (`Exn _) -> assert false
 ;;

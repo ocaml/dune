@@ -118,7 +118,7 @@ let%expect_test "cancel task" =
      (fun () ->
         Async_io.Task.await task
         >>= function
-        | Ok () | Error (`Exn _) -> assert false
+        | Ok () -> assert false
         | Error `Cancelled ->
           Fd.close w;
           let+ () = Async_io.close r in
@@ -141,7 +141,7 @@ let%expect_test "close cancels pending readiness" =
    | Error `Cancelled ->
      print_endline "close cancelled waiter";
      Fiber.return ()
-   | Ok () | Error (`Exn _) -> assert false);
+   | Ok () -> assert false);
   [%expect {| close cancelled waiter |}]
 ;;
 
@@ -255,7 +255,7 @@ let%expect_test "close cancels ready_one task" =
    | Error `Cancelled ->
      print_endline "ready_one cancelled";
      Fiber.return ()
-   | Ok _ | Error (`Exn _) -> assert false);
+   | Ok _ -> assert false);
   [%expect {| ready_one cancelled |}]
 ;;
 
@@ -302,7 +302,7 @@ let%expect_test "concurrent close on same fd" =
    Fd.close w;
    match res with
    | Error `Cancelled -> print_endline "concurrent close succeeded"
-   | Ok () | Error (`Exn _) -> assert false);
+   | Ok () -> assert false);
   [%expect {| concurrent close succeeded |}]
 ;;
 
@@ -319,7 +319,7 @@ let%expect_test "cancel timer after shutdown does not touch destroyed loop" =
   in
   (match res with
    | Error `Cancelled -> print_endline "cancelled after shutdown"
-   | Ok () | Error (`Exn _) -> assert false);
+   | Ok () -> assert false);
   [%expect {| cancelled after shutdown |}]
 ;;
 
@@ -403,7 +403,7 @@ let%expect_test "cancel armed timer" =
    let+ res = Async_io.Task.await long_timer in
    match res with
    | Error `Cancelled -> print_endline "armed timer cancelled"
-   | Ok () | Error (`Exn _) -> assert false);
+   | Ok () -> assert false);
   [%expect {| armed timer cancelled |}]
 ;;
 
@@ -428,7 +428,7 @@ let%expect_test "cancel armed timer does not stop watcher on caller thread" =
   in
   (match res with
    | Error `Cancelled -> ()
-   | Ok () | Error (`Exn _) -> assert false);
+   | Ok () -> assert false);
   if Lev.Timer.is_active watcher
   then print_endline "timer watcher left active for loop thread"
   else print_endline "BUG: Task.cancel stopped timer watcher on caller thread";
@@ -491,7 +491,7 @@ let%expect_test "close cancels ready_one task with duplicate fds" =
      let+ res = Async_io.Task.await task in
      match res with
      | Error `Cancelled -> print_endline "ready_one cancelled"
-     | Ok _ | Error (`Exn _) -> assert false
+     | Ok _ -> assert false
    with
    | Failure msg -> print_endline ("BUG: " ^ msg));
   Fd.close w;

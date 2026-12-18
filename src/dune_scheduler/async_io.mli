@@ -27,7 +27,7 @@ module Task : sig
   val cancel : _ t -> unit Fiber.t
 
   (** Wait for a task to complete *)
-  val await : 'a t -> ('a, [ `Cancelled | `Exn of exn ]) result Fiber.t
+  val await : 'a t -> ('a, [ `Cancelled ]) result Fiber.t
 end
 
 (** [sleep t after] schedules a one-shot timer on the async-io loop. *)

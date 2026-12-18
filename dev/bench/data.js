@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797610443717,
+  "lastUpdate": 1797610872857,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -735723,6 +735723,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.088580399993333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6116adb42fe63d46d95555a2087c6fea5d327789",
+          "message": "fix(rpc): guard build submission on closed sessions and skip format promotion on cancel (#18011)\n\nFix two disconnect/shutdown races in `Dune_rpc_impl.Server`:\n\n1. **Stale promotion on cancelled `format` RPC**\n\n   Before:\n     client disconnects / server shuts down\n       -> on_terminate / shutdown completes RPC goal with `Failure`\n-> `format` handler calls\n`Diff_promotion.promote_files_registered_in_last_run All`\n-> unrelated files in `_build/.to-promote` from an earlier build get\npromoted\n\n   After:\n     client disconnects / server shuts down\n       -> `clients` removes session / `shutting_down` is set to `true`\n       -> RPC goal completes with `Failure`\n-> `format` checks `session_active t session` (false) and skips\npromotion\n\n2. **Late build submission during session close or server shutdown**\n\n   Before:\n     on_terminate / stop runs and cancels in-flight RPC goals\n       -> queued request handler later calls `submit_build_request`\n-> registers a new `Goal` in `Build_loop` whose `Goal.await` may never\ncomplete\n\n   After:\n- Track `mutable shutting_down : bool` on `server` (set in `stop` and\n`shutdown`)\n- Cancel all pending RPC build requests in `stop` as well as `shutdown`\n- Check `session_active t session` (`not shutting_down &&\nClients.mem_session`)\nin `submit_build_request` before calling\n`Build_loop.submit_rpc_request`,\nreturning `Build_outcome.Failure` immediately if closed or shutting down\n\nUpdates `rpc-format-disconnect.t` so stale `other.txt` is no longer\npromoted\non client disconnect or server shutdown.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T00:04:25+08:00",
+          "tree_id": "6ac3e6f249dff76e9d2f7bc64b5a4c4cf1a878d3",
+          "url": "https://github.com/ocaml/dune/commit/6116adb42fe63d46d95555a2087c6fea5d327789"
+        },
+        "date": 1797610585617,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.7388411298400004,
             "unit": "seconds"
           }
         ]

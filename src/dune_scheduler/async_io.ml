@@ -70,15 +70,6 @@ let maybe_cancel table fd acc =
     drain_cancel table q acc
 ;;
 
-let add_desired desired fd event =
-  let events =
-    match Table.find desired fd with
-    | None -> Lev.Io.Event.Set.create ()
-    | Some events -> events
-  in
-  Table.set desired fd (Lev.Io.Event.Set.add events event)
-;;
-
 let mark_ready watcher ready =
   if Lev.Io.Event.Set.mem ready Read then watcher.read_ready <- true;
   if Lev.Io.Event.Set.mem ready Write then watcher.write_ready <- true
@@ -141,42 +132,45 @@ let service_ready_timers_locked t fills =
       service_ready_timer t timer fills)
 ;;
 
+let add_watcher_locked t fd ~read ~write =
+  let events = Lev.Io.Event.Set.create ~read ~write () in
+  let watcher_ref = ref None in
+  let io =
+    Lev.Io.create
+      (fun _ _ ready ->
+         Option.iter !watcher_ref ~f:(fun watcher -> mark_ready watcher ready))
+      (Fd.unsafe_to_unix_file_descr fd)
+      events
+  in
+  let watcher = { io; events; read_ready = false; write_ready = false } in
+  watcher_ref := Some watcher;
+  Lev.Io.start io t.loop;
+  Table.add_exn t.watchers fd watcher
+;;
+
 let sync_watchers_locked t =
-  let desired = Table.create (module Fd) 16 in
-  List.iter (Table.keys t.readers) ~f:(fun fd -> add_desired desired fd Read);
-  List.iter (Table.keys t.writers) ~f:(fun fd -> add_desired desired fd Write);
-  List.iter (Table.keys t.watchers) ~f:(fun fd ->
-    match Table.find t.watchers fd, Table.find desired fd with
-    | None, _ -> ()
-    | Some watcher, None -> retire_watcher t fd watcher
-    | Some watcher, Some events ->
+  Table.filteri_inplace t.watchers ~f:(fun ~key:fd ~data:watcher ->
+    let read = Table.mem t.readers fd in
+    let write = Table.mem t.writers fd in
+    if (not read) && not write
+    then (
+      Lev.Io.stop watcher.io t.loop;
+      Lev.Io.destroy watcher.io;
+      false)
+    else (
+      let events = Lev.Io.Event.Set.create ~read ~write () in
       if not (Lev.Io.Event.Set.equal watcher.events events)
       then (
         Lev.Io.stop watcher.io t.loop;
         Lev.Io.modify watcher.io events;
         Lev.Io.start watcher.io t.loop;
-        watcher.events <- events));
-  List.iter (Table.keys desired) ~f:(fun fd ->
-    match Table.find t.watchers fd with
-    | Some _ -> ()
-    | None ->
-      let events =
-        match Table.find desired fd with
-        | Some events -> events
-        | None -> assert false
-      in
-      let watcher_ref = ref None in
-      let io =
-        Lev.Io.create
-          (fun _ _ ready ->
-             Option.iter !watcher_ref ~f:(fun watcher -> mark_ready watcher ready))
-          (Fd.unsafe_to_unix_file_descr fd)
-          events
-      in
-      let watcher = { io; events; read_ready = false; write_ready = false } in
-      watcher_ref := Some watcher;
-      Lev.Io.start io t.loop;
-      Table.add_exn t.watchers fd watcher)
+        watcher.events <- events);
+      true));
+  Table.iteri t.readers ~f:(fun fd _ ->
+    if not (Table.mem t.watchers fd)
+    then add_watcher_locked t fd ~read:true ~write:(Table.mem t.writers fd));
+  Table.iteri t.writers ~f:(fun fd _ ->
+    if not (Table.mem t.watchers fd) then add_watcher_locked t fd ~read:false ~write:true)
 ;;
 
 let sync_timers_locked t =

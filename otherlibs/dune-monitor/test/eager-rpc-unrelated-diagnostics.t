@@ -1,5 +1,5 @@
-A failed RPC build receives the eager build's complete diagnostic set, including
-an error from an unrelated sticky goal.
+A failed RPC build receives only its own diagnostics, not an error from an
+unrelated sticky goal.
 
   $ make_dune_project 3.25
 
@@ -36,14 +36,12 @@ The diagnostics command renders the current error with its source location.
   [1]
   $ stop_dune_quiet
 
-Both the requested goal's error and the sticky goal's error are returned to the
-client.
+Only the requested goal's error is returned to the client.
 
   $ grep -E '^(sticky error|rpc error)$' "$client_output" | sort
   rpc error
-  sticky error
   $ grep '^Error: Build failed' "$client_output"
-  Error: Build failed with 2 errors.
+  Error: Build failed with 1 error.
 
 Use a passive watcher for a stable snapshot of both goals. An eager watcher's
 sticky rebuild can replace the RPC goal's diagnostics after it completes.

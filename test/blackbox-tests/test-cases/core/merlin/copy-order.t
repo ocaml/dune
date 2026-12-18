@@ -46,7 +46,7 @@ The same happens when the intermediate file is a declared target.
   > EOF
   $ check
   let value = 42
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
    (UNIT_NAME foo)
+  ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
   $ tail -1 _build/default/intermediate.txt
   let value = 43

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797604783384,
+  "lastUpdate": 1797605189116,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -735408,6 +735408,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.76809095608,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ec538513a02b72df01d1d099397672045f7c29df",
+          "message": "refactor(cli): use Scheduler_setup.no_build_no_rpc in Rpc_common.client_term (#18226)\n\n`client_term` already calls `Common.Builder.forbid_builds`, so\n`Common.rpc` is always `` `Forbid_builds `` and `go_with_rpc_server`\nonly wrapped execution in `run_with_rule_plugins` unnecessarily. Use\n`Scheduler_setup.no_build_no_rpc` instead.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T22:39:16+08:00",
+          "tree_id": "e5bb011d31e37583a6e90e5a068e40100c4da54a",
+          "url": "https://github.com/ocaml/dune/commit/ec538513a02b72df01d1d099397672045f7c29df"
+        },
+        "date": 1797604911656,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6948499290533334,
             "unit": "seconds"
           }
         ]

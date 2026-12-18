@@ -325,10 +325,9 @@ let parent_lock_dir (group : Workspace.Tool_group.t) ~context =
       ]
 ;;
 
-(* A tool group inheriting [context] is built with the exact compiler of
-   [context], and with its [shared_packages]: it depends on the versions locked
-   by [context] of these packages and of everything they depend on. *)
-let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_packages =
+(* The packages a tool group takes from [context] as they are: the compiler,
+   the [shared_packages], and what they depend on. *)
+let forced_packages (group : Workspace.Tool_group.t) ~context ~shared_packages =
   let+ lock_dir = parent_lock_dir group ~context
   and+ platform = Sys_vars.solver_env in
   let roots =
@@ -351,15 +350,20 @@ let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_pac
            |> String.concat ~sep:", ")
       ]
   | Ok closure ->
-    let packages = packages_on_platform lock_dir ~platform in
-    Package_name.Set.to_list closure
-    |> List.filter_map ~f:(fun name ->
-      Package_name.Map.find packages name
-      |> Option.map ~f:(fun (pkg : Pkg.t) ->
-        { Dune_lang.Package_dependency.name
-        ; constraint_ =
-            Some (Uop (Eq, String_literal (Package_version.to_string pkg.info.version)))
-        }))
+    packages_on_platform lock_dir ~platform
+    |> Package_name.Map.filteri ~f:(fun name _ -> Package_name.Set.mem closure name)
+;;
+
+(* A tool group inheriting [context] depends on the exact versions of the
+   packages it takes from it. *)
+let inherited_dependencies group ~context ~shared_packages =
+  let+ forced = forced_packages group ~context ~shared_packages in
+  Package_name.Map.values forced
+  |> List.map ~f:(fun (pkg : Pkg.t) ->
+    { Dune_lang.Package_dependency.name = pkg.info.name
+    ; constraint_ =
+        Some (Uop (Eq, String_literal (Package_version.to_string pkg.info.version)))
+    })
 ;;
 
 let tool_group_package (group : Workspace.Tool_group.t) =

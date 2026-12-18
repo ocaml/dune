@@ -31,6 +31,14 @@ val lock_dir_active : Context_name.t -> bool Memo.t
     with an error for the user if that context has no package management. *)
 val parent_lock_dir : Workspace.Tool_group.t -> context:Context_name.t -> t Memo.t
 
+(** The packages a tool group takes from [context] as they are: the compiler,
+    the [shared_packages], and what they depend on. *)
+val forced_packages
+  :  Workspace.Tool_group.t
+  -> context:Context_name.t
+  -> shared_packages:(Loc.t * Package.Name.t) list
+  -> Pkg.t Package.Name.Map.t Memo.t
+
 val get_path : Context_name.t -> Path.t option Memo.t
 val context : Build_context.t
 

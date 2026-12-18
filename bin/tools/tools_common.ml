@@ -123,8 +123,7 @@ let lock_tool name =
   | Some group ->
     let* () = Lock_dev_tool.lock_tool_group group in
     (match group.lock_dir with
-     | Inherit _ ->
-       Dune_rules.Pkg_rules.tool_group_target_dirs Context_name.default group
+     | Inherit _ -> Dune_rules.Pkg_rules.tool_group_target_dirs Context_name.default group
      | Lock_dir _ ->
        let tool_name = Workspace.Tool_group.name group in
        let+ packages = Dune_rules.Lock_dir.tool_group_tools group in

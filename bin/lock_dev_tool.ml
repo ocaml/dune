@@ -56,7 +56,12 @@ let compiler_pins = Memo.O.(Pkg.Lock.project_pins >>| Pin.DB.filter_compilers)
 
 (* Solve [local_package] into the lock dir of the tool [name], as [request]
    says. *)
-let solve_request ~name ~(request : Pkg.Lock.lock_dir_request) ~project_pins ~local_package =
+let solve_request
+      ~name
+      ~(request : Pkg.Lock.lock_dir_request)
+      ~project_pins
+      ~local_package
+  =
   let open Memo.O in
   let* solver_env_from_current_system =
     Pkg.Pkg_common.poll_solver_env_from_current_system () |> Memo.of_reproducible_fiber
@@ -346,7 +351,13 @@ let inherit_lock_request (group : Workspace.Tool_group.t) ~context ~shared_packa
   and+ parent = Dune_rules.Lock_dir.parent_lock_dir group ~context
   and+ platform = Dune_rules.Lock_dir.Sys_vars.solver_env
   and+ parent_path = Dune_rules.Lock_dir.get_path context
-  and+ project_pins = Pkg.Lock.project_pins in
+  and+ project_pins = Pkg.Lock.project_pins
+  and+ forced =
+    Dune_rules.Lock_dir.forced_packages
+      group
+      ~context
+      ~shared_packages:(Option.value shared_packages ~default:[])
+  in
   let parent_path =
     match parent_path with
     | Some path -> path
@@ -356,37 +367,8 @@ let inherit_lock_request (group : Workspace.Tool_group.t) ~context ~shared_packa
         [ "context", Context_name.to_dyn context ]
   in
   let parent_packages = Lock_dir.packages_on_platform parent ~platform in
-  (* The compiler and the shared packages, with everything they depend on,
-     are forced from the context. *)
-  let hard_roots =
-    let explicit =
-      Option.value shared_packages ~default:[]
-      |> List.map ~f:snd
-      |> Package_name.Set.of_list
-    in
-    match parent.ocaml with
-    | None -> explicit
-    | Some (_, ocaml) -> Package_name.Set.add explicit ocaml
-  in
-  let hard =
-    match Lock_dir.transitive_dependency_closure parent ~platform hard_roots with
-    | Ok hard -> hard
-    | Error (`Missing_packages packages) ->
-      User_error.raise
-        ~loc:group.loc
-        [ Pp.textf
-            "The following shared packages are not in the lock directory of \
-             context %S: %s"
-            (Context_name.to_string context)
-            (Package_name.Set.to_list packages
-             |> List.map ~f:Package_name.to_string
-             |> String.concat ~sep:", ")
-        ]
-  in
   let provided =
-    Package_name.Map.filteri parent_packages ~f:(fun name _ ->
-      Package_name.Set.mem hard name)
-    |> Package_name.Map.mapi ~f:(fun name pkg ->
+    Package_name.Map.mapi forced ~f:(fun name pkg ->
       (* The parent's lock does not record conflicts. We know one: its
          compiler cannot be installed next to another compiler. *)
       let conflict_class =
@@ -413,9 +395,7 @@ let lock_tool_group (group : Workspace.Tool_group.t) =
   | Lock_dir lock_dir_config ->
     solve ~name ~lock_dir_config ~project_pins:Pin.DB.empty ~local_package
   | Inherit { context = _, context; shared_packages } ->
-    let* request, project_pins =
-      inherit_lock_request group ~context ~shared_packages
-    in
+    let* request, project_pins = inherit_lock_request group ~context ~shared_packages in
     solve_request ~name ~request ~project_pins ~local_package
 ;;
 

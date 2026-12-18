@@ -28,42 +28,40 @@ let trim_broken_metadata_entries ~trimmed_so_far =
         Layout.Versioned.file_path (Version.Metadata.file_version version)
       in
       Layout.Versioned.list_metadata_entries version
-      |> Seq.fold_left
-           ~init:trimmed_so_far
-           ~f:(fun trimmed_so_far (path, _rule_or_action_digest) ->
-             let should_be_removed =
-               match Local.Artifacts.Metadata_file.load path with
-               | Not_found_in_cache ->
-                 (* A concurrent process must have removed this metadata file. No
+      |> Seq.fold_left ~init:trimmed_so_far ~f:(fun trimmed_so_far path ->
+        let should_be_removed =
+          match Local.Artifacts.Metadata_file.load path with
+          | Not_found_in_cache ->
+            (* A concurrent process must have removed this metadata file. No
                  need to try removing such "phantom" metadata files again. *)
-                 false
-               | Error _exn ->
-                 (* If a metadata file can't be restored, let's trim it. *)
-                 true
-               | Restored { entries } ->
-                 List.exists entries ~f:(function
-                   | { Local.Artifacts.Metadata_entry.digest = None; path = _ } ->
-                     (* no digest means it's a directory. *)
-                     false
-                   | { digest = Some file_digest; path = _ } ->
-                     let reference = Lazy.force (file_path ~file_digest) in
-                     not (Fpath.exists (Path.to_string reference)))
-             in
-             match should_be_removed with
-             | false -> trimmed_so_far
-             | true ->
-               (match Path.stat path with
-                | Error _ ->
-                  (* Alas, here we can't take any (non-zero) credit, since we don't
+            false
+          | Error _exn ->
+            (* If a metadata file can't be restored, let's trim it. *)
+            true
+          | Restored { entries } ->
+            List.exists entries ~f:(function
+              | { Local.Artifacts.Metadata_entry.digest = None; path = _ } ->
+                (* no digest means it's a directory. *)
+                false
+              | { digest = Some file_digest; path = _ } ->
+                let reference = Lazy.force (file_path ~file_digest) in
+                not (Fpath.exists (Path.to_string reference)))
+        in
+        match should_be_removed with
+        | false -> trimmed_so_far
+        | true ->
+          (match Path.stat path with
+           | Error _ ->
+             (* Alas, here we can't take any (non-zero) credit, since we don't
                   know the size of the deleted file. *)
-                  trimmed_so_far
-                | Ok stats ->
-                  let bytes = stats.st_size in
-                  (* If another process deletes [path] and the [unlink_no_err] below
+             trimmed_so_far
+           | Ok stats ->
+             let bytes = stats.st_size in
+             (* If another process deletes [path] and the [unlink_no_err] below
                      is a no-op, we take the credit and increase
                      [trimmed_so_far]. *)
-                  Fpath.unlink_no_err (Path.to_string path);
-                  Trimming_result.add trimmed_so_far ~bytes)))
+             Fpath.unlink_no_err (Path.to_string path);
+             Trimming_result.add trimmed_so_far ~bytes)))
 ;;
 
 let garbage_collect () =
@@ -99,7 +97,7 @@ end
 
 let unused_files_in_cache () =
   files_in_cache_for_all_supported_versions ()
-  |> Seq.filter_map ~f:(fun (path, _) ->
+  |> Seq.filter_map ~f:(fun path ->
     match Path.stat path with
     | Error _ -> None
     | Ok stats ->

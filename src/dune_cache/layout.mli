@@ -53,7 +53,7 @@ val legacy_cache_dir : Path.t Lazy.t
     of the corresponding function defined here to a suitable current version. *)
 module Legacy : sig
   val file_storage_dir : Version.File.t -> Path.t Lazy.t
-  val list_file_entries : Version.File.t -> (Path.t * Digest.t) Seq.t
+  val list_file_entries : Version.File.t -> Path.t Seq.t
 end
 
 module Versioned : sig
@@ -70,8 +70,8 @@ module Versioned : sig
   (** List all metadata entries currently stored in the cache. Note that there
       is no guarantee that the result is up-to-date, since files can be added or
       removed concurrently by other processes. *)
-  val list_metadata_entries : Version.Metadata.t -> (Path.t * Digest.t) Seq.t
+  val list_metadata_entries : Version.Metadata.t -> Path.t Seq.t
 
-  (** List [list_metadata_entries] but for file entries. *)
-  val list_file_entries : Version.File.t -> (Path.t * Digest.t) Seq.t
+  (** Like [list_metadata_entries] but for file entries. *)
+  val list_file_entries : Version.File.t -> Path.t Seq.t
 end

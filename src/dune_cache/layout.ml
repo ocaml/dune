@@ -22,9 +22,9 @@ let list_entries ~storage =
       let dir = Path.relative_fname storage dir in
       readdir dir
       |> List.filter_map ~f:(fun entry_name ->
-        Filename.to_string entry_name
-        |> Digest.from_hex
-        |> Option.map ~f:(fun digest -> Path.relative_fname dir entry_name, digest))
+        if Filename.to_string entry_name |> Digest.from_hex |> Option.is_some
+        then Some (Path.relative_fname dir entry_name)
+        else None)
   in
   readdir storage |> List.to_seq |> Seq.concat_map ~f:(fun x -> List.to_seq (entries x))
 ;;

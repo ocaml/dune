@@ -18,7 +18,7 @@ module Related = struct
   ;;
 
   let to_diagnostic_related t : Diagnostic.Related.t =
-    { message = t.message |> Pp.map_tags ~f:(fun _ -> User_message.Style.Details)
+    { message = t.message |> Pp.map_tags ~f:(fun _ -> User_message.Style.Ansi_styles [])
     ; loc = t.loc
     }
   ;;
@@ -34,7 +34,7 @@ let sexp = Diagnostic.sexp_fields ~message:sexp_pp_unit ~related:Related.sexp
 
 let to_diagnostic (t : t) : Diagnostic.t =
   { t with
-    message = t.message |> Pp.map_tags ~f:(fun _ -> User_message.Style.Details)
+    message = t.message |> Pp.map_tags ~f:(fun _ -> User_message.Style.Ansi_styles [])
   ; related = t.related |> List.map ~f:Related.to_diagnostic_related
   }
 ;;

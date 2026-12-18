@@ -144,6 +144,43 @@ let store_targets_to ~temp_dir ~(targets : _ Targets.Produced.t) ~mode : unit Or
         portable_hardlink_or_copy ~src:path_in_build_dir ~dst:path_in_temp_dir))
 ;;
 
+(* Where a step that reads or writes the shared cache runs. *)
+module Background = struct
+  type t =
+    | Inline (* in the scheduler thread, which blocks every other fiber *)
+    | Unlimited (* in the thread pool *)
+    | Limited of Fiber.Throttle.t (* in the thread pool, a few rules at a time *)
+
+  let of_config config =
+    lazy
+      (match Config.get config with
+       | 0 -> Inline
+       | n when n < 0 -> Unlimited
+       | n -> Limited (Fiber.Throttle.create n))
+  ;;
+
+  let restore = of_config Config.background_shared_cache_restore
+  let store = of_config Config.background_shared_cache_store
+
+  (* In [Hardlink] mode these steps are a few fast system calls, and the
+     fallback for [EMLINK] uses [Temp], which is not thread safe. We keep them
+     inline. *)
+  let get t (mode : Mode.t) =
+    match mode with
+    | Hardlink -> Inline
+    | Copy -> Lazy.force t
+  ;;
+
+  let run t f =
+    match t with
+    | Inline -> Fiber.return (f ())
+    | Unlimited -> Dune_scheduler.Scheduler.async_exn f
+    | Limited throttle ->
+      Fiber.Throttle.run throttle ~size:1 ~f:(fun () ->
+        Dune_scheduler.Scheduler.async_exn f)
+  ;;
+end
+
 (* Step II of [store_skipping_metadata].
 
      Computing digests can be slow, so we do that in parallel. *)
@@ -240,7 +277,14 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
     ~f:(function
     | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
     | Ok temp_dir ->
-      (match store_targets_to ~temp_dir ~targets ~mode with
+      (* In [Copy] mode, step I writes every target to the cache. When the cache
+         is on a slow file system (a network file system, for example) this
+         takes a long time, and in the scheduler thread it would block every
+         other fiber. [background_shared_cache_store] moves it to the thread
+         pool. *)
+      Background.run (Background.get Background.store mode) (fun () ->
+        store_targets_to ~temp_dir ~targets ~mode)
+      >>= (function
        | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
        | Ok () ->
          compute_digests_in ~temp_dir ~targets
@@ -354,12 +398,29 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
       result)
 ;;
 
+(* A restore in [Copy] mode reads the metadata file and copies every artifact.
+   When the cache is on a slow file system (a network file system, for example)
+   this takes a long time, and if it ran in the scheduler thread it would block
+   every other fiber: no other restore and no new job could start.
+   [background_shared_cache_restore] moves it to the thread pool, which lets
+   many rules restore at the same time. *)
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
   : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
   let open Fiber.O in
-  let+ () = Fiber.return () in
-  match restore_artifacts ~mode ~rule_digest ~target_dir:targets.root with
+  let* () = Fiber.return () in
+  let restore () = restore_artifacts ~mode ~rule_digest ~target_dir:targets.root in
+  let background = Background.get Background.restore mode in
+  (match background with
+   | Inline -> ()
+   | Unlimited | Limited _ ->
+     (* Background threads must not force a lazy value that another thread can
+        force at the same time. We force the shared ones here. The remaining
+        lazy values in [restore] are created per call. *)
+     ignore (Lazy.force Layout.metadata_storage_dir : Path.t);
+     ignore (Lazy.force Layout.file_storage_dir : Path.t));
+  let+ result = Background.run background restore in
+  match result with
   | Not_found_in_cache -> Hit_or_miss.Miss Miss_reason.Not_found_in_cache
   | Error exn -> Miss (Error (Printexc.to_string exn))
   | Restored artifacts ->

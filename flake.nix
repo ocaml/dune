@@ -147,7 +147,7 @@
             sphinx-design
             myst-parser
           ];
-          testDeps = import ./nix/test-deps.nix { inherit pkgs; };
+          testDeps = import ./nix/test-deps.nix { inherit pkgs ocamlformat; };
           shardNames = builtins.attrNames testDeps.shards;
           sourceDune = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
           makeDuneDevShellWith =
@@ -158,6 +158,7 @@
                 INSIDE_NIX
                 sourceDune
                 ;
+              ocamlformat = pkgs.ocamlPackages.${ocamlformatAttr};
             };
           makeDuneDevShell = makeDuneDevShellWith pkgs;
           defaultShell = {
@@ -175,7 +176,6 @@
                 spawn
                 uutf
               ])
-              ++ [ ocamlformat ]
               ++ docInputs
               ++ [ pkgs.python3.pkgs.sphinx-autobuild ];
             meta.description = ''

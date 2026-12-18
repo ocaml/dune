@@ -68,7 +68,7 @@ install-ocamlformat:
 
 .PHONY: dev-deps
 dev-deps:
-	opam install -y . --deps-only --with-dev-setup
+	opam install -y ./opam/dune.opam --deps-only --with-test --with-dev-setup
 
 .PHONY: dev-deps-sans-melange
 dev-deps-sans-melange: dev-deps
@@ -99,6 +99,10 @@ test: $(BIN)
 test-dune-monitor: $(BIN)
 	$(BIN) build @runtest-dune-monitor
 
+.PHONY: test-lwt
+test-lwt: $(BIN)
+	$(BIN) build @runtest-lwt
+
 test-core: $(BIN)
 	$(BIN) build @runtest-core
 
@@ -121,6 +125,9 @@ test-rocq-native: $(BIN)
 
 test-melange: $(BIN)
 	$(BIN) build @runtest-melange
+
+test-ocamlformat: $(BIN)
+	$(BIN) build @runtest-ocamlformat
 
 test-odoc: $(BIN)
 	$(BIN) build @runtest-odoc

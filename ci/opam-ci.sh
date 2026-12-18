@@ -46,7 +46,6 @@ case ${1:-} in
 
   setup)
     version=${2:?Usage: ci/opam-ci.sh setup VERSION}
-    # Install ocamlfind-secondary and ocaml-secondary-compiler, if needed
     opam pin -n . --with-version="$version"
     opam install dune --deps-only
     if [ "$os" = macOS ]; then
@@ -87,15 +86,8 @@ case ${1:-} in
       # CR-soon Alizter: time_now v0.17 passes GCC-specific C flags that
       # break MSVC. Pin to fork with fix. Remove when merged upstream.
       opam pin add time_now https://github.com/Alizter/time_now.git#fix_msvc_v0.17 --no-action
-      # @runtest-windows needs expect tests and the Dune test binary,
-      # but not the monitor or external-project tools.
-      opam install 'pp>=2.0.0' 'ppx_expect>=v0.17' ppx_optcomp re
-    else
-      opam install . --deps-only --with-test
-      # Add only the dev tools needed by @runtest-core.
-      opam install ocamlfind 'ppx_expect>=v0.17' ppx_inline_test \
-        ppx_optcomp 'ppxlib>=0.37.0'
     fi
+    opam install dune --deps-only --with-test
     ;;
 
   test)

@@ -378,8 +378,15 @@ let raise_module_conflict_error ~module_path origins =
       assert false
     | loc :: related_locs -> loc, related_locs
   in
+  let fix_message =
+    Pp.text
+      "To fix this error, you must specify explicit \"modules\" fields so that each \
+       module belongs to only one stanza. Stanzas without an explicit \"modules\" field \
+       use all modules in the directory by default. This applies to library, executable, \
+       executables, test, tests, and melange.emit stanzas."
+  in
   let compound =
-    let main = User_message.make ~loc [ main_message ] in
+    let main = User_message.make ~loc [ main_message; fix_message ] in
     let related =
       List.map related_locs ~f:(fun loc ->
         User_message.make ~loc [ Pp.text "Used in this stanza" ])
@@ -391,11 +398,7 @@ let raise_module_conflict_error ~module_path origins =
     ~loc:(Loc.drop_position loc)
     [ main_message
     ; Pp.enumerate locs ~f:(fun loc -> Pp.verbatim (Loc.to_file_colon_line loc))
-    ; Pp.text
-        "To fix this error, you must specify explicit \"modules\" fields so that each \
-         module belongs to only one stanza. Stanzas without an explicit \"modules\" \
-         field use all modules in the directory by default. This applies to library, \
-         executable, executables, test, tests, and melange.emit stanzas."
+    ; fix_message
     ]
 ;;
 

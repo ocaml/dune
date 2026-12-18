@@ -215,7 +215,9 @@ module Objects = struct
       let main_message = sprintf "Duplicate object name: %s." name in
       let compound =
         let main = User_message.make ~loc [ Pp.text main_message ] in
-        let related = [ User_message.make ~loc:loc' [ Pp.text "" ] ] in
+        let related =
+          [ User_message.make ~loc:loc' [ Pp.text "Already appears here" ] ]
+        in
         [ Compound_user_error.make ~main ~related ]
       in
       User_error.raise

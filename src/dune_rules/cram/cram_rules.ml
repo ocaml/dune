@@ -316,9 +316,9 @@ let spec_for_test ~stanzas ~dune_version test =
                    ]
                  in
                  let compound =
-                   let main = User_message.make ~loc:loc' main_message in
+                   let main = User_message.make ~loc main_message in
                    let related =
-                     [ User_message.make ~loc [ Pp.text "Already set here" ] ]
+                     [ User_message.make ~loc:loc' [ Pp.text "Already set here" ] ]
                    in
                    [ Compound_user_error.make ~main ~related ]
                  in

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797559021931,
+  "lastUpdate": 1797559343607,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523053,6 +523053,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3297365006,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ce5bb54d2d2172058f84a2fa3328ec5d357bfc8",
+          "message": "refactor(fiber): remove unused Mvar, Stream.Out, Expert, and dead combinators (#18231)\n\nRemove Fiber APIs and internal constructors with no callers outside\nsrc/fiber/test/ (also accounting for include Fiber in memo and rpc):\n\n- Fiber.never, Fiber.Var.get_apply, Fiber.Mvar, Fiber.Expert\n- Fiber.Lazy.{of_value,unit,is_value,force_all_unit} and internal\nhelpers\n- Fiber.Stream.In.{empty,filter_map,sequential_iter,append,cons},\n  Fiber.Stream.Out, and Fiber.Stream.{connect,supply,pipe}\n- Fiber.Trigger.trigger' and Fiber.Cancel.fire'\n- Unused Core/Scheduler constructors (Never_t, Resume_t, Get_apply_t,\nPrimitive3_t, End, Toplevel_exception, Continue_work, parallel_iter_set)\n\nDelete mvar.ml, mvar_tests.ml, and lazy_tests.ml, and adapt the\nremaining\nfiber tests to use Ivar instead of never/Mvar.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T09:45:20+08:00",
+          "tree_id": "a6effcf60b1189d4ff8fb019a0a50a9d92d6629c",
+          "url": "https://github.com/ocaml/dune/commit/3ce5bb54d2d2172058f84a2fa3328ec5d357bfc8"
+        },
+        "date": 1797559342469,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.35735786380667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49186938124666674,
             "unit": "seconds"
           }
         ]

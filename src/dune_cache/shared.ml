@@ -24,13 +24,6 @@ module Store_artifacts_result = struct
     | Will_not_store_due_to_non_determinism details ->
       Will_not_store_due_to_non_determinism details
   ;;
-
-  let bind t ~f =
-    match t with
-    | Stored data -> f data
-    | Already_present data -> f data
-    | (Error _ | Will_not_store_due_to_non_determinism _) as res -> res
-  ;;
 end
 
 module Miss_reason = struct
@@ -243,9 +236,15 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
 
 let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.t =
   let+ result = store_skipping_metadata ~mode ~targets in
-  Store_artifacts_result.bind result ~f:(fun artifacts ->
-    let result = store_metadata ~mode ~rule_digest artifacts in
-    Store_artifacts_result.of_store_result ~artifacts result)
+  match result with
+  | (Error _ | Will_not_store_due_to_non_determinism _) as res -> res
+  | Stored artifacts ->
+    store_metadata ~mode ~rule_digest artifacts
+    |> Store_result.combine Stored
+    |> Store_artifacts_result.of_store_result ~artifacts
+  | Already_present artifacts ->
+    store_metadata ~mode ~rule_digest artifacts
+    |> Store_artifacts_result.of_store_result ~artifacts
 ;;
 
 module File_restore = struct

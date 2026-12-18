@@ -102,9 +102,9 @@ let%expect_test "failed status ignores warning diagnostics" =
   Lwd.quick_release root;
   [%expect
     {|
-    warning-only: tui="Had 1 error, waiting for filesystem changes..." plain="Had 1 error, waiting for filesystem changes..."
-    error-and-warning: tui="Had 2 errors, waiting for filesystem changes..." plain="Had 2 errors, waiting for filesystem changes..."
-    error-none-and-warning: tui="Had 3 errors, waiting for filesystem changes..." plain="Had 3 errors, waiting for filesystem changes..." |}]
+    warning-only: tui="Build failed, waiting for filesystem changes..." plain="Build failed, waiting for filesystem changes..."
+    error-and-warning: tui="Had 1 error, waiting for filesystem changes..." plain="Had 1 error, waiting for filesystem changes..."
+    error-none-and-warning: tui="Had 2 errors, waiting for filesystem changes..." plain="Had 2 errors, waiting for filesystem changes..." |}]
 ;;
 
 let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =

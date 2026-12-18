@@ -64,10 +64,6 @@ let trim_broken_metadata_entries ~trimmed_so_far =
              Trimming_result.add trimmed_so_far ~bytes)))
 ;;
 
-let garbage_collect () =
-  trim_broken_metadata_entries ~trimmed_so_far:Trimming_result.empty
-;;
-
 let files_in_cache_for_all_supported_versions () =
   let legacy =
     Version.File.all |> List.to_seq |> Seq.concat_map ~f:Layout.Legacy.list_file_entries

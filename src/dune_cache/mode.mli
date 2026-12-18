@@ -1,5 +1,3 @@
-open Stdune
-
 (** This library can take advantage of hard links to implement some functions
     more efficiently and reliably. If your file system supports hard links, we
     recommend that you use the [Hardlink] mode.
@@ -24,11 +22,9 @@ type t =
   | Hardlink
   | Copy
 
-val repr : t Repr.t
 val equal : t -> t -> bool
 val all : (string * t) list
 val to_string : t -> string
-val of_string : string -> (t, string) result
 val to_dyn : t -> Dyn.t
 
 (** Right now, this is hardcoded to be [Hardlink]. In future we plan to choose

@@ -2,7 +2,7 @@ open Import
 
 let ( / ) = Path.relative
 let build_cache_dir = lazy (Lazy.force Dune_util.cache_root_dir / "db")
-let legacy_cache_dir = lazy (Lazy.force Dune_util.cache_root_dir)
+let legacy_cache_dir = Dune_util.cache_root_dir
 let temp_dir = lazy (Lazy.force build_cache_dir / "temp")
 
 let cache_path ~dir ~hex =
@@ -53,12 +53,6 @@ module Versioned = struct
     | V4 -> v4
   ;;
 
-  let metadata_path t ~rule_or_action_digest =
-    lazy
-      (let dir = Lazy.force (metadata_storage_dir t) in
-       cache_path ~dir ~hex:(Digest.to_string rule_or_action_digest))
-  ;;
-
   let file_path t ~file_digest =
     lazy
       (let dir = Lazy.force (file_storage_dir t) in
@@ -73,7 +67,14 @@ module Versioned = struct
 end
 
 let metadata_storage_dir = Versioned.metadata_storage_dir Version.Metadata.current
-let metadata_path = Versioned.metadata_path Version.Metadata.current
+
+let metadata_path ~rule_or_action_digest =
+  lazy
+    (cache_path
+       ~dir:(Lazy.force metadata_storage_dir)
+       ~hex:(Digest.to_string rule_or_action_digest))
+;;
+
 let file_storage_dir = Versioned.file_storage_dir Version.File.current
 let file_path = Versioned.file_path Version.File.current
 

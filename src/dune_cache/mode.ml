@@ -15,12 +15,6 @@ include T
 let to_dyn = Repr.to_dyn repr
 let to_string = Repr.Enum.to_string enum
 
-let of_string s =
-  match Repr.Enum.of_string enum s with
-  | Some mode -> Result.Ok mode
-  | None -> Result.Error (Format.sprintf "invalid cache storage mode: %s" s)
-;;
-
 include Repr.Poly (T)
 
 (* CR-someday amokhov: Check that hard links can actually be created and, if

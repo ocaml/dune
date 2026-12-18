@@ -9,7 +9,6 @@ end
 val odoc_program : Super_context.t -> Path.Build.t -> Action.Prog.t Action_builder.t
 val odoc_files_in_dirs : Path.t list -> _ Command.Args.t
 val is_documentation_relevant : Lib.t -> bool Memo.t
-val libs_of_pkg : Context_name.t -> pkg:Package.Name.t -> Lib.Local.t list Memo.t
 
 val mlds
   :  Super_context.t

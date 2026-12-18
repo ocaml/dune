@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797616950301,
+  "lastUpdate": 1797617131922,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523665,6 +523665,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.46652982672666665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8b0ca7f674e56472da927a32f9f81df9a62ef540",
+          "message": "test(dune-rpc): demonstrate unanchored Glob.matching_extensions (#18300)\n\nAdd expect tests showing that `Glob.matching_extensions` constructs an\nunanchored regex that diverges from `Glob.of_string` of its string\nrepresentation: it matches strings with trailing characters (such as\n`\"foo.mli\"`, `\"foo.ml.bak\"`, and `\"foo.ml\\nbar\"`), leading dots\n(`\".ml\"`, `\".foo.ml\"`), and directory separators (`\"dir/foo.ml\"`).\n\nSplit out from #18205 so it can land independently ahead of the fix.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T01:11:13+08:00",
+          "tree_id": "d56077a58db173e9ea51dcb703ca9df19e5b0f97",
+          "url": "https://github.com/ocaml/dune/commit/8b0ca7f674e56472da927a32f9f81df9a62ef540"
+        },
+        "date": 1797617131519,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 35.47114262402667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.32769720298000005,
             "unit": "seconds"
           }
         ]

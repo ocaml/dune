@@ -156,7 +156,7 @@ let compute_digests_in ~temp_dir ~targets : Digest.t Targets.Produced.t Or_exn.t
       Dune_digest.file_with_executable_bit ~executable file))
   >>| Result.map_error ~f:(function
     | exn :: _ -> exn.Exn_with_backtrace.exn
-    | [] -> assert false)
+    | [] -> Code_error.raise "Fiber.collect_errors returned empty error list" [])
 ;;
 
 (* Step III of [store_skipping_metadata]. *)

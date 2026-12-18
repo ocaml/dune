@@ -219,5 +219,3 @@ When the cache is disabled, an invalid DUNE_CACHE_ROOT should not be forced.
 
   $ rm -rf _build
   $ DUNE_CACHE=disabled DUNE_CACHE_ROOT=relative dune build --config-file config target
-  Error: $DUNE_CACHE_ROOT should be an absolute path, but is "relative"
-  [1]

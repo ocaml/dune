@@ -1198,6 +1198,11 @@ let maybe_init_cache (cache_config : Dune_cache.Config.t) =
   match cache_config with
   | Disabled -> cache_config
   | Enabled _ ->
+    Log.info
+      "Shared cache location"
+      [ ( "root_dir"
+        , Dyn.string (Path.to_string (Lazy.force Dune_cache.Layout.build_cache_dir)) )
+      ];
     (match Dune_cache.Layout.create_cache_directories () with
      | Ok () -> cache_config
      | Error (path, exn) ->
@@ -1311,11 +1316,6 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
   Log.info
     "Shared cache enabled"
     [ "cache_enabled", Dune_config.Cache.Toggle.to_dyn config.cache_enabled ];
-  Log.info
-    "Shared cache location"
-    [ ( "root_dir"
-      , Dyn.string (Path.to_string (Lazy.force Dune_cache.Layout.build_cache_dir)) )
-    ];
   Dune_cache.Shared.config := maybe_init_cache cache_config;
   Dune_rules.Main.init
     ~sandbox_actions:c.builder.sandbox_actions

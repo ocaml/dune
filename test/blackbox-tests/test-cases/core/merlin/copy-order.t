@@ -24,12 +24,12 @@ a copy that has already consumed it.
   >   query_ocaml_merlin_pp other.txt | grep -E 'UNIT_NAME|ERROR'
   > }
 
-When the intermediate file is temporary, Merlin follows its last writer.
+The temporary file is overwritten after the copy to foo.ml.
 
   $ check
   let value = 42
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
    (UNIT_NAME foo)
+  ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
   $ test ! -e _build/default/intermediate.txt
 
 The same happens when the intermediate file is a declared target.

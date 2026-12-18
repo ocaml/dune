@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797609296131,
+  "lastUpdate": 1797609626832,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523461,6 +523461,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.31413082629333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77999509289f9bdbfb3df9824812a59171f353c5",
+          "message": "refactor(opam): drop unused dune-private-libs deps and fix nix/revdeps.nix (#18213)\n\nNeither library in otherlibs/dune-private-libs (dune-section,\nmeta_parser)\ndeclares any (libraries ...), so dune-private-libs only needs ocaml (>=\n4.14).\nDrop the unused csexp, pp, dyn, and stdune runtime dependencies from\ndune-project and opam/dune-private-libs.opam.\n\nAlso update nix/revdeps.nix to match actual dependencies: drop\npropagatedBuildInputs from dune-private-libs and chrome-trace, and\nchange\ndune-configurator from dune-private-libs to csexp (which previously\nworked\nonly transitively through dune-private-libs -> stdune -> csexp).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T23:43:15+08:00",
+          "tree_id": "9942be67324c95e7b2fec6ab8a98e554dc09209c",
+          "url": "https://github.com/ocaml/dune/commit/77999509289f9bdbfb3df9824812a59171f353c5"
+        },
+        "date": 1797609625586,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.88290555607333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.5316876884,
             "unit": "seconds"
           }
         ]

@@ -578,28 +578,27 @@ module Dep : sig
       produced by odoc for [target] *)
   val html_alias : Path.Build.t -> Alias.t
 
-  (** [deps ctx all maps valid_libs pkg requires] returns all odoc
+  (** [deps ctx maps valid_libs pkg requires] returns all odoc
       dependencies of [requires]. If a package [pkg] is also specified, then
       the odoc dependencies of the package are returned - these are the odoc
       files representing mld files in the package. [maps] is obtained via
       [Valid.libs_maps] and [valid_libs] comes from [Valid.get]. *)
   val deps
     :  Context.t
-    -> all:bool
     -> ext_loc_maps
     -> Lib.t list
     -> Package.Name.t option
     -> Lib.t list Resolve.t
     -> unit Action_builder.t
 
-  (*** [setup_deps ctx all index odocs] Adds [odocs] as dependencies for [index].
+  (*** [setup_deps ctx index odocs] Adds [odocs] as dependencies for [index].
     These dependencies may be used using the [deps] function *)
-  val setup_deps : Context.t -> all:bool -> Index.t -> Path.Set.t -> unit Memo.t
+  val setup_deps : Context.t -> Index.t -> Path.Set.t -> unit Memo.t
 end = struct
   let html_alias dir = Alias.make Alias0.doc_new ~dir
   let alias = Alias.make (Alias.Name.of_string ".odoc-all")
 
-  let deps ctx ~all:_ maps valid_libs pkg requires =
+  let deps ctx maps valid_libs pkg requires =
     let open Action_builder.O in
     let* libs = Resolve.read requires in
     Action_builder.deps
@@ -630,10 +629,10 @@ end = struct
            Dep.Set.add acc (Dep.alias alias)))
   ;;
 
-  let alias ctx ~all:_ index = alias ~dir:(Index.odoc_dir ctx index)
+  let alias ctx index = alias ~dir:(Index.odoc_dir ctx index)
 
-  let setup_deps ctx ~all m files =
-    Rules.Produce.Alias.add_deps (alias ctx ~all m) (Action_builder.path_set files)
+  let setup_deps ctx m files =
+    Rules.Produce.Alias.add_deps (alias ctx m) (Action_builder.path_set files)
   ;;
 end
 
@@ -659,9 +658,9 @@ module Artifact : sig
   val reference : t -> string
   val module_name : t -> Module_name.t option
   val name : t -> string
-  val make_module : Context.t -> all:bool -> Index.t -> Path.t -> visible:bool -> t
+  val make_module : Context.t -> Index.t -> Path.t -> visible:bool -> t
   val external_mld : Context.t -> Index.t -> Path.t -> name:string -> t
-  val index : Context.t -> all:bool -> Index.t -> t
+  val index : Context.t -> Index.t -> t
 end = struct
   type artifact_ty =
     | Module of bool
@@ -730,7 +729,7 @@ end = struct
   let name v = Path.basename v.source |> Filename.remove_extension |> Filename.to_string
   let v ~source ~odoc ~html_dir ~html_file ~ty = { source; odoc; html_dir; html_file; ty }
 
-  let make_module ctx ~all:_ index source ~visible =
+  let make_module ctx index source ~visible =
     let basename =
       Path.basename source
       |> Filename.remove_extension
@@ -748,7 +747,7 @@ end = struct
     v ~source ~odoc ~html_dir ~html_file:html ~ty:(Module visible)
   ;;
 
-  let int_make_mld ctx ~all:_ index source ~name ~is_index =
+  let int_make_mld ctx index source ~name ~is_index =
     let odoc =
       (if is_index then Index.obj_dir ctx index else Index.odoc_dir ctx index)
       ++ ("page-" ^ name ^ ".odoc")
@@ -759,17 +758,17 @@ end = struct
   ;;
 
   let external_mld ctx index source ~name =
-    int_make_mld ctx ~all:true index source ~name ~is_index:false
+    int_make_mld ctx index source ~name ~is_index:false
   ;;
 
-  let index ctx ~all index =
+  let index ctx index =
     let filename = Index.mld_filename index in
     let source =
       let dir = Index.obj_dir ctx index in
       Path.build (dir ++ filename)
     in
     let name = Stdlib.Filename.remove_extension filename in
-    int_make_mld ctx ~all index source ~name ~is_index:true
+    int_make_mld ctx index source ~name ~is_index:true
   ;;
 end
 
@@ -881,7 +880,7 @@ let compile_module
       let file_deps =
         let open Action_builder.O in
         let* valid_libs, _ = Action_builder.of_memo (Valid.get ctx ~all) in
-        Dep.deps ctx ~all maps valid_libs package requires
+        Dep.deps ctx maps valid_libs package requires
       in
       let open Action_builder.With_targets.O in
       Action_builder.with_no_targets file_deps
@@ -978,7 +977,7 @@ let link_odoc_rules sctx ~all (artifacts : Artifact.t list) ~quiet ~package ~lib
   in
   let* deps =
     let+ valid_libs, _ = Valid.get ctx ~all in
-    Dep.deps ctx ~all maps valid_libs package requires
+    Dep.deps ctx maps valid_libs package requires
   in
   let index_deps =
     List.map indices ~f:(fun x -> Command.Args.Hidden_deps (index_dep x))
@@ -1209,12 +1208,12 @@ let fallback_artifacts
         let visible =
           Module_name.to_string mod_name |> String.contains_double_underscore |> not
         in
-        Artifact.make_module ctx ~all:true index cmti_file ~visible)
+        Artifact.make_module ctx index cmti_file ~visible)
     in
     [ mods, libs ]
 ;;
 
-let lib_artifacts ctx all index lib modules =
+let lib_artifacts ctx _all index lib modules =
   let info = Lib.info lib in
   let cm_kind : Lib_mode.Cm_kind.t =
     match
@@ -1241,7 +1240,7 @@ let lib_artifacts ctx all index lib modules =
          |> not
     in
     let cmti_file = Obj_dir.Module.cmti_file obj_dir ~cm_kind m in
-    Artifact.make_module ctx ~all index cmti_file ~visible :: acc)
+    Artifact.make_module ctx index cmti_file ~visible :: acc)
 ;;
 
 let ext_package_mlds (ctx : Context.t) (pkg : Package.Name.t) =
@@ -1798,10 +1797,10 @@ let full_tree sctx ~all =
 let hierarchical_index_rules sctx ~all (tree : Index_tree.info Index_tree.t) =
   let ctx = Super_context.context sctx in
   let rec inner index (Index_tree.Br ((ii : Index_tree.info), children) as t) =
-    let mld = Artifact.index ctx ~all index in
+    let mld = Artifact.index ctx index in
     let extra_children =
       let subindexes = List.map children ~f:(function x, _ -> x :: index) in
-      List.map ~f:(Artifact.index ctx ~all) subindexes
+      List.map ~f:(Artifact.index ctx) subindexes
     in
     let quiet = false in
     let* () =
@@ -1821,7 +1820,7 @@ let hierarchical_index_rules sctx ~all (tree : Index_tree.info Index_tree.t) =
       let parent_opt =
         match index with
         | [] -> None
-        | _ :: idx -> Some (Artifact.index ctx ~all idx)
+        | _ :: idx -> Some (Artifact.index ctx idx)
       in
       let all_artifacts = Index_tree.all_artifacts ii in
       compile_mld
@@ -1848,7 +1847,7 @@ let hierarchical_index_rules sctx ~all (tree : Index_tree.info Index_tree.t) =
           |> List.rev
           |> List.tl
         in
-        List.map all_descendent_indices ~f:(Artifact.index ctx ~all)
+        List.map all_descendent_indices ~f:(Artifact.index ctx)
       in
       let all_artifacts = Index_tree.all_artifacts ii in
       link_odoc_rules
@@ -1870,7 +1869,7 @@ let hierarchical_html_rules sctx _all tree ~search_db =
   Index_tree.fold ~init:(Memo.return []) tree ~f:(fun index (ii : Index_tree.info) dirs ->
     let* dirs = dirs in
     let artifacts =
-      let index_artifact = Artifact.index ctx ~all:true index in
+      let index_artifact = Artifact.index ctx index in
       let all_artifacts = Index_tree.all_artifacts ii in
       List.filter ~f:Artifact.is_visible (index_artifact :: all_artifacts)
     in
@@ -1898,7 +1897,7 @@ let hierarchical_odoc_rules sctx ~all tree =
     let libs = Lib.Map.keys ii.libs in
     let all_artifacts = Index_tree.all_artifacts ii in
     let* () =
-      let parent = Artifact.index ctx ~all index in
+      let parent = Artifact.index ctx index in
       Memo.List.iter
         ~f:(fun a ->
           compile_odocs
@@ -1916,7 +1915,7 @@ let hierarchical_odoc_rules sctx ~all tree =
     let all_deps =
       Path.Set.of_list_map all_artifacts ~f:(fun a -> Artifact.odoc_file a |> Path.build)
     in
-    Dep.setup_deps ctx ~all index all_deps)
+    Dep.setup_deps ctx index all_deps)
 ;;
 
 (* And finally the rules to drive all of the above. *)
@@ -1944,7 +1943,7 @@ let setup_all_html_rules sctx ~all =
       Index_tree.fold tree ~init:([], []) ~f:(fun index ii acc ->
         let externals, odocls = acc in
         let is_external = Index.is_external index in
-        let index_artifact = Artifact.index ctx ~all:true index in
+        let index_artifact = Artifact.index ctx index in
         let new_artifacts =
           index_artifact :: Index_tree.all_artifacts ii
           |> List.filter_map ~f:(fun a ->
@@ -1958,7 +1957,7 @@ let setup_all_html_rules sctx ~all =
   in
   let+ () =
     let html =
-      let artifact = Artifact.index ctx ~all [] in
+      let artifact = Artifact.index ctx [] in
       Artifact.html_file artifact :: static_html_rule ctx ~all
       |> List.map ~f:(fun b -> Path.build b)
     in

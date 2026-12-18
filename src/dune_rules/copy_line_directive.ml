@@ -61,19 +61,23 @@ module DB = struct
       Path.Build.is_descendant path ~of_:(Path.Build.relative_fname root dir))
   ;;
 
-  (* Keep the sandbox root on temporary destinations. Different rules can
-     use the same filename, and watch mode can reuse a sandbox path. *)
-  let temps = Path.Build.Table.create 16
-  let last_run = ref None
+  (* A sandbox path may be reused in a later watch build. *)
+  let temporary_copies =
+    let current = ref None in
+    fun () ->
+      let run = Option.map (Process.Build.get ()) ~f:Process.Build.run_id in
+      match !current with
+      | Some (id, t) when Option.equal Dune_engine.Run_id.equal id run -> t
+      | _ ->
+        let t = Path.Build.Table.create 16 in
+        current := Some (run, t);
+        t
+  ;;
 
   let record { Action.metadata; _ } ~src ~dst =
     match Path.Build.split_sandbox_root dst, metadata.purpose with
     | (Some _, path), Build_job (Some targets) ->
-      let run = Option.map (Process.Build.get ()) ~f:Process.Build.run_id in
-      if not (Option.equal Dune_engine.Run_id.equal !last_run run)
-      then (
-        Path.Build.Table.clear temps;
-        last_run := run);
+      let temps = temporary_copies () in
       let src = Path.Build.Table.find temps src |> Option.value ~default:src in
       if is_target targets path
       then set ~src ~dst:path

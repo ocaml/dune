@@ -24,13 +24,13 @@ let lib_equal l1 l2 = Lib.compare l1 l2 |> Ordering.is_eq
 module Paths = struct
   let odoc_support_dirname = "docs/odoc.support"
 
-  let root (context : Context.t) ~all:_ =
+  let root (context : Context.t) =
     let sub = "_doc_new" in
     Path.Build.relative (Context.build_dir context) sub
   ;;
 
-  let html_root ctx ~all = root ctx ~all ++ "html"
-  let odoc_support ctx ~all = html_root ctx ~all ++ odoc_support_dirname
+  let html_root ctx = root ctx ++ "html"
+  let odoc_support ctx = html_root ctx ++ odoc_support_dirname
 end
 
 module Index = struct
@@ -102,21 +102,21 @@ module Index = struct
   ;;
 
   (* Where we find the odoc files for the indexes *)
-  let obj_dir ctx ~all : t -> Path.Build.t =
-    let root = Paths.root ctx ~all ++ "index" in
+  let obj_dir ctx : t -> Path.Build.t =
+    let root = Paths.root ctx ++ "index" in
     List.fold_right ~f:(fun x acc -> acc ++ subdir x) ~init:root
   ;;
 
   (* Where we find the output HTML files for artifacts that are children of
      this index *)
-  let html_dir ctx ~all (m : t) =
-    let init = Paths.html_root ctx ~all ++ "docs" in
+  let html_dir ctx (m : t) =
+    let init = Paths.html_root ctx ++ "docs" in
     List.fold_right ~f:(fun x acc -> acc ++ subdir x) ~init m
   ;;
 
   (* Where we find odoc files for artifacts that are children of this index. *)
-  let odoc_dir ctx ~all (m : t) =
-    let init = Paths.root ctx ~all ++ "odoc" in
+  let odoc_dir ctx (m : t) =
+    let init = Paths.root ctx ++ "odoc" in
     List.fold_right ~f:(fun x acc -> acc ++ subdir x) ~init m
   ;;
 
@@ -128,7 +128,7 @@ module Index = struct
   ;;
 
   let mld_filename index = mld_name index ^ ".mld"
-  let mld_path ctx ~all index = obj_dir ctx ~all index ++ mld_filename index
+  let mld_path ctx index = obj_dir ctx index ++ mld_filename index
 
   let of_local_lib lib =
     match Lib_info.status (Lib.Local.info lib) with
@@ -599,7 +599,7 @@ end = struct
   let html_alias dir = Alias.make Alias0.doc_new ~dir
   let alias = Alias.make (Alias.Name.of_string ".odoc-all")
 
-  let deps ctx ~all maps valid_libs pkg requires =
+  let deps ctx ~all:_ maps valid_libs pkg requires =
     let open Action_builder.O in
     let* libs = Resolve.read requires in
     Action_builder.deps
@@ -609,7 +609,7 @@ end = struct
          | Some p ->
            let index = Index.of_pkg maps p in
            let init =
-             Dep.Set.singleton (Dep.alias (alias ~dir:(Index.odoc_dir ctx ~all index)))
+             Dep.Set.singleton (Dep.alias (alias ~dir:(Index.odoc_dir ctx index)))
            in
            let pkg_libs =
              Package.Name.Map.find maps.libs_of_pkg p |> Option.value ~default:[]
@@ -625,12 +625,12 @@ end = struct
              | None -> Index.of_external_lib maps lib
              | Some l -> Index.of_local_lib l
            in
-           let dir = Index.odoc_dir ctx ~all index in
+           let dir = Index.odoc_dir ctx index in
            let alias = alias ~dir in
            Dep.Set.add acc (Dep.alias alias)))
   ;;
 
-  let alias ctx ~all index = alias ~dir:(Index.odoc_dir ctx ~all index)
+  let alias ctx ~all:_ index = alias ~dir:(Index.odoc_dir ctx index)
 
   let setup_deps ctx ~all m files =
     Rules.Produce.Alias.add_deps (alias ctx ~all m) (Action_builder.path_set files)
@@ -730,15 +730,15 @@ end = struct
   let name v = Path.basename v.source |> Filename.remove_extension |> Filename.to_string
   let v ~source ~odoc ~html_dir ~html_file ~ty = { source; odoc; html_dir; html_file; ty }
 
-  let make_module ctx ~all index source ~visible =
+  let make_module ctx ~all:_ index source ~visible =
     let basename =
       Path.basename source
       |> Filename.remove_extension
       |> Filename.to_string
       |> Stdune.String.uncapitalize
     in
-    let odoc = Index.odoc_dir ctx ~all index ++ (basename ^ ".odoc") in
-    let html_dir = Index.html_dir ctx ~all index ++ Stdune.String.capitalize basename in
+    let odoc = Index.odoc_dir ctx index ++ (basename ^ ".odoc") in
+    let html_dir = Index.html_dir ctx index ++ Stdune.String.capitalize basename in
     let html = html_dir ++ "index.html" in
     (* Note: odoc will not create any output for modules that it believes are
        hidden - which entirely depends upon whether there is a double underscore
@@ -748,12 +748,12 @@ end = struct
     v ~source ~odoc ~html_dir ~html_file:html ~ty:(Module visible)
   ;;
 
-  let int_make_mld ctx ~all index source ~name ~is_index =
+  let int_make_mld ctx ~all:_ index source ~name ~is_index =
     let odoc =
-      (if is_index then Index.obj_dir ctx ~all index else Index.odoc_dir ctx ~all index)
+      (if is_index then Index.obj_dir ctx index else Index.odoc_dir ctx index)
       ++ ("page-" ^ name ^ ".odoc")
     in
-    let html_dir = Index.html_dir ctx ~all index in
+    let html_dir = Index.html_dir ctx index in
     let html = html_dir ++ if is_index then "index.html" else sprintf "%s.html" name in
     v ~source ~odoc ~html_dir ~html_file:html ~ty:Mld
   ;;
@@ -765,7 +765,7 @@ end = struct
   let index ctx ~all index =
     let filename = Index.mld_filename index in
     let source =
-      let dir = Index.obj_dir ctx ~all index in
+      let dir = Index.obj_dir ctx index in
       Path.build (dir ++ filename)
     in
     let name = Stdlib.Filename.remove_extension filename in
@@ -797,7 +797,7 @@ let parent_args parent_opt =
 
 (* Given a list of dependency libraries, construct the command line options
    to odoc to use them. *)
-let odoc_include_flags ctx all maps pkg requires indices =
+let odoc_include_flags ctx _all maps pkg requires indices =
   Resolve.args
   @@
   let open Resolve.O in
@@ -811,14 +811,12 @@ let odoc_include_flags ctx all maps pkg requires indices =
             | None -> Index.of_external_lib maps lib
             | Some lib -> Index.of_local_lib lib
           in
-          Index.odoc_dir ctx ~all index |> Path.build |> Path.Set.add paths)
+          Index.odoc_dir ctx index |> Path.build |> Path.Set.add paths)
       in
       match pkg with
       | None -> paths
       | Some p ->
-        Index.odoc_dir ctx ~all (Index.of_local_package p)
-        |> Path.build
-        |> Path.Set.add paths
+        Index.odoc_dir ctx (Index.of_local_package p) |> Path.build |> Path.Set.add paths
     in
     List.fold_left indices ~init:paths ~f:(fun p index ->
       let odoc_dir = Artifact.odoc_file index |> Path.Build.parent_exn in
@@ -1011,15 +1009,15 @@ let link_odoc_rules sctx ~all (artifacts : Artifact.t list) ~quiet ~package ~lib
 ;;
 
 (* Output the actual html *)
-let html_generate sctx all ~search_db (a : Artifact.t) =
+let html_generate sctx _all ~search_db (a : Artifact.t) =
   let ctx = Super_context.context sctx in
-  let html_output = Paths.html_root ctx ~all in
+  let html_output = Paths.html_root ctx in
   let support_relative =
-    let odoc_support_path = Paths.odoc_support ctx ~all in
+    let odoc_support_path = Paths.odoc_support ctx in
     Path.reach (Path.build odoc_support_path) ~from:(Path.build html_output)
   in
   let search_args =
-    Sherlodoc.odoc_args sctx ~search_db ~dir_sherlodoc_dot_js:(Index.html_dir ctx ~all [])
+    Sherlodoc.odoc_args sctx ~search_db ~dir_sherlodoc_dot_js:(Index.html_dir ctx [])
   in
   let run_odoc =
     Odoc.run_odoc
@@ -1055,12 +1053,12 @@ let html_generate sctx all ~search_db (a : Artifact.t) =
 (* Intra-library module dependencies have to be found out for
    external libraries, but dune already knows these for internal libraries.
    For consistency however, we use the same method for both - we ask odoc. *)
-let external_module_deps sctx ~all a =
+let external_module_deps sctx ~all:_ a =
   match Artifact.artifact_ty a with
   | Module _ ->
     let dir =
       let ctx = Super_context.context sctx in
-      Paths.root ctx ~all
+      Paths.root ctx
     in
     let deps =
       let open Action_builder.O in
@@ -1807,7 +1805,7 @@ let hierarchical_index_rules sctx ~all (tree : Index_tree.info Index_tree.t) =
     in
     let quiet = false in
     let* () =
-      let index_path = Index.mld_path ctx ~all index in
+      let index_path = Index.mld_path ctx index in
       match ii.predefined_index with
       | Some p -> add_rule sctx (Action_builder.symlink ~src:p ~dst:index_path)
       | None ->
@@ -1867,7 +1865,7 @@ let hierarchical_index_rules sctx ~all (tree : Index_tree.info Index_tree.t) =
   inner [] tree
 ;;
 
-let hierarchical_html_rules sctx all tree ~search_db =
+let hierarchical_html_rules sctx _all tree ~search_db =
   let ctx = Super_context.context sctx in
   Index_tree.fold ~init:(Memo.return []) tree ~f:(fun index (ii : Index_tree.info) dirs ->
     let* dirs = dirs in
@@ -1885,7 +1883,7 @@ let hierarchical_html_rules sctx all tree ~search_db =
         |> List.map ~f:(fun a -> Path.build (Artifact.html_file a))
       in
       let html_alias =
-        let html_dir = Index.html_dir ctx ~all index in
+        let html_dir = Index.html_dir ctx index in
         Dep.html_alias html_dir
       in
       Rules.Produce.Alias.add_deps html_alias (Action_builder.paths html_files)
@@ -1932,16 +1930,16 @@ let setup_odoc_rules sctx ~all =
   []
 ;;
 
-let static_html_rule ctx ~all =
+let static_html_rule ctx ~all:_ =
   let open Paths in
-  [ odoc_support ctx ~all ]
+  [ odoc_support ctx ]
 ;;
 
 let setup_all_html_rules sctx ~all =
   let ctx = Super_context.context sctx in
   let* tree = full_tree sctx ~all in
   let* search_db =
-    let dir = Index.html_dir ctx ~all [] in
+    let dir = Index.html_dir ctx [] in
     let external_odocls, odocls =
       Index_tree.fold tree ~init:([], []) ~f:(fun index ii acc ->
         let externals, odocls = acc in
@@ -1965,25 +1963,25 @@ let setup_all_html_rules sctx ~all =
       |> List.map ~f:(fun b -> Path.build b)
     in
     Rules.Produce.Alias.add_deps
-      (Dep.html_alias (Index.html_dir ctx ~all []))
+      (Dep.html_alias (Index.html_dir ctx []))
       (Action_builder.paths html)
   and+ () =
     let deps =
       Index_tree.fold ~init:[] tree ~f:(fun index _ acc ->
         if index = [] then acc else index :: acc)
       |> Dune_engine.Dep.Set.of_list_map ~f:(fun x ->
-        Index.html_dir ctx ~all x |> Dep.html_alias |> Dune_engine.Dep.alias)
+        Index.html_dir ctx x |> Dep.html_alias |> Dune_engine.Dep.alias)
     in
     Rules.Produce.Alias.add_deps
-      (Dep.html_alias (Index.html_dir ctx ~all []))
+      (Dep.html_alias (Index.html_dir ctx []))
       (Action_builder.deps deps)
   and+ dirs = hierarchical_html_rules sctx all tree ~search_db
-  and+ () = Odoc.setup_support_files_rule sctx ~dir:(Paths.odoc_support ctx ~all)
+  and+ () = Odoc.setup_support_files_rule sctx ~dir:(Paths.odoc_support ctx)
   and+ () =
-    let dir = Index.html_dir ctx ~all [] in
+    let dir = Index.html_dir ctx [] in
     Sherlodoc.sherlodoc_dot_js sctx ~dir
   in
-  Paths.odoc_support ctx ~all :: dirs
+  Paths.odoc_support ctx :: dirs
 ;;
 
 (* End of external rules *)
@@ -1998,7 +1996,7 @@ let gen_project_rules sctx project =
       Path.Build.append_source (Context.build_dir ctx) pkg_dir
     in
     let alias = Alias.make Alias0.doc_new ~dir in
-    let top_alias = Dep.html_alias (Index.html_dir ctx ~all:true []) in
+    let top_alias = Dep.html_alias (Index.html_dir ctx []) in
     Dune_engine.Dep.alias top_alias
     |> Dune_engine.Dep.Set.singleton
     |> Action_builder.deps

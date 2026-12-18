@@ -157,20 +157,26 @@ let add_watcher_locked t fd events =
 ;;
 
 let sync_watchers_locked t =
-  let desired = Table.create (module Fd) 16 in
-  List.iter (Table.keys t.readers) ~f:(fun fd -> add_desired desired fd Read);
-  List.iter (Table.keys t.writers) ~f:(fun fd -> add_desired desired fd Write);
-  List.iter (Table.keys t.watchers) ~f:(fun fd ->
-    match Table.find t.watchers fd, Table.find desired fd with
-    | None, _ -> ()
-    | Some watcher, None -> retire_watcher t fd watcher
-    | Some watcher, Some events ->
+  Table.filteri_inplace t.watchers ~f:(fun ~key:fd ~data:watcher ->
+    let read = Table.mem t.readers fd in
+    let write = Table.mem t.writers fd in
+    if (not read) && not write
+    then (
+      Lev.Io.stop watcher.io t.loop;
+      Lev.Io.destroy watcher.io;
+      false)
+    else (
+      let events = Lev.Io.Event.Set.create ~read ~write () in
       if not (Lev.Io.Event.Set.equal watcher.events events)
       then (
         Lev.Io.stop watcher.io t.loop;
         Lev.Io.modify watcher.io events;
         Lev.Io.start watcher.io t.loop;
-        watcher.events <- events));
+        watcher.events <- events);
+      true));
+  let desired = Table.create (module Fd) 16 in
+  List.iter (Table.keys t.readers) ~f:(fun fd -> add_desired desired fd Read);
+  List.iter (Table.keys t.writers) ~f:(fun fd -> add_desired desired fd Write);
   List.iter (Table.keys desired) ~f:(fun fd ->
     match Table.find t.watchers fd with
     | Some _ -> ()

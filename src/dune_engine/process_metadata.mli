@@ -11,7 +11,6 @@ type t =
   ; categories : string list
   ; can_run_in_action_runner : bool
   ; purpose : purpose
-  ; has_embedded_location : bool
   ; promotion : User_message.Diff_annot.t option
   ; job_slots : int
     (** The number of job slots that the process takes. A process that runs
@@ -23,7 +22,6 @@ val default : t
 val create
   :  ?loc:Loc.t
   -> ?compound:User_message.Compound.t list
-  -> ?has_embedded_location:bool
   -> ?name:string
   -> ?categories:string list
   -> ?can_run_in_action_runner:bool

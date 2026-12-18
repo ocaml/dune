@@ -11,7 +11,6 @@ type t =
   ; categories : string list
   ; can_run_in_action_runner : bool
   ; purpose : purpose
-  ; has_embedded_location : bool
   ; promotion : User_message.Diff_annot.t option
   ; job_slots : int
   }
@@ -23,7 +22,6 @@ let default =
   ; categories = []
   ; name = None
   ; can_run_in_action_runner = false
-  ; has_embedded_location = false
   ; promotion = None
   ; job_slots = 1
   }
@@ -32,7 +30,6 @@ let default =
 let create
       ?loc
       ?(compound = default.compound)
-      ?(has_embedded_location = false)
       ?name
       ?(categories = default.categories)
       ?(can_run_in_action_runner = false)
@@ -46,7 +43,6 @@ let create
   ; categories
   ; can_run_in_action_runner
   ; purpose
-  ; has_embedded_location
   ; promotion
   ; job_slots = default.job_slots
   }

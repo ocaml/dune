@@ -796,7 +796,7 @@ let parent_args parent_opt =
 
 (* Given a list of dependency libraries, construct the command line options
    to odoc to use them. *)
-let odoc_include_flags ctx _all maps pkg requires indices =
+let odoc_include_flags ctx maps pkg requires indices =
   Resolve.args
   @@
   let open Resolve.O in
@@ -837,7 +837,6 @@ let index_dep index =
 
 let compile_module
       sctx
-      all
       ~artifact:a
       ~quiet
       ~requires
@@ -855,7 +854,7 @@ let compile_module
       let run_odoc =
         let cmti = Artifact.source_file a in
         let iflags =
-          Command.Args.memo (odoc_include_flags ctx all maps package requires indices)
+          Command.Args.memo (odoc_include_flags ctx maps package requires indices)
         in
         let parent_args = parent_args parent_opt in
         let quiet_arg =
@@ -967,8 +966,7 @@ let compile_mld sctx a ~parent_opt ~quiet ~is_index ~children =
 ;;
 
 (* Link a _set_ of odoc files into odocl files. *)
-let link_odoc_rules sctx ~all (artifacts : Artifact.t list) ~quiet ~package ~libs ~indices
-  =
+let link_odoc_rules sctx (artifacts : Artifact.t list) ~quiet ~package ~libs ~indices =
   let ctx = Super_context.context sctx in
   let* maps = Valid.libs_maps ctx in
   let* requires =
@@ -994,7 +992,7 @@ let link_odoc_rules sctx ~all (artifacts : Artifact.t list) ~quiet ~package ~lib
         ~quiet
         ~flags_for:(Some (Artifact.odoc_file a))
         (index_deps
-         @ [ odoc_include_flags ctx all maps package requires indices
+         @ [ odoc_include_flags ctx maps package requires indices
            ; A "-o"
            ; Target (Artifact.odocl_file a)
            ; Dep (Path.build (Artifact.odoc_file a))
@@ -1008,7 +1006,7 @@ let link_odoc_rules sctx ~all (artifacts : Artifact.t list) ~quiet ~package ~lib
 ;;
 
 (* Output the actual html *)
-let html_generate sctx _all ~search_db (a : Artifact.t) =
+let html_generate sctx ~search_db (a : Artifact.t) =
   let ctx = Super_context.context sctx in
   let html_output = Paths.html_root ctx in
   let support_relative =
@@ -1052,7 +1050,7 @@ let html_generate sctx _all ~search_db (a : Artifact.t) =
 (* Intra-library module dependencies have to be found out for
    external libraries, but dune already knows these for internal libraries.
    For consistency however, we use the same method for both - we ask odoc. *)
-let external_module_deps sctx ~all:_ a =
+let external_module_deps sctx a =
   match Artifact.artifact_ty a with
   | Module _ ->
     let dir =
@@ -1089,7 +1087,7 @@ let parse_odoc_deps =
 ;;
 
 (* Here we compile all artifacts - modules and mlds. *)
-let compile_odocs sctx ~all ~quiet artifacts parent libs =
+let compile_odocs sctx ~quiet artifacts parent libs =
   let* requires =
     let ctx = Super_context.context sctx in
     let* stdlib_opt = stdlib_lib (Context.name ctx) in
@@ -1099,7 +1097,7 @@ let compile_odocs sctx ~all ~quiet artifacts parent libs =
       Resolve.return libs)
   in
   Memo.parallel_iter artifacts ~f:(fun a ->
-    match external_module_deps sctx ~all a with
+    match external_module_deps sctx a with
     | None ->
       (* mld file *)
       let+ (_ : Path.Build.t) =
@@ -1135,7 +1133,6 @@ let compile_odocs sctx ~all ~quiet artifacts parent libs =
         in
         compile_module
           sctx
-          all
           ~artifact:a
           ~requires
           ~module_deps
@@ -1776,7 +1773,7 @@ let full_tree sctx =
    indexes, compiling and linking the artifacts of a package/library/fallback dir,
    and for generating the resulting HTML. *)
 
-let hierarchical_index_rules sctx ~all (tree : Index_tree.info Index_tree.t) =
+let hierarchical_index_rules sctx ~all:_ (tree : Index_tree.info Index_tree.t) =
   let ctx = Super_context.context sctx in
   let rec inner index (Index_tree.Br ((ii : Index_tree.info), children) as t) =
     let mld = Artifact.index ctx index in
@@ -1834,7 +1831,6 @@ let hierarchical_index_rules sctx ~all (tree : Index_tree.info Index_tree.t) =
       let all_artifacts = Index_tree.all_artifacts ii in
       link_odoc_rules
         sctx
-        ~all
         [ mld ]
         ~package
         ~libs
@@ -1856,7 +1852,7 @@ let hierarchical_html_rules sctx _all tree ~search_db =
       List.filter ~f:Artifact.is_visible (index_artifact :: all_artifacts)
     in
     let* new_dirs =
-      Memo.List.filter_map artifacts ~f:(fun a -> html_generate ~search_db sctx true a)
+      Memo.List.filter_map artifacts ~f:(fun a -> html_generate ~search_db sctx a)
     in
     let+ () =
       let html_files =
@@ -1872,7 +1868,7 @@ let hierarchical_html_rules sctx _all tree ~search_db =
     new_dirs @ dirs)
 ;;
 
-let hierarchical_odoc_rules sctx ~all tree =
+let hierarchical_odoc_rules sctx ~all:_ tree =
   let ctx = Super_context.context sctx in
   Index_tree.iter_memo tree ~f:(fun index (ii : Index_tree.info) ->
     let quiet = Index.is_external index in
@@ -1884,7 +1880,6 @@ let hierarchical_odoc_rules sctx ~all tree =
         ~f:(fun a ->
           compile_odocs
             sctx
-            ~all
             ~quiet
             a.Index_tree.artifacts
             parent
@@ -1892,7 +1887,7 @@ let hierarchical_odoc_rules sctx ~all tree =
         ii.artifact_sets
     and* () =
       let package = ii.package in
-      link_odoc_rules sctx ~all all_artifacts ~package ~libs ~indices:[] ~quiet
+      link_odoc_rules sctx all_artifacts ~package ~libs ~indices:[] ~quiet
     in
     let all_deps =
       Path.Set.of_list_map all_artifacts ~f:(fun a -> Artifact.odoc_file a |> Path.build)
@@ -1911,7 +1906,7 @@ let setup_odoc_rules sctx ~all =
   []
 ;;
 
-let static_html_rule ctx ~all:_ =
+let static_html_rule ctx =
   let open Paths in
   [ odoc_support ctx ]
 ;;
@@ -1940,7 +1935,7 @@ let setup_all_html_rules sctx ~all =
   let+ () =
     let html =
       let artifact = Artifact.index ctx [] in
-      Artifact.html_file artifact :: static_html_rule ctx ~all
+      Artifact.html_file artifact :: static_html_rule ctx
       |> List.map ~f:(fun b -> Path.build b)
     in
     Rules.Produce.Alias.add_deps

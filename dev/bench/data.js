@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797562946364,
+  "lastUpdate": 1797589627426,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -735093,6 +735093,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.2282760886866666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "quentin@tarides.com",
+            "name": "mefyl",
+            "username": "mefyl"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "357a300566ad1a23d0c0aa5c414dadf223b8200b",
+          "message": "Properly handle Queue_overflow in Fs_memo. (#18208)\n\n## Description\n\nWhen invalidating the filesystem memo cache, also clear the stat and\ncontents fs_cache.\n\n## Related Issue and Motivation\n\nThis fixes the repro test introduced by #18202, a subset of what #13324\nattempted and the `dune tools install` use case that had to be disabled\nin #17557.\n\nIt will probably make things slower on MacOS when a directory is moved,\nsince we invalidate the whole filesystem cache. We should probably\nhandle subtrees invalidation properly (#13381 tried) like this comment\n`file_watcher.ml` suggests:\n\n```\n(* FSEvents can report directory-wide or ambiguous changes without\n   listing all affected descendants. Until Fs_memo supports subtree\n   invalidation, over-invalidate by clearing the filesystem caches. *)\n```\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-18T11:18:33+01:00",
+          "tree_id": "5bc9ab1c8977e071cfe8cf4562daaa4e1f4b891e",
+          "url": "https://github.com/ocaml/dune/commit/357a300566ad1a23d0c0aa5c414dadf223b8200b"
+        },
+        "date": 1797589248798,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1263387654466666,
             "unit": "seconds"
           }
         ]

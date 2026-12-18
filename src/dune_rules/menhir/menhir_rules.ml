@@ -52,7 +52,7 @@ let for_ = Compilation_mode.Ocaml
 let menhir_env =
   let f =
     Env_stanza_db_flags.flags
-      ~name:"jsoo-env"
+      ~name:"menhir-env"
       ~root:(fun _ _ ->
         Menhir_env.map ~f:Action_builder.return Menhir_env.default |> Memo.return)
       ~f:(fun ~parent expander (local : Dune_env.config) ->

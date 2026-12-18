@@ -43,13 +43,14 @@ module Socket = struct
   ;;
 
   let prepare_fd fd =
-    match maybe_set_nosigpipe fd with
-    | exception exn ->
-      Fd.close fd;
-      Error exn
-    | () ->
+    try
+      maybe_set_nosigpipe fd;
       Fd.set_nonblock fd;
       Ok ()
+    with
+    | exn ->
+      Fd.close fd;
+      Error exn
   ;;
 end
 

@@ -141,6 +141,21 @@ let service_ready_timers_locked t fills =
       service_ready_timer t timer fills)
 ;;
 
+let add_watcher_locked t fd events =
+  let watcher_ref = ref None in
+  let io =
+    Lev.Io.create
+      (fun _ _ ready ->
+         Option.iter !watcher_ref ~f:(fun watcher -> mark_ready watcher ready))
+      (Fd.unsafe_to_unix_file_descr fd)
+      events
+  in
+  let watcher = { io; events; read_ready = false; write_ready = false } in
+  watcher_ref := Some watcher;
+  Lev.Io.start io t.loop;
+  Table.add_exn t.watchers fd watcher
+;;
+
 let sync_watchers_locked t =
   let desired = Table.create (module Fd) 16 in
   List.iter (Table.keys t.readers) ~f:(fun fd -> add_desired desired fd Read);
@@ -165,18 +180,7 @@ let sync_watchers_locked t =
         | Some events -> events
         | None -> assert false
       in
-      let watcher_ref = ref None in
-      let io =
-        Lev.Io.create
-          (fun _ _ ready ->
-             Option.iter !watcher_ref ~f:(fun watcher -> mark_ready watcher ready))
-          (Fd.unsafe_to_unix_file_descr fd)
-          events
-      in
-      let watcher = { io; events; read_ready = false; write_ready = false } in
-      watcher_ref := Some watcher;
-      Lev.Io.start io t.loop;
-      Table.add_exn t.watchers fd watcher)
+      add_watcher_locked t fd events)
 ;;
 
 let sync_timers_locked t =

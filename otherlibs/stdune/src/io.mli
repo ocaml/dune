@@ -13,6 +13,11 @@ val copy_channels : in_channel -> out_channel -> unit
 val write_fd : Fd.t -> string -> (unit, exn) result
 
 include Io_intf.S with type path = Path.t
+
+(** Like [write_file_exn], but if a regular file is read-only, replace it
+    atomically using its original mode instead of making it writable. *)
+val overwrite_file_exn : Path.t -> string -> unit
+
 module String_path : Io_intf.S with type path = string
 
 (** Symlink with fallback to copy on systems that don't support it.

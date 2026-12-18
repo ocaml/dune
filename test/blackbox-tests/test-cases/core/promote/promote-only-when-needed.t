@@ -29,10 +29,10 @@ Dune doesn't promote the file again if it's unchanged.
   $ cat promoted
   Hello, world!
 
-Dune promotes the file again if it's changed.
+Dune promotes the file again if it's changed and restores read-only permissions.
 
   $ dune_cmd stat permissions promoted
-  644
+  444
   $ chmod +w promoted
   $ echo hi > promoted
   $ dune build promoted
@@ -44,7 +44,7 @@ Dune promotes the file again if it's changed.
   $ cat promoted
   Hello, world!
   $ dune_cmd stat permissions promoted
-  644
+  444
 
 Now test behaviour for executables, which use artifact substitution.
 

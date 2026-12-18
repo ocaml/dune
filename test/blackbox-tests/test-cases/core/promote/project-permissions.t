@@ -1,5 +1,5 @@
-Both projects currently promote writable targets, even when the producing
-project uses Dune language 3.26.
+Promoted targets follow the language of the producing project, not the
+workspace, outer project, or destination directory.
 
   $ umask 022
   $ echo '(lang dune 3.26)' > dune-workspace
@@ -20,7 +20,7 @@ project uses Dune language 3.26.
   $ dune_cmd stat permissions nested/generated
   644
   $ dune_cmd stat permissions nested/src/generated
-  644
+  444
 
 The installer needs to replace the promoted install file (#12540).
 
@@ -32,11 +32,8 @@ The installer needs to replace the promoted install file (#12540).
   > EOF
   $ dune build -p foo @install
   $ dune_cmd stat permissions foo.install
-  644
-  $ chmod -w foo.install
+  444
   $ dune install -p foo --create-install-files foo --prefix=$PWD/local
-  Error: open(foo.install): Permission denied
-  [1]
   $ dune_cmd stat permissions foo.install
   444
 
@@ -49,11 +46,8 @@ Substitution should preserve the permissions of generated files.
   > EOF
   $ echo '%%NAME%%' > template
   $ dune build --root . generated
-  $ chmod -w generated
   $ dune subst
-  Error: open(generated): Permission denied
-  [1]
   $ cat generated
-  %%NAME%%
+  foo
   $ dune_cmd stat permissions generated
   444

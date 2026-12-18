@@ -389,7 +389,8 @@ module Server = struct
            let fd = Fd.unsafe_of_unix_file_descr fd in
            let () = Result.ok_exn (Socket.prepare_fd fd) in
            `Accepted fd
-         | exception Unix.Unix_error (EINTR, _, _) -> try_accept (socket :: rest)
+         | exception Unix.Unix_error ((EINTR | ECONNABORTED | ECONNRESET), _, _) ->
+           try_accept (socket :: rest)
          | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
          | exception Unix.Unix_error (Unix.EINVAL, _, _) when Platform.OS.(value = Darwin)
            -> try_accept rest

@@ -216,6 +216,24 @@ let make
   }
 ;;
 
+let boxed_paragraphs ~paragraphs ~hints =
+  let open Pp.O in
+  let paragraphs =
+    match hints with
+    | [] -> paragraphs
+    | _ ->
+      List.append
+        paragraphs
+        (List.map hints ~f:(fun hint ->
+           Pp.tag Style.Hint (Pp.verbatim "Hint:") ++ Pp.space ++ hint))
+  in
+  List.map paragraphs ~f:Pp.box
+;;
+
+let pp_body { paragraphs; hints; _ } =
+  Pp.vbox (Pp.concat ~sep:Pp.cut (boxed_paragraphs ~paragraphs ~hints))
+;;
+
 let pp
       { loc
       ; paragraphs
@@ -228,17 +246,7 @@ let pp
       ; promotion = _
       }
   =
-  let open Pp.O in
-  let paragraphs =
-    match hints with
-    | [] -> paragraphs
-    | _ ->
-      List.append
-        paragraphs
-        (List.map hints ~f:(fun hint ->
-           Pp.tag Style.Hint (Pp.verbatim "Hint:") ++ Pp.space ++ hint))
-  in
-  let paragraphs = List.map paragraphs ~f:Pp.box in
+  let paragraphs = boxed_paragraphs ~paragraphs ~hints in
   let paragraphs =
     match loc with
     | None -> paragraphs

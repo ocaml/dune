@@ -76,6 +76,10 @@ and compound =
 val compare : t -> t -> Ordering.t
 val equal : t -> t -> bool
 val pp : t -> Style.t Pp.t
+
+(** Format the paragraphs and hints without location, context, or trailing newline. *)
+val pp_body : t -> Style.t Pp.t
+
 val to_dyn : t -> Dyn.t
 
 module Print_config : sig

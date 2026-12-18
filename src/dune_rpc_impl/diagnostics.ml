@@ -9,9 +9,9 @@ let absolutize_paths ~dir (loc : Loc.t) =
        then Path.append_local dir (Path.Local.parse_string_exn ~loc name)
        else Path.of_string name)
   in
-  Loc.map_pos loc ~f:(fun (pos : Lexing.position) ->
+  Loc.to_lexbuf_loc loc
+  |> Lexbuf.Loc.map_pos ~f:(fun (pos : Lexing.position) ->
     { pos with pos_fname = make_path pos.pos_fname })
-  |> Loc.to_lexbuf_loc
 ;;
 
 let diagnostic_of_error : Build_system_error.t -> Dune_rpc.Diagnostic.t =
@@ -50,20 +50,7 @@ let diagnostic_of_error : Build_system_error.t -> Dune_rpc.Diagnostic.t =
       ; loc = make_loc (Option.value_exn related.loc)
       })
   in
-  let message =
-    let paragraphs =
-      let paragraphs = message.paragraphs in
-      match message.hints with
-      | [] -> paragraphs
-      | _ ->
-        let open Pp.O in
-        List.append
-          paragraphs
-          (List.map message.hints ~f:(fun hint ->
-             Pp.tag User_message.Style.Hint (Pp.verbatim "Hint:") ++ Pp.space ++ hint))
-    in
-    List.map paragraphs ~f:Pp.box |> Pp.concat ~sep:Pp.cut |> Pp.vbox
-  in
+  let message = User_message.pp_body message in
   { Dune_rpc.Diagnostic.severity
   ; id
   ; targets = []

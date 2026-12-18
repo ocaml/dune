@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797615156834,
+  "lastUpdate": 1797616950301,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -735975,6 +735975,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0884216434533336,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8b0ca7f674e56472da927a32f9f81df9a62ef540",
+          "message": "test(dune-rpc): demonstrate unanchored Glob.matching_extensions (#18300)\n\nAdd expect tests showing that `Glob.matching_extensions` constructs an\nunanchored regex that diverges from `Glob.of_string` of its string\nrepresentation: it matches strings with trailing characters (such as\n`\"foo.mli\"`, `\"foo.ml.bak\"`, and `\"foo.ml\\nbar\"`), leading dots\n(`\".ml\"`, `\".foo.ml\"`), and directory separators (`\"dir/foo.ml\"`).\n\nSplit out from #18205 so it can land independently ahead of the fix.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T01:11:13+08:00",
+          "tree_id": "d56077a58db173e9ea51dcb703ca9df19e5b0f97",
+          "url": "https://github.com/ocaml/dune/commit/8b0ca7f674e56472da927a32f9f81df9a62ef540"
+        },
+        "date": 1797616613999,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.3550327823533332,
             "unit": "seconds"
           }
         ]

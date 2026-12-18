@@ -5,7 +5,7 @@ module Optimistically = struct
     let src' = Path.to_string src in
     let dst' = Path.to_string dst in
     try Unix.rename src' dst' with
-    | Unix.Unix_error _ ->
+    | Unix.Unix_error (Unix.ENOENT, _, _) ->
       Path.mkdir_p (Path.parent_exn dst);
       Unix.rename src' dst'
   ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797614876034,
+  "lastUpdate": 1797615156834,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523631,6 +523631,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3560041245866667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "acbb18e549fdc1ee67a13fd4ff0d4bd56b5a9517",
+          "message": "refactor(dune_scheduler): drop Exn error from Async_io.Task.await (#18207)\n\nBuilds on #18206.\n\nWith callbacks removed from `Async_io.ready` and `Async_io.ready_one`,\n`Async_io.Task` can no longer fail with an exception. Narrow\n`Async_io.Task.await` (and `Types.Async_io.or_cancel`) from `('a, [\n`Cancelled | `Exn of exn ]) result` to `('a, [ `Cancelled ]) result` and\nremove the dead `Error (`Exn _)` branches across callers.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T01:03:53+08:00",
+          "tree_id": "e4f68d52db5592885fee60c3f5a88d49ccbd0993",
+          "url": "https://github.com/ocaml/dune/commit/acbb18e549fdc1ee67a13fd4ff0d4bd56b5a9517"
+        },
+        "date": 1797615155272,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 54.85283595854667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46652982672666665,
             "unit": "seconds"
           }
         ]

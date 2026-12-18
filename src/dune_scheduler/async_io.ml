@@ -17,11 +17,15 @@ let retire_watcher t fd ({ io; _ } : watcher) =
   Table.remove t.watchers fd
 ;;
 
-let retire_timer t id ({ watcher; _ } as timer : timer) =
+let retire_timer_watcher t ({ watcher; _ } as timer : timer) =
   Option.iter watcher ~f:(fun watcher ->
     Lev.Timer.stop watcher t.loop;
     Lev.Timer.destroy watcher);
-  timer.watcher <- None;
+  timer.watcher <- None
+;;
+
+let retire_timer t id timer =
+  retire_timer_watcher t timer;
   Table.remove t.timers id
 ;;
 
@@ -112,8 +116,6 @@ let service_waiters waiters fd fills =
     fills
 ;;
 
-let timers_by_wakeup_order t = Table.values t.timers |> List.sort ~compare:compare_timers
-
 let service_ready_watchers_locked t fills =
   List.fold_left (Table.to_list t.watchers) ~init:fills ~f:(fun fills (fd, watcher) ->
     let fills =
@@ -178,14 +180,16 @@ let sync_watchers_locked t =
 ;;
 
 let sync_timers_locked t =
-  timers_by_wakeup_order t
-  |> List.iter ~f:(fun (timer : timer) ->
+  Table.filteri_inplace t.timers ~f:(fun ~key:_ ~data:(timer : timer) ->
     match timer.status with
-    | `Filled -> retire_timer t timer.id timer
+    | `Filled ->
+      retire_timer_watcher t timer;
+      false
     | `Waiting ->
       (match timer.watcher with
        | Some _ -> ()
-       | None -> start_timer_locked t timer))
+       | None -> start_timer_locked t timer);
+      true)
 ;;
 
 let process_closures_locked t fills =

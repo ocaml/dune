@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797589890714,
+  "lastUpdate": 1797599838552,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -735156,6 +735156,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.1263387654466666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e9623562dd672af3c68d8472c93ceeefc2938b37",
+          "message": "feat(chrome-trace): expose duration, object, and metadata event constructors (#18258)\n\nExpose the existing `Duration_start`, `Duration_end`, `Object`, and\n`Metadata` variants of `Chrome_trace.Event` (along with `object_kind`\nand `metadata` types) in `chrome_trace.mli`, removing the\n`[@@@ocaml.warning \"-37\"]` suppression:\n\n- Add `duration_start`, `duration_end`, `object_`, and `metadata`\nconstructors.\n- Fix swapped `\"process_name\"` and `\"thread_name\"` strings in\n`json_fields_of_metadata`.\n- Use `Timestamp.t` instead of `float` for `Duration_end.ts`, and\noptional `?args` for `duration_start` to match\n`complete`/`async`/`instant`/`duration_end`.\n- Add expect tests covering all four event kinds.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T21:08:24+08:00",
+          "tree_id": "4e96616960e2928ad4ce5d93303c964a1ee6d142",
+          "url": "https://github.com/ocaml/dune/commit/e9623562dd672af3c68d8472c93ceeefc2938b37"
+        },
+        "date": 1797599459950,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.1053259563666664,
             "unit": "seconds"
           }
         ]

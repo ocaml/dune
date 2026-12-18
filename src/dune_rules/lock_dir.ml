@@ -261,7 +261,7 @@ let get_with_path =
               | In_build_dir _ -> Build_system.build_dir path
               | In_source_tree _ | External _ -> Memo.return ()
             in
-            Load.load path ~provided_packages:(Package_name.Set.singleton Dune_dep.name)))
+            Load.load path))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
     Memo.lazy_ ~name:"lock-dir-get" (fun () ->
@@ -379,10 +379,7 @@ let tool_group_up_to_date group (lock_dir : t) =
 ;;
 
 let of_tool name =
-  let* lock_dir =
-    Load.load_exn
-      (tool_external_lock_dir name |> Path.external_)
-      ~provided_packages:(Package_name.Set.singleton Dune_dep.name)
+  let* lock_dir = Load.load_exn (tool_external_lock_dir name |> Path.external_)
   and* workspace = Workspace.workspace () in
   match
     List.find workspace.tool_groups ~f:(fun group ->
@@ -420,7 +417,6 @@ let tool_group_tools (group : Workspace.Tool_group.t) =
 let load_tool_group group =
   Load.load_exn
     (tool_external_lock_dir (Workspace.Tool_group.name group) |> Path.external_)
-    ~provided_packages:(Package_name.Set.singleton Dune_dep.name)
 ;;
 
 let tool_group_status (group : Workspace.Tool_group.t) =

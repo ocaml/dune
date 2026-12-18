@@ -1101,6 +1101,7 @@ let validate_packages packages ~provided_packages =
              we supposed to filter these upfront? *)
           if
             Package_name.Map.mem packages depend.name
+            || Package_name.equal depend.name Dune_dep.name
             || Package_name.Set.mem provided_packages depend.name
           then None
           else Some { dependant_package; dependency = depend.name; loc = depend.loc })))
@@ -1666,7 +1667,7 @@ struct
            ])
   ;;
 
-  let load lock_dir_path ~provided_packages =
+  let load lock_dir_path =
     let event =
       Dune_trace.(
         Out.start (global ()) (fun () ->
@@ -1715,10 +1716,7 @@ struct
       >>| Packages.of_pkg_list
     in
     let result =
-      check_packages
-        packages
-        ~lock_dir_path
-        ~provided_packages:(Package_name.Set.union provided_packages shared_with_parent)
+      check_packages packages ~lock_dir_path ~provided_packages:shared_with_parent
       |> Result.map ~f:(fun () ->
         { version
         ; dependency_hash
@@ -1735,9 +1733,9 @@ struct
     result
   ;;
 
-  let load_exn lock_dir_path ~provided_packages =
+  let load_exn lock_dir_path =
     let open Io.O in
-    load lock_dir_path ~provided_packages >>| User_error.ok_exn
+    load lock_dir_path >>| User_error.ok_exn
   ;;
 end
 

@@ -11,7 +11,7 @@ module Package_version = Dune_pkg.Package_version
 module Source = Dune_pkg.Source
 module Package_name = Dune_lang.Package_name
 
-let provided_packages = Package_name.Set.singleton Dune_pkg.Dune_dep.name
+let provided_packages = Package_name.Set.empty
 
 module Update = struct
   open Dyn
@@ -69,7 +69,7 @@ let lock_dir_encode_decode_round_trip_test ?commit ~lock_dir_path ~lock_dir () =
     prepare ~portable_lock_dir:false ~lock_dir_path ~files:Package_name.Map.empty lock_dir
     |> commit);
   let lock_dir_round_tripped =
-    try Lock_dir.read_disk_exn lock_dir_path ~provided_packages with
+    try Lock_dir.read_disk_exn lock_dir_path with
     | User_error.E _ as exn ->
       let metadata_path = Path.relative_fname lock_dir_path Lock_dir.metadata_filename in
       let metadata_file_contents = Io.read_file_exn metadata_path in
@@ -643,7 +643,7 @@ let%expect_test "a delta loads with the packages it shares with its parent" =
          ~solved_for_platforms:[]
          ~portable_lock_dir:false)
     |> commit);
-  (match Lock_dir.read_disk lock_dir_path ~provided_packages with
+  (match Lock_dir.read_disk lock_dir_path with
    | Ok _ -> print_endline "loaded"
    | Error msg -> print_endline (User_message.to_string msg));
   [%expect {| loaded |}]

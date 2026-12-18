@@ -112,9 +112,11 @@ type t = private
         solved against. Only present in the lock directory of an inheriting
         tool group. *)
   ; shared_with_parent : Package_name.Set.t
-    (** Packages this lock directory depends on but does not contain, because
-        the inherited context provides them. Empty unless this is the lock
-        directory of an inheriting tool group. *)
+    (** Packages that are used from the parent context instead of being
+        locked here. Some were asked for: the compiler, the
+        [shared_packages], and their dependencies. The others are packages
+        the solver chose the same way as the parent did. Only an inheriting
+        tool group has any. *)
   ; packages : Packages.t
     (** It's guaranteed that this map will contain an entry for all dependencies
       of all packages in this map. That is, the set of packages is closed under
@@ -156,8 +158,8 @@ val create_latest_version
   -> local_packages:Local_package.For_solver.t list
   -> provided_packages:Package_name.Set.t
        (** Packages that may be depended on without appearing in [packages]
-           because something outside this lock directory supplies them. Always
-           includes dune. *)
+           because the parent context has them. Dune may always be depended
+           on and does not need to be listed. *)
   -> parent_packages:Pkg.t Package_name.Map.t
        (** Packages of the inherited context this lock directory was solved
            against. Empty unless locking an inheriting tool group. *)
@@ -186,15 +188,8 @@ module Write_disk : sig
   val commit : t -> unit
 end
 
-(** [provided_packages] are the packages that may be depended on without
-    appearing in the lock directory because something outside it supplies
-    them. Always includes dune. *)
-val read_disk
-  :  Path.t
-  -> provided_packages:Package_name.Set.t
-  -> (t, User_message.t) result
-
-val read_disk_exn : Path.t -> provided_packages:Package_name.Set.t -> t
+val read_disk : Path.t -> (t, User_message.t) result
+val read_disk_exn : Path.t -> t
 
 module Make_load (Io : sig
     include Monad.S
@@ -203,12 +198,8 @@ module Make_load (Io : sig
     val readdir_with_kinds : Path.t -> (Filename.t * Unix.file_kind) list t
     val with_lexbuf_from_file : Path.t -> f:(Lexing.lexbuf -> 'a) -> 'a t
   end) : sig
-  val load
-    :  Path.t
-    -> provided_packages:Package_name.Set.t
-    -> (t, User_message.t) result Io.t
-
-  val load_exn : Path.t -> provided_packages:Package_name.Set.t -> t Io.t
+  val load : Path.t -> (t, User_message.t) result Io.t
+  val load_exn : Path.t -> t Io.t
 end
 
 (** [transitive_dependency_closure t ~platform names] returns the set of package names

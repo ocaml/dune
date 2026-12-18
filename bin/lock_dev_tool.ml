@@ -163,11 +163,7 @@ let lockdir_status dev_tool =
   | false -> Memo.return `No_lockdir
   | true ->
     let dev_tool_lock_dir = Path.external_ dev_tool_lock_dir in
-    (match
-       Lock_dir.read_disk
-         dev_tool_lock_dir
-         ~provided_packages:(Package_name.Set.singleton Dune_pkg.Dune_dep.name)
-     with
+    (match Lock_dir.read_disk dev_tool_lock_dir with
      | Error _ -> Memo.return `No_lockdir
      | Ok { packages; _ } ->
        let* platform =
@@ -331,11 +327,7 @@ let lock_dev_tool dev_tool =
       >>= function
       | false -> Memo.return false
       | true ->
-        (match
-           Lock_dir.read_disk
-             (Path.external_ lock_dir)
-             ~provided_packages:(Package_name.Set.singleton Dune_pkg.Dune_dep.name)
-         with
+        (match Lock_dir.read_disk (Path.external_ lock_dir) with
          | Error _ -> Memo.return false
          | Ok lock_dir -> Dune_rules.Lock_dir.tool_group_up_to_date group lock_dir)
     in

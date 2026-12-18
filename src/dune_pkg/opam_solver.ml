@@ -2289,32 +2289,35 @@ let base_solver_env_and_platforms solver_env ~solve_for_platforms ~portable_lock
 ;;
 
 (* Packages the solver chose identically to the parent. These packages don't
-need to be written in the lock and built. *)
-let shared_with_parent pkgs_by_name ~parent_packages ~provided ~platforms_of =
+   need to be written in the lock and built. Each package comes with the
+   platforms it was selected on. *)
+let shared_with_parent pkgs_with_platforms ~parent_packages ~provided =
   let dependency_names (pkg : Lock_dir.Pkg.t) ~platform =
     Lock_dir.Conditional_choice.choose_for_platform pkg.depends ~platform
     |> Option.value ~default:[]
     |> Package_name.Set.of_list_map ~f:(fun (dep : Lock_dir.Dependency.t) -> dep.name)
   in
-  let same_as_parent name (pkg : Lock_dir.Pkg.t) ~shared =
+  let same_as_parent name ((pkg : Lock_dir.Pkg.t), platforms) ~shared =
     match Package_name.Map.find parent_packages name with
     | None -> false
     | Some (parent : Lock_dir.Pkg.t) ->
       Package_version.equal pkg.info.version parent.info.version
-      && List.for_all (platforms_of name) ~f:(fun platform ->
+      && List.for_all platforms ~f:(fun platform ->
         let deps = dependency_names pkg ~platform in
         Package_name.Set.equal deps (dependency_names parent ~platform)
         && Package_name.Set.is_subset deps ~of_:(Package_name.Set.union shared provided))
   in
-  let rec fix shared =
-    let shared' =
-      Package_name.Map.filteri pkgs_by_name ~f:(fun name pkg ->
+  (* A package is only shared if its dependencies are shared too, so dropping
+     one package can rule out others. Repeat until nothing more is dropped. *)
+  let rec narrow shared =
+    let still_shared =
+      Package_name.Map.filteri pkgs_with_platforms ~f:(fun name pkg ->
         Package_name.Set.mem shared name && same_as_parent name pkg ~shared)
       |> Package_name.Set.of_keys
     in
-    if Package_name.Set.equal shared shared' then shared else fix shared'
+    if Package_name.Set.equal shared still_shared then shared else narrow still_shared
   in
-  fix (Package_name.Set.of_keys pkgs_by_name)
+  narrow (Package_name.Set.of_keys pkgs_with_platforms)
 ;;
 
 let solve_lock_dir
@@ -2346,6 +2349,12 @@ let solve_lock_dir
        in
        Fiber.return (Error (`Manifest_error message))
      | Ok pinned_packages ->
+       (* The pins are those of the parent context, so a package taken from
+          the parent may also be pinned. We keep the parent's locked package:
+          it is that pin, already applied.
+
+          If a pin was changed and the parent was not locked again, the
+          parent's lock still has the old package and that is what we use. *)
        let pinned_packages =
          Package_name.Map.union
            pinned_packages
@@ -2520,13 +2529,16 @@ let solve_lock_dir
             match pkgs_by_name with
             | Error _ -> Package_name.Set.empty
             | Ok pkgs_by_name ->
+              let pkgs_with_platforms =
+                Package_name.Map.mapi pkgs_by_name ~f:(fun name pkg ->
+                  ( pkg
+                  , List.map (solver_envs_for_package name) ~f:(fun (env, _) ->
+                      Solver_env.variables env) ))
+              in
               shared_with_parent
-                pkgs_by_name
+                pkgs_with_platforms
                 ~parent_packages
                 ~provided:provided_package_names
-                ~platforms_of:(fun name ->
-                  List.map (solver_envs_for_package name) ~f:(fun (env, _) ->
-                    Solver_env.variables env))
           in
           (* Filter out packages in shared_names that are identical to the parent context's. Only relevant when inheriting context. *)
           let pkgs_by_name =
@@ -2534,11 +2546,13 @@ let solve_lock_dir
               Package_name.Map.filteri pkgs_by_name ~f:(fun name _ ->
                 not (Package_name.Set.mem shared_names name)))
           in
-          (* Packages reused from the parent count as provided from now on. *)
-          let provided_package_names =
+          (* Packages the lock directory uses but does not contain: dune, the
+             packages forced from the parent, and the packages the solver
+             chose the same as the parent. *)
+          let outside_lock_names =
             Package_name.Set.union provided_package_names shared_names
           in
-          let is_provided name = Package_name.Set.mem provided_package_names name in
+          let is_outside_lock name = Package_name.Set.mem outside_lock_names name in
           let ocaml =
             let open Result.O in
             let* pkgs_by_name = pkgs_by_name in
@@ -2591,7 +2605,7 @@ let solve_lock_dir
                            depends
                            ~f:(fun { Lock_dir.Dependency.name = dep_name; loc } ->
                              match
-                               (not (is_provided dep_name))
+                               (not (is_outside_lock dep_name))
                                && Package_name.Map.mem local_packages dep_name
                              with
                              | false -> Ok ()
@@ -2621,7 +2635,7 @@ let solve_lock_dir
             Lock_dir.create_latest_version
               pkgs_by_name
               ~local_packages:(Package_name.Map.values local_packages)
-              ~provided_packages:provided_package_names
+              ~provided_packages:outside_lock_names
               ~parent_packages
               ~ocaml
               ~repos:(Some repos)

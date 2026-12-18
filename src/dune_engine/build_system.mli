@@ -73,7 +73,7 @@ val run_build_requests
   -> build_started_at:Time.t
   -> build:Process.Build.t
   -> Request.t
-  -> (unit, [ `Already_reported ]) result Fiber.t
+  -> (unit, [ `Already_reported | `Cancelled ]) result Fiber.t
 
 (** {2 Misc} *)
 
@@ -98,7 +98,6 @@ module State : sig
   type t =
     | Initializing
     | Building of Progress.t
-    | Restarting_current_build
     | Build_succeeded__now_waiting_for_changes
     | Build_failed__now_waiting_for_changes
 

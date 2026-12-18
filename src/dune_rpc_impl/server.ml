@@ -296,28 +296,31 @@ let handler (t : t) : unit Handler.t =
           ~last:_
           ~now:
             ( (now : Build_system.State.t)
+            , restarting
             , running_jobs
             , goals
             , run
             , started_at
             , action_duration )
       =
-      match now with
-      | Initializing -> Progress.Waiting
-      | Restarting_current_build -> Interrupted
-      | Build_succeeded__now_waiting_for_changes -> Success
-      | Build_failed__now_waiting_for_changes -> Failed
-      | Building now ->
-        In_progress
-          { complete = now.number_of_rules_validated
-          ; remaining = Build_system.Progress.number_of_rules_in_progress now
-          ; failed = now.number_of_rules_failed
-          ; running_jobs
-          ; goals
-          ; run
-          ; started_at
-          ; action_duration
-          }
+      if restarting
+      then Progress.Interrupted
+      else (
+        match now with
+        | Initializing -> Progress.Waiting
+        | Build_succeeded__now_waiting_for_changes -> Success
+        | Build_failed__now_waiting_for_changes -> Failed
+        | Building now ->
+          In_progress
+            { complete = now.number_of_rules_validated
+            ; remaining = Build_system.Progress.number_of_rules_in_progress now
+            ; failed = now.number_of_rules_failed
+            ; running_jobs
+            ; goals
+            ; run
+            ; started_at
+            ; action_duration
+            })
     in
     let get () =
       let jobs =
@@ -325,29 +328,32 @@ let handler (t : t) : unit Handler.t =
         |> Running_jobs.current
         |> Running_jobs.Id.Map.cardinal
       in
-      let goals, run, started_at =
+      let restarting, goals, run, started_at =
         match t.build with
-        | Disabled -> 0, None, None
+        | Disabled -> false, 0, None, None
         | Enabled { build_loop; _ } ->
-          ( Build_loop.goals_count build_loop
+          ( Build_loop.is_restarting build_loop
+          , Build_loop.goals_count build_loop
           , (match Build_loop.current_run_id build_loop with
              | Some (Dune_engine.Run_id.Watch run) -> Some run
              | Some Batch | None -> None)
           , Option.map (Build_loop.current_build_started_at build_loop) ~f:Time.to_secs )
       in
       let action_duration = Time.Span.to_secs (Metrics.Build.action_duration ()) in
-      !Build_system.state, jobs, goals, run, started_at, action_duration
+      !Build_system.state, restarting, jobs, goals, run, started_at, action_duration
     in
     let equal
-          (state, jobs, goals, run, started_at, action_duration)
-          (state', jobs', goals', run', started_at', action_duration')
+          (state, restarting, jobs, goals, run, started_at, action_duration)
+          (state', restarting', jobs', goals', run', started_at', action_duration')
       =
-      Build_system.State.equal state state'
-      && Int.equal jobs jobs'
-      && Int.equal goals goals'
-      && Option.equal Int.equal run run'
-      && Option.equal Float.equal started_at started_at'
-      && Float.equal action_duration action_duration'
+      Bool.equal restarting restarting'
+      && (restarting
+          || (Build_system.State.equal state state'
+              && Int.equal jobs jobs'
+              && Int.equal goals goals'
+              && Option.equal Int.equal run run'
+              && Option.equal Float.equal started_at started_at'
+              && Float.equal action_duration action_duration'))
     in
     Handler.implement_long_poll
       rpc

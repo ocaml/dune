@@ -2014,18 +2014,12 @@ let gen_project_rules sctx project =
       let pkg_dir = Package.dir pkg in
       Path.Build.append_source (Context.build_dir ctx) pkg_dir
     in
-    let register =
-      let alias = Alias.make Alias0.doc_new ~dir in
-      fun ~all ->
-        let top_alias = Dep.html_alias (Index.html_dir ctx ~all []) in
-        Dune_engine.Dep.alias top_alias
-        |> Dune_engine.Dep.Set.singleton
-        |> Action_builder.deps
-        |> Rules.Produce.Alias.add_deps alias
-    in
-    let+ () = register ~all:false
-    and+ () = register ~all:true in
-    ())
+    let alias = Alias.make Alias0.doc_new ~dir in
+    let top_alias = Dep.html_alias (Index.html_dir ctx ~all:true []) in
+    Dune_engine.Dep.alias top_alias
+    |> Dune_engine.Dep.Set.singleton
+    |> Action_builder.deps
+    |> Rules.Produce.Alias.add_deps alias)
 ;;
 
 let has_rules m =

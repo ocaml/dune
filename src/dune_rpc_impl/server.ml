@@ -223,7 +223,7 @@ let handler (t : t) : unit Handler.t =
         Error.Set.current now
         |> Error.Id.Map.values
         |> List.map ~f:(fun error ->
-          Diagnostics.diagnostic_event_of_error_event (Add error))
+          Diagnostic.Event.Add (Diagnostics.diagnostic_of_error error))
       | Some prev ->
         Error.Id.Map.merge
           (Error.Set.current prev)
@@ -233,9 +233,9 @@ let handler (t : t) : unit Handler.t =
               prev
               now
               ~on_add:(fun error ->
-                Diagnostics.diagnostic_event_of_error_event (Add error))
+                Diagnostic.Event.Add (Diagnostics.diagnostic_of_error error))
               ~on_remove:(fun error ->
-                Diagnostics.diagnostic_event_of_error_event (Remove error)))
+                Diagnostic.Event.Remove (Diagnostics.diagnostic_of_error error)))
         |> Error.Id.Map.values
     in
     Handler.implement_long_poll

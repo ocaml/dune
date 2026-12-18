@@ -61,9 +61,3 @@ let diagnostic_of_error : Build_system_error.t -> Dune_rpc.Diagnostic.t =
   ; directory = Option.map dir ~f:Path.to_absolute_filename
   }
 ;;
-
-let diagnostic_event_of_error_event (e : Build_system_error.Event.t) : Diagnostic.Event.t =
-  match e with
-  | Remove e -> Remove (diagnostic_of_error e)
-  | Add e -> Add (diagnostic_of_error e)
-;;

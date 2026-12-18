@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797600491217,
+  "lastUpdate": 1797600698085,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523257,6 +523257,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.44158560296000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "add414e17bea6eceb00403f99f6847cdbe6dcf53",
+          "message": "refactor(cache): replace assert false with Code_error.raise in Shared (#18262)\n\nReplace `assert false` in `Shared.compute_digests_in` with\n`Code_error.raise` when matching an empty error list from\n`Fiber.collect_errors`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T21:21:46+08:00",
+          "tree_id": "3ee723dd7d1f73d44a932da12822662d471714b6",
+          "url": "https://github.com/ocaml/dune/commit/add414e17bea6eceb00403f99f6847cdbe6dcf53"
+        },
+        "date": 1797600696837,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 39.693409735113335,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.31755406628666666,
             "unit": "seconds"
           }
         ]

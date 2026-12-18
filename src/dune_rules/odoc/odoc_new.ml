@@ -21,14 +21,6 @@ let stdlib_lib ctx =
 
 let lib_equal l1 l2 = Lib.compare l1 l2 |> Ordering.is_eq
 
-let is_public lib =
-  match Lib.Local.info lib |> Lib_info.status with
-  | Installed_private _ -> false
-  | Installed _ -> true
-  | Public _ -> true
-  | Private (_project, _) -> false
-;;
-
 module Paths = struct
   let odoc_support_dirname = "docs/odoc.support"
 
@@ -393,7 +385,7 @@ module Valid = struct
      in the process - e.g. the indexes need to know exactly which libraries will
      be documented and where. *)
   let valid_libs_and_packages =
-    let run (ctx, all, projects) =
+    let run (ctx, _all, projects) =
       let* libs_and_pkgs =
         let* mask = Dune_load.mask () in
         Scope.DB.with_all ctx ~f:(fun find ->
@@ -433,37 +425,28 @@ module Valid = struct
       in
       let* libs, packages = libs_and_pkgs in
       let+ libs_list =
-        let+ libs_list =
-          let* libs_list =
-            let* stdlib = stdlib_lib (Context.name ctx) in
-            Memo.parallel_map libs ~f:(fun (_, _lib_db, libs) ->
-              Lib.Set.fold ~init:(Memo.return []) libs ~f:(fun lib acc ->
-                let* acc = acc in
-                let+ libs =
-                  let for_ =
-                    Compilation_mode.Set.of_lib_mode_set (Lib_info.modes (Lib.info lib))
-                    |> Compilation_mode.Set.for_merlin
-                  in
-                  let* libs =
-                    Lib.closure (lib :: Option.to_list stdlib) ~linking:false ~for_
-                  in
-                  Resolve.read_memo libs
+        let* libs_list =
+          let* stdlib = stdlib_lib (Context.name ctx) in
+          Memo.parallel_map libs ~f:(fun (_, _lib_db, libs) ->
+            Lib.Set.fold ~init:(Memo.return []) libs ~f:(fun lib acc ->
+              let* acc = acc in
+              let+ libs =
+                let for_ =
+                  Compilation_mode.Set.of_lib_mode_set (Lib_info.modes (Lib.info lib))
+                  |> Compilation_mode.Set.for_merlin
                 in
-                libs :: acc))
-          in
-          List.concat libs_list
-          |> List.concat
-          |> Lib.Set.of_list
-          |> Lib.Set.to_list
-          |> Memo.List.filter ~f:Odoc.is_documentation_relevant
+                let* libs =
+                  Lib.closure (lib :: Option.to_list stdlib) ~linking:false ~for_
+                in
+                Resolve.read_memo libs
+              in
+              libs :: acc))
         in
-        if all
-        then libs_list
-        else
-          List.filter libs_list ~f:(fun lib ->
-            match Lib.Local.of_lib lib with
-            | None -> false
-            | Some l -> is_public l)
+        List.concat libs_list
+        |> List.concat
+        |> Lib.Set.of_list
+        |> Lib.Set.to_list
+        |> Memo.List.filter ~f:Odoc.is_documentation_relevant
       in
       libs_list, packages
     in

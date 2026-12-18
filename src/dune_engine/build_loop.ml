@@ -102,7 +102,7 @@ let build_finish t (build_result : Build_outcome.t) =
   let message =
     match build_result with
     | Success -> Pp.tag User_message.Style.Success (Pp.verbatim "Success")
-    | Failure ->
+    | Failure _ ->
       let failure_message =
         match
           Build_system_error.(
@@ -417,7 +417,7 @@ let cancel_rpc_requests t ~f =
     in
     let* () =
       Fiber.parallel_iter to_cancel_unfinished ~f:(fun (_, request) ->
-        Build_system.Request.Goal.complete request Failure)
+        Build_system.Request.Goal.complete request (Failure []))
     in
     if List.is_empty to_cancel_unfinished
     then Fiber.return ()
@@ -539,7 +539,11 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
            let outcome =
              match res with
              | Ok () -> Build_outcome.Success
-             | Error `Already_reported -> Failure
+             | Error `Already_reported ->
+               Failure
+                 (Fiber.Svar.read Build_system.errors
+                  |> Build_system_error.Set.current
+                  |> Build_system_error.Id.Map.values)
            in
            let* () =
              Fiber.sequential_iter rpc_requests ~f:(fun (id, request) ->

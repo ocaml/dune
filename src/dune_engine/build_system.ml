@@ -1554,7 +1554,12 @@ let run_build_requests ?restart_started_at ~build_started_at ~build (request : R
     | Error exns when Memo.Exn_set.for_all exns ~f:caused_by_cancellation ->
       Fiber.return (Error exns)
     | Error exns ->
-      let+ () = finish_request goal Failure in
+      let errors =
+        Memo.Exn_set.to_list exns
+        |> List.filter ~f:(fun exn -> not (caused_by_cancellation exn))
+        |> List.concat_map ~f:Error.of_exn
+      in
+      let+ () = finish_request goal (Failure errors) in
       Error exns
   in
   run_with_error_collection

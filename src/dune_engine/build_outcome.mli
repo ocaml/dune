@@ -1,3 +1,3 @@
 type t =
   | Success
-  | Failure
+  | Failure of Build_system_error.t list

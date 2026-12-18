@@ -355,10 +355,9 @@ let handler (t : t) : unit Handler.t =
       let+ outcome = submit_build_request t session request_id (f input) in
       match outcome with
       | Success -> Dune_rpc.Build_outcome_with_diagnostics.Success
-      | Failure ->
+      | Failure errors ->
         let diagnostics =
-          current_errors ()
-          |> List.map ~f:(fun error ->
+          List.map errors ~f:(fun error ->
             match Build_system_error.description error with
             | `Exn exn ->
               Dune_rpc.Compound_user_error.make
@@ -406,7 +405,7 @@ let handler (t : t) : unit Handler.t =
       >>| function
       (* A 'successful' formatting means there is nothing to promote. *)
       | Success -> ()
-      | Failure ->
+      | Failure _ ->
         (match
            Diff_promotion.promote_files_registered_in_last_run
              ~matching:Exact
@@ -444,7 +443,7 @@ let handler (t : t) : unit Handler.t =
         let+ outcome = submit_build_request t session request_id (Build []) in
         (match outcome with
          | Success -> Ok
-         | Failure -> Build_failed)
+         | Failure _ -> Build_failed)
     in
     Handler.implement_request_with_id rpc Decl.simulate_file_watcher_queue_overflow f
   in

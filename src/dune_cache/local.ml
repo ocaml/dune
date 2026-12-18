@@ -209,13 +209,3 @@ module Artifacts = struct
     |> Restore_result.map ~f:(fun ({ entries } : Metadata_file.t) -> entries)
   ;;
 end
-
-module Metadata = struct
-  let restore ~metadata_path ~rule_or_action_digest =
-    metadata_path ~rule_or_action_digest |> Lazy.force |> Artifacts.Metadata_file.load
-  ;;
-
-  module Versioned = struct
-    let restore version = restore ~metadata_path:(Layout.Versioned.metadata_path version)
-  end
-end

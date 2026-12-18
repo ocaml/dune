@@ -49,8 +49,6 @@ module Artifacts : sig
       ; digest : Digest.t option
         (** This digest is always present in case [file_path] points to a file, and absent when it's a directory. *)
       }
-
-    val repr : t Repr.t
   end
 
   module Metadata_file : sig
@@ -75,15 +73,4 @@ module Artifacts : sig
       The list of entries is restored only in memory, i.e. no new files will be
       created. *)
   val list : rule_digest:Dune_digest.t -> Metadata_entry.t list Restore_result.t
-end
-
-(** Operations on metadata files. *)
-module Metadata : sig
-  module Versioned : sig
-    (** Same as the unversioned function but supports old metadata versions. *)
-    val restore
-      :  Version.Metadata.t
-      -> rule_or_action_digest:Dune_digest.t
-      -> Artifacts.Metadata_file.t Restore_result.t
-  end
 end

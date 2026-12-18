@@ -21,10 +21,6 @@ end
     the trimming. *)
 val trim : goal:int64 -> Trimming_result.t
 
-(** Purge cache metadata files that can't be read or contain references to
-    non-existing files. *)
-val garbage_collect : unit -> Trimming_result.t
-
 (** Compute the "overhead size" of the cache, that is, the total size of files
     in the cache that are not hardlinked from any build directory. *)
 val overhead_size : unit -> int64

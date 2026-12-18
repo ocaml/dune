@@ -14,28 +14,9 @@ val build_cache_dir : Path.t Lazy.t
     could not be created. *)
 val create_cache_directories : unit -> (unit, Path.t * Unix.error) result
 
-(** This directory stores metadata files, one per each historically executed
-    build rule or output-producing action. (While this is a convenient mental
-    model, in reality we need to occasionally remove some outdated metadata
-    files to free disk space.)
-
-    A metadata file corresponding to a build rule is named by the rule digest
-    and stores file names and content digests of all artifacts produced by the
-    rule.
-
-    A metadata file corresponding to an output-producing action is named by the
-    action digest and stores the content digest of the resulting output. *)
-val metadata_storage_dir : Path.t Lazy.t
-
 (** Path to the metadata file corresponding to a build action or rule with the
     given [rule_or_action_digest]. *)
 val metadata_path : rule_or_action_digest:Digest.t -> Path.t Lazy.t
-
-(** This is a storage for artifacts, where files named by content digests store
-    the matching contents. We will create hard links to these files from build
-    directories and rely on the hard link count, as well as on the last access
-    time as useful metrics during cache trimming. *)
-val file_storage_dir : Path.t Lazy.t
 
 (** Path to the artifact corresponding to a given [file_digest]. *)
 val file_path : file_digest:Digest.t -> Path.t Lazy.t
@@ -52,18 +33,11 @@ val legacy_cache_dir : Path.t Lazy.t
     functions provided by the top module are obtained by a partial application
     of the corresponding function defined here to a suitable current version. *)
 module Legacy : sig
-  val file_storage_dir : Version.File.t -> Path.t Lazy.t
   val list_file_entries : Version.File.t -> Path.t Seq.t
 end
 
 module Versioned : sig
   val metadata_storage_dir : Version.Metadata.t -> Path.t Lazy.t
-
-  val metadata_path
-    :  Version.Metadata.t
-    -> rule_or_action_digest:Digest.t
-    -> Path.t Lazy.t
-
   val file_storage_dir : Version.File.t -> Path.t Lazy.t
   val file_path : Version.File.t -> file_digest:Digest.t -> Path.t Lazy.t
 

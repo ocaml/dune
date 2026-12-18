@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797611112213,
+  "lastUpdate": 1797612191504,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -735786,6 +735786,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.7388411298400004,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f03968373ea393afab1b797e42585ffd99ef9125",
+          "message": "fix(dune-monitor): count only error-severity diagnostics in status and build toast (#18283)\n\nExclude Warning-severity diagnostics from the 'Had N errors' status\ncount\nand build-failure toast counts in dune-monitor.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T00:18:40+08:00",
+          "tree_id": "ed3d8ea6408f9034445d3f19d3c1ac6d970a6642",
+          "url": "https://github.com/ocaml/dune/commit/f03968373ea393afab1b797e42585ffd99ef9125"
+        },
+        "date": 1797611708344,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8475167271333333,
             "unit": "seconds"
           }
         ]

@@ -94,9 +94,10 @@ module User_message : sig
 
   type t = Stdune.User_message.t
 
-  (** (De)serializer for [User_message.t] which ignores the [annots] field. The
-      [annots] field is non-trivial to serialize and is not necessary for
-      formatting messages, so it's not handled here. *)
+  (** (De)serializer for [User_message.t] which omits [compound],
+      [has_embedded_location], [needs_stack_trace], and [promotion]. These
+      fields are not necessary for formatting messages, so they are reset to
+      their defaults when deserializing. *)
   val sexp_without_annots : t Conv.value
 end
 

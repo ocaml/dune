@@ -121,12 +121,10 @@ val to_string : t -> string
     the text. *)
 val has_location : t -> bool
 
-(** Returns [true] if the message's annotations contains
-    [Annot.Has_embedded_location]. *)
+(** Returns [true] if the message has a location embedded in its text. *)
 val has_embedded_location : t -> bool
 
-(** Returns [true] if the message's annotations contains
-    [Annot.Needs_stack_trace]. *)
+(** Returns [true] if the message should be reported with a stack trace. *)
 val needs_stack_trace : t -> bool
 
 (** Formatting of shell commands *)

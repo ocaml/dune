@@ -128,6 +128,7 @@ Among other things, dune-configurator allows one to:
  (dir otherlibs/dune-site)
  (synopsis "Embed locations information inside executable and libraries")
  (depends
+  (ocaml (>= 4.14))
   (dune-private-libs (= :version))
   (dune-build-info :with-test)
   (base-threads :with-test))
@@ -138,6 +139,7 @@ Among other things, dune-configurator allows one to:
  (dir otherlibs/dune-rpc)
  (synopsis "Communicate with dune using rpc")
  (depends
+  (ocaml (>= 4.14))
   ocamlc-loc
   csexp
   ordering
@@ -155,6 +157,7 @@ Among other things, dune-configurator allows one to:
  (dir otherlibs/dune-rpc-lwt)
  (synopsis "Communicate with dune using rpc and Lwt")
  (depends
+  (ocaml (>= 4.14))
   (dune-rpc (= :version))
   (csexp (>= 1.5.0))
   (lwt (>= 5.6.0))

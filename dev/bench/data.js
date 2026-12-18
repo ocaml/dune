@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797559343607,
+  "lastUpdate": 1797560539081,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734904,6 +734904,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7637054354466666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c58e3a445dfbe05e162abb552e38ce7070e86371",
+          "message": "fix(dune_scheduler): reject Async_io operations while shutting down (#18148)\n\nCheck `t.shutting_down || t.destroyed` in `ensure_running_locked` so new\ntasks cannot be scheduled after shutdown begins and before `t.destroyed`\nis set. Builds on #18147 and flips its repro test.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T10:02:09+08:00",
+          "tree_id": "af8c9378c7e052a14c4e5d2023f2c8de5a9a3334",
+          "url": "https://github.com/ocaml/dune/commit/c58e3a445dfbe05e162abb552e38ce7070e86371"
+        },
+        "date": 1797560063190,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.7282326383266664,
             "unit": "seconds"
           }
         ]

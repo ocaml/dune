@@ -355,11 +355,9 @@ let upgrade () =
   let+ current_versions =
     Memo.run
       (let module M =
-         Source_tree.Make_map_reduce_with_progress
-           (Memo)
-           (Monoid.Appendable_list (struct
-                type t = Source_tree.Dir.t * project_version
-              end))
+       Source_tree.Make_map_reduce_with_progress (Monoid.Appendable_list (struct
+           type t = Source_tree.Dir.t * project_version
+         end))
        in
        M.map_reduce
          ~traverse:Source_dir_status.Set.normal_only

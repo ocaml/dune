@@ -41,13 +41,13 @@ val root : unit -> Dir.t Memo.t
 (** The Dune language version of the root project. *)
 val root_dune_version : unit -> Dune_lang.Syntax.Version.t Memo.t
 
-module Make_map_reduce_with_progress (M : Memo.S) (Outcome : Monoid) : sig
+module Make_map_reduce_with_progress (Outcome : Monoid) : sig
   (** Traverse starting from the root and report progress in the status line *)
   val map_reduce
     :  traverse:Source_dir_status.Set.t
     -> trace_event_name:string
-    -> f:(Dir.t -> Outcome.t M.t)
-    -> Outcome.t M.t
+    -> f:(Dir.t -> Outcome.t Memo.t)
+    -> Outcome.t Memo.t
 end
 
 val find_dir : Path.Source.t -> Dir.t option Memo.t

@@ -6,6 +6,7 @@ Opting in formats OCaml corrections without a new Cinaps extension version:
   $ cd enabled
   $ make_cinaps_project 3.26 1.3
   $ echo '(format_generated_corrections true)' >> dune-project
+  $ touch .ocamlformat
   $ cat > dune <<'EOF'
   > (cinaps (files *.ml))
   > EOF
@@ -13,11 +14,12 @@ Opting in formats OCaml corrections without a new Cinaps extension version:
   > (*$ print_endline "\nlet   generated = 1" *)
   > (*$*)
   > EOF
-  $ dune build @cinaps --auto-promote 2>&1 | grep 'fake ocamlformat is running'
-  fake ocamlformat is running: "--impl" "--inplace" "--name" "test.ml" "test.ml.cinaps-corrected"
+  $ dune build @cinaps --auto-promote >/dev/null 2>&1
   [1]
   $ cat test.ml
-  (* fake ocamlformat output *)
+  (*$ print_endline "\nlet   generated = 1" *)
+  let generated = 1
+  (*$*)
   $ dune build @cinaps
 
 Without the setting, corrections stay unformatted even with Dune 3.26:

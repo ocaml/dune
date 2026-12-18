@@ -95,7 +95,7 @@ The format RPC formats recursively from the client's directory.
   $ cat root.ml
   let ()=print_int (5+4)
   $ cat sub/nested.ml
-  (* fake ocamlformat output *)
+  let () = print_int (6 + 5)
   $ cat server/server.ml
   let ()=print_int (7+6)
 

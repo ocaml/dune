@@ -57,33 +57,25 @@ Now we add [mli] files for the two modules whose implementation is generated:
 
 We format again. Filter menhir warnings (which vary by version) to keep output stable.
   $ dune build @fmt 2>&1 | grep -v "end-of-stream" | grep -v "never reduced" | grep -v 'File "parser_raw.mly"' | grep -v "in total"
-  fake ocamlformat is running: "--intf" "./other_gen.mli"
-  fake ocamlformat is running: "--intf" "./parser_raw.mli"
-  File "other_gen.mli", line 1, characters 0-0:
-  --- other_gen.mli
-  +++ other_gen.mli.corrected
-  @@ -0,0 +1 @@
-  +(* fake ocamlformat output *)
-  \ No newline at end of file
   File "parser_raw.mli", line 1, characters 0-0:
   --- parser_raw.mli
   +++ parser_raw.mli.corrected
-  @@ -1,13 +1 @@
+  @@ -1,8 +1,6 @@
   -
-  -(* The type of tokens. *)
-  -
+   (* The type of tokens. *)
+   
   -type token = 
   -  | EOL
-  -
-  -(* This exception is raised by the monolithic API functions. *)
-  -
-  -exception Error
-  -
-  -(* The monolithic API. *)
-  -
+  +type token = EOL
+   
+   (* This exception is raised by the monolithic API functions. *)
+   
+  @@ -10,4 +8,4 @@
+   
+   (* The monolithic API. *)
+   
   -val prog: (Lexing.lexbuf -> token) -> Lexing.lexbuf -> (unit)
-  +(* fake ocamlformat output *)
-  \ No newline at end of file
+  +val prog : (Lexing.lexbuf -> token) -> Lexing.lexbuf -> unit
   [1]
 
 FIXME: unexpectedly, Dune generated the missing parser

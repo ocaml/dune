@@ -26,8 +26,12 @@
 (cram
  (applies_to lint.t)
  (deps
-  ../../utils/ocamlformat.exe
+  %{bin:ocamlformat}
   (package ppxlib)))
+
+(cram
+ (applies_to read-only-symlink-target.t)
+ (deps %{bin:ocamlformat}))
 
 (cram
  (applies_to lint-format-config.t)

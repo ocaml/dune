@@ -54,10 +54,6 @@
  (name ocaml_index)
  (libraries cmdliner))
 
-(executable
- (modules ocamlformat)
- (name ocamlformat))
-
 (rule
  (alias runtest)
  (deps fakegit.sh)

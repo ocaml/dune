@@ -393,14 +393,12 @@ Formatting can also be set in the (env ...) stanza
   > EOF
   $ touch using-env/.ocamlformat
   $ (cd using-env && dune build @fmt)
-  fake ocamlformat is running: "--impl" "subdir/foo.ml"
   File "subdir/foo.ml", line 1, characters 0-0:
   --- subdir/foo.ml
   +++ subdir/foo.ml.corrected
   @@ -1 +1 @@
   -let x =     12
-  +(* fake ocamlformat output *)
-  \ No newline at end of file
+  +let x = 12
   [1]
 
 The formatter action is not re-run if the following diff action fails.
@@ -411,8 +409,7 @@ The formatter action is not re-run if the following diff action fails.
   +++ subdir/foo.ml.corrected
   @@ -1 +1 @@
   -let x =     12
-  +(* fake ocamlformat output *)
-  \ No newline at end of file
+  +let x = 12
   [1]
 
 We check that the formatting stanza in (env ...) takes precedence over that in
@@ -427,8 +424,7 @@ dune-project:
   +++ subdir/foo.ml.corrected
   @@ -1 +1 @@
   -let x =     12
-  +(* fake ocamlformat output *)
-  \ No newline at end of file
+  +let x = 12
   [1]
 
 Next we check that the new logic does not interfere with default per-project

@@ -273,6 +273,8 @@ jobs:
             run: nix develop -i -s CI true .#dune-monitor -c make test-dune-monitor
           - name: cinaps Tests
             run: nix develop -i -s CI true .#cinaps -c make test-cinaps
+          - name: opam Tests
+            run: nix develop -i -s CI true .#opam -c make test-opam
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

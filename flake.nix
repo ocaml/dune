@@ -246,7 +246,11 @@
             with pkgs;
             mkShell {
               inherit INSIDE_NIX;
-              nativeBuildInputs = [ nodejs-slim ] ++ testDeps.core.nativeBuildInputs;
+              nativeBuildInputs = [
+                nodejs-slim
+                opam
+              ]
+              ++ testDeps.core.nativeBuildInputs;
               meta.description = ''
                 provides a shell with just `opam` and minimal (external)
                 dependencies to run the testsuite.";

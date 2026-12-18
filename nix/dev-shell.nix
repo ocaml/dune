@@ -18,7 +18,6 @@ in
   # The shards (see nix/test-deps.nix) whose packages to add to those of the
   # core tests.
   shards ? allShards,
-  excludeTestNativeBuildInputs ? [ ],
   excludeOcamlLibs ? [ ],
   packageOverrides ? (oself: osuper: { }),
   # Extra overlays to compose on top of `ocamlPackages` after the base
@@ -99,13 +98,7 @@ let
     pkgs = pkgs';
   };
 
-  baseInputs =
-    if includeTestDeps then
-      builtins.filter (
-        p: !builtins.elem (p.pname or p.name or "") excludeTestNativeBuildInputs
-      ) testDeps.core.nativeBuildInputs
-    else
-      [ ];
+  baseInputs = if includeTestDeps then testDeps.core.nativeBuildInputs else [ ];
 
   # Shards can share packages, e.g. nodejs-slim. Exclude before taking the
   # unique packages, which evaluates them.

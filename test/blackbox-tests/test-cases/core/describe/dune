@@ -2,3 +2,8 @@
  (applies_to describe.t describe-workspace-pp.t)
  (deps
   (package ppxlib)))
+
+(cram
+ (applies_to describe.t)
+ (deps
+  (package csexp)))

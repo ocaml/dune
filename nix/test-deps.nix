@@ -15,7 +15,6 @@ in
       with pkgs;
       [
         pkg-config
-        opam
       ]
       ++ lib.optionals stdenv.hostPlatform.isLinux [ bubblewrap ];
     buildInputs =
@@ -84,5 +83,6 @@ in
     utop = [ utop ];
     mdx = [ mdx ];
     cinaps = [ cinaps ];
+    opam = [ pkgs.opam ];
   };
 }

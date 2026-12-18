@@ -1,0 +1,17 @@
+(env
+ (_
+  (env-vars
+   (DUNE_DEBUG_PACKAGE_LOGS 1))))
+
+(cram
+ (applies_to :whole_subtree)
+ (deps %{bin:opam}))
+
+(cram
+ (applies_to opam-var-os.t)
+ (deps %{bin:diff})
+ (setup_scripts ../core/pkg/helpers.sh))
+
+(cram
+ (applies_to envs-and-contexts.t)
+ (enabled_if false))

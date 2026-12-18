@@ -46,6 +46,14 @@ val tool_group_binaries
     they depend on, including the packages shared with the context. *)
 val tool_group_env : Context_name.t -> Workspace.Tool_group.t -> Env.t Memo.t
 
+(** The folders to build to install the tools of [group], a group that
+    inherits context [ctx]. A tool that the context already has is built in
+    the context's own folder. *)
+val tool_group_target_dirs
+  :  Context_name.t
+  -> Workspace.Tool_group.t
+  -> Path.t list Memo.t
+
 (** [env_for_packages ~packages context] is an env holding environment
     variables constructed from the [packages] in the lock directory. Only those
     packages are included, not their dependencies. [All] means the whole lock

@@ -2115,7 +2115,7 @@ let reject_unreachable_packages =
       | Some pkg, None -> Some (lock_dir pkg)
       | None, Some pkg -> Some (local pkg))
   in
-  fun solver_env ~dune_version ~local_packages ~pkgs_by_name ->
+  fun solver_env ~dune_version ~local_packages ~provided_packages ~pkgs_by_name ->
     let roots = Package_name.Map.keys local_packages in
     let pkgs_by_version =
       merge_packages
@@ -2123,6 +2123,17 @@ let reject_unreachable_packages =
         local_packages
         ~lock_dir:(fun (pkg : Lock_dir.Pkg.t) -> pkg.info.version)
         ~local:(fun (pkg : Local_package.For_solver.t) -> pkg.version)
+    in
+    (* A local package may depend on a provided package. Those are not in
+       [pkgs_by_name], because they are not written to the lock directory. *)
+    let pkgs_by_version =
+      Package_name.Map.union
+        pkgs_by_version
+        (Package_name.Map.map provided_packages ~f:(fun pkg ->
+           Resolved_package.package pkg
+           |> OpamPackage.version
+           |> Package_version.of_opam_package_version))
+        ~f:(fun _name locked _provided -> Some locked)
     in
     let pkgs_by_name =
       merge_packages
@@ -2511,6 +2522,7 @@ let solve_lock_dir
                       ~dune_version:
                         (Package_version.of_opam_package_version context.dune_version)
                       ~local_packages
+                      ~provided_packages
                       ~pkgs_by_name:packages
                   in
                   Package_name.Map.foldi

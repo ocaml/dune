@@ -77,3 +77,26 @@ A program that has nothing to do with the group still runs:
 
   $ dune exec echo -- from PATH
   from PATH
+
+The context now uses another compiler package, ocaml-variants. The group
+uses it too, and does not lock a compiler of its own:
+
+  $ cat > dune-project <<EOF
+  > (lang dune 3.20)
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (depends (ocaml-variants (= 5.2.0))))
+  > EOF
+  $ dune pkg lock
+  Solution for dune.lock
+  
+  Dependencies common to all supported platforms:
+  - ocaml-compiler.5.2.0
+  - ocaml-variants.5.2.0
+  $ dune tools lock foo
+  Solution for _build/.dev-tools.locks/foo
+  
+  Dependencies common to all supported platforms:
+  - foo.0.0.1
+  - ocaml.5.2.0

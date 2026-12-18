@@ -2455,6 +2455,11 @@ let tool_group_env ctx group =
   Pkg.top_closure pkgs |> Pkg.build_env_of_deps |> Value_list_env.to_env
 ;;
 
+let tool_group_target_dirs ctx group =
+  let+ pkgs = tool_group_pkgs ctx group in
+  List.map pkgs ~f:(fun (pkg : Pkg.t) -> pkg.paths.target_dir)
+;;
+
 let ocamlpath universe =
   let+ all_project_deps = all_deps universe in
   let env = Pkg.build_env_of_deps all_project_deps in

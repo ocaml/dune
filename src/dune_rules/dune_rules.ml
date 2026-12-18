@@ -81,6 +81,7 @@ module Pkg_rules = struct
   let tool_binaries = Pkg_rules.tool_binaries
   let tool_group_binaries = Pkg_rules.tool_group_binaries
   let tool_group_env = Pkg_rules.tool_group_env
+  let tool_group_target_dirs = Pkg_rules.tool_group_target_dirs
 end
 
 module For_tests = struct

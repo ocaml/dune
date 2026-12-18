@@ -121,11 +121,10 @@ fails rather than lock a different version:
   - arch = arm64; os = macos
   ...with this error:
   Couldn't solve the package dependency formula.
-  Selected candidates: qux.0.0.1 qux_tool_group.dev
-  - bar -> (problem)
-      qux 0.0.1 requires = 0.0.2
+  Selected candidates: bar.0.0.1 qux_tool_group.dev
+  - qux -> (problem)
       Rejected candidates:
-        bar.0.0.1: Incompatible with restriction: = 0.0.2
+        qux.0.0.1: Requires bar = 0.0.2
   [1]
 
 

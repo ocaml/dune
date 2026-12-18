@@ -389,17 +389,6 @@ let tool_group_package (group : Workspace.Tool_group.t) =
 
 let tool_group_up_to_date group (lock_dir : t) =
   let+ package = tool_group_package group in
-  let package =
-    match lock_dir.parent_hash with
-    | None -> package
-    | Some _ ->
-      (* A lock directory written by [dune tools lock] for an inheriting group
-         is solved from the tools alone. Changes to the context's packages are
-         detected with [parent_hash]. *)
-      { package with
-        dependencies = Dependency_formula.of_dependencies (List.map group.tools ~f:snd)
-      }
-  in
   match
     Package_universe.up_to_date
       (Package_name.Map.singleton package.name package)

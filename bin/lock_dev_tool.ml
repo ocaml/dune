@@ -54,21 +54,14 @@ let make_local_package_wrapping_tools ~name ~dependencies : Dune_pkg.Local_packa
    This allows dev tools to use the same pinned compiler as the main project. *)
 let compiler_pins = Memo.O.(Pkg.Lock.project_pins >>| Pin.DB.filter_compilers)
 
-(* Solve the tool [name] into its lock dir, solving [local_package] with the
-   settings of [lock_dir_config]. *)
-let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_package =
+(* Solve [local_package] into the lock dir of the tool [name], as [request]
+   says. *)
+let solve_request ~name ~(request : Pkg.Lock.lock_dir_request) ~project_pins ~local_package =
   let open Memo.O in
   let* solver_env_from_current_system =
     Pkg.Pkg_common.poll_solver_env_from_current_system () |> Memo.of_reproducible_fiber
   and* workspace = Workspace.workspace ()
   and* dune_version = Source_tree.root_dune_version () in
-  let lock_dir =
-    let path =
-      Dune_rules.Lock_dir.tool_external_lock_dir name
-      |> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir
-    in
-    { lock_dir_config with path }
-  in
   let local_packages =
     Package_name.Map.singleton local_package.Dune_pkg.Local_package.name local_package
   in
@@ -81,17 +74,30 @@ let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_p
          ~project_pins
          ~solver_env_from_current_system
          ~version_preference:None
-         ~lock_dirs:
-           [ { Pkg.Lock.lock_dir
-             ; provided = Package_name.Map.empty
-             ; parent = Package_name.Map.empty
-             }
-           ]
+         ~lock_dirs:[ request ]
          ~print_perf_stats:false
          ~portable_lock_dir:false
   in
   Dune_engine.Fs_memo.invalidate_cache
     (External (Dune_rules.Lock_dir.tool_external_lock_dir name))
+;;
+
+(* Solve the tool [name] into its lock dir, solving [local_package] with the
+   settings of [lock_dir_config]. *)
+let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_package =
+  let path =
+    Dune_rules.Lock_dir.tool_external_lock_dir name
+    |> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir
+  in
+  solve_request
+    ~name
+    ~request:
+      { Pkg.Lock.lock_dir = { lock_dir_config with path }
+      ; provided = Package_name.Map.empty
+      ; parent = Package_name.Map.empty
+      }
+    ~project_pins
+    ~local_package
 ;;
 
 (* Some dev tools must be built with the same version of the ocaml compiler as
@@ -292,22 +298,125 @@ let lock_ocamlformat () =
   lock_dev_tool_at_version Ocamlformat version
 ;;
 
+(* A package taken from the parent context, in the form the solver accepts:
+   its name, its version and its dependencies. *)
+let local_package_of_shared_pkg ~platform ~conflict_class (pkg : Lock_dir.Pkg.t) =
+  let dependencies =
+    Lock_dir.Conditional_choice.choose_for_platform pkg.depends ~platform
+    |> Option.value ~default:[]
+    |> List.map ~f:(fun { Lock_dir.Dependency.name; loc = _ } ->
+      { Dune_lang.Package_dependency.name; constraint_ = None })
+    |> Dune_pkg.Dependency_formula.of_dependencies
+  in
+  { Dune_pkg.Local_package.name = pkg.info.name
+  ; version = pkg.info.version
+  ; dependencies
+  ; conflicts = []
+  ; conflict_class
+  ; depopts = []
+  ; pins = Package_name.Map.empty
+  ; loc = Loc.none
+  ; command_source = Dune_pkg.Local_package.Opam_file { build = []; install = [] }
+  }
+;;
+
+let resolved_package_of_shared_pkg ~platform ~conflict_class (pkg : Lock_dir.Pkg.t) =
+  let local_package = local_package_of_shared_pkg ~platform ~conflict_class pkg in
+  let opam_file =
+    Dune_pkg.Local_package.for_solver local_package
+    |> Dune_pkg.Local_package.For_solver.to_opam_file
+  in
+  let opam_package =
+    OpamPackage.create
+      (Dune_pkg.Package_name.to_opam_package_name pkg.info.name)
+      (Dune_pkg.Package_version.to_opam_package_version pkg.info.version)
+  in
+  Dune_pkg.Resolved_package.local_package
+    ~command_source:local_package.command_source
+    (Loc.none, opam_file)
+    opam_package
+;;
+
+(* What the solver needs to lock a tool group that inherits [context]: the
+   lock directory to write, the packages forced from the context, all the
+   packages of the context, and the pins of the project. *)
+let inherit_lock_request (group : Workspace.Tool_group.t) ~context ~shared_packages =
+  let open Memo.O in
+  let+ workspace = Workspace.workspace ()
+  and+ parent = Dune_rules.Lock_dir.parent_lock_dir group ~context
+  and+ platform = Dune_rules.Lock_dir.Sys_vars.solver_env
+  and+ parent_path = Dune_rules.Lock_dir.get_path context
+  and+ project_pins = Pkg.Lock.project_pins in
+  let parent_path =
+    match parent_path with
+    | Some path -> path
+    | None ->
+      Code_error.raise
+        "inherited context has no lock dir path"
+        [ "context", Context_name.to_dyn context ]
+  in
+  let parent_packages = Lock_dir.packages_on_platform parent ~platform in
+  (* The compiler and the shared packages, with everything they depend on,
+     are forced from the context. *)
+  let hard_roots =
+    let explicit =
+      Option.value shared_packages ~default:[]
+      |> List.map ~f:snd
+      |> Package_name.Set.of_list
+    in
+    match parent.ocaml with
+    | None -> explicit
+    | Some (_, ocaml) -> Package_name.Set.add explicit ocaml
+  in
+  let hard =
+    match Lock_dir.transitive_dependency_closure parent ~platform hard_roots with
+    | Ok hard -> hard
+    | Error (`Missing_packages packages) ->
+      User_error.raise
+        ~loc:group.loc
+        [ Pp.textf
+            "The following shared packages are not in the lock directory of \
+             context %S: %s"
+            (Context_name.to_string context)
+            (Package_name.Set.to_list packages
+             |> List.map ~f:Package_name.to_string
+             |> String.concat ~sep:", ")
+        ]
+  in
+  let provided =
+    Package_name.Map.filteri parent_packages ~f:(fun name _ ->
+      Package_name.Set.mem hard name)
+    |> Package_name.Map.mapi ~f:(fun name pkg ->
+      (* The parent's lock does not record conflicts. We know one: its
+         compiler cannot be installed next to another compiler. *)
+      let conflict_class =
+        match parent.ocaml with
+        | Some (_, compiler) when Package_name.equal compiler name ->
+          [ Package_name.of_string "ocaml-core-compiler" ]
+        | _ -> []
+      in
+      resolved_package_of_shared_pkg ~platform ~conflict_class pkg)
+  in
+  let path =
+    Dune_rules.Lock_dir.tool_external_lock_dir (Workspace.Tool_group.name group)
+    |> Dune_pkg.Pkg_workspace.dev_tool_path_to_source_dir
+  in
+  let lock_dir = { (Workspace.lock_dir workspace parent_path) with path } in
+  { Pkg.Lock.lock_dir; provided; parent = parent_packages }, project_pins
+;;
+
 let lock_tool_group (group : Workspace.Tool_group.t) =
   let open Memo.O in
   let name = Workspace.Tool_group.name group in
-  let* lock_dir_config, project_pins =
-    match group.lock_dir with
-    | Lock_dir lock_dir -> Memo.return (lock_dir, Pin.DB.empty)
-    | Inherit { context = _, context; shared_packages = _ } ->
-      let+ lock_dir_config =
-        let+ workspace = Workspace.workspace ()
-        and+ path = Dune_rules.Lock_dir.get_path context in
-        Option.value path ~default:(Path.source Dune_rules.Lock_dir.default_source_path)
-        |> Workspace.lock_dir workspace
-      and+ project_pins = Pkg.Lock.project_pins in
-      lock_dir_config, project_pins
-  and* local_package = Dune_rules.Lock_dir.tool_group_package group in
-  solve ~name ~lock_dir_config ~project_pins ~local_package
+  let* local_package = Dune_rules.Lock_dir.tool_group_package group in
+  match group.lock_dir with
+  | Lock_dir lock_dir_config ->
+    solve ~name ~lock_dir_config ~project_pins:Pin.DB.empty ~local_package
+  | Inherit { context = _, context; shared_packages } ->
+    let* request, project_pins =
+      inherit_lock_request group ~context ~shared_packages
+    in
+    solve_request ~name ~request ~project_pins ~local_package
 ;;
 
 (* A tool group named after a builtin dev tool replaces it. Like the builtin,

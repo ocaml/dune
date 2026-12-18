@@ -110,13 +110,20 @@ let link_even_if_there_are_too_many_links_already ~src ~dst =
       ~f:(function
       | Error e -> raise e
       | Ok temp_file ->
+        let src_s = Path.to_string src in
+        let stats = Unix.stat src_s in
         Io.copy_file_exn ~overwrite:true ~src ~dst:temp_file ();
+        (* [Temp.with_temp_file] creates [temp_file] with mode 0o600 and
+           [copy_file_exn ~overwrite:true] preserves the existing mode on POSIX,
+           so copy [src]'s read-only permissions (including any execute bits)
+           before replacing [src]. *)
+        let temp_file_s = Path.to_string temp_file in
+        Unix.chmod temp_file_s (remove_write_permissions stats.st_perm);
         (* This replaces [src], which has too many links already, with a fresh
            copy we've just created in the [temp_file]. *)
-        let src = Path.to_string src in
-        Unix.rename (Path.to_string temp_file) src;
+        Unix.rename temp_file_s src_s;
         (* This should now succeed. *)
-        Fpath.link src (Path.to_string dst))
+        Fpath.link src_s (Path.to_string dst))
 ;;
 
 let store_metadata ~mode ~rule_digest (artifacts : Digest.t Targets.Produced.t) =

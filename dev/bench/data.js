@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797556778945,
+  "lastUpdate": 1797557430048,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -734715,6 +734715,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7207094461000003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f90868dd544f913ac8f62417a8205db2d247d8ac",
+          "message": "refactor(super-context): reuse root build directory (#18230)\n\nReuse the context build directory for scope and project lookups when creating the root expander.\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-18T01:06:47Z",
+          "tree_id": "1821af6674e3467eb92fe581352279baee83d3f4",
+          "url": "https://github.com/ocaml/dune/commit/f90868dd544f913ac8f62417a8205db2d247d8ac"
+        },
+        "date": 1797556949575,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.732163949033333,
             "unit": "seconds"
           }
         ]

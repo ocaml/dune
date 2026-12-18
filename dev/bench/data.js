@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797609626832,
+  "lastUpdate": 1797610166220,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -735660,6 +735660,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.8639515867400003,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c985871f02e78021334d099c1ebbcc1a3c8ede2d",
+          "message": "fix(dune_rpc_impl): resolve relative .. paths in Diagnostics.absolutize_paths (#18195)\n\n`Path.Local.parse_string_exn` validated `pos_fname` against `.` rather\nthan `dir`, raising `User_error` on relative paths starting with `..`.\nUse `Path.relative dir name` instead.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T23:59:13+08:00",
+          "tree_id": "ca165bb1d6cac0885ca39469fd3903ec87549876",
+          "url": "https://github.com/ocaml/dune/commit/c985871f02e78021334d099c1ebbcc1a3c8ede2d"
+        },
+        "date": 1797609786227,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.088580399993333,
             "unit": "seconds"
           }
         ]

@@ -372,36 +372,6 @@ module Dune_config = struct
     ;;
   end
 
-  module Make_superpose
-      (A : S)
-      (B : S)
-      (C : S)
-      (Merge_field : sig
-         val merge_field : 'a A.field -> 'a B.field -> 'a C.field
-       end) =
-  struct
-    let field = Merge_field.merge_field
-
-    let superpose (a : A.t) (b : B.t) : C.t =
-      { display = field a.display b.display
-      ; concurrency = field a.concurrency b.concurrency
-      ; terminal_persistence = field a.terminal_persistence b.terminal_persistence
-      ; sandboxing_preference = field a.sandboxing_preference b.sandboxing_preference
-      ; cache_enabled = field a.cache_enabled b.cache_enabled
-      ; cache_reproducibility_check =
-          field a.cache_reproducibility_check b.cache_reproducibility_check
-      ; cache_storage_mode = field a.cache_storage_mode b.cache_storage_mode
-      ; action_stdout_on_success =
-          field a.action_stdout_on_success b.action_stdout_on_success
-      ; action_stderr_on_success =
-          field a.action_stderr_on_success b.action_stderr_on_success
-      ; project_defaults = field a.project_defaults b.project_defaults
-      ; pkg_enabled = field a.pkg_enabled b.pkg_enabled
-      ; experimental = field a.experimental b.experimental
-      }
-    ;;
-  end
-
   module Make_to_dyn
       (M : S)
       (To_dyn : sig
@@ -473,16 +443,6 @@ module Dune_config = struct
     ;;
 
     include
-      Make_superpose (M) (M) (M)
-        (struct
-          let merge_field a b =
-            match b with
-            | Some _ -> b
-            | None -> a
-          ;;
-        end)
-
-    include
       Make_to_dyn
         (M)
         (struct
@@ -490,11 +450,25 @@ module Dune_config = struct
         end)
   end
 
-  include
-    Make_superpose (M) (Partial) (M)
-      (struct
-        let merge_field a b = Option.value b ~default:a
-      end)
+  let superpose (a : t) (b : Partial.t) : t =
+    let field a b = Option.value b ~default:a in
+    { display = field a.display b.display
+    ; concurrency = field a.concurrency b.concurrency
+    ; terminal_persistence = field a.terminal_persistence b.terminal_persistence
+    ; sandboxing_preference = field a.sandboxing_preference b.sandboxing_preference
+    ; cache_enabled = field a.cache_enabled b.cache_enabled
+    ; cache_reproducibility_check =
+        field a.cache_reproducibility_check b.cache_reproducibility_check
+    ; cache_storage_mode = field a.cache_storage_mode b.cache_storage_mode
+    ; action_stdout_on_success =
+        field a.action_stdout_on_success b.action_stdout_on_success
+    ; action_stderr_on_success =
+        field a.action_stderr_on_success b.action_stderr_on_success
+    ; project_defaults = field a.project_defaults b.project_defaults
+    ; pkg_enabled = field a.pkg_enabled b.pkg_enabled
+    ; experimental = field a.experimental b.experimental
+    }
+  ;;
 
   include
     Make_to_dyn

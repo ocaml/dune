@@ -114,7 +114,6 @@ module Dune_config : sig
     include S with type 'a field := 'a option
 
     val empty : t
-    val superpose : t -> t -> t
     val to_dyn : t -> Dyn.t
   end
 

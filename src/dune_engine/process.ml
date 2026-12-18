@@ -1456,18 +1456,13 @@ let run_internal
       ?env
       ?(metadata = Process_metadata.default)
       ?(setpgid = Some Spawn.Pgid.new_process_group)
-      ?build
       ?sandbox
       fail_mode
       prog
       args
   =
   let start = Time.now () in
-  let build =
-    match build with
-    | Some _ -> build
-    | None -> Build.get ()
-  in
+  let build = Build.get () in
   let cancellation =
     Option.map build ~f:(fun { Build.cancellation; _ } -> cancellation)
   in
@@ -1755,7 +1750,6 @@ let run_with_array_args
       ?stdin_from
       ?env
       ?metadata
-      ?build
       ?sandbox
       fail_mode
       prog
@@ -1771,7 +1765,6 @@ let run_with_array_args
       ?stdin_from
       ?env
       ?metadata
-      ?build
       ?sandbox
       fail_mode
       prog
@@ -1788,7 +1781,6 @@ let run
       ?stdin_from
       ?env
       ?metadata
-      ?build
       ?sandbox
       fail_mode
       prog
@@ -1802,7 +1794,6 @@ let run
     ?stdin_from
     ?env
     ?metadata
-    ?build
     ?sandbox
     fail_mode
     prog
@@ -1817,7 +1808,6 @@ let run_with_times
       ?stdin_from
       ?env
       ?metadata
-      ?build
       fail_mode
       prog
       args
@@ -1832,7 +1822,6 @@ let run_with_times
       ?stdin_from
       ?env
       ?metadata
-      ?build
       fail_mode
       prog
       (Array.Immutable.of_list args)
@@ -1847,7 +1836,6 @@ let run_capture_gen
       ?stdin_from
       ?env
       ?metadata
-      ?build
       ?sandbox
       fail_mode
       prog
@@ -1865,7 +1853,6 @@ let run_capture_gen
       ?stdin_from
       ?env
       ?metadata
-      ?build
       ?sandbox
       fail_mode
       prog
@@ -1891,7 +1878,6 @@ let run_capture_line
       ?stdin_from
       ?env
       ?metadata
-      ?build
       fail_mode
       prog
       args
@@ -1903,7 +1889,6 @@ let run_capture_line
     ?stdin_from
     ?env
     ?metadata
-    ?build
     ?sandbox:None
     fail_mode
     prog

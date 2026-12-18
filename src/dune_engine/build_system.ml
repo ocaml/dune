@@ -1521,7 +1521,7 @@ module Request = struct
   let number_of_goals t = List.length t.goals
 end
 
-let run_build_requests ?restart_started_at ~build_started_at ?build (request : Request.t) =
+let run_build_requests ?restart_started_at ~build_started_at ~build (request : Request.t) =
   let open Fiber.O in
   let finish_request goal outcome =
     let* pending =
@@ -1554,16 +1554,20 @@ let run_build_requests ?restart_started_at ~build_started_at ?build (request : R
       let+ () = finish_request goal Failure in
       Error exns
   in
-  run_with_error_collection ?restart_started_at ~build_started_at ~build (fun () ->
-    Memo.with_error_handler ~handle_error_no_raise:report_early_exn (fun () ->
-      Request.goals request |> Fiber.parallel_map ~f:run_request)
-    >>| List.filter_map ~f:(function
-      | Ok () -> None
-      | Error exns -> Some exns)
-    >>| fun exns ->
-    match Memo.Exn_set.(to_list (union_all exns)) with
-    | [] -> Ok ()
-    | exns -> Error exns)
+  run_with_error_collection
+    ?restart_started_at
+    ~build_started_at
+    ~build:(Some build)
+    (fun () ->
+       Memo.with_error_handler ~handle_error_no_raise:report_early_exn (fun () ->
+         Request.goals request |> Fiber.parallel_map ~f:run_request)
+       >>| List.filter_map ~f:(function
+         | Ok () -> None
+         | Error exns -> Some exns)
+       >>| fun exns ->
+       match Memo.Exn_set.(to_list (union_all exns)) with
+       | [] -> Ok ()
+       | exns -> Error exns)
 ;;
 
 let run_exn f =

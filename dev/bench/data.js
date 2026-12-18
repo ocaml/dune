@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797608456718,
+  "lastUpdate": 1797608638810,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523427,6 +523427,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.42084533882666664,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e7f9ca2cb6252d1122281e4679524ac54558c807",
+          "message": "perf(dune_scheduler): avoid sorting timers in Async_io.sync_timers_locked (#18160)\n\nBuilds on #18159.\n\n`sync_timers_locked` only needs to retire filled timers and start\nunstarted libev timers; the order in which libev timers are armed does\nnot affect wakeup ordering (which is handled when servicing ready timers\nin #18159).\n\nIterate `t.timers` in place with `Table.filteri_inplace` instead of\ncalling `timers_by_wakeup_order`, and remove `timers_by_wakeup_order`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T23:30:42+08:00",
+          "tree_id": "e12afa8d71e562570e34da4134ab7072f46258ea",
+          "url": "https://github.com/ocaml/dune/commit/e7f9ca2cb6252d1122281e4679524ac54558c807"
+        },
+        "date": 1797608638406,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 35.64251830347334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.31413082629333333,
             "unit": "seconds"
           }
         ]

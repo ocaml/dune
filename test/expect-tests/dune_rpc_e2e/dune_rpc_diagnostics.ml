@@ -393,8 +393,14 @@ let%expect_test "related error" =
           ]
         ]
       ; [ "message"
-        ; [ "Verbatim"; "Module \"Foo\" is used in several stanzas:\n\
-                         " ]
+        ; [ "Verbatim"
+          ; "Module \"Foo\" is used in several stanzas:\n\
+             To fix this error, you must specify explicit \"modules\" fields so that each\n\
+             module belongs to only one stanza. Stanzas without an explicit \"modules\"\n\
+             field use all modules in the directory by default. This applies to library,\n\
+             executable, executables, test, tests, and melange.emit stanzas.\n\
+             "
+          ]
         ]
       ; [ "promotion"; [] ]
       ; [ "related"
@@ -424,7 +430,8 @@ let%expect_test "related error" =
       ; [ "severity"; "error" ]
       ; [ "targets"; [] ]
       ]
-    ] |}]
+    ]
+    |}]
 ;;
 
 let%expect_test "promotion" =

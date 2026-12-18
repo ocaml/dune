@@ -33,16 +33,3 @@ PATH. Dune looks for ocamlopt next to ocamlc, so it does not find it there.
   > EOF
 
   $ dune build
-  File "_build/default/none__type_gen", line 1, characters 0-0:
-  Error: No rule found for .l.objs/native/l.cmx
-  File "_build/default/none__type_gen", line 1, characters 0-0:
-  Error: No rule found for .l.objs/native/l.o
-  File "_build/default/none__type_gen", line 1, characters 0-0:
-  Error: No rule found for .l.objs/native/l__Bindings.cmx
-  File "_build/default/none__type_gen", line 1, characters 0-0:
-  Error: No rule found for .l.objs/native/l__Bindings.o
-  File "_build/default/none__type_gen", line 1, characters 0-0:
-  Error: No rule found for .l.objs/native/l__None__type_gen.cmx
-  File "_build/default/none__type_gen", line 1, characters 0-0:
-  Error: No rule found for .l.objs/native/l__None__type_gen.o
-  [1]

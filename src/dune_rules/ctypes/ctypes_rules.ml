@@ -269,7 +269,7 @@ let exe_link_only ~dir ~shared_cctx ~sandbox ~env program =
   let program = program_of_module_and_dir ~dir program in
   Exe.link_many
     ~programs:[ program ]
-    ~linkages:[ Exe.Linkage.native ]
+    ~linkages:[ Exe.Linkage.native_or_custom (Compilation_context.ocaml shared_cctx) ]
     ~promote:None
     shared_cctx
     ~sandbox

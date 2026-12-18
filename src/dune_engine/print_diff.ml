@@ -99,10 +99,9 @@ end = struct
   ;;
 end
 
-let make_metadata ~has_embedded_location promotion loc =
+let make_metadata promotion loc =
   Process_metadata.create
     ~categories:[ "diff" ]
-    ~has_embedded_location
     ~purpose:Process_metadata.Internal_job
     ~loc
     ?promotion
@@ -121,11 +120,7 @@ module External = struct
         @ (if skip_trailing_cr then [ "--strip-trailing-cr" ] else [])
         @ [ relative file1; relative file2 ]
       in
-      { dir
-      ; prog
-      ; args
-      ; metadata = make_metadata ~has_embedded_location:false promotion loc
-      })
+      { dir; prog; args; metadata = make_metadata promotion loc })
   ;;
 
   let git ~skip_trailing_cr promotion loc path1 path2 =
@@ -140,7 +135,7 @@ module External = struct
       in
       { dir
       ; prog
-      ; metadata = make_metadata ~has_embedded_location:false promotion loc
+      ; metadata = make_metadata promotion loc
       ; args =
           [ "--no-pager"; "diff"; "--no-index"; "--color=always"; "-u" ]
           @ (if skip_trailing_cr then [ "--ignore-cr-at-eol" ] else [])
@@ -152,15 +147,7 @@ module External = struct
   let patdiff ~dir promotion loc file1 file2 =
     which "patdiff"
     |> Option.map ~f:(fun prog ->
-      let metadata =
-        (* Because of the [-location-style omake], patdiff will print the
-           location of each hunk in a format that the editor should understand.
-           However, the location won't be the first line of the output, so the
-           [process] module won't recognise that the output has a location.
-
-           For this reason, we manually pass the below annotation. *)
-        make_metadata promotion loc ~has_embedded_location:true
-      in
+      let metadata = make_metadata promotion loc in
       let args =
         let relative = Path.reach ~from:dir in
         [ "-keep-whitespace"; "-location-style"; "omake" ]
@@ -201,11 +188,7 @@ let prepare_with_labels
       String.concat ~sep:" " [ cmd; path path1; path path2 ]
     in
     With_fallback.run
-      { prog = sh
-      ; args = [ arg; cmd ]
-      ; metadata = make_metadata ~has_embedded_location:false promotion loc
-      ; dir
-      }
+      { prog = sh; args = [ arg; cmd ]; metadata = make_metadata promotion loc; dir }
       ~fallback:
         (With_fallback.fail
            (User_error.make

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797558138171,
+  "lastUpdate": 1797558356119,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523019,6 +523019,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.48369302719333335,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cbefe3c80ef533fc927982ece7fb1e172b81310f",
+          "message": "refactor(mdx): reuse source mapping build directory (#18228)\n\nLook up the context build directory once per MDX stanza when mapping source files into the build tree.\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-18T01:21:09Z",
+          "tree_id": "6fccf6ce5d2691e8490028f1da3bd785ddcc782c",
+          "url": "https://github.com/ocaml/dune/commit/cbefe3c80ef533fc927982ece7fb1e172b81310f"
+        },
+        "date": 1797558354835,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 41.76054610512667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3297365006,
             "unit": "seconds"
           }
         ]

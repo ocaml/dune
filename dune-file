@@ -7,7 +7,7 @@
   (flags :standard %{dune-warnings} -alert -unstable)
   (env-vars
    ; Workaround for #6607
-   (CLICOLOR_FORCE 0))))
+   (FORCE_COLOR ""))))
 
 ; Every test that is not part of a shard below. Run it with
 ; `dune build @runtest-core`. Blackbox tests live in

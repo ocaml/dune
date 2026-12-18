@@ -122,7 +122,7 @@ printed on the console (and the parallelism is disabled so the output stays
 readable). This also avoids Dune's buffering of command output, so redirecting
 Dune's output to a file can be used to capture the full, untruncated output.
 If the captured output contains terminal colour escape sequences, set
-``CLICOLOR=0`` in the environment to disable colours.
+``NO_COLOR=1`` in the environment to disable colours.
 
 How can I generate an ``mli`` file from an ``ml`` file?
 =======================================================

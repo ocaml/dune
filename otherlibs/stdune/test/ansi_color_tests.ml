@@ -355,3 +355,79 @@ let%expect_test "RGB foreground and background colors use distinct SGR codes" =
     "\027[0;38;2;17;83;249m"
     "\027[0;48;2;17;83;249m" |}]
 ;;
+
+let%expect_test "supports_color" =
+  let test vars ~isatty =
+    let env =
+      List.fold_left vars ~init:Env.empty ~f:(fun env (var, value) ->
+        Env.add env ~var:(Env.Var.of_string var) ~value)
+    in
+    let vars =
+      List.map vars ~f:(fun (var, value) -> sprintf "%s=%S" var value)
+      |> String.concat ~sep:" "
+    in
+    printfn
+      "isatty=%-5b %-35s -> %b"
+      isatty
+      vars
+      (Ansi_color.supports_color env (lazy isatty))
+  in
+  List.iter [ false; true ] ~f:(fun isatty ->
+    List.iter
+      ~f:(test ~isatty)
+      [ []
+      ; [ "TERM", "dumb" ]
+      ; [ "NO_COLOR", "1" ]
+      ; [ "NO_COLOR", "0" ]
+      ; [ "NO_COLOR", "" ]
+      ; [ "FORCE_COLOR", "1" ]
+      ; [ "FORCE_COLOR", "0" ]
+      ; [ "FORCE_COLOR", "" ]
+      ; [ "NO_COLOR", "1"; "FORCE_COLOR", "1" ]
+      ; [ "TERM", "dumb"; "FORCE_COLOR", "1" ]
+      ; [ "CLICOLOR", "0" ]
+      ; [ "CLICOLOR_FORCE", "1" ]
+      ; [ "CLICOLOR_FORCE", "0" ]
+      ; [ "CLICOLOR_FORCE", "" ]
+      ; [ "NO_COLOR", "1"; "CLICOLOR_FORCE", "1" ]
+      ; [ "FORCE_COLOR", "1"; "CLICOLOR_FORCE", "0" ]
+      ; [ "FORCE_COLOR", ""; "CLICOLOR_FORCE", "1" ]
+      ]);
+  [%expect
+    {|
+    isatty=false                                     -> false
+    isatty=false TERM="dumb"                         -> false
+    isatty=false NO_COLOR="1"                        -> false
+    isatty=false NO_COLOR="0"                        -> false
+    isatty=false NO_COLOR=""                         -> false
+    isatty=false FORCE_COLOR="1"                     -> true
+    isatty=false FORCE_COLOR="0"                     -> true
+    isatty=false FORCE_COLOR=""                      -> false
+    isatty=false NO_COLOR="1" FORCE_COLOR="1"        -> true
+    isatty=false TERM="dumb" FORCE_COLOR="1"         -> true
+    isatty=false CLICOLOR="0"                        -> false
+    isatty=false CLICOLOR_FORCE="1"                  -> true
+    isatty=false CLICOLOR_FORCE="0"                  -> false
+    isatty=false CLICOLOR_FORCE=""                   -> false
+    isatty=false NO_COLOR="1" CLICOLOR_FORCE="1"     -> true
+    isatty=false FORCE_COLOR="1" CLICOLOR_FORCE="0"  -> true
+    isatty=false FORCE_COLOR="" CLICOLOR_FORCE="1"   -> false
+    isatty=true                                      -> true
+    isatty=true  TERM="dumb"                         -> false
+    isatty=true  NO_COLOR="1"                        -> false
+    isatty=true  NO_COLOR="0"                        -> false
+    isatty=true  NO_COLOR=""                         -> true
+    isatty=true  FORCE_COLOR="1"                     -> true
+    isatty=true  FORCE_COLOR="0"                     -> true
+    isatty=true  FORCE_COLOR=""                      -> true
+    isatty=true  NO_COLOR="1" FORCE_COLOR="1"        -> true
+    isatty=true  TERM="dumb" FORCE_COLOR="1"         -> true
+    isatty=true  CLICOLOR="0"                        -> true
+    isatty=true  CLICOLOR_FORCE="1"                  -> true
+    isatty=true  CLICOLOR_FORCE="0"                  -> true
+    isatty=true  CLICOLOR_FORCE=""                   -> true
+    isatty=true  NO_COLOR="1" CLICOLOR_FORCE="1"     -> true
+    isatty=true  FORCE_COLOR="1" CLICOLOR_FORCE="0"  -> true
+    isatty=true  FORCE_COLOR="" CLICOLOR_FORCE="1"   -> true
+    |}]
+;;

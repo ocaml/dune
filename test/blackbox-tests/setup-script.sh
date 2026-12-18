@@ -1,3 +1,8 @@
+# The root dune file sets FORCE_COLOR to the empty string to work around
+# #6607. Some programs, such as node, still consider it set. Also unset
+# CLICOLOR_FORCE, which dune still reads when FORCE_COLOR is unset.
+unset FORCE_COLOR CLICOLOR_FORCE
+
 jq() {
   command jq -L"$INSIDE_DUNE"/test/blackbox-tests "$@"
 }

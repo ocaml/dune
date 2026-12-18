@@ -469,26 +469,34 @@ module Style = struct
   ;;
 end
 
-let supports_color isatty =
+let supports_color env isatty =
   let is_smart =
-    match Env.(get initial (Var.of_string "TERM")) with
+    match Env.(get env (Var.of_string "TERM")) with
     | Some "dumb" -> false
     | _ -> true
-  and clicolor =
-    match Env.(get initial (Var.of_string "CLICOLOR")) with
-    | Some "0" -> false
-    | _ -> true
-  and clicolor_force =
-    match Env.(get initial (Var.of_string "CLICOLOR_FORCE")) with
-    | None | Some "0" -> false
-    | _ -> true
+  and no_color =
+    match Env.(get env (Var.of_string "NO_COLOR")) with
+    | None | Some "" -> false
+    | Some _ -> true
+  and force_color =
+    match Env.(get env (Var.of_string "FORCE_COLOR")) with
+    | Some "" -> false
+    | Some _ -> true
+    | None ->
+      (* Deprecated alias of FORCE_COLOR *)
+      (match Env.(get env (Var.of_string "CLICOLOR_FORCE")) with
+       | None | Some "" | Some "0" -> false
+       | Some _ -> true)
   in
-  clicolor_force || (is_smart && clicolor && Lazy.force isatty)
+  force_color || ((not no_color) && is_smart && Lazy.force isatty)
 ;;
 
-let stdout_supports_color = lazy (supports_color (lazy (Unix.isatty Unix.stdout)))
+let stdout_supports_color =
+  lazy (supports_color Env.initial (lazy (Unix.isatty Unix.stdout)))
+;;
+
 let output_is_a_tty = lazy (Unix.isatty Unix.stderr)
-let stderr_supports_color = lazy (supports_color output_is_a_tty)
+let stderr_supports_color = lazy (supports_color Env.initial output_is_a_tty)
 
 let rec tag_handler buf current_styles ppf (styles : Style.t list) pp =
   Format.pp_print_as

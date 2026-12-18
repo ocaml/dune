@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797613329353,
+  "lastUpdate": 1797613518511,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523597,6 +523597,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4928995222333334,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8848be3766e03913014a176f2ba9fb43cc3c736",
+          "message": "fix(rpc): resolve diagnostic locations from workspace root (#18294)\n\nAcross Dune, User_message.t.loc paths (such as Rule.loc attached in\nBuild_system.execute_rule_action) are relative to Path.root, while\nCompound_user_error.parse_output already resolves compiler output\nagainst\ndir and converts it to an absolute path. Resolve relative diagnostic\nlocations against Path.root instead of Build_system_error.dir so\nsubdirectory rule locations are not double-prefixed (while keeping\nDiagnostic.directory derived from dir).\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T00:46:39+08:00",
+          "tree_id": "5d6f0bb654a01724d0fb67054d5f77dda1526949",
+          "url": "https://github.com/ocaml/dune/commit/d8848be3766e03913014a176f2ba9fb43cc3c736"
+        },
+        "date": 1797613518090,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 37.17379688646667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3560041245866667,
             "unit": "seconds"
           }
         ]

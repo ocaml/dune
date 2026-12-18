@@ -1,12 +1,12 @@
 open Stdune
-include module type of Dune_threaded_console_intf
-
-(** [make ~frames_per_second (module T)] is a backend that renders the user interface in a
-    separate thread. The module [T] must implement the [Threaded] interface. There are
-    special functions included to handle various functions of a user interface.
-
-    The [frames_per_second] argument controls how often the user interface is updated. *)
-val make : frames_per_second:int -> (module S) -> Console.Backend.t
 
 (** Threaded variant of [Console.Backend.progress]. *)
 val progress : frames_per_second:int -> Console.Backend.t
+
+module For_tests : sig
+  val make
+    :  frames_per_second:int
+    -> sleep:(Time.Span.t -> unit)
+    -> Console.Backend.t
+    -> Console.Backend.t
+end

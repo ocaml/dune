@@ -247,21 +247,21 @@ let%expect_test "threaded console handles terminal signals in the console thread
         (terminal_signals_are_blocked terminal_signals_in_mask);
       let module Test_console = struct
         let start () = ()
-        let render (_ : Dune_threaded_console.state) = ()
-
-        let handle_user_events ~now ~time_budget:_ (_ : Mutex.t) _ =
-          observe_from_console_thread ();
-          Unix.sleepf 0.01;
-          now
-        ;;
-
+        let set_status_line _ = ()
+        let print_user_message _ = ()
+        let print_if_no_status_line _ = ()
         let reset () = ()
         let reset_flush_history () = ()
         let finish () = ()
       end
       in
       Console.Backend.set
-        (Dune_threaded_console.make ~frames_per_second:60 (module Test_console));
+        (Dune_threaded_console.For_tests.make
+           ~frames_per_second:60
+           ~sleep:(fun _ ->
+             observe_from_console_thread ();
+             Unix.sleepf 0.01)
+           (module Test_console));
       Printf.printf
         "main after start blocked: %b\n"
         (terminal_signals_are_blocked terminal_signals_in_mask);
@@ -284,40 +284,47 @@ let%expect_test "threaded console snapshots, status replacement and history rese
   let events = ref 0 in
   let resets = ref 0
   and history_resets = ref 0 in
-  let final_render = ref false
+  let finishing = ref false
+  and final_render = ref false
   and finishes = ref 0 in
+  let current_messages = ref [] in
   let module Recording_console = struct
     let start () = ()
 
-    let render (state : Dune_threaded_console.state) =
+    let print_user_message message =
+      current_messages
+      := (User_message.to_string message |> String.trim) :: !current_messages
+    ;;
+
+    let set_status_line status_line =
+      let messages = List.rev !current_messages in
+      current_messages := [];
       Mutex.protect observation_mutex (fun () ->
-        if state.finish_requested
+        if !finishing
         then final_render := true
         else
           Queue.push
             frames
-            ( List.map (Queue.to_list state.messages) ~f:(fun message ->
-                User_message.to_string message |> String.trim)
-            , Option.map state.status_line ~f:(Format.asprintf "%a" Pp.to_fmt) );
+            (messages, Option.map status_line ~f:(Format.asprintf "%a" Pp.to_fmt));
         Condition.broadcast observed)
     ;;
 
-    let handle_user_events ~now:_ ~time_budget:_ (_ : Mutex.t) _ =
-      Mutex.protect observation_mutex (fun () ->
-        incr events;
-        Condition.broadcast observed);
-      let byte = Bytes.create 1 in
-      ignore (Unix.read input byte 0 1 : int);
-      Time.now ()
-    ;;
-
+    let print_if_no_status_line _ = ()
     let reset () = incr resets
     let reset_flush_history () = incr history_resets
     let finish () = incr finishes
   end
   in
   let module Backend =
-    (val Dune_threaded_console.make ~frames_per_second:60 (module Recording_console))
+    (val Dune_threaded_console.For_tests.make
+           ~frames_per_second:60
+           ~sleep:(fun _ ->
+             Mutex.protect observation_mutex (fun () ->
+               incr events;
+               Condition.broadcast observed);
+             let byte = Bytes.create 1 in
+             ignore (Unix.read input byte 0 1 : int))
+           (module Recording_console))
   in
   let wait_for_frame count =
     Mutex.protect observation_mutex (fun () ->
@@ -329,6 +336,7 @@ let%expect_test "threaded console snapshots, status replacement and history rese
   Backend.start ();
   Exn.protect
     ~finally:(fun () ->
+      Mutex.protect observation_mutex (fun () -> finishing := true);
       Unix.close wakeup;
       Backend.finish ();
       Unix.close input)
@@ -372,8 +380,6 @@ let%expect_test "threaded console snapshots, status replacement and history rese
 
 type console_failure =
   | Fail_render
-  | Fail_events
-  | Fail_events_locked
   | Fail_finish
 
 let console_failure failure =
@@ -381,7 +387,6 @@ let console_failure failure =
   let observed = Condition.create () in
   let entered = ref false in
   let finishes = ref 0 in
-  let zero_budget = ref false in
   let enter () =
     Mutex.protect observation_mutex (fun () ->
       entered := true;
@@ -389,26 +394,15 @@ let console_failure failure =
   in
   let module Failing_console = struct
     let start () = ()
+    let print_user_message _ = ()
+    let print_if_no_status_line _ = ()
 
-    let render (_ : Dune_threaded_console.state) =
+    let set_status_line _ =
       match failure with
       | Fail_render ->
         enter ();
         failwith "intentional console render failure"
-      | _ -> ()
-    ;;
-
-    let handle_user_events ~now:_ ~time_budget mutex _ =
-      zero_budget := Poly.equal time_budget Time.Span.zero;
-      match failure with
-      | Fail_events ->
-        enter ();
-        failwith "intentional console event failure"
-      | Fail_events_locked ->
-        Mutex.lock mutex;
-        enter ();
-        failwith "intentional locked console event failure"
-      | Fail_render | Fail_finish -> Time.now ()
+      | Fail_finish -> ()
     ;;
 
     let reset () = ()
@@ -418,42 +412,31 @@ let console_failure failure =
       incr finishes;
       match failure with
       | Fail_finish -> failwith "intentional console cleanup failure"
-      | _ -> ()
+      | Fail_render -> ()
     ;;
   end
   in
   let module Backend =
-    (val Dune_threaded_console.make ~frames_per_second:max_int (module Failing_console))
+    (val Dune_threaded_console.For_tests.make
+           ~frames_per_second:max_int
+           ~sleep:(fun _ -> ())
+           (module Failing_console))
   in
   Backend.start ();
   (match failure with
    | Fail_finish -> ()
-   | Fail_render | Fail_events | Fail_events_locked ->
+   | Fail_render ->
      Mutex.protect observation_mutex (fun () ->
        while not !entered do
          Condition.wait observed observation_mutex
        done));
   Backend.finish ();
-  printfn "finish returned; cleanup calls: %d" !finishes;
-  match failure with
-  | Fail_events | Fail_events_locked -> printfn "zero frame budget: %b" !zero_budget
-  | Fail_render | Fail_finish -> ()
+  printfn "finish returned; cleanup calls: %d" !finishes
 ;;
 
 let%expect_test "threaded console finalizes after a rendering exception" =
   console_failure Fail_render;
   [%expect {| finish returned; cleanup calls: 1 |}]
-;;
-
-let%expect_test "threaded console reacquires the mutex after event failures" =
-  console_failure Fail_events;
-  console_failure Fail_events_locked;
-  [%expect
-    {|
-    finish returned; cleanup calls: 1
-    zero frame budget: true
-    finish returned; cleanup calls: 1
-    zero frame budget: true |}]
 ;;
 
 let%expect_test "threaded console survives an exception during cleanup" =

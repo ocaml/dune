@@ -2,7 +2,6 @@ module Metrics0 = Metrics
 open! Import
 module Metrics = Metrics0
 module Console = Console
-module Debug = Memo_debug
 module Event = Spec.Event
 include Fiber
 open Fiber.O
@@ -169,16 +168,7 @@ module Dep_node = struct
     Input.to_dyn node.input
   ;;
 
-  let to_dyn_without_state t =
-    Dyn.Tuple
-      [ String
-          (match t.spec.name with
-           | Some name -> name
-           | None -> "<unnamed>")
-      ; input_to_dyn t
-      ]
-  ;;
-
+  let to_dyn_without_state t = Dyn.Tuple [ String t.spec.name; input_to_dyn t ]
   let last_changed_at t = Run.Pair.last_changed_at t.runs
   let last_validated_at t = Run.Pair.last_validated_at t.runs
 
@@ -337,20 +327,6 @@ module Computation0 = struct
 
   let create () = { ivar = Fiber.Ivar.create (); dag_node = Lazy_dag_node.create () }
 end
-
-(* For debugging *)
-let _print_dep_node ?prefix (dep_node : _ Dep_node.t) =
-  let prefix =
-    match prefix with
-    | None -> ""
-    | Some prefix -> prefix ^ " "
-  in
-  (* Printing via [Console.print] leads to incorrectly interleaving messages
-     with the diagnostic [printf] output in [memoize_tests]. *)
-  if !Debug.verbose_diagnostics
-  then
-    Format.printf "%s%s\n" prefix (Dep_node.to_dyn_without_state dep_node |> Dyn.to_string)
-;;
 
 (* Has the node's [new_value] changed relative to its [old_value], according to
    the cutoff predicate? A fresh ([Uninitialized]) value always counts as

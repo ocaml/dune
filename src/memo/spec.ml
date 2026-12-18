@@ -66,7 +66,7 @@ end = struct
 end
 
 type ('i, 'o) t =
-  { name : string option
+  { name : string
   ; (* [witness] is [Some] only for named tables, which may be downcast to their
          input type via [as_instance_of]; it is [None] for lazy values, stack
          frames, and variables, avoiding a [Type_eq.Id.t] allocation per such cell.
@@ -81,13 +81,6 @@ type ('i, 'o) t =
 
 let create ~name ~input ~human_readable_description ~cutoff ?(witness = false) ?on_event f
   =
-  let name =
-    match name with
-    | None when !Memo_debug.track_locations_of_lazy_values ->
-      Option.map (Caller_id.get ~skip:[ __FILE__ ]) ~f:(fun loc ->
-        sprintf "lazy value created at %s" (Loc.to_file_colon_line loc))
-    | _ -> name
-  in
   { name
   ; input
   ; node_kind = Node_kind.create ~cutoff ~on_event

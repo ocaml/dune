@@ -12,7 +12,6 @@ end
 module Spec = Spec
 open Fiber.O
 module Console = Console
-module Debug = Memo_debug
 module Event = Spec.Event
 include Fiber
 
@@ -54,11 +53,6 @@ let () =
     Option.map dyn ~f:Dyn.to_string)
 ;;
 
-module To_open = struct
-  module Stack_frame = Stack_frame_with_state
-end
-
-open To_open
 include Parallel
 
 module Map (M : Map.S) = struct
@@ -66,20 +60,6 @@ module Map (M : Map.S) = struct
 
   let parallel_iter t ~f = parallel_iter (M.to_list t) ~f:(fun (key, data) -> f key data)
 end
-
-let pp_stack () =
-  let open Pp.O in
-  let+ stack = Call_stack.get_call_stack () in
-  Pp.vbox
-    (Pp.box (Pp.text "Memoized function stack:")
-     ++ Pp.cut
-     ++ Pp.chain stack ~f:(fun frame -> Dyn.pp (Stack_frame.to_dyn frame)))
-;;
-
-let dump_stack () =
-  let+ pp = pp_stack () in
-  Console.print [ pp ]
-;;
 
 module Stack_frame = struct
   include Dep_node.Packed
@@ -107,14 +87,7 @@ let create_with_cache
   : (i, o) Table.t
   =
   let spec =
-    Spec.create
-      ~name:(Some name)
-      ~witness:true
-      ~input
-      ~cutoff
-      ~human_readable_description
-      ?on_event
-      f
+    Spec.create ~name ~witness:true ~input ~cutoff ~human_readable_description ?on_event f
   in
   Caches.register ~invalidate:(fun () -> Invalidation.invalidate_store cache);
   { cache; spec }
@@ -281,17 +254,8 @@ end
 module Node = struct
   type ('i, 'o) t = ('i, 'o) Dep_node.t
 
-  let input (t : (_, _) t) = t.input
   let read = Exec.exec_dep_node
   let invalidate = Invalidation.invalidate_node
-
-  module Packed = struct
-    type 'o t = T : (_, 'o) Dep_node.t -> 'o t [@@unboxed]
-
-    let read (T node) = read node
-  end
-
-  let pack node = Packed.T node
 end
 
 let node = dep_node
@@ -299,9 +263,7 @@ let node = dep_node
 module Implicit_output = Implicit_output
 
 let node_staged ~name ~input f =
-  let spec =
-    Spec.create ~name:(Some name) ~input ~cutoff:None ~human_readable_description:None f
-  in
+  let spec = Spec.create ~name ~input ~cutoff:None ~human_readable_description:None f in
   Staged.stage (fun input -> make_dep_node ~spec ~input)
 ;;
 
@@ -311,13 +273,7 @@ let lazy_node ~name ?cutoff ?human_readable_description ?on_event f =
     Option.map human_readable_description ~f:(fun f () -> Some (f ()))
   in
   let spec =
-    Spec.create
-      ~name:(Some name)
-      ~input:(module Unit)
-      ~cutoff
-      ~human_readable_description
-      ?on_event
-      f
+    Spec.create ~name ~input:(module Unit) ~cutoff ~human_readable_description ?on_event f
   in
   make_dep_node ~spec ~input:()
 ;;
@@ -390,7 +346,7 @@ module For_tests = struct
       Some
         (Deps.For_debugging.to_dyn
            (fun (Dep_node.T dep) ->
-              Dyn.Tuple [ Dyn.option Dyn.string dep.spec.name; Dep_node.input_to_dyn dep ])
+              Dyn.Tuple [ Dyn.string dep.spec.name; Dep_node.input_to_dyn dep ])
            deps)
   ;;
 
@@ -456,7 +412,7 @@ module Var = struct
     let value = ref value in
     let spec =
       Spec.create
-        ~name:(Some name)
+        ~name
         ~input:(module Stdune.Unit)
         ~human_readable_description:None
         ~cutoff:None
@@ -479,9 +435,7 @@ module Var = struct
       Invalidation.empty
     | Some _ | None ->
       t.value := v;
-      Node.invalidate
-        t.node
-        ~reason:(Variable_changed (Stdune.Option.value_exn t.node.spec.name))
+      Node.invalidate t.node ~reason:(Variable_changed t.node.spec.name)
   ;;
 
   let read t = Node.read t.node
@@ -493,7 +447,7 @@ module Var = struct
        which is what invalidation acts on. *)
     let spec =
       Spec.create
-        ~name:(Some "Memo.Var.Unit")
+        ~name:"Memo.Var.Unit"
         ~input:(module Stdune.Unit)
         ~human_readable_description:None
         ~cutoff:None

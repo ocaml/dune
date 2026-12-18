@@ -13,7 +13,6 @@ end
 
 let () = init ()
 let printf = Printf.printf
-let () = Memo.Debug.check_invariants := true
 
 let print_metrics () =
   Memo.Metrics.assert_invariants ();
@@ -85,16 +84,14 @@ let%expect_test _ =
 
 let print_deps memo input =
   let open Dyn in
-  Memo.For_tests.get_deps memo input
-  |> option (list (pair (option string) Fun.id))
-  |> print_dyn
+  Memo.For_tests.get_deps memo input |> option (list (pair string Fun.id)) |> print_dyn
 ;;
 
 let%expect_test _ =
   print_deps mcomp "a";
   [%expect
     {|
-    Some [ (Some "some", "a"); (Some "another", "aa") ]
+    Some [ ("some", "a"); ("another", "aa") ]
   |}]
 ;;
 
@@ -167,7 +164,7 @@ let%expect_test _ =
     !stack
     |> List.map ~f:(fun st ->
       let open Dyn in
-      pair (option string) Fun.id (Memo.Stack_frame.name st, Memo.Stack_frame.input st))
+      pair string Fun.id (Memo.Stack_frame.name st, Memo.Stack_frame.input st))
     |> Dyn.list Fun.id
     |> print_dyn;
     [%expect
@@ -176,11 +173,7 @@ let%expect_test _ =
       - 1
       - 0
       4
-      [ (Some "cycle", 2)
-      ; (Some "cycle", 1)
-      ; (Some "cycle", 0)
-      ; (Some "cycle", 5)
-      ]
+      [ ("cycle", 2); ("cycle", 1); ("cycle", 0); ("cycle", 5) ]
     |}]
 ;;
 
@@ -280,7 +273,7 @@ struct
 
   let deps () =
     let open Dyn in
-    let conv = option (list (pair (option string) Fun.id)) in
+    let conv = option (list (pair string Fun.id)) in
     pair
       conv
       conv
@@ -314,8 +307,8 @@ let%expect_test _ =
   Builtin_lazy.deps () |> print_dyn;
   [%expect
     {|
-      (Some [ (Some "lazy_memo", "foo"); (Some "id", "lazy: foo") ],
-       Some [ (Some "lazy_memo", "foo"); (Some "id", "lazy: foo") ])
+      (Some [ ("lazy_memo", "foo"); ("id", "lazy: foo") ],
+       Some [ ("lazy_memo", "foo"); ("id", "lazy: foo") ])
     |}]
 ;;
 
@@ -338,8 +331,8 @@ let%expect_test _ =
   Memo_lazy.deps () |> print_dyn;
   [%expect
     {|
-    (Some [ (Some "lazy_memo", "foo"); (Some "test-lazy", ()) ],
-     Some [ (Some "lazy_memo", "foo"); (Some "test-lazy", ()) ])
+    (Some [ ("lazy_memo", "foo"); ("test-lazy", ()) ],
+     Some [ ("lazy_memo", "foo"); ("test-lazy", ()) ])
   |}]
 ;;
 
@@ -443,7 +436,7 @@ let%expect_test "fib linked list" =
   |}];
   (* Note that duplicate dependencies are not filtered out. *)
   print_deps memo 5;
-  [%expect {| Some [ (Some "fib", 4); (Some "fib", 4); (Some "fib", 3) ] |}];
+  [%expect {| Some [ ("fib", 4); ("fib", 4); ("fib", 3) ] |}];
   print_metrics ();
   [%expect
     {|

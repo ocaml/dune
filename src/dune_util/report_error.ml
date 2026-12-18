@@ -38,10 +38,7 @@ let format_debug_frame frame =
   let description =
     match Memo.Stack_frame.human_readable_description frame with
     | Some description -> description
-    | None ->
-      (match Memo.Stack_frame.name frame with
-       | Some name -> Pp.text name
-       | None -> Pp.text "<hidden stack frame>")
+    | None -> Pp.text (Memo.Stack_frame.name frame)
   in
   let input = Dyn.pp (Memo.Stack_frame.input frame) in
   Pp.box ~indent:2 Pp.O.(description ++ Pp.verbatim ":" ++ Pp.space ++ input)
@@ -253,11 +250,7 @@ let gen_report exn backtrace =
 
 let report { Exn_with_backtrace.exn; backtrace } = gen_report exn (Some backtrace)
 let report_exception exn = gen_report exn None
-
-let debug_backtraces b =
-  report_backtraces b;
-  Memo.Debug.track_locations_of_lazy_values := b
-;;
+let debug_backtraces b = report_backtraces b
 
 let user_message { Exn_with_backtrace.exn; backtrace = _ } =
   let exn, memo_stack = unwrap_memo_error exn in

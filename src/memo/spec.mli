@@ -17,7 +17,7 @@ module Node_kind : sig
 end
 
 type ('i, 'o) t =
-  { name : string option
+  { name : string
   ; (* [witness] is [Some] only for named tables, which may be downcast to their
          input type via [as_instance_of]; it is [None] for lazy values, stack
          frames, and variables, avoiding a [Type_eq.Id.t] allocation per such cell.
@@ -31,7 +31,7 @@ type ('i, 'o) t =
   }
 
 val create
-  :  name:string option
+  :  name:string
   -> input:(module Store_intf.Input with type t = 'a)
   -> human_readable_description:('a -> User_message.Style.t Pp.t option) option
   -> cutoff:('b -> 'b -> bool) option

@@ -1213,7 +1213,7 @@ let fallback_artifacts
     [ mods, libs ]
 ;;
 
-let lib_artifacts ctx _all index lib modules =
+let lib_artifacts ctx index lib modules =
   let info = Lib.info lib in
   let cm_kind : Lib_mode.Cm_kind.t =
     match
@@ -1413,7 +1413,7 @@ module Index_tree = struct
 end
 
 let index_info_of_pkg_def =
-  let f (sctx, _all, pkg_name) =
+  let f (sctx, pkg_name) =
     let* maps =
       let ctx = Super_context.context sctx in
       Valid.libs_maps ctx
@@ -1431,60 +1431,42 @@ let index_info_of_pkg_def =
     in
     [ pkg_index_info ]
   in
-  let module Input = struct
-    module Super_context = Super_context.As_memo_key
-
-    type t = Super_context.t * bool * Package.Name.t
-
-    let equal (c1, b1, n1) (c2, b2, n2) =
-      Super_context.equal c1 c2 && Package.Name.equal n1 n2 && b1 = b2
-    ;;
-
-    let hash (c, b, n) = Poly.hash (Super_context.hash c, b, Package.Name.hash n)
-
-    let to_dyn (c, b, n) =
-      Dyn.Tuple [ Super_context.to_dyn c; Dyn.bool b; Package.Name.to_dyn n ]
-    ;;
-  end
-  in
-  Memo.create "index_info_of_pkg" ~input:(module Input) f
+  Memo.create
+    "index_info_of_pkg"
+    ~input:(module Super_context.As_memo_key.And_package_name)
+    f
 ;;
 
-let index_info_of_pkg sctx all pkg_name =
-  Memo.exec index_info_of_pkg_def (sctx, all, pkg_name)
-;;
+let index_info_of_pkg sctx pkg_name = Memo.exec index_info_of_pkg_def (sctx, pkg_name)
 
 let index_info_of_lib_def =
   let module Input = struct
     module Super_context = Super_context.As_memo_key
 
-    type t = Super_context.t * bool * Lib.t * Package.Name.t option
+    type t = Super_context.t * Lib.t * Package.Name.t option
 
-    let equal (c1, b1, l1, p1) (c2, b2, l2, p2) =
+    let equal (c1, l1, p1) (c2, l2, p2) =
       Super_context.equal c1 c2
-      && b1 = b2
       && Lib.equal l1 l2
       && Option.equal Package.Name.equal p1 p2
     ;;
 
-    let hash (c, b, l, p) =
-      Poly.hash (Super_context.hash c, b, Lib.hash l, Option.map p ~f:Package.Name.hash)
+    let hash (c, l, p) =
+      Poly.hash (Super_context.hash c, Lib.hash l, Option.map p ~f:Package.Name.hash)
     ;;
 
     let repr =
-      Repr.view
-        Repr.(
-          pair
-            (abstract Super_context.to_dyn)
-            (triple bool (abstract Lib.to_dyn) (option (abstract Package.Name.to_dyn))))
-        ~to_:(fun (c, b, l, p) -> c, (b, l, p))
+      Repr.triple
+        (Repr.abstract Super_context.to_dyn)
+        (Repr.abstract Lib.to_dyn)
+        (Repr.option (Repr.abstract Package.Name.to_dyn))
     ;;
 
     let to_dyn = Repr.to_dyn repr
   end
   in
   let f : Input.t -> _ =
-    fun (sctx, all, lib, package) ->
+    fun (sctx, lib, package) ->
     let ctx = Super_context.context sctx in
     let* maps = Valid.libs_maps ctx in
     let index =
@@ -1500,7 +1482,7 @@ let index_info_of_lib_def =
       in
       let+ modules = Dir_contents.modules_of_lib sctx (lib :> Lib.t) ~for_:for_merlin in
       match modules with
-      | Some m -> lib_artifacts ctx all index (lib :> Lib.t) m
+      | Some m -> lib_artifacts ctx index (lib :> Lib.t) m
       | None ->
         (* Note this shouldn't happen as we've filtered out libs
            without a [Modules.t] in the classification stage. *)
@@ -1544,8 +1526,8 @@ let index_info_of_lib_def =
   Memo.create "index_info_of_lib" ~input:(module Input) f
 ;;
 
-let index_info_of_lib sctx all ~package lib =
-  Memo.exec index_info_of_lib_def (sctx, all, lib, package)
+let index_info_of_lib sctx ~package lib =
+  Memo.exec index_info_of_lib_def (sctx, lib, package)
 ;;
 
 let index_info_of_external_fallback_def =
@@ -1759,27 +1741,27 @@ let toplevel_index_contents t =
 ;;
 
 (* Here we construct the tree of all items that will end up being documented. *)
-let full_tree sctx ~all =
+let full_tree sctx =
   let ctx = Super_context.context sctx in
   let* categorized = Valid.get_categorized ctx in
   let indexes =
     let indexes =
       Package.Name.Set.fold categorized.packages ~init:(Memo.return []) ~f:(fun pkg acc ->
         let* acc = acc in
-        let+ ii = index_info_of_pkg sctx all pkg in
+        let+ ii = index_info_of_pkg sctx pkg in
         List.rev_append ii acc)
     in
     Lib_name.Map.fold ~init:indexes categorized.local ~f:(fun lib acc ->
       let* acc = acc in
       let package = Lib_info.package (Lib.Local.info lib) in
-      let+ ii = index_info_of_lib sctx all ~package (lib :> Lib.t) in
+      let+ ii = index_info_of_lib sctx ~package (lib :> Lib.t) in
       List.rev_append ii acc)
   in
   Ext_loc_map.foldi ~init:indexes categorized.externals ~f:(fun loc ty acc ->
     let* acc = acc in
     match ty with
     | Dune_with_modules (pkg, lib) ->
-      let+ ii = index_info_of_lib sctx all ~package:(Some pkg) lib in
+      let+ ii = index_info_of_lib sctx ~package:(Some pkg) lib in
       List.rev_append ii acc
     | Fallback fallback ->
       let+ ii =
@@ -1920,12 +1902,12 @@ let hierarchical_odoc_rules sctx ~all tree =
 
 (* And finally the rules to drive all of the above. *)
 let setup_all_index_rules sctx ~all =
-  let+ () = full_tree sctx ~all >>= hierarchical_index_rules sctx ~all in
+  let+ () = full_tree sctx >>= hierarchical_index_rules sctx ~all in
   []
 ;;
 
 let setup_odoc_rules sctx ~all =
-  let+ () = full_tree sctx ~all >>= hierarchical_odoc_rules sctx ~all in
+  let+ () = full_tree sctx >>= hierarchical_odoc_rules sctx ~all in
   []
 ;;
 
@@ -1936,7 +1918,7 @@ let static_html_rule ctx ~all:_ =
 
 let setup_all_html_rules sctx ~all =
   let ctx = Super_context.context sctx in
-  let* tree = full_tree sctx ~all in
+  let* tree = full_tree sctx in
   let* search_db =
     let dir = Index.html_dir ctx [] in
     let external_odocls, odocls =

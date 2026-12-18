@@ -270,15 +270,25 @@ let run_action s (action : Monitor_state.Action.t) =
           | None -> ()
           | Some Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
             toast Info (Printf.sprintf "Build succeeded: %s." label_targets)
-          | Some (Failure []) ->
-            toast Error (Printf.sprintf "Build failed: %s." label_targets)
           | Some (Failure errs) ->
-            toast
-              Error
-              (Printf.sprintf
-                 "Build failed (%d error(s)): %s."
-                 (List.length errs)
-                 label_targets))
+            let error_count =
+              List.fold_left
+                errs
+                ~init:0
+                ~f:(fun count { Dune_rpc.Private.Compound_user_error.severity; _ } ->
+                  match severity with
+                  | Error -> count + 1
+                  | Warning -> count)
+            in
+            if error_count = 0
+            then toast Error (Printf.sprintf "Build failed: %s." label_targets)
+            else
+              toast
+                Error
+                (Printf.sprintf
+                   "Build failed (%d error(s)): %s."
+                   error_count
+                   label_targets))
        | Promote_files [] ->
          toast Error "No promotable files for selected diagnostic.";
          Lwt.return_unit

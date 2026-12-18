@@ -1511,8 +1511,8 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
     toast: info:Build succeeded: @@child/probe @child/probe @_build/default/child/probe.
     toast: info:Build succeeded: @semi;quote"slash\%{name} (alias probe) (file @literal).
     toast: error:Build failed (1 error(s)): bad.exe.
-    toast: error:Build failed (2 error(s)): mixed.exe.
-    toast: error:Build failed (1 error(s)): warn.exe.
+    toast: error:Build failed (1 error(s)): mixed.exe.
+    toast: error:Build failed: warn.exe.
     unsupported received count: 0
     unsupported toast: error:Build unsupported |}]
 ;;

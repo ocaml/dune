@@ -831,6 +831,13 @@ let waiting_for_file_system_changes ~completed_suffix message =
     Pp.seq message (Pp.verbatim (", waiting for filesystem changes... " ^ suffix))
 ;;
 
+let error_diagnostic_count diagnostics =
+  Diagnostic_id.Map.fold diagnostics ~init:0 ~f:(fun { Diagnostic.severity; _ } count ->
+    match severity with
+    | Some Error | None -> count + 1
+    | Some Warning -> count)
+;;
+
 let had_errors count =
   match count with
   | 0 -> Pp.verbatim "Build failed"
@@ -967,7 +974,7 @@ let status_pp t =
     ~animate_waiting:true
     ~connection
     ~progress:progress.current
-    ~diagnostic_count:(Diagnostic_id.Map.cardinal diagnostics)
+    ~diagnostic_count:(error_diagnostic_count diagnostics)
     ~job_count:(Job_id_map.cardinal jobs)
     ~workspace_count:(List.length workspaces)
     ~last_completed:progress.last_completed
@@ -992,7 +999,7 @@ let format_status_plain t =
     ~animate_waiting:false
     ~connection:(Lwd.peek t.connection)
     ~progress:(Lwd.peek t.progress).current
-    ~diagnostic_count:(Diagnostic_id.Map.cardinal (Lwd.peek t.diagnostics))
+    ~diagnostic_count:(error_diagnostic_count (Lwd.peek t.diagnostics))
     ~job_count:(Job_id_map.cardinal (Lwd.peek t.jobs))
     ~workspace_count:0
     ~last_completed:None

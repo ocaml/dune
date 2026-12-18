@@ -165,10 +165,10 @@ let clear () =
     | Unix.Unix_error ((ENOENT | ENOTEMPTY), _, _) -> ()
   in
   let rm_rf_all versions dir =
-    List.iter versions ~f:(fun version ->
-      let dir = Lazy.force (dir version) in
-      rm_rf dir;
-      Option.iter ~f:rmdir (Path.parent dir))
+    List.iter versions ~f:(fun version -> rm_rf (Lazy.force (dir version)));
+    match versions with
+    | [] -> ()
+    | version :: _ -> Option.iter ~f:rmdir (Path.parent (Lazy.force (dir version)))
   in
   rm_rf_all Version.Metadata.all Layout.Versioned.metadata_storage_dir;
   rm_rf_all Version.File.all Layout.Versioned.file_storage_dir;

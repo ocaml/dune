@@ -87,7 +87,7 @@ end
    We hit the "Too many links" error because we store a lot of empty files in
    the cache, which all get deduplicated into the same cache entry. This
    function essentially deletes the "overlinked" entry from the cache, creating
-   a fresh copy with the 0 link count. This leads to some duplication but it's
+   a fresh copy with a link count of 1. This leads to some duplication but it's
    negligible: we might store the empty file several times across all workspaces
    instead of just storing it once.
 
@@ -294,6 +294,8 @@ module File_restore = struct
        raise_notrace (E (Error (Failure "cache entry is a directory")))
      | Error `Dst_is_a_dir -> raise_notrace (E (Error (Failure "target is a directory")))
      | Error (`Src_error exn | `Other exn) -> raise_notrace (E (Error exn)));
+    (* Refresh [src]'s ctime via a no-op chmod so copy-mode trimming keeps
+       recently restored entries. *)
     let src = Path.to_string src in
     match Unix.stat src with
     | exception Unix.Unix_error _ -> ()
@@ -548,7 +550,7 @@ let compute_target_digests_or_raise_error ~loc ~produced_targets
     (match missing, errors with
      | [], [] ->
        (* This is impossible because [errors] is non-empty and [List.partition_map]
-          on a non empty list should also return at least one least that isn't empty.
+          on a non empty list should also return at least one list that isn't empty.
           Unfortunately, the type of such a [Nonempty_list.partition_map] would be
           rather awkward. *)
        Code_error.raise

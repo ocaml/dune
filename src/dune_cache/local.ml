@@ -106,7 +106,7 @@ module Artifacts = struct
     type t =
       { (* The entries are listed in the same order that they were provided when
            storing artifacts in the cache. We keep the order to avoid confusion
-           even though sorting the entres is tempting. *)
+           even though sorting the entries is tempting. *)
         entries : Metadata_entry.t list
       }
 

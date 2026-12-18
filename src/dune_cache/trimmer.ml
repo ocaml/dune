@@ -109,7 +109,7 @@ let unused_files_size files =
 
 (* Dune uses [ctime] to prioritise entries for deletion. How does this work?
 
-   - In the [Hardlink] mode, an entry to become unused when it loses the last
+   - In the [Hardlink] mode, an entry becomes unused when it loses the last
      hard link that points to it from a build directory. When this happens, the
      entry's [ctime] is modified. This means that the trimmer will start deleting
      entries starting from the one that became unused first.

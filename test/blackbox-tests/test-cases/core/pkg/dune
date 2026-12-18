@@ -157,4 +157,4 @@
 
 (cram
  (deps %{bin:curl} %{bin:sha256sum} %{bin:tar})
- (applies_to extra-source-mirror.t))
+ (applies_to extra-source-mirror.t opam-source-subpath.t))

@@ -63,6 +63,8 @@ module Local : sig
 
   include Path_intf.With_loc with type t := t
 
+  val parse_string_result : string -> (t, [ `Outside_the_workspace ]) result
+
   module L : sig
     val relative : ?error_loc:Loc0.t -> t -> string list -> t
   end

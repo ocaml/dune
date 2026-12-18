@@ -52,17 +52,6 @@ let restore_file_content path : string Restore_result.t =
   | Error (`Other e) -> Error e
 ;;
 
-let restore_metadata_file file ~of_sexp : _ Restore_result.t =
-  restore_file_content file
-  |> Restore_result.bind ~f:(fun content ->
-    match Csexp.parse_string content with
-    | Error (_offset, msg) -> Error (Failure msg)
-    | Ok sexp ->
-      (match of_sexp sexp with
-       | Ok content -> Restored content
-       | Error e -> Error e))
-;;
-
 module Artifacts = struct
   module Metadata_entry = struct
     type t =
@@ -143,6 +132,12 @@ module Artifacts = struct
       | _ -> Error (Failure "Cannot parse cache metadata")
     ;;
 
+    let parse content =
+      match Csexp.parse_string content with
+      | Error (_offset, msg) -> Error (Failure msg)
+      | Ok sexp -> of_sexp sexp
+    ;;
+
     module Matches_existing_query = struct
       type t =
         | Match
@@ -150,24 +145,27 @@ module Artifacts = struct
     end
 
     let matches_existing_entry t ~existing_content : Matches_existing_query.t =
-      match Csexp.parse_string existing_content with
+      match parse existing_content with
       | Error _ -> Mismatch (Atom "Malformed value in cache")
-      | Ok sexp ->
-        (match of_sexp sexp with
-         | Error _ -> Mismatch (Atom "Malformed value in cache")
-         | Ok existing ->
-           (match List.equal Metadata_entry.equal t.entries existing.entries with
-            | true -> Match
-            | false ->
-              Mismatch
-                (Sexp.record
-                   [ ( "in_cache"
-                     , Sexp.List (List.map ~f:Metadata_entry.to_sexp existing.entries) )
-                   ; "computed", Sexp.List (List.map ~f:Metadata_entry.to_sexp t.entries)
-                   ])))
+      | Ok existing ->
+        (match List.equal Metadata_entry.equal t.entries existing.entries with
+         | true -> Match
+         | false ->
+           Mismatch
+             (Sexp.record
+                [ ( "in_cache"
+                  , Sexp.List (List.map ~f:Metadata_entry.to_sexp existing.entries) )
+                ; "computed", Sexp.List (List.map ~f:Metadata_entry.to_sexp t.entries)
+                ]))
     ;;
 
-    let load path = restore_metadata_file path ~of_sexp
+    let load path : t Restore_result.t =
+      restore_file_content path
+      |> Restore_result.bind ~f:(fun content ->
+        match parse content with
+        | Ok content -> Restored content
+        | Error e -> Error e)
+    ;;
 
     let store entries ~mode ~rule_digest : Store_result.t =
       let metadata = { entries } in
@@ -202,9 +200,7 @@ module Artifacts = struct
     ;;
 
     let restore ~rule_digest =
-      Layout.metadata_path ~rule_or_action_digest:rule_digest
-      |> Lazy.force
-      |> restore_metadata_file ~of_sexp
+      Layout.metadata_path ~rule_or_action_digest:rule_digest |> Lazy.force |> load
     ;;
   end
 
@@ -216,9 +212,7 @@ end
 
 module Metadata = struct
   let restore ~metadata_path ~rule_or_action_digest =
-    metadata_path ~rule_or_action_digest
-    |> Lazy.force
-    |> restore_metadata_file ~of_sexp:Artifacts.Metadata_file.of_sexp
+    metadata_path ~rule_or_action_digest |> Lazy.force |> Artifacts.Metadata_file.load
   ;;
 
   module Versioned = struct

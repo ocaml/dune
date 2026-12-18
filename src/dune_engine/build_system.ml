@@ -149,10 +149,13 @@ module State = struct
   let reset_errors () = Svar.write errors Error.Set.empty
 
   let add_errors error_list =
-    update_build_progress_exn ~f:(fun p ->
-      { p with number_of_rules_failed = p.number_of_rules_failed + 1 });
-    List.fold_left error_list ~init:(Svar.read errors) ~f:Error.Set.add
-    |> Svar.write errors
+    match error_list with
+    | [] -> Fiber.return ()
+    | _ :: _ ->
+      update_build_progress_exn ~f:(fun p ->
+        { p with number_of_rules_failed = p.number_of_rules_failed + 1 });
+      List.fold_left error_list ~init:(Svar.read errors) ~f:Error.Set.add
+      |> Svar.write errors
   ;;
 end
 

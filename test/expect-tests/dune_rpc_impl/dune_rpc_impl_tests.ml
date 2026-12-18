@@ -83,13 +83,14 @@ let%expect_test "serialize and deserialize error message with location" =
   let message = User_error.make ~loc [ Pp.verbatim "An error with location!" ] in
   test_plain ~dir message;
   test_dyn ~dir message;
+  scrub [%expect.output];
   [%expect
     {|
     ---- Original ----
     File "Bar", line 1, characters 2-3:
     Error: An error with location!
     ------- RPC ------
-    File "/Foo/Bar", line 1, characters 2-3:
+    File "TEST/Bar", line 1, characters 2-3:
     Error: An error with location!
     ---- Original ----
     Vbox
@@ -116,7 +117,11 @@ let%expect_test "serialize and deserialize error message with location" =
          (Nop,
           [ Seq
               (Box
-                 (0, Tag (Loc, Text "File \"/Foo/Bar\", line 1, characters 2-3:")),
+                 (0,
+                  Tag
+                    (Loc,
+                     Text
+                       "File \"TEST/Bar\", line 1, characters 2-3:")),
                Break (("", 0, ""), ("", 0, "")))
           ; Seq
               (Box
@@ -270,7 +275,7 @@ let%expect_test "diagnostic location in subdirectory" =
   let loc = Stdune.Loc.of_pos ("sub/dune", 1, 0, 5) in
   print_diagnostic_loc ~dir loc;
   scrub [%expect.output];
-  [%expect {| Some TEST/sub/sub/dune |}]
+  [%expect {| Some TEST/sub/dune |}]
 ;;
 
 let%expect_test "diagnostic location with .. prefix" =
@@ -349,10 +354,10 @@ let%expect_test "User_error context, Loc.none, and memo stack over RPC" =
   [%expect
     {|
     --- alt context with Loc.none and memo stack ---
-    File "TEST/sub/<none>", line 1, characters 0-0:
+    File "TEST/<none>", line 1, characters 0-0:
     Error: Something failed
     --- compound error in alt context with Loc.none ---
-    File "TEST/sub/<none>", line 1, characters 0-0:
+    File "TEST/<none>", line 1, characters 0-0:
     Error: Compound failure
     --- default context suppresses Context header ---
     Error: Default failure

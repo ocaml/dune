@@ -185,17 +185,13 @@ module Io : sig
 
   include Watcher
 
-  val fd : t -> Unix.file_descr
+  val fd : t -> Fd.t
 
   (** [modify t events] changes the watched event set of [t]. [t] must not be
       active. *)
   val modify : t -> Event.Set.t -> unit
 
-  val create
-    :  (t -> Unix.file_descr -> Event.Set.t -> unit)
-    -> Unix.file_descr
-    -> Event.Set.t
-    -> t
+  val create : (t -> Fd.t -> Event.Set.t -> unit) -> Fd.t -> Event.Set.t -> t
 end
 
 module Timer : sig

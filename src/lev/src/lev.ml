@@ -298,17 +298,29 @@ module Io = struct
   include Make_watcher ()
 
   external destroy : t -> unit = "lev_io_destroy"
-  external fd : t -> Unix.file_descr = "lev_io_fd"
+  external fd : t -> Fd.t = "lev_io_fd"
   external modify : t -> Event.Set.t -> unit = "lev_io_modify"
 
   external create
-    :  (t -> Unix.file_descr -> Event.Set.t -> unit)
+    :  (t -> Fd.t -> Event.Set.t -> unit)
+    -> Fd.t
     -> Unix.file_descr
     -> Event.Set.t
     -> t
     = "lev_io_create"
 
+  let create cb fd events =
+    if Fd.is_closed fd then invalid_arg "Lev.Io.create: fd is closed";
+    create cb fd (Fd.unsafe_to_unix_file_descr fd) events
+  ;;
+
   external start : t -> Loop.t -> unit = "lev_io_start"
+
+  let start t loop =
+    if Fd.is_closed (fd t) then invalid_arg "Lev.Io.start: fd is closed";
+    start t loop
+  ;;
+
   external stop : t -> Loop.t -> unit = "lev_io_stop"
 end
 

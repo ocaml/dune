@@ -145,10 +145,7 @@ let service_ready_timers_locked t loop fills =
 let add_watcher_locked t loop fd ~read ~write =
   let events = Lev.Io.Event.Set.create ~read ~write () in
   let io =
-    Lev.Io.create
-      (fun _ _ ready -> t.ready_fds <- (fd, ready) :: t.ready_fds)
-      (Fd.unsafe_to_unix_file_descr fd)
-      events
+    Lev.Io.create (fun _ _ ready -> t.ready_fds <- (fd, ready) :: t.ready_fds) fd events
   in
   Lev.Io.start io loop;
   Table.add_exn t.watchers fd { io; events }

@@ -41,20 +41,22 @@ let%expect_test "child" =
 
 let%expect_test "read from pipe" =
   let r, w = Unix.pipe () in
-  Unix.set_nonblock r;
-  Unix.set_nonblock w;
+  let r = Fd.unsafe_of_unix_file_descr r in
+  let w = Fd.unsafe_of_unix_file_descr w in
+  Fd.set_nonblock r;
+  Fd.set_nonblock w;
   let loop = Loop.create () in
   let io_r =
     Io.create
       (fun io fd events ->
          let b = Bytes.make 1 '0' in
-         match Unix.read fd b 0 1 with
+         match Unix.read (Fd.unsafe_to_unix_file_descr fd) b 0 1 with
          | exception Unix.Unix_error (EAGAIN, _, _) -> ()
          | s ->
            assert (Io.Event.Set.mem events Read);
            assert (s = 1);
            printf "read char %s\n" (Bytes.to_string b);
-           Unix.close r;
+           Fd.close r;
            Io.stop io loop)
       r
       (Io.Event.Set.create ~read:true ())
@@ -63,9 +65,9 @@ let%expect_test "read from pipe" =
     Io.create
       (fun io fd events ->
          assert (Io.Event.Set.mem events Write);
-         ignore (Unix.write fd (Bytes.make 1 'c') 0 1);
+         ignore (Unix.write (Fd.unsafe_to_unix_file_descr fd) (Bytes.make 1 'c') 0 1);
          print_endline "written to pipe";
-         Unix.close w;
+         Fd.close w;
          Io.stop io loop)
       w
       (Io.Event.Set.create ~write:true ())
@@ -82,13 +84,14 @@ let%expect_test "read from pipe" =
 let%expect_test "read when write end closed" =
   let r, w = Unix.pipe ~cloexec:true () in
   Unix.close w;
-  Unix.set_nonblock r;
+  let r = Fd.unsafe_of_unix_file_descr r in
+  Fd.set_nonblock r;
   let loop = Loop.create ~flags:(Loop.Flag.Set.singleton (Backend Select)) () in
   let io_r =
     Io.create
       (fun io fd _events ->
          let b = Bytes.make 1 '0' in
-         match Unix.read fd b 0 1 with
+         match Unix.read (Fd.unsafe_to_unix_file_descr fd) b 0 1 with
          | exception Unix.Unix_error (EAGAIN, _, _) -> assert false
          | 0 ->
            Lev.Io.stop io loop;
@@ -107,13 +110,14 @@ let%expect_test "read when write end closed" =
 
 let%expect_test "watch a closed fd" =
   let r, w = Unix.pipe ~cloexec:true () in
-  Unix.set_nonblock r;
+  let r = Fd.unsafe_of_unix_file_descr r in
+  Fd.set_nonblock r;
   let loop = Loop.create ~flags:(Loop.Flag.Set.singleton (Backend Select)) () in
   let io_r =
     Io.create
       (fun io fd _events ->
          let b = Bytes.make 1 '0' in
-         match Unix.read fd b 0 1 with
+         match Unix.read (Fd.unsafe_to_unix_file_descr fd) b 0 1 with
          | exception Unix.Unix_error (EBADF, _, _) ->
            print_endline "received EBADF";
            Io.stop io loop
@@ -126,7 +130,7 @@ let%expect_test "watch a closed fd" =
     Check.create (fun check ->
       printf "closing after start\n";
       Unix.close w;
-      Unix.close r;
+      Fd.close r;
       Check.stop check loop)
   in
   Check.start check loop;
@@ -143,7 +147,8 @@ let%expect_test "watch a closed fd" =
 
 let%expect_test "closed fd revents only contain Read and Write bits" =
   let r, w = Unix.pipe ~cloexec:true () in
-  Unix.set_nonblock r;
+  let r = Fd.unsafe_of_unix_file_descr r in
+  Fd.set_nonblock r;
   let loop = Loop.create ~flags:(Loop.Flag.Set.singleton (Backend Select)) () in
   let expected = Io.Event.Set.create ~read:true ~write:true () in
   let io_r =
@@ -160,7 +165,7 @@ let%expect_test "closed fd revents only contain Read and Write bits" =
   let check =
     Check.create (fun check ->
       Unix.close w;
-      Unix.close r;
+      Fd.close r;
       Check.stop check loop)
   in
   Check.start check loop;
@@ -172,6 +177,7 @@ let%expect_test "closed fd revents only contain Read and Write bits" =
 
 let%expect_test "write to closed reader" =
   let r, w = Unix.pipe ~cloexec:true () in
+  let w = Fd.unsafe_of_unix_file_descr w in
   let loop = Loop.create ~flags:(Loop.Flag.Set.singleton (Backend Select)) () in
   let old_sigpipe = Sys.signal Sys.sigpipe Sys.Signal_ignore in
   Unix.close r;
@@ -179,7 +185,13 @@ let%expect_test "write to closed reader" =
     Io.create
       (fun io fd _ ->
          let bytes = Bytes.of_string "foobar" in
-         match Unix.single_write fd bytes 0 (Bytes.length bytes) with
+         match
+           Unix.single_write
+             (Fd.unsafe_to_unix_file_descr fd)
+             bytes
+             0
+             (Bytes.length bytes)
+         with
          | exception Unix.Unix_error (Unix.EPIPE, _, _) ->
            print_endline "received epipe";
            Io.stop io loop
@@ -195,19 +207,21 @@ let%expect_test "write to closed reader" =
 
 let%expect_test "modify io watcher and preserve watched fd" =
   let left, right = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
-  Unix.set_nonblock left;
-  Unix.set_nonblock right;
+  let left = Fd.unsafe_of_unix_file_descr left in
+  let right = Fd.unsafe_of_unix_file_descr right in
+  Fd.set_nonblock left;
+  Fd.set_nonblock right;
   let loop = Loop.create () in
   let io =
     Io.create
       (fun io fd events ->
-         assert (fd = left);
-         assert (Io.fd io = fd);
+         assert (Fd.equal fd left);
+         assert (Fd.equal (Io.fd io) fd);
          assert (Io.Event.Set.mem events Write);
          print_endline "write";
          Io.stop io loop;
-         Unix.close left;
-         Unix.close right;
+         Fd.close left;
+         Fd.close right;
          Io.destroy io)
       left
       (Io.Event.Set.create ~read:true ())
@@ -228,8 +242,10 @@ let%expect_test "modify io watcher and preserve watched fd" =
 
 let%expect_test "modify active io watcher is rejected" =
   let left, right = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
-  Unix.set_nonblock left;
-  Unix.set_nonblock right;
+  let left = Fd.unsafe_of_unix_file_descr left in
+  let right = Fd.unsafe_of_unix_file_descr right in
+  Fd.set_nonblock left;
+  Fd.set_nonblock right;
   let loop = Loop.create () in
   let io = Io.create (fun _ _ _ -> ()) left (Io.Event.Set.create ~read:true ()) in
   Io.start io loop;
@@ -240,9 +256,37 @@ let%expect_test "modify active io watcher is rejected" =
   Io.stop io loop;
   Io.destroy io;
   Loop.destroy loop;
-  Unix.close left;
-  Unix.close right;
+  Fd.close left;
+  Fd.close right;
   [%expect {| rejected active Io.modify |}]
+;;
+
+let%expect_test "io rejects closed Fd.t on create and start" =
+  let r, w = Unix.pipe ~cloexec:true () in
+  let r = Fd.unsafe_of_unix_file_descr r in
+  let w = Fd.unsafe_of_unix_file_descr w in
+  let loop = Loop.create () in
+  let events = Io.Event.Set.create ~read:true () in
+  let io = Io.create (fun _ _ _ -> ()) r events in
+  let hash_before = Stdlib.Hashtbl.hash io in
+  let tbl = Stdlib.Hashtbl.create 4 in
+  Stdlib.Hashtbl.add tbl io "kept";
+  Fd.close r;
+  assert (Stdlib.Hashtbl.hash io = hash_before);
+  assert (Stdlib.Hashtbl.find tbl io = "kept");
+  (match Io.create (fun _ _ _ -> ()) r events with
+   | _ -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "create: %s\n" msg);
+  (match Io.start io loop with
+   | () -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "start: %s\n" msg);
+  Io.destroy io;
+  Loop.destroy loop;
+  Fd.close w;
+  [%expect
+    {|
+    create: Lev.Io.create: fd is closed
+    start: Lev.Io.start: fd is closed |}]
 ;;
 
 let%expect_test "stat watcher reports updated file metadata" =

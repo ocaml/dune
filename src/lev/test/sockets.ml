@@ -22,23 +22,24 @@ let%expect_test "server & client" =
   in
   Lev.Async.start server_ready loop;
   let () =
-    let server_fd = socket () in
-    Unix.set_nonblock server_fd;
-    Unix.setsockopt server_fd Unix.SO_REUSEADDR true;
-    Unix.bind server_fd server_sockaddr;
-    Unix.listen server_fd 10;
-    client_sockaddr := Some (Unix.getsockname server_fd);
+    let server_raw = socket () in
+    Unix.set_nonblock server_raw;
+    Unix.setsockopt server_raw Unix.SO_REUSEADDR true;
+    Unix.bind server_raw server_sockaddr;
+    Unix.listen server_raw 10;
+    client_sockaddr := Some (Unix.getsockname server_raw);
+    let server_fd = Stdune.Fd.unsafe_of_unix_file_descr server_raw in
     print_endline "server: listening";
     Lev.Async.send server_ready loop;
     let io =
       Lev.Io.create
         (fun io _ _ ->
-           let client_fd, _sockaddr = Unix.accept ~cloexec:true server_fd in
+           let client_fd, _sockaddr = Unix.accept ~cloexec:true server_raw in
            print_endline "server: accepting client";
            Unix.close client_fd;
            print_endline "server: terminating";
            Lev.Io.stop io loop;
-           Unix.close server_fd;
+           Stdune.Fd.close server_fd;
            Lev.Io.destroy io)
         server_fd
         (Lev.Io.Event.Set.create ~read:true ())

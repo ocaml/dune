@@ -59,7 +59,7 @@ end
 type t =
   { fd : Fd.t
   ; mutex : Mutex.t
-  ; watch_table : (Inotify_watch.t, string) Table.t
+  ; watch_table : (Inotify_watch.t, String.Set.t) Table.t
   ; emit_events : Event.t list -> unit
   }
 
@@ -72,8 +72,13 @@ let add t path =
     let watch =
       Inotify.add_watch (Fd.unsafe_to_unix_file_descr t.fd) path select_events
     in
-    (* XXX why are we just overwriting existing watches? *)
-    Table.set t.watch_table watch path)
+    (* A directory may be watched under several names, such as its path in
+       the workspace and its absolute path. Inotify returns the same watch for
+       all of them, and its events are reported under each name. *)
+    let paths =
+      Table.find t.watch_table watch |> Option.value ~default:String.Set.empty
+    in
+    Table.set t.watch_table watch (String.Set.add paths path))
 ;;
 
 let process_raw_events t events =
@@ -98,13 +103,14 @@ let process_raw_events t events =
                   (String.concat_map ev_kinds ~sep:", " ~f:Inotify.string_of_event_kind)
               ];
             []
-          | Some path ->
-            let fn =
-              match fn with
-              | None -> path
-              | Some fn -> Filename.concat path fn
-            in
-            List.map ev_kinds ~f:(fun ev -> ev, trans_id, fn))))
+          | Some paths ->
+            List.concat_map (String.Set.to_list paths) ~f:(fun path ->
+              let fn =
+                match fn with
+                | None -> path
+                | Some fn -> Filename.concat path fn
+              in
+              List.map ev_kinds ~f:(fun ev -> ev, trans_id, fn)))))
   in
   let pending_mv, actions =
     List.fold_left
@@ -144,7 +150,7 @@ let%expect_test "inotify move cookies are local to one batch" =
   (* Feed batches directly so the kernel cannot coalesce two reads. *)
   let watch = Inotify.watch_of_int 1 in
   let watch_table = Table.create (module Inotify_watch) 1 in
-  Table.set watch_table watch "";
+  Table.set watch_table watch (String.Set.singleton "");
   let t =
     { fd = Fd.unsafe_of_unix_file_descr Unix.stdin
     ; mutex = Mutex.create ()
@@ -179,6 +185,41 @@ let%expect_test "inotify move cookies are local to one batch" =
     queue overflow
     moved Unknown -> b
     moved a -> b |}]
+;;
+
+let%expect_test "inotify events are reported under every name of a watch" =
+  let watch = Inotify.watch_of_int 1 in
+  let watch_table = Table.create (module Inotify_watch) 1 in
+  Table.set watch_table watch (String.Set.of_list [ "rel"; "/abs" ]);
+  let t =
+    { fd = Fd.unsafe_of_unix_file_descr Unix.stdin
+    ; mutex = Mutex.create ()
+    ; watch_table
+    ; emit_events = ignore
+    }
+  in
+  let process events =
+    process_raw_events t events
+    |> List.iter ~f:(fun event -> print_endline (Event.to_string event))
+  in
+  process [ watch, [ Inotify.Close_write ], 0l, Some "a" ];
+  [%expect
+    {|
+    modified /abs/a
+    modified rel/a
+    |}];
+  (* The names in a move may be paired up differently, but every old name is
+     reported as gone and every new one as created. *)
+  process
+    [ watch, [ Inotify.Moved_from ], 1l, Some "a"
+    ; watch, [ Inotify.Moved_to ], 1l, Some "b"
+    ];
+  [%expect
+    {|
+    moved /abs/a -> Unknown
+    moved rel/a -> /abs/b
+    moved Unknown -> rel/b
+    |}]
 ;;
 
 let pump_events t =

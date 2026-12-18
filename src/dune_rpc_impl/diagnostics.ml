@@ -3,12 +3,7 @@ module Diagnostic = Dune_rpc.Diagnostic
 module Compound_user_error = Dune_rpc.Compound_user_error
 
 let absolutize_paths ~dir (loc : Loc.t) =
-  let make_path name =
-    Path.to_absolute_filename
-      (if Filename.is_relative name
-       then Path.append_local dir (Path.Local.parse_string_exn ~loc name)
-       else Path.of_string name)
-  in
+  let make_path name = Path.to_absolute_filename (Path.relative dir name) in
   Loc.to_lexbuf_loc loc
   |> Lexbuf.Loc.map_pos ~f:(fun (pos : Lexing.position) ->
     { pos with pos_fname = make_path pos.pos_fname })

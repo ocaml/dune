@@ -436,7 +436,7 @@ let%expect_test "connect treats EINTR as in-progress instead of retrying" =
       Printf.printf "BUG: retried connect after EINTR (calls = %d)\n" !calls
     | Error _ -> assert false);
    Fiber.return ());
-  [%expect {| BUG: retried connect after EINTR (calls = 2) |}]
+  [%expect {| connected (calls = 1) |}]
 ;;
 
 let%expect_test "cancel armed timer" =

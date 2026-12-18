@@ -1,4 +1,4 @@
---ignore-promoted-rules should also ignore the ocamllex and ocamlyacc stanzas in
+--ignore-promoted-rules also ignores the ocamllex and ocamlyacc stanzas in
 promote mode, like a promoted rule.
 
   $ cat > dune-project << EOF
@@ -39,8 +39,5 @@ Remove the promoted files and build again with promoted rules ignored.
   $ rm lexer.ml parser.ml parser.mli
   $ dune build --ignore-promoted-rules
   $ find . -name '*.ml*' -not -path './_build/*' | sort
-  ./lexer.ml
   ./lexer.mll
-  ./parser.ml
-  ./parser.mli
   ./parser.mly

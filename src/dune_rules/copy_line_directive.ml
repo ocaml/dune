@@ -46,12 +46,25 @@ module DB = struct
       |> Path.Build.Map.map ~f:(List.sort ~compare:Path.Build.compare)
   ;;
 
-  let set ~src ~dst =
+  let set readers ~src ~dst =
     let t = Lazy.force t in
     let _, src = Path.Build.split_sandbox_root src in
     needs_dumping := true;
-    (* A destination can change sources without retaining its old mapping. *)
-    Path.Build.Table.set t dst src
+    let link ~src ~dst =
+      Path.Build.Table.set t dst src;
+      if Path.Build.Table.mem t src then Table.Multi.cons readers src dst
+    in
+    (* Preserve the old source of [dst] for earlier copies, unless they
+       have since been overwritten themselves. *)
+    (match Table.find readers dst with
+     | None -> ()
+     | Some copies ->
+       Table.remove readers dst;
+       let previous = Path.Build.Table.find_exn t dst in
+       List.iter copies ~f:(fun copy ->
+         if Path.Build.equal (Path.Build.Table.find_exn t copy) dst
+         then link ~src:previous ~dst:copy));
+    link ~src ~dst
   ;;
 
   let is_target { Targets.Validated.root; files; dirs } path =
@@ -61,28 +74,29 @@ module DB = struct
       Path.Build.is_descendant path ~of_:(Path.Build.relative_fname root dir))
   ;;
 
-  (* A sandbox path may be reused in a later watch build. *)
-  let temporary_copies =
+  (* Watch builds can reuse sandbox paths or rebuild a source without
+     rebuilding its readers. *)
+  let build_copies =
     let current = ref None in
     fun () ->
       let run = Option.map (Process.Build.get ()) ~f:Process.Build.run_id in
       match !current with
       | Some (id, t) when Option.equal Dune_engine.Run_id.equal id run -> t
       | _ ->
-        let t = Path.Build.Table.create 16 in
+        let t = Path.Build.Table.create 16, Table.create (module Path.Build) 16 in
         current := Some (run, t);
         t
   ;;
 
   let record { Action.metadata; _ } ~src ~dst =
+    let temps, readers = build_copies () in
     match Path.Build.split_sandbox_root dst, metadata.purpose with
     | (Some _, path), Build_job (Some targets) ->
-      let temps = temporary_copies () in
       let src = Path.Build.Table.find temps src |> Option.value ~default:src in
       if is_target targets path
-      then set ~src ~dst:path
+      then set readers ~src ~dst:path
       else Path.Build.Table.set temps dst src
-    | (_, dst), _ -> set ~src ~dst
+    | (_, dst), _ -> set readers ~src ~dst
   ;;
 end
 

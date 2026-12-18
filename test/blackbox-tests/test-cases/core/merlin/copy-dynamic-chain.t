@@ -18,3 +18,20 @@ The input selected at build time is itself produced by copy#.
    (UNIT_NAME foo)
   $ query_ocaml_merlin_pp intermediate.txt | grep UNIT_NAME
    (UNIT_NAME foo)
+
+Rebuilding just the intermediate in a later watch build preserves its
+link to foo.ml.
+
+  $ mv _build _previous
+  $ start_dune @idle
+  $ build .merlin-conf/lib-foo foo.ml
+  Success
+  $ echo 'let value = 43' > input.txt
+  $ with_timeout dune rpc flush-file-watcher --wait
+  $ build intermediate.txt
+  Success
+  $ stop_dune_quiet
+  $ tail -1 _build/default/intermediate.txt
+  let value = 43
+  $ query_ocaml_merlin_pp intermediate.txt | grep UNIT_NAME
+   (UNIT_NAME foo)

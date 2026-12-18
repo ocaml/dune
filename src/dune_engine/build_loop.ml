@@ -98,16 +98,26 @@ let build_timing_status (run_id : Run_id.t) ~goals ~build_duration ~action_durat
   | goals -> Pp.textf "%s [%d goals]" timing goals
 ;;
 
+let is_error_diagnostic error =
+  match Build_system_error.description error with
+  | `Exn _ -> true
+  | `Diagnostic { Compound_user_error.severity = Error; _ } -> true
+  | `Diagnostic { Compound_user_error.severity = Warning; _ } -> false
+;;
+
 let build_finish t (build_result : Build_outcome.t) =
   let message =
     match build_result with
     | Success -> Pp.tag User_message.Style.Success (Pp.verbatim "Success")
     | Failure _ ->
+      let error_count =
+        Fiber.Svar.read Build_system.errors
+        |> Build_system_error.Set.current
+        |> Build_system_error.Id.Map.fold ~init:0 ~f:(fun error count ->
+          if is_error_diagnostic error then count + 1 else count)
+      in
       let failure_message =
-        match
-          Build_system_error.(
-            Id.Map.cardinal (Set.current (Fiber.Svar.read Build_system.errors)))
-        with
+        match error_count with
         | 1 -> Pp.textf "Had 1 error"
         | n -> Pp.textf "Had %d errors" n
       in

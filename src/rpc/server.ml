@@ -105,6 +105,11 @@ module Session = struct
   type chan = Chan : 's chan' -> chan
 
   module Stage1 = struct
+    type poller =
+      { poller : Long_poll.Poller.t
+      ; on_cancel : unit -> unit Fiber.t
+      }
+
     type 'a t =
       { id : Id.t
       ; close : Close.t
@@ -117,7 +122,7 @@ module Session = struct
         (** Pending requests sent to the client. When a response is
           received, the ivar for the response will be filled. *)
       ; mutable requests_in_flight : Request.t Dune_rpc.Private.Id.Map.t
-      ; mutable pollers : Long_poll.Poller.t Dune_rpc.Private.Id.Map.t
+      ; mutable pollers : poller Dune_rpc.Private.Id.Map.t
       ; name : string
       }
 
@@ -178,8 +183,11 @@ module Session = struct
              and+ () = Fiber.Pool.close t.pool
              and+ () = close_pending_requests t.pending
              and+ () =
-               Dune_rpc.Private.Id.Map.values t.pollers
-               |> Fiber.parallel_iter ~f:Long_poll.Poller.fire_cancel
+               let pollers = Dune_rpc.Private.Id.Map.values t.pollers in
+               t.pollers <- Dune_rpc.Private.Id.Map.empty;
+               Fiber.parallel_iter pollers ~f:(fun { poller; on_cancel } ->
+                 let* () = Long_poll.Poller.fire_cancel poller in
+                 on_cancel ())
              in
              ())
           ~finally:(fun () ->
@@ -385,12 +393,13 @@ module Session = struct
 
   let to_dyn f = Repr.to_dyn (repr (Repr.abstract f))
 
-  let find_or_create_poller t id =
+  let find_or_create_poller t id ~on_cancel =
     match Dune_rpc.Private.Id.Map.find t.base.pollers id with
-    | Some poller -> poller
+    | Some { Stage1.poller; on_cancel = _ } -> poller
     | None ->
       let poller = Long_poll.Poller.create () in
-      t.base.pollers <- Dune_rpc.Private.Id.Map.add_exn t.base.pollers id poller;
+      let entry = { Stage1.poller; on_cancel = (fun () -> on_cancel t poller) } in
+      t.base.pollers <- Dune_rpc.Private.Id.Map.add_exn t.base.pollers id entry;
       poller
   ;;
 
@@ -462,7 +471,7 @@ module Handler = struct
       match base.close.state with
       | `Closing | `Closed -> raise Long_poll.Poll_cancelled
       | `Open ->
-        let poller = Session.find_or_create_poller session id in
+        let poller = Session.find_or_create_poller session id ~on_cancel in
         let+ res = on_poll session poller in
         if Long_poll.Poller.cancelled poller
         then raise Long_poll.Poll_cancelled
@@ -470,19 +479,19 @@ module Handler = struct
           match res with
           | Some _ -> ()
           | None ->
-            let (_ : Long_poll.Poller.t option) = Session.cancel_poller session id in
+            let (_ : Session.Stage1.poller option) = Session.cancel_poller session id in
             ());
         res
     in
     let on_cancel session id =
       match Session.cancel_poller session id with
       | None -> Fiber.return () (* XXX log *)
-      | Some poller ->
+      | Some { Session.Stage1.poller; on_cancel } ->
         Log.verbose_message
           "rpc poll request cancelled"
           [ "id", Dune_rpc.Private.Id.to_dyn id ];
         let* () = Long_poll.Poller.fire_cancel poller in
-        on_cancel session poller
+        on_cancel ()
     in
     implement_request t (Procedures.Poll.poll sub) on_poll;
     implement_notification t (Procedures.Poll.cancel sub) on_cancel

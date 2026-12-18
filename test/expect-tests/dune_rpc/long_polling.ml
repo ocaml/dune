@@ -394,7 +394,7 @@ let%expect_test "long polling - session close cancels in-flight poll" =
     |}]
 ;;
 
-let%expect_test "long polling - session close retains idle poller state" =
+let%expect_test "long polling - session close releases idle poller state" =
   let current = ref None in
   let weak = Weak.create 1 in
   let set_initial_state () =
@@ -447,10 +447,10 @@ let%expect_test "long polling - session close retains idle poller state" =
   in
   collect 10;
   ignore (Sys.opaque_identity handler);
-  [%expect {| state retained |}]
+  [%expect {| state collected |}]
 ;;
 
-let%expect_test "long polling - session close retains in-flight poller state" =
+let%expect_test "long polling - session close releases in-flight poller state" =
   let initial = ref 0 in
   let weak = Weak.create 1 in
   Weak.set weak 0 (Some initial);
@@ -497,10 +497,10 @@ let%expect_test "long polling - session close retains in-flight poller state" =
   collect 10;
   ignore (Sys.opaque_identity handler);
   ignore (Sys.opaque_identity svar);
-  [%expect {| state retained |}]
+  [%expect {| state collected |}]
 ;;
 
-let%expect_test "long polling - Active_set.cancel retains cancelled poller tombstone" =
+let%expect_test "long polling - Active_set.cancel removes cancelled poller" =
   let weak = Weak.create 1 in
   let active_set = Rpc.Long_poll.Active_set.create () in
   let svar = Fiber.Svar.create 0 in
@@ -529,7 +529,7 @@ let%expect_test "long polling - Active_set.cancel retains cancelled poller tombs
   in
   collect 10;
   ignore (Sys.opaque_identity active_set);
-  [%expect {| poller retained |}]
+  [%expect {| poller collected |}]
 ;;
 
 let%expect_test "long polling - cancelling one poller does not stop another" =

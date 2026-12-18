@@ -63,44 +63,30 @@ module Status = struct
   type 'a t =
     | Initialized
     | Active of 'a
-    | Cancelled
 end
 
 (* The set of pollers belonging to a single long-poll implementation, tracking each
-   poller's lifecycle. Cancelled pollers are kept around so that an in-flight poll can
-   observe the cancellation; they are reclaimed by [find_and_remove_cancelled]. *)
+   poller's lifecycle. Cancelled pollers are removed immediately. *)
 module Active_set = struct
   type 'a t = 'a Status.t Map.t ref
 
   let create () = ref Map.empty
+  let find (t : _ t) poller = Map.find !t poller
 
   let initialize (t : _ t) poller =
     match Map.find !t poller with
-    | None | Some Cancelled -> t := Map.set !t poller Status.Initialized
+    | None -> t := Map.set !t poller Status.Initialized
     | Some (Active _ | Initialized) -> Code_error.raise "poller already initialized" []
   ;;
 
-  let cancel (t : _ t) poller =
-    match Map.find !t poller with
-    | None | Some Cancelled -> ()
-    | Some (Initialized | Active _) -> t := Map.set !t poller Status.Cancelled
-  ;;
+  let cancel (t : _ t) poller = t := Map.remove !t poller
 
   let update (t : _ t) poller value =
     match Map.find !t poller with
     | Some (Active _ | Initialized) ->
       t := Map.set !t poller (Status.Active value);
       `Updated
-    | Some Cancelled -> `Poller_was_cancelled
-    | None -> Code_error.raise "Active_set.update on a non-existent poller" []
-  ;;
-
-  let find_and_remove_cancelled (t : _ t) poller =
-    let res = Map.find !t poller in
-    (match res with
-     | Some Cancelled -> t := Map.remove !t poller
-     | None | Some (Active _ | Initialized) -> ());
-    res
+    | None -> `Poller_was_cancelled
   ;;
 end
 
@@ -131,11 +117,13 @@ let make_on_poll active_set source ~equal ~diff _session poller =
         let to_send = diff ~last ~now in
         Fiber.return (Some to_send))
   in
-  match Active_set.find_and_remove_cancelled active_set poller with
-  | None ->
-    Active_set.initialize active_set poller;
-    send None
-  | Some Initialized -> send None
-  | Some (Active value) -> send (Some value)
-  | Some Cancelled -> raise Poll_cancelled
+  if Poller.cancelled poller
+  then raise Poll_cancelled
+  else (
+    match Active_set.find active_set poller with
+    | None ->
+      Active_set.initialize active_set poller;
+      send None
+    | Some Initialized -> send None
+    | Some (Active value) -> send (Some value))
 ;;

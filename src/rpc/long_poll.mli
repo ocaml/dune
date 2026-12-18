@@ -28,13 +28,13 @@ module Source : sig
 end
 
 (** The set of pollers belonging to a single long-poll implementation. Each poller
-    progresses [Initialized] -> [Active] and may become [Cancelled]. *)
+    progresses [Initialized] -> [Active] and is removed when cancelled. *)
 module Active_set : sig
   type 'a t
 
   val create : unit -> 'a t
 
-  (** [cancel t poller] marks [poller] as cancelled. *)
+  (** [cancel t poller] removes [poller] from [t]. *)
   val cancel : 'a t -> Poller.t -> unit
 end
 

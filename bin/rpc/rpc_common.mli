@@ -72,6 +72,10 @@ val wrap_build_outcome_exn
   -> Dune_rpc.Build_outcome_with_diagnostics.t
   -> unit
 
+(** Like [wrap_build_outcome_exn ~print_on_success:true], but exits 0 when the
+    outcome contains only warnings. *)
+val wrap_promote_outcome_exn : Dune_rpc.Build_outcome_with_diagnostics.t -> unit
+
 (** Build files using the running server. *)
 val build_files
   :  config:Dune_config.t

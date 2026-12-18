@@ -716,9 +716,14 @@ module Handle_exit_status = struct
       | Has_output output ->
         if output.has_embedded_location
         then (
-          match Compound_user_error.parse_output ~dir output.without_color with
-          | [] -> compound, true
-          | errors -> errors, true)
+          let errors = Compound_user_error.parse_output ~dir output.without_color in
+          if
+            List.exists errors ~f:(fun { Compound_user_error.severity; _ } ->
+              match severity with
+              | Error -> true
+              | Warning -> false)
+          then errors, true
+          else compound, true)
         else compound, false
     in
     loc, compound, has_embedded_location, dir, promotion

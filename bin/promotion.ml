@@ -125,7 +125,7 @@ module Apply = struct
           builder
           Dune_rpc.Procedures.Public.promote_many
           { Dune_rpc.Promote_targets.files = files_to_promote; matching }
-        >>| Rpc.Rpc_common.wrap_build_outcome_exn ~print_on_success:true)
+        >>| Rpc.Rpc_common.wrap_promote_outcome_exn)
   ;;
 
   let command = Cmd.v info term

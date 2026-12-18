@@ -243,3 +243,158 @@ let%expect_test "serialize and deserialize error with location excerpt and hint"
           ]))
     |}]
 ;;
+
+let scrub_parent output =
+  let root = Stdune.Path.(to_absolute_filename root) in
+  let parent = Filename.dirname root in
+  output
+  |> Re.replace_string (Re.compile (Re.str root)) ~by:"TEST"
+  |> Re.replace_string (Re.compile (Re.str parent)) ~by:"PARENT"
+  |> print_endline
+;;
+
+let print_diagnostic_loc ~dir loc =
+  let main = User_error.make ~loc [ Pp.verbatim "boom" ] in
+  let description = `Diagnostic (Dune_rpc.Compound_user_error.make ~main ~related:[]) in
+  let err =
+    Dune_engine.Build_system_error.For_tests.make ~description ~dir ~promotion:None ()
+  in
+  let diag = Dune_rpc_impl.Diagnostics.For_tests.diagnostic_of_error err in
+  match Dune_rpc.Diagnostic.loc diag with
+  | None -> print_endline "None"
+  | Some { start; _ } -> printfn "Some %s" start.pos_fname
+;;
+
+let%expect_test "diagnostic location in subdirectory" =
+  let dir = Some (Stdune.Path.of_string "sub") in
+  let loc = Stdune.Loc.of_pos ("sub/dune", 1, 0, 5) in
+  print_diagnostic_loc ~dir loc;
+  scrub [%expect.output];
+  [%expect {| Some TEST/sub/sub/dune |}]
+;;
+
+let%expect_test "diagnostic location with .. prefix" =
+  let dir = Some (Stdune.Path.of_string ".") in
+  let loc = Stdune.Loc.of_pos ("../foo.ml", 1, 0, 5) in
+  (try print_diagnostic_loc ~dir loc with
+   | exn -> printfn "raised: %s" (Printexc.to_string exn));
+  scrub_parent [%expect.output];
+  [%expect
+    {|
+    raised: File "../foo.ml", line 1, characters 0-5:
+    Error: path outside the workspace: ../foo.ml from .
+    |}]
+;;
+
+let%expect_test "diagnostic location with Loc.none" =
+  let dir = Some (Stdune.Path.of_string ".") in
+  print_diagnostic_loc ~dir Stdune.Loc.none;
+  scrub [%expect.output];
+  [%expect {| Some TEST/<none> |}]
+;;
+
+let%expect_test "User_error context, Loc.none, and memo stack over RPC" =
+  let capture f =
+    match
+      Fiber.run
+        (Fiber.collect_errors (fun () -> Memo.run (f ())))
+        ~iter:(fun () -> Code_error.raise "unexpected suspension" [])
+    with
+    | Ok () -> Code_error.raise "expected failure" []
+    | Error exns -> exns
+  in
+  let print_exns exns =
+    List.iter exns ~f:(fun exn ->
+      Dune_engine.Build_system_error.of_exn exn
+      |> List.iter ~f:(fun err ->
+        Dune_rpc_impl.Diagnostics.For_tests.diagnostic_of_error err
+        |> Dune_rpc.Diagnostic.to_user_message
+        |> Console.print_user_message))
+  in
+  print_endline "--- alt context with Loc.none and memo stack ---";
+  capture (fun () ->
+    Memo.push_stack_frame
+      ~human_readable_description:(fun () -> Pp.text "target foo")
+      (fun () ->
+         raise
+           (User_error.E
+              (User_message.make
+                 ~prefix:User_error.prefix
+                 ~dir:"_build/alt/sub"
+                 ~loc:Loc.none
+                 [ Pp.verbatim "Something failed" ]))))
+  |> print_exns;
+  print_endline "--- compound error in alt context with Loc.none ---";
+  let compound =
+    [ Dune_rpc.Compound_user_error.make
+        ~main:(User_error.make ~loc:Loc.none [ Pp.verbatim "Compound failure" ])
+        ~related:[]
+    ]
+  in
+  print_exns
+    [ Exn_with_backtrace.capture
+        (User_error.E
+           (User_message.make
+              ~prefix:User_error.prefix
+              ~dir:"_build/alt/sub"
+              ~compound
+              [ Pp.verbatim "Outer failure" ]))
+    ];
+  print_endline "--- default context suppresses Context header ---";
+  print_exns
+    [ Exn_with_backtrace.capture
+        (User_error.E
+           (User_message.make
+              ~prefix:User_error.prefix
+              ~dir:"_build/default/sub"
+              [ Pp.verbatim "Default failure" ]))
+    ];
+  scrub [%expect.output];
+  [%expect
+    {|
+    --- alt context with Loc.none and memo stack ---
+    File "TEST/sub/<none>", line 1, characters 0-0:
+    Error: Something failed
+    --- compound error in alt context with Loc.none ---
+    File "TEST/sub/<none>", line 1, characters 0-0:
+    Error: Compound failure
+    --- default context suppresses Context header ---
+    Error: Default failure
+    |}]
+;;
+
+let%expect_test "related diagnostics preserve paragraphs and hints" =
+  let loc = Stdune.Loc.of_pos ("foo.ml", 1, 0, 1) in
+  let rel_loc = Stdune.Loc.of_pos ("bar.ml", 2, 0, 3) in
+  let main = User_error.make ~loc [ Pp.verbatim "Main error" ] in
+  let related =
+    [ User_message.make
+        ~loc:rel_loc
+        ~hints:[ Pp.verbatim "Check bar.ml" ]
+        [ Pp.verbatim "First paragraph."; Pp.verbatim "Second paragraph." ]
+    ]
+  in
+  let description = `Diagnostic (Dune_rpc.Compound_user_error.make ~main ~related) in
+  let diag =
+    Dune_engine.Build_system_error.For_tests.make
+      ~description
+      ~dir:(Some (Stdune.Path.of_string "."))
+      ~promotion:None
+      ()
+    |> Dune_rpc_impl.Diagnostics.For_tests.diagnostic_of_error
+  in
+  Console.print_user_message (Dune_rpc.Diagnostic.to_user_message diag);
+  List.iter diag.related ~f:(fun { Dune_rpc.Diagnostic.Related.loc; message } ->
+    Console.print_user_message
+      (User_message.make ~loc:(Loc.of_lexbuf_loc loc) [ message ]));
+  scrub [%expect.output];
+  [%expect
+    {|
+    File "TEST/foo.ml", line 1, characters 0-1:
+    1 | let x = 1
+        ^
+    Error: Main error
+    File "TEST/bar.ml", line 2, characters 0-3:
+    First paragraph.Second paragraph.
+    |}]
+;;

@@ -77,6 +77,36 @@ let%expect_test "status formatting across connection and progress states" =
     failed-2: tui="Had 2 errors, waiting for filesystem changes..." plain="Had 2 errors, waiting for filesystem changes..." |}]
 ;;
 
+let%expect_test "failed status ignores warning diagnostics" =
+  let state = Monitor_state.create () in
+  let root = Lwd.observe (Monitor_state.status_pp state) in
+  let show label =
+    let tui = pp_to_string (Lwd.quick_sample root) in
+    let plain = pp_to_string (Monitor_state.format_status_plain state) in
+    printfn "%s: tui=%S plain=%S" label tui plain
+  in
+  Monitor_state.set_connection state Connected;
+  Monitor_state.set_progress state Failed;
+  ignore
+    (Monitor_state.apply_diagnostics
+       state
+       [ Add { (make_diag 1 "w1") with severity = Some Warning } ]);
+  show "warning-only";
+  ignore (Monitor_state.apply_diagnostics state [ Add (make_diag 2 "e1") ]);
+  show "error-and-warning";
+  ignore
+    (Monitor_state.apply_diagnostics
+       state
+       [ Add { (make_diag 3 "e2") with severity = None } ]);
+  show "error-none-and-warning";
+  Lwd.quick_release root;
+  [%expect
+    {|
+    warning-only: tui="Had 1 error, waiting for filesystem changes..." plain="Had 1 error, waiting for filesystem changes..."
+    error-and-warning: tui="Had 2 errors, waiting for filesystem changes..." plain="Had 2 errors, waiting for filesystem changes..."
+    error-none-and-warning: tui="Had 3 errors, waiting for filesystem changes..." plain="Had 3 errors, waiting for filesystem changes..." |}]
+;;
+
 let%expect_test "diagnostics, jobs, clear_rpc_state, and trace ring cap" =
   let state = Monitor_state.create () in
   let d1 = make_diag 1 "one" in

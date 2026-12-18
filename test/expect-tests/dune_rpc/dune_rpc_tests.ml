@@ -679,6 +679,44 @@ let%expect_test "V1 diagnostic record wire format" =
     round trip: true |}]
 ;;
 
+let%expect_test "V1 diagnostic upgrade preserves untagged style without dimming" =
+  let start = { Lexing.pos_fname = "a.ml"; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 } in
+  let loc = { Loc.start; stop = start } in
+  let message = Pp.tag User_message.Style.Error (Pp.verbatim "boom") in
+  let diag =
+    { Diagnostic.id = Diagnostic.Id.create 1
+    ; message
+    ; targets = []
+    ; loc = Some loc
+    ; severity = Some Error
+    ; promotion = []
+    ; directory = None
+    ; related = [ { Diagnostic.Related.loc; message } ]
+    }
+  in
+  let print_pp pp =
+    Pp.to_dyn Stdune.User_message.Style.to_dyn pp |> Dyn.to_string |> print_endline
+  in
+  List.iter
+    Procedures.Public.diagnostics.generations
+    ~f:(fun (version, Decl.Generation.T { resp; upgrade_resp; downgrade_resp; _ }) ->
+      if version = 1
+      then (
+        let sexp = Conv.to_sexp resp (downgrade_resp [ diag ]) in
+        match Conv.of_sexp resp ~version:(3, 0) sexp |> Result.map ~f:upgrade_resp with
+        | Error _ -> print_endline "error"
+        | Ok [ upgraded ] ->
+          print_pp upgraded.message;
+          List.iter upgraded.related ~f:(fun (r : Diagnostic.Related.t) ->
+            print_pp r.message)
+        | Ok _ -> print_endline "unexpected"));
+  [%expect
+    {|
+    Tag (Details, Verbatim "boom")
+    Tag (Details, Verbatim "boom")
+    |}]
+;;
+
 let%expect_test "public client can invoke build request without private menu" =
   let handler =
     let rpc = Handler.create ~on_init ~version:(3, 0) () in

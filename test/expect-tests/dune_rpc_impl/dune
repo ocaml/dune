@@ -7,6 +7,8 @@
   dune_rpc
   dune_rpc_impl
   dune_engine
+  fiber
+  memo
   re
   stdune)
  (preprocess

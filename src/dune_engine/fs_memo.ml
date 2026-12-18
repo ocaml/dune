@@ -674,6 +674,7 @@ module Fs_cache = struct
   ;;
 
   let evict { cache; _ } path = Path.Outside_build_dir.Table.remove cache path
+  let clear { cache; _ } = Path.Outside_build_dir.Table.clear cache
 
   let update { sample; cache; equal; name } path =
     let result =
@@ -1160,6 +1161,16 @@ let handle_fs_event ({ kind; path } : Dune_scheduler.Event.Fs_memo_event.t)
     (match kind with
      | File_changed -> Watcher.invalidate path
      | Created | Deleted | Unknown -> invalidate_path_and_its_parent path)
+;;
+
+(* Events were lost, so anything we know about the file system may be stale:
+   forget it all, not only the results computed from it. *)
+let handle_queue_overflow () =
+  Fs_cache.clear Fs_cache.Untracked.path_stat;
+  Fs_cache.clear Fs_cache.Untracked.file_digest;
+  Fs_cache.clear Fs_cache.Untracked.dir_contents;
+  Cached_digest.invalidate_cached_timestamps ();
+  Memo.Invalidation.invalidate_caches ~reason:Event_queue_overflow
 ;;
 
 let track_source_file_copy = Watcher.track_source_file_copy

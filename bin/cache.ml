@@ -49,26 +49,23 @@ let trim =
      in
      Common.No_build.set_debug_backtraces debug_backtraces;
      Log.init No_log_file;
-     let open Result.O in
-     match
-       let+ goal =
-         match trimmed_size, size with
-         | Some trimmed_size, None -> Result.Ok trimmed_size
-         | None, Some size ->
-           Result.Ok (Int64.sub (Dune_cache.Trimmer.overhead_size ()) size)
-         | _ -> Result.Error "please specify either --size or --trimmed-size"
-       in
+     let goal =
+       match trimmed_size, size with
+       | Some trimmed_size, None -> `By trimmed_size
+       | None, Some size -> `To size
+       | _ ->
+         User_error.raise [ Pp.text "please specify either --size or --trimmed-size" ]
+     in
+     let { Dune_cache.Trimmer.Trimming_result.trimmed_bytes; number_of_files_removed } =
        Dune_cache.Trimmer.trim ~goal
-     with
-     | Error s -> User_error.raise [ Pp.text s ]
-     | Ok { trimmed_bytes; number_of_files_removed } ->
-       User_message.print
-         (User_message.make
-            [ Pp.textf
-                "Freed %s (%d files removed)"
-                (Bytes_unit.pp trimmed_bytes)
-                number_of_files_removed
-            ])
+     in
+     User_message.print
+       (User_message.make
+          [ Pp.textf
+              "Freed %s (%d files removed)"
+              (Bytes_unit.pp trimmed_bytes)
+              number_of_files_removed
+          ])
 ;;
 
 let size =

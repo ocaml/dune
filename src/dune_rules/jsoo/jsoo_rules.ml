@@ -974,12 +974,10 @@ let js_of_ocaml_sourcemap t ~dir ~mode =
     else No
 ;;
 
-let jsoo_enabled = Jsoo_env.jsoo_enabled
-
 let jsoo_enabled_modes ~expander ~dir ~in_context =
   let eval = Expander.eval_blang expander in
-  let+ js = jsoo_enabled ~eval ~dir ~in_context ~mode:JS
-  and+ wasm = jsoo_enabled ~eval ~dir ~in_context ~mode:Wasm in
+  let+ js = Jsoo_env.jsoo_enabled ~eval ~dir ~in_context ~mode:JS
+  and+ wasm = Jsoo_env.jsoo_enabled ~eval ~dir ~in_context ~mode:Wasm in
   { Js_of_ocaml.Mode.Pair.js; wasm }
 ;;
 

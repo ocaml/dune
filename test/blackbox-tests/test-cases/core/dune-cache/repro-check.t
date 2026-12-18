@@ -160,3 +160,21 @@ Test that the environment variable and the command line flag work too
   $ dune_build --cache=enabled --cache-check-probability=8 reproducible non-reproducible
   Error: The reproducibility check probability must be in the range [0, 1].
   [1]
+
+Probabilistic reproducibility checks should not reuse a fixed PRNG seed across
+runs.
+
+  $ mkdir prng
+  $ cat > prng/dune-project <<'EOF'
+  > (lang dune 3.0)
+  > EOF
+  $ for i in $(seq -w 1 25); do
+  >   printf '(rule (alias runall) (target t%s) (action (progn (echo "run t%s\\n") (write-file t%s "%s"))))\n' "$i" "$i" "$i" "$i"
+  > done > prng/dune
+  $ (cd prng && dune build -j1 --cache=enabled @runall > /dev/null)
+  $ (cd prng && rm -rf _build && dune build -j1 --cache=enabled --cache-check-probability=0.5 @runall | sort) > run1
+  $ (cd prng && rm -rf _build && dune build -j1 --cache=enabled --cache-check-probability=0.5 @runall | sort) > run2
+  $ test -s run1 && test "$(wc -l < run1)" -lt 25 && echo sampled
+  sampled
+  $ cmp -s run1 run2 && echo same || echo different
+  same

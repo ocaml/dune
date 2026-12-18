@@ -17,7 +17,7 @@
   fs-io)
  (root_module root)
  (library_flags
-  (:include ../flags/sexp))
+  (:include library_flags.sexp))
  (foreign_stubs
   (language c)
   (names spawn_stubs)
@@ -36,6 +36,20 @@
    string_stubs
    time_stubs
    tmpfile_stubs)))
+
+(rule
+ (target library_flags.sexp)
+ (enabled_if
+  (= %{system} "beos"))
+ (action
+  (write-file %{target} "(-cclib -lbsd)")))
+
+(rule
+ (target library_flags.sexp)
+ (enabled_if
+  (<> %{system} "beos"))
+ (action
+  (write-file %{target} "()")))
 
 (rule
  (target spawn_flags.sexp)

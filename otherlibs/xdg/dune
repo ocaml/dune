@@ -1,7 +1,16 @@
 (rule
- (with-stdout-to
-  c_library_flags.sexp
-  (run gen_flags/gen_flags.exe %{os_type})))
+ (target c_library_flags.sexp)
+ (enabled_if
+  (= %{os_type} "Win32"))
+ (action
+  (write-file %{target} "(-lshell32 -lole32 -luuid)")))
+
+(rule
+ (target c_library_flags.sexp)
+ (enabled_if
+  (<> %{os_type} "Win32"))
+ (action
+  (write-file %{target} "()")))
 
 (library
  (name xdg)

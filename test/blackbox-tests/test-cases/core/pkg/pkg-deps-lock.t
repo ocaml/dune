@@ -13,7 +13,8 @@ lock-file package.
 
   $ make_dune_project 3.26
 
-The rule depends on the lock-file package cookie and the resolved file:
+Expanding the variable needs the install cookie, but the rule depends only on
+the resolved file:
 
   $ cat >dune <<EOF
   > (rule
@@ -21,15 +22,9 @@ The rule depends on the lock-file package cookie and the resolved file:
   >  (action (with-stdout-to %{target} (echo %{pkg:lockpkg:share:data.txt}))))
   > EOF
 
-CR-someday alizter: inspecting the rule requires a prior build because
-Install_cookie.load_exn runs eagerly during dep evaluation.
-
-  $ dune build _build/default/output 2>&1
-
   $ prefix="$(get_build_pkg_dir lockpkg)/target/"
   $ dune rules --format=json _build/default/output |
   >   jq_dune -r --arg prefix "$prefix" '.[] | ruleDepFilePaths | ltrimstr($prefix)'
-  cookie
   share/lockpkg/data.txt
 
 Requesting a file that doesn't exist in the lock-file package is rejected:

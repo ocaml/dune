@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797607688316,
+  "lastUpdate": 1797607932958,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523393,6 +523393,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.34506263950000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dae01b8054acd9e5bd59768aeefa6c5a9c2fdf64",
+          "message": "test: use real ocamlformat instead of fake stubs (#18276)\n\nSplit out of #18112.\n\nRemoves the fake `ocamlformat` stubs\n(`test/blackbox-tests/utils/ocamlformat.ml`,\n`test/blackbox-tests/test-cases/core/read-only-symlink-target.t/ocamlformat.ml`)\nand drops the `(binaries .../ocamlformat.exe)` overrides across the\nformatting, dialects, watching, lint, cinaps, and menhir cram tests so\nthey exercise the real `ocamlformat` binary. Mocks that are still needed\nfor package, config, and tool edge cases are kept.\n\nPasses `ocamlformat` from `flake.nix` into `nix/dev-shell.nix` and\n`nix/test-deps.nix` (outside `with pkgs;` so compiler-swapping shells\nkeep the default compiler's `ocamlformat`) and temporarily places it in\n`testDeps.core.buildInputs` so `core`, `cinaps`, and `menhir` pass CI\nuntil #18112 moves the formatting tests into their own shard.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T23:21:13+08:00",
+          "tree_id": "7cc63a3800f8167bb19ef15c1aae9a307352b844",
+          "url": "https://github.com/ocaml/dune/commit/dae01b8054acd9e5bd59768aeefa6c5a9c2fdf64"
+        },
+        "date": 1797607931461,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 47.50256794369333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.42084533882666664,
             "unit": "seconds"
           }
         ]

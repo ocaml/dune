@@ -636,7 +636,7 @@ let%expect_test "format and add request wire formats" =
 let%expect_test "V1 diagnostic record wire format" =
   let start = { Lexing.pos_fname = "a.ml"; pos_lnum = 2; pos_bol = 10; pos_cnum = 12 } in
   let loc = { Loc.start; stop = { start with pos_cnum = 18 } } in
-  let message = Pp.tag User_message.Style.Details (Pp.verbatim "message") in
+  let message = Pp.tag (User_message.Style.Ansi_styles []) (Pp.verbatim "message") in
   let minimal =
     { Diagnostic.id = Diagnostic.Id.create 7
     ; message
@@ -712,8 +712,8 @@ let%expect_test "V1 diagnostic upgrade preserves untagged style without dimming"
         | Ok _ -> print_endline "unexpected"));
   [%expect
     {|
-    Tag (Details, Verbatim "boom")
-    Tag (Details, Verbatim "boom")
+    Tag (Ansi_styles [], Verbatim "boom")
+    Tag (Ansi_styles [], Verbatim "boom")
     |}]
 ;;
 

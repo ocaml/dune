@@ -229,18 +229,23 @@ module V1 = struct
         (Printf.sprintf "Unable to resolve dune rpc host %S (port %d)" host port)
     | first :: rest ->
       let rec try_addrs { Unix.ai_family; ai_socktype; ai_protocol; ai_addr; _ } rest =
-        let fd = Lwt_unix.socket ai_family ai_socktype ai_protocol in
-        Lwt.catch
-          (fun () ->
-             let+ () = Lwt_unix.connect fd ai_addr in
-             fd)
-          (fun exn ->
-             let* () =
-               Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit)
-             in
-             match rest with
-             | [] -> Lwt.fail exn
-             | next :: rest -> try_addrs next rest)
+        let fallback exn =
+          match rest with
+          | [] -> Lwt.fail exn
+          | next :: rest -> try_addrs next rest
+        in
+        match Lwt_unix.socket ai_family ai_socktype ai_protocol with
+        | exception exn -> fallback exn
+        | fd ->
+          Lwt.catch
+            (fun () ->
+               let+ () = Lwt_unix.connect fd ai_addr in
+               fd)
+            (fun exn ->
+               let* () =
+                 Lwt.catch (fun () -> Lwt_unix.close fd) (fun _ -> Lwt.return_unit)
+               in
+               fallback exn)
       in
       try_addrs first rest
   ;;

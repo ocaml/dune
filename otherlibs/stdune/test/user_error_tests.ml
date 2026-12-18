@@ -20,11 +20,61 @@ let%expect_test "User_message.Compound.to_dyn" =
   print_dyn (User_message.to_dyn msg);
   [%expect
     {|
-    <opaque>
+    { main =
+        { loc = None
+        ; paragraphs = [ Text "main" ]
+        ; hints = []
+        ; compound = []
+        ; context = None
+        ; dir = None
+        ; has_embedded_location = false
+        ; needs_stack_trace = false
+        ; promotion = None
+        }
+    ; related =
+        [ { loc = None
+          ; paragraphs = [ Text "related" ]
+          ; hints = []
+          ; compound = []
+          ; context = None
+          ; dir = None
+          ; has_embedded_location = false
+          ; needs_stack_trace = false
+          ; promotion = None
+          }
+        ]
+    ; severity = Error
+    }
     { loc = None
     ; paragraphs = [ Text "outer" ]
     ; hints = []
-    ; compound = <opaque>
+    ; compound =
+        [ { main =
+              { loc = None
+              ; paragraphs = [ Text "main" ]
+              ; hints = []
+              ; compound = []
+              ; context = None
+              ; dir = None
+              ; has_embedded_location = false
+              ; needs_stack_trace = false
+              ; promotion = None
+              }
+          ; related =
+              [ { loc = None
+                ; paragraphs = [ Text "related" ]
+                ; hints = []
+                ; compound = []
+                ; context = None
+                ; dir = None
+                ; has_embedded_location = false
+                ; needs_stack_trace = false
+                ; promotion = None
+                }
+              ]
+          ; severity = Error
+          }
+        ]
     ; context = None
     ; dir = None
     ; has_embedded_location = false
@@ -41,7 +91,7 @@ let%expect_test "User_message.Style.compare" =
   print_endline (Ordering.to_string (User_message.Style.compare bold bold));
   [%expect
     {|
-    =
+    <
     =
     |}]
 ;;
@@ -69,9 +119,9 @@ let%expect_test "User_message.compare" =
   show "compound" with_compound;
   [%expect
     {|
-    context: =
-    dir: =
-    promotion: =
-    compound: =
+    context: <
+    dir: <
+    promotion: <
+    compound: <
     |}]
 ;;

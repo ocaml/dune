@@ -13,22 +13,52 @@ module Style = struct
     | Success
     | Ansi_styles of Ansi_color.Style.t list
 
-  let to_dyn =
-    let open Dyn in
-    function
-    | Loc -> variant "Loc" []
-    | Error -> variant "Error" []
-    | Warning -> variant "Warning" []
-    | Kwd -> variant "Kwd" []
-    | Id -> variant "Id" []
-    | Prompt -> variant "Prompt" []
-    | Hint -> variant "Hint" []
-    | Details -> variant "Details" []
-    | Ok -> variant "Ok" []
-    | Debug -> variant "Debug" []
-    | Success -> variant "Success" []
-    | Ansi_styles l -> variant "Ansi_styles" [ list Ansi_color.Style.to_dyn l ]
+  let repr =
+    Repr.variant
+      "user-message-style"
+      [ Repr.case0 "Loc" ~test:(function
+          | Loc -> true
+          | _ -> false)
+      ; Repr.case0 "Error" ~test:(function
+          | Error -> true
+          | _ -> false)
+      ; Repr.case0 "Warning" ~test:(function
+          | Warning -> true
+          | _ -> false)
+      ; Repr.case0 "Kwd" ~test:(function
+          | Kwd -> true
+          | _ -> false)
+      ; Repr.case0 "Id" ~test:(function
+          | Id -> true
+          | _ -> false)
+      ; Repr.case0 "Prompt" ~test:(function
+          | Prompt -> true
+          | _ -> false)
+      ; Repr.case0 "Hint" ~test:(function
+          | Hint -> true
+          | _ -> false)
+      ; Repr.case0 "Details" ~test:(function
+          | Details -> true
+          | _ -> false)
+      ; Repr.case0 "Ok" ~test:(function
+          | Ok -> true
+          | _ -> false)
+      ; Repr.case0 "Debug" ~test:(function
+          | Debug -> true
+          | _ -> false)
+      ; Repr.case0 "Success" ~test:(function
+          | Success -> true
+          | _ -> false)
+      ; Repr.case
+          "Ansi_styles"
+          (Repr.list (Repr.abstract Ansi_color.Style.to_dyn))
+          ~proj:(function
+            | Ansi_styles l -> Some l
+            | _ -> None)
+      ]
   ;;
+
+  let to_dyn = Repr.to_dyn repr
 
   let compare t1 t2 : Ordering.t =
     match t1, t2 with
@@ -65,7 +95,8 @@ module Style = struct
     | Success, Success -> Eq
     | Success, _ -> Lt
     | _, Success -> Gt
-    | Ansi_styles _, Ansi_styles _ -> Eq
+    | Ansi_styles l1, Ansi_styles l2 ->
+      List.compare l1 l2 ~compare:Ansi_color.Style.compare
   ;;
 end
 
@@ -94,12 +125,20 @@ module Diff_annot = struct
     ; in_build : Path0.Build.t
     }
 
-  let to_dyn { in_source; in_build } =
-    let open Dyn in
-    record
-      [ "in_source", Path0.Local_gen.to_dyn in_source
-      ; "in_build", Path0.Local_gen.to_dyn in_build
+  let repr =
+    Repr.record
+      "user-message-diff-annot"
+      [ Repr.field "in_source" Path0.Source.repr ~get:(fun t -> t.in_source)
+      ; Repr.field "in_build" Path0.Build.repr ~get:(fun t -> t.in_build)
       ]
+  ;;
+
+  let to_dyn = Repr.to_dyn repr
+
+  let compare { in_source; in_build } t =
+    let open Ordering.O in
+    let= () = Path0.Local_gen.compare in_source t.in_source in
+    Path0.Local_gen.compare in_build t.in_build
   ;;
 end
 
@@ -107,6 +146,26 @@ module Severity = struct
   type t =
     | Error
     | Warning
+
+  module T = struct
+    type nonrec t = t
+
+    let repr =
+      Repr.variant
+        "user-message-severity"
+        [ Repr.case0 "Error" ~test:(function
+            | Error -> true
+            | _ -> false)
+        ; Repr.case0 "Warning" ~test:(function
+            | Warning -> true
+            | _ -> false)
+        ]
+    ;;
+  end
+
+  let repr = T.repr
+
+  include Repr.Poly (T)
 end
 
 type t =
@@ -127,6 +186,38 @@ and compound =
   ; severity : Severity.t
   }
 
+let compound_repr_of_message repr =
+  Repr.record
+    "user-message-compound"
+    [ Repr.field "main" repr ~get:(fun (t : compound) -> t.main)
+    ; Repr.field "related" (Repr.list repr) ~get:(fun (t : compound) -> t.related)
+    ; Repr.field "severity" Severity.repr ~get:(fun (t : compound) -> t.severity)
+    ]
+;;
+
+let repr =
+  Repr.fix (fun repr ->
+    let pp_list = Repr.list (Repr.abstract (Pp.to_dyn Style.to_dyn)) in
+    Repr.record
+      "user-message"
+      [ Repr.field "loc" (Repr.option (Repr.abstract Loc0.to_dyn)) ~get:(fun t -> t.loc)
+      ; Repr.field "paragraphs" pp_list ~get:(fun t -> t.paragraphs)
+      ; Repr.field "hints" pp_list ~get:(fun t -> t.hints)
+      ; Repr.field
+          "compound"
+          (Repr.list (compound_repr_of_message repr))
+          ~get:(fun t -> t.compound)
+      ; Repr.field "context" (Repr.option Repr.string) ~get:(fun t -> t.context)
+      ; Repr.field "dir" (Repr.option Repr.string) ~get:(fun t -> t.dir)
+      ; Repr.field "has_embedded_location" Repr.bool ~get:(fun t ->
+          t.has_embedded_location)
+      ; Repr.field "needs_stack_trace" Repr.bool ~get:(fun t -> t.needs_stack_trace)
+      ; Repr.field "promotion" (Repr.option Diff_annot.repr) ~get:(fun t -> t.promotion)
+      ])
+;;
+
+let to_dyn = Repr.to_dyn repr
+
 module Compound = struct
   type nonrec t = compound =
     { main : t
@@ -134,54 +225,40 @@ module Compound = struct
     ; severity : Severity.t
     }
 
-  let to_dyn = Dyn.opaque
+  let repr = compound_repr_of_message repr
+  let to_dyn = Repr.to_dyn repr
 end
 
-let to_dyn
-      { loc
-      ; paragraphs
-      ; hints
-      ; compound
-      ; context
-      ; dir
-      ; has_embedded_location
-      ; needs_stack_trace
-      ; promotion
-      }
-  =
-  Dyn.record
-    [ "loc", Dyn.option Loc0.to_dyn loc
-    ; "paragraphs", Dyn.list (Pp.to_dyn Style.to_dyn) paragraphs
-    ; "hints", Dyn.list (Pp.to_dyn Style.to_dyn) hints
-    ; "compound", Dyn.opaque compound
-    ; "context", Dyn.option Dyn.string context
-    ; "dir", Dyn.option Dyn.string dir
-    ; "has_embedded_location", Dyn.bool has_embedded_location
-    ; "needs_stack_trace", Dyn.bool needs_stack_trace
-    ; "promotion", Dyn.option Diff_annot.to_dyn promotion
-    ]
-;;
-
-let compare
-      { loc
-      ; paragraphs
-      ; hints
-      ; compound = _
-      ; context = _
-      ; dir = _
-      ; has_embedded_location
-      ; needs_stack_trace
-      ; promotion = _
-      }
-      t
+let rec compare
+          { loc
+          ; paragraphs
+          ; hints
+          ; compound
+          ; context
+          ; dir
+          ; has_embedded_location
+          ; needs_stack_trace
+          ; promotion
+          }
+          t
   =
   let open Ordering.O in
   let= () = Option.compare Loc0.compare loc t.loc in
-  let compare = Pp.compare ~compare:Style.compare in
-  let= () = List.compare paragraphs t.paragraphs ~compare in
-  let= () = List.compare hints t.hints ~compare in
+  let compare_pp = Pp.compare ~compare:Style.compare in
+  let= () = List.compare paragraphs t.paragraphs ~compare:compare_pp in
+  let= () = List.compare hints t.hints ~compare:compare_pp in
+  let= () = List.compare compound t.compound ~compare:compare_compound in
+  let= () = Option.compare String.compare context t.context in
+  let= () = Option.compare String.compare dir t.dir in
   let= () = Bool.compare has_embedded_location t.has_embedded_location in
-  Bool.compare needs_stack_trace t.needs_stack_trace
+  let= () = Bool.compare needs_stack_trace t.needs_stack_trace in
+  Option.compare Diff_annot.compare promotion t.promotion
+
+and compare_compound { main; related; severity } t =
+  let open Ordering.O in
+  let= () = compare main t.main in
+  let= () = List.compare related t.related ~compare in
+  Severity.compare severity t.severity
 ;;
 
 let equal a b = Ordering.is_eq (compare a b)

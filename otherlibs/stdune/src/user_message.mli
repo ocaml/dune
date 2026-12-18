@@ -22,6 +22,7 @@ module Style : sig
     | Success
     | Ansi_styles of Ansi_color.Style.t list
 
+  val repr : t Repr.t
   val to_dyn : t -> Dyn.t
   val compare : t -> t -> Ordering.t
 end
@@ -34,6 +35,7 @@ module Diff_annot : sig
     ; in_build : Path0.Build.t
     }
 
+  val repr : t Repr.t
   val to_dyn : t -> Dyn.t
 end
 
@@ -41,6 +43,8 @@ module Severity : sig
   type t =
     | Error
     | Warning
+
+  val repr : t Repr.t
 end
 
 (** A user message.contents composed of an optional file location and a list of
@@ -80,6 +84,7 @@ val pp : t -> Style.t Pp.t
 (** Format the paragraphs and hints without location, context, or trailing newline. *)
 val pp_body : t -> Style.t Pp.t
 
+val repr : t Repr.t
 val to_dyn : t -> Dyn.t
 
 module Print_config : sig
@@ -146,5 +151,6 @@ module Compound : sig
     ; severity : Severity.t
     }
 
+  val repr : t Repr.t
   val to_dyn : t Dyn.builder
 end

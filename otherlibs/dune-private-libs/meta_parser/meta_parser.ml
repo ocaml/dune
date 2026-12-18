@@ -1,55 +1,14 @@
 (** Used inside Dune and in the outside library dune_site.plugin *)
 
-module Make (Stdune : sig
-    module Loc : sig
-      type t
+module Make (S : sig
+    type lib_name
 
-      val of_lexbuf : Lexing.lexbuf -> t
-    end
-
-    module Lib_name : sig
-      type t
-
-      val parse_string_exn : Loc.t * string -> t
-    end
-
-    module Pp : sig
-      type +'tag t
-
-      val text : string -> _ t
-    end
-
-    module User_message : sig
-      module Style : sig
-        type t
-      end
-
-      module Compound : sig
-        type t
-      end
-
-      module Diff_annot : sig
-        type t
-      end
-    end
-
-    module User_error : sig
-      val raise
-        :  ?has_embedded_location:bool
-        -> ?needs_stack_trace:bool
-        -> ?loc:Loc.t
-        -> ?hints:User_message.Style.t Pp.t list
-        -> ?compound:User_message.Compound.t list
-        -> ?promotion:User_message.Diff_annot.t
-        -> User_message.Style.t Pp.t list
-        -> _
-    end
+    val parse_lib_name : Lexing.lexbuf -> string -> lib_name
+    val error : Lexing.lexbuf -> string -> _
   end) =
 struct
-  open Stdune
-
   type t =
-    { name : Lib_name.t option
+    { name : S.lib_name option
     ; entries : entry list
     }
 
@@ -110,21 +69,14 @@ struct
   ;;
 
   module Parse = struct
-    let error lexbuf msg = User_error.raise ~loc:(Loc.of_lexbuf lexbuf) [ Pp.text msg ]
-
-    let next =
-      let user_error lexbuf msg =
-        Stdune.User_error.raise ~loc:(Stdune.Loc.of_lexbuf lexbuf) [ Stdune.Pp.text msg ]
-      in
-      Meta_lexer.token { user_error }
-    ;;
+    let error = S.error
+    let next = Meta_lexer.token { user_error = S.error }
 
     let package_name lb =
       match next lb with
       | String s ->
         if String.contains s '.' then error lb "'.' not allowed in sub-package names";
-        let loc = Loc.of_lexbuf lb in
-        Lib_name.parse_string_exn (loc, s)
+        S.parse_lib_name lb s
       | _ -> error lb "package name expected"
     ;;
 

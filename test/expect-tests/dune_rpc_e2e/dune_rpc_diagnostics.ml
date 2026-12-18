@@ -1361,3 +1361,145 @@ let%expect_test "cancel individual build request without closing session" =
   run test;
   [%expect {| cancel-request: unsupported |}]
 ;;
+
+let%expect_test "progress after --stop-on-first-error" =
+  let test () =
+    let markers =
+      Temp.create Dir ~prefix:"stop-on-first" ~suffix:"markers" |> Path.to_string
+    in
+    let slow_started = Filename.concat markers "slow_started" in
+    let dune_file =
+      Printf.sprintf
+        {|
+(rule
+ (target slow)
+ (deps (sandbox none))
+ (action
+  (bash "touch '%s'; while true; do sleep 1; done")))
+
+(rule
+ (target fail)
+ (deps (sandbox none))
+ (action
+  (bash "while [ ! -e '%s' ]; do sleep 0.01; done; exit 1")))
+
+(alias
+ (name all)
+ (deps slow fail))
+|}
+        slow_started
+        slow_started
+    in
+    files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
+    with_dune_watch
+      ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2"; "--stop-on-first-error" ]
+      (fun _pid ->
+         run_client (fun client ->
+           let* () = dune_build client "(alias all)" in
+           let* stream, _ = poll_exn client Dune_rpc.Public.Sub.progress in
+           let rec wait_terminal () =
+             Client.Stream.next stream
+             >>= function
+             | None -> Fiber.return "closed"
+             | Some (Waiting | In_progress _) -> wait_terminal ()
+             | Some Failed -> Fiber.return "failed"
+             | Some Interrupted -> Fiber.return "interrupted"
+             | Some Success -> Fiber.return "success"
+           in
+           let* status = wait_terminal () in
+           printfn "progress: %s" status;
+           Client.Stream.cancel stream))
+  in
+  run test;
+  [%expect
+    {|
+    Building (alias all)
+    Build (alias all) failed
+    progress: interrupted |}]
+;;
+
+let%expect_test "diagnostic ID stability across rebuilds" =
+  let same_id a b = Ordering.is_eq (Diagnostic.Id.compare a b) in
+  let file_of (d : Diagnostic.t) =
+    match d.loc with
+    | None -> "<none>"
+    | Some { Lexbuf.Loc.start = { Lexing.pos_fname; _ }; _ } ->
+      Filename.basename pos_fname
+  in
+  let next_events stream =
+    Client.Stream.next stream
+    >>| function
+    | Some events -> events
+    | None -> Code_error.raise "unexpected end of diagnostic stream" []
+  in
+  let print_events ~a_id ~b_id events =
+    let tag id =
+      match a_id, b_id with
+      | Some a, _ when same_id id a -> "same-a"
+      | _, Some b when same_id id b -> "same-b"
+      | _, _ -> "other"
+    in
+    List.map events ~f:(fun (e : Diagnostic.Event.t) ->
+      match e with
+      | Add d -> sprintf "Add %s %s" (file_of d) (tag d.id)
+      | Remove d -> sprintf "Remove %s %s" (file_of d) (tag d.id))
+    |> List.sort ~compare:String.compare
+    |> List.iter ~f:print_endline
+  in
+  let find_added_id events name =
+    List.find_map events ~f:(fun (e : Diagnostic.Event.t) ->
+      match e with
+      | Add d when String.equal (file_of d) name -> Some d.id
+      | Add _ | Remove _ -> None)
+  in
+  setup_diagnostics (fun client ->
+    files
+      [ "dune", "(library (name foo))"
+      ; "a.ml", "let () = print_endline 123"
+      ; "b.ml", "let () = ()"
+      ];
+    let* stream, _ = poll_exn client Dune_rpc.Public.Sub.diagnostic in
+    let* initial = next_events stream in
+    printfn "initial: %d" (List.length initial);
+    let* () = dune_build client "(alias check)" in
+    let* events1 = next_events stream in
+    let a_id = find_added_id events1 "a.ml" in
+    print_endline "after build 1:";
+    print_events ~a_id ~b_id:None events1;
+    files
+      [ "a.ml", "let () = print_endline 123 (* keep *)"
+      ; "b.ml", "let () = print_endline 456"
+      ];
+    let* () = flush_file_watcher client in
+    let* () = dune_build client "(alias check)" in
+    let* events2 = next_events stream in
+    let b_id = find_added_id events2 "b.ml" in
+    print_endline "after build 2:";
+    print_events ~a_id ~b_id events2;
+    files [ "b.ml", "let () = ()" ];
+    let* () = flush_file_watcher client in
+    let* () = dune_build client "(alias check)" in
+    let* events3 = next_events stream in
+    print_endline "after build 3:";
+    print_events ~a_id ~b_id events3;
+    Client.Stream.cancel stream);
+  [%expect
+    {|
+    initial: 0
+    Building (alias check)
+    Build (alias check) failed
+    after build 1:
+    Add a.ml same-a
+    Building (alias check)
+    Build (alias check) failed
+    after build 2:
+    Add a.ml other
+    Add b.ml same-b
+    Remove a.ml same-a
+    Building (alias check)
+    Build (alias check) failed
+    after build 3:
+    Add a.ml other
+    Remove a.ml other
+    Remove b.ml same-b |}]
+;;

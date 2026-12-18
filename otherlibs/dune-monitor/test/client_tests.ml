@@ -1404,6 +1404,27 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
                      ~related:[]
                  in
                  Failure [ err ]
+               | "mixed.exe" :: _ ->
+                 let warn =
+                   Priv.Compound_user_error.make_with_severity
+                     ~main:(User_message.make [ Pp.text "heads up" ])
+                     ~related:[]
+                     ~severity:Warning
+                 in
+                 let err =
+                   Priv.Compound_user_error.make
+                     ~main:(User_message.make [ Pp.text "broken" ])
+                     ~related:[]
+                 in
+                 Failure [ warn; err ]
+               | "warn.exe" :: _ ->
+                 let warn =
+                   Priv.Compound_user_error.make_with_severity
+                     ~main:(User_message.make [ Pp.text "heads up" ])
+                     ~related:[]
+                     ~severity:Warning
+                 in
+                 Failure [ warn ]
                | _ -> Success
              in
              let+ () =
@@ -1458,6 +1479,8 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
             [ "@semi;quote\"slash\\%{name}"; "(alias probe)"; "(file @literal)" ]
         , is_not_building )
       ; Build_targets [ "bad.exe" ], is_not_building
+      ; Build_targets [ "mixed.exe" ], is_not_building
+      ; Build_targets [ "warn.exe" ], is_not_building
       ]
   in
   List.iter targets ~f:(fun targets ->
@@ -1482,10 +1505,14 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
     received: @@child/probe | @child/probe | @_build/default/child/probe
     received: @semi;quote"slash\%{name} | (alias probe) | (file @literal)
     received: bad.exe
+    received: mixed.exe
+    received: warn.exe
     toast: info:Build succeeded: @check bin/main.exe.
     toast: info:Build succeeded: @@child/probe @child/probe @_build/default/child/probe.
     toast: info:Build succeeded: @semi;quote"slash\%{name} (alias probe) (file @literal).
     toast: error:Build failed (1 error(s)): bad.exe.
+    toast: error:Build failed (2 error(s)): mixed.exe.
+    toast: error:Build failed (1 error(s)): warn.exe.
     unsupported received count: 0
     unsupported toast: error:Build unsupported |}]
 ;;

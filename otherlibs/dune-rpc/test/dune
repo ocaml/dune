@@ -3,6 +3,7 @@
  (inline_tests)
  (libraries
   dune_rpc
+  stdune
   ppx_expect.config
   ppx_expect.config_types
   base

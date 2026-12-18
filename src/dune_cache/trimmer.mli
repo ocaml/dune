@@ -12,7 +12,8 @@ end
 
 (** Trim the cache by removing a set of unused files so that the total freed
     space is greater or equal to the specified [goal], in bytes. A cached file
-    is "unused" if there are no hard links to it from build directories.
+    is "unused" if it is a regular file with no hard links to it from build
+    directories.
 
     Unused files are removed in the order of last status change ([ctime]), i.e.
     we first remove the one with the oldest [ctime].

@@ -524,6 +524,6 @@ counted as freed or removed.
   $ reset
   $ mkdir -p "$cache/meta/v5/00/$key"
   $ touch "$cache/meta/v5/00/$key/entry"
-  $ dune cache trim --trimmed-size 0 | sed 's/Freed .* (/Freed $SIZE (/'
-  Freed $SIZE (1 files removed)
+  $ dune cache trim --trimmed-size 0
+  Freed 0B (0 files removed)
   $ test -d "$cache/meta/v5/00/$key"

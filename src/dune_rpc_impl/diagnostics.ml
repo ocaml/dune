@@ -2,8 +2,8 @@ open Import
 module Diagnostic = Dune_rpc.Diagnostic
 module Compound_user_error = Dune_rpc.Compound_user_error
 
-let absolutize_paths ~dir (loc : Loc.t) =
-  let make_path name = Path.to_absolute_filename (Path.relative dir name) in
+let absolutize_paths (loc : Loc.t) =
+  let make_path name = Path.to_absolute_filename (Path.relative Path.root name) in
   Loc.to_lexbuf_loc loc
   |> Lexbuf.Loc.map_pos ~f:(fun (pos : Lexing.position) ->
     { pos with pos_fname = make_path pos.pos_fname })
@@ -15,10 +15,7 @@ let diagnostic_of_error : Build_system_error.t -> Dune_rpc.Diagnostic.t =
     let dir = Build_system_error.dir m in
     Option.map dir ~f:Path.drop_optional_build_context_maybe_sandboxed
   in
-  let make_loc loc =
-    let dir = Option.value ~default:Path.root dir in
-    absolutize_paths ~dir loc
-  in
+  let make_loc = absolutize_paths in
   let message, related, severity =
     match Build_system_error.description m with
     | `Exn e -> Dune_util.Report_error.user_message e, [], Some Diagnostic.Error

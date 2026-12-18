@@ -452,6 +452,7 @@ type rule_kind =
   | Anonymous_action of
       { stamp_file : Path.Build.t
       ; capture_stdout : bool
+      ; attached_to_alias : bool
       }
 
 module Anonymous_action = struct
@@ -461,6 +462,7 @@ module Anonymous_action = struct
     ; loc : Loc.t
     ; deps : Dep.Set.t
     ; capture_stdout : bool
+    ; attached_to_alias : bool
     ; digest : Digest.t
     }
 
@@ -868,7 +870,7 @@ and execute_rule_action
            So it seems to me that such rules should be re-executed. TBC *)
         match rule_kind with
         | Normal_rule -> false
-        | Anonymous_action _ -> true
+        | Anonymous_action { attached_to_alias; _ } -> attached_to_alias
       in
       let force_rerun = !Clflags.force && is_test in
       force_rerun || Dep.Map.mem facts Dep.universe
@@ -991,7 +993,14 @@ and execute_rule_action
 
 (* Returns the action's stdout or the empty string if [capture_stdout = false]. *)
 and execute_anonymous_action_impl
-      { Anonymous_action.action; dir; loc; deps; capture_stdout; digest }
+      { Anonymous_action.action
+      ; dir
+      ; loc
+      ; deps
+      ; capture_stdout
+      ; attached_to_alias
+      ; digest
+      }
   =
   let target =
     let dir =
@@ -1005,7 +1014,8 @@ and execute_anonymous_action_impl
   let* facts = build_deps deps in
   let+ { facts = _; targets = _ } =
     execute_rule_action
-      ~rule_kind:(Anonymous_action { capture_stdout; stamp_file = target })
+      ~rule_kind:
+        (Anonymous_action { capture_stdout; attached_to_alias; stamp_file = target })
       ~targets
       ~mode:Standard
       ~loc
@@ -1015,7 +1025,11 @@ and execute_anonymous_action_impl
   in
   if capture_stdout then Io.read_file_exn (Path.build target) else ""
 
-and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture_stdout =
+and execute_anonymous_action
+      { Rule.Anonymous_action.action; dir; loc }
+      ~capture_stdout
+      ~attached_to_alias
+  =
   let* action, deps =
     let+ action, facts = Action_builder.evaluate_and_collect_facts action in
     (* Forget the observed facts so that the memo input does not retain the
@@ -1052,6 +1066,7 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
       digest_locks d locks;
       Digest.Manual.string d (Path.Build.to_string dir);
       Digest.Manual.bool d capture_stdout;
+      Digest.Manual.bool d attached_to_alias;
       Digest.Manual.bool d can_go_in_shared_cache;
       Digest.Manual.bool d can_use_sandbox_policy;
       digest_sandbox_config d sandbox;
@@ -1068,7 +1083,7 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
      the execution and avoid such a race condition. *)
   Memo.exec
     (Lazy.force execute_anonymous_action_memo)
-    { Anonymous_action.action; dir; loc; deps; capture_stdout; digest }
+    { Anonymous_action.action; dir; loc; deps; capture_stdout; attached_to_alias; digest }
 
 (* A rule can have multiple targets but calls to [execute_rule] are memoized,
    so the rule will be executed only once. *)
@@ -1147,7 +1162,9 @@ and current_rule_loc () =
 and dep_on_anonymous_action anon =
   Action_builder.record_success
     (Memo.of_thunk (fun () ->
-       let+ (_ : string) = execute_anonymous_action anon ~capture_stdout:false in
+       let+ (_ : string) =
+         execute_anonymous_action anon ~capture_stdout:false ~attached_to_alias:true
+       in
        ()))
 
 and dep_on_alias_definition (definition : Rules.Dir_rules.Alias_spec.item) =
@@ -1265,7 +1282,10 @@ and execute_rule_memo =
        execute_rule_impl)
 ;;
 
-let execute_action_stdout anon = execute_anonymous_action anon ~capture_stdout:true
+let execute_action_stdout anon =
+  execute_anonymous_action anon ~capture_stdout:true ~attached_to_alias:false
+;;
+
 let () = Load_rules.set_current_rule_loc current_rule_loc
 
 (* Here we are doing a O(log |S|) lookup in a set S of files in the build

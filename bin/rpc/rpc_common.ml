@@ -63,8 +63,8 @@ let notify_exn client notification arg =
 let client_term builder f =
   let builder = Common.Builder.forbid_builds builder in
   let builder = Common.Builder.disable_log_file builder in
-  let common, config = Common.init builder in
-  Scheduler_setup.go_with_rpc_server ~common ~config f
+  let _common, config = Common.init builder in
+  Scheduler_setup.no_build_no_rpc ~config f
 ;;
 
 let wait_term =

@@ -1,5 +1,5 @@
 (** This module implements a local cache of build results that are shared across
-    multiple Dune instances running on the same machine. See [doc/dec/cache.md]
+    multiple Dune instances running on the same machine. See [doc/dev/cache.md]
     for design and implementation notes.
 
     This is meant to be used by several Dune instances running concurrently, and
@@ -7,10 +7,7 @@
 
     The files in the cache are assumed to be immutable, which is mostly enforced
     by removing write permissions to any file in the cache, but of course anyone
-    could add back write permissions and corrupt the cache.
-
-    See also the [dune_cache_storage] library that provides more functionality
-    for manipulating the store, such as accessing individual metadata entries. *)
+    could add back write permissions and corrupt the cache. *)
 
 (* In case we do run into the problem of corrupted cache: we could actually
    store the mtime in the metadata and complain if it's not what we expected. *)
@@ -47,7 +44,8 @@ module Artifacts : sig
     type t =
       { path : Path.Local.t (** Can have more than one component for directory targets *)
       ; digest : Digest.t option
-        (** This digest is always present in case [file_path] points to a file, and absent when it's a directory. *)
+        (** This digest is always present in case [path] points to a file, and
+            absent when it's a directory. *)
       }
 
     val repr : t Repr.t
@@ -57,7 +55,7 @@ module Artifacts : sig
     type t =
       { (* The entries are listed in the same order that they were provided when
            storing artifacts in the cache. We keep the order to avoid confusion
-           even though sorting the entres is tempting. *)
+           even though sorting the entries is tempting. *)
         entries : Metadata_entry.t list
       }
 

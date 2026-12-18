@@ -4,7 +4,7 @@ open Import
 
 (** The shared cache is a separate directory that contains historical build
     artifacts produced in different workspaces. To restore results from the
-    shared cache, Dune copes or hardlinks them into the build directory. *)
+    shared cache, Dune copies or hardlinks them into the build directory. *)
 
 (** Check if the shared cache contains results for a rule and decide whether
       to use these results or rerun the rule for a reproducibility check. *)

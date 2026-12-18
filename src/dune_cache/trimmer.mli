@@ -14,8 +14,8 @@ end
     space is greater or equal to the specified [goal], in bytes. A cached file
     is "unused" if there are no hard links to it from build directories.
 
-    Unused files are removed in the order of last access, i.e. we first remove
-    the least recently accessed one.
+    Unused files are removed in the order of last status change ([ctime]), i.e.
+    we first remove the one with the oldest [ctime].
 
     We also remove all metadata files whose file references got broken during
     the trimming. *)

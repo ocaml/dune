@@ -304,7 +304,8 @@ module File_restore = struct
       let path = Path.build (Path.Build.append_local artifacts.root dir) in
       if not (Fpath.exists (Path.to_string path))
       then (
-        Path.mkdir_p path;
+        (try Path.mkdir_p path with
+         | Unix.Unix_error _ as exn -> raise_notrace (E (Error exn)));
         Unwind.push unwind (fun () -> Unix.rmdir (Path.to_string path)))
     in
     let mk_file file file_digest =

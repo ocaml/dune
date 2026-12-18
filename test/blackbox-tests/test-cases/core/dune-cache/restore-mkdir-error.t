@@ -21,9 +21,6 @@ build.
 
   $ rm -rf _build
   $ dune build d 2>&1 | censor
-  File "dune", lines 1-3, characters 0-49:
-  1 | (rule
-  2 |  (target d)
-  3 |  (action (write-file d hello)))
-  Error: mkdir(_build/default/d/sub): Not a directory
-  [1]
+  Warning: cache store error [$DIGEST1]: ((in_cache ((d
+  $DIGEST2) (d/sub <dir>))) (computed ((d
+  $DIGEST2)))) after executing action at dune:1

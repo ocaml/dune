@@ -91,6 +91,45 @@ module Event : sig
 
   (** Create an instant event. *)
   val instant : ?args:args -> ?scope:scope -> common_fields -> t
+
+  val duration_start : ?id:Id.t -> ?args:args -> common_fields -> t
+  val duration_end : ?pid:int -> ?tid:int -> ?args:args -> ts:Timestamp.t -> unit -> t
+
+  type object_kind =
+    | New
+    | Snapshot of
+        { cat : string list option
+        ; args : args
+        }
+    | Destroy
+
+  val object_ : ?scope:string -> Id.t -> object_kind -> common_fields -> t
+
+  type metadata =
+    | Process_name of
+        { pid : int
+        ; name : string
+        }
+    | Process_labels of
+        { pid : int
+        ; labels : string
+        }
+    | Thread_name of
+        { tid : int
+        ; pid : int
+        ; name : string
+        }
+    | Process_sort_index of
+        { pid : int
+        ; sort_index : int
+        }
+    | Thread_sort_index of
+        { pid : int
+        ; tid : int
+        ; sort_index : int
+        }
+
+  val metadata : metadata -> t
 end
 
 module Output_object : sig

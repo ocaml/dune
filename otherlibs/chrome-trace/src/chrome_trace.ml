@@ -76,8 +76,6 @@ module Stack_frame = struct
 end
 
 module Event = struct
-  [@@@ocaml.warning "-37"]
-
   module Timestamp = Timestamp
 
   type common_fields =
@@ -146,11 +144,11 @@ module Event = struct
   (* TODO support flow, samples, references, memory dumps *)
   type t =
     | Counter of common_fields * args * Id.t option
-    | Duration_start of common_fields * args * Id.t option
+    | Duration_start of common_fields * args option * Id.t option
     | Duration_end of
         { pid : int
         ; tid : int
-        ; ts : float
+        ; ts : Timestamp.t
         ; args : args option
         }
     | Complete of
@@ -216,13 +214,13 @@ module Event = struct
       let common pid name = [ "name", `String name; "pid", `Int pid ] in
       match m with
       | Process_name { pid; name } ->
-        args_field [ "name", `String name ] :: common pid "thread_name"
+        args_field [ "name", `String name ] :: common pid "process_name"
       | Process_labels { pid; labels } ->
         args_field [ "labels", `String labels ] :: common pid "process_labels"
       | Thread_name { tid; pid; name } ->
         ("tid", `Int tid)
         :: args_field [ "name", `String name ]
-        :: common pid "process_name"
+        :: common pid "thread_name"
       | Process_sort_index { pid; sort_index } ->
         args_field [ "sort_index", `Int sort_index ] :: common pid "process_sort_index"
       | Thread_sort_index { pid; sort_index; tid } ->
@@ -240,10 +238,13 @@ module Event = struct
       add_field_opt Id.field id fields
     | Duration_start (common, args, id) ->
       let fields = json_fields_of_common_fields common in
-      let fields = phase "B" :: args_field args :: fields in
+      let fields = phase "B" :: fields in
+      let fields = add_field_opt args_field args fields in
       add_field_opt Id.field id fields
     | Duration_end { pid; tid; ts; args } ->
-      let fields = [ "tid", `Int tid; "pid", `Int pid; "ts", `Float ts; phase "E" ] in
+      let fields =
+        [ "tid", `Int tid; "pid", `Int pid; "ts", Timestamp.to_json ts; phase "E" ]
+      in
       add_field_opt args_field args fields
     | Complete { common; dur; args; tdur } ->
       let fields = json_fields_of_common_fields common in
@@ -300,9 +301,17 @@ module Event = struct
 
   let to_json t = `Assoc (to_json_fields t)
   let counter ?id common args = Counter (common, args, id)
+  let duration_start ?id ?args common = Duration_start (common, args, id)
+
+  let duration_end ?(pid = 0) ?(tid = 0) ?args ~ts () =
+    Duration_end { pid; tid; ts; args }
+  ;;
+
   let complete ?tdur ?args ~dur common = Complete { common; tdur; dur; args }
   let async ?scope ?args id async common = Async { common; args; scope; id; async }
   let instant ?args ?scope common = Instant (common, scope, args)
+  let object_ ?scope id object_kind common = Object { common; object_kind; id; scope }
+  let metadata m = Metadata m
 end
 
 module Output_object = struct

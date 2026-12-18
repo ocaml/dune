@@ -26,6 +26,11 @@ val tool_group_up_to_date : Workspace.Tool_group.t -> t -> bool Memo.t
 val tool_group_tools : Workspace.Tool_group.t -> Package.Name.t list Memo.t
 
 val lock_dir_active : Context_name.t -> bool Memo.t
+
+(** Load the lock directory of the context a tool group inherits from. Fails
+    with an error for the user if that context has no package management. *)
+val parent_lock_dir : Workspace.Tool_group.t -> context:Context_name.t -> t Memo.t
+
 val get_path : Context_name.t -> Path.t option Memo.t
 val context : Build_context.t
 

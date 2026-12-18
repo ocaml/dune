@@ -104,7 +104,7 @@ let lock name ~portable_lock_dir =
        let local_packages = Package_name.Map.singleton root.name root in
        match group.lock_dir with
        | Inherit { context = _, ctx; shared_packages } ->
-         let* parent = Dune_rules.Lock_dir.get_exn ctx
+         let* parent = Dune_rules.Lock_dir.parent_lock_dir group ~context:ctx
          and* platform = Dune_rules.Lock_dir.Sys_vars.solver_env
          and* parent_path = Dune_rules.Lock_dir.get_path ctx
          and* project_pins = Pkg.Lock.project_pins in

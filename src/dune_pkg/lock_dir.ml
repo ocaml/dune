@@ -1758,32 +1758,36 @@ let check_if_solved_for_platform ({ solved_for_platforms; _ } : t) ~platform =
     | true -> ()
     | false ->
       let loc = loc_in_source_tree loc in
+      let hints =
+        match Sys_poll.host_platform platform with
+        | Error hint -> [ hint ]
+        | Ok suggested_env ->
+          let open Dune_sexp in
+          let sexp_for_dune_workspace =
+            List
+              [ Atom (Atom.of_string "lock_dir")
+              ; List
+                  [ Atom (Atom.of_string "solve_for_platforms")
+                  ; Solver_env.Variables.encode suggested_env
+                  ]
+              ]
+          in
+          [ Pp.text "Try adding the following to dune-workspace:"
+          ; Dune_sexp.pp sexp_for_dune_workspace
+          ; Pp.concat
+              ~sep:Pp.space
+              [ Pp.text "...and then rerun"; User_message.command "dune pkg lock" ]
+          ]
+      in
       User_error.raise
         ~loc
+        ~hints
         [ Pp.text
             "The lockdir does not contain a solution compatible with the current \
              platform."
         ; Pp.text "The current platform is:"
         ; Solver_env.Variables.pp platform
-        ]
-        ~hints:
-          [ Pp.text "Try adding the following to dune-workspace:"
-          ; (let open Dune_sexp in
-             let suggested_env = Solver_env.Variables.default_platform platform in
-             let sexp_for_dune_workspace =
-               List
-                 [ Atom (Atom.of_string "lock_dir")
-                 ; List
-                     [ Atom (Atom.of_string "solve_for_platforms")
-                     ; Solver_env.Variables.encode suggested_env
-                     ]
-                 ]
-             in
-             Dune_sexp.pp sexp_for_dune_workspace)
-          ; Pp.concat
-              ~sep:Pp.space
-              [ Pp.text "...and then rerun"; User_message.command "dune pkg lock" ]
-          ])
+        ])
 ;;
 
 let packages_on_platform t ~platform =

@@ -9,31 +9,18 @@ fresh workspace so a missing probe cannot be masked by an existing lock.
   $ dune_bin=$(command -v dune)
   $ autolock=_build/_private/default/.lock/dune.lock
 
-CR: portable autolocking currently solves for the four default platforms
-instead of reporting that the host platform is incomplete.
-
   $ (unset DUNE_CONFIG__ARCH; PATH="$PWD" "$dune_bin" build "$autolock")
-  $ sed -n '/^(solved_for_platforms/,$p' "$autolock/lock.dune"
-  (solved_for_platforms
-   ((arch x86_64)
-    (os linux))
-   ((arch arm64)
-    (os linux))
-   ((arch x86_64)
-    (os macos))
-   ((arch arm64)
-    (os macos)))
+  Error: Could not determine the current operating system and architecture.
+  -> required by _build/_private/default/.lock/dune.lock
+  Hint: On Unix, check that uname is available on PATH.
+  [1]
+  $ test ! -e "$autolock"
   $ (unset DUNE_CONFIG__OS; PATH="$PWD" "$dune_bin" build "$autolock")
-  $ sed -n '/^(solved_for_platforms/,$p' "$autolock/lock.dune"
-  (solved_for_platforms
-   ((arch x86_64)
-    (os linux))
-   ((arch arm64)
-    (os linux))
-   ((arch x86_64)
-    (os macos))
-   ((arch arm64)
-    (os macos)))
+  Error: Could not determine the current operating system and architecture.
+  -> required by _build/_private/default/.lock/dune.lock
+  Hint: On Unix, check that uname is available on PATH.
+  [1]
+  $ test ! -e "$autolock"
 
 Non-portable locking does not require a platform description.
 

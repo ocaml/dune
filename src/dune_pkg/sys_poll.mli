@@ -31,3 +31,10 @@ val sys_ocaml_version : t -> string option Fiber.t
 (** Returns a solver environment where all the system-dependent values that
     could be retrieved are set *)
 val solver_env_from_current_system : t -> Solver_env.Variables.t Fiber.t
+
+(** Extract the host OS and architecture from a polled environment, or return
+    a hint if either is missing or empty. *)
+val host_platform : Solver_env.Variables.t -> (Solver_env.Variables.t, 'a Pp.t) result
+
+(** Like [host_platform], but raise a user error on failure. *)
+val host_platform_exn : Solver_env.Variables.t -> Solver_env.Variables.t

@@ -44,33 +44,29 @@ Create a custom dune-workspace to solve for openbsd.
     (os openbsd)))
 
 Automatic locking should target only the host, even when dune-workspace
-requests OpenBSD. Changing the host should regenerate the automatic lock.
-CR: both builds currently lock the same four platforms.
+requests OpenBSD. An empty architecture override cannot identify the host.
 
   $ mv dune.lock explicit-lock
   $ autolock=_build/_private/default/.lock/dune.lock
+  $ DUNE_CONFIG__ARCH= dune build "$autolock"
+  Error: Could not determine the current operating system and architecture.
+  -> required by _build/_private/default/.lock/dune.lock
+  Hint: Unset DUNE_CONFIG__ARCH or give it a non-empty value.
+  [1]
+  $ test ! -e "$autolock"
+
+Changing the host should regenerate the automatic lock.
+
   $ dune build "$autolock"
   $ sed -n '/^(solved_for_platforms/,$p' "$autolock/lock.dune"
   (solved_for_platforms
    ((arch x86_64)
-    (os linux))
-   ((arch arm64)
-    (os linux))
-   ((arch x86_64)
-    (os macos))
-   ((arch arm64)
-    (os macos)))
+    (os linux)))
   $ DUNE_CONFIG__OS=freebsd DUNE_CONFIG__ARCH=arm64 dune build "$autolock"
   $ sed -n '/^(solved_for_platforms/,$p' "$autolock/lock.dune"
   (solved_for_platforms
-   ((arch x86_64)
-    (os linux))
    ((arch arm64)
-    (os linux))
-   ((arch x86_64)
-    (os macos))
-   ((arch arm64)
-    (os macos)))
+    (os freebsd)))
   $ mv explicit-lock dune.lock
 
 Build as though we were on openbsd.

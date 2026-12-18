@@ -173,7 +173,7 @@ module Session = struct
           with
           | exception Unix.Unix_error (EINTR, _, _) -> refill ()
           | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
-            let task = Async_io.ready fd `Read ~f:ignore in
+            let task = Async_io.ready fd `Read in
             Async_io.Task.await task
             >>= (function
              | Ok () -> refill ()
@@ -271,7 +271,7 @@ module Session = struct
         csexp_write_loop t fd out_buf token
       | exception Unix.Unix_error (EINTR, _, _) -> csexp_write_loop t fd out_buf token
       | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
-        let task = Async_io.ready fd `Write ~f:ignore in
+        let task = Async_io.ready fd `Write in
         Async_io.Task.await task
         >>= (function
          | Ok () -> csexp_write_loop t fd out_buf token
@@ -332,7 +332,7 @@ module Server = struct
 
     type t =
       { sockets : (Unix.sockaddr * Fd.t) list
-      ; mutable task : unit Async_io.Task.t option
+      ; mutable task : (Unix.sockaddr * Fd.t) Async_io.Task.t option
       ; mutable state : state
       }
 
@@ -367,7 +367,7 @@ module Server = struct
                | Some task ->
                  t.task <- None;
                  let* () = Async_io.Task.cancel task in
-                 let+ (_ : (unit, [ `Cancelled | `Exn of exn ]) result) =
+                 let+ (_ : (Unix.sockaddr * Fd.t, [ `Cancelled | `Exn of exn ]) result) =
                    Async_io.Task.await task
                  in
                  ()
@@ -410,12 +410,12 @@ module Server = struct
            let+ () = stop t in
            Error exn
          | `Would_block ->
-           let task = Async_io.ready_one t.sockets `Read ~f:(fun _ _ -> ()) in
+           let task = Async_io.ready_one t.sockets `Read in
            t.task <- Some task;
            let* res = Async_io.Task.await task in
            t.task <- None;
            (match res with
-            | Ok () -> accept t
+            | Ok _ -> accept t
             | Error `Cancelled ->
               let+ () = stop t in
               Ok None

@@ -109,9 +109,9 @@ module Fields = struct
 end
 
 let subpath_of_string ~loc s =
-  match Filename.concat Filename.current_dir_name s |> Path.Local.of_string with
-  | subpath -> Option.some_if (not (Path.Local.is_root subpath)) subpath
-  | exception User_error.E _ ->
+  match Filename.concat Filename.current_dir_name s |> Path.Local.parse_string_result with
+  | Ok subpath -> Option.some_if (not (Path.Local.is_root subpath)) subpath
+  | Error `Outside_the_workspace ->
     User_error.raise ~loc [ Pp.textf "subpath %S points outside of the source" s ]
 ;;
 

@@ -273,12 +273,20 @@ module Check_subpath = struct
               "subpath %S is not a directory in the source"
               (Path.Local.to_string subpath)
           ]
-      | Error _ ->
+      | Error (Unix.ENOENT, _, _) ->
         User_error.raise
           ~loc
           [ Pp.textf
               "subpath %S does not exist in the source"
               (Path.Local.to_string subpath)
+          ]
+      | Error err ->
+        User_error.raise
+          ~loc
+          [ Pp.textf
+              "unable to access subpath %S in the source"
+              (Path.Local.to_string subpath)
+          ; Unix_error.Detailed.pp err
           ]
     ;;
   end

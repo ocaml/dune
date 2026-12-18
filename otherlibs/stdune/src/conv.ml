@@ -12,23 +12,10 @@ type error =
       { message : string
       ; payload : (string * Sexp.t) list
       }
-  | Version_error of
-      { since : int * int
-      ; until : (int * int) option
-      ; message : string
-      ; payload : (string * Sexp.t) list
-      }
 
 let dyn_of_error =
   let open Dyn in
   function
-  | Version_error { message; payload; until; since } ->
-    record
-      [ "message", string message
-      ; "payload", list (pair string Sexp.to_dyn) payload
-      ; "until", option (pair int int) until
-      ; "since", (pair int int) since
-      ]
   | Parse_error { message; payload } ->
     record
       [ "message", string message; "payload", list (pair string Sexp.to_dyn) payload ]
@@ -38,10 +25,6 @@ exception Of_sexp of error
 
 let raise_of_sexp ?(payload = []) message =
   raise (Of_sexp (Parse_error { message; payload }))
-;;
-
-let raise_version_error ?until ?(payload = []) ~since message =
-  raise (Of_sexp (Version_error { since; until; message; payload }))
 ;;
 
 let () =
@@ -113,11 +96,6 @@ end
 type values = Sexp.t
 type fields = Fields.t
 
-type version =
-  { since : int * int
-  ; until : (int * int) option
-  }
-
 type ('a, 'kind) t =
   | String : (string, values) t
   | Int : (int, values) t
@@ -126,7 +104,6 @@ type ('a, 'kind) t =
   | Char : (char, values) t
   | Iso : ('a, 'kind) t * ('a -> 'b) * ('b -> 'a) -> ('b, 'kind) t
   | Iso_result : ('a, 'kind) t * ('a -> ('b, exn) result) * ('b -> 'a) -> ('b, 'kind) t
-  | Version : ('a, 'kind) t * version -> ('a, 'kind) t
   | Both :
       (* Invariant: field names must be different *)
       ('a, fields) t
@@ -215,21 +192,6 @@ let sexp_for_digest t =
       | Char -> Atom "Char"
       | Iso (t, _, _) -> List [ Atom "Iso"; iter ids t ]
       | Iso_result (t, _, _) -> List [ Atom "Iso_result"; iter ids t ]
-      | Version (t, { since = a, b; until }) ->
-        let items : Sexp.t list =
-          [ Atom "Version"
-          ; iter ids t
-          ; List [ Atom "since"; Atom (Int.to_string a); Atom (Int.to_string b) ]
-          ]
-        in
-        let items =
-          match until with
-          | None -> items
-          | Some (a, b) ->
-            items
-            @ [ List [ Atom "until"; Atom (Int.to_string a); Atom (Int.to_string b) ] ]
-        in
-        List items
       | Both (a, b) -> List [ Atom "Both"; iter ids a; iter ids b ]
       | Sexp -> Atom "Sexp"
       | List t -> List [ Atom "List"; iter ids t ]
@@ -282,7 +244,6 @@ let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
     | Unit -> List []
     | Char -> Atom (String.make 1 a)
     | Sexp -> a
-    | Version (t, _) -> loop t a
     | Fdecl (_, t) -> loop (Fdecl.get t) a
     | List t -> List (List.map a ~f:(loop t))
     | Pair (x, y) ->
@@ -339,18 +300,8 @@ let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
   loop t a
 ;;
 
-let check_version ~version ~since ~until _ctx =
-  if
-    version < since
-    ||
-    match until with
-    | None -> false
-    | Some until -> version > until
-  then raise_version_error ?until ~since "invalid version"
-;;
-
-let of_sexp : 'a. ('a, values) t -> version:int * int -> Sexp.t -> 'a =
-  fun t ~version sexp ->
+let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =
+  fun t sexp ->
   let rec loop : type a k. (a, k) t -> k -> a * k ret =
     fun (type a k) (t : (a, k) t) (ctx : k) : (a * k ret) ->
     match t with
@@ -387,9 +338,6 @@ let of_sexp : 'a. ('a, values) t -> version:int * int -> Sexp.t -> 'a =
          else raise_of_sexp "expected only a single character"
        | List _ -> raise_of_sexp "expected a string of length 1")
     | Sexp -> ctx, Values
-    | Version (t, { since; until }) ->
-      check_version ~version ~since ~until ctx;
-      loop t ctx
     | Fdecl (_, t) -> loop (Fdecl.get t) ctx
     | List t ->
       (match ctx with
@@ -490,8 +438,8 @@ let of_sexp : 'a. ('a, values) t -> version:int * int -> Sexp.t -> 'a =
   discard_values (loop t sexp)
 ;;
 
-let of_sexp conv ~version sexp =
-  match of_sexp conv ~version sexp with
+let of_sexp conv sexp =
+  match of_sexp conv sexp with
   | s -> Ok s
   | exception Of_sexp e -> Error e
 ;;
@@ -500,7 +448,6 @@ let record r = Record r
 let either x y = Either (x, y)
 let iso a t f = Iso (a, t, f)
 let iso_result a t f = Iso_result (a, t, f)
-let version ?until t ~since = Version (t, { until; since })
 let field name spec = Field (name, spec)
 let enum choices = Enum choices
 let bool = enum Bool.all

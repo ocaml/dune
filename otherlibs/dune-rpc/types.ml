@@ -124,9 +124,6 @@ module Response = struct
       match error with
       | Parse_error { payload; message } ->
         { message; payload = make_payload payload; kind = Invalid_request }
-      | Version_error { payload; message; since = _; until = _ } ->
-        (* cwong: Should we even still include this? *)
-        { message; payload = make_payload payload; kind = Code_error }
     ;;
 
     let sexp =
@@ -189,15 +186,9 @@ module Protocol = struct
   let sexp = Conv.int
 end
 
-let of_call_with_name
-      ~expected_method
-      ~expected_message
-      ~sexp
-      { Call.method_; params }
-      ~version
-  =
+let of_call_with_name ~expected_method ~expected_message ~sexp { Call.method_; params } =
   if Method.Name.equal method_ expected_method
-  then Conv.of_sexp sexp ~version params |> Result.map_error ~f:Response.Error.of_conv
+  then Conv.of_sexp sexp params |> Result.map_error ~f:Response.Error.of_conv
   else Error (Response.Error.create ~message:expected_message ~kind:Invalid_request ())
 ;;
 

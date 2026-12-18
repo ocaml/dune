@@ -49,7 +49,7 @@ let%expect_test "Where.of_env rejects leading delimiter characters without raisi
 ;;
 
 let%expect_test "initialize scheduler with rpc" =
-  let handler = Handler.create ~on_init ~version:(2, 0) () in
+  let handler = Handler.create ~on_init () in
   let init = init () in
   test
     ~init
@@ -65,7 +65,7 @@ let%expect_test "initialize scheduler with rpc" =
 ;;
 
 let%expect_test "no methods in common" =
-  let handler = Handler.create ~on_init ~version:(2, 0) () in
+  let handler = Handler.create ~on_init () in
   let init = init ~version:(2, 5) () in
   test ~init ~real_methods:false ~client:(fun _ -> assert false) ~handler ();
   [%expect.unreachable]
@@ -92,7 +92,7 @@ let%expect_test "Menu.select_common handles duplicate remote methods" =
 let%expect_test "call method with matching versions" =
   let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
   let handler =
-    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init () in
     let () =
       let cb _ x =
         if x = 0
@@ -139,7 +139,7 @@ let%expect_test "call method with matching versions" =
 let%expect_test "call method with no matching versions" =
   let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
   let handler =
-    let rpc = Handler.create ~on_init ~version:(2, 0) () in
+    let rpc = Handler.create ~on_init () in
     let () =
       let cb _ x = Fiber.return (x + x) in
       Handler.implement_request rpc decl cb
@@ -246,7 +246,7 @@ let add_v1_v2 =
 
 let%expect_test "client is newer than server" =
   let handler =
-    let rpc = Handler.create ~on_init ~version:(2, 0) () in
+    let rpc = Handler.create ~on_init () in
     let () =
       let cb _ (x, y) = Fiber.return (x + y) in
       Handler.implement_request rpc add_v1_only cb
@@ -282,7 +282,7 @@ let%expect_test "client is newer than server" =
 
 let%expect_test "client is older than server" =
   let handler =
-    let rpc = Handler.create ~on_init ~version:(2, 0) () in
+    let rpc = Handler.create ~on_init () in
     let () =
       let cb _ { Add.x; y; others } =
         match others with
@@ -331,7 +331,7 @@ let%expect_test "server to client request" =
     in
     Fiber.Ivar.fill client_finish ()
   in
-  let handler = Handler.create ~on_init ~on_upgrade ~version:(2, 0) () in
+  let handler = Handler.create ~on_init ~on_upgrade () in
   Handler.declare_request handler decl;
   let client _ =
     Fiber.fork_and_join_unit
@@ -368,9 +368,7 @@ let%expect_test "server to client request" =
 
 let check_wire_compatibility legacy current values =
   let encode = Conv.to_sexp in
-  let decode conv sexp =
-    Conv.of_sexp conv ~version:(3, 0) sexp |> Result.map ~f:(encode legacy)
-  in
+  let decode conv sexp = Conv.of_sexp conv sexp |> Result.map ~f:(encode legacy) in
   let all f = List.for_all values ~f in
   printfn
     "same bytes: %b; old -> new: %b; new -> old: %b"
@@ -461,9 +459,7 @@ let%expect_test "exported record wire formats" =
   let check conv value =
     let sexp = Conv.to_sexp conv value in
     print_endline (Sexp.to_string sexp);
-    printfn
-      "round trip: %b"
-      (Poly.equal (Conv.of_sexp conv ~version:(3, 0) sexp) (Ok value))
+    printfn "round trip: %b" (Poly.equal (Conv.of_sexp conv sexp) (Ok value))
   in
   let start = { Lexing.pos_fname = "a.ml"; pos_lnum = 2; pos_bol = 10; pos_cnum = 12 } in
   let loc =
@@ -558,9 +554,7 @@ let%expect_test "RPC protocol record wire formats" =
   let check conv value =
     let sexp = Conv.to_sexp conv value in
     print_endline (Sexp.to_string sexp);
-    printfn
-      "round trip: %b"
-      (Poly.equal (Conv.of_sexp conv ~version:(3, 0) sexp) (Ok value))
+    printfn "round trip: %b" (Poly.equal (Conv.of_sexp conv sexp) (Ok value))
   in
   let response = Conv.record Response.fields in
   let id = Id.make (Atom "request") in
@@ -580,9 +574,7 @@ let%expect_test "RPC protocol record wire formats" =
   let request = { Initialize.Request.dune_version = 3, 0; protocol_version = 0; id } in
   let call = Initialize.Request.to_call request in
   Conv.to_sexp (Conv.record Call.fields) call |> Sexp.to_string |> print_endline;
-  printfn
-    "round trip: %b"
-    (Poly.equal (Initialize.Request.of_call call ~version:(3, 0)) (Ok request));
+  printfn "round trip: %b" (Poly.equal (Initialize.Request.of_call call) (Ok request));
   [%expect
     {|
     ((method initialize) (params ((dune_version (3 0)) (id request) (protocol_version 0))))
@@ -617,7 +609,7 @@ let%expect_test "format and add request wire formats" =
   let check (_, Decl.Generation.T { req; upgrade_req; downgrade_req; _ }) value =
     let sexp = Conv.to_sexp req (downgrade_req value) in
     print_endline (Sexp.to_string sexp);
-    let decoded = Conv.of_sexp req ~version:(3, 0) sexp |> Result.map ~f:upgrade_req in
+    let decoded = Conv.of_sexp req sexp |> Result.map ~f:upgrade_req in
     printfn "round trip: %b" (Poly.equal decoded (Ok value))
   in
   List.iter Procedures.Public.format_dune_file.generations ~f:(fun gen ->
@@ -667,9 +659,7 @@ let%expect_test "V1 diagnostic record wire format" =
           let value = [ diagnostic ] in
           let sexp = Conv.to_sexp resp (downgrade_resp value) in
           print_endline (Sexp.to_string sexp);
-          let decoded =
-            Conv.of_sexp resp ~version:(3, 0) sexp |> Result.map ~f:upgrade_resp
-          in
+          let decoded = Conv.of_sexp resp sexp |> Result.map ~f:upgrade_resp in
           printfn "round trip: %b" (Poly.equal decoded (Ok value))));
   [%expect
     {|
@@ -703,7 +693,7 @@ let%expect_test "V1 diagnostic upgrade preserves untagged style without dimming"
       if version = 1
       then (
         let sexp = Conv.to_sexp resp (downgrade_resp [ diag ]) in
-        match Conv.of_sexp resp ~version:(3, 0) sexp |> Result.map ~f:upgrade_resp with
+        match Conv.of_sexp resp sexp |> Result.map ~f:upgrade_resp with
         | Error _ -> print_endline "error"
         | Ok [ upgraded ] ->
           print_pp upgraded.message;
@@ -719,7 +709,7 @@ let%expect_test "V1 diagnostic upgrade preserves untagged style without dimming"
 
 let%expect_test "public client can invoke build request without private menu" =
   let handler =
-    let rpc = Handler.create ~on_init ~version:(3, 0) () in
+    let rpc = Handler.create ~on_init () in
     Handler.implement_request rpc Procedures.Public.build (fun _ targets ->
       match targets with
       | [ "ok" ] -> Fiber.return Build_outcome_with_diagnostics.Success
@@ -773,7 +763,7 @@ let%expect_test "Rpc.Client reports Connection_dead when writing to a closed ses
         Rpc.Csexp_rpc.Session.of_fd (Fd.unsafe_of_unix_file_descr fd2)
       in
       let handler =
-        let rpc = Handler.create ~on_init ~version:(3, 0) () in
+        let rpc = Handler.create ~on_init () in
         Handler.implement_request rpc Procedures.Public.ping (fun _ () -> Fiber.return ());
         rpc
       in

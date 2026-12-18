@@ -382,9 +382,7 @@ let%expect_test "concurrent Client.Batch.submit does not interleave" =
          | (Lparen | Rparen) as tok ->
            (match Stack.add_token tok stack with
             | Sexp (sexp, Empty) ->
-              (match
-                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
-               with
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
                | Ok pkt -> Lwt.return_some pkt
                | Error err ->
                  Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
@@ -394,9 +392,7 @@ let%expect_test "concurrent Client.Batch.submit does not interleave" =
            let* () = Lwt_io.read_into_exactly ic bytes 0 n in
            (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
             | Sexp (sexp, Empty) ->
-              (match
-                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
-               with
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
                | Ok pkt -> Lwt.return_some pkt
                | Error err ->
                  Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
@@ -521,9 +517,7 @@ let%expect_test "buffered Channel.read handles large payloads spanning refills" 
          | (Lparen | Rparen) as tok ->
            (match Stack.add_token tok stack with
             | Sexp (sexp, Empty) ->
-              (match
-                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
-               with
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
                | Ok pkt -> Lwt.return_some pkt
                | Error err ->
                  Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
@@ -533,9 +527,7 @@ let%expect_test "buffered Channel.read handles large payloads spanning refills" 
            let* () = Lwt_io.read_into_exactly ic bytes 0 n in
            (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
             | Sexp (sexp, Empty) ->
-              (match
-                 Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest sexp
-               with
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
                | Ok pkt -> Lwt.return_some pkt
                | Error err ->
                  Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])

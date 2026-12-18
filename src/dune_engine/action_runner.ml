@@ -179,7 +179,7 @@ let run t =
   let serve_session () =
     let handler =
       let on_init _ (_ : Dune_rpc.Initialize.Request.t) = Fiber.return () in
-      let rpc = Server.Handler.create ~on_init ~version:Dune_rpc.Version.latest () in
+      let rpc = Server.Handler.create ~on_init () in
       implement_handler (Some t) rpc;
       Server.make rpc
     in

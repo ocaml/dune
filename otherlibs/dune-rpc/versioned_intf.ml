@@ -42,11 +42,7 @@ module type S = sig
   module Builder : sig
     type 'state t
 
-    val to_handler
-      :  'state t
-      -> session_version:Version.t
-      -> menu:Menu.t
-      -> 'state Handler.t
+    val to_handler : 'state t -> menu:Menu.t -> 'state Handler.t
 
     type nonrec registered_procedures = registered_procedures =
       { requests : (Method.Name.t * Method.Version.t list) list

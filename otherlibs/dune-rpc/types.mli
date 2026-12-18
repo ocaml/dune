@@ -110,7 +110,7 @@ module Initialize : sig
       }
 
     val create : id:Id.t -> t
-    val of_call : Call.t -> version:int * int -> (t, Response.Error.t) result
+    val of_call : Call.t -> (t, Response.Error.t) result
     val dune_version : t -> int * int
     val protocol_version : t -> int
     val id : t -> Id.t
@@ -133,7 +133,7 @@ module Version_negotiation : sig
     val create : (Method.Name.t * Method.Version.t list) list -> t
     val sexp : t Conv.value
     val to_call : t -> Call.t
-    val of_call : Call.t -> version:Version.t -> (t, Response.Error.t) result
+    val of_call : Call.t -> (t, Response.Error.t) result
   end
 
   module Response : sig

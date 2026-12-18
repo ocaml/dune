@@ -107,7 +107,6 @@ module Session = struct
   module Stage1 = struct
     type 'a t =
       { id : Id.t
-      ; version : int * int
       ; close : Close.t
       ; chan : chan
       ; on_terminate : 'a t -> unit Fiber.t
@@ -147,9 +146,8 @@ module Session = struct
         Fiber.Ivar.fill ivar Pending_response.Closed)
     ;;
 
-    let create ~id ~pool ~name ~version ~on_terminate chan =
-      { version
-      ; chan
+    let create ~id ~pool ~name ~on_terminate chan =
+      { chan
       ; on_terminate
       ; menu = None
       ; close = Close.create ()
@@ -217,7 +215,7 @@ module Session = struct
         let+ () = close t in
         None
       | Some sexp ->
-        (match Conv.of_sexp Packet.sexp ~version:t.version sexp with
+        (match Conv.of_sexp Packet.sexp sexp with
          | Ok message -> Fiber.return (Some message)
          | Error error ->
            Log.log (fun () ->
@@ -439,17 +437,15 @@ module Handler = struct
     ; on_terminate : 's Session.Stage1.t -> unit Fiber.t
     ; on_init : 's Session.Stage1.t -> Initialize.Request.t -> 's Fiber.t
     ; on_upgrade : 's Session.t -> Menu.t -> unit Fiber.t
-    ; version : int * int
     }
 
   let create
         ?(on_terminate = fun _ -> Fiber.return ())
         ~on_init
         ?(on_upgrade = fun _ _ -> Fiber.return ())
-        ~version
         ()
     =
-    { builder = V.Builder.create (); on_init; on_terminate; version; on_upgrade }
+    { builder = V.Builder.create (); on_init; on_terminate; on_upgrade }
   ;;
 
   let implement_request (t : _ t) = V.Builder.implement_request t.builder
@@ -663,7 +659,7 @@ module H = struct
            ~message:
              "Notification unexpected. You must complete version negotiation first."
        | Request (id, call) ->
-         (match Version_negotiation.Request.of_call ~version:t.handler.version call with
+         (match Version_negotiation.Request.of_call call with
           | Error e -> Session.Stage1.write_unit session (Response (id, Error e))
           | Ok (Menu client_versions) ->
             (match
@@ -689,12 +685,7 @@ module H = struct
                >>= (function
                 | `Closed -> Fiber.return ()
                 | `Ok ->
-                  let session_version =
-                    (Session.Stage1.initialize session).dune_version
-                  in
-                  let handler =
-                    V.Builder.to_handler t.handler.builder ~session_version ~menu
-                  in
+                  let handler = V.Builder.to_handler t.handler.builder ~menu in
                   session.menu <- Some menu;
                   let session = Session.of_stage1 session handler in
                   let* () = t.handler.on_upgrade session menu in
@@ -714,7 +705,7 @@ module H = struct
        | Notification _ ->
          abort session ~message:"Notification unexpected. You must initialize first."
        | Request (id, call) ->
-         (match Initialize.Request.of_call ~version:t.handler.version call with
+         (match Initialize.Request.of_call call with
           | Error e -> Session.Stage1.write_unit session (Response (id, Error e))
           | Ok init ->
             let protocol_ver = Initialize.Request.protocol_version init in
@@ -763,7 +754,6 @@ let serve_with_active_sessions
         ~id
         ~pool
         ~name:(S.name raw_session)
-        ~version:stage1.handler.version
         ~on_terminate:stage1.handler.on_terminate
         (Session.Chan ((module S), raw_session))
     in

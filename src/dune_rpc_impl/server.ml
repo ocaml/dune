@@ -219,14 +219,7 @@ let handler (t : t) : unit Handler.t =
     t.clients <- Clients.remove_session t.clients session;
     cancel_build_requests_for_session t session
   in
-  let rpc =
-    Handler.create
-      ~on_terminate
-      ~on_init
-      ~on_upgrade:Rule_plugin.on_upgrade
-      ~version:Dune_rpc.Version.latest
-      ()
-  in
+  let rpc = Handler.create ~on_terminate ~on_init ~on_upgrade:Rule_plugin.on_upgrade () in
   let () =
     let module Error = Build_system_error in
     let diff ~last ~(now : Error.Set.t) =

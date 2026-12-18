@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797604464691,
+  "lastUpdate": 1797604783384,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523325,6 +523325,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4515787118266667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "guptakushagra002@gmail.com",
+            "name": "Kushagra Gupta",
+            "username": "KushagraGupta02"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff16bf7d416f819a09441f0924d232cd8b29019d",
+          "message": "fix(ctypes): build the stub generators in bytecode when ocamlopt is missing (#18275)\n\nThe ctypes stub generators were always linked in native mode, so\nbuilding a library with ctypes stubs failed when `ocamlopt` is not\navailable, for example with OCaml 5 on 32-bit platforms. They are now\nlinked with `native_or_custom`, like the cinaps and ppx drivers, so they\nfall back to bytecode.\n\nThe first commit adds a cram test that hides `ocamlopt` from the PATH\nand records the failure. The fix flips it.\n\nFixes #13650\n\n---------\n\nSigned-off-by: Kushagra Gupta <guptakushagra002@gmail.com>",
+          "timestamp": "2026-12-18T22:23:48+08:00",
+          "tree_id": "a150f124cc279634fcb3508551ce343d0bdf715f",
+          "url": "https://github.com/ocaml/dune/commit/ff16bf7d416f819a09441f0924d232cd8b29019d"
+        },
+        "date": 1797604782258,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 61.806303626353326,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.48264890912666675,
             "unit": "seconds"
           }
         ]

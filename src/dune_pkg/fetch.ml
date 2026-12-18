@@ -160,12 +160,6 @@ type failure =
   | Checksum_mismatch of Checksum.t
   | Unavailable of User_message.t option
 
-let unpack_archive ~archive_driver ~target ~archive =
-  Archive_driver.extract archive_driver ~archive ~target
-  >>| Result.map_error ~f:(fun () ->
-    Pp.textf "Unable to extract %s" (Path.to_string_maybe_quoted archive))
-;;
-
 let check_checksum checksum path =
   let checksum_error =
     match checksum with
@@ -204,24 +198,11 @@ let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
       Unix.rename (Path.to_string output) (Path.to_string target);
       Fiber.return @@ Ok ()
     | true ->
-      unpack_archive
-        ~archive_driver:
-          (Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url))
-        ~target
-        ~archive:output
-      >>| (function
-       | Ok () -> Ok ()
-       | Error msg ->
-         let exn =
-           User_message.make
-             [ Pp.textf
-                 "Failed to unpack archive downloaded from %s"
-                 (OpamUrl.to_string url)
-             ; Pp.text "Reason:"
-             ; msg
-             ]
-         in
-         Error (Unavailable (Some exn))))
+      let archive_driver =
+        Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
+      in
+      let+ () = Archive_driver.extract archive_driver ~archive:output ~target in
+      Ok ())
 ;;
 
 let fetch_git rev_store ~target ~url:(url_loc, url) =
@@ -248,15 +229,11 @@ let fetch_local ~checksum ~target (url, url_loc) =
   match check_checksum checksum path with
   | Error _ as e -> Fiber.return e
   | Ok () ->
-    let+ unpack_result =
-      unpack_archive
-        ~archive_driver:
-          (Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url))
-        ~target
-        ~archive:path
+    let archive_driver =
+      Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
     in
-    Result.map_error unpack_result ~f:(fun pp ->
-      Unavailable (Some (User_message.make [ Pp.text "Could not unpack:"; pp ])))
+    let+ () = Archive_driver.extract archive_driver ~archive:path ~target in
+    Ok ()
 ;;
 
 let is_descendant t ~of_ =

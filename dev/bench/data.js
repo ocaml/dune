@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797601523502,
+  "lastUpdate": 1797601807571,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523291,6 +523291,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.31755406628666666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa11daff6a2bb3b9e42f11201cfccbf676b6fd29",
+          "message": "refactor(dune_engine): remove unused Process_metadata.has_embedded_location (#18268)\n\nProcess_metadata.has_embedded_location was only set by Print_diff (which\nalways passes a non-optional loc) and was never read by Process. Remove\nthe dead field and the parameter in Print_diff.make_metadata.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-18T21:31:37+08:00",
+          "tree_id": "5828a597567d56d4c0f2bdba3cdd5ae5b06ea87a",
+          "url": "https://github.com/ocaml/dune/commit/aa11daff6a2bb3b9e42f11201cfccbf676b6fd29"
+        },
+        "date": 1797601805887,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 54.37478058494,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4515787118266667,
             "unit": "seconds"
           }
         ]

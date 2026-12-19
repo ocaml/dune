@@ -54,7 +54,8 @@ For example:
 .. describe:: (mode <mode>)
 
    Specifies how to handle the targets. See :ref:`modes` for details. Available
-   since Dune 2.7.
+   since Dune 2.7. Since Dune 3.26, ``--ignore-promoted-rules`` ignores
+   ``copy_files`` stanzas with ``(mode promote)``, like promoted rules.
 
 .. describe:: (enabled_if <blang expression>)
 

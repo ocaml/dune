@@ -266,7 +266,9 @@ let rec handle_file_events t ~closing file_watcher =
   match !closing, events with
   | true, _ -> Fiber.return ()
   | false, None ->
-    Scheduler.shutdown `Ok;
+    Dune_util.Report_error.report_exception
+      (User_error.E (User_error.make [ Pp.text "File watcher terminated unexpectedly." ]));
+    Scheduler.shutdown `Failure;
     Fiber.return ()
   | false, Some events ->
     let* () = handle_file_event_batch t events in

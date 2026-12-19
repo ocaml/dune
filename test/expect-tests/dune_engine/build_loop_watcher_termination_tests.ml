@@ -33,5 +33,9 @@ let%expect_test "Build_loop.run fails on unexpected file watcher termination" =
     | Dune_util.Report_error.Already_reported -> "already_reported"
   in
   print_endline outcome;
-  [%expect {| shutdown: requested |}]
+  [%expect
+    {|
+    Error: File watcher terminated unexpectedly.
+    shutdown: failure
+    |}]
 ;;

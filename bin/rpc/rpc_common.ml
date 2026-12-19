@@ -27,11 +27,16 @@ let interpret_kind = function
 ;;
 
 let raise_rpc_error (e : Rpc_error.t) =
+  let payload =
+    match e.payload with
+    | None -> []
+    | Some payload -> [ Pp.paragraphf "Payload: %s" (Sexp.to_string payload) ]
+  in
   User_error.raise
-    [ Pp.paragraph "Server returned error: "
-    ; Pp.paragraphf "%s (error kind: %s)" e.message (interpret_kind e.kind)
-      (* CR-soon ElectreAAS: Should we be printing the payload? *)
-    ]
+    ([ Pp.paragraph "Server returned error: "
+     ; Pp.paragraphf "%s (error kind: %s)" e.message (interpret_kind e.kind)
+     ]
+     @ payload)
 ;;
 
 let request_exn client request arg =

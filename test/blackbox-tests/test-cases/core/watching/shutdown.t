@@ -41,3 +41,4 @@ This allows us to observe the exit code which should be non-zero.
   Error: Server returned error: 
   Connection terminated. This request will never receive a response. (error
   kind: Connection_dead)
+  Payload: ((id (auto 0)))

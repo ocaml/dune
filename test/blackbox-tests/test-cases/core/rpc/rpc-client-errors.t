@@ -42,6 +42,8 @@ Regression tests for RPC client error reporting.
   $ cat err.out
   Error: Server returned error: 
   server error (error kind: Code_error)
+  Payload: (((exn "Failure(\"boom\")") (backtrace "Raised at Foo.bar in file
+  \"foo.ml\", line 1\nCalled from Baz.qux")))
 
 4. A server in the RPC registry that drops the connection during handshake
 is reported per server without crashing `dune rpc status --all`.

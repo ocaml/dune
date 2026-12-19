@@ -105,11 +105,6 @@ let unused_files_in_cache () =
       else None)
 ;;
 
-let unused_files_size files =
-  List.fold_left files ~init:0L ~f:(fun total (file : Unused_file.t) ->
-    Int64.add total (Int64.of_int file.size))
-;;
-
 (* Dune uses [ctime] to prioritise entries for deletion. How does this work?
 
    - In the [Hardlink] mode, an entry becomes unused when it loses the last
@@ -123,17 +118,32 @@ let unused_files_size files =
      entry's [ctime]. This means that the trimmer will start deleting entries
      starting from the one that was least recently created or used. *)
 let trim ~goal =
-  (* An exact byte goal may leave zero-byte entries, so keep sorting unless
-     the goal strictly exceeds the total unused size. *)
-  let files =
+  let collect_unused () =
+    unused_files_in_cache ()
+    |> Seq.fold_left ~init:([], 0L) ~f:(fun (files, total) (file : Unused_file.t) ->
+      file :: files, Int64.add total (Int64.of_int file.size))
+  in
+  let sort_if_needed ~goal ~overhead files =
+    (* An exact byte goal may leave zero-byte entries, so keep sorting unless
+       the goal strictly exceeds the total unused size. *)
     if goal <= 0L
     then []
-    else (
-      let files = unused_files_in_cache () |> List.of_seq in
-      let overhead = unused_files_size files in
-      if goal > overhead
-      then files
-      else List.sort files ~compare:(fun x y -> Float.compare x.ctime y.ctime))
+    else if goal > overhead
+    then files
+    else List.sort files ~compare:(fun x y -> Float.compare x.Unused_file.ctime y.ctime)
+  in
+  let goal, files =
+    match goal with
+    | `By goal ->
+      if goal <= 0L
+      then goal, []
+      else (
+        let files, overhead = collect_unused () in
+        goal, sort_if_needed ~goal ~overhead files)
+    | `To size ->
+      let files, overhead = collect_unused () in
+      let goal = if size <= 0L then overhead else Int64.sub overhead size in
+      goal, sort_if_needed ~goal ~overhead files
   in
   let rec delete (trimmed_so_far : Trimming_result.t) files =
     if trimmed_so_far.trimmed_bytes >= goal

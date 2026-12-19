@@ -234,6 +234,6 @@ has already built stops the build duration timer once the server returns idle.
   > else
   >   echo "duration still ticking"
   > fi
-  duration still ticking
+  duration frozen
 
   $ stop_dune_quiet

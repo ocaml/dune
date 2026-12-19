@@ -1436,7 +1436,7 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
              handle_final_exns exns;
              finalize_diff_promotion ();
              let final_status =
-               if List.exists exns ~f:caused_by_cancellation
+               if List.for_all exns ~f:caused_by_cancellation
                then State.Restarting_current_build
                else Build_failed__now_waiting_for_changes
              in

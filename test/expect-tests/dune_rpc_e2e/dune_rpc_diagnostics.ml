@@ -1494,7 +1494,7 @@ let%expect_test "progress after --stop-on-first-error" =
     {|
     Building (alias all)
     Build (alias all) failed
-    progress: interrupted |}]
+    progress: failed |}]
 ;;
 
 let%expect_test "diagnostic ID stability across rebuilds" =
@@ -1665,7 +1665,7 @@ let%expect_test "progress after --stop-on-first-error in passive watch mode" =
   [%expect
     {|
     build: Failure
-    progress: Interrupted |}]
+    progress: Failed |}]
 ;;
 
 let%expect_test "progress after --stop-on-first-error in eager watch mode" =
@@ -1705,7 +1705,7 @@ let%expect_test "progress after --stop-on-first-error in eager watch mode" =
            printfn "progress: %s" (show_progress progress)))
   in
   run test;
-  [%expect {| progress: Interrupted |}]
+  [%expect {| progress: Failed |}]
 ;;
 
 let%expect_test "progress after sole RPC client disconnects in passive watch mode" =
@@ -1739,7 +1739,7 @@ let%expect_test "progress after sole RPC client disconnects in passive watch mod
         printfn "progress: %s" (show_progress progress)))
   in
   run test;
-  [%expect {| progress: Interrupted |}]
+  [%expect {| progress: Waiting |}]
 ;;
 
 let%expect_test "progress after sole RPC client disconnects in eager watch mode" =
@@ -1787,5 +1787,5 @@ let%expect_test "progress after sole RPC client disconnects in eager watch mode"
   [%expect
     {|
     initial: Success
-    after disconnect: Interrupted |}]
+    after disconnect: Waiting |}]
 ;;

@@ -329,8 +329,6 @@ let wrap_callback f t () = f t
 module Periodic = struct
   include Make_watcher ()
 
-  external destroy : t -> unit = "lev_periodic_destroy"
-
   type kind =
     | Regular of
         { offset : Time.t
@@ -339,20 +337,19 @@ module Periodic = struct
     | Custom of (t -> now:Time.t -> Time.t)
 
   external create_regular
-    :  (t -> unit -> unit)
+    :  (t -> unit)
     -> Time.t
     -> Time.Span.t
     -> t
     = "lev_periodic_create_regular"
 
   external create_custom
-    :  (t -> unit -> unit)
+    :  (t -> unit)
     -> (t -> now:Time.t -> Time.t)
     -> t
     = "lev_periodic_create_custom"
 
   let create f kind =
-    let f = wrap_callback f in
     match kind with
     | Custom rb -> create_custom f rb
     | Regular { offset; interval } ->

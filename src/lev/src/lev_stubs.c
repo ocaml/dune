@@ -238,6 +238,7 @@ struct lev_watcher_meta {
   };
 
 LEV_WATCHER_BOX(timer);
+LEV_WATCHER_BOX(periodic);
 LEV_WATCHER_BOX(cleanup);
 LEV_WATCHER_BOX(async);
 LEV_WATCHER_BOX(check);
@@ -247,11 +248,6 @@ LEV_WATCHER_BOX(signal);
 #if EV_CHILD_ENABLE
 LEV_WATCHER_BOX(child);
 #endif
-
-struct periodic_cbs {
-  value watcher;
-  value reschedule;
-};
 
 struct lev_io_data {
   value callback;
@@ -288,6 +284,15 @@ static value lev_alloc_pair(value v0, value v1) {
   value v = caml_alloc_small(2, 0);
   Field(v, 0) = v0;
   Field(v, 1) = v1;
+  CAMLreturn(v);
+}
+
+static value lev_alloc_triple(value v0, value v1, value v2) {
+  CAMLparam3(v0, v1, v2);
+  value v = caml_alloc_small(3, 0);
+  Field(v, 0) = v0;
+  Field(v, 1) = v1;
+  Field(v, 2) = v2;
   CAMLreturn(v);
 }
 
@@ -485,18 +490,13 @@ static void lev_watcher_cb(EV_P_ ev_watcher *w, int revents) {
   }
 
 DEF_WATCHER_CB(timer)
+DEF_WATCHER_CB(periodic)
 DEF_WATCHER_CB(cleanup)
 DEF_WATCHER_CB(async)
 DEF_WATCHER_CB(check)
 DEF_WATCHER_CB(prepare)
 DEF_WATCHER_CB(idle)
 DEF_WATCHER_CB(signal)
-
-static void lev_periodic_cb(EV_P_ ev_periodic *w, int revents) {
-  (void)EV_A;
-  (void)revents;
-  caml_callback((value)w->data, Val_unit);
-}
 
 static void lev_embed_cb(EV_P_ ev_embed *w, int revents) {
   (void)EV_A;
@@ -505,20 +505,15 @@ static void lev_embed_cb(EV_P_ ev_embed *w, int revents) {
 }
 
 static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
-  // TODO do we need this?
   CAMLparam0();
   CAMLlocal1(v_stamp);
-  struct periodic_cbs *cbs = (struct periodic_cbs *)w->data;
-  v_stamp = caml_callback(cbs->reschedule, lev_time_of_seconds(now));
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  value v_data = meta->data;
+  v_stamp = caml_callback2(Field(v_data, 2), Field(v_data, 1),
+                           lev_time_of_seconds(now));
   ev_tstamp result = lev_time_to_seconds(v_stamp);
   CAMLdrop;
   return result;
-}
-
-static void lev_periodic_watcher_cb(EV_P_ ev_periodic *w, int revents) {
-  // TODO do we need this?
-  struct periodic_cbs *cbs = (struct periodic_cbs *)w->data;
-  caml_callback(cbs->watcher, Val_unit);
 }
 
 CAMLprim value lev_io_read_code(value v_unit) {
@@ -619,52 +614,28 @@ CAMLprim value lev_timer_again(value v_timer, value v_ev) {
 CAMLprim value lev_periodic_create_regular(value v_cb, value v_offset,
                                            value v_interval) {
   CAMLparam3(v_cb, v_offset, v_interval);
-  CAMLlocal2(v_periodic, v_cb_applied);
-  ev_periodic *periodic = caml_stat_alloc(sizeof(ev_periodic));
-  ev_periodic_init(periodic, lev_periodic_cb, lev_time_to_seconds(v_offset),
-                   lev_span_to_seconds(v_interval), NULL);
-  v_periodic =
-      caml_alloc_custom(&watcher_ops, sizeof(struct ev_periodic *), 0, 1);
-  Ev_periodic_val(v_periodic) = periodic;
-  v_cb_applied = caml_callback(v_cb, v_periodic);
-  periodic->data = (void *)v_cb_applied;
-  caml_register_generational_global_root((value *)(&(periodic->data)));
+  CAMLlocal2(v_periodic, v_data);
+  ev_tstamp offset = lev_time_to_seconds(v_offset);
+  ev_tstamp interval = lev_span_to_seconds(v_interval);
+  v_periodic = lev_alloc_watcher_custom();
+  v_data = lev_alloc_pair(v_cb, v_periodic);
+  struct lev_periodic *box = caml_stat_alloc(sizeof(*box));
+  ev_periodic_init(&box->ev, lev_periodic_cb, offset, interval, NULL);
+  lev_attach_meta((ev_watcher *)&box->ev, &box->meta, v_data);
+  Ev_watcher_val(v_periodic) = (ev_watcher *)&box->ev;
   CAMLreturn(v_periodic);
 }
 
 CAMLprim value lev_periodic_create_custom(value v_cb, value v_reschedule) {
   CAMLparam2(v_cb, v_reschedule);
-  CAMLlocal3(v_periodic, v_cb_applied, v_reschedule_applied);
-  ev_periodic *periodic = caml_stat_alloc(sizeof(ev_periodic));
-  ev_periodic_init(periodic, lev_periodic_watcher_cb, 0, 0,
-                   lev_periodic_reschedule_cb);
-  v_periodic =
-      caml_alloc_custom(&watcher_ops, sizeof(struct ev_periodic *), 0, 1);
-  Ev_periodic_val(v_periodic) = periodic;
-  struct periodic_cbs *cbs = caml_stat_alloc(sizeof(struct periodic_cbs));
-  v_cb_applied = caml_callback(v_cb, v_periodic);
-  v_reschedule_applied = caml_callback(v_reschedule, v_periodic);
-  cbs->watcher = v_cb_applied;
-  cbs->reschedule = v_reschedule_applied;
-  periodic->data = (void *)cbs;
-  caml_register_generational_global_root((value *)(&(cbs->watcher)));
-  caml_register_generational_global_root((value *)(&(cbs->reschedule)));
+  CAMLlocal2(v_periodic, v_data);
+  v_periodic = lev_alloc_watcher_custom();
+  v_data = lev_alloc_triple(v_cb, v_periodic, v_reschedule);
+  struct lev_periodic *box = caml_stat_alloc(sizeof(*box));
+  ev_periodic_init(&box->ev, lev_periodic_cb, 0, 0, lev_periodic_reschedule_cb);
+  lev_attach_meta((ev_watcher *)&box->ev, &box->meta, v_data);
+  Ev_watcher_val(v_periodic) = (ev_watcher *)&box->ev;
   CAMLreturn(v_periodic);
-}
-
-CAMLprim value lev_periodic_destroy(value v_w) {
-  CAMLparam1(v_w);
-  ev_periodic *w = Ev_periodic_val(v_w);
-  if (w->reschedule_cb == NULL) {
-    caml_remove_generational_global_root((value *)(&(w->data)));
-  } else {
-    struct periodic_cbs *cbs = (struct periodic_cbs *)w->data;
-    caml_remove_generational_global_root(&(cbs->watcher));
-    caml_remove_generational_global_root(&(cbs->reschedule));
-    caml_stat_free(cbs);
-  }
-  caml_stat_free(w);
-  CAMLreturn(Val_unit);
 }
 
 #define DEF_SIMPLE_CREATE(__name)                                              \

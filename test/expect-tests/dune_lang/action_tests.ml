@@ -23,6 +23,6 @@ let%expect_test "Action.map recurses into Redirect_in" =
   [%expect
     {|
     (with-stdout-to mapped:file (echo mapped:body))
-    (with-stdin-from mapped:file (echo body))
+    (with-stdin-from mapped:file (echo mapped:body))
     |}]
 ;;

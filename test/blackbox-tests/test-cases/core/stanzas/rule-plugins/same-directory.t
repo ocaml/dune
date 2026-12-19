@@ -21,7 +21,9 @@ ordinary dependency cycle.
 
   $ dune build
   Error: Dependency cycle between:
-     rule plugin generate
+     Computing directory contents of _build/default
+  -> rule plugin generate
+  -> Computing directory contents of _build/default
   [1]
 
 A definition beside its invocation can refer to an independently buildable

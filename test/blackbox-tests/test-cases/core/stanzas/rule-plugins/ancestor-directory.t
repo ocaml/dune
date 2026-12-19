@@ -1,8 +1,7 @@
 Invoking a rule plugin in an ancestor directory of the plugin executable or
-one of its library dependencies currently triggers a dependency cycle because
-loading the child directory inspects the ancestor's stanzas (for env,
-include_subdirs, directory targets, and melange.emit), which forces dynamic
-stanzas in the ancestor.
+one of its library dependencies succeeds without a dependency cycle because
+env, include_subdirs, directory targets, and melange.emit are read from
+static stanzas only.
 
 Case 1: the invocation is in the project root, an ancestor of the plugin
 directory.
@@ -44,9 +43,8 @@ directory.
   > (plugin.generate)
   > EOF
   $ (cd root-case && dune build from-root)
-  Error: Dependency cycle between:
-     rule plugin generate
-  [1]
+  $ cat root-case/_build/default/from-root
+  ok
 
 Case 2: the invocation is in an ancestor directory of a library that the
 plugin executable depends on.
@@ -94,10 +92,5 @@ plugin executable depends on.
   > (plugin.generate)
   > EOF
   $ (cd dep-case && dune build libs/from-libs)
-  Error: Dependency cycle between:
-     rule plugin generate
-  -> Computing directory contents of _build/default/libs/helper
-  -> _build/default/plugin/.merlin-conf/exe-rules
-  -> _build/default/plugin/rules.exe
-  -> rule plugin generate
-  [1]
+  $ cat dep-case/_build/default/libs/from-libs
+  from-helper

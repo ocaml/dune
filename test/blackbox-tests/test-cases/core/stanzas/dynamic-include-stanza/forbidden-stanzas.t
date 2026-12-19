@@ -3,6 +3,7 @@ Some stanzas aren't allowed to be generated:
   $ cat >dune-project <<EOF
   > (lang dune 3.14)
   > (using dune_site 0.1)
+  > (using directory-targets 0.1)
   > (package (name foo))
   > EOF
 
@@ -74,4 +75,33 @@ Some stanzas aren't allowed to be generated:
   2 |  (old_public_name foo)
   3 |  (new_public_name y))
   Error: This stanza cannot be generated dynamically
+  [1]
+
+  $ runtest <<EOF
+  > (env (_ (flags :standard)))
+  > EOF
+  File "_build/default/a/dune.inc", line 1, characters 0-27:
+  1 | (env (_ (flags :standard)))
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: This stanza cannot be generated dynamically
+  [1]
+
+  $ runtest <<EOF
+  > (include_subdirs unqualified)
+  > EOF
+  File "_build/default/a/dune.inc", line 1, characters 0-29:
+  1 | (include_subdirs unqualified)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: This stanza cannot be generated dynamically
+  [1]
+
+  $ runtest <<EOF
+  > (rule
+  >  (targets (dir foo))
+  >  (action (bash "mkdir foo")))
+  > EOF
+  File "_build/default/a/dune.inc", line 2, characters 15-18:
+  2 |  (targets (dir foo))
+                     ^^^
+  Error: Directory targets cannot be generated dynamically
   [1]

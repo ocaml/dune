@@ -1142,8 +1142,8 @@ let under_melange_emit_target =
            >>= (function
             | None -> under_melange_emit_target parent
             | Some stanzas ->
-              Dune_file.find_stanzas stanzas Melange_stanzas.Emit.key
-              >>= Memo.List.find_map ~f:(fun (mel : Melange_stanzas.Emit.t) ->
+              Dune_file.find_static_stanzas stanzas Melange_stanzas.Emit.key
+              |> Memo.List.find_map ~f:(fun (mel : Melange_stanzas.Emit.t) ->
                 let target_dir = Melange_stanzas.Emit.target_dir ~dir:parent mel in
                 match Path.Build.equal target_dir dir with
                 | false -> Memo.return None
@@ -1213,12 +1213,12 @@ let setup_emit_js_rules sctx ~dir =
     >>= (function
      | None -> Memo.return Gen_rules.no_rules
      | Some dune_file ->
-       let+ build_dir_only_sub_dirs =
-         Dune_file.find_stanzas dune_file Melange_stanzas.Emit.key
-         >>| List.map ~f:(fun (mel : Melange_stanzas.Emit.t) ->
+       let build_dir_only_sub_dirs =
+         Dune_file.find_static_stanzas dune_file Melange_stanzas.Emit.key
+         |> List.map ~f:(fun (mel : Melange_stanzas.Emit.t) ->
            Filename.of_string_exn mel.target)
-         >>| Subdir_set.of_list
-         >>| Gen_rules.Build_only_sub_dirs.singleton ~dir
+         |> Subdir_set.of_list
+         |> Gen_rules.Build_only_sub_dirs.singleton ~dir
        in
-       Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty))
+       Memo.return (Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)))
 ;;

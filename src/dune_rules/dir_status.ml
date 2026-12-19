@@ -279,9 +279,7 @@ end = struct
   ;;
 
   let has_dune_file ~dir st_dir ~build_dir_is_project_root (d : Dune_file.t) =
-    Dune_file.find_stanzas d Include_subdirs.key
-    >>| get_include_subdirs
-    >>= function
+    match Dune_file.find_static_stanzas d Include_subdirs.key |> get_include_subdirs with
     | Some (loc, Include mode) ->
       let components =
         Memo.Lazy.create ~name:"group-components" (fun () -> collect_group st_dir ~dir)
@@ -361,13 +359,13 @@ let directory_targets t ~dir =
   | Lock_dir _ | Generated | Source_only _ | Is_component_of_a_group_but_not_the_root _ ->
     Memo.return Path.Build.Map.empty
   | Standalone (_, dune_file) ->
-    Dune_file.stanzas dune_file >>= extract_directory_targets ~dir
+    Dune_file.static_stanzas dune_file |> extract_directory_targets ~dir
   | Group_root { components; dune_file; _ } ->
     let f ~dir stanzas acc =
       extract_directory_targets ~dir stanzas >>| Path.Build.Map.superpose acc
     in
     let* init =
-      let* stanzas = Dune_file.stanzas dune_file in
+      let stanzas = Dune_file.static_stanzas dune_file in
       f ~dir stanzas Path.Build.Map.empty
     in
     components

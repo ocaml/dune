@@ -272,6 +272,7 @@ module Id_fold = Make_fold (Monad.Id)
 
 let fold_static_stanzas t ~init ~f = Id_fold.fold_static_stanzas t ~init ~f
 let to_dyn = Dyn.opaque
+let find_static_stanzas t key = List.filter_map t.static_stanzas ~f:(Stanza.Key.get key)
 
 let find_stanzas t key =
   let+ stanzas = Memo.Lazy.force t.stanzas in
@@ -469,7 +470,21 @@ let check_dynamic_stanza =
         { buildable = { loc; _ }; install_conf = Some { section = _, Section Bin; _ }; _ }
     | Deprecated_library_name.T { Library_redirect.loc; _ }
     | Plugin.T { site = loc, (_, _); _ }
-    | Rule_plugin.Definition.T { loc; _ } -> User_error.raise ~loc err
+    | Rule_plugin.Definition.T { loc; _ }
+    | Dune_env.T { loc; _ }
+    | Include_subdirs.T (loc, _)
+    | Melange_stanzas.Emit.T { loc; _ } -> User_error.raise ~loc err
+    | Rule_conf.T { targets = Static { targets; _ }; _ } ->
+      List.iter targets ~f:(fun (target, kind) ->
+        match (kind : Targets_spec.Kind.t) with
+        | File -> ()
+        | Directory ->
+          User_error.raise
+            ~loc:(String_with_vars.loc target)
+            [ Pp.text "Directory targets cannot be generated dynamically" ])
+    | Executables.T { modes; buildable = { loc; _ }; _ }
+    | Tests.T { exes = { modes; buildable = { loc; _ }; _ }; _ }
+      when Executables.Link_mode.(Map.mem modes wasm) -> User_error.raise ~loc err
     | _ -> ()
 ;;
 

@@ -3,11 +3,10 @@ open Memo.O
 
 let in_dir ~dir =
   Dune_load.stanzas_in_dir dir
-  >>= function
-  | None -> Memo.return None
+  >>| function
+  | None -> None
   | Some stanzas ->
-    Dune_file.find_stanzas stanzas Dune_env.key
-    >>| (function
+    (match Dune_file.find_static_stanzas stanzas Dune_env.key with
      | [] -> None
      | [ config ] -> Some config
      | _ :: _ ->

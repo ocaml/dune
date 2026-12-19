@@ -611,7 +611,7 @@ let%expect_test "csexp client stop before connect cancels subsequent connect" =
     Server.stop server
   in
   run_scheduler run;
-  [%expect {| connect: unexpectedly succeeded |}]
+  [%expect {| connect: error Failure("connect cancelled") |}]
 ;;
 
 let%expect_test "csexp client concurrent connect does not leak fds" =
@@ -651,7 +651,7 @@ let%expect_test "csexp client concurrent connect does not leak fds" =
   run_scheduler run;
   [%expect
     {|
-    rejected concurrent connect: false
-    leaked fds: 1
+    rejected concurrent connect: true
+    leaked fds: 0
     |}]
 ;;

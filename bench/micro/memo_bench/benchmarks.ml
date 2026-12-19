@@ -5,15 +5,8 @@ let invalidation_acc = ref Memo.Invalidation.empty
 module Memo = struct
   include Memo
 
-  let sample_count =
-    (* Count number of samples of all lifted computations, to allow simple
-       detection of looping tests executed by [run] *)
-    ref 0
-  ;;
-
   let exec build =
     (* not expected to be used in re-entrant way *)
-    sample_count := 0;
     Memo.reset !invalidation_acc;
     invalidation_acc := Memo.Invalidation.empty;
     let fiber = Memo.run build in

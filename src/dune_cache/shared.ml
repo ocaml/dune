@@ -329,22 +329,27 @@ end
 let restore_artifacts ~mode ~rule_digest ~target_dir =
   Artifacts.list ~rule_digest
   |> Restore_result.bind ~f:(fun (entries : Artifacts.Metadata_entry.t list) ->
-    let artifacts =
-      Path.Local.Map.of_list_map_exn
+    match
+      Path.Local.Map.of_list_map
         entries
         ~f:(fun { Artifacts.Metadata_entry.path; digest } -> path, digest)
-      |> Targets.Produced.of_files target_dir
-    in
-    try
-      File_restore.create_all_or_none mode artifacts;
-      Restored artifacts
     with
-    | File_restore.E result ->
-      (* If [result] is [Not_found_in_cache] then one of the entries mentioned in
-           the metadata is missing. The trimmer will eventually delete such "broken"
-           metadata, so it is reasonable to consider that this [rule_digest] is not
-           found in the cache. *)
-      result)
+    | Error (path, _, _) ->
+      Restore_result.Error
+        (Failure
+           (sprintf "Duplicate path %S in cache metadata" (Path.Local.to_string path)))
+    | Ok files ->
+      let artifacts = Targets.Produced.of_files target_dir files in
+      (try
+         File_restore.create_all_or_none mode artifacts;
+         Restored artifacts
+       with
+       | File_restore.E result ->
+         (* If [result] is [Not_found_in_cache] then one of the entries mentioned in
+            the metadata is missing. The trimmer will eventually delete such "broken"
+            metadata, so it is reasonable to consider that this [rule_digest] is not
+            found in the cache. *)
+         result))
 ;;
 
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)

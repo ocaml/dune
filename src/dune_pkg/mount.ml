@@ -31,13 +31,12 @@ let of_opam_url loc url =
      | Error message_opt ->
        raise (User_error.E (Source.archive_fetch_error url message_opt))
      | Ok archive ->
-       let achive_path_string = Path.to_string archive in
        let target =
-         let file_digest = Digest.file achive_path_string |> Digest.to_hex in
+         let file_digest = Digest.file (Path.to_string archive) |> Digest.to_hex in
          Path.relative dir file_digest
        in
        let archive_driver =
-         Archive_driver.choose_for_filename_default_to_tar achive_path_string
+         Archive_driver.choose_for_filename_default_to_tar (OpamUrl.base_url url)
        in
        let+ () = Archive_driver.extract archive_driver ~archive ~target in
        Path target)

@@ -2207,28 +2207,25 @@ let resolve_url (file_url : OpamFile.URL.t) =
   let+ url : OpamUrl.t =
     match url.backend with
     | `git ->
-      let loc = Loc.none in
-      let+ mount = Mount.of_opam_url loc url in
-      (match Mount.backend mount with
-       | Path path ->
-         Code_error.raise
-           "Attempted to resolve git URL but loading it resolved to a local path"
-           [ "url", OpamUrl.to_dyn url; "path", Path.to_dyn path ]
-       | Git at_rev ->
-         let resolved_hash = at_rev |> Rev_store.At_rev.rev |> Rev_store.Object.to_hex in
-         (match !Clflags.display, url.hash with
-          | Short, Some old_hash ->
-            (match String.equal resolved_hash old_hash with
-             | true -> ()
-             | false ->
-               User_warning.emit
-                 [ Pp.textf
-                     "Locking repository URL %s to commit %s"
-                     (OpamUrl.to_string url)
-                     resolved_hash
-                 ])
-          | _ -> ());
-         { url with hash = Some resolved_hash })
+      let* rev_store = Rev_store.get in
+      let+ at_rev =
+        OpamUrl.resolve_and_fetch_revision url ~loc:Loc.none rev_store
+        >>| User_error.ok_exn
+      in
+      let resolved_hash = at_rev |> Rev_store.At_rev.rev |> Rev_store.Object.to_hex in
+      (match !Clflags.display, url.hash with
+       | Short, Some old_hash ->
+         (match String.equal resolved_hash old_hash with
+          | true -> ()
+          | false ->
+            User_warning.emit
+              [ Pp.textf
+                  "Locking repository URL %s to commit %s"
+                  (OpamUrl.to_string url)
+                  resolved_hash
+              ])
+       | _ -> ());
+      { url with hash = Some resolved_hash }
     | _ -> Fiber.return url
   in
   OpamFile.URL.with_url url file_url

@@ -206,10 +206,7 @@ let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
 ;;
 
 let fetch_git rev_store ~target ~url:(url_loc, url) =
-  OpamUrl.resolve url ~loc:url_loc rev_store
-  >>= (function
-   | Error _ as e -> Fiber.return e
-   | Ok r -> OpamUrl.fetch_revision url ~loc:url_loc r rev_store)
+  OpamUrl.resolve_and_fetch_revision url ~loc:url_loc rev_store
   >>= function
   | Error msg -> Fiber.return @@ Error (Unavailable (Some msg))
   | Ok at_rev ->

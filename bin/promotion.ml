@@ -139,7 +139,7 @@ let promotion_files common files =
     Diff_promotion.partition_db db files_to_promote
   in
   on_missing missing;
-  db, files_to_promote, present
+  present
 ;;
 
 module Diff = struct
@@ -168,7 +168,7 @@ module Diff = struct
     let common, config = init_no_build builder in
     (* CR-soon rgrinberg: remove pointless args *)
     Scheduler_setup.no_build_no_rpc ~config (fun () ->
-      let _, _, present = promotion_files common files in
+      let present = promotion_files common files in
       display_diffs present)
   ;;
 
@@ -187,7 +187,7 @@ module Files = struct
     in
     let common, _config = init_no_build builder in
     (* CR-soon rgrinberg: remove pointless args *)
-    let _, _, present = promotion_files common files in
+    let present = promotion_files common files in
     List.sort present ~compare:(fun x y ->
       Path.Source.compare (Diff_promotion.File.source x) (Diff_promotion.File.source y))
     |> List.iter ~f:(fun file ->
@@ -200,10 +200,7 @@ end
 module Show = struct
   let info = Cmd.info ~doc:"Display contents of a corrected file" "show"
 
-  let display_corrected_contents db files_to_promote =
-    let { Diff_promotion.present; missing = _ } =
-      Diff_promotion.partition_db db files_to_promote
-    in
+  let display_corrected_contents present =
     List.iter present ~f:(fun file ->
       let correction_file = Diff_promotion.File.correction_file file in
       if Fpath.exists (Path.to_string correction_file)
@@ -224,8 +221,7 @@ module Show = struct
       Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
     in
     let common, _config = init_no_build builder in
-    let db, files_to_promote, _ = promotion_files common files in
-    display_corrected_contents db files_to_promote
+    promotion_files common files |> display_corrected_contents
   ;;
 
   let command = Cmd.v info term

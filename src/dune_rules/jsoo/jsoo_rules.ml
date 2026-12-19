@@ -1073,7 +1073,13 @@ let build_exe
   =
   let sctx = Compilation_context.super_context cc in
   let dir = Compilation_context.dir cc in
-  let { javascript_files; wasm_files; flags; compilation_mode; sourcemap; enabled_if = _ }
+  let { javascript_files
+      ; wasm_files
+      ; flags
+      ; compilation_mode = _
+      ; sourcemap
+      ; enabled_if = _
+      }
     : Js_of_ocaml.In_context.t
     =
     in_context
@@ -1082,76 +1088,49 @@ let build_exe
   let* rule_mode : Rule.Mode.t =
     let* expander = Super_context.expander sctx ~dir in
     Rule_mode_expand.expand_optional_promote ~expander ~dir promote
-  in
-  let* cmode =
-    Memo.Option.value compilation_mode ~default:(fun () ->
-      js_of_ocaml_compilation_mode sctx ~dir ~mode)
   and* sourcemap =
     Memo.Option.value sourcemap ~default:(fun () -> js_of_ocaml_sourcemap sctx ~dir ~mode)
   in
   assert (Js_of_ocaml.Mode.select ~mode ~js:(wasm_files = []) ~wasm:true);
-  let runtime_files = javascript_files @ wasm_files in
   let directory_targets =
     match mode with
     | JS -> []
     | Wasm -> [ Path.Build.set_extension src ~ext:Js_of_ocaml.Ext.wasm_dir ]
   in
-  match (cmode : Js_of_ocaml.Compilation_mode.t) with
-  | Separate_compilation ->
-    let runtime_dep, per_exe_runtime_target =
-      match standalone_runtime with
-      | Some (Shared digest) ->
+  match standalone_runtime with
+  | Some runtime ->
+    let runtime_dep =
+      match runtime with
+      | Shared digest ->
         let ctx = Super_context.context sctx |> Context.build_context in
-        ( (let open Action_builder.O in
-           let+ config = resolve_config sctx ~dir ~mode flags in
-           Command.Args.Dep
-             (Path.build
-                (in_build_dir
-                   ctx
-                   ~config
-                   [ ".runtime"
-                   ; Digest.to_string digest
-                   ; "runtime"
-                     ^ Filename.Extension.to_string (Js_of_ocaml.Ext.runtime ~mode)
-                   ])))
-        , None )
-      | Some (Per_stanza path) ->
-        Action_builder.return (Command.Args.Dep (Path.build path)), None
-      | None ->
-        let path =
-          in_obj_dir
-            ~obj_dir
-            ~config:None
-            [ Path.Build.basename
-                (Path.Build.set_extension src ~ext:(Js_of_ocaml.Ext.runtime ~mode))
-              |> Filename.to_string
-            ]
-        in
-        Action_builder.return (Command.Args.Dep (Path.build path)), Some path
+        let open Action_builder.O in
+        let+ config = resolve_config sctx ~dir ~mode flags in
+        Command.Args.Dep
+          (Path.build
+             (in_build_dir
+                ctx
+                ~config
+                [ ".runtime"
+                ; Digest.to_string digest
+                ; "runtime" ^ Filename.Extension.to_string (Js_of_ocaml.Ext.runtime ~mode)
+                ]))
+      | Per_stanza path -> Action_builder.return (Command.Args.Dep (Path.build path))
     in
-    let+ () =
-      match per_exe_runtime_target with
-      | Some target ->
-        standalone_runtime_rule ~mode cc ~runtime_files ~target ~flags ~sourcemap:Inline
-        |> Super_context.add_rule ~loc sctx ~dir
-      | None -> Memo.return ()
-    and+ () =
-      link_rule
-        ~mode
-        cc
-        ~runtime_dep
-        ~target
-        ~directory_targets
-        ~obj_dir
-        top_sorted_modules
-        ~flags
-        ~linkall
-        ~link_time_code_gen
-        ~sourcemap
-      |> Super_context.add_rule sctx ~loc ~dir ~mode:rule_mode
-    in
-    ()
-  | Whole_program ->
+    link_rule
+      ~mode
+      cc
+      ~runtime_dep
+      ~target
+      ~directory_targets
+      ~obj_dir
+      top_sorted_modules
+      ~flags
+      ~linkall
+      ~link_time_code_gen
+      ~sourcemap
+    |> Super_context.add_rule sctx ~loc ~dir ~mode:rule_mode
+  | None ->
+    let runtime_files = javascript_files @ wasm_files in
     exe_rule
       ~mode
       cc

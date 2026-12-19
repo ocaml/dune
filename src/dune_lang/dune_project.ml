@@ -241,8 +241,6 @@ include Versioned_file.Make (struct
     type t = Stanza.Parser.t list
   end)
 
-let workspace_instance ~syntax ~version = { Lang.Instance.syntax; version; data = [] }
-
 let default_dune_language_version =
   ref (Syntax.greatest_supported_version_exn Stanza.syntax)
 ;;
@@ -492,6 +490,16 @@ let interpret_lang_and_extensions ~(lang : Lang.Instance.t) ~explicit_extensions
     Decoder.(set_many parsing_context (sum stanzas))
   in
   parsing_context, stanza_parser, extension_args
+;;
+
+let parse_workspace_parsing_context ~syntax ~version =
+  let open Decoder in
+  let+ _, explicit_extensions = Extension.parse_extensions ~lang_version:version in
+  let lang = { Lang.Instance.syntax; version; data = [] } in
+  let parsing_context, _stanza_parser, _extension_args =
+    interpret_lang_and_extensions ~lang ~explicit_extensions
+  in
+  parsing_context
 ;;
 
 let filename = Filename.dune_project

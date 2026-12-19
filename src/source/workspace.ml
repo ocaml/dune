@@ -1460,16 +1460,8 @@ let step1 ~(lang : Lang.Instance.t) clflags =
     let+ x = field in
     lazy (Option.value cl ~default:(Lazy.force x))
   in
-  (* This is all dodgy but we get away with it because we don't really allow
-     extensions to inject their own stanza into the workspace. *)
-  let* parsing_context, _stanza_parser, _extension_args =
-    let+ _, explicit_extensions =
-      Dune_project.Extension.parse_extensions ~lang_version:lang.version
-    in
-    let lang =
-      Dune_project.workspace_instance ~syntax:lang.syntax ~version:lang.version
-    in
-    Dune_lang.Dune_project.interpret_lang_and_extensions ~lang ~explicit_extensions
+  let* parsing_context =
+    Dune_project.parse_workspace_parsing_context ~syntax:lang.syntax ~version:lang.version
   in
   Dune_lang.Decoder.set_many parsing_context
   @@

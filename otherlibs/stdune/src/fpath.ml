@@ -199,6 +199,25 @@ let rename_exn =
   if Stdlib.Sys.win32 then fun x y -> win32_rename_exn x y else fun x y -> Unix.rename x y
 ;;
 
+external rename_noreplace_raw : string -> string -> int = "stdune_rename_noreplace"
+
+type rename_noreplace_result =
+  [ `Ok
+  | `Already_exists
+  | `Unsupported
+  ]
+
+let rename_noreplace ~src ~dst : rename_noreplace_result =
+  match rename_noreplace_raw src dst with
+  | 0 -> `Ok
+  | 1 -> `Already_exists
+  | 2 -> `Unsupported
+  | n ->
+    Code_error.raise
+      "Fpath.rename_noreplace: unexpected return code"
+      [ "code", Dyn.int n ]
+;;
+
 let rec clear_dir ?(chmod = false) dir =
   match
     match Readdir.read_directory_with_kinds dir with

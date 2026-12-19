@@ -49,6 +49,19 @@ type unlink_status =
 val unlink : string -> unlink_status
 
 val rename_exn : string -> string -> unit
+
+type rename_noreplace_result =
+  [ `Ok
+  | `Already_exists
+  | `Unsupported
+  ]
+
+(** Atomically rename [src] to [dst] only if [dst] does not already exist.
+    Returns [`Already_exists] if [dst] already exists, or [`Unsupported] if the
+    platform or filesystem does not support atomic non-overwriting renames.
+    Raises [Unix.Unix_error] for other errors (such as [ENOENT]). *)
+val rename_noreplace : src:string -> dst:string -> rename_noreplace_result
+
 val initial_cwd : string
 
 type clear_dir_result =

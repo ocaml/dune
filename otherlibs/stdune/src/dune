@@ -35,7 +35,8 @@
    signal_stubs
    string_stubs
    time_stubs
-   tmpfile_stubs)))
+   tmpfile_stubs
+   rename_stubs)))
 
 (rule
  (target library_flags.sexp)

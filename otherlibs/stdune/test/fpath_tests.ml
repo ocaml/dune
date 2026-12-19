@@ -69,3 +69,44 @@ let%expect_test "mkdir_p" =
     failed to create directory
     |}]
 ;;
+
+let%expect_test "rename_noreplace" =
+  let dir = Temp.create Dir ~prefix:"fpath" ~suffix:"rename_noreplace" in
+  let src = Path.relative dir "src" in
+  let dst = Path.relative dir "dst" in
+  let show_result = function
+    | `Ok -> "Ok"
+    | `Already_exists -> "Already_exists"
+    | `Unsupported -> "Unsupported"
+  in
+  Io.write_file_exn src "from-src";
+  printfn
+    "move: %s"
+    (Fpath.rename_noreplace ~src:(Path.to_string src) ~dst:(Path.to_string dst)
+     |> show_result);
+  printfn "src exists: %b" (Fpath.exists (Path.to_string src));
+  printfn "dst content: %s" (Io.read_file_exn dst);
+  Io.write_file_exn src "second";
+  printfn
+    "existing dst: %s"
+    (Fpath.rename_noreplace ~src:(Path.to_string src) ~dst:(Path.to_string dst)
+     |> show_result);
+  printfn "src content: %s" (Io.read_file_exn src);
+  printfn "dst content: %s" (Io.read_file_exn dst);
+  let missing = Path.relative (Path.relative dir "missing") "dst" in
+  (match
+     Fpath.rename_noreplace ~src:(Path.to_string src) ~dst:(Path.to_string missing)
+   with
+   | exception Unix.Unix_error (Unix.ENOENT, _, _) -> printfn "missing parent: ENOENT"
+   | res -> printfn "missing parent: unexpected %s" (show_result res));
+  [%expect
+    {|
+    move: Ok
+    src exists: false
+    dst content: from-src
+    existing dst: Already_exists
+    src content: second
+    dst content: from-src
+    missing parent: ENOENT
+    |}]
+;;

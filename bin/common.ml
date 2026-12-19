@@ -1194,17 +1194,27 @@ let build (root : Workspace_root.t) (builder : Builder.t) =
   { builder; root; build_loop; rpc = `Forbid_builds; action_runner = lazy None }
 ;;
 
-let maybe_init_cache (cache_config : Dune_cache.Config.t) =
-  match cache_config with
-  | Disabled -> cache_config
-  | Enabled _ ->
+let maybe_init_cache (config : Dune_config.t) : Dune_cache.Config.t =
+  match config.cache_enabled with
+  | Disabled -> Disabled
+  | Enabled_except_user_rules | Enabled ->
     Log.info
       "Shared cache location"
       [ ( "root_dir"
         , Dyn.string (Path.to_string (Lazy.force Dune_cache.Layout.build_cache_dir)) )
       ];
     (match Dune_cache.Layout.create_cache_directories () with
-     | Ok () -> cache_config
+     | Ok () ->
+       let storage_mode =
+         match config.cache_storage_mode with
+         | Some mode -> mode
+         | None ->
+           Dune_cache.Mode.detect
+             ~cache_dir:(Lazy.force Dune_cache.Layout.temp_dir)
+             ~build_dir:(Path.build Path.Build.root)
+       in
+       Enabled
+         { storage_mode; reproducibility_check = config.cache_reproducibility_check }
      | Error (path, exn) ->
        User_warning.emit
          ~hints:
@@ -1304,19 +1314,10 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
      Dune_engine.Execution_parameters.builtin_default
      |> Workspace.update_execution_parameters w);
   Dune_rules.Global.init ~capture_outputs:c.builder.capture_outputs;
-  let cache_config =
-    match config.cache_enabled with
-    | Disabled -> Dune_cache.Config.Disabled
-    | Enabled_except_user_rules | Enabled ->
-      Enabled
-        { storage_mode = Option.value config.cache_storage_mode ~default:Hardlink
-        ; reproducibility_check = config.cache_reproducibility_check
-        }
-  in
   Log.info
     "Shared cache enabled"
     [ "cache_enabled", Dune_config.Cache.Toggle.to_dyn config.cache_enabled ];
-  Dune_cache.Shared.config := maybe_init_cache cache_config;
+  Dune_cache.Shared.config := maybe_init_cache config;
   Dune_rules.Main.init
     ~sandbox_actions:c.builder.sandbox_actions
     ~sandboxing_preference:config.sandboxing_preference

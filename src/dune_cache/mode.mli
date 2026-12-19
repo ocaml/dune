@@ -1,3 +1,5 @@
+open Stdune
+
 (** This library can take advantage of hard links to implement some functions
     more efficiently and reliably. If your file system supports hard links, we
     recommend that you use the [Hardlink] mode.
@@ -27,6 +29,9 @@ val all : (string * t) list
 val to_string : t -> string
 val to_dyn : t -> Dyn.t
 
-(** Right now, this is hardcoded to be [Hardlink]. In future we plan to choose
-    the mode by detecting whether hard links can be created. *)
+(** Right now, this is hardcoded to be [Hardlink]. *)
 val default : unit -> t
+
+(** Detect whether hard links can be created between [cache_dir] and
+    [build_dir], returning [Hardlink] if supported and [Copy] otherwise. *)
+val detect : cache_dir:Path.t -> build_dir:Path.t -> t

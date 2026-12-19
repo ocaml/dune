@@ -114,20 +114,33 @@ let service_waiters waiters fd fills =
     fills
 ;;
 
-let service_ready_watchers_locked t fills =
+let rec service_all_waiters waiters fd fills =
+  match Table.find waiters fd with
+  | None -> fills
+  | Some _ -> service_all_waiters waiters fd (service_waiters waiters fd fills)
+;;
+
+let service_ready_watchers_locked t loop fills =
   match t.ready_fds with
   | [] -> fills
   | ready_fds ->
     t.ready_fds <- [];
     List.fold_left ready_fds ~init:fills ~f:(fun fills (fd, ready) ->
-      let fills =
-        if Lev.Io.Event.Set.mem ready Read
-        then service_waiters t.readers fd fills
-        else fills
-      in
-      if Lev.Io.Event.Set.mem ready Write
-      then service_waiters t.writers fd fills
-      else fills)
+      match Table.find t.watchers fd with
+      | Some watcher when not (Lev.Io.is_active watcher.io) ->
+        let fills = service_all_waiters t.readers fd fills in
+        let fills = service_all_waiters t.writers fd fills in
+        retire_watcher t loop fd watcher;
+        fills
+      | None | Some _ ->
+        let fills =
+          if Lev.Io.Event.Set.mem ready Read
+          then service_waiters t.readers fd fills
+          else fills
+        in
+        if Lev.Io.Event.Set.mem ready Write
+        then service_waiters t.writers fd fills
+        else fills)
 ;;
 
 let service_ready_timers_locked t loop fills =
@@ -297,7 +310,7 @@ let start ~name t ({ loop; _ } as resources) =
           match t.state with
           | Shutting_down _ -> true, fills
           | Running _ ->
-            let fills = service_ready_watchers_locked t fills in
+            let fills = service_ready_watchers_locked t loop fills in
             let fills = service_ready_timers_locked t loop fills in
             sync_watchers_locked t loop;
             sync_timers_locked t loop;

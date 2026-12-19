@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797650764943,
+  "lastUpdate": 1797650989855,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523835,6 +523835,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.50472606042,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ef6215c9b9a7c44a8d360b0fcc7004cd20cd229b",
+          "message": "fix(stdune): validate positive pids on decode in Pid.conv (#18308)\n\n`Pid.conv` passed `to_int` and `of_int_exn` in the wrong order to\n`Conv.iso`, which takes the decoder first and the encoder second. As a\nresult, decoding accepted non-positive integers (`<= 0`) while encoding\nre-checked `of_int_exn`.\n\nFix `Pid.conv` to validate `t > 0` during decoding and report invalid\nvalues via `Conv.error (Parse_error ...)` rather than raising an\nuncaught `Assert_failure`, while encoding with `to_int`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T11:07:53+08:00",
+          "tree_id": "9e68a7084598f5932c21f0b0a991e9383b57af4b",
+          "url": "https://github.com/ocaml/dune/commit/ef6215c9b9a7c44a8d360b0fcc7004cd20cd229b"
+        },
+        "date": 1797650988496,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 43.63416969786667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36990242654,
             "unit": "seconds"
           }
         ]

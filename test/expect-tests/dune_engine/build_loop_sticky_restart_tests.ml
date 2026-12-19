@@ -113,9 +113,7 @@ let%expect_test
     {|
     sticky run 1
     sticky run 2
-    sticky run 3
-    Success, waiting for filesystem changes...
-    sticky_runs: 3
-    state: Build_succeeded__now_waiting_for_changes
+    sticky_runs: 2
+    state: Restarting_current_build
     |}]
 ;;

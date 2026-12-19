@@ -13,6 +13,7 @@
    ordering
    dune-rpc-lwt
    dune-monitor
+   dune-reapi
    dune-rules-plugin
    dune-rules-plugin-lwt
    xdg

@@ -1,0 +1,7 @@
+(executable
+ (name main)
+ (public_name dune-reapi)
+ (package dune-reapi)
+ (enabled_if
+  (<> %{ocaml-config:os_type} Win32))
+ (libraries dune_reapi))

@@ -37,6 +37,12 @@
   (alias_rec otherlibs/dune-monitor/runtest)
   (alias_rec otherlibs/dune-monitor/unused-libs)))
 
+(alias
+ (name runtest-dune-reapi)
+ (deps
+  (alias_rec otherlibs/dune-reapi/runtest)
+  (alias_rec otherlibs/dune-reapi/unused-libs)))
+
 ; Tests of the integration with an external project, one directory per
 ; project. Run a shard with `dune build @runtest-<shard>`; they are also part
 ; of @runtest, except where the directory gates them (Rocq, wasm, OxCaml).

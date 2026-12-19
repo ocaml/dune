@@ -189,6 +189,28 @@ Among other things, dune-configurator allows one to:
   "Terminal monitor for inspecting running Dune instances over RPC and build traces."))
 
 (package
+ (name dune-reapi)
+ (dir otherlibs/dune-reapi)
+ (synopsis "Bazel Remote Execution API (REAPI) action runner for Dune")
+ (depends
+  (ocaml (>= 4.14))
+  (dune-rpc (= :version))
+  (dune-rpc-lwt (= :version))
+  (stdune (= :version))
+  (csexp (>= 1.5.0))
+  (curl (>= 0.10.0))
+  (curl_lwt (>= 0.10.0))
+  (digestif (>= 1.0.0))
+  (lwt (>= 5.6.0))
+  (ocaml-protoc-plugin (>= 4.5.0))
+  (zstd (>= 0.4))
+  (conf-protoc :build)
+  base-unix
+  (ppx_expect :with-test))
+ (description
+  "External Dune action runner executing build rules against Bazel Remote Execution API (REAPI v2) servers such as NativeLink, Buildbarn, BuildBuddy, and EngFlow."))
+
+(package
  (name dune-rules-plugin)
  (dir otherlibs/dune-rules-plugin)
  (synopsis "Transport-independent API for writing Dune rule plugins")

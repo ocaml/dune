@@ -1,9 +1,5 @@
-Demonstrate that cross-compilation target_exec does not relocate the wrapped
-executable into the sandbox.
-
-Context.map_exe moves the executable from the prog slot into args via
-Path.to_absolute_filename, so Action.sandbox never rewrites it to the sandbox
-path.
+Test that cross-compilation target_exec relocates the wrapped executable into
+the sandbox.
 
   $ unset OCAMLFIND_TOOLCHAIN
   $ unset OCAMLFIND_CONF
@@ -58,5 +54,5 @@ path.
   >   -x test_toolchain --target-exec test_toolchain=wrapper.sh
   $ cat _build/default.test_toolchain/out | dune_cmd subst "$PWD" '$PWD' | dune_cmd subst '[0-9a-f]{32}' '$DIGEST'
   PWD=$PWD/_build/.sandbox/$DIGEST/default.test_toolchain
-  PROG=$PWD/_build/default.test_toolchain/hello.exe
+  PROG=$PWD/_build/.sandbox/$DIGEST/default.test_toolchain/hello.exe
   hello

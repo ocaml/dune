@@ -87,7 +87,7 @@ module Action_expander : sig
     val prog_and_args
       :  force_host:bool
       -> String_with_vars.t
-      -> (Action.Prog.t * string list) t
+      -> ((Context.mapped_exe, Action.Prog.Not_found.t) result * string list) t
 
     module At_rule_eval_stage : sig
       (* Expansion that happens at the time the rule is constructed rather than
@@ -450,7 +450,7 @@ end = struct
         let args = Value.L.to_strings ~dir args in
         match prog with
         | Ok prog ->
-          let dep, prog, args = Expander.map_exe ~force_host env.expander prog args in
+          let dep, prog = Expander.map_exe ~force_host env.expander prog in
           Ok prog, args, [ dep ]
         | Error _ as v -> v, args, []
       in
@@ -467,6 +467,67 @@ end = struct
         (prog_args_and_deps ~force_host sw env acc)
     ;;
   end
+end
+
+module Wrapped_run = struct
+  module Spec = struct
+    type ('path, _) t =
+      { wrapper : 'path
+      ; wrapper_args : string list
+      ; prog : 'path
+      ; args : string list
+      }
+
+    let name = "wrapped-run"
+    let version = 1
+    let runs_process = true
+    let can_run_in_action_runner = true
+    let is_useful_to_memoize = true
+
+    let bimap { wrapper; wrapper_args; prog; args } f _ =
+      { wrapper = f wrapper; wrapper_args; prog = f prog; args }
+    ;;
+
+    let encode { wrapper; wrapper_args; prog; args } path _ : Sexp.t =
+      let atom s = Sexp.Atom s in
+      List
+        (path wrapper
+         :: (List.map wrapper_args ~f:atom @ (path prog :: List.map args ~f:atom)))
+    ;;
+
+    let action
+          { wrapper; wrapper_args; prog; args }
+          ~(ectx : Action.context)
+          ~(eenv : Action.env)
+      =
+      let open Fiber.O in
+      let metadata = { ectx.metadata with can_run_in_action_runner = true } in
+      let args =
+        Array.Immutable.of_list (wrapper_args @ (Path.to_absolute_filename prog :: args))
+      in
+      let+ (_ : (unit, int) result) =
+        Process.run_with_array_args
+          ~display:!Clflags.display
+          (Accept eenv.exit_codes)
+          ~dir:eenv.working_dir
+          ~env:eenv.env
+          ~stdout_to:eenv.stdout_to
+          ~stderr_to:eenv.stderr_to
+          ~stdin_from:eenv.stdin_from
+          ~metadata
+          ?sandbox:ectx.sandbox
+          wrapper
+          args
+      in
+      ()
+    ;;
+  end
+
+  module A = Action_ext.Make (Spec)
+
+  let action ~wrapper ~wrapper_args ~prog ~args =
+    A.action { Spec.wrapper; wrapper_args; prog; args }
+  ;;
 end
 
 type format_generated_diffs =
@@ -500,7 +561,18 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
     match string_args with
     | prog :: args ->
       let+ prog, args = expand_run ~force_host prog args in
-      O.Run { prog; args = Appendable_list.of_list args; can_run_in_action_runner = true }
+      (match prog with
+       | Ok (Context.Direct prog) ->
+         O.Run
+           { prog = Ok prog
+           ; args = Appendable_list.of_list args
+           ; can_run_in_action_runner = true
+           }
+       | Ok (Wrapped { wrapper; wrapper_args; prog }) ->
+         Wrapped_run.action ~wrapper ~wrapper_args ~prog ~args
+       | Error _ as prog ->
+         O.Run
+           { prog; args = Appendable_list.of_list args; can_run_in_action_runner = true })
       |> Action.Full.make
     | [] ->
       User_error.raise
@@ -514,6 +586,13 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
     Action.Full.map t ~f:(fun t -> O.With_accepted_exit_codes (pred, t))
   | Dynamic_run (prog, args) ->
     let+ prog, args = expand_run ~force_host:false prog args in
+    let prog, args =
+      match prog with
+      | Ok (Context.Direct prog) -> Ok prog, args
+      | Ok (Wrapped { wrapper; wrapper_args; prog }) ->
+        Ok wrapper, wrapper_args @ (Path.to_absolute_filename prog :: args)
+      | Error _ as err -> err, args
+    in
     Action_plugin.action ~prog ~args |> Action.Full.make
   | Chdir (fn, t) ->
     E.At_rule_eval_stage.path fn ~f:(fun dir ->

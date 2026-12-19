@@ -97,12 +97,11 @@ let rules (t : Tests.t) ~sctx ~dir ~scope ~expander ~dir_contents =
           in
           let test_exe = s ^ Filename.Extension.to_string ext in
           let extra_bindings =
-            let test_exe_path, _, _ =
+            let test_exe_path, _ =
               Expander.map_exe
                 ~force_host:false
                 expander
                 (Path.relative (Path.build dir) test_exe)
-                []
             in
             Pform.Map.singleton test_pform [ Value.Path test_exe_path ]
           in

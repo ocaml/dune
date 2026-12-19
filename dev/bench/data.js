@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797646348998,
+  "lastUpdate": 1797646630616,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523733,6 +523733,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3647864681333333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8e619027df799fd9c91b43cbe3d991cc6b44e237",
+          "message": "refactor(ocaml-index): use context build directory (#18304)\n\nUse the context build directory directly as the working directory for ocaml-index.\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-19T02:00:35Z",
+          "tree_id": "f410cc0d8561f9c1a59c424e777a15de7329ca9b",
+          "url": "https://github.com/ocaml/dune/commit/8e619027df799fd9c91b43cbe3d991cc6b44e237"
+        },
+        "date": 1797646628952,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 53.967962192386665,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.45077190050666666,
             "unit": "seconds"
           }
         ]

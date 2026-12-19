@@ -253,6 +253,39 @@ let%expect_test "timer - stops automatically" =
     timer fired |}]
 ;;
 
+let%expect_test "input validation rejects invalid arguments instead of aborting" =
+  let expect_invalid_arg label f =
+    match f () with
+    | () -> printf "%s: UNEXPECTED SUCCESS\n" label
+    | exception Invalid_argument msg -> printf "%s: Invalid_argument (%s)\n" label msg
+  in
+  let loop = Loop.create ~flags:(Loop.Flag.Set.singleton (Backend Select)) () in
+  let neg = Time.Span.of_ns (-1) in
+  expect_invalid_arg "timer negative repeat" (fun () ->
+    ignore (Timer.create ~after:Time.Span.zero ~repeat:neg ignore));
+  expect_invalid_arg "periodic negative interval" (fun () ->
+    ignore
+      (Periodic.create ignore (Regular { offset = Loop.now loop; interval = Some neg })));
+  expect_invalid_arg "signal 0" (fun () -> ignore (Signal.create ignore ~signal:0));
+  expect_invalid_arg "signal too large" (fun () ->
+    ignore (Signal.create ignore ~signal:10000));
+  expect_invalid_arg "feed_signal 0" (fun () -> Loop.feed_signal ~signal:0);
+  expect_invalid_arg "feed_signal_event 0" (fun () ->
+    Loop.feed_signal_event loop ~signal:0);
+  expect_invalid_arg "embed non-embeddable select loop" (fun () ->
+    ignore (Embed.create Automatic loop));
+  Loop.destroy loop;
+  [%expect
+    {|
+    timer negative repeat: Invalid_argument (Lev.Timer.create: negative repeat)
+    periodic negative interval: Invalid_argument (Lev.Periodic.create: negative interval)
+    signal 0: Invalid_argument (Lev: invalid signal number)
+    signal too large: Invalid_argument (Lev: invalid signal number)
+    feed_signal 0: Invalid_argument (Lev: invalid signal number)
+    feed_signal_event 0: Invalid_argument (Lev: invalid signal number)
+    embed non-embeddable select loop: Invalid_argument (Lev.Embed.create: loop backend is not embeddable) |}]
+;;
+
 let%expect_test "timer/again cancels start" =
   let loop = Loop.create () in
   let count = ref 0 in

@@ -321,3 +321,13 @@ let%expect_test "stat watcher reports updated file metadata" =
   Sys.remove path;
   [%expect {| size = 3 |}]
 ;;
+
+let%expect_test "stat create rejects path with null byte" =
+  (match Stat.create with
+   | Error `Unimplemented -> assert false
+   | Ok create ->
+     (match create ~path:"foo\000bar" ignore with
+      | _ -> print_endline "UNEXPECTED SUCCESS"
+      | exception Invalid_argument msg -> printf "stat null byte: %s\n" msg));
+  [%expect {| stat null byte: Lev.Stat.create: path contains null byte |}]
+;;

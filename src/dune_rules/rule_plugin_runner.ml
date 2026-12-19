@@ -86,14 +86,14 @@ module Process = struct
     let read_loop_unix p =
       let buf = Bytes.create 4096 in
       let rec loop () =
-        let task =
-          Async_io.ready p.fd `Read ~f:(fun () ->
-            Mutex.protect p.mutex (fun () -> read_available_unix_locked p buf))
-        in
+        let task = Async_io.ready p.fd `Read in
         Async_io.Task.await task
         >>= function
-        | Ok `More -> loop ()
-        | Ok `Eof | Error (`Cancelled | `Exn _) -> Fiber.return ()
+        | Error `Cancelled -> Fiber.return ()
+        | Ok () ->
+          (match Mutex.protect p.mutex (fun () -> read_available_unix_locked p buf) with
+           | `More -> loop ()
+           | `Eof -> Fiber.return ())
       in
       Fiber.finalize loop ~finally:(fun () -> close_unix p)
     ;;

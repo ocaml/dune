@@ -227,13 +227,9 @@ let build_c_program
        :: List.map ctypes_include_dirs ~f:ctypes_include_arg)
   in
   let extra_deps =
-    let source_file_deps =
-      List.map source_files ~f:(Path.relative (Path.build dir)) |> Dep.Set.of_files
-    in
-    let foreign_archives_deps =
-      List.map foreign_archives_deps ~f:Path.build |> Dep.Set.of_files
-    in
-    Dep.Set.union source_file_deps foreign_archives_deps |> Action_builder.deps
+    List.map foreign_archives_deps ~f:Path.build
+    |> Dep.Set.of_files
+    |> Action_builder.deps
   in
   let all_flags =
     Command.Args.S
@@ -336,18 +332,16 @@ let gen_rules ~cctx ~(buildable : Buildable.t) ~loc ~scope ~dir ~sctx =
      are, if the library is vendored.
 
      https://dune.readthedocs.io/en/stable/quick-start.html#defining-a-library-with-c-stubs-using-pkg-config *)
-  let* cflags =
+  let cflags =
     match ctypes.build_flags_resolver with
     | Vendored { c_flags; c_library_flags = _ } ->
       Foreign_rules.foreign_flags sctx ~dir ~expander ~flags:c_flags ~language:C
-      |> Memo.return
     | Pkg_config ->
-      Memo.return
-        (Pkg_config.Query.read
-           ~loc
-           ~dir
-           (Cflags (External_lib_name.to_string external_library_name))
-           sctx)
+      Pkg_config.Query.read
+        ~loc
+        ~dir
+        (Cflags (External_lib_name.to_string external_library_name))
+        sctx
   in
   let generated_entry_module = ctypes.generated_entry_point in
   let headers =

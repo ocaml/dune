@@ -48,8 +48,8 @@ module DB = struct
 
   let update readers ~src ~dst =
     let t = Lazy.force t in
-    needs_dumping := true;
     let link ~src ~dst =
+      needs_dumping := true;
       Path.Build.Table.set t dst src;
       if Path.Build.Table.mem t src then Table.Multi.cons readers src dst
     in
@@ -65,7 +65,11 @@ module DB = struct
          | Some path when Path.Build.equal path dst -> link ~src:previous ~dst:copy
          | None | Some _ -> ()));
     match src with
-    | None -> Path.Build.Table.remove t dst
+    | None ->
+      if Path.Build.Table.mem t dst
+      then (
+        needs_dumping := true;
+        Path.Build.Table.remove t dst)
     | Some src ->
       let _, src = Path.Build.split_sandbox_root src in
       link ~src ~dst

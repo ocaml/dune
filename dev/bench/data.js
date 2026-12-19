@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797660355555,
+  "lastUpdate": 1797660628252,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523903,6 +523903,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36074623506666675,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bd36ebdca94f2baabc3dc8e138e74de3812401c6",
+          "message": "fix(rpc): handle errors properly in dune rpc status (#18310)\n\n- Replace `server_response_map` with `server_status`, returning\n`(clients, User_message.t) result Fiber.t` directly so callers preserve\nfull\n`User_message.t` values (including connection hints) and avoid printing\n  before the status request succeeds.\n- In single-server mode, print the \"Server is listening on ...\" header\nonly\nafter `server_status` succeeds, and fail with `User_error.ok_exn` (exit\ncode\n  1) on error instead of printing with `Printf.printf` and exiting 0.\n- Wrap `Dune_rpc_impl.Client.client` in `Fiber.collect_errors` and\nconvert\n  expected RPC/session/transport exceptions (`Response.Error.E`,\n  `Version_error.E`, `Client.Abort`, `Report_error.Already_reported`,\n`User_error.E`, `Unix.Unix_error`) into `Error` values while re-raising\nunexpected exceptions via `Fiber.reraise_all`. In `dune rpc status\n--all`,\na failing or dropping server is now reported per server without aborting\nthe\n  rest of the `Fiber.parallel_map`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T13:54:35+08:00",
+          "tree_id": "e504a280ca84f4f06bded5ee89671a5d81902aeb",
+          "url": "https://github.com/ocaml/dune/commit/bd36ebdca94f2baabc3dc8e138e74de3812401c6"
+        },
+        "date": 1797660626781,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.81978917041334,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.43103537731333336,
             "unit": "seconds"
           }
         ]

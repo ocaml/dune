@@ -13,6 +13,11 @@ val repr : t Repr.t
 val to_dyn : t -> Dyn.t
 val hash : t -> int
 val remove_locs : t -> t
+
+(** Normalize checksum-verified HTTP file mirrors for comparison and hashing.
+    The result is not suitable for fetching. Do not use for source archives. *)
+val for_file_digest : t -> t
+
 val compute_missing_checksum : t -> Package_name.t -> pinned:bool -> t Fiber.t
 val external_copy : Loc.t * Path.External.t -> t
 val subpath_of_string : loc:Loc.t -> string -> Path.Local.t option

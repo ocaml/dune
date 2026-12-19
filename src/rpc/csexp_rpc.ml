@@ -252,8 +252,8 @@ module Session = struct
     | _ -> Unix.single_write fd bytes pos len
   ;;
 
-  let rec csexp_write_loop t fd out_buf token =
-    if Io_buffer.flushed out_buf token
+  let rec csexp_write_loop t fd out_buf =
+    if Io_buffer.length out_buf = 0
     then Fiber.return (Ok ())
     else if is_closed t
     then Fiber.return (Error `Cancelled)
@@ -267,13 +267,13 @@ module Session = struct
       match write fd bytes pos len with
       | written ->
         Io_buffer.read out_buf written;
-        csexp_write_loop t fd out_buf token
-      | exception Unix.Unix_error (EINTR, _, _) -> csexp_write_loop t fd out_buf token
+        csexp_write_loop t fd out_buf
+      | exception Unix.Unix_error (EINTR, _, _) -> csexp_write_loop t fd out_buf
       | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) ->
         let task = Async_io.ready fd `Write in
         Async_io.Task.await task
         >>= (function
-         | Ok () -> csexp_write_loop t fd out_buf token
+         | Ok () -> csexp_write_loop t fd out_buf
          | Error `Cancelled as e -> Fiber.return e)
       | exception Unix.Unix_error (EPIPE, _, _) -> Fiber.return (Error `Cancelled)
       | exception exn -> Fiber.return (Error (`Exn exn)))
@@ -291,8 +291,7 @@ module Session = struct
         then Fiber.return (Error `Closed)
         else (
           Io_buffer.write_csexps out_buf sexps;
-          let flush_token = Io_buffer.flush_token out_buf in
-          csexp_write_loop t fd out_buf flush_token
+          csexp_write_loop t fd out_buf
           >>= function
           | Ok () -> Fiber.return (Ok ())
           | Error error ->

@@ -29,15 +29,10 @@ Now we attempt to use a dune-package file produced by a future version of Dune:
   File "$TESTCASE_ROOT/findlib/baz/dune-package", line 1, characters 11-15:
   1 | (lang dune 99.0)
                  ^^^^
-  Error: Version 99.0 of the dune language is not supported by this version of
-  Dune.
-  This version of Dune supports the following versions of the dune language:
-  - 1.0 to 1.12
-  - 2.0 to 2.9
-  - 3.0 to 3.26
+  Error: The installed dune package was generated with dune language version
+  99.0, which this version of dune cannot read.
+  This version of Dune supports dune-package files up to version 3.26.
   -> required by _build/default/.foo.eobjs/native/dune__exe__Foo.cmx
   -> required by _build/default/foo.exe
-  Hint: Upgrade Dune to a version that supports (lang dune 99.0).
-  Hint: If this file is part of your project, you can instead lower the dune
-  language version.
+  Hint: Upgrade your version of Dune.
   [1]

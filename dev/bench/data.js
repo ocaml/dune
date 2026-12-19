@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797650047417,
+  "lastUpdate": 1797650376216,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523801,6 +523801,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5016822592466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b74a855dba755ac2e115213613ca9a51a97dc79a",
+          "message": "fix(dune_scheduler): deduplicate fds in Async_io.ready_one (#18139)\n\nPassing duplicate fds to `Async_io.ready_one` pushes the same task onto\nthat fd's waiter queue multiple times. When `Async_io.close` removes the\nfd from the table and drains the queue, `drain_cancel` emits a\n`Fiber.Fill` for each duplicate entry and crashes with `Failure\n\"Fiber.Ivar.fill\"`.\n\nDeduplicate `fds` in `ready_one` (preserving the first occurrence, with\nno allocation for 0 or 1 fd) and skip already-filled tasks in\n`drain_cancel`. Updates the regression test added in #18127.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T11:02:05+08:00",
+          "tree_id": "b96567975a69cc402de67bb5df7d4f95f8a514ef",
+          "url": "https://github.com/ocaml/dune/commit/b74a855dba755ac2e115213613ca9a51a97dc79a"
+        },
+        "date": 1797650375045,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 63.81683895338667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.50472606042,
             "unit": "seconds"
           }
         ]

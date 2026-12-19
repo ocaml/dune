@@ -513,7 +513,7 @@ let%expect_test "exported record wire formats" =
     (Stop 42)
     round trip: true |}];
   List.iter
-    [ Files_to_promote.All; These [ Stdune.Path.Source.of_string "a" ] ]
+    [ Files_to_promote.All; These []; These [ Stdune.Path.Source.of_string "a" ] ]
     ~f:(fun files ->
       List.iter [ Promote_targets.Matching.Exact; Prefix ] ~f:(fun matching ->
         check Promote_targets.sexp { Promote_targets.files; matching }));
@@ -523,6 +523,10 @@ let%expect_test "exported record wire formats" =
     round trip: true
     ((files ()) (matching prefix))
     round trip: true
+    ((files ()) (matching exact))
+    round trip: false
+    ((files ()) (matching prefix))
+    round trip: false
     ((files (a)) (matching exact))
     round trip: true
     ((files (a)) (matching prefix))

@@ -291,46 +291,59 @@ let fire_notification
     notify_exn client notification arg)
 ;;
 
-let print_err_warn (num_errors, num_warnings) =
-  let enumeration =
-    let report_one what count =
-      if count = 0
-      then []
-      else (
-        let plural = if count = 1 then "" else "s" in
-        [ sprintf "%d %s%s" count what plural ])
-    in
-    [ report_one "error" num_errors; report_one "warning" num_warnings ]
-    |> List.concat
-    |> String.enumerate_and
+let enumerate_err_warn (num_errors, num_warnings) =
+  let report_one what count =
+    if count = 0
+    then []
+    else (
+      let plural = if count = 1 then "" else "s" in
+      [ sprintf "%d %s%s" count what plural ])
   in
-  if num_errors >= 1
-  then User_error.raise [ Pp.textf "Build failed with %s." enumeration ]
-  else User_warning.emit [ Pp.textf "Build completed with %s." enumeration ]
+  [ report_one "error" num_errors; report_one "warning" num_warnings ]
+  |> List.concat
+  |> String.enumerate_and
+;;
+
+let print_build_errors errors =
+  List.fold_left
+    errors
+    ~init:(0, 0)
+    ~f:(fun (errors, warnings) { Dune_rpc.Compound_user_error.main; severity; _ } ->
+      match severity with
+      | Error ->
+        Console.print_user_message main;
+        errors + 1, warnings
+      | Warning ->
+        User_warning.emit_message main;
+        errors, warnings + 1)
+;;
+
+let print_success () =
+  Console.print [ Pp.text "Success" |> Pp.tag User_message.Style.Success ]
 ;;
 
 let wrap_build_outcome_exn ~print_on_success build_outcome =
   match build_outcome with
   | Dune_rpc.Build_outcome_with_diagnostics.Success ->
-    if print_on_success
-    then Console.print [ Pp.text "Success" |> Pp.tag User_message.Style.Success ]
+    if print_on_success then print_success ()
   | Failure errors ->
-    let counts =
-      List.fold_left
-        errors
-        ~init:(0, 0)
-        ~f:(fun (errors, warnings) { Dune_rpc.Compound_user_error.main; severity; _ } ->
-          match severity with
-          | Error ->
-            Console.print_user_message main;
-            errors + 1, warnings
-          | Warning ->
-            User_warning.emit_message main;
-            errors, warnings + 1)
-    in
-    (match counts with
+    (match print_build_errors errors with
      | 0, 0 -> raise Dune_util.Report_error.Already_reported
-     | _ -> print_err_warn counts)
+     | counts ->
+       User_error.raise [ Pp.textf "Build failed with %s." (enumerate_err_warn counts) ])
+;;
+
+let wrap_promote_outcome_exn build_outcome =
+  match build_outcome with
+  | Dune_rpc.Build_outcome_with_diagnostics.Success -> print_success ()
+  | Failure errors ->
+    (match print_build_errors errors with
+     | 0, 0 -> raise Dune_util.Report_error.Already_reported
+     | (0, _) as counts ->
+       User_warning.emit
+         [ Pp.textf "Build completed with %s." (enumerate_err_warn counts) ]
+     | counts ->
+       User_error.raise [ Pp.textf "Build failed with %s." (enumerate_err_warn counts) ])
 ;;
 
 let build_files ~config ~lock_held_by builder paths =

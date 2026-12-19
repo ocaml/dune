@@ -1,56 +1,26 @@
-(rule
- (copy dune-private-libs.opam.template dune-configurator.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dune-build-info.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dune-site.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dune-rpc.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template stdune.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dyn.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template ordering.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dune-rpc-lwt.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dune-monitor.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dune-rules-plugin.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template dune-rules-plugin-lwt.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template fiber.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template xdg.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template ocamlc-loc.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template chrome-trace.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template fs-io.opam.template))
-
-(rule
- (copy dune-private-libs.opam.template top-closure.opam.template))
-
-; FIXME(shonfeder): workaround for broken `--with-test` installation
-; see https://github.com/ocaml/dune/issues/13732
-
-(rule
- (copy dune-private-libs.opam.template dune-action-trace.opam.template))
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules
+  opam-templates
+  (from dune-private-libs.opam.template)
+  (packages
+   dune-configurator
+   dune-build-info
+   dune-site
+   dune-rpc
+   stdune
+   dyn
+   ordering
+   dune-rpc-lwt
+   dune-monitor
+   dune-rules-plugin
+   dune-rules-plugin-lwt
+   fiber
+   xdg
+   ocamlc-loc
+   chrome-trace
+   fs-io
+   top-closure
+   ; FIXME(shonfeder): workaround for broken `--with-test` installation
+   ; see https://github.com/ocaml/dune/issues/13732
+   dune-action-trace)))

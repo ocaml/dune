@@ -1260,7 +1260,7 @@ let%expect_test "server aborts session cleanly on invalid notifications" =
   let run_case label call =
     printfn "=== %s ===" label;
     let handler =
-      let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) ~version:(3, 0) () in
+      let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) () in
       Handler.declare_notification rpc Procedures.Server_side.abort;
       Handler.implement_notification rpc unnegotiated_decl (fun _ () -> Fiber.return ());
       Handler.implement_notification rpc int_decl (fun _ _ -> Fiber.return ());
@@ -1277,7 +1277,7 @@ let%expect_test "server aborts session cleanly on invalid notifications" =
     let read_packet () =
       let+ sexp = Chan.read c_client in
       Option.map sexp ~f:(fun sexp ->
-        match Conv.of_sexp Packet.sexp ~version:(3, 0) sexp with
+        match Conv.of_sexp Packet.sexp sexp with
         | Ok pkt -> pkt
         | Error e ->
           Code_error.raise "unexpected decode error" [ "e", Conv.dyn_of_error e ])

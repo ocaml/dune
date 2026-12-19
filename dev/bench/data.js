@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797663381997,
+  "lastUpdate": 1797663919810,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -736668,6 +736668,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0868972580466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e5d21b209a6d1108a54b010e06e587d3a2756d2",
+          "message": "refactor(lev): use Stdune.Fd.t in Lev.Io (#18284)\n\nChanges `Lev.Io.fd` and `Lev.Io.create` to take and return `Stdune.Fd.t`\ninstead of `Unix.file_descr`, matching `Stdune.Time` already exposed by\n`Lev` and removing the `Fd.unsafe_to_unix_file_descr` unwrap in\n`Async_io`.\n\n- `Lev.Io.create` passes both `fd : Fd.t` (stored opaquely in the\nexisting `data->fd` root for `Io.fd` and callbacks; C never inspects its\nlayout) and `Fd.unsafe_to_unix_file_descr fd` (for `FD_val` in\n`ev_io_init`) to `lev_io_create`. Keeping `Io.t` as the bare\n`watcher_ops` custom block keeps `Stdlib.Hashtbl.hash` invariant across\n`Fd.close` and avoids an extra wrapper record or closure.\n- `Lev.Io.create` and `Lev.Io.start` reject closed `Fd.t` handles with\n`Invalid_argument` before handing them to libev.\n- Updates `src/dune_scheduler/async_io.ml` and the `src/lev/test` call\nsites, and adds an expect test covering closed `Fd.t` rejection on\n`create`/`start` and `Hashtbl.hash` stability across `Fd.close`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T14:53:37+08:00",
+          "tree_id": "50efd770c3db8ef4d418186419c8537e5c0186c7",
+          "url": "https://github.com/ocaml/dune/commit/0e5d21b209a6d1108a54b010e06e587d3a2756d2"
+        },
+        "date": 1797663544025,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.092524116113333,
             "unit": "seconds"
           }
         ]

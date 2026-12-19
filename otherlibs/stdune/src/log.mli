@@ -21,7 +21,6 @@ module File : sig
     | Redirect of (Message.t -> unit)
     | No_log_file
     | Stderr
-    | Both of t * t
 end
 
 (** Initialise the log file *)

@@ -40,14 +40,7 @@ module File = struct
     | Redirect of (Message.t -> unit)
     | No_log_file
     | Stderr
-    | Both of t * t
 end
-
-type real =
-  | No_log_file
-  | Redirect of (Message.t -> unit)
-  | Output of out_channel
-  | Both of real * real
 
 let t = Fdecl.create Dyn.opaque
 let verbose = ref false
@@ -63,26 +56,16 @@ let write_oc oc { Message.level; message; args } =
     (sprintf "%s %s | %s\n" (Message.string_of_level level) message (format_args args))
 ;;
 
-let rec emit (t : real) (message : Message.t) =
+let emit (t : File.t) (message : Message.t) =
   match t with
   | No_log_file -> ()
   | Redirect w -> w message
-  | Output oc -> write_oc oc message
-  | Both (x, y) ->
-    emit x message;
-    emit y message
+  | Stderr -> write_oc stderr message
 ;;
 
 let init (dst : File.t) =
-  let rec make (dst : File.t) =
-    match dst with
-    | No_log_file -> No_log_file
-    | Stderr -> Output stderr
-    | Redirect w -> Redirect w
-    | Both (x, y) -> Both (make x, make y)
-  in
-  Fdecl.set t (make dst);
-  emit (Fdecl.get t) (Message.ocamlparam ())
+  Fdecl.set t dst;
+  emit dst (Message.ocamlparam ())
 ;;
 
 let t () = Fdecl.get t

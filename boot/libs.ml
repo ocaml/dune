@@ -340,12 +340,6 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
-  ; { path = "src/scheme"
-    ; main_module_name = Some "Scheme"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
   ; { path = "src/dune_rules"
     ; main_module_name = Some "Dune_rules"
     ; include_subdirs = Unqualified

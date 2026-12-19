@@ -1109,14 +1109,11 @@ let%expect_test "Versioned.Builder registration invariants" =
     V.Builder.declare_notification b d2);
   [%expect
     {|
-      registered count=2
-    declare then implement request (distinct decls): ok
-      registered count=2
-    declare then implement notification (distinct decls): ok
-      registered count=2
-    declare request then declare notification (same name): ok
-    implement notification then declare request (same name): ok
-    duplicate declared request generation (distinct decls): ok
-    duplicate declared notification generation (distinct decls): ok
+    declare then implement request (distinct decls): Code_error: attempted to implement and declare method
+    declare then implement notification (distinct decls): Code_error: attempted to implement and declare method
+    declare request then declare notification (same name): Code_error: attempted to register method as both request and notification
+    implement notification then declare request (same name): Code_error: attempted to register method as both request and notification
+    duplicate declared request generation (distinct decls): Code_error: attempted to register duplicate generations for RPC method
+    duplicate declared notification generation (distinct decls): Code_error: attempted to register duplicate generations for RPC method
     |}]
 ;;

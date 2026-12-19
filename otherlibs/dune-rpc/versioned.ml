@@ -18,21 +18,42 @@ let raise_declared_and_implemented method_ =
     [ "method", Method.Name.to_dyn method_ ]
 ;;
 
+let raise_request_and_notification method_ =
+  Code_error.raise
+    "attempted to register method as both request and notification"
+    [ "method", Method.Name.to_dyn method_ ]
+;;
+
 (* Pack a universal map key. See below. We can afford to erase the type of
    the key, because we only care about the keyset of the stored generation
    listing. *)
 type packed = T : 'a Method.Version.Map.t Univ_map.Key.t -> packed
 
-let merge_generations ~method_ ~prior generations =
+let declared_versions (known_keys, table) method_ =
+  match Method.Name.Map.find known_keys method_ with
+  | None -> Method.Version.Set.empty
+  | Some keys ->
+    List.fold_left keys ~init:Method.Version.Set.empty ~f:(fun acc (T key) ->
+      match Univ_map.find table key with
+      | None -> acc
+      | Some listing ->
+        Method.Version.Map.foldi listing ~init:acc ~f:(fun version _ acc ->
+          Method.Version.Set.add acc version))
+;;
+
+let merge_generations ~method_ ~existing ~prior generations =
   let init = Option.value prior ~default:Method.Version.Map.empty in
   let all_generations, duplicate_generations =
     List.fold_left
       generations
       ~init:(init, Method.Version.Set.empty)
       ~f:(fun (acc, dups) (n, gen) ->
-        match Method.Version.Map.add acc n gen with
-        | Error _ -> acc, Method.Version.Set.add dups n
-        | Ok acc' -> acc', dups)
+        if Method.Version.Set.mem existing n
+        then acc, Method.Version.Set.add dups n
+        else (
+          match Method.Version.Map.add acc n gen with
+          | Error _ -> acc, Method.Version.Set.add dups n
+          | Ok acc' -> acc', dups))
   in
   if Method.Version.Set.is_empty duplicate_generations
   then all_generations
@@ -45,10 +66,15 @@ let merge_generations ~method_ ~prior generations =
 ;;
 
 let declare_in (known_keys, table) ~method_ ~key ~generations =
+  let existing = declared_versions (known_keys, table) method_ in
   let prior = Univ_map.find table key in
-  let all_generations = merge_generations ~method_ ~prior generations in
-  ( Method.Name.Map.add_multi known_keys method_ (T key)
-  , Univ_map.set table key all_generations )
+  let all_generations = merge_generations ~method_ ~existing ~prior generations in
+  let known_keys =
+    match prior with
+    | Some _ -> known_keys
+    | None -> Method.Name.Map.add_multi known_keys method_ (T key)
+  in
+  known_keys, Univ_map.set table key all_generations
 ;;
 
 let lookup_version ~menu ~method_ ~verb generations =
@@ -303,10 +329,21 @@ struct
       }
     ;;
 
+    let has_request t method_ =
+      Method.Name.Map.mem (fst t.declared_requests) method_
+      || Table.mem t.implemented_requests method_
+    ;;
+
+    let has_notification t method_ =
+      Method.Name.Map.mem (fst t.declared_notifications) method_
+      || Table.mem t.implemented_notifications method_
+    ;;
+
     let declare_request
           t
           ({ Decl.Request.decl = { method_; key }; generations } : _ Decl.request)
       =
+      if has_notification t method_ then raise_request_and_notification method_;
       if Table.mem t.implemented_requests method_
       then raise_declared_and_implemented method_;
       t.declared_requests <- declare_in t.declared_requests ~method_ ~key ~generations
@@ -317,26 +354,37 @@ struct
           ({ Decl.Notification.decl = { method_; key }; generations } :
             _ Decl.notification)
       =
+      if has_request t method_ then raise_request_and_notification method_;
       if Table.mem t.implemented_notifications method_
       then raise_declared_and_implemented method_;
       t.declared_notifications
       <- declare_in t.declared_notifications ~method_ ~key ~generations
     ;;
 
-    let implement_in ~declared ~implemented ~method_ ~key generations ~wrap =
-      if Univ_map.mem declared key then raise_declared_and_implemented method_;
+    let implement_in ~declared_keys ~implemented ~method_ generations ~wrap =
+      if Method.Name.Map.mem declared_keys method_
+      then raise_declared_and_implemented method_;
       let prior = Table.find implemented method_ in
       let generations = List.map generations ~f:(fun (n, gen) -> n, wrap gen) in
-      Table.set implemented method_ (merge_generations ~method_ ~prior generations)
+      Table.set
+        implemented
+        method_
+        (merge_generations ~method_ ~existing:Method.Version.Set.empty ~prior generations)
     ;;
 
     let implement_request_with_id
-          { declared_requests = _, declared; implemented_requests = implemented; _ }
-          ({ Decl.Request.decl = { method_; key }; generations } : _ Decl.request)
+          t
+          ({ Decl.Request.decl = { method_; key = _ }; generations } : _ Decl.request)
           f
       =
-      implement_in ~declared ~implemented ~method_ ~key generations ~wrap:(fun gen ->
-        R (f, gen))
+      if has_notification t method_ then raise_request_and_notification method_;
+      let declared_keys, _ = t.declared_requests in
+      implement_in
+        ~declared_keys
+        ~implemented:t.implemented_requests
+        ~method_
+        generations
+        ~wrap:(fun gen -> R (f, gen))
     ;;
 
     let implement_request t proc f =
@@ -344,16 +392,19 @@ struct
     ;;
 
     let implement_notification
-          { declared_notifications = _, declared
-          ; implemented_notifications = implemented
-          ; _
-          }
-          ({ Decl.Notification.decl = { method_; key }; generations } :
+          t
+          ({ Decl.Notification.decl = { method_; key = _ }; generations } :
             _ Decl.notification)
           f
       =
-      implement_in ~declared ~implemented ~method_ ~key generations ~wrap:(fun gen ->
-        N (f, gen))
+      if has_request t method_ then raise_request_and_notification method_;
+      let declared_keys, _ = t.declared_notifications in
+      implement_in
+        ~declared_keys
+        ~implemented:t.implemented_notifications
+        ~method_
+        generations
+        ~wrap:(fun gen -> N (f, gen))
     ;;
 
     let to_handler builder ~menu = { Handler.menu; builder }

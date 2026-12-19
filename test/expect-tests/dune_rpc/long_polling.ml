@@ -70,7 +70,10 @@ let print_next label poller =
   | Some a -> printfn "client: %s received %d" label a
 ;;
 
-let ping_decl = simple_request ~method_:(Method.Name.of_string "ping") Conv.unit Conv.int
+let ping_decl =
+  simple_request ~method_:(Method.Name.of_string "test-ping") Conv.unit Conv.int
+;;
+
 let ping_witness = Decl.Request.witness ping_decl
 
 let add_ping rpc =
@@ -702,7 +705,7 @@ let%expect_test "long polling - wire-level late response after cancel is ignored
                (Version_negotiation.Response.create
                   [ Method.Name.of_string "poll/pulse", 1
                   ; Method.Name.of_string "cancel-poll/pulse", 1
-                  ; Method.Name.of_string "ping", 1
+                  ; Method.Name.of_string "test-ping", 1
                   ])
            in
            Mock_chan.push
@@ -711,7 +714,7 @@ let%expect_test "long polling - wire-level late response after cancel is ignored
          | "poll/pulse" ->
            poll_req_id := Some id;
            Fiber.Ivar.fill poll_received ()
-         | "ping" ->
+         | "test-ping" ->
            let resp =
              Conv.to_sexp
                Packet.sexp

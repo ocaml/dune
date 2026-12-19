@@ -40,13 +40,12 @@ Test forwarding `dune exec -x <toolchain>` to a running watch server.
   $ start_dune
 
   $ dune exec -x foo ./hello.exe 2>.#err
-  [1]
+  context=default.foo
+  staging=default.foo
   $ grep -E '^Error:' .#err || true
-  Error: _build/foo/hello.exe refers to unknown build context: foo
-  Error: Build failed with 1 error.
   $ dune exec -x foo --no-build ./hello.exe 2>.#err
-  [1]
+  context=default.foo
+  staging=default.foo
   $ grep -E '^Error:' .#err || true
-  Error: Program './hello.exe' isn't built yet. You need to build it first or
 
   $ stop_dune_quiet

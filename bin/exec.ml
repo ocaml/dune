@@ -339,7 +339,11 @@ let prepare_exec_via_rpc_server
             raw
         ]
   in
-  let context = Common.x common |> Option.value ~default:Context_name.default in
+  let context =
+    match Common.x common with
+    | None -> Context_name.default
+    | Some toolchain -> Context_name.target Context_name.default ~toolchain
+  in
   let args = List.map args ~f:ensure_terminal in
   let+ prog =
     let prog = ensure_terminal prog in

@@ -178,47 +178,21 @@ let rec compare f x y =
   | False, False -> Eq
 ;;
 
-module Repr_derived = Repr.Make1 (struct
-    type nonrec 'a t = 'a t
-
-    let repr = repr
-  end)
-
 module Glob = struct
   module Glob = Dune_rpc.Private.Glob
 
   module Element = struct
-    module Proxy = struct
-      type t =
-        { repr : string
-        ; hash : int
-        }
-
-      let equal (x : t) (y : t) = x == y
-      let hash t = t.hash
-      let to_dyn = Dyn.opaque
-      let table = Table.create (module String) 10
-
-      let of_string =
-        let create repr = { repr; hash = String.hash repr } in
-        fun s -> Table.find_or_add table s ~f:create
-      ;;
-    end
-
-    let table = Table.create (module Proxy) 10
-    let unproxy = Table.find_or_add table ~f:(fun x -> Glob.of_string x.repr)
+    let cache = Table.create (module String) 10
+    let unproxy = Table.find_or_add cache ~f:Glob.of_string
 
     type t =
-      | Glob of Proxy.t
+      | Glob of string
       | Literal of string
 
     let repr =
-      let glob_repr =
-        Repr.view Repr.string ~to_:(fun glob -> Glob.to_string (unproxy glob))
-      in
       Repr.variant
         "glob-element"
-        [ Repr.case "Glob" glob_repr ~proj:(function
+        [ Repr.case "Glob" Repr.string ~proj:(function
             | Glob glob -> Some glob
             | Literal _ -> None)
         ; Repr.case "Literal" Repr.string ~proj:(function
@@ -229,7 +203,7 @@ module Glob = struct
 
     let to_dyn = function
       | Literal s -> Dyn.variant "Literal" [ Dyn.string s ]
-      | Glob g -> Dyn.variant "Glob" [ Glob.to_dyn (unproxy g) ]
+      | Glob g -> Dyn.variant "Glob" [ Dyn.variant "Glob" [ Dyn.string g ] ]
     ;;
 
     let encode t =
@@ -237,12 +211,12 @@ module Glob = struct
       @@
       match t with
       | Literal s -> s
-      | Glob g -> Glob.to_string (unproxy g)
+      | Glob g -> g
     ;;
 
     let compare x y =
       match x, y with
-      | Glob x, Glob y -> Glob.compare (unproxy x) (unproxy y)
+      | Glob x, Glob y -> String.compare x y
       | Glob _, _ -> Lt
       | _, Glob _ -> Gt
       | Literal x, Literal y -> String.compare x y
@@ -258,14 +232,8 @@ module Glob = struct
       let open Dune_sexp.Decoder in
       let+ glob =
         Decoder.plain_string (fun ~loc x ->
-          let proxy = Proxy.of_string x in
-          let (_ : Glob.t) =
-            try unproxy proxy with
-            | _ ->
-              let (_ : Glob.t) = Glob.of_string_exn loc x in
-              assert false
-          in
-          proxy)
+          let (_ : Glob.t) = Table.find_or_add cache x ~f:(Glob.of_string_exn loc) in
+          x)
       in
       Glob glob
     ;;
@@ -276,15 +244,7 @@ module Glob = struct
   let repr = repr Element.repr
   let to_dyn t = to_dyn Element.to_dyn t
   let test (t : t) ~standard elem = test t ~standard ~test:Element.test elem
-
-  let of_glob g =
-    let proxy =
-      let repr = Glob.to_string g in
-      Element.Proxy.of_string repr
-    in
-    Element (Element.Glob proxy)
-  ;;
-
+  let of_glob g = Element (Element.Glob (Glob.to_string g))
   let of_string_list s = Or (List.rev_map s ~f:(fun x -> Element (Element.Literal x)))
 
   let of_string_set s =

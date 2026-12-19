@@ -11,7 +11,7 @@ type entry =
 
 let entry_to_json { directory; file; arguments } : Json.t =
   `Assoc
-    [ "directory", `String (Path.to_string directory)
+    [ "directory", `String (Path.to_absolute_filename directory)
     ; "file", `String (Path.Local.to_string file)
     ; "arguments", `List (List.map arguments ~f:(fun arg -> `String arg))
     ]

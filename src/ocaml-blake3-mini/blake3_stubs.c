@@ -8,6 +8,10 @@
 #include <fcntl.h>
 #include <unistd.h>
 #endif
+#ifdef _MSC_VER
+#include <io.h>
+#define read _read
+#endif
 
 #include <caml/alloc.h>
 #include <caml/bigarray.h>

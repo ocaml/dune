@@ -121,11 +121,14 @@ let lock_tool name =
       String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
   with
   | Some group ->
-    let tool_name = Workspace.Tool_group.name group in
     let* () = Lock_dev_tool.lock_tool_group group in
-    let+ packages = Dune_rules.Lock_dir.tool_group_tools group in
-    List.map packages ~f:(fun package ->
-      Path.build (Pkg_dev_tool.package_target_dir tool_name package))
+    (match group.lock_dir with
+     | Inherit _ -> Dune_rules.Pkg_rules.tool_group_target_dirs Context_name.default group
+     | Lock_dir _ ->
+       let tool_name = Workspace.Tool_group.name group in
+       let+ packages = Dune_rules.Lock_dir.tool_group_tools group in
+       List.map packages ~f:(fun package ->
+         Path.build (Pkg_dev_tool.package_target_dir tool_name package)))
   | None ->
     (match
        List.find Pkg_dev_tool.all ~f:(fun dev_tool ->

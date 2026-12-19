@@ -11,6 +11,8 @@ module Package_version = Dune_pkg.Package_version
 module Source = Dune_pkg.Source
 module Package_name = Dune_lang.Package_name
 
+let provided_packages = Package_name.Set.empty
+
 module Update = struct
   open Dyn
 
@@ -107,6 +109,8 @@ let%expect_test "encode/decode round trip test for lockdir with no deps" =
       (Lock_dir.create_latest_version
          Package_name.Map.empty
          ~local_packages:[]
+         ~provided_packages
+         ~parent_packages:Package_name.Map.empty
          ~ocaml:None
          ~repos:None
          ~expanded_solver_variable_bindings:Expanded_variable_bindings.empty
@@ -118,6 +122,8 @@ let%expect_test "encode/decode round trip test for lockdir with no deps" =
     lockdir matches after roundtrip:
     { version = (0, 1)
     ; dependency_hash = None
+    ; parent_hash = None
+    ; shared_with_parent = set {}
     ; packages = map {}
     ; ocaml = None
     ; repos = { complete = true; used = None }
@@ -160,6 +166,8 @@ let%expect_test "encode/decode round trip test for lockdir with simple deps" =
        in
        Lock_dir.create_latest_version
          ~local_packages:[]
+         ~provided_packages
+         ~parent_packages:Package_name.Map.empty
          ~ocaml:(Some (Loc.none, Package_name.of_string "ocaml"))
          ~repos:None
          ~expanded_solver_variable_bindings:
@@ -180,6 +188,8 @@ let%expect_test "encode/decode round trip test for lockdir with simple deps" =
     lockdir matches after roundtrip:
     { version = (0, 1)
     ; dependency_hash = None
+    ; parent_hash = None
+    ; shared_with_parent = set {}
     ; packages =
         map
           { "bar" :
@@ -332,6 +342,8 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
     in
     Lock_dir.create_latest_version
       ~local_packages:[]
+      ~provided_packages
+      ~parent_packages:Package_name.Map.empty
       ~ocaml:(Some (Loc.none, Package_name.of_string "ocaml"))
       ~repos:(Some [ opam_repo ])
       ~expanded_solver_variable_bindings:Expanded_variable_bindings.empty
@@ -345,6 +357,8 @@ let%expect_test "encode/decode round trip test for lockdir with complex deps" =
     lockdir matches after roundtrip:
     { version = (0, 1)
     ; dependency_hash = None
+    ; parent_hash = None
+    ; shared_with_parent = set {}
     ; packages =
         map
           { "a" :
@@ -497,6 +511,8 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
       in
       Lock_dir.create_latest_version
         ~local_packages:[]
+        ~provided_packages
+        ~parent_packages:Package_name.Map.empty
         ~ocaml:(Some (Loc.none, Package_name.of_string "ocaml"))
         ~repos:(Some [ opam_repo ])
         ~expanded_solver_variable_bindings:Expanded_variable_bindings.empty
@@ -514,6 +530,8 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
     lockdir matches after roundtrip:
     { version = (0, 1)
     ; dependency_hash = None
+    ; parent_hash = None
+    ; shared_with_parent = set {}
     ; packages =
         map
           { "a" :
@@ -592,4 +610,75 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
     ; solved_for_platforms = ("<none>:1", [])
     }
     |}]
+;;
+
+let%expect_test "a delta loads with the packages it shares with its parent" =
+  let lock_dir_path = Path.of_string "delta_lock_dir" in
+  let bar = Package_name.of_string "bar" in
+  let foo =
+    let name = Package_name.of_string "foo" in
+    let pkg = empty_package name ~version:(Package_version.of_string "0.1.0") in
+    ( name
+    , { pkg with
+        depends =
+          Lock_dir.Conditional_choice.singleton
+            Dune_pkg.Solver_env.Variables.empty
+            [ { Dependency.loc = Loc.none; name = bar } ]
+      } )
+  in
+  let provided_with_bar = Package_name.Set.add provided_packages bar in
+  Lock_dir.Write_disk.(
+    prepare
+      ~portable_lock_dir:false
+      ~lock_dir_path
+      ~files:Package_name.Map.empty
+      (Lock_dir.create_latest_version
+         (Package_name.Map.singleton (fst foo) (snd foo))
+         ~local_packages:[]
+         ~provided_packages:provided_with_bar
+         ~parent_packages:Package_name.Map.empty
+         ~ocaml:None
+         ~repos:None
+         ~expanded_solver_variable_bindings:Expanded_variable_bindings.empty
+         ~solved_for_platforms:[]
+         ~portable_lock_dir:false)
+    |> commit);
+  (match Lock_dir.read_disk lock_dir_path with
+   | Ok _ -> print_endline "loaded"
+   | Error msg -> print_endline (User_message.to_string msg));
+  [%expect {| loaded |}]
+;;
+
+let%expect_test "a delta is up to date only against the parent it was solved for" =
+  let parent version =
+    let name = Package_name.of_string "bar" in
+    Package_name.Map.singleton
+      name
+      (empty_package name ~version:(Package_version.of_string version))
+  in
+  let lock_dir ~parent_packages =
+    Lock_dir.create_latest_version
+      Package_name.Map.empty
+      ~local_packages:[]
+      ~provided_packages
+      ~parent_packages
+      ~ocaml:None
+      ~repos:None
+      ~expanded_solver_variable_bindings:Expanded_variable_bindings.empty
+      ~solved_for_platforms:[]
+      ~portable_lock_dir:false
+  in
+  let check t ~parent =
+    print_endline
+      (match Lock_dir.up_to_date t ~parent with
+       | `Valid -> "valid"
+       | `Stale -> "stale")
+  in
+  let delta = lock_dir ~parent_packages:(parent "0.0.1") in
+  check delta ~parent:(parent "0.0.1");
+  [%expect {| valid |}];
+  check delta ~parent:(parent "0.0.2");
+  [%expect {| stale |}];
+  check (lock_dir ~parent_packages:Package_name.Map.empty) ~parent:(parent "0.0.2");
+  [%expect {| valid |}]
 ;;

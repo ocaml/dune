@@ -170,6 +170,12 @@ let all_sources () =
         | false -> Memo.return acc
         | true -> Lock_dir.of_tool name >>| add_sources acc)
   in
+  let* init =
+    Lock_dir.tool_groups_of_context Context_name.default
+    >>| List.filter ~f:Lock_dir.tool_group_locked
+    >>= Memo.List.fold_left ~init ~f:(fun acc group ->
+      Lock_dir.load_tool_group group >>| add_sources acc)
+  in
   Per_context.list ()
   >>= Memo.parallel_map ~f:(fun ctx_name ->
     Lock_dir.lock_dir_active ctx_name

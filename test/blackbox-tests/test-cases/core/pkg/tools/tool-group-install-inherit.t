@@ -1,6 +1,5 @@
-Installing a tool group that inherits from a context: the tools are solved
-with the context's compiler, and with the context's versions of the shared
-packages.
+Installing a tool group that inherits from a context: only the packages the
+context does not have are locked.
 
   $ mkrepo
   $ mk_ocaml 5.2.0
@@ -40,20 +39,16 @@ packages.
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
 
-Without shared packages, only the compiler is the context's:
+The compiler is the context's. So is bar, since the context's version works:
 
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.2
   - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
 
   $ (eval $(dune tools env) && foo)
   hello from foo
 
-With shared packages, those are the context's too:
+With bar shared, the result is the same:
 
   $ cat > dune-workspace <<EOF
   > (lang dune 3.26)
@@ -73,11 +68,7 @@ With shared packages, those are the context's too:
 
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.1
   - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
 
 A group inheriting another context is only usable from that context, so
 `dune tools env` leaves it out:
@@ -111,11 +102,7 @@ A group inheriting another context is only usable from that context, so
   - ocaml-compiler.5.2.0
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.2
   - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0
   $ (eval $(dune tools env) && command -v foo || echo "foo is not in PATH")
   foo is not in PATH
 
@@ -146,11 +133,8 @@ same version of OCaml: a context using `ocaml-variants` shares it.
   - ocaml-variants.5.2.0
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.2
   - foo.0.0.1
   - ocaml.5.2.0
-  - ocaml-compiler.5.2.0
-  - ocaml-variants.5.2.0
 
 The context's pins are inherited too:
 
@@ -197,8 +181,4 @@ The context's pins are inherited too:
   - ocaml-compiler.5.2.0
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.3
   - foo.0.0.1
-  - ocaml.5.2.0
-  - ocaml-base-compiler.5.2.0
-  - ocaml-compiler.5.2.0

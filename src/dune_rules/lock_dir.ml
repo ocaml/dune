@@ -181,6 +181,32 @@ let tool_names () =
   |> Dune_pkg.Tool_name.Set.of_list
 ;;
 
+let tool_group_locked group =
+  tool_external_lock_dir (Workspace.Tool_group.name group)
+  |> Path.external_
+  |> Path.to_string
+  |> Fpath.exists
+;;
+
+let tool_groups_of_context ctx =
+  let+ workspace = Workspace.workspace () in
+  List.filter workspace.tool_groups ~f:(fun (group : Workspace.Tool_group.t) ->
+    match group.lock_dir with
+    | Lock_dir _ -> true
+    | Inherit { context = _, parent; shared_packages = _ } ->
+      Context_name.equal parent ctx)
+;;
+
+let find_tool_group name =
+  let+ workspace = Workspace.workspace () in
+  match
+    List.find workspace.tool_groups ~f:(fun group ->
+      Tool_name.equal name (Workspace.Tool_group.name group))
+  with
+  | Some group -> group
+  | None -> Code_error.raise "unknown tool group" [ "name", Tool_name.to_dyn name ]
+;;
+
 let lock_dir_of_source p =
   let local = Path.Source.to_local p in
   Path.Build.append_local path_prefix local |> Path.build
@@ -268,11 +294,41 @@ let get_with_path =
 let get ctx = get_with_path ctx >>| Result.map ~f:snd
 let get_exn ctx = get ctx >>| User_error.ok_exn
 
-(* A tool group inheriting [context] is built with the exact compiler of
-   [context], and with its [shared_packages]: it depends on the versions locked
-   by [context] of these packages and of everything they depend on. *)
-let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_packages =
-  let+ lock_dir = get_exn context
+let lock_dir_active ctx =
+  let open Memo.O in
+  let* { config = { Dune_config_file.Dune_config.pkg_enabled; _ }; _ } =
+    Workspace.workspace ()
+  in
+  match pkg_enabled with
+  | Set (_, `Enabled) -> Memo.return true
+  | Set (_, `Disabled) -> Memo.return false
+  | Unset ->
+    get_source_path_for_context ctx
+    >>= (function
+     | None -> Memo.return false
+     | Some source -> Source_tree.find_dir source >>| Option.is_some)
+;;
+
+let parent_lock_dir (group : Workspace.Tool_group.t) ~context =
+  lock_dir_active context
+  >>= function
+  | true -> get_exn context (* parent dir is locked *)
+  | false ->
+    let name = Tool_name.to_string (Workspace.Tool_group.name group) in
+    User_error.raise
+      ~loc:group.loc
+      ~hints:[ Pp.text "Run 'dune pkg lock', or add (pkg enabled) to dune-workspace" ]
+      [ Pp.textf
+          "Tool group %S inherits context %S, which does not use package management"
+          name
+          (Context_name.to_string context)
+      ]
+;;
+
+(* The packages a tool group takes from [context] as they are: the compiler,
+   the [shared_packages], and what they depend on. *)
+let forced_packages (group : Workspace.Tool_group.t) ~context ~shared_packages =
+  let+ lock_dir = parent_lock_dir group ~context
   and+ platform = Sys_vars.solver_env in
   let roots =
     let shared = List.map shared_packages ~f:snd in
@@ -294,15 +350,20 @@ let inherited_dependencies (group : Workspace.Tool_group.t) ~context ~shared_pac
            |> String.concat ~sep:", ")
       ]
   | Ok closure ->
-    let packages = packages_on_platform lock_dir ~platform in
-    Package_name.Set.to_list closure
-    |> List.filter_map ~f:(fun name ->
-      Package_name.Map.find packages name
-      |> Option.map ~f:(fun (pkg : Pkg.t) ->
-        { Dune_lang.Package_dependency.name
-        ; constraint_ =
-            Some (Uop (Eq, String_literal (Package_version.to_string pkg.info.version)))
-        }))
+    packages_on_platform lock_dir ~platform
+    |> Package_name.Map.filteri ~f:(fun name _ -> Package_name.Set.mem closure name)
+;;
+
+(* A tool group inheriting [context] depends on the exact versions of the
+   packages it takes from it. *)
+let inherited_dependencies group ~context ~shared_packages =
+  let+ forced = forced_packages group ~context ~shared_packages in
+  Package_name.Map.values forced
+  |> List.map ~f:(fun (pkg : Pkg.t) ->
+    { Dune_lang.Package_dependency.name = pkg.info.name
+    ; constraint_ =
+        Some (Uop (Eq, String_literal (Package_version.to_string pkg.info.version)))
+    })
 ;;
 
 let tool_group_package (group : Workspace.Tool_group.t) =
@@ -377,6 +438,50 @@ let tool_group_tools (group : Workspace.Tool_group.t) =
     Option.some_if (List.mem selected name ~equal:Package_name.equal) name)
 ;;
 
+let load_tool_group group =
+  Load.load_exn
+    (tool_external_lock_dir (Workspace.Tool_group.name group) |> Path.external_)
+;;
+
+let tool_group_status (group : Workspace.Tool_group.t) =
+  match tool_group_locked group with
+  | false -> Memo.return `Unlocked
+  | true ->
+    let* lock_dir = load_tool_group group in
+    (match group.lock_dir with
+     | Lock_dir _ -> Memo.return (`Valid lock_dir)
+     | Inherit { context = _, parent_ctx; shared_packages = _ } ->
+       let+ parent = parent_lock_dir group ~context:parent_ctx
+       and+ platform = Sys_vars.solver_env in
+       let parent = packages_on_platform parent ~platform in
+       (match up_to_date lock_dir ~parent with
+        | `Valid -> `Valid lock_dir
+        | `Stale -> `Stale parent_ctx))
+;;
+
+(* Get the tool group's lock dir *)
+let of_tool_group (group : Workspace.Tool_group.t) =
+  let name = Tool_name.to_string (Workspace.Tool_group.name group) in
+  tool_group_status group
+  >>| function
+  | `Valid lock_dir -> lock_dir
+  | `Unlocked ->
+    User_error.raise
+      ~loc:group.loc
+      [ Pp.textf "Tool group %S is not locked." name ]
+      ~hints:[ Pp.textf "Run 'dune tools lock %s'" name ]
+  | `Stale parent_ctx ->
+    User_error.raise
+      ~loc:group.loc
+      [ Pp.textf
+          "The lock directory of tool group %S is out of date: the packages of context \
+           %S have changed since it was locked."
+          name
+          (Context_name.to_string parent_ctx)
+      ]
+      ~hints:[ Pp.textf "Run 'dune tools lock %s'" name ]
+;;
+
 let lock_dirs_of_workspace (workspace : Workspace.t) =
   let module Set = Path.Source.Set in
   let+ lock_dirs_from_ctx =
@@ -395,21 +500,6 @@ let lock_dirs_of_workspace (workspace : Workspace.t) =
         lock_dir.path)
     in
     Set.union (Set.of_list lock_paths_from_toplevel) (Set.of_list lock_dirs_from_ctx)
-;;
-
-let lock_dir_active ctx =
-  let open Memo.O in
-  let* { config = { Dune_config_file.Dune_config.pkg_enabled; _ }; _ } =
-    Workspace.workspace ()
-  in
-  match pkg_enabled with
-  | Set (_, `Enabled) -> Memo.return true
-  | Set (_, `Disabled) -> Memo.return false
-  | Unset ->
-    get_source_path_for_context ctx
-    >>= (function
-     | None -> Memo.return false
-     | Some source -> Source_tree.find_dir source >>| Option.is_some)
 ;;
 
 let source_kind (source : Dune_pkg.Source.t) =

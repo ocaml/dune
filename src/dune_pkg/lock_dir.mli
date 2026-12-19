@@ -107,6 +107,16 @@ end
 type t = private
   { version : Syntax.Version.t
   ; dependency_hash : (Loc.t * Local_package.Dependency_hash.t) option
+  ; parent_hash : Local_package.Dependency_hash.t option
+    (** Hash of the inherited context's packages this lock directory was
+        solved against. Only present in the lock directory of an inheriting
+        tool group. *)
+  ; shared_with_parent : Package_name.Set.t
+    (** Packages that are used from the parent context instead of being
+        locked here. Some were asked for: the compiler, the
+        [shared_packages], and their dependencies. The others are packages
+        the solver chose the same way as the parent did. Only an inheriting
+        tool group has any. *)
   ; packages : Packages.t
     (** It's guaranteed that this map will contain an entry for all dependencies
       of all packages in this map. That is, the set of packages is closed under
@@ -129,6 +139,15 @@ val to_dyn : t -> Dyn.t
     handle multiple versions of the same package. *)
 val uses_versioned_paths : t -> bool
 
+(** Hash of the names and versions of [packages], the packages of an
+    inherited context. The same packages give the same hash. *)
+val parent_hash_of_packages : Pkg.t Package_name.Map.t -> Local_package.Dependency_hash.t
+
+(** Whether a delta lock dir was solved against [parent]. [`Valid] when [t]
+    is not a delta or the hash of [parent] matches the one recorded in [t];
+    [`Stale] when the parent's packages have changed since. *)
+val up_to_date : t -> parent:Pkg.t Package_name.Map.t -> [ `Valid | `Stale ]
+
 (** [create_latest_version packages ~ocaml ~repos
     ~expanded_solver_variable_bindings] raises a [Code_error] if [packages] is
     not closed under the "depends on" relationship between packages. Every
@@ -137,6 +156,13 @@ val uses_versioned_paths : t -> bool
 val create_latest_version
   :  Pkg.t Package_name.Map.t
   -> local_packages:Local_package.For_solver.t list
+  -> provided_packages:Package_name.Set.t
+       (** Packages that may be depended on without appearing in [packages]
+           because the parent context has them. Dune may always be depended
+           on and does not need to be listed. *)
+  -> parent_packages:Pkg.t Package_name.Map.t
+       (** Packages of the inherited context this lock directory was solved
+           against. Empty unless locking an inheriting tool group. *)
   -> ocaml:(Loc.t * Package_name.t) option
   -> repos:Opam_repo.t list option
   -> expanded_solver_variable_bindings:Solver_stats.Expanded_variable_bindings.t

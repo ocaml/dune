@@ -173,7 +173,6 @@ struct
       | Some last_mtime -> last_mtime = mtime
       | None -> false
     in
-    t.last_mtime <- Some mtime;
     if skip
     then Fiber.return (Ok Refresh.empty)
     else
@@ -206,6 +205,7 @@ struct
       in
       let current = t.current in
       t.current <- new_current;
+      t.last_mtime <- Some mtime;
       let module Set = Dune.Set in
       let new_current = Set.of_list new_current in
       let current = Set.of_list current in

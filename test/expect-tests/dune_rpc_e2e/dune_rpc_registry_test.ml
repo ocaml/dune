@@ -278,3 +278,57 @@ let%expect_test "Rpc.Registry.register with relative roots" =
     . -> $CWD
     subproj -> $CWD/subproj |}]
 ;;
+
+let%expect_test "poll retries after transient scandir failure" =
+  let config =
+    Registry.Config.create
+      (Xdg.create
+         ~env:(function
+           | "XDG_RUNTIME_DIR" -> Some "."
+           | _ -> None)
+         ())
+  in
+  let dune =
+    Registry.Dune.create ~where:(`Unix "rpc") ~root:"." ~pid:(Pid.of_int_exn 1)
+  in
+  let (`Caller_should_write file) = Registry.Config.register config dune in
+  let module IO = struct
+    let scans = ref 0
+    let stat _ = Fiber.return (Ok (`Mtime 1.0))
+
+    let scandir _ =
+      incr scans;
+      if !scans = 1
+      then Fiber.return (Error (Failure "transient"))
+      else Fiber.return (Ok [ Filename.basename file.path ])
+    ;;
+
+    let read_file path =
+      if String.equal path file.path
+      then Fiber.return (Ok file.contents)
+      else Fiber.return (Error (Failure path))
+    ;;
+  end
+  in
+  let module Poll = Registry.Poll (Fiber) (IO) in
+  let case () =
+    let registry = Registry.create config in
+    let* first = Poll.poll registry in
+    (match first with
+     | Ok _ -> print_endline "first: ok"
+     | Error exn -> printfn "first: error %s" (Printexc.to_string exn));
+    let+ second = Poll.poll registry in
+    match second with
+    | Error exn -> printfn "second: error %s" (Printexc.to_string exn)
+    | Ok refresh ->
+      printfn
+        "second: scans=%d added=%d"
+        !IO.scans
+        (List.length (Registry.Refresh.added refresh))
+  in
+  run case;
+  [%expect
+    {|
+    first: error Failure("transient")
+    second: scans=2 added=1 |}]
+;;

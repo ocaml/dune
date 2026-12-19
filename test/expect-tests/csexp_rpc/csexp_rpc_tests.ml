@@ -591,3 +591,67 @@ let%expect_test "long unix socket connect and bind with missing parent directory
     bind: raised Sys_error
     |}]
 ;;
+
+let%expect_test "csexp client stop before connect cancels subsequent connect" =
+  let run () =
+    let server = server (ADDR_INET (Unix.inet_addr_loopback, 0)) in
+    let addr = Csexp_rpc.Server.listening_address server |> List.hd in
+    let client = client addr in
+    let* () = Client.stop client in
+    let* res = Client.connect client in
+    let* () =
+      match res with
+      | Ok session ->
+        print_endline "connect: unexpectedly succeeded";
+        Session.close session
+      | Error { Exn_with_backtrace.exn; _ } ->
+        printfn "connect: error %s" (Printexc.to_string exn);
+        Fiber.return ()
+    in
+    Server.stop server
+  in
+  run_scheduler run;
+  [%expect {| connect: error Failure("connect cancelled") |}]
+;;
+
+let%expect_test "csexp client concurrent connect does not leak fds" =
+  let fd_count () = Sys.readdir "/dev/fd" |> Array.length in
+  let run () =
+    let server = server (ADDR_INET (Unix.inet_addr_loopback, 0)) in
+    let addr = Csexp_rpc.Server.listening_address server |> List.hd in
+    let client = client addr in
+    let before = fd_count () in
+    let attempt () =
+      let* res = Fiber.collect_errors (fun () -> Client.connect client) in
+      match res with
+      | Ok (Ok session) ->
+        let+ () = Session.close session in
+        `Ok
+      | Ok (Error _) -> Fiber.return `Error
+      | Error exns ->
+        let is_code_error =
+          List.exists exns ~f:(fun { Exn_with_backtrace.exn; _ } ->
+            match exn with
+            | Code_error.E _ -> true
+            | _ -> false)
+        in
+        Fiber.return (if is_code_error then `Code_error else `Error)
+    in
+    let* first, second = Fiber.fork_and_join attempt attempt in
+    let after = fd_count () in
+    let rejected =
+      match first, second with
+      | `Code_error, _ | _, `Code_error -> true
+      | _ -> false
+    in
+    printfn "rejected concurrent connect: %b" rejected;
+    printfn "leaked fds: %d" (after - before);
+    Server.stop server
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    rejected concurrent connect: true
+    leaked fds: 0
+    |}]
+;;

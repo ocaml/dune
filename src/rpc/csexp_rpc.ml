@@ -544,27 +544,26 @@ module Server = struct
 end
 
 module Client = struct
+  type state =
+    | Idle
+    | Connecting of Fd.t
+    | Stopped
+
   type t =
-    { mutable fd : Fd.t option
+    { mutable state : state
     ; sockaddr : Unix.sockaddr
     }
 
-  let create sockaddr = { sockaddr; fd = None }
+  let create sockaddr = { sockaddr; state = Idle }
 
   let create_fd sockaddr =
-    let fd =
+    match
       Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0
-      |> Fd.unsafe_of_unix_file_descr
-    in
-    Result.map (Socket.prepare_fd fd) ~f:(fun () -> fd)
-  ;;
-
-  let close_fd t =
-    match t.fd with
-    | None -> Fiber.return ()
-    | Some fd ->
-      t.fd <- None;
-      Async_io.close fd
+    with
+    | exception (Unix.Unix_error _ as exn) -> Error exn
+    | fd ->
+      let fd = Fd.unsafe_of_unix_file_descr fd in
+      Result.map (Socket.prepare_fd fd) ~f:(fun () -> fd)
   ;;
 
   let connect t =
@@ -572,23 +571,32 @@ module Client = struct
     let backtrace = Printexc.get_callstack 10 in
     let error exn = Error { Exn_with_backtrace.exn; backtrace } in
     let cancelled () = error (Failure "connect cancelled") in
-    match create_fd t.sockaddr with
-    | Error exn -> Fiber.return (error exn)
-    | Ok fd ->
-      t.fd <- Some fd;
-      Fiber.finalize
-        ~finally:(fun () -> close_fd t)
-        (fun () ->
+    match t.state with
+    | Stopped -> Fiber.return (cancelled ())
+    | Connecting _ -> Code_error.raise "Csexp_rpc.Client.connect already in progress" []
+    | Idle ->
+      (match create_fd t.sockaddr with
+       | Error exn -> Fiber.return (error exn)
+       | Ok fd ->
+         t.state <- Connecting fd;
+         let close_if_still_owned () =
+           match t.state with
+           | Connecting fd' when Fd.equal fd fd' ->
+             t.state <- Idle;
+             Async_io.close fd
+           | Idle | Connecting _ | Stopped -> Fiber.return ()
+         in
+         Fiber.finalize ~finally:close_if_still_owned (fun () ->
            Async_io.connect Socket.connect fd t.sockaddr
            >>| function
            | Ok () ->
-             (match t.fd with
-              | Some fd' when Fd.equal fd fd' ->
-                t.fd <- None;
+             (match t.state with
+              | Connecting fd' when Fd.equal fd fd' ->
+                t.state <- Idle;
                 Ok (Session.create fd)
-              | _ -> cancelled ())
+              | Idle | Connecting _ | Stopped -> cancelled ())
            | Error `Cancelled -> cancelled ()
-           | Error (`Exn exn) -> error exn)
+           | Error (`Exn exn) -> error exn))
   ;;
 
   let connect_exn t =
@@ -600,6 +608,13 @@ module Client = struct
 
   let stop t =
     let* () = Fiber.return () in
-    close_fd t
+    match t.state with
+    | Stopped -> Fiber.return ()
+    | Idle ->
+      t.state <- Stopped;
+      Fiber.return ()
+    | Connecting fd ->
+      t.state <- Stopped;
+      Async_io.close fd
   ;;
 end

@@ -18,4 +18,4 @@ matches, [store_artifacts] should report [Stored] rather than [Already_present].
   $ rm -rf "$DUNE_CACHE_ROOT/db/files/v4"/* _build
   $ dune build target
   $ dune trace cat | jq_dune -r --arg hex "$hex" 'select(.cat == "log" and .args.hex == $hex) | .args.message'
-  cache store skipped: already present
+  cache store success

@@ -13,11 +13,11 @@ let%expect_test "runtime_dir" =
   print_runtime_dir None;
   [%expect {| None |}];
   print_runtime_dir (Some "");
-  [%expect {| Some "" |}];
+  [%expect {| None |}];
   print_runtime_dir (Some ".");
-  [%expect {| Some "." |}];
+  [%expect {| None |}];
   print_runtime_dir (Some "relative/dir");
-  [%expect {| Some "relative/dir" |}];
+  [%expect {| None |}];
   print_runtime_dir (Some "/run/user/1000");
   [%expect {| Some "/run/user/1000" |}]
 ;;

@@ -152,88 +152,40 @@ type rmdir_mode =
   | Warn
 
 (** Operations that act on real files or just pretend to (for --dry-run) *)
-module type File_operations = sig
-  val copy_file
-    :  src:Path.t
-    -> dst:Path.t
-    -> executable:bool
-    -> kind:copy_kind
-    -> package:Package.Name.t
-    -> conf:Artifact_substitution.Conf.t
-    -> unit Fiber.t
+module File_ops = struct
+  type mode =
+    | Dry_run
+    | Real of Workspace.t
 
-  val mkdir_p : Path.t -> unit
-  val remove_file_if_exists : Path.t -> unit
-  val remove_dir_if_exists : if_non_empty:rmdir_mode -> Path.t -> unit
-end
+  type t =
+    { verbosity : Display.t
+    ; mode : mode
+    }
 
-let raise_file_should_be_deleted p =
-  User_error.raise
-    [ Pp.textf "Please delete file %s manually." (Path.to_string_maybe_quoted p) ]
-;;
-
-let raise_non_empty_dir_should_be_deleted dir =
-  User_error.raise
-    [ Pp.textf
-        "Please delete non-empty directory %s manually."
-        (Path.to_string_maybe_quoted dir)
-    ]
-;;
-
-let rec validate_dir_can_be_created dir =
-  match Unix.stat (Path.to_string dir) with
-  | { st_kind = S_DIR; _ } -> ()
-  | _ -> raise_file_should_be_deleted dir
-  | exception Unix.Unix_error ((ENOENT | ENOTDIR), _, _) ->
-    Option.iter (Path.parent dir) ~f:validate_dir_can_be_created
-;;
-
-module File_ops_dry_run (Verbosity : sig
-    val verbosity : Display.t
-  end) : File_operations = struct
-  open Verbosity
-
-  let print_line fmt = print_line ~verbosity fmt
-
-  let copy_file ~src ~dst ~executable ~kind:_ ~package:_ ~conf:_ =
-    print_line
-      "Copying %s to %s (executable: %b)"
-      (Path.to_string_maybe_quoted src)
-      (Path.to_string_maybe_quoted dst)
-      executable;
-    Fiber.return ()
+  let create ~verbosity ~dry_run ~workspace =
+    { verbosity; mode = (if dry_run then Dry_run else Real workspace) }
   ;;
 
-  let mkdir_p path =
-    validate_dir_can_be_created path;
-    print_line "Creating directory %s" (Path.to_string_maybe_quoted path)
+  let raise_file_should_be_deleted p =
+    User_error.raise
+      [ Pp.textf "Please delete file %s manually." (Path.to_string_maybe_quoted p) ]
   ;;
 
-  let remove_file_if_exists path =
-    print_line "Removing (if it exists) %s" (Path.to_string_maybe_quoted path)
+  let raise_non_empty_dir_should_be_deleted dir =
+    User_error.raise
+      [ Pp.textf
+          "Please delete non-empty directory %s manually."
+          (Path.to_string_maybe_quoted dir)
+      ]
   ;;
 
-  let remove_dir_if_exists ~if_non_empty path =
-    (match if_non_empty, Path.readdir_unsorted path with
-     | Fail, Ok (_ :: _) -> raise_non_empty_dir_should_be_deleted path
-     | _, _ -> ());
-    print_line
-      "Removing directory (%s if not empty) %s"
-      (match if_non_empty with
-       | Fail -> "fail"
-       | Warn -> "warn")
-      (Path.to_string_maybe_quoted path)
+  let rec validate_dir_can_be_created dir =
+    match Unix.stat (Path.to_string dir) with
+    | { st_kind = S_DIR; _ } -> ()
+    | _ -> raise_file_should_be_deleted dir
+    | exception Unix.Unix_error ((ENOENT | ENOTDIR), _, _) ->
+      Option.iter (Path.parent dir) ~f:validate_dir_can_be_created
   ;;
-end
-
-module File_ops_real (W : sig
-    val verbosity : Display.t
-    val workspace : Workspace.t
-  end) : File_operations = struct
-  open W
-
-  let print_line = print_line ~verbosity
-  let get_vcs p = Source_tree.nearest_vcs p
 
   type copy_special_file_status =
     | Done
@@ -245,13 +197,13 @@ module File_ops_real (W : sig
     Format.pp_print_flush ppf ()
   ;;
 
-  let copy_special_file ~src ~package ~ic ~oc ~f =
+  let copy_special_file ~(workspace : Workspace.t) ~src ~package ~ic ~oc ~f =
     let open Fiber.O in
     let get_version () =
       let* packages =
         match Package.Name.Map.find workspace.packages package with
         | None -> Fiber.return None
-        | Some package -> Memo.run (get_vcs (Package.dir package))
+        | Some package -> Memo.run (Source_tree.nearest_vcs (Package.dir package))
       in
       match packages with
       | None -> Fiber.return None
@@ -326,6 +278,7 @@ module File_ops_real (W : sig
   ;;
 
   let copy_file
+        { verbosity; mode }
         ~src
         ~dst
         ~executable
@@ -333,71 +286,106 @@ module File_ops_real (W : sig
         ~package
         ~(conf : Artifact_substitution.Conf.t)
     =
-    let mode =
-      let open Permissions in
-      if executable
-      then
-        Mode.create
-          ~user:(read + write + execute)
-          ~group:(read + execute)
-          ~other:(read + execute)
-          ()
-      else Mode.create ~user:(read + write) ~group:read ~other:read ()
-    in
-    let chmod _ = mode in
-    let plain_copy () = Io.copy_file_exn ~overwrite:true ~chmod ~src ~dst () in
-    match kind with
-    | Substitute -> Artifact_substitution.copy_file ~conf ~src ~dst ~chmod ()
-    | Special sf ->
-      let open Fiber.O in
-      let ic, oc = Io.setup_copy ~chmod ~src ~dst () in
-      let+ status =
-        Fiber.finalize_now
-          ~finally:(fun () -> Io.close_both (ic, oc))
-          (fun () ->
-             let f =
-               match sf with
-               | META -> process_meta
-               | Dune_package ->
-                 process_dune_package
-                   ~get_location:(Artifact_substitution.Conf.get_location conf)
-             in
-             copy_special_file ~src ~package ~ic ~oc ~f)
+    match mode with
+    | Dry_run ->
+      print_line
+        ~verbosity
+        "Copying %s to %s (executable: %b)"
+        (Path.to_string_maybe_quoted src)
+        (Path.to_string_maybe_quoted dst)
+        executable;
+      Fiber.return ()
+    | Real workspace ->
+      let mode =
+        let open Permissions in
+        if executable
+        then
+          Mode.create
+            ~user:(read + write + execute)
+            ~group:(read + execute)
+            ~other:(read + execute)
+            ()
+        else Mode.create ~user:(read + write) ~group:read ~other:read ()
       in
-      (match status with
-       | Done -> ()
-       | Use_plain_copy -> plain_copy ())
+      let chmod _ = mode in
+      let plain_copy () = Io.copy_file_exn ~overwrite:true ~chmod ~src ~dst () in
+      (match kind with
+       | Substitute -> Artifact_substitution.copy_file ~conf ~src ~dst ~chmod ()
+       | Special sf ->
+         let open Fiber.O in
+         let ic, oc = Io.setup_copy ~chmod ~src ~dst () in
+         let+ status =
+           Fiber.finalize_now
+             ~finally:(fun () -> Io.close_both (ic, oc))
+             (fun () ->
+                let f =
+                  match sf with
+                  | META -> process_meta
+                  | Dune_package ->
+                    process_dune_package
+                      ~get_location:(Artifact_substitution.Conf.get_location conf)
+                in
+                copy_special_file ~workspace ~src ~package ~ic ~oc ~f)
+         in
+         (match status with
+          | Done -> ()
+          | Use_plain_copy -> plain_copy ()))
   ;;
 
-  let remove_file_if_exists dst =
-    if Fpath.exists (Path.to_string dst)
-    then (
-      print_line "Deleting %s" (Path.to_string_maybe_quoted dst);
-      print_unix_error (fun () -> Fpath.unlink_exn (Path.to_string dst)))
+  let mkdir_p { verbosity; mode } path =
+    match mode with
+    | Dry_run ->
+      validate_dir_can_be_created path;
+      print_line ~verbosity "Creating directory %s" (Path.to_string_maybe_quoted path)
+    | Real _ ->
+      (match Fpath.mkdir_p_strict (Path.to_string path) with
+       | `Created | `Already_exists -> ()
+       | `Not_a_dir -> raise_file_should_be_deleted path)
   ;;
 
-  let remove_dir_if_exists ~if_non_empty dir =
-    match Path.readdir_unsorted dir with
-    | Error (Unix.ENOENT, _, _) -> ()
-    | Ok [] ->
-      print_line "Deleting empty directory %s" (Path.to_string_maybe_quoted dir);
-      print_unix_error (fun () -> Unix.rmdir (Path.to_string dir))
-    | Error (e, _, _) ->
-      User_message.prerr (User_error.make [ Pp.text (Unix.error_message e) ])
-    | _ ->
-      (match if_non_empty with
-       | Fail -> raise_non_empty_dir_should_be_deleted dir
-       | Warn ->
-         let dir = Path.to_string_maybe_quoted dir in
-         User_message.prerr
-           (User_error.make
-              [ Pp.textf "Directory %s is not empty, cannot delete (ignoring)." dir ]))
+  let remove_file_if_exists { verbosity; mode } dst =
+    match mode with
+    | Dry_run ->
+      print_line ~verbosity "Removing (if it exists) %s" (Path.to_string_maybe_quoted dst)
+    | Real _ ->
+      if Fpath.exists (Path.to_string dst)
+      then (
+        print_line ~verbosity "Deleting %s" (Path.to_string_maybe_quoted dst);
+        print_unix_error (fun () -> Fpath.unlink_exn (Path.to_string dst)))
   ;;
 
-  let mkdir_p p =
-    match Fpath.mkdir_p_strict (Path.to_string p) with
-    | `Created | `Already_exists -> ()
-    | `Not_a_dir -> raise_file_should_be_deleted p
+  let remove_dir_if_exists { verbosity; mode } ~if_non_empty dir =
+    match mode with
+    | Dry_run ->
+      (match if_non_empty, Path.readdir_unsorted dir with
+       | Fail, Ok (_ :: _) -> raise_non_empty_dir_should_be_deleted dir
+       | _, _ -> ());
+      print_line
+        ~verbosity
+        "Removing directory (%s if not empty) %s"
+        (match if_non_empty with
+         | Fail -> "fail"
+         | Warn -> "warn")
+        (Path.to_string_maybe_quoted dir)
+    | Real _ ->
+      (match Path.readdir_unsorted dir with
+       | Error (Unix.ENOENT, _, _) -> ()
+       | Ok [] ->
+         print_line
+           ~verbosity
+           "Deleting empty directory %s"
+           (Path.to_string_maybe_quoted dir);
+         print_unix_error (fun () -> Unix.rmdir (Path.to_string dir))
+       | Error (e, _, _) ->
+         User_message.prerr (User_error.make [ Pp.text (Unix.error_message e) ])
+       | _ ->
+         (match if_non_empty with
+          | Fail -> raise_non_empty_dir_should_be_deleted dir
+          | Warn ->
+            let dir = Path.to_string_maybe_quoted dir in
+            User_message.prerr
+              (User_error.make
+                 [ Pp.textf "Directory %s is not empty, cannot delete (ignoring)." dir ])))
   ;;
 end
 
@@ -431,19 +419,6 @@ module Sections = struct
   ;;
 end
 
-let file_operations ~verbosity ~dry_run ~workspace : (module File_operations) =
-  if dry_run
-  then
-    (module File_ops_dry_run (struct
-         let verbosity = verbosity
-       end))
-  else
-    (module File_ops_real (struct
-         let workspace = workspace
-         let verbosity = verbosity
-       end))
-;;
-
 let package_is_vendored (pkg : Package.t) =
   let dir = Package.dir pkg in
   Memo.run (Source_tree.is_vendored dir)
@@ -464,16 +439,14 @@ let cmd_what = function
 ;;
 
 let install_entry
-      ~ops
+      ~(ops : File_ops.t)
       ~conf
       ~package
       ~dir
       ~create_install_files
       (entry : Path.t Install.Entry.Expanded.t)
       ~dst
-      ~verbosity
   =
-  let module Ops = (val ops : File_operations) in
   let open Fiber.O in
   let special_file = Special_file.of_entry entry in
   (match special_file with
@@ -488,12 +461,12 @@ let install_entry
   | false -> Fiber.return entry
   | true ->
     let+ () =
-      Ops.mkdir_p dir;
+      File_ops.mkdir_p ops dir;
       (match Fpath.is_directory (Path.to_string dst) with
-       | true -> Ops.remove_dir_if_exists ~if_non_empty:Fail dst
-       | false -> Ops.remove_file_if_exists dst);
+       | true -> File_ops.remove_dir_if_exists ops ~if_non_empty:Fail dst
+       | false -> File_ops.remove_file_if_exists ops dst);
       print_line
-        ~verbosity
+        ~verbosity:ops.verbosity
         "%s %s"
         (if create_install_files then "Copying to" else "Installing")
         (Path.to_string_maybe_quoted dst);
@@ -508,7 +481,7 @@ let install_entry
              modules), but it's too late to know without reading the file. *)
           Substitute
       in
-      Ops.copy_file ~src:entry.src ~dst ~executable ~kind ~package ~conf
+      File_ops.copy_file ops ~src:entry.src ~dst ~executable ~kind ~package ~conf
     in
     Install.Entry.Expanded.set_src entry dst
 ;;
@@ -671,7 +644,7 @@ let run
   in
   let verbosity = config.display.verbosity in
   let open Fiber.O in
-  let (module Ops) = file_operations ~verbosity ~dry_run ~workspace in
+  let ops = File_ops.create ~verbosity ~dry_run ~workspace in
   let files_deleted_in = ref Path.Set.empty in
   let+ () =
     Fiber.sequential_iter
@@ -691,19 +664,11 @@ let run
               let dir = Path.parent_exn dst in
               match what with
               | Uninstall ->
-                Ops.remove_file_if_exists dst;
+                File_ops.remove_file_if_exists ops dst;
                 files_deleted_in := Path.Set.add !files_deleted_in dir;
                 Fiber.return entry
               | Install ->
-                install_entry
-                  ~ops:(module Ops)
-                  ~conf
-                  ~package
-                  ~dir
-                  ~create_install_files
-                  ~dst
-                  ~verbosity
-                  entry)
+                install_entry ~ops ~conf ~package ~dir ~create_install_files ~dst entry)
           in
           if create_install_files
           then (
@@ -720,7 +685,7 @@ let run
   (* This [List.rev] is to ensure we process children directories before
      their parents *)
   |> List.rev
-  |> List.iter ~f:(Ops.remove_dir_if_exists ~if_non_empty:Warn)
+  |> List.iter ~f:(File_ops.remove_dir_if_exists ops ~if_non_empty:Warn)
 ;;
 
 let make ~what =

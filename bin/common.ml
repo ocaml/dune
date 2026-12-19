@@ -1076,8 +1076,10 @@ type t =
   { builder : Builder.t
   ; root : Workspace_root.t
   ; build_loop : Dune_engine.Build_loop.t
-  ; rpc : [ `Allow of Dune_rpc_impl.Server.t Lazy.t | `Forbid_builds ]
-  ; action_runner : Dune_engine.Action_runner.t option Lazy.t
+  ; rpc :
+      [ `Allow of (Dune_rpc_impl.Server.t * Dune_engine.Action_runner.t option) Lazy.t
+      | `Forbid_builds
+      ]
   }
 
 let capture_outputs t = t.builder.capture_outputs
@@ -1092,7 +1094,20 @@ let prefix_target t s = t.root.reach_from_root_prefix ^ s
 let rpc t =
   match t.rpc with
   | `Forbid_builds -> `Forbid_builds
-  | `Allow rpc -> `Allow (Lazy.force rpc)
+  | `Allow rpc -> `Allow (fst (Lazy.force rpc))
+;;
+
+let action_runner_requested t =
+  t.builder.allow_builds && (t.builder.action_runner || t.builder.sandbox_actions)
+;;
+
+let action_runner t =
+  if not (action_runner_requested t)
+  then None
+  else (
+    match t.rpc with
+    | `Forbid_builds -> None
+    | `Allow rpc -> snd (Lazy.force rpc))
 ;;
 
 let watch_exclusions t = t.builder.watch_exclusions
@@ -1207,19 +1222,6 @@ let maybe_init_cache (cache_config : Dune_cache.Config.t) =
              (Unix.error_message exn)
          ];
        Disabled)
-;;
-
-let action_runner_requested t =
-  t.builder.allow_builds && (t.builder.action_runner || t.builder.sandbox_actions)
-;;
-
-let action_runner t =
-  if action_runner_requested t
-  then (
-    match t.rpc with
-    | `Allow rpc -> ignore (Lazy.force rpc : Dune_rpc_impl.Server.t)
-    | `Forbid_builds -> Code_error.raise "action runners require the dune RPC server" []);
-  Lazy.force t.action_runner
 ;;
 
 let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Builder.t) =
@@ -1360,43 +1362,45 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
       let path = Path.external_ file in
       Dune_util.Gc.serialize ~path stat);
   let build_loop = Dune_engine.Build_loop.create () in
-  let where = lazy (Dune_rpc_impl.Where.default ()) in
-  let action_runner =
-    lazy
-      (if builder.allow_builds && (builder.action_runner || builder.sandbox_actions)
-       then Some (Action_runner.create ~config ~sandbox_actions:builder.sandbox_actions)
-       else None)
-  in
   let rpc =
     if builder.allow_builds
     then
       `Allow
         (lazy
-          (let rpc_build =
-             lazy
-               (match rpc_build with
-                | `Disabled -> Dune_rpc_impl.Server.Disabled
-                | `Enabled ->
-                  Dune_rpc_impl.Server.Enabled
-                    { build_loop; build_action = rpc_request_action ~root })
+          (let action_runner =
+             if builder.action_runner || builder.sandbox_actions
+             then
+               Some
+                 (Action_runner.create ~config ~sandbox_actions:builder.sandbox_actions)
+             else None
+           in
+           let rpc_build () =
+             match rpc_build with
+             | `Disabled -> Dune_rpc_impl.Server.Disabled
+             | `Enabled ->
+               Dune_rpc_impl.Server.Enabled
+                 { build_loop; build_action = rpc_request_action ~root }
            in
            let registry, build, required =
              match builder.watch with
-             | Yes Passive -> `Add, Lazy.force rpc_build, true
-             | Yes Eager -> `Add, Lazy.force rpc_build, false
+             | Yes Passive -> `Add, rpc_build (), true
+             | Yes Eager -> `Add, rpc_build (), false
              | No -> `Skip, Dune_rpc_impl.Server.Disabled, false
            in
-           Dune_rpc_impl.Server.create
-             ~registry
-             ~root:(Path.to_absolute_filename Path.root)
-             ~build
-             ~where:(Lazy.force where)
-             ~action_runner:(Lazy.force action_runner)
-             ~required
-             builder.watch))
+           let server =
+             Dune_rpc_impl.Server.create
+               ~registry
+               ~root:(Path.to_absolute_filename Path.root)
+               ~build
+               ~where:(Dune_rpc_impl.Where.default ())
+               ~action_runner
+               ~required
+               builder.watch
+           in
+           server, action_runner))
     else `Forbid_builds
   in
-  { builder; root; build_loop; rpc; action_runner }, config
+  { builder; root; build_loop; rpc }, config
 ;;
 
 let init_with_root ~root (builder : Builder.t) =

@@ -128,13 +128,15 @@ let dep = Dep.conv
 
 let bytes =
   let decode repr =
-    let ast =
-      Dune_lang.Parser.parse_string
-        ~fname:"command line"
-        ~mode:Dune_lang.Parser.Mode.Single
-        repr
-    in
-    match Dune_lang.Decoder.parse Dune_lang.Decoder.bytes_unit Univ_map.empty ast with
+    match
+      let ast =
+        Dune_lang.Parser.parse_string
+          ~fname:"command line"
+          ~mode:Dune_lang.Parser.Mode.Single
+          repr
+      in
+      Dune_lang.Decoder.parse Dune_lang.Decoder.bytes_unit Univ_map.empty ast
+    with
     | x -> Result.Ok x
     | exception User_error.E msg -> Result.Error (`Msg (User_message.to_string msg))
   in

@@ -65,14 +65,33 @@ module Target = struct
     match Unix.lstat path with
     | { Unix.st_kind = Unix.S_REG; st_perm; _ } ->
       let mode = Permissions.Mode.of_int st_perm in
-      Unix.chmod path (remove_write_permissions st_perm);
-      let executable = Permissions.test Permissions.execute mode in
-      Some (File { executable })
+      let chmod_ok =
+        if Permissions.test_any Permissions.write mode
+        then (
+          match Unix.chmod path (remove_write_permissions st_perm) with
+          | () -> true
+          | exception Unix.Unix_error _ -> false)
+        else true
+      in
+      if chmod_ok
+      then Some (File { executable = Permissions.test Permissions.execute mode })
+      else None
     | { Unix.st_kind = Unix.S_DIR; st_perm; _ } ->
       let mode = Permissions.Mode.of_int st_perm in
       (* Adding "executable" permissions to directories mean we can traverse them. *)
-      Unix.chmod path (Permissions.add Permissions.execute mode |> Permissions.Mode.to_int);
-      Some Directory
+      let chmod_ok =
+        if Permissions.test Permissions.execute mode
+        then true
+        else (
+          match
+            Unix.chmod
+              path
+              (Permissions.add Permissions.execute mode |> Permissions.Mode.to_int)
+          with
+          | () -> true
+          | exception Unix.Unix_error _ -> false)
+      in
+      if chmod_ok then Some Directory else None
     | (exception Unix.Unix_error _) | _ -> None
   ;;
 end
@@ -434,8 +453,8 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
         | Some Directory | None -> Error ())
       ~d:(fun target ->
         match Target.create target with
-        | Some _ -> Ok ()
-        | None -> Error ())
+        | Some Directory -> Ok ()
+        | Some (File _) | None -> Error ())
   with
   | Error errors ->
     Log.info
@@ -496,9 +515,12 @@ module File_digest = struct
           | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
        | S_REG ->
          let perm = remove_write_permissions stats.st_perm in
-         (match Unix.chmod (Path.Build.to_string path) perm with
-          | () -> refresh_async { stats with st_perm = perm } path
-          | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
+         if perm = stats.st_perm
+         then refresh_async stats path
+         else (
+           match Unix.chmod (Path.Build.to_string path) perm with
+           | () -> refresh_async { stats with st_perm = perm } path
+           | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
        | _ -> refresh_async stats path)
   ;;
 end

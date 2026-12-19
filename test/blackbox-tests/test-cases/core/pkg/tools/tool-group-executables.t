@@ -29,33 +29,26 @@ A tool group lists the executables it provides with `(executables ...)`, so
 The group providing the executable is locked, built and run:
 
   $ dune tools exec foo-main
-  Usage: dune tools exec [--help] COMMAND …
-  dune: unknown command 'foo-main'. Must be one of 'dune-release',
-        'ocaml-index', 'ocamlearlybird', 'ocamlformat', 'ocamllsp',
-        'ocamlmerlin', 'odig', 'odoc', 'opam-publish' or 'utop'
-  [1]
+  Solution for _build/.dev-tools.locks/foo:
+  - foo.0.0.1
+       Running 'foo-main'
+  hello from foo
 
   $ dune tools exec baz-main
-  Usage: dune tools exec [--help] COMMAND …
-  dune: unknown command 'baz-main'. Must be one of 'dune-release',
-        'ocaml-index', 'ocamlearlybird', 'ocamlformat', 'ocamllsp',
-        'ocamlmerlin', 'odig', 'odoc', 'opam-publish' or 'utop'
-  [1]
+  Solution for _build/.dev-tools.locks/other:
+  - bar.0.0.1
+  - baz.0.0.1
+       Running 'baz-main'
+  hello from baz
 
 Once locked, the group is not locked again:
 
   $ dune tools exec bar-main
-  Usage: dune tools exec [--help] COMMAND …
-  dune: unknown command 'bar-main'. Must be one of 'dune-release',
-        'ocaml-index', 'ocamlearlybird', 'ocamlformat', 'ocamllsp',
-        'ocamlmerlin', 'odig', 'odoc', 'opam-publish' or 'utop'
-  [1]
+       Running 'bar-main'
+  hello from bar
 
 An executable no group provides is an error:
 
   $ dune tools exec qux
-  Usage: dune tools exec [--help] COMMAND …
-  dune: unknown command 'qux'. Must be one of 'dune-release', 'ocaml-index',
-        'ocamlearlybird', 'ocamlformat', 'ocamllsp', 'ocamlmerlin', 'odig',
-        'odoc', 'opam-publish' or 'utop'
+  Error: No tool group provides the executable "qux".
   [1]

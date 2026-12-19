@@ -20,6 +20,7 @@ tool.
   >  (repositories mock))
   > (tool_group
   >  (tools ocaml-lsp-server)
+  >  (executables ocamllsp)
   >  (lock_dir (repositories mock)))
   > EOF
   $ dune build

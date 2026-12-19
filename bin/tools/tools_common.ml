@@ -246,8 +246,8 @@ let exec_command =
   in
   let info =
     let doc =
-      "Run an executable provided by a tool group or a builtin tool, locking and \
-       building it first if needed."
+      "Run an executable provided by a tool group, locking and building it first if \
+       needed."
     in
     Cmd.info "exec" ~doc
   in

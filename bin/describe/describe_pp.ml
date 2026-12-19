@@ -59,7 +59,7 @@ let execute_pp_action ~sctx file pp_file dump_file =
       Action_builder.evaluate_and_collect_facts build
     in
     let+ env = Dune_rules.Super_context.context_env_by_dir ~dir sctx
-    and+ execution_parameters = Dune_engine.Execution_parameters.default in
+    and+ execution_parameters = Source.Workspace.default_execution_parameters () in
     let targets =
       let unvalidated = Targets.File.create dump_file in
       match Targets.validate unvalidated with

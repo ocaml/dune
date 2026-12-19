@@ -1298,11 +1298,6 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
       (match c.builder.watch with
        | No -> false
        | Yes _ -> true);
-  Dune_engine.Execution_parameters.init
-    (let open Memo.O in
-     let+ w = Workspace.workspace () in
-     Dune_engine.Execution_parameters.builtin_default
-     |> Workspace.update_execution_parameters w);
   Dune_rules.Global.init ~capture_outputs:c.builder.capture_outputs;
   let cache_config =
     match config.cache_enabled with

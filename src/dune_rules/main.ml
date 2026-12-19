@@ -28,7 +28,7 @@ let implicit_default_alias dir =
 let execution_parameters ~sandbox_actions =
   let f path =
     let open Memo.O in
-    let* ep = Execution_parameters.default in
+    let* ep = Workspace.default_execution_parameters () in
     let ep =
       if sandbox_actions then Execution_parameters.set_sandbox_actions true ep else ep
     in

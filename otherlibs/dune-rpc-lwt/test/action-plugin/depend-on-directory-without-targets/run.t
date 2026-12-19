@@ -20,12 +20,11 @@
   $ dune runtest
   Directory listing: [some_file1; some_file2]
 
-A direct run includes directories even though glob dependencies only track
-files.
+A direct run excludes directories, just like glob dependencies under Dune.
 
   $ mkdir some_dir/subdir
   $ ./foo.exe
-  Directory listing: [some_file1; some_file2; subdir]
+  Directory listing: [some_file1; some_file2]
 
 A missing directory has an empty listing when the plugin runs directly.
 

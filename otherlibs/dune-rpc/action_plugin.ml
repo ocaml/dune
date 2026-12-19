@@ -156,8 +156,12 @@ struct
     let dep = Dep.Glob { path = dependency; glob = Glob.to_string glob } in
     let* () = request_deps t (Dep.Set.singleton dep) in
     let entries =
-      match Stdune.Readdir.read_directory absolute_path with
-      | Ok entries -> Stdune.Filename.L.to_string entries
+      match Stdune.Readdir.read_directory_with_kinds absolute_path with
+      | Ok entries ->
+        List.filter_map entries ~f:(fun (name, kind) ->
+          match kind with
+          | Stdune.File_kind.S_DIR -> None
+          | _ -> Some (Stdune.Filename.to_string name))
       | Error ((Unix.ENOENT | ENOTDIR), _, _) -> []
       | Error (error, syscall, _) ->
         let error = Stdune.Unix_error.Detailed.create error ~syscall ~arg:path in

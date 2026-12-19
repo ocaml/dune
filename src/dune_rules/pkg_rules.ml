@@ -1849,10 +1849,10 @@ let rec scan_contents p =
       | S_DIR ->
         let recursive_files, recursive_empty_dir = scan_contents p in
         (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
-         | true, true ->
-           recursive_files, P.Set.union empty_directories recursive_empty_dir
-         | true, false -> files, P.Set.union empty_directories recursive_empty_dir
-         | false, _ -> P.Set.union files recursive_files, empty_directories)
+         | true, true -> files, P.Set.add empty_directories p
+         | false, _ | true, false ->
+           ( P.Set.union files recursive_files
+           , P.Set.union empty_directories recursive_empty_dir ))
       | otherwise ->
         Code_error.raise
           "Unsupported directory content"

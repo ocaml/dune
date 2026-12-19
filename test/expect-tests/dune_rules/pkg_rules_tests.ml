@@ -55,8 +55,8 @@ let%expect_test
     ignore (files : Path.Build.Set.t));
   [%expect
     {|
-    single empty dir: files=0 empty_dirs=false
-    siblings: all_files=false all_empty_dirs=false
-    nested: nested_empty=false
+    single empty dir: files=0 empty_dirs=true
+    siblings: all_files=true all_empty_dirs=true
+    nested: nested_empty=true
     |}]
 ;;

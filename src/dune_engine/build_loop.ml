@@ -15,6 +15,9 @@ type status =
   | (* Cancellation requested. Build jobs are immediately rejected in this
        state *)
     Restarting_build of active_build
+  | (* Previous build finished after cancellation; waiting for debounce before
+       restarting or going idle. *)
+    Restarting
 
 module Rpc_request_id = struct
   module T = struct
@@ -150,7 +153,7 @@ let request_rebuild_due_to_rpc_request t =
   let* () = Fiber.return () in
   let* () =
     match t.status with
-    | Restarting_build _ | Standing_by -> Fiber.return ()
+    | Restarting_build _ | Restarting | Standing_by -> Fiber.return ()
     | Building active ->
       t.status <- Restarting_build active;
       if Option.is_none t.pending_reset
@@ -173,11 +176,11 @@ let request_restart t invalidation =
     (match t.status with
      | Building { request; process = _ } | Restarting_build { request; process = _ } ->
        Build_system.Request.cancel_completion request
-     | Standing_by -> ());
+     | Standing_by | Restarting -> ());
     let* () =
       match t.status with
       | Restarting_build _ -> Fiber.return ()
-      | Standing_by ->
+      | Standing_by | Restarting ->
         if not (Debouncer.is_pending t.file_event_debouncer) then clear_status_overlay t;
         Fiber.return ()
       | Building active ->
@@ -346,7 +349,7 @@ let run_current_build
   let* () = reset_wakeup t in
   (match t.status with
    | Building _ -> assert false
-   | Standing_by | Restarting_build _ -> ());
+   | Standing_by | Restarting | Restarting_build _ -> ());
   let process =
     Process.Build.create ~action_runner ~run_id ~cancellation:(Fiber.Cancel.create ())
   in
@@ -378,16 +381,16 @@ let run_current_build
   let build_duration = Time.diff (Time.now ()) build_started_at in
   let action_duration = Metrics.Build.action_duration () in
   let next =
-    match t.status with
-    | Restarting_build _
+    match t.status, outcome with
+    | Restarting_build _, (Ok () | Error `Already_reported)
       when finish_when_rpc_requests_finished && all_rpc_requests_finished t ->
       t.status <- Standing_by;
       t.watch_restart_started_at <- None;
       `Done
-    | Restarting_build _ ->
-      t.status <- Standing_by;
+    | Restarting_build _, _ ->
+      t.status <- Restarting;
       `Restart
-    | Standing_by | Building _ ->
+    | (Standing_by | Restarting | Building _), _ ->
       t.status <- Standing_by;
       t.watch_restart_started_at <- None;
       `Done
@@ -443,16 +446,22 @@ let cancel_all_rpc_requests t = cancel_rpc_requests t ~f:(fun _ _ -> true)
 
 let current_run_id t =
   match t.status with
-  | Standing_by -> None
+  | Standing_by | Restarting -> None
   | Building { process; request = _ } | Restarting_build { process; request = _ } ->
     Some (Process.Build.run_id process)
 ;;
 
 let current_build_started_at t = t.current_build_started_at
 
+let is_restarting t =
+  match t.status with
+  | Restarting_build _ | Restarting -> true
+  | Standing_by | Building _ -> false
+;;
+
 let goals_count t =
   match t.status with
-  | Standing_by -> 0
+  | Standing_by | Restarting -> 0
   | Building { request; process = _ } | Restarting_build { request; process = _ } ->
     Build_system.Request.number_of_goals request
 ;;
@@ -506,9 +515,10 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
       loop ()
     | false, None, [] ->
       (match t.status with
-       | Restarting_build _ ->
+       | Restarting_build _ | Restarting ->
          t.status <- Standing_by;
-         t.watch_restart_started_at <- None
+         t.watch_restart_started_at <- None;
+         clear_status_overlay t
        | Standing_by | Building _ -> ());
       let* () = reset_wakeup t in
       Fiber.return { wakeup_generation = t.wakeup_generation; sticky_built_at = None }
@@ -549,7 +559,7 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
            let outcome =
              match res with
              | Ok () -> Build_outcome.Success
-             | Error `Already_reported ->
+             | Error (`Already_reported | `Cancelled) ->
                Failure
                  (Fiber.Svar.read Build_system.errors
                   |> Build_system_error.Set.current

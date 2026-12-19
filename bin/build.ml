@@ -6,6 +6,7 @@ let action_builder_of_request request =
 ;;
 
 let run_build_system ~action_runner ~run_id ~request =
+  let open Fiber.O in
   let build =
     Dune_engine.Process.Build.create
       ~action_runner
@@ -17,6 +18,9 @@ let run_build_system ~action_runner ~run_id ~request =
   |> List.singleton
   |> Dune_engine.Build_system.Request.create
   |> Dune_engine.Build_system.run_build_requests ~build_started_at:(Time.now ()) ~build
+  >>| function
+  | Ok () -> Ok ()
+  | Error (`Already_reported | `Cancelled) -> Error `Already_reported
 ;;
 
 let run_build_command_poll ~(common : Common.t) ~config ~sticky_goal : unit =

@@ -239,33 +239,40 @@ let flush_file_watcher t =
   wait_for_file_event_debounce t
 ;;
 
-let rec handle_file_events t file_watcher =
-  File_watcher.read file_watcher
-  >>= function
-  | None ->
-    Scheduler.shutdown `Ok;
+let handle_file_event_batch t events =
+  let invalidation = invalidation_of_file_events events in
+  let () =
+    let invalidation_empty = Memo.Invalidation.is_empty invalidation in
+    let pending_before = Debouncer.is_pending t.file_event_debouncer in
+    if (not invalidation_empty) || pending_before
+    then (
+      if pending_before
+      then
+        Dune_trace.emit File_watcher (fun () ->
+          let files =
+            List.filter_map events ~f:(fun event ->
+              match (event : Event.File_watcher_event.t) with
+              | Queue_overflow -> None
+              | Fs_memo_event { path; kind } -> Some (path, kind))
+          in
+          Dune_trace.File_watcher_event.debounce_extend ~files ~invalidation_empty);
+      ignore (Debouncer.push t.file_event_debouncer : _))
+  in
+  request_restart t invalidation
+;;
+
+let rec handle_file_events t ~closing file_watcher =
+  let* events = File_watcher.read file_watcher in
+  match !closing, events with
+  | true, _ -> Fiber.return ()
+  | false, None ->
+    Dune_util.Report_error.report_exception
+      (User_error.E (User_error.make [ Pp.text "File watcher terminated unexpectedly." ]));
+    Scheduler.shutdown `Failure;
     Fiber.return ()
-  | Some events ->
-    let invalidation = invalidation_of_file_events events in
-    let () =
-      let invalidation_empty = Memo.Invalidation.is_empty invalidation in
-      let pending_before = Debouncer.is_pending t.file_event_debouncer in
-      if (not invalidation_empty) || pending_before
-      then (
-        if pending_before
-        then
-          Dune_trace.emit File_watcher (fun () ->
-            let files =
-              List.filter_map events ~f:(fun event ->
-                match (event : Event.File_watcher_event.t) with
-                | Queue_overflow -> None
-                | Fs_memo_event { path; kind } -> Some (path, kind))
-            in
-            Dune_trace.File_watcher_event.debounce_extend ~files ~invalidation_empty);
-        ignore (Debouncer.push t.file_event_debouncer : _))
-    in
-    let* () = request_restart t invalidation in
-    handle_file_events t file_watcher
+  | false, Some events ->
+    let* () = handle_file_event_batch t events in
+    handle_file_events t ~closing file_watcher
 ;;
 
 let create () =
@@ -298,14 +305,17 @@ let run t f =
         [ (fun () -> clear_status_overlay t); (fun () -> clear_build_duration_section t) ])
   | Some file_watcher ->
     Fs_memo.init ~dune_file_watcher:(Some file_watcher) |> Memo.reset;
+    let closing = ref false in
     Fiber.fork_and_join_unit
-      (fun () -> handle_file_events t file_watcher)
+      (fun () -> handle_file_events t ~closing file_watcher)
       (fun () ->
          Fiber.finalize_now f ~finally:(fun () ->
            Exn.try_all
              [ (fun () -> clear_status_overlay t)
              ; (fun () -> clear_build_duration_section t)
-             ; (fun () -> File_watcher.close file_watcher)
+             ; (fun () ->
+                 closing := true;
+                 File_watcher.close file_watcher)
              ]))
 ;;
 

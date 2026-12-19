@@ -55,30 +55,46 @@ module V1 = struct
         | _ -> Lwt.fail (Parse_error premature_end_of_input)
       in
       let read_from (da : Lwt_io.direct_access) =
-        let rec loop stack =
-          if da.da_ptr < da.da_max
+        let rec loop stack ptr max =
+          if ptr < max
           then (
-            let c = Lwt_bytes.unsafe_get da.da_buffer da.da_ptr in
-            da.da_ptr <- da.da_ptr + 1;
+            let c = Lwt_bytes.unsafe_get da.da_buffer ptr in
+            let ptr = ptr + 1 in
             match Lexer.feed lexer c with
-            | Await -> loop stack
+            | Await -> loop stack ptr max
             | (Lparen | Rparen) as token ->
               (match Stack.add_token token stack with
-               | Sexp (sexp, Empty) -> Lwt.return_some sexp
-               | stack -> loop stack)
+               | Sexp (sexp, Empty) ->
+                 da.da_ptr <- ptr;
+                 Lwt.return_some sexp
+               | stack -> loop stack ptr max)
             | Atom count ->
               let bytes = Bytes.create count in
-              read_atom stack bytes 0 count)
-          else
+              if max - ptr >= count
+              then (
+                Lwt_bytes.blit_to_bytes da.da_buffer ptr bytes 0 count;
+                let atom = Bytes.unsafe_to_string bytes in
+                match Stack.add_atom atom stack with
+                | Sexp (sexp, Empty) ->
+                  da.da_ptr <- ptr + count;
+                  Lwt.return_some sexp
+                | stack -> loop stack (ptr + count) max)
+              else (
+                let avail = max - ptr in
+                if avail > 0 then Lwt_bytes.blit_to_bytes da.da_buffer ptr bytes 0 avail;
+                da.da_ptr <- max;
+                read_atom stack bytes avail (count - avail)))
+          else (
+            da.da_ptr <- ptr;
             let* n = da.da_perform () in
-            if n = 0 then eoi stack else loop stack
+            if n = 0 then eoi stack else loop stack da.da_ptr da.da_max)
         and read_atom stack bytes pos remaining =
           if remaining = 0
           then (
             let atom = Bytes.unsafe_to_string bytes in
             match Stack.add_atom atom stack with
             | Sexp (sexp, Empty) -> Lwt.return_some sexp
-            | stack -> loop stack)
+            | stack -> loop stack da.da_ptr da.da_max)
           else (
             let avail = da.da_max - da.da_ptr in
             if avail > 0
@@ -93,7 +109,7 @@ module V1 = struct
               then Lwt.fail (Parse_error premature_end_of_input)
               else read_atom stack bytes pos remaining)
         in
-        loop Stack.Empty
+        loop Stack.Empty da.da_ptr da.da_max
       in
       Lwt.catch
         (fun () -> Lwt_io.direct_access i read_from)

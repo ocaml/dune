@@ -77,15 +77,16 @@ let declare_in (known_keys, table) ~method_ ~key ~generations =
   known_keys, Univ_map.set table key all_generations
 ;;
 
+let version_error ~method_ message =
+  let name = Method.Name.to_string method_ in
+  let payload = Sexp.record [ "method", Atom name ] in
+  Error (Version_error.create ~message ~payload ())
+;;
+
 let lookup_version ~menu ~method_ ~verb generations =
-  let fail message =
-    let name = Method.Name.to_string method_ in
-    let payload = Sexp.record [ "method", Atom name ] in
-    Error (Version_error.create ~message ~payload ())
-  in
   match generations, Menu.find menu method_ with
-  | None, _ -> fail "invalid method"
-  | _, None -> fail "remote and local have no common version for method"
+  | None, _ -> version_error ~method_ "invalid method"
+  | _, None -> version_error ~method_ "remote and local have no common version for method"
   | Some versions, Some version ->
     (match Method.Version.Map.find versions version with
      | Some x -> Ok x
@@ -97,6 +98,25 @@ let lookup_version ~menu ~method_ ~verb generations =
          ~selected:version
          ~verb
          ~known:(Method.Version.Map.keys versions))
+;;
+
+let lookup_declared_version ~menu ~method_ ~key (known_keys, table) =
+  match Univ_map.find table key, Menu.find menu method_ with
+  | None, _ -> version_error ~method_ "invalid method"
+  | _, None -> version_error ~method_ "remote and local have no common version for method"
+  | Some versions, Some version ->
+    (match Method.Version.Map.find versions version with
+     | Some x -> Ok x
+     | None ->
+       let known = declared_versions (known_keys, table) method_ in
+       if Method.Version.Set.mem known version
+       then version_error ~method_ "remote and local have no common version for method"
+       else
+         raise_version_bug
+           ~method_
+           ~selected:version
+           ~verb:"undeclared"
+           ~known:(Method.Version.Set.to_list known))
 ;;
 
 module Make (Fiber : sig
@@ -216,13 +236,11 @@ struct
 
     let prepare_request
           (type a b)
-          { menu; builder = { declared_requests = _, table; _ } }
+          { menu; builder = { declared_requests; _ } }
           ({ Decl.method_; key } : (a, b) Decl.Request.witness)
       : ((a, b) Staged.request, Version_error.t) result
       =
-      match
-        Univ_map.find table key |> lookup_version ~menu ~method_ ~verb:"undeclared"
-      with
+      match lookup_declared_version ~menu ~method_ ~key declared_requests with
       | Error _ as e -> e
       | Ok (T gen) ->
         let encode_req (req : a) =
@@ -238,13 +256,11 @@ struct
 
     let prepare_notification
           (type a)
-          { menu; builder = { declared_notifications = _, table; _ } }
+          { menu; builder = { declared_notifications; _ } }
           ({ Decl.method_; key } : a Decl.Notification.witness)
       : (a Staged.notification, Version_error.t) result
       =
-      match
-        Univ_map.find table key |> lookup_version ~menu ~method_ ~verb:"undeclared"
-      with
+      match lookup_declared_version ~menu ~method_ ~key declared_notifications with
       | Error _ as e -> e
       | Ok (T gen) ->
         let encode (req : a) =

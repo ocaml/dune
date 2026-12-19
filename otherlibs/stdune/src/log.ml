@@ -86,13 +86,19 @@ let init (dst : File.t) =
 ;;
 
 let t () = Fdecl.get t
-let forward_verbose = Fdecl.create Dyn.opaque
-let set_forward_verbose = Fdecl.set forward_verbose
 let log f = emit (t ()) (f ())
 
 let info message args =
   emit (t ()) { Message.level = `Info; message; args };
-  if !verbose then (Fdecl.get forward_verbose) message args
+  if !verbose
+  then (
+    let formatted_args = format_args args in
+    let full_msg =
+      if String.is_empty formatted_args
+      then message
+      else sprintf "%s %s" message formatted_args
+    in
+    Console.print [ Pp.verbatim full_msg ])
 ;;
 
 let warn message args = info ("Warning: " ^ message) args

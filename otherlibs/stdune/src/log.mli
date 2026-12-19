@@ -30,7 +30,6 @@ val init : File.t -> unit
 (** Print the message only the log file (despite verbose mode) if it's set *)
 val log : (unit -> Message.t) -> unit
 
-val set_forward_verbose : (string -> (string * Dyn.t) list -> unit) -> unit
 val info : string -> (string * Dyn.t) list -> unit
 val warn : string -> (string * Dyn.t) list -> unit
 

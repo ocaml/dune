@@ -147,6 +147,31 @@ let singleton' = of_subtree_gen just_the_root
 let subtree p = subtree' (Path.Local_gen.explode p)
 let singleton p = singleton' (Path.Local_gen.explode p)
 
+let rec add_components t = function
+  | [] ->
+    (match t with
+     | Universal -> Universal
+     | Empty -> just_the_root
+     | Nontrivial ({ here = true; _ } as n) -> Nontrivial n
+     | Nontrivial n -> create ~default:n.default ~here:true ~exceptions:n.exceptions)
+  | comp :: rest as path ->
+    (match t with
+     | Universal -> Universal
+     | Empty -> singleton' path
+     | Nontrivial n ->
+       let exceptions =
+         Filename.Map.update n.exceptions comp ~f:(fun existing ->
+           let sub = Option.value existing ~default:(trivial n.default) in
+           let res = add_components sub rest in
+           match n.default, res with
+           | false, Empty | true, Universal -> None
+           | _, res -> Some res)
+       in
+       create ~default:n.default ~here:n.here ~exceptions)
+;;
+
+let add t p = add_components t (Path.Local_gen.explode p)
+
 let rec is_subset t ~of_ =
   match t, of_ with
   | _, Universal | Empty, _ -> true

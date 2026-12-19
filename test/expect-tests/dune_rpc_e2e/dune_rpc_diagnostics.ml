@@ -850,7 +850,7 @@ let%expect_test "server_info after editing dune-workspace in passive watch mode"
   [%expect
     {|
     before: default(release)
-    after: default(release) |}]
+    after: default(dev) |}]
 ;;
 
 let%expect_test "format_dune_file after editing dune-project in passive watch mode" =
@@ -889,8 +889,11 @@ let%expect_test "format_dune_file after editing dune-project in passive watch mo
     after:
     (library
      (name foo)
-     (libraries aaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb cccccccccccccccccccc
-       dddddddddddddddddddd)) |}]
+     (libraries
+      aaaaaaaaaaaaaaaaaaaa
+      bbbbbbbbbbbbbbbbbbbb
+      cccccccccccccccccccc
+      dddddddddddddddddddd)) |}]
 ;;
 
 let%expect_test "promoting dune files" =

@@ -216,6 +216,15 @@ let stop (t : t) =
   | Some _ | None -> ()
 ;;
 
+let run_memo t memo =
+  match t.build with
+  | Enabled { build_loop; _ } -> Build_loop.run_memo build_loop memo
+  | Disabled ->
+    Memo.run_with_error_handler
+      ~handle_error_no_raise:(fun _exn -> Fiber.return ())
+      (fun () -> memo)
+;;
+
 let handler (t : t) : unit Handler.t =
   let on_init session (_ : Initialize.Request.t) =
     t.clients <- Clients.add_session t.clients session;
@@ -507,7 +516,7 @@ let handler (t : t) : unit Handler.t =
   in
   let () =
     let f _ () =
-      let+ workspace = Memo.run (Workspace.workspace ()) in
+      let+ workspace = run_memo t (Workspace.workspace ()) in
       Workspace.pkg_enabled workspace
     in
     Handler.implement_request rpc Decl.pkg_enabled f
@@ -605,7 +614,7 @@ let handler (t : t) : unit Handler.t =
           |> Sexp.to_string)
       in
       let+ contexts =
-        Fiber.collect_errors (fun () -> Memo.run (Workspace.workspace ()))
+        Fiber.collect_errors (fun () -> run_memo t (Workspace.workspace ()))
         >>| function
         | Error _ -> []
         | Ok workspace ->
@@ -644,7 +653,8 @@ let handler (t : t) : unit Handler.t =
   let () =
     let f _ (path, `Contents contents) =
       let+ version =
-        Memo.run
+        run_memo
+          t
           (let open Memo.O in
            let source_path = For_handlers.source_path_of_string path in
            let+ dir = Source_tree.nearest_dir source_path in

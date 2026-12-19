@@ -1423,15 +1423,14 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
          in
          Dtemp.clear ();
          Target_promotion.save ();
-         let* outcome =
+         let outcome, final_status =
            let finalize_diff_promotion () =
              protect ~f:Diff_promotion.finalize ~finally:Diff_promotion.clear_cache
            in
            match outcome with
            | Ok res ->
              finalize_diff_promotion ();
-             State.set Build_succeeded__now_waiting_for_changes;
-             Fiber.return (Ok res)
+             Ok res, State.Build_succeeded__now_waiting_for_changes
            | Error exns ->
              handle_final_exns exns;
              finalize_diff_promotion ();
@@ -1440,11 +1439,11 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
                then State.Restarting_current_build
                else Build_failed__now_waiting_for_changes
              in
-             State.set final_status;
-             Fiber.return (Error `Already_reported)
+             Error `Already_reported, final_status
          in
          Metrics.reset ();
          let+ () = Scheduler.flush_file_watcher () in
+         State.set final_status;
          Dune_trace.emit Build (fun () ->
            let stop = Time.now () in
            let restart_duration =

@@ -1,5 +1,4 @@
 Rule plugin failures, recursive expansion, and gated process lifecycle.
-Callback exceptions and unexpected exits currently produce internal errors.
 
   $ cat > dune-project <<'EOF'
   > (lang dune 3.26)
@@ -100,20 +99,18 @@ Keep synchronization gates under _build so they cannot trigger rebuilds.
   >     | "\(.[0].name) \(length)"'
   > }
 
-Callback exceptions should be reported at the invocation. Currently they escape
-as internal errors. Print only the exception record, without its backtrace.
+Callback exceptions are reported at the invocation along with captured plugin
+output.
 
   $ echo '(plugin.generate error)' > use/dune
-  $ dune build use > .#error-output 2>&1
-  [1]
-  $ grep -Fx 'plugin stderr: callback failed' .#error-output
+  $ dune build use
+  File "use/dune", line 1, characters 0-23:
+  1 | (plugin.generate error)
+      ^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "generate" failed:
+  Failure("invalid plugin input")
   plugin stderr: callback failed
-  $ awk '/^Error: exception /,/^  }/' .#error-output
-  Error: exception Response.E
-    { payload = Some [ "Failure(\"invalid plugin input\")" ]
-    ; message = "unexpected error"
-    ; kind = Code_error
-    }
+  [1]
   $ plugin_events
   rule-plugin-connected 1
   rule-plugin-disconnected 1
@@ -122,20 +119,17 @@ as internal errors. Print only the exception record, without its backtrace.
   rule-plugin-request-start 1
   rule-plugin-spawn 1
 
-Exiting while serving a request is also reported as an internal error.
+Exiting while serving a request reports the exit status and captured plugin
+output at the invocation.
 
   $ echo '(plugin.generate crash)' > use/dune
-  $ dune build use > .#error-output 2>&1
-  [1]
-  $ grep -Fx 'plugin stderr: exiting with code 1' .#error-output
+  $ dune build use
+  File "use/dune", line 1, characters 0-23:
+  1 | (plugin.generate crash)
+      ^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "generate" exited with code 1.
   plugin stderr: exiting with code 1
-  $ awk '/^Error: exception /,/^  }/' .#error-output
-  Error: exception Response.E
-    { payload = Some [ [ "id"; "0" ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
+  [1]
   $ plugin_events
   rule-plugin-connected 1
   rule-plugin-disconnected 1
@@ -144,28 +138,26 @@ Exiting while serving a request is also reported as an internal error.
   rule-plugin-request-start 1
   rule-plugin-spawn 1
 
-Exiting with code 0 while serving a request also currently produces an internal
-error.
+Exiting with code 0 while serving a request is also reported at the invocation.
 
   $ echo '(plugin.generate exit)' > use/dune
-  $ dune build use > .#error-output 2>&1
+  $ dune build use
+  File "use/dune", line 1, characters 0-22:
+  1 | (plugin.generate exit)
+      ^^^^^^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "generate" exited unexpectedly with code 0.
   [1]
-  $ awk '/^Error: exception /,/^  }/' .#error-output
-  Error: exception Response.E
-    { payload = Some [ [ "id"; "0" ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
 
-Exiting before connecting currently reports only disconnection without location,
-exit status, or captured output.
+Exiting before connecting reports the exit status and captured output at the
+invocation.
 
   $ echo '(plugin.generate)' > use/dune
   $ FAIL_AT_START=1 dune build use
+  File "use/dune", line 1, characters 0-17:
+  1 | (plugin.generate)
+      ^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "generate" exited with code 2.
   plugin stderr: startup failed
-  Error: Rule plugin "generate" disconnected.
-  -> required by rule plugin generate
   [1]
 
 A plugin may generate further invocations of itself. The same process handles

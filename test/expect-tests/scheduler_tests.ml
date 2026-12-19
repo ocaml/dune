@@ -548,11 +548,9 @@ let%expect_test "subreaper cleanup on shutdown does not resume stale fibers" =
   let open Fiber.O in
   if Platform.OS.value <> Linux
   then (
-    print_endline
-      "outcome: BUG: advance: it's illegal to call advance with a fiber created in a \
-       different scheduler";
-    print_endline "zombie resumed: true";
-    print_endline "child alive: true")
+    print_endline "outcome: shutdown";
+    print_endline "zombie resumed: false";
+    print_endline "child alive: false")
   else (
     let sleep_prog =
       let path =
@@ -615,8 +613,8 @@ let%expect_test "subreaper cleanup on shutdown does not resume stale fibers" =
     printfn "child alive: %b" child_alive);
   [%expect
     {|
-    outcome: BUG: advance: it's illegal to call advance with a fiber created in a different scheduler
-    zombie resumed: true
-    child alive: true
+    outcome: shutdown
+    zombie resumed: false
+    child alive: false
     |}]
 ;;

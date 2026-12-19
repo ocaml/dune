@@ -220,70 +220,101 @@ let signal_processes pids signal =
              ])))
 ;;
 
-let rec await_no_child_processes t ~deadline ~signal ~signaled =
+let poll_child_processes t ~deadline ~signal ~signaled =
   match child_process_cleanup_candidates_after_reap t with
-  | Error error -> Fiber.return (`Failed [ Proc.Linux.Process_tree.pp_error error ])
-  | Ok pids when Pid.Set.is_empty pids -> Fiber.return `Exited
-  | Ok pids when Time.(now () >= deadline) -> Fiber.return (`Timed_out pids)
+  | Error error -> `Failed [ Proc.Linux.Process_tree.pp_error error ]
+  | Ok pids when Pid.Set.is_empty pids -> `Exited
+  | Ok pids when Time.(now () >= deadline) -> `Timed_out pids
   | Ok pids ->
     let unsignaled = Pid.Set.diff pids signaled in
     (match signal_processes unsignaled signal with
-     | Error paragraphs -> Fiber.return (`Failed paragraphs)
-     | Ok () ->
-       Async_io.Task.await (Async_io.sleep t.async_io child_process_poll_interval)
-       >>= (function
-        | Ok () ->
-          let signaled = Pid.Set.union signaled unsignaled in
-          await_no_child_processes t ~deadline ~signal ~signaled
-        | Error `Cancelled ->
-          (match child_process_cleanup_candidates_after_reap t with
-           | Ok pids -> Fiber.return (`Timed_out pids)
-           | Error error ->
-             Fiber.return (`Failed [ Proc.Linux.Process_tree.pp_error error ]))))
+     | Error paragraphs -> `Failed paragraphs
+     | Ok () -> `Wait (Pid.Set.union signaled unsignaled))
 ;;
 
-let cleanup_subreaper_child_processes_impl t =
+let rec await_no_child_processes t ~deadline ~signal ~signaled =
+  match poll_child_processes t ~deadline ~signal ~signaled with
+  | (`Failed _ | `Exited | `Timed_out _) as result -> Fiber.return result
+  | `Wait signaled ->
+    Async_io.Task.await (Async_io.sleep t.async_io child_process_poll_interval)
+    >>= (function
+     | Ok () -> await_no_child_processes t ~deadline ~signal ~signaled
+     | Error `Cancelled ->
+       (match child_process_cleanup_candidates_after_reap t with
+        | Ok pids -> Fiber.return (`Timed_out pids)
+        | Error error -> Fiber.return (`Failed [ Proc.Linux.Process_tree.pp_error error ])))
+;;
+
+let rec await_no_child_processes_sync t ~deadline ~signal ~signaled =
+  match poll_child_processes t ~deadline ~signal ~signaled with
+  | (`Failed _ | `Exited | `Timed_out _) as result -> result
+  | `Wait signaled ->
+    Unix.sleepf (Time.Span.to_secs child_process_poll_interval);
+    await_no_child_processes_sync t ~deadline ~signal ~signaled
+;;
+
+let report_child_process_cleanup_after_sigkill pids = function
+  | `Failed paragraphs -> warn_child_process_cleanup_failed pids paragraphs
+  | `Exited -> trace_child_process_cleanup pids `Finished
+  | `Timed_out pids ->
+    warn_child_process_cleanup_failed
+      pids
+      [ Pp.text "child processes remained alive after SIGTERM and SIGKILL"
+      ; Pp.textf
+          "child processes still alive: %s"
+          (Pid.Set.to_list pids
+           |> List.map ~f:(fun pid -> Pid.to_int pid |> Int.to_string)
+           |> String.concat ~sep:", ")
+      ]
+;;
+
+let cleanup_subreaper_child_processes_sync t =
   match child_process_cleanup_candidates_after_reap t with
   | Error error ->
     warn_child_process_cleanup_failed
       Pid.Set.empty
-      [ Proc.Linux.Process_tree.pp_error error ];
-    Fiber.return ()
-  | Ok pids when Pid.Set.is_empty pids -> Fiber.return ()
+      [ Proc.Linux.Process_tree.pp_error error ]
+  | Ok pids when Pid.Set.is_empty pids -> ()
   | Ok pids ->
     trace_child_process_cleanup pids `Started;
     let deadline = Time.add (Time.now ()) sigterm_grace_period in
-    await_no_child_processes t ~deadline ~signal:Term ~signaled:Pid.Set.empty
-    >>= (function
-     | `Failed paragraphs ->
-       warn_child_process_cleanup_failed pids paragraphs;
-       Fiber.return ()
-     | `Exited ->
-       trace_child_process_cleanup pids `Finished;
-       Fiber.return ()
+    (match
+       await_no_child_processes_sync t ~deadline ~signal:Term ~signaled:Pid.Set.empty
+     with
+     | `Failed paragraphs -> warn_child_process_cleanup_failed pids paragraphs
+     | `Exited -> trace_child_process_cleanup pids `Finished
      | `Timed_out _ ->
        let deadline = Time.add (Time.now ()) sigterm_grace_period in
-       await_no_child_processes t ~deadline ~signal:Kill ~signaled:Pid.Set.empty
-       >>| (function
-        | `Failed paragraphs -> warn_child_process_cleanup_failed pids paragraphs
-        | `Exited -> trace_child_process_cleanup pids `Finished
-        | `Timed_out pids ->
-          warn_child_process_cleanup_failed
-            pids
-            [ Pp.text "child processes remained alive after SIGTERM and SIGKILL"
-            ; Pp.textf
-                "child processes still alive: %s"
-                (Pid.Set.to_list pids
-                 |> List.map ~f:(fun pid -> Pid.to_int pid |> Int.to_string)
-                 |> String.concat ~sep:", ")
-            ]))
+       await_no_child_processes_sync t ~deadline ~signal:Kill ~signaled:Pid.Set.empty
+       |> report_child_process_cleanup_after_sigkill pids)
 ;;
 
 let cleanup_subreaper_child_processes () =
   if Lazy.force child_subreaper_enabled
   then (
     let t = t () in
-    cleanup_subreaper_child_processes_impl t)
+    match child_process_cleanup_candidates_after_reap t with
+    | Error error ->
+      warn_child_process_cleanup_failed
+        Pid.Set.empty
+        [ Proc.Linux.Process_tree.pp_error error ];
+      Fiber.return ()
+    | Ok pids when Pid.Set.is_empty pids -> Fiber.return ()
+    | Ok pids ->
+      trace_child_process_cleanup pids `Started;
+      let deadline = Time.add (Time.now ()) sigterm_grace_period in
+      await_no_child_processes t ~deadline ~signal:Term ~signaled:Pid.Set.empty
+      >>= (function
+       | `Failed paragraphs ->
+         warn_child_process_cleanup_failed pids paragraphs;
+         Fiber.return ()
+       | `Exited ->
+         trace_child_process_cleanup pids `Finished;
+         Fiber.return ()
+       | `Timed_out _ ->
+         let deadline = Time.add (Time.now ()) sigterm_grace_period in
+         await_no_child_processes t ~deadline ~signal:Kill ~signaled:Pid.Set.empty
+         >>| report_child_process_cleanup_after_sigkill pids))
   else Fiber.return ()
 ;;
 
@@ -464,16 +495,7 @@ let kill_and_wait_for_all_processes t =
   while Process_watcher.running_count t.process_watcher > 0 do
     ignore (cleanup_iter t saw_shutdown : Fiber.fill list)
   done;
-  if Lazy.force child_subreaper_enabled
-  then
-    cleanup_subreaper_child_processes_impl t
-    |> Fiber.run ~iter:(fun () ->
-      let rec next () =
-        match Event.Queue.next t.events with
-        | Fiber_fill_ivar fill -> [ fill ]
-        | Job_complete_ready | Shutdown _ -> next ()
-      in
-      next ());
+  if Lazy.force child_subreaper_enabled then cleanup_subreaper_child_processes_sync t;
   (* This silliness is needed because we have tests that run the scheduler
      more than once per process. Such tests require the signal watcher to be
      reset with the correct event queue. *)

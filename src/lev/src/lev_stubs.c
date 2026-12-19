@@ -5,10 +5,10 @@
 
 #include <errno.h>
 #include <math.h>
+#include <string.h>
 #if _WIN32
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #endif
 #if EV_CHILD_ENABLE
 #include <sys/wait.h>
@@ -250,11 +250,13 @@ LEV_WATCHER_BOX(embed);
 #if EV_CHILD_ENABLE
 LEV_WATCHER_BOX(child);
 #endif
-
-struct lev_stat_data {
-  value callback;
-  char *path;
+#ifndef _WIN32
+struct lev_stat {
+  ev_stat ev;
+  struct lev_watcher_meta meta;
+  char path[1];
 };
+#endif
 
 static struct custom_operations watcher_ops = {
     "lev.watcher",
@@ -493,6 +495,9 @@ DEF_WATCHER_CB(prepare)
 DEF_WATCHER_CB(idle)
 DEF_WATCHER_CB(signal)
 DEF_WATCHER_CB(embed)
+#ifndef _WIN32
+DEF_WATCHER_CB(stat)
+#endif
 
 static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
   CAMLparam0();
@@ -789,25 +794,19 @@ CAMLprim value lev_stat_stat(value v_w) {
 
 #else
 
-static void lev_stat_cb(EV_P_ ev_stat *w, int revents) {
-  struct lev_stat_data *data = (struct lev_stat_data *)w->data;
-  caml_callback(data->callback, Val_unit);
-}
-
 CAMLprim value lev_stat_create(value v_cb, value v_path, value v_interval) {
   CAMLparam3(v_cb, v_path, v_interval);
-  CAMLlocal2(v_w, v_cb_applied);
-  ev_stat *w = caml_stat_alloc(sizeof(ev_stat));
-  struct lev_stat_data *data = caml_stat_alloc(sizeof(struct lev_stat_data));
-  const char *path = caml_stat_strdup(String_val(v_path));
-  ev_stat_init(w, lev_stat_cb, path, lev_span_to_seconds(v_interval));
-  v_w = caml_alloc_custom(&watcher_ops, sizeof(struct ev_stat *), 0, 1);
-  Ev_val(ev_stat, v_w) = w;
-  v_cb_applied = caml_callback(v_cb, v_w);
-  data->callback = v_cb_applied;
-  data->path = (char *)path;
-  w->data = data;
-  caml_register_generational_global_root(&data->callback);
+  CAMLlocal2(v_w, v_data);
+  size_t path_len = caml_string_length(v_path);
+  ev_tstamp interval = lev_span_to_seconds(v_interval);
+  v_w = lev_alloc_watcher_custom();
+  v_data = lev_alloc_pair(v_cb, v_w);
+  struct lev_stat *box = caml_stat_alloc(sizeof(*box) + path_len);
+  memcpy(box->path, String_val(v_path), path_len);
+  box->path[path_len] = '\0';
+  ev_stat_init(&box->ev, lev_stat_cb, box->path, interval);
+  lev_attach_meta((ev_watcher *)&box->ev, &box->meta, v_data);
+  Ev_watcher_val(v_w) = (ev_watcher *)&box->ev;
   CAMLreturn(v_w);
 }
 
@@ -880,14 +879,3 @@ CAMLprim value lev_stat_stat(value v_w) {
 }
 
 #endif
-
-CAMLprim value lev_stat_destroy(value v_w) {
-  CAMLparam1(v_w);
-  ev_stat *w = Ev_val(ev_stat, v_w);
-  struct lev_stat_data *data = (struct lev_stat_data *)w->data;
-  caml_remove_generational_global_root(&data->callback);
-  caml_stat_free(data->path);
-  caml_stat_free(data);
-  caml_stat_free(w);
-  CAMLreturn(Val_unit);
-}

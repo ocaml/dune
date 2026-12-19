@@ -323,8 +323,6 @@ module Io = struct
   external stop : t -> Loop.t -> unit = "lev_io_stop"
 end
 
-let wrap_callback f t () = f t
-
 module Periodic = struct
   include Make_watcher ()
 
@@ -430,16 +428,12 @@ end
 module Stat = struct
   include Make_watcher ()
 
-  external destroy : t -> unit = "lev_stat_destroy"
   external stop : t -> Loop.t -> unit = "lev_stat_stop"
   external start : t -> Loop.t -> unit = "lev_stat_start"
-  external create : (t -> unit -> unit) -> string -> Time.Span.t -> t = "lev_stat_create"
+  external create : (t -> unit) -> string -> Time.Span.t -> t = "lev_stat_create"
   external stat : t -> Unix.stats = "lev_stat_stat"
 
-  let create_unix ?(interval = Time.Span.zero) ~path f =
-    create (wrap_callback f) path interval
-  ;;
-
+  let create_unix ?(interval = Time.Span.zero) ~path f = create f path interval
   let create = if Sys.win32 then Error `Unimplemented else Ok create_unix
 end
 

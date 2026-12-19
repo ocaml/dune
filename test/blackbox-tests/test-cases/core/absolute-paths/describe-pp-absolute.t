@@ -42,6 +42,11 @@ So does an absolute path to a file in a subdirectory:
   $ dune describe pp $PWD/sub/bar.ml
   let () = print_endline "preprocessed"
 
+A doubled separator after the workspace root makes no difference:
+
+  $ dune describe pp $PWD//foo.ml
+  let () = print_endline "preprocessed"
+
 A relative path given from a subdirectory is resolved from that
 subdirectory, like `dune ocaml top-module` does:
 

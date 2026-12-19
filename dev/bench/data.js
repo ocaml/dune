@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797651708174,
+  "lastUpdate": 1797651935723,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523869,6 +523869,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.36990242654,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "14c7c9dba97df38fa7c2cf272ae678f50cc56637",
+          "message": "fix(tests): drop removed ~version and ~session_version args after #18296 (#18331)\n\n#18296 removed Conv.version, Conv.Version_error, and the ~version /\n~session_version arguments on Conv.of_sexp, Rpc.Server.Handler.create,\nand Versioned.Builder.to_handler. Tests merged afterward in #18205 and\n#18308 still passed those removed arguments and matched Version_error,\nbreaking compilation on main.\n\nUpdate the remaining test callers in conv_tests.ml, dune_rpc_tests.ml,\nand finalization.ml.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T11:35:09+08:00",
+          "tree_id": "1f0231afb2839d4150c7ff9e36c377b50af77b50",
+          "url": "https://github.com/ocaml/dune/commit/14c7c9dba97df38fa7c2cf272ae678f50cc56637"
+        },
+        "date": 1797651934409,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 43.46950501766667,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.36074623506666675,
             "unit": "seconds"
           }
         ]

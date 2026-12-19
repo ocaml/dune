@@ -22,7 +22,10 @@ let diagnostic_of_error : Build_system_error.t -> Dune_rpc.Diagnostic.t =
     | `Diagnostic { Compound_user_error.main = message; related; severity } ->
       message, related, Some severity
   in
-  let loc = Option.map message.loc ~f:make_loc in
+  let loc =
+    Option.bind message.loc ~f:(fun loc ->
+      if Loc.is_none loc then None else Some (make_loc loc))
+  in
   let id =
     Build_system_error.id m |> Build_system_error.Id.to_int |> Diagnostic.Id.create
   in

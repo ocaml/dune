@@ -314,7 +314,7 @@ let%expect_test "diagnostic location with Loc.none" =
   let dir = Some (Stdune.Path.of_string ".") in
   print_diagnostic_loc ~dir Stdune.Loc.none;
   scrub [%expect.output];
-  [%expect {| Some TEST/<none> |}]
+  [%expect {| None |}]
 ;;
 
 let%expect_test "User_error context, Loc.none, and memo stack over RPC" =
@@ -377,10 +377,8 @@ let%expect_test "User_error context, Loc.none, and memo stack over RPC" =
   [%expect
     {|
     --- alt context with Loc.none and memo stack ---
-    File "TEST/<none>", line 1, characters 0-0:
     Error: Something failed
     --- compound error in alt context with Loc.none ---
-    File "TEST/<none>", line 1, characters 0-0:
     Error: Compound failure
     --- default context suppresses Context header ---
     Error: Default failure

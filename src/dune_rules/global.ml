@@ -2,27 +2,29 @@ open Import
 
 let env = Fdecl.create Env.to_dyn
 
-let remove_build_dir_from_path =
+let is_in_build_dir =
   let build_dir =
     lazy
       (Path.to_absolute_filename Path.build_dir
        |> Path.External.of_string
        |> Path.External.normalize)
-  and sanitized_paths = String.Table.create 1 in
+  in
+  fun dir ->
+    let build_dir = Lazy.force build_dir in
+    let dir =
+      Path.External.of_filename_relative_to_initial_cwd dir |> Path.External.normalize
+    in
+    Path.External.equal dir build_dir || Path.External.is_descendant dir ~of_:build_dir
+;;
+
+let remove_build_dir_from_path =
+  let sanitized_paths = String.Table.create 1 in
   fun path ->
     String.Table.find_or_add sanitized_paths path ~f:(fun path ->
-      let build_dir = Lazy.force build_dir in
       Bin.parse path
       |> List.filter ~f:(function
         | "" -> true
-        | dir ->
-          let dir =
-            Path.External.of_filename_relative_to_initial_cwd dir
-            |> Path.External.normalize
-          in
-          not
-            (Path.External.equal dir build_dir
-             || Path.External.is_descendant dir ~of_:build_dir))
+        | dir -> not (is_in_build_dir dir))
       |> Bin.encode_strings)
 ;;
 

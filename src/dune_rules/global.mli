@@ -4,6 +4,10 @@ open Import
     individual build contexts augment this environment. *)
 val env : unit -> Env.t
 
+(** [is_in_build_dir dir] is whether [dir] points inside the build
+    directory. *)
+val is_in_build_dir : string -> bool
+
 (** [remove_build_dir_from_path path] is [path], interpreted as the PATH
     environment variable, with the entries pointing inside the build directory
     removed. *)

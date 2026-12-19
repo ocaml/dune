@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797661400444,
+  "lastUpdate": 1797662175629,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -736542,6 +736542,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 2.533075853633333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "202b68e34309465cff55e368239afc4e91b0a1af",
+          "message": "refactor(rpc): remove unused Io_buffer.flush_token (#18319)\n\nCsexp_rpc.Session.write holds `write_mutex` across\n`Io_buffer.write_csexps` and `csexp_write_loop`, so nothing else appends\nto `out_buf` while a write is draining. Checking `Io_buffer.length\nout_buf = 0` is equivalent to `Io_buffer.flushed out_buf token`.\n\nRemove `flush_token`, `flushed`, and `total_written` from `Io_buffer`\nalong with the flush token expect test.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T14:22:18+08:00",
+          "tree_id": "5fceb2c2ddb7edbf4adda7717edc157aef4ba939",
+          "url": "https://github.com/ocaml/dune/commit/202b68e34309465cff55e368239afc4e91b0a1af"
+        },
+        "date": 1797661762129,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.6249334369266664,
             "unit": "seconds"
           }
         ]

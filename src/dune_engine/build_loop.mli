@@ -9,8 +9,8 @@ val create : unit -> t
 val run : t -> (unit -> 'a Fiber.t) -> 'a Fiber.t
 
 (** [submit_rpc_request t ~session_id ~request_id ~build] adds a one-shot RPC
-    build request. If a build is already running, it is cancelled and restarted
-    with [build] included in the combined build request. *)
+    build request. If a build is already running and still accepting goals,
+    [build] joins the active build without cancelling it. *)
 val submit_rpc_request
   :  t
   -> session_id:Rpc.Server.Session.Id.t

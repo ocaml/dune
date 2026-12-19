@@ -1,9 +1,9 @@
 (** Manages the console *)
 
-(** The console is a system than can report messages and a status to the user.
+(** The console is a system that can report messages and a status to the user.
     It is usually the terminal the application is connected to, however it could
-    be something else. This module allow to set a global backend for the
-    application as well as composing backends. *)
+    be something else. This module allows setting a global backend for the
+    application. *)
 
 module type Backend = sig
   (** The interface of a custom console backend. *)
@@ -47,10 +47,6 @@ module Backend : sig
 
   val set : t -> unit
 
-  (** [compose a b] produce a backend that sends message to both [a] and [b]
-      backends. *)
-  val compose : t -> t -> t
-
   (** A dumb backend that hides the status line and simply dumps the messages to
       the terminal. *)
   val dumb : t
@@ -58,11 +54,8 @@ module Backend : sig
   (** A backend that displays the status line in the terminal. *)
   val progress : t
 
-  (** [flush t] returns a backend that will flush [stderr] after every write *)
-  val flush : t -> t
-
   (** A base progress backend that doesn't flush. Any backend implemented on top
-      if is expected to flush manually *)
+      of it is expected to flush manually *)
   val progress_no_flush : t
 end
 

@@ -1,24 +1,118 @@
-module type Backend = Backend_intf.S
+module type Backend = sig
+  val start : unit -> unit
+  val print_user_message : User_message.t -> unit
+  val set_status_line : User_message.Style.t Pp.t option -> unit
+  val print_if_no_status_line : User_message.Style.t Pp.t -> unit
+  val reset : unit -> unit
+  val reset_flush_history : unit -> unit
+  val finish : unit -> unit
+end
 
 let sprintf = Printf.sprintf
 
 module Backend = struct
-  type t = Backend_intf.t
+  type t = (module Backend)
 
-  let dumb = (module Dumb : Backend_intf.S)
-  let progress = Progress.flush
-  let compose = Combinators.compose
+  let flush_backend (module B : Backend) : t =
+    (module struct
+      include B
+
+      let print_if_no_status_line msg =
+        print_if_no_status_line msg;
+        flush stderr
+      ;;
+
+      let print_user_message msg =
+        print_user_message msg;
+        flush stderr
+      ;;
+
+      let reset () =
+        reset ();
+        flush stderr
+      ;;
+
+      let reset_flush_history () =
+        reset_flush_history ();
+        flush stderr
+      ;;
+    end : Backend)
+  ;;
+
+  module Dumb_no_flush : Backend = struct
+    let start () = ()
+    let finish () = ()
+
+    let print_user_message msg =
+      Option.iter msg.User_message.loc ~f:(fun loc ->
+        Loc.render Format.err_formatter (Loc.pp loc));
+      User_message.prerr { msg with loc = None }
+    ;;
+
+    let set_status_line _ = ()
+
+    let print_if_no_status_line msg =
+      (* [Pp.cut] seems to be enough to force the terminating newline to
+         appear. *)
+      Ansi_color.prerr
+        (Pp.seq (Pp.map_tags msg ~f:User_message.Print_config.default) Pp.cut)
+    ;;
+
+    let reset () = prerr_string "\x1b[H\x1b[2J"
+    let reset_flush_history () = prerr_string "\x1b[1;1H\x1b[2J\x1b[3J"
+  end
+
+  module Dumb = (val flush_backend (module Dumb_no_flush))
+
+  module Progress_no_flush : Backend = struct
+    let status_line = ref Pp.nop
+    let start () = ()
+    let status_line_len = ref 0
+
+    let hide_status_line () =
+      if !status_line_len > 0 then Printf.eprintf "\r%*s\r" !status_line_len ""
+    ;;
+
+    let show_status_line () = if !status_line_len > 0 then Ansi_color.prerr !status_line
+
+    let set_status_line = function
+      | None ->
+        hide_status_line ();
+        status_line := Pp.nop;
+        status_line_len := 0
+      | Some line ->
+        let line = Pp.map_tags line ~f:User_message.Print_config.default in
+        let line_len = String.length (Format.asprintf "%a" Pp.to_fmt line) in
+        hide_status_line ();
+        status_line := line;
+        status_line_len := line_len;
+        show_status_line ()
+    ;;
+
+    let print_if_no_status_line _msg = ()
+
+    let print_user_message msg =
+      hide_status_line ();
+      Dumb_no_flush.print_user_message msg;
+      show_status_line ()
+    ;;
+
+    let reset () = Dumb.reset ()
+    let finish () = set_status_line None
+    let reset_flush_history () = Dumb.reset_flush_history ()
+  end
+
+  let dumb = (module Dumb : Backend)
+  let progress_no_flush = (module Progress_no_flush : Backend)
+  let progress = flush_backend progress_no_flush
   let main = ref dumb
 
-  let set (module T : Backend_intf.S) =
+  let set (module T : Backend) =
     let module Old = (val !main) in
     Old.finish ();
     main := (module T);
     T.start ()
   ;;
-
-  let flush t = Combinators.flush t
-  let progress_no_flush = Progress.no_flush
 end
 
 (* Flag that controls whether messages should be separated by a blank line *)
@@ -40,7 +134,7 @@ let blank_line_msg =
 
 (** Prints a blank line *)
 let print_blank_line () =
-  let (module M : Backend_intf.S) = !Backend.main in
+  let (module M : Backend) = !Backend.main in
   M.print_user_message blank_line_msg
 ;;
 
@@ -84,7 +178,7 @@ let print_blank_line () =
 ;;
 
 let print_user_message msg =
-  let (module M : Backend_intf.S) = !Backend.main in
+  let (module M : Backend) = !Backend.main in
   (match !directory with
    | Set dir ->
      flush stdout;
@@ -100,31 +194,31 @@ let print paragraphs = print_user_message (User_message.make paragraphs)
 let printf fmt = Printf.ksprintf (fun msg -> print [ Pp.verbatim msg ]) fmt
 
 let set_status_line line =
-  let (module M : Backend_intf.S) = !Backend.main in
+  let (module M : Backend) = !Backend.main in
   M.set_status_line line
 ;;
 
 let print_if_no_status_line line =
-  let (module M : Backend_intf.S) = !Backend.main in
+  let (module M : Backend) = !Backend.main in
   M.print_if_no_status_line line
 ;;
 
 let reset () =
   (* forget that [print_user_message] has ever been called *)
   first_msg := true;
-  let (module M : Backend_intf.S) = !Backend.main in
+  let (module M : Backend) = !Backend.main in
   M.reset ()
 ;;
 
 let reset_flush_history () =
   (* forget that [print_user_message] has ever been called *)
   first_msg := true;
-  let (module M : Backend_intf.S) = !Backend.main in
+  let (module M : Backend) = !Backend.main in
   M.reset_flush_history ()
 ;;
 
 let finish () =
-  let (module M : Backend_intf.S) = !Backend.main in
+  let (module M : Backend) = !Backend.main in
   (match !directory with
    | Entering_printed dir ->
      directory := Set dir;

@@ -165,35 +165,45 @@ end = struct
            | None -> acc))
   ;;
 
+  let next_flag = function
+    | [] -> None
+    | ("--enable" as f) :: name :: rest -> Some (`Enable name, [ f; name ], rest)
+    | ("--disable" as f) :: name :: rest -> Some (`Disable name, [ f; name ], rest)
+    | ("--effects" as f) :: backend :: rest ->
+      Some (`Effects backend, [ f; backend ], rest)
+    | ("--toplevel" as f) :: rest -> Some (`Toplevel, [ f ], rest)
+    | flag :: rest ->
+      let kind =
+        match String.drop_prefix flag ~prefix:"--enable=" with
+        | Some name -> `Enable name
+        | None ->
+          (match String.drop_prefix flag ~prefix:"--disable=" with
+           | Some name -> `Disable name
+           | None ->
+             (match String.drop_prefix flag ~prefix:"--effects=" with
+              | Some backend -> `Effects backend
+              | None -> `Other))
+      in
+      Some (kind, [ flag ], rest)
+  ;;
+
   let config_of_flags l =
-    let rec loop acc = function
-      | [] -> acc
-      | "--enable" :: name :: rest -> loop (enable name acc) rest
-      | maybe_enable :: rest when String.starts_with ~prefix:"--enable=" maybe_enable ->
-        (match String.drop_prefix maybe_enable ~prefix:"--enable=" with
-         | Some name -> loop (enable name acc) rest
-         | _ -> assert false)
-      | "--disable" :: name :: rest -> loop (disable name acc) rest
-      | maybe_disable :: rest when String.starts_with ~prefix:"--disable=" maybe_disable
-        ->
-        (match String.drop_prefix maybe_disable ~prefix:"--disable=" with
-         | Some name -> loop (disable name acc) rest
-         | _ -> assert false)
-      | "--toplevel" :: rest -> loop (enable "toplevel" acc) rest
-      | "--effects" :: "cps" :: rest -> loop { acc with effects = Some Cps } rest
-      | "--effects" :: "double-translation" :: rest ->
-        loop { acc with effects = Some Double_translation } rest
-      | maybe_effects :: rest when String.starts_with ~prefix:"--effects=" maybe_effects
-        ->
-        let backend =
-          Option.bind
-            (String.drop_prefix maybe_effects ~prefix:"--effects=")
-            ~f:effects_of_string
+    let rec loop acc l =
+      match next_flag l with
+      | None -> acc
+      | Some (kind, _raw, rest) ->
+        let acc =
+          match kind with
+          | `Enable name -> enable name acc
+          | `Disable name -> disable name acc
+          | `Toplevel -> enable "toplevel" acc
+          | `Effects backend ->
+            (match effects_of_string backend with
+             | Some backend -> { acc with effects = Some backend }
+             | None -> acc)
+          | `Other -> acc
         in
-        (match backend with
-         | Some backend -> loop { acc with effects = Some backend } rest
-         | None -> loop acc rest)
-      | _ :: rest -> loop acc rest
+        loop acc rest
     in
     loop default l
   ;;
@@ -239,28 +249,17 @@ end = struct
   let to_flags ~jsoo_version t = flags_of_config ~jsoo_version (config_of_string t)
 
   let remove_config_flags flags =
-    let rec loop acc = function
-      | [] -> acc
-      | "--enable" :: ("effects" | "use-js-string") :: rest -> loop acc rest
-      | maybe_enable :: rest when String.starts_with ~prefix:"--enable=" maybe_enable ->
-        (match String.drop_prefix maybe_enable ~prefix:"--enable=" with
-         | Some ("effects" | "use-js-string") -> loop acc rest
-         | Some _ -> loop (maybe_enable :: acc) rest
-         | None -> assert false)
-      | "--disable" :: ("effects" | "use-js-string") :: rest -> loop acc rest
-      | maybe_disable :: rest when String.starts_with ~prefix:"--disable=" maybe_disable
-        ->
-        (match String.drop_prefix maybe_disable ~prefix:"--disable=" with
-         | Some ("effects" | "use-js-string") -> loop acc rest
-         | Some _ -> loop (maybe_disable :: acc) rest
-         | None -> assert false)
-      | "--effects" :: _backend :: rest -> loop acc rest
-      | maybe_effects :: rest when String.starts_with ~prefix:"--effects=" maybe_effects
-        -> loop acc rest
-      | "--toplevel" :: rest -> loop acc rest
-      | other :: rest -> loop (other :: acc) rest
+    let rec loop acc l =
+      match next_flag l with
+      | None -> List.rev acc
+      | Some (kind, raw, rest) ->
+        (match kind with
+         | `Enable ("effects" | "use-js-string")
+         | `Disable ("effects" | "use-js-string")
+         | `Effects _ | `Toplevel -> loop acc rest
+         | `Enable _ | `Disable _ | `Other -> loop (List.rev_append raw acc) rest)
     in
-    loop [] flags |> List.rev
+    loop [] flags
   ;;
 end
 
@@ -1073,7 +1072,13 @@ let build_exe
   =
   let sctx = Compilation_context.super_context cc in
   let dir = Compilation_context.dir cc in
-  let { javascript_files; wasm_files; flags; compilation_mode; sourcemap; enabled_if = _ }
+  let { javascript_files
+      ; wasm_files
+      ; flags
+      ; compilation_mode = _
+      ; sourcemap
+      ; enabled_if = _
+      }
     : Js_of_ocaml.In_context.t
     =
     in_context
@@ -1082,76 +1087,49 @@ let build_exe
   let* rule_mode : Rule.Mode.t =
     let* expander = Super_context.expander sctx ~dir in
     Rule_mode_expand.expand_optional_promote ~expander ~dir promote
-  in
-  let* cmode =
-    Memo.Option.value compilation_mode ~default:(fun () ->
-      js_of_ocaml_compilation_mode sctx ~dir ~mode)
   and* sourcemap =
     Memo.Option.value sourcemap ~default:(fun () -> js_of_ocaml_sourcemap sctx ~dir ~mode)
   in
   assert (Js_of_ocaml.Mode.select ~mode ~js:(wasm_files = []) ~wasm:true);
-  let runtime_files = javascript_files @ wasm_files in
   let directory_targets =
     match mode with
     | JS -> []
     | Wasm -> [ Path.Build.set_extension src ~ext:Js_of_ocaml.Ext.wasm_dir ]
   in
-  match (cmode : Js_of_ocaml.Compilation_mode.t) with
-  | Separate_compilation ->
-    let runtime_dep, per_exe_runtime_target =
-      match standalone_runtime with
-      | Some (Shared digest) ->
+  match standalone_runtime with
+  | Some runtime ->
+    let runtime_dep =
+      match runtime with
+      | Shared digest ->
         let ctx = Super_context.context sctx |> Context.build_context in
-        ( (let open Action_builder.O in
-           let+ config = resolve_config sctx ~dir ~mode flags in
-           Command.Args.Dep
-             (Path.build
-                (in_build_dir
-                   ctx
-                   ~config
-                   [ ".runtime"
-                   ; Digest.to_string digest
-                   ; "runtime"
-                     ^ Filename.Extension.to_string (Js_of_ocaml.Ext.runtime ~mode)
-                   ])))
-        , None )
-      | Some (Per_stanza path) ->
-        Action_builder.return (Command.Args.Dep (Path.build path)), None
-      | None ->
-        let path =
-          in_obj_dir
-            ~obj_dir
-            ~config:None
-            [ Path.Build.basename
-                (Path.Build.set_extension src ~ext:(Js_of_ocaml.Ext.runtime ~mode))
-              |> Filename.to_string
-            ]
-        in
-        Action_builder.return (Command.Args.Dep (Path.build path)), Some path
+        let open Action_builder.O in
+        let+ config = resolve_config sctx ~dir ~mode flags in
+        Command.Args.Dep
+          (Path.build
+             (in_build_dir
+                ctx
+                ~config
+                [ ".runtime"
+                ; Digest.to_string digest
+                ; "runtime" ^ Filename.Extension.to_string (Js_of_ocaml.Ext.runtime ~mode)
+                ]))
+      | Per_stanza path -> Action_builder.return (Command.Args.Dep (Path.build path))
     in
-    let+ () =
-      match per_exe_runtime_target with
-      | Some target ->
-        standalone_runtime_rule ~mode cc ~runtime_files ~target ~flags ~sourcemap:Inline
-        |> Super_context.add_rule ~loc sctx ~dir
-      | None -> Memo.return ()
-    and+ () =
-      link_rule
-        ~mode
-        cc
-        ~runtime_dep
-        ~target
-        ~directory_targets
-        ~obj_dir
-        top_sorted_modules
-        ~flags
-        ~linkall
-        ~link_time_code_gen
-        ~sourcemap
-      |> Super_context.add_rule sctx ~loc ~dir ~mode:rule_mode
-    in
-    ()
-  | Whole_program ->
+    link_rule
+      ~mode
+      cc
+      ~runtime_dep
+      ~target
+      ~directory_targets
+      ~obj_dir
+      top_sorted_modules
+      ~flags
+      ~linkall
+      ~link_time_code_gen
+      ~sourcemap
+    |> Super_context.add_rule sctx ~loc ~dir ~mode:rule_mode
+  | None ->
+    let runtime_files = javascript_files @ wasm_files in
     exe_rule
       ~mode
       cc

@@ -64,6 +64,7 @@ module Tool_group : sig
     { loc : Loc.t
     ; name : name (** The name of the tool. *)
     ; tools : (Loc.t * Dune_lang.Package_dependency.t) list
+    ; executables : (Loc.t * string) list (** The executables the tools provide. *)
     ; lock_dir : lock_dir
     }
 

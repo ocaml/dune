@@ -313,6 +313,7 @@ module Tool_group = struct
     { loc : Loc.t
     ; name : name
     ; tools : (Loc.t * Dune_lang.Package_dependency.t) list
+    ; executables : (Loc.t * string) list
     ; lock_dir : lock_dir
     }
 
@@ -351,6 +352,8 @@ module Tool_group = struct
           "tools"
           (Repr.list (Repr.abstract Dune_lang.Package_dependency.to_dyn))
           ~get:(fun t -> List.map t.tools ~f:snd)
+      ; Repr.field "executables" (Repr.list Repr.string) ~get:(fun t ->
+          List.map t.executables ~f:snd)
       ; Repr.field
           "lock_dir"
           (Repr.variant
@@ -367,7 +370,10 @@ module Tool_group = struct
   ;;
 
   let to_dyn = Repr.to_dyn repr
-  let hash { loc; name; tools; lock_dir } = Poly.hash (loc, name, tools, lock_dir)
+
+  let hash { loc; name; tools; executables; lock_dir } =
+    Poly.hash (loc, name, tools, executables, lock_dir)
+  ;;
 
   let equal_inherit { context; shared_packages } t =
     Tuple.T2.equal Loc.equal Context_name.equal context t.context
@@ -383,13 +389,14 @@ module Tool_group = struct
     && Dune_pkg.Tool_name.equal name t.name
   ;;
 
-  let equal { loc; name; tools; lock_dir } t =
+  let equal { loc; name; tools; executables; lock_dir } t =
     Loc.equal loc t.loc
     && name_equal name t.name
     && List.equal
          (Tuple.T2.equal Loc.equal Dune_lang.Package_dependency.equal)
          tools
          t.tools
+    && List.equal (Tuple.T2.equal Loc.equal String.equal) executables t.executables
     &&
     match lock_dir, t.lock_dir with
     | Lock_dir a, Lock_dir b -> Lock_dir.equal a b
@@ -411,6 +418,7 @@ module Tool_group = struct
              ~loc
              [ Pp.text "A tool group must declare at least one tool." ];
          tools
+       and+ executables = field "executables" (repeat (located string)) ~default:[]
        and+ lock_dir =
          fields_mutually_exclusive
            ~default:None
@@ -459,7 +467,7 @@ module Tool_group = struct
                 [ Pp.text "A tool group with several tools must have a (name ...) field."
                 ])
        in
-       { loc; name; tools; lock_dir })
+       { loc; name; tools; executables; lock_dir })
   ;;
 end
 

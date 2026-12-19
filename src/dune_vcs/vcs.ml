@@ -161,49 +161,46 @@ let hg_describe t =
 
 let make_fun name ~git ~hg =
   let memo = Memo.create name ~input:(module T) (select git hg) in
-  Staged.stage (Memo.exec memo)
+  Memo.exec memo
 ;;
 
-let with_git_hint ?needed_for t f =
-  (match needed_for, t.kind with
-   | Some needed_for, Git ->
+let with_git_hint ~needed_for t f =
+  (match t.kind with
+   | Git ->
      let (_ : Path.t) = git_for ~needed_for in
      ()
-   | None, Git | _, Hg -> ());
+   | Hg -> ());
   f t
 ;;
 
 let describe =
   let describe =
-    Staged.unstage
-    @@ make_fun
-         "vcs-describe"
-         ~git:(fun t -> run_git t [ "describe"; "--always"; "--dirty"; "--abbrev=7" ])
-         ~hg:(fun x -> Fiber.O.(hg_describe x >>| Option.some))
+    make_fun
+      "vcs-describe"
+      ~git:(fun t -> run_git t [ "describe"; "--always"; "--dirty"; "--abbrev=7" ])
+      ~hg:(fun x -> Fiber.O.(hg_describe x >>| Option.some))
   in
   fun t ~needed_for -> with_git_hint ~needed_for t describe
 ;;
 
 let commit_id =
   let commit_id =
-    Staged.unstage
-    @@ make_fun
-         "vcs-commit-id"
-         ~git:(fun t -> run_git t [ "rev-parse"; "HEAD" ])
-         ~hg:(fun t -> Fiber.O.(run t [ "id"; "-i" ] >>| Option.some))
+    make_fun
+      "vcs-commit-id"
+      ~git:(fun t -> run_git t [ "rev-parse"; "HEAD" ])
+      ~hg:(fun t -> Fiber.O.(run t [ "id"; "-i" ] >>| Option.some))
   in
   fun t ~needed_for -> with_git_hint ~needed_for t commit_id
 ;;
 
 let git_sha_short =
-  Staged.unstage
-  @@ make_fun
-       "vcs-git-sha-short"
-       ~git:(fun t ->
-         match run_git t [ "rev-parse"; "--short"; "HEAD" ] with
-         | exception _ -> Fiber.return None
-         | fiber -> fiber)
-       ~hg:(fun _ -> Fiber.return None)
+  make_fun
+    "vcs-git-sha-short"
+    ~git:(fun t ->
+      match run_git t [ "rev-parse"; "--short"; "HEAD" ] with
+      | exception _ -> Fiber.return None
+      | fiber -> fiber)
+    ~hg:(fun _ -> Fiber.return None)
 ;;
 
 let files =
@@ -257,11 +254,10 @@ let files =
     run t args >>| List.filter_map ~f
   in
   let files =
-    Staged.unstage
-    @@ make_fun
-         "vcs-files"
-         ~git:(f run_zero_separated_git [ "ls-tree"; "-z"; "-r"; "--name-only"; "HEAD" ])
-         ~hg:(f run_zero_separated_hg [ "files"; "-0" ])
+    make_fun
+      "vcs-files"
+      ~git:(f run_zero_separated_git [ "ls-tree"; "-z"; "-r"; "--name-only"; "HEAD" ])
+      ~hg:(f run_zero_separated_hg [ "files"; "-0" ])
   in
   fun t ~needed_for -> with_git_hint ~needed_for t files
 ;;

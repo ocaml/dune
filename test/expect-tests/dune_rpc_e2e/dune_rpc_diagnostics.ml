@@ -1772,6 +1772,8 @@ let%expect_test "progress after sole RPC client disconnects in eager watch mode"
     with_dune_watch ~watch_mode_args:[ "-w"; "@default" ] (fun _pid ->
       run_client (fun client ->
         let* () = wait_for_file initial_done in
+        let* (_ : Dune_rpc.Progress.t) = wait_for_settled_progress client in
+        let* () = flush_file_watcher client in
         let* initial_progress = wait_for_settled_progress client in
         printfn "initial: %s" (show_progress initial_progress);
         let* () =

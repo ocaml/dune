@@ -43,7 +43,6 @@ module Fields : sig
   val consume : t -> string -> t
   val unparsed_ast : t -> Ast.t list
   val junk_unparsed : t -> t
-  val leftover_fields : t -> string list -> t
 end = struct
   module Unparsed = struct
     type t =
@@ -59,7 +58,6 @@ end = struct
     }
 
   let empty = { unparsed = Name.Map.empty; known = [] }
-  let leftover_fields _ _ = empty
   let junk_unparsed _ = empty
 
   let of_values sexps =
@@ -195,12 +193,7 @@ type (_, _) parser =
       }
       -> ('a list, fields) parser
   | Fields_parser : ('a, fields) parser -> ('a, values) parser
-  | Leftover_fields_generic :
-      { t : 'a t
-      ; names : string list
-      }
-      -> ('a list, fields) parser
-  | Leftover_fields : (Ast.t list, Fields.t) parser
+  | Leftover_fields : 'a t -> ('a list, fields) parser
   | Traverse : 'a list * ('a -> ('b, 'c) parser) -> ('b list, 'c) parser
   | Kind : (Kind.t, 'a) parser
   | Fields_mutually_exclusive :
@@ -539,8 +532,7 @@ and eval : type a k. (a, k) parser -> k context -> k -> a * k =
       result ctx (eval t ctx (Fields.of_values state))
     in
     x, []
-  | Leftover_fields_generic { names = more_fields; t } ->
-    leftover_fields more_fields t ctx state
+  | Leftover_fields t -> leftover_fields t ctx state
   | Traverse (l, f) -> eval_traverse l f ctx state
   | Map_validate (t, f) ->
     let x, state2 = eval t ctx state in
@@ -558,7 +550,6 @@ and eval : type a k. (a, k) parser -> k context -> k -> a * k =
        | Values (loc, cstr, _) -> Kind.Values (loc, cstr)
        | Fields (loc, cstr, _) -> Fields (loc, cstr))
     , state )
-  | Leftover_fields -> leftover_fields (Name.Map.keys state.unparsed) raw ctx state
   | Fields_mutually_exclusive { on_dup; default; fields } ->
     fields_mutually_exclusive ~on_dup ~default ~fields ctx state
   | Lazy p -> eval (Lazy.force p) ctx state
@@ -581,15 +572,13 @@ and eval_enter : type a. a t -> values context -> values -> a * values =
   | [] -> end_of_list ctx
   | sexp :: sexps -> eval_enter_one t uc sexp, sexps
 
-and leftover_fields
-  : type a. string list -> a t -> fields context -> fields -> a list * fields
-  =
-  fun more_fields t (Fields (loc, cstr, uc)) state ->
+and leftover_fields : type a. a t -> fields context -> fields -> a list * fields =
+  fun t (Fields (loc, cstr, uc)) state ->
   let x =
     let ctx = Values (loc, cstr, uc) in
     result ctx (eval_repeat t [] ctx (Fields.unparsed_ast state))
   in
-  x, Fields.leftover_fields state more_fields
+  x, Fields.junk_unparsed state
 
 and eval_traverse
   : type a b c. a list -> (a -> (b, c) parser) -> c context -> c -> b list * c
@@ -786,17 +775,6 @@ let junk = next ignore
 let junk_everything = Junk_everything
 let keyword kwd = Keyword kwd
 
-let atom_matching f ~desc =
-  next (fun sexp ->
-    match
-      match sexp with
-      | Atom (_, A s) -> f s
-      | _ -> None
-    with
-    | Some x -> x
-    | None -> User_error.raise ~loc:(Ast.loc sexp) [ Pp.textf "%s expected" desc ])
-;;
-
 let until_keyword =
   let rec loop kwd before after acc =
     peek
@@ -865,6 +843,7 @@ let basic_loc desc f =
 ;;
 
 let basic desc f = basic_loc desc (fun ~loc:_ -> f)
+let atom_matching f ~desc = basic desc f
 let string = plain_string (fun ~loc:_ x -> x)
 let int = basic "Integer" Int.of_string
 let float = basic "Float" Float.of_string
@@ -942,17 +921,8 @@ let field_b_gen field_gen ?check ?on_dup name =
 let field_b = field_b_gen (field ~default:false)
 let field_o_b = field_b_gen field_o
 let multi_field name t = Multi_field { name; t }
-
-let leftover_fields_generic t more_fields =
-  Leftover_fields_generic { t; names = more_fields }
-;;
-
-let leftover_fields : (Ast.t list, Fields.t) parser = Leftover_fields
-
-let leftover_fields_as_sums cstrs =
-  leftover_fields_generic (sum cstrs) (List.map cstrs ~f:fst)
-;;
-
+let leftover_fields : (Ast.t list, Fields.t) parser = Leftover_fields raw
+let leftover_fields_as_sums cstrs = Leftover_fields (sum cstrs)
 let kind : type k. (Kind.t, k) parser = Kind
 let all l = traverse l ~f:Fun.id
 

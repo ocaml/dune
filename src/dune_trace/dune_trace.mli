@@ -267,6 +267,17 @@ module Event : sig
         | Disconnected
 
       val runner_event : name:Action_runner_name.t -> kind -> t
+
+      val remote_rule
+        :  name:Action_runner_name.t
+        -> prog:string
+        -> args:string list
+        -> exit_code:int option
+        -> cached:bool
+        -> start:Time.t
+        -> dur:Time.Span.t
+        -> extra_args:(string * string) list
+        -> t
     end
 
     module Rule_plugin : sig

@@ -30,6 +30,7 @@ and 'a field = private
       { name : string
       ; repr : 'b t
       ; get : 'a -> 'b
+      ; mutable_ : bool
       }
       -> 'a field
 
@@ -100,11 +101,16 @@ val float : float t
 val option : 'a t -> 'a option t
 val list : 'a t -> 'a list t
 val array : 'a t -> 'a array t
+val ref : 'a t -> 'a ref t
 val pair : 'a t -> 'b t -> ('a * 'b) t
 val triple : 'a t -> 'b t -> 'c t -> ('a * 'b * 'c) t
 val fix : ('a t -> 'a t) -> 'a t
 val view : 'b t -> to_:('a -> 'b) -> 'a t
 val field : string -> 'b t -> get:('a -> 'b) -> 'a field
+
+(** Like {!field}, for mutable record fields. Rejected by {!Poly}. *)
+val mutable_field : string -> 'b t -> get:('a -> 'b) -> 'a field
+
 val record : string -> 'a field list -> 'a t
 val case : string -> 'b t -> proj:('a -> 'b option) -> 'a case
 val case0 : string -> test:('a -> bool) -> 'a case
@@ -124,6 +130,15 @@ module Enum : sig
   end
   with type 'a repr := 'a t
 
+(** Derive polymorphic [hash], [equal], and [compare] for [T.t].
+
+    [T.t] must be immutable, and [T.repr] must completely and faithfully
+    describe every field and constructor of [T.t], using {!mutable_field} for
+    mutable record fields. Instantiating this functor validates [T.repr] and
+    raises [Code_error.E] if it encounters [float], [bytes], [array],
+    [mutable_field], [view], or [abstract]. Validation only inspects what is
+    declared in [T.repr] and cannot detect omitted fields, unmarked mutable
+    fields, or mutable state accessed inside a [~get] or [~proj] function. *)
 module Poly (T : S) : Poly with type t := T.t
 
 module Make (T : S) : sig

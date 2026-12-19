@@ -127,9 +127,9 @@ module Fs_memo = struct
   let file_repr contents_repr =
     Repr.record
       "fs-memo-cached-digest-file"
-      [ Repr.field "contents" contents_repr ~get:(fun t -> t.contents)
-      ; Repr.field "stats" Stats.repr ~get:(fun t -> t.stats)
-      ; Repr.field "stats_checked" Repr.int ~get:(fun t -> t.stats_checked)
+      [ Repr.mutable_field "contents" contents_repr ~get:(fun t -> t.contents)
+      ; Repr.mutable_field "stats" Stats.repr ~get:(fun t -> t.stats)
+      ; Repr.mutable_field "stats_checked" Repr.int ~get:(fun t -> t.stats_checked)
       ]
   ;;
 
@@ -139,8 +139,8 @@ module Fs_memo = struct
     in
     Repr.record
       "fs-memo-cached-digest"
-      [ Repr.field "checked_key" Repr.int ~get:(fun t -> t.checked_key)
-      ; Repr.field "max_timestamp" Time.repr ~get:(fun t -> t.max_timestamp)
+      [ Repr.mutable_field "checked_key" Repr.int ~get:(fun t -> t.checked_key)
+      ; Repr.mutable_field "max_timestamp" Time.repr ~get:(fun t -> t.max_timestamp)
       ; Repr.field "table" (table digest_repr) ~get:(fun t -> t.table)
       ; Repr.field "dir_contents" (table Dir_contents.repr) ~get:(fun t -> t.dir_contents)
       ]
@@ -167,7 +167,7 @@ module Source_file_copy = struct
     Repr.record
       "source-file-copy"
       [ Repr.field "src" Path.Source.repr ~get:(fun t -> t.src)
-      ; Repr.field "src_stats" (Repr.option Fs_memo.Stats.repr) ~get:(fun t ->
+      ; Repr.mutable_field "src_stats" (Repr.option Fs_memo.Stats.repr) ~get:(fun t ->
           t.src_stats)
       ; Repr.field "dst_stats" Fs_memo.Stats.repr ~get:(fun t -> t.dst_stats)
       ; Repr.field "dst_digest" digest_repr ~get:(fun t -> t.dst_digest)
@@ -234,7 +234,7 @@ module Rule_cache = struct
           "invalidated_subtrees"
           (Repr.abstract (Path.Build.Table.to_dyn Dyn.int))
           ~get:(fun t -> t.invalidated_subtrees)
-      ; Repr.field "generation" Repr.int ~get:(fun t -> t.generation)
+      ; Repr.mutable_field "generation" Repr.int ~get:(fun t -> t.generation)
       ]
   ;;
 

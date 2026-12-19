@@ -47,7 +47,7 @@ let repr =
   Repr.record
     "Fd.t"
     [ Repr.field "fd" raw_fd_repr ~get:(fun t -> t.fd)
-    ; Repr.field "closed" Repr.bool ~get:(fun t -> t.closed)
+    ; Repr.mutable_field "closed" Repr.bool ~get:(fun t -> t.closed)
     ]
 ;;
 

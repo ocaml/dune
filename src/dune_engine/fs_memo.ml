@@ -516,15 +516,15 @@ module Debug = struct
     Repr.record
       "fs-memo-debug-entry"
       [ Repr.field "path" (Repr.abstract Path.to_dyn) ~get:(fun (path, _) -> path)
-      ; Repr.field
+      ; Repr.mutable_field
           "contents"
           (Repr.abstract Digest.to_dyn)
           ~get:(fun (_, ({ contents; _ } : _ Cached_digest.file)) -> contents)
-      ; Repr.field
+      ; Repr.mutable_field
           "stats"
           Cached_digest.Stats.repr
           ~get:(fun (_, ({ stats; _ } : _ Cached_digest.file)) -> stats)
-      ; Repr.field
+      ; Repr.mutable_field
           "stats_checked"
           Repr.int
           ~get:(fun (_, ({ stats_checked; _ } : _ Cached_digest.file)) -> stats_checked)

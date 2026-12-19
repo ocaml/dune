@@ -250,7 +250,7 @@ let rec feed_repr : type a. Hasher.t -> Bytes.t -> a Repr.t -> a -> unit =
 and feed_repr_fields : type a. Hasher.t -> Bytes.t -> a Repr.field list -> a -> unit =
   fun hasher scratch fields value ->
   feed_int hasher scratch (List.length fields);
-  List.iter fields ~f:(fun (Repr.Field { name; repr; get }) ->
+  List.iter fields ~f:(fun (Repr.Field { name; repr; get; mutable_ = _ }) ->
     feed_string hasher scratch name;
     feed_repr hasher scratch repr (get value))
 

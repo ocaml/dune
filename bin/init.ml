@@ -141,7 +141,7 @@ let public : Public_name.t option Term.t =
     & info [ "public" ] ~docv ~doc:(Some doc))
 ;;
 
-let common : Component.Options.Common.t Term.t =
+let common : Dune_init.Options.t Term.t =
   let+ name =
     let docv = "NAME" in
     (* CR-someday Alizter: document this option *)
@@ -150,10 +150,10 @@ let common : Component.Options.Common.t Term.t =
   and+ libraries = libraries
   and+ pps = pps in
   let public = Public_name.public_name name public in
-  { Component.Options.Common.name; public; libraries; pps }
+  { Dune_init.Options.name; public; libraries; pps }
 ;;
 
-let project_common : Component.Options.Common.t Term.t =
+let project_common : Dune_init.Options.t Term.t =
   let+ project_name =
     let docv = "NAME" in
     (* CR-someday Alizter: document this option *)
@@ -172,7 +172,7 @@ let project_common : Component.Options.Common.t Term.t =
   let public =
     Some (Dune_lang.Atom.of_string public |> Dune_init.Public_name.of_name_exn)
   in
-  { Component.Options.Common.name; public; libraries; pps }
+  { Dune_init.Options.name; public; libraries; pps }
 ;;
 
 let inline_tests : bool Term.t =
@@ -184,8 +184,6 @@ let inline_tests : bool Term.t =
   Arg.(value & flag & info [ "inline-tests" ] ~docv ~doc:(Some doc))
 ;;
 
-let opt_default ~default term = Term.(const (Option.value ~default) $ term)
-
 let executable =
   let doc = "A binary executable." in
   let man = [] in
@@ -193,7 +191,7 @@ let executable =
   Cmd.v (Cmd.info kind ~doc ~man)
   @@ let+ context = context_cwd
      and+ common = common in
-     Component.init (Executable { context; common; options = () });
+     init_executable context common;
      print_completion kind common.name
 ;;
 
@@ -205,7 +203,7 @@ let library =
   @@ let+ context = context_cwd
      and+ common = common
      and+ inline_tests = inline_tests in
-     Component.init (Library { context; common; options = { inline_tests } });
+     init_library context common ~inline_tests;
      print_completion kind common.name
 ;;
 
@@ -219,7 +217,7 @@ let test =
   Cmd.v (Cmd.info kind ~doc ~man)
   @@ let+ context = context_cwd
      and+ common = common in
-     Component.init (Test { context; common; options = () });
+     init_test context common;
      print_completion kind common.name
 ;;
 
@@ -244,24 +242,18 @@ let project =
           $(b,l[ibrary]). Defaults to $(b,executable). Only applicable for $(b,project) \
           components."
        in
-       opt_default
-         ~default:Component.Options.Project.Template.Exec
-         Arg.(
-           value
-           & opt (some (enum Component.Options.Project.Template.commands)) None
-           & info [ "kind" ] ~docv ~doc:(Some doc))
+       Arg.(
+         value
+         & opt (enum Template.commands) Template.Exec
+         & info [ "kind" ] ~docv ~doc:(Some doc))
      and+ pkg =
        let docv = "PACKAGE_MANAGER" in
        let doc =
          "Which package manager to use. Valid options are $(b,o[pam]) or $(b,e[sy]). \
           Defaults to $(b,opam). Only applicable for $(b,project) components."
        in
-       opt_default
-         ~default:Component.Options.Project.Pkg.Opam
-         Arg.(
-           value
-           & opt (some (enum Component.Options.Project.Pkg.commands)) None
-           & info [ "pkg" ] ~docv ~doc:(Some doc))
+       Arg.(
+         value & opt (enum Pkg.commands) Pkg.Opam & info [ "pkg" ] ~docv ~doc:(Some doc))
      in
      let name =
        match common.public with
@@ -288,8 +280,7 @@ let project =
        Scheduler_setup.no_build_no_rpc ~config (fun () ->
          Memo.run @@ init_context project_defaults)
      in
-     Component.init
-       (Project { context; common; options = { template; inline_tests; pkg } });
+     init_project context common ~template ~inline_tests ~pkg;
      print_completion "project" (Dune_lang.Atom.of_string name)
 ;;
 

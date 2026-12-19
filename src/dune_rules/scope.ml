@@ -414,11 +414,9 @@ module DB = struct
 
   let all =
     Per_context.create_by_name ~name:"scope" (fun context ->
-      Memo.Lazy.create ~name:"scope" (fun () ->
-        let* projects_by_root = Dune_load.projects_by_root ()
-        and* stanzas = Dune_load.dune_files context in
-        create_from_stanzas ~projects_by_root ~context stanzas)
-      |> Memo.Lazy.force)
+      let* projects_by_root = Dune_load.projects_by_root ()
+      and* stanzas = Dune_load.dune_files context in
+      create_from_stanzas ~projects_by_root ~context stanzas)
     |> Staged.unstage
   ;;
 
@@ -566,11 +564,9 @@ module DB = struct
     in
     let per_context =
       Per_context.create_by_name ~name:"scope-db" (fun ctx ->
-        Memo.lazy_ ~name:"scope-db" (fun () ->
-          let* public_libs = public_libs ctx
-          and* stanzas = Dune_load.dune_files ctx in
-          make_map (Context_name.build_dir ctx) public_libs stanzas)
-        |> Memo.Lazy.force)
+        let* public_libs = public_libs ctx
+        and* stanzas = Dune_load.dune_files ctx in
+        make_map (Context_name.build_dir ctx) public_libs stanzas)
       |> Staged.unstage
     in
     fun (ctx : Context_name.t) pkg_name ->

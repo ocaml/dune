@@ -238,30 +238,28 @@ let get_with_path =
             Load.load path))
   in
   Per_context.create_by_name ~name:"lock-dir-get" (fun ctx ->
-    Memo.lazy_ ~name:"lock-dir-get" (fun () ->
-      let* path =
-        get_path ctx
-        >>| function
-        | Some p -> p
-        | None ->
-          Code_error.raise
-            "No lock dir path for context available"
-            [ "context", Context_name.to_dyn ctx ]
-      in
-      read_lockdir path
-      >>= function
-      | Error e -> Memo.return (Error e)
-      | Ok lock_dir ->
-        let+ workspace_lock_dir = get_workspace_lock_dir ctx
-        and+ dune_version = Source_tree.root_dune_version () in
-        Solver_stats.Expanded_variable_bindings.validate_against_solver_env
-          lock_dir.expanded_solver_variable_bindings
-          (Workspace.Lock_dir.combined_solver_env
-             workspace_lock_dir
-             ~dune_version
-             ~current_system:None);
-        Ok (path, lock_dir))
-    |> Memo.Lazy.force)
+    let* path =
+      get_path ctx
+      >>| function
+      | Some p -> p
+      | None ->
+        Code_error.raise
+          "No lock dir path for context available"
+          [ "context", Context_name.to_dyn ctx ]
+    in
+    read_lockdir path
+    >>= function
+    | Error e -> Memo.return (Error e)
+    | Ok lock_dir ->
+      let+ workspace_lock_dir = get_workspace_lock_dir ctx
+      and+ dune_version = Source_tree.root_dune_version () in
+      Solver_stats.Expanded_variable_bindings.validate_against_solver_env
+        lock_dir.expanded_solver_variable_bindings
+        (Workspace.Lock_dir.combined_solver_env
+           workspace_lock_dir
+           ~dune_version
+           ~current_system:None);
+      Ok (path, lock_dir))
   |> Staged.unstage
 ;;
 

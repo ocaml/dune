@@ -28,6 +28,10 @@
 #undef CAML_INTERNALS
 #include <caml/threads.h>
 #include <caml/unixsupport.h>
+#include <caml/version.h>
+#if OCAML_VERSION >= 50000
+#include <caml/camlatomic.h>
+#endif
 
 #if _WIN32
 #define FD_val(value) win_CRT_fd_of_filedescr(value)
@@ -77,8 +81,15 @@ static void setup_syserr_cb(void) { ev_set_syserr_cb(lev_syserr_cb); }
 static void setup_syserr_cb(void) {}
 #endif
 
+struct lev_watcher_handle {
+  struct ev_watcher *watcher;
+  uint64_t id;
+};
+
 #define Ev_val(__typ, __v) *(struct __typ **)Data_custom_val(__v)
-#define Ev_watcher_val(v) *(struct ev_watcher **)Data_custom_val(v)
+#define Lev_watcher_handle_val(v)                                              \
+  ((struct lev_watcher_handle *)Data_custom_val(v))
+#define Ev_watcher_val(v) (Lev_watcher_handle_val(v)->watcher)
 #define Ev_io_val(v) *(struct ev_io **)Data_custom_val(v)
 #define Ev_child_val(v) *(struct ev_child **)Data_custom_val(v)
 #define Ev_timer_val(v) *(struct ev_timer **)Data_custom_val(v)
@@ -159,11 +170,33 @@ static value lev_span_of_seconds(ev_tstamp seconds) {
   return Val_long((intnat)(seconds * lev_ns_per_second));
 }
 
+struct lev_watcher_meta {
+  value data;
+  struct ev_loop *loop;
+};
+
+static ev_watcher *lev_watcher_val(value v_w) {
+  ev_watcher *w = Ev_watcher_val(v_w);
+  if (w == NULL) {
+    caml_invalid_argument("Lev.Watcher: watcher has been destroyed");
+  }
+  return w;
+}
+
+static void lev_check_watcher_loop(ev_watcher *w, struct ev_loop *loop) {
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  if ((ev_is_active(w) || ev_is_pending(w)) && meta->loop != loop) {
+    caml_invalid_argument(
+        "Lev.Watcher: watcher is associated with a different loop");
+  }
+}
+
 #define DEF_STOP(__name)                                                       \
   CAMLprim value lev_##__name##_stop(value v_w, value v_ev) {                  \
     CAMLparam2(v_w, v_ev);                                                     \
-    ev_##__name *w = Ev_val(ev_##__name, v_w);                                 \
+    ev_##__name *w = (ev_##__name *)lev_watcher_val(v_w);                      \
     struct ev_loop *ev = Ev_loop_val(v_ev);                                    \
+    lev_check_watcher_loop((ev_watcher *)w, ev);                               \
     ev_##__name##_stop(ev, w);                                                 \
     CAMLreturn(Val_unit);                                                      \
   }
@@ -190,8 +223,10 @@ CAMLprim value lev_child_stop(value v_w, value v_ev) {
 #define DEF_START(__name)                                                      \
   CAMLprim value lev_##__name##_start(value v_w, value v_ev) {                 \
     CAMLparam2(v_w, v_ev);                                                     \
-    ev_##__name *w = Ev_val(ev_##__name, v_w);                                 \
+    ev_##__name *w = (ev_##__name *)lev_watcher_val(v_w);                      \
     struct ev_loop *ev = Ev_loop_val(v_ev);                                    \
+    lev_check_watcher_loop((ev_watcher *)w, ev);                               \
+    ((struct lev_watcher_meta *)w->data)->loop = ev;                           \
     ev_##__name##_start(ev, w);                                                \
     CAMLreturn(Val_unit);                                                      \
   }
@@ -217,19 +252,27 @@ CAMLprim value lev_child_start(value v_w, value v_ev) {
 
 // TODO garbage collect loops themselves
 
+#if OCAML_VERSION >= 50000
+static atomic_uintnat lev_next_handle_id = 0;
+static uint64_t lev_alloc_handle_id(void) {
+  return (uint64_t)(atomic_fetch_add_explicit(&lev_next_handle_id, 1,
+                                              memory_order_relaxed) +
+                    1);
+}
+#else
+static uint64_t lev_next_handle_id = 0;
+static uint64_t lev_alloc_handle_id(void) { return ++lev_next_handle_id; }
+#endif
+
 static int compare_watchers(value a, value b) {
-  uintptr_t left = (uintptr_t)Ev_watcher_val(a);
-  uintptr_t right = (uintptr_t)Ev_watcher_val(b);
+  uint64_t left = Lev_watcher_handle_val(a)->id;
+  uint64_t right = Lev_watcher_handle_val(b)->id;
   return left < right ? -1 : left > right;
 }
 
 static intnat hash_watcher(value watcher) {
-  return (intnat)(uintptr_t)Ev_watcher_val(watcher);
+  return (intnat)Lev_watcher_handle_val(watcher)->id;
 }
-
-struct lev_watcher_meta {
-  value data;
-};
 
 #define LEV_WATCHER_BOX(__name)                                                \
   struct lev_##__name {                                                        \
@@ -269,8 +312,11 @@ static struct custom_operations watcher_ops = {
     custom_fixed_length_default};
 
 static value lev_alloc_watcher_custom(void) {
-  value v_w = caml_alloc_custom(&watcher_ops, sizeof(ev_watcher *), 0, 1);
-  Ev_watcher_val(v_w) = NULL;
+  value v_w =
+      caml_alloc_custom(&watcher_ops, sizeof(struct lev_watcher_handle), 0, 1);
+  struct lev_watcher_handle *h = Lev_watcher_handle_val(v_w);
+  h->watcher = NULL;
+  h->id = lev_alloc_handle_id();
   return v_w;
 }
 
@@ -294,6 +340,7 @@ static value lev_alloc_triple(value v0, value v1, value v2) {
 static void lev_attach_meta(ev_watcher *w, struct lev_watcher_meta *meta,
                             value v_data) {
   meta->data = v_data;
+  meta->loop = NULL;
   w->data = meta;
   caml_register_generational_global_root(&meta->data);
 }
@@ -523,7 +570,7 @@ CAMLprim value lev_io_write_code(value v_unit) {
 
 CAMLprim value lev_io_fd(value v_io) {
   CAMLparam1(v_io);
-  ev_io *io = Ev_io_val(v_io);
+  ev_io *io = (ev_io *)lev_watcher_val(v_io);
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)io->data;
   CAMLreturn(Field(meta->data, 2));
 }
@@ -553,7 +600,7 @@ CAMLprim value lev_io_create(value v_cb, value v_fd, value v_raw_fd,
 
 CAMLprim value lev_io_modify(value v_io, value v_flags) {
   CAMLparam2(v_io, v_flags);
-  ev_io *io = Ev_io_val(v_io);
+  ev_io *io = (ev_io *)lev_watcher_val(v_io);
   if (ev_is_active(io)) {
     caml_invalid_argument("Lev.Io.modify: watcher must be stopped");
   }
@@ -578,15 +625,18 @@ CAMLprim value lev_timer_create(value v_cb, value v_after, value v_repeat) {
 
 CAMLprim value lev_timer_remaining(value v_timer, value v_ev) {
   CAMLparam2(v_timer, v_ev);
-  ev_timer *timer = Ev_timer_val(v_timer);
+  ev_timer *timer = (ev_timer *)lev_watcher_val(v_timer);
   struct ev_loop *ev = Ev_loop_val(v_ev);
+  lev_check_watcher_loop((ev_watcher *)timer, ev);
   CAMLreturn(lev_span_of_seconds(ev_timer_remaining(ev, timer)));
 }
 
 CAMLprim value lev_timer_again(value v_timer, value v_ev) {
   CAMLparam2(v_timer, v_ev);
-  ev_timer *timer = Ev_timer_val(v_timer);
+  ev_timer *timer = (ev_timer *)lev_watcher_val(v_timer);
   struct ev_loop *ev = Ev_loop_val(v_ev);
+  lev_check_watcher_loop((ev_watcher *)timer, ev);
+  ((struct lev_watcher_meta *)timer->data)->loop = ev;
   ev_timer_again(ev, timer);
   CAMLreturn(Val_unit);
 }
@@ -685,7 +735,8 @@ CAMLprim value lev_child_create(value v_cb, value v_pid, value v_trace) {
 CAMLprim value lev_embed_sweep(value v_embed, value v_loop) {
   CAMLparam2(v_loop, v_embed);
   struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_embed *embed = Ev_val(ev_embed, v_embed);
+  ev_embed *embed = (ev_embed *)lev_watcher_val(v_embed);
+  lev_check_watcher_loop((ev_watcher *)embed, loop);
   ev_embed_sweep(loop, embed);
   CAMLreturn(Val_unit);
 }
@@ -721,14 +772,15 @@ CAMLprim value lev_signal_create(value v_cb, value v_signal) {
 CAMLprim value lev_async_send(value v_async, value v_loop) {
   CAMLparam2(v_loop, v_async);
   struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_async *async = Ev_val(ev_async, v_async);
+  ev_async *async = (ev_async *)lev_watcher_val(v_async);
+  lev_check_watcher_loop((ev_watcher *)async, loop);
   ev_async_send(loop, async);
   CAMLreturn(Val_unit);
 }
 
 CAMLprim value lev_async_pending(value v_async) {
   CAMLparam1(v_async);
-  ev_async *async = Ev_val(ev_async, v_async);
+  ev_async *async = (ev_async *)lev_watcher_val(v_async);
   CAMLreturn(Val_bool(ev_async_pending(async)));
 }
 
@@ -759,25 +811,26 @@ CAMLprim value lev_embed_create_manual(value v_cb, value v_loop) {
 
 CAMLprim value lev_watcher_is_active(value v_w) {
   CAMLparam1(v_w);
-  CAMLlocal1(v_active);
-  ev_watcher *w = Ev_val(ev_watcher, v_w);
-  v_active = Val_bool(ev_is_active(w));
-  CAMLreturn(v_active);
+  ev_watcher *w = lev_watcher_val(v_w);
+  CAMLreturn(Val_bool(ev_is_active(w)));
 }
 
 CAMLprim value lev_watcher_is_pending(value v_w) {
   CAMLparam1(v_w);
-  CAMLlocal1(v_pending);
-  ev_watcher *w = Ev_val(ev_watcher, v_w);
-  v_pending = Val_bool(ev_is_pending(w));
-  CAMLreturn(v_pending);
+  ev_watcher *w = lev_watcher_val(v_w);
+  CAMLreturn(Val_bool(ev_is_pending(w)));
 }
 
 CAMLprim value lev_watcher_destroy(value v_w) {
   CAMLparam1(v_w);
-  ev_watcher *w = Ev_val(ev_watcher, v_w);
+  ev_watcher *w = lev_watcher_val(v_w);
+  if (ev_is_active(w) || ev_is_pending(w)) {
+    caml_invalid_argument(
+        "Lev.Watcher.destroy: watcher is active or pending");
+  }
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   caml_remove_generational_global_root(&meta->data);
+  Ev_watcher_val(v_w) = NULL;
   caml_stat_free(w);
   CAMLreturn(Val_unit);
 }
@@ -851,7 +904,7 @@ static value cst_to_constr(int n, int *tbl, int size, int deflt) {
 CAMLprim value lev_stat_stat(value v_w) {
   CAMLparam1(v_w);
   CAMLlocal5(v_atime, v_mtime, v_ctime, v_offset, v);
-  ev_stat *watcher_stat = Ev_val(ev_stat, v_w);
+  ev_stat *watcher_stat = (ev_stat *)lev_watcher_val(v_w);
   ev_statdata *stat = &watcher_stat->attr;
 
   v_atime = caml_copy_double(stat_timestamp(stat->st_atime, NSEC(buf, a)));

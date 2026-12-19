@@ -750,6 +750,7 @@ let%expect_test "action enqueued after reconnect is delivered in second session"
      in
      let* _ = s1 in
      let* () = srv1 in
+     Monitor_state.set_connection state Disconnected;
      let ready2, wake_ready2 = Lwt.wait () in
      let formatted, wake_formatted = Lwt.wait () in
      let s2, srv2, wakeup_quit2, quit2 =

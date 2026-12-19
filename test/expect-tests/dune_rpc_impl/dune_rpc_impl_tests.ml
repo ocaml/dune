@@ -77,6 +77,29 @@ let%expect_test "serialize and deserialize error message" =
     |}]
 ;;
 
+let%expect_test "For_handlers.source_path_of_string checks workspace path boundary" =
+  let root =
+    Stdune.Path.to_absolute_filename (Stdune.Path.source Stdune.Path.Source.root)
+  in
+  List.iter
+    [ root, "root"
+    ; root ^ "/sub/foo.ml", "in-workspace"
+    ; root ^ "2/foo.ml", "sibling-prefix"
+    ]
+    ~f:(fun (path, label) ->
+      let res =
+        match Dune_rpc_impl.For_handlers.source_path_of_string path with
+        | p -> "Ok " ^ Stdune.Path.Source.to_string p
+        | exception User_error.E _ -> "User_error"
+      in
+      printfn "%s: %s" label res);
+  [%expect
+    {|
+    root: Ok .
+    in-workspace: Ok sub/foo.ml
+    sibling-prefix: User_error |}]
+;;
+
 let%expect_test "serialize and deserialize error message with location" =
   let loc = Stdune.Loc.of_pos ("Bar", 1, 2, 3) in
   let dir = Some (Stdune.Path.of_string "/Foo") in

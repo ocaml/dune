@@ -42,12 +42,8 @@ module Action_expander : sig
   val no_infer : 'a t -> 'a t
   val chdir : Path.Build.t -> 'a t -> 'a t
   val set_env : var:Env.Var.t -> value:string t -> (value:string -> 'a) t -> 'a t
-
-  val copy
-    :  add_line_directive:bool
-    -> String_with_vars.t
-    -> String_with_vars.t
-    -> Action.Full.t t
+  val has_merlin_copy : bool t
+  val record_merlin_copy : Context.t -> unit t
 
   val run
     :  'a t
@@ -240,6 +236,12 @@ end = struct
       f ~value
     in
     b, acc
+  ;;
+
+  let has_merlin_copy env acc = return acc.has_merlin_copy env acc
+
+  let record_merlin_copy context env acc =
+    return () env { acc with has_merlin_copy = Context.merlin context }
   ;;
 
   let no_infer t env acc =
@@ -480,34 +482,6 @@ end = struct
         (prog_args_and_deps ~force_host sw env acc)
     ;;
   end
-
-  let copy ~add_line_directive src dst env acc =
-    let*! src, acc = E.dep src env acc in
-    let*! dst, acc = E.target dst env acc in
-    if add_line_directive
-    then
-      let+! context = Context.DB.get (Expander.context env.expander) in
-      let action =
-        let+ src
-        and+ dst in
-        Copy_line_directive.action context ~src ~dst
-      in
-      action, { acc with has_merlin_copy = Context.merlin context }
-    else (
-      (* Only a copy following a Merlin-enabled copy# can overwrite a
-         mapping from this action. Leave ordinary copies alone. *)
-      let { has_merlin_copy; _ } = acc in
-      let action =
-        let+ src
-        and+ dst in
-        let copy = Action.Copy (src, dst) in
-        (if has_merlin_copy
-         then Action.progn [ copy; Copy_line_directive.forget dst ]
-         else copy)
-        |> Action.Full.make
-      in
-      Memo.return (action, acc))
-  ;;
 end
 
 type format_generated_diffs =
@@ -606,12 +580,26 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
          else
            let+ xs = A.all (List.map xs ~f:E.dep) in
            O.Cat xs |> Action.Full.make))
-  | Copy (x, y) -> A.copy ~add_line_directive:false x y
+  | Copy (x, y) ->
+    let+ x = E.dep x
+    and+ y = E.target y
+    and+ has_merlin_copy = A.has_merlin_copy in
+    let copy = O.Copy (x, y) in
+    (if has_merlin_copy then O.progn [ copy; Copy_line_directive.forget y ] else copy)
+    |> Action.Full.make
   | Symlink (x, y) ->
     let+ x = E.dep x
     and+ y = E.target y in
     O.Symlink (x, y) |> Action.Full.make
-  | Copy_and_add_line_directive (x, y) -> A.copy ~add_line_directive:true x y
+  | Copy_and_add_line_directive (x, y) ->
+    A.with_expander (fun expander ->
+      Expander.context expander
+      |> Context.DB.get
+      |> Memo.map ~f:(fun context ->
+        let+ x = E.dep x
+        and+ y = E.target y
+        and+ () = A.record_merlin_copy context in
+        Copy_line_directive.action context ~src:x ~dst:y))
   | System x ->
     let+ x = E.string x in
     O.System x |> Action.Full.make

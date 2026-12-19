@@ -225,7 +225,6 @@ module DB = struct
         { project : Dune_project.t
         ; lib_id : Lib_id.Local.t
         ; enabled : Toggle.t Memo.t
-        ; loc : Loc.t
         }
     | Name of (Loc.t * Lib_name.t)
 
@@ -233,7 +232,7 @@ module DB = struct
   let public_libs =
     let resolve_redirect_to t rt =
       match rt with
-      | Project { project; lib_id; enabled; _ } ->
+      | Project { project; lib_id; enabled } ->
         let+ enabled =
           let+ toggle = enabled in
           Toggle.enabled toggle
@@ -275,10 +274,7 @@ module DB = struct
                     Expander0.eval_blang expander conf.enabled_if >>| Toggle.of_bool)
                   |> Memo.Lazy.force
                 in
-                Some
-                  ( Public_lib.name p
-                  , Project { project; lib_id; enabled; loc = Public_lib.loc p }
-                  , Some lib_id )
+                Some (Public_lib.name p, Project { project; lib_id; enabled }, Some lib_id)
               | Library _ | Library_redirect _ -> None
               | Deprecated_library_name s ->
                 Some
@@ -312,8 +308,6 @@ module DB = struct
         ~all:(fun () -> Lib_name.Map.keys by_name |> Memo.return)
         ()
   ;;
-
-  module Path_source_map_traversals = Memo.Map (Path.Source.Map)
 
   let scopes_by_dir
         ~build_dir
@@ -573,9 +567,7 @@ module DB = struct
     let per_context =
       Per_context.create_by_name ~name:"scope-db" (fun ctx ->
         Memo.lazy_ ~name:"scope-db" (fun () ->
-          let* public_libs =
-            let* ctx = Context.DB.get ctx in
-            public_libs (Context.name ctx)
+          let* public_libs = public_libs ctx
           and* stanzas = Dune_load.dune_files ctx in
           make_map (Context_name.build_dir ctx) public_libs stanzas)
         |> Memo.Lazy.force)

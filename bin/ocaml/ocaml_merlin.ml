@@ -2,18 +2,9 @@ open Import
 
 module Selected_context = struct
   let arg =
-    let ctx_name_conv =
-      let parse ctx_name =
-        match Context_name.of_string_opt ctx_name with
-        | None -> Error (`Msg (Printf.sprintf "Invalid context name %S" ctx_name))
-        | Some ctx_name -> Ok ctx_name
-      in
-      let print ppf t = Stdlib.Format.fprintf ppf "%s" (Context_name.to_string t) in
-      Arg.conv ~docv:"context" (parse, print)
-    in
     Arg.(
       value
-      & opt (some ctx_name_conv) None
+      & opt (some context_name) None
       & info
           [ "context" ]
           ~docv:"CONTEXT"
@@ -21,8 +12,6 @@ module Selected_context = struct
             (Some "Select the Dune build context that will be used to return information"))
   ;;
 end
-
-module Merlin = Dune_rules.Merlin
 
 module Output_format = struct
   type t =

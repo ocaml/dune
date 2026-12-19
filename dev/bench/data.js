@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797692400562,
+  "lastUpdate": 1797692672605,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -524277,6 +524277,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3696506021866666,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e74f44005b86a26469bbc048732b20f0ac32789",
+          "message": "fix(dune-rpc): return Version_error for sibling Decl in Versioned.Handler (#18327)\n\nIn `Handler.prepare_request` and `Handler.prepare_notification`, check\nwhether the negotiated version belongs to another declaration of the\nsame method before raising `Code_error`. When it does, return `Error\n(Version_error.t)` (`\"remote and local have no common version for\nmethod\"`) so callers registering multiple `Decl`s for one method can\nprobe witnesses without crashing. Still raise `Code_error` if the menu\ncontains a version not declared by any `Decl` for that method.\n\nSplit out from the `Versioned.Builder` registration invariant fixes.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T22:35:40+08:00",
+          "tree_id": "182f5d2600766bc4f4398f12eda83c230d89f074",
+          "url": "https://github.com/ocaml/dune/commit/2e74f44005b86a26469bbc048732b20f0ac32789"
+        },
+        "date": 1797692671126,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 51.63885308439333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4512212307466667,
             "unit": "seconds"
           }
         ]

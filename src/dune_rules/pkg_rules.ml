@@ -2523,3 +2523,7 @@ let all_filtered_depexts context =
   >>| List.concat
   >>| List.sort_uniq ~compare:String.compare
 ;;
+
+module For_tests = struct
+  let scan_contents = scan_contents
+end

@@ -158,6 +158,9 @@ let%expect_test "print digests for all declared RPCs" =
       Version 2:
         Request: (List String)
         Response: 0e3f2f6008422025e109eea164914c9b
+    cancel-request
+      Version 1:
+        Payload: Sexp
     dap/initialize
       Version 1:
         Request: String

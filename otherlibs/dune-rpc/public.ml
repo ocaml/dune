@@ -33,6 +33,7 @@ module Notification = struct
   type 'a t = 'a Decl.Notification.witness
 
   let shutdown = Procedures.Public.shutdown.decl
+  let cancel_request = Procedures.Public.cancel_request.decl
 end
 
 module Sub = struct

@@ -182,6 +182,13 @@ let submit_build_request t session request_id kind =
     else Fiber.return (Build_outcome.Failure [])
 ;;
 
+let cancel_build_request t session request_id =
+  match t.build with
+  | Disabled -> Fiber.return ()
+  | Enabled { build_loop; _ } ->
+    Build_loop.cancel_rpc_request build_loop ~session_id:(Session.id session) ~request_id
+;;
+
 let cancel_build_requests_for_session t session =
   match t.build with
   | Disabled -> Fiber.return ()
@@ -399,6 +406,12 @@ let handler (t : t) : unit Handler.t =
   in
   let () =
     implement_build_request Procedures.Public.runtest ~f:(fun paths -> Runtest paths)
+  in
+  let () =
+    Handler.implement_notification
+      rpc
+      Procedures.Public.cancel_request
+      (fun session request_id -> cancel_build_request t session request_id)
   in
   let () =
     let f session request_id dir =

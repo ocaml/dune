@@ -434,6 +434,11 @@ let cancel_rpc_requests t ~f =
     else request_rebuild_due_to_rpc_request t
 ;;
 
+let cancel_rpc_request t ~session_id ~request_id =
+  let id = Rpc_request_id.create ~session_id ~request_id in
+  cancel_rpc_requests t ~f:(fun request_id _ -> Rpc_request_id.equal request_id id)
+;;
+
 let cancel_rpc_requests_by_session t ~session_id =
   cancel_rpc_requests t ~f:(fun id _ ->
     Rpc.Server.Session.Id.equal (Rpc_request_id.session_id id) session_id)

@@ -391,13 +391,6 @@ module Version_error : sig
   exception E of t
 end
 
-module Notification : sig
-  type 'a t
-
-  (** Request dune to shutdown. The current build job will be cancelled. *)
-  val shutdown : unit t
-end
-
 module Request : sig
   type ('a, 'b) t
 
@@ -459,6 +452,16 @@ module Request : sig
 
     val create : id:Id.t -> t
   end
+end
+
+module Notification : sig
+  type 'a t
+
+  (** Request dune to shutdown. The current build job will be cancelled. *)
+  val shutdown : unit t
+
+  (** Cancel an in-flight request with the given id on the current session. *)
+  val cancel_request : Request.Id.t t
 end
 
 module Client : sig

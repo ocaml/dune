@@ -38,6 +38,7 @@ running server along with their supported versions.
   - cancel-poll/diagnostic (1)
   - cancel-poll/progress (1)
   - cancel-poll/running-jobs (1)
+  - cancel-request (1)
   - notify/abort (1)
   - notify/log (1)
   - shutdown (1)

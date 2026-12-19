@@ -31,8 +31,8 @@ module Show_lock = struct
     let+ builder = Common.Builder.term
     and+ lock_dir_arg = Pkg.Pkg_common.Lock_dirs_arg.term in
     let builder = Common.Builder.forbid_builds builder in
-    let common, config = Common.init builder in
-    Scheduler_setup.go_with_rpc_server ~common ~config @@ print_lock lock_dir_arg
+    let _common, config = Common.init builder in
+    Scheduler_setup.no_build_no_rpc ~config @@ print_lock lock_dir_arg
   ;;
 
   let command =
@@ -64,8 +64,8 @@ module Dependency_hash = struct
   let term =
     let+ builder = Common.Builder.term in
     let builder = Common.Builder.forbid_builds builder in
-    let common, config = Common.init builder in
-    Scheduler_setup.go_with_rpc_server ~common ~config print_local_packages_hash
+    let _common, config = Common.init builder in
+    Scheduler_setup.no_build_no_rpc ~config print_local_packages_hash
   ;;
 
   let info =
@@ -191,8 +191,8 @@ module List_locked_dependencies = struct
                   dependencies are displayed)"))
     and+ lock_dirs = Pkg.Pkg_common.Lock_dirs_arg.term in
     let builder = Common.Builder.forbid_builds builder in
-    let common, config = Common.init builder in
-    Scheduler_setup.go_with_rpc_server ~common ~config
+    let _common, config = Common.init builder in
+    Scheduler_setup.no_build_no_rpc ~config
     @@ list_locked_dependencies ~transitive ~lock_dirs
   ;;
 

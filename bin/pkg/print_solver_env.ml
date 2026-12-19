@@ -49,9 +49,8 @@ let term =
   let+ builder = Common.Builder.term
   and+ lock_dirs_arg = Lock_dirs_arg.term in
   let builder = Common.Builder.forbid_builds builder in
-  let common, config = Common.init builder in
-  Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
-    print_solver_env ~lock_dirs_arg)
+  let _common, config = Common.init builder in
+  Scheduler_setup.no_build_no_rpc ~config (fun () -> print_solver_env ~lock_dirs_arg)
 ;;
 
 let info =

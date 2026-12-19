@@ -149,7 +149,7 @@ and start_restoring : 'i 'o. ('i, 'o) Dep_node.t -> Cycle_error.t Changed_or_not
   fun node ->
   let computation = Computation.create () in
   node.state <- Restoring { restore_from_cache = computation };
-  Computation.force computation ~dep_node:node (fun _stack_frame ->
+  Computation.force computation ~dep_node:node (fun () ->
     let* restore_result = restore_from_cache node in
     let+ () =
       match restore_result with
@@ -171,7 +171,7 @@ and start_computing : 'i 'o. ('i, 'o) Dep_node.t -> unit Fiber.t =
   fun node ->
   let computation = Computation.create () in
   node.state <- Computing { compute = computation };
-  Computation.force computation ~dep_node:node (fun _stack_frame -> compute node)
+  Computation.force computation ~dep_node:node (fun () -> compute node)
 
 (* Try to validate a [Cached] node without recomputing it. Once done, the node's state is
    either [Cached] with an up to date [last_validated_at] or [Out_of_date]. *)

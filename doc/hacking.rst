@@ -235,12 +235,14 @@ Test Layout
 
 *Core* tests check Dune itself and run on every platform:
 ``test/blackbox-tests/test-cases/core``, ``test/expect-tests``,
-``test/unit-tests``, ``otherlibs/`` (except ``dune-monitor``) and ``src/``.
+``test/unit-tests``, ``otherlibs/`` (except ``dune-monitor``,
+``dune-rpc-lwt`` and ``dune-rules-plugin-lwt``) and ``src/``.
 
 *Shards* test the integration with an external project and need its tools.
 These shards have their own directories in ``test/blackbox-tests/test-cases``.
-The ``dune-monitor`` shard instead tests the optional monitor package in
-``otherlibs/dune-monitor``.
+The ``dune-monitor`` shard tests the optional monitor package in
+``otherlibs/dune-monitor``, and the ``lwt`` shard also tests
+``otherlibs/dune-rpc-lwt`` and ``otherlibs/dune-rules-plugin-lwt``.
 
 A new test goes in the shard whose tools it needs, otherwise in ``core``.
 ``repository-lint.t`` enforces this.

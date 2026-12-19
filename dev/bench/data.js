@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797693327116,
+  "lastUpdate": 1797693649073,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -524311,6 +524311,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4512212307466667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "22c8789ce841b073764b836004035cfab655ce07",
+          "message": "refactor(bin): reuse Build.run_build_command_poll and share exec preparation (#18355)\n\nExport `Build.run_build_command_poll` and reuse it in `bin/exec.ml`\nwatch mode, and extract `prepare_exec` so watch and one-shot `exec`\nshare context lookup, argument expansion, target building, and\nenvironment setup.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T22:55:37+08:00",
+          "tree_id": "06c970f610d05b6f7cdc70f1ee595a5fd75b90bd",
+          "url": "https://github.com/ocaml/dune/commit/22c8789ce841b073764b836004035cfab655ce07"
+        },
+        "date": 1797693647907,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.410862567706666,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4865269385266667,
             "unit": "seconds"
           }
         ]

@@ -2220,10 +2220,7 @@ let setup_pkg_install_alias =
           in
           Rules.Produce.Alias.add_deps alias deps)
       in
-      Gen_rules.make
-        ~build_dir_only_sub_dirs:
-          (Gen_rules.Build_only_sub_dirs.singleton ~dir Subdir_set.empty)
-        rule
+      Gen_rules.make rule
 ;;
 
 let setup_package_rules db ~package_universe packages : Gen_rules.t Memo.t =
@@ -2234,7 +2231,7 @@ let setup_package_rules db ~package_universe packages : Gen_rules.t Memo.t =
   Gen_rules.make ~directory_targets:(Rules.directory_targets rules) (Memo.return rules)
 ;;
 
-let setup_rules ~components ~dir ctx =
+let setup_rules ~components ctx =
   (* Note that the path components in the following patterns must
      correspond to the paths returned by [Paths.make]. The string
      ".dev-tool" is hardcoded into several patterns, and must match
@@ -2251,7 +2248,7 @@ let setup_rules ~components ~dir ctx =
     let package_universe = Package_universe.Tool tool_name in
     let* db = DB.get package_universe in
     setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
-  | true, [ ".dev-tool" ] -> Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return
+  | true, [ ".dev-tool" ] -> Gen_rules.make_empty Subdir_set.all |> Memo.return
   | _, [ ".pkg" ] ->
     (* Only generate pkg rules if there is a lock dir for that context *)
     let* lock_dir_active = Lock_dir.lock_dir_active ctx in
@@ -2270,10 +2267,7 @@ let setup_rules ~components ~dir ctx =
       Filename.pkg_dir_basename
       :: (if is_default then [ Filename.dev_tool_dir_basename ] else [])
     in
-    let build_dir_only_sub_dirs =
-      Gen_rules.Build_only_sub_dirs.singleton ~dir @@ Subdir_set.of_list sub_dirs
-    in
-    Memo.return @@ Gen_rules.make ~build_dir_only_sub_dirs (Memo.return Rules.empty)
+    Memo.return (Gen_rules.make_empty (Subdir_set.of_list sub_dirs))
   | _ -> Memo.return Gen_rules.no_rules
 ;;
 

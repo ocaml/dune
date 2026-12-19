@@ -239,6 +239,28 @@ let flush_file_watcher t =
   wait_for_file_event_debounce t
 ;;
 
+let handle_file_event_batch t events =
+  let invalidation = invalidation_of_file_events events in
+  let () =
+    let invalidation_empty = Memo.Invalidation.is_empty invalidation in
+    let pending_before = Debouncer.is_pending t.file_event_debouncer in
+    if (not invalidation_empty) || pending_before
+    then (
+      if pending_before
+      then
+        Dune_trace.emit File_watcher (fun () ->
+          let files =
+            List.filter_map events ~f:(fun event ->
+              match (event : Event.File_watcher_event.t) with
+              | Queue_overflow -> None
+              | Fs_memo_event { path; kind } -> Some (path, kind))
+          in
+          Dune_trace.File_watcher_event.debounce_extend ~files ~invalidation_empty);
+      ignore (Debouncer.push t.file_event_debouncer : _))
+  in
+  request_restart t invalidation
+;;
+
 let rec handle_file_events t file_watcher =
   File_watcher.read file_watcher
   >>= function
@@ -246,25 +268,7 @@ let rec handle_file_events t file_watcher =
     Scheduler.shutdown `Ok;
     Fiber.return ()
   | Some events ->
-    let invalidation = invalidation_of_file_events events in
-    let () =
-      let invalidation_empty = Memo.Invalidation.is_empty invalidation in
-      let pending_before = Debouncer.is_pending t.file_event_debouncer in
-      if (not invalidation_empty) || pending_before
-      then (
-        if pending_before
-        then
-          Dune_trace.emit File_watcher (fun () ->
-            let files =
-              List.filter_map events ~f:(fun event ->
-                match (event : Event.File_watcher_event.t) with
-                | Queue_overflow -> None
-                | Fs_memo_event { path; kind } -> Some (path, kind))
-            in
-            Dune_trace.File_watcher_event.debounce_extend ~files ~invalidation_empty);
-        ignore (Debouncer.push t.file_event_debouncer : _))
-    in
-    let* () = request_restart t invalidation in
+    let* () = handle_file_event_batch t events in
     handle_file_events t file_watcher
 ;;
 

@@ -25,12 +25,12 @@ A plain copy overwrites a copy# destination in the same action.
   > EOF
   $ dune build .merlin-conf/lib-foo foo.ml
 
-Only the second input remains in foo.ml, but Merlin still finds the first.
+The plain copy leaves neither input with a copy# mapping to foo.ml.
 
   $ cat _build/default/foo.ml
   let value = 2
   $ query_ocaml_merlin_pp first.txt | grep -E 'ERROR|UNIT_NAME'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ query_ocaml_merlin_pp second.txt | grep -E 'ERROR|UNIT_NAME'
   ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
 
@@ -42,9 +42,9 @@ The copy to bar.ml read the intermediate before it was overwritten.
    (UNIT_NAME foo__Bar)
 
 The copy to baz.ml read the temporary file after it was overwritten,
-but Merlin still finds the old source.
+so it must not inherit the old source.
 
   $ tail -1 _build/default/baz.ml
   let value = 2
   $ query_ocaml_merlin_pp temporary.txt | grep -E 'ERROR|UNIT_NAME'
-   (UNIT_NAME foo__Baz)
+  ((ERROR "No config found for file temporary.txt. Try calling 'dune build'."))

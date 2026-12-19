@@ -43,6 +43,12 @@ module Action_expander : sig
   val chdir : Path.Build.t -> 'a t -> 'a t
   val set_env : var:Env.Var.t -> value:string t -> (value:string -> 'a) t -> 'a t
 
+  val copy
+    :  add_line_directive:bool
+    -> String_with_vars.t
+    -> String_with_vars.t
+    -> Action.Full.t t
+
   val run
     :  'a t
     -> chdir:Path.Build.t
@@ -107,6 +113,7 @@ end = struct
     { file_targets : Loc.t Path.Build.Map.t (** We only infer file targets *)
     ; deps : deps
     ; deps_if_exist : deps
+    ; has_merlin_copy : bool
     }
 
   type env =
@@ -154,10 +161,16 @@ end = struct
 
   let run t ~chdir ~targets_dir ~expander =
     let deps = Action_builder.return Path.Set.empty in
-    let acc = { file_targets = Path.Build.Map.empty; deps; deps_if_exist = deps } in
+    let acc =
+      { file_targets = Path.Build.Map.empty
+      ; deps
+      ; deps_if_exist = deps
+      ; has_merlin_copy = false
+      }
+    in
     let env = { expander; infer = true; dir = chdir } in
     Memo.map (t env acc) ~f:(fun (b, acc) ->
-      let { file_targets; deps; deps_if_exist } = acc in
+      let { file_targets; deps; deps_if_exist; has_merlin_copy = _ } = acc in
       (* A file can be inferred as both a dependency and a target, for
          instance:
 
@@ -230,8 +243,8 @@ end = struct
   ;;
 
   let no_infer t env acc =
-    let+! x, _acc = t { env with infer = false } acc in
-    x, acc
+    let+! x, { has_merlin_copy; _ } = t { env with infer = false } acc in
+    x, { acc with has_merlin_copy }
   ;;
 
   module O = struct
@@ -467,6 +480,34 @@ end = struct
         (prog_args_and_deps ~force_host sw env acc)
     ;;
   end
+
+  let copy ~add_line_directive src dst env acc =
+    let*! src, acc = E.dep src env acc in
+    let*! dst, acc = E.target dst env acc in
+    if add_line_directive
+    then
+      let+! context = Context.DB.get (Expander.context env.expander) in
+      let action =
+        let+ src
+        and+ dst in
+        Copy_line_directive.action context ~src ~dst
+      in
+      action, { acc with has_merlin_copy = Context.merlin context }
+    else (
+      (* Only a copy following a Merlin-enabled copy# can overwrite a
+         mapping from this action. Leave ordinary copies alone. *)
+      let { has_merlin_copy; _ } = acc in
+      let action =
+        let+ src
+        and+ dst in
+        let copy = Action.Copy (src, dst) in
+        (if has_merlin_copy
+         then Action.progn [ copy; Copy_line_directive.forget dst ]
+         else copy)
+        |> Action.Full.make
+      in
+      Memo.return (action, acc))
+  ;;
 end
 
 type format_generated_diffs =
@@ -565,22 +606,12 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
          else
            let+ xs = A.all (List.map xs ~f:E.dep) in
            O.Cat xs |> Action.Full.make))
-  | Copy (x, y) ->
-    let+ x = E.dep x
-    and+ y = E.target y in
-    O.Copy (x, y) |> Action.Full.make
+  | Copy (x, y) -> A.copy ~add_line_directive:false x y
   | Symlink (x, y) ->
     let+ x = E.dep x
     and+ y = E.target y in
     O.Symlink (x, y) |> Action.Full.make
-  | Copy_and_add_line_directive (x, y) ->
-    A.with_expander (fun expander ->
-      Expander.context expander
-      |> Context.DB.get
-      |> Memo.map ~f:(fun context ->
-        let+ x = E.dep x
-        and+ y = E.target y in
-        Copy_line_directive.action context ~src:x ~dst:y))
+  | Copy_and_add_line_directive (x, y) -> A.copy ~add_line_directive:true x y
   | System x ->
     let+ x = E.string x in
     O.System x |> Action.Full.make

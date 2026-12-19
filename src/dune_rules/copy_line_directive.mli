@@ -10,6 +10,9 @@ end
 
 val action : Context.t -> src:Path.t -> dst:Path.Build.t -> Action.Full.t
 
+(** Invalidate an earlier [copy#] after a plain copy writes the same path. *)
+val forget : Path.Build.t -> Action.t
+
 val builder
   :  Context.t
   -> src:Path.t

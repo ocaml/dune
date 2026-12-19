@@ -875,63 +875,18 @@ module Solver = struct
       ;;
     end
 
-    module At_most_group = struct
-      (* A group of SAT literals, of which at most [nb] may be selected.
-         The group may grow over time, so its constraint is reintroduced
-         whenever it changes by [seal].  *)
-      type t =
-        { nb : int
-        ; mutable vars : Sat.lit list
-        ; mutable nb_vars : int
-        ; mutable sealed : int
-        }
-
-      let create nb = { nb; vars = []; nb_vars = 0; sealed = 0 }
-
-      let add t var =
-        t.vars <- var :: t.vars;
-        t.nb_vars <- t.nb_vars + 1
-      ;;
-
-      let seal sat t =
-        if t.nb_vars <= t.nb || t.nb_vars = t.sealed
-        then false
-        else (
-          t.sealed <- t.nb_vars;
-          (* The new [at_most_clause] subsumes the previous one. *)
-          let (_ : Sat.at_most_clause) = Sat.at_most sat t.nb t.vars in
-          true)
-      ;;
-    end
-
     module Exclusive_group_map (Map : Map.S) = struct
-      type t =
-        { mutable groups : At_most_group.t Map.t
-        ; mutable grown : Map.key list (* The groups that grew since the last [seal]. *)
-        }
+      type t = Sat.lit list Map.t ref
 
-      let create () = { groups = Map.empty; grown = [] }
-
-      let add t key var =
-        let group =
-          match Map.find t.groups key with
-          | Some group -> group
-          | None ->
-            let group = At_most_group.create 1 in
-            t.groups <- Map.set t.groups key group;
-            group
-        in
-        At_most_group.add group var;
-        t.grown <- key :: t.grown
-      ;;
+      let create () = ref Map.empty
+      let add t key var = t := Map.add_multi !t key var
 
       let seal t sat =
-        let grown = t.grown in
-        t.grown <- [];
-        List.fold_left grown ~init:false ~f:(fun added key ->
-          match Map.find t.groups key with
-          | None -> added
-          | Some group -> At_most_group.seal sat group || added)
+        Map.iter !t ~f:(function
+          | [] | [ _ ] -> ()
+          | vars ->
+            let (_ : Sat.at_most_clause) = Sat.at_most sat 1 vars in
+            ())
       ;;
     end
 
@@ -1152,8 +1107,8 @@ module Solver = struct
           process_dep `No_expand impl_var dep)
         (* All impl_candidates have now been added, so snapshot the cache. *)
       in
-      let (_ : bool) = Conflict_classes.seal conflict_classes sat in
-      let (_ : bool) = Cross_platform_version.seal cross_platform_versions in
+      Conflict_classes.seal conflict_classes sat;
+      Cross_platform_version.seal cross_platform_versions;
       (match max_avoids, OpamPackage.Map.bindings !avoids |> List.map ~f:snd with
        | None, _ | _, [] -> ()
        | Some max_avoids, avoids ->

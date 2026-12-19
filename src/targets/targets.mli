@@ -13,8 +13,6 @@ val is_empty : t -> bool
 (** Combine the sets of file and directory targets. *)
 val combine : t -> t -> t
 
-val iter : t -> file:(Path.Build.t -> unit) -> dir:(Path.Build.t -> unit) -> unit
-
 module File : sig
   (** A single file target. *)
   val create : Path.Build.t -> t
@@ -124,13 +122,8 @@ module Produced : sig
   (* Find the value associated with a file, or all the files of a subdirectory, if any. *)
   val find_any : 'a t -> Path.Build.t -> ('a, 'a dir_contents) either option
 
-  (** Find the value associated with the file, if any. *)
-  val find : 'a t -> Path.Build.t -> 'a option
-
   (** Find all files in a directory target or a subdirectory. *)
   val find_dir : 'a t -> Path.Build.t -> 'a Filename.Array.Map.t option
-
-  val exists : 'a t -> f:('a -> bool) -> bool
 
   (* All traversal functions in this module follow the same order:
      - top-level files are processed.
@@ -161,8 +154,7 @@ module Produced : sig
   (* The odd type of [d] and [f] is due to the fact that [map_with_errors]
      is used for a variety of things, not all "map-like". *)
   val map_with_errors_fiber
-    :  ?d:(Path.Build.t -> (unit, 'e) result)
-    -> f:(Path.Build.t -> ('b, 'e) result Fiber.t)
+    :  f:(Path.Build.t -> ('b, 'e) result Fiber.t)
     -> 'a t
     -> ('b t, (Path.Build.t * 'e) Nonempty_list.t) result Fiber.t
 

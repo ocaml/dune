@@ -1097,7 +1097,15 @@ module Action_expander = struct
   ;;
 
   let exported_env (expander : Expander.t) (env : _ Env_update.t) =
-    let+ value = Expander.expand_pform_str expander env.value in
+    let+ parts = Expander.expand_pform_deferred_concat expander env.value in
+    let value =
+      Value.Deferred_concat.parts parts
+      |> List.map ~f:(function
+        | Value.String s -> s
+        | Jobs jobs -> Int.to_string jobs
+        | Dir p | Path p -> Path.to_absolute_filename p)
+      |> String.concat ~sep:""
+    in
     { env with value }
   ;;
 end

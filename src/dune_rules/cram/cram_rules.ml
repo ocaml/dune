@@ -3,10 +3,8 @@ open Memo.O
 
 module Spec = struct
   type t =
-    { loc : Loc.t
-    ; test_name_alias : Alias.Name.t
+    { test_name_alias : Alias.Name.t
     ; extra_aliases : Alias.Name.Set.t
-    ; deps : unit Action_builder.t list
     ; sandbox : Sandbox_config.t Action_builder.t
     ; env : Env.t Action_builder.t
     ; enabled_if : (Expander.t * Blang.t) list
@@ -19,12 +17,10 @@ module Spec = struct
     }
 
   let make_empty ~test_name_alias =
-    { loc = Loc.none
-    ; test_name_alias
+    { test_name_alias
     ; extra_aliases = Alias.Name.Set.empty
     ; enabled_if = []
     ; locks = Action_builder.return Path.Set.empty
-    ; deps = []
     ; sandbox = Action_builder.return Sandbox_config.needs_sandboxing
     ; env = Action_builder.return Env.empty
     ; packages = Package.Name.Set.empty
@@ -59,9 +55,7 @@ let test_rule
       ~dir
       ({ test_name_alias
        ; extra_aliases
-       ; loc
        ; enabled_if
-       ; deps
        ; locks
        ; sandbox
        ; env
@@ -82,14 +76,17 @@ let test_rule
   let alias = Alias.make ~dir test_name_alias in
   let add_extra_aliases_deps () =
     Memo.parallel_iter extra_aliases ~f:(fun extra_alias ->
-      Rules.Produce.Alias.add_deps ~loc extra_alias (Action_builder.dep (Dep.alias alias)))
+      Rules.Produce.Alias.add_deps
+        ~loc:Loc.none
+        extra_alias
+        (Action_builder.dep (Dep.alias alias)))
   in
   match test with
   | Error (Missing_run_t test) ->
     (* We error out on invalid tests even if they are disabled. *)
     let* () = add_extra_aliases_deps () in
     Action_builder.fail { fail = (fun () -> missing_run_t test) }
-    |> Alias_rules.add sctx ~aliases:[ alias ] ~loc
+    |> Alias_rules.add sctx ~aliases:[ alias ] ~loc:Loc.none
   | Ok test ->
     (* enabled_if controls whether this test is included in @runtest (and other aliases),
        but the test can always be run explicitly via its own alias. *)
@@ -120,12 +117,11 @@ let test_rule
        Cram_exec.make_script ~src:(Path.build script) ~script:script_sh ~conflict_markers
        |> Action.Full.make)
       |> Action_builder.with_file_targets ~file_targets:[ script_sh ]
-      |> Super_context.add_rule sctx ~dir ~loc
+      |> Super_context.add_rule sctx ~dir ~loc:Loc.none
     in
     let* () =
       (let open Action_builder.O in
-       let+ () = Action_builder.all_unit deps
-       and+ () = Action_builder.path (Path.build script_sh)
+       let+ () = Action_builder.path (Path.build script_sh)
        and+ () =
          match test with
          | File _ -> Action_builder.return ()
@@ -158,9 +154,9 @@ let test_rule
        |> Action.Full.make ~locks ~sandbox
        |> Action.Full.add_env env)
       |> Action_builder.with_file_targets ~file_targets:[ output ]
-      |> Super_context.add_rule sctx ~dir ~loc
+      |> Super_context.add_rule sctx ~dir ~loc:Loc.none
     in
-    Alias_rules.add sctx ~aliases:[ alias ] ~loc
+    Alias_rules.add sctx ~aliases:[ alias ] ~loc:Loc.none
     @@
     let open Action_builder.O in
     let+ () = List.map ~f:Path.build [ script; output ] |> Action_builder.paths in
@@ -274,9 +270,9 @@ let spec_for_test ~stanzas ~dune_version test =
         | false -> Memo.return (runtest_alias, acc)
         | true ->
           let+ { expander; deps } = Memo.Lazy.force prepared in
-          let deps, sandbox, env =
+          let sandbox, env =
             match deps with
-            | None -> acc.deps, acc.sandbox, acc.env
+            | None -> acc.sandbox, acc.env
             | Some (sandbox, env) ->
               let sandbox =
                 let open Action_builder.O in
@@ -290,7 +286,7 @@ let spec_for_test ~stanzas ~dune_version test =
                 and+ env in
                 Install.Roots.extend_env_concat_path_vars acc env
               in
-              acc.deps, sandbox, env
+              sandbox, env
           in
           let locks =
             let open Action_builder.O in
@@ -366,10 +362,8 @@ let spec_for_test ~stanzas ~dune_version test =
               not (List.mem more_current_scripts x ~equal:Path.equal))
           in
           ( runtest_alias
-          , { acc with
-              enabled_if
+          , { Spec.enabled_if
             ; locks
-            ; deps
             ; test_name_alias
             ; extra_aliases
             ; packages

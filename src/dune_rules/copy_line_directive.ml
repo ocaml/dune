@@ -46,11 +46,10 @@ module DB = struct
       |> Path.Build.Map.map ~f:(List.sort ~compare:Path.Build.compare)
   ;;
 
-  let set readers ~src ~dst =
+  let update readers ~src ~dst =
     let t = Lazy.force t in
-    let _, src = Path.Build.split_sandbox_root src in
-    needs_dumping := true;
     let link ~src ~dst =
+      needs_dumping := true;
       Path.Build.Table.set t dst src;
       if Path.Build.Table.mem t src then Table.Multi.cons readers src dst
     in
@@ -62,9 +61,18 @@ module DB = struct
        Table.remove readers dst;
        let previous = Path.Build.Table.find_exn t dst in
        List.iter copies ~f:(fun copy ->
-         if Path.Build.equal (Path.Build.Table.find_exn t copy) dst
-         then link ~src:previous ~dst:copy));
-    link ~src ~dst
+         match Path.Build.Table.find t copy with
+         | Some path when Path.Build.equal path dst -> link ~src:previous ~dst:copy
+         | None | Some _ -> ()));
+    match src with
+    | None ->
+      if Path.Build.Table.mem t dst
+      then (
+        needs_dumping := true;
+        Path.Build.Table.remove t dst)
+    | Some src ->
+      let _, src = Path.Build.split_sandbox_root src in
+      link ~src ~dst
   ;;
 
   let is_target { Targets.Validated.root; files; dirs } path =
@@ -92,11 +100,17 @@ module DB = struct
     let temps, readers = build_copies () in
     match Path.Build.split_sandbox_root dst, metadata.purpose with
     | (Some _, path), Build_job (Some targets) ->
-      let src = Path.Build.Table.find temps src |> Option.value ~default:src in
+      let src =
+        Option.map src ~f:(fun src ->
+          Path.Build.Table.find temps src |> Option.value ~default:src)
+      in
       if is_target targets path
-      then set readers ~src ~dst:path
-      else Path.Build.Table.set temps dst src
-    | (_, dst), _ -> set readers ~src ~dst
+      then update readers ~src ~dst:path
+      else (
+        match src with
+        | None -> Path.Build.Table.remove temps dst
+        | Some src -> Path.Build.Table.set temps dst src)
+    | (_, dst), _ -> update readers ~src ~dst
   ;;
 end
 
@@ -136,13 +150,32 @@ module Spec = struct
         output_string oc (line_directive ~filename:(Path.to_string fn) ~line_number:1);
         Io.copy_channels ic oc));
     (match merlin, src with
-     | Yes, In_build_dir src -> DB.record ectx ~src ~dst
+     | Yes, In_build_dir src -> DB.record ectx ~src:(Some src) ~dst
      | No, _ | Yes, (External _ | In_source_tree _) -> ());
     Fiber.return ()
   ;;
 end
 
 module A = Action_ext.Make (Spec)
+
+module Forget = Action_ext.Make (struct
+    type ('path, 'target) t = 'target
+
+    let name = "forget-copy-line-directive"
+    let version = 1
+    let runs_process = false
+    let can_run_in_action_runner = false
+    let is_useful_to_memoize = false
+    let bimap dst _ target = target dst
+    let encode dst _ target = target dst
+
+    let action dst ~ectx ~eenv:_ =
+      DB.record ectx ~src:None ~dst;
+      Fiber.return ()
+    ;;
+  end)
+
+let forget = Forget.action
 
 let action (context : Context.t) ~src ~dst =
   A.action (src, dst, if Context.merlin context then Spec.Yes else No) |> Action.Full.make

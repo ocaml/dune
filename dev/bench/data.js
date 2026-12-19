@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797646630616,
+  "lastUpdate": 1797649078885,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -736164,6 +736164,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.228355151886667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "371f8bd648c604527dc9f70ac8c314852787fb4e",
+          "message": "refactor(dune_scheduler): inline with_retry_fd into Async_io.connect (#18171)\n\nBuilds on #18168.\n\n`with_retry_fd` is only used by `connect` and wraps `Unix.Unix_error`\nvalues into an intermediate `Error (`Unix ...)` solely for `connect` to\nimmediately unwrap and re-box them. Inline it into `connect` and extract\n`await_connect`.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T10:47:19+08:00",
+          "tree_id": "42013f6aeefb5c510a8ffa6be335e614141d722a",
+          "url": "https://github.com/ocaml/dune/commit/371f8bd648c604527dc9f70ac8c314852787fb4e"
+        },
+        "date": 1797648600959,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.8411260143933332,
             "unit": "seconds"
           }
         ]

@@ -1,28 +1,63 @@
+open Stdune
 module Scheduler = Dune_scheduler.Scheduler
 module Sexp = Dune_rules_plugin.Sexp
 
 module Plugin =
   Dune_rules_plugin.Make (Rpc.Private.Fiber) (Rpc.Csexp_rpc.Session) (Rpc.Client)
 
+let atom = Sexp.atom
+let list xs = Sexp.List xs
+
+let parse_sexps str =
+  Sexp.Parser.parse_string ~fname:"plugin/dune_rules/main.ml" ~mode:Many str
+  |> List.map ~f:Sexp.Ast.remove_locs
+;;
+
+let parse_args decoder args =
+  let ast = Sexp.Ast.List (Loc.none, List.map args ~f:(Sexp.Ast.add_loc ~loc:Loc.none)) in
+  Sexp.Decoder.parse decoder Univ_map.empty ast
+;;
+
+let bash_n_fields =
+  parse_sexps
+    {|
+(alias runtest)
+(action (run %{bin:bash} -n %{deps}))
+|}
+;;
+
 let shellcheck_fields =
-  Sexp.Parser.parse_string
-    ~fname:"shellcheck_rules.ml"
-    ~mode:Many
+  parse_sexps
     {|
 (alias runtest)
 (enabled_if %{bin-available:shellcheck})
 (action (run %{bin:shellcheck} -s bash %{deps}))
 |}
-  |> List.map Sexp.Ast.remove_locs
 ;;
 
-let rules = function
-  | [] -> invalid_arg "Expected (plugin.shellcheck <script> ...)"
-  | scripts ->
-    [ Sexp.List
-        (Sexp.atom "rule" :: List (Sexp.atom "deps" :: scripts) :: shellcheck_fields)
+let check_sh scripts =
+  let scripts = Nonempty_list.to_list scripts in
+  let bash_rules =
+    List.map scripts ~f:(fun script ->
+      list (atom "rule" :: list [ atom "deps"; atom script ] :: bash_n_fields))
+  in
+  let shellcheck_rule =
+    list
+      (atom "rule" :: list (atom "deps" :: List.map scripts ~f:atom) :: shellcheck_fields)
+  in
+  bash_rules @ [ shellcheck_rule ]
+;;
+
+let decode_command =
+  let open Sexp.Decoder in
+  sum
+    [ ( "check-sh"
+      , let+ scripts = repeat1 string in
+        check_sh scripts )
     ]
 ;;
+
+let rules args = parse_args decode_command args
 
 let () =
   let where =

@@ -377,6 +377,81 @@ let tool_group_tools (group : Workspace.Tool_group.t) =
     Option.some_if (List.mem selected name ~equal:Package_name.equal) name)
 ;;
 
+(* Returns a version constraint accepting (almost) all versions whose prefix is
+   the given version. This allows alternative distributions of packages to be
+   chosen, such as choosing "ocamlformat.0.26.2+binary" when .ocamlformat
+   contains "version=0.26.2". *)
+let relaxed_version_constraint version =
+  let open Dune_lang in
+  let min_version = Package_version.to_string version in
+  (* The goal here is to add a suffix to [min_version] to construct a version
+     number higher than than any version number likely to appear with
+     [min_version] as a prefix. "_" is the highest ascii symbol that can appear
+     in version numbers, excluding "~" which has a special meaning. It's
+     conceivable that one or two consecutive "_" characters may be used in a
+     version, so this appends "___" to [min_version].
+
+     Read more at: https://opam.ocaml.org/doc/Manual.html#Version-ordering
+  *)
+  let max_version = min_version ^ "___MAX_VERSION" in
+  Package_constraint.And
+    [ Package_constraint.Uop
+        (Relop.Gte, Package_constraint.Value.String_literal min_version)
+    ; Package_constraint.Uop
+        (Relop.Lte, Package_constraint.Value.String_literal max_version)
+    ]
+;;
+
+(* The tool group of a builtin dev tool, when the workspace does not declare
+   one with the same name. Dev tools that must be built with the project's
+   compiler inherit the default context. *)
+let builtin_tool_group (workspace : Workspace.t) dev_tool =
+  let name = Dev_tool.tool_name dev_tool in
+  let constraint_ =
+    match (dev_tool : Dev_tool.t) with
+    | Ocamlformat ->
+      Ocamlformat.version_of_current_project's_ocamlformat_config ()
+      |> Option.map ~f:relaxed_version_constraint
+    | _ -> None
+  in
+  { Workspace.Tool_group.loc = Loc.none
+  ; name = { implicit = true; loc = Loc.none; name }
+  ; tools =
+      [ ( Loc.none
+        , { Dune_lang.Package_dependency.name = Dev_tool.package_name dev_tool
+          ; constraint_
+          } )
+      ]
+  ; executables = [ Loc.none, Dev_tool.exe_name dev_tool ]
+  ; lock_dir =
+      (match Dev_tool.needs_to_build_with_same_compiler_as_project dev_tool with
+       | true ->
+         Inherit { context = Loc.none, Context_name.default; shared_packages = None }
+       | false ->
+         Lock_dir
+           (tool_external_lock_dir name |> Path.external_ |> Workspace.lock_dir workspace))
+  }
+;;
+
+let tool_groups () =
+  let+ workspace = Workspace.workspace () in
+  let builtins = List.map Dev_tool.all ~f:(builtin_tool_group workspace) in
+  workspace.tool_groups
+  @ List.filter builtins ~f:(fun builtin ->
+    not
+      (List.exists workspace.tool_groups ~f:(fun group ->
+         Tool_name.equal
+           (Workspace.Tool_group.name builtin)
+           (Workspace.Tool_group.name group))))
+;;
+
+let dev_tool_group dev_tool =
+  let name = Dev_tool.tool_name dev_tool in
+  let+ groups = tool_groups () in
+  List.find_exn groups ~f:(fun group ->
+    Tool_name.equal (Workspace.Tool_group.name group) name)
+;;
+
 let lock_dirs_of_workspace (workspace : Workspace.t) =
   let module Set = Path.Source.Set in
   let+ lock_dirs_from_ctx =

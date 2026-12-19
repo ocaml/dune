@@ -1,4 +1,4 @@
-Test that adding constraints to ocamllsp via `lock_dir` works.
+Test that adding constraints to ocamllsp via its tool group works.
 
   $ mkrepo
   $ mk_ocaml 5.2.0
@@ -17,16 +17,18 @@ Test that adding constraints to ocamllsp via `lock_dir` works.
 
   $ make_named_package_project foo 3.21 "(ocaml (= 5.2.0))"
 
-Add ocamlbuild 0.0.2 as a constraint to make sure the constraint field makes the solver pick the correct version
+Add ocamlbuild 0.0.2 as a constraint to make sure the solver picks the correct
+version, with the group solved on its own:
 
   $ cat > dune-workspace << EOF
-  > (lang dune 3.20)
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
   > (pkg enabled)
-  > (lock_dir
-  >  (path "${dev_tool_lock_dir}")
-  >  (constraints
-  >   (ocamlbuild (= 0.0.2)))
-  >  (repositories mock))
+  > (tool_group
+  >  (name ocaml-lsp-server)
+  >  (tools ocaml-lsp-server (ocamlbuild (= 0.0.2)))
+  >  (executables ocamllsp)
+  >  (lock_dir (repositories mock)))
   > (lock_dir
   >  (repositories mock))
   > (repository
@@ -34,7 +36,29 @@ Add ocamlbuild 0.0.2 as a constraint to make sure the constraint field makes the
   >  (url "file://$(pwd)/mock-opam-repository"))
   > EOF
 
-Installing ocamllsp picks the right version of ocamlbuild
+  $ dune tools install ocamllsp
+  Solution for _build/.dev-tools.locks/ocaml-lsp-server:
+  - ocaml-lsp-server.0.0.1
+  - ocamlbuild.0.0.2
+
+Same with the group inheriting the default context, so that it is solved with
+the project's compiler:
+
+  $ cat > dune-workspace << EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (tool_group
+  >  (name ocaml-lsp-server)
+  >  (tools ocaml-lsp-server (ocamlbuild (= 0.0.2)))
+  >  (executables ocamllsp)
+  >  (inherit (context default)))
+  > (lock_dir
+  >  (repositories mock))
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > EOF
 
   $ dune tools install ocamllsp
   Solution for _build/.dev-tools.locks/ocaml-lsp-server:

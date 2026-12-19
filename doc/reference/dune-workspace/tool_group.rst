@@ -31,6 +31,11 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
       not be declared in any other group. Otherwise a package may be declared
       at most once per inherited context.
 
+   .. describe:: (executables <string> ...)
+
+      Optional. The executables provided by the tools, runnable via ``dune tools
+      exec <executable>``, locking and building the group first if needed.
+
    At most one of ``lock_dir`` or ``inherit`` may be given. Without either,
    the group behaves as with an empty ``(lock_dir)``.
 
@@ -75,6 +80,7 @@ Example:
    (tool_group
     (name dev)
     (tools (ocaml-lsp-server (>= 1.27.0)) utop)
+    (executables ocamllsp utop)
     (inherit
      (context default)
      (shared_packages ppxlib)))
@@ -86,5 +92,7 @@ With this workspace:
 - ``dune tools install odig`` installs the first group, named after its only
   tool.
 - ``dune tools install`` installs all three groups.
+- ``dune tools exec utop`` locks and builds the ``dev`` group if needed, then
+  runs ``utop``.
 - ``eval $(dune tools env)`` puts all their executables in ``PATH``. A group
   inheriting a context other than ``default`` would be left out.

@@ -30,6 +30,7 @@ Changing a tool group after locking it makes its lock dir out of sync.
   >  (lock_dir (repositories mock)))
   > (tool_group
   >  (tools (ocaml-lsp-server (= $1)))
+  >  (executables ocamllsp)
   >  (lock_dir (repositories mock)))
   > EOF
   > }
@@ -68,10 +69,11 @@ prevents running tools:
   Solution for _build/.dev-tools.locks/foo:
   - foo.2
   $ dune exec foo
-  File "dune-workspace", lines 9-11, characters 0-78:
+  File "dune-workspace", lines 9-12, characters 0-102:
    9 | (tool_group
   10 |  (tools (ocaml-lsp-server (= 2)))
-  11 |  (lock_dir (repositories mock)))
+  11 |  (executables ocamllsp)
+  12 |  (lock_dir (repositories mock)))
   Error: The lock dir is not in sync with the tool group "ocaml-lsp-server"
   Hint: run dune tools install ocaml-lsp-server
   [1]

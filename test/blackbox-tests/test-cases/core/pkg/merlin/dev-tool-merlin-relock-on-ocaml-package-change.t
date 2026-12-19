@@ -30,7 +30,6 @@ Check whether the existing tool lock is reused on a second invocation.
   $ run_merlin
   no-compiler
   $ test -e "$dev_tool_lock_dir/relock-sentinel"
-  [1]
 
 Changing only the project compiler's recipe does not make it visible to Merlin.
 

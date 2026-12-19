@@ -1,16 +1,10 @@
 open Import
-
-(* The implementation of recursive aliases in [dune_rules] differs from that in
-   [dune_engine] (see [Action_builder.Alias_rec.dep_on_alias_rec]) because:
-
-   - the engine only traverses directories that exist in the source tree;
-   - melange target directories (that don't exist in source) may have
-     runtime_deps rules created under them; in this case, dune needs to
-     traverse allowed build-only sub-directories. *)
-
 module Alias_status = Alias_builder.Alias_status
 module Alias_build_info = Alias_builder.Alias_build_info
 
+(* A [melange.emit] target directory need not exist in the source tree, yet
+   [runtime_deps] attach aliases to it, so the source tree traversal below
+   would miss it. *)
 module In_melange_target_dir = struct
   let dep_on_alias_rec =
     let rec fold dir ~f =

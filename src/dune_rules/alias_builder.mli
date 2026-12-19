@@ -24,8 +24,6 @@ module Alias_build_info : sig
 end
 
 module Alias_rec (_ : sig
-    (* This API isn't fully baked yet. We might move it to the rules *)
-
     (** [traverse dir ~f] traverses [dir] and evaluates [f] for every directory.
         Returns [Defined] if [f] returned [Defined] at least once. [Not_defined]
         otherwise. *)

@@ -20,4 +20,4 @@ val choose_for_filename_default_to_tar : string -> t
 (** [extract t ~archive ~target] uses the archive driver [t] to extract the
     archive at [archive] into the directory at [target], creating the directory
     if it doesn't already exist. *)
-val extract : t -> archive:Path.t -> target:Path.t -> (unit, unit) result Fiber.t
+val extract : t -> archive:Path.t -> target:Path.t -> unit Fiber.t

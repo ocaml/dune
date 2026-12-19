@@ -170,15 +170,12 @@ let load_repo ~state ~refresh ~no_sync = function
          match result with
          | Error error -> User_error.raise [ Pp.text (fetch_error error) ]
          | Ok () ->
-           let+ extract_result =
+           let+ () =
              Archive_driver.extract Archive_driver.tar ~archive ~target:unpacked
            in
-           (match extract_result with
-            | Error () -> User_error.raise [ Pp.text "could not extract opam index" ]
-            | Ok () ->
-              Path.rm_rf ~chmod:true ~allow_external:true cached;
-              Fpath.rename_exn (Path.to_string unpacked) (Path.to_string cached);
-              Opam_repo.of_opam_repo_dir_path Loc.none cached)))
+           Path.rm_rf ~chmod:true ~allow_external:true cached;
+           Fpath.rename_exn (Path.to_string unpacked) (Path.to_string cached);
+           Opam_repo.of_opam_repo_dir_path Loc.none cached))
 ;;
 
 let report_gap gaps name reason =
@@ -293,10 +290,8 @@ let unpack ~temp ~official releases checksum =
            Archive_driver.choose_for_filename (OpamUrl.base_url url))
          |> Option.value ~default:Archive_driver.tar
        in
-       let+ result = Archive_driver.extract driver ~archive ~target in
-       (match result with
-        | Ok () -> Ok target
-        | Error () -> Error "could not extract archive"))
+       let+ () = Archive_driver.extract driver ~archive ~target in
+       Ok target)
 ;;
 
 let find_cached { output; done_dir; by_checksum; _ } ~checksum_str =

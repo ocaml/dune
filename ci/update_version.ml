@@ -66,26 +66,19 @@ let select_variant variant content =
 let () =
   let variant, filename =
     match Sys.argv with
-    | [| _; filename |] -> None, filename
-    | [| _; "--variant"; "pr"; filename |] -> Some Pr, filename
-    | [| _; "--variant"; "main"; filename |] -> Some Main, filename
-    | _ ->
-      User_error.raise [ Pp.text "Usage: update_version.exe [--variant pr|main] FILE" ]
+    | [| _; "--variant"; "pr"; filename |] -> Pr, filename
+    | [| _; "--variant"; "main"; filename |] -> Main, filename
+    | _ -> User_error.raise [ Pp.text "Usage: update_version.exe --variant pr|main FILE" ]
   in
   let filepath = Path.of_filename_relative_to_initial_cwd filename in
   let content = Io.read_file_exn filepath in
   let major, minor = Dune_rpc.Private.Version.latest in
   let version_string = sprintf "%d.%d.0" major minor in
   let content = Re.replace_string version ~by:version_string content in
-  match variant with
-  | None ->
-    Printf.printf "# This file is auto-generated. Edit %s instead\n" filename;
-    Printf.printf "%s" content
-  | Some variant ->
-    Printf.printf
-      "# This file is auto-generated from %s (%s variant). Edit %s instead\n"
-      filename
-      (variant_name variant)
-      filename;
-    Printf.printf "%s" (select_variant variant content)
+  Printf.printf
+    "# This file is auto-generated from %s (%s variant). Edit %s instead\n"
+    filename
+    (variant_name variant)
+    filename;
+  Printf.printf "%s" (select_variant variant content)
 ;;

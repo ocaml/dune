@@ -1,17 +1,4 @@
 (rule
- (deps bench.yml.in)
- (target bench.yml.gen)
- (action
-  (with-stdout-to
-   %{target}
-   (run ../../ci/update_version.exe bench.yml.in))))
-
-(rule
- (aliases runtest)
- (action
-  (diff bench.yml bench.yml.gen)))
-
-(rule
  (deps workflow.yml.in)
  (target workflow.yml.gen)
  (action

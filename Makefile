@@ -122,6 +122,9 @@ test-rocq-native: $(BIN)
 test-melange: $(BIN)
 	$(BIN) build @runtest-melange
 
+test-ocamlformat: $(BIN)
+	$(BIN) build @runtest-ocamlformat
+
 test-odoc: $(BIN)
 	$(BIN) build @runtest-odoc
 

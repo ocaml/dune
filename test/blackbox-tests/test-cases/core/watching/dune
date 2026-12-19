@@ -3,10 +3,6 @@
   (binaries ../../../utils/action_plugin_helper.exe)))
 
 (cram
- (applies_to fmt-test.t rpc-relative-paths.t)
- (deps %{bin:ocamlformat}))
-
-(cram
  ;; see https://github.com/ocaml/dune/pull/4728
  (enabled_if
   (<> "macosx" %{ocaml-config:system}))

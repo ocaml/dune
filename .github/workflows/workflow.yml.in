@@ -269,6 +269,8 @@ jobs:
             run: nix develop -i -s CI true .#melange -c make test-melange
           - name: Js_of_ocaml Tests
             run: nix develop -i -s CI true .#js -c make test-js
+          - name: ocamlformat Tests
+            run: nix develop -i -s CI true .#ocamlformat -c make test-ocamlformat
           - name: odoc Tests
             run: nix develop -i -s CI true .#odoc -c make test-odoc
           - name: Menhir Tests

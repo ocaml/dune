@@ -17,11 +17,10 @@ module Options = struct
       (* whether to include the dependencies of modules generated from [rule] stanzas *)
     ; with_origin_deps_expanded : bool
       (* whether to include the expanded dependencies of modules generated from [rule] stanzas *)
+    ; sanitize_for_tests : bool
+      (* whether to sanitize absolute paths of workspace items, and their UIDs, to
+         ensure reproducible tests *)
     }
-
-  (* whether to sanitize absolute paths of workspace items, and their UIDs, to
-     ensure reproducible tests *)
-  let sanitize_for_tests = ref false
 
   let arg_with_deps =
     let open Arg in
@@ -102,18 +101,18 @@ module Options = struct
   let arg : t Term.t =
     let+ with_deps = arg_with_deps
     and+ with_pps = arg_with_pps
-    and+ sanitize_for_tests_value = arg_sanitize_for_tests
+    and+ sanitize_for_tests = arg_sanitize_for_tests
     and+ no_recursive = arg_no_recursive
     and+ split_public_names = arg_split_public_names
     and+ with_origin_deps = arg_with_origin_deps
     and+ with_origin_deps_expanded = arg_with_origin_deps_expanded in
-    sanitize_for_tests := sanitize_for_tests_value;
     { with_deps
     ; with_pps
     ; no_recursive
     ; split_public_names
     ; with_origin_deps
     ; with_origin_deps_expanded
+    ; sanitize_for_tests
     }
   ;;
 end
@@ -441,8 +440,8 @@ module Sanitize_for_tests = struct
 
     (* Sanitizes a workspace description when options ask to do so, or performs
        no change at all otherwise *)
-    let sanitize ~findlib_paths items =
-      if !Options.sanitize_for_tests then really_sanitize ~findlib_paths items else items
+    let sanitize ~sanitize_for_tests ~findlib_paths items =
+      if sanitize_for_tests then really_sanitize ~findlib_paths items else items
     ;;
   end
 end
@@ -792,16 +791,10 @@ module Crawl = struct
   ;;
 
   (* Builds a workspace description for the provided dune setup and context *)
-  let workspace
-        options
-        ({ Dune_rules.Main.contexts = _; scontexts } : Dune_rules.Main.build_system)
-        (context : Context.t)
-        dirs
-    : Descr.Workspace.t Memo.t
-    =
+  let workspace options sctx dirs : Descr.Workspace.t Memo.t =
     let { Options.no_recursive; _ } = options in
+    let context = Super_context.context sctx in
     let context_name = Context.name context in
-    let sctx = Context_name.Map.find_exn scontexts context_name in
     let open Memo.O in
     let* dune_files =
       Dune_load.dune_files context_name
@@ -864,7 +857,7 @@ let find_dir common dir =
   then
     User_error.raise
       [ Pp.textf "File exists, but is not a directory: %s" (Path.to_string s) ];
-  Memo.return p
+  p
 ;;
 
 let term : unit Term.t =
@@ -883,42 +876,25 @@ let term : unit Term.t =
                 considered."))
   and+ context_name = Common.context_arg ~doc:(Some "Build context to use.")
   and+ format = Describe_format.arg
-  and+ lang = Lang.arg
+  and+ _lang = Lang.arg
   and+ options = Options.arg in
   let dirs =
-    let args = "workspace" :: what in
-    let parse =
-      Dune_lang.Syntax.set Stanza.syntax (Active lang)
-      @@
-      let open Dune_lang.Decoder in
-      fields
-      @@ field "workspace"
-      @@ let+ dirs = repeat string in
-         (* [None] means that all directories should be accepted,
-            whereas [Some l] means that only the directories in the
-            list [l] should be accepted. The checks on whether the
-            paths exist and whether they are directories are performed
-            later in the [describe] function. *)
-         let dirs = if List.is_empty dirs then None else Some dirs in
-         dirs
-    in
-    let ast =
-      Dune_lang.Ast.add_loc
-        ~loc:Loc.none
-        (List (List.map args ~f:Dune_lang.atom_or_quoted_string))
-    in
-    Dune_lang.Decoder.parse parse Univ_map.empty ast
+    match what with
+    | [] -> None
+    | _ :: _ -> Some what
   in
-  Build.describe builder ~context_name (fun common setup super_context ->
+  Build.describe builder ~context_name (fun common _setup super_context ->
     let open Memo.O in
     let context = Super_context.context super_context in
     let* findlib_paths = Context.findlib_paths context in
     (* prefix directories with the workspace root, so that the
        command also works correctly when it is run from a
        subdirectory *)
-    Memo.Option.map dirs ~f:(Memo.List.map ~f:(find_dir common))
-    >>= Crawl.workspace options setup context
-    >>| Sanitize_for_tests.Workspace.sanitize ~findlib_paths
+    let dirs = Option.map dirs ~f:(List.map ~f:(find_dir common)) in
+    Crawl.workspace options super_context dirs
+    >>| Sanitize_for_tests.Workspace.sanitize
+          ~sanitize_for_tests:options.sanitize_for_tests
+          ~findlib_paths
     >>| Descr.Workspace.to_dyn options
     >>| Describe_format.print_dyn format)
 ;;

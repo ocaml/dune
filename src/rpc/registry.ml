@@ -17,6 +17,15 @@ let cleanup t =
     t.path <- None
 ;;
 
+let normalize_root root =
+  if Filename.is_relative root
+  then
+    Path.External.relative (Path.External.cwd ()) root
+    |> Path.External.normalize
+    |> Path.External.to_string
+  else root
+;;
+
 let normalize_where = function
   | `Ip _ as where -> where
   | `Unix path ->
@@ -37,7 +46,8 @@ let register t =
           if Sys.win32 then Pid.of_int_exn (windows_process_id ()) else Pid.me ()
         in
         let where = normalize_where t.where in
-        Dune_rpc.Registry.Dune.create ~where ~root:t.root ~pid
+        let root = normalize_root t.root in
+        Dune_rpc.Registry.Dune.create ~where ~root ~pid
       in
       Dune_rpc.Registry.Config.register registry_config dune
     in

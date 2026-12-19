@@ -183,16 +183,17 @@ let%expect_test "turn on dune watch and wait until the connection is listed" =
     match dune with
     | None -> printfn "[FAILURE] unable to find connection"
     | Some dune ->
-      let root = Registry.Dune.root dune in
+      let cwd = Sys.getcwd () in
+      let scrub s =
+        match String.drop_prefix s ~prefix:cwd with
+        | None -> s
+        | Some s -> "$CWD" ^ s
+      in
+      let root = Registry.Dune.root dune |> scrub in
       let where =
         match Registry.Dune.where dune with
         | `Ip (host, port) -> `Ip (host, port)
-        | `Unix path ->
-          let cwd = Sys.getcwd () in
-          `Unix
-            (match String.drop_prefix path ~prefix:cwd with
-             | None -> path
-             | Some s -> "$CWD" ^ s)
+        | `Unix path -> `Unix (scrub path)
       in
       printfn "[PASS] found %s at %s" root (Where.to_string where)
   in
@@ -200,7 +201,7 @@ let%expect_test "turn on dune watch and wait until the connection is listed" =
   [%expect
     {|
     $PATH/dune build --root . --passive-watch-mode returned 130
-    [PASS] found . at unix:path=%24CWD/_build/.rpc/dune |}]
+    [PASS] found $CWD at unix:path=%24CWD/_build/.rpc/dune |}]
 ;;
 
 let%expect_test "poll ignores temporary dot-hash files in the registry directory" =
@@ -274,6 +275,6 @@ let%expect_test "Rpc.Registry.register with relative roots" =
   run case;
   [%expect
     {|
-    . -> .
-    subproj -> subproj |}]
+    . -> $CWD
+    subproj -> $CWD/subproj |}]
 ;;

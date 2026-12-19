@@ -50,7 +50,7 @@ registry PID bug can cause the two servers to reuse a registry filename.
   >     ); do sleep 0.01; done' sh "$1"
   > }
   $ cd a
-  $ native_root=$(cygpath -m "$PWD")
+  $ native_root=$(cygpath -w "$PWD")
   $ dune build --root="$native_root" --passive-watch-mode \
   >   > .#dune-output 2>&1 &
   $ A_PID=$!
@@ -59,7 +59,7 @@ registry PID bug can cause the two servers to reuse a registry filename.
   >   grep -Eq '^tcp:host=127\.0\.0\.1,port=[1-9][0-9]*$' _build/.rpc/dune &&
   >   grep -Fq -- "$endpoint_a)" "$XDG_RUNTIME_DIR"/dune/rpc/* && A_READY=1
   $ cd ../b
-  $ native_root=$(cygpath -m "$PWD")
+  $ native_root=$(cygpath -w "$PWD")
   $ dune build --root="$native_root" --passive-watch-mode \
   >   > .#dune-output 2>&1 &
   $ B_PID=$!

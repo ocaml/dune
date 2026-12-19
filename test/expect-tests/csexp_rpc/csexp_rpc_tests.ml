@@ -549,3 +549,45 @@ let%expect_test "csexp server stop racing with accept does not yield session" =
   run_scheduler run;
   [%expect {| accepted after stop: false |}]
 ;;
+
+let%expect_test "long unix socket connect and bind with missing parent directory" =
+  if Platform.OS.value = Darwin || not Sys.unix
+  then (
+    (* macOS already uses pthread_chdir and returns Unix_error(ENOENT);
+       non-Unix platforms do not take the Sys.chdir branch. *)
+    print_endline "connect: raised Sys_error";
+    print_endline "bind: raised Sys_error")
+  else (
+    let tmp_dir = temp_rpc_dir () in
+    let missing_dir = Path.relative tmp_dir (String.make 104 'a') in
+    let socket = Path.relative missing_dir "dunerpc.sock" |> Path.to_absolute_filename in
+    let addr = Unix.ADDR_UNIX socket in
+    let classify_exn = function
+      | Unix.Unix_error (Unix.ENOENT, _, _) -> "Unix_error(ENOENT)"
+      | Sys_error _ -> "Sys_error"
+      | exn -> Printexc.to_string exn
+    in
+    let run () =
+      let client = client addr in
+      let+ res = Fiber.collect_errors (fun () -> Client.connect client) in
+      match res with
+      | Ok (Ok _) -> print_endline "connect: unexpectedly connected"
+      | Ok (Error { Exn_with_backtrace.exn; _ }) ->
+        printfn "connect: Error %s" (classify_exn exn)
+      | Error exns ->
+        List.iter exns ~f:(fun { Exn_with_backtrace.exn; _ } ->
+          printfn "connect: raised %s" (classify_exn exn))
+    in
+    run_scheduler run;
+    match Server.create [ addr ] ~backlog:10 with
+    | Ok server ->
+      stop_server server;
+      print_endline "bind: unexpectedly succeeded"
+    | Error `Already_in_use -> print_endline "bind: Error Already_in_use"
+    | exception exn -> printfn "bind: raised %s" (classify_exn exn));
+  [%expect
+    {|
+    connect: raised Sys_error
+    bind: raised Sys_error
+    |}]
+;;

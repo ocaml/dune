@@ -46,6 +46,7 @@
   dune_engine
   dune_rpc_impl
   dune_scheduler
+  dune_util
   stdune
   rpc
   fiber

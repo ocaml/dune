@@ -1,0 +1,6 @@
+(library
+ (name xdg_tests)
+ (inline_tests)
+ (libraries xdg)
+ (preprocess
+  (pps ppx_expect)))

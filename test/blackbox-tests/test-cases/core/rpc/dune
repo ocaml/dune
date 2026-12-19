@@ -1,4 +1,12 @@
 (cram
- (applies_to rpc-client-errors.t)
+ (applies_to rpc-client-errors.t rpc-status-errors.t)
  (enabled_if
   (<> %{ocaml-config:system} win)))
+
+(cram
+ (applies_to rpc-long-socket-missing-dir.t)
+ (enabled_if
+  (and
+   (<> %{ocaml-config:system} win)
+   (<> %{os_type} Win32)
+   (<> %{system} macosx))))

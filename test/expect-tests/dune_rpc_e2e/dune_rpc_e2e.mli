@@ -15,3 +15,10 @@ val run_client
 
 val run : (unit -> 'a Fiber.t) -> 'a
 val wait_for_file : string -> unit Fiber.t
+val sleep : float -> unit Fiber.t
+
+val run_rpc_build_and_disconnect
+  :  target:string
+  -> ready_file:string
+  -> cancelled_file:string
+  -> unit Fiber.t

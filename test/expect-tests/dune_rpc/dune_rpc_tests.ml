@@ -810,3 +810,313 @@ let%expect_test "Rpc.Client reports Connection_dead when writing to a closed ses
   print_endline result;
   [%expect {| Connection_dead |}]
 ;;
+
+let%expect_test "Response.Error.sexp handles Connection_dead" =
+  let response = Conv.record Response.fields in
+  let id = Id.make (Atom "request") in
+  let error =
+    Response.Error.create
+      ~kind:Connection_dead
+      ~message:"upstream connection dead"
+      ~payload:(Sexp.Atom "details")
+      ()
+  in
+  (match Conv.to_sexp response (id, Error error) with
+   | sexp ->
+     print_endline (Sexp.to_string sexp);
+     (match Conv.of_sexp response ~version:(3, 0) sexp with
+      | Ok (_, Error decoded) ->
+        print_endline (Dyn.to_string (Response.Error.to_dyn decoded))
+      | Ok (_, Ok _) -> print_endline "unexpected ok"
+      | Error err -> print_endline (Dyn.to_string (Conv.dyn_of_error err)))
+   | exception Code_error.E e -> printfn "raised Code_error: %s" e.message);
+  [%expect {| raised Code_error: enum does not include this value |}]
+;;
+
+let%expect_test "server request handler raising Connection_dead" =
+  let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
+  let handler =
+    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    Handler.implement_request rpc decl (fun _ x ->
+      if x = 0
+      then
+        raise
+          (Response.Error.E
+             (Response.Error.create
+                ~kind:Connection_dead
+                ~message:"upstream connection dead"
+                ()))
+      else Fiber.return (x + x));
+    rpc
+  in
+  let witness = Decl.Request.witness decl in
+  let client client =
+    let call n =
+      let+ resp = Fiber.collect_errors (fun () -> request_exn client witness n) in
+      match resp with
+      | Ok (Ok v) -> printfn "client: call %d -> Ok %d" n v
+      | Ok (Error e) ->
+        printfn "client: call %d -> Error %s" n (Dyn.to_string (Response.Error.to_dyn e))
+      | Error [ { Exn_with_backtrace.exn = Response.Error.E e; _ } ] ->
+        printfn "client: call %d -> Raised %s" n (Dyn.to_string (Response.Error.to_dyn e))
+      | Error exns ->
+        printfn
+          "client: call %d -> Exns %s"
+          n
+          (Dyn.to_string (Dyn.list Exn_with_backtrace.to_dyn exns))
+    in
+    let* () = call 0 in
+    call 5
+  in
+  let init = init () in
+  test ~init ~client ~handler ~private_menu:[ Request decl ] ();
+  [%expect
+    {|
+    Internal error! Please report to https://github.com/ocaml/dune/issues,
+    providing the file _build/trace.csexp, if possible. This includes build
+    commands, message logs, and file paths.
+    Description:
+      ("enum does not include this value",
+       { valid values = [ "Invalid_request"; "Code_error" ] })
+
+    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
+    little-death that brings total obliteration.  I will fully express my cases.
+    Execution will pass over me and through me.  And when it has gone past, I
+    will unwind the stack along its path.  Where the cases are handled there will
+    be nothing.  Only I will remain.
+    server: finished.
+    client: call 0 -> Error { payload = Some [ [ "id"; [ "auto"; "0" ] ] ]
+    ; message =
+        "Connection terminated. This request will never receive a response."
+    ; kind = Connection_dead
+    }
+    client: call 5 -> Raised { payload = None; message = "connection terminated"; kind = Connection_dead }
+    |}]
+;;
+
+let%expect_test "client request handler raising Connection_dead" =
+  let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
+  let client_finish = Fiber.Ivar.create () in
+  let pool = Fiber.Pool.create () in
+  let on_upgrade session _menu =
+    let witness = Decl.Request.witness decl in
+    let* () =
+      Fiber.Pool.task pool ~f:(fun () ->
+        let* () = Fiber.Pool.close pool in
+        let call id_name n =
+          let+ res =
+            Fiber.collect_errors (fun () ->
+              Session.request session witness (Id.make (Atom id_name)) n)
+          in
+          match res with
+          | Ok v -> printfn "server: call %d -> Ok %d" n v
+          | Error [ { Exn_with_backtrace.exn = Response.Error.E e; _ } ] ->
+            printfn
+              "server: call %d -> Error %s"
+              n
+              (Dyn.to_string (Response.Error.to_dyn e))
+          | Error exns ->
+            printfn
+              "server: call %d -> Exns %s"
+              n
+              (Dyn.to_string (Dyn.list Exn_with_backtrace.to_dyn exns))
+        in
+        let* () = call "req-1" 0 in
+        call "req-2" 5)
+    in
+    Fiber.Ivar.fill client_finish ()
+  in
+  let handler = Handler.create ~on_init ~on_upgrade ~version:(2, 0) () in
+  Handler.declare_request handler decl;
+  let client _ =
+    Fiber.fork_and_join_unit
+      (fun () -> Fiber.Ivar.read client_finish)
+      (fun () -> Fiber.Pool.run pool)
+  in
+  let init = init () in
+  test
+    ~init
+    ~client
+    ~handler
+    ~private_menu:
+      [ Handle_request
+          ( decl
+          , fun x ->
+              if x = 0
+              then
+                raise
+                  (Response.Error.E
+                     (Response.Error.create
+                        ~kind:Connection_dead
+                        ~message:"upstream connection dead"
+                        ()))
+              else Fiber.return (x * 2) )
+      ]
+    ();
+  [%expect
+    {|
+    server: finished.
+    server: call 0 -> Error { payload = Some [ [ "id"; "req-1" ] ]
+    ; message =
+        "Connection terminated. This request will never receive a response."
+    ; kind = Connection_dead
+    }
+    server: call 5 -> Error { payload = Some [ [ "id"; "req-2" ] ]
+    ; message =
+        "Connection terminated. This request will never receive a response."
+    ; kind = Connection_dead
+    }
+    |}]
+;;
+
+let%expect_test "Versioned prepare_request and prepare_notification with multiple decls" =
+  let module V = Dune_rpc.Versioned.Make (Rpc.Private.Fiber) in
+  let make_notif ~method_ ~version =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string method_)
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version ]
+  in
+  let req_v1 =
+    simple_request
+      ~method_:(Method.Name.of_string "multi-req")
+      ~version:1
+      Conv.int
+      Conv.int
+  in
+  let req_v2 =
+    simple_request
+      ~method_:(Method.Name.of_string "multi-req")
+      ~version:2
+      Conv.int
+      Conv.int
+  in
+  let notif_v1 = make_notif ~method_:"multi-notif" ~version:1 in
+  let notif_v2 = make_notif ~method_:"multi-notif" ~version:2 in
+  let builder = V.Builder.create () in
+  V.Builder.declare_request builder req_v1;
+  V.Builder.declare_request builder req_v2;
+  V.Builder.declare_notification builder notif_v1;
+  V.Builder.declare_notification builder notif_v2;
+  let show_prepare label f =
+    let result =
+      match f () with
+      | Ok _ -> "Ok"
+      | Error e -> "Error: " ^ Version_error.message e
+      | exception Code_error.E e -> "Code_error: " ^ e.message
+    in
+    printfn "%s: %s" label result
+  in
+  let menu =
+    match
+      Menu.of_list
+        [ Method.Name.of_string "multi-req", 2; Method.Name.of_string "multi-notif", 2 ]
+    with
+    | Ok m -> m
+    | Error _ -> Code_error.raise "unexpected duplicate" []
+  in
+  let handler = V.Builder.to_handler builder ~session_version:(3, 0) ~menu in
+  show_prepare "req v1 (menu=2)" (fun () ->
+    V.Handler.prepare_request handler (Decl.Request.witness req_v1));
+  show_prepare "req v2 (menu=2)" (fun () ->
+    V.Handler.prepare_request handler (Decl.Request.witness req_v2));
+  show_prepare "notif v1 (menu=2)" (fun () ->
+    V.Handler.prepare_notification handler (Decl.Notification.witness notif_v1));
+  show_prepare "notif v2 (menu=2)" (fun () ->
+    V.Handler.prepare_notification handler (Decl.Notification.witness notif_v2));
+  let bad_menu =
+    match Menu.of_list [ Method.Name.of_string "multi-req", 99 ] with
+    | Ok m -> m
+    | Error _ -> Code_error.raise "unexpected duplicate" []
+  in
+  let bad_handler = V.Builder.to_handler builder ~session_version:(3, 0) ~menu:bad_menu in
+  show_prepare "req v1 (menu=99)" (fun () ->
+    V.Handler.prepare_request bad_handler (Decl.Request.witness req_v1));
+  [%expect
+    {|
+    req v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    req v2 (menu=2): Ok
+    notif v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    notif v2 (menu=2): Ok
+    req v1 (menu=99): Code_error: bug with version negotiation; selected bad method version
+    |}]
+;;
+
+let%expect_test "Versioned.Builder registration invariants" =
+  let module V = Dune_rpc.Versioned.Make (Rpc.Private.Fiber) in
+  let make_notif ~method_ ~version =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string method_)
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Conv.unit ~version ]
+  in
+  let check label f =
+    let result =
+      match f () with
+      | () -> "ok"
+      | exception Code_error.E e -> "Code_error: " ^ e.message
+    in
+    printfn "%s: %s" label result
+  in
+  check "declare then implement request (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    let d2 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:2 Conv.unit Conv.unit
+    in
+    V.Builder.declare_request b d1;
+    V.Builder.implement_request b d2 (fun () () -> Fiber.return ());
+    printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
+  check "declare then implement notification (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 = make_notif ~method_:"m" ~version:1 in
+    let d2 = make_notif ~method_:"m" ~version:2 in
+    V.Builder.declare_notification b d1;
+    V.Builder.implement_notification b d2 (fun () () -> Fiber.return ());
+    printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
+  check "declare request then declare notification (same name)" (fun () ->
+    let b = V.Builder.create () in
+    let r =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    let n = make_notif ~method_:"m" ~version:1 in
+    V.Builder.declare_request b r;
+    V.Builder.declare_notification b n;
+    printfn "  registered count=%d" (List.length (V.Builder.registered_procedures b)));
+  check "implement notification then declare request (same name)" (fun () ->
+    let b = V.Builder.create () in
+    let n = make_notif ~method_:"m" ~version:1 in
+    let r =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    V.Builder.implement_notification b n (fun () () -> Fiber.return ());
+    V.Builder.declare_request b r);
+  check "duplicate declared request generation (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.unit
+    in
+    let d2 =
+      simple_request ~method_:(Method.Name.of_string "m") ~version:1 Conv.unit Conv.int
+    in
+    V.Builder.declare_request b d1;
+    V.Builder.declare_request b d2);
+  check "duplicate declared notification generation (distinct decls)" (fun () ->
+    let b = V.Builder.create () in
+    let d1 = make_notif ~method_:"m" ~version:1 in
+    let d2 = make_notif ~method_:"m" ~version:1 in
+    V.Builder.declare_notification b d1;
+    V.Builder.declare_notification b d2);
+  [%expect
+    {|
+      registered count=2
+    declare then implement request (distinct decls): ok
+      registered count=2
+    declare then implement notification (distinct decls): ok
+      registered count=2
+    declare request then declare notification (same name): ok
+    implement notification then declare request (same name): ok
+    duplicate declared request generation (distinct decls): ok
+    duplicate declared notification generation (distinct decls): ok
+    |}]
+;;

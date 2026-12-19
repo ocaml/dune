@@ -234,7 +234,8 @@ Among other things, dune-configurator allows one to:
  (dir otherlibs/xdg)
  (synopsis "XDG Base Directory Specification")
  (depends
-  (ocaml (>= 4.14)))
+  (ocaml (>= 4.14))
+  (ppx_expect :with-test))
  (description "https://specifications.freedesktop.org/basedir-spec/basedir-spec-latest.html"))
 
 (package

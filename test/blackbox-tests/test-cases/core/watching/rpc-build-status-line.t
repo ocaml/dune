@@ -178,3 +178,62 @@ count while their temporary RPC server is running.
   >   kill "$BATCH_PID"
   >   wait "$BATCH_PID" 2>/dev/null || true
   > fi
+
+In eager watch mode, disconnecting an RPC build client after the sticky goal
+has already built stops the build duration timer once the server returns idle.
+
+  $ rm -rf _build
+  $ make_dune_project 3.22
+  $ markers="$(mktemp -d)"
+  $ cat > dune <<EOF
+  > (rule
+  >  (alias default)
+  >  (target ok)
+  >  (deps (sandbox none))
+  >  (action (bash "touch '$markers/initial'; echo ok > ok")))
+  > (rule
+  >  (target slow)
+  >  (deps (sandbox none))
+  >  (action
+  >   (bash "trap \"touch '$markers/cancelled'; exit 0\" TERM;
+  >          touch '$markers/ready';
+  >          while true; do sleep 1; done")))
+  > EOF
+
+  $ INSIDE_EMACS=1 DUNE_CONFIG__THREADED_CONSOLE=disabled \
+  >   dune build --watch --display progress @default > .#dune-output 2>&1 &
+  $ DUNE_PID=$!
+  $ wait_for_rpc_server
+  $ wait_for_file_with_timeout "$markers/initial"
+  $ i=200
+  $ while [ "$i" != 0 ]; do
+  >   tr '\r' '\n' < .#dune-output | grep -a "Success, waiting for filesystem changes" >/dev/null && break
+  >   i=$((i - 1))
+  >   sleep 0.01
+  > done
+
+  $ dune rpc build --wait slow > "$markers/cancelled.out" 2>&1 &
+  $ CLIENT=$!
+  $ wait_for_file_with_timeout "$markers/ready"
+  $ kill "$CLIENT"
+  $ wait_for_pid_to_exit_with_timeout "$CLIENT" 200 || (cat "$markers/cancelled.out"; false)
+  $ wait "$CLIENT" || true
+  $ wait_for_file_with_timeout "$markers/cancelled"
+  $ sleep 0.2
+
+  $ : > .#dune-output
+  $ with_timeout_quiet dune rpc ping
+  $ first=$(tr '\r' '\n' < .#dune-output | grep -a -E -o '\[[0-9]+\.[0-9]s\]' | tail -n 1)
+  $ sleep 0.3
+  $ : > .#dune-output
+  $ with_timeout_quiet dune rpc ping
+  $ second=$(tr '\r' '\n' < .#dune-output | grep -a -E -o '\[[0-9]+\.[0-9]s\]' | tail -n 1)
+  $ [ -n "$first" ] && [ -n "$second" ]
+  $ if [ "$first" = "$second" ]; then
+  >   echo "duration frozen"
+  > else
+  >   echo "duration still ticking"
+  > fi
+  duration still ticking
+
+  $ stop_dune_quiet

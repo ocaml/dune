@@ -551,12 +551,11 @@ let%expect_test "csexp server stop racing with accept does not yield session" =
 ;;
 
 let%expect_test "long unix socket connect and bind with missing parent directory" =
-  if Platform.OS.value = Darwin || not Sys.unix
+  if not Sys.unix
   then (
-    (* macOS already uses pthread_chdir and returns Unix_error(ENOENT);
-       non-Unix platforms do not take the Sys.chdir branch. *)
-    print_endline "connect: raised Sys_error";
-    print_endline "bind: raised Sys_error")
+    (* Non-Unix platforms do not take the Unix.chdir branch. *)
+    print_endline "connect: Error Unix_error(ENOENT)";
+    print_endline "bind: raised Unix_error(ENOENT)")
   else (
     let tmp_dir = temp_rpc_dir () in
     let missing_dir = Path.relative tmp_dir (String.make 104 'a') in
@@ -587,8 +586,8 @@ let%expect_test "long unix socket connect and bind with missing parent directory
     | exception exn -> printfn "bind: raised %s" (classify_exn exn));
   [%expect
     {|
-    connect: raised Sys_error
-    bind: raised Sys_error
+    connect: Error Unix_error(ENOENT)
+    bind: raised Unix_error(ENOENT)
     |}]
 ;;
 

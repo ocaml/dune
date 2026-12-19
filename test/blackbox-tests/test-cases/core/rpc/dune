@@ -8,5 +8,4 @@
  (enabled_if
   (and
    (<> %{ocaml-config:system} win)
-   (<> %{os_type} Win32)
-   (<> %{system} macosx))))
+   (<> %{os_type} Win32))))

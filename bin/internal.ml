@@ -44,11 +44,6 @@ module Sexp_io = struct
       Dune_lang.Parser.parse (Lexbuf.from_channel stdin ~fname:"<stdin>") ~mode:Cst
   ;;
 
-  let rec dune_lang_of_sexp : Sexp.t -> Dune_lang.t = function
-    | Atom s -> Dune_lang.atom_or_quoted_string s
-    | List xs -> List (List.map xs ~f:dune_lang_of_sexp)
-  ;;
-
   let rec sexp_of_dune_lang : Dune_lang.t -> Sexp.t = function
     | Atom atom -> Atom (Dune_lang.Atom.to_string atom)
     | Quoted_string s -> Atom s
@@ -66,7 +61,7 @@ module Sexp_io = struct
     | Ok sexps ->
       List.map sexps ~f:(fun sexp ->
         sexp
-        |> dune_lang_of_sexp
+        |> Util.dune_lang_of_sexp
         |> Dune_lang.Ast.add_loc ~loc:Loc.none
         |> Dune_lang.Cst.concrete)
     | Error message ->

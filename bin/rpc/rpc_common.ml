@@ -105,6 +105,131 @@ let prepare_targets targets =
     Dune_lang.to_string sexp)
 ;;
 
+let pform_expands_to_path (pform : Dune_lang.Pform.t) =
+  match pform with
+  | Var
+      ( Project_root
+      | Workspace_root
+      | Make
+      | Ocaml
+      | Ocamlc
+      | Ocamlopt
+      | Ocaml_bin_dir
+      | Ocaml_stdlib_dir
+      | Dev_null ) -> true
+  | Var
+      ( User_var _
+      | Nothing
+      | First_dep
+      | Deps
+      | Targets
+      | Target
+      | Cc
+      | Cxx
+      | Ccomp_type
+      | Cpp
+      | Pa_cpp
+      | Ocaml_version
+      | Ext_obj
+      | Ext_asm
+      | Ext_lib
+      | Ext_dll
+      | Ext_exe
+      | Ext_plugin
+      | Profile
+      | Context_name
+      | Os_type
+      | Os _
+      | Architecture
+      | Arch_sixtyfour
+      | System
+      | Model
+      | Ignoring_promoted_rules
+      | Input_file
+      | Library_name
+      | Partition
+      | Impl_files
+      | Intf_files
+      | Test
+      | Corrected_suffix
+      | Inline_tests
+      | Toolchain
+      | Pkg _
+      | Oxcaml_supported
+      | Dune_warnings
+      | Git_sha ) -> false
+  | Macro { macro = Exe | Dep | Bin | Lib _ | Artifact _ | Melange_emit | Pkg | Ppx; _ }
+    -> true
+  | Macro
+      { macro =
+          ( Lib_available
+          | Bin_available
+          | File_available
+          | Version
+          | Read
+          | Read_strings
+          | Read_lines
+          | Path_no_dep
+          | Ocaml_config
+          | Rocq_config
+          | Env
+          | Pkg_self )
+      ; _
+      } -> false
+;;
+
+let rebase_pform ~prefix (pform : Dune_lang.Pform.t) =
+  match pform with
+  | Macro
+      ({ macro =
+           ( Exe
+           | Dep
+           | Artifact _
+           | Melange_emit
+           | Read
+           | Read_lines
+           | Read_strings
+           | File_available )
+       ; payload
+       } as macro_invocation) ->
+    let s = Dune_lang.Pform.Payload.Args.whole payload in
+    if Filename.is_relative s
+    then (
+      let payload = Dune_lang.Pform.Payload.of_string (prefix ^ s) in
+      Dune_lang.Pform.Macro { macro_invocation with payload }, true)
+    else pform, false
+  | Macro
+      { macro =
+          ( Bin
+          | Lib _
+          | Lib_available
+          | Bin_available
+          | Version
+          | Path_no_dep
+          | Ocaml_config
+          | Rocq_config
+          | Env
+          | Pkg
+          | Pkg_self
+          | Ppx )
+      ; _
+      }
+  | Var _ -> pform, false
+;;
+
+let rebase_pforms ~prefix loc path =
+  let parts = Dune_lang.String_with_vars.parts path in
+  let changed, parts =
+    List.fold_left_map parts ~init:false ~f:(fun changed -> function
+      | `Text _ as part -> changed, part
+      | `Pform pform ->
+        let pform, pform_changed = rebase_pform ~prefix pform in
+        changed || pform_changed, `Pform pform)
+  in
+  let path = if changed then Dune_lang.String_with_vars.make loc parts else path in
+  path, parts
+;;
+
 let prepare_targets_relative_to_root (root : Workspace_root.t) targets =
   let prefix = root.reach_from_root_prefix in
   let prefix_path path =
@@ -115,12 +240,24 @@ let prepare_targets_relative_to_root (root : Workspace_root.t) targets =
       Path.relative Path.root path
       |> Path.to_string
       |> Dune_lang.String_with_vars.make_text loc
-    | Partial { prefix = ""; source_pform = _ } ->
-      Dune_lang.String_with_vars.add_prefix path prefix
     | Partial { prefix = path_prefix; source_pform = _ } ->
-      if Filename.is_relative path_prefix
-      then Dune_lang.String_with_vars.add_prefix path prefix
-      else path
+      if String.is_empty prefix
+      then path
+      else (
+        let path, parts = rebase_pforms ~prefix loc path in
+        let needs_prefix =
+          if not (String.is_empty path_prefix)
+          then Filename.is_relative path_prefix
+          else (
+            match
+              List.find parts ~f:(function
+                | `Text "" -> false
+                | `Text _ | `Pform _ -> true)
+            with
+            | Some (`Pform pform) -> not (pform_expands_to_path pform)
+            | Some (`Text _) | None -> true)
+        in
+        if needs_prefix then Dune_lang.String_with_vars.add_prefix path prefix else path)
   in
   List.map targets ~f:(function
     | Dune_lang.Dep_conf.File path -> Dune_lang.Dep_conf.File (prefix_path path)

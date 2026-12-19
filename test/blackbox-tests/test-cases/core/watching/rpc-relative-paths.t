@@ -127,43 +127,29 @@ payloads are rebased to the workspace root.
   $ find _build/default -name 'root.exe' -type f -print
   _build/default/root.exe
   $ (cd sub && unset INSIDE_DUNE; dune build '%{bin:tool_bin}') 2>.#err
-  [1]
   $ grep -E '^(Error:|Success)' .#err
-  Error: Don't know how to build sub/./%{bin:tool_bin}
-  Error: Build failed with 1 error.
+  Success
   $ (cd sub && unset INSIDE_DUNE; dune build '%{lib-private:mylib:mylib.cma}') 2>.#err
-  [1]
   $ grep -E '^(Error:|Success)' .#err
-  Error: Don't know how to build sub/./%{lib-private:mylib:mylib.cma}
-  Error: Build failed with 1 error.
+  Success
   $ (cd sub && unset INSIDE_DUNE; dune build '%{workspace_root}/rpc-ws-target') 2>.#err
-  [1]
   $ grep -E '^(Error:|Success)' .#err
-  Error: Don't know how to build sub/./%{workspace_root}/rpc-ws-target
-  Error: Build failed with 1 error.
+  Success
   $ (cd sub && unset INSIDE_DUNE; dune build '%{dep:./rpc-dep-target}') 2>.#err
-  [1]
   $ grep -E '^(Error:|Success)' .#err
-  Error: No rule found for rpc-dep-target
-  Error: Build failed with 1 error.
+  Success
   $ (cd sub && unset INSIDE_DUNE; dune build '%{cmi:nested}') 2>.#err
-  [1]
   $ grep -E '^(Error:|Success)' .#err
-  Error: Module Nested does not exist.
-  Error: Build failed with 1 error.
+  Success
   $ (cd sub && unset INSIDE_DUNE; dune build '%{profile}-target') 2>.#err
   $ grep -E '^(Error:|Success)' .#err
   Success
   $ (cd sub && unset INSIDE_DUNE; dune build '%{read:target-name}') 2>.#err
-  [1]
   $ grep -E '^(Error:|Success)' .#err
-  Error: No rule found for target-name
-  Error: Build failed with 1 error.
+  Success
   $ (cd sub && unset INSIDE_DUNE; dune build 'prefixed-%{read:target-name}') 2>.#err
-  [1]
   $ grep -E '^(Error:|Success)' .#err
-  Error: No rule found for target-name
-  Error: Build failed with 1 error.
+  Success
 
 The format RPC formats recursively from the client's directory.
 

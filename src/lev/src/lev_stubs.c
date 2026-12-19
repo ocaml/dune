@@ -213,8 +213,16 @@ static struct ev_loop *lev_loop_val(value v_loop) {
 
 struct lev_watcher_meta {
   value data;
+  value v_loop;
   struct ev_loop *loop;
 };
+
+static void lev_set_watcher_loop(ev_watcher *w, struct ev_loop *ev,
+                                 value v_ev) {
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  meta->loop = ev;
+  caml_modify_generational_global_root(&meta->v_loop, v_ev);
+}
 
 static ev_watcher *lev_watcher_val(value v_w) {
   ev_watcher *w = Ev_watcher_val(v_w);
@@ -226,9 +234,14 @@ static ev_watcher *lev_watcher_val(value v_w) {
 
 static void lev_check_watcher_loop(ev_watcher *w, struct ev_loop *loop) {
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
-  if ((ev_is_active(w) || ev_is_pending(w)) && meta->loop != loop) {
-    caml_invalid_argument(
-        "Lev.Watcher: watcher is associated with a different loop");
+  if (ev_is_active(w) || ev_is_pending(w)) {
+    if (meta->v_loop != Val_unit && !lev_loop_is_alive(meta->v_loop)) {
+      caml_invalid_argument("Lev.Loop: loop has been destroyed");
+    }
+    if (meta->loop != loop) {
+      caml_invalid_argument(
+          "Lev.Watcher: watcher is associated with a different loop");
+    }
   }
 }
 
@@ -267,7 +280,7 @@ CAMLprim value lev_child_stop(value v_w, value v_ev) {
     ev_##__name *w = (ev_##__name *)lev_watcher_val(v_w);                      \
     struct ev_loop *ev = lev_loop_val(v_ev);                                   \
     lev_check_watcher_loop((ev_watcher *)w, ev);                               \
-    ((struct lev_watcher_meta *)w->data)->loop = ev;                           \
+    lev_set_watcher_loop((ev_watcher *)w, ev, v_ev);                           \
     ev_##__name##_start(ev, w);                                                \
     CAMLreturn(Val_unit);                                                      \
   }
@@ -381,9 +394,11 @@ static value lev_alloc_triple(value v0, value v1, value v2) {
 static void lev_attach_meta(ev_watcher *w, struct lev_watcher_meta *meta,
                             value v_data) {
   meta->data = v_data;
+  meta->v_loop = Val_unit;
   meta->loop = NULL;
   w->data = meta;
   caml_register_generational_global_root(&meta->data);
+  caml_register_generational_global_root(&meta->v_loop);
 }
 
 static struct ev_loop *lev_embeddable_loop_val(value v_loop) {
@@ -735,7 +750,7 @@ CAMLprim value lev_timer_again(value v_timer, value v_ev) {
   ev_timer *timer = (ev_timer *)lev_watcher_val(v_timer);
   struct ev_loop *ev = lev_loop_val(v_ev);
   lev_check_watcher_loop((ev_watcher *)timer, ev);
-  ((struct lev_watcher_meta *)timer->data)->loop = ev;
+  lev_set_watcher_loop((ev_watcher *)timer, ev, v_ev);
   ev_timer_again(ev, timer);
   CAMLreturn(Val_unit);
 }
@@ -926,11 +941,14 @@ CAMLprim value lev_watcher_is_pending(value v_w) {
 CAMLprim value lev_watcher_destroy(value v_w) {
   CAMLparam1(v_w);
   ev_watcher *w = lev_watcher_val(v_w);
-  if (ev_is_active(w) || ev_is_pending(w)) {
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  bool loop_alive =
+      meta->v_loop != Val_unit && lev_loop_is_alive(meta->v_loop);
+  if (loop_alive && (ev_is_active(w) || ev_is_pending(w))) {
     caml_invalid_argument(
         "Lev.Watcher.destroy: watcher is active or pending");
   }
-  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  caml_remove_generational_global_root(&meta->v_loop);
   caml_remove_generational_global_root(&meta->data);
   Ev_watcher_val(v_w) = NULL;
   caml_stat_free(w);

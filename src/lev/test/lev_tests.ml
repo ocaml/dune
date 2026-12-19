@@ -443,7 +443,13 @@ let%expect_test "loop lifetime guards" =
   Idle.start idle loop;
   Loop.run_until_done loop;
   Idle.destroy idle;
+  let cleanup =
+    Cleanup.create (fun _cleanup ->
+      expect_invalid_arg "recursive destroy in cleanup" (fun () -> Loop.destroy loop))
+  in
+  Cleanup.start cleanup loop;
   Loop.destroy loop;
+  Cleanup.destroy cleanup;
   assert (Stdlib.Hashtbl.hash loop = loop_hash);
   assert (Stdlib.Hashtbl.find loop_tbl loop = "kept");
   expect_invalid_arg "double destroy" (fun () -> Loop.destroy loop);
@@ -452,7 +458,13 @@ let%expect_test "loop lifetime guards" =
   let d1 = Loop.default () in
   let d2 = Loop.default () in
   assert (Stdlib.compare d1 d2 = 0);
+  let d1_cleanup =
+    Cleanup.create (fun _ ->
+      expect_invalid_arg "default during destroy" (fun () -> ignore (Loop.default ())))
+  in
+  Cleanup.start d1_cleanup d1;
   Loop.destroy d1;
+  Cleanup.destroy d1_cleanup;
   assert (Stdlib.compare d1 d2 = 0);
   assert (Stdlib.compare loop d1 <> 0);
   expect_invalid_arg "stale default handle" (fun () -> ignore (Loop.now d2));
@@ -464,9 +476,11 @@ let%expect_test "loop lifetime guards" =
   [%expect
     {|
     destroy while running: Invalid_argument (Lev.Loop.destroy: cannot destroy loop while running)
+    recursive destroy in cleanup: Invalid_argument (Lev.Loop.destroy: loop is already being destroyed)
     double destroy: Invalid_argument (Lev.Loop: loop has been destroyed)
     now after destroy: Invalid_argument (Lev.Loop: loop has been destroyed)
     run after destroy: Invalid_argument (Lev.Loop: loop has been destroyed)
+    default during destroy: Invalid_argument (Lev.Loop.default: default loop is being destroyed)
     stale default handle: Invalid_argument (Lev.Loop: loop has been destroyed)
     re-created default does not revive old handle: Invalid_argument (Lev.Loop: loop has been destroyed) |}]
 ;;

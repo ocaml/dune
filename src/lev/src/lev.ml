@@ -297,7 +297,6 @@ module Io = struct
 
   include Make_watcher ()
 
-  external destroy : t -> unit = "lev_io_destroy"
   external fd : t -> Fd.t = "lev_io_fd"
   external modify : t -> Event.Set.t -> unit = "lev_io_modify"
 

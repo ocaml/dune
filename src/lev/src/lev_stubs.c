@@ -237,6 +237,7 @@ struct lev_watcher_meta {
     struct lev_watcher_meta meta;                                              \
   };
 
+LEV_WATCHER_BOX(io);
 LEV_WATCHER_BOX(timer);
 LEV_WATCHER_BOX(periodic);
 LEV_WATCHER_BOX(cleanup);
@@ -248,11 +249,6 @@ LEV_WATCHER_BOX(signal);
 #if EV_CHILD_ENABLE
 LEV_WATCHER_BOX(child);
 #endif
-
-struct lev_io_data {
-  value callback;
-  value fd;
-};
 
 struct lev_stat_data {
   value callback;
@@ -471,8 +467,10 @@ CAMLprim value lev_ev_run(value v_ev, value v_run) {
 }
 
 static void lev_io_cb(EV_P_ ev_io *w, int revents) {
-  struct lev_io_data *data = (struct lev_io_data *)w->data;
-  caml_callback2(data->callback, data->fd,
+  (void)EV_A;
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  value v_data = meta->data;
+  caml_callback3(Field(v_data, 0), Field(v_data, 1), Field(v_data, 2),
                  Val_int(revents & (EV_READ | EV_WRITE)));
 }
 
@@ -529,8 +527,8 @@ CAMLprim value lev_io_write_code(value v_unit) {
 CAMLprim value lev_io_fd(value v_io) {
   CAMLparam1(v_io);
   ev_io *io = Ev_io_val(v_io);
-  struct lev_io_data *data = (struct lev_io_data *)io->data;
-  CAMLreturn(data->fd);
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)io->data;
+  CAMLreturn(Field(meta->data, 2));
 }
 
 static int lev_io_flags_val(value v_flags) {
@@ -544,19 +542,15 @@ static int lev_io_flags_val(value v_flags) {
 CAMLprim value lev_io_create(value v_cb, value v_fd, value v_raw_fd,
                              value v_flags) {
   CAMLparam4(v_cb, v_fd, v_raw_fd, v_flags);
-  CAMLlocal2(v_io, v_cb_applied);
+  CAMLlocal2(v_io, v_data);
+  int fd = FD_val(v_raw_fd);
   int flags = lev_io_flags_val(v_flags);
-  ev_io *io = caml_stat_alloc(sizeof(ev_io));
-  struct lev_io_data *data = caml_stat_alloc(sizeof(struct lev_io_data));
-  ev_io_init(io, lev_io_cb, FD_val(v_raw_fd), flags);
-  v_io = caml_alloc_custom(&watcher_ops, sizeof(struct ev_io *), 0, 1);
-  Ev_io_val(v_io) = io;
-  v_cb_applied = caml_callback(v_cb, v_io);
-  data->callback = v_cb_applied;
-  data->fd = v_fd;
-  io->data = data;
-  caml_register_generational_global_root(&data->callback);
-  caml_register_generational_global_root(&data->fd);
+  v_io = lev_alloc_watcher_custom();
+  v_data = lev_alloc_triple(v_cb, v_io, v_fd);
+  struct lev_io *box = caml_stat_alloc(sizeof(*box));
+  ev_io_init(&box->ev, lev_io_cb, fd, flags);
+  lev_attach_meta((ev_watcher *)&box->ev, &box->meta, v_data);
+  Ev_watcher_val(v_io) = (ev_watcher *)&box->ev;
   CAMLreturn(v_io);
 }
 
@@ -568,17 +562,6 @@ CAMLprim value lev_io_modify(value v_io, value v_flags) {
   }
   int flags = lev_io_flags_val(v_flags);
   io->events = (io->events & EV__IOFDSET) | flags;
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_io_destroy(value v_io) {
-  CAMLparam1(v_io);
-  ev_io *io = Ev_io_val(v_io);
-  struct lev_io_data *data = (struct lev_io_data *)io->data;
-  caml_remove_generational_global_root(&data->callback);
-  caml_remove_generational_global_root(&data->fd);
-  caml_stat_free(data);
-  caml_stat_free(io);
   CAMLreturn(Val_unit);
 }
 

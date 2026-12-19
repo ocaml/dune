@@ -79,8 +79,8 @@ module Exn_set : sig
   val to_list : t -> Exn_with_backtrace.t list
 end
 
-(** [run_and_collect_errors f] runs [f] in the scope installed by
-    [with_error_handler], returning the errors it failed with. *)
+(** [run_and_collect_errors f] runs [f] in the current error reporting scope
+    (if any), returning the errors it failed with. *)
 val run_and_collect_errors : (unit -> 'a t) -> ('a, Exn_set.t) result Fiber.t
 
 (** [run_with_error_handler] is [with_error_handler] and

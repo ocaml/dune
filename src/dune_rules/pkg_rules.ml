@@ -2119,7 +2119,10 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
   (* TODO should we add env deps on these? *)
   >>>
   let env =
-    Pkg.exported_env pkg |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
+    Pkg.exported_env pkg
+    |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
+    |> Env.remove ~var:Workspace.workspace_file_var
+    |> Env.add ~var:Workspace.no_workspace_var ~value:"1"
   in
   add_env env build_action
   |> Action_builder.With_targets.map ~f:(fun action ->

@@ -1630,31 +1630,36 @@ let load_step1 clflags p =
 ;;
 
 let filename = Filename.dune_workspace
+let workspace_file_var = Env.Var.of_string "DUNE_WORKSPACE"
+let no_workspace_var = Env.Var.of_string "DUNE_NO_WORKSPACE"
 
 let workspace_step1 =
   let open Memo.O in
   let f () =
     let clflags = Clflags.t () in
     let* workspace_file =
-      match clflags.workspace_file with
-      | None ->
-        let p =
-          Path.Outside_build_dir.relative_fname
-            (Path.Outside_build_dir.In_source_dir Path.Source.root)
-            filename
-        in
-        let+ exists = Fs_memo.file_exists p in
-        Option.some_if exists p
-      | Some p ->
-        Fs_memo.file_exists p
-        >>| (function
-         | true -> Some p
-         | false ->
-           User_error.raise
-             [ Pp.textf
-                 "Workspace file %s does not exist"
-                 (Path.Outside_build_dir.to_string_maybe_quoted p)
-             ])
+      if Option.is_some (Env.get Env.initial no_workspace_var)
+      then Memo.return None
+      else (
+        match clflags.workspace_file with
+        | None ->
+          let p =
+            Path.Outside_build_dir.relative_fname
+              (Path.Outside_build_dir.In_source_dir Path.Source.root)
+              filename
+          in
+          let+ exists = Fs_memo.file_exists p in
+          Option.some_if exists p
+        | Some p ->
+          Fs_memo.file_exists p
+          >>| (function
+           | true -> Some p
+           | false ->
+             User_error.raise
+               [ Pp.textf
+                   "Workspace file %s does not exist"
+                   (Path.Outside_build_dir.to_string_maybe_quoted p)
+               ]))
     in
     let clflags = { clflags with workspace_file } in
     match workspace_file with

@@ -9,23 +9,28 @@ let filter_queue q ~f =
   new_q
 ;;
 
-let wakeup_loop t = if not t.destroyed then Lev.Async.send t.wakeup t.loop
+let wakeup_loop t =
+  match t.state with
+  | Init { wakeup; loop } | Running ({ wakeup; loop }, _) | Shutting_down { wakeup; loop }
+    -> Lev.Async.send wakeup loop
+  | Destroyed -> ()
+;;
 
-let retire_watcher t fd ({ io; _ } : watcher) =
-  Lev.Io.stop io t.loop;
+let retire_watcher t loop fd ({ io; _ } : watcher) =
+  Lev.Io.stop io loop;
   Lev.Io.destroy io;
   Table.remove t.watchers fd
 ;;
 
-let retire_timer_watcher t ({ watcher; _ } as timer : timer) =
+let retire_timer_watcher loop ({ watcher; _ } as timer : timer) =
   Option.iter watcher ~f:(fun watcher ->
-    Lev.Timer.stop watcher t.loop;
+    Lev.Timer.stop watcher loop;
     Lev.Timer.destroy watcher);
   timer.watcher <- None
 ;;
 
-let retire_timer t id timer =
-  retire_timer_watcher t timer;
+let retire_timer t loop id timer =
+  retire_timer_watcher loop timer;
   Table.remove t.timers id
 ;;
 
@@ -72,21 +77,21 @@ let compare_timers (a : timer) (b : timer) =
   | order -> order
 ;;
 
-let service_ready_timer t ({ id; ivar; watcher; _ } as timer : timer) fills =
+let service_ready_timer t loop ({ id; ivar; watcher; _ } as timer : timer) fills =
   match timer.status, watcher with
   | `Filled, _ | `Waiting, None -> fills
   | `Waiting, Some _ ->
-    retire_timer t id timer;
+    retire_timer t loop id timer;
     timer.status <- `Filled;
     Fiber.Fill (ivar, Ok ()) :: fills
 ;;
 
-let start_timer_locked t ({ after; _ } as timer : timer) =
+let start_timer_locked t loop ({ after; _ } as timer : timer) =
   let watcher =
     Lev.Timer.create ~after (fun _watcher -> t.ready_timers <- timer :: t.ready_timers)
   in
   timer.watcher <- Some watcher;
-  Lev.Timer.start watcher t.loop
+  Lev.Timer.start watcher loop
 ;;
 
 let service_waiters waiters fd fills =
@@ -114,19 +119,19 @@ let service_ready_watchers_locked t fills =
       else fills)
 ;;
 
-let service_ready_timers_locked t fills =
+let service_ready_timers_locked t loop fills =
   let ready = t.ready_timers in
   t.ready_timers <- [];
   match ready with
   | [] -> fills
-  | [ timer ] -> service_ready_timer t timer fills
+  | [ timer ] -> service_ready_timer t loop timer fills
   | _ ->
     List.sort ready ~compare:(fun a b -> compare_timers b a)
     |> List.fold_left ~init:fills ~f:(fun fills timer ->
-      service_ready_timer t timer fills)
+      service_ready_timer t loop timer fills)
 ;;
 
-let add_watcher_locked t fd ~read ~write =
+let add_watcher_locked t loop fd ~read ~write =
   let events = Lev.Io.Event.Set.create ~read ~write () in
   let io =
     Lev.Io.create
@@ -134,55 +139,56 @@ let add_watcher_locked t fd ~read ~write =
       (Fd.unsafe_to_unix_file_descr fd)
       events
   in
-  Lev.Io.start io t.loop;
+  Lev.Io.start io loop;
   Table.add_exn t.watchers fd { io; events }
 ;;
 
-let sync_watchers_locked t =
+let sync_watchers_locked t loop =
   Table.filteri_inplace t.watchers ~f:(fun ~key:fd ~data:watcher ->
     let read = Table.mem t.readers fd in
     let write = Table.mem t.writers fd in
     if (not read) && not write
     then (
-      Lev.Io.stop watcher.io t.loop;
+      Lev.Io.stop watcher.io loop;
       Lev.Io.destroy watcher.io;
       false)
     else (
       let events = Lev.Io.Event.Set.create ~read ~write () in
       if not (Lev.Io.Event.Set.equal watcher.events events)
       then (
-        Lev.Io.stop watcher.io t.loop;
+        Lev.Io.stop watcher.io loop;
         Lev.Io.modify watcher.io events;
-        Lev.Io.start watcher.io t.loop;
+        Lev.Io.start watcher.io loop;
         watcher.events <- events);
       true));
   Table.iteri t.readers ~f:(fun fd _ ->
     if not (Table.mem t.watchers fd)
-    then add_watcher_locked t fd ~read:true ~write:(Table.mem t.writers fd));
+    then add_watcher_locked t loop fd ~read:true ~write:(Table.mem t.writers fd));
   Table.iteri t.writers ~f:(fun fd _ ->
-    if not (Table.mem t.watchers fd) then add_watcher_locked t fd ~read:false ~write:true)
+    if not (Table.mem t.watchers fd)
+    then add_watcher_locked t loop fd ~read:false ~write:true)
 ;;
 
-let sync_timers_locked t =
+let sync_timers_locked t loop =
   Table.filteri_inplace t.timers ~f:(fun ~key:_ ~data:(timer : timer) ->
     match timer.status with
     | `Filled ->
-      retire_timer_watcher t timer;
+      retire_timer_watcher loop timer;
       false
     | `Waiting ->
       (match timer.watcher with
        | Some _ -> ()
-       | None -> start_timer_locked t timer);
+       | None -> start_timer_locked t loop timer);
       true)
 ;;
 
-let process_closures_locked t fills =
+let process_closures_locked t loop fills =
   match Table.to_list t.to_close with
   | [] -> fills
   | to_close ->
     Table.clear t.to_close;
     List.fold_left to_close ~init:fills ~f:(fun fills (fd, request) ->
-      Option.iter (Table.find t.watchers fd) ~f:(retire_watcher t fd);
+      Option.iter (Table.find t.watchers fd) ~f:(retire_watcher t loop fd);
       Fd.close fd;
       let fills = maybe_cancel t.readers fd fills in
       let fills = maybe_cancel t.writers fd fills in
@@ -232,16 +238,17 @@ module Task = struct
   ;;
 end
 
-let destroy_loop_resources_locked t =
-  if not t.destroyed
-  then
+let destroy_loop_resources_locked t { loop; wakeup } =
+  match t.state with
+  | Destroyed -> ()
+  | Init _ | Running _ | Shutting_down _ ->
     Exn.try_all
       [ (fun () ->
           List.iter (Table.to_list t.watchers) ~f:(fun (fd, watcher) ->
-            retire_watcher t fd watcher))
+            retire_watcher t loop fd watcher))
       ; (fun () ->
           List.iter (Table.to_list t.timers) ~f:(fun (id, timer) ->
-            retire_timer t id timer))
+            retire_timer t loop id timer))
       ; (fun () ->
           t.ready_fds <- [];
           t.ready_timers <- [];
@@ -249,65 +256,60 @@ let destroy_loop_resources_locked t =
           Table.clear t.writers;
           Table.clear t.to_close)
       ; (fun () ->
-          Lev.Async.stop t.wakeup t.loop;
-          Lev.Async.destroy t.wakeup)
-      ; (fun () -> Lev.Loop.destroy t.loop)
-      ; (fun () -> t.destroyed <- true)
+          Lev.Async.stop wakeup loop;
+          Lev.Async.destroy wakeup)
+      ; (fun () -> Lev.Loop.destroy loop)
+      ; (fun () -> t.state <- Destroyed)
       ]
 ;;
 
 let shutdown t =
   let thread =
     Mutex.protect t.mutex (fun () ->
-      if t.destroyed || t.shutting_down
-      then None
-      else (
-        t.shutting_down <- true;
-        if t.started
-        then (
-          wakeup_loop t;
-          let thread = t.thread in
-          t.thread <- None;
-          t.started <- false;
-          thread)
-        else (
-          destroy_loop_resources_locked t;
-          None)))
+      match t.state with
+      | Destroyed | Shutting_down _ -> None
+      | Init resources ->
+        destroy_loop_resources_locked t resources;
+        None
+      | Running (resources, thread) ->
+        t.state <- Shutting_down resources;
+        Lev.Async.send resources.wakeup resources.loop;
+        Some thread)
   in
   Option.iter thread ~f:Thread.join
 ;;
 
-let start ~name t =
+let start ~name t ({ loop; _ } as resources) =
   Thread0.spawn ~name (fun () ->
-    let rec loop () =
-      ignore
-        (Lev.Loop.run t.loop Lev.Loop.Once : [ `No_more_active_watchers | `Otherwise ]);
+    let rec run () =
+      ignore (Lev.Loop.run loop Lev.Loop.Once : [ `No_more_active_watchers | `Otherwise ]);
       let shutting_down, fills =
         Mutex.protect t.mutex (fun () ->
-          let fills = process_closures_locked t [] in
-          if t.shutting_down
-          then true, fills
-          else (
+          let fills = process_closures_locked t loop [] in
+          match t.state with
+          | Shutting_down _ -> true, fills
+          | Running _ ->
             let fills = service_ready_watchers_locked t fills in
-            let fills = service_ready_timers_locked t fills in
-            sync_watchers_locked t;
-            sync_timers_locked t;
-            false, fills))
+            let fills = service_ready_timers_locked t loop fills in
+            sync_watchers_locked t loop;
+            sync_timers_locked t loop;
+            false, fills
+          | Init _ | Destroyed ->
+            Code_error.raise "async io loop thread running in invalid state" [])
       in
       Event.Queue.send_worker_tasks_completed t.scheduler_queue fills;
-      if not shutting_down then loop ()
+      if not shutting_down then run ()
     in
-    Exn.protect ~f:loop ~finally:(fun () ->
-      Mutex.protect t.mutex (fun () -> destroy_loop_resources_locked t)))
+    Exn.protect ~f:run ~finally:(fun () ->
+      Mutex.protect t.mutex (fun () -> destroy_loop_resources_locked t resources)))
 ;;
 
 let ensure_running_locked t =
-  if t.shutting_down || t.destroyed
-  then Code_error.raise "cannot use async io after shutdown" [];
-  if not t.started
-  then (
-    t.thread <- Some (start ~name:"async-io" t);
-    t.started <- true)
+  match t.state with
+  | Running _ -> ()
+  | Init resources -> t.state <- Running (resources, start ~name:"async-io" t resources)
+  | Shutting_down _ | Destroyed ->
+    Code_error.raise "cannot use async io after shutdown" []
 ;;
 
 let sleep t after =
@@ -342,16 +344,11 @@ let create scheduler_queue =
     ; to_close = Table.create (module Fd) 16
     ; mutex = Mutex.create ()
     ; scheduler_queue
-    ; loop
-    ; wakeup
     ; watchers
     ; ready_fds = []
     ; timers = Table.create (module Task_id) 16
     ; ready_timers = []
-    ; thread = None
-    ; started = false
-    ; shutting_down = false
-    ; destroyed = false
+    ; state = Init { loop; wakeup }
     }
   in
   Lev.Async.start wakeup loop;

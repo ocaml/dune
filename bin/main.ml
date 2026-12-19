@@ -13,7 +13,10 @@ let set_small_heap_limit () = ()
 
 [%%endif]
 
+external restore_runtime_environment : unit -> unit = "dune_restore_runtime_environment"
+
 let () =
+  restore_runtime_environment ();
   if
     Option.is_none (Sys.getenv_opt "OCAMLRUNPARAM")
     && Option.is_none (Sys.getenv_opt "CAMLRUNPARAM")

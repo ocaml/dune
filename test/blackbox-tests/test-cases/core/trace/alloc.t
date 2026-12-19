@@ -9,11 +9,12 @@
   > let () = print_endline "hello, world"
   > EOF
 
-The alloc sampler is only enabled when the alloc trace category is requested:
+The alloc sampler is only enabled when the alloc trace category is requested.
+Use a small minor heap so this build triggers a minor collection.
 
   $ export DUNE_TRACE="+alloc"
   $ export DUNE_TRACE_ALLOC="rate=0.001,stack=3,top=2"
-  $ dune build prog.exe
+  $ OCAMLRUNPARAM=s=64k dune build prog.exe
   $ dune trace cat | jq -s '
   >   [ .[]
   >   | select(.cat == "alloc")

@@ -2,7 +2,7 @@
  (= %{profile} dev)
  (executable
   (name shellcheck_rules)
-  (libraries dune-rules-plugin dune_scheduler fiber rpc))
+  (libraries dune-rules-plugin dune_scheduler dune_util fiber rpc))
  (plugin
   (name shellcheck)
   (executable ./shellcheck_rules.exe)))

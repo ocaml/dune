@@ -34,11 +34,17 @@ let () =
   let config : Scheduler.Config.t =
     { concurrency = 1; print_ctrl_c_warning = false; watch_exclusions = [] }
   in
-  Scheduler.Run.go config ~file_watcher:No_watcher (fun () ->
-    let open Fiber.O in
-    let* conn =
-      Rpc.Csexp_rpc.Client.create (Rpc.Where.to_socket where)
-      |> Rpc.Csexp_rpc.Client.connect_exn
-    in
-    Plugin.run conn ~f:(fun args -> Fiber.return (rules args)))
+  try
+    Scheduler.Run.go config ~file_watcher:No_watcher (fun () ->
+      let open Fiber.O in
+      let* conn =
+        Rpc.Csexp_rpc.Client.create (Rpc.Where.to_socket where)
+        |> Rpc.Csexp_rpc.Client.connect_exn
+      in
+      Plugin.run conn ~f:(fun args -> Fiber.return (rules args)))
+  with
+  | Dune_scheduler.Shutdown.E Requested -> ()
+  | Dune_scheduler.Shutdown.E (Signal _) -> exit 130
+  | Dune_scheduler.Shutdown.E (Failure | Timeout)
+  | Dune_util.Report_error.Already_reported -> exit 1
 ;;

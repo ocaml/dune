@@ -42,4 +42,10 @@ running server along with their supported versions.
   - notify/log (1)
   - shutdown (1)
 
+Non-build RPC commands do not emit a build-forwarding warning when passed common
+flags outside Dune:
+
+  $ env -u INSIDE_DUNE dune rpc ping --root .
+  Server appears to be responding normally
+
   $ stop_dune_quiet

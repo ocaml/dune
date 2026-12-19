@@ -120,6 +120,7 @@ module Apply = struct
         Rpc.Rpc_common.fire_request_with_progress
           ~name:"promote_many"
           ~wait:false
+          ~warn_forwarding:true
           ~lock_held_by
           ~config
           builder

@@ -27,7 +27,7 @@ val prepare_targets_relative_to_root
 (** Send a request to the RPC server. If [wait], it will poll forever until a server is listening.
     Should be scheduled by a scheduler that does not come with a RPC server on its own.
 
-    [warn_forwarding] defaults to true, warns the user that since a RPC server is running, some arguments are ignored.
+    [warn_forwarding] defaults to false; when true, warns the user that since a RPC server is running, some arguments are ignored.
     [lock_held_by] defaults to [Unknown], is only used to allow error messages to print the PID. *)
 val fire_request
   :  name:string
@@ -55,7 +55,7 @@ val fire_request_with_progress
 (** Send a notification to the RPC server. If [wait], it will poll forever until a server is listening.
     Should be scheduled by a scheduler that does not come with a RPC server on its own.
 
-    [warn_forwarding] defaults to true, warns the user that since a RPC server is running, some arguments are ignored.
+    [warn_forwarding] defaults to false; when true, warns the user that since a RPC server is running, some arguments are ignored.
     [lock_held_by] defaults to [Unknown], is only used to allow error messages to print the PID. *)
 val fire_notification
   :  name:string

@@ -20,7 +20,6 @@ let build_files_after_locking ~config ~lock_held_by builder paths =
     Rpc.Rpc_common.fire_request
       ~name:"flush_file_watcher"
       ~wait:false
-      ~warn_forwarding:false
       ~lock_held_by
       builder
       Dune_rpc.Procedures.Public.flush_file_watcher

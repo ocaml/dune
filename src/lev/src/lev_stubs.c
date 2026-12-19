@@ -486,13 +486,14 @@ static int lev_io_flags_val(value v_flags) {
   return flags;
 }
 
-CAMLprim value lev_io_create(value v_cb, value v_fd, value v_flags) {
-  CAMLparam3(v_cb, v_fd, v_flags);
+CAMLprim value lev_io_create(value v_cb, value v_fd, value v_raw_fd,
+                             value v_flags) {
+  CAMLparam4(v_cb, v_fd, v_raw_fd, v_flags);
   CAMLlocal2(v_io, v_cb_applied);
   int flags = lev_io_flags_val(v_flags);
   ev_io *io = caml_stat_alloc(sizeof(ev_io));
   struct lev_io_data *data = caml_stat_alloc(sizeof(struct lev_io_data));
-  ev_io_init(io, lev_io_cb, FD_val(v_fd), flags);
+  ev_io_init(io, lev_io_cb, FD_val(v_raw_fd), flags);
   v_io = caml_alloc_custom(&watcher_ops, sizeof(struct ev_io *), 0, 1);
   Ev_io_val(v_io) = io;
   v_cb_applied = caml_callback(v_cb, v_io);

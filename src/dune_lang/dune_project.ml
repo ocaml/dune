@@ -101,7 +101,6 @@ type t =
   ; gitignore : bool
   ; expand_aliases_in_sandbox : bool
   ; opam_file_location : [ `Relative_to_project | `Inside_opam_directory ]
-  ; including_hidden_packages : Package.t Package.Name.Map.t
   }
 
 let key = Univ_map.Key.create ~name:"dune-project" Dyn.opaque
@@ -116,7 +115,7 @@ let get_exn () =
 
 let equal : t -> t -> bool = ( == )
 let hash = Poly.hash
-let packages t = t.packages
+let including_hidden_packages t = t.packages
 let name t = t.name
 let version t = t.version
 let root t = t.root
@@ -184,7 +183,6 @@ let to_dyn
       ; gitignore
       ; expand_aliases_in_sandbox
       ; opam_file_location
-      ; including_hidden_packages = _
       ; exclusive_dir_packages = _
       }
   =
@@ -628,7 +626,6 @@ let infer ~dir info packages =
   ; gitignore
   ; expand_aliases_in_sandbox
   ; opam_file_location
-  ; including_hidden_packages = packages
   ; exclusive_dir_packages = make_exclusive_dir_packages packages
   }
 ;;
@@ -674,7 +671,6 @@ let encode : t -> Dune_sexp.t list =
       ; root = _
       ; expand_aliases_in_sandbox
       ; opam_file_location = _
-      ; including_hidden_packages = _
       ; exclusive_dir_packages = _
       } ->
   let open Encoder in
@@ -826,13 +822,6 @@ let update_execution_parameters t ep =
 ;;
 
 let opam_file_location t = t.opam_file_location
-
-let filter_packages t ~f =
-  let packages = Package.Name.Map.filter t.packages ~f:(fun p -> f (Package.name p)) in
-  { t with packages }
-;;
-
-let including_hidden_packages t = t.including_hidden_packages
 
 let make_packages
       ~opam_packages
@@ -1163,7 +1152,6 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
     ; gitignore
     ; expand_aliases_in_sandbox
     ; opam_file_location
-    ; including_hidden_packages = packages
     ; exclusive_dir_packages = make_exclusive_dir_packages packages
     }
 ;;

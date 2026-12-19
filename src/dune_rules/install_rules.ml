@@ -727,7 +727,10 @@ end = struct
 end
 
 module Meta_and_dune_package : sig
-  val meta_and_dune_package_rules : Super_context.t -> Dune_project.t -> unit Memo.t
+  val meta_and_dune_package_rules
+    :  Super_context.t
+    -> Package.t Package.Name.Map.t
+    -> unit Memo.t
 end = struct
   let sections ctx_name files pkg =
     let pkg_name = Package.name pkg in
@@ -1092,9 +1095,9 @@ end = struct
             Format.asprintf "%a" Pp.to_fmt pp)))
   ;;
 
-  let meta_and_dune_package_rules sctx project =
+  let meta_and_dune_package_rules sctx packages =
     let ctx = Super_context.context sctx |> Context.name in
-    Dune_project.packages project
+    packages
     |> Dune_lang.Package_name.Map.to_seq
     |> Memo.parallel_iter_seq ~f:(fun (name, (pkg : Package.t)) ->
       let entries = Scope.DB.lib_entries_of_package ctx name in
@@ -1600,8 +1603,9 @@ let resolve_package_install_file ~loc sctx ~pkg ~section ~file =
 ;;
 
 let gen_project_rules sctx project =
-  let* () = meta_and_dune_package_rules sctx project in
-  Dune_project.packages project
+  let* packages = Dune_load.packages_of_project project in
+  let* () = meta_and_dune_package_rules sctx packages in
+  packages
   |> Dune_lang.Package_name.Map.to_seq
   |> Memo.parallel_iter_seq ~f:(fun (_name, package) ->
     let* () = gen_package_install_file_rules sctx package in

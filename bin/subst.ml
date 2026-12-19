@@ -456,7 +456,7 @@ let subst vcs =
     let watermarks = make_watermark_map ~commit ~version ~dune_project ~info in
     Dune_project.subst ~map:watermarks ~version dune_project;
     let opam_package_files =
-      Dune_project.packages dune_project.project
+      Dune_project.including_hidden_packages dune_project.project
       |> Package.Name.Map.fold ~init:Path.Source.Set.empty ~f:(fun package acc ->
         Path.Source.Set.add acc (Package.opam_file package))
     in
@@ -532,11 +532,6 @@ let term =
     ; concurrency = Fixed 1
     }
   in
-  (* We have to do this because scanning the source tree evaluates [-p].
-     That's because [-p] is needed to interpret packages in dune projects
-     correctly. It should not be necessary, so we should probably make the
-     package loading lazier. *)
-  Dune_rules.Only_packages.Clflags.set No_restriction;
   Path.set_root (Path.External.cwd ());
   Path.Build.set_build_dir (Path.Outside_build_dir.of_string Common.default_build_dir);
   Dune_config.init config ~watch:false;

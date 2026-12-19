@@ -657,17 +657,7 @@ let copy_file_non_atomic ~conf ?chmod ~src ~dst () =
   let* ic, oc = Scheduler.async_exn (fun () -> Io.setup_copy ?chmod ~src ~dst ()) in
   Fiber.finalize
     ~finally:(fun () -> Scheduler.async_exn (fun () -> Io.close_both (ic, oc)))
-    (fun () ->
-       parse
-         ~input:(fun buf pos len -> Scheduler.async_exn (fun () -> input ic buf pos len))
-         ~mode:
-           (Copy
-              { conf
-              ; input_file = src
-              ; output =
-                  (fun buf pos len ->
-                    Scheduler.async_exn (fun () -> output oc buf pos len))
-              }))
+    (fun () -> copy ~conf ~input_file:src ~input:(input ic) ~output:(output oc))
 ;;
 
 (** This is just an optimisation: skip the renaming if the destination exists

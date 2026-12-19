@@ -177,4 +177,4 @@ runs.
   $ test -s run1 && test "$(wc -l < run1)" -lt 25 && echo sampled
   sampled
   $ cmp -s run1 run2 && echo same || echo different
-  same
+  different

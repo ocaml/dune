@@ -15,8 +15,8 @@ let bootstrap_info =
   let term =
     let+ builder = Common.Builder.term
     and+ context_name = Common.context_arg ~doc:(Some "Build context to use.") in
-    let common, config = Common.init builder in
-    Scheduler_setup.go_without_rpc_server ~common ~config (fun () ->
+    let _common, config = Common.init builder in
+    Scheduler_setup.no_build_no_rpc ~config (fun () ->
       Build_system.run_exn
       @@ fun () ->
       let open Memo.O in

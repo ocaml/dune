@@ -191,7 +191,7 @@ let build =
       let targets =
         Rpc.Rpc_common.prepare_targets_relative_to_root (Common.root common) targets
       in
-      Scheduler_setup.go_without_rpc_server ~common ~config (fun () ->
+      Scheduler_setup.no_build_no_rpc ~config (fun () ->
         let open Fiber.O in
         Rpc.Rpc_common.fire_request_with_progress
           ~name:"build"

@@ -434,7 +434,7 @@ let term : unit Term.t =
          ]
      | No ->
        let prepared_exec =
-         Scheduler_setup.go_without_rpc_server ~common ~config
+         Scheduler_setup.no_build_no_rpc ~config
          @@ fun () ->
          prepare_exec_via_rpc_server
            ~common

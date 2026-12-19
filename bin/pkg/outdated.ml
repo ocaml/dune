@@ -75,8 +75,8 @@ let term =
           ~doc:(Some "Check for outdated packages in transitive dependencies"))
   and+ lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in
   let builder = Common.Builder.forbid_builds builder in
-  let common, config = Common.init builder in
-  Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
+  let _common, config = Common.init builder in
+  Scheduler_setup.no_build_no_rpc ~config (fun () ->
     let open Fiber.O in
     Pkg_common.error_if_pkg_management_not_enabled ()
     >>> find_outdated_packages ~transitive ~lock_dirs_arg ())

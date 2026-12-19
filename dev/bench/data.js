@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797680989385,
+  "lastUpdate": 1797681279978,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -524209,6 +524209,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.5044463657800001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e83e0fe4490df72aa991499a6359a8e36aef0e6d",
+          "message": "fix(dune-rpc): only cache last_mtime in Registry.Poll.poll after scandir succeeds (#18184)",
+          "timestamp": "2026-12-19T19:24:27+08:00",
+          "tree_id": "cd4522b9a8fe0815d1b0f112a2f5982f7b615316",
+          "url": "https://github.com/ocaml/dune/commit/e83e0fe4490df72aa991499a6359a8e36aef0e6d"
+        },
+        "date": 1797681278301,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 55.88526007791333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.46691302978,
             "unit": "seconds"
           }
         ]

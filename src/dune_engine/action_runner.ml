@@ -3,6 +3,17 @@ open Fiber.O
 module Server = Root.Rpc.Server
 module Request = Action_runner_protocol.Request
 module Decl = Action_runner_protocol.Decl
+module Remote_request = Dune_rpc.Remote_action.Request
+module Remote_decl = Dune_rpc.Remote_action.Decl
+
+type kind =
+  | Local
+  | Remote
+
+type rule_outcome =
+  | Completed of Remote_request.Exec_rule.Completed.t
+  | Timed_out of Remote_request.Exec_rule.Timed_out.t
+  | Failed of string
 
 type initialized = Session : _ Server.Session.t -> initialized
 
@@ -14,16 +25,27 @@ type status =
 module Request_id = Stdune.Id.Make ()
 
 type t =
-  { name : Action_runner_name.t
+  { kind : kind
+  ; name : Action_runner_name.t
   ; mutable status : status
   ; mutable started : bool
+  ; mutable cancelled : (Fiber.Cancel.t * unit Fiber.Ivar.t) option
   ; pid : Pid.t
   ; connection : Root.Rpc.Csexp_rpc.Session.t
   }
 
-let disconnected t =
+let name { name; _ } = name
+let pid { pid; _ } = pid
+
+let is_remote { kind; _ } =
+  match kind with
+  | Local -> false
+  | Remote -> true
+;;
+
+let disconnected { name; _ } =
   User_error.raise
-    [ Pp.textf "Action runner %S disconnected." (Action_runner_name.to_string t.name) ]
+    [ Pp.textf "Action runner %S disconnected." (Action_runner_name.to_string name) ]
 ;;
 
 let disconnect t =
@@ -87,58 +109,123 @@ let send_request_with_session ~request ~payload t (Session session) =
   | Error exns -> Fiber.reraise_all exns
 ;;
 
-let send_request ~request ~payload t =
-  let* session = await_initialized t in
-  send_request_with_session ~request ~payload t session
-;;
-
-let cancel_build t ~run_id =
-  let payload = { Request.Cancel_build.run_id } in
-  Dune_trace.emit Action (fun () ->
-    Dune_trace.Event.Action.Runner.runner_event ~name:t.name Cancel_request_sent);
-  send_request ~request:Decl.cancel_build ~payload t
+let cancel_build t ~run_id ~cancellation =
+  match t.cancelled with
+  | Some (prev, done_ivar) when phys_equal prev cancellation -> Fiber.Ivar.read done_ivar
+  | _ ->
+    let done_ivar = Fiber.Ivar.create () in
+    t.cancelled <- Some (cancellation, done_ivar);
+    Fiber.finalize
+      ~finally:(fun () -> Fiber.Ivar.fill done_ivar ())
+      (fun () ->
+         match t.status with
+         | Closed | Starting _ -> Fiber.return ()
+         | Initialized session ->
+           Dune_trace.emit ~buffered:(is_remote t) Action (fun () ->
+             Dune_trace.Event.Action.Runner.runner_event ~name:t.name Cancel_request_sent);
+           let send () =
+             match t.kind with
+             | Local ->
+               let payload = { Request.Cancel_build.run_id } in
+               send_request_with_session ~request:Decl.cancel_build ~payload t session
+             | Remote ->
+               let payload =
+                 { Remote_request.Cancel_build.run_id = Run_id.to_int run_id }
+               in
+               send_request_with_session
+                 ~request:Remote_decl.cancel_build
+                 ~payload
+                 t
+                 session
+           in
+           Fiber.collect_errors send
+           >>| (function
+            | Ok () | Error _ -> ()))
 ;;
 
 let finish_build t ~run_id =
-  let payload = { Request.Finish_build.run_id } in
-  send_request ~request:Decl.finish_build ~payload t
+  match t.kind with
+  | Local ->
+    let* session = await_initialized t in
+    let payload = { Request.Finish_build.run_id } in
+    send_request_with_session ~request:Decl.finish_build ~payload t session
+  | Remote ->
+    (match t.status with
+     | Closed | Starting _ -> Fiber.return ()
+     | Initialized session ->
+       let payload = { Remote_request.Finish_build.run_id = Run_id.to_int run_id } in
+       Fiber.collect_errors (fun () ->
+         send_request_with_session ~request:Remote_decl.finish_build ~payload t session)
+       >>| (function
+        | Ok () | Error _ -> ()))
 ;;
 
 let complete_build t ~run_id ~cancellation =
   if Fiber.Cancel.fired cancellation
-  then cancel_build t ~run_id
+  then cancel_build t ~run_id ~cancellation
   else finish_build t ~run_id
 ;;
 
-let exec_process_uncancelled t ~run_id process =
-  let* session = await_initialized t in
-  Dune_trace.emit Action (fun () ->
-    Dune_trace.Event.Action.Runner.runner_event ~name:t.name Request_sent);
-  (let payload = { Request.Exec.run_id; process } in
-   send_request_with_session ~request:Decl.exec ~payload t session)
-  >>| function
-  | Cancelled -> raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
-  | Completed response ->
-    let trace_args =
-      [ "action_runner", Sexp.Atom (Action_runner_name.to_string t.name)
-      ; "action_runner_pid", Sexp.Atom (Int.to_string (Pid.to_int t.pid))
-      ]
-      @ response.trace_args
-    in
-    { response with trace_args }
+let with_cancellation t ~run_id ~cancellation f =
+  if Fiber.Cancel.fired cancellation
+  then raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled);
+  let on_cancel () = cancel_build t ~run_id ~cancellation in
+  let* result, outcome =
+    Fiber.Cancel.with_handler ~on_cancel cancellation (fun () -> Fiber.collect_errors f)
+  in
+  match outcome, result with
+  | Cancelled (), _ -> raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
+  | Not_cancelled, Ok result -> Fiber.return result
+  | Not_cancelled, Error exns -> Fiber.reraise_all exns
 ;;
 
 let exec_process t ~run_id ~cancellation process =
-  let on_cancel () = cancel_build t ~run_id in
-  let* result, outcome =
-    Fiber.Cancel.with_handler ~on_cancel cancellation (fun () ->
-      Fiber.collect_errors (fun () -> exec_process_uncancelled t ~run_id process))
-  in
-  match outcome, result with
-  | Cancelled (), _ ->
-    raise (Memo.Non_reproducible Dune_scheduler.Scheduler.Run.Build_cancelled)
-  | Not_cancelled, Ok result -> Fiber.return result
-  | Not_cancelled, Error exns -> Fiber.reraise_all exns
+  (match t.kind with
+   | Local -> ()
+   | Remote ->
+     Code_error.raise
+       "exec_process called on a remote action runner"
+       [ "name", Dyn.string (Action_runner_name.to_string t.name) ]);
+  with_cancellation t ~run_id ~cancellation (fun () ->
+    let* session = await_initialized t in
+    if Fiber.Cancel.fired cancellation
+    then raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled);
+    Dune_trace.emit Action (fun () ->
+      Dune_trace.Event.Action.Runner.runner_event ~name:t.name Request_sent);
+    let payload = { Request.Exec.run_id; process } in
+    send_request_with_session ~request:Decl.exec ~payload t session
+    >>| function
+    | Cancelled -> raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
+    | Completed response ->
+      let trace_args =
+        [ "action_runner", Sexp.Atom (Action_runner_name.to_string t.name)
+        ; "action_runner_pid", Sexp.Atom (Int.to_string (Pid.to_int t.pid))
+        ]
+        @ response.trace_args
+      in
+      { response with trace_args })
+;;
+
+let exec_rule t ~run_id ~cancellation payload =
+  (match t.kind with
+   | Remote -> ()
+   | Local ->
+     Code_error.raise
+       "exec_rule called on a local action runner"
+       [ "name", Dyn.string (Action_runner_name.to_string t.name) ]);
+  with_cancellation t ~run_id ~cancellation (fun () ->
+    let* session = await_initialized t in
+    if Fiber.Cancel.fired cancellation
+    then raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled);
+    Dune_trace.emit ~buffered:true Action (fun () ->
+      Dune_trace.Event.Action.Runner.runner_event ~name:t.name Request_sent);
+    send_request_with_session ~request:Remote_decl.exec_rule ~payload t session)
+  >>| function
+  | Remote_request.Exec_rule.Cancelled ->
+    raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
+  | Completed c -> Completed c
+  | Timed_out to_ -> Timed_out to_
+  | Failed msg -> Failed msg
 ;;
 
 let invalid_request message =
@@ -146,8 +233,8 @@ let invalid_request message =
   raise (Dune_rpc.Response.Error.E error)
 ;;
 
-let ready worker session ({ Request.Ready.name } : Request.Ready.t) =
-  if not (Action_runner_name.equal name worker.name)
+let mark_ready (worker : t) session ~name =
+  if not (String.equal name (Action_runner_name.to_string worker.name))
   then invalid_request "unexpected action runner"
   else (
     match worker.status with
@@ -161,10 +248,24 @@ let ready worker session ({ Request.Ready.name } : Request.Ready.t) =
 ;;
 
 let implement_handler t (handler : _ Root.Rpc.Server.Handler.t) =
-  Server.Handler.declare_request handler Decl.exec;
-  Server.Handler.declare_request handler Decl.cancel_build;
-  Server.Handler.declare_request handler Decl.finish_build;
-  Server.Handler.implement_request handler Decl.ready (ready t)
+  match t.kind with
+  | Local ->
+    Server.Handler.declare_request handler Decl.exec;
+    Server.Handler.declare_request handler Decl.cancel_build;
+    Server.Handler.declare_request handler Decl.finish_build;
+    Server.Handler.implement_request
+      handler
+      Decl.ready
+      (fun session { Request.Ready.name } ->
+         mark_ready t session ~name:(Action_runner_name.to_string name))
+  | Remote ->
+    Server.Handler.declare_request handler Remote_decl.exec_rule;
+    Server.Handler.declare_request handler Remote_decl.cancel_build;
+    Server.Handler.declare_request handler Remote_decl.finish_build;
+    Server.Handler.implement_request
+      handler
+      Remote_decl.ready
+      (fun session { Remote_request.Ready.name } -> mark_ready t session ~name)
 ;;
 
 let run t =
@@ -210,14 +311,16 @@ let stop t =
   disconnect t
 ;;
 
-let create name pid ~connection_fd =
+let create ~kind name pid ~connection_fd =
   Dune_trace.emit Action (fun () ->
     Dune_trace.Event.Action.Runner.runner_event ~name (Spawn pid));
   Scheduler.preserve_child_process pid;
   let connection = Root.Rpc.Csexp_rpc.Session.of_fd connection_fd in
-  { name
+  { kind
+  ; name
   ; status = Starting { ready = Fiber.Ivar.create () }
   ; started = false
+  ; cancelled = None
   ; pid
   ; connection
   }

@@ -1598,6 +1598,7 @@ let run_internal
       | Some build ->
         (match Build.action_runner build with
          | None -> local ()
+         | Some action_runner when Action_runner.is_remote action_runner -> local ()
          | Some action_runner ->
            (match
               runner_request

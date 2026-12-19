@@ -197,12 +197,10 @@ let%expect_test "Pid.conv validates positive pids" =
   Conv.to_sexp Pid.conv valid |> Sexp.to_string |> print_endline;
   List.iter [ "42"; "1"; "0"; "-1" ] ~f:(fun input ->
     let result =
-      match Conv.of_sexp Pid.conv ~version:(0, 0) (Sexp.Atom input) with
+      match Conv.of_sexp Pid.conv (Sexp.Atom input) with
       | Ok pid -> Dyn.Variant ("Ok", [ Pid.to_dyn pid ])
       | Error (Parse_error _ as err) ->
         Dyn.Variant ("Parse_error", [ Conv.dyn_of_error err ])
-      | Error (Version_error _ as err) ->
-        Dyn.Variant ("Version_error", [ Conv.dyn_of_error err ])
     in
     Printf.printf "%s -> %s\n" input (Dyn.to_string result));
   [%expect

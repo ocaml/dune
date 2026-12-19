@@ -824,7 +824,7 @@ let%expect_test "Response.Error.sexp handles Connection_dead" =
   (match Conv.to_sexp response (id, Error error) with
    | sexp ->
      print_endline (Sexp.to_string sexp);
-     (match Conv.of_sexp response ~version:(3, 0) sexp with
+     (match Conv.of_sexp response sexp with
       | Ok (_, Error decoded) ->
         print_endline (Dyn.to_string (Response.Error.to_dyn decoded))
       | Ok (_, Ok _) -> print_endline "unexpected ok"
@@ -836,7 +836,7 @@ let%expect_test "Response.Error.sexp handles Connection_dead" =
 let%expect_test "server request handler raising Connection_dead" =
   let decl = simple_request ~method_:(Method.Name.of_string "double") Conv.int Conv.int in
   let handler =
-    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init () in
     Handler.implement_request rpc decl (fun _ x ->
       if x = 0
       then
@@ -926,7 +926,7 @@ let%expect_test "client request handler raising Connection_dead" =
     in
     Fiber.Ivar.fill client_finish ()
   in
-  let handler = Handler.create ~on_init ~on_upgrade ~version:(2, 0) () in
+  let handler = Handler.create ~on_init ~on_upgrade () in
   Handler.declare_request handler decl;
   let client _ =
     Fiber.fork_and_join_unit
@@ -1014,7 +1014,7 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
     | Ok m -> m
     | Error _ -> Code_error.raise "unexpected duplicate" []
   in
-  let handler = V.Builder.to_handler builder ~session_version:(3, 0) ~menu in
+  let handler = V.Builder.to_handler builder ~menu in
   show_prepare "req v1 (menu=2)" (fun () ->
     V.Handler.prepare_request handler (Decl.Request.witness req_v1));
   show_prepare "req v2 (menu=2)" (fun () ->
@@ -1028,7 +1028,7 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
     | Ok m -> m
     | Error _ -> Code_error.raise "unexpected duplicate" []
   in
-  let bad_handler = V.Builder.to_handler builder ~session_version:(3, 0) ~menu:bad_menu in
+  let bad_handler = V.Builder.to_handler builder ~menu:bad_menu in
   show_prepare "req v1 (menu=99)" (fun () ->
     V.Handler.prepare_request bad_handler (Decl.Request.witness req_v1));
   [%expect

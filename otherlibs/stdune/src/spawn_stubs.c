@@ -218,11 +218,6 @@ static int __pthread_fchdir(int fd) {
 
 # if defined(USE_POSIX_SPAWN)
 #  include <spawn.h>
-
-#  if !defined(__APPLE__)
-#   define posix_spawn_file_actions_addchdir_np(...)  ENOSYS
-#   define posix_spawn_file_actions_addfchdir_np(...) ENOSYS
-#  endif
 # endif
 
 #include <assert.h>
@@ -281,13 +276,6 @@ static int promote_pipe_fds(int fd[2])
 }
 
 #if defined(__APPLE__) || defined(__HAIKU__)
-
-/* vfork(2) is deprecated on macOS >= 12, so we use fork(2) instead. */
-# if defined(__MAC_OS_X_VERSION_MAX_ALLOWED)
-#  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 120000
-#   define vfork fork
-#  endif
-# endif
 
 static int safe_pipe(int fd[2])
 {
@@ -1111,7 +1099,7 @@ CAMLprim value dune_spawn_unix(value v_env,
       /* If [read] did fail for some reason then we might be stuck
          here for a while. Other implementation of posix_spawn just
          assume that [read(...) != sizeof(failure)] is a success. */
-      if (got_error) waitpid(ret, &status, 0);
+      waitpid(ret, &status, 0);
     }
   }
 

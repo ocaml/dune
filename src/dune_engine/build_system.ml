@@ -1440,7 +1440,6 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
              in
              Error `Already_reported, final_status
          in
-         Metrics.reset ();
          let+ () = Scheduler.flush_file_watcher () in
          State.set final_status;
          Dune_trace.emit Build (fun () ->

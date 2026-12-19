@@ -538,3 +538,25 @@ counted as freed or removed.
   $ dune cache trim --trimmed-size 0
   Freed 0B (0 files removed)
   $ test -d "$cache/meta/v5/00/$key"
+
+Malformed and overflowing byte-size arguments to `dune cache trim`.
+
+  $ reset
+  $ mkdir -p "$files"
+  $ printf artifact > "$files/$key"
+  $ dune cache trim --size ""
+  File "command line", line 1, characters 0-0:
+  Error: no s-expression found in input
+  [1]
+  $ dune cache trim --size "("
+  File "command line", line 1, characters 1-1:
+  Error: unclosed parenthesis at end of input
+  [1]
+  $ dune cache trim --size "10 B"
+  File "command line", line 1, characters 3-4:
+  Error: too many s-expressions found in input
+  [1]
+  $ dune cache trim --size 10000000000GB
+  Freed 8B (1 files removed)
+  $ test -f "$files/$key" && echo kept || echo deleted
+  deleted

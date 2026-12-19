@@ -104,6 +104,25 @@ let%expect_test "parsing TiB suffix" =
   [%expect {| 0x10_000_000_000 |}]
 ;;
 
+let%expect_test "parsing bytes_unit overflow" =
+  (try test_bytes "10000000000GB" with
+   | exn -> User_message.print (User_message.make [ Exn.pp exn ]));
+  [%expect {| -8_446_744_073_709_551_616 |}]
+;;
+
+let%expect_test "parsing duration overflow" =
+  let overflowing = Printf.sprintf "%dh" ((Int.max_int / 3600) + 1) in
+  (try
+     let v =
+       Dune_sexp.Ast.atom_or_quoted_string Loc.none overflowing
+       |> Dune_sexp.Decoder.parse Dune_sexp.Decoder.duration Univ_map.empty
+     in
+     Printf.printf "negative: %b\n" (v < 0)
+   with
+   | exn -> User_message.print (User_message.make [ Exn.pp exn ]));
+  [%expect {| negative: true |}]
+;;
+
 let%expect_test "deleted extension version" =
   let supported_versions =
     [ (0, 1), `Since (1, 0); (0, 1), `Deleted_in (3, 25); (0, 2), `Since (3, 25) ]

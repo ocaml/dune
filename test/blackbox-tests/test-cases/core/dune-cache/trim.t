@@ -514,9 +514,20 @@ Trim should also remove broken legacy metadata entries.
   $ mkdir -p "$legacy_meta"
   $ printf '((8:metadata)(5:files(1:a32:%s)))' "$key" > "$legacy_meta/$key"
   $ dune cache trim --size 0
-  Freed 0B (0 files removed)
+  Freed 63B (1 files removed)
   $ test -f "$legacy_meta/$key" && echo still-present || echo removed
-  still-present
+  removed
+
+Legacy metadata referencing a still-linked legacy artifact is kept.
+
+  $ mkdir -p "$legacy_files" "$legacy_meta"
+  $ printf artifact > "$legacy_files/$key"
+  $ ln "$legacy_files/$key" legacy-live
+  $ printf '((8:metadata)(5:files(1:a32:%s)))' "$key" > "$legacy_meta/$key"
+  $ dune cache trim --size 0
+  Freed 0B (0 files removed)
+  $ test -f "$legacy_meta/$key"
+  $ rm legacy-live
 
 A directory named like a metadata entry cannot be unlinked and must not be
 counted as freed or removed.

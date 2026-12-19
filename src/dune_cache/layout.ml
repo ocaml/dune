@@ -29,22 +29,24 @@ let list_entries ~storage =
   readdir storage |> List.to_seq |> Seq.concat_map ~f:(fun x -> List.to_seq (entries x))
 ;;
 
-module Legacy = struct
-  let file_storage_dir version =
-    lazy (Lazy.force Dune_util.cache_root_dir / "files" / Version.File.to_string version)
-  ;;
-
-  let list_file_entries t = list_entries ~storage:(Lazy.force (file_storage_dir t))
+module type Versioned = sig
+  val metadata_storage_dir : Version.Metadata.t -> Path.t Lazy.t
+  val file_storage_dir : Version.File.t -> Path.t Lazy.t
+  val file_path : Version.File.t -> file_digest:Digest.t -> Path.t Lazy.t
+  val list_metadata_entries : Version.Metadata.t -> Path.t Seq.t
+  val list_file_entries : Version.File.t -> Path.t Seq.t
 end
 
-module Versioned = struct
+module Make_versioned (Root : sig
+    val root : Path.t Lazy.t
+  end) : Versioned = struct
   let metadata_storage_dir t =
-    lazy (Lazy.force build_cache_dir / "meta" / Version.Metadata.to_string t)
+    lazy (Lazy.force Root.root / "meta" / Version.Metadata.to_string t)
   ;;
 
   let file_storage_dir =
     let directory version =
-      lazy (Lazy.force build_cache_dir / "files" / Version.File.to_string version)
+      lazy (Lazy.force Root.root / "files" / Version.File.to_string version)
     in
     let v3 = directory Version.File.V3 in
     let v4 = directory Version.File.V4 in
@@ -65,6 +67,14 @@ module Versioned = struct
 
   let list_file_entries t = list_entries ~storage:(Lazy.force (file_storage_dir t))
 end
+
+module Legacy = Make_versioned (struct
+    let root = legacy_cache_dir
+  end)
+
+module Versioned = Make_versioned (struct
+    let root = build_cache_dir
+  end)
 
 let metadata_storage_dir = Versioned.metadata_storage_dir Version.Metadata.current
 

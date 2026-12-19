@@ -25,7 +25,7 @@ val solve_lock_dir
            entries. *)
   -> Version_preference.t
   -> Opam_repo.t list
-  -> local_packages:Local_package.For_solver.t Package_name.Map.t
+  -> local_packages:Local_package.t Package_name.Map.t
   -> pins:Resolved_package.t Package_name.Map.t
   -> constraints:Dune_lang.Package_dependency.t list
   -> selected_depopts:Package_name.t list

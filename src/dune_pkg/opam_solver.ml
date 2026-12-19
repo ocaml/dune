@@ -2110,7 +2110,7 @@ let reject_unreachable_packages =
         pkgs_by_name
         local_packages
         ~lock_dir:(fun (pkg : Lock_dir.Pkg.t) -> pkg.info.version)
-        ~local:(fun (pkg : Local_package.For_solver.t) -> pkg.version)
+        ~local:(fun (pkg : Local_package.t) -> pkg.version)
     in
     let pkgs_by_name =
       merge_packages
@@ -2122,7 +2122,7 @@ let reject_unreachable_packages =
             ~platform:(Solver_env.variables solver_env)
           |> Option.value ~default:[]
           |> List.map ~f:(fun (depend : Lock_dir.Dependency.t) -> depend.name))
-        ~local:(fun (pkg : Local_package.For_solver.t) ->
+        ~local:(fun (pkg : Local_package.t) ->
           match
             Lock_pkg.local_package_dependencies_with_depopts
               pkg
@@ -2318,7 +2318,7 @@ let solve_lock_dir
          let local_packages' =
            lazy
              (Package_name.Map.map local_packages ~f:(fun local ->
-                let opam_file = Local_package.For_solver.to_opam_file local in
+                let opam_file = Local_package.to_opam_file local in
                 let version =
                   Option.value
                     opam_file.version

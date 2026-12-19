@@ -46,13 +46,10 @@ module Dependency_hash = struct
   let print_local_packages_hash () =
     let open Fiber.O in
     let+ local_packages =
-      Pkg.Pkg_common.find_local_packages
-      |> Memo.run
-      >>| Package_name.Map.values
-      >>| List.map ~f:Local_package.for_solver
+      Pkg.Pkg_common.find_local_packages |> Memo.run >>| Package_name.Map.values
     in
     let hash =
-      Local_package.For_solver.non_local_dependencies local_packages
+      Local_package.non_local_dependencies local_packages
       |> Local_package.Dependency_hash.of_dependency_formula
     in
     match hash with

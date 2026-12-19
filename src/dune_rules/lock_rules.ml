@@ -136,7 +136,6 @@ module Spec = struct
     =
     let open Fiber.O in
     let* () = Fiber.return () in
-    let local_packages = Package.Name.Map.map packages ~f:Local_package.for_solver in
     let* solver_result =
       Opam_solver.solve_lock_dir
         solver_env
@@ -144,7 +143,7 @@ module Spec = struct
         version_preference
         repos
         ~pins
-        ~local_packages
+        ~local_packages:packages
         ~constraints
         ~selected_depopts
         ~portable_lock_dir

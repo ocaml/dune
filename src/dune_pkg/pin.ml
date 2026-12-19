@@ -303,8 +303,7 @@ let resolve (t : DB.t) ~(scan_project : Scan_project.t)
         let local_package = Local_package.of_package pkg in
         let opam_file =
           local_package
-          |> Local_package.for_solver
-          |> Local_package.For_solver.to_opam_file
+          |> Local_package.to_opam_file
           |> OpamFile.OPAM.with_url (OpamFile.URL.create (snd package.url))
         in
         let opam_package =

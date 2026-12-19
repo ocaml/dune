@@ -83,7 +83,7 @@ let local_dependencies t name ~with_test ~include_depopts =
   in
   match
     resolve
-      (Local_package.for_solver local_package)
+      local_package
       ~solver_env
       ~packages:t.version_by_package_name
       ~dune_version:(Package_version.of_opam_package_version Dune_dep.version)
@@ -161,10 +161,8 @@ let check_for_unnecessary_packges_in_lock_dir
 ;;
 
 let dependency_digest local_packages =
-  let local_packages =
-    Package_name.Map.values local_packages |> List.map ~f:Local_package.for_solver
-  in
-  Local_package.For_solver.non_local_dependencies local_packages
+  Package_name.Map.values local_packages
+  |> Local_package.non_local_dependencies
   |> Local_package.Dependency_hash.of_dependency_formula
 ;;
 
@@ -183,8 +181,8 @@ let up_to_date local_packages ~dependency_hash:saved_dependency_hash =
 ;;
 
 let validate_dependency_hash local_packages ~saved_dependency_hash =
-  let local_packages =
-    Package_name.Map.values local_packages |> List.map ~f:Local_package.for_solver
+  let non_local_dependencies =
+    Package_name.Map.values local_packages |> Local_package.non_local_dependencies
   in
   let regenerate_lock_dir_hints =
     [ Pp.concat
@@ -195,8 +193,7 @@ let validate_dependency_hash local_packages ~saved_dependency_hash =
     ]
   in
   let dependency_hash =
-    Local_package.For_solver.non_local_dependencies local_packages
-    |> Local_package.Dependency_hash.of_dependency_formula
+    Local_package.Dependency_hash.of_dependency_formula non_local_dependencies
   in
   match saved_dependency_hash, dependency_hash with
   | None, None -> ()
@@ -211,9 +208,6 @@ let validate_dependency_hash local_packages ~saved_dependency_hash =
       ]
   | None, Some _ ->
     let any_non_local_dependency_name =
-      let non_local_dependencies =
-        Local_package.For_solver.non_local_dependencies local_packages
-      in
       match Dependency_formula.any_package_name non_local_dependencies with
       | Some x -> x
       | None ->

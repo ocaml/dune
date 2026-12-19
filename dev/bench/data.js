@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797664182134,
+  "lastUpdate": 1797664695515,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -736731,6 +736731,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.092524116113333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c23b9637353551a9e6d756c7dd4fbc2cc606b58b",
+          "message": "fix(watch): distinguish intentional teardown from unexpected file watcher EOF (#18332)\n\n`Build_loop.run` runs `handle_file_events` alongside the watch loop body\n`f` and closes the file watcher in `f`'s `~finally`. Previously,\n`handle_file_events` treated any `None` from `File_watcher.read` by\ncalling ``Scheduler.shutdown `Ok`` (`Shutdown.Reason.Requested`),\nconflating two opposite cases:\n\n1. **Intentional teardown when `f` returns or raises:** `~finally`\ncloses the file watcher, waking `handle_file_events` with `None`. Its\n``Scheduler.shutdown `Ok`` aborted any outer async `~finally` cleanup\n(such as `Server.stop` or `Rule_plugin_runner.stop`) and replaced\nuncaught exceptions from `f` with `Shutdown.E Requested` (exit code 0).\n2. **Unexpected file-watcher termination while `f` is running:** watch\nmode silently exited 0 with no error message instead of reporting the\nfailure and exiting non-zero.\n\n### Commits\n\n1. **`refactor(watch): extract handle_file_event_batch from\nhandle_file_events`** — pure refactor moving per-batch\ninvalidation/debounce logic into a helper so `handle_file_events` is a\nsmall read loop.\n2. **`fix(watch): don't trigger shutdown when Build_loop.run closes the\nfile watcher`** — sets a local `closing` flag right before\n`File_watcher.close` in `~finally` so `handle_file_events` exits cleanly\nwithout calling `Scheduler.shutdown`, preserving outer cleanup and\nuncaught errors (`build_loop_error_tests.ml`).\n3. **`fix(watch): fail with an error when the file watcher terminates\nunexpectedly`** — when `File_watcher.read` returns `None` while\n`!closing` is `false`, reports `\"File watcher terminated unexpectedly.\"`\nand calls ``Scheduler.shutdown `Failure``\n(`build_loop_watcher_termination_tests.ml`).",
+          "timestamp": "2026-12-19T15:05:15+08:00",
+          "tree_id": "9311e53a75d724cef52f1446a28375cf40f865ce",
+          "url": "https://github.com/ocaml/dune/commit/c23b9637353551a9e6d756c7dd4fbc2cc606b58b"
+        },
+        "date": 1797664318354,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.0504994406533332,
             "unit": "seconds"
           }
         ]

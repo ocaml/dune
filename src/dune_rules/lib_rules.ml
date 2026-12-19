@@ -5,12 +5,9 @@ let cclibs =
   (* https://github.com/ocaml/dune/issues/119 *)
   let msvc_hack_cclibs =
     List.map ~f:(fun lib ->
-      let lib =
-        match String.drop_prefix lib ~prefix:"-l" with
-        | None -> lib
-        | Some l -> l ^ ".lib"
-      in
-      Option.value ~default:lib (String.drop_prefix ~prefix:"-l" lib))
+      match String.drop_prefix lib ~prefix:"-l" with
+      | None -> lib
+      | Some l -> l ^ ".lib")
   in
   fun (ccomp : Ocaml_config.Ccomp_type.t) ~flag c_library_flags ->
     Command.quote_args

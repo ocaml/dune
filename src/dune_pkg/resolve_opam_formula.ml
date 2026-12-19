@@ -205,22 +205,14 @@ let formula_to_package_names_allow_missing version_by_package_name opam_formula 
         else None)))
 ;;
 
-type deps =
-  { post : Package_name.t list
-  ; regular : Package_name.t list
-  }
-
 let filtered_formula_to_package_names ~env ~packages formula =
   let open Result.O in
   let+ all = apply_filter env ~formula |> formula_to_package_names packages in
-  let regular, post =
-    let regular_set =
-      override_post (Some false) env
-      |> apply_filter ~formula
-      |> formula_to_package_names_allow_missing packages
-      |> Package_name.Set.of_list
-    in
-    List.partition all ~f:(Package_name.Set.mem regular_set)
+  let regular_set =
+    override_post (Some false) env
+    |> apply_filter ~formula
+    |> formula_to_package_names_allow_missing packages
+    |> Package_name.Set.of_list
   in
-  { regular; post }
+  List.filter all ~f:(Package_name.Set.mem regular_set)
 ;;

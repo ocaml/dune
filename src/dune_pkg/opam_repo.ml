@@ -143,12 +143,6 @@ let resolve_repositories ~available_repos ~repositories =
            ]))
 ;;
 
-let revision t =
-  match t.source with
-  | Repo r -> r
-  | Directory _ -> Code_error.raise "not a git repo" []
-;;
-
 let content_digest t =
   match t.source with
   | Repo repo ->
@@ -243,11 +237,11 @@ let all_packages_versions_at_rev rev opam_package_name =
 
 module Key = struct
   type t =
-    | Directory of OpamPackage.t
+    | Directory of Path.t * OpamPackage.t
     | Git of Rev_store.File.t * OpamPackage.t * Rev_store.At_rev.t * Path.Local.t
 
   let opam_package = function
-    | Directory p | Git (_, p, _, _) -> p
+    | Directory (_, p) | Git (_, p, _, _) -> p
   ;;
 end
 
@@ -255,7 +249,7 @@ let all_package_versions t opam_package_name : Key.t list =
   match t.source with
   | Directory dir ->
     all_packages_versions_in_dir t.loc ~dir opam_package_name
-    |> List.map ~f:(fun pkg -> Key.Directory pkg)
+    |> List.map ~f:(fun pkg -> Key.Directory (dir, pkg))
   | Repo rev ->
     all_packages_versions_at_rev rev opam_package_name
     |> List.map ~f:(fun (file, pkg) ->
@@ -264,35 +258,24 @@ let all_package_versions t opam_package_name : Key.t list =
 ;;
 
 let all_packages_versions_map ts opam_package_name =
-  List.concat_map ts ~f:(fun t ->
-    all_package_versions t opam_package_name |> List.rev_map ~f:(fun pkg -> t, pkg))
-  |> List.fold_left ~init:OpamPackage.Version.Map.empty ~f:(fun acc (repo, pkg) ->
-    let version =
-      let pkg = Key.opam_package pkg in
-      OpamPackage.version pkg
-    in
+  List.concat_map ts ~f:(fun t -> List.rev (all_package_versions t opam_package_name))
+  |> List.fold_left ~init:OpamPackage.Version.Map.empty ~f:(fun acc key ->
+    let version = OpamPackage.version (Key.opam_package key) in
     if OpamPackage.Version.Map.mem version acc
     then acc
-    else OpamPackage.Version.Map.add version (repo, pkg) acc)
+    else OpamPackage.Version.Map.add version key acc)
 ;;
 
 let load_keys keys =
   let from_git, from_dirs =
-    List.partition_map keys ~f:(fun (repo, (pkg : Key.t)) ->
-      match pkg with
-      | Git (file, pkg, rev, files_dir) -> Left (file, pkg, rev, files_dir)
-      | Directory pkg -> Right (repo, pkg))
+    List.partition_map keys ~f:(function
+      | Key.Git (file, pkg, rev, files_dir) -> Left (file, pkg, rev, files_dir)
+      | Key.Directory (dir, pkg) -> Right (dir, pkg))
   in
   let from_dirs =
-    List.filter_map from_dirs ~f:(fun (repo, pkg) ->
-      match repo.source with
-      | Repo _ ->
-        Code_error.raise
-          "impossible because all elements in from_dirs are from a directory"
-          []
-      | Directory dir ->
-        load_opam_package_from_dir ~dir pkg
-        |> Option.map ~f:(fun resolved_package -> pkg, resolved_package))
+    List.filter_map from_dirs ~f:(fun (dir, pkg) ->
+      load_opam_package_from_dir ~dir pkg
+      |> Option.map ~f:(fun resolved_package -> pkg, resolved_package))
   in
   let+ from_git =
     match from_git with

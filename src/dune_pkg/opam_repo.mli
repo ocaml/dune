@@ -33,7 +33,6 @@ val resolve_repositories
   -> repositories:(Loc.t * Workspace.Repository.Name.t) list
   -> t list Fiber.t
 
-val revision : t -> Rev_store.At_rev.t
 val serializable : t -> Serializable.t option
 
 (** [content_digest t] digests the contents of an opam repository. For a Git
@@ -47,8 +46,6 @@ val content_digest : t -> Dune_digest.t
 
 module Key : sig
   type t
-
-  val opam_package : t -> OpamPackage.t
 end
 
 val packages_in_repo : t -> OpamPackage.Name.t list
@@ -56,10 +53,10 @@ val packages_in_repo : t -> OpamPackage.Name.t list
 val all_packages_versions_map
   :  t list
   -> OpamPackage.Name.t
-  -> (t * Key.t) OpamPackage.Version.Map.t
+  -> Key.t OpamPackage.Version.Map.t
 
 val load_all_versions_by_keys
-  :  (t * Key.t) OpamPackage.Version.Map.t
+  :  Key.t OpamPackage.Version.Map.t
   -> Resolved_package.t OpamPackage.Version.Map.t Fiber.t
 
 (** Load package metadata for all versions of a package with a given name *)
@@ -69,7 +66,7 @@ val load_all_versions
   -> Resolved_package.t OpamPackage.Version.Map.t Fiber.t
 
 (** Load the metadata of a single version. *)
-val load_version : t * Key.t -> Resolved_package.t option Fiber.t
+val load_version : Key.t -> Resolved_package.t option Fiber.t
 
 module Private : sig
   val create : source:string option -> t

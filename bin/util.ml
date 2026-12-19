@@ -113,3 +113,8 @@ let setup () =
               status)));
   Dune_rules.Main.get ()
 ;;
+
+let rec dune_lang_of_sexp : Sexp.t -> Dune_lang.t = function
+  | Atom s -> Dune_lang.atom_or_quoted_string s
+  | List xs -> List (List.map xs ~f:dune_lang_of_sexp)
+;;

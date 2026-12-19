@@ -291,7 +291,6 @@ DEF_START(timer)
 DEF_START(periodic)
 DEF_START(signal)
 DEF_START(stat)
-DEF_START(embed)
 DEF_START(idle)
 DEF_START(check)
 DEF_START(async)
@@ -849,11 +848,28 @@ CAMLprim value lev_child_create(value v_cb, value v_pid, value v_trace) {
 }
 #endif
 
+static value lev_embed_other_val(ev_embed *embed) {
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)embed->data;
+  return embed->cb == NULL ? meta->data : Field(meta->data, 2);
+}
+
+CAMLprim value lev_embed_start(value v_w, value v_ev) {
+  CAMLparam2(v_w, v_ev);
+  ev_embed *embed = (ev_embed *)lev_watcher_val(v_w);
+  struct ev_loop *ev = lev_loop_val(v_ev);
+  lev_check_watcher_loop((ev_watcher *)embed, ev);
+  (void)lev_loop_val(lev_embed_other_val(embed));
+  lev_set_watcher_loop((ev_watcher *)embed, ev, v_ev);
+  ev_embed_start(ev, embed);
+  CAMLreturn(Val_unit);
+}
+
 CAMLprim value lev_embed_sweep(value v_embed, value v_loop) {
   CAMLparam2(v_loop, v_embed);
   struct ev_loop *loop = lev_loop_val(v_loop);
   ev_embed *embed = (ev_embed *)lev_watcher_val(v_embed);
   lev_check_watcher_loop((ev_watcher *)embed, loop);
+  (void)lev_loop_val(lev_embed_other_val(embed));
   ev_embed_sweep(loop, embed);
   CAMLreturn(Val_unit);
 }

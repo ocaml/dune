@@ -71,8 +71,10 @@ module Mask = struct
     in
     fun version rule ->
       match Stanza.repr rule with
-      | Rule_conf.T { mode; _ } | Menhir_stanza.T { mode; _ } ->
-        is_promoted_mode version mode
+      | Rule_conf.T { mode; _ }
+      | Menhir_stanza.T { mode; _ }
+      | Parser_generators.Ocamllex.T { mode; _ }
+      | Parser_generators.Ocamlyacc.T { mode; _ } -> is_promoted_mode version mode
       | _ -> false
   ;;
 

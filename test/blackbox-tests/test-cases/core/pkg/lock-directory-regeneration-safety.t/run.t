@@ -101,7 +101,7 @@ to overwrite either the current lock directory or that backup.
   $ echo backup > ".${default_lock_dir}/sentinel"
   $ dune_pkg_lock_normalized
   Error: Refusing to regenerate lock directory dune.lock
-  Directory dune.lock already exists: can't rename safely
+  Directory .dune.lock already exists: can't rename safely
   [1]
   $ cat "${default_lock_dir}/sentinel" ".${default_lock_dir}/sentinel"
   current

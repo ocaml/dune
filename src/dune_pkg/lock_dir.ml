@@ -1411,7 +1411,7 @@ module Write_disk = struct
       let error_reason_pp =
         Pp.textf
           "Directory %s already exists: can't rename safely"
-          (Path.to_string_maybe_quoted src)
+          (Path.to_string_maybe_quoted dst)
       in
       User_error.raise
         [ Pp.textf

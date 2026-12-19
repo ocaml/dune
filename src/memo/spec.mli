@@ -16,15 +16,21 @@ module Node_kind : sig
   type ('i, 'o) t
 end
 
+module type To_dyn = sig
+  type t
+
+  val to_dyn : t -> Dyn.t
+end
+
 type ('i, 'o) t =
   { name : string
   ; (* [witness] is [Some] only for named tables, which may be downcast to their
          input type via [as_instance_of]; it is [None] for lazy values, stack
          frames, and variables, avoiding a [Type_eq.Id.t] allocation per such cell.
-         If [witness] precedes the functional values ([input], [f], and the
+         If [witness] precedes the functional values ([input_to_dyn], [f], and the
          closures inside [node_kind]), polymorphic comparison works for [Spec.t]s. *)
     witness : 'i Type_eq.Id.t option
-  ; input : (module Store_intf.Input with type t = 'i)
+  ; input_to_dyn : 'i -> Dyn.t
   ; node_kind : ('i, 'o) Node_kind.t
   ; f : 'i -> 'o Fiber.t
   ; human_readable_description : ('i -> User_message.Style.t Pp.t option) option
@@ -32,7 +38,7 @@ type ('i, 'o) t =
 
 val create
   :  name:string
-  -> input:(module Store_intf.Input with type t = 'a)
+  -> input:(module To_dyn with type t = 'a)
   -> human_readable_description:('a -> User_message.Style.t Pp.t option) option
   -> cutoff:('b -> 'b -> bool) option
   -> ?witness:bool

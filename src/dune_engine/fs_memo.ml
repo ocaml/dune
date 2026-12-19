@@ -914,8 +914,7 @@ end = struct
   (* CR-someday amokhov: We share Memo tables for tracking different file-system
      operations. This saves some memory, but leads to recomputing more memoized
      functions than necessary. We can use a separate table for each [Fs_cache]
-     operation, or even better use [Fs_cache] tables in Memo directory, e.g. via
-     [Memo.create_with_store]. *)
+     operation. *)
   let invalidate path =
     let reason : Memo.Invalidation.Reason.t =
       Path_changed (Path.outside_build_dir path)

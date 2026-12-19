@@ -35,7 +35,6 @@ val standard : t
 val replace_standard_with_empty : t -> t
 
 val is_standard : t -> bool
-val has_standard : t -> bool
 val field : ?check:unit Decoder.t -> string -> t Decoder.fields_parser
 val equal : t -> t -> bool
 
@@ -89,6 +88,15 @@ module Unexpanded : sig
       -> dir:Path.t
       -> f:Value.t list Action_builder.t String_with_vars.expander
       -> expanded Action_builder.t
+
+    (** Expand and evaluate [t] to a list of strings, only evaluating
+        [standard] when [:standard] is encountered. *)
+    val expand_and_eval
+      :  t
+      -> dir:Path.t
+      -> f:Value.t list Action_builder.t String_with_vars.expander
+      -> standard:string list Action_builder.t
+      -> string list Action_builder.t
   end
 end
 

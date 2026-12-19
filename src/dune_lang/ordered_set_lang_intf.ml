@@ -44,6 +44,7 @@ module type Action_builder = sig
 
   val return : 'a -> 'a t
   val all : 'a t list -> 'a list t
+  val memoize : ?cutoff:('a -> 'a -> bool) -> string -> 'a t -> 'a t
   val read_sexp : Path.t -> Ast.t t
 
   val push_stack_frame

@@ -130,17 +130,6 @@ let is_standard t =
   | _ -> false
 ;;
 
-let has_standard t =
-  let rec loop ast =
-    match (ast : ast_expanded) with
-    | Standard -> true
-    | Element _ -> false
-    | Union l -> List.exists ~f:loop l
-    | Diff (l, r) -> loop l || loop r
-  in
-  loop t.ast
-;;
-
 module Eval = struct
   let of_ast ~diff ~singleton ~union t ~parse ~standard =
     let rec loop (t : ast_expanded) =
@@ -158,13 +147,14 @@ module Eval = struct
     if is_standard t then standard else loop t.ast
   ;;
 
+  let ordered_diff eq a b =
+    List.filter a ~f:(fun x -> List.for_all b ~f:(fun y -> not (eq x y)))
+  ;;
+
   let ordered eq =
     let singleton = List.singleton in
     let union = List.flatten in
-    let diff a b =
-      List.filter a ~f:(fun x -> List.for_all b ~f:(fun y -> not (eq x y)))
-    in
-    of_ast ~diff ~singleton ~union
+    of_ast ~diff:(ordered_diff eq) ~singleton ~union
   ;;
 
   let unordered ~singleton ~empty ~merge ~key =
@@ -370,49 +360,117 @@ module Unexpanded = struct
   ;;
 
   module Expand (Action_builder : Action_builder) = struct
+    open Action_builder.O
+
+    let read_include ~allow_include ~context ~dir ~f fn =
+      let loc = String_with_vars.loc fn in
+      if not allow_include
+      then User_error.raise ~loc [ Pp.text "(:include ...) is not allowed here" ]
+      else
+        let+ sexp =
+          let* path = Action_builder.expand fn ~mode:Single ~dir ~f in
+          let path = Value.to_path path ?error_loc:(Some loc) ~dir in
+          Action_builder.push_stack_frame
+            ~human_readable_description:(fun () ->
+              Pp.textf
+                "(:include %s) at %s"
+                (Path.to_string path)
+                (Loc.to_file_colon_line loc))
+            (fun () -> Action_builder.read_sexp path)
+        in
+        (Decoder.parse decode context sexp).ast
+    ;;
+
     let expand (t : t) ~dir ~(f : Value.t list Action_builder.t String_with_vars.expander)
       =
-      let open Action_builder.O in
       let context = t.context in
-      let expand_template ~mode sw = Action_builder.expand sw ~mode ~dir ~f in
       let f_elems s =
         let loc = String_with_vars.loc s in
-        let+ l = expand_template s ~mode:Many in
+        let+ l = Action_builder.expand s ~mode:Many ~dir ~f in
         Ast.union (List.map l ~f:(fun s -> Ast.Element (loc, Value.to_string ~dir s)))
       in
-      let rec expand ~allow_include (t : ast) : ast_expanded Action_builder.t =
+      let rec loop ~allow_include (t : ast) : ast_expanded Action_builder.t =
         let open Ast in
         match t with
         | Element s -> f_elems s
         | Standard -> Action_builder.return Standard
         | Include fn ->
-          let loc = String_with_vars.loc fn in
-          if not allow_include
-          then User_error.raise ~loc [ Pp.text "(:include ...) is not allowed here" ]
-          else
-            let* sexp =
-              let* path = expand_template fn ~mode:Single in
-              let path = Value.to_path path ?error_loc:(Some loc) ~dir in
-              Action_builder.push_stack_frame
-                ~human_readable_description:(fun () ->
-                  Pp.textf
-                    "(:include %s) at %s"
-                    (Path.to_string path)
-                    (Loc.to_file_colon_line loc))
-                (fun () -> Action_builder.read_sexp path)
-            in
-            let t = Decoder.parse decode context sexp in
-            expand t.ast ~allow_include:false
+          let* ast = read_include ~allow_include ~context ~dir ~f fn in
+          loop ast ~allow_include:false
         | Union l ->
-          let+ l = Action_builder.all (List.map l ~f:(expand ~allow_include)) in
+          let+ l = Action_builder.all (List.map l ~f:(loop ~allow_include)) in
           Union l
         | Diff (l, r) ->
-          let+ l = expand l ~allow_include
-          and+ r = expand r ~allow_include in
+          let+ l = loop l ~allow_include
+          and+ r = loop r ~allow_include in
           Diff (l, r)
       in
-      let+ ast = expand t.ast ~allow_include:true in
+      let+ ast = loop t.ast ~allow_include:true in
       { t with ast }
+    ;;
+
+    let may_repeat_standard ast =
+      let rec loop seen (t : ast) =
+        let open Ast in
+        match t with
+        | Element _ -> Some seen
+        | Standard -> if seen then None else Some true
+        | Include _ -> None
+        | Union l ->
+          List.fold_left l ~init:(Some seen) ~f:(fun acc x ->
+            match acc with
+            | None -> None
+            | Some seen -> loop seen x)
+        | Diff (l, r) ->
+          (match loop seen l with
+           | None -> None
+           | Some seen -> loop seen r)
+      in
+      Option.is_none (loop false ast)
+    ;;
+
+    let expand_and_eval
+          (t : t)
+          ~dir
+          ~(f : Value.t list Action_builder.t String_with_vars.expander)
+          ~standard
+      =
+      let context = t.context in
+      let standard =
+        if may_repeat_standard t.ast
+        then
+          `Memoized
+            (lazy
+              (Action_builder.memoize
+                 ~cutoff:(List.equal String.equal)
+                 "ordered-set-lang-standard"
+                 standard))
+        else `Direct standard
+      in
+      let rec loop ~allow_include (t : ast) : string list Action_builder.t =
+        let open Ast in
+        match t with
+        | Element s ->
+          let+ l = Action_builder.expand s ~mode:Many ~dir ~f in
+          List.map l ~f:(Value.to_string ~dir)
+        | Standard ->
+          (match standard with
+           | `Direct standard -> standard
+           | `Memoized standard -> Lazy.force standard)
+        | Include fn ->
+          let* ast = read_include ~allow_include ~context ~dir ~f fn in
+          loop ast ~allow_include:false
+        | Union [] -> Action_builder.return []
+        | Union [ x ] -> loop x ~allow_include
+        | Union l ->
+          let+ l = Action_builder.all (List.map l ~f:(loop ~allow_include)) in
+          List.flatten l
+        | Diff (l, r) ->
+          let+ l = loop l ~allow_include
+          and+ r = loop r ~allow_include in
+          Eval.ordered_diff String.equal l r
+      in
+      loop t.ast ~allow_include:true
     ;;
   end
 end

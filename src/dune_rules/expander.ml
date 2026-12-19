@@ -1158,23 +1158,19 @@ module With_deps_if_necessary = struct
   ;;
 end
 
-let expand_ordered_set_lang =
-  let module Expander = Ordered_set_lang.Unexpanded.Expand (struct
-      include Action_builder
-      include String_expander.Action_builder
-    end)
-  in
-  fun t osl ->
-    let dir = Path.build (dir t) in
-    Expander.expand osl ~dir ~f:(expand_pform t)
+module Ordered_set_lang_expander = Ordered_set_lang.Unexpanded.Expand (struct
+    include Action_builder
+    include String_expander.Action_builder
+  end)
+
+let expand_ordered_set_lang t osl =
+  let dir = Path.build (dir t) in
+  Ordered_set_lang_expander.expand osl ~dir ~f:(expand_pform t)
 ;;
 
 let expand_and_eval_set t set ~standard =
-  let* set = expand_ordered_set_lang t set in
-  let+ standard =
-    if Ordered_set_lang.has_standard set then standard else Action_builder.return []
-  in
-  Ordered_set_lang.eval set ~standard ~eq:String.equal ~parse:(fun ~loc:_ s -> s)
+  let dir = Path.build (dir t) in
+  Ordered_set_lang_expander.expand_and_eval set ~dir ~f:(expand_pform t) ~standard
 ;;
 
 let eval_blang t blang =

@@ -664,9 +664,7 @@ struct
           then
             if Method.Name.equal n.method_ Procedures.Server_side.abort.decl.method_
             then (
-              match
-                Conv.of_sexp ~version:t.initialize.dune_version Message.sexp n.params
-              with
+              match Conv.of_sexp Message.sexp n.params with
               | Ok msg -> t.on_preemptive_abort msg
               | Error error ->
                 terminate_with_error
@@ -812,7 +810,7 @@ struct
          | Terminated _ -> None
          | Running ->
            Option.map read ~f:(fun sexp ->
-             match Conv.of_sexp Packet.sexp ~version:initialize.dune_version sexp with
+             match Conv.of_sexp Packet.sexp sexp with
              | Error e -> raise (Abort (Invalid_session e))
              | Ok message -> message))
     in
@@ -824,7 +822,7 @@ struct
         | Error e -> raise (Response.Error.E e)
       in
       let decode conv sexp =
-        match Conv.of_sexp ~version:initialize.dune_version conv sexp with
+        match Conv.of_sexp conv sexp with
         | Ok x -> x
         | Error e -> raise (Abort (Invalid_session e))
       in
@@ -851,12 +849,7 @@ struct
       Fiber.finalize
         (fun () ->
            let* menu = handshake () in
-           let handler =
-             V.Builder.to_handler
-               builder
-               ~menu
-               ~session_version:client.initialize.dune_version
-           in
+           let handler = V.Builder.to_handler builder ~menu in
            match client.state with
            | Terminated (`Exn _) -> Fiber.return None
            | Terminated `Connection_dead ->

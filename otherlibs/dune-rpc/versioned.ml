@@ -133,7 +133,6 @@ struct
     type 'state t =
       { menu : Menu.t
       ; builder : 'state builder
-      ; session_version : Version.t
       }
 
     let code_error ~message exn =
@@ -142,7 +141,7 @@ struct
     ;;
 
     let handle_request
-          { menu; builder = { implemented_requests; _ }; session_version }
+          { menu; builder = { implemented_requests; _ } }
           state
           (id, { Call.method_; params })
       =
@@ -152,7 +151,7 @@ struct
       with
       | Error e -> Fiber.return (Error (Version_error.to_response_error e))
       | Ok (R (f, T gen)) ->
-        (match Conv.of_sexp gen.req ~version:session_version params with
+        (match Conv.of_sexp gen.req params with
          | Error e -> Fiber.return (Error (Response.Error.of_conv e))
          | Ok req ->
            let open Fiber.O in
@@ -167,7 +166,7 @@ struct
     ;;
 
     let handle_notification
-          { menu; builder = { implemented_notifications; _ }; session_version }
+          { menu; builder = { implemented_notifications; _ } }
           state
           { Call.method_; params }
       =
@@ -177,7 +176,7 @@ struct
       with
       | Error e -> Fiber.return (Error (Version_error.to_response_error e))
       | Ok (N (f, T gen)) ->
-        (match Conv.of_sexp gen.req ~version:session_version params with
+        (match Conv.of_sexp gen.req params with
          | Error e -> Fiber.return (Error (Response.Error.of_conv e))
          | Ok req ->
            let open Fiber.O in
@@ -187,7 +186,7 @@ struct
 
     let prepare_request
           (type a b)
-          { menu; builder = { declared_requests = _, table; _ }; session_version = _ }
+          { menu; builder = { declared_requests = _, table; _ } }
           ({ Decl.method_; key } : (a, b) Decl.Request.witness)
       : ((a, b) Staged.request, Version_error.t) result
       =
@@ -200,7 +199,7 @@ struct
           { Call.method_; params = Conv.to_sexp gen.req (gen.downgrade_req req) }
         in
         let decode_resp sexp =
-          match Conv.of_sexp gen.resp ~version:(3, 0) sexp with
+          match Conv.of_sexp gen.resp sexp with
           | Ok resp -> Ok (gen.upgrade_resp resp)
           | Error e -> Error (Response.Error.of_conv e)
         in
@@ -209,10 +208,7 @@ struct
 
     let prepare_notification
           (type a)
-          { menu
-          ; builder = { declared_notifications = _, table; _ }
-          ; session_version = _
-          }
+          { menu; builder = { declared_notifications = _, table; _ } }
           ({ Decl.method_; key } : a Decl.Notification.witness)
       : (a Staged.notification, Version_error.t) result
       =
@@ -356,8 +352,6 @@ struct
         N (f, gen))
     ;;
 
-    let to_handler builder ~session_version ~menu =
-      { Handler.menu; builder; session_version }
-    ;;
+    let to_handler builder ~menu = { Handler.menu; builder }
   end
 end

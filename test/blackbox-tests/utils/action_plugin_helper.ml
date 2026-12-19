@@ -62,9 +62,7 @@ let initialize_only started release =
            match Canonical.parse_string (Buffer.contents buffer) with
            | Error _ -> read_response ()
            | Ok response ->
-             (match
-                Stdune.Conv.of_sexp Rpc.Packet.sexp ~version:Rpc.Version.latest response
-              with
+             (match Stdune.Conv.of_sexp Rpc.Packet.sexp response with
               | Ok (Rpc.Packet.Response (_, Ok _)) ->
                 touch started;
                 wait_for_file release;

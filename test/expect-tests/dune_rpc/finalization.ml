@@ -51,7 +51,7 @@ let handler { on_init; on_terminate; on_upgrade } =
   let on_init _ _ = f "init" on_init in
   let on_terminate _ = f "terminate" on_terminate in
   let on_upgrade _ _ = f "upgrade" on_upgrade in
-  Handler.create ~on_terminate ~on_init ~on_upgrade ~version:(1, 1) ()
+  Handler.create ~on_terminate ~on_init ~on_upgrade ()
 ;;
 
 let test callback =
@@ -244,7 +244,7 @@ let%expect_test "server-side pending request fails on client disconnect" =
   let release_client_request = Fiber.Ivar.create () in
   let handler =
     let on_upgrade session _menu = Fiber.Ivar.fill upgraded_session session in
-    let rpc = Handler.create ~on_init ~on_upgrade ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init ~on_upgrade () in
     let () = Handler.declare_request rpc server_request_decl in
     rpc
   in
@@ -324,7 +324,7 @@ let%expect_test "server-side pending request keeps a response read before close"
           include Chan
 
           let is_server_request_response sexp =
-            match Conv.of_sexp ~version:(1, 1) Packet.sexp sexp with
+            match Conv.of_sexp Packet.sexp sexp with
             | Ok (Response (id, _)) -> Id.equal id server_request_id
             | Ok _ | Error _ -> false
           ;;
@@ -349,7 +349,7 @@ let%expect_test "server-side pending request keeps a response read before close"
   in
   let handler =
     let on_upgrade session _menu = Fiber.Ivar.fill upgraded_session session in
-    let rpc = Handler.create ~on_init ~on_upgrade ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init ~on_upgrade () in
     let () = Handler.declare_request rpc server_request_decl in
     rpc
   in
@@ -408,7 +408,7 @@ let%expect_test "client-side reply write raises on disconnect" =
   let release_client_request = Fiber.Ivar.create () in
   let handler =
     let on_upgrade session _menu = Fiber.Ivar.fill upgraded_session session in
-    let rpc = Handler.create ~on_init ~on_upgrade ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init ~on_upgrade () in
     let () = Handler.declare_request rpc server_request_decl in
     rpc
   in
@@ -479,7 +479,7 @@ let%expect_test "client-side reply write raises on disconnect" =
 
 let%expect_test "client-side request write raises after close" =
   let handler =
-    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init () in
     let () = Handler.implement_request rpc decl (fun _ () -> Fiber.return ()) in
     rpc
   in
@@ -527,7 +527,7 @@ let%expect_test "client-side request write raises after close" =
 
 let%expect_test "buffered packet read after session close" =
   let handler =
-    let rpc = Handler.create ~on_init ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init () in
     Handler.implement_request rpc decl (fun _ () ->
       printfn "server: handling request";
       Fiber.return ());
@@ -755,7 +755,7 @@ let%expect_test "on_terminate raising after on_upgrade failure does not kill ser
         printfn "server: terminate client-2";
         Fiber.return ())
     in
-    let rpc = Handler.create ~on_init ~on_upgrade ~on_terminate ~version:(1, 1) () in
+    let rpc = Handler.create ~on_init ~on_upgrade ~on_terminate () in
     Handler.implement_request rpc decl (fun _ () ->
       printfn "server: handled client-2 request";
       Fiber.return ());
@@ -826,7 +826,7 @@ let%expect_test "Lifecycle.run stops server when run_server raises" =
   in
   let where : Dune_rpc.Where.t = `Ip (`Host "127.0.0.1", `Port 0) in
   let lifecycle = Rpc.Server.Lifecycle.create ~root:"." ~where ~registry:`Skip ~server in
-  let handler = Rpc.Server.make (Handler.create ~on_init ~version:(1, 1) ()) in
+  let handler = Rpc.Server.make (Handler.create ~on_init ()) in
   let config =
     { Dune_scheduler.Scheduler.Config.concurrency = 1
     ; print_ctrl_c_warning = false
@@ -1149,7 +1149,7 @@ let%expect_test "server rejects duplicate in-flight request id with Invalid_requ
     simple_request ~method_:(Method.Name.of_string "block") Conv.unit Conv.unit
   in
   let handler =
-    let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) ~version:(3, 0) () in
+    let rpc = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) () in
     Handler.implement_request rpc block_decl (fun _ () ->
       let* () = Fiber.Ivar.fill started () in
       Fiber.Ivar.read release);
@@ -1165,7 +1165,7 @@ let%expect_test "server rejects duplicate in-flight request id with Invalid_requ
   let read_packet () =
     let+ sexp = Chan.read c_client in
     Option.map sexp ~f:(fun sexp ->
-      match Conv.of_sexp Packet.sexp ~version:(3, 0) sexp with
+      match Conv.of_sexp Packet.sexp sexp with
       | Ok pkt -> pkt
       | Error e -> Code_error.raise "unexpected decode error" [ "e", Conv.dyn_of_error e ])
   in

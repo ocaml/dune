@@ -76,7 +76,7 @@ let reply_ok oc id payload = write_packet oc (Priv.Packet.Response (id, Ok paylo
 let read_packet ic =
   let+ sexp = read_csexp ic in
   Option.map sexp ~f:(fun s ->
-    match Conv.of_sexp Priv.Packet.sexp ~version:(0, 0) s with
+    match Conv.of_sexp Priv.Packet.sexp s with
     | Ok p -> p
     | Error _ -> Code_error.raise "invalid packet in test" [])
 ;;
@@ -1289,7 +1289,7 @@ let%expect_test "run_session queries and updates live concurrency" =
              `Continue
            | `Request (id, "set-concurrency", params) ->
              let n =
-               match Conv.of_sexp Conv.int ~version:(0, 0) params with
+               match Conv.of_sexp Conv.int params with
                | Ok n -> n
                | Error _ -> Code_error.raise "bad set-concurrency" []
              in
@@ -1390,7 +1390,7 @@ let%expect_test "Build_targets dispatches build RPC and updates toasts" =
              Lwt.return `Continue
            | `Request (id, "build", params) ->
              let targets =
-               match Conv.of_sexp (Conv.list Conv.string) ~version:(3, 0) params with
+               match Conv.of_sexp (Conv.list Conv.string) params with
                | Ok ts -> ts
                | Error _ -> Code_error.raise "invalid build params" []
              in

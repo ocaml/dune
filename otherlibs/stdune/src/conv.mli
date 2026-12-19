@@ -30,7 +30,6 @@ val enum : (string * 'a) list -> ('a, values) t
 val iso : ('a, 'k) t -> ('a -> 'b) -> ('b -> 'a) -> ('b, 'k) t
 
 val iso_result : ('a, 'k) t -> ('a -> ('b, exn) result) -> ('b -> 'a) -> ('b, 'k) t
-val version : ?until:int * int -> ('a, 'k) t -> since:int * int -> ('a, 'k) t
 
 (** {2 parsing records} *)
 
@@ -149,17 +148,11 @@ type error =
       { message : string
       ; payload : (string * Sexp.t) list
       }
-  | Version_error of
-      { since : int * int
-      ; until : (int * int) option
-      ; message : string
-      ; payload : (string * Sexp.t) list
-      }
 
 val error : error -> 'a
 val dyn_of_error : error -> Dyn.t
 val to_sexp : ('a, values) t -> 'a -> Sexp.t
-val of_sexp : ('a, values) t -> version:int * int -> Sexp.t -> ('a, error) result
+val of_sexp : ('a, values) t -> Sexp.t -> ('a, error) result
 
 (** [fixpoint f] is a helper for creating parsers of recursive data structures
     such as ASTs. [f] is a function which returns a parser for a single node in

@@ -93,8 +93,6 @@ module Handler : sig
              state. *)
     -> ?on_upgrade:('a Session.t -> Menu.t -> unit Fiber.t)
          (** called immediately after the client has finished negotiation *)
-    -> version:int * int
-         (** version of the rpc. it's expected to support all earlier versions *)
     -> unit
     -> 'a t
 

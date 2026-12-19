@@ -47,16 +47,6 @@ let%expect_test "sexp_for_digest" =
           (Both (Field d (Required Unit)) (Field e (Optional Char))))))) |}];
   print_sexp_for_digest (Conv.iso Conv.sexp (fun x -> x) (fun x -> x));
   [%expect {| (Iso Sexp) |}];
-  let id_iso = Conv.iso Conv.sexp (fun x -> x) (fun x -> x) in
-  print_sexp_for_digest
-    (Conv.pair
-       (Conv.version ~until:(1, 2) ~since:(2, 3) id_iso)
-       (Conv.version ~since:(1, 2) id_iso));
-  [%expect
-    {|
-    (Pair
-     (Version (Iso Sexp) (since 2 3) (until 1 2))
-     (Version (Iso Sexp) (since 1 2))) |}];
   let list_conv inner =
     Conv.fixpoint (fun conv ->
       let nil = Conv.constr "nil" Conv.unit (fun () -> []) in

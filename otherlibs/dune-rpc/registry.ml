@@ -79,7 +79,7 @@ module Dune = struct
     match Csexp.parse_string f.contents with
     | Error (position, message) -> Error (Csexp { position; message })
     | Ok s ->
-      (match Conv.of_sexp sexp ~version:(0, 0) s with
+      (match Conv.of_sexp sexp s with
        | Ok s -> Ok s
        | Error e -> Error (Of_sexp e))
   ;;

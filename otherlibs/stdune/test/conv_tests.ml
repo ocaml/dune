@@ -7,10 +7,7 @@ module Sample = struct
     ; tags : string list
     }
 
-  let tags =
-    let open Conv in
-    version (field "tags" (required (list string))) ~since:(2, 0) ~until:(3, 0)
-  ;;
+  let tags = Conv.(field "tags" (required (list string)))
 
   let legacy =
     let open Conv in
@@ -45,8 +42,8 @@ let%expect_test "record builder preserves encoding and decoding" =
     Printf.printf
       "same encoding: %b; old -> new: %b; new -> old: %b\n"
       (Sexp.equal legacy current)
-      (Poly.equal (Conv.of_sexp Sample.conv ~version:(2, 0) legacy) (Ok value))
-      (Poly.equal (Conv.of_sexp Sample.legacy ~version:(2, 0) current) (Ok value)));
+      (Poly.equal (Conv.of_sexp Sample.conv legacy) (Ok value))
+      (Poly.equal (Conv.of_sexp Sample.legacy current) (Ok value)));
   [%expect
     {|
     ((name "") (tags ()))
@@ -55,7 +52,7 @@ let%expect_test "record builder preserves encoding and decoding" =
     same encoding: true; old -> new: true; new -> old: true |}]
 ;;
 
-let%expect_test "record builder preserves errors, field order and versions" =
+let%expect_test "record builder preserves errors and field order" =
   let field name value = Sexp.List [ Atom name; value ] in
   let name = field "name" (Atom "sample") in
   let age = field "age" (Atom "42") in
@@ -77,29 +74,12 @@ let%expect_test "record builder preserves errors, field order and versions" =
     ; Atom "not a record"
     ]
   in
-  List.iter
-    [ 1, 9; 2, 0; 2, 1; 3, 0; 3, 1 ]
-    ~f:(fun version ->
-      let agrees =
-        List.for_all inputs ~f:(fun sexp ->
-          Poly.equal
-            (Conv.of_sexp Sample.legacy ~version sexp)
-            (Conv.of_sexp Sample.conv ~version sexp))
-      in
-      let major, minor = version in
-      Printf.printf
-        "%d.%d: all %d results agree: %b\n"
-        major
-        minor
-        (List.length inputs)
-        agrees);
-  [%expect
-    {|
-    1.9: all 14 results agree: true
-    2.0: all 14 results agree: true
-    2.1: all 14 results agree: true
-    3.0: all 14 results agree: true
-    3.1: all 14 results agree: true |}]
+  let agrees =
+    List.for_all inputs ~f:(fun sexp ->
+      Poly.equal (Conv.of_sexp Sample.legacy sexp) (Conv.of_sexp Sample.conv sexp))
+  in
+  Printf.printf "all %d results agree: %b\n" (List.length inputs) agrees;
+  [%expect {| all 14 results agree: true |}]
 ;;
 
 let%expect_test "record builder composes flattened field groups" =
@@ -114,9 +94,7 @@ let%expect_test "record builder composes flattened field groups" =
   let conv = Conv.record fields in
   let sexp = Conv.to_sexp conv value in
   print_endline (Sexp.to_string sexp);
-  Printf.printf
-    "round trip: %b\n"
-    (Poly.equal (Conv.of_sexp conv ~version:(2, 0) sexp) (Ok value));
+  Printf.printf "round trip: %b\n" (Poly.equal (Conv.of_sexp conv sexp) (Ok value));
   [%expect
     {|
     ((id 7) (name sample) (tags ()))
@@ -128,9 +106,8 @@ let%expect_test "empty record builder" =
   Conv.to_sexp conv () |> Sexp.to_string |> print_endline;
   Printf.printf
     "empty record: %b; extra fields rejected: %b\n"
-    (Poly.equal (Conv.of_sexp conv ~version:(1, 0) (List [])) (Ok ()))
-    (Result.is_error
-       (Conv.of_sexp conv ~version:(1, 0) (Sexp.record [ "extra", Atom "value" ])));
+    (Poly.equal (Conv.of_sexp conv (List [])) (Ok ()))
+    (Result.is_error (Conv.of_sexp conv (Sexp.record [ "extra", Atom "value" ])));
   [%expect
     {|
     ()
@@ -171,9 +148,7 @@ let%expect_test "record builder is not limited to eight fields" =
   let value = { Large.a = 1; b = 2; c = 3; d = 4; e = 5; f = 6; g = 7; h = 8; i = 9 } in
   let sexp = Conv.to_sexp Large.conv value in
   print_endline (Sexp.to_string sexp);
-  Printf.printf
-    "round trip: %b\n"
-    (Poly.equal (Conv.of_sexp Large.conv ~version:(1, 0) sexp) (Ok value));
+  Printf.printf "round trip: %b\n" (Poly.equal (Conv.of_sexp Large.conv sexp) (Ok value));
   [%expect
     {|
     ((a 1) (b 2) (c 3) (d 4) (e 5) (f 6) (g 7) (h 8) (i 9))
@@ -207,7 +182,7 @@ let%expect_test "recursive record builder and digest" =
   print_endline (Sexp.to_string sexp);
   Printf.printf
     "round trip: %b; independently constructed digests agree: %b\n"
-    (Poly.equal (Conv.of_sexp conv ~version:(1, 0) sexp) (Ok value))
+    (Poly.equal (Conv.of_sexp conv sexp) (Ok value))
     (Sexp.equal (Conv.sexp_for_digest conv) (Conv.sexp_for_digest (Tree.conv ())));
   Conv.sexp_for_digest conv |> Sexp.to_string |> print_endline;
   [%expect

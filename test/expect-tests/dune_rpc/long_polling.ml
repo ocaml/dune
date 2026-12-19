@@ -25,7 +25,7 @@ let sub_proc =
 let sub_decl = Sub.of_procedure sub_proc
 let version = 3, 0
 let init = init ~version ()
-let rpc () = Rpc.Server.Handler.create ~on_init ~version ()
+let rpc () = Rpc.Server.Handler.create ~on_init ()
 
 let server f =
   let rpc = rpc () in
@@ -681,7 +681,7 @@ let%expect_test "long polling - wire-level late response after cancel is ignored
   let on_write packets =
     let chan = get_chan () in
     Fiber.sequential_iter packets ~f:(fun sexp ->
-      match Conv.of_sexp ~version Packet.sexp sexp with
+      match Conv.of_sexp Packet.sexp sexp with
       | Error err -> Code_error.raise "bad packet" [ "err", Conv.dyn_of_error err ]
       | Ok (Packet.Request (id, { method_; _ })) ->
         (match Method.Name.to_string method_ with

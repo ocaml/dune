@@ -109,3 +109,47 @@ let add_packages_env context ~base stanzas packages =
       ~var:dune_dir_locations_env_var
       ~value:(Dune_site_private.encode_dune_dir_locations env_dune_dir_locations)
 ;;
+
+let build_dir_prefix =
+  lazy
+    (Path.to_absolute_filename Path.build_dir |> Path.External.of_string |> Path.external_)
+;;
+
+let relocatable_env_update env =
+  match Stdune.Env.get env dune_dir_locations_env_var with
+  | None -> None
+  | Some value ->
+    (match Dune_site_private.decode_dune_dir_locations value with
+     | None | Some [] -> None
+     | Some entries ->
+       let build_dir = Lazy.force build_dir_prefix in
+       let has_build_path = ref false in
+       let sep = String.make 1 Dune_site_private.path_sep in
+       let entry_parts ~prefix { Dune_site_private.package; section; dir } =
+         let head =
+           Printf.sprintf "%s%s%s%s%s" prefix package sep (Section.to_string section) sep
+         in
+         match
+           Path.of_filename_relative_to_initial_cwd dir
+           |> Path.drop_prefix ~prefix:build_dir
+         with
+         | Some local ->
+           has_build_path := true;
+           [ Action.Full.Env_update.String head
+           ; Path (Path.build (Path.Build.append_local Path.Build.root local))
+           ]
+         | None -> [ String (head ^ dir) ]
+       in
+       let parts =
+         match entries with
+         | [] -> []
+         | first :: rest ->
+           List.concat
+             (entry_parts ~prefix:"" first :: List.map rest ~f:(entry_parts ~prefix:sep))
+       in
+       if !has_build_path
+       then
+         Some
+           (Action.Full.Env_update.Set_parts { var = dune_dir_locations_env_var; parts })
+       else None)
+;;

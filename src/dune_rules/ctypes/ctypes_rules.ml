@@ -356,6 +356,7 @@ let gen_rules ~cctx ~(buildable : Buildable.t) ~loc ~scope ~dir ~sctx =
   let env, sandbox =
     Dep_conf_eval.unnamed Sandbox_config.needs_sandboxing ~expander ctypes.deps
   in
+  let env = Action_builder.map env ~f:Dep_conf_eval.Action_env.to_env in
   let exe_link_only = exe_link_only ~dir ~shared_cctx:cctx ~sandbox ~env in
   (* Type_gen produces a .c file, taking your type description module above as
      an input. The .c file is compiled into an .exe. The .exe, when run produces

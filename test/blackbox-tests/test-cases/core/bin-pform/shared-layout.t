@@ -19,10 +19,8 @@ names).
 
   $ dune build out1 out2
 
-Both rules show the same .binaries digest in PATH (no $DIGEST1 /
-$DIGEST2):
+Both rules show the same .binaries digest in PATH:
 
-  $ env_added "$(cat _build/default/out1)" "$PATH" | censor
-  $PWD/_build/_private/default/.binaries/$DIGEST
-  $ env_added "$(cat _build/default/out2)" "$PATH" | censor
-  $PWD/_build/_private/default/.binaries/$DIGEST
+  $ { env_added "$(cat _build/default/out1)" "$PATH"; env_added "$(cat _build/default/out2)" "$PATH"; } | censor
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.binaries/$DIGEST2
+  $PWD/_build/.sandbox/$DIGEST3/_private/default/.binaries/$DIGEST2

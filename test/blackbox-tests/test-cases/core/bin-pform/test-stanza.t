@@ -21,4 +21,4 @@ mytest.exe.output, which we then read.
   $ dune runtest 2>/dev/null
   [1]
   $ env_added "$(cat _build/default/mytest.exe.output)" "$PATH" | censor
-  $PWD/_build/_private/default/.binaries/$DIGEST
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.binaries/$DIGEST2

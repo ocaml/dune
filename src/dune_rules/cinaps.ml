@@ -279,7 +279,7 @@ let gen_rules sctx t ~dir ~scope =
         ]
       |> Action.Full.map ~f:(Action.chdir dir)
       |> Action.Full.add_sandbox sandbox
-      |> Action.Full.add_env env
+      |> Dep_conf_eval.Action_env.add_to_action env
     in
     Super_context.add_alias_action sctx ~dir ~loc [ cinaps_alias ] action
   in

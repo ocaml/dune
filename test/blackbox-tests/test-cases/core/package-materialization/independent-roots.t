@@ -75,21 +75,23 @@ must not reject them as competing choices for a single executable.
   >  (deps (package roots))
   >  (action
   >   (with-stdout-to %{target}
-  >    (run %{bin:ocamlfind} query -predicates byte -format "%d/%A"
-  >     virtual-support.default))))
+  >    (bash
+  >     "p=$(%{bin:ocamlfind} query -predicates byte -format '%d/%A' virtual-support.default) && test -f \"$p\" && echo ok"))))
   > (rule
   >  (target alternative-result)
   >  (deps (package roots))
   >  (action
   >   (with-stdout-to %{target}
-  >    (run %{bin:ocamlfind} query -predicates byte -format "%d/%A"
-  >     alternative-support))))
+  >    (bash
+  >     "p=$(%{bin:ocamlfind} query -predicates byte -format '%d/%A' alternative-support) && test -f \"$p\" && echo ok"))))
   > EOF
 
 Both implementations and their archives are present in the scoped layout.
 
   $ dune build result
-  $ test -f "$(cat _build/default/result)"
+  $ cat _build/default/result
+  ok
 
   $ dune build alternative-result
-  $ test -f "$(cat _build/default/alternative-result)"
+  $ cat _build/default/alternative-result
+  ok

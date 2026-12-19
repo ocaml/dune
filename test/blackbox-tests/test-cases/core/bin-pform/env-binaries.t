@@ -32,8 +32,8 @@ The rule depends on the .bin/ symlink:
 
 The action's PATH gets the .bin/ symlink directory:
 
-  $ env_added "$(cat _build/default/path-output)" "$PATH"
-  $TESTCASE_ROOT/_build/default/.bin
+  $ env_added "$(cat _build/default/path-output)" "$PATH" | censor
+  $PWD/_build/.sandbox/$DIGEST/default/.bin
 
 An include_subdirs child inherits the binary even though its ordinary rules
 come from the group root. Its generated .bin directory remains accessible.

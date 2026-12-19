@@ -65,12 +65,15 @@ that installs another [mybin]:
   > (rule
   >  (deps (package provider))
   >  (action (with-stdout-to mybin-from-pkg-dep (system mybin))))
+  > (rule
+  >  (deps (package provider) %{bin:mybin})
+  >  (action (with-stdout-to mybin-from-both (system mybin))))
   > EOF
 
 The pform still selects the env binding:
 
   $ dune clean
-  $ dune build mybin-out mybin-from-path mybin-from-pkg-dep
+  $ dune build mybin-out mybin-from-path mybin-from-pkg-dep mybin-from-both
   $ cat _build/default/mybin-out
   from env binary
 
@@ -80,11 +83,17 @@ binding, which is already on [PATH], so no lockdir binary is staged:
   $ cat _build/default/mybin-from-path
   from env binary
 
-[(deps (package provider))] puts the package's bin directory on the action's
-[PATH], so a second [mybin] is reachable there. Both directories end up on
-[PATH], but the one holding the env binding is placed first:
+[(deps (package provider))] alone does not stage the undeclared env binding in
+the sandbox, so [mybin] resolves to the lockdir binary:
 
   $ cat _build/default/mybin-from-pkg-dep
+  from lockdir
+
+When a rule depends on both [(package provider)] and [%{bin:mybin}], both
+directories are on [PATH] with the env binding staged in the sandbox, and the
+env binding takes precedence:
+
+  $ cat _build/default/mybin-from-both
   from env binary
 
 Removing only the env binding leaves the lock directory's [mybin] as the sole
@@ -105,10 +114,13 @@ never visible in the first place:
   > (rule
   >  (deps (package provider))
   >  (action (with-stdout-to mybin-from-pkg-dep (system mybin))))
+  > (rule
+  >  (deps (package provider) %{bin:mybin})
+  >  (action (with-stdout-to mybin-from-both (system mybin))))
   > EOF
 
   $ dune clean
-  $ dune build mybin-avail mybin-out mybin-from-path mybin-from-pkg-dep
+  $ dune build mybin-avail mybin-out mybin-from-path mybin-from-pkg-dep mybin-from-both
   $ cat _build/default/mybin-avail
   true
   $ cat _build/default/mybin-out
@@ -116,4 +128,6 @@ never visible in the first place:
   $ cat _build/default/mybin-from-path
   from lockdir
   $ cat _build/default/mybin-from-pkg-dep
+  from lockdir
+  $ cat _build/default/mybin-from-both
   from lockdir

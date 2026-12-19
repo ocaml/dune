@@ -395,7 +395,7 @@ include Sub_system.Register_end_point (struct
         let action =
           let+ action = test_action mode partitions_flags
           and+ env in
-          Action.Full.make ~sandbox action |> Action.Full.add_env env
+          Action.Full.make ~sandbox action |> Dep_conf_eval.Action_env.add_to_action env
         in
         let+ partitions =
           Super_context.execute_action_stdout sctx ~loc ~dir action
@@ -469,7 +469,7 @@ include Sub_system.Register_end_point (struct
              let run_tests =
                Action.concurrent actions
                |> Action.Full.make ~sandbox
-               |> Action.Full.add_env env
+               |> Dep_conf_eval.Action_env.add_to_action env
              in
              Action.Full.progn [ run_tests; Action.Full.concurrent diffs ]))
     ;;

@@ -662,7 +662,7 @@ let finish_action action ~chdir ~sandbox ~env =
   and+ action in
   Action.Full.map action ~f:(Action.chdir chdir)
   |> Action.Full.add_sandbox sandbox
-  |> Action.Full.add_env env
+  |> Dep_conf_eval.Action_env.add_to_action env
 ;;
 
 let expand_targetless

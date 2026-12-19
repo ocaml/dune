@@ -390,7 +390,8 @@ let rule_digest_version = 40
 
 let compute_rule_digest ~targets ~facts ~action ~sandbox_mode ~execution_parameters =
   let { Action.Full.action; props } = action in
-  let { Action.Full.Props.env
+  let { Action.Full.Props.env = _
+      ; env_updates = _
       ; locks
       ; can_go_in_shared_cache
       ; can_use_sandbox_policy
@@ -401,6 +402,7 @@ let compute_rule_digest ~targets ~facts ~action ~sandbox_mode ~execution_paramet
     =
     props
   in
+  let env = Action.Full.Props.eval_env props in
   let execution_parameters =
     if Action.runs_process action
     then execution_parameters
@@ -623,7 +625,8 @@ and execute_action_for_rule
   =
   let open Fiber.O in
   let { Action.Full.action; props } = action in
-  let { Action.Full.Props.env
+  let { Action.Full.Props.env = _
+      ; env_updates = _
       ; locks
       ; can_go_in_shared_cache = _
       ; can_use_sandbox_policy
@@ -634,6 +637,7 @@ and execute_action_for_rule
     =
     props
   in
+  let env = Action.Full.Props.eval_env props in
   let cancellation = Option.map (Process.Build.get ()) ~f:Process.Build.cancellation in
   let execute_action sandbox =
     let action_trace = Action_trace.create rule_digest in
@@ -651,6 +655,9 @@ and execute_action_for_rule
         else None
     in
     let action = if is_sandboxed then Action.sandbox action sandbox else action in
+    let exec_env =
+      if is_sandboxed then Action.Full.Props.sandbox_env props sandbox else env
+    in
     let action =
       (* We must add the creation of the stamp file after sandboxing it, as
          otherwise the stamp file would end up inside the sandbox. This is
@@ -675,7 +682,7 @@ and execute_action_for_rule
         let dynamic_deps_stages = ref [] in
         let* () =
           let input =
-            let env = Action_trace.add_to_env action_trace env in
+            let env = Action_trace.add_to_env action_trace exec_env in
             { Action_exec.root
             ; env
             ; targets = Some targets
@@ -895,7 +902,7 @@ and execute_rule_action
         ~always_rerun
         ~rule_digest
         ~targets
-        ~env:props.env
+        ~env:(Action.Full.Props.eval_env props)
         ~build_deps
       >>= function
       | Some produced_targets -> Fiber.return produced_targets
@@ -1024,7 +1031,8 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
   in
   let { Action.Full.action = action_ast; props } = action in
   let digest =
-    let { Action.Full.Props.env
+    let { Action.Full.Props.env = _
+        ; env_updates = _
         ; locks
         ; can_go_in_shared_cache
         ; can_use_sandbox_policy
@@ -1035,6 +1043,7 @@ and execute_anonymous_action { Rule.Anonymous_action.action; dir; loc } ~capture
       =
       props
     in
+    let env = Action.Full.Props.eval_env props in
     let digest =
       let d = Digest.Manual.create () in
       Digest.Manual.int d rule_digest_version;

@@ -405,9 +405,27 @@ let is_useful_to_memoize t =
 ;;
 
 module Full = struct
+  module Env_update = struct
+    type part =
+      | String of string
+      | Path of Path.t
+
+    type t =
+      | Prepend_paths of
+          { var : Env.Var.t
+          ; sep : char
+          ; paths : Path.t list
+          }
+      | Set_parts of
+          { var : Env.Var.t
+          ; parts : part list
+          }
+  end
+
   module Props = struct
     type t =
       { env : Env.t
+      ; env_updates : Env_update.t list
       ; locks : Path.Set.t
       ; can_go_in_shared_cache : bool
       ; can_use_sandbox_policy : bool
@@ -418,6 +436,7 @@ module Full = struct
 
     let empty =
       { env = Env.empty
+      ; env_updates = []
       ; locks = Path.Set.empty
       ; can_go_in_shared_cache = true
       ; can_use_sandbox_policy = true
@@ -449,6 +468,7 @@ module Full = struct
 
     let combine
           { env
+          ; env_updates
           ; locks
           ; can_go_in_shared_cache
           ; can_use_sandbox_policy
@@ -459,6 +479,7 @@ module Full = struct
           t
       =
       { env = Env.extend_env env t.env
+      ; env_updates = env_updates @ t.env_updates
       ; locks = Path.Set.union locks t.locks
       ; can_go_in_shared_cache = can_go_in_shared_cache && t.can_go_in_shared_cache
       ; can_use_sandbox_policy = can_use_sandbox_policy && t.can_use_sandbox_policy
@@ -470,6 +491,7 @@ module Full = struct
 
     let make ~env ~locks ~can_go_in_shared_cache ~sandbox ~corrections =
       { env
+      ; env_updates = []
       ; locks = Path.Set.of_list locks
       ; can_go_in_shared_cache
       ; can_use_sandbox_policy = true
@@ -480,6 +502,30 @@ module Full = struct
     ;;
 
     let add_env t env = { t with env = Env.extend_env t.env env }
+
+    let add_env_updates t env_updates =
+      { t with env_updates = t.env_updates @ env_updates }
+    ;;
+
+    let apply_env_updates ~map_path { env; env_updates; _ } =
+      List.fold_left env_updates ~init:env ~f:(fun env -> function
+        | Env_update.Prepend_paths { var; sep; paths } ->
+          List.fold_right paths ~init:env ~f:(fun path env ->
+            let path = map_path path in
+            Env.update env ~var ~f:(fun _PATH ->
+              Some (Bin.cons_path ~path_sep:sep path ~_PATH)))
+        | Set_parts { var; parts } ->
+          let value =
+            List.map parts ~f:(function
+              | Env_update.String s -> s
+              | Path p -> Path.to_absolute_filename (map_path p))
+            |> String.concat ~sep:""
+          in
+          Env.add env ~var ~value)
+    ;;
+
+    let eval_env t = apply_env_updates ~map_path:Fun.id t
+    let sandbox_env t sandbox = apply_env_updates ~map_path:(maybe_sandbox_path sandbox) t
 
     let add_locks t locks =
       { t with locks = Path.Set.union t.locks (Path.Set.of_list locks) }
@@ -565,6 +611,12 @@ module Full = struct
 
   let add_env env t =
     if Env.is_empty env then t else { t with props = Props.add_env t.props env }
+  ;;
+
+  let add_env_updates updates t =
+    match updates with
+    | [] -> t
+    | _ -> { t with props = Props.add_env_updates t.props updates }
   ;;
 
   let add_locks locks t = { t with props = Props.add_locks t.props locks }

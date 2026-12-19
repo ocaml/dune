@@ -130,10 +130,28 @@ val is_useful_to_memoize : t -> is_useful
 module Full : sig
   type action := t
 
+  module Env_update : sig
+    type part =
+      | String of string
+      | Path of Path.t
+
+    type t =
+      | Prepend_paths of
+          { var : Env.Var.t
+          ; sep : char
+          ; paths : Path.t list
+          }
+      | Set_parts of
+          { var : Env.Var.t
+          ; parts : part list
+          }
+  end
+
   (** Properties that control how an action is executed. *)
   module Props : sig
     type t = private
       { env : Env.t
+      ; env_updates : Env_update.t list
       ; locks : Path.Set.t
       ; can_go_in_shared_cache : bool
       ; can_use_sandbox_policy : bool
@@ -143,6 +161,9 @@ module Full : sig
       ; job_slots : int Memo.t option
         (** The number of slots to reserve, computed only on a cache miss. *)
       }
+
+    val eval_env : t -> Env.t
+    val sandbox_env : t -> Sandbox.t -> Env.t
   end
 
   (** An action together with its execution properties. *)
@@ -170,6 +191,7 @@ module Full : sig
       field of the action. *)
 
   val add_env : Env.t -> t -> t
+  val add_env_updates : Env_update.t list -> t -> t
   val add_locks : Path.t list -> t -> t
   val add_sandbox : Sandbox_config.t -> t -> t
   val add_can_go_in_shared_cache : bool -> t -> t

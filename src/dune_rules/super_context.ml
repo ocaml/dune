@@ -184,8 +184,17 @@ let extend_action_env t ~dir action =
   (* [(env (binaries ...))] is the most specific contributor to [PATH], so it is
      added last: a binary staged by [(deps (package ...))] must not shadow one
      the user bound explicitly. *)
-  let env = Env_path.cons_multi env ~dirs:local_bin_dirs in
-  Action.Full.add_env env action
+  let updates =
+    Option.to_list (Site_env.relocatable_env_update env)
+    @
+    match local_bin_dirs with
+    | [] -> []
+    | paths ->
+      [ Action.Full.Env_update.Prepend_paths
+          { var = Env_path.var; sep = Bin.path_sep; paths }
+      ]
+  in
+  action |> Action.Full.add_env env |> Action.Full.add_env_updates updates
 ;;
 
 let execute_action_stdout t ~loc ~dir action =

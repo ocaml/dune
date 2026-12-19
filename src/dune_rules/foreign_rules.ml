@@ -290,6 +290,7 @@ let build_c ~sctx ~dir ~expander ~include_flags (loc, (src : Foreign.Source.t), 
     | Ctypes ctypes ->
       Dep_conf_eval.unnamed Sandbox_config.needs_sandboxing ctypes.deps ~expander
   in
+  let env = Action_builder.map env ~f:Dep_conf_eval.Action_env.to_env in
   let ctx = Super_context.context sctx in
   let* ocaml = Context.ocaml ctx in
   (* Emit warning for Stubs case when standard flags are overridden *)

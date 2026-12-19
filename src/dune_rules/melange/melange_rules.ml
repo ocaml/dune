@@ -741,7 +741,7 @@ let setup_runtime_assets_rules sctx ~scope ~dir ~mode ~promote_in_source ~output
     in
     Memo.Option.bind
       (Path.as_in_build_dir src)
-      ~f:(Dir_status.find_directory_target_ancestor ~jsoo_enabled:Jsoo_rules.jsoo_enabled)
+      ~f:Dir_status.find_directory_target_ancestor
     >>= function
     | None ->
       Memo.Option.map (Path.as_outside_build_dir src) ~f:Fs_memo.is_directory

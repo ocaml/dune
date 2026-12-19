@@ -134,9 +134,9 @@ let directory_targets_of_rule ~dir { Rule_conf.targets; loc = rule_loc; enabled_
     when_enabled ~dir ~enabled_if directory_targets
 ;;
 
-let jsoo_wasm_enabled ~jsoo_enabled ~dir ~(buildable : Buildable.t) =
+let jsoo_wasm_enabled ~dir ~(buildable : Buildable.t) =
   let* expander = Expander0.get ~dir in
-  jsoo_enabled
+  Jsoo_env.jsoo_enabled
     ~eval:(Expander0.eval_blang expander)
     ~dir
     ~in_context:(Js_of_ocaml.In_context.make ~dir buildable.js_of_ocaml)
@@ -144,7 +144,6 @@ let jsoo_wasm_enabled ~jsoo_enabled ~dir ~(buildable : Buildable.t) =
 ;;
 
 let directory_targets_of_executables
-      ~jsoo_enabled
       ~dir
       { Executables.names; modes; enabled_if; buildable; _ }
   =
@@ -152,7 +151,7 @@ let directory_targets_of_executables
     match Executables.Link_mode.(Map.mem modes wasm) with
     | false -> Memo.return Path.Build.Map.empty
     | true ->
-      jsoo_wasm_enabled ~jsoo_enabled ~dir ~buildable
+      jsoo_wasm_enabled ~dir ~buildable
       >>| (function
        | false -> Path.Build.Map.empty
        | true ->
@@ -169,7 +168,6 @@ let directory_targets_of_executables
 ;;
 
 let directory_targets_of_library
-      ~jsoo_enabled
       ~dir
       { Library.sub_systems; name; enabled_if; buildable; _ }
   =
@@ -177,7 +175,7 @@ let directory_targets_of_library
     match Sub_system_name.Map.find sub_systems Inline_tests_info.Tests.name with
     | Some (Inline_tests_info.Tests.T { modes; loc; enabled_if; _ })
       when Inline_tests_info.Mode_conf.Set.mem modes (Jsoo Wasm) ->
-      jsoo_wasm_enabled ~jsoo_enabled ~dir ~buildable
+      jsoo_wasm_enabled ~dir ~buildable
       >>| (function
        | false -> Path.Build.Map.empty
        | true ->
@@ -198,13 +196,13 @@ let directory_targets_of_library
   when_enabled ~dir ~enabled_if directory_targets
 ;;
 
-let extract_directory_targets ~jsoo_enabled ~dir stanzas =
+let extract_directory_targets ~dir stanzas =
   Memo.parallel_map stanzas ~f:(fun stanza ->
     match Stanza.repr stanza with
     | Rule_conf.T rule -> directory_targets_of_rule ~dir rule
     | Executables.T exes | Tests.T { exes; _ } ->
-      directory_targets_of_executables ~jsoo_enabled ~dir exes
-    | Library.T lib -> directory_targets_of_library ~jsoo_enabled ~dir lib
+      directory_targets_of_executables ~dir exes
+    | Library.T lib -> directory_targets_of_library ~dir lib
     | Rocq_stanza.Theory.T m ->
       let* enabled =
         match m.enabled_if with
@@ -358,16 +356,15 @@ end = struct
   ;;
 end
 
-let directory_targets t ~jsoo_enabled ~dir =
+let directory_targets t ~dir =
   match t with
   | Lock_dir _ | Generated | Source_only _ | Is_component_of_a_group_but_not_the_root _ ->
     Memo.return Path.Build.Map.empty
   | Standalone (_, dune_file) ->
-    Dune_file.stanzas dune_file >>= extract_directory_targets ~jsoo_enabled ~dir
+    Dune_file.stanzas dune_file >>= extract_directory_targets ~dir
   | Group_root { components; dune_file; _ } ->
     let f ~dir stanzas acc =
-      extract_directory_targets ~jsoo_enabled ~dir stanzas
-      >>| Path.Build.Map.superpose acc
+      extract_directory_targets ~dir stanzas >>| Path.Build.Map.superpose acc
     in
     let* init =
       let* stanzas = Dune_file.stanzas dune_file in
@@ -379,23 +376,23 @@ let directory_targets t ~jsoo_enabled ~dir =
 ;;
 
 let find_directory_target_ancestor =
-  let rec find_directory_target_ancestor ~dir ~jsoo_enabled src =
+  let rec find_directory_target_ancestor ~dir src =
     DB.get ~dir
     >>= function
     | Lock_dir _ -> Memo.return None
     | Generated ->
       let parent = Path.Build.parent_exn dir in
-      find_directory_target_ancestor ~dir:parent ~jsoo_enabled src
+      find_directory_target_ancestor ~dir:parent src
     | ( Group_root _
       | Is_component_of_a_group_but_not_the_root _
       | Source_only _
       | Standalone _ ) as dir_status ->
-      let+ directory_targets = directory_targets dir_status ~jsoo_enabled ~dir in
+      let+ directory_targets = directory_targets dir_status ~dir in
       Path.Build.Map.find_key directory_targets ~f:(fun dir_target ->
         Path.Build.is_descendant ~of_:dir_target src)
   in
-  fun src ~jsoo_enabled ->
+  fun src ->
     match Path.Build.parent src with
     | None -> Memo.return None
-    | Some dir -> find_directory_target_ancestor ~dir ~jsoo_enabled src
+    | Some dir -> find_directory_target_ancestor ~dir src
 ;;

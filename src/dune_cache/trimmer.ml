@@ -19,6 +19,12 @@ module Trimming_result = struct
   ;;
 end
 
+let try_unlink path =
+  match Fpath.unlink_exn (Path.to_string path) with
+  | () -> true
+  | exception Unix.Unix_error _ -> false
+;;
+
 let trim_broken_metadata_entries ~trimmed_so_far =
   List.fold_left
     Version.Metadata.all
@@ -56,12 +62,9 @@ let trim_broken_metadata_entries ~trimmed_so_far =
                   know the size of the deleted file. *)
              trimmed_so_far
            | Ok stats ->
-             let bytes = stats.st_size in
-             (* If another process deletes [path] and the [unlink_no_err] below
-                     is a no-op, we take the credit and increase
-                     [trimmed_so_far]. *)
-             Fpath.unlink_no_err (Path.to_string path);
-             Trimming_result.add trimmed_so_far ~bytes)))
+             if try_unlink path
+             then Trimming_result.add trimmed_so_far ~bytes:stats.st_size
+             else trimmed_so_far)))
 ;;
 
 let files_in_cache_for_all_supported_versions () =
@@ -81,7 +84,7 @@ let files_in_cache_for_all_supported_versions () =
    been removed since we scanned the tree -- in this case we do not want to
    claim that its removal is the result of cache trimming and we, therefore,
    skip it while trimming. *)
-let file_exists_and_is_unused ~stats = stats.Unix.st_nlink = 1
+let file_exists_and_is_unused ~stats = stats.Unix.st_kind = S_REG && stats.st_nlink = 1
 
 module Unused_file = struct
   type t =
@@ -139,10 +142,15 @@ let trim ~goal =
       match files with
       | [] -> trimmed_so_far
       | { Unused_file.path; size; _ } :: rest ->
-        Fpath.unlink_no_err (Path.to_string path);
-        (* CR-someday amokhov: We should really be using block_size * #blocks
-           because that's how much we save actually. *)
-        delete (Trimming_result.add trimmed_so_far ~bytes:size) rest)
+        let trimmed_so_far =
+          if try_unlink path
+          then
+            (* CR-someday amokhov: We should really be using block_size * #blocks
+               because that's how much we save actually. *)
+            Trimming_result.add trimmed_so_far ~bytes:size
+          else trimmed_so_far
+        in
+        delete trimmed_so_far rest)
   in
   let trimmed_so_far = delete Trimming_result.empty files in
   trim_broken_metadata_entries ~trimmed_so_far

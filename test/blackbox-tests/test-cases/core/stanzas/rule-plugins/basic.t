@@ -72,3 +72,34 @@ Guarding the invocation prevents the plugin from starting in other profiles.
   $ dune build --profile release use/first
   $ cat _build/default/use/first; echo
   release
+
+Guarding the plugin definition with (expand_if ...) skips all invocations
+without building or starting the plugin executable when the condition is false.
+
+  $ cat > plugin/dune <<'EOF'
+  > (enabled_if (= %{profile} dev)
+  >  (executable
+  >   (name rules)
+  >   (libraries dune-rules-plugin-lwt lwt.unix)))
+  > (plugin
+  >  (name generate)
+  >  (executable ./rules.exe)
+  >  (expand_if (= %{profile} dev)))
+  > (plugin
+  >  (name inactive)
+  >  (executable ./does_not_exist.exe)
+  >  (expand_if false))
+  > EOF
+  $ cat > use/dune <<'EOF'
+  > (plugin.generate first)
+  > (plugin.inactive unused)
+  > (enabled_if (= %{profile} release)
+  >  (rule (write-file first from-release)))
+  > EOF
+  $ dune build use/first
+  rules plugin started
+  $ cat _build/default/use/first; echo
+  first
+  $ dune build --profile release use/first
+  $ cat _build/default/use/first; echo
+  from-release

@@ -626,73 +626,87 @@ module Registry = struct
             { Rule_plugin.Definition.loc = definition_loc
             ; name = definition_name
             ; executable = definition_executable
+            ; expand_if
             }
         ; project = _
         }
       =
       find t ~project invocation
     in
-    let* host = Context.DB.get context >>= Context.host in
-    let executable =
-      let source_executable =
-        Path.Source.relative
-          ~error_loc:definition_loc
-          definition_dir
-          definition_executable
-      in
-      Path.Build.append_source
-        (Context_name.build_dir (Context.name host))
-        source_executable
-    in
-    let* () = Build_system.build_file (Path.build executable) in
-    let* process =
-      let key = Dune_project.root project, context, definition_name in
-      let prog = Path.to_absolute_filename (Path.build executable) in
-      let cwd = Path.source definition_dir in
-      let* env = Context.installed_env host in
-      get_process ~key ~definition_loc ~name:definition_name ~prog ~cwd ~env
-      |> Memo.of_reproducible_fiber
-    in
-    let inv = Rpc_plugin.Invocation.create () in
-    let response_ivar = Fiber.Ivar.create () in
-    let request =
-      { Protocol.Request.id = Rpc_plugin.Invocation.id inv
-      ; dir
-      ; project_root = Dune_project.root project
-      ; loc
-      ; arguments
-      }
-    in
-    let* () =
-      Fiber.Pool.task pool ~f:(fun () ->
-        Fiber.finalize
-          (fun () ->
-             let open Fiber.O in
-             let* result = Process.send_load_rules process request in
-             Fiber.Ivar.fill response_ivar result)
-          ~finally:(fun () -> Rpc_plugin.Invocation.close inv))
-      |> Memo.of_reproducible_fiber
-    in
-    let rec loop () =
-      let* event = Memo.of_reproducible_fiber (Rpc_plugin.Invocation.next inv) in
-      match event with
-      | Done ->
-        Memo.of_reproducible_fiber
-          (let open Fiber.O in
-           let* result = Fiber.Ivar.read response_ivar in
-           Process.finish_load_rules process ~loc result)
-      | Query { queries; reply } ->
-        let* results = Memo.parallel_map queries ~f:(eval_query ~context) in
-        let response =
-          match Result.List.all results with
-          | Ok answers -> Ok answers
-          | Error message ->
-            Error (Rpc.Response.Error.create ~kind:Invalid_request ~message ())
+    let* should_expand =
+      match expand_if with
+      | Blang.Const b -> Memo.return b
+      | _ ->
+        let build_dir =
+          Path.Build.append_source (Context_name.build_dir context) definition_dir
         in
-        let* () = Memo.of_reproducible_fiber (Fiber.Ivar.fill reply response) in
-        loop ()
+        let* expander = Expander0.get ~dir:build_dir in
+        Expander0.eval_blang expander expand_if
     in
-    let+ response = loop () in
-    List.map response ~f:(Dune_lang.Ast.add_loc ~loc)
+    if not should_expand
+    then Memo.return []
+    else
+      let* host = Context.DB.get context >>= Context.host in
+      let executable =
+        let source_executable =
+          Path.Source.relative
+            ~error_loc:definition_loc
+            definition_dir
+            definition_executable
+        in
+        Path.Build.append_source
+          (Context_name.build_dir (Context.name host))
+          source_executable
+      in
+      let* () = Build_system.build_file (Path.build executable) in
+      let* process =
+        let key = Dune_project.root project, context, definition_name in
+        let prog = Path.to_absolute_filename (Path.build executable) in
+        let cwd = Path.source definition_dir in
+        let* env = Context.installed_env host in
+        get_process ~key ~definition_loc ~name:definition_name ~prog ~cwd ~env
+        |> Memo.of_reproducible_fiber
+      in
+      let inv = Rpc_plugin.Invocation.create () in
+      let response_ivar = Fiber.Ivar.create () in
+      let request =
+        { Protocol.Request.id = Rpc_plugin.Invocation.id inv
+        ; dir
+        ; project_root = Dune_project.root project
+        ; loc
+        ; arguments
+        }
+      in
+      let* () =
+        Fiber.Pool.task pool ~f:(fun () ->
+          Fiber.finalize
+            (fun () ->
+               let open Fiber.O in
+               let* result = Process.send_load_rules process request in
+               Fiber.Ivar.fill response_ivar result)
+            ~finally:(fun () -> Rpc_plugin.Invocation.close inv))
+        |> Memo.of_reproducible_fiber
+      in
+      let rec loop () =
+        let* event = Memo.of_reproducible_fiber (Rpc_plugin.Invocation.next inv) in
+        match event with
+        | Done ->
+          Memo.of_reproducible_fiber
+            (let open Fiber.O in
+             let* result = Fiber.Ivar.read response_ivar in
+             Process.finish_load_rules process ~loc result)
+        | Query { queries; reply } ->
+          let* results = Memo.parallel_map queries ~f:(eval_query ~context) in
+          let response =
+            match Result.List.all results with
+            | Ok answers -> Ok answers
+            | Error message ->
+              Error (Rpc.Response.Error.create ~kind:Invalid_request ~message ())
+          in
+          let* () = Memo.of_reproducible_fiber (Fiber.Ivar.fill reply response) in
+          loop ()
+      in
+      let+ response = loop () in
+      List.map response ~f:(Dune_lang.Ast.add_loc ~loc)
   ;;
 end

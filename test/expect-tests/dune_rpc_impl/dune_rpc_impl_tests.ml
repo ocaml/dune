@@ -422,3 +422,44 @@ let%expect_test "related diagnostics preserve paragraphs and hints" =
     First paragraph.Second paragraph.
     |}]
 ;;
+
+let%expect_test "Server.stop cleans up TCP socket file and current debug ref" =
+  let open Dune_scheduler in
+  let rpc_debug_state () =
+    match List.assoc (Debug.dump ()) "rpc" with
+    | None -> "missing"
+    | Some dyn -> Dyn.to_string dyn
+  in
+  let socket_file = Path.Build.to_string (Rpc.Where.rpc_socket_file ()) in
+  let server =
+    Dune_rpc_impl.Server.create
+      ~registry:`Skip
+      ~root:"."
+      ~build:Disabled
+      ~where:(`Ip (`Host "127.0.0.1", `Port 0))
+      ~action_runner:None
+      ~required:true
+      No
+  in
+  printfn
+    "before stop: socket_file=%b rpc=%s"
+    (Fpath.exists socket_file)
+    (rpc_debug_state ());
+  let config =
+    { Scheduler.Config.concurrency = 1
+    ; print_ctrl_c_warning = false
+    ; watch_exclusions = []
+    }
+  in
+  Clflags.display := Quiet;
+  Scheduler.Run.go config (fun () -> Dune_rpc_impl.Server.stop server);
+  printfn
+    "after stop: socket_file=%b rpc=%s"
+    (Fpath.exists socket_file)
+    (rpc_debug_state ());
+  [%expect
+    {|
+    before stop: socket_file=true rpc={ connections = [] }
+    after stop: socket_file=false rpc=None
+    |}]
+;;

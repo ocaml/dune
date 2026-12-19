@@ -207,9 +207,13 @@ let stop (t : t) =
   and+ () =
     match t.lifecycle with
     | None -> Fiber.return ()
-    | Some lifecycle -> Rpc.Server.Lifecycle.stop lifecycle
+    | Some lifecycle ->
+      let+ () = Rpc.Server.Lifecycle.stop lifecycle in
+      Fpath.unlink_no_err (Path.Build.to_string (Where.rpc_socket_file ()))
   in
-  ()
+  match !current with
+  | Some t' when Stdlib.( == ) t t' -> current := None
+  | Some _ | None -> ()
 ;;
 
 let handler (t : t) : unit Handler.t =

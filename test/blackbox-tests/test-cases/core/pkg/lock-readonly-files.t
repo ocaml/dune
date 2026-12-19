@@ -18,8 +18,5 @@ Test locking a package whose opam `files/` directory contains a read-only file.
   
   Dependencies common to all supported platforms:
   - foo.0.0.1
-  Error: open(<tmp_lock>/foo.0.0.1.files/readonly.txt): Permission denied
-  [1]
   $ cat dune.lock/foo.0.0.1.files/readonly.txt
-  cat: dune.lock/foo.0.0.1.files/readonly.txt: No such file or directory
-  [1]
+  hello

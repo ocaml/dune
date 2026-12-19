@@ -28,17 +28,11 @@ let term : unit Term.t =
     Arg.(
       required & pos 0 (some Exec.Cmd_arg.conv) None (Arg.info [] ~docv:"PROG" ~doc:None))
   in
-  let common, config = Common.init builder in
-  Scheduler_setup.go_with_rpc_server ~common ~config
-  @@ fun () ->
-  let open Memo.O in
-  Build_system.run_exn
-  @@ fun () ->
-  let* setup = Util.setup () in
-  let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context in
-  let* prog = Exec.Cmd_arg.expand ~root:(Common.root common) ~sctx prog in
-  let+ path = Exec.get_path common sctx ~prog >>| Path.to_string in
-  Console.printf "%s" path
+  Build.describe builder ~context_name:context (fun common _setup sctx ->
+    let open Memo.O in
+    let* prog = Exec.Cmd_arg.expand ~root:(Common.root common) ~sctx prog in
+    let+ path = Exec.get_path common sctx ~prog >>| Path.to_string in
+    Console.printf "%s" path)
 ;;
 
 let command = Cmd.v info term

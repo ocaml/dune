@@ -1315,6 +1315,18 @@ let files_of ~dir =
        Filename_set.create ~dir filenames)
 ;;
 
+let directory_target_contents dir =
+  Load_rules.is_under_directory_target dir
+  >>= function
+  | false -> Memo.return None
+  | true ->
+    let+ targets = build_directory_targets dir in
+    (match Targets.Produced.find_any targets dir with
+     | Some (Right contents) -> Some contents
+     | Some (Left _) | None ->
+       Code_error.raise "Expected a directory target" [ "path", Path.Build.to_dyn dir ])
+;;
+
 let caused_by_cancellation (exn : Exn_with_backtrace.t) =
   match exn.exn with
   | Scheduler.Run.Build_cancelled -> true

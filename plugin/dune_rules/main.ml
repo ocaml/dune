@@ -91,6 +91,132 @@ let empty_mli modules =
       ])
 ;;
 
+let workspace_package_deps =
+  [ "stdune", [ "dyn"; "ordering"; "top-closure"; "fs-io" ]
+  ; "dyn", [ "ordering" ]
+  ; "dune-rpc", [ "stdune"; "ocamlc-loc"; "xdg" ]
+  ; "dune-rpc-lwt", [ "dune-rpc" ]
+  ; "dune-rules-plugin", [ "dune-rpc" ]
+  ; "dune-rules-plugin-lwt", [ "dune-rules-plugin"; "dune-rpc-lwt" ]
+  ; "dune-site", [ "dune-private-libs" ]
+  ]
+;;
+
+let transitive_packages pkgs =
+  let rec visit acc pkg =
+    if String.Set.mem acc pkg
+    then acc
+    else (
+      let acc = String.Set.add acc pkg in
+      match List.assoc workspace_package_deps pkg with
+      | None -> acc
+      | Some deps -> List.fold_left deps ~init:acc ~f:visit)
+  in
+  List.fold_left pkgs ~init:String.Set.empty ~f:visit |> String.Set.to_list
+;;
+
+let cram_packages ~applies_to ~extra_deps ~packages =
+  let pkg_deps =
+    transitive_packages packages
+    |> List.map ~f:(fun pkg -> list [ atom "package"; atom pkg ])
+  in
+  let fields =
+    (match applies_to with
+     | None -> []
+     | Some items -> [ list (atom "applies_to" :: items) ])
+    @ [ list (atom "deps" :: (extra_deps @ pkg_deps)) ]
+  in
+  [ list (atom "cram" :: fields) ]
+;;
+
+let cram_windows_fields =
+  parse_sexps
+    {|
+(enabled_if (= %{os_type} Win32))
+(alias runtest-windows)
+|}
+;;
+
+let cram_windows tests =
+  [ list
+      (atom "cram"
+       :: list (atom "applies_to" :: List.map tests ~f:atom)
+       :: cram_windows_fields)
+  ]
+;;
+
+let cram_c_library ~name ~source ~header ~macos_rpath =
+  let obj = Stdlib.Filename.remove_extension source ^ ".o" in
+  let lib_a = Printf.sprintf "lib%s.a" name in
+  let lib_so = Printf.sprintf "lib%s.so" name in
+  let compile =
+    parse_sexp
+      (Printf.sprintf
+         {|
+(rule
+ (deps (:c %s) %s)
+ (target %s)
+ (action (run %%{cc} -c -fPIC -o %%{target} %%{c})))
+|}
+         source
+         header
+         obj)
+  in
+  let archive =
+    parse_sexp
+      (Printf.sprintf
+         {|
+(rule
+ (deps %s)
+ (target %s)
+ (action (run ar rcs %%{target} %%{deps})))
+|}
+         obj
+         lib_a)
+  in
+  let shared =
+    if macos_rpath
+    then
+      parse_sexps
+        (Printf.sprintf
+           {|
+(rule
+ (deps %s)
+ (target %s)
+ (enabled_if (= %%{system} macosx))
+ (action (run %%{cc} -shared -o %%{target} -Wl,-install_name,@rpath/%s %%{deps})))
+(rule
+ (deps %s)
+ (target %s)
+ (enabled_if (<> %%{system} macosx))
+ (action (run %%{cc} -shared -o %%{target} %%{deps})))
+|}
+           obj
+           lib_so
+           lib_so
+           obj
+           lib_so)
+    else
+      [ parse_sexp
+          (Printf.sprintf
+             {|
+(rule
+ (deps %s)
+ (target %s)
+ (action (run %%{cc} -shared -o %%{target} %%{deps})))
+|}
+             obj
+             lib_so)
+      ]
+  in
+  compile :: archive :: shared
+;;
+
+let decode_raw_list =
+  let open Sexp.Decoder in
+  repeat1 raw >>| Nonempty_list.to_list >>| List.map ~f:Sexp.Ast.remove_locs
+;;
+
 let decode_command =
   let open Sexp.Decoder in
   sum
@@ -115,6 +241,25 @@ let decode_command =
     ; ( "empty-mli"
       , let+ modules = repeat1 string in
         empty_mli (Nonempty_list.to_list modules) )
+    ; ( "cram-packages"
+      , fields
+          (let+ applies_to = field_o "applies_to" decode_raw_list
+           and+ extra_deps = field ~default:[] "deps" decode_raw_list
+           and+ packages = field "packages" (repeat1 string) in
+           cram_packages
+             ~applies_to
+             ~extra_deps
+             ~packages:(Nonempty_list.to_list packages)) )
+    ; ( "cram-windows"
+      , let+ tests = repeat1 string in
+        cram_windows (Nonempty_list.to_list tests) )
+    ; ( "cram-c-library"
+      , fields
+          (let+ name = field "name" string
+           and+ source = field "source" string
+           and+ header = field "header" string
+           and+ macos_rpath = field_b "macos_rpath" in
+           cram_c_library ~name ~source ~header ~macos_rpath) )
     ]
 ;;
 

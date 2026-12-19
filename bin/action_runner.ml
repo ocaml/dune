@@ -46,28 +46,20 @@ let create ~config ~sandbox_actions =
                ~var:(Env.Var.of_string "DUNE_BUILD_DIR")
                ~value:(Path.Build.to_string Path.Build.root)
         in
-        let prog, argv =
-          let dune_prog = dune_prog () in
-          let worker_argv =
-            [ Path.to_string dune_prog
-            ; "internal"
-            ; "action-runner"
-            ; "start"
-            ; Action_runner_name.to_string name
-            ]
+        let prog, args =
+          let dune_prog = Path.to_string (dune_prog ()) in
+          let worker_args =
+            [ "internal"; "action-runner"; "start"; Action_runner_name.to_string name ]
           in
           if sandbox_actions
           then (
-            let { Bwrap.prog; argv } =
-              Bwrap.wrap ~cwd:(Path.to_absolute_filename Path.root) worker_argv
+            let { Bwrap.prog; args } =
+              Bwrap.wrap
+                ~cwd:(Path.to_absolute_filename Path.root)
+                (dune_prog :: worker_args)
             in
-            prog, argv)
-          else Path.to_string dune_prog, worker_argv
-        in
-        let argv0, args =
-          match argv with
-          | argv0 :: args -> argv0, args
-          | [] -> Code_error.raise "empty action runner command line" []
+            prog, args)
+          else dune_prog, worker_args
         in
         let trace_fd = Dune_trace.duplicate_global_fd () in
         Exn.protect
@@ -84,7 +76,7 @@ let create ~config ~sandbox_actions =
             (* Use SIGTERM because the action runner knows how to clean up
                its children. *)
             let args = Array.Immutable.of_list args in
-            Spawn.spawn ~nice:None ~env ~prog ~argv0 ~args ~pdeathsig:Term ())
+            Spawn.spawn ~nice:None ~env ~prog ~argv0:prog ~args ~pdeathsig:Term ())
       in
       let action_runner =
         Dune_engine.Action_runner.create name pid ~connection_fd:parent_fd

@@ -2,7 +2,7 @@ open Import
 
 type command =
   { prog : string
-  ; argv : string list
+  ; args : string list
   }
 
 val wrap : cwd:string -> string list -> command

@@ -39,9 +39,9 @@ let%expect_test "Predicate_lang.encode round-trips True, False, And, and Or" =
   round_trip "or_ [1; 2]" Predicate_lang.(or_ [ element 1; element 2 ]) 1;
   [%expect
     {|
-    true_: encoded=(or ()) before=true after=false
-    false_: encoded=(and ()) before=false after=false
-    and_ [1; 2]: encoded=(and (1 2)) before=false after=<decode error>
-    or_ [1; 2]: encoded=(or (1 2)) before=true after=<decode error>
+    true_: encoded=(and) before=true after=true
+    false_: encoded=(or) before=false after=false
+    and_ [1; 2]: encoded=(and 1 2) before=false after=false
+    or_ [1; 2]: encoded=(or 1 2) before=true after=true
     |}]
 ;;

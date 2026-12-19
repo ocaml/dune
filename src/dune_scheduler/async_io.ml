@@ -58,9 +58,12 @@ let rec drain_cancel waiters q acc =
   match Queue.pop q with
   | None -> acc
   | Some (Task (task, _)) ->
-    task.status <- `Filled;
-    remove_task_from_waiters waiters task;
-    drain_cancel waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc)
+    (match task.status with
+     | `Filled -> drain_cancel waiters q acc
+     | `Waiting ->
+       task.status <- `Filled;
+       remove_task_from_waiters waiters task;
+       drain_cancel waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc))
 ;;
 
 let maybe_cancel table fd acc =
@@ -386,12 +389,26 @@ let close fd =
     Fiber.Ivar.read ivar
 ;;
 
+let dedup_fds fds =
+  match fds with
+  | [] | [ _ ] -> fds
+  | _ :: _ :: _ ->
+    let seen = Table.create (module Fd) (List.length fds) in
+    List.filter fds ~f:(fun (_label, fd) ->
+      if Table.mem seen fd
+      then false
+      else (
+        Table.add_exn seen fd ();
+        true))
+;;
+
 let enqueue_ready (type a) (entries : (a * Fd.t) list) what : a Task.t =
   with_
   @@ fun t ->
   List.iter entries ~f:(fun (_, fd) ->
     if Fd.is_closed fd
     then Code_error.raise "Async_io.ready_one called on closed fd" [ "fd", Fd.to_dyn fd ]);
+  let entries = dedup_fds entries in
   let ivar = Fiber.Ivar.create () in
   let table =
     match what with

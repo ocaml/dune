@@ -107,7 +107,7 @@ module Public = struct
   let promote_many =
     let v1 =
       Decl.Request.make_gen
-        ~req:Files_to_promote.sexp
+        ~req:Files_to_promote.sexp_v1
         ~resp:Build_outcome_with_diagnostics.sexp
         ~version:1
         ~upgrade_req:(fun files -> { Promote_targets.files; matching = Exact })
@@ -117,13 +117,19 @@ module Public = struct
     in
     let v2 =
       Decl.Request.make_current_gen
-        ~req:Promote_targets.sexp
+        ~req:Promote_targets.sexp_v2
         ~resp:Build_outcome_with_diagnostics.sexp
         ~version:2
     in
+    let v3 =
+      Decl.Request.make_current_gen
+        ~req:Promote_targets.sexp_v3
+        ~resp:Build_outcome_with_diagnostics.sexp
+        ~version:3
+    in
     Decl.Request.make
       ~method_:(Method.Name.of_string "promote_many")
-      ~generations:[ v1; v2 ]
+      ~generations:[ v1; v2; v3 ]
   ;;
 
   let pending_promotions =

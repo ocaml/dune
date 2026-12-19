@@ -519,18 +519,19 @@ let%expect_test "exported record wire formats" =
         check Promote_targets.sexp { Promote_targets.files; matching }));
   [%expect
     {|
-    ((files ()) (matching exact))
+    ((files (All ())) (matching exact))
     round trip: true
-    ((files ()) (matching prefix))
+    ((files (All ())) (matching prefix))
     round trip: true
-    ((files ()) (matching exact))
-    round trip: false
-    ((files ()) (matching prefix))
-    round trip: false
-    ((files (a)) (matching exact))
+    ((files (These ())) (matching exact))
     round trip: true
-    ((files (a)) (matching prefix))
-    round trip: true |}];
+    ((files (These ())) (matching prefix))
+    round trip: true
+    ((files (These (a))) (matching exact))
+    round trip: true
+    ((files (These (a))) (matching prefix))
+    round trip: true
+    |}];
   List.iter [ `Eager; `Passive; `None ] ~f:(fun watch_mode ->
     check
       Server_info.sexp

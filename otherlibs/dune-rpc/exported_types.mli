@@ -285,6 +285,8 @@ module Files_to_promote : sig
     | All
     | These of Stdune.Path.Source.t list
 
+  val sexp_v1 : t Conv.value
+  val sexp_v2 : t Conv.value
   val sexp : t Conv.value
 end
 
@@ -302,6 +304,8 @@ module Promote_targets : sig
     ; matching : Matching.t
     }
 
+  val sexp_v2 : t Conv.value
+  val sexp_v3 : t Conv.value
   val sexp : t Conv.value
 end
 

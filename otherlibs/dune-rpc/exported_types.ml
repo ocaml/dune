@@ -865,7 +865,7 @@ module Files_to_promote = struct
     | All
     | These of Stdune.Path.Source.t list
 
-  let sexp =
+  let sexp_v1 =
     let open Conv in
     let to_ = function
       | [] -> All
@@ -877,6 +877,22 @@ module Files_to_promote = struct
     in
     iso (list Path.sexp) to_ from
   ;;
+
+  let sexp_v2 =
+    let open Conv in
+    let all = constr "All" unit (fun () -> All) in
+    let these =
+      constr "These" (list Path.sexp) (fun paths ->
+        These (List.map ~f:Stdune.Path.Source.of_string paths))
+    in
+    sum
+      [ econstr all; econstr these ]
+      (function
+        | All -> case () all
+        | These paths -> case (List.map ~f:Stdune.Path.Source.to_string paths) these)
+  ;;
+
+  let sexp = sexp_v2
 end
 
 module Promote_targets = struct
@@ -896,16 +912,19 @@ module Promote_targets = struct
     ; matching : Matching.t
     }
 
-  let sexp =
+  let make_sexp files_sexp =
     let open Conv in
     record
       (Record.make (fun files matching -> { files; matching })
-       |> Record.field "files" (required Files_to_promote.sexp) ~get:(fun { files; _ } ->
-         files)
+       |> Record.field "files" (required files_sexp) ~get:(fun { files; _ } -> files)
        |> Record.field "matching" (required Matching.sexp) ~get:(fun { matching; _ } ->
          matching)
        |> Record.finish)
   ;;
+
+  let sexp_v2 = make_sexp Files_to_promote.sexp_v1
+  let sexp_v3 = make_sexp Files_to_promote.sexp_v2
+  let sexp = sexp_v3
 end
 
 module Server_info = struct

@@ -127,6 +127,9 @@ let%expect_test "print digests for all declared RPCs" =
       Version 2:
         Request: d45d16a280aee5f61d5045595dfae97d
         Response: 0e3f2f6008422025e109eea164914c9b
+      Version 3:
+        Request: f4a914559211335470846a71846951cc
+        Response: 0e3f2f6008422025e109eea164914c9b
     pending_promotions
       Version 1:
         Request: Unit

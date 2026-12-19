@@ -28,7 +28,7 @@ running server along with their supported versions.
   - poll/progress (1, 2, 3)
   - poll/running-jobs (1)
   - promote (1)
-  - promote_many (1, 2)
+  - promote_many (1, 2, 3)
   - runtest (1)
   - server_info (1)
   - set-concurrency (1)

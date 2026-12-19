@@ -96,14 +96,18 @@ module Build : sig
   val cancellation : t -> Fiber.Cancel.t
   val action_runner : t -> Action_runner.t option
 
-  (** [exited] must be filled after the plugin process has been reaped. *)
+  (** [exited] must be filled after the plugin process has been reaped. If the
+      plugin does not exit within a grace period after its RPC session closes,
+      [cancellation] is fired to terminate it. *)
   val register_rule_plugin
     :  t
     -> initialized:unit Rpc.Server.Session.t option Fiber.Ivar.t
+    -> cancellation:Fiber.Cancel.t
     -> exited:unit Fiber.Ivar.t
     -> unit
 
-  (** Close plugin RPC sessions and wait for their processes to exit. *)
+  (** Close plugin RPC sessions, wait briefly for their processes to exit, and
+      terminate any that do not exit in time. *)
   val complete_rule_plugins : t -> unit Fiber.t
 
   val get : unit -> t option

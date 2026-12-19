@@ -741,10 +741,11 @@ let wait_for_process ?timeout ~is_process_group_leader pid =
   wait_for_build_process ?timeout ~is_process_group_leader pid >>| fst
 ;;
 
+let sleep_task dur = Async_io.sleep (t ()).async_io dur
+
 let sleep dur =
   let* () = Fiber.return () in
-  (let t = t () in
-   Async_io.Task.await (Async_io.sleep t.async_io dur))
+  Async_io.Task.await (sleep_task dur)
   >>| function
   | Ok () -> ()
   | Error `Cancelled ->

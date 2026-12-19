@@ -20,6 +20,7 @@ module Rule_plugin : sig
   val register
     :  id:Dune_rpc.Id.t
     -> build:Dune_engine.Process.Build.t
+    -> cancellation:Fiber.Cancel.t
     -> exited:unit Fiber.Ivar.t
     -> t
 

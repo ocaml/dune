@@ -240,24 +240,42 @@ end
 
 module Value_list_env = struct
   (* A representation of an environment where each variable can hold a
-     list of [Value.t]. Each variable will be encoded into a delimited
-     string (in the style of the PATH variable). *)
-  type t = Value.t list Env.Map.t
+     list of entries, each entry being a concatenation of [Value.t] parts.
+     Entries are joined into a delimited string (in the style of PATH). *)
+  type t = Value.t list list Env.Map.t
 
   let global : t Lazy.t =
-    let parse_strings s = Bin.parse s |> List.map ~f:(fun s -> Value.String s) in
+    let parse_strings s = Bin.parse s |> List.map ~f:(fun s -> [ Value.String s ]) in
     let of_env env : t = Env.to_map env |> Env.Map.map ~f:parse_strings in
     lazy (of_env (Global.rule_env ()))
   ;;
 
-  (* Concatenate a list of values in the style of lists found in
-     environment variables, such as PATH *)
-  let string_of_env_values values =
-    List.map values ~f:(function
+  let string_of_entry entry =
+    List.map entry ~f:(function
       | Value.String s -> s
       | Jobs jobs -> Int.to_string jobs
       | Dir s | Path s -> Path.to_absolute_filename s)
-    |> Bin.encode_strings
+    |> String.concat ~sep:""
+  ;;
+
+  (* Concatenate a list of entries in the style of lists found in
+     environment variables, such as PATH *)
+  let string_of_env_values entries =
+    List.map entries ~f:string_of_entry |> Bin.encode_strings
+  ;;
+
+  let env_parts_of_values entries : Action.Env_value.t =
+    let sep = Action.Env_value.String (String.make 1 Bin.path_sep) in
+    let entry_parts entry =
+      List.map entry ~f:(function
+        | Value.String s -> Action.Env_value.String s
+        | Jobs jobs -> String (Int.to_string jobs)
+        | Dir p | Path p -> Path p)
+    in
+    match entries with
+    | [] -> []
+    | first :: rest ->
+      List.concat (entry_parts first :: List.map rest ~f:(fun e -> sep :: entry_parts e))
   ;;
 
   let to_env (t : t) = Env.Map.map t ~f:string_of_env_values |> Env.of_map
@@ -291,12 +309,18 @@ module Value_list_env = struct
   let add_path (t : t) var path : t =
     Env.Map.update t var ~f:(fun paths ->
       let paths = Option.value paths ~default:[] in
-      Some (Value.Dir path :: paths))
+      Some ([ Value.Dir path ] :: paths))
   ;;
 end
 
 module Env_update = struct
   include Dune_lang.Action.Env_update
+
+  let is_empty_value values =
+    List.for_all values ~f:(function
+      | Value.String "" -> true
+      | _ -> false)
+  ;;
 
   (* Handle the :=, +=, =:, and =+ opam environment update operators.
 
@@ -310,35 +334,35 @@ module Env_update = struct
      ignored since opam refuses to add empty strings to list
      variables.*)
   let update kind ~new_v ~old_v ~f =
-    if new_v = ""
+    if is_empty_value new_v
     then old_v
     else (
       match kind with
       | `Colon ->
         let old_v =
           match old_v with
-          | None | Some [] -> [ Value.String "" ]
+          | None | Some [] -> [ [ Value.String "" ] ]
           | Some v -> v
         in
         Some (f ~old_v ~new_v)
       | `Plus ->
         (match old_v with
-         | None | Some [] -> Some [ Value.String new_v ]
+         | None | Some [] -> Some [ new_v ]
          | Some old_v -> Some (f ~old_v ~new_v)))
   ;;
 
-  let append = update ~f:(fun ~old_v ~new_v -> old_v @ [ Value.String new_v ])
-  let prepend = update ~f:(fun ~old_v ~new_v -> Value.String new_v :: old_v)
+  let append = update ~f:(fun ~old_v ~new_v -> old_v @ [ new_v ])
+  let prepend = update ~f:(fun ~old_v ~new_v -> new_v :: old_v)
 
-  let set env { op; var = k; value = new_v } =
+  let set_values env { op; var = k; value = new_v } =
     Env.Map.update env k ~f:(fun old_v ->
       let append = append ~new_v ~old_v in
       let prepend = prepend ~new_v ~old_v in
       match op with
       | Eq ->
-        if new_v = ""
-        then if Sys.win32 then None else Some [ String "" ]
-        else Some [ Value.String new_v ]
+        if is_empty_value new_v
+        then if Sys.win32 then None else Some [ [ Value.String "" ] ]
+        else Some [ new_v ]
       | PlusEq -> prepend `Plus
       | ColonEq -> prepend `Colon
       | EqPlus -> append `Plus
@@ -346,6 +370,10 @@ module Env_update = struct
       | EqPlusEq ->
         (* TODO nobody uses this AFAIK *)
         assert false)
+  ;;
+
+  let set env update =
+    set_values env { update with value = [ Value.String update.value ] }
   ;;
 end
 
@@ -423,15 +451,15 @@ module Pkg = struct
 
   let base_env t =
     Env.Map.of_list_exn
-      [ Opam_switch.opam_switch_prefix_var_name, [ Value.Path t.paths.target_dir ]
-      ; Env.Var.of_string "CDPATH", [ Value.String "" ]
-      ; Env.Var.of_string "MAKELEVEL", [ Value.String "" ]
+      [ Opam_switch.opam_switch_prefix_var_name, [ [ Value.Path t.paths.target_dir ] ]
+      ; Env.Var.of_string "CDPATH", [ [ Value.String "" ] ]
+      ; Env.Var.of_string "MAKELEVEL", [ [ Value.String "" ] ]
       ; ( Env.Var.of_string "OPAM_PACKAGE_NAME"
-        , [ Value.String (Package.Name.to_string t.info.name) ] )
+        , [ [ Value.String (Package.Name.to_string t.info.name) ] ] )
       ; ( Env.Var.of_string "OPAM_PACKAGE_VERSION"
-        , [ Value.String (Package_version.to_string t.info.version) ] )
-      ; Env.Var.of_string "OPAMCLI", [ Value.String "2.0" ]
-      ; Env.Var.of_string "OPAMSWITCH", [ Value.String "dune" ]
+        , [ [ Value.String (Package_version.to_string t.info.version) ] ] )
+      ; Env.Var.of_string "OPAMCLI", [ [ Value.String "2.0" ] ]
+      ; Env.Var.of_string "OPAMSWITCH", [ [ Value.String "dune" ] ]
       ]
   ;;
 
@@ -465,7 +493,7 @@ module Action_expander = struct
       ; depexts : Depexts.t list
       ; context : Context_name.t
       ; version : Package_version.t
-      ; env : Value.t list Env.Map.t
+      ; env : Value_list_env.t
       }
 
     let map_exe _ x =
@@ -971,18 +999,19 @@ module Action_expander = struct
         ~f:(fun (env, updates) ({ Env_update.op = _; var; value } as update) ->
           let+ value =
             let expander = { expander with env } in
-            Expander.expand_pform_str expander value
+            Expander.expand_pform_deferred_concat expander value
+            >>| Value.Deferred_concat.parts
           in
-          let env = Env_update.set env { update with value } in
+          let env = Env_update.set_values env { update with value } in
           let update =
-            let value =
+            let parts =
               match Env.Map.find env var with
-              | Some v -> Value_list_env.string_of_env_values v
+              | Some v -> Value_list_env.env_parts_of_values v
               | None ->
                 (* TODO *)
-                ""
+                []
             in
-            var, value
+            var, parts
           in
           env, update :: updates)
     in
@@ -990,8 +1019,20 @@ module Action_expander = struct
       let expander = { expander with env } in
       expand action ~expander
     in
-    List.fold_left updates ~init:action ~f:(fun action (k, v) ->
-      Action.Setenv (k, v, action))
+    List.fold_left updates ~init:action ~f:(fun action (k, parts) ->
+      if
+        List.exists parts ~f:(function
+          | Action.Env_value.Path _ -> true
+          | String _ -> false)
+      then Action.Setenv_with_paths (k, parts, action)
+      else (
+        let v =
+          List.map parts ~f:(function
+            | Action.Env_value.String s -> s
+            | Path p -> Path.to_absolute_filename p)
+          |> String.concat ~sep:""
+        in
+        Action.Setenv (k, v, action)))
   ;;
 
   module Artifacts_and_deps = struct
@@ -2125,8 +2166,8 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
   |> Action_builder.With_targets.map ~f:(fun action ->
     let action =
       Action.Full.map action ~f:(fun action ->
-        Action.Setenv_path
-          (Opam_switch.opam_switch_prefix_var_name, pkg.paths.target_dir, action))
+        Action.Setenv_with_paths
+          (Opam_switch.opam_switch_prefix_var_name, [ Path pkg.paths.target_dir ], action))
     in
     let uses_dune =
       pkg.depends_on_dune
@@ -2391,9 +2432,9 @@ let ocamlpath universe =
   Env.Map.find env Dune_findlib.Config.ocamlpath_var
   |> Option.value ~default:[]
   |> List.map ~f:(function
-    | Value.Dir p | Path p -> p
-    | String s -> Path.of_filename_relative_to_initial_cwd s
-    | Jobs jobs -> Path.of_filename_relative_to_initial_cwd (Int.to_string jobs))
+    | [ (Value.Dir p | Path p) ] -> p
+    | entry ->
+      Path.of_filename_relative_to_initial_cwd (Value_list_env.string_of_entry entry))
 ;;
 
 let project_ocamlpath context = ocamlpath (Dependencies context)

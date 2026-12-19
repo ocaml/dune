@@ -4,9 +4,10 @@ pkg_rules.
 Relative paths are already relocatable on their own, but callers and opam
 packages often depend on absolute paths (for example across working-directory
 changes, in generated config files, or in exported environment variables).
-Currently (run ...), (system ...), and OPAM_SWITCH_PREFIX produce relocated
-absolute paths, while the actions below produce relative paths instead:
-1. (withenv ...) expands self-package variables to relative paths.
+Currently (run ...), (system ...), (withenv ...), and OPAM_SWITCH_PREFIX
+produce relocated absolute paths, while the remaining actions below produce
+relative paths instead:
+1. (withenv ...) expands self-package variables to relocated absolute paths.
 2. (write-file ...) expands self-package variables to relative paths.
 3. (substitute ...) expands %{prefix}% / %{lib}% to relative paths whose
 depth depends on the input file's subdirectory.
@@ -16,8 +17,8 @@ instead of the dependency's.
 
   $ make_lockdir
 
-1. (withenv ...) expands self-package variables to relative paths, which break
-when a command changes directory:
+1. (withenv ...) expands self-package variables to relocated absolute paths, so
+they remain valid after changing directory:
 
   $ make_lockpkg withenv-pkg <<'EOF'
   > (version 0.0.1)
@@ -36,9 +37,9 @@ when a command changes directory:
 
   $ build_pkg withenv-pkg 2>&1 | censor
   PWD=$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/withenv-pkg/source
-  MY_PREFIX=../target
-  MY_LIB=../target/lib
-  from-sub=missing
+  MY_PREFIX=$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/withenv-pkg/target
+  MY_LIB=$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/withenv-pkg/target/lib
+  from-sub=ok
 
 2. (write-file ...) expands self-package variables to relative paths instead of
 absolute paths (compare with (system ...)):

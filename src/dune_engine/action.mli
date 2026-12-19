@@ -38,6 +38,14 @@ module Prog : sig
   val ok_exn : t -> Path.t
 end
 
+module Env_value : sig
+  type part =
+    | String of string
+    | Path of Path.t
+
+  type t = part list
+end
+
 type t =
   | Run of
       { prog : Prog.t
@@ -47,7 +55,7 @@ type t =
   | With_accepted_exit_codes of int Predicate_lang.t * t
   | Chdir of Path.Build.t * t
   | Setenv of Env.Var.t * string * t
-  | Setenv_path of Env.Var.t * Path.t * t
+  | Setenv_with_paths of Env.Var.t * Env_value.t * t
   | Redirect_out of Outputs.t * Path.Build.t * File_perm.t * t
   | Redirect_out_atomic of Path.Build.t * t
   | Redirect_in of Inputs.t * Path.t * t

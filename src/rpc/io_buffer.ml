@@ -6,18 +6,13 @@ type t =
     mutable pos_r : int
   ; (* the position we can start writing to (until [Bytes.length bytes - 1]) *)
     mutable pos_w : int
-  ; (* total number of bytes written to this buffer. 2^63 bytes should be
-       enough for anybody *)
-    mutable total_written : int
   }
-
-type flush_token = int
 
 (* We can't use [Out_channel] for writes on Linux because we want to disable
    sigpipes. Eventually we'll move to event based IO and ditch the threads,
    so we'll need this anyway *)
 
-let create ~size = { bytes = Bytes.create size; pos_r = 0; pos_w = 0; total_written = 0 }
+let create ~size = { bytes = Bytes.create size; pos_r = 0; pos_w = 0 }
 let length t = t.pos_w - t.pos_r
 let max_buffer_size = 65536
 
@@ -64,12 +59,8 @@ let read t len =
     Code_error.raise
       "not enough bytes in buffer"
       [ "len", Dyn.int len; "length", Dyn.int (length t) ];
-  t.pos_r <- pos_r;
-  t.total_written <- t.total_written + len
+  t.pos_r <- pos_r
 ;;
-
-let flush_token t = t.total_written + length t
-let flushed t token = t.total_written >= token
 
 let write_csexps =
   let rec loop t (csexp : Csexp.t) =
@@ -95,11 +86,10 @@ let write_csexps =
 let pos t = t.pos_r
 let bytes t = t.bytes
 
-let to_dyn ({ bytes; pos_r; pos_w; total_written } as t) =
+let to_dyn ({ bytes; pos_r; pos_w } as t) =
   let open Dyn in
   record
-    [ "total_written", int total_written
-    ; "contents", string (Bytes.sub_string bytes ~pos:pos_r ~len:(length t))
+    [ "contents", string (Bytes.sub_string bytes ~pos:pos_r ~len:(length t))
     ; "pos_w", int pos_w
     ; "pos_r", int pos_r
     ]

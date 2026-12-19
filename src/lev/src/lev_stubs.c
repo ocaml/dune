@@ -92,18 +92,6 @@ static void setup_syserr_cb(void) {}
     CAMLreturn(Val_long(__value));                                             \
   }
 
-#define DEF_BACKEND(__name, __value)                                           \
-  CAMLprim value lev_backend_##__name(value v_unit) {                          \
-    CAMLparam1(v_unit);                                                        \
-    CAMLreturn(Val_long(__value));                                             \
-  }
-
-#define DEF_LOOP_FLAG(__name, __value)                                         \
-  CAMLprim value lev_loop_flags_##__name(value v_unit) {                       \
-    CAMLparam1(v_unit);                                                        \
-    CAMLreturn(Val_long(__value));                                             \
-  }
-
 CAMLextern int caml_convert_signal_number(int);
 CAMLextern int caml_rev_convert_signal_number(int);
 
@@ -111,25 +99,28 @@ DEF_CONST(lev_loop_break_cancel_code, EVBREAK_CANCEL)
 DEF_CONST(lev_loop_break_one_code, EVBREAK_ONE)
 DEF_CONST(lev_loop_break_all_code, EVBREAK_ALL)
 
-DEF_CONST(lev_loop_run_once, EVRUN_ONCE);
-DEF_CONST(lev_loop_run_nowait, EVRUN_NOWAIT);
+DEF_CONST(lev_loop_run_once, EVRUN_ONCE)
+DEF_CONST(lev_loop_run_nowait, EVRUN_NOWAIT)
 
-DEF_BACKEND(poll, EVBACKEND_POLL)
-DEF_BACKEND(select, EVBACKEND_SELECT)
-DEF_BACKEND(epoll, EVBACKEND_EPOLL)
-DEF_BACKEND(kqueue, EVBACKEND_KQUEUE)
-DEF_BACKEND(devpoll, EVBACKEND_DEVPOLL)
-DEF_BACKEND(port, EVBACKEND_PORT)
-DEF_BACKEND(linuxaio, EVBACKEND_LINUXAIO)
-DEF_BACKEND(iouring, EVBACKEND_IOURING)
+DEF_CONST(lev_io_read_code, EV_READ)
+DEF_CONST(lev_io_write_code, EV_WRITE)
 
-DEF_LOOP_FLAG(auto, EVFLAG_AUTO)
-DEF_LOOP_FLAG(noenv, EVFLAG_NOENV)
-DEF_LOOP_FLAG(forkcheck, EVFLAG_FORKCHECK)
-DEF_LOOP_FLAG(noinotify, EVFLAG_NOINOTIFY)
-DEF_LOOP_FLAG(signalfd, EVFLAG_SIGNALFD)
-DEF_LOOP_FLAG(nosigmask, EVFLAG_NOSIGMASK)
-DEF_LOOP_FLAG(notimerfd, EVFLAG_NOTIMERFD)
+DEF_CONST(lev_backend_poll, EVBACKEND_POLL)
+DEF_CONST(lev_backend_select, EVBACKEND_SELECT)
+DEF_CONST(lev_backend_epoll, EVBACKEND_EPOLL)
+DEF_CONST(lev_backend_kqueue, EVBACKEND_KQUEUE)
+DEF_CONST(lev_backend_devpoll, EVBACKEND_DEVPOLL)
+DEF_CONST(lev_backend_port, EVBACKEND_PORT)
+DEF_CONST(lev_backend_linuxaio, EVBACKEND_LINUXAIO)
+DEF_CONST(lev_backend_iouring, EVBACKEND_IOURING)
+
+DEF_CONST(lev_loop_flags_auto, EVFLAG_AUTO)
+DEF_CONST(lev_loop_flags_noenv, EVFLAG_NOENV)
+DEF_CONST(lev_loop_flags_forkcheck, EVFLAG_FORKCHECK)
+DEF_CONST(lev_loop_flags_noinotify, EVFLAG_NOINOTIFY)
+DEF_CONST(lev_loop_flags_signalfd, EVFLAG_SIGNALFD)
+DEF_CONST(lev_loop_flags_nosigmask, EVFLAG_NOSIGMASK)
+DEF_CONST(lev_loop_flags_notimerfd, EVFLAG_NOTIMERFD)
 
 #define DEF_BACKEND_SET(__name, __value)                                       \
   CAMLprim value lev_backend_##__name(value v_unit) {                          \
@@ -509,16 +500,6 @@ static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
   ev_tstamp result = lev_time_to_seconds(v_stamp);
   CAMLdrop;
   return result;
-}
-
-CAMLprim value lev_io_read_code(value v_unit) {
-  CAMLparam1(v_unit);
-  CAMLreturn(Val_int(EV_READ));
-}
-
-CAMLprim value lev_io_write_code(value v_unit) {
-  CAMLparam1(v_unit);
-  CAMLreturn(Val_int(EV_WRITE));
 }
 
 CAMLprim value lev_io_fd(value v_io) {

@@ -355,5 +355,5 @@ let%expect_test "watcher creation does not invoke callbacks eagerly" =
   if !called
   then print_endline "BUG: reschedule callback invoked during create"
   else print_endline "reschedule callback not invoked during create";
-  [%expect {| BUG: reschedule callback invoked during create |}]
+  [%expect {| reschedule callback not invoked during create |}]
 ;;

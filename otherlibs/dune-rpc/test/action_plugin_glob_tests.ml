@@ -91,26 +91,26 @@ let%expect_test "matching_extensions" =
   test glob "foo.ml" ~expect:true;
   [%expect {| [pass] "*.ml" matches "foo.ml" == true |}];
   test glob "foo.mli" ~expect:false;
-  [%expect {| [fail] "*.ml" matches "foo.mli" == true |}];
+  [%expect {| [pass] "*.ml" matches "foo.mli" == false |}];
   test glob "foo.ml.bak" ~expect:false;
-  [%expect {| [fail] "*.ml" matches "foo.ml.bak" == true |}];
+  [%expect {| [pass] "*.ml" matches "foo.ml.bak" == false |}];
   test glob "foo.ml\nbar" ~expect:false;
-  [%expect {| [fail] "*.ml" matches "foo.ml\nbar" == true |}];
+  [%expect {| [pass] "*.ml" matches "foo.ml\nbar" == false |}];
   test glob "foo\nbar.ml" ~expect:true;
   [%expect {| [pass] "*.ml" matches "foo\nbar.ml" == true |}];
   test glob ".ml" ~expect:false;
-  [%expect {| [fail] "*.ml" matches ".ml" == true |}];
+  [%expect {| [pass] "*.ml" matches ".ml" == false |}];
   test glob ".foo.ml" ~expect:false;
-  [%expect {| [fail] "*.ml" matches ".foo.ml" == true |}];
+  [%expect {| [pass] "*.ml" matches ".foo.ml" == false |}];
   test glob "dir/foo.ml" ~expect:false;
-  [%expect {| [fail] "*.ml" matches "dir/foo.ml" == true |}];
+  [%expect {| [pass] "*.ml" matches "dir/foo.ml" == false |}];
   let glob = Glob.matching_extensions [ Ext.ml; Ext.mli ] in
   test glob "foo.ml" ~expect:true;
   [%expect {| [pass] "*{.ml,.mli}" matches "foo.ml" == true |}];
   test glob "foo.mli" ~expect:true;
   [%expect {| [pass] "*{.ml,.mli}" matches "foo.mli" == true |}];
   test glob "foo.ml.bak" ~expect:false;
-  [%expect {| [fail] "*{.ml,.mli}" matches "foo.ml.bak" == true |}];
+  [%expect {| [pass] "*{.ml,.mli}" matches "foo.ml.bak" == false |}];
   test glob "foo.mlis" ~expect:false;
-  [%expect {| [fail] "*{.ml,.mli}" matches "foo.mlis" == true |}]
+  [%expect {| [pass] "*{.ml,.mli}" matches "foo.mlis" == false |}]
 ;;

@@ -12,7 +12,8 @@ end
 
     If the destination already exists, return [Already_present].
 
-    When the [mode] is set to [Copy], there is a small chance that atomicity is
+    When [mode] is [Copy] on a platform or filesystem without atomic
+    non-overwriting rename support, there is a small chance that atomicity is
     violated, in which case the destination is silently overwritten and the
     function returns [Ok] instead of [Already_present]. *)
 val write_atomically : mode:Mode.t -> content:string -> Path.t -> Write_result.t
@@ -21,10 +22,7 @@ val write_atomically : mode:Mode.t -> content:string -> Path.t -> Write_result.t
     [Layout.temp_dir]) to the cache at [dst], creating [dst]'s parent directory
     if needed.
 
-    - In [Hardlink] mode, if [dst] already exists, return [Already_present].
-      Otherwise, create a hard link [dst] pointing to [src].
-
-    - In [Copy] mode, if [dst] already exists, return [Already_present].
-      Otherwise, rename [src] to [dst]. If [dst] is created between the
-      existence check and renaming, [dst] is silently overwritten. *)
+    Uses [Fpath.rename_noreplace] when supported; otherwise falls back to
+    hardlinking in [Hardlink] mode or checking [Fpath.exists] before renaming in
+    [Copy] mode. *)
 val add_atomically : mode:Mode.t -> src:Path.t -> dst:Path.t -> Write_result.t

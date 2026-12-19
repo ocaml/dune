@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797670857420,
+  "lastUpdate": 1797679965113,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -736920,6 +736920,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.737052356613333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "012c1360d9475ad728e9ce28a3e74a1a14092c2e",
+          "message": "fix(dune-rpc): enforce Versioned.Builder registration invariants by method name (#18344)",
+          "timestamp": "2026-12-19T19:19:43+08:00",
+          "tree_id": "7df4e3a06ecab579a9bd50bdc4dd41fc4a197f55",
+          "url": "https://github.com/ocaml/dune/commit/012c1360d9475ad728e9ce28a3e74a1a14092c2e"
+        },
+        "date": 1797679370874,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.61743437206,
             "unit": "seconds"
           }
         ]

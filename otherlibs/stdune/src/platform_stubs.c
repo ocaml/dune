@@ -1,56 +1,37 @@
-#include <caml/memory.h>
 #include <caml/mlvalues.h>
 
-CAMLprim value stdune_is_darwin(value v_unit) {
-  CAMLparam1(v_unit);
-#if defined(__APPLE__)
-  CAMLreturn(Val_true);
-#else
-  CAMLreturn(Val_false);
-#endif
-}
+/* Must match constructor order of Platform.OS.t in platform.ml. */
+enum stdune_os {
+  STDUNE_OS_DARWIN = 0,
+  STDUNE_OS_LINUX = 1,
+  STDUNE_OS_WINDOWS = 2,
+  STDUNE_OS_FREEBSD = 3,
+  STDUNE_OS_NETBSD = 4,
+  STDUNE_OS_OPENBSD = 5,
+  STDUNE_OS_DRAGONFLY = 6,
+  STDUNE_OS_HAIKU = 7,
+  STDUNE_OS_OTHER = 8
+};
 
-CAMLprim value stdune_is_freebsd(value v_unit) {
-  CAMLparam1(v_unit);
-#if defined(__FreeBSD__)
-  CAMLreturn(Val_true);
+CAMLprim value stdune_os(value v_unit) {
+  (void)v_unit;
+#if defined(_WIN32)
+  return Val_int(STDUNE_OS_WINDOWS);
+#elif defined(__APPLE__)
+  return Val_int(STDUNE_OS_DARWIN);
+#elif defined(__linux__)
+  return Val_int(STDUNE_OS_LINUX);
+#elif defined(__FreeBSD__)
+  return Val_int(STDUNE_OS_FREEBSD);
+#elif defined(__NetBSD__)
+  return Val_int(STDUNE_OS_NETBSD);
+#elif defined(__OpenBSD__)
+  return Val_int(STDUNE_OS_OPENBSD);
+#elif defined(__DragonFly__)
+  return Val_int(STDUNE_OS_DRAGONFLY);
+#elif defined(__HAIKU__)
+  return Val_int(STDUNE_OS_HAIKU);
 #else
-  CAMLreturn(Val_false);
-#endif
-}
-
-CAMLprim value stdune_is_openbsd(value v_unit) {
-  CAMLparam1(v_unit);
-#if defined(__OpenBSD__)
-  CAMLreturn(Val_true);
-#else
-  CAMLreturn(Val_false);
-#endif
-}
-
-CAMLprim value stdune_is_netbsd(value v_unit) {
-  CAMLparam1(v_unit);
-#if defined(__NetBSD__)
-  CAMLreturn(Val_true);
-#else
-  CAMLreturn(Val_false);
-#endif
-}
-
-CAMLprim value stdune_is_dragonfly(value v_unit) {
-  CAMLparam1(v_unit);
-#if defined(__DragonFly__)
-  CAMLreturn(Val_true);
-#else
-  CAMLreturn(Val_false);
-#endif
-}
-
-CAMLprim value stdune_is_haiku(value v_unit) {
-  CAMLparam1(v_unit);
-#if defined(__HAIKU__)
-  CAMLreturn(Val_true);
-#else
-  CAMLreturn(Val_false);
+  return Val_int(STDUNE_OS_OTHER);
 #endif
 }

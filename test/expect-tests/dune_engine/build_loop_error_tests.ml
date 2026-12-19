@@ -42,6 +42,8 @@ let%expect_test "Build_loop.run preserves uncaught errors and runs outer cleanup
   [%expect
     {|
     cleanup start
-    shutdown: requested
+    cleanup done
+    Error: boom
+    already_reported
     |}]
 ;;

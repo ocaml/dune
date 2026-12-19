@@ -99,6 +99,7 @@
   source-with-directory-symlink.t
   tarball.t
   pin-depends.t
+  pin-zip-archive.t
   extra-sources.t
   fetch-cache.t
   fetch-cache-symlink.t

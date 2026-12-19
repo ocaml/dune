@@ -21,6 +21,10 @@
 #include <BaseTsd.h>
 typedef SSIZE_T ssize_t;
 #define alloca _alloca
+#include <io.h>
+#define open _open
+#define read _read
+#define close _close
 #else
 #include <unistd.h>
 #endif

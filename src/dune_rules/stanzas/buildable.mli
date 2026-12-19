@@ -3,7 +3,7 @@ module Ocaml_flags := Dune_lang.Ocaml_flags
 
 type for_ =
   | Executable
-  | Library of Wrapped.t option
+  | Library
 
 type t =
   { loc : Loc.t

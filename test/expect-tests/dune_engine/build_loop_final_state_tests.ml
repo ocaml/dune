@@ -68,7 +68,7 @@ let%expect_test "Build_system.state during post-build file watcher flush" =
    | Shutdown.E Requested -> ());
   [%expect
     {|
-    on rpc completion: run=Watch 1 state=Build_succeeded__now_waiting_for_changes
+    on rpc completion: run=Watch 1 state=Building
     Success, waiting for filesystem changes...
     after idle: run=None state=Build_succeeded__now_waiting_for_changes
     |}]

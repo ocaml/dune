@@ -484,7 +484,7 @@ type rpc_poll_iter_result =
   }
 
 let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
-  let rec loop () =
+  let rec loop ~sticky_built_at =
     Rpc_request_id.Map.to_list t.rpc_requests
     |> List.iter ~f:(fun (id, request) ->
       if Build_system.Request.Goal.is_finished request
@@ -508,7 +508,7 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
          editor save implemented as delete/create can make us observe the
          source tree between the two events. *)
       let* () = wait_for_file_event_debounce t in
-      loop ()
+      loop ~sticky_built_at
     | false, None, [] ->
       (match t.status with
        | Restarting_build _ ->
@@ -516,7 +516,7 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
          t.watch_restart_started_at <- None
        | Standing_by | Building _ -> ());
       let* () = reset_wakeup t in
-      Fiber.return { wakeup_generation = t.wakeup_generation; sticky_built_at = None }
+      Fiber.return { wakeup_generation = t.wakeup_generation; sticky_built_at }
     | false, _, _ ->
       let* res, next, input_change_generation, wakeup_generation =
         let request =
@@ -548,7 +548,13 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
           ~request
       in
       (match next with
-       | `Restart -> loop ()
+       | `Restart ->
+         let sticky_built_at =
+           match sticky_goal_to_build, res with
+           | Some _, Ok () -> Some input_change_generation
+           | None, _ | Some _, Error `Already_reported -> sticky_built_at
+         in
+         loop ~sticky_built_at
        | `Done ->
          let+ () =
            let outcome =
@@ -572,15 +578,15 @@ let rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at =
          ; sticky_built_at =
              (if Option.is_some sticky_goal_to_build
               then Some input_change_generation
-              else None)
+              else sticky_built_at)
          })
   in
-  loop ()
+  loop ~sticky_built_at
 ;;
 
 let poll t ~action_runner ~sticky_goal =
   let rec loop ~sticky_built_at =
-    let* { wakeup_generation; sticky_built_at = built } =
+    let* { wakeup_generation; sticky_built_at } =
       rpc_poll_iter t ~action_runner ~sticky_goal ~sticky_built_at
     in
     (* Work we're allowed to do between successive polling iterations. this work
@@ -588,7 +594,6 @@ let poll t ~action_runner ~sticky_goal =
     Dune_trace.emit ~buffered:true Scheduler Dune_trace.Event.scheduler_idle;
     Dune_trace.emit_runtime ();
     Dune_trace.flush ();
-    let sticky_built_at = Option.first_some built sticky_built_at in
     let* () = wait_for_wakeup_after t wakeup_generation in
     loop ~sticky_built_at
   in

@@ -371,37 +371,28 @@ let sandbox t sandbox =
   loop t
 ;;
 
-type is_useful =
-  | Clearly_not
-  | Maybe
-
-let is_useful_to_memoize t =
-  let rec loop t =
-    match t with
-    | Chdir (_, t) -> loop t
-    | Setenv (_, _, t) | Setenv_path (_, _, t) -> loop t
-    | Redirect_out _ | Redirect_out_atomic _ -> true
-    | Redirect_in (_, _, t) -> loop t
-    | Ignore (_, t) | If_file_exists (_, t) | With_accepted_exit_codes (_, t) -> loop t
-    | Progn l | Pipe (_, l) | Concurrent l -> List.exists l ~f:loop
-    | Echo _ -> false
-    | Cat _ -> true
-    | Copy _ -> true
-    | Symlink _ -> false
-    | Hardlink _ -> false
-    | Write_file _ -> true
-    | Rename _ -> true
-    | Remove_tree _ -> false
-    | Diff _ -> false
-    | Mkdir _ -> false
-    | Run _ -> true
-    | System _ -> true
-    | Bash _ -> true
-    | Extension (module A) -> A.Spec.is_useful_to_memoize
-  in
-  match loop t with
-  | true -> Maybe
-  | false -> Clearly_not
+let rec is_useful_to_memoize = function
+  | Chdir (_, t) -> is_useful_to_memoize t
+  | Setenv (_, _, t) | Setenv_path (_, _, t) -> is_useful_to_memoize t
+  | Redirect_out _ | Redirect_out_atomic _ -> true
+  | Redirect_in (_, _, t) -> is_useful_to_memoize t
+  | Ignore (_, t) | If_file_exists (_, t) | With_accepted_exit_codes (_, t) ->
+    is_useful_to_memoize t
+  | Progn l | Pipe (_, l) | Concurrent l -> List.exists l ~f:is_useful_to_memoize
+  | Echo _ -> false
+  | Cat _ -> true
+  | Copy _ -> true
+  | Symlink _ -> false
+  | Hardlink _ -> false
+  | Write_file _ -> true
+  | Rename _ -> true
+  | Remove_tree _ -> false
+  | Diff _ -> false
+  | Mkdir _ -> false
+  | Run _ -> true
+  | System _ -> true
+  | Bash _ -> true
+  | Extension (module A) -> A.Spec.is_useful_to_memoize
 ;;
 
 module Full = struct

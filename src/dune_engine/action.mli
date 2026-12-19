@@ -116,16 +116,12 @@ val optional_diff_targets : t -> Path.Build.t list
 (** Re-root all the paths in the action to their sandbox version *)
 val sandbox : t -> Sandbox.t -> t
 
-type is_useful =
-  | Clearly_not
-  | Maybe
-
 (** Whether it is useful to promote the rule to the cache.
 
     Eg. a file copy should be cached so we benefit from hardlink deduplication,
     but an action creating a symlink should not since the cache will reject it
     anyway. *)
-val is_useful_to_memoize : t -> is_useful
+val is_useful_to_memoize : t -> bool
 
 module Full : sig
   type action := t

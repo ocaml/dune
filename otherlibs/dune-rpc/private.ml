@@ -14,6 +14,7 @@ module Sub = Sub
 module Public = Public
 module Client = Client
 module Glob = Glob
+module Remote_action = Remote_action
 module Rule_plugin = Rule_plugin
 
 module type Fiber = Fiber_intf.S

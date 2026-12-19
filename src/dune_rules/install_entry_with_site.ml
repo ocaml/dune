@@ -34,11 +34,3 @@ let make_with_site (section : Section_with_site.t) ?dst get_section ~kind src =
     in
     Entry.Unexpanded.make_with_dst section dst ~kind ~src
 ;;
-
-module Entry_with_site = struct
-  type 'src t =
-    { src : 'src
-    ; dst : Dst.t
-    ; section : Section_with_site.t
-    }
-end

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797664962009,
+  "lastUpdate": 1797665650796,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -736794,6 +736794,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.0504994406533332,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e50ea64713c222c3c3941145bd58593f36121ac7",
+          "message": "fix(cache): trim broken metadata entries in legacy cache layout (#18343)\n\n`dune cache trim` deletes unused artifacts from the legacy (pre-3.22)\ncache layout under `<cache-root>/files/` as well as the current\n`<cache-root>/db/files/` layout, but previously only scanned\n`<cache-root>/db/meta/` when cleaning up broken metadata entries. As a\nresult, legacy metadata entries under `<cache-root>/meta/` were orphaned\nand never trimmed.\n\nFactor the versioned layout helpers in `Layout` into\n`Layout.Make_versioned` shared by `Layout.Versioned` and\n`Layout.Legacy`, and run broken metadata trimming across both layouts so\nlegacy metadata entries referencing missing legacy artifacts (or failing\nto parse) are removed while entries referencing still-present legacy\nartifacts are kept.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T15:22:31+08:00",
+          "tree_id": "24175326a8f3235fccf372048198eb15fbc8131e",
+          "url": "https://github.com/ocaml/dune/commit/e50ea64713c222c3c3941145bd58593f36121ac7"
+        },
+        "date": 1797665149770,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.3898035909666664,
             "unit": "seconds"
           }
         ]

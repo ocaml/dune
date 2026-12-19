@@ -91,7 +91,6 @@ an OCaml toolchain on PATH so context initialization can still succeed.
   > (cram (shell sh))
   > EOF
   $ PATH="$PWD/toolchain" "$dune_bin" runtest exit1.t
+  File "exit1.t", line 1, characters 0-0:
   Error: CRAM test aborted, "sh" can not be found in PATH
-  -> required by _build/default/.cram.exit1.t/cram.out
-  -> required by alias exit1
   [1]

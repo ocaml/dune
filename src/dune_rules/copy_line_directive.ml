@@ -147,9 +147,9 @@ module Spec = struct
         let fn = Path.drop_optional_build_context_maybe_sandboxed src in
         output_string oc (line_directive ~filename:(Path.to_string fn) ~line_number:1);
         Io.copy_channels ic oc));
-    (match merlin, src with
-     | Yes, In_build_dir src -> DB.record ectx ~src:(Some src) ~dst
-     | No, _ | Yes, (External _ | In_source_tree _) -> ());
+    (match merlin with
+     | Yes -> DB.record ectx ~src:(Path.as_in_build_dir src) ~dst
+     | No -> ());
     Fiber.return ()
   ;;
 end

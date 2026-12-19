@@ -44,7 +44,5 @@ Create a dummy .zip archive served by fake-curls:
   > EOF
 
   $ (PATH="$PWD/.fakebin:$PATH" dune_pkg_lock_normalized)
-  Error: failed to extract '0'
-  Reason: 'tar' failed with non-zero exit code '1' and output:
-  - tar: not a tar archive
-  [1]
+  Solution for dune.lock:
+  - bar.1.0.0

@@ -1184,7 +1184,40 @@ let rpc_request_action
       let root = { root with to_cwd = []; reach_from_root_prefix = "" } in
       Target.interpret_targets root setup targets
     | Runtest test_paths ->
-      Runtest_common.make_request ~scontexts:setup.scontexts ~to_cwd:[] ~test_paths)
+      Runtest_common.make_request ~scontexts:setup.scontexts ~to_cwd:[] ~test_paths
+    | Resolve_program { context; dir; prog; result } ->
+      Dune_engine.Action_builder.of_memo
+        (let open Memo.O in
+         let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context in
+         let dir =
+           Path.Build.append_source
+             (Dune_rules.Context.build_dir (Dune_rules.Super_context.context sctx))
+             dir
+         in
+         Dune_rules.Super_context.resolve_program_memo sctx ~dir ~loc:None prog
+         >>= function
+         | Ok path ->
+           result
+           := Some
+                (match path with
+                 | In_build_dir path ->
+                   Build (Path.Build.local path |> Path.Local.to_string)
+                 | In_source_tree _ | External _ ->
+                   External (Path.to_absolute_filename path));
+           Memo.return ()
+         | Error (_ : Dune_engine.Action.Prog.Not_found.t) ->
+           let+ candidates =
+             let+ filename_set =
+               Dune_engine.Build_system.files_of ~dir:(Path.build dir)
+             in
+             Filename_set.filenames filename_set
+             |> Filename.Array.Set.to_list
+             |> List.filter ~f:(fun filename ->
+               let ext = Filename.extension filename in
+               Filename.Extension.Or_empty.check ext Filename.Extension.exe)
+             |> List.map ~f:(fun filename -> "./" ^ Filename.to_string filename)
+           in
+           result := Some (Not_found candidates)))
 ;;
 
 (* CR-someday rleshchinskiy: The split between `build` and `init` seems quite arbitrary,

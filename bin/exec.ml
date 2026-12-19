@@ -262,22 +262,30 @@ let step ~prog ~args ~common ~no_rebuild ~context ~on_exit () =
    directory lock.
 
    Returns the absolute path to the executable. *)
-let build_prog_via_rpc_if_necessary ~dir ~config ~no_rebuild builder lock_held_by prog =
-  match Filename.analyze_program_name prog with
-  | In_path ->
-    (* This case is reached if [dune exec] is passed the name of an
-       executable (rather than a path to an executable). When dune is running
-       directly, dune will try to resolve the executbale name within the public
-       executables defined in the current project and its dependencies, and
-       only if no executable with the given name is found will dune then
-       resolve the name within the $PATH variable instead. Looking up an
-       executable's name within the current project requires running the
-       build system, but running the build system is not allowed while
-       another dune instance holds the global build directory lock. In this
-       case dune will only resolve the executable's name within $PATH.
-       Because this behaviour is different from the default, print a warning
-       so users are hopefully less surprised.
-    *)
+let build_prog_via_rpc_if_necessary
+      ~context
+      ~dir
+      ~prefix_target
+      ~config
+      ~no_rebuild
+      builder
+      lock_held_by
+      prog
+  =
+  let build_or_check ~warn_forwarding path =
+    let open Fiber.O in
+    let+ () =
+      if no_rebuild
+      then
+        if Fpath.exists (Path.to_string path)
+        then Fiber.return ()
+        else program_not_built_yet prog
+      else
+        Rpc.Rpc_common.build_files ~warn_forwarding ~config ~lock_held_by builder [ path ]
+    in
+    Path.to_absolute_filename path
+  in
+  let resolve_in_path_with_warning () =
     User_warning.emit
       [ Pp.textf
           "As this is not the main instance of Dune it is unable to locate the \
@@ -286,21 +294,42 @@ let build_prog_via_rpc_if_necessary ~dir ~config ~no_rebuild builder lock_held_b
           prog
       ];
     let path = Env_path.path Env.initial in
-    (match Bin.which ~path prog with
-     | None -> not_found ~hints:[] ~prog
-     | Some prog_path -> Fiber.return (Path.to_absolute_filename prog_path))
-  | Relative_to_current_dir ->
+    match Bin.which ~path prog with
+    | None -> not_found ~hints:[] ~prog
+    | Some prog_path -> Fiber.return (Path.to_absolute_filename prog_path)
+  in
+  match Filename.analyze_program_name prog with
+  | In_path ->
     let open Fiber.O in
+    Rpc.Rpc_common.try_fire_request
+      ~name:"resolve-program"
+      ~warn_forwarding:true
+      ~lock_held_by
+      builder
+      Dune_rpc_impl.Decl.resolve_program
+      { Dune_rpc_impl.Decl.Resolve_program.context = Context_name.to_string context
+      ; dir = prefix_target
+      ; prog
+      }
+    >>= (function
+     | None | Some Not_in_watch_mode -> resolve_in_path_with_warning ()
+     | Some (Build rel) ->
+       let path = Path.build (Path.Build.relative Path.Build.root rel) in
+       build_or_check ~warn_forwarding:false path
+     | Some (External abs_path) -> Fiber.return abs_path
+     | Some (Not_found candidates) ->
+       let path = Env_path.path Env.initial in
+       (match Bin.which ~path prog with
+        | Some prog_path -> Fiber.return (Path.to_absolute_filename prog_path)
+        | None ->
+          let hints = User_message.did_you_mean prog ~candidates in
+          not_found ~hints ~prog)
+     | Some (Build_failed errors) ->
+       Rpc.Rpc_common.wrap_build_outcome_exn ~print_on_success:false (Failure errors);
+       raise Dune_util.Report_error.Already_reported)
+  | Relative_to_current_dir ->
     let path = Path.relative_to_source_in_build_or_external ~dir prog in
-    let+ () =
-      if no_rebuild
-      then
-        if Fpath.exists (Path.to_string path)
-        then Fiber.return ()
-        else program_not_built_yet prog
-      else Rpc.Rpc_common.build_files ~config ~lock_held_by builder [ path ]
-    in
-    Path.to_absolute_filename path
+    build_or_check ~warn_forwarding:true path
   | Absolute ->
     if Fpath.exists (Path.to_string (Path.of_string prog))
     then Fiber.return prog
@@ -320,6 +349,7 @@ let run_prepared_exec { prog; args; env } ~(root : Workspace_root.t) =
 let prepare_exec_via_rpc_server
       ~common
       ~config
+      ~context
       ~prog
       ~args
       ~no_rebuild
@@ -341,18 +371,24 @@ let prepare_exec_via_rpc_server
   in
   let context =
     match Common.x common with
-    | None -> Context_name.default
-    | Some toolchain -> Context_name.target Context_name.default ~toolchain
+    | Some toolchain when Context_name.is_default context ->
+      Context_name.target context ~toolchain
+    | _ -> context
   in
   let args = List.map args ~f:ensure_terminal in
   let+ prog =
     let prog = ensure_terminal prog in
-    let dir =
-      Path.Build.relative
-        (Context_name.build_dir context)
-        (Common.prefix_target common "")
-    in
-    build_prog_via_rpc_if_necessary ~dir ~config ~no_rebuild builder lock_held_by prog
+    let prefix_target = Common.prefix_target common "" in
+    let dir = Path.Build.relative (Context_name.build_dir context) prefix_target in
+    build_prog_via_rpc_if_necessary
+      ~context
+      ~dir
+      ~prefix_target
+      ~config
+      ~no_rebuild
+      builder
+      lock_held_by
+      prog
   in
   let env = extend_with_staging_env context Env.initial in
   { prog; args; env }
@@ -439,6 +475,7 @@ let term : unit Term.t =
          prepare_exec_via_rpc_server
            ~common
            ~config
+           ~context
            ~prog
            ~args
            ~no_rebuild

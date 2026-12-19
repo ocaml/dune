@@ -365,15 +365,24 @@ let to_env ~local { variables; qualifiers } variable =
        let variable_name =
          OpamVariable.Full.variable variable |> Package_variable_name.of_opam
        in
-       let value =
-         if Package_variable_name.equal variable_name Package_variable_name.with_test
-         then Some qualifiers.with_test
-         else if Package_variable_name.equal variable_name Package_variable_name.with_doc
-         then Some qualifiers.with_doc
-         else if
-           Package_variable_name.equal variable_name Package_variable_name.with_dev_setup
-         then Some qualifiers.with_dev_setup
-         else None
-       in
-       Option.map value ~f:(fun value -> OpamVariable.B (value && local)))
+       if Package_variable_name.equal variable_name Package_variable_name.dev
+       then
+         (* Local packages are source checkouts. Other packages keep [dev]
+            undefined, so that it is resolved per package at build time. *)
+         if local then Some (OpamVariable.B true) else None
+       else (
+         let value =
+           if Package_variable_name.equal variable_name Package_variable_name.with_test
+           then Some qualifiers.with_test
+           else if
+             Package_variable_name.equal variable_name Package_variable_name.with_doc
+           then Some qualifiers.with_doc
+           else if
+             Package_variable_name.equal
+               variable_name
+               Package_variable_name.with_dev_setup
+           then Some qualifiers.with_dev_setup
+           else None
+         in
+         Option.map value ~f:(fun value -> OpamVariable.B (value && local))))
 ;;

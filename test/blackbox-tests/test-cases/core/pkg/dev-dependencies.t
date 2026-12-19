@@ -26,11 +26,12 @@ what a local package is. Its {dev} dependencies are installed by
   > ]
   > EOF
 
-The dev dependency foo of the local package is missing from the solution. The
-dev dependency bar of a package from the repository is correctly excluded:
+The dev dependency foo of the local package is included. The dev dependency
+bar of a package from the repository is excluded:
 
   $ solve_project <<EOF
   > (lang dune 3.26)
   > EOF
   Solution for dune.lock:
   - depends-on-bar-with-dev.0.0.1
+  - foo.0.0.1

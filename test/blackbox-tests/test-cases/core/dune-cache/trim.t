@@ -545,18 +545,24 @@ Malformed and overflowing byte-size arguments to `dune cache trim`.
   $ mkdir -p "$files"
   $ printf artifact > "$files/$key"
   $ dune cache trim --size ""
-  File "command line", line 1, characters 0-0:
-  Error: no s-expression found in input
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': no s-expression found in input
   [1]
   $ dune cache trim --size "("
-  File "command line", line 1, characters 1-1:
-  Error: unclosed parenthesis at end of input
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': unclosed parenthesis at end of input
   [1]
   $ dune cache trim --size "10 B"
-  File "command line", line 1, characters 3-4:
-  Error: too many s-expressions found in input
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': too many s-expressions found in input
   [1]
   $ dune cache trim --size 10000000000GB
-  Freed 8B (1 files removed)
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': Byte amount expected
+  [1]
   $ test -f "$files/$key" && echo kept || echo deleted
-  deleted
+  kept

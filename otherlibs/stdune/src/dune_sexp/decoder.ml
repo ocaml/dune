@@ -879,17 +879,28 @@ let unit_number_generic ~of_string ~mul name suffixes =
             ~loc
             [ Pp.textf "invalid suffix, use one of %s" (possible_suffixes ()) ]
       in
-      Option.map ~f:(mul factor) (of_string n)
+      Option.bind (of_string n) ~f:(mul factor)
   in
   basic_loc name unit_number_of_string
 ;;
 
-let unit_number = unit_number_generic ~of_string:Int.of_string ~mul:( * )
+let unit_number =
+  let mul factor n =
+    if factor <> 0 && n > Int.max_int / factor then None else Some (factor * n)
+  in
+  unit_number_generic ~of_string:Int.of_string ~mul
+;;
 
 let unit_number_int64 =
   (* This can go into a separate module [stdune/int64.ml]. *)
   let of_string s = Int64.of_string_opt s in
-  unit_number_generic ~of_string ~mul:Int64.mul
+  let mul factor n =
+    if
+      Int64.compare factor 0L <> 0 && Int64.compare n (Int64.div Int64.max_int factor) > 0
+    then None
+    else Some (Int64.mul factor n)
+  in
+  unit_number_generic ~of_string ~mul
 ;;
 
 let duration = unit_number "Duration" [ [ "s" ], 1; [ "m" ], 60; [ "h" ], 60 * 60 ]

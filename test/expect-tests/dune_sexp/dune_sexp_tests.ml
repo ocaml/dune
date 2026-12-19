@@ -107,7 +107,11 @@ let%expect_test "parsing TiB suffix" =
 let%expect_test "parsing bytes_unit overflow" =
   (try test_bytes "10000000000GB" with
    | exn -> User_message.print (User_message.make [ Exn.pp exn ]));
-  [%expect {| -8_446_744_073_709_551_616 |}]
+  [%expect
+    {|
+    File "<none>", line 1, characters 0-0:
+    Error: Byte amount expected
+    |}]
 ;;
 
 let%expect_test "parsing duration overflow" =
@@ -120,7 +124,11 @@ let%expect_test "parsing duration overflow" =
      Printf.printf "negative: %b\n" (v < 0)
    with
    | exn -> User_message.print (User_message.make [ Exn.pp exn ]));
-  [%expect {| negative: true |}]
+  [%expect
+    {|
+    File "<none>", line 1, characters 0-0:
+    Error: Duration expected
+    |}]
 ;;
 
 let%expect_test "deleted extension version" =

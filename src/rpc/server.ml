@@ -547,22 +547,18 @@ module H = struct
   let dispatch_notification (type a) (session : a Session.t) (n : Call.t) =
     let kind = Notification in
     Event.emit (Message { kind; meth_ = n.method_; stage = `Start }) (Session.id session);
-    let+ result = V.Handler.handle_notification session.handler session n in
-    let () =
-      match result with
-      | Error e ->
-        Code_error.raise
-          "received badly-versioned notification"
-          [ ( "notification"
-            , Dyn.Record
-                [ "method_", Method.Name.to_dyn n.method_
-                ; "params", Sexp.to_dyn n.params
-                ] )
-          ; "description", Response.Error.to_dyn e
-          ]
-      | Ok r -> r
-    in
-    Event.emit (Message { kind; meth_ = n.method_; stage = `Stop }) (Session.id session)
+    let* result = V.Handler.handle_notification session.handler session n in
+    Event.emit (Message { kind; meth_ = n.method_; stage = `Stop }) (Session.id session);
+    match result with
+    | Ok () -> Fiber.return ()
+    | Error ({ Response.Error.message; payload; kind = _ } as e) ->
+      (match session.base.close.state with
+       | `Closing | `Closed -> Fiber.return ()
+       | `Open ->
+         Log.warn
+           "received invalid notification from rpc client"
+           [ "notification", Call.to_dyn n; "error", Response.Error.to_dyn e ];
+         abort session.base ?payload ~message)
   ;;
 
   let dispatch_request (type a) (session : a Session.t) (r : Call.t) id =

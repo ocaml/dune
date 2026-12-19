@@ -1353,58 +1353,19 @@ let%expect_test "server aborts session cleanly on invalid notifications" =
   [%expect
     {|
     === unknown ===
-    Internal error! Please report to https://github.com/ocaml/dune/issues,
-    providing the file _build/trace.csexp, if possible. This includes build
-    commands, message logs, and file paths.
-    Description:
-      ("received badly-versioned notification",
-       { notification = { method_ = "unknown"; params = [] }
-       ; description =
-           { payload = Some [ [ "method"; "unknown" ] ]
-           ; message = "invalid method"
-           ; kind = Invalid_request
-           }
-       })
-
-    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
-    little-death that brings total obliteration.  I will fully express my cases.
-    Execution will pass over me and through me.  And when it has gone past, I
-    will unwind the stack along its path.  Where the cases are handled there will
-    be nothing.  Only I will remain.
+    client: notify notify/abort ((message "invalid method") (payload ((method unknown))))
     client: EOF
     server: ok
     === unnegotiated ===
-    Internal error! Please report to https://github.com/ocaml/dune/issues,
-    providing the file _build/trace.csexp, if possible. This includes build
-    commands, message logs, and file paths.
-    Description:
-      ("received badly-versioned notification",
-       { notification = { method_ = "unnegotiated"; params = [] }
-       ; description =
-           { payload = Some [ [ "method"; "unnegotiated" ] ]
-           ; message = "remote and local have no common version for method"
-           ; kind = Invalid_request
-           }
-       })
+    client: notify notify/abort ((message "remote and local have no common version for method") (payload ((method unnegotiated))))
     client: EOF
     server: ok
     === malformed params ===
-    Internal error! Please report to https://github.com/ocaml/dune/issues,
-    providing the file _build/trace.csexp, if possible. This includes build
-    commands, message logs, and file paths.
-    Description:
-      ("received badly-versioned notification",
-       { notification = { method_ = "notify-int"; params = "not-an-int" }
-       ; description =
-           { payload = None
-           ; message = "unable to read int"
-           ; kind = Invalid_request
-           }
-       })
+    client: notify notify/abort ((message "unable to read int"))
     client: EOF
     server: ok
     === upgrade raises ===
-    Error: exception Failure("upgrade boom")
+    client: notify notify/abort ((message "Unable to decode notification") (payload "Failure(\"upgrade boom\")"))
     client: EOF
     server: ok |}]
 ;;

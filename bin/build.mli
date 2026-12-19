@@ -8,6 +8,12 @@ val run_build_system
 
 val build : unit Cmd.t
 
+val run_build_command_poll
+  :  common:Common.t
+  -> config:Dune_config.t
+  -> sticky_goal:unit Action_builder.t option
+  -> unit
+
 val run_build_command
   :  common:Common.t
   -> config:Dune_config.t

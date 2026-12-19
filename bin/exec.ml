@@ -232,18 +232,25 @@ let get_path_and_build_if_necessary common sctx ~no_rebuild ~prog =
   | Absolute -> Memo.return path
 ;;
 
-let step ~prog ~args ~common ~no_rebuild ~context ~on_exit () =
+let prepare_exec ~common ~context ~prog ~args ~no_rebuild =
   let open Memo.O in
-  let* sctx = Super_context.find_exn context in
-  let* path =
+  let* setup = Util.setup () in
+  let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context in
+  let dir = dir_of_context common sctx in
+  let* env = Super_context.context_env_by_dir ~dir sctx
+  and* path =
     let* prog = Cmd_arg.expand ~root:(Common.root common) ~sctx prog in
     get_path_and_build_if_necessary common sctx ~no_rebuild ~prog
   and* args =
     Memo.parallel_map args ~f:(Cmd_arg.expand ~root:(Common.root common) ~sctx)
   in
-  let dir = dir_of_context common sctx in
-  let* env = Super_context.context_env_by_dir ~dir sctx in
   let env = extend_with_staging_env context env in
+  Memo.return (path, args, env)
+;;
+
+let step ~prog ~args ~common ~no_rebuild ~context ~on_exit () =
+  let open Memo.O in
+  let* path, args, env = prepare_exec ~common ~context ~prog ~args ~no_rebuild in
   Memo.of_non_reproducible_fiber
   @@ Dune_engine.Process.run_inherit_std_in_out
        ~dir:(Path.of_string Fpath.initial_cwd)
@@ -363,8 +370,6 @@ let exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild =
   | Yes Passive ->
     User_error.raise [ Pp.textf "passive watch mode is unsupported by exec" ]
   | Yes Eager ->
-    Scheduler_setup.go_with_rpc_server_and_file_watcher ~common ~config
-    @@ fun () ->
     let on_exit = Console.printf "Program exited with code [%d]" in
     let sticky_goal =
       Some
@@ -373,30 +378,15 @@ let exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild =
               Console.maybe_clear_screen ~details_hum:[];
               step ~prog ~args ~common ~no_rebuild ~context ~on_exit ())))
     in
-    let build_loop = Common.build_loop common in
-    Dune_engine.Build_loop.run build_loop (fun () ->
-      Dune_engine.Build_loop.poll
-        build_loop
-        ~action_runner:(Common.action_runner common)
-        ~sticky_goal)
+    Build.run_build_command_poll ~common ~config ~sticky_goal
   | No ->
     let prepared_exec =
       Scheduler_setup.go_with_rpc_server ~common ~config
       @@ fun () ->
       Build_system.run_exn (fun () ->
         let open Memo.O in
-        let* setup = Util.setup () in
-        let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context in
-        let dir = dir_of_context common sctx in
-        let* env = Super_context.context_env_by_dir ~dir sctx
-        and* prog =
-          let* prog = Cmd_arg.expand ~root:(Common.root common) ~sctx prog in
-          get_path_and_build_if_necessary common sctx ~no_rebuild ~prog >>| Path.to_string
-        and* args =
-          Memo.parallel_map ~f:(Cmd_arg.expand ~root:(Common.root common) ~sctx) args
-        in
-        let env = extend_with_staging_env context env in
-        Memo.return { prog; args; env })
+        let+ path, args, env = prepare_exec ~common ~context ~prog ~args ~no_rebuild in
+        { prog = Path.to_string path; args; env })
     in
     run_prepared_exec prepared_exec ~root:(Common.root common)
 ;;

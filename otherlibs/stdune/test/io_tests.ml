@@ -540,6 +540,47 @@ let%expect_test "copy file chmod" =
     permissions: 428 |}]
 ;;
 
+let%expect_test "copy_file overwrite preserves permissions" =
+  let run impl_name impl =
+    Printf.printf "== %s ==\n" impl_name;
+    Exn.protect
+      ~finally:(fun () -> Io.set_copy_impl `Best)
+      ~f:(fun () ->
+        Io.set_copy_impl impl;
+        let dir = temp_dir () in
+        let copy_and_print label ~src_perm ?chmod () =
+          let src = Path.relative dir (label ^ "-src") in
+          let dst = Path.relative dir (label ^ "-dst") in
+          Io.write_file_exn src "data";
+          Unix.chmod (Path.to_string src) src_perm;
+          Io.write_file_exn dst "old";
+          Unix.chmod (Path.to_string dst) 0o600;
+          Io.copy_file_exn ~overwrite:true ?chmod ~src ~dst ();
+          Printf.printf "%s: %03o\n" label (Unix.stat (Path.to_string dst)).st_perm
+        in
+        copy_and_print "readonly" ~src_perm:0o444 ();
+        copy_and_print "executable" ~src_perm:0o555 ();
+        copy_and_print
+          "chmod"
+          ~src_perm:0o444
+          ~chmod:(Permissions.add Permissions.write)
+          ())
+  in
+  run "best" `Best;
+  run "portable" `Portable;
+  [%expect
+    {|
+    == best ==
+    readonly: 600
+    executable: 600
+    chmod: 600
+    == portable ==
+    readonly: 600
+    executable: 600
+    chmod: 600
+    |}]
+;;
+
 let%expect_test "copy file - no src" =
   let dir = temp_dir () in
   let src = Path.relative dir "initial" in

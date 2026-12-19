@@ -20,30 +20,75 @@ module Session = struct
       [ Repr.field "id" rpc_id_repr ~get:fst; Repr.field "call" rpc_call_repr ~get:snd ]
   ;;
 
-  module Close = struct
+  module Close : sig
+    type t
+
+    val create : unit -> t
+    val is_open : t -> bool
+    val closed : t -> unit Fiber.t
+    val start : t -> [ `Already_closed | `Closing of unit Fiber.Ivar.t | `Start ]
+    val finish : t -> unit Fiber.t
+    val repr : t Repr.t
+  end = struct
+    type state =
+      | Open
+      | Closing
+      | Closed
+
     type t =
       { ivar : unit Fiber.Ivar.t
-      ; mutable state : [ `Open | `Closed | `Closing ]
+      ; mutable state : state
       }
 
-    let create () = { ivar = Fiber.Ivar.create (); state = `Open }
+    let create () = { ivar = Fiber.Ivar.create (); state = Open }
+
+    let is_open t =
+      match t.state with
+      | Open -> true
+      | Closing | Closed -> false
+    ;;
+
+    let closed t = Fiber.Ivar.read t.ivar
 
     let state_repr =
       Repr.variant
         "Close.state"
         [ Repr.case0 "Open" ~test:(function
-            | `Open -> true
-            | `Closed | `Closing -> false)
+            | Open -> true
+            | Closed | Closing -> false)
         ; Repr.case0 "Closed" ~test:(function
-            | `Closed -> true
-            | `Open | `Closing -> false)
+            | Closed -> true
+            | Open | Closing -> false)
         ; Repr.case0 "Closing" ~test:(function
-            | `Closing -> true
-            | `Open | `Closed -> false)
+            | Closing -> true
+            | Open | Closed -> false)
         ]
     ;;
 
     let repr = Repr.view state_repr ~to_:(fun { state; ivar = _ } -> state)
+
+    let transition t next =
+      match t.state, next with
+      | Open, Closing | Closing, Closed -> t.state <- next
+      | from, to_ ->
+        Code_error.raise
+          "invalid session close state transition"
+          [ "from", Repr.to_dyn state_repr from; "to", Repr.to_dyn state_repr to_ ]
+    ;;
+
+    let start t =
+      match t.state with
+      | Closing -> `Closing t.ivar
+      | Closed -> `Already_closed
+      | Open ->
+        transition t Closing;
+        `Start
+    ;;
+
+    let finish t =
+      transition t Closed;
+      Fiber.Ivar.fill t.ivar ()
+    ;;
   end
 
   type 'a state =
@@ -51,6 +96,7 @@ module Session = struct
     | Initialized of
         { init : Initialize.Request.t
         ; state : 'a
+        ; menu : Menu.t option
         }
 
   module Pending_response = struct
@@ -97,7 +143,7 @@ module Session = struct
           | Initialized _ -> false)
       ; Repr.case "Initialized" (initialized_state_repr state_repr) ~proj:(function
           | Uninitialized -> None
-          | Initialized { init; state } -> Some (init, state))
+          | Initialized { init; state; menu = _ } -> Some (init, state))
       ]
   ;;
 
@@ -110,7 +156,6 @@ module Session = struct
       ; close : Close.t
       ; chan : chan
       ; on_terminate : 'a t -> unit Fiber.t
-      ; mutable menu : Menu.t option
       ; pool : Fiber.Pool.t
       ; mutable state : 'a state
       ; pending : (Dune_rpc.Private.Id.t, Pending_request.t) Table.t
@@ -125,6 +170,25 @@ module Session = struct
       match t.state with
       | Initialized s -> t.state <- Initialized { s with state }
       | Uninitialized -> Code_error.raise "set: state not available" []
+    ;;
+
+    let set_initialized t init state =
+      match t.state with
+      | Uninitialized -> t.state <- Initialized { init; state; menu = None }
+      | Initialized _ ->
+        Code_error.raise "session already initialized" [ "id", Id.to_dyn t.id ]
+    ;;
+
+    let set_menu t menu =
+      match t.state with
+      | Initialized ({ menu = None; _ } as s) ->
+        t.state <- Initialized { s with menu = Some menu }
+      | Uninitialized ->
+        Code_error.raise
+          "cannot set session menu before initialization"
+          [ "id", Id.to_dyn t.id ]
+      | Initialized { menu = Some _; _ } ->
+        Code_error.raise "session menu already set" [ "id", Id.to_dyn t.id ]
     ;;
 
     let get t =
@@ -149,7 +213,6 @@ module Session = struct
     let create ~id ~pool ~name ~on_terminate chan =
       { chan
       ; on_terminate
-      ; menu = None
       ; close = Close.create ()
       ; state = Uninitialized
       ; id
@@ -161,14 +224,17 @@ module Session = struct
       }
     ;;
 
-    let menu t = t.menu
+    let menu t =
+      match t.state with
+      | Uninitialized -> None
+      | Initialized s -> s.menu
+    ;;
 
     let close t =
-      match t.close.state with
-      | `Closing -> Fiber.Ivar.read t.close.ivar
-      | `Closed -> Fiber.return ()
-      | `Open ->
-        t.close.state <- `Closing;
+      match Close.start t.close with
+      | `Closing ivar -> Fiber.Ivar.read ivar
+      | `Already_closed -> Fiber.return ()
+      | `Start ->
         Fiber.finalize
           (fun () ->
              let (Chan (chan, s)) = t.chan in
@@ -182,9 +248,7 @@ module Session = struct
                |> Fiber.parallel_iter ~f:Long_poll.Poller.fire_cancel
              in
              ())
-          ~finally:(fun () ->
-            t.close.state <- `Closed;
-            Fiber.Ivar.fill t.close.ivar ())
+          ~finally:(fun () -> Close.finish t.close)
     ;;
 
     let id t = t.id
@@ -228,34 +292,33 @@ module Session = struct
     ;;
 
     let request t ((id, _) as req) =
-      match t.close.state with
-      | `Closing | `Closed ->
-        Fiber.return (Fiber.Ivar.create_full Pending_response.Closed)
-      | `Open ->
-        (match Table.find t.pending id with
-         | Some _ ->
-           Code_error.raise
-             "request with this id is already pending"
-             [ "request", Repr.to_dyn request_repr req ]
-         | None ->
-           let ivar = Fiber.Ivar.create () in
-           Table.add_exn t.pending id (Pending_request.create req ivar);
-           let+ () = Fiber.Pool.task t.pool ~f:(fun () -> write_unit t (Request req)) in
-           ivar)
+      if not (Close.is_open t.close)
+      then Fiber.return (Fiber.Ivar.create_full Pending_response.Closed)
+      else (
+        match Table.find t.pending id with
+        | Some _ ->
+          Code_error.raise
+            "request with this id is already pending"
+            [ "request", Repr.to_dyn request_repr req ]
+        | None ->
+          let ivar = Fiber.Ivar.create () in
+          Table.add_exn t.pending id (Pending_request.create req ivar);
+          let+ () = Fiber.Pool.task t.pool ~f:(fun () -> write_unit t (Request req)) in
+          ivar)
     ;;
 
     let response t (id, response) =
       match Table.find t.pending id with
       | None ->
-        (match t.close.state with
-         | `Closing | `Closed -> Fiber.return ()
-         | `Open ->
-           Log.log (fun () ->
-             Log.Message.create
-               `Warn
-               "unexpected response from rpc client"
-               [ "response", Response.to_dyn response ]);
-           close t)
+        if not (Close.is_open t.close)
+        then Fiber.return ()
+        else (
+          Log.log (fun () ->
+            Log.Message.create
+              `Warn
+              "unexpected response from rpc client"
+              [ "response", Response.to_dyn response ]);
+          close t)
       | Some { Pending_request.ivar; _ } ->
         Table.remove t.pending id;
         Fiber.Ivar.fill ivar (Pending_response.Response response)
@@ -297,10 +360,7 @@ module Session = struct
             "state"
             (session_state_repr state_repr)
             ~get:(fun { state; _ } -> state)
-        ; Repr.mutable_field
-            "menu"
-            (Repr.option (Repr.abstract Menu.to_dyn))
-            ~get:(fun { menu; _ } -> menu)
+        ; Repr.mutable_field "menu" (Repr.option (Repr.abstract Menu.to_dyn)) ~get:menu
         ; Repr.field "name" Repr.string ~get:(fun { name; _ } -> name)
         ; Repr.field "close" Close.repr ~get:(fun { close; _ } -> close)
         ; Repr.mutable_field
@@ -324,7 +384,7 @@ module Session = struct
   let get t = Stage1.get t.base
   let set t = Stage1.set t.base
   let initialize t = Stage1.initialize t.base
-  let closed t = Fiber.Ivar.read t.base.close.ivar
+  let closed t = Close.closed t.base.close
   let close t = Stage1.close t.base
   let compare x y = Stage1.compare x.base y.base
   let id t = t.base.id
@@ -459,9 +519,9 @@ module Handler = struct
   let implement_poll (t : _ t) (sub : _ Procedures.Poll.t) ~on_poll ~on_cancel =
     let on_poll session id =
       let { Session.base; handler = _ } = session in
-      match base.close.state with
-      | `Closing | `Closed -> raise Long_poll.Poll_cancelled
-      | `Open ->
+      if not (Session.Close.is_open base.close)
+      then raise Long_poll.Poll_cancelled
+      else (
         let poller = Session.find_or_create_poller session id in
         let+ res = on_poll session poller in
         if Long_poll.Poller.cancelled poller
@@ -472,7 +532,7 @@ module Handler = struct
           | None ->
             let (_ : Long_poll.Poller.t option) = Session.cancel_poller session id in
             ());
-        res
+        res)
     in
     let on_cancel session id =
       match Session.cancel_poller session id with
@@ -552,13 +612,13 @@ module H = struct
     match result with
     | Ok () -> Fiber.return ()
     | Error ({ Response.Error.message; payload; kind = _ } as e) ->
-      (match session.base.close.state with
-       | `Closing | `Closed -> Fiber.return ()
-       | `Open ->
-         Log.warn
-           "received invalid notification from rpc client"
-           [ "notification", Call.to_dyn n; "error", Response.Error.to_dyn e ];
-         abort session.base ?payload ~message)
+      if not (Session.Close.is_open session.base.close)
+      then Fiber.return ()
+      else (
+        Log.warn
+          "received invalid notification from rpc client"
+          [ "notification", Call.to_dyn n; "error", Response.Error.to_dyn e ];
+        abort session.base ?payload ~message)
   ;;
 
   let dispatch_request (type a) (session : a Session.t) (r : Call.t) id =
@@ -617,27 +677,27 @@ module H = struct
   let run_session (type a) (session : a Session.t) =
     let open Fiber.O in
     let dispatch_in_pool f =
-      match session.base.close.state with
-      | `Closing | `Closed -> Fiber.return ()
-      | `Open -> Fiber.Pool.task session.base.pool ~f
+      if Session.Close.is_open session.base.close
+      then Fiber.Pool.task session.base.pool ~f
+      else Fiber.return ()
     in
     let rec loop () =
-      match session.base.close.state with
-      | `Closing | `Closed -> Fiber.return ()
-      | `Open ->
+      if not (Session.Close.is_open session.base.close)
+      then Fiber.return ()
+      else
         Session.Stage1.read session.base
-        >>= (function
-         | None -> Fiber.return ()
-         | Some (message : Packet.t) ->
-           let* () =
-             match message with
-             | Response resp -> Session.Stage1.response session.base resp
-             | Notification n ->
-               dispatch_in_pool (fun () -> dispatch_notification session n)
-             | Request (id, r) ->
-               dispatch_in_pool (fun () -> dispatch_request session r id)
-           in
-           loop ())
+        >>= function
+        | None -> Fiber.return ()
+        | Some (message : Packet.t) ->
+          let* () =
+            match message with
+            | Response resp -> Session.Stage1.response session.base resp
+            | Notification n ->
+              dispatch_in_pool (fun () -> dispatch_notification session n)
+            | Request (id, r) ->
+              dispatch_in_pool (fun () -> dispatch_request session r id)
+          in
+          loop ()
     in
     loop ()
   ;;
@@ -684,7 +744,7 @@ module H = struct
                 | `Closed -> Fiber.return ()
                 | `Ok ->
                   let handler = V.Builder.to_handler t.handler.builder ~menu in
-                  session.menu <- Some menu;
+                  Session.Stage1.set_menu session menu;
                   let session = Session.of_stage1 session handler in
                   let* () = t.handler.on_upgrade session menu in
                   run_session session))))
@@ -712,7 +772,7 @@ module H = struct
               abort session ~message:"The server and client use incompatible protocols."
             else
               let* a = t.handler.on_init session init in
-              let () = session.state <- Initialized { init; state = a } in
+              Session.Stage1.set_initialized session init a;
               let response =
                 Ok (Initialize.Response.to_response (Initialize.Response.create ()))
               in

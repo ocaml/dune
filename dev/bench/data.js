@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797681279978,
+  "lastUpdate": 1797690768543,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -737046,6 +737046,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.377779556306667,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a0be314d9459a2f8dd7a6a7e93749d04f16fa61",
+          "message": "fix(rule-plugins): update Async_io.ready call in Rule_plugin_runner after #18206 (#18359)\n\n#18206 removed the ~f callback from Async_io.ready, returning unit\nAsync_io.Task.t instead. #18067 was merged afterward with a call in\nRule_plugin_runner.Process.Output.read_loop_unix that still passed ~f,\nbreaking compilation on main.\n\nAwait Async_io.ready p.fd `Read and perform read_available_unix_locked\non the fiber thread once the pipe is ready.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T22:24:07+08:00",
+          "tree_id": "041990458a307ae0de6c8775acce36059054e979",
+          "url": "https://github.com/ocaml/dune/commit/1a0be314d9459a2f8dd7a6a7e93749d04f16fa61"
+        },
+        "date": 1797690423846,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.5587937819933333,
             "unit": "seconds"
           }
         ]

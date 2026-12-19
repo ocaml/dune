@@ -1,6 +1,6 @@
 (library
  (name dune_lang_unit_tests)
  (inline_tests)
- (libraries dune_tests_common stdune dune_lang)
+ (libraries dune_tests_common stdune dune_lang predicate_lang)
  (preprocess
   (pps ppx_expect)))

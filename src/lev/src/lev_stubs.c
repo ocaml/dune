@@ -318,6 +318,46 @@ static value lev_alloc_loop(struct ev_loop *loop) {
   return v_loop;
 }
 
+static struct ev_loop *lev_embeddable_loop_val(value v_loop) {
+  struct ev_loop *loop = Ev_loop_val(v_loop);
+  if (!(ev_backend(loop) & ev_embeddable_backends())) {
+    caml_invalid_argument("Lev.Embed.create: loop backend is not embeddable");
+  }
+  return loop;
+}
+
+#if defined(EV_NSIG)
+#define LEV_NSIG (EV_NSIG)
+#elif defined(NSIG)
+#define LEV_NSIG (NSIG)
+#elif defined(_NSIG)
+#define LEV_NSIG (_NSIG)
+#elif defined(SIGMAX)
+#define LEV_NSIG (SIGMAX + 1)
+#elif defined(SIG_MAX)
+#define LEV_NSIG (SIG_MAX + 1)
+#elif defined(_SIG_MAX)
+#define LEV_NSIG (_SIG_MAX + 1)
+#elif defined(MAXSIG)
+#define LEV_NSIG (MAXSIG + 1)
+#elif defined(MAX_SIG)
+#define LEV_NSIG (MAX_SIG + 1)
+#elif defined(SIGARRAYSIZE)
+#define LEV_NSIG (SIGARRAYSIZE)
+#elif defined(_sys_nsig)
+#define LEV_NSIG (_sys_nsig)
+#else
+#define LEV_NSIG (8 * (int)sizeof(sigset_t) + 1)
+#endif
+
+static int lev_convert_signal(value v_signal) {
+  int signal = caml_convert_signal_number(Int_val(v_signal));
+  if (signal <= 0 || signal >= LEV_NSIG) {
+    caml_invalid_argument("Lev: invalid signal number");
+  }
+  return signal;
+}
+
 CAMLprim value lev_version(value v_unit) {
   CAMLparam1(v_unit);
   CAMLlocal1(v_version);
@@ -541,6 +581,9 @@ CAMLprim value lev_io_create(value v_cb, value v_fd, value v_raw_fd,
   CAMLparam4(v_cb, v_fd, v_raw_fd, v_flags);
   CAMLlocal2(v_io, v_data);
   int fd = FD_val(v_raw_fd);
+  if (fd < 0) {
+    caml_invalid_argument("Lev.Io.create: invalid file descriptor");
+  }
   int flags = lev_io_flags_val(v_flags);
   v_io = lev_alloc_watcher_custom();
   v_data = lev_alloc_triple(v_cb, v_io, v_fd);
@@ -567,6 +610,9 @@ CAMLprim value lev_timer_create(value v_cb, value v_after, value v_repeat) {
   CAMLlocal2(v_timer, v_data);
   ev_tstamp after = lev_span_to_seconds(v_after);
   ev_tstamp repeat = lev_span_to_seconds(v_repeat);
+  if (repeat < 0.) {
+    caml_invalid_argument("Lev.Timer.create: negative repeat");
+  }
   v_timer = lev_alloc_watcher_custom();
   v_data = lev_alloc_pair(v_cb, v_timer);
   struct lev_timer *box = caml_stat_alloc(sizeof(*box));
@@ -597,6 +643,9 @@ CAMLprim value lev_periodic_create_regular(value v_cb, value v_offset,
   CAMLlocal2(v_periodic, v_data);
   ev_tstamp offset = lev_time_to_seconds(v_offset);
   ev_tstamp interval = lev_span_to_seconds(v_interval);
+  if (interval < 0.) {
+    caml_invalid_argument("Lev.Periodic.create: negative interval");
+  }
   v_periodic = lev_alloc_watcher_custom();
   v_data = lev_alloc_pair(v_cb, v_periodic);
   struct lev_periodic *box = caml_stat_alloc(sizeof(*box));
@@ -692,14 +741,14 @@ CAMLprim value lev_embed_sweep(value v_embed, value v_loop) {
 
 CAMLprim value lev_feed_signal(value v_signal) {
   CAMLparam1(v_signal);
-  int signal = caml_convert_signal_number(Int_val(v_signal));
+  int signal = lev_convert_signal(v_signal);
   ev_feed_signal(signal);
   CAMLreturn(Val_unit);
 }
 
 CAMLprim value lev_loop_feed_signal_event(value v_loop, value v_signal) {
   CAMLparam2(v_loop, v_signal);
-  int signal = caml_convert_signal_number(Int_val(v_signal));
+  int signal = lev_convert_signal(v_signal);
   struct ev_loop *loop = Ev_loop_val(v_loop);
   ev_feed_signal_event(loop, signal);
   CAMLreturn(Val_unit);
@@ -708,7 +757,7 @@ CAMLprim value lev_loop_feed_signal_event(value v_loop, value v_signal) {
 CAMLprim value lev_signal_create(value v_cb, value v_signal) {
   CAMLparam2(v_cb, v_signal);
   CAMLlocal2(v_w, v_data);
-  int signal = caml_convert_signal_number(Int_val(v_signal));
+  int signal = lev_convert_signal(v_signal);
   v_w = lev_alloc_watcher_custom();
   v_data = lev_alloc_pair(v_cb, v_w);
   struct lev_signal *box = caml_stat_alloc(sizeof(*box));
@@ -735,7 +784,7 @@ CAMLprim value lev_async_pending(value v_async) {
 CAMLprim value lev_embed_create_automatic(value v_loop) {
   CAMLparam1(v_loop);
   CAMLlocal1(v_w);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
+  struct ev_loop *loop = lev_embeddable_loop_val(v_loop);
   v_w = lev_alloc_watcher_custom();
   struct lev_embed *box = caml_stat_alloc(sizeof(*box));
   ev_embed_init(&box->ev, NULL, loop);
@@ -747,7 +796,7 @@ CAMLprim value lev_embed_create_automatic(value v_loop) {
 CAMLprim value lev_embed_create_manual(value v_cb, value v_loop) {
   CAMLparam2(v_cb, v_loop);
   CAMLlocal2(v_w, v_data);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
+  struct ev_loop *loop = lev_embeddable_loop_val(v_loop);
   v_w = lev_alloc_watcher_custom();
   v_data = lev_alloc_triple(v_cb, v_w, v_loop);
   struct lev_embed *box = caml_stat_alloc(sizeof(*box));
@@ -797,6 +846,9 @@ CAMLprim value lev_stat_stat(value v_w) {
 CAMLprim value lev_stat_create(value v_cb, value v_path, value v_interval) {
   CAMLparam3(v_cb, v_path, v_interval);
   CAMLlocal2(v_w, v_data);
+  if (!caml_string_is_c_safe(v_path)) {
+    caml_invalid_argument("Lev.Stat.create: path contains null byte");
+  }
   size_t path_len = caml_string_length(v_path);
   ev_tstamp interval = lev_span_to_seconds(v_interval);
   v_w = lev_alloc_watcher_custom();

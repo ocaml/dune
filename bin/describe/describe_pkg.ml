@@ -32,6 +32,7 @@ module Show_lock = struct
     and+ lock_dir_arg = Pkg.Pkg_common.Lock_dirs_arg.term in
     let builder = Common.Builder.forbid_builds builder in
     let common, config = Common.init builder in
+    let lock_dir_arg = lock_dir_arg common in
     Scheduler_setup.go_with_rpc_server ~common ~config @@ print_lock lock_dir_arg
   ;;
 
@@ -192,6 +193,7 @@ module List_locked_dependencies = struct
     and+ lock_dirs = Pkg.Pkg_common.Lock_dirs_arg.term in
     let builder = Common.Builder.forbid_builds builder in
     let common, config = Common.init builder in
+    let lock_dirs = lock_dirs common in
     Scheduler_setup.go_with_rpc_server ~common ~config
     @@ list_locked_dependencies ~transitive ~lock_dirs
   ;;

@@ -801,12 +801,7 @@ let expand_pkg_macro ~loc { context; _ } macro_invocation =
   in
   let open Action_builder.O in
   let+ path =
-    let* found =
-      Action_builder.of_memo
-        (let open Memo.O in
-         let* package_db = Package_db.create context_name in
-         Package_db.find_package package_db pkg_name)
-    in
+    let* found = Action_builder.of_memo (Package_db.find_package context_name pkg_name) in
     match found with
     | None ->
       User_error.raise

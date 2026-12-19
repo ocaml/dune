@@ -52,30 +52,6 @@ let maybe_resize_to_fit t write_size =
     t.pos_r <- 0)
 ;;
 
-let write_char_exn t c =
-  if t.pos_w >= Bytes.length t.bytes
-  then
-    Code_error.raise
-      "Io_buffer.write_char_exn: buffer full"
-      [ "pos_w", Dyn.int t.pos_w; "capacity", Dyn.int (Bytes.length t.bytes) ];
-  Bytes.set t.bytes t.pos_w c;
-  t.pos_w <- t.pos_w + 1
-;;
-
-let write_string_exn t src =
-  let len = String.length src in
-  if t.pos_w + len > Bytes.length t.bytes
-  then
-    Code_error.raise
-      "Io_buffer.write_string_exn: not enough space"
-      [ "len", Dyn.int len
-      ; "pos_w", Dyn.int t.pos_w
-      ; "capacity", Dyn.int (Bytes.length t.bytes)
-      ];
-  Bytes.blit_string ~src ~src_pos:0 ~dst:t.bytes ~dst_pos:t.pos_w ~len;
-  t.pos_w <- t.pos_w + len
-;;
-
 let read t len =
   check_non_negative ~op:"read" ~name:"len" len;
   let pos_r = t.pos_r + len in
@@ -87,17 +63,42 @@ let read t len =
   t.pos_r <- pos_r
 ;;
 
+let rec nat_digits digits x = if x < 10 then digits else nat_digits (digits + 1) (x / 10)
+
+let rec fill_nat bytes pos i x =
+  Bytes.set bytes i (Char.chr (Char.code '0' + (x mod 10)));
+  if i > pos then fill_nat bytes pos (i - 1) (x / 10)
+;;
+
+let write_nat_into bytes pos n =
+  if n < 10
+  then (
+    Bytes.set bytes pos (Char.chr (Char.code '0' + n));
+    pos + 1)
+  else (
+    let end_pos = pos + nat_digits 1 n in
+    fill_nat bytes pos (end_pos - 1) n;
+    end_pos)
+;;
+
 let write_csexps =
-  let rec loop t (csexp : Csexp.t) =
+  let rec loop bytes pos (csexp : Csexp.t) =
     match csexp with
     | Atom str ->
-      write_string_exn t (string_of_int (String.length str));
-      write_char_exn t ':';
-      write_string_exn t str
+      let len = String.length str in
+      let pos = write_nat_into bytes pos len in
+      Bytes.set bytes pos ':';
+      let pos = pos + 1 in
+      Bytes.blit_string ~src:str ~src_pos:0 ~dst:bytes ~dst_pos:pos ~len;
+      pos + len
     | List e ->
-      write_char_exn t '(';
-      List.iter ~f:(loop t) e;
-      write_char_exn t ')'
+      Bytes.set bytes pos '(';
+      let pos = loop_list bytes (pos + 1) e in
+      Bytes.set bytes pos ')';
+      pos + 1
+  and loop_list bytes pos = function
+    | [] -> pos
+    | csexp :: rest -> loop_list bytes (loop bytes pos csexp) rest
   in
   fun t csexps ->
     let length =
@@ -105,7 +106,7 @@ let write_csexps =
         acc + Csexp.serialised_length csexp)
     in
     maybe_resize_to_fit t length;
-    List.iter ~f:(loop t) csexps
+    t.pos_w <- loop_list t.bytes t.pos_w csexps
 ;;
 
 let pos t = t.pos_r

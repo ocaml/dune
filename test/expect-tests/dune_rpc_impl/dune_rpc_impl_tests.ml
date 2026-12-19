@@ -437,6 +437,6 @@ let%expect_test "Server.stop cleans up TCP socket file and current debug ref" =
   [%expect
     {|
     before stop: socket_file=true rpc={ connections = [] }
-    after stop: socket_file=true rpc={ connections = [] }
+    after stop: socket_file=false rpc=None
     |}]
 ;;

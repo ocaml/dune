@@ -43,3 +43,14 @@ val solve_lock_dir
        )
        result
        Fiber.t
+
+module For_tests : sig
+  module Role : sig
+    type t
+
+    val real : Package_name.t -> Solver_env.Variables.t -> t
+    val virtual_pair : unit -> t * t
+    val equal : t -> t -> bool
+    val hash : t -> int
+  end
+end

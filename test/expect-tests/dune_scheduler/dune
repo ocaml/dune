@@ -1,10 +1,12 @@
 (library
  (name dune_scheduler_tests)
- (modules async_io_tests)
- (inline_tests)
+ (modules :standard \ signal_watcher_repro)
+ (inline_tests
+  (deps
+   (sandbox always)))
  (preprocess
   (pps ppx_expect))
- (libraries stdune dune_scheduler lev unix threads.posix fiber))
+ (libraries stdune dyn dune_scheduler lev unix threads.posix fiber))
 
 (test
  (name signal_watcher_repro)

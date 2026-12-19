@@ -22,7 +22,6 @@
   (alias_rec example/runtest)
   (alias_rec otherlibs/otherlibs-core-tests)
   (alias_rec src/runtest)
-  (alias_rec test/expect-tests/runtest)
   (alias_rec test/unit-tests/runtest)
   (alias runtest)
   (alias test/blackbox-tests/runtest)
@@ -99,6 +98,26 @@
  (name runtest-opam)
  (deps
   (alias_rec test/blackbox-tests/test-cases/opam/runtest)))
+
+(alias
+ (name runtest-ppx-expect)
+ (deps
+  (alias_rec otherlibs/chrome-trace/runtest)
+  (alias_rec otherlibs/chrome-trace/unused-libs)
+  (alias_rec otherlibs/dune-rpc/runtest)
+  (alias_rec otherlibs/dune-rpc/unused-libs)
+  (alias_rec otherlibs/dune-rpc-lwt/runtest)
+  (alias_rec otherlibs/dune-rpc-lwt/unused-libs)
+  (alias_rec otherlibs/dyn/runtest)
+  (alias_rec otherlibs/dyn/unused-libs)
+  (alias_rec otherlibs/fs-io/runtest)
+  (alias_rec otherlibs/fs-io/unused-libs)
+  (alias_rec otherlibs/ocamlc-loc/runtest)
+  (alias_rec otherlibs/ocamlc-loc/unused-libs)
+  (alias_rec otherlibs/stdune/runtest)
+  (alias_rec otherlibs/stdune/unused-libs)
+  (alias_rec test/expect-tests/runtest)
+  (alias_rec test/blackbox-tests/test-cases/ppx-expect/runtest)))
 
 (alias
  (name runtest-oxcaml)

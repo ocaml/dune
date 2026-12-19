@@ -45,9 +45,9 @@ in
       csexp
       lwt
       pp
-      ppx_expect
+      ppx_inline_test
       ppx_optcomp
-      ppx_quick_test
+      ppxlib
       re
     ];
   };
@@ -57,6 +57,7 @@ in
       lwd
       nottui
       notty-community
+      ppx_expect
     ];
     melange = [
       melange
@@ -68,6 +69,8 @@ in
       js_of_ocaml
       js_of_ocaml-compiler
       pkgs.nodejs-slim
+      # jsoo/inline-tests.t
+      ppx_expect
     ];
     wasm = [
       js_of_ocaml
@@ -88,5 +91,9 @@ in
     mdx = [ mdx ];
     cinaps = [ cinaps ];
     opam = [ pkgs.opam ];
+    ppx-expect = [
+      ppx_expect
+      ppx_quick_test
+    ];
   };
 }

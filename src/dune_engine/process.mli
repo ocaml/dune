@@ -243,3 +243,7 @@ val run_inherit_std_in_out
   -> Path.t
   -> string list
   -> int Fiber.t
+
+module For_tests : sig
+  val read_captured_output : Path.t -> limit:int -> string
+end

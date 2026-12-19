@@ -69,46 +69,6 @@ module Fs_memo = struct
         ; Repr.field "ino" Repr.int ~get:ino
         ]
     ;;
-
-    let%expect_test "time accessors" =
-      let t =
-        create
-          ~mtime:(Time.of_ns 123_456_789)
-          ~ctime:(Time.of_ns 987_654_321)
-          ~size:0
-          ~perm:0
-          ~dev:0
-          ~ino:0
-      in
-      Printf.printf "mtime: %d\n" (mtime t |> Time.to_ns);
-      Printf.printf "ctime: %d\n" (ctime t |> Time.to_ns);
-      [%expect
-        {|
-        mtime: 123456789
-        ctime: 987654321 |}]
-    ;;
-
-    let%expect_test "integer accessors" =
-      let t =
-        create
-          ~mtime:(Time.of_ns 0)
-          ~ctime:(Time.of_ns 0)
-          ~size:42
-          ~perm:0o755
-          ~dev:17
-          ~ino:29
-      in
-      Printf.printf "size: %d\n" (size t);
-      Printf.printf "perm: %o\n" (perm t);
-      Printf.printf "dev: %d\n" (dev t);
-      Printf.printf "ino: %d\n" (ino t);
-      [%expect
-        {|
-        size: 42
-        perm: 755
-        dev: 17
-        ino: 29 |}]
-    ;;
   end
 
   type 'a file =

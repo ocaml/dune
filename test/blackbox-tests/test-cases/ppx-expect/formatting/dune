@@ -1,0 +1,5 @@
+(cram
+ (applies_to generated-diff.t)
+ (deps
+  %{bin:ocamlformat}
+  (package ppx_inline_test)))

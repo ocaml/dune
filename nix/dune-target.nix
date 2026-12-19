@@ -12,7 +12,6 @@
   duneForBuild,
   csexp,
   pp,
-  ppx_expect,
   ppx_optcomp,
   re,
   spawn,
@@ -33,7 +32,6 @@ let
     buildInputs = [
       csexp
       pp
-      ppx_expect
       ppx_optcomp
       re
       spawn

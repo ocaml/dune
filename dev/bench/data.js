@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797660628252,
+  "lastUpdate": 1797661192674,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -736479,6 +736479,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.161319353253333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "24c23b4787ccd5009a5696433df44bf5cbb74920",
+          "message": "perf(dune_scheduler): skip filter_queue on popped fd in Async_io (#18156)\n\nBuilds on #18139.\n\nAfter #18139 guarantees each fd appears at most once in `task.fds`,\npopping a task from `fd`'s waiter queue in `drain_until_ready` or\n`drain_cancel` has already removed it from `fd`'s queue. Skip `fd` in\n`remove_task_from_waiters` instead of rebuilding its queue via\n`filter_queue`. For single-fd tasks (the common case for\n`Async_io.ready`), `remove_task_from_waiters` does no work at all.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T14:08:44+08:00",
+          "tree_id": "6845cda187101d92ef740950d9219e79de6068df",
+          "url": "https://github.com/ocaml/dune/commit/24c23b4787ccd5009a5696433df44bf5cbb74920"
+        },
+        "date": 1797660785529,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 2.533075853633333,
             "unit": "seconds"
           }
         ]

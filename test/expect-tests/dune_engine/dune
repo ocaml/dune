@@ -20,6 +20,54 @@
   (pps ppx_expect)))
 
 (library
+ (name build_loop_final_state_tests)
+ (modules build_loop_final_state_tests)
+ (inline_tests
+  (enabled_if
+   (or
+    (= %{system} linux)
+    (= %{system} macosx)
+    (= %{os_type} Win32)))
+  (deps
+   (sandbox always)))
+ (libraries
+  dune_engine
+  dune_rpc
+  dune_scheduler
+  dune_tests_common
+  dune_util
+  fiber
+  memo
+  rpc
+  stdune)
+ (preprocess
+  (pps ppx_expect)))
+
+(library
+ (name build_loop_sticky_restart_tests)
+ (modules build_loop_sticky_restart_tests)
+ (inline_tests
+  (enabled_if
+   (or
+    (= %{system} linux)
+    (= %{system} macosx)
+    (= %{os_type} Win32)))
+  (deps
+   (sandbox always)))
+ (libraries
+  dune_engine
+  dune_rpc
+  dune_scheduler
+  dune_tests_common
+  dune_util
+  fiber
+  memo
+  rpc
+  stdune)
+ (preprocess
+  (pps ppx_expect)))
+
+(library
  (name build_loop_watcher_termination_tests)
  (modules build_loop_watcher_termination_tests)
  (inline_tests

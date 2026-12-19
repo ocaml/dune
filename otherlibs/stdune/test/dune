@@ -9,10 +9,7 @@
   path_tests
   proc_linux_tests
   sendfile_tests)
- (inline_tests
-  (deps
-   (source_tree ../unit-tests/findlib-db)
-   (source_tree ../unit-tests/toolchain.d)))
+ (inline_tests)
  (libraries stdune dune_tests_common unix)
  (preprocess
   (pps ppx_expect)))

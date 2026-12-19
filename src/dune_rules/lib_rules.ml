@@ -628,30 +628,18 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
       }
   and+ () =
     Unused_libs_rules.gen_rules_for_context cctx compile_info ~loc:lib.buildable.loc
-  and+ merlin =
-    let+ parameters = Compilation_context.parameters cctx in
-    let flags = Compilation_context.flags cctx in
-    let preprocess =
-      match for_ with
-      | Ocaml -> lib.buildable.preprocess
-      | Melange -> lib.buildable.melange_preprocess
-    in
-    Merlin.make
-      ~requires_compile:(Compilation_context.requires_compile cctx)
-      ~requires_hidden:(Compilation_context.requires_hidden cctx)
-      ~stdlib_dir:lib_config.stdlib_dir
-      ~flags
-      ~modules
-      ~preprocess:(Preprocess.Per_module.without_instrumentation preprocess.config)
-      ~preprocessor_deps:preprocess.preprocessor_deps
-      ~libname:(Some (snd lib.name))
-      ~obj_dir
-      ~dialects:(Dune_project.dialects (Scope.project scope))
-      ~ident:(Merlin_ident.for_lib (Library.best_name lib))
-      ~for_
-      ~parameters
   in
-  merlin
+  let preprocess =
+    match for_ with
+    | Ocaml -> lib.buildable.preprocess
+    | Melange -> lib.buildable.melange_preprocess
+  in
+  Merlin.make
+    cctx
+    ~preprocess:(Preprocess.Per_module.without_instrumentation preprocess.config)
+    ~preprocessor_deps:preprocess.preprocessor_deps
+    ~libname:(Some (snd lib.name))
+    ~ident:(Merlin_ident.for_lib (Library.best_name lib))
 ;;
 
 let resolve_compile_info (lib : Library.t) ~dir ~scope =

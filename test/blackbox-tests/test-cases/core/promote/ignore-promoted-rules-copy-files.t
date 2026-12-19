@@ -21,7 +21,7 @@ ignored:
   > }
 
   $ check 3.26
-  a.txt copied
+  a.txt not copied
 
 Before 3.26, the copy is made:
 

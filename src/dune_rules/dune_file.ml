@@ -73,6 +73,7 @@ module Mask = struct
       match Stanza.repr rule with
       | Rule_conf.T { mode; _ } | Menhir_stanza.T { mode; _ } ->
         is_promoted_mode version mode
+      | Copy_files.T { mode; _ } -> version >= (3, 26) && is_promoted_mode version mode
       | _ -> false
   ;;
 

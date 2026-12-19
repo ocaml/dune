@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797645437720,
+  "lastUpdate": 1797645657801,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -523699,6 +523699,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.32769720298000005,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anmonteiro@gmail.com",
+            "name": "Antonio Nuno Monteiro",
+            "username": "anmonteiro"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d079f7c227633d46c7f19adcce0a8b4f69bf3321",
+          "message": "refactor(parameterised): use local object directory (#18305)\n\nUse Lib.Local.obj_dir for local libraries when instantiating a parameterised library.\n\nSigned-off-by: Antonio Nuno Monteiro <anmonteiro@gmail.com>",
+          "timestamp": "2026-12-19T01:47:45Z",
+          "tree_id": "6239c2f0381bcd44e30af5aec497cdd3821feeb2",
+          "url": "https://github.com/ocaml/dune/commit/d079f7c227633d46c7f19adcce0a8b4f69bf3321"
+        },
+        "date": 1797645656277,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 42.06774909673333,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.3647864681333333,
             "unit": "seconds"
           }
         ]

@@ -2435,6 +2435,49 @@ let%expect_test "reset_if_necessary retries non-reproducible errors" =
     |}]
 ;;
 
+let%expect_test "reset_if_necessary clears cycle error state" =
+  let cyclic = Memo.create_rec "cycle" ~input:(module Unit) (fun self () -> self ()) in
+  let run_with_handler m =
+    Fiber.run
+      ~iter:(fun () -> assert false)
+      (Memo.with_error_handler
+         ~handle_error_no_raise:(fun _ -> Fiber.return ())
+         (fun () -> Memo.run_and_collect_errors (fun () -> m)))
+  in
+  let first = run_with_handler (Memo.exec cyclic ()) in
+  printf "first: %s\n" (if Result.is_ok first then "ok" else "error");
+  Memo.reset_if_necessary Memo.Invalidation.empty;
+  let ivar = Fiber.Ivar.create () in
+  let shared =
+    Memo.lazy_node ~name:"shared" (fun () ->
+      Memo.of_reproducible_fiber (Fiber.Ivar.read ivar))
+  in
+  let second =
+    run_with_handler
+      (Memo.fork_and_join
+         (fun () -> Memo.Node.read shared)
+         (fun () ->
+            Memo.fork_and_join
+              (fun () -> Memo.Node.read shared)
+              (fun () -> Memo.of_reproducible_fiber (Fiber.Ivar.fill ivar 42))))
+  in
+  (match second with
+   | Ok (a, (b, ())) -> printf "second: ok (%d, %d)\n" a b
+   | Error _ -> printf "second: error\n");
+  let run_before = Memo.Run.For_tests.current () in
+  Memo.reset_if_necessary Memo.Invalidation.empty;
+  let run_after = Memo.Run.For_tests.current () in
+  printf
+    "run advanced after clean build: %b\n"
+    (not (Ordering.is_eq (Memo.Run.For_tests.compare run_before run_after)));
+  [%expect
+    {|
+    first: error
+    second: ok (42, 42)
+    run advanced after clean build: false
+    |}]
+;;
+
 let%expect_test "Var.Unit" =
   let var = Memo.Var.Unit.create () in
   let calls = ref 0 in

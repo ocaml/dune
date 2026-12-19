@@ -406,7 +406,7 @@ module Request : sig
   val flush_file_watcher : (unit, [ `Ok | `Not_in_watch_mode ]) t
 
   (** Format files under the given directory or workspace root. *)
-  val format : (Path.t, unit) t
+  val format : (Path.t, Build_outcome_with_diagnostics.t) t
 
   (** format a [dune], [dune-project], or a [dune-workspace] file. The full
       path to the file is necessary so that dune knows the formatting options

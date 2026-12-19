@@ -40,6 +40,8 @@ module Public = struct
   ;;
 
   let format =
+    let upgrade_resp () = Build_outcome_with_diagnostics.Success in
+    let downgrade_resp _ = () in
     let v1 =
       Decl.Request.make_gen
         ~req:Conv.unit
@@ -47,11 +49,28 @@ module Public = struct
         ~version:1
         ~upgrade_req:(fun () -> Path.dune_root)
         ~downgrade_req:(fun _ -> ())
-        ~upgrade_resp:Fun.id
-        ~downgrade_resp:Fun.id
+        ~upgrade_resp
+        ~downgrade_resp
     in
-    let v2 = Decl.Request.make_current_gen ~req:Path.sexp ~resp:Conv.unit ~version:2 in
-    Decl.Request.make ~method_:(Method.Name.of_string "format") ~generations:[ v1; v2 ]
+    let v2 =
+      Decl.Request.make_gen
+        ~req:Path.sexp
+        ~resp:Conv.unit
+        ~version:2
+        ~upgrade_req:Fun.id
+        ~downgrade_req:Fun.id
+        ~upgrade_resp
+        ~downgrade_resp
+    in
+    let v3 =
+      Decl.Request.make_current_gen
+        ~req:Path.sexp
+        ~resp:Build_outcome_with_diagnostics.sexp
+        ~version:3
+    in
+    Decl.Request.make
+      ~method_:(Method.Name.of_string "format")
+      ~generations:[ v1; v2; v3 ]
   ;;
 
   let flush_file_watcher =

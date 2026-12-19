@@ -105,6 +105,9 @@ let%expect_test "print digests for all declared RPCs" =
       Version 2:
         Request: String
         Response: Unit
+      Version 3:
+        Request: String
+        Response: 0e3f2f6008422025e109eea164914c9b
     flush-file-watcher
       Version 1:
         Request: Unit

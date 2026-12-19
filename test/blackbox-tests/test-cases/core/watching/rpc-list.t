@@ -17,7 +17,7 @@ running server along with their supported versions.
   - diagnostics (1, 2)
   - dune/rules-plugin/load-rules (1)
   - flush-file-watcher (1)
-  - format (1, 2)
+  - format (1, 2, 3)
   - format-dune-file (1)
   - get-concurrency (1)
   - list-methods (1)

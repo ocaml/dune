@@ -352,7 +352,10 @@ let run_action s (action : Monitor_state.Action.t) =
          in
          (match resp with
           | None -> ()
-          | Some () -> toast Info "Formatted workspace.")
+          | Some Dune_rpc.Private.Build_outcome_with_diagnostics.Success ->
+            toast Info "Formatted workspace."
+          | Some (Failure errs) ->
+            toast Error (Printf.sprintf "Format failed (%d error(s))." (List.length errs)))
        | Runtest ->
          toast Info "Running tests...";
          let+ resp = request_or_toast s ~label:"Runtest" Req.runtest [ "." ] in

@@ -1723,10 +1723,6 @@ end = struct
     | candidates ->
       let open Memo.O in
       Memo.parallel_map candidates ~f:(function
-        | Ignore -> Memo.return (Some Status.Ignore)
-        | Redirect_in_the_same_db (_, name') -> find_internal db name' >>| Option.some
-        | Redirect_by_name (db', (_, name')) -> find_internal db' name' >>| Option.some
-        | Redirect_by_id (db', lib_id) -> resolve_lib_id db' lib_id >>| Option.some
         | Found info ->
           Lib_info.enabled info
           >>= (function
@@ -1734,10 +1730,13 @@ end = struct
            | Normal | Optional ->
              let name = Lib_info.name info in
              instantiate db name info ~hidden:None >>| Option.some)
-        | Invalid e -> Memo.return (Some (Status.Invalid e))
-        | Not_found -> handle_resolve_result ~super db Not_found >>| Option.some
-        | Hidden { lib = info; reason = hidden; path = _ } ->
-          resolve_hidden db ~info hidden >>| Option.some)
+        | ( Ignore
+          | Redirect_in_the_same_db _
+          | Redirect_by_name _
+          | Redirect_by_id _
+          | Invalid _
+          | Not_found
+          | Hidden _ ) as r -> handle_resolve_result ~super db r >>| Option.some)
       >>| List.filter_opt
       >>| (function
        | [] -> Status.Not_found

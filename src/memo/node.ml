@@ -163,11 +163,7 @@ end
 module Dep_node = struct
   include M.Dep_node
 
-  let input_to_dyn (type i) (node : (i, _) t) =
-    let (module Input : Store_intf.Input with type t = i) = node.spec.input in
-    Input.to_dyn node.input
-  ;;
-
+  let input_to_dyn node = node.spec.input_to_dyn node.input
   let to_dyn_without_state t = Dyn.Tuple [ String t.spec.name; input_to_dyn t ]
   let last_changed_at t = Run.Pair.last_changed_at t.runs
   let last_validated_at t = Run.Pair.last_validated_at t.runs

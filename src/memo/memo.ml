@@ -75,52 +75,27 @@ module Stack_frame = struct
   ;;
 end
 
-let create_with_cache
-      (type i o)
-      name
-      ~cache
-      ~input
-      ~cutoff
-      ~human_readable_description
-      ~on_event
-      (f : i -> o Fiber.t)
-  : (i, o) Table.t
-  =
-  let spec =
-    Spec.create ~name ~witness:true ~input ~cutoff ~human_readable_description ?on_event f
-  in
-  Caches.register ~invalidate:(fun () -> Invalidation.invalidate_store cache);
-  { cache; spec }
-;;
-
-let create_with_store
-      (type i)
-      name
-      ~store:(module S : Store_intf.S with type key = i)
-      ~input
-      ?cutoff
-      ?human_readable_description
-      ?on_event
-      f
-  =
-  let cache = Store.make (module S) in
-  create_with_cache name ~cache ~input ~cutoff ~human_readable_description ~on_event f
-;;
+module type To_dyn = Spec.To_dyn
 
 let create
-      (type i)
+      (type i o)
       name
       ~input:(module Input : Input with type t = i)
       ?(initial_store_size = 2)
       ?cutoff
       ?human_readable_description
       ?on_event
-      f
+      (f : i -> o Fiber.t)
+  : (i, o) Table.t
   =
   (* This mutable table is safe: the implementation tracks all dependencies. *)
-  let cache = Store.of_table (Stdune.Table.create (module Input) initial_store_size) in
-  let input = (module Input : Store_intf.Input with type t = i) in
-  create_with_cache name ~cache ~input ~cutoff ~human_readable_description ~on_event f
+  let cache = Stdune.Table.create (module Input) initial_store_size in
+  let input = (module Input : Spec.To_dyn with type t = i) in
+  let spec =
+    Spec.create ~name ~witness:true ~input ~cutoff ~human_readable_description ?on_event f
+  in
+  Caches.register ~invalidate:(fun () -> Invalidation.invalidate_store cache);
+  { cache; spec }
 ;;
 
 let make_dep_node ~spec ~input : _ Dep_node.t =
@@ -135,11 +110,11 @@ let make_dep_node ~spec ~input : _ Dep_node.t =
 ;;
 
 let dep_node (t : (_, _) Table.t) input =
-  match Store.find t.cache input with
+  match Stdune.Table.find t.cache input with
   | Some node -> node
   | None ->
     let node = make_dep_node ~spec:t.spec ~input in
-    Store.set t.cache input node;
+    Stdune.Table.set t.cache input node;
     node
 ;;
 
@@ -327,7 +302,7 @@ let reset_if_necessary invalidation =
 
 module For_tests = struct
   let get_deps (type i o) (t : (i, o) Table.t) inp =
-    match Store.find t.cache inp with
+    match Stdune.Table.find t.cache inp with
     | None -> None
     | Some dep_node ->
       (match get_cached_deps_in_current_run dep_node with
@@ -352,8 +327,6 @@ module For_tests = struct
 
   let invalidate_memoization_caches () = Caches.invalidate ()
 end
-
-module Store = Store_intf
 
 module Run = struct
   type t = Run.t

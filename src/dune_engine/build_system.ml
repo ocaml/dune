@@ -1608,9 +1608,8 @@ let build_dir p =
 (* CR-someday amokhov: Try running [Io.read_file] in a separate thread. *)
 let read_file =
   Memo.exec
-    (Memo.create_with_store
+    (Memo.create
        "Build_system.read_file"
-       ~store:(module Path.Table)
        ~input:(module Path)
        ~cutoff:String.equal
        (fun path ->

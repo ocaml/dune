@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797663106941,
+  "lastUpdate": 1797663381997,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -524005,6 +524005,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.3343808624533333,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "07a2fc31907d6120af8867e4c927abbd4ddcf68e",
+          "message": "fix(dune-rpc): validate server version_menu against client-offered versions (#18328)\n\nDuring the RPC handshake in Client.connect_raw, check that every\n(method_, version) returned by the server's version_menu response was\nactually offered in V.Builder.registered_procedures builder.\n\nIf any selected entry is missing or has an unoffered version, fail the\nhandshake immediately via terminate_with_error with \"server responded\nwith invalid version menu\" (matching the existing duplicate-method\ncheck on Menu.of_list), closing the channel and Handler_state without\nentering the session callback or later crashing on dispatch.\n\n*(Note: `test/expect-tests/dune_rpc/` on `main` currently needs #18315\nmerged first to compile after #18296.)*\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T14:34:35+08:00",
+          "tree_id": "00cf5675a83f9637c244eb68b580d67e403ca04b",
+          "url": "https://github.com/ocaml/dune/commit/07a2fc31907d6120af8867e4c927abbd4ddcf68e"
+        },
+        "date": 1797663380325,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 52.251693064639994,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.4367967996666667,
             "unit": "seconds"
           }
         ]

@@ -15,9 +15,7 @@ module Dep_path : sig
     end
 
     module Implements_via : sig
-      type t =
-        | Variant of Variant.t
-        | Default_for of Lib.t
+      type t = Default_for of Lib.t
     end
 
     type t =
@@ -46,12 +44,9 @@ end = struct
     end
 
     module Implements_via = struct
-      type t =
-        | Variant of Variant.t
-        | Default_for of Lib.t
+      type t = Default_for of Lib.t
 
       let pp = function
-        | Variant v -> Pp.textf "via variant %S" (Variant.to_string v)
         | Default_for l -> Pp.seq (Pp.text "via default implementation for ") (Lib.pp l)
       ;;
     end
@@ -433,11 +428,6 @@ module Hidden = struct
     { lib; path; reason }
   ;;
 
-  let to_dyn to_dyn { lib; path; reason } =
-    let open Dyn in
-    record [ "lib", to_dyn lib; "path", Path.to_dyn path; "reason", string reason ]
-  ;;
-
   let error { path; reason; lib = _ } ~name ~loc =
     Error.hidden ~loc ~name ~dir:path ~reason
   ;;
@@ -499,8 +489,6 @@ let re_exports t ~for_ = Memo.return (Compilation_mode.Per_mode.get ~for_ t.re_e
 let ppx_runtime_deps t ~for_ =
   Memo.return (Compilation_mode.Per_mode.get ~for_ t.ppx_runtime_deps)
 ;;
-
-let pps t ~for_ = Memo.return (Compilation_mode.Per_mode.get ~for_ t.pps)
 
 let is_local t =
   match Lib_info.obj_dir t.info |> Obj_dir.byte_dir with
@@ -2314,21 +2302,6 @@ module DB = struct
     let redirect_by_name db lib = Redirect_by_name (db, lib)
     let redirect_by_id db lib_id = Redirect_by_id (db, lib_id)
     let redirect_in_the_same_db lib = Redirect_in_the_same_db lib
-
-    let to_dyn x =
-      let open Dyn in
-      match x with
-      | Not_found -> variant "Not_found" []
-      | Invalid e -> variant "Invalid" [ Dyn.string (User_message.to_string e) ]
-      | Found lib -> variant "Found" [ Lib_info.to_dyn Path.to_dyn lib ]
-      | Hidden h -> variant "Hidden" [ Hidden.to_dyn (Lib_info.to_dyn Path.to_dyn) h ]
-      | Ignore -> variant "Ignore" []
-      | Redirect_by_name (_, (_, name)) ->
-        variant "Redirect_by_name" [ Lib_name.to_dyn name ]
-      | Redirect_by_id (_, lib_id) -> variant "Redirect_by_id" [ Lib_id.to_dyn lib_id ]
-      | Redirect_in_the_same_db (_, name) ->
-        variant "Redirect_in_the_same_db" [ Lib_name.to_dyn name ]
-    ;;
   end
 
   type t = db
@@ -2589,21 +2562,14 @@ module DB = struct
      already. *)
   let resolve_pps t pps = Resolve_names.resolve_simple_deps t ~private_deps:Allow_all pps
 
-  let rec all ?(recursive = false) t =
+  let all t =
     let open Memo.O in
-    let* l =
-      Memo.Lazy.force t.all
-      >>= Memo.map_reduce ~empty:Set.empty ~combine:Set.union ~f:(fun name ->
-        find t name
-        >>| function
-        | None -> Set.empty
-        | Some lib -> Set.singleton lib)
-    in
-    match recursive, t.parent with
-    | true, Some t ->
-      let+ parent = all ~recursive t in
-      Set.union parent l
-    | _ -> Memo.return l
+    Memo.Lazy.force t.all
+    >>= Memo.map_reduce ~empty:Set.empty ~combine:Set.union ~f:(fun name ->
+      find t name
+      >>| function
+      | None -> Set.empty
+      | Some lib -> Set.singleton lib)
   ;;
 
   let instrumentation_backend t libname =

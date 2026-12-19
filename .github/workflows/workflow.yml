@@ -280,6 +280,8 @@ jobs:
             run: nix develop -i -k HOME -s CI true .#mdx -c make test-mdx
           - name: dune-monitor Tests
             run: nix develop -i -k HOME -s CI true .#dune-monitor -c make test-dune-monitor
+          - name: dune-reapi Tests
+            run: nix develop -i -k HOME -s CI true .#dune-reapi -c make test-dune-reapi
           - name: cinaps Tests
             run: nix develop -i -k HOME -s CI true .#cinaps -c make test-cinaps
           - name: opam Tests

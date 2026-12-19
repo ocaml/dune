@@ -284,11 +284,14 @@ module Io = struct
 
   let flush : type a. a t -> unit =
     fun t ->
-    if Lazy.is_val t.channel
-    then (
-      match Lazy.force t.channel with
-      | Out_chan oc -> flush oc
-      | In_chan _ -> ())
+    match t.status with
+    | Closed -> Code_error.raise "Process.Io.flush called on closed io" []
+    | Keep_open | Close_after_exec ->
+      if Lazy.is_val t.channel
+      then (
+        match Lazy.force t.channel with
+        | Out_chan oc -> flush oc
+        | In_chan _ -> ())
   ;;
 
   let fd t =
@@ -296,8 +299,12 @@ module Io = struct
     Lazy.force t.fd
   ;;
 
-  let out_channel = function
-    | { channel = (lazy (Out_chan oc)); _ } -> oc
+  let out_channel (t : output t) =
+    match t.status with
+    | Closed -> Code_error.raise "Process.Io.out_channel called on closed io" []
+    | Keep_open | Close_after_exec ->
+      let (Out_chan oc) = Lazy.force t.channel in
+      oc
   ;;
 
   let release t =
@@ -311,7 +318,11 @@ module Io = struct
       else Fd.close (Lazy.force t.fd)
   ;;
 
-  let multi_use t = { t with status = Keep_open }
+  let multi_use t =
+    match t.status with
+    | Closed -> Code_error.raise "Process.Io.multi_use called on closed io" []
+    | Keep_open | Close_after_exec -> { t with status = Keep_open }
+  ;;
 
   let output_on_success (out : output t) =
     match out.kind with
@@ -908,15 +919,13 @@ module Result = struct
         contents
     ;;
 
-    let cleanup_file t =
-      match t.state with
-      | File p -> Temp.destroy File p
-      | _ -> ()
-    ;;
-
     let close t =
-      cleanup_file t;
-      t.state <- Closed
+      match t.state with
+      | Closed -> ()
+      | No_capture | Read _ -> t.state <- Closed
+      | File p ->
+        Temp.destroy File p;
+        t.state <- Closed
     ;;
 
     let make f ~on_success ~limit =
@@ -1023,15 +1032,15 @@ module Result = struct
     ;;
 
     let check_unexpected_output_and_swallow_on_success t =
-      (match t.state with
-       | Closed -> Code_error.raise "already closed" []
-       | _ -> ());
-      match t.on_success with
-      | Must_be_empty -> t.unexpected_output <- get t <> ""
-      | Swallow ->
-        cleanup_file t;
+      match t.state, t.on_success with
+      | Closed, _ -> Code_error.raise "already closed" []
+      | Read _, _ ->
+        Code_error.raise "check_unexpected_output_and_swallow_on_success: already read" []
+      | (No_capture | File _), Must_be_empty -> t.unexpected_output <- get t <> ""
+      | File p, Swallow ->
+        Temp.destroy File p;
         t.state <- No_capture
-      | Print -> ()
+      | No_capture, Swallow | (No_capture | File _), Print -> ()
     ;;
   end
 

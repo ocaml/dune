@@ -403,6 +403,43 @@ CAMLprim value lev_version(value v_unit) {
   CAMLreturn(v_version);
 }
 
+static void release_lock(EV_P) {
+  int saved_errno = errno;
+#if _WIN32
+  int saved_wsa_error = WSAGetLastError();
+#endif
+  caml_release_runtime_system();
+#if _WIN32
+  WSASetLastError(saved_wsa_error);
+#endif
+  errno = saved_errno;
+}
+
+static void acquire_lock(EV_P) {
+  int saved_errno = errno;
+#if _WIN32
+  int saved_wsa_error = WSAGetLastError();
+#endif
+  caml_acquire_runtime_system();
+#if _WIN32
+  WSASetLastError(saved_wsa_error);
+#endif
+  errno = saved_errno;
+}
+
+static value lev_loop_create_common(value v_flags, bool is_default) {
+  CAMLparam1(v_flags);
+  unsigned int flags = (unsigned int)Long_val(v_flags);
+  setup_syserr_cb();
+  struct ev_loop *loop =
+      is_default ? ev_default_loop(flags) : ev_loop_new(flags);
+  if (!loop) {
+    caml_failwith("unable to create loop");
+  }
+  ev_set_loop_release_cb(loop, &release_lock, &acquire_lock);
+  CAMLreturn(lev_alloc_loop(loop));
+}
+
 CAMLprim value lev_loop_backend(value v_loop) {
   CAMLparam1(v_loop);
   struct ev_loop *loop = Ev_loop_val(v_loop);
@@ -471,13 +508,7 @@ CAMLprim value lev_loop_break(value v_loop, value v_break) {
 }
 
 CAMLprim value lev_ev_default(value v_flags) {
-  CAMLparam1(v_flags);
-  setup_syserr_cb();
-  struct ev_loop *loop = ev_default_loop(Long_val(v_flags));
-  if (!loop) {
-    caml_failwith("unable to create loop");
-  }
-  CAMLreturn(lev_alloc_loop(loop));
+  return lev_loop_create_common(v_flags, true);
 }
 
 CAMLprim value lev_ev_now(value v_ev) {
@@ -497,44 +528,13 @@ CAMLprim value lev_sleep(value v_ts) {
 }
 
 CAMLprim value lev_ev_create(value v_flags) {
-  CAMLparam1(v_flags);
-  setup_syserr_cb();
-  struct ev_loop *loop = ev_loop_new(Long_val(v_flags));
-  if (!loop) {
-    caml_failwith("unable to create loop");
-  }
-  CAMLreturn(lev_alloc_loop(loop));
-}
-
-static void release_lock(EV_P) {
-  int saved_errno = errno;
-#if _WIN32
-  int saved_wsa_error = WSAGetLastError();
-#endif
-  caml_release_runtime_system();
-#if _WIN32
-  WSASetLastError(saved_wsa_error);
-#endif
-  errno = saved_errno;
-}
-
-static void acquire_lock(EV_P) {
-  int saved_errno = errno;
-#if _WIN32
-  int saved_wsa_error = WSAGetLastError();
-#endif
-  caml_acquire_runtime_system();
-#if _WIN32
-  WSASetLastError(saved_wsa_error);
-#endif
-  errno = saved_errno;
+  return lev_loop_create_common(v_flags, false);
 }
 
 CAMLprim value lev_ev_run(value v_ev, value v_run) {
   CAMLparam2(v_ev, v_run);
   struct ev_loop *loop = Ev_loop_val(v_ev);
   int run = Int_val(v_run);
-  ev_set_loop_release_cb(loop, &release_lock, &acquire_lock);
   bool ret = ev_run(loop, run);
   CAMLreturn(Val_bool(ret));
 }

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797670534921,
+  "lastUpdate": 1797670857420,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -524141,6 +524141,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic build time (warm, Linux)",
             "value": 0.4745098992200001,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "quentin@tarides.com",
+            "name": "mefyl",
+            "username": "mefyl"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ce508b70df64317fe6149fc3b2294b4b95cf0e01",
+          "message": "Loudly reject manual `(paths)` into the build dir instead of silently pruning them. (#17998)\n\n## Description\n\nPointing `(paths)` into the build dir will now raise:\n\n```\n  2 | (context (default (paths (PATH _build/tools :standard))))\n                                     ^^^^^^^^^^^^\n  Error: \"_build/tools\" is inside the build directory. Directories of PATH\n  inside the build directory are not visible to build rules.\n```\n\n## Related Issue and Motivation\n\nWe started sanitizing paths into the build dir in #17026 to improve\nreproducibility. This had the side effect of breaking user patterns\nwhere they manually point the PATH inside the build tree (for instance\nthe OxCaml build). Whether we should allow this and not sanitized these\npaths is subject to discussion, but in the meantime loudly signaling the\nerror is strictly better than sneakily ignoring the user intent.\n\n## Checklist\n\n- [x] Tests added, if applicable.\n- [x] [Change log entry\nadded](../CONTRIBUTING.md#updating-the-changelog) for any user-facing\nchanges.\n- [x] Documentation added for any user-facing changes.",
+          "timestamp": "2026-12-19T09:44:52+01:00",
+          "tree_id": "b8721bcab080987e6aff38ffbe5e08a770e7036a",
+          "url": "https://github.com/ocaml/dune/commit/ce508b70df64317fe6149fc3b2294b4b95cf0e01"
+        },
+        "date": 1797670856254,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic build time (cold, Linux)",
+            "value": 62.455510381500005,
+            "unit": "seconds"
+          },
+          {
+            "name": "synthetic build time (warm, Linux)",
+            "value": 0.49405298795999997,
             "unit": "seconds"
           }
         ]

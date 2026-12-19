@@ -571,13 +571,13 @@ let%expect_test "copy_file overwrite preserves permissions" =
   [%expect
     {|
     == best ==
-    readonly: 600
-    executable: 600
-    chmod: 600
+    readonly: 444
+    executable: 555
+    chmod: 644
     == portable ==
-    readonly: 600
-    executable: 600
-    chmod: 600
+    readonly: 444
+    executable: 555
+    chmod: 644
     |}]
 ;;
 

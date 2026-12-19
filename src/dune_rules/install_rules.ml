@@ -322,9 +322,7 @@ end = struct
       >>= Memo.parallel_map ~f:(fun path ->
         let path = Path.as_in_build_dir_exn path in
         check_runtime_deps_relative_path ~lib_info:info ~loc (Path.Build.local path);
-        Dir_status.find_directory_target_ancestor
-          ~jsoo_enabled:Jsoo_rules.jsoo_enabled
-          path
+        Dir_status.find_directory_target_ancestor path
         >>| function
         | None -> path, Install.Entry.Unexpanded.File
         | Some dir_target_path -> dir_target_path, Directory)

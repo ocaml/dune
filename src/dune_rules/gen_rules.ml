@@ -577,12 +577,7 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
       in
       let+ rules =
         let+ make_rules =
-          let+ directory_targets =
-            Dir_status.directory_targets
-              dir_status
-              ~jsoo_enabled:Jsoo_rules.jsoo_enabled
-              ~dir
-          in
+          let+ directory_targets = Dir_status.directory_targets dir_status ~dir in
           let allowed_subdirs = Automatic_subdir.subdirs components in
           fun rules ->
             let rules =

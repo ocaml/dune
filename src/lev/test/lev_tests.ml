@@ -429,3 +429,44 @@ let%expect_test "watcher lifetime and loop checks" =
     is_active after destroy: Invalid_argument (Lev.Watcher: watcher has been destroyed)
     start after destroy: Invalid_argument (Lev.Watcher: watcher has been destroyed) |}]
 ;;
+
+let%expect_test "loop lifetime guards" =
+  let loop = Loop.create () in
+  let loop_hash = Stdlib.Hashtbl.hash loop in
+  let loop_tbl = Stdlib.Hashtbl.create 4 in
+  Stdlib.Hashtbl.add loop_tbl loop "kept";
+  let idle =
+    Idle.create (fun idle ->
+      expect_invalid_arg "destroy while running" (fun () -> Loop.destroy loop);
+      Idle.stop idle loop)
+  in
+  Idle.start idle loop;
+  Loop.run_until_done loop;
+  Idle.destroy idle;
+  Loop.destroy loop;
+  assert (Stdlib.Hashtbl.hash loop = loop_hash);
+  assert (Stdlib.Hashtbl.find loop_tbl loop = "kept");
+  expect_invalid_arg "double destroy" (fun () -> Loop.destroy loop);
+  expect_invalid_arg "now after destroy" (fun () -> ignore (Loop.now loop));
+  expect_invalid_arg "run after destroy" (fun () -> ignore (Loop.run loop Nowait));
+  let d1 = Loop.default () in
+  let d2 = Loop.default () in
+  assert (Stdlib.compare d1 d2 = 0);
+  Loop.destroy d1;
+  assert (Stdlib.compare d1 d2 = 0);
+  assert (Stdlib.compare loop d1 <> 0);
+  expect_invalid_arg "stale default handle" (fun () -> ignore (Loop.now d2));
+  let d3 = Loop.default () in
+  assert (Stdlib.compare d1 d3 <> 0);
+  expect_invalid_arg "re-created default does not revive old handle" (fun () ->
+    ignore (Loop.now d1));
+  ignore (Loop.now d3);
+  [%expect
+    {|
+    destroy while running: Invalid_argument (Lev.Loop.destroy: cannot destroy loop while running)
+    double destroy: Invalid_argument (Lev.Loop: loop has been destroyed)
+    now after destroy: Invalid_argument (Lev.Loop: loop has been destroyed)
+    run after destroy: Invalid_argument (Lev.Loop: loop has been destroyed)
+    stale default handle: Invalid_argument (Lev.Loop: loop has been destroyed)
+    re-created default does not revive old handle: Invalid_argument (Lev.Loop: loop has been destroyed) |}]
+;;

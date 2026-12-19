@@ -828,6 +828,6 @@ let%expect_test "long polling - Stream.next after disconnect returns None" =
   [%expect
     {|
     first: Some 0
-    second: raised Response.Error (request sent while connection is dead)
+    second: None
     |}]
 ;;

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797693649073,
+  "lastUpdate": 1797694299008,
   "repoUrl": "https://github.com/ocaml/dune",
   "entries": {
     "Melange Benchmark": [
@@ -737235,6 +737235,35 @@ window.BENCHMARK_DATA = {
           {
             "name": "synthetic watch build time (warm, Linux)",
             "value": 3.7259596637866665,
+            "unit": "seconds"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "me@rgrinberg.com",
+            "name": "Rudi Grinberg",
+            "username": "rgrinberg"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d49a22bd9912b252721ca9b220660a4e4e8276a",
+          "message": "fix(lev): validate signal numbers, intervals, fds, embed backend, and stat paths (#18365)\n\nValidate inputs in `src/lev` stubs before passing them to libev (which\notherwise asserts/aborts or misbehaves):\n\n- Reject negative file descriptors in `lev_io_create`.\n- Reject negative `repeat` in `lev_timer_create` and negative `interval`\nin `lev_periodic_create_regular`.\n- Validate signal numbers in `lev_feed_signal`,\n`lev_loop_feed_signal_event`, and `lev_signal_create` via\n`lev_convert_signal` (`1 <= sig < LEV_NSIG`).\n- Reject non-embeddable loop backends in `lev_embed_create_automatic`\nand `lev_embed_create_manual`.\n- Reject embedded NUL bytes in `lev_stat_create` paths via\n`caml_string_is_c_safe`.\n- Add expect tests covering each validation case.\n\nSigned-off-by: Rudi Grinberg <me@rgrinberg.com>",
+          "timestamp": "2026-12-19T23:16:03+08:00",
+          "tree_id": "a413773bf441e0a91f05e068daf6fed714b42dc9",
+          "url": "https://github.com/ocaml/dune/commit/0d49a22bd9912b252721ca9b220660a4e4e8276a"
+        },
+        "date": 1797693819536,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "synthetic watch build time (warm, Linux)",
+            "value": 3.728411925173333,
             "unit": "seconds"
           }
         ]

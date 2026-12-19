@@ -298,14 +298,12 @@ struct
     { chan : Chan.t
     ; requests :
         ( Id.t
-          , [ `Cancelled
-            | `Pending of
-                [ `Completed of Response.t | `Connection_dead | `Cancelled | `Exn of exn ]
-                  Fiber.Ivar.t
-            ] )
+          , [ `Completed of Response.t | `Connection_dead | `Cancelled | `Exn of exn ]
+              Fiber.Ivar.t )
           Table.t
     ; initialize : Initialize.Request.t
     ; mutable next_id : int
+    ; mutable max_cancelled_poll_id : int
     ; mutable state : state
     ; handler : Handler_state.t
     ; on_preemptive_abort : Message.t -> unit Fiber.t
@@ -334,11 +332,7 @@ struct
     | Running ->
       t.state <- Terminated error;
       let ivars =
-        Table.fold t.requests ~init:[] ~f:(fun status acc ->
-          match status with
-          | `Cancelled -> acc
-          | `Pending ivar -> ivar :: acc)
-        |> ref
+        Table.fold t.requests ~init:[] ~f:(fun ivar acc -> ivar :: acc) |> ref
       in
       Table.clear t.requests;
       let next_ivar () =
@@ -403,6 +397,7 @@ struct
     { chan
     ; requests
     ; next_id = 0
+    ; max_cancelled_poll_id = -1
     ; initialize
     ; state = Running
     ; handler = Handler_state.create ()
@@ -424,7 +419,7 @@ struct
            ())
     | Running ->
       let ivar = Fiber.Ivar.create () in
-      (match Table.add conn.requests id (`Pending ivar) with
+      (match Table.add conn.requests id ivar with
        | Ok () -> ()
        | Error _ -> Code_error.raise "duplicate id" [ "id", Id.to_dyn id ]);
       Ok ivar
@@ -459,6 +454,22 @@ struct
       Id.make id
   ;;
 
+  let gen_poll_id t =
+    let n = t.next_id in
+    t.next_id <- n + 1;
+    let id = Sexp.List [ Atom "auto-poll"; Atom (Int.to_string n) ] in
+    n, Id.make id
+  ;;
+
+  let is_cancelled_poll_id t id =
+    match Id.to_sexp id with
+    | Sexp.List [ Atom "auto-poll"; Atom n ] ->
+      (match Int.of_string n with
+       | Some n -> n >= 0 && n <= t.max_cancelled_poll_id
+       | None -> false)
+    | _ -> false
+  ;;
+
   module Versioned = struct
     type ('a, 'b) request = ('a, 'b) Versioned_intf.Staged.request
     type 'a notification = 'a Versioned_intf.Staged.notification
@@ -486,11 +497,12 @@ struct
       `Completed res
   ;;
 
-  let cancel t id =
+  let cancel t n id =
     match Table.find t.requests id with
-    | None | Some `Cancelled -> Fiber.return ()
-    | Some (`Pending ivar) ->
-      Table.set t.requests id `Cancelled;
+    | None -> Fiber.return ()
+    | Some ivar ->
+      Table.remove t.requests id;
+      t.max_cancelled_poll_id <- Int.max t.max_cancelled_poll_id n;
       Fiber.Ivar.fill ivar `Cancelled
   ;;
 
@@ -535,7 +547,7 @@ struct
       ; cancel : Id.t Versioned.notification
       ; client : t
       ; id : Id.t
-      ; mutable pending_request_id : Id.t option
+      ; mutable pending_request_id : (int * Id.t) option
       ; mutable active : bool
       }
 
@@ -558,8 +570,8 @@ struct
        | Some _ ->
          Code_error.raise "Poll.next: previous Poll.next did not terminate yet" []
        | None -> ());
-      let id = gen_id t.client None in
-      t.pending_request_id <- Some id;
+      let n, id = gen_poll_id t.client in
+      t.pending_request_id <- Some (n, id);
       let+ res = request t.client id t.poll t.id in
       t.pending_request_id <- None;
       match res with
@@ -579,7 +591,7 @@ struct
       let notify () = notification t.client t.cancel t.id in
       match t.pending_request_id with
       | None -> notify ()
-      | Some id -> Fiber.fork_and_join_unit (fun () -> cancel t.client id) notify
+      | Some (n, id) -> Fiber.fork_and_join_unit (fun () -> cancel t.client n id) notify
     ;;
   end
 
@@ -724,17 +736,18 @@ struct
                write_packets_unit t [ Response (id, result) ])
         | Response (id, response) ->
           (match Table.find t.requests id with
-           | Some status ->
+           | Some ivar ->
              Table.remove t.requests id;
              if Id.equal id version_menu_id then Handler_state.mark_negotiated t.handler;
-             (match status with
-              | `Pending ivar -> Fiber.Ivar.fill ivar (`Completed response)
-              | `Cancelled -> Fiber.return ())
+             Fiber.Ivar.fill ivar (`Completed response)
            | None ->
-             terminate_with_error
-               t
-               "unexpected response"
-               [ "id", Id.to_dyn id; "response", Response.to_dyn response ]))
+             if is_cancelled_poll_id t id
+             then Fiber.return ()
+             else
+               terminate_with_error
+                 t
+                 "unexpected response"
+                 [ "id", Id.to_dyn id; "response", Response.to_dyn response ]))
     in
     let* () =
       terminate_on_error t ~where:"read_packets" (fun () ->

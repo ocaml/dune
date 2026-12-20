@@ -126,11 +126,18 @@ module Action = struct
     | Promote_files of string list
     | Promote_all
     | Refresh_pending_promotions of { notify_errors : bool }
+    | Refresh_server_info
     | Format
     | Runtest
     | Flush_file_watcher
     | Shutdown
     | Set_concurrency of int
+end
+
+module Workspace_command = struct
+  type t =
+    | Switch of Workspace_registry.Instance.t
+    | Refresh
 end
 
 module Toast = struct
@@ -264,30 +271,6 @@ module Async_queue = struct
   ;;
 end
 
-module Signal = struct
-  type t =
-    { mutable pending : bool
-    ; cond : unit Lwt_condition.t
-    }
-
-  let create () = { pending = false; cond = Lwt_condition.create () }
-
-  let trigger t =
-    t.pending <- true;
-    Lwt_condition.signal t.cond ()
-  ;;
-
-  let clear t = t.pending <- false
-
-  let rec wait t =
-    if t.pending
-    then (
-      t.pending <- false;
-      Lwt.return_unit)
-    else Lwt.bind (Lwt_condition.wait t.cond) (fun () -> wait t)
-  ;;
-end
-
 type t =
   { connection : Connection.t Lwd.var
   ; progress : progress_state Lwd.var
@@ -308,14 +291,10 @@ type t =
   ; actions : Action.t Async_queue.t
   ; rpc_health : Rpc_health.t Lwd.var
   ; server_info : Server_info.t option Lwd.var
-  ; server_info_refresh : Signal.t
   ; concurrency : int option Lwd.var
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
-  ; workspace_switches : Workspace_registry.Instance.t Async_queue.t
-  ; workspaces_refresh : Signal.t
-  ; open_locs : Lexbuf.Loc.t Async_queue.t
-  ; copy_requests : string Async_queue.t
+  ; workspace_commands : Workspace_command.t Async_queue.t
   }
 
 let create () =
@@ -338,14 +317,10 @@ let create () =
   ; actions = Async_queue.create ()
   ; rpc_health = Lwd.var Rpc_health.Unknown
   ; server_info = Lwd.var None
-  ; server_info_refresh = Signal.create ()
   ; concurrency = Lwd.var None
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
-  ; workspace_switches = Async_queue.create ()
-  ; workspaces_refresh = Signal.create ()
-  ; open_locs = Async_queue.create ()
-  ; copy_requests = Async_queue.create ()
+  ; workspace_commands = Async_queue.create ()
   }
 ;;
 
@@ -370,7 +345,7 @@ let enqueue_action t action =
   | Connected -> Async_queue.push t.actions action
   | Waiting _ | Disconnected ->
     (match (action : Action.t) with
-     | Refresh_pending_promotions { notify_errors = false } -> ()
+     | Refresh_pending_promotions { notify_errors = false } | Refresh_server_info -> ()
      | _ -> set_toast t Error "Not connected to Dune RPC server.")
 ;;
 
@@ -389,8 +364,6 @@ let set_server_info t info =
   then Lwd.set t.server_info info
 ;;
 
-let request_server_info_refresh t = Signal.trigger t.server_info_refresh
-let next_server_info_refresh t = Signal.wait t.server_info_refresh
 let concurrency t = Lwd.get t.concurrency
 let current_concurrency t = Lwd.peek t.concurrency
 
@@ -414,14 +387,8 @@ let current_workspace_root t = Lwd.peek t.workspace_root
 let set_workspace_root t root = Lwd.set t.workspace_root root
 let workspaces t = Lwd.get t.workspaces
 let set_workspaces t ws = Lwd.set t.workspaces ws
-let request_workspace_switch t inst = Async_queue.push t.workspace_switches inst
-let next_workspace_switch t = Async_queue.pop t.workspace_switches
-let request_workspaces_refresh t = Signal.trigger t.workspaces_refresh
-let next_workspaces_refresh t = Signal.wait t.workspaces_refresh
-let request_open_loc t loc = Async_queue.push t.open_locs loc
-let next_open_loc t = Async_queue.pop t.open_locs
-let request_copy t text = Async_queue.push t.copy_requests text
-let next_copy t = Async_queue.pop t.copy_requests
+let enqueue_workspace_command t cmd = Async_queue.push t.workspace_commands cmd
+let next_workspace_command t = Async_queue.pop t.workspace_commands
 
 let clear_live_session t =
   Lwd.set t.jobs Job_id_map.empty;
@@ -502,8 +469,7 @@ let clear_rpc_state t =
   Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
-  Async_queue.clear t.actions;
-  Signal.clear t.server_info_refresh
+  Async_queue.clear t.actions
 ;;
 
 let set_trace_path t trace_path =

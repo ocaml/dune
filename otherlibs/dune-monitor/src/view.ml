@@ -1,6 +1,13 @@
 open Import
 open Lwd_syntax
 
+module Effect = struct
+  type t =
+    | Quit
+    | Open_loc of Lexbuf.Loc.t
+    | Copy of string
+end
+
 let divider_attr = A.(fg red)
 let helper_attr = A.(fg yellow)
 let user_feedback_attr = A.(fg cyan)
@@ -222,36 +229,45 @@ module Diagnostics_view = struct
   module Collapse_state = struct
     type t =
       { default_hidden : bool
-      ; overrides : Diagnostic_id.Set.t
+      ; overrides : Diagnostic.t Diagnostic_id.Map.t
       }
 
-    let empty = { default_hidden = false; overrides = Diagnostic_id.Set.empty }
+    let empty = { default_hidden = false; overrides = Diagnostic_id.Map.empty }
 
-    let is_hidden t id =
-      if Diagnostic_id.Set.mem t.overrides id
-      then not t.default_hidden
-      else t.default_hidden
+    let is_override t (diag : Diagnostic.t) =
+      match Diagnostic_id.Map.find t.overrides diag.id with
+      | Some prev -> Stdlib.( == ) prev diag
+      | None -> false
     ;;
 
-    let toggle_one t id =
+    let is_hidden t diag =
+      if is_override t diag then not t.default_hidden else t.default_hidden
+    ;;
+
+    let toggle_one t (diag : Diagnostic.t) =
       let overrides =
-        if Diagnostic_id.Set.mem t.overrides id
-        then Diagnostic_id.Set.remove t.overrides id
-        else Diagnostic_id.Set.add t.overrides id
+        if is_override t diag
+        then Diagnostic_id.Map.remove t.overrides diag.id
+        else Diagnostic_id.Map.set t.overrides diag.id diag
       in
       { t with overrides }
     ;;
 
-    let expand_one t id = if is_hidden t id then toggle_one t id else t
+    let expand_one t diag = if is_hidden t diag then toggle_one t diag else t
 
     let toggle_all t =
-      { default_hidden = not t.default_hidden; overrides = Diagnostic_id.Set.empty }
+      { default_hidden = not t.default_hidden; overrides = Diagnostic_id.Map.empty }
     ;;
 
     let prune t active_ids =
-      if Diagnostic_id.Set.is_empty t.overrides
+      if Diagnostic_id.Map.is_empty t.overrides
       then t
-      else { t with overrides = Diagnostic_id.Set.inter t.overrides active_ids }
+      else
+        { t with
+          overrides =
+            Diagnostic_id.Map.filteri t.overrides ~f:(fun id _ ->
+              Diagnostic_id.Set.mem active_ids id)
+        }
     ;;
   end
 
@@ -314,12 +330,16 @@ module Diagnostics_view = struct
     else loc
   ;;
 
-  let make ~state ~term_size =
-    let collapse = ref Collapse_state.empty in
-    let collapse_version = Lwd.var 0 in
+  let make ~state ~term_size ~on_effect =
+    let collapse = Lwd.var Collapse_state.empty in
     let update_collapse f =
-      collapse := f !collapse;
-      Lwd.set collapse_version (Lwd.peek collapse_version + 1)
+      let active_ids =
+        List.fold_left
+          (Monitor_state.current_diagnostics state)
+          ~init:Diagnostic_id.Set.empty
+          ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id.Set.add acc d.id)
+      in
+      Lwd.set collapse (Collapse_state.prune (Lwd.peek collapse) active_ids |> f)
     in
     let hide_warnings = Lwd.var false in
     let filter = Filter_bar.create () in
@@ -332,13 +352,6 @@ module Diagnostics_view = struct
       and+ hide_warn = Lwd.get hide_warnings
       and+ filter_state = Filter_bar.state filter
       and+ { Drawing.Size.width = w; _ } = term_size in
-      let active_ids =
-        List.fold_left
-          diags
-          ~init:Diagnostic_id.Set.empty
-          ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id.Set.add acc d.id)
-      in
-      collapse := Collapse_state.prune !collapse active_ids;
       let after_warn =
         if hide_warn then List.filter diags ~f:(fun d -> not (is_warning d)) else diags
       in
@@ -372,13 +385,12 @@ module Diagnostics_view = struct
     in
     let image_and_offsets =
       let+ messages, hidden_warnings, query = message_images
-      and+ _ = Lwd.get collapse_version
+      and+ collapse_state = Lwd.get collapse
       and+ selected = Lwd.get selected_id
       and+ diff_state = Lwd.get diff_preview
       and+ promoted = Monitor_state.promoted_files state
       and+ workspace_root = Monitor_state.workspace_root state
       and+ { Drawing.Size.width = t_width; _ } = term_size in
-      let collapse_state = !collapse in
       match messages with
       | [] ->
         let msg =
@@ -408,7 +420,7 @@ module Diagnostics_view = struct
             ~init:(0, 0, Diagnostic_id.Map.empty, [])
             ~f:(fun (index, y, offsets, acc) ((diag : Diagnostic.t), msg) ->
               let id = diag.id in
-              let is_hidden = Collapse_state.is_hidden collapse_state id in
+              let is_hidden = Collapse_state.is_hidden collapse_state diag in
               let is_selected = Option.equal Diagnostic_id.equal selected (Some id) in
               let cursor =
                 if is_selected then I.string active_tab_attr ">" else I.empty
@@ -461,7 +473,7 @@ module Diagnostics_view = struct
               let toggle_start = if is_selected then 1 else 0 in
               let mouse_handler ~x ~y = function
                 | `Left when toggle_start <= x && x < toggle_start + 3 && y = 0 ->
-                  update_collapse (fun c -> Collapse_state.toggle_one c id);
+                  update_collapse (fun c -> Collapse_state.toggle_one c diag);
                   `Handled
                 | `Left when y = 0 ->
                   Lwd.set selected_id (Some id);
@@ -553,8 +565,8 @@ module Diagnostics_view = struct
                       |> I.vcat
                     in
                     Lwd.set diff_preview (Some (diag, diff_img));
-                    if Collapse_state.is_hidden !collapse diag.id
-                    then update_collapse (fun c -> Collapse_state.expand_one c diag.id);
+                    if Collapse_state.is_hidden (Lwd.peek collapse) diag
+                    then update_collapse (fun c -> Collapse_state.expand_one c diag);
                     `Handled)))
          | (`ASCII 'o' | `ASCII 'e'), _ ->
            (match selected () with
@@ -571,7 +583,7 @@ module Diagnostics_view = struct
                    Error
                    "Selected diagnostic has no source location."
                | Some loc ->
-                 Monitor_state.request_open_loc state (open_loc_for_diagnostic diag loc)));
+                 on_effect (Effect.Open_loc (open_loc_for_diagnostic diag loc))));
            `Handled
          | `ASCII 'y', _ ->
            (match selected () with
@@ -584,7 +596,7 @@ module Diagnostics_view = struct
               let text =
                 Drawing.pp_to_plain_string ~margin:max_int diag.message |> String.trim
               in
-              Monitor_state.request_copy state text;
+              on_effect (Effect.Copy text);
               Monitor_state.set_toast state Info "Copied diagnostic to clipboard.");
            `Handled
          | `ASCII 'Y', _ ->
@@ -602,7 +614,7 @@ module Diagnostics_view = struct
                    Error
                    "Selected diagnostic has no source location."
                | Some loc_s ->
-                 Monitor_state.request_copy state loc_s;
+                 on_effect (Effect.Copy loc_s);
                  Monitor_state.set_toast
                    state
                    Info
@@ -627,7 +639,7 @@ module Diagnostics_view = struct
            (match selected () with
             | None -> `Unhandled
             | Some diag ->
-              update_collapse (fun c -> Collapse_state.toggle_one c diag.id);
+              update_collapse (fun c -> Collapse_state.toggle_one c diag);
               `Handled)
          | key -> scroll_keyboard_handler sb key)
     in
@@ -1589,6 +1601,24 @@ module Modal = struct
       `Handled
   ;;
 
+  let clamp_index ~len idx = if len <= 0 then 0 else max 0 (min idx (len - 1))
+  let nth_clamped items idx = List.nth items (clamp_index ~len:(List.length items) idx)
+
+  let step_index ~len ~dir idx =
+    let cur = clamp_index ~len idx in
+    match dir with
+    | `Next -> (cur + 1) mod len
+    | `Prev -> (cur - 1 + len) mod len
+  ;;
+
+  let step_opt_index ~len ~dir = function
+    | Option.None ->
+      (match dir with
+       | `Next -> 0
+       | `Prev -> len - 1)
+    | Some i -> step_index ~len ~dir i
+  ;;
+
   let consume_mouse ~x:_ ~y:_ = function
     | `Left | `Middle | `Right | `Scroll _ -> `Handled
   ;;
@@ -1636,7 +1666,7 @@ module Modal = struct
         (let+ workspaces = Monitor_state.workspaces state
          and+ active_root = Monitor_state.workspace_root state in
          let n = List.length workspaces in
-         let sel = if n = 0 then 0 else max 0 (min selected (n - 1)) in
+         let sel = clamp_index ~len:n selected in
          let body_lines =
            match workspaces with
            | [] -> [ I.string dim_attr "No running Dune RPC instances found." ]
@@ -1673,35 +1703,32 @@ module Modal = struct
            | Workspaces { selected } -> selected
            | _ -> selected
          in
+         let move dir =
+           if n > 0
+           then
+             set
+               t
+               (Workspaces { selected = step_index ~len:n ~dir (current_selected ()) })
+         in
          let keyboard_handler : Ui.key -> Ui.may_handle = function
            | _, mods when has_ctrl_or_meta mods -> `Handled
            | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
              close t;
              `Handled
            | (`Arrow `Down | `ASCII 'j'), _ ->
-             let count = List.length workspaces in
-             if count > 0
-             then (
-               let cur = max 0 (min (current_selected ()) (count - 1)) in
-               set t (Workspaces { selected = (cur + 1) mod count }));
+             move `Next;
              `Handled
            | (`Arrow `Up | `ASCII 'k'), _ ->
-             let count = List.length workspaces in
-             if count > 0
-             then (
-               let cur = max 0 (min (current_selected ()) (count - 1)) in
-               set t (Workspaces { selected = (cur - 1 + count) mod count }));
+             move `Prev;
              `Handled
            | `ASCII 'r', _ ->
-             Monitor_state.request_workspaces_refresh state;
+             Monitor_state.enqueue_workspace_command state Refresh;
              `Handled
            | `Enter, _ ->
-             let count = List.length workspaces in
-             if count > 0
-             then (
-               let idx = max 0 (min (current_selected ()) (count - 1)) in
-               Option.iter (List.nth workspaces idx) ~f:(fun inst ->
-                 Monitor_state.request_workspace_switch state inst));
+             Option.iter
+               (nth_clamped workspaces (current_selected ()))
+               ~f:(fun inst ->
+                 Monitor_state.enqueue_workspace_command state (Switch inst));
              close t;
              `Handled
            | _ -> `Handled
@@ -1806,7 +1833,7 @@ module Modal = struct
              close t;
              `Handled
            | `ASCII 'r', _ ->
-             Monitor_state.request_server_info_refresh state;
+             Monitor_state.enqueue_action state Refresh_server_info;
              `Handled
            | _ -> `Handled
          in
@@ -1837,7 +1864,9 @@ module Modal = struct
         | Build_prompt { input; preset } -> input, preset
         | _ -> input, preset
       in
-      let select_preset idx =
+      let select_preset dir =
+        let _, cur_preset = current () in
+        let idx = step_opt_index ~len:(Array.length build_presets) ~dir cur_preset in
         set t (Build_prompt { input = build_presets.(idx); preset = Some idx })
       in
       let keyboard_handler : Ui.key -> Ui.may_handle = function
@@ -1853,24 +1882,10 @@ module Modal = struct
              Monitor_state.enqueue_action state (Build_targets targets);
              `Handled)
         | (`Tab | `Arrow `Down), mods when not (has_ctrl_or_meta mods) ->
-          let _, cur_preset = current () in
-          let n = Array.length build_presets in
-          let next =
-            match cur_preset with
-            | None -> 0
-            | Some i -> (i + 1) mod n
-          in
-          select_preset next;
+          select_preset `Next;
           `Handled
         | `Arrow `Up, mods when not (has_ctrl_or_meta mods) ->
-          let _, cur_preset = current () in
-          let n = Array.length build_presets in
-          let next =
-            match cur_preset with
-            | None -> n - 1
-            | Some i -> (i - 1 + n) mod n
-          in
-          select_preset next;
+          select_preset `Prev;
           `Handled
         | key ->
           let text, _ = current () in
@@ -1887,7 +1902,7 @@ module Modal = struct
          and+ { Drawing.Size.height; _ } = term_size in
          let module Pending = Dune_rpc.Private.Pending_promotion in
          let n = List.length promotions in
-         let sel = if n = 0 then 0 else max 0 (min selected (n - 1)) in
+         let sel = clamp_index ~len:n selected in
          let selected_source =
            Option.map (List.nth promotions sel) ~f:(fun (p : Pending.t) -> p.source)
          in
@@ -1932,7 +1947,15 @@ module Modal = struct
          in
          let selected_item () =
            let cur, _ = current () in
-           List.nth promotions (max 0 (min cur (n - 1)))
+           nth_clamped promotions cur
+         in
+         let move dir =
+           if n > 0
+           then (
+             let cur, _ = current () in
+             set
+               t
+               (Promotions { selected = step_index ~len:n ~dir cur; diff_preview = None }))
          in
          let keyboard_handler : Ui.key -> Ui.may_handle = function
            | _, mods when has_ctrl_or_meta mods -> `Handled
@@ -1940,18 +1963,10 @@ module Modal = struct
              close t;
              `Handled
            | (`Arrow `Down | `ASCII 'j'), _ ->
-             if n > 0
-             then (
-               let cur, _ = current () in
-               let cur = max 0 (min cur (n - 1)) in
-               set t (Promotions { selected = (cur + 1) mod n; diff_preview = None }));
+             move `Next;
              `Handled
            | (`Arrow `Up | `ASCII 'k'), _ ->
-             if n > 0
-             then (
-               let cur, _ = current () in
-               let cur = max 0 (min cur (n - 1)) in
-               set t (Promotions { selected = (cur - 1 + n) mod n; diff_preview = None }));
+             move `Prev;
              `Handled
            | `ASCII 'd', _ ->
              (match selected_item () with
@@ -1995,14 +2010,14 @@ module Modal = struct
   ;;
 end
 
-let document ~state ~term_size ~on_quit =
+let document ~state ~term_size ~on_effect =
   let modal = Modal.create () in
   let toggle_help () =
     match Modal.peek modal with
     | Help -> Modal.close modal
     | _ -> Modal.open_ modal Help
   in
-  let diagnostics_view = Diagnostics_view.make ~state ~term_size in
+  let diagnostics_view = Diagnostics_view.make ~state ~term_size ~on_effect in
   let jobs_view = Jobs_view.make ~state ~term_size in
   let trace_view = Trace_view.make ~state ~term_size in
   let builds_view = Builds_view.make ~state ~term_size in
@@ -2034,7 +2049,7 @@ let document ~state ~term_size ~on_quit =
       (match key with
        | _, mods when has_ctrl_or_meta mods -> `Unhandled
        | `ASCII 'q', _ ->
-         on_quit ();
+         on_effect Quit;
          `Handled
        | `ASCII '?', _ ->
          toggle_help ();
@@ -2073,7 +2088,7 @@ let document ~state ~term_size ~on_quit =
          Monitor_state.enqueue_action state Flush_file_watcher;
          `Handled
        | `ASCII 'I', _ ->
-         Monitor_state.request_server_info_refresh state;
+         Monitor_state.enqueue_action state Refresh_server_info;
          Modal.open_ modal Server_info;
          `Handled
        | `ASCII '+', _ ->
@@ -2095,7 +2110,7 @@ let document ~state ~term_size ~on_quit =
             else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
          `Handled
        | `ASCII 'W', _ ->
-         Monitor_state.request_workspaces_refresh state;
+         Monitor_state.enqueue_workspace_command state Refresh;
          Modal.open_ modal (Workspaces { selected = 0 });
          `Handled
        | `ASCII 'v', _ ->

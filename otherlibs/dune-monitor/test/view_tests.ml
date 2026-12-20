@@ -49,6 +49,7 @@ let show_action = function
   | Promote_all -> "promote_all"
   | Refresh_pending_promotions { notify_errors } ->
     Printf.sprintf "refresh:%b" notify_errors
+  | Refresh_server_info -> "refresh_server_info"
   | Format -> "format"
   | Runtest -> "runtest"
   | Flush_file_watcher -> "flush"
@@ -56,12 +57,25 @@ let show_action = function
   | Set_concurrency n -> Printf.sprintf "Set_concurrency(%d)" n
 ;;
 
-let with_view_at_size term_size f =
+let next_workspace_switch state =
+  let rec loop () =
+    match Lwt_main.run (Monitor_state.next_workspace_command state) with
+    | Switch inst -> inst
+    | Refresh -> loop ()
+  in
+  loop ()
+;;
+
+let with_view_at_size_effects term_size f =
   let state = Monitor_state.create () in
   let quit_called = ref false in
+  let open_locs = Queue.create () in
+  let copies = Queue.create () in
   let doc =
-    View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
-      quit_called := true)
+    View.document ~state ~term_size:(Lwd.get term_size) ~on_effect:(function
+      | Quit -> quit_called := true
+      | Open_loc loc -> Queue.push open_locs loc
+      | Copy text -> Queue.push copies text)
   in
   let root = Lwd.observe doc in
   let renderer = Renderer.make () in
@@ -71,17 +85,33 @@ let with_view_at_size term_size f =
   in
   Fun.protect
     ~finally:(fun () -> Lwd.quick_release root)
-    (fun () -> f ~state ~renderer ~sample ~quit_called)
+    (fun () -> f ~state ~renderer ~sample ~quit_called ~open_locs ~copies)
+;;
+
+let with_view_at_size term_size f =
+  with_view_at_size_effects
+    term_size
+    (fun ~state ~renderer ~sample ~quit_called ~open_locs:_ ~copies:_ ->
+       f ~state ~renderer ~sample ~quit_called)
+;;
+
+let with_view_effects ~size f =
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair size) in
+  with_view_at_size_effects
+    term_size
+    (fun ~state ~renderer ~sample ~quit_called ~open_locs ~copies ->
+       let lines () =
+         List.map (sample ()) ~f:String.trim
+         |> List.filter ~f:(fun s -> not (String.is_empty s))
+       in
+       f ~state ~renderer ~sample:lines ~quit_called ~open_locs ~copies)
 ;;
 
 let with_view ~size f =
-  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair size) in
-  with_view_at_size term_size (fun ~state ~renderer ~sample ~quit_called ->
-    let lines () =
-      List.map (sample ()) ~f:String.trim
-      |> List.filter ~f:(fun s -> not (String.is_empty s))
-    in
-    f ~state ~renderer ~sample:lines ~quit_called)
+  with_view_effects
+    ~size
+    (fun ~state ~renderer ~sample ~quit_called ~open_locs:_ ~copies:_ ->
+       f ~state ~renderer ~sample ~quit_called)
 ;;
 
 let type_utf_8 renderer text =
@@ -410,8 +440,9 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
   let term_size = Lwd.var { Dune_monitor.Drawing.Size.width = 80; height = 24 } in
   let quit_called = ref false in
   let doc =
-    View.document ~state ~term_size:(Lwd.get term_size) ~on_quit:(fun () ->
-      quit_called := true)
+    View.document ~state ~term_size:(Lwd.get term_size) ~on_effect:(function
+      | Quit -> quit_called := true
+      | Open_loc _ | Copy _ -> ())
   in
   let root = Lwd.observe doc in
   let trace_root = Lwd.observe (Monitor_state.trace_events state) in
@@ -1071,7 +1102,7 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
     press_char renderer 'j';
     ignore (sample ());
     press renderer `Enter;
-    let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
+    let chosen = next_workspace_switch state in
     printfn
       "switched to: %s (pid %d)"
       (Path.External.to_string chosen.root)
@@ -1114,28 +1145,30 @@ let%expect_test "editor command builder and o/e diagnostic keybindings" =
   show_cmd "hx colon" "hx" (make_loc "lib/baz.ml" 15);
   show_cmd "no line" "vim" (make_loc "src/foo.ml" 0);
   show_cmd "empty fname" "vim" (make_loc "" 5);
-  with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
-    Monitor_state.set_connection state Connected;
-    let d_noloc = make_diag 1 "No loc error" in
-    let d_loc : Dune_rpc.Private.Diagnostic.t =
-      { (make_diag 2 "Located error") with loc = Some (make_loc "src/main.ml" 19) }
-    in
-    ignore (Monitor_state.apply_diagnostics state [ Add d_noloc; Add d_loc ]);
-    ignore (sample ());
-    (* Pressing o without selection shows error toast *)
-    press_char renderer 'o';
-    let lines1 = sample () in
-    printfn "toast without selection: %b" (has_text lines1 "Select a diagnostic");
-    (* Select d_noloc and press o -> no source location toast *)
-    press_char renderer 'n';
-    press_char renderer 'o';
-    let lines2 = sample () in
-    printfn "toast without loc: %b" (has_text lines2 "no source location");
-    (* Select d_loc and press e -> queues loc *)
-    press_char renderer 'n';
-    press_char renderer 'e';
-    let queued = Lwt_main.run (Monitor_state.next_open_loc state) in
-    printfn "queued loc: %s:%d" queued.start.pos_fname queued.start.pos_lnum);
+  with_view_effects
+    ~size:(80, 14)
+    (fun ~state ~renderer ~sample ~quit_called:_ ~open_locs ~copies:_ ->
+       Monitor_state.set_connection state Connected;
+       let d_noloc = make_diag 1 "No loc error" in
+       let d_loc : Dune_rpc.Private.Diagnostic.t =
+         { (make_diag 2 "Located error") with loc = Some (make_loc "src/main.ml" 19) }
+       in
+       ignore (Monitor_state.apply_diagnostics state [ Add d_noloc; Add d_loc ]);
+       ignore (sample ());
+       (* Pressing o without selection shows error toast *)
+       press_char renderer 'o';
+       let lines1 = sample () in
+       printfn "toast without selection: %b" (has_text lines1 "Select a diagnostic");
+       (* Select d_noloc and press o -> no source location toast *)
+       press_char renderer 'n';
+       press_char renderer 'o';
+       let lines2 = sample () in
+       printfn "toast without loc: %b" (has_text lines2 "no source location");
+       (* Select d_loc and press e -> queues loc *)
+       press_char renderer 'n';
+       press_char renderer 'e';
+       let queued = Queue.pop_exn open_locs in
+       printfn "queued loc: %s:%d" queued.start.pos_fname queued.start.pos_lnum);
   [%expect
     {|
     visual wins: nvim
@@ -1500,7 +1533,7 @@ let%expect_test "workspace switcher clamps selection on shrink and captures mous
     ignore (sample ());
     press renderer `Enter;
     ignore (sample ());
-    let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
+    let chosen = next_workspace_switch state in
     printfn "chosen after shrink+k: %s" (Path.External.to_string chosen.root);
     (* Open Workspace_switcher and click [?] button at (1, 0) *)
     press_char renderer 'W';
@@ -1688,9 +1721,10 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
     press_char renderer 'I';
     let modal_lines = sample () in
     let refresh_queued () =
-      let p = Monitor_state.next_server_info_refresh state in
+      let p = Monitor_state.next_action state in
       match Lwt.state p with
-      | Lwt.Return () -> true
+      | Lwt.Return Refresh_server_info -> true
+      | Lwt.Return _ -> false
       | Lwt.Sleep | Lwt.Fail _ ->
         Lwt.cancel p;
         false
@@ -2011,93 +2045,90 @@ let%expect_test "jobs tab Enter recovers from stale selected_id after eviction o
     first action expanded after reset: true |}]
 ;;
 
-let try_next_copy state =
-  let p = Monitor_state.next_copy state in
-  match Lwt.state p with
-  | Lwt.Return s -> Some s
-  | Lwt.Sleep ->
-    Lwt.cancel p;
-    None
-  | Lwt.Fail exn -> raise exn
-;;
-
 let%expect_test "y and Y copy diagnostic text and location via clipboard" =
-  with_view ~size:(96, 18) (fun ~state ~renderer ~sample ~quit_called:_ ->
-    let next_copy_str () = try_next_copy state |> Option.value ~default:"<none>" in
-    Monitor_state.set_connection state Connected;
-    let d_noloc = make_diag 1 "  No loc error\n  second line  \n" in
-    let d_blank : Dune_rpc.Private.Diagnostic.t =
-      { (make_diag 2 "Blank fname") with loc = Some (make_loc "   " 5) }
-    in
-    let loc_with_col : Lexbuf.Loc.t =
-      let pos =
-        { Lexing.pos_fname = "src/main.ml"; pos_lnum = 12; pos_bol = 10; pos_cnum = 13 }
-      in
-      { Lexbuf.Loc.start = pos; stop = pos }
-    in
-    let d_loc : Dune_rpc.Private.Diagnostic.t =
-      { (make_diag 3 "Type mismatch\nexpected int") with loc = Some loc_with_col }
-    in
-    ignore (Monitor_state.apply_diagnostics state [ Add d_noloc; Add d_blank; Add d_loc ]);
-    ignore (sample ());
-    (* Unselected: y and Y show error toast and queue nothing *)
-    press_char renderer 'y';
-    printfn
-      "unselected y toast=%b copy=%s"
-      (has_text (sample ()) "Select a diagnostic with 'n' first to copy.")
-      (next_copy_str ());
-    Monitor_state.clear_toast state;
-    ignore (sample ());
-    press_char renderer 'Y';
-    printfn
-      "unselected Y toast=%b copy=%s"
-      (has_text (sample ()) "Select a diagnostic with 'n' first to copy.")
-      (next_copy_str ());
-    Monitor_state.clear_toast state;
-    (* Select d_noloc *)
-    press_char renderer 'n';
-    ignore (sample ());
-    (* Ctrl/Meta modifiers do not trigger copy *)
-    ignore (Renderer.dispatch_key renderer (`ASCII 'y', [ `Ctrl ]));
-    ignore (Renderer.dispatch_key renderer (`ASCII 'Y', [ `Meta ]));
-    printfn "ctrl/meta ignored copy=%s" (next_copy_str ());
-    (* y copies trimmed plain text *)
-    press_char renderer 'y';
-    printfn
-      "d_noloc y toast=%b copy=%S"
-      (has_text (sample ()) "Copied diagnostic to clipboard.")
-      (next_copy_str ());
-    (* Y on loc-less diagnostic shows error toast *)
-    press_char renderer 'Y';
-    printfn
-      "d_noloc Y toast=%b copy=%s"
-      (has_text (sample ()) "Selected diagnostic has no source location.")
-      (next_copy_str ());
-    (* Select d_blank (whitespace filename) -> Y also shows no source location *)
-    press_char renderer 'n';
-    ignore (sample ());
-    press_char renderer 'Y';
-    printfn
-      "d_blank Y toast=%b copy=%s"
-      (has_text (sample ()) "Selected diagnostic has no source location.")
-      (next_copy_str ());
-    (* Select d_loc -> y copies text, Y (including Shift) copies file:line:col *)
-    press_char renderer 'n';
-    ignore (sample ());
-    press_char renderer 'y';
-    printfn
-      "d_loc y toast=%b copy=%S"
-      (has_text (sample ()) "Copied diagnostic to clipboard.")
-      (next_copy_str ());
-    ignore (Renderer.dispatch_key renderer (`ASCII 'Y', [ `Shift ]));
-    printfn
-      "d_loc Y toast=%b copy=%s"
-      (has_text (sample ()) "Copied src/main.ml:12:4 to clipboard.")
-      (next_copy_str ());
-    (* Help screen documents 'y'/'Y' copy *)
-    press_char renderer '?';
-    let help_lines = sample () in
-    printfn "help documents y/Y copy: %b" (has_text help_lines "'y'/'Y' copy"));
+  with_view_effects
+    ~size:(96, 18)
+    (fun ~state ~renderer ~sample ~quit_called:_ ~open_locs:_ ~copies ->
+       let next_copy_str () = Queue.pop copies |> Option.value ~default:"<none>" in
+       Monitor_state.set_connection state Connected;
+       let d_noloc = make_diag 1 "  No loc error\n  second line  \n" in
+       let d_blank : Dune_rpc.Private.Diagnostic.t =
+         { (make_diag 2 "Blank fname") with loc = Some (make_loc "   " 5) }
+       in
+       let loc_with_col : Lexbuf.Loc.t =
+         let pos =
+           { Lexing.pos_fname = "src/main.ml"
+           ; pos_lnum = 12
+           ; pos_bol = 10
+           ; pos_cnum = 13
+           }
+         in
+         { Lexbuf.Loc.start = pos; stop = pos }
+       in
+       let d_loc : Dune_rpc.Private.Diagnostic.t =
+         { (make_diag 3 "Type mismatch\nexpected int") with loc = Some loc_with_col }
+       in
+       ignore
+         (Monitor_state.apply_diagnostics state [ Add d_noloc; Add d_blank; Add d_loc ]);
+       ignore (sample ());
+       (* Unselected: y and Y show error toast and queue nothing *)
+       press_char renderer 'y';
+       printfn
+         "unselected y toast=%b copy=%s"
+         (has_text (sample ()) "Select a diagnostic with 'n' first to copy.")
+         (next_copy_str ());
+       Monitor_state.clear_toast state;
+       ignore (sample ());
+       press_char renderer 'Y';
+       printfn
+         "unselected Y toast=%b copy=%s"
+         (has_text (sample ()) "Select a diagnostic with 'n' first to copy.")
+         (next_copy_str ());
+       Monitor_state.clear_toast state;
+       (* Select d_noloc *)
+       press_char renderer 'n';
+       ignore (sample ());
+       (* Ctrl/Meta modifiers do not trigger copy *)
+       ignore (Renderer.dispatch_key renderer (`ASCII 'y', [ `Ctrl ]));
+       ignore (Renderer.dispatch_key renderer (`ASCII 'Y', [ `Meta ]));
+       printfn "ctrl/meta ignored copy=%s" (next_copy_str ());
+       (* y copies trimmed plain text *)
+       press_char renderer 'y';
+       printfn
+         "d_noloc y toast=%b copy=%S"
+         (has_text (sample ()) "Copied diagnostic to clipboard.")
+         (next_copy_str ());
+       (* Y on loc-less diagnostic shows error toast *)
+       press_char renderer 'Y';
+       printfn
+         "d_noloc Y toast=%b copy=%s"
+         (has_text (sample ()) "Selected diagnostic has no source location.")
+         (next_copy_str ());
+       (* Select d_blank (whitespace filename) -> Y also shows no source location *)
+       press_char renderer 'n';
+       ignore (sample ());
+       press_char renderer 'Y';
+       printfn
+         "d_blank Y toast=%b copy=%s"
+         (has_text (sample ()) "Selected diagnostic has no source location.")
+         (next_copy_str ());
+       (* Select d_loc -> y copies text, Y (including Shift) copies file:line:col *)
+       press_char renderer 'n';
+       ignore (sample ());
+       press_char renderer 'y';
+       printfn
+         "d_loc y toast=%b copy=%S"
+         (has_text (sample ()) "Copied diagnostic to clipboard.")
+         (next_copy_str ());
+       ignore (Renderer.dispatch_key renderer (`ASCII 'Y', [ `Shift ]));
+       printfn
+         "d_loc Y toast=%b copy=%s"
+         (has_text (sample ()) "Copied src/main.ml:12:4 to clipboard.")
+         (next_copy_str ());
+       (* Help screen documents 'y'/'Y' copy *)
+       press_char renderer '?';
+       let help_lines = sample () in
+       printfn "help documents y/Y copy: %b" (has_text help_lines "'y'/'Y' copy"));
   [%expect
     {|
     unselected y toast=true copy=<none>
@@ -2246,48 +2277,52 @@ let%expect_test "pressing o on promotable diagnostic jumps to first diff line wh
     let promo : Dune_rpc.Private.Diagnostic.Promotion.t =
       { in_source = src; in_build = dst }
     in
-    with_view ~size:(80, 14) (fun ~state ~renderer ~sample ~quit_called:_ ->
-      Monitor_state.set_connection state Connected;
-      let explicit_pos =
-        { Lexing.pos_fname = src; pos_lnum = 10; pos_bol = 100; pos_cnum = 102 }
-      in
-      let col_pos = { Lexing.pos_fname = src; pos_lnum = 1; pos_bol = 0; pos_cnum = 3 } in
-      let d_default : Dune_rpc.Private.Diagnostic.t =
-        { (make_diag 1 "Default loc promo") with
-          loc = Some (make_loc src 1)
-        ; promotion = [ promo ]
-        }
-      in
-      let d_explicit : Dune_rpc.Private.Diagnostic.t =
-        { (make_diag 2 "Explicit loc promo") with
-          loc = Some { Lexbuf.Loc.start = explicit_pos; stop = explicit_pos }
-        ; promotion = [ promo ]
-        }
-      in
-      let d_col : Dune_rpc.Private.Diagnostic.t =
-        { (make_diag 3 "Explicit col promo") with
-          loc = Some { Lexbuf.Loc.start = col_pos; stop = col_pos }
-        ; promotion = [ promo ]
-        }
-      in
-      ignore
-        (Monitor_state.apply_diagnostics
-           state
-           [ Add d_default; Add d_explicit; Add d_col ]);
-      ignore (sample ());
-      let open_next label =
-        press_char renderer 'n';
-        press_char renderer 'o';
-        let loc = Lwt_main.run (Monitor_state.next_open_loc state) in
-        printfn
-          "%s: line=%d col=%d"
-          label
-          loc.start.pos_lnum
-          (loc.start.pos_cnum - loc.start.pos_bol)
-      in
-      open_next "default 1:0";
-      open_next "explicit 10:2";
-      open_next "explicit 1:3"));
+    with_view_effects
+      ~size:(80, 14)
+      (fun ~state ~renderer ~sample ~quit_called:_ ~open_locs ~copies:_ ->
+         Monitor_state.set_connection state Connected;
+         let explicit_pos =
+           { Lexing.pos_fname = src; pos_lnum = 10; pos_bol = 100; pos_cnum = 102 }
+         in
+         let col_pos =
+           { Lexing.pos_fname = src; pos_lnum = 1; pos_bol = 0; pos_cnum = 3 }
+         in
+         let d_default : Dune_rpc.Private.Diagnostic.t =
+           { (make_diag 1 "Default loc promo") with
+             loc = Some (make_loc src 1)
+           ; promotion = [ promo ]
+           }
+         in
+         let d_explicit : Dune_rpc.Private.Diagnostic.t =
+           { (make_diag 2 "Explicit loc promo") with
+             loc = Some { Lexbuf.Loc.start = explicit_pos; stop = explicit_pos }
+           ; promotion = [ promo ]
+           }
+         in
+         let d_col : Dune_rpc.Private.Diagnostic.t =
+           { (make_diag 3 "Explicit col promo") with
+             loc = Some { Lexbuf.Loc.start = col_pos; stop = col_pos }
+           ; promotion = [ promo ]
+           }
+         in
+         ignore
+           (Monitor_state.apply_diagnostics
+              state
+              [ Add d_default; Add d_explicit; Add d_col ]);
+         ignore (sample ());
+         let open_next label =
+           press_char renderer 'n';
+           press_char renderer 'o';
+           let loc = Queue.pop_exn open_locs in
+           printfn
+             "%s: line=%d col=%d"
+             label
+             loc.start.pos_lnum
+             (loc.start.pos_cnum - loc.start.pos_bol)
+         in
+         open_next "default 1:0";
+         open_next "explicit 10:2";
+         open_next "explicit 1:3"));
   [%expect
     {|
     default 1:0: line=4 col=0

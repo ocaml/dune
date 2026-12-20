@@ -16,8 +16,8 @@ let make ~(spec : Dune_lang.Link_flags.Spec.t) ~(default : _ Dune_lang.Link_flag
   let f name x standard =
     Action_builder.memoize ~cutoff:(List.equal String.equal) name (eval x ~standard)
   in
-  { Dune_lang.Link_flags.link_flags = f "link flags" spec.link_flags default.link_flags
-  ; link_flags_cxx = f "link flags cxx" spec.link_flags_cxx default.link_flags_cxx
+  { Dune_lang.Link_flags.link_flags = f "link flags" spec default.link_flags
+  ; link_flags_cxx = f "link flags cxx" spec default.link_flags_cxx
   }
 ;;
 

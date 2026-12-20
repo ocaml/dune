@@ -437,9 +437,7 @@ let tool_group_package (group : Workspace.Tool_group.t) =
 let tool_group_up_to_date group (lock_dir : t) =
   let+ package = tool_group_package group in
   match
-    Package_universe.up_to_date
-      (Package_name.Map.singleton package.name package)
-      ~dependency_hash:(Option.map ~f:snd lock_dir.dependency_hash)
+    Package_universe.up_to_date (Package_name.Map.singleton package.name package) lock_dir
   with
   | `Valid -> true
   | `Invalid -> false

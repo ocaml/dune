@@ -1116,7 +1116,7 @@ type missing_dependency =
 (* [validate_packages packages] returns
    [Error (`Missing_dependencies missing_dependencies)] where
    [missing_dependencies] is a non-empty list with an element for each package
-   dependency which doesn't have a corresponding entry in [packages]. *)
+   dependency absent from both the lock directory and the workspace. *)
 let validate_packages ~local_packages packages =
   let missing_dependencies =
     Packages.to_pkg_list packages
@@ -1143,6 +1143,16 @@ let self_contained { packages; _ } =
       List.for_all pkg.depends ~f:(fun { Conditional.value; _ } ->
         List.for_all value ~f:(fun { Dependency.name; _ } ->
           Package_name.Map.mem packages name || Package_name.equal name Dune_dep.name))))
+;;
+
+let dependency_hash packages ~local_packages =
+  let referenced_packages =
+    Packages.to_pkg_list packages
+    |> List.concat_map ~f:(fun (pkg : Pkg.t) ->
+      List.concat_map pkg.depends ~f:(fun choice -> choice.value))
+    |> Package_name.Set.of_list_map ~f:(fun (dep : Dependency.t) -> dep.name)
+  in
+  Local_package.dependency_hash local_packages ~referenced_packages
 ;;
 
 let create_latest_version
@@ -1174,8 +1184,7 @@ let create_latest_version
      |> Code_error.raise "Invalid package table");
   let version = Syntax.greatest_supported_version_exn Dune_lang.Pkg.syntax in
   let dependency_hash =
-    Local_package.non_local_dependencies local_packages
-    |> Local_package.Dependency_hash.of_dependency_formula
+    dependency_hash packages ~local_packages
     |> Option.map ~f:(fun dependency_hash -> Loc.none, dependency_hash)
   in
   let complete, used =

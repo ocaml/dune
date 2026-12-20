@@ -55,11 +55,11 @@ module Dependency_hash = struct
     let+ local_packages =
       Pkg.Pkg_common.find_local_packages |> Memo.run >>| Package_name.Map.values
     in
-    let hash =
-      Local_package.non_local_dependencies local_packages
-      |> Local_package.Dependency_hash.of_dependency_formula
-    in
-    match hash with
+    match
+      Local_package.dependency_hash
+        local_packages
+        ~referenced_packages:Package_name.Set.empty
+    with
     | None -> User_error.raise [ Pp.text "No non-local dependencies" ]
     | Some dependency_hash ->
       print_endline (Local_package.Dependency_hash.to_string dependency_hash)
@@ -74,8 +74,8 @@ module Dependency_hash = struct
 
   let info =
     let doc =
-      "Print the hash of the project's non-local dependencies such as what would appear \
-       in the \"dependency_hash\" field of a a lock.dune file."
+      "Print the hash of the project's non-local dependencies. A lock directory whose \
+       packages depend on workspace packages records a different hash."
     in
     Cmd.info "dependency-hash" ~doc
   ;;

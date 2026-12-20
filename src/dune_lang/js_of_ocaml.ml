@@ -148,15 +148,10 @@ module Flags = struct
   ;;
 
   let make ~spec ~default ~eval =
-    let module Proj = struct
-      type proj = { proj : 'a. 'a t -> 'a }
-    end
-    in
-    let f { Proj.proj } = eval (proj spec) ~standard:(proj default) in
-    let build_runtime = f { proj = build_runtime }
-    and compile = f { proj = compile }
-    and link = f { proj = link } in
-    { build_runtime; compile; link }
+    { build_runtime = eval spec.build_runtime ~standard:default.build_runtime
+    ; compile = eval spec.compile ~standard:default.compile
+    ; link = eval spec.link ~standard:default.link
+    }
   ;;
 
   let dump ~mode t =

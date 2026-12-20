@@ -75,6 +75,7 @@ module Session = struct
   module State = struct
     type t =
       | Closed
+      | Closing of unit Fiber.Ivar.t
       | Open of
           { out_buf : Io_buffer.t
           ; in_buf : Io_buffer.t
@@ -93,6 +94,11 @@ module Session = struct
     }
 
   let create fd =
+    if Fd.is_closed fd
+    then
+      Code_error.raise
+        "Csexp_rpc.Session.create called on closed fd"
+        [ "fd", Fd.to_dyn fd ];
     let id = Id.gen () in
     Dune_trace.emit Rpc (fun () -> Dune_trace.Event.Rpc.session ~id:(Id.to_int id) `Start);
     let state =
@@ -119,7 +125,7 @@ module Session = struct
 
   let is_closed t =
     match t.state with
-    | Closed -> true
+    | Closed | Closing _ -> true
     | Open _ -> false
   ;;
 
@@ -127,9 +133,17 @@ module Session = struct
     let* () = Fiber.return () in
     match t.state with
     | Closed -> Fiber.return ()
+    | Closing closed -> Fiber.Ivar.read closed
     | Open { fd; _ } ->
-      t.state <- Closed;
-      Async_io.close fd
+      let closed = Fiber.Ivar.create () in
+      t.state <- Closing closed;
+      Fiber.finalize
+        (fun () -> Async_io.close fd)
+        ~finally:(fun () ->
+          (match t.state with
+           | Closing _ -> t.state <- Closed
+           | Open _ | Closed -> Code_error.raise "expected Closing session state" []);
+          Fiber.Ivar.fill closed ())
   ;;
 
   module Lexer = Csexp.Parser.Lexer
@@ -145,7 +159,7 @@ module Session = struct
   let read t =
     let* () = Fiber.return () in
     match t.state with
-    | Closed ->
+    | Closed | Closing _ ->
       emit_packet_read t ~success:true ~error:None;
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
@@ -265,6 +279,10 @@ module Session = struct
       let pos = Io_buffer.pos out_buf in
       let len = Io_buffer.length out_buf in
       match write fd bytes pos len with
+      | written when written <= 0 ->
+        Code_error.raise
+          "Csexp_rpc.Session.write: non-positive write"
+          [ "written", Dyn.int written; "len", Dyn.int len ]
       | written ->
         Io_buffer.read out_buf written;
         csexp_write_loop t fd out_buf
@@ -284,7 +302,7 @@ module Session = struct
     Dune_trace.emit Rpc (fun () ->
       Dune_trace.Event.Rpc.packet_write ~id:(Id.to_int t.id) ~count:(List.length sexps));
     match t.state with
-    | Closed -> Fiber.return (Error `Closed)
+    | Closed | Closing _ -> Fiber.return (Error `Closed)
     | Open { fd; out_buf; write_mutex; _ } ->
       Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
         if is_closed t
@@ -309,6 +327,7 @@ module Session = struct
     Dune_trace.emit Rpc (fun () -> Dune_trace.Event.Rpc.close ~id:(Id.to_int t.id));
     match t.state with
     | Closed -> Fiber.return ()
+    | Closing closed -> Fiber.Ivar.read closed
     | Open { fd; _ } ->
       (try
          (* TODO this hack is temporary until we get rid of dune rpc init *)

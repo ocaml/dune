@@ -229,36 +229,45 @@ module Diagnostics_view = struct
   module Collapse_state = struct
     type t =
       { default_hidden : bool
-      ; overrides : Diagnostic_id.Set.t
+      ; overrides : Diagnostic.t Diagnostic_id.Map.t
       }
 
-    let empty = { default_hidden = false; overrides = Diagnostic_id.Set.empty }
+    let empty = { default_hidden = false; overrides = Diagnostic_id.Map.empty }
 
-    let is_hidden t id =
-      if Diagnostic_id.Set.mem t.overrides id
-      then not t.default_hidden
-      else t.default_hidden
+    let is_override t (diag : Diagnostic.t) =
+      match Diagnostic_id.Map.find t.overrides diag.id with
+      | Some prev -> Stdlib.( == ) prev diag
+      | None -> false
     ;;
 
-    let toggle_one t id =
+    let is_hidden t diag =
+      if is_override t diag then not t.default_hidden else t.default_hidden
+    ;;
+
+    let toggle_one t (diag : Diagnostic.t) =
       let overrides =
-        if Diagnostic_id.Set.mem t.overrides id
-        then Diagnostic_id.Set.remove t.overrides id
-        else Diagnostic_id.Set.add t.overrides id
+        if is_override t diag
+        then Diagnostic_id.Map.remove t.overrides diag.id
+        else Diagnostic_id.Map.set t.overrides diag.id diag
       in
       { t with overrides }
     ;;
 
-    let expand_one t id = if is_hidden t id then toggle_one t id else t
+    let expand_one t diag = if is_hidden t diag then toggle_one t diag else t
 
     let toggle_all t =
-      { default_hidden = not t.default_hidden; overrides = Diagnostic_id.Set.empty }
+      { default_hidden = not t.default_hidden; overrides = Diagnostic_id.Map.empty }
     ;;
 
     let prune t active_ids =
-      if Diagnostic_id.Set.is_empty t.overrides
+      if Diagnostic_id.Map.is_empty t.overrides
       then t
-      else { t with overrides = Diagnostic_id.Set.inter t.overrides active_ids }
+      else
+        { t with
+          overrides =
+            Diagnostic_id.Map.filteri t.overrides ~f:(fun id _ ->
+              Diagnostic_id.Set.mem active_ids id)
+        }
     ;;
   end
 
@@ -322,11 +331,15 @@ module Diagnostics_view = struct
   ;;
 
   let make ~state ~term_size ~on_effect =
-    let collapse = ref Collapse_state.empty in
-    let collapse_version = Lwd.var 0 in
+    let collapse = Lwd.var Collapse_state.empty in
     let update_collapse f =
-      collapse := f !collapse;
-      Lwd.set collapse_version (Lwd.peek collapse_version + 1)
+      let active_ids =
+        List.fold_left
+          (Monitor_state.current_diagnostics state)
+          ~init:Diagnostic_id.Set.empty
+          ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id.Set.add acc d.id)
+      in
+      Lwd.set collapse (Collapse_state.prune (Lwd.peek collapse) active_ids |> f)
     in
     let hide_warnings = Lwd.var false in
     let filter = Filter_bar.create () in
@@ -339,13 +352,6 @@ module Diagnostics_view = struct
       and+ hide_warn = Lwd.get hide_warnings
       and+ filter_state = Filter_bar.state filter
       and+ { Drawing.Size.width = w; _ } = term_size in
-      let active_ids =
-        List.fold_left
-          diags
-          ~init:Diagnostic_id.Set.empty
-          ~f:(fun acc (d : Diagnostic.t) -> Diagnostic_id.Set.add acc d.id)
-      in
-      collapse := Collapse_state.prune !collapse active_ids;
       let after_warn =
         if hide_warn then List.filter diags ~f:(fun d -> not (is_warning d)) else diags
       in
@@ -379,13 +385,12 @@ module Diagnostics_view = struct
     in
     let image_and_offsets =
       let+ messages, hidden_warnings, query = message_images
-      and+ _ = Lwd.get collapse_version
+      and+ collapse_state = Lwd.get collapse
       and+ selected = Lwd.get selected_id
       and+ diff_state = Lwd.get diff_preview
       and+ promoted = Monitor_state.promoted_files state
       and+ workspace_root = Monitor_state.workspace_root state
       and+ { Drawing.Size.width = t_width; _ } = term_size in
-      let collapse_state = !collapse in
       match messages with
       | [] ->
         let msg =
@@ -415,7 +420,7 @@ module Diagnostics_view = struct
             ~init:(0, 0, Diagnostic_id.Map.empty, [])
             ~f:(fun (index, y, offsets, acc) ((diag : Diagnostic.t), msg) ->
               let id = diag.id in
-              let is_hidden = Collapse_state.is_hidden collapse_state id in
+              let is_hidden = Collapse_state.is_hidden collapse_state diag in
               let is_selected = Option.equal Diagnostic_id.equal selected (Some id) in
               let cursor =
                 if is_selected then I.string active_tab_attr ">" else I.empty
@@ -468,7 +473,7 @@ module Diagnostics_view = struct
               let toggle_start = if is_selected then 1 else 0 in
               let mouse_handler ~x ~y = function
                 | `Left when toggle_start <= x && x < toggle_start + 3 && y = 0 ->
-                  update_collapse (fun c -> Collapse_state.toggle_one c id);
+                  update_collapse (fun c -> Collapse_state.toggle_one c diag);
                   `Handled
                 | `Left when y = 0 ->
                   Lwd.set selected_id (Some id);
@@ -560,8 +565,8 @@ module Diagnostics_view = struct
                       |> I.vcat
                     in
                     Lwd.set diff_preview (Some (diag, diff_img));
-                    if Collapse_state.is_hidden !collapse diag.id
-                    then update_collapse (fun c -> Collapse_state.expand_one c diag.id);
+                    if Collapse_state.is_hidden (Lwd.peek collapse) diag
+                    then update_collapse (fun c -> Collapse_state.expand_one c diag);
                     `Handled)))
          | (`ASCII 'o' | `ASCII 'e'), _ ->
            (match selected () with
@@ -634,7 +639,7 @@ module Diagnostics_view = struct
            (match selected () with
             | None -> `Unhandled
             | Some diag ->
-              update_collapse (fun c -> Collapse_state.toggle_one c diag.id);
+              update_collapse (fun c -> Collapse_state.toggle_one c diag);
               `Handled)
          | key -> scroll_keyboard_handler sb key)
     in

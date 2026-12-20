@@ -77,11 +77,6 @@ let all { files; dirs } =
   Path.Build.Array.Set.to_list files @ Path.Build.Array.Set.to_list dirs
 ;;
 
-let iter { files; dirs } ~file ~dir =
-  Path.Build.Array.Set.iter files ~f:file;
-  Path.Build.Array.Set.iter dirs ~f:dir
-;;
-
 module Validated = struct
   (* CR-soon amokhov: Represent these path sets more efficiently, e.g., by a map from the
      parent directory to the corresponding [Filename.Set.t] so that [target_names_in_dir]
@@ -448,13 +443,6 @@ module Produced = struct
 
   let mem_dir t name = Option.is_some (find_dir t name)
 
-  let exists { contents; root = _ } ~f =
-    let rec aux { files; subdirs } =
-      Filename.Array.Map.exists files ~f || Filename.Array.Map.exists subdirs ~f:aux
-    in
-    aux contents
-  ;;
-
   let all_files_seq { contents; root = _ } =
     let rec aux path { files; subdirs } =
       Seq.append
@@ -586,7 +574,6 @@ module Produced = struct
   (* The odd type of [d] and [f] is due to the fact that [map_with_errors]
      is used for a variety of things, not all "map-like". *)
   let map_with_errors_fiber
-        ?(d : (Path.Build.t -> (unit, 'e) result) option)
         ~(f : Path.Build.t -> ('b, 'e) result Fiber.t)
         { root; contents }
     =
@@ -629,17 +616,8 @@ module Produced = struct
       Filename.Array.Map.of_sorted_list_exn (List.rev subdirs)
     and aux path { files; subdirs } =
       let* files = map_files path files in
-      let* subdirs = map_subdirs path subdirs in
-      let* () =
-        match d with
-        | None -> Fiber.return ()
-        | Some f_dir ->
-          Fiber.return
-            (match f_dir path with
-             | Ok () -> ()
-             | Error error -> errors := (path, error) :: !errors)
-      in
-      Fiber.return { files; subdirs }
+      let+ subdirs = map_subdirs path subdirs in
+      { files; subdirs }
     in
     let+ contents = aux root contents in
     let result = { root; contents } in

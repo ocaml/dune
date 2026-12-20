@@ -426,7 +426,7 @@ let%expect_test "cancel armed timer does not stop watcher on caller thread" =
     | _ -> assert false
   in
   let watcher = Lev.Timer.create ~after:timer.after ignore in
-  timer.watcher <- Some watcher;
+  timer.state <- Armed watcher;
   Lev.Timer.start watcher resources.loop;
   let res =
     Fiber.run

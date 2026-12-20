@@ -12,6 +12,10 @@
 
 open Import
 
+(** The last cached rule digest and its outputs for [file], if still
+    recorded. This neither builds the file nor validates the rule. *)
+val producer : Path.Build.t -> (Digest.t * Digest.t Targets.Produced.t) option
+
 (** Check if the workspace-local cache contains up-to-date results for a rule
     using the information stored in the rule database. *)
 val lookup

@@ -89,6 +89,30 @@ module Database = struct
   ;;
 end
 
+let producer file =
+  let open Option.O in
+  let t = Workspace_cache.rule_cache () in
+  let* { siblings; generation; _ } = Path.Build.Table.find t.digests file in
+  let valid path = Workspace_cache.Rule_cache.is_generation_valid t path ~generation in
+  let head = Targets.Produced.head siblings in
+  (* After a rule splits, a sibling can outlive the old head. Directory
+     targets have no digest of their own; subtree invalidation covers them. *)
+  let owns_head =
+    Path.Build.equal file head
+    || (valid head
+        &&
+        match Path.Build.Table.find t.digests head with
+        | Some entry ->
+          phys_equal entry.siblings siblings && entry.generation = generation
+        | None -> Targets.Produced.mem_dir siblings head)
+  in
+  if valid file && owns_head
+  then
+    let+ entry = Database.get head in
+    entry.rule_digest, siblings
+  else None
+;;
+
 let store ~targets ~head_target ~rule_digest ~dynamic_deps_stages ~targets_digest =
   Database.set head_target { rule_digest; dynamic_deps_stages; targets_digest } targets
 ;;

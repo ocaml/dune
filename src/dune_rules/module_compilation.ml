@@ -192,224 +192,295 @@ let melange_args (cctx : Compilation_context.t) (cm_kind : Lib_mode.Cm_kind.t) m
     :: mel_package_name
 ;;
 
+module Cm_files = struct
+  type t =
+    { src : Path.t
+    ; dst : Path.Build.t
+    ; obj : Path.Build.t option
+    ; cmt : Path.Build.t option
+    ; cms : Path.Build.t option
+    }
+
+  let make cctx m ~cm_kind ~src =
+    let ml_kind = Lib_mode.Cm_kind.source cm_kind in
+    let obj_dir = Compilation_context.obj_dir cctx in
+    let ocaml = Compilation_context.ocaml cctx in
+    let dst = Obj_dir.Module.cm_file_exn obj_dir m ~kind:cm_kind in
+    let obj =
+      match cm_kind with
+      | Ocaml Cmx -> Obj_dir.Module.o_file obj_dir m ~ext_obj:ocaml.lib_config.ext_obj
+      | Ocaml (Cmi | Cmo) | Melange _ -> None
+    in
+    let cmt =
+      match cm_kind with
+      | Ocaml Cmx -> None
+      | Ocaml (Cmi | Cmo) | Melange _ ->
+        if Compilation_context.bin_annot cctx
+        then Obj_dir.Module.cmt_file obj_dir m ~cm_kind ~ml_kind
+        else None
+    in
+    let cms =
+      match cm_kind with
+      | Ocaml Cmx | Melange _ -> None
+      | Ocaml (Cmi | Cmo) ->
+        if Compilation_context.bin_annot_cms cctx && Ocaml_config.ox ocaml.ocaml_config
+        then Obj_dir.Module.cms_file obj_dir m ~cm_kind ~ml_kind
+        else None
+    in
+    { src; dst; obj; cmt; cms }
+  ;;
+
+  let targets ~obj_dir ~cm_kind ~declare_cmi m { src = _; dst; obj; cmt; cms } =
+    let targets = dst :: List.filter_opt [ obj; cmt; cms ] in
+    match cm_kind with
+    | (Lib_mode.Cm_kind.Ocaml Cmo | Melange Cmj) when declare_cmi ->
+      let cmi_kind = Lib_mode.Cm_kind.cmi cm_kind in
+      Obj_dir.Module.cm_file_exn obj_dir m ~kind:cmi_kind :: targets
+    | Ocaml (Cmi | Cmo | Cmx) | Melange (Cmi | Cmj) -> targets
+  ;;
+end
+
+let cm_action
+      cctx
+      ~force_write_cmi
+      ~precompiled_cmi
+      ~cm_kind
+      ~compiler
+      ~rule_dir
+      { Cm_files.src; dst; obj = _; cmt; cms }
+      m
+  =
+  let sctx = Compilation_context.super_context cctx in
+  let dir = Compilation_context.dir cctx in
+  let obj_dir = Compilation_context.obj_dir cctx in
+  let ctx = Super_context.context sctx in
+  let mode = Lib_mode.of_cm_kind cm_kind in
+  let ocaml = Compilation_context.ocaml cctx in
+  let sandbox =
+    match Module.kind m with
+    | Root ->
+      (* Prevent local modules from shadowing modules referenced by the root. *)
+      Sandbox_config.needs_sandboxing
+    | _ -> Compilation_context.sandbox cctx
+  in
+  let ml_kind = Lib_mode.Cm_kind.source cm_kind in
+  let original = Module.source_without_pp m ~ml_kind in
+  let extra_args : _ Command.Args.t =
+    if precompiled_cmi
+    then
+      (* CR-someday Alizter: We should use the correct precompiled cmi here.
+         Currently, we don't have easy access to it. *)
+      As [ "-intf-suffix"; Filename.Extension.Or_empty.to_string (Path.extension src) ]
+    else (
+      match cm_kind with
+      (* Without an mli, ocamlc owns the cmi; native compilation reads it. *)
+      | (Ocaml Cmo | Melange Cmj)
+        when (not (Module.has m ~ml_kind:Intf)) && Module.kind m <> Impl_vmodule ->
+        if force_write_cmi
+        then As [ "-intf-suffix"; ".dummy-ignore-mli" ]
+        else Command.Args.empty
+      | Ocaml (Cmo | Cmx) | Melange Cmj ->
+        force_read_cmi ~obj_dir ~version:ocaml.version ~cm_kind ~src m
+      | Ocaml Cmi | Melange Cmi -> Command.Args.empty)
+  in
+  let opaque = Compilation_context.opaque cctx in
+  let other_cm_files =
+    let dep_graph = Ml_kind.Dict.get (Compilation_context.dep_graphs cctx) ml_kind in
+    let module_deps = Dep_graph.deps_of dep_graph m in
+    let cms_cmt_dependency = Compilation_context.cms_cmt_dependency cctx in
+    let bin_annot = Compilation_context.bin_annot cctx in
+    let bin_annot_cms = Compilation_context.bin_annot_cms cctx in
+    let is_ox = Ocaml_config.ox ocaml.ocaml_config in
+    Action_builder.dyn_paths_unit
+      (Action_builder.map
+         module_deps
+         ~f:
+           (other_cm_files
+              ~opaque
+              ~cm_kind
+              ~obj_dir
+              ~cms_cmt_dependency
+              ~bin_annot
+              ~bin_annot_cms
+              ~is_ox))
+  in
+  let cmt_args =
+    match cmt with
+    | None -> Command.Args.empty
+    | Some _ ->
+      let annots =
+        [ "-bin-annot" ]
+        @
+        if Version.supports_bin_annot_occurrences ocaml.version
+        then [ "-bin-annot-occurrences" ]
+        else []
+      in
+      Command.Args.As annots
+  in
+  let cms_args =
+    match cms with
+    | None -> Command.Args.empty
+    | Some _ -> Command.Args.As [ "-bin-annot-cms" ]
+  in
+  let opaque_arg : _ Command.Args.t =
+    let intf_only = cm_kind = Ocaml Cmi && not (Module.has m ~ml_kind:Impl) in
+    if opaque || (intf_only && Ocaml.Version.supports_opaque_for_mli ocaml.version)
+    then A "-opaque"
+    else Command.Args.empty
+  in
+  let flags =
+    let flags = Ocaml_flags.get (Compilation_context.flags cctx) mode in
+    match cm_kind with
+    | Ocaml _ -> Command.Args.dyn flags
+    | Melange cm_kind ->
+      (let open Action_builder.O in
+       let* flags = flags in
+       let+ stdlib_deps =
+         if List.mem flags "-nostdlib" ~equal:String.equal
+         then Action_builder.return Dep.Set.empty
+         else
+           Melange_binary.stdlib_deps
+             sctx
+             ~loc:(Compilation_context.loc cctx)
+             ~dir
+             ~cm_kind
+           |> Action_builder.of_memo
+       in
+       flags, stdlib_deps)
+      |> Action_builder.dyn_deps
+      |> Command.Args.dyn
+  in
+  let pp_flags, sandbox =
+    match Module.pp_flags m with
+    | None -> Command.Args.empty, sandbox
+    | Some (pp, sandbox') -> Command.Args.dyn pp, Sandbox_config.inter sandbox sandbox'
+  in
+  let opens =
+    let modules = Compilation_context.modules cctx in
+    opens modules m
+  in
+  let obj_dirs =
+    Obj_dir.all_obj_dirs obj_dir ~mode
+    |> List.concat_map ~f:(fun p -> [ Command.Args.A "-I"; Path (Path.build p) ])
+  in
+  let open Action_builder.O in
+  other_cm_files
+  >>> Command.run'
+        ~dir:(Path.build (Context.build_dir ctx))
+        ~sandbox
+        ~env:
+          (match mode with
+           | Melange -> Ocaml_runtime_env.melange sctx ~dir
+           | Ocaml _ -> Ocaml_runtime_env.toolchain sctx ~dir:rule_dir Env.empty)
+        ~forbid_action_runner:true
+        compiler
+        [ flags
+        ; pp_flags
+        ; cmt_args
+        ; cms_args
+        ; Command.Args.S obj_dirs
+        ; Lib_mode.Cm_kind.Map.get (Compilation_context.includes cctx) cm_kind
+        ; extra_args
+        ; as_parameter_arg m
+        ; as_argument_for cctx m
+        ; parameters cctx
+        ; S (melange_args cctx cm_kind m)
+        ; A "-no-alias-deps"
+        ; opaque_arg
+        ; opens
+        ; A "-o"
+        ; Path (Path.build dst)
+        ; A "-c"
+        ; Command.Ml_kind.flag ml_kind
+        ; Dep src
+        ; (* We add a hidden dependency on the original, pre-PPX source
+             file, which the compiler wants to find to display error
+             location snippets. *)
+          Hidden_deps (Dep.Set.of_files (Option.to_list original))
+        ]
+;;
+
 let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
   if force_write_cmi && precompiled_cmi
   then Code_error.raise "force_write_cmi and precompiled_cmi are mutually exclusive" [];
   let sctx = Compilation_context.super_context cctx in
   let dir = Compilation_context.dir cctx in
   let obj_dir = Compilation_context.obj_dir cctx in
-  let ctx = Super_context.context sctx in
-  let mode = Lib_mode.of_cm_kind cm_kind in
-  let sandbox =
-    match Module.kind m with
-    | Root ->
-      (* This is need to guarantee that no local modules shadow the modules
-         referenced by the root module *)
-      Sandbox_config.needs_sandboxing
-    | _ -> Compilation_context.sandbox cctx
-  in
   let ocaml = Compilation_context.ocaml cctx in
   let* compiler =
-    match mode with
+    match Lib_mode.of_cm_kind cm_kind with
     | Melange ->
       let loc = Compilation_context.loc cctx in
       let+ melc = Melange_binary.melc sctx ~loc ~dir in
       Some melc
     | Ocaml mode ->
       Memo.return
-        (let compiler = Ocaml_toolchain.compiler ocaml mode in
-         (* TODO one day remove this silly optimization *)
-         match compiler with
-         | Ok _ as s -> Some s
+        (match Ocaml_toolchain.compiler ocaml mode with
+         | Ok _ as compiler -> Some compiler
          | Error _ -> None)
   in
-  (let open Option.O in
-   let* compiler = compiler in
-   let ml_kind = Lib_mode.Cm_kind.source cm_kind in
-   let+ src = Module.file m ~ml_kind in
-   let original = Module.source_without_pp m ~ml_kind in
-   let dst = Obj_dir.Module.cm_file_exn obj_dir m ~kind:cm_kind in
-   let obj =
-     Obj_dir.Module.obj_file obj_dir m ~kind:(Ocaml Cmx) ~ext:ocaml.lib_config.ext_obj
-   in
-   let open Memo.O in
-   let* (extra_args : _ Command.Args.t) =
-     if precompiled_cmi
-     then
-       (* CR-someday Alizter: We should use the correct precompiled cmi here.
-          Currently, we don't have easy access to it. *)
-       Memo.return
-         (Command.Args.As
-            [ "-intf-suffix"; Filename.Extension.Or_empty.to_string (Path.extension src) ])
-     else (
-       (* If we're compiling an implementation, then the cmi is present *)
-       match cm_kind with
-       (* If there is no mli, [ocamlY -c file.ml] produces both the .cmY and
-          .cmi. We choose to use ocamlc to produce the cmi and to produce the
-          cmx we have to wait to avoid race conditions. *)
-       | (Ocaml Cmo | Melange Cmj)
-         when (not (Module.has m ~ml_kind:Intf)) && Module.kind m <> Impl_vmodule ->
-         if force_write_cmi
-         then Memo.return (Command.Args.As [ "-intf-suffix"; ".dummy-ignore-mli" ])
-         else
-           let+ () = copy_interface ~dir ~obj_dir ~sctx ~cm_kind m in
-           let cmi_kind = Lib_mode.Cm_kind.cmi cm_kind in
-           Command.Args.Hidden_targets
-             [ Obj_dir.Module.cm_file_exn obj_dir m ~kind:cmi_kind ]
-       | Ocaml (Cmo | Cmx) | Melange Cmj ->
-         Memo.return (force_read_cmi ~obj_dir ~version:ocaml.version ~cm_kind ~src m)
-       | Ocaml Cmi | Melange Cmi ->
-         let+ () = copy_interface ~dir ~obj_dir ~sctx ~cm_kind m in
-         Command.Args.empty)
-   in
-   let other_targets =
-     match cm_kind with
-     | Ocaml (Cmi | Cmo) | Melange (Cmi | Cmj) -> Command.Args.empty
-     | Ocaml Cmx -> Hidden_targets [ obj ]
-   in
-   let opaque = Compilation_context.opaque cctx in
-   let other_cm_files =
-     let dep_graph = Ml_kind.Dict.get (Compilation_context.dep_graphs cctx) ml_kind in
-     let module_deps = Dep_graph.deps_of dep_graph m in
-     let cms_cmt_dependency = Compilation_context.cms_cmt_dependency cctx in
-     let bin_annot = Compilation_context.bin_annot cctx in
-     let bin_annot_cms = Compilation_context.bin_annot_cms cctx in
-     let is_ox = Ocaml_config.ox ocaml.ocaml_config in
-     Action_builder.dyn_paths_unit
-       (Action_builder.map
-          module_deps
-          ~f:
-            (other_cm_files
-               ~opaque
-               ~cm_kind
-               ~obj_dir
-               ~cms_cmt_dependency
-               ~bin_annot
-               ~bin_annot_cms
-               ~is_ox))
-   in
-   let cmt_args =
-     match cm_kind with
-     | Ocaml Cmx -> Command.Args.empty
-     | Ocaml (Cmi | Cmo) | Melange (Cmi | Cmj) ->
-       if Compilation_context.bin_annot cctx
-       then (
-         let fn =
-           Option.value_exn (Obj_dir.Module.cmt_file obj_dir m ~cm_kind ~ml_kind)
-         in
-         let annots =
-           [ "-bin-annot" ]
-           @
-           if Version.supports_bin_annot_occurrences ocaml.version
-           then [ "-bin-annot-occurrences" ]
-           else []
-         in
-         S [ Hidden_targets [ fn ]; As annots ])
-       else Command.Args.empty
-   in
-   let cms_args =
-     match cm_kind with
-     | Ocaml Cmx | Melange _ -> Command.Args.empty
-     | Ocaml (Cmi | Cmo) ->
-       if Compilation_context.bin_annot_cms cctx && Ocaml_config.ox ocaml.ocaml_config
-       then (
-         match Obj_dir.Module.cms_file obj_dir m ~cm_kind ~ml_kind with
-         | None -> Command.Args.empty
-         | Some fn -> S [ Hidden_targets [ fn ]; As [ "-bin-annot-cms" ] ])
-       else Command.Args.empty
-   in
-   let opaque_arg : _ Command.Args.t =
-     let intf_only = cm_kind = Ocaml Cmi && not (Module.has m ~ml_kind:Impl) in
-     if opaque || (intf_only && Ocaml.Version.supports_opaque_for_mli ocaml.version)
-     then A "-opaque"
-     else Command.Args.empty
-   in
-   let flags =
-     let flags = Ocaml_flags.get (Compilation_context.flags cctx) mode in
-     match cm_kind with
-     | Ocaml _ -> Command.Args.dyn flags
-     | Melange cm_kind ->
-       (let open Action_builder.O in
-        let* flags = flags in
-        let+ stdlib_deps =
-          if List.mem flags "-nostdlib" ~equal:String.equal
-          then Action_builder.return Dep.Set.empty
-          else
-            Melange_binary.stdlib_deps
-              sctx
-              ~loc:(Compilation_context.loc cctx)
-              ~dir
-              ~cm_kind
-            |> Action_builder.of_memo
-        in
-        flags, stdlib_deps)
-       |> Action_builder.dyn_deps
-       |> Command.Args.dyn
-   in
-   let pp_flags, sandbox =
-     match Module.pp_flags m with
-     | None -> Command.Args.empty, sandbox
-     | Some (pp, sandbox') -> Command.Args.dyn pp, Sandbox_config.inter sandbox sandbox'
-   in
-   let opens =
-     let modules = Compilation_context.modules cctx in
-     opens modules m
-   in
-   let obj_dirs =
-     Obj_dir.all_obj_dirs obj_dir ~mode
-     |> List.concat_map ~f:(fun p -> [ Command.Args.A "-I"; Path (Path.build p) ])
-   in
-   let can_go_in_shared_cache = cm_kind_can_go_in_shared_cache cm_kind in
-   let rule_dir =
-     let dune_version =
-       Compilation_context.scope cctx |> Scope.project |> Dune_project.dune_version
-     in
-     (* TODO DUNE4 get rid of the old behavior *)
-     if dune_version >= (3, 7) then dir else Context.build_dir ctx
-   in
-   add_rule
-     ~can_go_in_shared_cache
-     sctx
-     ~dir:rule_dir
-     ?loc:(Compilation_context.loc cctx)
-     (let open Action_builder.With_targets.O in
-      Action_builder.with_no_targets other_cm_files
-      >>> Command.run
-            ~dir:(Path.build (Context.build_dir ctx))
-            ~sandbox
-            ~env:
-              (match mode with
-               | Melange -> Ocaml_runtime_env.melange sctx ~dir
-               | Ocaml _ -> Ocaml_runtime_env.toolchain sctx ~dir:rule_dir Env.empty)
-            ~forbid_action_runner:true
-            compiler
-            [ flags
-            ; pp_flags
-            ; cmt_args
-            ; cms_args
-            ; Command.Args.S obj_dirs
-            ; Command.Args.as_any
-                (Lib_mode.Cm_kind.Map.get (Compilation_context.includes cctx) cm_kind)
-            ; extra_args
-            ; as_parameter_arg m
-            ; as_argument_for cctx m
-            ; parameters cctx
-            ; S (melange_args cctx cm_kind m)
-            ; A "-no-alias-deps"
-            ; opaque_arg
-            ; opens
-            ; A "-o"
-            ; Target dst
-            ; A "-c"
-            ; Command.Ml_kind.flag ml_kind
-            ; Dep src
-            ; (* We add a hidden dependency on the original, pre-PPX source
-                 file, which the compiler wants to find to display error
-                 location snippets. *)
-              Hidden_deps (Dep.Set.of_files (Option.to_list original))
-            ; other_targets
-            ]))
-  |> Memo.Option.iter ~f:Fun.id
+  match compiler, Module.file m ~ml_kind:(Lib_mode.Cm_kind.source cm_kind) with
+  | None, _ | _, None -> Memo.return ()
+  | Some compiler, Some src ->
+    let files = Cm_files.make cctx m ~cm_kind ~src in
+    let declare_cmi =
+      if precompiled_cmi
+      then false
+      else (
+        match cm_kind with
+        | Ocaml Cmi | Melange Cmi -> true
+        | Ocaml Cmx -> false
+        | Ocaml Cmo | Melange Cmj ->
+          (not force_write_cmi)
+          && (not (Module.has m ~ml_kind:Intf))
+          && Module.kind m <> Impl_vmodule)
+    in
+    let* () =
+      Memo.when_ declare_cmi (fun () -> copy_interface ~dir ~obj_dir ~sctx ~cm_kind m)
+    in
+    let rule_dir =
+      let dune_version =
+        Compilation_context.scope cctx |> Scope.project |> Dune_project.dune_version
+      in
+      (* TODO DUNE4 get rid of the old behavior *)
+      if dune_version >= (3, 7)
+      then dir
+      else Context.build_dir (Super_context.context sctx)
+    in
+    let build =
+      match cm_kind with
+      | Ocaml _ ->
+        let open Action_builder.O in
+        (* Construct the compiler action only when the rule is evaluated. *)
+        let* () = Action_builder.return () in
+        cm_action
+          cctx
+          ~force_write_cmi
+          ~precompiled_cmi
+          ~cm_kind
+          ~compiler
+          ~rule_dir
+          files
+          m
+      | Melange _ ->
+        cm_action
+          cctx
+          ~force_write_cmi
+          ~precompiled_cmi
+          ~cm_kind
+          ~compiler
+          ~rule_dir
+          files
+          m
+    in
+    let file_targets = Cm_files.targets ~obj_dir ~cm_kind ~declare_cmi m files in
+    let can_go_in_shared_cache = cm_kind_can_go_in_shared_cache cm_kind in
+    add_rule
+      ~can_go_in_shared_cache
+      sctx
+      ~dir:rule_dir
+      ?loc:(Compilation_context.loc cctx)
+      (Action_builder.with_file_targets build ~file_targets)
 ;;
 
 let build_module_rules ?(force_write_cmi = false) ?(precompiled_cmi = false) cctx m =

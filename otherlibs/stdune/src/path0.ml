@@ -390,28 +390,6 @@ module Local_gen = struct
 
   let reach = Reach.reach
 
-  module Prefix = struct
-    type _ t =
-      { len : int
-      ; path : string
-      ; path_slash : string
-      }
-
-    let make p =
-      if is_root p then Code_error.raise "Path.Local.Prefix.make" [ "path", to_dyn p ];
-      { len = String.length p; path = p; path_slash = p ^ "/" }
-    ;;
-
-    let drop t p =
-      let len = String.length p in
-      if len = t.len && p = t.path
-      then Some root
-      else String.drop_prefix p ~prefix:t.path_slash
-    ;;
-
-    let invalid = { len = -1; path = "/"; path_slash = "/" }
-  end
-
   let split_first_component t =
     if is_root t
     then None
@@ -467,20 +445,9 @@ module Make_root (Root : sig
 struct
   type w = Root.w
 
-  include (
-    Local_gen :
-      module type of Local_gen
-      with type 'a t := 'a Local_gen.t
-      with module Prefix := Local_gen.Prefix)
+  include (Local_gen : module type of Local_gen with type 'a t := 'a Local_gen.t)
 
   type nonrec t = w Local_gen.t
-
-  module Prefix = struct
-    open Local_gen
-    include (Prefix : module type of Prefix with type 'a t := 'a Prefix.t)
-
-    type t = w Prefix.t
-  end
 
   include (
     Comparator.Operators (struct
@@ -499,6 +466,28 @@ module Local = struct
   include Make_root (Unspecified)
 
   let of_local t = t
+
+  module Prefix = struct
+    type t =
+      { len : int
+      ; path : string
+      ; path_slash : string
+      }
+
+    let make p =
+      if is_root p then Code_error.raise "Path.Local.Prefix.make" [ "path", to_dyn p ];
+      { len = String.length p; path = p; path_slash = p ^ "/" }
+    ;;
+
+    let drop t p =
+      let len = String.length p in
+      if Int.equal len t.len && String.equal p t.path
+      then Some root
+      else String.drop_prefix p ~prefix:t.path_slash
+    ;;
+
+    let invalid = { len = -1; path = "/"; path_slash = "/" }
+  end
 end
 
 module Source = struct

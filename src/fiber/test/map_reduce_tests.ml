@@ -1,11 +1,6 @@
 open Stdune
 open Fiber.O
-
-module Scheduler = struct
-  let t = Test_scheduler.create ()
-  let run f = Test_scheduler.run t f
-  let yield () = Test_scheduler.yield t
-end
+module Scheduler = Common.Scheduler
 
 let map_reduce_variants () =
   [ ( "seq"

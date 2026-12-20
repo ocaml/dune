@@ -2120,16 +2120,51 @@ let%expect_test "duplicate rule target conflict" =
     Build foo failed
     [ "Add"
     ; [ [ "id"; "0" ]
-      ; [ "message"
-        ; [ "Verbatim"
-          ; "Error: Multiple rules generated for _build/default/foo:\n\
-             - dune:6\n\
-             - dune:2\n\
-             "
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "54" ]
+              ; [ "pos_cnum"; "54" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "6" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "74" ]
+              ; [ "pos_cnum"; "105" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "8" ]
+              ]
+            ]
           ]
         ]
+      ; [ "message"
+        ; [ "Verbatim"; "Multiple rules generated for _build/default/foo.\n\
+                         " ]
+        ]
       ; [ "promotion"; [] ]
-      ; [ "related"; [] ]
+      ; [ "related"
+        ; [ [ [ "loc"
+              ; [ [ "start"
+                  ; [ [ "pos_bol"; "1" ]
+                    ; [ "pos_cnum"; "1" ]
+                    ; [ "pos_fname"; "$CWD/dune" ]
+                    ; [ "pos_lnum"; "2" ]
+                    ]
+                  ]
+                ; [ "stop"
+                  ; [ [ "pos_bol"; "21" ]
+                    ; [ "pos_cnum"; "52" ]
+                    ; [ "pos_fname"; "$CWD/dune" ]
+                    ; [ "pos_lnum"; "4" ]
+                    ]
+                  ]
+                ]
+              ]
+            ; [ "message"; [ "Verbatim"; "Conflicting rule defined here\n\
+                                          " ] ]
+            ]
+          ]
+        ]
       ; [ "severity"; "error" ]
       ; [ "targets"; [] ]
       ]
@@ -2155,11 +2190,27 @@ let%expect_test "rule and source file target conflict" =
     Build foo failed
     [ "Add"
     ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "1" ]
+              ; [ "pos_cnum"; "1" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "21" ]
+              ; [ "pos_cnum"; "60" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "4" ]
+              ]
+            ]
+          ]
+        ]
       ; [ "message"
         ; [ "Verbatim"
-          ; "Error: Multiple rules generated for _build/default/foo:\n\
-             - dune:2\n\
-             - file present in source tree\n\
+          ; "Multiple rules generated for _build/default/foo (conflicts with file present\n\
+             in source tree).\n\
              Hint: rm -f foo\n\
              "
           ]

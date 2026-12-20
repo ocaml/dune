@@ -63,8 +63,16 @@ let rec encode_action ~dir (t : Action.t) : Dune_lang.t =
   | Chdir (a, r) -> List [ atom "chdir"; target a; encode_action ~dir:(Path.build a) r ]
   | Setenv (k, v, r) ->
     List [ atom "setenv"; string (Env.Var.to_string k); string v; encode r ]
-  | Setenv_path (k, p, r) ->
+  | Setenv_with_paths (k, [ Path p ], r) ->
     List [ atom "setenv"; string (Env.Var.to_string k); path p; encode r ]
+  | Setenv_with_paths (k, parts, r) ->
+    let value =
+      List
+        (List.map parts ~f:(function
+           | Action.Env_value.String s -> string s
+           | Path p -> path p))
+    in
+    List [ atom "setenv"; string (Env.Var.to_string k); value; encode r ]
   | Redirect_out (outputs, fn, perm, r) ->
     List
       [ atom (sprintf "with-%s-to%s" (Outputs.to_string outputs) (File_perm.suffix perm))

@@ -56,12 +56,14 @@ let rec exec t ~ectx ~eenv : unit Fiber.t =
     exec t ~ectx ~eenv:{ eenv with working_dir = dir }
   | Setenv (var, value, t) ->
     exec t ~ectx ~eenv:{ eenv with env = Env.add eenv.env ~var ~value }
-  | Setenv_path (var, path, t) ->
-    exec
-      t
-      ~ectx
-      ~eenv:
-        { eenv with env = Env.add eenv.env ~var ~value:(Path.to_absolute_filename path) }
+  | Setenv_with_paths (var, parts, t) ->
+    let value =
+      List.map parts ~f:(function
+        | Action.Env_value.String s -> s
+        | Path p -> Path.to_absolute_filename p)
+      |> String.concat ~sep:""
+    in
+    exec t ~ectx ~eenv:{ eenv with env = Env.add eenv.env ~var ~value }
   | Redirect_out (Stdout, fn, perm, Echo s) ->
     let perm = File_perm.to_unix_perm perm in
     Io.write_file_exn ~perm (Path.build fn) (String.concat s ~sep:" ");

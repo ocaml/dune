@@ -378,3 +378,36 @@ let%expect_test "embed rejects destroyed embedded loop" =
     embed start: Lev.Loop: loop has been destroyed
     embed sweep: Lev.Loop: loop has been destroyed |}]
 ;;
+
+let%expect_test "automatic embed callback exception preserves loop depth" =
+  let outer = Loop.create () in
+  let inner =
+    Loop.create ~flags:(Loop.Flag.Set.of_backend_set (Backend.embeddable ())) ()
+  in
+  let r, w = Unix.pipe ~cloexec:true () in
+  let r = Fd.unsafe_of_unix_file_descr r in
+  let w = Fd.unsafe_of_unix_file_descr w in
+  let io =
+    Io.create (fun _ _ _ -> failwith "inner boom") r (Io.Event.Set.create ~read:true ())
+  in
+  Io.start io inner;
+  let embed = Embed.create Automatic inner in
+  Embed.start embed outer;
+  ignore (Unix.write_substring (Fd.unsafe_to_unix_file_descr w) "x" 0 1);
+  (match Loop.run outer Once with
+   | _ -> print_endline "UNEXPECTED SUCCESS"
+   | exception Failure msg -> printf "caught: %s\n" msg);
+  printf "depths = (%d, %d)\n" (Loop.depth outer) (Loop.depth inner);
+  Embed.stop embed outer;
+  Embed.destroy embed;
+  Io.stop io inner;
+  Io.destroy io;
+  Fd.close r;
+  Fd.close w;
+  Loop.destroy inner;
+  Loop.destroy outer;
+  [%expect
+    {|
+    caught: inner boom
+    depths = (0, 0) |}]
+;;

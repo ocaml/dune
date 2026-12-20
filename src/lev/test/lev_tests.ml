@@ -484,3 +484,66 @@ let%expect_test "loop lifetime guards" =
     stale default handle: Invalid_argument (Lev.Loop: loop has been destroyed)
     re-created default does not revive old handle: Invalid_argument (Lev.Loop: loop has been destroyed) |}]
 ;;
+
+let%expect_test "callback exception preserves Loop.depth and Loop.destroy" =
+  let loop = Loop.create () in
+  let idle = Idle.create (fun _ -> raise Idle) in
+  Idle.start idle loop;
+  (try ignore (Loop.run loop Once) with
+   | Idle -> ());
+  printf "depth after callback exception = %d\n" (Loop.depth loop);
+  Idle.stop idle loop;
+  Idle.destroy idle;
+  Loop.destroy loop;
+  let cleanup_loop = Loop.create () in
+  let cleanup = Cleanup.create (fun _ -> raise Idle) in
+  Cleanup.start cleanup cleanup_loop;
+  (try Loop.destroy cleanup_loop with
+   | Idle -> ());
+  (match Loop.now cleanup_loop with
+   | _ -> print_endline "BUG: loop still alive after cleanup exception"
+   | exception Invalid_argument _ ->
+     print_endline "loop destroyed despite cleanup exception");
+  [%expect
+    {|
+    depth after callback exception = 0
+    loop destroyed despite cleanup exception |}]
+;;
+
+let%expect_test "periodic reschedule callback edge cases" =
+  let loop = Loop.create () in
+  let p_exn = Periodic.create ignore (Custom (fun _ ~now:_ -> raise Idle)) in
+  (try Periodic.start p_exn loop with
+   | Idle -> print_endline "caught reschedule exception on start");
+  printf "active after failed start = %b\n" (Periodic.is_active p_exn);
+  Periodic.destroy p_exn;
+  let p_past =
+    Periodic.create
+      ignore
+      (Custom
+         (fun _ ~now -> Time.of_ns (Time.to_ns now - Time.Span.to_ns (span_of_secs 1.0))))
+  in
+  expect_invalid_arg "reschedule in past" (fun () -> Periodic.start p_past loop);
+  printf "active after past reschedule = %b\n" (Periodic.is_active p_past);
+  Periodic.destroy p_past;
+  let fired = ref 0 in
+  let p_now =
+    Periodic.create
+      (fun p ->
+         incr fired;
+         Periodic.stop p loop)
+      (Custom (fun _ ~now -> now))
+  in
+  Periodic.start p_now loop;
+  Loop.run_until_done loop;
+  printf "fired returning now = %d\n" !fired;
+  Periodic.destroy p_now;
+  Loop.destroy loop;
+  [%expect
+    {|
+    caught reschedule exception on start
+    active after failed start = false
+    reschedule in past: Invalid_argument (Lev.Periodic: reschedule callback returned time in the past)
+    active after past reschedule = false
+    fired returning now = 1 |}]
+;;

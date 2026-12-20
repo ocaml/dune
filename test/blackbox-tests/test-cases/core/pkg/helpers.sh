@@ -643,3 +643,50 @@ print_source() {
 solve() {
   make_project "$@" | solve_project dune.lock
 }
+
+make_workspace_lib_package() {
+  make_dune_project_with_package 3.24 workspace-lib
+  mkdir src
+  cat > src/dune <<-'EOF'
+	(library
+	 (name workspace_lib)
+	 (public_name workspace-lib))
+	EOF
+  cat > src/workspace_lib.ml <<-'EOF'
+	let greeting = "Hello from workspace-lib!"
+	EOF
+}
+
+write_lockdir_consumer_rule() {
+  cat > dune <<-'EOF'
+	(rule
+	 (deps (package consumer))
+	 (action (with-stdout-to out (echo "ok"))))
+	EOF
+}
+
+write_portable_lockdirs_project() {
+  cat > dune-project <<-'EOF'
+	(lang dune 3.18)
+	(package
+	 (name x)
+	 (depends foo))
+	EOF
+}
+
+write_portable_lockdirs_executable() {
+  cat > dune <<-'EOF'
+	(executable
+	 (public_name x)
+	 (modes byte)
+	 (libraries foo))
+	EOF
+}
+
+make_portable_lockdirs_project() {
+  write_portable_lockdirs_project
+  cat > x.ml <<-'EOF'
+	let () = print_endline "Hello, World!"
+	EOF
+  write_portable_lockdirs_executable
+}

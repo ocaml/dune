@@ -1,5 +1,4 @@
-The generated module is available during a watch build, but its original
-source has no Merlin configuration until the Dune process exits.
+A watch build should publish the current mapping before reporting success.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -18,7 +17,7 @@ source has no Merlin configuration until the Dune process exits.
   $ lookup foo.ml
    (UNIT_NAME foo)
   $ lookup first.txt
-  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ printf second.txt > origin
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build foo.ml
@@ -26,7 +25,7 @@ source has no Merlin configuration until the Dune process exits.
   $ lookup first.txt
   ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ lookup second.txt
-  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ stop_dune_quiet
   $ lookup second.txt
    (UNIT_NAME foo)
@@ -47,7 +46,7 @@ successful request for the same destination.
   Failure
   [1]
   $ lookup input.txt
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
   $ cat > dune <<EOF
   > (library (name foo))
   > (rule (action (write-file foo.ml "")))
@@ -58,6 +57,8 @@ successful request for the same destination.
   $ lookup other.txt
   ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
   $ stop_dune_quiet
+  $ lookup other.txt
+  ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
 
 Concurrent goals can share a copy. The first client to finish must see
 the mapping even if the other client is still building its other target.
@@ -84,12 +85,12 @@ the mapping even if the other client is still building its other target.
   $ build foo.ml ready
   Success
   $ lookup input.txt
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ touch "$release"
   $ wait_for_pid_to_exit_with_timeout "$slow" 200 || cat slow.out
   $ wait "$slow"
   $ cat slow.out
   Success
   $ lookup input.txt
-  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
   $ stop_dune_quiet

@@ -117,6 +117,21 @@ let find_context_exn t ~name =
     User_error.raise [ Pp.textf "Context %S not found!" (Context_name.to_string name) ]
 ;;
 
+(* Finish each goal independently: an RPC client can get its answer while
+   other goals in the same watch build are still running. *)
+let watch_goal goal =
+  let run () =
+    let success = ref false in
+    Fiber.finalize_now
+      (fun () ->
+         let open Fiber.O in
+         let+ (), _ = Memo.run (Action_builder.evaluate_and_collect_facts goal) in
+         success := true)
+      ~finally:(fun () -> Copy_line_directive.DB.flush ~success:!success)
+  in
+  Action_builder.record_success (Memo.of_reproducible_fiber (Fiber.of_thunk run))
+;;
+
 let find_scontext_exn t ~name =
   match Context_name.Map.find t.scontexts name with
   | Some ctx -> ctx

@@ -1180,6 +1180,7 @@ let rpc_request_action
       Target.interpret_targets root setup targets
     | Runtest test_paths ->
       Runtest_common.make_request ~scontexts:setup.scontexts ~to_cwd:[] ~test_paths)
+  |> Dune_rules.Main.watch_goal
 ;;
 
 let maybe_init_cache (cache_config : Dune_cache.Config.t) =

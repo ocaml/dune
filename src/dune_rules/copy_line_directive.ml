@@ -209,7 +209,22 @@ module DB = struct
       | _ -> None)
   ;;
 
-  let pending = Path.Build.Table.create 16
+  (* An unfinished action can still belong to another live goal. Retain its
+     writes only until this watch iteration is replaced. *)
+  let pending =
+    let table = Path.Build.Table.create 16 in
+    let run = ref Dune_engine.Run_id.Batch in
+    fun () ->
+      (match Process.Build.get () with
+       | Some build ->
+         let id = Process.Build.run_id build in
+         if not (Dune_engine.Run_id.equal !run id)
+         then (
+           Path.Build.Table.clear table;
+           run := id)
+       | None -> ());
+      table
+  ;;
 
   let track (rule : Action.Full.t Action_builder.With_targets.t) =
     Action_builder.With_targets.map_build rule ~f:(fun build ->
@@ -223,7 +238,7 @@ module DB = struct
             (Memo.of_thunk (fun () ->
                Option.iter (Targets.head rule.targets) ~f:(fun head ->
                  let previous = Option.map (find_producer head writes) ~f:fst in
-                 Path.Build.Table.set pending head (previous, writes));
+                 Path.Build.Table.set (pending ()) head (previous, writes));
                Memo.return ()))
         in
         action
@@ -238,14 +253,17 @@ module DB = struct
       | _ ->
         needs_dumping := true;
         false);
-    Path.Build.Table.iteri pending ~f:(fun head (previous, writes) ->
-      match find_producer head writes with
-      | None -> ()
-      | Some (digest, targets) ->
-        (* An error before cache lookup can leave the old rule in the cache.
-           A changed producer is conclusive even if another rule failed. *)
-        if success || not (Option.equal Digest.equal previous (Some digest))
-        then replay ~targets ~digest writes);
+    Path.Build.Table.filteri_inplace
+      (pending ())
+      ~f:(fun ~key:head ~data:(previous, writes) ->
+        match find_producer head writes with
+        | None -> true
+        | Some (digest, targets) ->
+          (* An error before cache lookup can leave the old rule in the cache.
+             A changed producer is conclusive even if another rule failed. *)
+          if success || not (Option.equal Digest.equal previous (Some digest))
+          then replay ~targets ~digest writes;
+          false);
     dump ()
   ;;
 

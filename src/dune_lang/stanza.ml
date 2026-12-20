@@ -60,13 +60,8 @@ struct
 
   let decode_stanza d =
     let open Decoder in
-    let* mask = Decoder.get Package_mask.key in
+    let* package = Package_mask.decode_pkg in
     let+ d = d in
-    let package =
-      match mask with
-      | Some (Forbidden_packages _) | None -> None
-      | Some (Inside_package id) -> Some id
-    in
     [ make_stanza d package ]
   ;;
 

@@ -732,8 +732,6 @@ module Action_expander = struct
   end
 
   module Substitute = struct
-    include Substs.Make (Memo)
-
     module Spec = struct
       type ('src, 'dst) t =
         { (* XXX it's not good to serialize the substitution map like this. We're
@@ -843,7 +841,7 @@ module Action_expander = struct
                  | xs -> Variable.L xs)))
           >>| Option.some
         in
-        subst env expander.paths.name ~src ~dst |> Memo.run
+        Substs.subst env expander.paths.name ~src ~dst |> Memo.run
       ;;
     end
 

@@ -64,7 +64,7 @@ module Workspace_local = struct
         in
         loop path 0
       in
-      fun path ->
+      fun ~remove_stale path ->
         let t = Workspace_cache.rule_cache () in
         match Path.Build.Table.find t.digests path with
         | None -> None
@@ -72,7 +72,7 @@ module Workspace_local = struct
           if generation >= invalidation_generation t.invalidated_subtrees path
           then Some digest
           else (
-            remove_target path;
+            if remove_stale then remove_target path;
             None)
     ;;
 
@@ -84,6 +84,14 @@ module Workspace_local = struct
       Path.Build.Table.set t.invalidated_subtrees root t.generation
     ;;
   end
+
+  let producer file =
+    let open Option.O in
+    let* { siblings; _ } = Database.digest ~remove_stale:false file in
+    let head = Targets.Produced.head siblings in
+    let+ entry = Database.get (Path.build head) in
+    entry.rule_digest, siblings
+  ;;
 
   let store ~targets ~head_target ~rule_digest ~dynamic_deps_stages ~targets_digest =
     Database.set
@@ -129,7 +137,7 @@ module Workspace_local = struct
     | Ok targets ->
       (match
          Targets.Produced.map_with_errors targets ~f:(fun file ->
-           match Database.digest file with
+           match Database.digest ~remove_stale:true file with
            | None -> Error ()
            | Some { digest; siblings = _; _ } -> Ok digest)
        with

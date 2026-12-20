@@ -106,17 +106,58 @@ module V1 = struct
 
     let close (i, o) = Lwt.finalize (fun () -> Lwt_io.close o) (fun () -> Lwt_io.close i)
 
-    let write (_, o) csexps =
-      match csexps with
-      | [] -> Lwt.return_unit
-      | [ sexp ] -> Lwt_io.write o (Csexp.to_string sexp)
-      | _ :: _ ->
+    let rec nat_digits digits x =
+      if x < 10 then digits else nat_digits (digits + 1) (x / 10)
+    ;;
+
+    let rec fill_nat bytes pos i x =
+      Bytes.set bytes i (Char.chr (Char.code '0' + (x mod 10)));
+      if i > pos then fill_nat bytes pos (i - 1) (x / 10)
+    ;;
+
+    let write_nat_into bytes pos n =
+      if n < 10
+      then (
+        Bytes.set bytes pos (Char.chr (Char.code '0' + n));
+        pos + 1)
+      else (
+        let end_pos = pos + nat_digits 1 n in
+        fill_nat bytes pos (end_pos - 1) n;
+        end_pos)
+    ;;
+
+    let serialize_csexps =
+      let rec loop bytes pos (csexp : Csexp.t) =
+        match csexp with
+        | Atom str ->
+          let len = String.length str in
+          let pos = write_nat_into bytes pos len in
+          Bytes.set bytes pos ':';
+          let pos = pos + 1 in
+          Bytes.blit_string str 0 bytes pos len;
+          pos + len
+        | List e ->
+          Bytes.set bytes pos '(';
+          let pos = loop_list bytes (pos + 1) e in
+          Bytes.set bytes pos ')';
+          pos + 1
+      and loop_list bytes pos = function
+        | [] -> pos
+        | csexp :: rest -> loop_list bytes (loop bytes pos csexp) rest
+      in
+      fun csexps ->
         let len =
           List.fold_left (fun acc sexp -> acc + Csexp.serialised_length sexp) 0 csexps
         in
-        let buf = Buffer.create len in
-        List.iter (Csexp.to_buffer buf) csexps;
-        Lwt_io.write o (Buffer.contents buf)
+        let bytes = Bytes.create len in
+        let (_ : int) = loop_list bytes 0 csexps in
+        Bytes.unsafe_to_string bytes
+    ;;
+
+    let write (_, o) csexps =
+      match csexps with
+      | [] -> Lwt.return_unit
+      | _ :: _ -> Lwt_io.write o (serialize_csexps csexps)
     ;;
   end
 

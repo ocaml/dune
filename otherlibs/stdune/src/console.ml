@@ -97,9 +97,9 @@ module Backend = struct
       show_status_line ()
     ;;
 
-    let reset () = Dumb.reset ()
+    let reset () = Dumb_no_flush.reset ()
     let finish () = set_status_line None
-    let reset_flush_history () = Dumb.reset_flush_history ()
+    let reset_flush_history () = Dumb_no_flush.reset_flush_history ()
   end
 
   let dumb = (module Dumb : Backend)

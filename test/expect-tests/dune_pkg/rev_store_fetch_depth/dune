@@ -24,9 +24,6 @@
   opam_core
   re
   unix
-  xdg
-  ppx_expect.config
-  ppx_expect.config_types
-  ppx_inline_test.config)
+  xdg)
  (preprocess
   (pps ppx_expect)))

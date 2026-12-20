@@ -17,11 +17,7 @@
   unix
   dune_scheduler
   dune_file_watcher_tests_lib
-  ppx_expect.config
-  ppx_expect.config_types
-  base
   stdune
-  ppx_inline_test.config
   threads.posix
   stdio)
  (preprocess
@@ -38,11 +34,7 @@
  (libraries
   dune_scheduler
   dune_file_watcher_tests_lib
-  ppx_expect.config
-  ppx_expect.config_types
-  base
   stdune
-  ppx_inline_test.config
   threads.posix
   stdio
   unix)

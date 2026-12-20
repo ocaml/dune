@@ -2,11 +2,14 @@
 #
 # Returns:
 #   - `default`: native build
-#   - `musl-static`: x86_64 musl static cross build (nixpkgs' dune with the
-#     source tree's bootstrap invoked under `--static`)
+#   - `musl-static`: musl static build, for aarch64 on aarch64-linux and for
+#     x86_64 elsewhere (nixpkgs' dune with the source tree's bootstrap invoked
+#     under `--static`)
 #   - `windows-static`: mingw static cross build (via `dune build -x windows`,
 #     driven from the `dune-target.nix` derivation)
 #   - `dune-static`: alias for `musl-static`
+#   - `monitor`, `monitor-static`: `dune-monitor`, with the packages and the
+#     dune of `default` and of `musl-static`
 {
   nixpkgs,
   pkgs,
@@ -43,6 +46,11 @@ let
       ]
     );
 
+  dune-build-source = lib.fileset.toSource {
+    root = src;
+    fileset = dune-build-files;
+  };
+
   # Static musl build: nixpkgs' own dune, pointed at this source tree and
   # bootstrapped with `--static`. Matches the setup on `main`. The
   # `dune-target.nix` cross machinery is windows-only for now — once
@@ -62,9 +70,18 @@ let
     );
   };
 
-  pkgs-static = nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.appendOverlays [
-    dune-static-overlay
-  ];
+  # What nix-overlays does for `pkgsCross.musl64`. Its aarch64 set is no use
+  # here: the `dune` in it is the native one, which is not static.
+  pkgs-musl =
+    let
+      inherit (pkgs.stdenv.hostPlatform) system;
+      target = if system == "aarch64-linux" then "aarch64-multiplatform-musl" else "musl64";
+    in
+    nixpkgs.inputs.nixpkgs.legacyPackages.${system}.pkgsCross.${target}.appendOverlays [
+      (import "${nixpkgs}/overlay/overlay.nix")
+      dune-static-overlay
+      (import "${nixpkgs}/static")
+    ];
 
   # Used by `windows-static`. The `dune_target` overlay is applied only to
   # the cross pkgs we're building against, so it never leaks into the dev
@@ -125,20 +142,73 @@ let
         );
       })
     ];
+
+  # Only the executable: its libraries from this source tree are linked in.
+  monitorFor =
+    ocamlPackages:
+    (ocamlPackages.overrideScope (
+      oself: osuper: {
+        # The macOS binary would link to the libev of the Nix store.
+        lwt = osuper.lwt.overrideAttrs { LWT_DISCOVER_ARGUMENTS = "--use-libev false"; };
+      }
+    )).callPackage
+      (
+        {
+          stdenv,
+          dune_3,
+          ocaml,
+          findlib,
+          csexp,
+          lwd,
+          lwt,
+          nottui,
+          notty-community,
+          pp,
+          re,
+        }:
+        stdenv.mkDerivation {
+          pname = "dune-monitor";
+          version = "3.x-n/a";
+          src = dune-build-source;
+          nativeBuildInputs = [
+            ocaml
+            findlib
+            dune_3
+          ];
+          buildInputs = [
+            csexp
+            lwd
+            lwt
+            nottui
+            notty-community
+            pp
+            re
+          ];
+          strictDeps = true;
+          dontConfigure = true;
+          buildPhase = ''
+            runHook preBuild
+            dune build --release -j $NIX_BUILD_CORES _build/install/default/bin/dune-monitor
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            install -D _build/install/default/bin/dune-monitor $out/bin/dune-monitor
+            runHook postInstall
+          '';
+        }
+      );
 in
 rec {
+  # Built with plain nixpkgs, whose OCaml is in cache.nixos.org.
   default =
-    with pkgs;
+    with nixpkgs.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
     stdenv.mkDerivation {
       pname = "dune";
       version = "3.x-n/a";
-      src = lib.fileset.toSource {
-        root = src;
-        fileset = dune-build-files;
-      };
+      src = dune-build-source;
       nativeBuildInputs = with ocamlPackages; [
         ocaml
-        findlib
       ];
       strictDeps = true;
       buildFlags = [ "release" ];
@@ -147,11 +217,19 @@ rec {
       configurePlatforms = [ ];
       installFlags = [
         "PREFIX=${placeholder "out"}"
-        "LIBDIR=$(OCAMLFIND_DESTDIR)"
+        "LIBDIR=${placeholder "out"}/lib/ocaml/${ocamlPackages.ocaml.version}/site-lib"
       ];
     };
 
-  musl-static = pkgs-static.pkgsCross.musl64.ocamlPackages.dune;
+  musl-static = pkgs-musl.ocamlPackages.dune;
+
+  monitor =
+    monitorFor nixpkgs.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.ocamlPackages
+      { dune_3 = default; };
+
+  monitor-static = (monitorFor pkgs-musl.ocamlPackages { }).overrideAttrs {
+    OCAMLPARAM = "_,ccopt=-static";
+  };
 
   # `framePointerSupport` is forced off because mingw can't build OCaml.
   # Use the bootstrapped Dune from this source tree so unreleased language

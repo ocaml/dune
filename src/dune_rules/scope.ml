@@ -543,8 +543,8 @@ module DB = struct
         fun xs ->
           let libraries, deprecated_library_names =
             List.partition_map xs ~f:(function
-              | Library l -> Left l
-              | Deprecated_library_name l -> Right l)
+              | Library l -> Either.Left l
+              | Deprecated_library_name l -> Either.Right l)
           in
           { libraries =
               List.sort libraries ~compare:(fun x y ->
@@ -571,8 +571,8 @@ module DB = struct
         let l, r =
           fold t ~init:([], []) ~f:(fun x (l, r) ->
             match f x with
-            | Left x -> x :: l, r
-            | Right x -> l, x :: r)
+            | Either.Left x -> x :: l, r
+            | Either.Right x -> l, x :: r)
         in
         List.(rev l, rev r)
       ;;

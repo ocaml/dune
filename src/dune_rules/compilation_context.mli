@@ -26,7 +26,7 @@ val create
   -> modules:Modules.With_vlib.t
   -> flags:Ocaml_flags.t
   -> requires_compile:Lib.t list Resolve.Memo.t
-  -> user_written_requires:Lib.t list Resolve.Memo.t Lazy.t option
+  -> user_written_requires:Lib.t list Resolve.Memo.t option
   -> requires_link:Lib.t list Resolve.t Memo.Lazy.t
   -> ?preprocessing:Pp_spec.t
   -> opaque:opaque

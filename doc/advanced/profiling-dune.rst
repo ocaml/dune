@@ -9,6 +9,36 @@ Dune writes detailed trace data about internal operations (such as command
 timing) to ``_build/trace.csexp`` by default. Use ``--trace-file FILE`` to
 write to a different location.
 
+Traces From Actions
+-------------------
+
+Dune sets ``DUNE_ACTION_TRACE_DIR`` in the environment of every action. An
+action can write trace events in canonical s-expression format to files in this
+directory. After the action finishes, Dune adds these events to its own trace
+and tags each one with the digest of the action in a ``digest`` field.
+
+A ``dune`` process started by an action, for example in a cram test, uses this
+variable. When it exits, it copies its trace into the directory, so its events
+show up in the trace of the outer build. Errors from builds inside cram tests
+then appear in ``dune trace cat``, even when the test expects them.
+
+To keep only the events of the outer build, drop the events that have a
+digest:
+
+.. code:: console
+
+   $ dune trace cat | jq 'select((.args.digest | type) != "string")'
+
+To stop a cram test from sending its events to the outer build, unset the
+variable in the test, or in a script listed in the ``setup_scripts`` field of
+the :doc:`/reference/dune/cram` stanza:
+
+.. code:: console
+
+   $ unset DUNE_ACTION_TRACE_DIR
+
+The inner ``dune`` then only writes its trace to its own ``_build`` directory.
+
 Allocation Profiling
 --------------------
 

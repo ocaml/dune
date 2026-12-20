@@ -4,6 +4,7 @@
   (<> %{ocaml-config:os_type} Win32))
  (libraries
   csexp
+  dune-build-info
   dune-rpc
   dune-rpc-lwt
   lwd

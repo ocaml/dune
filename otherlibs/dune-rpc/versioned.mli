@@ -59,6 +59,7 @@ module Make (Fiber : sig
       }
 
     val create : unit -> 'state t
+    val copy : 'state t -> 'state t
     val registered_procedures : 'a t -> (Method.Name.t * Method.Version.t list) list
     val registered_procedures_by_kind : 'a t -> registered_procedures
 

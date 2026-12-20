@@ -593,7 +593,7 @@ let setup_emit_cmj_rules
     let* cctx =
       let direct_requires = Lib.Compile.direct_requires compile_info ~for_ in
       let user_written_requires =
-        Some (lazy (Lib.Compile.user_written_requires_no_loc compile_info ~for_))
+        Some (Lib.Compile.user_written_requires_no_loc compile_info ~for_)
       in
       Compilation_context.create
         for_
@@ -739,9 +739,9 @@ let setup_runtime_assets_rules sctx ~scope ~dir ~mode ~promote_in_source ~output
       >>= fun is_dir ->
       let dst, builder =
         match is_dir with
-        | Some (Ok true) -> Right dst, Action_builder.copy_dir ~src ~dst
+        | Some (Ok true) -> Either.Right dst, Action_builder.copy_dir ~src ~dst
         | Some (Ok false) | Some (Error _) | None ->
-          Left dst, Action_builder.copy ~src ~dst
+          Either.Left dst, Action_builder.copy ~src ~dst
       in
       let+ () = add_rule sctx ~loc ~dir ~mode builder in
       dst
@@ -753,7 +753,7 @@ let setup_runtime_assets_rules sctx ~scope ~dir ~mode ~promote_in_source ~output
       in
       let builder = Action_builder.copy_dir ~src:new_src ~dst in
       let+ () = add_rule sctx ~loc ~dir ~mode builder in
-      Right dst)
+      Either.Right dst)
   >>| List.partition_map ~f:Fun.id
   >>= fun (file_deps, directory_targets) ->
   let+ () =

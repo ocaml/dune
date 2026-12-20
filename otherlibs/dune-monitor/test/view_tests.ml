@@ -424,7 +424,7 @@ let%expect_test "empty panes, tab hotkeys, synopsis truncation, and tiny sizes" 
   [%expect
     {|
     empty diag: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No diagnostics.
-    empty jobs: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | No running jobs.
+    empty jobs: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | PID      ELAPSED   COMMAND | ――――――――――――――――――――――――――――――――――――――― | No running jobs.
     empty trace: [?] Initializing... ―――――――――――――――――――― | [1] Diagnostics (0)   [2] Jobs (0)   [3 | ―――――――――――――――――――――――――――――――――――――――― | Trace: <none> | Events: 0 | Cache: n/a ( | ―――――――――――――――――――――――――――――――――――――――― | Waiting for trace events...
     collapsed has ellipsis: true
     tiny sizes rendered cleanly: true |}]
@@ -1360,6 +1360,52 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
     slowest section shown: true
     detail shows command: true
     detail shows stderr: true |}]
+;;
+
+let%expect_test "slowest actions position as running jobs come and go" =
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (80, 20)) in
+  with_view_at_size term_size (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_server_info state (Some { sample_server_info with concurrency = 4 });
+    Monitor_state.add_trace_events
+      state
+      [ parse_trace_event
+          (trace_dur_sexp
+             "process"
+             "finish"
+             ~ts:200
+             ~dur_ns:2_500_000_000L
+             [ kv "pid" "4040"; kv "prog" "ocamlopt" ])
+      ];
+    Monitor_state.set_active_tab state Jobs;
+    let start id =
+      Dune_rpc.Private.Job.Event.Start (make_job id (1000 + id) "ocamlopt")
+    in
+    let stop id = Dune_rpc.Private.Job.Event.Stop (Dune_rpc.Private.Job.Id.create id) in
+    let print_position label events =
+      Monitor_state.apply_jobs state events;
+      let row =
+        sample ()
+        |> List.mapi ~f:(fun row line -> row, line)
+        |> List.find_map ~f:(fun (row, line) ->
+          Option.some_if (has_text [ line ] "SLOWEST COMPLETED ACTIONS") row)
+      in
+      match row with
+      | None -> printfn "%s: hidden" label
+      | Some row -> printfn "%s: row %d" label row
+    in
+    print_position "idle" [];
+    print_position "1 job" [ start 1 ];
+    print_position "4 jobs" [ start 2; start 3; start 4 ];
+    print_position "2 jobs" [ stop 1; stop 3 ];
+    print_position "idle again" [ stop 2; stop 4 ]);
+  [%expect
+    {|
+    idle: row 12
+    1 job: row 12
+    4 jobs: row 12
+    2 jobs: row 12
+    idle again: row 12 |}]
 ;;
 
 let%expect_test "promoted badge ignores staged diffs and matches workspace-relative path" =

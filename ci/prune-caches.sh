@@ -7,9 +7,10 @@
 # run started (less MARGIN_SECONDS, for clock skew) and was last accessed
 # more than GRACE_SECONDS ago. Then append a table of the remaining entries
 # to GITHUB_STEP_SUMMARY, and warn if what remains is at least 90% of
-# BUDGET_BYTES. Core Dune cache snapshots instead retain only the two
-# newest main entries across compatibility partitions (about 1.1 GiB total
-# in the measured workload). This also retains a fallback if core fails.
+# BUDGET_BYTES. The Dune caches of the tests and the caches of the opam
+# dependencies instead retain only the newest main entry for each system and
+# compiler, whatever the version of the runner image, and the Nix Git cache
+# only its newest main entry.
 #
 # Environment: GH_TOKEN, GH_REPO, GITHUB_RUN_ID, GITHUB_STEP_SUMMARY,
 # MARGIN_SECONDS, GRACE_SECONDS, BUDGET_BYTES.
@@ -32,13 +33,23 @@ caches=$(gh cache list --limit 1000 \
 total=$(jq '[.[].sizeInBytes] | add // 0' <<<"$caches")
 doomed=$(jq -r --argjson cutoff "$cutoff" --argjson grace "$grace" '
   def ts: sub("\\.[0-9]+"; "") | fromdateiso8601;
-  def core: .key | startswith("dune-core-v1-");
-  (map(select(.ref == "refs/heads/main" and core))
-   | sort_by(.createdAt) | reverse | .[:2] | map(.id)) as $core_kept
+  def per_system:
+    .key
+    | startswith("dune-core-v1-")
+      or startswith("dune-ox-v1-")
+      or startswith("opam-deps-");
+  def git: .key | startswith("nix-git-");
+  (map(select(.ref == "refs/heads/main" and per_system))
+   | group_by(.key | sub("(-[0-9]{8}[.0-9]*)?-[0-9a-f]{40}$"; ""))
+   | map(max_by(.createdAt) | .id)) as $per_system_kept
+  | (map(select(.ref == "refs/heads/main" and git))
+     | max_by(.createdAt) | .id) as $git_kept
   | .[]
   | select(.ref != "refs/heads/main"
-           or (if core then
-                 .id as $id | $core_kept | index($id) | not
+           or (if per_system then
+                 .id as $id | $per_system_kept | index($id) | not
+               elif git then
+                 .id != $git_kept
                else
                  (.createdAt | ts) < $cutoff
                  and (.lastAccessedAt | ts) < $cutoff

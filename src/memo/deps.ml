@@ -97,17 +97,25 @@ module Static = struct
   let flatten_pars_init num_threads ~f =
     let sections = Array.init num_threads ~f in
     let length = ref 0 in
-    Array.iter sections ~f:(fun section -> length := !length + par_section_length section);
+    let already_flat = ref true in
+    Array.iter sections ~f:(fun section ->
+      (match section with
+       | Empty | Par _ -> already_flat := false
+       | Singleton _ | Seq _ -> ());
+      length := !length + par_section_length section);
     match !length with
     | 0 -> Empty
     | 1 -> first_par_element sections
     | length ->
-      let flat = Array.make length (first_par_element sections) in
-      let pos = ref 0 in
-      Array.iter sections ~f:(fun section ->
-        copy_par_section section ~dst:flat ~pos:!pos;
-        pos := !pos + par_section_length section);
-      Par (Array.Immutable.of_array_unsafe flat)
+      if !already_flat
+      then Par (Array.Immutable.of_array_unsafe sections)
+      else (
+        let flat = Array.make length (first_par_element sections) in
+        let pos = ref 0 in
+        Array.iter sections ~f:(fun section ->
+          copy_par_section section ~dst:flat ~pos:!pos;
+          pos := !pos + par_section_length section);
+        Par (Array.Immutable.of_array_unsafe flat))
   ;;
 end
 

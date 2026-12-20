@@ -18,15 +18,16 @@ prefixes) to it:
   $ dune monitor -- --help | head -n 1
   Usage: dune-monitor [OPTIONS]
 
-`dune monitor --help=plain` and `dune monitor --version` are handled by `dune`
-itself:
+`dune monitor --help=plain` is handled by `dune` itself:
 
   $ dune monitor --help=plain | head -n 3
   NAME
          dune-monitor - Connect to a Dune RPC server and monitor it via
          dune-monitor.
 
-  $ dune monitor --version
+`dune-monitor` has a `--version` option of its own:
+
+  $ dune monitor -- --version
   n/a
 
 When `dune-monitor` is missing from both `dune`'s directory and PATH, `dune
@@ -50,3 +51,8 @@ empty PATH:
   $ chmod +x isolated-bin/dune-monitor
   $ PATH="" isolated-bin/dune monitor --plain --root /tmp/x
   sibling-monitor:--plain --root /tmp/x
+
+`dune monitor --version` reports the version of `dune-monitor`:
+
+  $ PATH="" isolated-bin/dune monitor --version
+  sibling-monitor:--version

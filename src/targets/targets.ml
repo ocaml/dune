@@ -409,12 +409,12 @@ module Produced = struct
           [ "name", Path.Build.to_dyn name ]
       | [ final ] ->
         (match Filename.Array.Map.find files final with
-         | Some payload -> Some (Left payload)
+         | Some payload -> Some (Either.Left payload)
          | None ->
            (* The order shouldn't matter, it's not possible to have both a file
               and a directory with the exact same path and name. *)
            let+ contents = Filename.Array.Map.find subdirs final in
-           Right contents)
+           Either.Right contents)
       | parent :: rest ->
         let path = Path.Local.relative_fname path parent in
         let* subdir = Filename.Array.Map.find subdirs parent in
@@ -429,16 +429,16 @@ module Produced = struct
 
   let find t name =
     match find_any t name with
-    | Some (Left found) -> Some found
-    | Some (Right _) | None -> None
+    | Some (Either.Left found) -> Some found
+    | Some (Either.Right _) | None -> None
   ;;
 
   let mem t name = Option.is_some (find t name)
 
   let find_dir t name =
     match find_any t name with
-    | Some (Right found) -> Some found.files
-    | Some (Left _) | None -> None
+    | Some (Either.Right found) -> Some found.files
+    | Some (Either.Left _) | None -> None
   ;;
 
   let mem_dir t name = Option.is_some (find_dir t name)
@@ -578,50 +578,41 @@ module Produced = struct
         { root; contents }
     =
     let open Fiber.O in
-    let errors = ref [] in
-    let f path =
-      let+ result = f path in
-      match result with
-      | Ok value -> Some value
-      | Error error ->
-        errors := (path, error) :: !errors;
-        None
-    in
-    let map_files path files =
-      let+ files =
+    let rec aux path { files; subdirs } =
+      let+ files, subdirs =
+        Fiber.fork_and_join
+          (fun () ->
+             Filename_traversal.parallel_map files ~f:(fun file_name _payload ->
+               f (Path.Build.relative_fname path file_name)))
+          (fun () ->
+             Filename_traversal.parallel_map subdirs ~f:(fun dir_name dir_contents ->
+               aux (Path.Build.relative_fname path dir_name) dir_contents))
+      in
+      let ok_files, errors =
         Filename.Array.Map.foldi
           files
-          ~init:(Fiber.return [])
-          ~f:(fun file_name _payload acc ->
-            let* acc = acc in
-            let path = Path.Build.relative_fname path file_name in
-            let* result = f path in
+          ~init:([], [])
+          ~f:(fun file_name result (ok_files, errors) ->
             match result with
-            | None -> Fiber.return acc
-            | Some value -> Fiber.return ((file_name, value) :: acc))
+            | Ok value -> (file_name, value) :: ok_files, errors
+            | Error error ->
+              ok_files, (Path.Build.relative_fname path file_name, error) :: errors)
       in
-      Filename.Array.Map.of_sorted_list_exn (List.rev files)
-    in
-    let rec map_subdirs path subdirs =
-      let+ subdirs =
+      let ok_subdirs, errors =
         Filename.Array.Map.foldi
           subdirs
-          ~init:(Fiber.return [])
-          ~f:(fun dir_name dir_contents acc ->
-            let* acc = acc in
-            let dir = Path.Build.relative_fname path dir_name in
-            let* mapped = aux dir dir_contents in
-            Fiber.return ((dir_name, mapped) :: acc))
+          ~init:([], errors)
+          ~f:(fun dir_name (mapped, dir_errors) (ok_subdirs, errors) ->
+            (dir_name, mapped) :: ok_subdirs, dir_errors @ errors)
       in
-      Filename.Array.Map.of_sorted_list_exn (List.rev subdirs)
-    and aux path { files; subdirs } =
-      let* files = map_files path files in
-      let+ subdirs = map_subdirs path subdirs in
-      { files; subdirs }
+      ( { files = Filename.Array.Map.of_sorted_list_exn (List.rev ok_files)
+        ; subdirs = Filename.Array.Map.of_sorted_list_exn (List.rev ok_subdirs)
+        }
+      , errors )
     in
-    let+ contents = aux root contents in
+    let+ contents, errors = aux root contents in
     let result = { root; contents } in
-    match Nonempty_list.of_list !errors with
+    match Nonempty_list.of_list errors with
     | None -> Ok result
     | Some list -> Error list
   ;;

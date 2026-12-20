@@ -6,6 +6,7 @@ external openpty
   -> Unix.file_descr * Unix.file_descr
   = "dune_monitor_openpty"
 
+external set_winsize : Unix.file_descr -> int -> int -> unit = "dune_monitor_set_winsize"
 external set_ctty : Unix.file_descr -> unit = "dune_monitor_set_ctty"
 
 let find_sub ~sub s =
@@ -26,6 +27,15 @@ let find_sub ~sub s =
     loop 0)
 ;;
 
+let count_sub ~sub s =
+  let rec loop count s =
+    match find_sub ~sub s with
+    | None -> count
+    | Some i -> loop (count + 1) (String.drop s (i + String.length sub))
+  in
+  loop 0 s
+;;
+
 let read_chunk master =
   let buf = Bytes.create 65536 in
   let rec loop () =
@@ -35,6 +45,14 @@ let read_chunk master =
     | exception Unix.Unix_error (Unix.EIO, _, _) -> ""
   in
   loop ()
+;;
+
+let rec read_until_idle master ~idle =
+  match Unix.select [ master ] [] [] idle with
+  | [], _, _ -> ""
+  | _ :: _, _, _ ->
+    let data = read_chunk master in
+    data ^ read_until_idle master ~idle
 ;;
 
 let wait_sequence master pending seq =
@@ -86,6 +104,20 @@ let drain_remaining master pending =
   let out = !pending in
   pending := "";
   out
+;;
+
+(* Return everything printed up to the end of the frame showing [target]. *)
+let wait_output master pending target =
+  let rec loop acc =
+    let acc = acc ^ drain_remaining master pending in
+    if Option.is_some (find_sub ~sub:target acc)
+    then acc
+    else (
+      let data = read_chunk master in
+      if String.is_empty data then failwith "terminal closed before its next checkpoint";
+      loop (acc ^ data))
+  in
+  loop ""
 ;;
 
 let rec waitpid_retry flags pid =
@@ -140,14 +172,25 @@ let write_all fd s =
   loop 0
 ;;
 
+let open_build_prompt master pending =
+  wait_sequence master pending "[1] Diagnostics";
+  write_all master "b";
+  wait_sequence master pending " @install ";
+  ignore (drain_remaining master pending : string)
+;;
+
 let () =
   let mode =
     match Sys.argv with
+    | [| _; "burst" |] -> `Burst
     | [| _; "suspend-resume" |] -> `Suspend_resume
+    | [| _; "synchronized-output" |] -> `Synchronized_output
     | [| _; "sigterm-while-stopped" |] -> `Sigterm_while_stopped
+    | [| _; "unchanged-rows" |] -> `Unchanged_rows
     | [| _; "build-install-selected" |] -> `Build `Install_preset
     | [| _; "build-install-typed" |] -> `Build (`Typed "@install")
     | [| _; "build-target"; target |] -> `Build (`Typed target)
+    | [| _; "resize" |] -> `Resize
     | _ -> failwith "usage: pty_driver.exe MODE [TARGET]"
   in
   let executable =
@@ -210,7 +253,31 @@ let () =
     (fun () ->
        wait_sequence master pending "\x1b[?1049h";
        Printf.printf "initial terminal mode is raw: %b\n%!" (is_raw slave);
+       let terminate () =
+         Unix.kill pid Sys.sigterm;
+         let _, status = wait_draining master pending [] pid in
+         reaped := true;
+         Printf.printf "exit status: %d\n%!" (exit_code status)
+       in
        match mode with
+       | `Burst ->
+         open_build_prompt master pending;
+         let start = Unix.gettimeofday () in
+         (* Keep reading, as a full PTY buffer would slow the monitor down. *)
+         let output =
+           List.init 200 ~f:(fun _ ->
+             write_all master "x";
+             read_until_idle master ~idle:0.002)
+           |> String.concat ~sep:""
+         in
+         let output = output ^ read_until_idle master ~idle:0.05 in
+         let elapsed = Unix.gettimeofday () -. start in
+         (* Every frame draws the prompt being typed into. *)
+         let frames = count_sub ~sub:"Target(s): " output in
+         Printf.printf
+           "burst of updates stays within 60 frames per second: %b\n%!"
+           (frames > 0 && float_of_int frames <= (60. *. elapsed) +. 2.);
+         terminate ()
        | `Suspend_resume ->
          for cycle = 1 to 2 do
            Unix.kill pid Sys.sigtstp;
@@ -240,6 +307,15 @@ let () =
          Printf.printf
            "shutdown restores terminal: %b\n%!"
            (termios_equal (Unix.tcgetattr slave) original)
+       | `Synchronized_output ->
+         open_build_prompt master pending;
+         write_all master "typed-target";
+         let output = wait_output master pending "typed-target" in
+         Printf.printf
+           "frames use synchronized output: %b\n%!"
+           (Option.is_some (find_sub ~sub:"\x1b[?2026h" output)
+            && Option.is_some (find_sub ~sub:"\x1b[?2026l" output));
+         terminate ()
        | `Build input ->
          let target =
            match input with
@@ -261,6 +337,14 @@ let () =
          let _, status = wait_draining master pending [] pid in
          reaped := true;
          Printf.printf "monitor exit status: %d\n%!" (exit_code status)
+       | `Unchanged_rows ->
+         open_build_prompt master pending;
+         write_all master "typed-target";
+         let output = wait_output master pending "typed-target" in
+         Printf.printf
+           "typing repaints unchanged rows: %b\n%!"
+           (Option.is_some (find_sub ~sub:" @install " output));
+         terminate ()
        | `Sigterm_while_stopped ->
          Unix.kill pid Sys.sigtstp;
          let _, status = wait_draining master pending [ Unix.WUNTRACED ] pid in
@@ -280,5 +364,12 @@ let () =
            (termios_equal (Unix.tcgetattr slave) original);
          Printf.printf
            "reentered alt-screen after SIGTERM: %b\n%!"
-           (Option.is_some (find_sub ~sub:"\x1b[?1049h" tail)))
+           (Option.is_some (find_sub ~sub:"\x1b[?1049h" tail))
+       | `Resize ->
+         open_build_prompt master pending;
+         (* One more line leaves the existing rows where they are. *)
+         set_winsize slave 25 80;
+         ignore (wait_output master pending " @install " : string);
+         Printf.printf "resizing repaints unchanged rows: true\n%!";
+         terminate ())
 ;;

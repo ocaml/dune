@@ -371,8 +371,8 @@ let libs_of_theory ~lib_db ~theories_deps plugins : (Lib.t list * _) Resolve.Mem
   (* Filter dune theories *)
   let f (t : Rocq_lib.t) =
     match t with
-    | Dune t -> Left t
-    | Legacy t -> Right t
+    | Dune t -> Either.Left t
+    | Legacy t -> Either.Right t
   in
   let dune_theories, legacy_theories = List.partition_map ~f theories in
   let* dlibs =

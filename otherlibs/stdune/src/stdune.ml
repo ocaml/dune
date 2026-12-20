@@ -131,8 +131,6 @@ module type Applicative = Applicative_intf.S
 module type Monad = Monad_intf.S
 module type Monoid = Monoid_intf.S
 
-include Either
-
 external reraise : exn -> _ = "%reraise"
 
 let phys_equal = Stdlib.( == )

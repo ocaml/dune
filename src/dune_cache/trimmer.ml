@@ -39,9 +39,13 @@ let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimm
             (* A concurrent process must have removed this metadata file. No
                need to try removing such "phantom" metadata files again. *)
             false
-          | Error _exn ->
-            (* If a metadata file can't be restored, let's trim it. *)
+          | Error (Failure _) ->
+            (* If a metadata file is malformed, let's trim it. *)
             true
+          | Error _ ->
+            (* Preserve metadata on transient or permission I/O errors (e.g.
+               EACCES, EMFILE, EIO). *)
+            false
           | Restored { entries } ->
             List.exists entries ~f:(function
               | { Local.Artifacts.Metadata_entry.digest = None; path = _ } ->
@@ -49,7 +53,9 @@ let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimm
                 false
               | { digest = Some file_digest; path = _ } ->
                 let reference = file_path ~file_digest in
-                not (Fpath.exists (Path.to_string reference)))
+                (match Fpath.exists (Path.to_string reference) with
+                 | exists -> not exists
+                 | exception Unix.Unix_error _ -> false))
         in
         match should_be_removed with
         | false -> trimmed_so_far
@@ -157,14 +163,22 @@ let trim ~goal =
     | _ ->
       (match files with
        | [] -> trimmed_so_far
-       | { Unused_file.path; size; _ } :: rest ->
+       | { Unused_file.path; size = _; ctime } :: rest ->
          let trimmed_so_far =
-           if try_unlink path
-           then
-             (* CR-someday amokhov: We should really be using block_size * #blocks
-                because that's how much we save actually. *)
-             Trimming_result.add trimmed_so_far ~bytes:size
-           else trimmed_so_far
+           match Path.stat path with
+           | Error _ -> trimmed_so_far
+           | Ok stats ->
+             if
+               file_exists_and_is_unused ~stats
+               && (match Float.compare stats.st_ctime ctime with
+                   | Lt | Eq -> true
+                   | Gt -> false)
+               && try_unlink path
+             then
+               (* CR-someday amokhov: We should really be using block_size * #blocks
+                  because that's how much we save actually. *)
+               Trimming_result.add trimmed_so_far ~bytes:stats.st_size
+             else trimmed_so_far
          in
          delete trimmed_so_far rest)
   in

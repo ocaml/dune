@@ -38,11 +38,16 @@ module Curl = struct
        | Some v -> base ^ "." ^ Build_info.V1.Version.to_string v)
   ;;
 
-  let curl_features_regex =
+  let supports_compressed lines =
     (* If these features are present, then --compressed is supported *)
-    let features = [ "libz"; "brotli"; "zstd" ] in
-    Re.compile
-      Re.(seq [ bol; str "Features:"; rep (first (alt (List.map ~f:str features))) ])
+    List.exists lines ~f:(fun line ->
+      match String.drop_prefix line ~prefix:"Features:" with
+      | None -> false
+      | Some rest ->
+        String.extract_blank_separated_words rest
+        |> List.exists ~f:(function
+          | "libz" | "brotli" | "zstd" -> true
+          | _ -> false))
   ;;
 
   let compressed_supported =
@@ -64,9 +69,7 @@ module Curl = struct
           (Lazy.force bin)
           [ "-V" ]
       in
-      match List.find_map lines ~f:(Re.exec_opt curl_features_regex) with
-      | Some group -> Re.Group.test group 0
-      | None -> false)
+      supports_compressed lines)
   ;;
 
   let run ~url ~temp_dir ~output =
@@ -200,7 +203,13 @@ let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
       let archive_driver =
         Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
       in
-      let+ () = Archive_driver.extract archive_driver ~archive:output ~target in
+      let+ () =
+        Archive_driver.extract
+          archive_driver
+          ~archive:output
+          ~target
+          ~strip_top_level:true
+      in
       Ok ())
 ;;
 
@@ -228,7 +237,9 @@ let fetch_local ~checksum ~target (url, url_loc) =
     let archive_driver =
       Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
     in
-    let+ () = Archive_driver.extract archive_driver ~archive:path ~target in
+    let+ () =
+      Archive_driver.extract archive_driver ~archive:path ~target ~strip_top_level:true
+    in
     Ok ()
 ;;
 
@@ -624,6 +635,27 @@ let%test_module "resolve symlink tests" =
         $DIR/real_dir/pipelink [symlink -> my_pipe]
         $DIR/real_dir/my_pipe [named pipe]
         $DIR/real_dir/file.txt [hardlink of $DIR/link/file.txt]
+        |}]
+    ;;
+
+    let%expect_test "curl supports_compressed" =
+      let test line =
+        Printf.printf "%s -> %b\n" line (Curl.supports_compressed [ line ])
+      in
+      test "Features: AsynchDNS IPv6";
+      test "Features: AsynchDNS libz IPv6";
+      test "Features: AsynchDNS libz2 IPv6";
+      test "Features: brotli";
+      test "Features: zstd";
+      test "curl 8.0.0";
+      [%expect
+        {|
+        Features: AsynchDNS IPv6 -> false
+        Features: AsynchDNS libz IPv6 -> true
+        Features: AsynchDNS libz2 IPv6 -> false
+        Features: brotli -> true
+        Features: zstd -> true
+        curl 8.0.0 -> false
         |}]
     ;;
   end)

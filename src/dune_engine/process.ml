@@ -5,7 +5,11 @@ module Action_output_limit = Execution_parameters.Action_output_limit
 
 module Sandbox = struct
   type base = { landlock : Spawn.Landlock.t option Lazy.t }
-  type t = { landlock : (Fd.t * Spawn.Landlock.t) option Lazy.t }
+
+  type t =
+    { landlock : (Fd.t * Spawn.Landlock.t) option Lazy.t
+    ; mutable destroyed : bool
+    }
 
   let landlock_config = Config.make_toggle ~name:"landlock" ~default:`Enabled
 
@@ -52,14 +56,21 @@ module Sandbox = struct
               Fd.close fd;
               Exn.raise_with_backtrace exn backtrace))
     in
-    { landlock }
+    { landlock; destroyed = false }
   ;;
 
-  let to_landlock { landlock } = Option.map (Lazy.force landlock) ~f:snd
+  let to_landlock t =
+    if t.destroyed
+    then Code_error.raise "Process.Sandbox.to_landlock called on destroyed sandbox" [];
+    Option.map (Lazy.force t.landlock) ~f:snd
+  ;;
 
-  let destroy { landlock } =
-    if Lazy.is_val landlock
-    then Option.iter (Lazy.force landlock) ~f:(fun (fd, _) -> Fd.close fd)
+  let destroy t =
+    if not t.destroyed
+    then (
+      t.destroyed <- true;
+      if Lazy.is_val t.landlock
+      then Option.iter (Lazy.force t.landlock) ~f:(fun (fd, _) -> Fd.close fd))
   ;;
 end
 
@@ -388,32 +399,43 @@ module Build = struct
     ; exited : unit Fiber.Ivar.t
     }
 
+  type rule_plugins =
+    | Open of rule_plugin list
+    | Completed
+
   type t =
     { run_id : Run_id.t
     ; cancellation : Fiber.Cancel.t
     ; action_runner : Action_runner.t option
-    ; mutable rule_plugins : rule_plugin list
+    ; mutable rule_plugins : rule_plugins
     }
 
   let create ~action_runner ~run_id ~cancellation =
-    { run_id; cancellation; action_runner; rule_plugins = [] }
+    { run_id; cancellation; action_runner; rule_plugins = Open [] }
   ;;
 
   let register_rule_plugin t ~initialized ~exited =
-    t.rule_plugins <- { initialized; exited } :: t.rule_plugins
+    match t.rule_plugins with
+    | Open plugins -> t.rule_plugins <- Open ({ initialized; exited } :: plugins)
+    | Completed ->
+      Code_error.raise
+        "Process.Build.register_rule_plugin called after complete_rule_plugins"
+        [ "run_id", Run_id.to_dyn t.run_id ]
   ;;
 
   let complete_rule_plugins t =
-    let plugins = t.rule_plugins in
-    t.rule_plugins <- [];
-    Fiber.parallel_iter plugins ~f:(fun { initialized; exited } ->
-      let* session = Fiber.Ivar.read initialized in
-      let* () =
-        match session with
-        | None -> Fiber.return ()
-        | Some session -> Rpc.Server.Session.close session
-      in
-      Fiber.Ivar.read exited)
+    match t.rule_plugins with
+    | Completed -> Fiber.return ()
+    | Open plugins ->
+      t.rule_plugins <- Completed;
+      Fiber.parallel_iter plugins ~f:(fun { initialized; exited } ->
+        let* session = Fiber.Ivar.read initialized in
+        let* () =
+          match session with
+          | None -> Fiber.return ()
+          | Some session -> Rpc.Server.Session.close session
+        in
+        Fiber.Ivar.read exited)
   ;;
 
   let run_id t = t.run_id

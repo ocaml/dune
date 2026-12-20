@@ -24,11 +24,11 @@ be ready, sends SIGINT to dune, and checks if the cleanup handler ran.
 
   $ DUNE_PID=$!
 
-  $ wait_for_file ready
+  $ wait_for_file_with_timeout ready
 
   $ kill -INT $DUNE_PID
 
-  $ wait_for_file cleanup_ran
+  $ wait_for_file_with_timeout cleanup_ran
 
   $ wait $DUNE_PID
   [130]

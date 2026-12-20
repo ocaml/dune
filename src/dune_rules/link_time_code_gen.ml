@@ -269,6 +269,10 @@ let handle_special_libs cctx =
     let+ builtins = (Compilation_context.ocaml cctx).builtins in
     dune_site_plugins_code ~libs:all_libs ~builtins
   in
+  let sites_force_linkall =
+    (* Before 3.26, dune-site forced -linkall even without plugins. *)
+    Dune_project.dune_version (Scope.project (Compilation_context.scope cctx)) < (3, 26)
+  in
   let rec process_libs ~to_link_rev ~force_linkall libs =
     match libs with
     | [] -> Resolve.Memo.return { to_link = List.rev to_link_rev; force_linkall }
@@ -321,10 +325,12 @@ let handle_special_libs cctx =
                 ~requires:(Resolve.Memo.return [ lib ])
                 ~precompiled_cmi:true
             in
+            (* Plugins may use any module of the executable. Sites alone
+               load nothing dynamically. *)
             process_libs
               libs
               ~to_link_rev:(Lib lib :: Module (obj_dir, module_) :: to_link_rev)
-              ~force_linkall:true))
+              ~force_linkall:(force_linkall || plugins || sites_force_linkall)))
   in
   process_libs all_libs ~to_link_rev:[] ~force_linkall:false
 ;;

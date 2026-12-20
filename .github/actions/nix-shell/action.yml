@@ -1,7 +1,7 @@
 name: Set up Nix
 description: >-
-  Install Nix and, given a dev shell, import the store paths that the
-  nix-cache job of the main workflow keeps for it.
+  Install Nix with the flake inputs cached by the main workflow and, given a
+  dev shell, import the store paths that its nix-cache job keeps for it.
 inputs:
   shell:
     description: >-
@@ -12,6 +12,19 @@ inputs:
 runs:
   using: composite
   steps:
+    # The unpacked flake inputs, which Nix would otherwise fetch from GitHub.
+    # Saved by the nix-git-cache job of the main workflow.
+    - uses: actions/cache/restore@v6
+      id: git-cache
+      continue-on-error: true
+      with:
+        path: ~/.cache/nix
+        key: nix-git-${{ hashFiles('flake.lock') }}
+        restore-keys: nix-git-
+    # Nix fails on the incomplete cache that a failed restore can leave.
+    - if: steps.git-cache.outputs.cache-matched-key == ''
+      shell: bash
+      run: rm -rf ~/.cache/nix
     - uses: nixbuild/nix-quick-install-action@v35
     # The nix-cache job keeps, per dev shell, the store paths that no public
     # substituter serves (e.g. Rocq and its standard library). Restore the

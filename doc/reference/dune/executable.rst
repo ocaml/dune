@@ -82,8 +82,9 @@ The optional fields are:
    Passes extra flags to ``ocamlc`` or ``ocamlopt`` only when linking.
    Supports ``(:include ...)`` forms.
 
-   Dune adds ``-linkall`` automatically when linking with ``dune-site``,
-   ``dune-site.plugins``, or ``findlib.dynload``.
+   Dune adds ``-linkall`` automatically when linking with
+   ``dune-site.plugins`` or ``findlib.dynload``. Before ``(lang dune 3.26)``,
+   it also did so for ``dune-site``.
 
 .. describe:: (link_deps <deps>)
 

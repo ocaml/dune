@@ -20,3 +20,10 @@ sequences provide the checkpoints.
   exit status: 0
   shutdown restores terminal: true
   reentered alt-screen after SIGTERM: false
+
+Updating one row of the screen should not redraw the others.
+
+  $ ./pty_driver.exe unchanged-rows
+  initial terminal mode is raw: true
+  typing repaints unchanged rows: false
+  exit status: 0

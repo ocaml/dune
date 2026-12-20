@@ -1,0 +1,18 @@
+name: CI (new base)
+
+# Run the CI of a PR again when its base branch changes, but not when its title
+# or body does. Every edit creates a run, and GitHub only counts the latest run
+# of a workflow in the status of a commit, so if workflow.yml listened to
+# `edited`, the skipped run of a title edit would hide its failures.
+on:
+  pull_request:
+    types: [edited]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: New base
+    if: github.event.changes.base
+    uses: ./.github/workflows/workflow.yml

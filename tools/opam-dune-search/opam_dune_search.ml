@@ -171,7 +171,11 @@ let load_repo ~state ~refresh ~no_sync = function
          | Error error -> User_error.raise [ Pp.text (fetch_error error) ]
          | Ok () ->
            let+ () =
-             Archive_driver.extract Archive_driver.tar ~archive ~target:unpacked
+             Archive_driver.extract
+               Archive_driver.tar
+               ~archive
+               ~target:unpacked
+               ~strip_top_level:true
            in
            Path.rm_rf ~chmod:true ~allow_external:true cached;
            Fpath.rename_exn (Path.to_string unpacked) (Path.to_string cached);
@@ -290,7 +294,7 @@ let unpack ~temp ~official releases checksum =
            Archive_driver.choose_for_filename (OpamUrl.base_url url))
          |> Option.value ~default:Archive_driver.tar
        in
-       let+ () = Archive_driver.extract driver ~archive ~target in
+       let+ () = Archive_driver.extract driver ~archive ~target ~strip_top_level:true in
        Ok target)
 ;;
 

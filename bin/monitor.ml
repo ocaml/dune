@@ -30,11 +30,7 @@ let exec args =
   | Some prog -> Proc.restore_cwd_and_execve (Path.to_string prog) args ~env:Env.initial
 ;;
 
-let is_help_or_version arg =
-  String.equal arg "--help"
-  || String.starts_with ~prefix:"--help=" arg
-  || String.equal arg "--version"
-;;
+let is_help arg = String.equal arg "--help" || String.starts_with ~prefix:"--help=" arg
 
 let is_monitor_prefix arg =
   (not (String.is_empty arg)) && String.starts_with ~prefix:arg "monitor"
@@ -47,7 +43,7 @@ let maybe_exec () =
       Array.sub Sys.argv ~pos:2 ~len:(Array.length Sys.argv - 2) |> Array.to_list
     in
     match args with
-    | [ arg ] when is_help_or_version arg -> ()
+    | [ arg ] when is_help arg -> ()
     | "--" :: rest -> exec rest
     | _ -> exec args)
 ;;

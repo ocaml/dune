@@ -1136,7 +1136,7 @@ let%expect_test "Builder.to_handler isolates handler from subsequent Builder mut
        | Connection_dead -> "Connection_dead"
      in
      printfn "error (%s): %s" kind message);
-  [%expect {| ok: 42 |}]
+  [%expect {| error (Invalid_request): invalid method |}]
 ;;
 
 let%expect_test
@@ -1199,8 +1199,8 @@ let%expect_test
   run_req decl_resp_err;
   [%expect
     {|
-    raised: Failure("conv to_sexp boom")
-    error (Code_error): Unable to decode request
+    error (Code_error): Unable to encode response
+    error (Invalid_request): bad input
     |}]
 ;;
 
@@ -1241,7 +1241,7 @@ let%expect_test
   [%expect
     {|
     raised: attempted to register duplicate generations for RPC method
-    requests: poll/dup
+    requests:
     notifications: cancel-poll/dup
     |}]
 ;;

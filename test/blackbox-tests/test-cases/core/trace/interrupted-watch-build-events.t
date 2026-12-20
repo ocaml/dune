@@ -38,8 +38,10 @@ own source invalidation.
   original
 
   $ echo unstable > x
-  $ (dune_cmd wait-for-file-to-appear "$marker"; echo updated > x) & build y
+  $ (wait_for_file_with_timeout "$marker" && echo updated > x) & HELPER_PID=$!
+  $ build y
   Success
+  $ wait "$HELPER_PID"
   $ wait_for_watch_build_summary 2
   $ cat _build/default/y
   updated

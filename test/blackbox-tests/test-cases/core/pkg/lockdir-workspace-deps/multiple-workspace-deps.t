@@ -29,18 +29,28 @@ The lock dir contains one package "consumer" that declares both
 workspace libraries as dependencies:
 
   $ make_lockdir
-  $ make_lockpkg consumer <<EOF
+  $ make_lockpkg consumer <<'EOF'
   > (version 0.0.1)
   > (depends ws-lib-a ws-lib-b)
-  > (build (run echo "building consumer"))
+  > (build
+  >  (progn
+  >   (system "echo 'let () =
+  >     print_string Ws_lib_a.value_a;
+  >     print_string Ws_lib_b.value_b' > main.ml")
+  >   (run ocamlc
+  >    -I %{pkg:ws-lib-a:lib}
+  >    -I %{pkg:ws-lib-b:lib}
+  >    ws_lib_a.cma ws_lib_b.cma main.ml -o main.exe)
+  >   (system "test \"$(./main.exe)\" = 'from lib afrom lib b'")
+  >   (run echo "building consumer")))
   > EOF
 
 A rule depends on the lock-dir package:
 
   $ write_lockdir_consumer_rule
 
-Lock-dir validation recognises both workspace packages as valid dependency
-targets:
+The recipe links and runs against both workspace libraries from its dependency
+layout, checking that each provider's value is available.
 
-  $ dune build out 2>&1
+  $ dune build out
   building consumer

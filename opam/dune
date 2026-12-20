@@ -15,7 +15,6 @@
    dune-monitor
    dune-rules-plugin
    dune-rules-plugin-lwt
-   fiber
    xdg
    ocamlc-loc
    chrome-trace

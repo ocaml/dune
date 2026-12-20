@@ -26,13 +26,6 @@ module DB : sig
   end
 end
 
-module Scan_project : sig
-  type t =
-    read:(Path.Source.t -> string Fiber.t)
-    -> files:Filename.Array.Set.t
-    -> (DB.t * Dune_lang.Package.t Package_name.Map.t) option Fiber.t
-end
-
 module Project : sig
   val collect_all : Dune_lang.Dune_project.t list -> DB.t
   val resolve : DB.t -> Resolved_package.t Package_name.Map.t Fiber.t

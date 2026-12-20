@@ -44,7 +44,7 @@ is specifically about promoting over a running binary on disk.
   $ ./server.exe & PID=$!
   server v1
 
-  $ dune_cmd wait-for-file-to-appear ready
+  $ wait_for_file_with_timeout ready
   $ rm -f ready
 
 Modify the source and rebuild while the promoted binary is running.
@@ -69,5 +69,5 @@ Verify the new binary works.
 
   $ ./server.exe & PID=$!
   server v2
-  $ dune_cmd wait-for-file-to-appear ready
+  $ wait_for_file_with_timeout ready
   $ stop_server

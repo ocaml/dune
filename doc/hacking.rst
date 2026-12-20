@@ -273,22 +273,39 @@ requests) and ``workflow-main.yml`` (``main``) via ``ci/update_version.ml``;
 a ``runtest`` rule checks they are up to date.
 
 On pull requests, caches are read-only and the expensive jobs wait for the
-Linux Nix tests. On ``main``, every job runs at once, caches are populated and
-unused ones pruned (``ci/prune-caches.sh``).
+Linux Nix tests. Merging or closing a pull request cancels its run
+(``cancel-closed-pr.yml``). On ``main``, only the shards wait for
+these tests, caches are populated and unused ones pruned (``ci/prune-caches.sh``).
 
 Jobs:
 
 * ``nix-test``: the core tests on Linux.
-* ``build``: opam builds on Linux, macOS, Windows and 32-bit Linux; the core
-  tests on macOS, ``@runtest-windows`` on Windows (``ci/opam-ci.sh``).
-* ``nix-shard``: every shard, on Linux.
-* ``nix-check``: formatting and docs.
+* ``build``: opam builds on Linux (``main`` only), macOS, Windows and 32-bit
+  Linux; the core tests on macOS, ``@runtest-windows`` on Windows
+  (``ci/opam-ci.sh``). On pull requests, macOS and Windows reuse the Dune
+  cache of their opam dependencies from ``main``. The macOS core tests also have
+  their own Dune cache, like ``nix-test`` (``ci/core-cache.sh``).
+* ``nix-shard``: every shard, on Linux. All but OxCaml reuse the Dune that
+  ``nix-test`` bootstrapped and its Dune cache (``ci/core-cache.sh``). OxCaml
+  bootstraps its own and has its own Dune cache from ``main``.
+* ``nix-check``: formatting, line endings and docs.
 * ``nix-build-check``: bootstraps on OCaml 4.02, 4.14 and trunk, and the
   microbenchmark build. These wait for the core tests on pull requests, but
   start alongside them on ``main``.
 * ``nix-cache`` (``main`` only): binary caches of the Nix shells' store paths
-  no public substituter serves (``ci/nix-export-binary-cache.sh``).
-* ``cygwin``, ``diff-on-checkout``: Cygwin bootstrap, line endings.
+  no public substituter serves (``ci/nix-cache.sh``).
+* ``nix-git-cache`` (``main`` only): the unpacked flake inputs, which the Nix
+  jobs restore instead of fetching them from GitHub.
+
+The Cygwin bootstrap runs weekly on ``main`` (``cygwin.yml``). If it fails, it is
+retried the next day, and an issue is opened if it fails again.
+
+``binaries.yml`` builds the binaries with Nix daily and checks that they run on
+systems without Nix (``ci/check-binary.sh``). Each one that passes is uploaded
+as an artifact together with its attestation. ``bench.yml`` runs the synthetic
+build time benchmarks daily. Both workflows open an issue if they fail twice in
+a row. ``test-binaries.yml`` then uses the uploaded binaries on clean Linux and
+Windows machines; a failure there blocks nothing.
 
 Setting Up Your Development Environment Using Nix
 =================================================

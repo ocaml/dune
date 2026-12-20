@@ -500,7 +500,7 @@ end
 
 module Handler = struct
   type 's t =
-    { builder : 's Session.t V.Builder.t
+    { mutable builder : 's Session.t V.Builder.t
     ; on_terminate : 's Session.Stage1.t -> unit Fiber.t
     ; on_init : 's Session.Stage1.t -> Initialize.Request.t -> 's Fiber.t
     ; on_upgrade : 's Session.t -> Menu.t -> unit Fiber.t
@@ -549,8 +549,10 @@ module Handler = struct
         let* () = Long_poll.Poller.fire_cancel poller in
         on_cancel session poller
     in
-    implement_request t (Procedures.Poll.poll sub) on_poll;
-    implement_notification t (Procedures.Poll.cancel sub) on_cancel
+    let builder = V.Builder.copy t.builder in
+    V.Builder.implement_request builder (Procedures.Poll.poll sub) on_poll;
+    V.Builder.implement_notification builder (Procedures.Poll.cancel sub) on_cancel;
+    t.builder <- builder
   ;;
 
   let implement_long_poll (rpc : _ t) proc source ~equal ~diff =
@@ -587,6 +589,7 @@ module H = struct
     }
 
   let of_builder (handler : _ Handler.t) : _ stage1 =
+    let handler = { handler with builder = V.Builder.copy handler.builder } in
     let known_versions =
       V.Builder.registered_procedures handler.builder
       |> Method.Name.Map.of_list_map_exn ~f:(fun (name, gens) ->

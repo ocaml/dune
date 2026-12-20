@@ -1071,7 +1071,9 @@ module Action_expander = struct
             let dep_info =
               let variables =
                 Package_variable_name.Map.superpose
-                  (Package_variable_name.Map.of_list_exn cookie.variables)
+                  (Package_variable_name.Map.of_list_reduce
+                     cookie.variables
+                     ~f:(fun first _ -> first))
                   (Pkg_info.variables pkg.info)
               in
               Package.Name.Map.add_exn dep_info pkg.info.name (variables, pkg.paths)
@@ -2553,6 +2555,42 @@ let ocaml_toolchain context =
     Some (Action_builder.memoize "ocaml_toolchain" toolchain)
 ;;
 
+let compiler_packages =
+  Memo.create
+    "compiler-packages"
+    ~input:(module Context_name)
+    (fun context ->
+       Lock_dir.lock_dir_active context
+       >>= function
+       | false -> Memo.return []
+       | true ->
+         let* lock_dir = Lock_dir.get_exn context in
+         (match lock_dir.ocaml with
+          | None -> Memo.return []
+          | Some ocaml ->
+            let+ pkg = resolve_pkg_dep context ocaml in
+            pkg :: Pkg.deps_closure pkg))
+;;
+
+let compiler_dep context =
+  Action_builder.bind
+    (Action_builder.of_memo (Memo.exec compiler_packages context))
+    ~f:(fun packages ->
+      Action_builder.List.iter packages ~f:(fun (pkg : Pkg.t) ->
+        Action_builder.path pkg.paths.target_dir))
+;;
+
+let compiler_tool_dep context prog =
+  Action_builder.bind
+    (Action_builder.of_memo (Memo.exec compiler_packages context))
+    ~f:(fun packages ->
+      if
+        List.exists packages ~f:(fun (pkg : Pkg.t) ->
+          Path.is_descendant prog ~of_:pkg.paths.target_dir)
+      then compiler_dep context
+      else Action_builder.return ())
+;;
+
 let all_deps universe =
   let* db = DB.get universe in
   Package.Name.Map.keys db.pkg_table
@@ -2708,8 +2746,16 @@ let compiler_bin_paths context =
     let* lock_dir = Lock_dir.get_exn context in
     (match lock_dir.ocaml with
      | None -> Memo.return []
-     | Some (_, ocaml) ->
-       bin_paths_for_packages ~packages:(Only (Package.Name.Set.singleton ocaml)) context)
+     | Some ocaml ->
+       let+ pkg = resolve_pkg_dep context ocaml in
+       let compiler_deps =
+         Pkg.deps_closure pkg
+         |> List.filter ~f:(fun (pkg : Pkg.t) ->
+           Dune_pkg.Dev_tool.is_compiler_package pkg.info.name)
+       in
+       Pkg.build_env_of_deps (compiler_deps @ [ pkg ])
+       |> Value_list_env.to_env
+       |> Env_path.path)
 ;;
 
 let find_package ctx pkg =

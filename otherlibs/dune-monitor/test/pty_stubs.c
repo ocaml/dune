@@ -65,6 +65,17 @@ CAMLprim value dune_monitor_openpty(value v_rows, value v_cols) {
   CAMLreturn(res);
 }
 
+CAMLprim value dune_monitor_set_winsize(value v_fd, value v_rows,
+                                        value v_cols) {
+  CAMLparam3(v_fd, v_rows, v_cols);
+  struct winsize ws = {.ws_row = (unsigned short)Int_val(v_rows),
+                       .ws_col = (unsigned short)Int_val(v_cols)};
+  if (ioctl(Int_val(v_fd), TIOCSWINSZ, &ws) < 0) {
+    uerror("ioctl(TIOCSWINSZ)", Nothing);
+  }
+  CAMLreturn(Val_unit);
+}
+
 CAMLprim value dune_monitor_set_ctty(value v_fd) {
   CAMLparam1(v_fd);
   if (ioctl(Int_val(v_fd), TIOCSCTTY, 0) < 0) {
@@ -79,6 +90,14 @@ CAMLprim value dune_monitor_openpty(value v_rows, value v_cols) {
   (void)v_rows;
   (void)v_cols;
   unix_error(ENOSYS, "openpty", Nothing);
+}
+
+CAMLprim value dune_monitor_set_winsize(value v_fd, value v_rows,
+                                        value v_cols) {
+  (void)v_fd;
+  (void)v_rows;
+  (void)v_cols;
+  unix_error(ENOSYS, "set_winsize", Nothing);
 }
 
 CAMLprim value dune_monitor_set_ctty(value v_fd) {

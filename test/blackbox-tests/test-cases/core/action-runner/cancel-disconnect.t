@@ -8,7 +8,7 @@ the build still fails promptly instead of waiting forever for that RPC response.
   > #!/bin/sh
   > trap 'touch "$TEST_DIR/worker-kill-requested"; kill -9 "$PPID" 2>/dev/null || true; exit 0' TERM
   > touch "$TEST_DIR/slow-started"
-  > while :; do :; done
+  > while :; do sleep 1 & pid=$!; wait "$pid"; done
   > EOF
   $ chmod +x kill-worker-on-term.sh
   $ cat > dune <<'EOF'

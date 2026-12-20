@@ -13,7 +13,7 @@ let add_self_to_filter_env package env variable =
 ;;
 
 let local_package_dependencies
-      (local_package : Local_package.For_solver.t)
+      (local_package : Local_package.t)
       ~solver_env
       ~packages
       ~dune_version
@@ -36,7 +36,7 @@ let local_package_dependencies
 ;;
 
 let local_package_dependencies_with_depopts
-      (local_package : Local_package.For_solver.t)
+      (local_package : Local_package.t)
       ~solver_env
       ~packages
       ~dune_version

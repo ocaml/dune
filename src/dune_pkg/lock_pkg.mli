@@ -15,7 +15,7 @@ val add_self_to_filter_env
     are returned. Dune is removed from the returned list because it is a
     pseudo-package that is not written to lockdirs. *)
 val local_package_dependencies
-  :  Local_package.For_solver.t
+  :  Local_package.t
   -> solver_env:Solver_env.t
   -> packages:Package_version.t Package_name.Map.t
   -> dune_version:Package_version.t
@@ -25,7 +25,7 @@ val local_package_dependencies
     dependencies that are present in [packages]. These are the dependencies that
     the solver actually selected for the package. *)
 val local_package_dependencies_with_depopts
-  :  Local_package.For_solver.t
+  :  Local_package.t
   -> solver_env:Solver_env.t
   -> packages:Package_version.t Package_name.Map.t
   -> dune_version:Package_version.t

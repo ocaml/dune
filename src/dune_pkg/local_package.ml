@@ -64,68 +64,15 @@ module Dependency_hash = struct
   ;;
 end
 
-module For_solver = struct
-  type t =
-    { name : Package_name.t
-    ; version : Package_version.t
-    ; dependencies : Dependency_formula.t
-    ; conflicts : Package_dependency.t list
-    ; depopts : Package_dependency.t list
-    ; conflict_class : Package_name.t list
-    ; pins : pins
-    ; build : OpamTypes.command list
-    ; install : OpamTypes.command list
-    }
-
-  let to_opam_file
-        { name
-        ; version
-        ; dependencies
-        ; conflicts
-        ; conflict_class
-        ; depopts
-        ; pins = _
-        ; build
-        ; install
-        }
-    =
-    (* CR-rgrinberg: it's OK to ignore pins here since the solver doesn't touch
-       them *)
-    OpamFile.OPAM.empty
-    |> OpamFile.OPAM.with_name (Package_name.to_opam_package_name name)
-    |> OpamFile.OPAM.with_version (Package_version.to_opam_package_version version)
-    |> OpamFile.OPAM.with_depends (Dependency_formula.to_filtered_formula dependencies)
-    |> OpamFile.OPAM.with_conflicts
-         (List.map conflicts ~f:Package_dependency.to_opam_filtered_formula
-          |> OpamFormula.ors)
-    |> OpamFile.OPAM.with_conflict_class
-         (List.map conflict_class ~f:Package_name.to_opam_package_name)
-    |> OpamFile.OPAM.with_depopts
-         (List.map depopts ~f:Package_dependency.to_opam_filtered_formula
-          |> OpamFormula.ors)
-    |> OpamFile.OPAM.with_install install
-    |> OpamFile.OPAM.with_build build
-  ;;
-
-  let non_local_dependencies local_deps =
-    let local_deps_names = Package_name.Set.of_list_map ~f:(fun d -> d.name) local_deps in
-    let formula =
-      List.map ~f:(fun { dependencies; _ } -> dependencies) local_deps
-      |> Dependency_formula.ands
-    in
-    Dependency_formula.remove_packages formula local_deps_names
-  ;;
-end
-
-let for_solver
+let to_opam_file
       { name
       ; version
       ; dependencies
       ; conflicts
       ; conflict_class
-      ; loc = _
       ; depopts
-      ; pins
+      ; pins = _
+      ; loc = _
       ; command_source
       }
   =
@@ -134,16 +81,30 @@ let for_solver
     | Assume_defaults -> [], []
     | Opam_file { build; install } -> build, install
   in
-  { For_solver.name
-  ; version
-  ; dependencies
-  ; conflicts
-  ; conflict_class
-  ; depopts
-  ; pins
-  ; build
-  ; install
-  }
+  (* CR-rgrinberg: it's OK to ignore pins here since the solver doesn't touch
+     them *)
+  OpamFile.OPAM.empty
+  |> OpamFile.OPAM.with_name (Package_name.to_opam_package_name name)
+  |> OpamFile.OPAM.with_version (Package_version.to_opam_package_version version)
+  |> OpamFile.OPAM.with_depends (Dependency_formula.to_filtered_formula dependencies)
+  |> OpamFile.OPAM.with_conflicts
+       (List.map conflicts ~f:Package_dependency.to_opam_filtered_formula
+        |> OpamFormula.ors)
+  |> OpamFile.OPAM.with_conflict_class
+       (List.map conflict_class ~f:Package_name.to_opam_package_name)
+  |> OpamFile.OPAM.with_depopts
+       (List.map depopts ~f:Package_dependency.to_opam_filtered_formula |> OpamFormula.ors)
+  |> OpamFile.OPAM.with_install install
+  |> OpamFile.OPAM.with_build build
+;;
+
+let non_local_dependencies local_deps =
+  let local_deps_names = Package_name.Set.of_list_map ~f:(fun d -> d.name) local_deps in
+  let formula =
+    List.map ~f:(fun { dependencies; _ } -> dependencies) local_deps
+    |> Dependency_formula.ands
+  in
+  Dependency_formula.remove_packages formula local_deps_names
 ;;
 
 let of_package (t : Dune_lang.Package.t) =

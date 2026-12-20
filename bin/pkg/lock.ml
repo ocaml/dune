@@ -217,8 +217,7 @@ let solve_lock_dir
          ~from_context:lock_dir.version_preference)
       repos
       ~pins
-      ~local_packages:
-        (Package_name.Map.map local_packages ~f:Dune_pkg.Local_package.for_solver)
+      ~local_packages
       ~constraints:lock_dir.constraints
       ~selected_depopts:(List.map lock_dir.depopts ~f:snd)
       ~portable_lock_dir

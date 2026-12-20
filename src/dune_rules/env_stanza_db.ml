@@ -97,8 +97,7 @@ let bin_annot ~dir =
 
 let bin_annot_cms ~dir =
   let* explicit =
-    value ~default:None ~dir ~f:(fun (t : Dune_env.config) ->
-      Memo.return (Option.map t.bin_annot_cms ~f:Option.some))
+    value_opt ~dir ~f:(fun (t : Dune_env.config) -> Memo.return t.bin_annot_cms)
   in
   Memo.Option.value explicit ~default:(fun () ->
     (* Enabled by default for OxCaml *)
@@ -108,12 +107,7 @@ let bin_annot_cms ~dir =
 ;;
 
 let inline_tests ~dir =
-  value ~default:None ~dir ~f:(fun (t : Dune_env.config) ->
-    Memo.return
-    @@
-    match t.inline_tests with
-    | None -> None
-    | Some s -> Some (Some s))
+  value_opt ~dir ~f:(fun (t : Dune_env.config) -> Memo.return t.inline_tests)
   >>= Memo.Option.value ~default:(fun () ->
     let+ profile = profile ~dir in
     if Profile.is_inline_test profile then Dune_env.Inline_tests.Enabled else Disabled)
@@ -150,44 +144,40 @@ module Inherit = struct
            List.fold_left envs ~init:root ~f:(fun acc env -> f ~parent:acc ~dir env))
       |> Memo.exec
     in
-    let module Non_rec = struct
-      module rec Rec : sig
-        val memo : Path.Build.t -> a Memo.t
-      end = struct
-        let f path =
-          let* env =
-            Node.in_dir ~dir:path
-            >>= function
-            | None -> Memo.return None
-            | Some stanza ->
-              let+ profile = profile in
-              Dune_env.find_opt stanza ~profile
-          in
-          let parent =
-            let* parent_path =
-              match Path.Build.parent path with
-              | None -> Code_error.raise "invalid path" []
-              | Some parent ->
-                let+ project = Dune_load.find_project ~dir:path in
-                let without_context = Path.Build.drop_build_context_exn path in
-                if Path.Source.equal (Dune_project.root project) without_context
-                then `Root without_context
-                else `Parent parent
-            in
-            match parent_path with
-            | `Root without_context -> root without_context
-            | `Parent p -> Rec.memo p
-          in
-          match env with
-          | None -> parent
-          | Some stanza -> f ~parent ~dir:path stanza
-        ;;
-
-        let memo = Memo.exec (Memo.create name ~input:(module Path.Build) f)
-      end
-    end
+    let memo =
+      Memo.create_rec
+        name
+        ~input:(module Path.Build)
+        (fun memo path ->
+           let* env =
+             Node.in_dir ~dir:path
+             >>= function
+             | None -> Memo.return None
+             | Some stanza ->
+               let+ profile = profile in
+               Dune_env.find_opt stanza ~profile
+           in
+           let parent =
+             let* parent_path =
+               match Path.Build.parent path with
+               | None -> Code_error.raise "invalid path" []
+               | Some parent ->
+                 let+ project = Dune_load.find_project ~dir:path in
+                 let without_context = Path.Build.drop_build_context_exn path in
+                 if Path.Source.equal (Dune_project.root project) without_context
+                 then `Root without_context
+                 else `Parent parent
+             in
+             match parent_path with
+             | `Root without_context -> root without_context
+             | `Parent p -> memo p
+           in
+           match env with
+           | None -> parent
+           | Some stanza -> f ~parent ~dir:path stanza)
+      |> Memo.exec
     in
-    Staged.stage Non_rec.Rec.memo
+    Staged.stage memo
   ;;
 
   let inherited ~name ~root ~f =

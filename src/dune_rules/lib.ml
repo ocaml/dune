@@ -378,7 +378,7 @@ module T = struct
     ; (* [requires] is contains all required libraries, including the ones
          mentioned in [re_exports]. *)
       requires : t list Resolve.t Compilation_mode.Per_mode.t
-    ; user_written_requires : (Loc.t * t) list Resolve.Memo.t Compilation_mode.Per_mode.t
+    ; user_written_requires : (Loc.t * t) list Resolve.t Compilation_mode.Per_mode.t
     ; ppx_runtime_deps : t list Resolve.t Compilation_mode.Per_mode.t
     ; pps : t list Resolve.t Compilation_mode.Per_mode.t
     ; resolved_selects : Resolved_select.t list Resolve.t Compilation_mode.Per_mode.t
@@ -945,18 +945,6 @@ let check_private_deps lib ~loc ~(private_deps : private_deps) =
      | _ -> Ok lib)
 ;;
 
-module Closure_state = struct
-  module M =
-    State.Make
-      (struct
-        type t = lib list * Set.t
-      end)
-      (Resolve.Memo)
-
-  module List = Monad.List (M)
-  include M
-end
-
 module Vlib : sig
   (** Make sure that for every virtual library in the list there is at most one
       corresponding implementation.
@@ -1071,24 +1059,19 @@ end = struct
     ;;
   end
 
-  let second_step_closure =
-    let module R = Closure_state in
-    let open R.O in
-    fun ts impls ~for_ ->
-      let rec loop t =
-        let t = Option.value ~default:t (Map.find impls t) in
-        let* res, visited = R.get in
-        if Set.mem visited t
-        then R.return ()
-        else
-          let* () = R.set (res, Set.add visited t) in
-          let* deps = R.lift (Resolve.Memo.lift (Parameterised.requires t ~for_)) in
-          let* () = many deps in
-          R.modify (fun (res, visited) -> t :: res, visited)
-      and many deps = R.List.iter deps ~f:loop in
-      let open Resolve.Memo.O in
-      let+ (res, _visited), () = R.run (many ts) ([], Set.empty) in
-      List.rev res
+  let second_step_closure ts impls ~for_ =
+    let open Resolve.O in
+    let rec loop (res, visited) t =
+      let t = Option.value ~default:t (Map.find impls t) in
+      if Set.mem visited t
+      then Resolve.return (res, visited)
+      else
+        let* deps = Parameterised.requires t ~for_ in
+        let+ res, visited = many (res, Set.add visited t) deps in
+        t :: res, visited
+    and many acc deps = Resolve.List.fold_left deps ~init:acc ~f:loop in
+    let+ res, _visited = many ([], Set.empty) ts in
+    List.rev res
   ;;
 
   let associate closure kind ~for_ =
@@ -1103,7 +1086,7 @@ end = struct
     if linking && not (Table.Partial.is_empty impls)
     then
       let* impls = Table.make impls ~allow_partial in
-      second_step_closure closure impls ~for_
+      second_step_closure closure impls ~for_ |> Resolve.Memo.lift
     else Resolve.Memo.return closure
   ;;
 end
@@ -1134,16 +1117,16 @@ module Resolved = struct
 
   type t =
     { requires : lib list Resolve.t
+    ; user_written : (Loc.t * lib) list Resolve.t
     ; pps : lib list Resolve.t
     ; selects : Resolved_select.t list
     ; re_exports : lib list Resolve.t
     }
 
-  let user_written { resolved; selects = _; re_exports } =
+  let user_written resolved =
     let open Resolve.O in
-    let+ resolved = resolved
-    and+ re_exports = re_exports in
-    resolved @ re_exports
+    let+ resolved = resolved in
+    resolved
     |> List.map ~f:(fun (loc, lib) -> lib, loc)
     |> Map.of_list_multi
     |> Map.to_list_map ~f:(fun lib locs ->
@@ -1163,14 +1146,6 @@ module Resolve_names : sig
     -> (Loc.t * Lib_name.t) list
     -> private_deps:private_deps
     -> t list Resolve.Memo.t
-
-  val resolve_complex_deps
-    :  db
-    -> Lib_dep.t list
-    -> private_deps:private_deps
-    -> parameters:(Loc.t * lib) list
-    -> for_:Compilation_mode.t
-    -> Resolved.deps Memo.t
 
   val resolve_deps_and_add_runtime_deps
     :  db
@@ -1564,15 +1539,6 @@ end = struct
         let deps = Compilation_mode.Per_mode.get ppx_runtime_deps ~for_ in
         resolve_simple_deps db ~private_deps deps)
     in
-    let user_written_requires =
-      Compilation_mode.Per_mode.from_fun (fun ~for_ ->
-        let open Memo.O in
-        let+ complex =
-          Lib_info.requires info ~for_
-          |> resolve_complex_deps db ~private_deps ~parameters:[] ~for_
-        in
-        Resolved.user_written complex)
-    in
     let* allow_unused_libraries =
       Lib_info.allow_unused_libraries info |> resolve_simple_deps db ~private_deps
     in
@@ -1603,6 +1569,11 @@ end = struct
            Compilation_mode.Per_mode.from_fun (fun ~for_ ->
              let open Resolve.O in
              resolved >>| Compilation_mode.Per_mode.get ~for_ >>= fun r -> r.pps)
+         in
+         let user_written_requires =
+           Compilation_mode.Per_mode.from_fun (fun ~for_ ->
+             let open Resolve.O in
+             resolved >>| Compilation_mode.Per_mode.get ~for_ >>= fun r -> r.user_written)
          in
          let re_exports =
            Compilation_mode.Per_mode.from_fun (fun ~for_ ->
@@ -1790,20 +1761,16 @@ end = struct
       | Some r -> Resolve.map r ~f:Option.some)
 
   and re_exports_closure ts ~for_ =
-    let module R = Closure_state in
-    let open R.O in
-    let rec one (t : lib) =
-      let* res, visited = R.get in
+    let open Resolve.O in
+    let rec one (res, visited) (t : lib) =
       if Set.mem visited t
-      then R.return ()
+      then Resolve.return (res, visited)
       else
-        let* () = R.set (res, Set.add visited t) in
-        let* re_exports = R.lift (re_exports t ~for_) in
-        let* () = many re_exports in
-        R.modify (fun (res, visited) -> t :: res, visited)
-    and many l = R.List.iter l ~f:one in
-    let open Resolve.Memo.O in
-    let+ (res, _visited), () = R.run (many ts) ([], Set.empty) in
+        let* re_exports = Compilation_mode.Per_mode.get t.re_exports ~for_ in
+        let+ res, visited = many (res, Set.add visited t) re_exports in
+        t :: res, visited
+    and many acc l = Resolve.List.fold_left l ~init:acc ~f:one in
+    let+ res, _visited = many ([], Set.empty) ts in
     List.rev res
 
   and resolve_select db ~private_deps { Lib_dep.Select.result_fn; choices; loc } ~for_ =
@@ -1949,16 +1916,18 @@ end = struct
     =
     let { runtime_deps; pps } = pp_deps db pps ~dune_version ~private_deps ~for_ in
     let open Memo.O in
+    let user_written = Resolved.user_written resolved in
     let resolved = Resolve.map ~f:(List.map ~f:snd) resolved in
     let re_exports = Resolve.map ~f:(List.map ~f:snd) re_exports in
     let+ requires =
-      let open Resolve.Memo.O in
-      let* resolved = Memo.return resolved in
+      let+ runtime_deps = runtime_deps in
+      let open Resolve.O in
+      let* resolved = resolved in
       let* runtime_deps = runtime_deps in
       let parameters = List.map ~f:snd parameters in
       re_exports_closure (List.concat [ resolved; runtime_deps; parameters ]) ~for_
     and+ pps = pps in
-    { Resolved.requires; pps; selects; re_exports }
+    { Resolved.requires; user_written; pps; selects; re_exports }
 
   and resolve_deps_and_add_runtime_deps
         db
@@ -2166,47 +2135,43 @@ let closure l ~linking =
 let descriptive_closure (l : lib list) ~with_pps ~for_ : lib list Memo.t =
   (* [add_work todo l] adds the libraries in [l] to the list [todo],
      that contains the libraries to handle next *)
-  let open Memo.O in
   let add_work todo l = if List.is_empty l then todo else l :: todo in
   (* [register_work todo l] reads the list of libraries [l] and adds
      them to the todo list [todo] *)
   let register_work todo l =
     match Resolve.peek l with
-    | Error () -> Memo.return todo
-    | Ok l -> Memo.return (add_work todo l)
+    | Error () -> todo
+    | Ok l -> add_work todo l
   in
   (* [work todo acc] adds the transitive-reflexive closure of the
      libraries that are contained in the todo list [todo] and are not
      in the set of libraries [acc] to the initial set of libraries
      [acc] *)
-  let rec work (todo : lib list list) (acc : Set.t) ~for_ =
+  let rec work (todo : lib list list) (acc : Set.t) =
     match todo with
-    | [] -> Memo.return acc
-    | [] :: todo -> work todo acc ~for_
+    | [] -> acc
+    | [] :: todo -> work todo acc
     | (lib :: libs) :: todo ->
       if Set.mem acc lib
-      then work (add_work todo libs) acc ~for_
+      then work (add_work todo libs) acc
       else (
         let todo = add_work todo libs
         and acc = Set.add acc lib in
-        let* todo =
+        let todo =
           if with_pps
           then register_work todo (Compilation_mode.Per_mode.get ~for_:Ocaml lib.pps)
-          else Memo.return todo
+          else todo
         in
-        let* todo =
+        let todo =
           register_work todo (Compilation_mode.Per_mode.get lib.ppx_runtime_deps ~for_)
         in
-        let* todo =
-          let requires = Compilation_mode.Per_mode.get lib.requires ~for_ in
-          register_work todo requires
+        let todo =
+          register_work todo (Compilation_mode.Per_mode.get lib.requires ~for_)
         in
-        work todo acc ~for_)
+        work todo acc)
   in
-  (* we compute the transitive closure *)
-  let+ trans_closure = work [ l ] Set.empty ~for_ in
-  (* and then convert it to a list *)
-  Set.to_list trans_closure
+  (* we compute the transitive closure and convert it to a list *)
+  work [ l ] Set.empty |> Set.to_list |> Memo.return
 ;;
 
 module Compile = struct
@@ -2248,7 +2213,9 @@ module Compile = struct
                 ~for_))
     in
     { direct_requires = requires
-    ; user_written_requires = t.user_written_requires
+    ; user_written_requires =
+        Compilation_mode.Per_mode.map t.user_written_requires ~f:(fun ~for_:_ ->
+          Memo.return)
     ; requires_link
     ; resolved_selects =
         Compilation_mode.Per_mode.map t.resolved_selects ~f:(fun ~for_:_ -> Memo.return)
@@ -2533,15 +2500,9 @@ module DB = struct
       : (Loc.t * lib) list Resolve.Memo.t Compilation_mode.Per_mode.t
       =
       let resolved_user_written_requires =
-        Memo.lazy_ ~name:"user-written-library-requires" (fun () ->
-          Resolve_names.resolve_complex_deps
-            t
-            ~private_deps:Allow_all
-            deps
-            ~parameters:[]
-            ~for_
-          |> Memo.map ~f:Resolved.user_written)
-        |> Memo.Lazy.force
+        let open Memo.O in
+        let+ resolved = Memo.Lazy.force resolved in
+        resolved.user_written
       in
       let init = Resolve.Memo.return [] in
       Compilation_mode.Per_mode.of_list ~init [ for_, resolved_user_written_requires ]

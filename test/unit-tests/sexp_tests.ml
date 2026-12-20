@@ -10,8 +10,8 @@ let () =
     let s = Bytes.create len in
     for i = 0 to (1 lsl (len * 8)) - 1 do
       if len > 0 then Bytes.set s 0 (Char.chr (i land 0xff));
-      if len > 1 then Bytes.set s 1 (Char.chr ((i lsr 4) land 0xff));
-      if len > 2 then Bytes.set s 2 (Char.chr ((i lsr 8) land 0xff));
+      if len > 1 then Bytes.set s 1 (Char.chr ((i lsr 8) land 0xff));
+      if len > 2 then Bytes.set s 2 (Char.chr ((i lsr 16) land 0xff));
       let s = Bytes.unsafe_to_string s in
       let parser_recognizes_as_atom =
         match Dune_lang.Parser.parse_string ~fname:"" ~mode:Single s with

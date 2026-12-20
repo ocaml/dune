@@ -1177,7 +1177,7 @@ let promote_install_file (ctx : Context.t) =
   && (not (Context.implicit ctx))
   &&
   match Context.kind ctx with
-  | Lock _ | Default -> true
+  | Lock | Default -> true
   | Opam _ -> false
 ;;
 

@@ -86,13 +86,6 @@ stanza's runtest_alias setting (and still catch duplicates):
   > (cram (applies_to foo) (alias extra))
   > EOF
   $ dune runtest
-  File "foo.t", line 1, characters 0-0:
-  --- foo.t
-  +++ foo.t.corrected
-  @@ -1 +1,2 @@
-     $ echo foo
-  +  foo
-  [1]
 
   $ cat >dune <<EOF
   > (cram (runtest_alias false))
@@ -100,10 +93,12 @@ stanza's runtest_alias setting (and still catch duplicates):
   > (cram (runtest_alias true))
   > EOF
   $ dune build @extra
-  File "foo.t", line 1, characters 0-0:
-  --- foo.t
-  +++ foo.t.corrected
-  @@ -1 +1,2 @@
-     $ echo foo
-  +  foo
+  File "dune", line 3, characters 21-25:
+  3 | (cram (runtest_alias true))
+                           ^^^^
+  Error: enabling or disabling the runtest alias for a cram test may only be
+  set once.
+  It's already set for the test "foo"
+  The first definition is at:
+  dune:1
   [1]

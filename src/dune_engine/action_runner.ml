@@ -16,6 +16,7 @@ module Request_id = Stdune.Id.Make ()
 type t =
   { name : Action_runner_name.t
   ; mutable status : status
+  ; mutable started : bool
   ; pid : Pid.t
   ; pool : Fiber.Pool.t
   ; connection : Root.Rpc.Csexp_rpc.Session.t
@@ -176,6 +177,18 @@ let implement_handler t (handler : _ Root.Rpc.Server.Handler.t) =
 ;;
 
 let run t =
+  if t.started
+  then
+    Code_error.raise
+      "Action_runner.run called more than once"
+      [ "name", Dyn.string (Action_runner_name.to_string t.name) ];
+  (match t.status with
+   | Closed ->
+     Code_error.raise
+       "Action_runner.run called after close"
+       [ "name", Dyn.string (Action_runner_name.to_string t.name) ]
+   | Starting _ | Initialized _ -> ());
+  t.started <- true;
   let serve_session () =
     let handler =
       let on_init _ (_ : Dune_rpc.Initialize.Request.t) = Fiber.return () in
@@ -202,7 +215,7 @@ let stop t =
     | Starting _ | Closed -> Root.Rpc.Csexp_rpc.Session.close t.connection
     | Initialized (Session session) -> Server.Session.close session
   in
-  Fiber.Pool.close t.pool
+  disconnect t
 ;;
 
 let create name pid ~connection_fd =
@@ -212,6 +225,7 @@ let create name pid ~connection_fd =
   let connection = Root.Rpc.Csexp_rpc.Session.of_fd connection_fd in
   { name
   ; status = Starting { ready = Fiber.Ivar.create () }
+  ; started = false
   ; pid
   ; pool = Fiber.Pool.create ()
   ; connection

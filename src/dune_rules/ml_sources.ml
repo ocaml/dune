@@ -699,11 +699,11 @@ module Parser_generators = struct
                   ~for_parser_gen:for_
                   ~for_:mode
               in
-              (match Module_trie.Unchecked.find acc path with
+              (match Module_trie.Unchecked.find acc trie_path with
                | None -> ()
                | Some (_, previous) ->
-                 check_duplicate_module ~loc (Nonempty_list.last path) previous m);
-              Module_trie.Unchecked.set acc path (loc, m))
+                 check_duplicate_module ~loc (Nonempty_list.last trie_path) previous m);
+              Module_trie.Unchecked.set acc trie_path (loc, m))
         | Menhir { Menhir_stanza.merge_into = Some basename; loc; _ } ->
           let impl =
             let original_path =
@@ -732,15 +732,7 @@ module Parser_generators = struct
             in
             Module.Source.make ~impl ~intf module_path
           in
-          Module_trie.Unchecked.singleton Nonempty_list.[ module_name ] (loc, m)
-      in
-      let targets =
-        Module_trie.Unchecked.foldi
-          targets
-          ~init:Module_trie.Unchecked.empty
-          ~f:(fun path target acc ->
-            let path = Nonempty_list.(module_path @ path) in
-            Module_trie.Unchecked.set acc path target)
+          Module_trie.Unchecked.singleton trie_path (loc, m)
       in
       let targets = Module_trie.Unchecked.check_exn targets in
       { deps; targets }

@@ -77,13 +77,8 @@ module Dispatch_queue = struct
 end
 
 module Event = struct
-  module Id = struct
-    type t
-  end
-
   type t =
     { path : string
-    ; id : Id.t
     ; flags : Int32.t
     }
 
@@ -176,7 +171,6 @@ module Event = struct
     record [ "flags", Raw.to_dyn (raw t.flags); "path", string t.path ]
   ;;
 
-  let id t = t.id
   let path t = t.path
 
   module Kind = struct
@@ -332,16 +326,12 @@ module Raw = struct
     -> string list
     -> unit
     = "dune_fsevents_set_exclusion_paths"
-
-  external flush_sync : t -> unit = "dune_fsevents_flush_sync"
-
-  (* external flush_async : t -> Event.Id.t = "dune_fsevents_flush_async" *)
 end
 
 type state =
   | Idle of Raw.t
-  | Start of Raw.t * Dispatch_queue.t
-  | Stop of Dispatch_queue.t
+  | Start of Raw.t
+  | Stop
 
 type t = state State.t
 
@@ -349,16 +339,16 @@ let stop t =
   State.critical_section t (fun t ->
     match State.get t with
     | Idle _ -> Code_error.raise "Fsevents.stop: idle" []
-    | Stop _ -> ()
-    | Start (raw, dq) ->
-      State.set t (Stop dq);
+    | Stop -> ()
+    | Start raw ->
+      State.set t Stop;
       Raw.stop raw)
 ;;
 
 let start t (dq : Dispatch_queue.t) =
   State.critical_section t (fun t ->
     match State.get t with
-    | Stop _ -> Code_error.raise "Fsevents.start: stop" []
+    | Stop -> Code_error.raise "Fsevents.start: stop" []
     | Start _ -> Code_error.raise "Fsevents.start: start" []
     | Idle r ->
       State.critical_section dq (fun dq' ->
@@ -366,25 +356,7 @@ let start t (dq : Dispatch_queue.t) =
         | Stopped -> Code_error.raise "Fsevents.start: dispatch queue stopped" []
         | Idle dq' | Running dq' ->
           Raw.start r dq';
-          State.set t (Start (r, dq))))
-;;
-
-let dispatch_queue t =
-  State.critical_section t (fun t ->
-    match State.get t with
-    | Idle _ -> None
-    | Start (_, dq) | Stop dq -> Some dq)
-;;
-
-let flush_sync t =
-  let t =
-    State.critical_section t (fun t ->
-      match State.get t with
-      | Idle _ -> Code_error.raise "Fsevents.flush_sync: idle" []
-      | Stop _ -> Code_error.raise "Fsevents.flush_sync: stop" []
-      | Start (r, _) -> r)
-  in
-  Raw.flush_sync t
+          State.set t (Start r)))
 ;;
 
 let create ~paths ~latency ~f =
@@ -402,17 +374,8 @@ let set_exclusion_paths t ~paths =
       [ "paths", Dyn.(list string) paths ];
   State.critical_section t (fun t ->
     match State.get t with
-    | Stop _ -> Code_error.raise "Fsevents.set_exclusion_paths: stop" []
-    | Idle r | Start (r, _) ->
+    | Stop -> Code_error.raise "Fsevents.set_exclusion_paths: stop" []
+    | Idle r | Start r ->
       (try Raw.set_exclusion_paths r paths with
        | Failure msg -> Code_error.raise msg [ "paths", Dyn.(list string) paths ]))
 ;;
-
-(* let flush_async t = *)
-(*   let res = flush_async t in *)
-(*   if UInt64.equal res UInt64.zero then *)
-(*     `No_events_queued *)
-(*   else *)
-(*     `Last res *)
-
-let flush_async _ = failwith "temporarily disabled"

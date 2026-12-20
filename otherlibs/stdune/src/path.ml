@@ -440,12 +440,15 @@ let of_filename_relative_to_initial_cwd fn =
 ;;
 
 let of_string_allow_outside_workspace s =
-  if Filename.is_relative s
-  then (
-    match Local.L.relative_result Local.root (explode_path s) with
-    | Ok _ -> of_string s
-    | Error `Outside_the_workspace -> of_filename_relative_to_initial_cwd s)
-  else of_string s
+  match s with
+  | "" | "." -> in_source_tree Source0.root
+  | s ->
+    if Filename.is_relative s
+    then (
+      match Local.parse_string_result s with
+      | Ok l -> make_local_path l
+      | Error `Outside_the_workspace -> of_filename_relative_to_initial_cwd s)
+    else external_ (External.parse_string_exn ~loc:Loc0.none s)
 ;;
 
 let to_absolute_filename t = Outside_build_dir.to_absolute_filename (local_or_external t)

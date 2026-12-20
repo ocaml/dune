@@ -76,3 +76,34 @@ Now we try setting runtest alias default twice. This should be impossible:
   The first definition is at:
   dune:1
   [1]
+
+A subsequent cram stanza that omits runtest_alias should preserve an earlier
+stanza's runtest_alias setting (and still catch duplicates):
+
+  $ rm -f foo.t.corrected
+  $ cat >dune <<EOF
+  > (cram (runtest_alias false))
+  > (cram (applies_to foo) (alias extra))
+  > EOF
+  $ dune runtest
+  File "foo.t", line 1, characters 0-0:
+  --- foo.t
+  +++ foo.t.corrected
+  @@ -1 +1,2 @@
+     $ echo foo
+  +  foo
+  [1]
+
+  $ cat >dune <<EOF
+  > (cram (runtest_alias false))
+  > (cram (applies_to foo) (alias extra))
+  > (cram (runtest_alias true))
+  > EOF
+  $ dune build @extra
+  File "foo.t", line 1, characters 0-0:
+  --- foo.t
+  +++ foo.t.corrected
+  @@ -1 +1,2 @@
+     $ echo foo
+  +  foo
+  [1]

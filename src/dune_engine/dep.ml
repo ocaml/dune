@@ -134,6 +134,16 @@ module Fact = struct
     ;;
 
     let create ~dir ~files ~digests =
+      let files_len = List.length files in
+      let digests_len = List.length digests in
+      if files_len <> digests_len
+      then
+        Code_error.raise
+          "Dep.Fact.Files.create: files and digests length mismatch"
+          [ "dir", Path.to_dyn dir
+          ; "files_len", Dyn.int files_len
+          ; "digests_len", Dyn.int digests_len
+          ];
       let empty_dir = if List.is_empty files then Path.as_in_build_dir dir else None in
       let empty_dirs =
         match empty_dir with
@@ -347,9 +357,12 @@ module Facts = struct
   let empty = Map.empty
 
   let union a b =
-    Map.union a b ~f:(fun _ a b ->
-      (* Conflicting facts for the same dependency are invalid. *)
-      assert (Fact.equal a b);
+    Map.union a b ~f:(fun dep a b ->
+      if not (Fact.equal a b)
+      then
+        Code_error.raise
+          "Dep.Facts.union: conflicting facts"
+          [ "dep", to_dyn dep; "a", Fact.to_dyn a; "b", Fact.to_dyn b ];
       Some a)
   ;;
 
@@ -420,26 +433,22 @@ module Facts = struct
   ;;
 
   let digest t digest ~env =
-    Map.iteri t ~f:(fun dep fact ->
-      match dep with
-      | Env var ->
+    Map.iteri t ~f:(fun dep (fact : Fact.t) ->
+      match dep, fact with
+      | Env var, Nothing ->
         Fact.Stable_for_digest.env digest (Env.Var.to_string var) (Env.get env var)
-      | Universe -> ()
-      | Unstaged_file _ ->
-        (match (fact : Fact.t) with
-         | File (p, d) ->
-           Fact.Stable_for_digest.unstaged_file
-             digest
-             (Digest.string (Path.to_string p))
-             d
-         | Nothing | File_selector _ | Alias _ -> ())
-      | File _ | File_selector _ | Alias _ ->
-        (match (fact : Fact.t) with
-         | Nothing -> ()
-         | File (p, d) ->
-           Fact.Stable_for_digest.file digest (Digest.string (Path.to_string p)) d
-         | File_selector { file_selector_digest; facts } ->
-           Fact.Stable_for_digest.file_selector digest file_selector_digest facts.digest
-         | Alias ps -> Fact.Stable_for_digest.alias digest ps.digest))
+      | Universe, Nothing -> ()
+      | Unstaged_file _, File (p, d) ->
+        Fact.Stable_for_digest.unstaged_file digest (Digest.string (Path.to_string p)) d
+      | File _, File (p, d) ->
+        Fact.Stable_for_digest.file digest (Digest.string (Path.to_string p)) d
+      | File_selector _, File_selector { file_selector_digest; facts } ->
+        Fact.Stable_for_digest.file_selector digest file_selector_digest facts.digest
+      | Alias _, Alias ps -> Fact.Stable_for_digest.alias digest ps.digest
+      | ( (Env _ | Universe | Unstaged_file _ | File _ | File_selector _ | Alias _)
+        , (Nothing | File _ | File_selector _ | Alias _) ) ->
+        Code_error.raise
+          "Dep.Facts.digest: dep and fact mismatch"
+          [ "dep", T.to_dyn dep; "fact", Fact.to_dyn fact ])
   ;;
 end

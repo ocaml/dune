@@ -31,15 +31,6 @@ module Host = struct
     | Tangled _ -> "tangled"
   ;;
 
-  let kind_string_noun_case = function
-    | Github _ -> "GitHub"
-    | Bitbucket _ -> "Bitbucket"
-    | Gitlab _ -> "GitLab"
-    | Sourcehut _ -> "SourceHut"
-    | Codeberg _ -> "Codeberg"
-    | Tangled _ -> "Tangled"
-  ;;
-
   let dyn_of_user_repo kind { user; repo } =
     let open Dyn in
     record [ "kind", kind; "user", string user; "repo", string repo ]
@@ -97,66 +88,70 @@ module Host = struct
     | Tangled _ as repo -> homepage repo ^ "/issues"
   ;;
 
-  let enum k =
-    let stub_user_repo = { user = ""; repo = "" } in
-    let stub_org_repo = Org_repo { org = ""; proj = ""; repo = "" } in
-    let repo_name k = k |> kind_string |> String.capitalize in
-    [ Github stub_user_repo
-    ; Bitbucket stub_user_repo
-    ; Sourcehut stub_user_repo
-    ; Codeberg stub_user_repo
-    ; Tangled stub_user_repo
-    ; Gitlab (User_repo stub_user_repo)
-    ; Gitlab stub_org_repo
+  let enum =
+    let user_repo_decoder ~since name_cased make =
+      let open Decoder in
+      let* t =
+        plain_string (fun ~loc str ->
+          match String.split ~on:'/' str with
+          | [ user; repo ] -> make { user; repo }
+          | [ _; _; _ ] ->
+            User_error.raise
+              ~loc
+              ~hints:
+                [ Pp.textf "The provided form '%s' is specific to GitLab projects" str ]
+              [ Pp.textf "%s repository must be of form user/repo" name_cased ]
+          | _ ->
+            User_error.raise
+              ~loc
+              [ Pp.textf "%s repository must be of form user/repo" name_cased ])
+      in
+      let+ () =
+        match since with
+        | None -> return ()
+        | Some (v, what) -> Syntax.since ~what Stanza.syntax v
+      in
+      t
+    in
+    let gitlab_decoder =
+      let open Decoder in
+      let* t, (v, what) =
+        plain_string (fun ~loc str ->
+          match String.split ~on:'/' str with
+          | [ user; repo ] -> Gitlab (User_repo { user; repo }), ((2, 8), "Gitlab")
+          | [ org; proj; repo ] ->
+            Gitlab (Org_repo { org; proj; repo }), ((3, 17), "GitLab organization repo")
+          | _ ->
+            User_error.raise
+              ~loc
+              [ Pp.text "GitLab repository must be of form user/repo or org/proj/repo" ])
+      in
+      let+ () = Syntax.since ~what Stanza.syntax v in
+      t
+    in
+    [ "github", user_repo_decoder ~since:None "GitHub" (fun r -> Github r)
+    ; ( "bitbucket"
+      , user_repo_decoder
+          ~since:(Some ((2, 8), "Bitbucket"))
+          "Bitbucket"
+          (fun r -> Bitbucket r) )
+    ; ( "sourcehut"
+      , user_repo_decoder
+          ~since:(Some ((3, 1), "Sourcehut"))
+          "SourceHut"
+          (fun r -> Sourcehut r) )
+    ; ( "codeberg"
+      , user_repo_decoder
+          ~since:(Some ((3, 17), "Codeberg"))
+          "Codeberg"
+          (fun r -> Codeberg r) )
+    ; ( "tangled"
+      , user_repo_decoder
+          ~since:(Some ((3, 21), "Tangled"))
+          "Tangled"
+          (fun r -> Tangled r) )
+    ; "gitlab", gitlab_decoder
     ]
-    |> List.map ~f:(fun kind ->
-      let of_string ~loc str =
-        let name = repo_name kind
-        and name_cased = kind_string_noun_case kind in
-        match kind, String.split ~on:'/' str with
-        | Github _, [ user; repo ] -> Github { user; repo }, None
-        | Bitbucket _, [ user; repo ] -> Bitbucket { user; repo }, Some ((2, 8), name)
-        | Sourcehut _, [ user; repo ] -> Sourcehut { user; repo }, Some ((3, 1), name)
-        | Codeberg _, [ user; repo ] -> Codeberg { user; repo }, Some ((3, 17), name)
-        | Tangled _, [ user; repo ] -> Tangled { user; repo }, Some ((3, 21), name)
-        | Gitlab _, [ user; repo ] ->
-          Gitlab (User_repo { user; repo }), Some ((2, 8), name)
-        | Gitlab _, [ org; proj; repo ] ->
-          ( Gitlab (Org_repo { org; proj; repo })
-          , Some ((3, 17), sprintf "%s organization repo" name_cased) )
-        | Gitlab _, _ ->
-          User_error.raise
-            ~loc
-            [ Pp.textf
-                "%s repository must be of form user/repo or org/proj/repo"
-                name_cased
-            ]
-        | _, [ _; _; _ ] ->
-          User_error.raise
-            ~loc
-            ~hints:
-              [ Pp.textf
-                  "The provided form '%s' is specific to %s projects"
-                  str
-                  (kind_string_noun_case (Gitlab (User_repo { user = ""; repo = "" })))
-              ]
-            [ Pp.textf "%s repository must be of form user/repo" name_cased ]
-        | _, _ ->
-          User_error.raise
-            ~loc
-            [ Pp.textf "%s repository must be of form user/repo" name_cased ]
-      in
-      let decoder =
-        let open Decoder in
-        plain_string of_string
-        >>= fun (t, since) ->
-        (match since with
-         | None -> return ()
-         | Some (v, what) -> Syntax.since ~what Stanza.syntax v)
-        >>> return t
-        >>| k
-      in
-      kind_string kind, decoder)
   ;;
 
   let encode repo =
@@ -216,5 +211,5 @@ let decode =
     (( "uri"
      , let+ s = string in
        Url s )
-     :: Host.enum (fun x -> Host x))
+     :: List.map Host.enum ~f:(fun (name, dec) -> name, dec >>| fun x -> Host x))
 ;;

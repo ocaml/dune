@@ -458,46 +458,6 @@ module Sigterm_cleanup_sleeper = struct
   let () = register name of_args run
 end
 
-module Override_on = struct
-  module Configurator = Configurator.V1
-
-  type t =
-    { system_to_override_on : string
-    ; desired_output : string
-    }
-
-  let name = "override-on"
-
-  let copy_stdin () =
-    let rec loop () =
-      match input_line stdin with
-      | exception End_of_file -> ()
-      | line ->
-        print_endline line;
-        loop ()
-    in
-    loop ()
-  ;;
-
-  let of_args = function
-    | [ system_to_override_on; desired_output ] ->
-      { system_to_override_on; desired_output }
-    | _ ->
-      raise
-        (Arg.Bad "Usage: dune_cmd override-on <system-to-override-on> <desired-output>")
-  ;;
-
-  let run { system_to_override_on; desired_output } =
-    let config = Configurator.create "override-on" in
-    match Configurator.ocaml_config_var config "system" with
-    | Some system when String.equal system system_to_override_on ->
-      print_endline desired_output
-    | _ -> copy_stdin ()
-  ;;
-
-  let () = register name of_args run
-end
-
 module Rewrite_path = struct
   let name = "rewrite-path"
 

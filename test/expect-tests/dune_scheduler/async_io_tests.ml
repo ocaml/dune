@@ -567,5 +567,5 @@ let%expect_test "close on already-closed fd does not affect reused fd" =
     | Error `Cancelled -> print_endline "BUG: reused fd cancelled");
    Fd.close w2;
    Async_io.close r2);
-  [%expect {| BUG: reused fd cancelled |}]
+  [%expect {| reused fd unaffected |}]
 ;;

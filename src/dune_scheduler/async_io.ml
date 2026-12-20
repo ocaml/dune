@@ -416,17 +416,21 @@ let with_ f =
 let close fd =
   let to_cancel =
     with_ (fun t ->
-      match Table.find t.to_close fd with
-      | Some ivar -> `Wait ivar
-      | None ->
-        let ivar = Fiber.Ivar.create () in
-        Table.add_exn t.to_close fd ivar;
-        let to_cancel = maybe_cancel t.readers fd [] in
-        let to_cancel = maybe_cancel t.writers fd to_cancel in
-        wakeup_loop t;
-        `Cancel (ivar, to_cancel))
+      if Fd.is_closed fd
+      then `Already_closed
+      else (
+        match Table.find t.to_close fd with
+        | Some ivar -> `Wait ivar
+        | None ->
+          let ivar = Fiber.Ivar.create () in
+          Table.add_exn t.to_close fd ivar;
+          let to_cancel = maybe_cancel t.readers fd [] in
+          let to_cancel = maybe_cancel t.writers fd to_cancel in
+          wakeup_loop t;
+          `Cancel (ivar, to_cancel)))
   in
   match to_cancel with
+  | `Already_closed -> Fiber.return ()
   | `Wait ivar -> Fiber.Ivar.read ivar
   | `Cancel (ivar, to_cancel) ->
     let* () =

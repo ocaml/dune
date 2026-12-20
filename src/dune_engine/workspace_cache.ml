@@ -213,7 +213,7 @@ module Rule_cache = struct
   ;;
 
   type t =
-    { rules : Entry.t Path.Table.t
+    { rules : Entry.t Path.Build.Table.t
     ; digests : digest Path.Build.Table.t
     ; invalidated_subtrees : int Path.Build.Table.t
     ; mutable generation : int
@@ -224,7 +224,7 @@ module Rule_cache = struct
       "rule-cache-workspace-local-database"
       [ Repr.field
           "rules"
-          (Repr.abstract (Path.Table.to_dyn (Repr.to_dyn Entry.repr)))
+          (Repr.abstract (Path.Build.Table.to_dyn (Repr.to_dyn Entry.repr)))
           ~get:(fun t -> t.rules)
       ; Repr.field
           "digests"
@@ -239,7 +239,7 @@ module Rule_cache = struct
   ;;
 
   let create () =
-    { rules = Path.Table.create ()
+    { rules = Path.Build.Table.create 128
     ; digests = Path.Build.Table.create 128
     ; invalidated_subtrees = Path.Build.Table.create 16
     ; generation = 0
@@ -272,7 +272,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 6
+    let version = 7
     let sharing = true
     let repr = repr
   end)

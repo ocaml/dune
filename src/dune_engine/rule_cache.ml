@@ -6,13 +6,13 @@ module Workspace_local = struct
   module Database = struct
     let get path =
       let t = Workspace_cache.rule_cache () in
-      Path.Table.find t.rules path
+      Path.Build.Table.find t.rules path
     ;;
 
     let set path e (targets : _ Targets.Produced.t) =
       let t = Workspace_cache.rule_cache () in
       Workspace_cache.mark_dirty ();
-      Path.Table.set t.rules path e;
+      Path.Build.Table.set t.rules path e;
       let set_digest p digest =
         let digest =
           { Workspace_cache.Rule_cache.digest
@@ -43,7 +43,7 @@ module Workspace_local = struct
       | None -> ()
       | Some { digest = _; siblings; _ } ->
         let head = Targets.Produced.head siblings in
-        Path.Table.remove t.rules (Path.build head);
+        Path.Build.Table.remove t.rules head;
         Targets.Produced.iter_files siblings ~f:(fun path (_ : Digest.t) ->
           let path = Path.Build.append_local siblings.root path in
           Path.Build.Table.remove t.digests path)
@@ -88,10 +88,7 @@ module Workspace_local = struct
   end
 
   let store ~targets ~head_target ~rule_digest ~dynamic_deps_stages ~targets_digest =
-    Database.set
-      (Path.build head_target)
-      { rule_digest; dynamic_deps_stages; targets_digest }
-      targets
+    Database.set head_target { rule_digest; dynamic_deps_stages; targets_digest } targets
   ;;
 
   module Miss_reason = struct
@@ -144,7 +141,7 @@ module Workspace_local = struct
       match
         (* will be [None] if [head_target] was never built before. *)
         let head_target = Targets.Validated.head targets in
-        Database.get (Path.build head_target)
+        Database.get head_target
       with
       | None -> Miss Miss_reason.No_previous_record
       | Some prev_trace ->

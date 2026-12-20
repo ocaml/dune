@@ -878,10 +878,8 @@ and execute_rule_action
     in
     let can_go_in_shared_cache =
       props.can_go_in_shared_cache
-      && (not
-            (always_rerun
-             || is_action_dynamic
-             || Action.is_useful_to_memoize action_ast = Clearly_not))
+      && (not (always_rerun || is_action_dynamic))
+      && Action.is_useful_to_memoize action_ast
       &&
       match sandbox_mode with
       | Some Patch_back_source_tree ->

@@ -706,14 +706,14 @@ let read_immediate_deps_of ~sandbox ~sctx ~obj_dir ~modules ~ml_kind m =
     else Ocamldep.read_immediate_deps_of ~sandbox ~sctx ~obj_dir ~modules ~ml_kind m
 ;;
 
-let read_deps_of ~sandbox ~sctx ~obj_dir ~modules ~impl ~dir ~for_ ~ml_kind m =
+let read_deps_of ~sandbox ~sctx ~obj_dir ~modules ~impl ~dir ~for_ ~ml_kind =
   if has_single_file modules
-  then Action_builder.return []
+  then fun _ -> Action_builder.return []
   else (
     let transitive_deps, _imported_vlib_deps =
       make_transitive_deps ~obj_dir ~modules ~sandbox ~impl ~dir ~sctx ~for_
     in
-    deps_of_normal_module ~modules ~transitive_deps ~ml_kind m)
+    fun m -> deps_of_normal_module ~modules ~transitive_deps ~ml_kind m)
 ;;
 
 let for_module_impl ~obj_dir ~modules ~sandbox ~impl ~dir ~sctx ~for_ module_ =

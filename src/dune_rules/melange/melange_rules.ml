@@ -309,23 +309,23 @@ let make_same_lib_emission_deps =
       |> Action_builder.map ~f:melange_cross_module_opt_enabled
     in
     let dep_graph = impl_dep_graph ~sctx ~dir ~obj_dir ~modules in
+    let intf_deps =
+      Dep_rules.read_deps_of
+        ~sandbox:Compilation_mode.default_sandbox
+        ~sctx
+        ~obj_dir
+        ~modules
+        ~impl:Virtual_rules.no_implements
+        ~dir
+        ~for_
+        ~ml_kind:Intf
+    in
     fun module_ ->
       let open Action_builder.O in
       xopt_enabled
       >>= function
       | true ->
-        let* intf_deps =
-          Dep_rules.read_deps_of
-            ~sandbox:Compilation_mode.default_sandbox
-            ~sctx
-            ~obj_dir
-            ~modules
-            ~impl:Virtual_rules.no_implements
-            ~dir
-            ~for_
-            ~ml_kind:Intf
-            module_
-        in
+        let* intf_deps = intf_deps module_ in
         (* Cross-module optimization follows implementation artifacts, but the
            initial reachability also comes from the emitted module's interface
            dependencies. Seed the implementation graph with that interface

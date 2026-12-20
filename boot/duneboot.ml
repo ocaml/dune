@@ -56,7 +56,6 @@ module Map = struct
     val of_list : (key * 'a) list -> 'a t
     val of_list_reduce : (key * 'a) list -> f:('a -> 'a -> 'a) -> 'a t
     val to_list : 'a t -> (key * 'a) list
-    val filter_map : f:(key -> 'a -> 'b option) -> 'a t -> 'b t
   end
 
   module Make (S : Map.OrderedType) : S with type key = S.t = struct
@@ -85,20 +84,7 @@ module Map = struct
       of_list_reduce xs ~f:(fun _ _ -> failwith "of_list: key already exists")
     ;;
 
-    [@@@ocaml.warning "-32"]
-
     let to_list t = bindings t
-
-    let filter_map ~f t =
-      mapi t ~f:(fun key a -> f key a)
-      |> filter ~f:(fun _ v ->
-        match v with
-        | None -> false
-        | Some _ -> true)
-      |> map ~f:(function
-        | None -> assert false
-        | Some v -> v)
-    ;;
   end
 end
 
@@ -253,8 +239,6 @@ module String = struct
     in
     loop ~acc:[] 0 0 ~last_is_cr:false
   ;;
-
-  include String
 end
 
 module Ml_kind = struct
@@ -1051,7 +1035,6 @@ module Config : sig
   val ocamlyacc : string
   val mode : Mode.t
   val ocaml_archive_ext : string
-  val output_complete_obj_arg : string
   val unix_library_flags : string list
 
   type t
@@ -1066,7 +1049,6 @@ module Config : sig
   val system : t -> string
   val c_compiler : t -> string
 end = struct
-  let ocaml_version = Scanf.sscanf Sys.ocaml_version "%d.%d" (fun a b -> a, b)
   let prog_not_found prog = fatal "Program %s not found in PATH" prog
 
   let best_prog dir prog =
@@ -1117,8 +1099,7 @@ end = struct
     | false, Some path -> path, Mode.Native, ".cmxa"
   ;;
 
-  let output_complete_obj_arg = "-output-complete-exe"
-  let unix_library_flags = if ocaml_version >= (5, 0) then [ "-I"; "+unix" ] else []
+  let unix_library_flags = if Libs.ocaml_version >= (5, 0) then [ "-I"; "+unix" ] else []
 
   type t = string String.Map.t
 
@@ -1439,10 +1420,7 @@ module Group = struct
       generate_aliases_node data acc)
   ;;
 
-  let generate_aliases t =
-    Module.Name.Map.fold t ~init:[] ~f:(fun ~key:_ ~data acc ->
-      generate_aliases_node data acc)
-  ;;
+  let generate_aliases t = generate_aliases t []
 
   let merge_all ts =
     List.fold_left ts ~init:Module.Name.Map.empty ~f:(fun acc t ->
@@ -2049,14 +2027,13 @@ type status =
 let resolve_externals external_libraries =
   let external_libraries, external_includes =
     let convert = function
-      | "threads" -> Some ("threads" ^ Config.ocaml_archive_ext, [ "-I"; "+threads" ])
-      | "unix" -> Some ("unix" ^ Config.ocaml_archive_ext, Config.unix_library_flags)
+      | "threads" -> "threads" ^ Config.ocaml_archive_ext, [ "-I"; "+threads" ]
+      | "unix" -> "unix" ^ Config.ocaml_archive_ext, Config.unix_library_flags
       | "runtime_events" ->
-        Some ("runtime_events" ^ Config.ocaml_archive_ext, [ "-I"; "+runtime_events" ])
-      | "csexp" | "pp" | "re" | "seq" -> None
+        "runtime_events" ^ Config.ocaml_archive_ext, [ "-I"; "+runtime_events" ]
       | s -> fatal "unhandled external library %s" s
     in
-    List.filter_map ~f:convert external_libraries |> List.split
+    List.map ~f:convert external_libraries |> List.split
   in
   let external_includes = List.concat external_includes in
   external_libraries, external_includes
@@ -2083,7 +2060,7 @@ let common_build_args name ~external_includes ~external_libraries =
   List.concat
     [ [ "-o"; name ^ ".exe"; "-g" ]
     ; (match Config.mode with
-       | Byte -> [ Config.output_complete_obj_arg ]
+       | Byte -> [ "-output-complete-exe" ]
        | Native -> [])
     ; external_includes
     ; external_libraries

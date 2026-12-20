@@ -80,24 +80,8 @@ module Source0 = struct
   ;;
 end
 
-let abs_root, set_root =
-  let root_dir = ref None in
-  let set_root new_root =
-    match !root_dir with
-    | None -> root_dir := Some new_root
-    | Some root_dir ->
-      Code_error.raise
-        "set_root: cannot set root_dir more than once"
-        [ "root_dir", External.to_dyn root_dir; "new_root_dir", External.to_dyn new_root ]
-  in
-  let abs_root =
-    lazy
-      (match !root_dir with
-       | None -> Code_error.raise "root_dir: cannot use root dir before it's set" []
-       | Some root_dir -> root_dir)
-  in
-  abs_root, set_root
-;;
+let abs_root = Fdecl.create External.to_dyn
+let set_root new_root = Fdecl.set abs_root new_root
 
 module Outside_build_dir = struct
   type t =
@@ -108,7 +92,7 @@ module Outside_build_dir = struct
     match t with
     | External s -> External.to_string s
     | In_source_dir l ->
-      External.to_string (External.relative (Lazy.force abs_root) (Source0.to_string l))
+      External.to_string (External.relative (Fdecl.get abs_root) (Source0.to_string l))
   ;;
 
   let to_string = function
@@ -483,7 +467,7 @@ let external_of_local x ~root =
   External.to_string (External.relative root (Local.to_string x))
 ;;
 
-let external_of_in_source_tree x = external_of_local x ~root:(Lazy.force abs_root)
+let external_of_in_source_tree x = external_of_local x ~root:(Fdecl.get abs_root)
 
 let reach t ~from =
   match t, from with
@@ -1037,11 +1021,10 @@ module Expert = struct
       (match drop_absolute_prefix ~prefix:s p with
        | Some s -> Some (in_build_dir (Build.of_local s))
        | None ->
-         drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
+         drop_absolute_prefix ~prefix:(Fdecl.get abs_root) p
          |> Option.map ~f:(fun s -> in_source_tree (Source0.of_local s)))
     | In_source_dir _ ->
-      drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
-      |> Option.map ~f:make_local_path
+      drop_absolute_prefix ~prefix:(Fdecl.get abs_root) p |> Option.map ~f:make_local_path
   ;;
 
   let try_localize_external t =

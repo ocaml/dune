@@ -124,8 +124,21 @@ module Error = struct
 
   let duplicated ~loc_a ~loc_b ~name =
     let open Pp.O in
+    let compound =
+      if Loc.is_none loc_a || Loc.is_none loc_b
+      then []
+      else
+        Compound_user_error.duplicate
+          ~main_loc:loc_b
+          ~previous_loc:loc_a
+          (Pp.textf
+             "Library with name %S is already defined. Either change one of the names, \
+              or enable them conditionally using the 'enabled_if' field."
+             (Lib_name.to_string name))
+    in
     User_error.make
       ~loc:loc_b
+      ~compound
       [ Pp.textf "Library with name %S is already defined in " (Lib_name.to_string name)
         ++ Loc.pp_file_colon_line loc_a
         ++ Pp.text

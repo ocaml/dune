@@ -2317,13 +2317,35 @@ let%expect_test "duplicate library name error" =
         ]
       ; [ "message"
         ; [ "Verbatim"
-          ; "Error: Library with name \"foo\" is already defined in b/dune:1. Either change\n\
-             one of the names, or enable them conditionally using the 'enabled_if' field.\n\
+          ; "Library with name \"foo\" is already defined. Either change one of the names,\n\
+             or enable them conditionally using the 'enabled_if' field.\n\
              "
           ]
         ]
       ; [ "promotion"; [] ]
-      ; [ "related"; [] ]
+      ; [ "related"
+        ; [ [ [ "loc"
+              ; [ [ "start"
+                  ; [ [ "pos_bol"; "0" ]
+                    ; [ "pos_cnum"; "0" ]
+                    ; [ "pos_fname"; "$CWD/b/dune" ]
+                    ; [ "pos_lnum"; "1" ]
+                    ]
+                  ]
+                ; [ "stop"
+                  ; [ [ "pos_bol"; "0" ]
+                    ; [ "pos_cnum"; "20" ]
+                    ; [ "pos_fname"; "$CWD/b/dune" ]
+                    ; [ "pos_lnum"; "1" ]
+                    ]
+                  ]
+                ]
+              ]
+            ; [ "message"; [ "Verbatim"; "Already defined here\n\
+                                          " ] ]
+            ]
+          ]
+        ]
       ; [ "severity"; "error" ]
       ; [ "targets"; [] ]
       ]

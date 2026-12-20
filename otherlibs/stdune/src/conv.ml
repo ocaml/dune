@@ -50,18 +50,6 @@ module Fields = struct
       raise_of_sexp ~payload "unexpected fields")
   ;;
 
-  let empty = Unparsed String.Map.empty
-
-  let merge (Unparsed a) (Unparsed b) =
-    Unparsed
-      (String.Map.union a b ~f:(fun _ _ _ ->
-         (* field names are guaranteed to be different at construction time in
-            [Both] *)
-         assert false))
-  ;;
-
-  let of_field name sexp = Unparsed (String.Map.singleton name sexp)
-
   let of_sexp (x : Sexp.t) =
     match x with
     | Atom _ -> raise_of_sexp "Unexpected atom"
@@ -86,10 +74,6 @@ module Fields = struct
     match r with
     | Some s -> s, t
     | None -> raise_of_sexp "missing required field" ~payload:[ "name", Atom name ]
-  ;;
-
-  let to_sexp (Unparsed t) : Sexp.t =
-    List (String.Map.to_list t |> List.map ~f:(fun (k, v) -> Sexp.List [ Atom k; v ]))
   ;;
 end
 
@@ -233,9 +217,14 @@ let sexp_for_digest t =
   iter [] t
 ;;
 
+let compare_field (a : Sexp.t) (b : Sexp.t) =
+  match a, b with
+  | List (Atom a :: _), List (Atom b :: _) -> String.compare a b
+  | _ -> Code_error.raise "Conv.to_sexp: malformed field entry" []
+;;
+
 let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
-  fun t a ->
-  let rec loop : type a k. (a, k) t -> a -> k =
+  let rec value : type a. (a, values) t -> a -> Sexp.t =
     fun t a ->
     match t with
     | String -> Atom a
@@ -244,60 +233,68 @@ let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
     | Unit -> List []
     | Char -> Atom (String.make 1 a)
     | Sexp -> a
-    | Fdecl (_, t) -> loop (Fdecl.get t) a
-    | List t -> List (List.map a ~f:(loop t))
+    | Fdecl (_, t) -> value (Fdecl.get t) a
+    | List t -> List (List.map a ~f:(value t))
     | Pair (x, y) ->
       let a, b = a in
-      List [ loop x a; loop y b ]
+      List [ value x a; value y b ]
     | Triple (x, y, z) ->
       let a, b, c = a in
-      List [ loop x a; loop y b; loop z c ]
+      List [ value x a; value y b; value z c ]
     | Record r ->
-      let fields = loop r a in
-      Fields.to_sexp fields
-    | Record_fields builder -> record_fields builder a
-    | Field (name, spec) ->
-      (match spec with
-       | Required t -> Fields.of_field name (loop t a)
-       | Optional t ->
-         (match a with
-          | None -> Fields.empty
-          | Some a -> Fields.of_field name (loop t a)))
-    | Iso_result (t, _, from) -> loop t (from a)
-    | Iso (t, _, from) -> loop t (from a)
-    | Both (x, y) ->
-      let x = loop x (fst a) in
-      let y = loop y (snd a) in
-      Fields.merge x y
-    | Either (x, y) ->
-      (match a with
-       | Left a -> loop x a
-       | Right a -> loop y a)
+      let entries = fields r a [] in
+      let entries =
+        match entries with
+        | [] | [ _ ] -> entries
+        | _ -> List.sort entries ~compare:compare_field
+      in
+      List entries
+    | Iso_result (t, _, from) -> value t (from a)
+    | Iso (t, _, from) -> value t (from a)
     | Sum (_, constr) ->
       let (Case (a, constr)) = constr a in
-      let arg = loop constr.arg a in
+      let arg = value constr.arg a in
       Sexp.List [ Atom constr.name; arg ]
     | Enum choices ->
-      (match
-         List.find_map choices ~f:(fun (s, a') ->
-           if Poly.equal a a' then Some s else None)
-       with
-       | Some v -> Atom v
-       | None ->
-         let open Dyn in
-         Code_error.raise
-           "enum does not include this value"
-           [ "valid values", list (fun (x, _) -> string x) choices ])
-  and record_fields : type r f. (r, f) record_builder -> r -> Fields.t =
-    fun builder value ->
+      let rec find = function
+        | [] ->
+          let open Dyn in
+          Code_error.raise
+            "enum does not include this value"
+            [ "valid values", list (fun (x, _) -> string x) choices ]
+        | (s, a') :: rest -> if Poly.equal a a' then Sexp.Atom s else find rest
+      in
+      find choices
+  and fields : type a. (a, fields) t -> a -> Sexp.t list -> Sexp.t list =
+    fun t a acc ->
+    match t with
+    | Fdecl (_, t) -> fields (Fdecl.get t) a acc
+    | Record_fields builder -> record_fields builder a acc
+    | Field (name, spec) ->
+      (match spec with
+       | Required t -> Sexp.List [ Atom name; value t a ] :: acc
+       | Optional t ->
+         (match a with
+          | None -> acc
+          | Some a -> Sexp.List [ Atom name; value t a ] :: acc))
+    | Iso_result (t, _, from) -> fields t (from a) acc
+    | Iso (t, _, from) -> fields t (from a) acc
+    | Both (x, y) ->
+      let a, b = a in
+      fields y b (fields x a acc)
+    | Either (x, y) ->
+      (match a with
+       | Left a -> fields x a acc
+       | Right a -> fields y a acc)
+  and record_fields : type r f. (r, f) record_builder -> r -> Sexp.t list -> Sexp.t list =
+    fun builder a acc ->
     match builder with
-    | Make _ -> Fields.empty
-    | Add (builder, fields, get) ->
-      let previous = record_fields builder value in
-      let fields = loop fields (get value) in
-      Fields.merge previous fields
+    | Make _ -> acc
+    | Add (builder, spec, get) ->
+      let acc = fields spec (get a) acc in
+      record_fields builder a acc
   in
-  loop t a
+  value
 ;;
 
 let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =

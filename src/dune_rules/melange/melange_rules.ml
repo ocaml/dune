@@ -624,7 +624,6 @@ let setup_emit_cmj_rules
       Memo.when_ (Compilation_context.bin_annot cctx) (fun () ->
         Ocaml_index.cctx_rules cctx)
     in
-    let stdlib_dir = (Compilation_context.ocaml cctx).lib_config.stdlib_dir in
     let+ () =
       let emit_and_libs_deps =
         let target_dir = Melange_stanzas.Emit.target_dir ~dir mel in
@@ -652,19 +651,11 @@ let setup_emit_cmj_rules
     in
     ( cctx
     , Merlin.make
-        ~requires_compile:(Compilation_context.requires_compile cctx)
-        ~requires_hidden:(Compilation_context.requires_hidden cctx)
-        ~stdlib_dir
-        ~flags
-        ~modules
+        cctx
         ~libname:None
         ~preprocess:(Preprocess.Per_module.without_instrumentation mel.preprocess.config)
         ~preprocessor_deps:mel.preprocess.preprocessor_deps
-        ~obj_dir
-        ~ident:merlin_ident
-        ~dialects:(Dune_project.dialects (Scope.project scope))
-        ~for_
-        ~parameters:(Resolve.return []) )
+        ~ident:merlin_ident )
   in
   let* () = Buildable_rules.gen_select_rules sctx compile_info ~dir ~for_ in
   Buildable_rules.with_lib_deps ctx merlin_ident ~dir ~f

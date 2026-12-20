@@ -879,7 +879,7 @@ module Unprocessed = struct
     ; extensions : string option Ml_kind.Dict.t list
     ; readers : string Nonempty_list.t String.Map.t
     ; for_ : Compilation_mode.t
-    ; parameters : Module_name.t list Resolve.t
+    ; parameters : Module_name.t list Resolve.Memo.t
     }
 
   type t =
@@ -888,21 +888,13 @@ module Unprocessed = struct
     ; modules : Modules.With_vlib.t
     }
 
-  let make
-        ~requires_compile
-        ~requires_hidden
-        ~stdlib_dir
-        ~flags
-        ~preprocess
-        ~preprocessor_deps
-        ~libname
-        ~modules
-        ~obj_dir
-        ~dialects
-        ~ident
-        ~for_
-        ~parameters
-    =
+  let make cctx ~preprocess ~preprocessor_deps ~libname ~ident =
+    let for_ = Compilation_context.for_ cctx in
+    let obj_dir = Compilation_context.obj_dir cctx in
+    let flags = Compilation_context.flags cctx in
+    let dialects =
+      Compilation_context.scope cctx |> Scope.project |> Dune_project.dialects
+    in
     (* Merlin shouldn't cause the build to fail, so we just ignore errors *)
     let objs_dirs =
       Path.Set.singleton @@ obj_dir_of_lib `Private for_ (Obj_dir.of_local obj_dir)
@@ -916,10 +908,10 @@ module Unprocessed = struct
     in
     let { Dialect.DB.extensions; readers } = Dialect.DB.for_merlin dialects ~for_ in
     let config =
-      { stdlib_dir
+      { stdlib_dir = (Compilation_context.ocaml cctx).lib_config.stdlib_dir
       ; for_
-      ; requires_compile
-      ; requires_hidden
+      ; requires_compile = Compilation_context.requires_compile cctx
+      ; requires_hidden = Compilation_context.requires_hidden cctx
       ; flags
       ; preprocess
       ; preprocessor_deps
@@ -927,10 +919,10 @@ module Unprocessed = struct
       ; objs_dirs
       ; extensions
       ; readers
-      ; parameters
+      ; parameters = Compilation_context.parameters cctx
       }
     in
-    { ident; config; modules }
+    { ident; config; modules = Compilation_context.modules cctx }
   ;;
 
   let encode_command =
@@ -1309,8 +1301,11 @@ module Unprocessed = struct
           |> Action_builder.of_memo
         in
         add_lib_dirs sctx ~for_ requires_hidden
+      and+ parameters =
+        Resolve.Memo.peek parameters
+        |> Memo.map ~f:(Result.value ~default:[])
+        |> Action_builder.of_memo
       in
-      let parameters = Resolve.peek parameters |> Result.value ~default:[] in
       let src_dirs =
         Path.Set.of_list_map ~f:Path.source more_src_dirs |> Path.Set.union deps_src_dirs
       in

@@ -65,23 +65,12 @@ module Processed : sig
 end
 
 val make
-  :  requires_compile:Lib.t list Resolve.Memo.t
-  -> requires_hidden:Lib.t list Resolve.Memo.t
-  -> stdlib_dir:Path.t
-  -> flags:Ocaml_flags.t
+  :  Compilation_context.t
   -> preprocess:
        Preprocess.Without_instrumentation.t Preprocess.t Module_reference.Per_item.t
   -> preprocessor_deps:Dep_conf.t list
   -> libname:Lib_name.Local.t option
-  -> modules:Modules.With_vlib.t
-  -> obj_dir:Path.Build.t Obj_dir.t
-  -> dialects:Dialect.DB.t
   -> ident:Merlin_ident.t
-  -> for_:Compilation_mode.t
-  -> parameters:Module_name.t list Resolve.t
-       (** The `parameters` argument takes the list of parameters from the
-       compilation context and stores it in the form of `["-parameter"; "P1";
-       "-parameter"; "P2"]` where P1 and P2 are the parameters. *)
   -> t
 
 type group

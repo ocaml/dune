@@ -751,33 +751,15 @@ module Action_expander = struct
         }
 
       let name = "substitute"
-      let version = 4
+      let version = 5
       let runs_process = false
       let can_run_in_action_runner = false
       let bimap t f g = { t with src = f t.src; dst = g t.dst }
       let is_useful_to_memoize = true
 
-      let variable_value_repr =
-        Repr.variant
-          "pkg-variable-value"
-          [ Repr.case "B" Bool.repr ~proj:(function
-              | Variable.B x -> Some x
-              | _ -> None)
-          ; Repr.case "S" String.repr ~proj:(function
-              | Variable.S x -> Some x
-              | _ -> None)
-          ; Repr.case
-              "L"
-              Repr.(list String.repr)
-              ~proj:(function
-                | Variable.L x -> Some x
-                | _ -> None)
-          ]
-      ;;
-
       let variable_map_repr =
         Repr.view
-          Repr.(list (pair Package_variable_name.repr variable_value_repr))
+          Repr.(list (pair Package_variable_name.repr Variable.value_repr))
           ~to_:Package_variable_name.Map.to_list
       ;;
 

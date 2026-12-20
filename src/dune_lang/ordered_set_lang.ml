@@ -132,16 +132,14 @@ let is_standard t =
   | _ -> false
 ;;
 
-let has_standard t =
-  let rec loop ast =
-    match (ast : ast_expanded) with
-    | Standard -> true
-    | Element _ -> false
-    | Union l -> List.exists ~f:loop l
-    | Diff (l, r) -> loop l || loop r
-  in
-  loop t.ast
+let rec has_standard_ast : type a b. (a, b) Ast.t -> bool = function
+  | Ast.Standard -> true
+  | Ast.Element _ | Ast.Include _ -> false
+  | Ast.Union l -> List.exists ~f:has_standard_ast l
+  | Ast.Diff (l, r) -> has_standard_ast l || has_standard_ast r
 ;;
+
+let has_standard t = has_standard_ast t.ast
 
 module Eval = struct
   let of_ast ~diff ~singleton ~union t ~parse ~standard =
@@ -336,17 +334,7 @@ module Unexpanded = struct
       (Option.forall ~f:is_expanded)
   ;;
 
-  let has_standard t =
-    let rec loop ast =
-      match ast with
-      | Ast.Standard -> true
-      | Ast.Element _ -> false
-      | Ast.Union l -> List.exists ~f:loop l
-      | Ast.Diff (l, r) -> loop l || loop r
-      | Ast.Include _ -> false
-    in
-    loop t.ast
-  ;;
+  let has_standard t = has_standard_ast t.ast
 
   type position =
     | Pos

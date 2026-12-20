@@ -1,10 +1,10 @@
 open Import
 open Decoder
 
-let foreign_flags ~since =
-  let check = Option.map since ~f:(fun since -> Syntax.since Stanza.syntax since) in
-  let+ c = Ordered_set_lang.Unexpanded.field "c_flags" ?check
-  and+ cxx = Ordered_set_lang.Unexpanded.field "cxx_flags" ?check in
+let foreign_flags =
+  let check = Syntax.since Stanza.syntax (1, 7) in
+  let+ c = Ordered_set_lang.Unexpanded.field "c_flags" ~check
+  and+ cxx = Ordered_set_lang.Unexpanded.field "cxx_flags" ~check in
   Foreign_language.Dict.make ~c ~cxx
 ;;
 
@@ -243,7 +243,7 @@ let bin_annot_cms = field_o "bin_annot_cms" (Syntax.since Oxcaml.syntax (0, 1) >
 
 let config =
   let+ flags = Ocaml_flags.Spec.decode
-  and+ foreign_flags = foreign_flags ~since:(Some (1, 7))
+  and+ foreign_flags = foreign_flags
   and+ link_flags =
     Link_flags.Spec.decode ~check:(Some (Syntax.since Stanza.syntax (3, 0)))
   and+ env_vars = env_vars_field

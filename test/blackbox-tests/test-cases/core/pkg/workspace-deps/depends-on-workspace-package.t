@@ -76,3 +76,10 @@ A workspace executable links "mylock":
 
   $ dune build @check 2>&1
   opaque=ws:41+42
+
+Editing the workspace library updates both the tool run by the locked recipe
+and the library linked into the final executable, without relocking.
+
+  $ echo 'let x = 50' > src/myws.ml
+  $ dune build @check
+  opaque=ws:50+51

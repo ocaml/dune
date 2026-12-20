@@ -31,8 +31,10 @@ A rule depends on the lock-dir package:
 
   $ write_lockdir_consumer_rule
 
-Lock-dir validation recognises workspace executable packages as valid
-dependency targets and resolves `ws-tool` via `(run ws-tool)`:
+The locked recipe executes the materialised workspace tool.
 
-  $ dune build out 2>&1
+  $ dune build out
   Hello from ws-tool!
+  $ echo 'let () = print_endline "updated tool"' > src/main.ml
+  $ dune build out
+  updated tool

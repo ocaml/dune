@@ -28,7 +28,7 @@ let%expect_test "Ordered_set_lang.Unexpanded.equal handles :include" =
   [%expect
     {|
     same element equal: true
-    same include equal: false
+    same include equal: true
     different include equal: false
     |}]
 ;;

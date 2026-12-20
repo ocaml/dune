@@ -14,12 +14,14 @@ module Ast = struct
     | Diff : ('a, 'b) t * ('a, 'b) t -> ('a, 'b) t
     | Include : String_with_vars.t -> ('a, unexpanded) t
 
-  let rec equal f x y =
+  let rec equal : type b. ('a -> 'a -> bool) -> ('a, b) t -> ('a, b) t -> bool =
+    fun f x y ->
     match x, y with
     | Element x, Element y -> f x y
     | Standard, Standard -> true
     | Union x, Union y -> List.equal (equal f) x y
     | Diff (x, x'), Diff (y, y') -> Tuple.T2.equal (equal f) (equal f) (x, x') (y, y')
+    | Include x, Include y -> String_with_vars.equal_no_loc x y
     | _, _ -> false
   ;;
 

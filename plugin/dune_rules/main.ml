@@ -212,6 +212,18 @@ let cram_c_library ~name ~source ~header ~macos_rpath =
   compile :: archive :: shared
 ;;
 
+let bench_mains libs =
+  List.map libs ~f:(fun lib ->
+    let name = lib ^ "_main" in
+    list
+      [ atom "executable"
+      ; list [ atom "name"; atom name ]
+      ; list [ atom "allow_overlapping_dependencies" ]
+      ; list [ atom "modules"; atom name ]
+      ; list [ atom "libraries"; atom lib; atom "core_bench.inline_benchmarks" ]
+      ])
+;;
+
 let decode_raw_list =
   let open Sexp.Decoder in
   repeat1 raw >>| Nonempty_list.to_list >>| List.map ~f:Sexp.Ast.remove_locs
@@ -260,6 +272,9 @@ let decode_command =
            and+ header = field "header" string
            and+ macos_rpath = field_b "macos_rpath" in
            cram_c_library ~name ~source ~header ~macos_rpath) )
+    ; ( "bench-mains"
+      , let+ libs = repeat1 string in
+        bench_mains (Nonempty_list.to_list libs) )
     ]
 ;;
 

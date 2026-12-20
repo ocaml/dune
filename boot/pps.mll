@@ -15,34 +15,13 @@
     | Some dst -> Buffer.add_char dst c
   ;;
 
-  let append_char s c =
-    let len = String.length s in
-    let bytes = Bytes.create (len + 1) in
-    Bytes.blit_string s 0 bytes 0 len;
-    Bytes.set bytes len c;
-    Bytes.unsafe_to_string bytes
-  ;;
-
-  let keep_recent recent ~limit =
-    let len = String.length recent in
-    if len <= limit then recent else String.sub recent (len - limit) limit
-  ;;
-
-  let quoted_string_end id = "|" ^ id ^ "}"
-
   let ocaml_version =
     Scanf.sscanf Sys.ocaml_version "%d.%d.%d" (fun a b c -> a, b, c)
   ;;
 
   let is_oxcaml =
-    let version = Sys.ocaml_version in
-    let ends_with suffix =
-      let version_len = String.length version in
-      let suffix_len = String.length suffix in
-      version_len >= suffix_len
-      && String.sub version (version_len - suffix_len) suffix_len = suffix
-    in
-    ends_with "+ox" || ends_with "+jst"
+    String.ends_with ~suffix:"+ox" Sys.ocaml_version
+    || String.ends_with ~suffix:"+jst" Sys.ocaml_version
   ;;
 
   let eval_relop relop rhs =
@@ -124,7 +103,7 @@ rule copy dst mode = parse
  | '{' (quoted_string_id as id) '|'
    {
      add_lexeme_opt dst lexbuf;
-     quoted_string dst (copy dst mode) (quoted_string_end id) "" lexbuf
+     quoted_string dst (copy dst mode) id lexbuf
    }
  | "(*" {
      add_lexeme_opt dst lexbuf;
@@ -149,12 +128,7 @@ and skip_expect_test k end_depth = parse
  | char_literal { skip_expect_test k end_depth lexbuf }
  | '{' (quoted_string_id as id) '|'
    {
-     quoted_string
-       None
-       (skip_expect_test k end_depth)
-       (quoted_string_end id)
-       ""
-       lexbuf
+     quoted_string None (skip_expect_test k end_depth) id lexbuf
    }
  | "(*" { comment None (skip_expect_test k end_depth) 1 lexbuf }
  | ("begin" | "object" | "sig" | "struct")
@@ -182,12 +156,7 @@ and skip_test_module k depth = parse
  | char_literal { skip_test_module k depth lexbuf }
  | '{' (quoted_string_id as id) '|'
    {
-     quoted_string
-       None
-       (skip_test_module k depth)
-       (quoted_string_end id)
-       ""
-       lexbuf
+     quoted_string None (skip_test_module k depth) id lexbuf
    }
  | "(*" { comment None (skip_test_module k depth) 1 lexbuf }
  | _ { skip_test_module k depth lexbuf }
@@ -203,34 +172,13 @@ and copy_conditional dst mode = parse
    blank ',' blank
    (integer as patch)
    blank ')' blank
-   oxcaml_guard blank ']'
+   ((oxcaml_guard as guard) blank)? ']'
    {
      let keep_then =
        eval_relop
          relop
          (int_of_string major, int_of_string minor, int_of_string patch)
-       && not is_oxcaml
-     in
-     copy
-       (branch_dst dst keep_then false)
-       (Conditional { root_dst = dst; keep_then; seen_else = false })
-       lexbuf;
-     copy dst mode lexbuf
-   }
- | blank "ocaml_version" blank
-   (("<=" | ">=" | "<>" | "<" | ">" | "=") as relop)
-   blank '(' blank
-   (integer as major)
-   blank ',' blank
-   (integer as minor)
-   blank ',' blank
-   (integer as patch)
-   blank ')' blank ']'
-   {
-     let keep_then =
-       eval_relop
-         relop
-         (int_of_string major, int_of_string minor, int_of_string patch)
+       && (match guard with None -> true | Some _ -> not is_oxcaml)
      in
      copy
        (branch_dst dst keep_then false)
@@ -255,22 +203,21 @@ and string_literal dst k = parse
    }
  | eof { failwith "unterminated string literal" }
 
-and quoted_string dst k terminator recent = parse
- | _ as c
+and quoted_string dst k id = parse
+ | '|' (quoted_string_id as id') '}'
    {
-     (* We keep a sliding suffix to recognize the closing [|id}]. This still
-        does O(String.length terminator) work per body character, so
-        [quoted_string] is worst-case quadratic in inputs with extremely long
-        quoted-string tags. That cost manifests while scanning the body of
-        [{|...|}] and [{id|...|id}] literals. *)
-     add_char_opt dst c;
-     let next = append_char recent c in
-     if next = terminator
-     then k lexbuf
-     else
-       quoted_string dst k terminator
-         (keep_recent next ~limit:(String.length terminator - 1))
-         lexbuf
+     add_lexeme_opt dst lexbuf;
+     if id = id' then k lexbuf else quoted_string dst k id lexbuf
+   }
+ | [^ '|']+
+   {
+     add_lexeme_opt dst lexbuf;
+     quoted_string dst k id lexbuf
+   }
+ | '|'
+   {
+     add_lexeme_opt dst lexbuf;
+     quoted_string dst k id lexbuf
    }
  | eof { failwith "unterminated quoted string literal" }
 

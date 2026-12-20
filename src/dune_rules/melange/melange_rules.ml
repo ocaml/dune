@@ -10,21 +10,6 @@ module Output_kind = struct
         ; output_dir : Path.Local.t
         }
 
-  let[@ocaml.warning "-32"] to_dyn t =
-    match t with
-    | Private_library_or_emit dir ->
-      Dyn.variant "Private_library_or_emit" [ Path.Build.to_dyn dir ]
-    | Public_library { lib_dir; output_dir; target_dir } ->
-      Dyn.variant
-        "Public_library"
-        [ Dyn.record
-            [ "lib_dir", Path.to_dyn lib_dir
-            ; "output_dir", Path.Local.to_dyn output_dir
-            ; "target_dir", Path.Build.to_dyn target_dir
-            ]
-        ]
-  ;;
-
   let output_path t src =
     match t with
     | Public_library { lib_dir; target_dir; output_dir } ->

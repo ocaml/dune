@@ -1700,7 +1700,7 @@ module Modal = struct
                set t (Workspaces { selected = (cur - 1 + count) mod count }));
              `Handled
            | `ASCII 'r', _ ->
-             Monitor_state.request_workspaces_refresh state;
+             Monitor_state.enqueue_workspace_command state Refresh;
              `Handled
            | `Enter, _ ->
              let count = List.length workspaces in
@@ -1708,7 +1708,7 @@ module Modal = struct
              then (
                let idx = max 0 (min (current_selected ()) (count - 1)) in
                Option.iter (List.nth workspaces idx) ~f:(fun inst ->
-                 Monitor_state.request_workspace_switch state inst));
+                 Monitor_state.enqueue_workspace_command state (Switch inst)));
              close t;
              `Handled
            | _ -> `Handled
@@ -2102,7 +2102,7 @@ let document ~state ~term_size ~on_effect =
             else Monitor_state.enqueue_action state (Set_concurrency (concurrency - 1)));
          `Handled
        | `ASCII 'W', _ ->
-         Monitor_state.request_workspaces_refresh state;
+         Monitor_state.enqueue_workspace_command state Refresh;
          Modal.open_ modal (Workspaces { selected = 0 });
          `Handled
        | `ASCII 'v', _ ->

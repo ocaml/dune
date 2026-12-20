@@ -72,6 +72,12 @@ module Action : sig
     | Set_concurrency of int
 end
 
+module Workspace_command : sig
+  type t =
+    | Switch of Workspace_registry.Instance.t
+    | Refresh
+end
+
 module Toast : sig
   type kind =
     | Info
@@ -175,10 +181,8 @@ val current_workspace_root : t -> Path.External.t option
 val set_workspace_root : t -> Path.External.t option -> unit
 val workspaces : t -> Workspace_registry.Instance.t list Lwd.t
 val set_workspaces : t -> Workspace_registry.Instance.t list -> unit
-val request_workspace_switch : t -> Workspace_registry.Instance.t -> unit
-val next_workspace_switch : t -> Workspace_registry.Instance.t Lwt.t
-val request_workspaces_refresh : t -> unit
-val next_workspaces_refresh : t -> unit Lwt.t
+val enqueue_workspace_command : t -> Workspace_command.t -> unit
+val next_workspace_command : t -> Workspace_command.t Lwt.t
 val set_connection : t -> Connection.t -> unit
 val set_rpc_health : t -> Rpc_health.t -> unit
 val set_progress : t -> Dune_rpc.Private.Progress.t -> unit

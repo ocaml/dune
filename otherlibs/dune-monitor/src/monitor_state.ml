@@ -134,6 +134,12 @@ module Action = struct
     | Set_concurrency of int
 end
 
+module Workspace_command = struct
+  type t =
+    | Switch of Workspace_registry.Instance.t
+    | Refresh
+end
+
 module Toast = struct
   type kind =
     | Info
@@ -265,28 +271,6 @@ module Async_queue = struct
   ;;
 end
 
-module Signal = struct
-  type t =
-    { mutable pending : bool
-    ; cond : unit Lwt_condition.t
-    }
-
-  let create () = { pending = false; cond = Lwt_condition.create () }
-
-  let trigger t =
-    t.pending <- true;
-    Lwt_condition.signal t.cond ()
-  ;;
-
-  let rec wait t =
-    if t.pending
-    then (
-      t.pending <- false;
-      Lwt.return_unit)
-    else Lwt.bind (Lwt_condition.wait t.cond) (fun () -> wait t)
-  ;;
-end
-
 type t =
   { connection : Connection.t Lwd.var
   ; progress : progress_state Lwd.var
@@ -310,8 +294,7 @@ type t =
   ; concurrency : int option Lwd.var
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
-  ; workspace_switches : Workspace_registry.Instance.t Async_queue.t
-  ; workspaces_refresh : Signal.t
+  ; workspace_commands : Workspace_command.t Async_queue.t
   }
 
 let create () =
@@ -337,8 +320,7 @@ let create () =
   ; concurrency = Lwd.var None
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
-  ; workspace_switches = Async_queue.create ()
-  ; workspaces_refresh = Signal.create ()
+  ; workspace_commands = Async_queue.create ()
   }
 ;;
 
@@ -405,10 +387,8 @@ let current_workspace_root t = Lwd.peek t.workspace_root
 let set_workspace_root t root = Lwd.set t.workspace_root root
 let workspaces t = Lwd.get t.workspaces
 let set_workspaces t ws = Lwd.set t.workspaces ws
-let request_workspace_switch t inst = Async_queue.push t.workspace_switches inst
-let next_workspace_switch t = Async_queue.pop t.workspace_switches
-let request_workspaces_refresh t = Signal.trigger t.workspaces_refresh
-let next_workspaces_refresh t = Signal.wait t.workspaces_refresh
+let enqueue_workspace_command t cmd = Async_queue.push t.workspace_commands cmd
+let next_workspace_command t = Async_queue.pop t.workspace_commands
 
 let clear_live_session t =
   Lwd.set t.jobs Job_id_map.empty;

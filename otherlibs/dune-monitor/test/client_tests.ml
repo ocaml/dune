@@ -656,12 +656,13 @@ let%expect_test "rpc_loop switches live to a workspace instance from registry" =
              ~retry_delay:(Time.Span.of_secs 0.05)
          in
          let* () = Lwt_unix.sleep 0.02 in
-         Monitor_state.request_workspace_switch
+         Monitor_state.enqueue_workspace_command
            state
-           { root = Path.External.of_string target_root
-           ; pid = Pid.me ()
-           ; where = `Unix sock_path
-           };
+           (Switch
+              { root = Path.External.of_string target_root
+              ; pid = Pid.me ()
+              ; where = `Unix sock_path
+              });
          let* () =
            with_timeout 3.0 "timed out waiting for switched workspace" connected_p
          in
@@ -1044,12 +1045,13 @@ let%expect_test "workspace switch clears connection state and trace_path immedia
                ~retry_delay:(Time.Span.of_secs 0.02)
            in
            let* () = ws1_ready in
-           Monitor_state.request_workspace_switch
+           Monitor_state.enqueue_workspace_command
              state
-             { root = Path.External.of_string root2
-             ; pid = Pid.me ()
-             ; where = `Unix sock2
-             };
+             (Switch
+                { root = Path.External.of_string root2
+                ; pid = Pid.me ()
+                ; where = `Unix sock2
+                });
            let* () = ws2_accepted in
            let status =
              Drawing.pp_to_plain_string
@@ -1078,12 +1080,13 @@ let%expect_test "rpc_loop handles invalid IP host in switched workspace without 
        let quit, wakeup_quit = Lwt.wait () in
        let on_quit () = wake_once quit wakeup_quit in
        let cfg = { default_config with root = Some root } in
-       Monitor_state.request_workspace_switch
+       Monitor_state.enqueue_workspace_command
          state
-         { root = Path.External.of_string root
-         ; pid = Pid.me ()
-         ; where = `Ip (`Host "not-an-ip", `Port 1234)
-         };
+         (Switch
+            { root = Path.External.of_string root
+            ; pid = Pid.me ()
+            ; where = `Ip (`Host "not-an-ip", `Port 1234)
+            });
        let loop_p =
          Lwt.catch
            (fun () ->
@@ -1149,12 +1152,13 @@ let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instan
               let quit, wakeup_quit = Lwt.wait () in
               let on_quit () = wake_once quit wakeup_quit in
               let cfg = { default_config with root = Some deep } in
-              Monitor_state.request_workspace_switch
+              Monitor_state.enqueue_workspace_command
                 state
-                { root = Path.External.of_string deep
-                ; pid = Pid.me ()
-                ; where = `Unix abs_sock
-                };
+                (Switch
+                   { root = Path.External.of_string deep
+                   ; pid = Pid.me ()
+                   ; where = `Unix abs_sock
+                   });
               let loop_p =
                 Lwt.catch
                   (fun () ->
@@ -1656,12 +1660,13 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
                ~retry_delay:(Time.Span.of_secs 0.01)
            in
            let* () = Lwt_unix.sleep 0.05 in
-           Monitor_state.request_workspace_switch
+           Monitor_state.enqueue_workspace_command
              state
-             { root = Path.External.of_string target_root
-             ; pid = Pid.me ()
-             ; where = `Unix target_sock
-             };
+             (Switch
+                { root = Path.External.of_string target_root
+                ; pid = Pid.me ()
+                ; where = `Unix target_sock
+                });
            let* switched = wait_or_timeout 0.25 connected_p in
            printfn "switch interrupted slow connect: %b" (Option.is_some switched);
            let* () =

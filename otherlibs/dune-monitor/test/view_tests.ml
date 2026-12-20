@@ -57,6 +57,15 @@ let show_action = function
   | Set_concurrency n -> Printf.sprintf "Set_concurrency(%d)" n
 ;;
 
+let next_workspace_switch state =
+  let rec loop () =
+    match Lwt_main.run (Monitor_state.next_workspace_command state) with
+    | Switch inst -> inst
+    | Refresh -> loop ()
+  in
+  loop ()
+;;
+
 let with_view_at_size_effects term_size f =
   let state = Monitor_state.create () in
   let quit_called = ref false in
@@ -1093,7 +1102,7 @@ let%expect_test "workspace switcher modal lists workspaces and queues selection"
     press_char renderer 'j';
     ignore (sample ());
     press renderer `Enter;
-    let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
+    let chosen = next_workspace_switch state in
     printfn
       "switched to: %s (pid %d)"
       (Path.External.to_string chosen.root)
@@ -1524,7 +1533,7 @@ let%expect_test "workspace switcher clamps selection on shrink and captures mous
     ignore (sample ());
     press renderer `Enter;
     ignore (sample ());
-    let chosen = Lwt_main.run (Monitor_state.next_workspace_switch state) in
+    let chosen = next_workspace_switch state in
     printfn "chosen after shrink+k: %s" (Path.External.to_string chosen.root);
     (* Open Workspace_switcher and click [?] button at (1, 0) *)
     press_char renderer 'W';

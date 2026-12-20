@@ -56,5 +56,4 @@ val path_vars : Env.Var.Set.t
     every install-managed path var. *)
 val extend_env_concat_path_vars : Env.t -> Env.t -> Env.t
 
-val make : 'a -> relative:('a -> string -> 'a) -> 'a t
 val make_all : 'a -> 'a t

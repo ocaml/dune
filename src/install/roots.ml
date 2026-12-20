@@ -25,7 +25,7 @@ let to_dyn f { lib_root; libexec_root; bin; sbin; share_root; etc_root; doc_root
     ]
 ;;
 
-let make prefix ~relative =
+let opam_from_prefix prefix ~relative =
   let lib_root = relative prefix "lib" in
   { lib_root
   ; libexec_root = lib_root
@@ -49,8 +49,6 @@ let make_all a =
   ; etc_root = a
   }
 ;;
-
-let opam_from_prefix prefix ~relative = make prefix ~relative
 
 let complete x =
   match x.libexec_root with

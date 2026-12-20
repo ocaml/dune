@@ -817,7 +817,7 @@ let roots =
      match prefix with
      | None -> roots
      | Some prefix ->
-       let prefix = Install.Roots.make prefix ~relative:Filename.concat in
+       let prefix = Install.Roots.opam_from_prefix prefix ~relative:Filename.concat in
        Install.Roots.map2 roots prefix ~f:(fun root prefix ->
          match root with
          | None -> Some prefix

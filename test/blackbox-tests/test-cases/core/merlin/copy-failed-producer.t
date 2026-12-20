@@ -1,5 +1,5 @@
 The action copies a file but does not produce all its declared targets.
-The mapping is still published.
+Do not publish the mapping.
 
   $ make_dune_project 3.16
   $ touch input.txt
@@ -14,7 +14,7 @@ The mapping is still published.
   Error: Rule failed to generate the following targets:
   [1]
   $ query_ocaml_merlin_pp input.txt | grep -E 'ERROR|UNIT_NAME'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
 
 A successful copy remains available even if a different rule fails.
 

@@ -1,4 +1,4 @@
-Replacing a directory target leaves mappings for its previous contents.
+Replacing a directory target should drop mappings for its previous contents.
 
   $ make_dune_project 3.25
   $ export DUNE_CACHE=disabled
@@ -21,4 +21,4 @@ Replacing a directory target leaves mappings for its previous contents.
    (UNIT_NAME foo)
   $ lookup "run cp second.txt"
   let value = 43
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))

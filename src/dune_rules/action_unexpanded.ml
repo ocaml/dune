@@ -568,7 +568,7 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
   | Copy (x, y) ->
     let+ x = E.dep x
     and+ y = E.target y in
-    O.progn [ O.Copy (x, y); Copy_line_directive.forget y ] |> Action.Full.make
+    O.Copy (x, y) |> Action.Full.make
   | Symlink (x, y) ->
     let+ x = E.dep x
     and+ y = E.target y in
@@ -758,7 +758,7 @@ let expand_internal
       Targets.combine targets (Targets.create ~files ~dirs)
   in
   let build = finish_action action ~chdir ~sandbox ~env in
-  Action_builder.with_targets ~targets build
+  Action_builder.with_targets ~targets build |> Copy_line_directive.DB.track
 ;;
 
 let expand = expand_internal Do_not_format

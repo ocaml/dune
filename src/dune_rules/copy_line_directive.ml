@@ -1,27 +1,70 @@
 open Import
 
-module DB = struct
-  (* Needed to tell resolve the configuration of sources merlin gives us.
+let line_directive src =
+  let fn = Path.drop_optional_build_context_maybe_sandboxed src |> Path.to_string in
+  let directive = if Foreign_language.has_foreign_extension ~fn then "line" else "" in
+  sprintf "#%s 1 %S\n" directive fn
+;;
 
-     This is all ugly and doesn't work well for watch mode, but it's better
-     than the old hack. It's temporary until we have something RPC based.
-  *)
+module Spec = struct
+  type ('path, 'target) t =
+    { src : 'path
+    ; dst : 'target
+    ; merlin : bool
+    }
+
+  let name = "copy-line-directive"
+  let version = 4
+  let runs_process = false
+  let can_run_in_action_runner = false
+  let bimap { src; dst; merlin } f g = { src = f src; dst = g dst; merlin }
+  let is_useful_to_memoize = true
+
+  let encode { src; dst; merlin } path target : Sexp.t =
+    List [ path src; target dst; Atom (Bool.to_string merlin) ]
+  ;;
+
+  let action { src; dst; merlin = _ } ~ectx:_ ~eenv:_ =
+    Io.with_file_in_exn src ~f:(fun ic ->
+      Io.with_file_out (Path.build dst) ~f:(fun oc ->
+        output_string oc (line_directive src);
+        Io.copy_channels ic oc));
+    Fiber.return ()
+  ;;
+end
+
+module A = Action_ext.Make (Spec)
+
+module DB = struct
   module Persistent = Dune_util.Persistent.Make (struct
-      type nonrec t = Path.Build.t Path.Build.Table.t
+      type nonrec t = (Path.Build.t * Digest.t) Path.Build.Table.t
 
       let name = "COPY-LINE-DIRECTIVE-MAP"
       let sharing = true
-      let version = 5
-      let repr = Repr.abstract (Path.Build.Table.to_dyn Path.Build.to_dyn)
+      let version = 6
+
+      let repr =
+        Repr.abstract (Path.Build.Table.to_dyn (Dyn.pair Path.Build.to_dyn Digest.to_dyn))
+      ;;
     end)
 
-  let needs_dumping = ref false
   let file = Path.relative Path.build_dir ".copy-db"
 
-  (* Only the build process keeps the table between actions. *)
+  let load () =
+    try Persistent.load file with
+    | (Sys_error _ | Unix.Unix_error _ | End_of_file) as exn ->
+      Log.warn
+        "Failed to read Merlin copy database"
+        [ "error", Dyn.string (Printexc.to_string exn) ];
+      None
+  ;;
+
+  let needs_dumping = ref false
+
+  (* Only the build process keeps the table between rules. *)
   let t =
     lazy
-      (match Persistent.load file with
+      (match load () with
        | None -> Path.Build.Table.create 128
        | Some t -> t)
   ;;
@@ -29,154 +72,195 @@ module DB = struct
   let dump () =
     if !needs_dumping && Path.build_dir_exists ()
     then (
-      needs_dumping := false;
-      Persistent.dump file (Lazy.force t))
+      try
+        Persistent.dump file (Lazy.force t);
+        needs_dumping := false
+      with
+      | (Sys_error _ | Unix.Unix_error _) as exn ->
+        Log.warn
+          "Failed to write Merlin copy database"
+          [ "error", Dyn.string (Printexc.to_string exn) ])
   ;;
 
-  let () = At_exit.at_exit_ignore Dune_trace.at_exit dump
-
   let load_destinations () =
-    match Persistent.load file with
+    match load () with
     | None -> Path.Build.Map.empty
     | Some table ->
-      Path.Build.Table.foldi table ~init:Path.Build.Map.empty ~f:(fun dst src acc ->
+      Path.Build.Table.foldi table ~init:Path.Build.Map.empty ~f:(fun dst (src, _) acc ->
         Path.Build.Map.add_multi acc src dst)
       |> Path.Build.Map.map ~f:(List.sort ~compare:Path.Build.compare)
   ;;
 
-  let update readers ~src ~dst =
-    let t = Lazy.force t in
-    let link ~src ~dst =
+  let producer = Dune_engine.Rule_cache.Workspace_local.producer
+
+  let set ~digest ~src ~dst =
+    let table = Lazy.force t in
+    let entry = Option.map src ~f:(fun src -> src, digest) in
+    let equal = Tuple.T2.equal Path.Build.equal Digest.equal in
+    if not (Option.equal equal entry (Path.Build.Table.find table dst))
+    then (
       needs_dumping := true;
-      Path.Build.Table.set t dst src;
-      if Path.Build.Table.mem t src then Table.Multi.cons readers src dst
+      match entry with
+      | None -> Path.Build.Table.remove table dst
+      | Some entry -> Path.Build.Table.set table dst entry)
+  ;;
+
+  (* Redirection opens the file lazily and can flush after the enclosed
+     action. If a nested copy# writes the same target, the action alone
+     cannot say whether the directive survived. *)
+  let has_directive ~src ~dst =
+    let expected = line_directive (Path.build src) in
+    try
+      Io.with_file_in_exn (Path.build dst) ~f:(fun ic ->
+        String.equal expected (really_input_string ic (String.length expected)))
+    with
+    | End_of_file | Sys_error _ | Unix.Unix_error _ -> false
+  ;;
+
+  type write =
+    { dst : Path.Build.t
+    ; src : Path.Build.t option
+    ; redirected : bool
+    }
+
+  (* Newest writes first. A non-copy# write breaks the chain of sources. *)
+  let rec writes redirects acc (action : Action.t) =
+    let overwrite dst acc = { dst; src = None; redirected = false } :: acc in
+    match action with
+    | Extension _ ->
+      (match A.of_action action with
+       | Some { src; dst; merlin = true } ->
+         let redirected = List.mem redirects dst ~equal:Path.Build.equal in
+         { src = Path.as_in_build_dir src; dst; redirected } :: acc
+       | Some { merlin = false; _ } | None -> acc)
+    | Copy (_, dst)
+    | Symlink (_, dst)
+    | Hardlink (_, dst)
+    | Write_file (dst, _, _)
+    | Rename (_, dst) -> overwrite dst acc
+    | Redirect_out (_, dst, _, action) ->
+      writes (dst :: redirects) (overwrite dst acc) action
+    | Redirect_out_atomic (dst, action) -> overwrite dst (writes redirects acc action)
+    | Chdir (_, action)
+    | Setenv (_, _, action)
+    | Setenv_path (_, _, action)
+    | With_accepted_exit_codes (_, action)
+    | Redirect_in (_, _, action)
+    | Ignore (_, action) -> writes redirects acc action
+    | Progn actions | Pipe (_, actions) | Concurrent actions ->
+      List.fold_left actions ~init:acc ~f:(writes redirects)
+    | Run _
+    | Echo _
+    | Cat _
+    | System _
+    | Bash _
+    | Remove_tree _
+    | Mkdir _
+    | Diff _
+    | If_file_exists _ -> acc
+  ;;
+
+  let replay ~targets ~digest writes =
+    (* Only the last write to a produced file is visible outside the rule. *)
+    let _, ordered =
+      List.fold_left
+        writes
+        ~init:(Path.Build.Set.empty, [])
+        ~f:(fun (seen, acc) { src; dst; redirected } ->
+          let keep =
+            (not (Path.Build.Set.mem seen dst)) && Targets.Produced.mem targets dst
+          in
+          let src =
+            match src with
+            | Some src when keep && redirected && not (has_directive ~src ~dst) -> None
+            | _ -> src
+          in
+          Path.Build.Set.add seen dst, (src, dst, keep) :: acc)
     in
-    (* Preserve the old source of [dst] for earlier copies, unless they
-       have since been overwritten themselves. *)
-    (match Table.find readers dst with
-     | None -> ()
-     | Some copies ->
-       Table.remove readers dst;
-       let previous = Path.Build.Table.find_exn t dst in
-       List.iter copies ~f:(fun copy ->
-         match Path.Build.Table.find t copy with
-         | Some path when Path.Build.equal path dst -> link ~src:previous ~dst:copy
-         | None | Some _ -> ()));
-    match src with
-    | None ->
-      if Path.Build.Table.mem t dst
-      then (
-        needs_dumping := true;
-        Path.Build.Table.remove t dst)
-    | Some src ->
-      let _, src = Path.Build.split_sandbox_root src in
-      link ~src ~dst
+    (* Resolve references to temporaries and overwritten files at the time
+       of the read. Keep links to declared targets for Merlin to follow. *)
+    let rec loop temps = function
+      | [] -> ()
+      | (src, dst, keep) :: rest ->
+        let src =
+          Option.bind src ~f:(fun path ->
+            Option.value (Path.Build.Map.find temps path) ~default:src)
+        in
+        let temps =
+          if keep
+          then (
+            set ~digest ~src ~dst;
+            Path.Build.Map.remove temps dst)
+          else Path.Build.Map.set temps dst src
+        in
+        loop temps rest
+    in
+    loop Path.Build.Map.empty ordered
   ;;
 
-  let is_target { Targets.Validated.root; files; dirs } path =
-    (Path.Build.equal (Path.Build.parent_exn path) root
-     && Filename.Set.mem files (Path.Build.basename path))
-    || Filename.Set.exists dirs ~f:(fun dir ->
-      Path.Build.is_descendant path ~of_:(Path.Build.relative_fname root dir))
+  (* Directory targets have no digest entry of their own. Look up an
+     actual file and check that it belongs to this rule, not a temporary
+     or another producer. *)
+  let find_producer head writes =
+    List.find_map writes ~f:(fun { dst; _ } ->
+      match producer dst with
+      | Some (_, targets) as entry
+        when Path.Build.equal head (Targets.Produced.head targets) -> entry
+      | _ -> None)
   ;;
 
-  (* Watch builds can reuse sandbox paths or rebuild a source without
-     rebuilding its readers. *)
-  let build_copies =
-    let current = ref None in
-    fun () ->
-      let run = Option.map (Process.Build.get ()) ~f:Process.Build.run_id in
-      match !current with
-      | Some (id, t) when Option.equal Dune_engine.Run_id.equal id run -> t
+  let pending = Path.Build.Table.create 16
+
+  let track (rule : Action.Full.t Action_builder.With_targets.t) =
+    Action_builder.With_targets.map_build rule ~f:(fun build ->
+      let open Action_builder.O in
+      let* (action : Action.Full.t) = build in
+      let writes = writes [] [] action.action in
+      if List.exists writes ~f:(fun { src; _ } -> Option.is_some src)
+      then
+        let+ () =
+          Action_builder.record_success
+            (Memo.of_thunk (fun () ->
+               Option.iter (Targets.head rule.targets) ~f:(fun head ->
+                 let previous = Option.map (find_producer head writes) ~f:fst in
+                 Path.Build.Table.set pending head (previous, writes));
+               Memo.return ()))
+        in
+        action
+      else Action_builder.return action)
+  ;;
+
+  let flush ~success =
+    let table = Lazy.force t in
+    Path.Build.Table.filteri_inplace table ~f:(fun ~key:dst ~data:(_, digest) ->
+      match producer dst with
+      | Some (current, _) when Digest.equal current digest -> true
       | _ ->
-        let t = Path.Build.Table.create 16, Table.create (module Path.Build) 16 in
-        current := Some (run, t);
-        t
+        needs_dumping := true;
+        false);
+    Path.Build.Table.iteri pending ~f:(fun head (previous, writes) ->
+      match find_producer head writes with
+      | None -> ()
+      | Some (digest, targets) ->
+        (* An error before cache lookup can leave the old rule in the cache.
+           A changed producer is conclusive even if another rule failed. *)
+        if success || not (Option.equal Digest.equal previous (Some digest))
+        then replay ~targets ~digest writes);
+    dump ()
   ;;
 
-  let record { Action.metadata; _ } ~src ~dst =
-    let temps, readers = build_copies () in
-    match Path.Build.split_sandbox_root dst, metadata.purpose with
-    | (Some _, path), Build_job (Some targets) ->
-      let src =
-        Option.map src ~f:(fun src ->
-          Path.Build.Table.find temps src |> Option.value ~default:src)
-      in
-      if is_target targets path
-      then update readers ~src ~dst:path
-      else (
-        match src with
-        | None -> Path.Build.Table.remove temps dst
-        | Some src -> Path.Build.Table.set temps dst src)
-    | (_, dst), _ -> update readers ~src ~dst
-  ;;
-end
-
-let line_directive ~filename:fn ~line_number =
-  let directive = if Foreign_language.has_foreign_extension ~fn then "line" else "" in
-  sprintf "#%s %d %S\n" directive line_number fn
-;;
-
-module Spec = struct
-  type merlin =
-    | Yes
-    | No
-
-  let bool_of_merlin = function
-    | Yes -> true
-    | No -> false
-  ;;
-
-  type ('path, 'target) t = 'path * 'target * merlin
-
-  let name = "copy-line-directive"
-  let version = 4
-  let runs_process = false
-  let can_run_in_action_runner = false
-  let bimap (src, dst, merlin) f g = f src, g dst, merlin
-  let is_useful_to_memoize = true
-
-  let encode (src, dst, merlin) path target : Sexp.t =
-    List [ path src; target dst; Atom (Bool.to_string (bool_of_merlin merlin)) ]
-  ;;
-
-  let action (src, dst, merlin) ~ectx ~eenv:_ =
-    Io.with_file_in_exn src ~f:(fun ic ->
-      Path.build dst
-      |> Io.with_file_out ~f:(fun oc ->
-        let fn = Path.drop_optional_build_context_maybe_sandboxed src in
-        output_string oc (line_directive ~filename:(Path.to_string fn) ~line_number:1);
-        Io.copy_channels ic oc));
-    (match merlin, src with
-     | Yes, In_build_dir src -> DB.record ectx ~src:(Some src) ~dst
-     | No, _ | Yes, (External _ | In_source_tree _) -> ());
-    Fiber.return ()
+  let () =
+    At_exit.at_exit_ignore Dune_trace.at_exit (fun () ->
+      match !Build_system.state with
+      | Initializing -> ()
+      | Build_succeeded__now_waiting_for_changes -> flush ~success:true
+      | Build_failed__now_waiting_for_changes | Building _ | Restarting_current_build ->
+        flush ~success:false)
   ;;
 end
-
-module A = Action_ext.Make (Spec)
-
-module Forget = Action_ext.Make (struct
-    type ('path, 'target) t = 'target
-
-    let name = "forget-copy-line-directive"
-    let version = 1
-    let runs_process = false
-    let can_run_in_action_runner = false
-    let is_useful_to_memoize = false
-    let bimap dst _ target = target dst
-    let encode dst _ target = target dst
-
-    let action dst ~ectx ~eenv:_ =
-      DB.record ectx ~src:None ~dst;
-      Fiber.return ()
-    ;;
-  end)
-
-let forget = Forget.action
 
 let action (context : Context.t) ~src ~dst =
-  A.action (src, dst, if Context.merlin context then Spec.Yes else No) |> Action.Full.make
+  A.action { src; dst; merlin = Context.merlin context } |> Action.Full.make
 ;;
 
 let builder context ~src ~dst =
@@ -184,4 +268,5 @@ let builder context ~src ~dst =
   Action_builder.with_file_targets
     ~file_targets:[ dst ]
     (Action_builder.path src >>> Action_builder.return (action context ~src ~dst))
+  |> DB.track
 ;;

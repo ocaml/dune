@@ -31,30 +31,10 @@ end
 type unsatisfied_formula =
   [ `Formula_could_not_be_satisfied of Unsatisfied_formula_hint.t list ]
 
-(** Given a map associating package names with the version of that package in a
-    solution, this function evaluates an [OpamFormula.t] to a concrete list of
-    package names all contained in the solution with versions which satisfy the
-    formula, or an error if the version constraints or packages in the
-    formula can't be satisfied with the packages in the solution. If the
-    formula contains disjunctions (the `|` operator in opam) then there may be
-    multiple sets of packages that satisfy the formula. In this case the choice
-    of which set to return is made arbitrarily. *)
-val formula_to_package_names
-  :  Package_version.t Package_name.Map.t
-  -> OpamTypes.formula
-  -> (Package_name.t list, unsatisfied_formula) result
-
-type deps =
-  { post : Package_name.t list
-  ; regular : Package_name.t list
-  }
-
-(** Like [formula_to_package_name] but takes an [OpamTypes.filtered_formula]
-    and evaluates its filters to produce a formula which is then resolved to a
-    list of package names, split into post and regular (ie. non-post)
-    dependencies. *)
+(** Evaluate filters in an [OpamTypes.filtered_formula] and resolve it to the
+    non-post package names from [packages] that satisfy the formula. *)
 val filtered_formula_to_package_names
   :  env:OpamFilter.env
   -> packages:Package_version.t Package_name.Map.t
   -> OpamTypes.filtered_formula
-  -> (deps, unsatisfied_formula) result
+  -> (Package_name.t list, unsatisfied_formula) result

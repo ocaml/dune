@@ -31,7 +31,7 @@ let local_package_dependencies
     ~env
     ~packages
     (Dependency_formula.to_filtered_formula local_package.dependencies)
-  |> Result.map ~f:(fun { Resolve_opam_formula.regular; post = _ } ->
+  |> Result.map ~f:(fun regular ->
     List.filter regular ~f:(Fun.negate (Package_name.equal Dune_dep.name)))
 ;;
 
@@ -238,9 +238,7 @@ let resolve_depopts ~resolve depopts =
     |> List.concat_map ~f:(fun depopt ->
       match resolve depopt with
       | Error _ -> []
-      | Ok { Resolve_opam_formula.post = _; regular } ->
-        (* CR-someday rgrinberg: think about post deps *)
-        regular))
+      | Ok regular -> regular))
 ;;
 
 (* Translate an Opam filter into Dune's "Slang" DSL. The main difference between
@@ -534,7 +532,7 @@ let opam_package_to_lock_file_pkg_single
     in
     let depends =
       match resolve opam_file.depends with
-      | Ok { regular; _ } -> regular
+      | Ok regular -> regular
       | Error (`Formula_could_not_be_satisfied hints) ->
         Code_error.raise
           "Dependencies of package can't be satisfied from packages in solution"

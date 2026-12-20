@@ -302,11 +302,7 @@ let find_corrected_files (t : real) ~deps =
             &&
             let (_ : Path.Build.t option), path = Path.Build.split_sandbox_root path in
             (* Dependencies cannot be corrections *)
-            not
-              (* CR-soon rgrinberg: slow for no reason. to fix. *)
-              (let path = Path.build path in
-               Path.Set.exists deps ~f:(fun dep ->
-                 Path.equal dep path || Path.is_descendant path ~of_:dep))
+            not (is_covered deps (Path.build path))
           then Some path
           else None
         with

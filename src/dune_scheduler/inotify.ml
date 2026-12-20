@@ -61,18 +61,16 @@ type t =
   ; mutex : Mutex.t
   ; watch_table : (Inotify_watch.t, string) Table.t
   ; emit_events : Event.t list -> unit
-  ; select_events : Inotify.selector list
   }
 
-type modify_event_selector =
-  [ `Any_change
-  | `Closed_writable_fd
-  ]
+let select_events : Inotify.selector list =
+  [ S_Create; S_Delete; S_Close_write; S_Move_self; S_Moved_from; S_Moved_to ]
+;;
 
 let add t path =
   Mutex.protect t.mutex (fun () ->
     let watch =
-      Inotify.add_watch (Fd.unsafe_to_unix_file_descr t.fd) path t.select_events
+      Inotify.add_watch (Fd.unsafe_to_unix_file_descr t.fd) path select_events
     in
     (* XXX why are we just overwriting existing watches? *)
     Table.set t.watch_table watch path)
@@ -157,23 +155,11 @@ let pump_events t =
   ()
 ;;
 
-let create ~mutex ~modify_event_selector ~emit_events =
+let create ~emit_events =
   let fd = Inotify.create () |> Fd.unsafe_of_unix_file_descr in
+  let mutex = Mutex.create () in
   let watch_table = Table.create (module Inotify_watch) 10 in
-  let modify_selector : Inotify.selector =
-    match modify_event_selector with
-    | `Any_change -> S_Modify
-    | `Closed_writable_fd -> S_Close_write
-  in
-  let t =
-    { fd
-    ; mutex
-    ; watch_table
-    ; select_events =
-        [ S_Create; S_Delete; modify_selector; S_Move_self; S_Moved_from; S_Moved_to ]
-    ; emit_events
-    }
-  in
+  let t = { fd; mutex; watch_table; emit_events } in
   pump_events t;
   t
 ;;

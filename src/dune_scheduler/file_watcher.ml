@@ -685,29 +685,25 @@ let spawn_external_watcher ~backend ~watch_exclusions =
 ;;
 
 let create_inotifylib_watcher ~sync_table ~event_channel should_exclude =
-  let { Sync.Table.mutex; _ } = sync_table in
-  Inotify.create
-    ~mutex
-    ~modify_event_selector:`Closed_writable_fd
-    ~emit_events:(fun events ->
-      let events =
-        List.concat_map events ~f:(fun event ->
-          let is_fs_sync_event_generated_by_dune =
-            match (event : Inotify.Event.t) with
-            | Modified path | Created path | Unlinked path ->
-              Option.some_if
-                (Sync.is_special_file ~path_as_reported_by_file_watcher:path)
-                path
-            | Moved _ | Queue_overflow -> None
-          in
-          match is_fs_sync_event_generated_by_dune with
-          | None -> process_inotify_event event should_exclude
-          | Some path ->
-            (match Sync.Table.consume_event sync_table path with
-             | None -> []
-             | Some sync -> [ Sync sync ]))
-      in
-      dispatch_backend_events ~sync_table event_channel events)
+  Inotify.create ~emit_events:(fun events ->
+    let events =
+      List.concat_map events ~f:(fun event ->
+        let is_fs_sync_event_generated_by_dune =
+          match (event : Inotify.Event.t) with
+          | Modified path | Created path | Unlinked path ->
+            Option.some_if
+              (Sync.is_special_file ~path_as_reported_by_file_watcher:path)
+              path
+          | Moved _ | Queue_overflow -> None
+        in
+        match is_fs_sync_event_generated_by_dune with
+        | None -> process_inotify_event event should_exclude
+        | Some path ->
+          (match Sync.Table.consume_event sync_table path with
+           | None -> []
+           | Some sync -> [ Sync sync ]))
+    in
+    dispatch_backend_events ~sync_table event_channel events)
 ;;
 
 let create_external_fswatch ~sync_table ~event_channel ~backend ~watch_exclusions =

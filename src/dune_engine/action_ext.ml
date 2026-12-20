@@ -5,6 +5,7 @@ module Make (S : Spec_base) = struct
   module Spec = struct
     include S
 
+    let id : (Path.t, Path.Build.t) t Type_eq.Id.t = Type_eq.Id.create ()
     let is_dynamic = false
 
     let encode t f g =
@@ -34,5 +35,13 @@ module Make (S : Spec_base) = struct
     end
     in
     Action.Extension (module M)
+  ;;
+
+  let of_action = function
+    | Action.Extension (module M) ->
+      (match Type_eq.Id.same M.Spec.id Spec.id with
+       | None -> None
+       | Some eq -> Some (Type_eq.cast eq M.v))
+    | _ -> None
   ;;
 end

@@ -32,7 +32,7 @@ end
 module Leaf = struct
   type kind =
     | Invalidate_node : _ Node.Dep_node.t -> kind
-    | Clear_cache : ('input, ('input, 'output) Node.Dep_node.t) Store.t -> kind
+    | Clear_cache : ('input, ('input, 'output) Node.Dep_node.t) Stdune.Table.t -> kind
     | Invalidate_caches
     | Custom of (unit -> unit)
 
@@ -63,7 +63,7 @@ end
 include T
 include (Monoid.Make (T) : Monoid.S with type t := t)
 
-let invalidate_store = Store.iter ~f:Node.invalidate
+let invalidate_store = Stdune.Table.iter ~f:Node.invalidate
 
 let execute_leaf { Leaf.kind; _ } =
   match kind with

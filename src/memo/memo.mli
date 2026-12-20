@@ -353,28 +353,11 @@ val create
   -> ('i -> 'o t)
   -> ('i, 'o) Table.t
 
-module Store : sig
-  module type Input = sig
-    type t
+module type To_dyn = sig
+  type t
 
-    val to_dyn : t -> Dyn.t
-  end
-
-  module type S = Store_intf.S
+  val to_dyn : t -> Dyn.t
 end
-
-(** Like [create] but accepts a custom [store] for memoization. This is useful
-    when there is a custom data structure indexed by keys of type ['i] that is
-    more efficient than the one that Memo uses by default (a plain hash table). *)
-val create_with_store
-  :  string
-  -> store:(module Store.S with type key = 'i)
-  -> input:(module Store.Input with type t = 'i)
-  -> ?cutoff:('o -> 'o -> bool)
-  -> ?human_readable_description:('i -> User_message.Style.t Pp.t option)
-  -> ?on_event:('i -> Event.t -> unit)
-  -> ('i -> 'o t)
-  -> ('i, 'o) Table.t
 
 (** Like [create] but allows the memoized function to call itself recursively. The
     function receives, as its first argument, the memoized version of itself.
@@ -458,7 +441,7 @@ val node : ('i, 'o) Table.t -> 'i -> ('i, 'o) Node.t
     a node is read. *)
 val node_staged
   :  name:string
-  -> input:(module Store.Input with type t = 'i)
+  -> input:(module To_dyn with type t = 'i)
   -> ('i -> 'o t)
   -> ('i -> ('i, 'o) Node.t) Staged.t
 

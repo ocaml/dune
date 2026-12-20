@@ -171,6 +171,13 @@ module Public = struct
       ~generations:[ Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1 ]
   ;;
 
+  let job_output =
+    request_v1
+      "job_output"
+      ~req:Job_output.Request.sexp
+      ~resp:(Conv.option Job_output.sexp)
+  ;;
+
   module Action_plugin = struct
     module Build_deps = struct
       type t =
@@ -469,6 +476,7 @@ module Builtin = struct
     ; request Public.set_concurrency
     ; request Public.build
     ; notification Public.cancel_request
+    ; request Public.job_output
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

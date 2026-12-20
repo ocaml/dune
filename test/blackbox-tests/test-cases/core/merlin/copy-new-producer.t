@@ -14,7 +14,17 @@ action. Look up the old source after each change.
   $ lookup "$copy"
    (UNIT_NAME foo)
   $ lookup '(rule (action (write-file foo.ml "")))'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+
+A generator outside user rules can also replace a copy.
+
+  $ chain='(rule (action (copy# bar.ml foo.ml)))'
+  $ lookup "$chain (rule (action (copy# first.txt bar.ml)))"
+   (UNIT_NAME foo__Bar)
+  $ echo 'rule token = parse eof { () }' > bar.mll
+  $ lookup "$chain (ocamllex bar)"
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+  $ mv bar.mll _bar.mll
 
 Both copy_files and a handwritten source can preserve the exact bytes
 of the generated file, including its line directive.
@@ -24,12 +34,12 @@ of the generated file, including its line directive.
   $ mkdir src
   $ cp _build/default/foo.ml src/foo.ml
   $ lookup '(copy_files src/foo.ml)'
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
   $ lookup "$copy"
    (UNIT_NAME foo)
   $ cp _build/default/foo.ml foo.ml
   $ lookup ''
-   (UNIT_NAME foo)
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
 
 Compare with a clean build.
 

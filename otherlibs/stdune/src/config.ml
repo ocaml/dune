@@ -23,7 +23,19 @@ let get t =
 type packed = E : 'a t -> packed
 
 let all = ref []
-let register t = all := E t :: !all
+
+let register t =
+  if !initialized
+  then
+    Code_error.raise "Config.make called after Config.init" [ "name", Dyn.string t.name ];
+  all := E t :: !all
+;;
+
+let set_value t v =
+  if t.read && v <> t.value
+  then Code_error.raise "variable already read" [ "name", Dyn.string t.name ]
+  else t.value <- v
+;;
 
 let init values =
   if !initialized then Code_error.raise "Config.init: already initialized" [];
@@ -31,7 +43,10 @@ let init values =
     let all = String.Map.of_list_map_exn !all ~f:(fun (E t) -> t.name, E t) in
     String.Map.merge values all ~f:(fun name x y ->
       match x, y with
-      | None, None -> assert false
+      | None, None ->
+        Code_error.raise
+          "Config.init: unexpected missing entry"
+          [ "name", Dyn.string name ]
       | Some (loc, _), None ->
         User_error.raise ~loc [ Pp.textf "key %S doesn't exist" name ]
       | Some (loc, v), Some t -> Some (Some (loc, v), t)
@@ -47,13 +62,10 @@ let init values =
     in
     let env_name = env_name t in
     match Sys.getenv_opt env_name with
-    | None -> Option.iter config ~f:(fun config -> t.value <- config)
+    | None -> Option.iter config ~f:(set_value t)
     | Some v ->
       (match t.of_string v with
-       | Ok v ->
-         if t.read && v <> t.value
-         then Code_error.raise "variable already read" [ "name", Dyn.string t.name ]
-         else t.value <- v
+       | Ok v -> set_value t v
        | Error e ->
          User_error.raise [ Pp.textf "Invalid value for %S" env_name; Pp.text e ]));
   initialized := true

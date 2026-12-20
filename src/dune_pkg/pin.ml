@@ -1,7 +1,6 @@
 open Import
 module Pin_stanza = Dune_lang.Pin_stanza
 module Dune_project = Dune_lang.Dune_project
-module Package = Pin_stanza.Package
 
 let local_package_of_pin (t : Pin_stanza.Package.t) ~url ~origin =
   { Local_package.url
@@ -59,50 +58,25 @@ module DB = struct
       ((loc, version, url), (name, origin))
   ;;
 
-  let equal_stanza_package (a : Package.t) (b : Package.t) =
-    Option.equal Package_version.equal a.version b.version
-    && Package_name.equal a.name b.name
-    && Loc.equal a.loc b.loc
-  ;;
-
-  let hash_stanza_package { Package.version; name; loc } =
-    Tuple.T3.hash
-      (Option.hash Package_version.hash)
-      Package_name.hash
-      Loc.hash
-      (version, name, loc)
-  ;;
-
-  let equal_stanza (a : Pin_stanza.t) (b : Pin_stanza.t) =
-    equal_loc_url a.url b.url && List.equal equal_stanza_package a.packages b.packages
-  ;;
-
-  let hash_stanza { Pin_stanza.url; packages } =
-    Tuple.T2.hash hash_loc_url (List.hash hash_stanza_package) (url, packages)
-  ;;
-
   type nonrec t =
-    { all : Pin_stanza.t list (* we keep this for [encode] *)
-    ; map : (Local_package.pin * context) Package_name.Map.t
+    { map : (Local_package.pin * context) Package_name.Map.t
     ; context : context
     }
 
-  let empty = { all = []; map = Package_name.Map.empty; context = Workspace }
+  let empty = { map = Package_name.Map.empty; context = Workspace }
   let to_dyn = Dyn.opaque
   let equal_map_entry = Tuple.T2.equal equal_local_pin equal_context
   let hash_map_entry = Tuple.T2.hash hash_local_pin hash_context
 
-  let hash { all; map; context } =
-    Tuple.T3.hash
-      (List.hash hash_stanza)
+  let hash { map; context } =
+    Tuple.T2.hash
       (List.hash (Tuple.T2.hash Package_name.hash hash_map_entry))
       hash_context
-      (all, Package_name.Map.to_list map, context)
+      (Package_name.Map.to_list map, context)
   ;;
 
-  let equal { all; map; context } t =
-    List.equal equal_stanza all t.all
-    && Package_name.Map.equal ~equal:equal_map_entry map t.map
+  let equal { map; context } t =
+    Package_name.Map.equal ~equal:equal_map_entry map t.map
     && equal_context context t.context
   ;;
 
@@ -124,8 +98,7 @@ module DB = struct
 
   let of_stanza ~dir pins =
     let context = Project { dir } in
-    { all = Pin_stanza.Project.all pins
-    ; context
+    { context
     ; map =
         Pin_stanza.Project.map pins
         |> Package_name.Map.map ~f:(fun (url, pkg) ->
@@ -152,9 +125,8 @@ module DB = struct
       else Error ()
   ;;
 
-  let combine_exn t { all; map; context } =
-    { all = t.all @ all
-    ; map =
+  let combine_exn t { map; context } =
+    { map =
         Package_name.Map.union t.map map ~f:(fun name lhs rhs ->
           match super_context lhs rhs with
           | Ok res -> Some res
@@ -194,7 +166,7 @@ module DB = struct
         |> Pin_stanza.package_map_of_list ~loc:(fun ((pin : Local_package.pin), _) ->
           pin.loc)
       in
-      { all = []; map; context = Workspace }
+      { map; context = Workspace }
     ;;
 
     let equal_pkg_map = Package_name.Map.equal ~equal:equal_local_pin

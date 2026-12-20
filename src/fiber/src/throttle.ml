@@ -33,7 +33,24 @@ and slot_waiter =
   ; ready : [ `Ok | `Cancelled ] Ivar.t
   }
 
-let create size = { size; running = 0; waiting = Queue.create () }
+let check_size ~op size =
+  if size < 0 then Code_error.raise (op ^ ": negative size") [ "size", Dyn.int size ]
+;;
+
+let release_running t weight =
+  if t.running < weight
+  then
+    Code_error.raise
+      "Fiber.Throttle: running count underflow"
+      [ "running", Dyn.int t.running; "weight", Dyn.int weight ];
+  t.running <- t.running - weight
+;;
+
+let create size =
+  check_size ~op:"Fiber.Throttle.create" size;
+  { size; running = 0; waiting = Queue.create () }
+;;
+
 let size t = t.size
 let running t = t.running
 
@@ -49,13 +66,17 @@ let rec restart t =
       let* () = Ivar.fill ivar () in
       restart t
     | Some (Slot waiter) ->
+      (match waiter.slot.state with
+       | Waiting _ -> waiter.slot.state <- Acquired
+       | Released | Acquired ->
+         Code_error.raise "Fiber.Throttle: waiter slot not in Waiting state" []);
       t.running <- t.running + waiter.slot.weight;
-      waiter.slot.state <- Acquired;
       let* () = Ivar.fill waiter.ready `Ok in
       restart t)
 ;;
 
 let resize t n =
+  check_size ~op:"Fiber.Throttle.resize" n;
   t.size <- n;
   restart t
 ;;
@@ -64,6 +85,7 @@ module Slot = struct
   type t = slot
 
   let create throttle ~size =
+    check_size ~op:"Fiber.Throttle.Slot.create" size;
     { throttle; weight = min size throttle.size; state = Released }
   ;;
 
@@ -74,7 +96,7 @@ module Slot = struct
     match state with
     | Released -> return ()
     | Acquired ->
-      t.throttle.running <- t.throttle.running - t.weight;
+      release_running t.throttle t.weight;
       restart t.throttle
     | Waiting waiter ->
       let* () = Ivar.fill waiter.ready `Cancelled in
@@ -125,10 +147,11 @@ module Slot = struct
 end
 
 let run t ~size ~f =
+  check_size ~op:"Fiber.Throttle.run" size;
   let weight = min size t.size in
   finalize
     ~finally:(fun () ->
-      t.running <- t.running - weight;
+      release_running t weight;
       restart t)
     (fun () ->
        if Queue.is_empty t.waiting && t.running < t.size

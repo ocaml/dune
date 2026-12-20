@@ -1646,18 +1646,10 @@ module Install_action = struct
                 Install.Entry.Expanded.load_install_file install_file (fun local ->
                   Path.append_local dir local)
               in
-              let by_src =
-                List.rev_map install_entries ~f:(fun (entry : _ Install.Entry.t) ->
-                  entry.src, entry)
-                |> Path.Map.of_list_multi
-              in
               let+ install_entries =
-                Path.Map.to_list_map by_src ~f:(fun src entries ->
-                  List.map entries ~f:(fun entry -> src, entry))
-                |> List.concat
-                |> Fiber.parallel_map ~f:(fun (src, entry) ->
+                Fiber.parallel_map install_entries ~f:(fun (entry : _ Install.Entry.t) ->
                   Async.async (fun () ->
-                    install_entry ~src ~install_file ~target_dir entry))
+                    install_entry ~src:entry.src ~install_file ~target_dir entry))
                 >>| List.filter_opt
               in
               List.rev_map install_entries ~f:(fun (section, file) ->

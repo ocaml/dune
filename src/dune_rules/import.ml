@@ -149,7 +149,6 @@ end
 
 include Dune_engine.No_io
 
-let phys_equal x y = x == y
 let ( == ) = `Use_phys_equal
 
 (** Controls whether we use background threads in the dune rules *)

@@ -126,6 +126,8 @@ module Job_slot = struct
   ;;
 
   let run t cancellation f =
+    if t.closed || Option.is_some t.cancellation
+    then Code_error.raise "Scheduler.Job_slot.run called more than once" [];
     t.cancellation <- Some cancellation;
     Fiber.finalize
       (fun () ->
@@ -499,6 +501,8 @@ let () =
 ;;
 
 let prepare (config : Config.t) ~events ~file_watcher =
+  if Option.is_some !current
+  then Code_error.raise "Scheduler.Run.go called while a scheduler is already running" [];
   ignore (Lazy.force child_subreaper_enabled : bool);
   (* The signal watcher must be initialized first so that signals are
      blocked in all threads. *)
@@ -569,7 +573,12 @@ module Run_once = struct
     in
     match Fiber.run fiber ~iter:(fun () -> iter t) with
     | Ok res ->
-      assert (Process_watcher.running_count t.process_watcher = 0);
+      let count = Process_watcher.running_count t.process_watcher in
+      if count <> 0
+      then
+        Code_error.raise
+          "processes still running after scheduler finished"
+          [ "running_count", Dyn.int count ];
       Result.Ok res
     | Error () -> Error Already_reported
     | exception Abort err -> Error err
@@ -577,14 +586,17 @@ module Run_once = struct
   ;;
 
   let run_and_cleanup t f =
-    let res = run t f in
-    Option.iter t.file_watcher ~f:File_watcher.shutdown;
-    Console.Status_line.clear ();
-    let cleanup_result = kill_and_wait_for_all_processes t in
-    Async_io.shutdown t.async_io;
-    match cleanup_result with
-    | Got_shutdown -> Error Already_reported
-    | Ok -> res
+    Exn.protect
+      ~finally:(fun () -> current := None)
+      ~f:(fun () ->
+        let res = run t f in
+        Option.iter t.file_watcher ~f:File_watcher.shutdown;
+        Console.Status_line.clear ();
+        let cleanup_result = kill_and_wait_for_all_processes t in
+        Async_io.shutdown t.async_io;
+        match cleanup_result with
+        | Got_shutdown -> Error Already_reported
+        | Ok -> res)
   ;;
 end
 
@@ -749,5 +761,5 @@ let sleep dur =
   | Ok () -> ()
   | Error `Cancelled ->
     (* cancellation mechanism isn't exposed to the user *)
-    assert false
+    Code_error.raise "Scheduler.sleep unexpectedly cancelled" []
 ;;

@@ -19,3 +19,5 @@ val read : 'a t -> 'a option Fiber.t
 (** Close [t] and wake any readers that are waiting. This function is
     thread-safe and idempotent. *)
 val close : _ t -> unit
+
+val is_closed : _ t -> bool

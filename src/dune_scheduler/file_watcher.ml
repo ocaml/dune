@@ -1069,7 +1069,11 @@ let create ?fsevents_debounce ~watch_exclusions ~event_queue () =
   }
 ;;
 
-let start_sync t = Sync.Table.create_sync t.sync_table
+let start_sync t =
+  if Thread_safe_channel.is_closed t.events
+  then Code_error.raise "File_watcher.start_sync called after shutdown" [];
+  Sync.Table.create_sync t.sync_table
+;;
 
 let retry_sync t sync =
   match Sync.Table.retry_expired t.sync_table sync with
@@ -1120,6 +1124,8 @@ let%expect_test "parent_directory" =
 ;;
 
 let add_watch t path =
+  if Thread_safe_channel.is_closed t.events
+  then Code_error.raise "File_watcher.add_watch called after shutdown" [];
   match t.kind with
   | Fsevents f ->
     (match path with

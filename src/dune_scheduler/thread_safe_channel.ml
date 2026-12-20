@@ -90,3 +90,5 @@ let close t =
   in
   Event.Queue.send_worker_tasks_completed t.events fills
 ;;
+
+let is_closed t = Mutex.protect t.mutex (fun () -> t.closed)

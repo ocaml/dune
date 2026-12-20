@@ -2258,16 +2258,51 @@ let%expect_test "duplicate package definition error" =
     Build (alias all) failed
     [ "Add"
     ; [ [ "id"; "0" ]
-      ; [ "message"
-        ; [ "Verbatim"
-          ; "Error: The package \"foo\" is defined more than once:\n\
-             - sub/dune-project:2\n\
-             - dune-project:2\n\
-             "
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "16" ]
+              ; [ "pos_fname"; "$CWD/sub/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "36" ]
+              ; [ "pos_fname"; "$CWD/sub/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
           ]
         ]
+      ; [ "message"
+        ; [ "Verbatim"; "The package \"foo\" is defined more than once.\n\
+                         " ]
+        ]
       ; [ "promotion"; [] ]
-      ; [ "related"; [] ]
+      ; [ "related"
+        ; [ [ [ "loc"
+              ; [ [ "start"
+                  ; [ [ "pos_bol"; "16" ]
+                    ; [ "pos_cnum"; "16" ]
+                    ; [ "pos_fname"; "$CWD/dune-project" ]
+                    ; [ "pos_lnum"; "2" ]
+                    ]
+                  ]
+                ; [ "stop"
+                  ; [ [ "pos_bol"; "16" ]
+                    ; [ "pos_cnum"; "36" ]
+                    ; [ "pos_fname"; "$CWD/dune-project" ]
+                    ; [ "pos_lnum"; "2" ]
+                    ]
+                  ]
+                ]
+              ]
+            ; [ "message"; [ "Verbatim"; "Already defined here\n\
+                                          " ] ]
+            ]
+          ]
+        ]
       ; [ "severity"; "error" ]
       ; [ "targets"; [] ]
       ]

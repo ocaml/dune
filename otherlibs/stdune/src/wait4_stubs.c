@@ -33,14 +33,6 @@ CAMLprim value dune_getrusage_self(value unit) {
 #define TAG_WSIGNALED 1
 #define TAG_WSTOPPED 2
 
-static inline value caml_alloc_some_compat(value v) {
-  CAMLparam1(v);
-  CAMLlocal1(some);
-  some = caml_alloc_small(1, 0);
-  Field(some, 0) = v;
-  CAMLreturn(some);
-}
-
 CAMLextern int caml_convert_signal_number(int);
 CAMLextern int caml_rev_convert_signal_number(int);
 
@@ -125,7 +117,7 @@ value dune_wait4(value v_pid, value flags) {
   Store_field(res, 1, v_status);
   Store_field(res, 2, Val_long(time_ns));
   Store_field(res, 3, times);
-  CAMLreturn(caml_alloc_some_compat(res));
+  CAMLreturn(caml_alloc_some(res));
 }
 
 CAMLprim value dune_getrusage_self(value unit) {
@@ -134,7 +126,7 @@ CAMLprim value dune_getrusage_self(value unit) {
   if (getrusage(RUSAGE_SELF, &ru) == -1) {
     uerror("getrusage", Nothing);
   }
-  CAMLreturn(caml_alloc_some_compat(alloc_resource_usage(&ru)));
+  CAMLreturn(caml_alloc_some(alloc_resource_usage(&ru)));
 }
 
 #endif

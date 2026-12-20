@@ -4,7 +4,6 @@ val setup_rules : sctx:Super_context.t -> dir:Path.Build.t -> Plugin.t -> unit M
 
 val install_rules
   :  sctx:Super_context.t
-  -> package_db:Package_db.t
   -> dir:Path.Build.t
   -> Plugin.t
   -> Install.Entry.Sourced.Unexpanded.t list Memo.t

@@ -1,8 +1,6 @@
 open Import
 open Memo.O
 
-type t = Context_name.t
-
 type any_package =
   | Local of Package.t
   | Installed of Dune_package.t
@@ -29,8 +27,6 @@ let find_package ctx pkg =
           User_error.raise [ User_message.pp user_message ]
         | Error Not_found -> Memo.return None))
 ;;
-
-let create ctx = Memo.return ctx
 
 let section_of_any_package_site any_package pkg_name loc site =
   let sites =

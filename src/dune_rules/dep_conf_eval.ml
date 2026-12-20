@@ -206,10 +206,7 @@ let rec dir_contents ~loc d =
 ;;
 
 let package ~explicit loc pkg_name (context : Build_context.t) ~dune_version =
-  Action_builder.of_memo
-    (let open Memo.O in
-     let* package_db = Package_db.create context.name in
-     Package_db.find_package package_db pkg_name)
+  Action_builder.of_memo (Package_db.find_package context.name pkg_name)
   >>= function
   | Some (Build build) -> build
   | Some (Local _) ->
@@ -268,8 +265,7 @@ let expand_package_set context package_names =
     ~f:(fun package_name ->
       (* Find all the libraries present in a given package. *)
       let* libs =
-        let* db = Package_db.create context in
-        Package_db.find_package db package_name
+        Package_db.find_package context package_name
         >>= function
         | None -> Memo.return []
         | Some (Installed { entries; _ }) ->
@@ -403,7 +399,6 @@ and combined_package_deps_builder expander pkgs =
     Action_builder.of_memo
     @@
     let open Memo.O in
-    let* package_db = Package_db.create context.name in
     Package.Name.Set.of_list_map requested ~f:snd
     |> expand_package_set context.name
     >>| Package.Name.Set.to_list
@@ -421,7 +416,7 @@ and combined_package_deps_builder expander pkgs =
           if Package.Name.equal package requested_package then Some loc else None)
         |> Option.value ~default:Loc.none
       in
-      let+ found = Package_db.find_package package_db package in
+      let+ found = Package_db.find_package context.name package in
       loc, package, found)
   in
   let local_package_names =

@@ -314,8 +314,6 @@ type t =
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
   ; workspace_switches : Workspace_registry.Instance.t Async_queue.t
   ; workspaces_refresh : Signal.t
-  ; open_locs : Lexbuf.Loc.t Async_queue.t
-  ; copy_requests : string Async_queue.t
   }
 
 let create () =
@@ -344,8 +342,6 @@ let create () =
   ; workspaces = Lwd.var []
   ; workspace_switches = Async_queue.create ()
   ; workspaces_refresh = Signal.create ()
-  ; open_locs = Async_queue.create ()
-  ; copy_requests = Async_queue.create ()
   }
 ;;
 
@@ -418,10 +414,6 @@ let request_workspace_switch t inst = Async_queue.push t.workspace_switches inst
 let next_workspace_switch t = Async_queue.pop t.workspace_switches
 let request_workspaces_refresh t = Signal.trigger t.workspaces_refresh
 let next_workspaces_refresh t = Signal.wait t.workspaces_refresh
-let request_open_loc t loc = Async_queue.push t.open_locs loc
-let next_open_loc t = Async_queue.pop t.open_locs
-let request_copy t text = Async_queue.push t.copy_requests text
-let next_copy t = Async_queue.pop t.copy_requests
 
 let clear_live_session t =
   Lwd.set t.jobs Job_id_map.empty;

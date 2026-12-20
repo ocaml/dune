@@ -67,7 +67,17 @@ let run ~state ~quit ~on_quit =
        let term_size =
          Lwd.var (Drawing.Size.of_pair (Notty_lwt.Term.size initial.term))
        in
-       let doc = View.document ~state ~term_size:(Lwd.get term_size) ~on_quit in
+       let ui_effects, push_ui_effect = Lwt_stream.create () in
+       let on_effect (eff : View.Effect.t) =
+         match eff with
+         | Quit -> on_quit ()
+         | Open_loc loc ->
+           if not (Lwt_stream.is_closed ui_effects) then push_ui_effect (Some (`Open loc))
+         | Copy text ->
+           if not (Lwt_stream.is_closed ui_effects)
+           then push_ui_effect (Some (`Copy text))
+       in
+       let doc = View.document ~state ~term_size:(Lwd.get term_size) ~on_effect in
        let renderer = Renderer.make () in
        let refresh_stream, push_refresh = Lwt_stream.create () in
        let dirty = ref false in
@@ -266,16 +276,16 @@ let run ~state ~quit ~on_quit =
                        | Active _ | Suspending _ | Suspended | In_editor | Closed ->
                          Lwt.return_unit))
             in
-            let rec editor_loop () =
+            let rec ui_effect_loop () =
               let* next =
                 Lwt.pick
                   [ quit_event
-                  ; Lwt.map (fun loc -> `Open loc) (Monitor_state.next_open_loc state)
+                  ; Lwt.map (fun ev -> `Effect ev) (Lwt_stream.get ui_effects)
                   ]
               in
               match next with
-              | `Quit -> Lwt.return_unit
-              | `Open loc ->
+              | `Quit | `Effect None -> Lwt.return_unit
+              | `Effect (Some (`Open loc)) ->
                 let workspace_root =
                   match Monitor_state.current_workspace_root state with
                   | Some root -> root
@@ -290,18 +300,8 @@ let run ~state ~quit ~on_quit =
                     Lwt.return_unit
                   | Ok cmd -> run_in_editor cmd
                 in
-                editor_loop ()
-            in
-            let rec clipboard_loop () =
-              let* next =
-                Lwt.pick
-                  [ quit_event
-                  ; Lwt.map (fun s -> `Copy s) (Monitor_state.next_copy state)
-                  ]
-              in
-              match next with
-              | `Quit -> Lwt.return_unit
-              | `Copy text ->
+                ui_effect_loop ()
+              | `Effect (Some (`Copy text)) ->
                 let* () =
                   Lwt_mutex.with_lock term_mutex (fun () ->
                     match !term_state with
@@ -315,7 +315,7 @@ let run ~state ~quit ~on_quit =
                     | Active _ | Suspending _ | Suspended | In_editor | Closed ->
                       Lwt.return_unit)
                 in
-                clipboard_loop ()
+                ui_effect_loop ()
             in
             let with_quit_on_error f =
               Lwt.catch f (fun exn ->
@@ -327,13 +327,13 @@ let run ~state ~quit ~on_quit =
               [ with_quit_on_error event_loop
               ; with_quit_on_error render_loop
               ; with_quit_on_error clock_loop
-              ; with_quit_on_error editor_loop
-              ; with_quit_on_error clipboard_loop
+              ; with_quit_on_error ui_effect_loop
               ])
          (fun () ->
             Lwt_unix.disable_signal_handler sigtstp_handler;
             Lwt_unix.disable_signal_handler sigcont_handler;
             push_refresh None;
+            push_ui_effect None;
             Lwd.quick_release root;
             Lwt.return_unit))
     (fun () ->

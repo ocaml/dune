@@ -180,10 +180,6 @@ val request_workspace_switch : t -> Workspace_registry.Instance.t -> unit
 val next_workspace_switch : t -> Workspace_registry.Instance.t Lwt.t
 val request_workspaces_refresh : t -> unit
 val next_workspaces_refresh : t -> unit Lwt.t
-val request_open_loc : t -> Lexbuf.Loc.t -> unit
-val next_open_loc : t -> Lexbuf.Loc.t Lwt.t
-val request_copy : t -> string -> unit
-val next_copy : t -> string Lwt.t
 val set_connection : t -> Connection.t -> unit
 val set_rpc_health : t -> Rpc_health.t -> unit
 val set_progress : t -> Dune_rpc.Private.Progress.t -> unit

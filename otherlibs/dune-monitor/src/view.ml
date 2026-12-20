@@ -1,6 +1,13 @@
 open Import
 open Lwd_syntax
 
+module Effect = struct
+  type t =
+    | Quit
+    | Open_loc of Lexbuf.Loc.t
+    | Copy of string
+end
+
 let divider_attr = A.(fg red)
 let helper_attr = A.(fg yellow)
 let user_feedback_attr = A.(fg cyan)
@@ -314,7 +321,7 @@ module Diagnostics_view = struct
     else loc
   ;;
 
-  let make ~state ~term_size =
+  let make ~state ~term_size ~on_effect =
     let collapse = ref Collapse_state.empty in
     let collapse_version = Lwd.var 0 in
     let update_collapse f =
@@ -571,7 +578,7 @@ module Diagnostics_view = struct
                    Error
                    "Selected diagnostic has no source location."
                | Some loc ->
-                 Monitor_state.request_open_loc state (open_loc_for_diagnostic diag loc)));
+                 on_effect (Effect.Open_loc (open_loc_for_diagnostic diag loc))));
            `Handled
          | `ASCII 'y', _ ->
            (match selected () with
@@ -584,7 +591,7 @@ module Diagnostics_view = struct
               let text =
                 Drawing.pp_to_plain_string ~margin:max_int diag.message |> String.trim
               in
-              Monitor_state.request_copy state text;
+              on_effect (Effect.Copy text);
               Monitor_state.set_toast state Info "Copied diagnostic to clipboard.");
            `Handled
          | `ASCII 'Y', _ ->
@@ -602,7 +609,7 @@ module Diagnostics_view = struct
                    Error
                    "Selected diagnostic has no source location."
                | Some loc_s ->
-                 Monitor_state.request_copy state loc_s;
+                 on_effect (Effect.Copy loc_s);
                  Monitor_state.set_toast
                    state
                    Info
@@ -1995,14 +2002,14 @@ module Modal = struct
   ;;
 end
 
-let document ~state ~term_size ~on_quit =
+let document ~state ~term_size ~on_effect =
   let modal = Modal.create () in
   let toggle_help () =
     match Modal.peek modal with
     | Help -> Modal.close modal
     | _ -> Modal.open_ modal Help
   in
-  let diagnostics_view = Diagnostics_view.make ~state ~term_size in
+  let diagnostics_view = Diagnostics_view.make ~state ~term_size ~on_effect in
   let jobs_view = Jobs_view.make ~state ~term_size in
   let trace_view = Trace_view.make ~state ~term_size in
   let builds_view = Builds_view.make ~state ~term_size in
@@ -2034,7 +2041,7 @@ let document ~state ~term_size ~on_quit =
       (match key with
        | _, mods when has_ctrl_or_meta mods -> `Unhandled
        | `ASCII 'q', _ ->
-         on_quit ();
+         on_effect Quit;
          `Handled
        | `ASCII '?', _ ->
          toggle_help ();

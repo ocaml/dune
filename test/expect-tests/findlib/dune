@@ -2,8 +2,8 @@
  (name findlib_tests)
  (inline_tests
   (deps
-   (source_tree ../../unit-tests/findlib-db)
-   (source_tree ../../unit-tests/toolchain.d)))
+   (source_tree findlib-db)
+   (source_tree toolchain.d)))
  (libraries
   ocaml_config
   ocaml

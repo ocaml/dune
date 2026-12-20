@@ -35,3 +35,28 @@ Repeat from clean.
   $ dune build @check
   $ query_ocaml_merlin_pp second.txt | grep UNIT_NAME
    (UNIT_NAME foo)
+
+Change only the value of the dynamic input. Rebuilding the configuration
+does not run the selector or change the mapping of the existing module.
+
+  $ cat > dune <<EOF
+  > (library (name foo))
+  > (rule (action (with-stdout-to path (echo first.txt))))
+  > (rule (action (copy# %{read:path} foo.ml)))
+  > EOF
+  $ dune build .merlin-conf/lib-foo
+  $ cat _build/default/path
+  second.txt
+  $ query_ocaml_merlin_pp first.txt | grep ERROR
+  ((ERROR "No config found for file first.txt. Try calling 'dune build'."))
+  $ query_ocaml_merlin_pp second.txt | grep UNIT_NAME
+   (UNIT_NAME foo)
+
+Rebuilding the producer alone updates the mapping.
+
+  $ dune build foo.ml
+  $ cmp _previous/default/.merlin-conf/lib-foo _build/default/.merlin-conf/lib-foo
+  $ query_ocaml_merlin_pp first.txt | grep UNIT_NAME
+   (UNIT_NAME foo)
+  $ query_ocaml_merlin_pp second.txt | grep ERROR
+  ((ERROR "No config found for file second.txt. Try calling 'dune build'."))

@@ -331,3 +331,24 @@ let%expect_test "stat create rejects path with null byte" =
       | exception Invalid_argument msg -> printf "stat null byte: %s\n" msg));
   [%expect {| stat null byte: Lev.Stat.create: path contains null byte |}]
 ;;
+
+let%expect_test "embed rejects destroyed embedded loop" =
+  let outer = Loop.create () in
+  let inner =
+    Loop.create ~flags:(Loop.Flag.Set.of_backend_set (Backend.embeddable ())) ()
+  in
+  let embed = Embed.create Automatic inner in
+  Loop.destroy inner;
+  (match Embed.start embed outer with
+   | () -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "embed start: %s\n" msg);
+  (match Embed.sweep embed outer with
+   | () -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "embed sweep: %s\n" msg);
+  Embed.destroy embed;
+  Loop.destroy outer;
+  [%expect
+    {|
+    embed start: Lev.Loop: loop has been destroyed
+    embed sweep: Lev.Loop: loop has been destroyed |}]
+;;

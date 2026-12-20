@@ -91,7 +91,6 @@ struct lev_watcher_handle {
 #define Ev_timer_val(v) *(struct ev_timer **)Data_custom_val(v)
 #define Ev_periodic_val(v) *(struct ev_periodic **)Data_custom_val(v)
 #define Ev_cleanup_val(v) *(struct ev_cleanup **)Data_custom_val(v)
-#define Ev_loop_val(v) *(struct ev_loop **)Data_custom_val(v)
 
 #define DEF_CONST(__name, __value)                                             \
   CAMLprim value __name(value v_unit) {                                        \
@@ -157,10 +156,73 @@ static value lev_span_of_seconds(ev_tstamp seconds) {
   return Val_long((intnat)(seconds * lev_ns_per_second));
 }
 
+struct lev_loop {
+  struct ev_loop *loop;
+  uint64_t id;
+  uint64_t default_generation;
+  bool is_default;
+  bool destroying;
+};
+
+#define Lev_loop_val(v) ((struct lev_loop *)Data_custom_val(v))
+
+static uint64_t lev_default_loop_id = 0;
+static uint64_t lev_default_loop_generation = 0;
+static bool lev_default_loop_destroying = false;
+
+static int compare_loops(value a, value b) {
+  uint64_t left = Lev_loop_val(a)->id;
+  uint64_t right = Lev_loop_val(b)->id;
+  return left < right ? -1 : left > right;
+}
+
+static intnat hash_loop(value v_loop) {
+  return (intnat)Lev_loop_val(v_loop)->id;
+}
+
+static struct custom_operations loop_ops = {
+    "lev.loop",
+    custom_finalize_default,
+    compare_loops,
+    hash_loop,
+    custom_serialize_default,
+    custom_deserialize_default,
+    custom_compare_ext_default,
+    custom_fixed_length_default};
+
+static bool lev_loop_is_alive(value v_loop) {
+  struct lev_loop *l = Lev_loop_val(v_loop);
+  if (l->loop == NULL) {
+    return false;
+  }
+  if (l->is_default &&
+      (ev_default_loop_uc_() != l->loop ||
+       l->default_generation != lev_default_loop_generation)) {
+    l->loop = NULL;
+    return false;
+  }
+  return true;
+}
+
+static struct ev_loop *lev_loop_val(value v_loop) {
+  if (!lev_loop_is_alive(v_loop)) {
+    caml_invalid_argument("Lev.Loop: loop has been destroyed");
+  }
+  return Lev_loop_val(v_loop)->loop;
+}
+
 struct lev_watcher_meta {
   value data;
+  value v_loop;
   struct ev_loop *loop;
 };
+
+static void lev_set_watcher_loop(ev_watcher *w, struct ev_loop *ev,
+                                 value v_ev) {
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  meta->loop = ev;
+  caml_modify_generational_global_root(&meta->v_loop, v_ev);
+}
 
 static ev_watcher *lev_watcher_val(value v_w) {
   ev_watcher *w = Ev_watcher_val(v_w);
@@ -172,9 +234,14 @@ static ev_watcher *lev_watcher_val(value v_w) {
 
 static void lev_check_watcher_loop(ev_watcher *w, struct ev_loop *loop) {
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
-  if ((ev_is_active(w) || ev_is_pending(w)) && meta->loop != loop) {
-    caml_invalid_argument(
-        "Lev.Watcher: watcher is associated with a different loop");
+  if (ev_is_active(w) || ev_is_pending(w)) {
+    if (meta->v_loop != Val_unit && !lev_loop_is_alive(meta->v_loop)) {
+      caml_invalid_argument("Lev.Loop: loop has been destroyed");
+    }
+    if (meta->loop != loop) {
+      caml_invalid_argument(
+          "Lev.Watcher: watcher is associated with a different loop");
+    }
   }
 }
 
@@ -182,7 +249,7 @@ static void lev_check_watcher_loop(ev_watcher *w, struct ev_loop *loop) {
   CAMLprim value lev_##__name##_stop(value v_w, value v_ev) {                  \
     CAMLparam2(v_w, v_ev);                                                     \
     ev_##__name *w = (ev_##__name *)lev_watcher_val(v_w);                      \
-    struct ev_loop *ev = Ev_loop_val(v_ev);                                    \
+    struct ev_loop *ev = lev_loop_val(v_ev);                                   \
     lev_check_watcher_loop((ev_watcher *)w, ev);                               \
     ev_##__name##_stop(ev, w);                                                 \
     CAMLreturn(Val_unit);                                                      \
@@ -211,9 +278,9 @@ CAMLprim value lev_child_stop(value v_w, value v_ev) {
   CAMLprim value lev_##__name##_start(value v_w, value v_ev) {                 \
     CAMLparam2(v_w, v_ev);                                                     \
     ev_##__name *w = (ev_##__name *)lev_watcher_val(v_w);                      \
-    struct ev_loop *ev = Ev_loop_val(v_ev);                                    \
+    struct ev_loop *ev = lev_loop_val(v_ev);                                   \
     lev_check_watcher_loop((ev_watcher *)w, ev);                               \
-    ((struct lev_watcher_meta *)w->data)->loop = ev;                           \
+    lev_set_watcher_loop((ev_watcher *)w, ev, v_ev);                           \
     ev_##__name##_start(ev, w);                                                \
     CAMLreturn(Val_unit);                                                      \
   }
@@ -224,7 +291,6 @@ DEF_START(timer)
 DEF_START(periodic)
 DEF_START(signal)
 DEF_START(stat)
-DEF_START(embed)
 DEF_START(idle)
 DEF_START(check)
 DEF_START(async)
@@ -327,33 +393,15 @@ static value lev_alloc_triple(value v0, value v1, value v2) {
 static void lev_attach_meta(ev_watcher *w, struct lev_watcher_meta *meta,
                             value v_data) {
   meta->data = v_data;
+  meta->v_loop = Val_unit;
   meta->loop = NULL;
   w->data = meta;
   caml_register_generational_global_root(&meta->data);
-}
-
-static int compare_loops(value a, value b) {
-  uintptr_t left = (uintptr_t)Ev_loop_val(a);
-  uintptr_t right = (uintptr_t)Ev_loop_val(b);
-  return left < right ? -1 : left > right;
-}
-
-static intnat hash_loop(value loop) {
-  return (intnat)(uintptr_t)Ev_loop_val(loop);
-}
-
-static struct custom_operations loop_ops = {
-    "lev.loop", custom_finalize_default,  compare_loops,
-    hash_loop,  custom_serialize_default, custom_deserialize_default};
-
-static value lev_alloc_loop(struct ev_loop *loop) {
-  value v_loop = caml_alloc_custom(&loop_ops, sizeof(struct ev_loop *), 0, 1);
-  Ev_loop_val(v_loop) = loop;
-  return v_loop;
+  caml_register_generational_global_root(&meta->v_loop);
 }
 
 static struct ev_loop *lev_embeddable_loop_val(value v_loop) {
-  struct ev_loop *loop = Ev_loop_val(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
   if (!(ev_backend(loop) & ev_embeddable_backends())) {
     caml_invalid_argument("Lev.Embed.create: loop backend is not embeddable");
   }
@@ -403,109 +451,6 @@ CAMLprim value lev_version(value v_unit) {
   CAMLreturn(v_version);
 }
 
-CAMLprim value lev_loop_backend(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  CAMLreturn(Val_int(ev_backend(loop)));
-}
-
-CAMLprim value lev_loop_depth(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  CAMLreturn(Val_int(ev_depth(loop)));
-}
-
-CAMLprim value lev_loop_now_update(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_now_update(loop);
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_loop_suspend(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_suspend(loop);
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_loop_ref(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_ref(loop);
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_loop_unref(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_unref(loop);
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_loop_resume(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_resume(loop);
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_loop_destroy(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_loop_destroy(loop);
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_loop_is_default(value v_loop) {
-  CAMLparam1(v_loop);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  CAMLreturn(Val_bool(ev_is_default_loop(loop)));
-}
-
-CAMLprim value lev_loop_break(value v_loop, value v_break) {
-  CAMLparam2(v_loop, v_break);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
-  ev_break(loop, Int_val(v_break));
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_ev_default(value v_flags) {
-  CAMLparam1(v_flags);
-  setup_syserr_cb();
-  struct ev_loop *loop = ev_default_loop(Long_val(v_flags));
-  if (!loop) {
-    caml_failwith("unable to create loop");
-  }
-  CAMLreturn(lev_alloc_loop(loop));
-}
-
-CAMLprim value lev_ev_now(value v_ev) {
-  CAMLparam1(v_ev);
-  struct ev_loop *loop = Ev_loop_val(v_ev);
-  ev_tstamp now = ev_now(loop);
-  CAMLreturn(lev_time_of_seconds(now));
-}
-
-CAMLprim value lev_sleep(value v_ts) {
-  CAMLparam1(v_ts);
-  ev_tstamp delay = lev_span_to_seconds(v_ts);
-  caml_release_runtime_system();
-  ev_sleep(delay);
-  caml_acquire_runtime_system();
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value lev_ev_create(value v_flags) {
-  CAMLparam1(v_flags);
-  setup_syserr_cb();
-  struct ev_loop *loop = ev_loop_new(Long_val(v_flags));
-  if (!loop) {
-    caml_failwith("unable to create loop");
-  }
-  CAMLreturn(lev_alloc_loop(loop));
-}
-
 static void release_lock(EV_P) {
   int saved_errno = errno;
 #if _WIN32
@@ -530,11 +475,156 @@ static void acquire_lock(EV_P) {
   errno = saved_errno;
 }
 
+static value lev_loop_create_common(value v_flags, bool is_default) {
+  CAMLparam1(v_flags);
+  CAMLlocal1(v_loop);
+  if (is_default && lev_default_loop_destroying) {
+    caml_invalid_argument(
+        "Lev.Loop.default: default loop is being destroyed");
+  }
+  unsigned int flags = (unsigned int)Long_val(v_flags);
+  v_loop = caml_alloc_custom(&loop_ops, sizeof(struct lev_loop), 0, 1);
+  struct lev_loop *l = Lev_loop_val(v_loop);
+  l->loop = NULL;
+  l->id = 0;
+  l->default_generation = 0;
+  l->is_default = is_default;
+  l->destroying = false;
+  setup_syserr_cb();
+  struct ev_loop *loop =
+      is_default ? ev_default_loop(flags) : ev_loop_new(flags);
+  if (!loop) {
+    caml_failwith("unable to create loop");
+  }
+  ev_set_loop_release_cb(loop, &release_lock, &acquire_lock);
+  l->loop = loop;
+  if (is_default) {
+    if (lev_default_loop_id == 0) {
+      lev_default_loop_id = lev_alloc_handle_id();
+    }
+    l->id = lev_default_loop_id;
+    l->default_generation = lev_default_loop_generation;
+  } else {
+    l->id = lev_alloc_handle_id();
+  }
+  CAMLreturn(v_loop);
+}
+
+CAMLprim value lev_loop_backend(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  CAMLreturn(Val_int(ev_backend(loop)));
+}
+
+CAMLprim value lev_loop_depth(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  CAMLreturn(Val_int(ev_depth(loop)));
+}
+
+CAMLprim value lev_loop_now_update(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  ev_now_update(loop);
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_loop_suspend(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  ev_suspend(loop);
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_loop_ref(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  ev_ref(loop);
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_loop_unref(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  ev_unref(loop);
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_loop_resume(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  ev_resume(loop);
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_loop_destroy(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  struct lev_loop *l = Lev_loop_val(v_loop);
+  bool is_default = l->is_default;
+  if (l->destroying || (is_default && lev_default_loop_destroying)) {
+    caml_invalid_argument("Lev.Loop.destroy: loop is already being destroyed");
+  }
+  if (ev_depth(loop) > 0) {
+    caml_invalid_argument("Lev.Loop.destroy: cannot destroy loop while running");
+  }
+  l->destroying = true;
+  if (is_default) {
+    lev_default_loop_destroying = true;
+  }
+  ev_loop_destroy(loop);
+  l = Lev_loop_val(v_loop);
+  l->loop = NULL;
+  l->destroying = false;
+  if (is_default) {
+    lev_default_loop_id = 0;
+    lev_default_loop_destroying = false;
+    lev_default_loop_generation++;
+  }
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_loop_is_default(value v_loop) {
+  CAMLparam1(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  CAMLreturn(Val_bool(ev_is_default_loop(loop)));
+}
+
+CAMLprim value lev_loop_break(value v_loop, value v_break) {
+  CAMLparam2(v_loop, v_break);
+  struct ev_loop *loop = lev_loop_val(v_loop);
+  ev_break(loop, Int_val(v_break));
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_ev_default(value v_flags) {
+  return lev_loop_create_common(v_flags, true);
+}
+
+CAMLprim value lev_ev_now(value v_ev) {
+  CAMLparam1(v_ev);
+  struct ev_loop *loop = lev_loop_val(v_ev);
+  ev_tstamp now = ev_now(loop);
+  CAMLreturn(lev_time_of_seconds(now));
+}
+
+CAMLprim value lev_sleep(value v_ts) {
+  CAMLparam1(v_ts);
+  ev_tstamp delay = lev_span_to_seconds(v_ts);
+  caml_release_runtime_system();
+  ev_sleep(delay);
+  caml_acquire_runtime_system();
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value lev_ev_create(value v_flags) {
+  return lev_loop_create_common(v_flags, false);
+}
+
 CAMLprim value lev_ev_run(value v_ev, value v_run) {
   CAMLparam2(v_ev, v_run);
-  struct ev_loop *loop = Ev_loop_val(v_ev);
+  struct ev_loop *loop = lev_loop_val(v_ev);
   int run = Int_val(v_run);
-  ev_set_loop_release_cb(loop, &release_lock, &acquire_lock);
   bool ret = ev_run(loop, run);
   CAMLreturn(Val_bool(ret));
 }
@@ -649,7 +739,7 @@ CAMLprim value lev_timer_create(value v_cb, value v_after, value v_repeat) {
 CAMLprim value lev_timer_remaining(value v_timer, value v_ev) {
   CAMLparam2(v_timer, v_ev);
   ev_timer *timer = (ev_timer *)lev_watcher_val(v_timer);
-  struct ev_loop *ev = Ev_loop_val(v_ev);
+  struct ev_loop *ev = lev_loop_val(v_ev);
   lev_check_watcher_loop((ev_watcher *)timer, ev);
   CAMLreturn(lev_span_of_seconds(ev_timer_remaining(ev, timer)));
 }
@@ -657,9 +747,9 @@ CAMLprim value lev_timer_remaining(value v_timer, value v_ev) {
 CAMLprim value lev_timer_again(value v_timer, value v_ev) {
   CAMLparam2(v_timer, v_ev);
   ev_timer *timer = (ev_timer *)lev_watcher_val(v_timer);
-  struct ev_loop *ev = Ev_loop_val(v_ev);
+  struct ev_loop *ev = lev_loop_val(v_ev);
   lev_check_watcher_loop((ev_watcher *)timer, ev);
-  ((struct lev_watcher_meta *)timer->data)->loop = ev;
+  lev_set_watcher_loop((ev_watcher *)timer, ev, v_ev);
   ev_timer_again(ev, timer);
   CAMLreturn(Val_unit);
 }
@@ -758,11 +848,28 @@ CAMLprim value lev_child_create(value v_cb, value v_pid, value v_trace) {
 }
 #endif
 
+static value lev_embed_other_val(ev_embed *embed) {
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)embed->data;
+  return embed->cb == NULL ? meta->data : Field(meta->data, 2);
+}
+
+CAMLprim value lev_embed_start(value v_w, value v_ev) {
+  CAMLparam2(v_w, v_ev);
+  ev_embed *embed = (ev_embed *)lev_watcher_val(v_w);
+  struct ev_loop *ev = lev_loop_val(v_ev);
+  lev_check_watcher_loop((ev_watcher *)embed, ev);
+  (void)lev_loop_val(lev_embed_other_val(embed));
+  lev_set_watcher_loop((ev_watcher *)embed, ev, v_ev);
+  ev_embed_start(ev, embed);
+  CAMLreturn(Val_unit);
+}
+
 CAMLprim value lev_embed_sweep(value v_embed, value v_loop) {
   CAMLparam2(v_loop, v_embed);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
   ev_embed *embed = (ev_embed *)lev_watcher_val(v_embed);
   lev_check_watcher_loop((ev_watcher *)embed, loop);
+  (void)lev_loop_val(lev_embed_other_val(embed));
   ev_embed_sweep(loop, embed);
   CAMLreturn(Val_unit);
 }
@@ -777,7 +884,7 @@ CAMLprim value lev_feed_signal(value v_signal) {
 CAMLprim value lev_loop_feed_signal_event(value v_loop, value v_signal) {
   CAMLparam2(v_loop, v_signal);
   int signal = lev_convert_signal(v_signal);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
   ev_feed_signal_event(loop, signal);
   CAMLreturn(Val_unit);
 }
@@ -797,7 +904,7 @@ CAMLprim value lev_signal_create(value v_cb, value v_signal) {
 
 CAMLprim value lev_async_send(value v_async, value v_loop) {
   CAMLparam2(v_loop, v_async);
-  struct ev_loop *loop = Ev_loop_val(v_loop);
+  struct ev_loop *loop = lev_loop_val(v_loop);
   ev_async *async = (ev_async *)lev_watcher_val(v_async);
   lev_check_watcher_loop((ev_watcher *)async, loop);
   ev_async_send(loop, async);
@@ -850,11 +957,14 @@ CAMLprim value lev_watcher_is_pending(value v_w) {
 CAMLprim value lev_watcher_destroy(value v_w) {
   CAMLparam1(v_w);
   ev_watcher *w = lev_watcher_val(v_w);
-  if (ev_is_active(w) || ev_is_pending(w)) {
+  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  bool loop_alive =
+      meta->v_loop != Val_unit && lev_loop_is_alive(meta->v_loop);
+  if (loop_alive && (ev_is_active(w) || ev_is_pending(w))) {
     caml_invalid_argument(
         "Lev.Watcher.destroy: watcher is active or pending");
   }
-  struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
+  caml_remove_generational_global_root(&meta->v_loop);
   caml_remove_generational_global_root(&meta->data);
   Ev_watcher_val(v_w) = NULL;
   caml_stat_free(w);

@@ -6,7 +6,7 @@ module Spec = struct
     { test_name_alias : Alias.Name.t
     ; extra_aliases : Alias.Name.Set.t
     ; sandbox : Sandbox_config.t Action_builder.t
-    ; env : Env.t Action_builder.t
+    ; env : Dep_conf_eval.Action_env.t Action_builder.t
     ; enabled_if : (Expander.t * Blang.t) list
     ; locks : Path.Set.t Action_builder.t
     ; packages : Package.Name.Set.t
@@ -22,7 +22,7 @@ module Spec = struct
     ; enabled_if = []
     ; locks = Action_builder.return Path.Set.empty
     ; sandbox = Action_builder.return Sandbox_config.needs_sandboxing
-    ; env = Action_builder.return Env.empty
+    ; env = Action_builder.return Dep_conf_eval.Action_env.empty
     ; packages = Package.Name.Set.empty
     ; timeout = None
     ; conflict_markers = Ignore
@@ -152,7 +152,7 @@ let test_rule
          ~setup_scripts
          shell
        |> Action.Full.make ~locks ~sandbox
-       |> Action.Full.add_env env)
+       |> Dep_conf_eval.Action_env.add_to_action env)
       |> Action_builder.with_file_targets ~file_targets:[ output ]
       |> Super_context.add_rule sctx ~dir ~loc:Loc.none
     in
@@ -173,7 +173,9 @@ let test_rule
 
 type prepared_stanza =
   { expander : Expander.t
-  ; deps : (Sandbox_config.t Action_builder.t * Env.t Action_builder.t) option
+  ; deps :
+      (Sandbox_config.t Action_builder.t * Dep_conf_eval.Action_env.t Action_builder.t)
+        option
   }
 
 type stanza =
@@ -284,7 +286,7 @@ let spec_for_test ~stanzas ~dune_version test =
                 let open Action_builder.O in
                 let+ acc = acc.env
                 and+ env in
-                Install.Roots.extend_env_concat_path_vars acc env
+                Dep_conf_eval.Action_env.extend acc env
               in
               sandbox, env
           in

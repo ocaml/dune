@@ -255,6 +255,7 @@ let executables_rules
           ~expander
           exes.link_deps
       in
+      let env = Action_builder.map env ~f:Dep_conf_eval.Action_env.to_env in
       let link_args : Command.Args.without_targets Command.Args.t Action_builder.t =
         Command.Args.S
           [ Dyn

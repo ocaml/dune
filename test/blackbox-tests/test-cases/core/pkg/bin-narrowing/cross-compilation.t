@@ -68,4 +68,4 @@ Bare-name lookup succeeds too:
 The PATH points at the staged binaries of the host context:
 
   $ env_added "$(cat _build/target/env-output)" "$PATH" | censor
-  $PWD/_build/_private/host/.binaries/$DIGEST
+  $PWD/_build/.sandbox/$DIGEST1/_private/host/.binaries/$DIGEST2

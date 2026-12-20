@@ -380,8 +380,10 @@ let gen_rules_for_single_file stanza ~sctx ~dir ~expander ~mdx_prog ~mdx_prog_ge
       Action_builder.env_var (Env.Var.of_string "MDX_RUN_NON_DETERMINISTIC")
       >>> (Action_builder.map mdx_input_dependencies ~f:(fun d -> (), d)
            |> Action_builder.dyn_deps)
-      >>> let* executable = executable in
-          Command.run' ~dir:(Path.build dir) ~env ~sandbox executable command_line
+      >>> let* executable = executable
+          and* env in
+          Command.run' ~dir:(Path.build dir) ~sandbox executable command_line
+          >>| Dep_conf_eval.Action_env.add_to_action env
     in
     let action =
       if redirect_stdout

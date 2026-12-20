@@ -12,4 +12,4 @@ sandbox:
 
   $ dune runtest 2>&1
   $ env_added "$(cat path.out)" "$PATH" | censor
-  $PWD/_build/_private/default/.binaries/$DIGEST
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.binaries/$DIGEST2

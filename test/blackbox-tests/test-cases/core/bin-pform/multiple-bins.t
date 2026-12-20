@@ -25,7 +25,7 @@ PATH gets a .binaries dir with symlinks to both bins:
 
   $ dune build path-output
   $ env_added "$(cat _build/default/path-output)" "$PATH" | censor
-  $PWD/_build/_private/default/.binaries/$DIGEST
+  $PWD/_build/.sandbox/$DIGEST1/_private/default/.binaries/$DIGEST2
 
 The rule depends on each binary via two paths: the build artifact
 (from the pform expansion) and the .binaries symlink (from the PATH

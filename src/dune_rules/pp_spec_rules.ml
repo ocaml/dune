@@ -261,7 +261,7 @@ let pp_one_module
           let open Action_builder.O in
           let+ act = action_for_pp ~sandbox ~loc ~expander ~action ~src
           and+ env = env in
-          Action.Full.add_env env act
+          Dep_conf_eval.Action_env.add_to_action env act
         in
         Action_builder.with_stdout_to dst action |> Super_context.add_rule sctx ~loc ~dir)
       >>= setup_dialect_rules sctx ~sandbox ~dir ~expander
@@ -349,11 +349,11 @@ let pp_one_module
                   ~file_targets:[ dst ]
                   (let open Action_builder.O in
                    preprocessor_deps
-                   >>> let* exe, flags, args = driver_and_flags in
+                   >>> let* exe, flags, args = driver_and_flags
+                       and* env in
                        Command.run'
                          ~dir:command_dir
                          ~sandbox
-                         ~env
                          (Ok (Path.build exe))
                          [ As args
                          ; A "-o"
@@ -363,7 +363,8 @@ let pp_one_module
                          ; Dep (Path.build src)
                          ; Hidden_deps hidden_deps
                          ; As flags
-                         ])))))
+                         ]
+                       >>| Dep_conf_eval.Action_env.add_to_action env)))))
 ;;
 
 let make

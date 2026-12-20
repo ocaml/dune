@@ -186,7 +186,15 @@ let env context_name packages =
   let+ () = deps context_name packages in
   let layout_root = root context_name packages in
   let roots = Install.Roots.opam_from_prefix layout_root ~relative:Path.Build.relative in
-  Install.Roots.add_to_env roots Env.empty
+  let updates =
+    Install.Roots.to_env_without_path roots ~relative:Path.Build.relative
+    |> List.map ~f:(fun (var, path) ->
+      let sep = Option.value (Install.Roots.sep var) ~default:Bin.path_sep in
+      Action.Full.Env_update.Prepend_paths { var; sep; paths = [ Path.build path ] })
+  in
+  Action.Full.Env_update.Prepend_paths
+    { var = Env_path.var; sep = Bin.path_sep; paths = [ Path.build roots.bin ] }
+  :: updates
 ;;
 
 let make_dispatch ~dir ~directory_targets subdirs f =

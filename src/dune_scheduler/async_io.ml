@@ -144,12 +144,13 @@ let service_ready_watchers_locked t loop fills =
     t.ready_fds <- [];
     List.fold_left ready_fds ~init:fills ~f:(fun fills (fd, ready) ->
       match Table.find t.watchers fd with
+      | None -> fills
       | Some watcher when not (Lev.Io.is_active watcher.io) ->
         let fills = service_all_waiters t.readers fd fills in
         let fills = service_all_waiters t.writers fd fills in
         retire_watcher t loop fd watcher;
         fills
-      | None | Some _ ->
+      | Some _ ->
         let fills =
           if Lev.Io.Event.Set.mem ready Read
           then service_waiters t.readers fd fills

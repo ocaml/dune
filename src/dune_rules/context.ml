@@ -588,8 +588,8 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
 
 module Group = struct
   type nonrec t =
-    { native : t Memo.Lazy.t
-    ; targets : t Memo.Lazy.t list
+    { native : t
+    ; targets : t list
     }
 
   let create builder ~(kind : Kind.t) ~targets =
@@ -602,32 +602,28 @@ module Group = struct
              Workspace.Context.Target.Native)
       in
       let builder = { builder with implicit } in
-      ( builder.name
-      , Memo.Lazy.create ~name:"native-context" (fun () ->
-          Memo.return (create builder ~kind)) )
+      builder.name, create builder ~kind
     in
     let targets =
       let builder =
         { builder with
           implicit = false
         ; merlin = false
-        ; for_host = Some (name, Memo.Lazy.force native)
+        ; for_host = Some (name, Memo.return native)
         }
       in
       List.filter_map targets ~f:(function
         | Native -> None
         | Named { name = findlib_toolchain; target_exec } ->
+          let name = Context_name.target builder.name ~toolchain:findlib_toolchain in
           Some
-            (Memo.Lazy.create ~name:"findlib_toolchain" (fun () ->
-               let name = Context_name.target builder.name ~toolchain:findlib_toolchain in
-               create
-                 { builder with
-                   name
-                 ; findlib_toolchain = Some findlib_toolchain
-                 ; target_exec = default_target_exec ~target_exec findlib_toolchain
-                 }
-                 ~kind
-               |> Memo.return)))
+            (create
+               { builder with
+                 name
+               ; findlib_toolchain = Some findlib_toolchain
+               ; target_exec = default_target_exec ~target_exec findlib_toolchain
+               }
+               ~kind))
     in
     { native; targets }
   ;;
@@ -686,7 +682,7 @@ module Group = struct
         | None -> Memo.return None
         | Some context_name ->
           let+ { native; targets = _ } = Instantiate.instantiate context_name in
-          Some (context_name, Memo.Lazy.force native)
+          Some (context_name, Memo.return native)
       in
       let builder : Builder.t =
         let builder =
@@ -743,12 +739,12 @@ module DB = struct
   let all =
     let impl () =
       let* workspace = Workspace.workspace () in
-      let* contexts =
+      let+ contexts =
         Memo.parallel_map workspace.contexts ~f:(fun c ->
           let+ { Group.native; targets } = Group.instantiate (Workspace.Context.name c) in
           native :: targets)
       in
-      let+ all = List.concat contexts |> Memo.parallel_map ~f:Memo.Lazy.force in
+      let all = List.concat contexts in
       List.iter all ~f:(fun t -> Log.info "Dune context" [ "context", to_dyn t ]);
       all
     in

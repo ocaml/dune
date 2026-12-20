@@ -164,6 +164,7 @@ module Session = struct
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
       let lexer = Lexer.create () in
+      let in_lexer = ref false in
       let buf = ref None in
       let get_buf () =
         match !buf with
@@ -214,7 +215,22 @@ module Session = struct
         let bytes = Io_buffer.bytes in_buf in
         let start_pos = Io_buffer.pos in_buf in
         let limit = Io_buffer.write_pos in_buf in
-        let rec loop parser pos =
+        let rec finish_atom parser pos n =
+          if limit - pos >= n
+          then (
+            let atom = Bytes.sub_string bytes ~pos ~len:n in
+            let pos = pos + n in
+            match Stack.add_atom atom parser with
+            | Sexp (sexp, Empty) ->
+              Io_buffer.read in_buf (pos - start_pos);
+              `Done sexp
+            | parser -> loop parser pos)
+          else (
+            Io_buffer.read in_buf (pos - start_pos);
+            let b = get_buf () in
+            let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
+            `Refill_atom (parser, b, n - n'))
+        and loop_lexer parser pos =
           if pos >= limit
           then (
             if pos > start_pos then Io_buffer.read in_buf (pos - start_pos);
@@ -223,30 +239,59 @@ module Session = struct
             let char = Bytes.unsafe_get bytes pos in
             let pos = pos + 1 in
             match Lexer.feed lexer char with
-            | Await -> loop parser pos
+            | Await -> loop_lexer parser pos
             | Atom n ->
-              if limit - pos >= n
-              then (
-                let atom = Bytes.sub_string bytes ~pos ~len:n in
-                let pos = pos + n in
-                match Stack.add_atom atom parser with
-                | Sexp (sexp, Empty) ->
-                  Io_buffer.read in_buf (pos - start_pos);
-                  `Done sexp
-                | parser -> loop parser pos)
-              else (
-                Io_buffer.read in_buf (pos - start_pos);
-                let b = get_buf () in
-                let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
-                `Refill_atom (parser, b, n - n'))
+              in_lexer := false;
+              finish_atom parser pos n
             | (Lparen | Rparen) as token ->
+              in_lexer := false;
               (match Stack.add_token token parser with
                | Sexp (sexp, Empty) ->
                  Io_buffer.read in_buf (pos - start_pos);
                  `Done sexp
                | parser -> loop parser pos))
+        and scan_len parser tok_start pos n =
+          if pos >= limit
+          then (
+            in_lexer := true;
+            loop_lexer parser tok_start)
+          else (
+            match Bytes.unsafe_get bytes pos with
+            | ':' -> finish_atom parser (pos + 1) n
+            | '0' .. '9' as c ->
+              let n' = (n * 10) + (Char.code c - Char.code '0') in
+              if n' > Sys.max_string_length
+              then (
+                in_lexer := true;
+                loop_lexer parser tok_start)
+              else scan_len parser tok_start (pos + 1) n'
+            | _ ->
+              in_lexer := true;
+              loop_lexer parser tok_start)
+        and loop parser pos =
+          if pos >= limit
+          then (
+            if pos > start_pos then Io_buffer.read in_buf (pos - start_pos);
+            `Refill_token parser)
+          else (
+            match Bytes.unsafe_get bytes pos with
+            | '(' -> loop (Stack.open_paren parser) (pos + 1)
+            | ')' ->
+              let pos = pos + 1 in
+              (match Stack.close_paren parser with
+               | Sexp (sexp, Empty) ->
+                 Io_buffer.read in_buf (pos - start_pos);
+                 `Done sexp
+               | parser -> loop parser pos)
+            | '0' .. '9' as c ->
+              scan_len parser pos (pos + 1) (Char.code c - Char.code '0')
+            | _ ->
+              in_lexer := true;
+              loop_lexer parser pos)
         in
-        match loop parser start_pos with
+        match
+          if !in_lexer then loop_lexer parser start_pos else loop parser start_pos
+        with
         | res -> res
         | exception (Csexp.Parser.Parse_error _ as exn) -> `Error exn
       in

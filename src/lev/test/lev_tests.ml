@@ -598,7 +598,7 @@ let%expect_test "callback exception stops remaining callbacks in the same tick" 
   Cleanup.destroy c2;
   [%expect
     {|
-    idle callbacks invoked = 2
-    periodic callback ran after reschedule exception = true
+    idle callbacks invoked = 1
+    periodic callback ran after reschedule exception = false
     cleanup callbacks invoked = 2 |}]
 ;;

@@ -323,6 +323,12 @@ static void lev_handle_callback_result(struct ev_loop *loop, value res) {
   }
 }
 
+static bool lev_exn_pending_break(void) {
+  struct lev_exn_ctx *ctx = lev_current_exn_ctx;
+  return ctx != NULL && ctx->should_break &&
+         (ctx->has_exn || ctx->invalid_arg != NULL);
+}
+
 static void lev_raise_if_exn(struct lev_exn_ctx *ctx) {
   if (ctx->has_exn) {
     caml_raise(*(ctx->exn));
@@ -698,6 +704,9 @@ CAMLprim value lev_ev_run(value v_ev, value v_run) {
 }
 
 static void lev_io_cb(EV_P_ ev_io *w, int revents) {
+  if (lev_exn_pending_break()) {
+    return;
+  }
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   value v_data = meta->data;
   value res = caml_callback3_exn(Field(v_data, 0), Field(v_data, 1),
@@ -708,6 +717,9 @@ static void lev_io_cb(EV_P_ ev_io *w, int revents) {
 
 static void lev_watcher_cb(EV_P_ ev_watcher *w, int revents) {
   (void)revents;
+  if (lev_exn_pending_break()) {
+    return;
+  }
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
   value v_data = meta->data;
   value res = caml_callback_exn(Field(v_data, 0), Field(v_data, 1));
@@ -733,6 +745,9 @@ DEF_WATCHER_CB(stat)
 #endif
 
 static ev_tstamp lev_periodic_reschedule_cb(ev_periodic *w, ev_tstamp now) {
+  if (lev_exn_pending_break()) {
+    return now;
+  }
   CAMLparam0();
   CAMLlocal1(v_res);
   struct lev_watcher_meta *meta = (struct lev_watcher_meta *)w->data;
@@ -907,9 +922,12 @@ DEF_SIMPLE_CREATE(idle)
 
 #if EV_CHILD_ENABLE
 static void lev_child_cb(EV_P_ ev_child *w, int revents) {
+  (void)revents;
+  if (lev_exn_pending_break()) {
+    return;
+  }
   CAMLparam0();
   CAMLlocal1(v_status);
-  (void)revents;
   int status = w->rstatus;
   if (WIFEXITED(status)) {
     v_status = caml_alloc_small(1, TAG_WEXITED);

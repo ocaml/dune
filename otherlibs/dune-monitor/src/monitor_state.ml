@@ -431,9 +431,15 @@ let clear_live_session t =
 ;;
 
 let set_connection t conn =
-  (match (conn : Connection.t) with
-   | Disconnected -> clear_live_session t
-   | Waiting _ | Connected -> ());
+  (match Lwd.peek t.connection, (conn : Connection.t) with
+   | Connected, Connected ->
+     Code_error.raise "Monitor_state.set_connection: already connected" []
+   | _, Waiting { attempt } when attempt < 0 ->
+     Code_error.raise
+       "Monitor_state.set_connection: negative waiting attempt"
+       [ "attempt", Dyn.int attempt ]
+   | _, Disconnected | Connected, Waiting _ -> clear_live_session t
+   | (Waiting _ | Disconnected), (Waiting _ | Connected) -> ());
   Lwd.set t.connection conn
 ;;
 

@@ -491,7 +491,7 @@ let%expect_test "state-machine fuzz over Monitor_state, View, input, and resizes
               state
               (match next_int 3 with
                | 0 -> Waiting { attempt = step }
-               | 1 -> Connected
+               | 1 when not (Monitor_state.is_connected state) -> Connected
                | _ -> Disconnected)
           | 5 ->
             Monitor_state.set_progress

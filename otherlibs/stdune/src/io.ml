@@ -120,7 +120,8 @@ let compare_channels =
 
 let copy_channels =
   let buf_len = 65536 in
-  let global_buf = Bytes.create buf_len in
+  let mutex = Mutex0.create () in
+  let global_buf = ref None in
   let rec loop buf ic oc =
     match input ic buf 0 buf_len with
     | 0 -> ()
@@ -128,17 +129,22 @@ let copy_channels =
       output oc buf 0 n;
       loop buf ic oc
   in
-  let busy = ref false in
   fun ic oc ->
-    if !busy
-    then loop (Bytes.create buf_len) ic oc
-    else (
-      busy := true;
-      match loop global_buf ic oc with
-      | () -> busy := false
-      | exception exn ->
-        busy := false;
-        Exn.reraise exn)
+    if Mutex0.try_lock mutex
+    then
+      Exn.protect
+        ~f:(fun () ->
+          let buf =
+            match !global_buf with
+            | Some buf -> buf
+            | None ->
+              let buf = Bytes.create buf_len in
+              global_buf := Some buf;
+              buf
+          in
+          loop buf ic oc)
+        ~finally:(fun () -> Mutex0.unlock mutex)
+    else loop (Bytes.create buf_len) ic oc
 ;;
 
 let setup_copy ~overwrite ?(chmod = Fun.id) ~src ~dst () =

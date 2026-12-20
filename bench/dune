@@ -1,6 +1,6 @@
 (executable
  (name bench)
- (modules bench metrics)
+ (modules bench)
  (libraries
   dune_trace
   dune_scheduler

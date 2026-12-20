@@ -494,7 +494,8 @@ let build_module_rules ?(force_write_cmi = false) ?(precompiled_cmi = false) cct
            let dir = Compilation_context.dir cctx in
            let action () =
              Jsoo_rules.build_cm
-               cctx
+               sctx
+               ~requires_link:(Compilation_context.requires_link cctx)
                ~dir
                ~in_context
                ~mode

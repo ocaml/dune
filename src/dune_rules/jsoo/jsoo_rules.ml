@@ -791,7 +791,8 @@ let build_from_cm sctx ~dir ~in_context ~mode ~src ~obj_dir ~shapes ~config ~sou
 ;;
 
 let build_cm
-      cctx
+      sctx
+      ~requires_link
       ~dir
       ~(in_context : Js_of_ocaml.In_context.t)
       ~mode
@@ -800,11 +801,10 @@ let build_cm
       ~deps
       ~config:config_opt
   =
-  let sctx = Compilation_context.super_context cctx in
   let shapes =
     let ctx = Super_context.context sctx |> Context.build_context in
     let open Action_builder.O in
-    let+ libs = Resolve.Memo.read (Compilation_context.requires_link cctx)
+    let+ libs = Resolve.Memo.read requires_link
     and+ deps = deps
     and+ config =
       match config_opt with

@@ -676,13 +676,6 @@ let compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_ =
   local_lib, compile_info, source_modules, cctx
 ;;
 
-let compile_context lib ~sctx ~dir_contents ~expander ~scope ~for_ =
-  let+ _, _, _, cctx =
-    compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_
-  in
-  cctx
-;;
-
 let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
   let info = Lib.Local.info local_lib in
   let dir = Lib_info.src_dir info in
@@ -699,12 +692,12 @@ let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
   | Some lib ->
     let* expander = Super_context.expander sctx ~dir
     and* scope = Scope.DB.find_by_dir dir in
-    (* [compile_context] produces the rules of the modules of the library as
-       implicit output. They belong to the directory of the library and are
+    (* [compile_context_data] produces the rules of the modules of the library
+       as implicit output. They belong to the directory of the library and are
        produced again when it is loaded through [rules], so drop them. *)
-    let+ cctx, _rules =
+    let+ (_, _, _, cctx), _rules =
       Rules.collect (fun () ->
-        compile_context lib ~sctx ~dir_contents ~expander ~scope ~for_)
+        compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_)
     in
     cctx
 ;;

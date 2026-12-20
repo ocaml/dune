@@ -10,16 +10,6 @@ type t =
   ; contexts : Dune_rules.Context.t list
   }
 
-let pp { name; recursive; dir; contexts = _ } =
-  let open Pp.O in
-  let s =
-    (if recursive then "@" else "@@")
-    ^ Path.Source.to_string (Path.Source.relative dir (Alias.Name.to_string name))
-  in
-  let pp = Pp.verbatim "alias" ++ Pp.space ++ Pp.verbatim s in
-  if recursive then Pp.verbatim "recursive" ++ Pp.space ++ pp else pp
-;;
-
 let in_dir ~name ~recursive ~contexts dir =
   let checked = Util.check_path contexts dir in
   match checked with
@@ -37,15 +27,7 @@ let in_dir ~name ~recursive ~contexts dir =
              (Path.build Install.Context.install_context.build_dir))
       ; Pp.textf "There are no aliases in %s." (Path.to_string_maybe_quoted dir)
       ]
-  | In_build_dir (ctx, dir) ->
-    { dir
-    ; recursive
-    ; name
-    ; contexts =
-        [ List.find_exn contexts ~f:(fun c ->
-            Context_name.equal (Context.name c) (Context.name ctx))
-        ]
-    }
+  | In_build_dir (ctx, dir) -> { dir; recursive; name; contexts = [ ctx ] }
 ;;
 
 let of_string (root : Workspace_root.t) ~recursive s ~contexts =
@@ -74,7 +56,6 @@ let find_dir_specified_on_command_line ~dir =
 ;;
 
 let dep_on_alias_multi_contexts ~dir ~name ~contexts =
-  ignore (find_dir_specified_on_command_line ~dir : _ Memo.t);
   let context_to_alias_expansion ctx =
     let ctx_dir = Context_name.build_dir ctx in
     let dir = Path.Build.(append_source ctx_dir dir) in

@@ -419,15 +419,15 @@ end
 let pool = Fiber.Pool.create ()
 let processes = Table.create (module Process_key) 16
 let process_mutex = Fiber.Mutex.create ()
-
-let stop_processes () =
-  let running = Table.values processes in
-  Table.clear processes;
-  Fiber.parallel_iter running ~f:Process.stop
-;;
+let stopped = ref false
 
 let get_process ~key ~definition_loc ~name ~prog ~cwd ~env =
   Fiber.Mutex.with_lock process_mutex ~f:(fun () ->
+    if !stopped
+    then
+      Code_error.raise
+        "Rule_plugin_runner.get_process called after stop"
+        [ "name", Name.to_dyn name ];
     let build =
       match Build.get () with
       | Some build -> build
@@ -465,7 +465,17 @@ let get_process ~key ~definition_loc ~name ~prog ~cwd ~env =
 let run () = Fiber.Pool.run pool
 
 let stop () =
-  let* () = stop_processes () in
+  let* running =
+    Fiber.Mutex.with_lock process_mutex ~f:(fun () ->
+      if !stopped
+      then Fiber.return []
+      else (
+        stopped := true;
+        let running = Table.values processes in
+        Table.clear processes;
+        Fiber.return running))
+  in
+  let* () = Fiber.parallel_iter running ~f:Process.stop in
   Fiber.Pool.close pool
 ;;
 

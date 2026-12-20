@@ -547,3 +547,58 @@ let%expect_test "periodic reschedule callback edge cases" =
     active after past reschedule = false
     fired returning now = 1 |}]
 ;;
+
+let%expect_test "callback exception stops remaining callbacks in the same tick" =
+  let loop = Loop.create () in
+  let idle_calls = ref 0 in
+  let cb _ =
+    incr idle_calls;
+    if !idle_calls = 1 then raise Idle
+  in
+  let i1 = Idle.create cb in
+  let i2 = Idle.create cb in
+  Idle.start i1 loop;
+  Idle.start i2 loop;
+  (try ignore (Loop.run loop Once) with
+   | Idle -> ());
+  printf "idle callbacks invoked = %d\n" !idle_calls;
+  Idle.stop i1 loop;
+  Idle.stop i2 loop;
+  Idle.destroy i1;
+  Idle.destroy i2;
+  let periodic_cb_ran = ref false in
+  let resched_calls = ref 0 in
+  let p =
+    Periodic.create
+      (fun _ -> periodic_cb_ran := true)
+      (Custom
+         (fun _ ~now ->
+           incr resched_calls;
+           if !resched_calls = 1 then now else raise Idle))
+  in
+  Periodic.start p loop;
+  (try ignore (Loop.run loop Once) with
+   | Idle -> ());
+  printf "periodic callback ran after reschedule exception = %b\n" !periodic_cb_ran;
+  Periodic.stop p loop;
+  Periodic.destroy p;
+  let cleanup_calls = ref 0 in
+  let cleanup_cb _ =
+    incr cleanup_calls;
+    if !cleanup_calls = 1 then raise Idle
+  in
+  let c1 = Cleanup.create cleanup_cb in
+  let c2 = Cleanup.create cleanup_cb in
+  Cleanup.start c1 loop;
+  Cleanup.start c2 loop;
+  (try Loop.destroy loop with
+   | Idle -> ());
+  printf "cleanup callbacks invoked = %d\n" !cleanup_calls;
+  Cleanup.destroy c1;
+  Cleanup.destroy c2;
+  [%expect
+    {|
+    idle callbacks invoked = 2
+    periodic callback ran after reschedule exception = true
+    cleanup callbacks invoked = 2 |}]
+;;

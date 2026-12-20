@@ -85,8 +85,6 @@ module Cached_digest = struct
   type 'a file = 'a Workspace_cache.Fs_memo.file
   type t = Workspace_cache.Fs_memo.t
 
-  let needs_dumping = ref false
-
   (* CR-someday amokhov: replace this mutable table with a memoized function. This
      will probably require splitting this module in two, for dealing with source
      and target files, respectively. For source files, we receive updates via the
@@ -175,7 +173,8 @@ module Cached_digest = struct
 
   let () =
     At_exit.at_exit_ignore Workspace_cache.at_exit (fun () ->
-      if !needs_dumping && Path.build_dir_exists () then delete_very_recent_entries ())
+      if Workspace_cache.is_dirty () && Path.build_dir_exists ()
+      then delete_very_recent_entries ())
   ;;
 
   let invalidate_cached_timestamps () =
@@ -191,7 +190,6 @@ module Cached_digest = struct
   ;;
 
   let set_with_stat (cache : t) ~table path contents stat =
-    needs_dumping := true;
     Workspace_cache.mark_dirty ();
     set_max_timestamp cache stat;
     Path.Table.set
@@ -246,7 +244,7 @@ module Cached_digest = struct
              if Stats.equal x.stats reduced_stats
              then (
                (* Even though we're modifying the [stats_checked] field, we don't
-                  need to set [needs_dumping := true] here. This is because
+                  need to mark the workspace cache dirty here. This is because
                   [checked_key] is incremented every time we load from disk, which
                   makes it so that [stats_checked < checked_key] for all entries
                   after loading, regardless of whether we save the new value here
@@ -262,7 +260,6 @@ module Cached_digest = struct
                    ~new_contents:contents
                    ~old_stats:x.stats
                    ~new_stats:reduced_stats;
-                 needs_dumping := true;
                  Workspace_cache.mark_dirty ();
                  set_max_timestamp cache stats;
                  x.contents <- contents;
@@ -402,7 +399,6 @@ module Source_file_copy_cache = struct
     let cache = Lazy.force Cached_digest.cache in
     cache.max_timestamp
     <- Time.max cache.max_timestamp (Cached_digest.Stats.newest_timestamp src_stats);
-    Cached_digest.needs_dumping := true;
     Workspace_cache.mark_dirty ();
     Path.Build.Table.set
       (Workspace_cache.source_file_copies ())

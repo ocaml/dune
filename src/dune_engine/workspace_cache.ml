@@ -295,6 +295,7 @@ let rule_cache () = (get ()).rule_cache
 let source_file_copies () = (get ()).source_file_copies
 let loaded_from_disk () = snd (Lazy.force cache)
 let needs_dumping = ref false
+let is_dirty () = !needs_dumping
 
 let mark_dirty () =
   if not !needs_dumping

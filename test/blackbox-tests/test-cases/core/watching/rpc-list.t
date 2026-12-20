@@ -20,6 +20,7 @@ running server along with their supported versions.
   - format (1, 2, 3)
   - format-dune-file (1)
   - get-concurrency (1)
+  - job_output (1)
   - list-methods (1)
   - pending_promotions (1)
   - ping (1)

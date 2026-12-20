@@ -566,3 +566,24 @@ Malformed and overflowing byte-size arguments to `dune cache trim`.
   [1]
   $ test -f "$files/$key" && echo kept || echo deleted
   kept
+
+Trimming to size 0 should also remove zero-byte unused files.
+
+  $ reset
+  $ empty_key=00000000000000000000000000000001
+  $ mkdir -p "$files"
+  $ : > "$files/$empty_key"
+  $ dune cache trim --size 0
+  Freed 0B (1 files removed)
+  $ test -f "$files/$empty_key" && echo still-present || echo removed
+  removed
+
+  $ reset
+  $ mkdir -p "$files"
+  $ printf artifact > "$files/$key"
+  $ dune_cmd wait-for-fs-clock-to-advance
+  $ : > "$files/$empty_key"
+  $ dune cache trim --size 0
+  Freed 8B (2 files removed)
+  $ test -f "$files/$empty_key" && echo still-present || echo removed
+  removed

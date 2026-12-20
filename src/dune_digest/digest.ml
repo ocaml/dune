@@ -107,12 +107,7 @@ let digest_and_close_fd fd =
 
 let file file =
   Counter.incr Metrics.Digest.File.count;
-  let fd =
-    match open_for_digest file with
-    | fd -> fd
-    | exception exn -> reraise exn
-  in
-  digest_and_close_fd fd
+  open_for_digest file |> digest_and_close_fd
 ;;
 
 let file_async =
@@ -495,29 +490,22 @@ end
 
 exception E of Path_digest_error.t
 
-let directory_digest_with =
+let directory_digest =
   let directory_digest_version = 4 in
   let directory_digest_repr =
     Repr.(triple int (list (pair Filename.repr digest_repr)) bool)
   in
-  fun repr_digest ~contents ~executable ->
-    repr_digest directory_digest_repr (directory_digest_version, contents, executable)
+  fun ~contents ~executable ->
+    repr_pooled directory_digest_repr (directory_digest_version, contents, executable)
 ;;
 
-let path_with_stats_internal
-      ~allow_dirs
-      ~string_digest
-      ~directory_digest
-      ~file_with_executable_bit
-      path
-      (stats : Stats_for_digest.t)
-  =
+let path_with_stats ~allow_dirs path (stats : Stats_for_digest.t) =
   let rec loop path (stats : Stats_for_digest.t) =
     match stats.st_kind with
     | S_LNK ->
       Unix_error.Detailed.catch
         (fun path ->
-           let contents = Path.to_string path |> Unix.readlink |> string_digest in
+           let contents = Path.to_string path |> Unix.readlink |> string_pooled in
            path_with_executable_bit_pooled
              ~executable:stats.executable
              ~content_digest:contents)
@@ -525,7 +513,7 @@ let path_with_stats_internal
       |> Result.map_error ~f:(fun x -> Path_digest_error.Unix_error x)
     | S_REG ->
       Unix_error.Detailed.catch
-        (file_with_executable_bit ~executable:stats.executable)
+        (file_with_executable_bit_pooled ~executable:stats.executable)
         path
       |> Result.map_error ~f:(fun x -> Path_digest_error.Unix_error x)
     | S_DIR when allow_dirs ->
@@ -559,16 +547,6 @@ let path_with_stats_internal
   | S_DIR when not allow_dirs -> Error Path_digest_error.Unexpected_kind
   | S_BLK | S_CHR | S_LNK | S_FIFO | S_SOCK -> Error Unexpected_kind
   | _ -> loop path stats
-;;
-
-let path_with_stats ~allow_dirs path stats =
-  path_with_stats_internal
-    ~allow_dirs
-    ~string_digest:string_pooled
-    ~directory_digest:(directory_digest_with repr_pooled)
-    ~file_with_executable_bit:file_with_executable_bit_pooled
-    path
-    stats
 ;;
 
 let path_with_stats_async ~allow_dirs path stats =

@@ -324,13 +324,17 @@ let wrap_build_outcome_exn ~print_on_success build_outcome =
       List.fold_left
         errors
         ~init:(0, 0)
-        ~f:(fun (errors, warnings) { Dune_rpc.Compound_user_error.main; severity; _ } ->
+        ~f:
+          (fun
+            (errors, warnings) { Dune_rpc.Compound_user_error.main; related; severity } ->
           match severity with
           | Error ->
             Console.print_user_message main;
+            List.iter related ~f:Console.print_user_message;
             errors + 1, warnings
           | Warning ->
             User_warning.emit_message main;
+            List.iter related ~f:Console.print_user_message;
             errors, warnings + 1)
     in
     (match counts with

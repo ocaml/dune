@@ -421,8 +421,7 @@ let%expect_test "related error" =
                   ]
                 ]
               ]
-            ; [ "message"; [ "Verbatim"; "Used in this\n\
-                                          stanza\n\
+            ; [ "message"; [ "Verbatim"; "Used in this stanza\n\
                                           " ] ]
             ]
           ]

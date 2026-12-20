@@ -41,7 +41,7 @@ let diagnostic_of_error : Build_system_error.t -> Dune_rpc.Diagnostic.t =
   in
   let related =
     List.map related ~f:(fun (related : User_message.t) ->
-      { Dune_rpc.Diagnostic.Related.message = Pp.concat related.paragraphs
+      { Dune_rpc.Diagnostic.Related.message = User_message.pp_body related
       ; loc = make_loc (Option.value_exn related.loc)
       })
   in

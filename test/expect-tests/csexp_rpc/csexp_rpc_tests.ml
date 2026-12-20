@@ -660,8 +660,8 @@ let%expect_test "csexp session reads pipelined sexps from a single buffer" =
     let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
     let payload = "0:5:hello((0:)(3:foo)(10:0123456789))1:z" in
     let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
-    Unix.close fd2;
     let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    Unix.close fd2;
     let rec loop () =
       let* res = Session.read session in
       match res with

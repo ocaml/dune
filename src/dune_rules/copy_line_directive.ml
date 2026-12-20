@@ -1,7 +1,5 @@
 open Import
 
-type sources = Path.Build.t option Action_builder.t Path.Build.Map.t
-
 module DB = struct
   (* Needed to tell resolve the configuration of sources merlin gives us.
 

@@ -205,10 +205,8 @@ let rec dir_contents ~loc d =
     >>| List.concat
 ;;
 
-let package ~explicit loc pkg_name (context : Build_context.t) ~dune_version =
-  Action_builder.of_memo (Package_db.find_package context.name pkg_name)
-  >>= function
-  | Some (Build build) -> build
+let package_of_found ~explicit loc pkg_name ~dune_version = function
+  | Some (Package_db.Build build) -> build
   | Some (Local _) ->
     (* The named/unnamed paths skip [Package _] before reaching here so that
        [combined_package_deps_builder] handles the whole package set at once.
@@ -251,6 +249,11 @@ let package ~explicit loc pkg_name (context : Build_context.t) ~dune_version =
               ~loc
               [ Pp.textf "Package %s does not exist" (Package.Name.to_string pkg_name) ])
       }
+;;
+
+let package ~explicit loc pkg_name (context : Build_context.t) ~dune_version =
+  Action_builder.of_memo (Package_db.find_package context.name pkg_name)
+  >>= package_of_found ~explicit loc pkg_name ~dune_version
 ;;
 
 (* Expands a package set by taking all the libraries in those packages and
@@ -453,16 +456,14 @@ and combined_package_deps_builder expander pkgs =
   let dune_version = Expander.project expander |> Dune_project.dune_version in
   let+ () =
     Action_builder.List.iter classified ~f:(fun (loc, pkg_name, found) ->
-      match found with
-      | Some (Local _) -> Action_builder.return ()
-      | Some (Build build) -> build
-      | Some (Installed _) ->
-        let explicit =
+      let explicit =
+        match found with
+        | Some (Package_db.Installed _) ->
           List.exists requested ~f:(fun (_, requested_package) ->
             Package.Name.equal pkg_name requested_package)
-        in
-        package ~explicit loc pkg_name context ~dune_version
-      | None -> package ~explicit:true loc pkg_name context ~dune_version)
+        | _ -> true
+      in
+      package_of_found ~explicit loc pkg_name ~dune_version found)
   in
   env
 
@@ -624,37 +625,15 @@ let named sandbox ~expander l =
 ;;
 
 let unnamed sandbox ~expander l =
-  let expander = prepare_expander expander in
-  let package_swvs = List.concat_map l ~f:package_dep_swvs in
-  let package_env =
-    match package_swvs with
-    | [] -> Action_builder.return Env.empty
-    | pkgs -> combined_package_deps_builder expander pkgs
+  let builder, _bindings, action_env =
+    named_paths_builder ~expander (List.map l ~f:(fun dep -> Bindings.Unnamed dep))
   in
-  let has_combined = not (List.is_empty package_swvs) in
-  let bin_names = List.filter_map l ~f:bin_dep_name in
-  let include_envs =
-    List.fold_left l ~init:[] ~f:(fun envs x ->
-      match include_action_env (dep expander x) with
-      | Some e -> e :: envs
-      | None -> envs)
-  in
-  let bin_env = make_bin_env expander bin_names in
-  let bin_env = merge_include_envs bin_env include_envs in
   let action_env =
     Action_builder.memoize
       "deps action_env"
-      (let+ () =
-         List.fold_left l ~init:(Action_builder.return ()) ~f:(fun acc x ->
-           match x with
-           | Dep_conf.Package _ when has_combined -> acc
-           | _ ->
-             let+ () = acc
-             and+ _x = to_action_builder (dep expander x) in
-             ())
-       and+ package_env = package_env
-       and+ bin_env = bin_env in
-       Env_path.extend_env_concat_path package_env bin_env)
+      (let+ _paths = builder
+       and+ env = action_env in
+       env)
   in
   action_env, List.fold_left l ~init:sandbox ~f:add_sandbox_config
 ;;
@@ -671,9 +650,6 @@ let unnamed_get_paths ~expander l =
   , List.fold_left l ~init:None ~f:(fun acc (config : Dep_conf.t) ->
       match acc, config with
       | None, Sandbox_config _ ->
-        Some
-          (add_sandbox_config
-             (Option.value ~default:Sandbox_config.no_special_requirements acc)
-             config)
+        Some (add_sandbox_config Sandbox_config.no_special_requirements config)
       | _, _ -> acc) )
 ;;

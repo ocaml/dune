@@ -145,10 +145,6 @@ and 'a field =
   | Required : ('a, values) t -> 'a field
   | Optional : ('a, values) t -> 'a option field
 
-and 'k ret =
-  | Values : values ret
-  | Fields : Fields.t -> fields ret
-
 type 'a value = ('a, values) t
 
 let case a c = Case (a, c)
@@ -159,12 +155,6 @@ let list x = List x
 let sum x y = Sum (x, y)
 let pair x y = Pair (x, y)
 let triple x y z = Triple (x, y, z)
-
-let discard_values ((a, x) : _ * values ret) =
-  match (x : values ret) with
-  | Values -> a
-;;
-
 let string = String
 let int = Int
 let float = Float
@@ -301,13 +291,12 @@ let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
 ;;
 
 let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =
-  fun t sexp ->
-  let rec loop : type a k. (a, k) t -> k -> a * k ret =
-    fun (type a k) (t : (a, k) t) (ctx : k) : (a * k ret) ->
+  let rec value : type a. (a, values) t -> Sexp.t -> a =
+    fun t ctx ->
     match t with
     | String ->
       (match ctx with
-       | Atom s -> s, Values
+       | Atom s -> s
        | List _ as list ->
          raise_of_sexp ~payload:[ "list", list ] "string: expected atom. received list")
     | Int ->
@@ -317,7 +306,7 @@ let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =
        | Atom s ->
          (match Int.of_string s with
           | None -> raise_of_sexp "unable to read int"
-          | Some i -> i, Values))
+          | Some i -> i))
     | Float ->
       (match ctx with
        | List _ as list ->
@@ -325,99 +314,52 @@ let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =
        | Atom s ->
          (match Float.of_string_opt s with
           | None -> raise_of_sexp "unable to read float"
-          | Some i -> i, Values))
+          | Some i -> i))
     | Unit ->
       (match ctx with
-       | List [] -> (), Values
+       | List [] -> ()
        | _ -> raise_of_sexp "expected empty list")
     | Char ->
       (match ctx with
        | Atom s ->
          if String.length s = 1
-         then s.[0], Values
+         then s.[0]
          else raise_of_sexp "expected only a single character"
        | List _ -> raise_of_sexp "expected a string of length 1")
-    | Sexp -> ctx, Values
-    | Fdecl (_, t) -> loop (Fdecl.get t) ctx
+    | Sexp -> ctx
+    | Fdecl (_, t) -> value (Fdecl.get t) ctx
     | List t ->
       (match ctx with
-       | List xs -> List.map xs ~f:(fun x -> discard_values (loop t x)), Values
+       | List xs -> List.map xs ~f:(value t)
        | Atom _ -> raise_of_sexp "expected list")
     | Pair (x, y) ->
       (match ctx with
-       | List [ a; b ] ->
-         let a, Values = loop x a in
-         let b, Values = loop y b in
-         (a, b), Values
+       | List [ a; b ] -> value x a, value y b
        | _ -> raise_of_sexp "expected field entry")
     | Triple (x, y, z) ->
       (match ctx with
-       | List [ a; b; c ] ->
-         let a, Values = loop x a in
-         let b, Values = loop y b in
-         let c, Values = loop z c in
-         (a, b, c), Values
+       | List [ a; b; c ] -> value x a, value y b, value z c
        | _ -> raise_of_sexp "expected field entry")
-    | Record (r : (a, fields) t) ->
-      let (fields : Fields.t) = Fields.of_sexp ctx in
-      let a, Fields f = loop r fields in
+    | Record r ->
+      let (f : Fields.t) = Fields.of_sexp ctx in
+      let a, f = fields r f in
       Fields.check_empty f;
-      a, Values
-    | Record_fields builder ->
-      let value, rest = record_fields builder ctx in
-      value, Fields rest
-    | Field (name, spec) ->
-      (match spec with
-       | Required v ->
-         let field, rest = Fields.required ctx name in
-         let t, Values = loop v field in
-         t, Fields rest
-       | Optional v ->
-         let field, rest = Fields.optional ctx name in
-         let t =
-           match field with
-           | None -> None
-           | Some f ->
-             let a, Values = loop v f in
-             Some a
-         in
-         t, Fields rest)
-    | Either (x, y) ->
-      (try
-         (* TODO share computation somehow *)
-         let a, x = loop x ctx in
-         Left a, x
-       with
-       | Of_sexp _ ->
-         let a, y = loop y ctx in
-         Right a, y)
-    | Iso (t, f, _) ->
-      let a, k = loop t ctx in
-      f a, k
+      a
+    | Iso (t, f, _) -> f (value t ctx)
     | Iso_result (t, f, _) ->
-      let a, k = loop t ctx in
-      (match f a with
+      (match f (value t ctx) with
        | Error (Of_sexp _ as exn) -> raise exn
        | Error exn -> raise_of_sexp (Printexc.to_string exn)
-       | Ok a -> a, k)
-    | Both (x, y) ->
-      let a, Fields k = loop x ctx in
-      let b, k = loop y k in
-      (a, b), k
+       | Ok a -> a)
     | Sum (constrs, _) ->
       (match ctx with
        | List [ Atom head; args ] ->
-         (match
-            List.find_map constrs ~f:(fun (Constr c) ->
-              if head = c.name
-              then
-                Some
-                  (let a, k = loop c.arg args in
-                   c.inj a, k)
-              else None)
-          with
-          | None -> raise_of_sexp "invalid constructor name"
-          | Some p -> p)
+         let rec find = function
+           | [] -> raise_of_sexp "invalid constructor name"
+           | Constr c :: rest ->
+             if String.equal head c.name then c.inj (value c.arg args) else find rest
+         in
+         find constrs
        | _ -> raise_of_sexp "expected constructor")
     | Enum choices ->
       (match ctx with
@@ -425,17 +367,57 @@ let of_sexp : 'a. ('a, values) t -> Sexp.t -> 'a =
        | Atom a ->
          (match List.assoc choices a with
           | None -> raise_of_sexp "unable to read enum"
-          | Some s -> s, Values))
+          | Some s -> s))
+  and fields : type a. (a, fields) t -> Fields.t -> a * Fields.t =
+    fun t ctx ->
+    match t with
+    | Fdecl (_, t) -> fields (Fdecl.get t) ctx
+    | Record_fields builder -> record_fields builder ctx
+    | Field (name, spec) ->
+      (match spec with
+       | Required v ->
+         let field, rest = Fields.required ctx name in
+         value v field, rest
+       | Optional v ->
+         let field, rest = Fields.optional ctx name in
+         let a =
+           match field with
+           | None -> None
+           | Some f -> Some (value v f)
+         in
+         a, rest)
+    | Either (x, y) ->
+      (try
+         (* TODO share computation somehow *)
+         let a, rest = fields x ctx in
+         Left a, rest
+       with
+       | Of_sexp _ ->
+         let a, rest = fields y ctx in
+         Right a, rest)
+    | Iso (t, f, _) ->
+      let a, rest = fields t ctx in
+      f a, rest
+    | Iso_result (t, f, _) ->
+      let a, rest = fields t ctx in
+      (match f a with
+       | Error (Of_sexp _ as exn) -> raise exn
+       | Error exn -> raise_of_sexp (Printexc.to_string exn)
+       | Ok a -> a, rest)
+    | Both (x, y) ->
+      let a, rest = fields x ctx in
+      let b, rest = fields y rest in
+      (a, b), rest
   and record_fields : type r f. (r, f) record_builder -> Fields.t -> f * Fields.t =
     fun builder ctx ->
     match builder with
     | Make constructor -> constructor, ctx
-    | Add (builder, fields, _) ->
+    | Add (builder, spec, _) ->
       let constructor, rest = record_fields builder ctx in
-      let value, Fields rest = loop fields rest in
-      constructor value, rest
+      let a, rest = fields spec rest in
+      constructor a, rest
   in
-  discard_values (loop t sexp)
+  value
 ;;
 
 let of_sexp conv sexp =

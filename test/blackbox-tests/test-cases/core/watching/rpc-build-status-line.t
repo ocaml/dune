@@ -195,9 +195,10 @@ has already built stops the build duration timer once the server returns idle.
   >  (target slow)
   >  (deps (sandbox none))
   >  (action
-  >   (bash "trap \"touch '$markers/cancelled'; exit 0\" TERM;
-  >          touch '$markers/ready';
-  >          while true; do sleep 1; done")))
+  >   (bash "set +e; pid='';
+  >          trap ': > \"$markers/cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
+  >          : > '$markers/ready';
+  >          while :; do sleep 1 & pid=\$!; wait \"\$pid\"; done")))
   > EOF
 
   $ INSIDE_EMACS=1 DUNE_CONFIG__THREADED_CONSOLE=disabled \

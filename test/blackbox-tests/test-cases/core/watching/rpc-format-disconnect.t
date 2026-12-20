@@ -16,9 +16,10 @@ in `_build/.to-promote` from an earlier build.
   >  (alias fmt)
   >  (deps (sandbox none))
   >  (action
-  >   (bash "trap \"touch '$markers/cancelled'; exit 0\" TERM;
-  >          touch '$markers/ready';
-  >          while true; do sleep 1; done")))
+  >   (bash "set +e; pid='';
+  >          trap ': > \"$markers/cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
+  >          : > '$markers/ready';
+  >          while :; do sleep 1 & pid=\$!; wait \"\$pid\"; done")))
   > EOF
 
 Register a pending promotion for `other.txt` in an earlier build:
@@ -65,9 +66,10 @@ request and must not promote stale files from an earlier build.
   >  (alias fmt)
   >  (deps (sandbox none))
   >  (action
-  >   (bash "trap \"touch '$markers/cancelled'; exit 0\" TERM;
-  >          touch '$markers/ready';
-  >          while true; do sleep 1; done")))
+  >   (bash "set +e; pid='';
+  >          trap ': > \"$markers/cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
+  >          : > '$markers/ready';
+  >          while :; do sleep 1 & pid=\$!; wait \"\$pid\"; done")))
   > EOF
 
   $ start_dune

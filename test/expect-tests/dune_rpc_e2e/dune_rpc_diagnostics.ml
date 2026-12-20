@@ -1309,6 +1309,16 @@ let%expect_test "get and set live concurrency" =
     set 1: -j=1 |}]
 ;;
 
+let cancellable_slow_action ~started ~cancelled =
+  let script =
+    sprintf
+      {|set +e; pid=''; trap ': > "%s"; [ -n "$pid" ] && kill "$pid" 2>/dev/null; exit 0' TERM; : > '%s'; while :; do sleep 1 & pid=$!; wait "$pid"; done|}
+      cancelled
+      started
+  in
+  sprintf "(bash %S)" script
+;;
+
 let%expect_test "cancel individual build request without closing session" =
   let show_build label = function
     | Error (e : Response.Error.t) ->
@@ -1338,13 +1348,13 @@ let%expect_test "cancel individual build request without closing session" =
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (target slow2)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (target after)
@@ -1352,10 +1362,8 @@ let%expect_test "cancel individual build request without closing session" =
 |}
         keep_started
         keep_release
-        slow_cancelled
-        slow_started
-        slow2_cancelled
-        slow2_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
+        (cancellable_slow_action ~started:slow2_started ~cancelled:slow2_cancelled)
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
     with_dune_watch ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2" ] (fun _pid ->
@@ -1640,7 +1648,7 @@ let%expect_test "progress after --stop-on-first-error in passive watch mode" =
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (target fail)
@@ -1648,8 +1656,7 @@ let%expect_test "progress after --stop-on-first-error in passive watch mode" =
  (action
   (bash "while [ ! -f '%s' ]; do sleep 0.01; done; exit 1")))
 |}
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
         slow_started
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
@@ -1694,7 +1701,7 @@ let%expect_test "progress after --stop-on-first-error in eager watch mode" =
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (alias default)
@@ -1703,8 +1710,7 @@ let%expect_test "progress after --stop-on-first-error in eager watch mode" =
  (action
   (bash "while [ ! -f '%s' ]; do sleep 0.01; done; exit 1")))
 |}
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
         slow_started
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
@@ -1733,10 +1739,9 @@ let%expect_test "progress after sole RPC client disconnects in passive watch mod
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 |}
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
     with_dune_watch ~watch_mode_args:[ "--passive-watch-mode" ] (fun _pid ->
@@ -1774,11 +1779,10 @@ let%expect_test "progress after sole RPC client disconnects in eager watch mode"
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 |}
         initial_done
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
     with_dune_watch ~watch_mode_args:[ "-w"; "@default" ] (fun _pid ->

@@ -2,13 +2,6 @@ open Import
 module Lock_dir = Dune_pkg.Lock_dir
 module Pin = Dune_pkg.Pin
 
-let is_enabled =
-  lazy
-    (match Config.get Dune_rules.Compile_time.lock_dev_tools with
-     | `Enabled -> true
-     | `Disabled -> false)
-;;
-
 (* Solve the tool [name] into its lock dir, solving [local_package] with the
    settings of [lock_dir_config]. *)
 let solve ~name ~(lock_dir_config : Workspace.Lock_dir.t) ~project_pins ~local_package =
@@ -82,4 +75,10 @@ let lock_tool_group_if_stale group =
 
 let lock_dev_tool dev_tool =
   Memo.O.(Dune_rules.Lock_dir.dev_tool_group dev_tool >>= lock_tool_group_if_stale)
+;;
+
+let lock_dev_tool_if_enabled dev_tool =
+  match Config.get Dune_rules.Compile_time.lock_dev_tools with
+  | `Enabled -> lock_dev_tool dev_tool
+  | `Disabled -> Memo.return ()
 ;;

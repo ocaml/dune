@@ -13,12 +13,6 @@ let man =
 let man_xrefs = [ `Cmd "top" ]
 let info = Cmd.info "utop" ~man_xrefs ~doc ~man
 
-let lock_utop_if_dev_tool_enabled () =
-  match Lazy.force Lock_dev_tool.is_enabled with
-  | false -> Memo.return ()
-  | true -> Lock_dev_tool.lock_dev_tool Utop
-;;
-
 let term =
   let+ builder = Common.Builder.term
   (* CR-someday Alizter: document this option *)
@@ -50,7 +44,7 @@ let term =
              and memoizing whether or not the utop dev tool lockdir exists.
              thus if we generate the lockdir any later than this point, dune
              will not observe the fact that it now exists. *)
-          lock_utop_if_dev_tool_enabled ()
+          Lock_dev_tool.lock_dev_tool_if_enabled Utop
         in
         Build_system.file_exists utop_exe
         >>= function

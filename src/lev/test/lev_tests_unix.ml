@@ -289,6 +289,32 @@ let%expect_test "io rejects closed Fd.t on create and start" =
     start: Lev.Io.start: fd is closed |}]
 ;;
 
+let%expect_test "child and embed start validation" =
+  let loop = Loop.create () in
+  (match Child.create with
+   | Error `Unimplemented -> assert false
+   | Ok create ->
+     let child = create (fun _ ~pid:_ _ -> ()) Any Terminate in
+     (match Child.start child loop with
+      | () -> print_endline "UNEXPECTED SUCCESS"
+      | exception Invalid_argument msg -> printf "child on non-default: %s\n" msg);
+     Child.destroy child);
+  let embeddable =
+    Loop.create ~flags:(Loop.Flag.Set.of_backend_set (Backend.embeddable ())) ()
+  in
+  let embed = Embed.create Automatic embeddable in
+  (match Embed.start embed embeddable with
+   | () -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "self embed: %s\n" msg);
+  Embed.destroy embed;
+  Loop.destroy embeddable;
+  Loop.destroy loop;
+  [%expect
+    {|
+    child on non-default: Lev.Child.start: child watchers require the default loop
+    self embed: Lev.Embed.start: cannot embed a loop in itself |}]
+;;
+
 let%expect_test "stat watcher reports updated file metadata" =
   let path = Stdlib.Filename.temp_file "lev-stat" ".txt" in
   let oc = open_out_bin path in

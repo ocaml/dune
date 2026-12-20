@@ -26,10 +26,28 @@ type t =
     mutable dead : Thread.t list
   }
 
+let check_invariants ~idle ~running ~max_workers =
+  if idle < 0 || idle > running || running > max_workers
+  then
+    Code_error.raise
+      "Thread_pool: worker accounting invariant violated"
+      [ "idle", Dyn.int idle
+      ; "running", Dyn.int running
+      ; "max_workers", Dyn.int max_workers
+      ]
+;;
+
+let check_invariants_locked t =
+  check_invariants ~idle:t.idle ~running:t.running ~max_workers:t.max_workers
+;;
+
 let worker_finished_and_unlock t =
-  t.running <- t.running - 1;
+  let running = t.running - 1 in
+  let idle = t.idle in
+  t.running <- running;
   t.dead <- Thread.self () :: t.dead;
-  Mutex.unlock t.mutex
+  Mutex.unlock t.mutex;
+  check_invariants ~idle ~running ~max_workers:t.max_workers
 ;;
 
 let run_task t task =
@@ -52,14 +70,17 @@ let spawn_worker t =
       if t.running > t.min_workers then worker_finished_and_unlock t else wait_for_task ()
   and wait_for_task () =
     t.idle <- t.idle + 1;
+    check_invariants_locked t;
     while Queue.is_empty t.tasks do
       (* TODO [pthread_cond_timedwait] to set a maximum time for idling *)
       Condition.wait t.cv t.mutex
     done;
     t.idle <- t.idle - 1;
+    check_invariants_locked t;
     loop ()
   in
   t.running <- t.running + 1;
+  check_invariants_locked t;
   match
     Thread0.spawn ~name:"thread-pool" (fun () ->
       Mutex.lock t.mutex;
@@ -68,6 +89,7 @@ let spawn_worker t =
   | (_ : Thread.t) -> ()
   | exception exn ->
     t.running <- t.running - 1;
+    check_invariants_locked t;
     raise exn
 ;;
 

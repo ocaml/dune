@@ -102,7 +102,7 @@ module Session = struct
     let id = Id.gen () in
     Dune_trace.emit Rpc (fun () -> Dune_trace.Event.Rpc.session ~id:(Id.to_int id) `Start);
     let state =
-      let size = 8192 in
+      let size = 65536 in
       Open
         { fd
         ; in_buf = Io_buffer.create ~size
@@ -149,7 +149,7 @@ module Session = struct
   module Lexer = Csexp.Parser.Lexer
   module Stack = Csexp.Parser.Stack
 
-  let min_read = 8192
+  let min_read = 16384
 
   let emit_packet_read t ~success ~error =
     Dune_trace.emit Rpc (fun () ->

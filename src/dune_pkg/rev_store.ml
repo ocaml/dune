@@ -461,13 +461,13 @@ module Git_error = struct
   ;;
 end
 
-let run_with_exit_code ~env { dir; _ } ~allow_codes ~display args =
+let run_with_env ~env { dir; _ } ~display args =
   let stdout_to = make_stdout () in
   let git = git () in
   let+ stderr, exit_code =
     Fiber.Temp.with_temp_file
       ~prefix:"dune"
-      ~suffix:"run_with_exit_code"
+      ~suffix:"run_with_env"
       ~dir:(Path.of_string (Filename.get_temp_dir_name ()))
       ~f:(function
         | Error exn -> raise exn
@@ -479,26 +479,21 @@ let run_with_exit_code ~env { dir; _ } ~allow_codes ~display args =
           in
           Io.read_file_exn path, exit_code)
   in
-  if allow_codes exit_code
-  then Ok exit_code
-  else (
-    match exit_code with
-    | 129
-      when String.starts_with ~prefix:"error: unknown option `no-write-fetch-head'" stderr
-      ->
-      User_error.raise
-        [ User_message.command
-            "Your git version doesn't support the '--no-write-fetch-head' flag. The \
-             minimum supported version is Git 2.29."
-        ]
-        ~hints:[ User_message.command "Please update your git version." ]
-    | _ -> Error { Git_error.dir; args; exit_code; output = [ stderr ] })
+  match exit_code with
+  | 0 -> Ok ()
+  | 129
+    when String.starts_with ~prefix:"error: unknown option `no-write-fetch-head'" stderr
+    ->
+    User_error.raise
+      [ User_message.command
+          "Your git version doesn't support the '--no-write-fetch-head' flag. The \
+           minimum supported version is Git 2.29."
+      ]
+      ~hints:[ User_message.command "Please update your git version." ]
+  | _ -> Error { Git_error.dir; args; exit_code; output = [ stderr ] }
 ;;
 
-let run t ~display args =
-  run_with_exit_code ~env t ~allow_codes:(Int.equal 0) ~display args
-  >>| Result.map ~f:(ignore : int -> unit)
-;;
+let run t ~display args = run_with_env ~env t ~display args
 
 let run_capture_lines { dir; _ } ~display args =
   let git = git () in
@@ -777,9 +772,8 @@ let fetch_allow_failure ~env repo ~url obj =
     | true -> Fiber.return `Fetched
     | false ->
       let negotiation_ref_prefix = escape_url_for_ref url |> sprintf "refs/dune-pkg/%s" in
-      run_with_exit_code
+      run_with_env
         ~env
-        ~allow_codes:(Int.equal 0)
         repo
         ~display:!Clflags.display
         [ "fetch"
@@ -789,15 +783,14 @@ let fetch_allow_failure ~env repo ~url obj =
         ; Object.to_hex obj
         ]
       >>= (function
-       | Ok 0 ->
+       | Ok () ->
          Table.set repo.present_objects obj ();
          (* Create ref so git can negotiate with it on future fetches *)
          let+ () = add_object_ref repo ~negotiation_ref_prefix obj in
          `Fetched
        | Error { Git_error.exit_code; output; _ } when exit_code = 128 ->
          Fiber.return (`Not_found output)
-       | Error git_error -> Git_error.raise_code_error git_error
-       | _ -> assert false))
+       | Error git_error -> Git_error.raise_code_error git_error))
 ;;
 
 let fetch ~env repo ~url obj =

@@ -377,8 +377,11 @@ let%expect_test "User_error context, Loc.none, and memo stack over RPC" =
   [%expect
     {|
     --- alt context with Loc.none and memo stack ---
+    Context: alt
     Error: Something failed
+    -> required by target foo
     --- compound error in alt context with Loc.none ---
+    Context: alt
     Error: Compound failure
     --- default context suppresses Context header ---
     Error: Default failure

@@ -21,7 +21,8 @@ let of_exn (exn : Exn_with_backtrace.t) =
   in
   match error with
   | Dune_util.Report_error.Already_reported -> []
-  | User_error.E main ->
+  | User_error.E _ ->
+    let main = Dune_util.Report_error.user_message exn in
     let dir = Option.map ~f:Path.of_string main.dir in
     let promotion = main.promotion in
     (match main.compound with
@@ -34,8 +35,26 @@ let of_exn (exn : Exn_with_backtrace.t) =
            }
        ]
      | diagnostics ->
-       List.map diagnostics ~f:(fun diagnostic ->
-         Diagnostic { id = Id.gen (); diagnostic; dir; promotion }))
+       List.map
+         diagnostics
+         ~f:(fun { Compound_user_error.main = d_main; related; severity } ->
+           let loc =
+             match d_main.loc with
+             | Some loc when Loc.equal loc Loc.none -> None
+             | loc -> loc
+           in
+           let context =
+             match d_main.context with
+             | Some _ as context -> context
+             | None -> main.context
+           in
+           let diagnostic =
+             { Compound_user_error.main = { d_main with loc; context }
+             ; related
+             ; severity
+             }
+           in
+           Diagnostic { id = Id.gen (); diagnostic; dir; promotion }))
   | _ -> [ Exn { id = Id.gen (); exn } ]
 ;;
 

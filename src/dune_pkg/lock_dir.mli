@@ -109,9 +109,8 @@ type t = private
   { version : Syntax.Version.t
   ; dependency_hash : (Loc.t * Local_package.Dependency_hash.t) option
   ; packages : Packages.t
-    (** It's guaranteed that this map will contain an entry for all dependencies
-      of all packages in this map. That is, the set of packages is closed under
-      the "depends on" relationship between packages. *)
+    (** Packages supplied by locking. Dependencies may refer to packages supplied
+        by the workspace, which are not repeated in this map. *)
   ; ocaml : (Loc.t * Package_name.t) option
   ; repos : Repositories.t
   ; expanded_solver_variable_bindings : Solver_stats.Expanded_variable_bindings.t
@@ -130,11 +129,15 @@ val to_dyn : t -> Dyn.t
     handle multiple versions of the same package. *)
 val uses_versioned_paths : t -> bool
 
-(** [create_latest_version packages ~ocaml ~repos
-    ~expanded_solver_variable_bindings] raises a [Code_error] if [packages] is
-    not closed under the "depends on" relationship between packages. Every
-    dependency of every package in [packages] must itself have a corresponding
-    entry in [packages]. *)
+(** Fingerprint the non-local requirements and the supplied workspace metadata
+    referenced by locked packages, across all platform branches. *)
+val dependency_hash
+  :  Packages.t
+  -> local_packages:Local_package.t list
+  -> Local_package.Dependency_hash.t option
+
+(** Construct a solution completing [local_packages]. Every locked dependency
+    must be supplied by either the workspace or the lock directory. *)
 val create_latest_version
   :  Pkg.t Package_name.Map.t
   -> local_packages:Local_package.t list

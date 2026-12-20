@@ -13,26 +13,37 @@ let unsafe_of_unix_file_descr fd = { fd; closed = false }
 let is_closed t = t.closed
 let unsafe_of_int fd = unsafe_of_unix_file_descr (unsafe_file_descr_of_int fd)
 
+let check_open t ~op =
+  if t.closed then Code_error.raise (Printf.sprintf "Fd.%s: already closed" op) []
+;;
+
 let dup t =
-  assert (not t.closed);
+  check_open t ~op:"dup";
   unsafe_of_unix_file_descr (Unix.dup t.fd)
 ;;
 
-let set_close_on_exec t = Unix.set_close_on_exec t.fd
-let clear_close_on_exec t = Unix.clear_close_on_exec t.fd
+let set_close_on_exec t =
+  check_open t ~op:"set_close_on_exec";
+  Unix.set_close_on_exec t.fd
+;;
+
+let clear_close_on_exec t =
+  check_open t ~op:"clear_close_on_exec";
+  Unix.clear_close_on_exec t.fd
+;;
 
 let set_nonblock t =
-  assert (not t.closed);
+  check_open t ~op:"set_nonblock";
   Unix.set_nonblock t.fd
 ;;
 
 let to_in_channel t =
-  if t.closed then Code_error.raise "Fd.to_in_channel: already closed" [];
+  check_open t ~op:"to_in_channel";
   Unix.in_channel_of_descr t.fd
 ;;
 
 let to_out_channel t =
-  if t.closed then Code_error.raise "Fd.to_out_channel: already closed" [];
+  check_open t ~op:"to_out_channel";
   Unix.out_channel_of_descr t.fd
 ;;
 

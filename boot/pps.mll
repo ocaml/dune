@@ -15,21 +15,6 @@
     | Some dst -> Buffer.add_char dst c
   ;;
 
-  let append_char s c =
-    let len = String.length s in
-    let bytes = Bytes.create (len + 1) in
-    Bytes.blit_string s 0 bytes 0 len;
-    Bytes.set bytes len c;
-    Bytes.unsafe_to_string bytes
-  ;;
-
-  let keep_recent recent ~limit =
-    let len = String.length recent in
-    if len <= limit then recent else String.sub recent (len - limit) limit
-  ;;
-
-  let quoted_string_end id = "|" ^ id ^ "}"
-
   let ocaml_version =
     Scanf.sscanf Sys.ocaml_version "%d.%d.%d" (fun a b c -> a, b, c)
   ;;
@@ -118,7 +103,7 @@ rule copy dst mode = parse
  | '{' (quoted_string_id as id) '|'
    {
      add_lexeme_opt dst lexbuf;
-     quoted_string dst (copy dst mode) (quoted_string_end id) "" lexbuf
+     quoted_string dst (copy dst mode) id lexbuf
    }
  | "(*" {
      add_lexeme_opt dst lexbuf;
@@ -143,12 +128,7 @@ and skip_expect_test k end_depth = parse
  | char_literal { skip_expect_test k end_depth lexbuf }
  | '{' (quoted_string_id as id) '|'
    {
-     quoted_string
-       None
-       (skip_expect_test k end_depth)
-       (quoted_string_end id)
-       ""
-       lexbuf
+     quoted_string None (skip_expect_test k end_depth) id lexbuf
    }
  | "(*" { comment None (skip_expect_test k end_depth) 1 lexbuf }
  | ("begin" | "object" | "sig" | "struct")
@@ -176,12 +156,7 @@ and skip_test_module k depth = parse
  | char_literal { skip_test_module k depth lexbuf }
  | '{' (quoted_string_id as id) '|'
    {
-     quoted_string
-       None
-       (skip_test_module k depth)
-       (quoted_string_end id)
-       ""
-       lexbuf
+     quoted_string None (skip_test_module k depth) id lexbuf
    }
  | "(*" { comment None (skip_test_module k depth) 1 lexbuf }
  | _ { skip_test_module k depth lexbuf }
@@ -228,22 +203,21 @@ and string_literal dst k = parse
    }
  | eof { failwith "unterminated string literal" }
 
-and quoted_string dst k terminator recent = parse
- | _ as c
+and quoted_string dst k id = parse
+ | '|' (quoted_string_id as id') '}'
    {
-     (* We keep a sliding suffix to recognize the closing [|id}]. This still
-        does O(String.length terminator) work per body character, so
-        [quoted_string] is worst-case quadratic in inputs with extremely long
-        quoted-string tags. That cost manifests while scanning the body of
-        [{|...|}] and [{id|...|id}] literals. *)
-     add_char_opt dst c;
-     let next = append_char recent c in
-     if next = terminator
-     then k lexbuf
-     else
-       quoted_string dst k terminator
-         (keep_recent next ~limit:(String.length terminator - 1))
-         lexbuf
+     add_lexeme_opt dst lexbuf;
+     if id = id' then k lexbuf else quoted_string dst k id lexbuf
+   }
+ | [^ '|']+
+   {
+     add_lexeme_opt dst lexbuf;
+     quoted_string dst k id lexbuf
+   }
+ | '|'
+   {
+     add_lexeme_opt dst lexbuf;
+     quoted_string dst k id lexbuf
    }
  | eof { failwith "unterminated quoted string literal" }
 

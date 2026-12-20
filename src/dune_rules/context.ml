@@ -5,12 +5,11 @@ module Kind = struct
   type t =
     | Default
     | Opam of Opam_switch.t
-    | Lock of { default : bool }
+    | Lock
 
   let to_dyn : t -> Dyn.t = function
     | Default -> Dyn.string "default"
-    | Lock { default } ->
-      Dyn.variant "lock" [ Dyn.record [ "default", Dyn.bool default ] ]
+    | Lock -> Dyn.string "lock"
     | Opam o -> Opam_switch.to_dyn o
   ;;
 
@@ -366,68 +365,49 @@ end = struct
   ;;
 end
 
-module Build_environment_kind = struct
-  (* Heuristics to detect the current environment *)
-
-  type t =
-    | Cross_compilation_using_findlib_toolchain of Context_name.t
-    | Hardcoded_path of string list
-    | Opam2_environment of string (* opam switch prefix *)
-    | Lock
-    | Unknown
-
-  let query ~kind ~findlib_toolchain ~env =
-    match findlib_toolchain with
-    | Some s -> Cross_compilation_using_findlib_toolchain s
-    | None ->
-      let opam_prefix = Env.get env Opam_switch.opam_switch_prefix_var_name in
-      (match kind with
-       | `Opam ->
-         (match opam_prefix with
-          | Some s -> Opam2_environment s
-          | None ->
-            (* This is unreachable because we check in [create_for_opam] that opam
-               sets this variable *)
-            assert false)
-       | `Lock -> Lock
-       | `Default ->
-         (match Setup.library_path with
-          | _ :: _ as l -> Hardcoded_path l
-          | [] ->
-            (match opam_prefix with
-             | Some s -> Opam2_environment s
-             | None -> Unknown)))
-  ;;
-
-  let findlib_paths t ~findlib ~ocaml_bin =
-    match findlib with
-    | Some findlib -> Findlib_config.ocamlpath findlib
-    | None ->
-      (match t with
-       | Cross_compilation_using_findlib_toolchain toolchain ->
-         User_error.raise
-           [ Pp.textf
-               "Could not find `ocamlfind' in PATH or an environment variable \
-                `OCAMLFIND_CONF' while cross-compiling with toolchain `%s'"
-               (Context_name.to_string toolchain)
+let default_findlib_paths ~(kind : Kind.t) ~findlib_toolchain ~findlib ~env ~ocaml_bin =
+  match findlib with
+  | Some findlib -> Findlib_config.ocamlpath findlib
+  | None ->
+    (match findlib_toolchain with
+     | Some toolchain ->
+       User_error.raise
+         [ Pp.textf
+             "Could not find `ocamlfind' in PATH or an environment variable \
+              `OCAMLFIND_CONF' while cross-compiling with toolchain `%s'"
+             (Context_name.to_string toolchain)
+         ]
+         ~hints:
+           [ Pp.enumerate
+               [ "`opam install ocamlfind' and/or:"
+               ; "Point `OCAMLFIND_CONF' to the findlib configuration that defines this \
+                  toolchain"
+               ]
+               ~f:Pp.text
            ]
-           ~hints:
-             [ Pp.enumerate
-                 [ "`opam install ocamlfind' and/or:"
-                 ; "Point `OCAMLFIND_CONF' to the findlib configuration that defines \
-                    this toolchain"
-                 ]
-                 ~f:Pp.text
-             ]
-       | Hardcoded_path l -> List.map l ~f:Path.of_filename_relative_to_initial_cwd
-       | Opam2_environment opam_prefix ->
-         let p = Path.of_filename_relative_to_initial_cwd opam_prefix in
-         [ Path.relative p "lib" ]
-       | Lock -> []
-       | Unknown -> [ Path.relative (Path.parent_exn ocaml_bin) "lib" ])
-      |> Memo.return
-  ;;
-end
+     | None ->
+       let opam_prefix = Env.get env Opam_switch.opam_switch_prefix_var_name in
+       let opam_lib opam_prefix =
+         [ Path.relative (Path.of_filename_relative_to_initial_cwd opam_prefix) "lib" ]
+       in
+       (match kind with
+        | Lock -> []
+        | Opam _ ->
+          (match opam_prefix with
+           | Some s -> opam_lib s
+           | None ->
+             (* This is unreachable because we check in [create_for_opam] that opam
+                sets this variable *)
+             assert false)
+        | Default ->
+          (match Setup.library_path with
+           | _ :: _ as l -> List.map l ~f:Path.of_filename_relative_to_initial_cwd
+           | [] ->
+             (match opam_prefix with
+              | Some s -> opam_lib s
+              | None -> [ Path.relative (Path.parent_exn ocaml_bin) "lib" ]))))
+    |> Memo.return
+;;
 
 let make_installed_env env name findlib env_nodes profile =
   let vars =
@@ -445,7 +425,7 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
   let builder =
     match kind with
     | Default | Opam _ -> builder
-    | Lock _ ->
+    | Lock ->
       let env =
         Memo.lazy_
           ~name:"context-base-env"
@@ -475,7 +455,7 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
   let which_narrowed_to_packages =
     match kind with
     | Default | Opam _ -> fun ~packages:_ _ -> Memo.return None
-    | Lock _ ->
+    | Lock ->
       fun ~packages prog ->
         Memo.push_stack_frame
           ~human_readable_description:(fun () ->
@@ -492,7 +472,7 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
         Pp.textf "loading OCAMLPATH for context %S" (Context_name.to_string builder.name))
       (fun () ->
          match kind with
-         | Lock _ -> Pkg_rules.project_ocamlpath builder.name
+         | Lock -> Pkg_rules.project_ocamlpath builder.name
          | Default | Opam _ ->
            let+ ocamlpath = builder.env >>| Findlib_config.ocamlpath_of_env in
            Kind.ocamlpath kind ~ocamlpath ~findlib_toolchain:builder.findlib_toolchain)
@@ -519,52 +499,49 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
            ~ocamlpath
            ~findlib_toolchain)
   in
-  let ocaml_and_build_env_kind =
+  let ocaml =
     Memo.Lazy.create
-      ~name:"ocaml_and_build_env_kind"
+      ~name:"ocaml-toolchain"
       ~human_readable_description:(fun () ->
         Pp.textf
           "loading the OCaml compiler for context %S"
           (Context_name.to_string builder.name))
       (fun () ->
-         let+ ocaml, env =
+         let+ ocaml =
            let* findlib = Memo.Lazy.force findlib
            and* env = builder.env in
-           let toolchain kind =
-             let+ toolchain =
-               Ocaml_toolchain.of_env_with_findlib
-                 builder.name
-                 env
-                 findlib
-                 ~which:which_outside_lockdir
-             in
-             toolchain, kind
+           let toolchain () =
+             Ocaml_toolchain.of_env_with_findlib
+               builder.name
+               env
+               findlib
+               ~which:which_outside_lockdir
            in
            match kind with
-           | Default -> toolchain `Default
-           | Opam _ -> toolchain `Opam
-           | Lock _ ->
+           | Default | Opam _ -> toolchain ()
+           | Lock ->
              Pkg_rules.ocaml_toolchain builder.name
              >>= (function
-              | None -> toolchain `Lock
+              | None -> toolchain ()
               | Some toolchain ->
                 let+ toolchain, _ = Action_builder.evaluate_and_collect_facts toolchain in
-                toolchain, `Lock)
+                toolchain)
          in
          Ocaml_toolchain.register_response_file_support ocaml;
-         ocaml, env)
+         ocaml)
   in
   let default_ocamlpath =
     Memo.Lazy.create ~name:"default_ocamlpath" ~cutoff:(List.equal Path.equal) (fun () ->
-      let* ocaml, kind = Memo.Lazy.force ocaml_and_build_env_kind in
+      let* ocaml = Memo.Lazy.force ocaml in
       let+ default_ocamlpath =
         let* findlib = Memo.Lazy.force findlib
         and* env = builder.env in
-        Build_environment_kind.query
+        default_findlib_paths
           ~kind
           ~findlib_toolchain:builder.findlib_toolchain
+          ~findlib
           ~env
-        |> Build_environment_kind.findlib_paths ~findlib ~ocaml_bin:ocaml.bin_dir
+          ~ocaml_bin:ocaml.bin_dir
       in
       if Ocaml.Version.has_META_files ocaml.version
       then ocaml.lib_config.stdlib_dir :: default_ocamlpath
@@ -597,7 +574,7 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
         in
         Env_path.cons_multi env ~dirs:bin_path)
   ; build_dir = Context_name.build_dir builder.name
-  ; ocaml = Memo.of_thunk (fun () -> Memo.Lazy.force ocaml_and_build_env_kind >>| fst)
+  ; ocaml = Memo.Lazy.force ocaml
   ; findlib_paths =
       Memo.Lazy.create ~name:"findlib_paths" (fun () ->
         let+ ocamlpath = Memo.Lazy.force ocamlpath
@@ -662,11 +639,11 @@ module Group = struct
     in
     let+ (kind : Kind.t) =
       if lock
-      then Memo.return @@ Kind.Lock { default = true }
+      then Memo.return Kind.Lock
       else
         Pkg_rules.lock_dir_active builder.name
         >>| function
-        | true -> Kind.Lock { default = true }
+        | true -> Kind.Lock
         | false -> Default
     in
     create { builder with path } ~kind ~targets
@@ -859,7 +836,7 @@ let roots t =
       |> Roots.map ~f:(fun s -> Some s)
   in
   match t.kind with
-  | Lock _ | Default ->
+  | Lock | Default ->
     let setup_roots = Roots.map ~f:(Option.map ~f:Path.of_string) (Lazy.force roots) in
     Roots.first_has_priority setup_roots prefix_roots
   | Opam _ -> prefix_roots

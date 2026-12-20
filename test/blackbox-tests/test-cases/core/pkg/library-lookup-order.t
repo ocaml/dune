@@ -77,3 +77,38 @@ So does a library that nothing provides:
   built first
   built other
   built second
+
+Check which dependencies dune describe reports for a directory-scoped executable.
+
+  $ app() {
+  >   printf '(lang dune 3.26)\n(package (name app) (dir .) (depends %s))\n' "$*" \
+  >     > dune-project; }
+  $ app
+  $ echo 'let () = print_endline "selected"' > main.with.ml
+  $ echo 'let () = print_endline "fallback"' > main.without.ml
+  $ try '(select main.ml from (first -> main.with.ml) (-> main.without.ml))'
+  built first
+  built other
+  built second
+  $ _build/default/main.exe
+  selected
+  $ dune describe workspace | grep '^  ((name'
+    ((names (main))
+    ((name first)
+
+In a shared directory, the executable's explicit package only declares [second].
+
+  $ dune_cmd subst second third < dune.lock/second.pkg > dune.lock/third.pkg
+  $ echo 'let () = print_endline Mismatch.v' > main.ml
+  $ printf '(lang dune 3.26)\n(package (name app) (depends second))\n' > dune-project
+  $ echo '(executable (public_name main) (package app) (libraries mismatch))' > dune
+  $ dune build main.exe
+  built third
+  $ _build/default/main.exe
+  mismatch
+  $ dune ocaml top
+  #directory "$TESTCASE_ROOT/_build/_private/default/.pkg/third/target/lib/mismatch";;
+  #load "$TESTCASE_ROOT/_build/_private/default/.pkg/third/target/lib/mismatch/mismatch.cma";;
+  $ dune describe workspace | grep '^  ((name'
+    ((names (main))
+    ((name mismatch)

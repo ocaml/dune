@@ -35,14 +35,8 @@
   ;;
 
   let is_oxcaml =
-    let version = Sys.ocaml_version in
-    let ends_with suffix =
-      let version_len = String.length version in
-      let suffix_len = String.length suffix in
-      version_len >= suffix_len
-      && String.sub version (version_len - suffix_len) suffix_len = suffix
-    in
-    ends_with "+ox" || ends_with "+jst"
+    String.ends_with ~suffix:"+ox" Sys.ocaml_version
+    || String.ends_with ~suffix:"+jst" Sys.ocaml_version
   ;;
 
   let eval_relop relop rhs =
@@ -203,34 +197,13 @@ and copy_conditional dst mode = parse
    blank ',' blank
    (integer as patch)
    blank ')' blank
-   oxcaml_guard blank ']'
+   ((oxcaml_guard as guard) blank)? ']'
    {
      let keep_then =
        eval_relop
          relop
          (int_of_string major, int_of_string minor, int_of_string patch)
-       && not is_oxcaml
-     in
-     copy
-       (branch_dst dst keep_then false)
-       (Conditional { root_dst = dst; keep_then; seen_else = false })
-       lexbuf;
-     copy dst mode lexbuf
-   }
- | blank "ocaml_version" blank
-   (("<=" | ">=" | "<>" | "<" | ">" | "=") as relop)
-   blank '(' blank
-   (integer as major)
-   blank ',' blank
-   (integer as minor)
-   blank ',' blank
-   (integer as patch)
-   blank ')' blank ']'
-   {
-     let keep_then =
-       eval_relop
-         relop
-         (int_of_string major, int_of_string minor, int_of_string patch)
+       && (match guard with None -> true | Some _ -> not is_oxcaml)
      in
      copy
        (branch_dst dst keep_then false)

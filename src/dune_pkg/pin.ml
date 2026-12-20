@@ -211,12 +211,14 @@ module DB = struct
   end
 end
 
-module Scan_project = struct
-  type t =
-    read:(Path.Source.t -> string Fiber.t)
-    -> files:Filename.Array.Set.t
-    -> (DB.t * Dune_lang.Package.t Package_name.Map.t) option Fiber.t
+let collect_project project =
+  let dir = Dune_project.root project in
+  let pins = Dune_project.pins project in
+  let packages = Dune_project.including_hidden_packages project in
+  DB.add_opam_pins (DB.of_stanza ~dir pins) packages
+;;
 
+module Scan_project = struct
   type state =
     { traversed :
         (OpamUrl.t, (DB.t * Dune_lang.Package.t Package_name.Map.t) option) Fiber.Cache.t
@@ -224,7 +226,23 @@ module Scan_project = struct
 
   let make_state () = { traversed = Fiber.Cache.create (module OpamUrl) }
 
-  let eval_url t state (loc, url) =
+  let scan_project ~read ~files =
+    let open Memo.O in
+    let read file = Memo.of_reproducible_fiber (read file) in
+    Dune_project.gen_load
+      ~read
+      ~files
+      ~dir:Path.Source.root
+      ~infer_from_opam_files:false
+      ~load_opam_file_with_contents:Opam_file.load_opam_file_with_contents
+    >>| Option.map ~f:(fun project ->
+      let packages = Dune_project.including_hidden_packages project in
+      let pins = collect_project project in
+      pins, packages)
+    |> Memo.run
+  ;;
+
+  let eval_url state (loc, url) =
     Fiber.Cache.find_or_add state.traversed url ~f:(fun () ->
       let open Fiber.O in
       let* mount = Mount.of_opam_url loc url in
@@ -246,7 +264,7 @@ module Scan_project = struct
             "expected file to exist"
             [ "path", Path.Local.to_dyn path; "url", OpamUrl.to_dyn url ]
       in
-      t ~read ~files)
+      scan_project ~read ~files)
   ;;
 end
 
@@ -291,9 +309,7 @@ end = struct
   ;;
 end
 
-let resolve (t : DB.t) ~(scan_project : Scan_project.t)
-  : Resolved_package.t Package_name.Map.t Fiber.t
-  =
+let resolve (t : DB.t) : Resolved_package.t Package_name.Map.t Fiber.t =
   let open Fiber.O in
   let* () = Fiber.return () in
   (* Assigned packages cannot be traversed because we already assigned
@@ -390,7 +406,7 @@ let resolve (t : DB.t) ~(scan_project : Scan_project.t)
   in
   let eval_url =
     let state = Scan_project.make_state () in
-    Scan_project.eval_url scan_project state
+    Scan_project.eval_url state
   in
   let rec loop (stack : Stack.t) t =
     Package_name.Map.values t.map
@@ -416,34 +432,10 @@ let resolve (t : DB.t) ~(scan_project : Scan_project.t)
 ;;
 
 module Project = struct
-  let collect project =
-    let dir = Dune_project.root project in
-    let pins = Dune_project.pins project in
-    let packages = Dune_project.including_hidden_packages project in
-    DB.add_opam_pins (DB.of_stanza ~dir pins) packages
-  ;;
-
   let collect_all projects =
     List.fold_left projects ~init:DB.empty ~f:(fun acc project ->
-      DB.combine_exn acc (collect project))
+      DB.combine_exn acc (collect_project project))
   ;;
 
-  let resolve project_pins =
-    let scan_project ~read ~files =
-      let open Memo.O in
-      let read file = Memo.of_reproducible_fiber (read file) in
-      Dune_project.gen_load
-        ~read
-        ~files
-        ~dir:Path.Source.root
-        ~infer_from_opam_files:false
-        ~load_opam_file_with_contents:Opam_file.load_opam_file_with_contents
-      >>| Option.map ~f:(fun project ->
-        let packages = Dune_project.including_hidden_packages project in
-        let pins = collect project in
-        pins, packages)
-      |> Memo.run
-    in
-    resolve project_pins ~scan_project
-  ;;
+  let resolve = resolve
 end

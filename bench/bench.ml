@@ -1,6 +1,4 @@
-module M = Metrics
 open Stdune
-module Metrics = M
 module Process = Dune_engine.Process
 open Dune_scheduler
 
@@ -88,7 +86,7 @@ let prepare_workspace () =
       ~finally:(fun () -> Console.printf "finished cloning %s/%s" pkg.org pkg.name))
 ;;
 
-let dune_build ~name ~sandbox =
+let dune_build ~name =
   let stdin_from = Process.(Io.null In) in
   let stdout_to = make_stdout () in
   let stderr_to = make_stderr () in
@@ -103,37 +101,35 @@ let dune_build ~name ~sandbox =
       ~stdin_from
       ~stdout_to
       ~stderr_to
-      ([ "build"
-       ; "@install"
-       ; "--release"
-       ; "--cache" (* explicitly disable cache *)
-       ; "disabled"
-       ; "--dump-gc-stats"
-       ; Path.to_string gc_dump
-       ]
-       @
-       match sandbox with
-       | `Yes -> [ "--sandbox"; "hardlink" ]
-       | `No -> [])
+      [ "build"
+      ; "@install"
+      ; "--release"
+      ; "--cache" (* explicitly disable cache *)
+      ; "disabled"
+      ; "--dump-gc-stats"
+      ; Path.to_string gc_dump
+      ]
   in
   (* Read the gc stats from the dump file *)
-  Dune_lang.Parser.parse_string
-    ~mode:Single
-    ~fname:(Path.to_string gc_dump)
-    (Io.read_file_exn gc_dump)
-  |> Dune_lang.Decoder.parse Dune_util.Gc.decode Univ_map.empty
-  |> Metrics.make times
+  let gc =
+    Dune_lang.Parser.parse_string
+      ~mode:Single
+      ~fname:(Path.to_string gc_dump)
+      (Io.read_file_exn gc_dump)
+    |> Dune_lang.Decoder.parse Dune_util.Gc.decode Univ_map.empty
+  in
+  times, gc
 ;;
 
-let run_bench ~sandbox =
+let run_bench () =
   let open Fiber.O in
-  let* clean = dune_build ~name:"clean" ~sandbox in
+  let* clean = dune_build ~name:"clean" in
   let+ zero =
     let rec zero acc n =
       if n = 0
       then Fiber.return (List.rev acc)
       else
-        let* time = dune_build ~name:("zero" ^ string_of_int n) ~sandbox in
+        let* time = dune_build ~name:("zero" ^ string_of_int n) in
         zero (time :: acc) (pred n)
     in
     zero [] 5
@@ -141,80 +137,54 @@ let run_bench ~sandbox =
   clean, zero
 ;;
 
-type ('float, 'int) bench_results =
-  { size : int
-  ; clean : ('float, 'int) Metrics.t
-  ; zero : ('float, 'int) Metrics.t list
-  }
-
-let tag_results { size; clean; zero } =
-  let tag data = Metrics.map ~f:Json.float ~g:Json.int data in
-  let list_tag data =
-    List.map data ~f:tag |> Metrics.unzip |> Metrics.map ~f:Json.list ~g:Json.list
-  in
-  Json.int size, tag clean, list_tag zero
-;;
-
 (** Display all clean and null builds with a few exceptions:
 
     - fragments - not consistent between builds
     - stack_size - not very useful
     - forced_collections - only available in OCaml >= 4.12 *)
-let display_clean_and_zero_with_sandboxing
-      ({ elapsed_time
-       ; user_cpu_time
-       ; system_cpu_time
-       ; minor_words
-       ; promoted_words
-       ; major_words
-       ; minor_collections
-       ; major_collections
-       ; heap_words
-       ; heap_chunks
-       ; live_words
-       ; live_blocks
-       ; free_words
-       ; free_blocks
-       ; largest_free
-       ; fragments = _
-       ; compactions
-       ; top_heap_words
-       ; stack_size = _
-       } :
-        _ Metrics.t)
-      (zero : _ Metrics.t)
-  =
-  let display what units clean zero =
-    { Output.name = what
-    ; metrics = [ "[Clean] " ^ what, clean, units; "[Null] " ^ what, zero, units ]
-    }
+let metrics : (string * string * (Proc.Times.t -> Gc.stat -> Json.t)) list =
+  let resource_usage (times : Proc.Times.t) =
+    (* We default to 0 for the other processor times since they are rarely None in
+       practice. *)
+    Option.value times.resource_usage ~default:Proc.Resource_usage.zero
   in
-  [ display "Build Time" "Seconds" elapsed_time zero.elapsed_time
-  ; display "Minor Words" "Approx. Words" minor_words zero.minor_words
-  ; display "Promoted Words" "Approx. Words" promoted_words zero.promoted_words
-  ; display "Major Words" "Approx. Words" major_words zero.major_words
-  ; display "Minor Collections" "Collections" minor_collections zero.minor_collections
-  ; display "Major Collections" "Collections" major_collections zero.major_collections
-  ; display "Heap Words" "Words" heap_words zero.heap_words
-  ; display "Heap Chunks" "Chunks" heap_chunks zero.heap_chunks
-  ; display "Live Words" "Words" live_words zero.live_words
-  ; display "Live Blocks" "Blocks" live_blocks zero.live_blocks
-  ; display "Free Words" "Words" free_words zero.free_words
-  ; display "Free Blocks" "Blocks" free_blocks zero.free_blocks
-  ; display "Largest Free" "Words" largest_free zero.largest_free
-  ; display "Compactions" "Compactions" compactions zero.compactions
-  ; display "Top Heap Words" "Words" top_heap_words zero.top_heap_words
-  ; display "User CPU Time" "Seconds" user_cpu_time zero.user_cpu_time
-  ; display "System CPU Time" "Seconds" system_cpu_time zero.system_cpu_time
+  let float (f : Proc.Times.t -> Gc.stat -> float) times gc = Json.float (f times gc) in
+  let int (f : Proc.Times.t -> Gc.stat -> int) times gc = Json.int (f times gc) in
+  [ "Build Time", "Seconds", float (fun t _ -> Time.Span.to_secs t.elapsed_time)
+  ; "Minor Words", "Approx. Words", float (fun _ gc -> gc.minor_words)
+  ; "Promoted Words", "Approx. Words", float (fun _ gc -> gc.promoted_words)
+  ; "Major Words", "Approx. Words", float (fun _ gc -> gc.major_words)
+  ; "Minor Collections", "Collections", int (fun _ gc -> gc.minor_collections)
+  ; "Major Collections", "Collections", int (fun _ gc -> gc.major_collections)
+  ; "Heap Words", "Words", int (fun _ gc -> gc.heap_words)
+  ; "Heap Chunks", "Chunks", int (fun _ gc -> gc.heap_chunks)
+  ; "Live Words", "Words", int (fun _ gc -> gc.live_words)
+  ; "Live Blocks", "Blocks", int (fun _ gc -> gc.live_blocks)
+  ; "Free Words", "Words", int (fun _ gc -> gc.free_words)
+  ; "Free Blocks", "Blocks", int (fun _ gc -> gc.free_blocks)
+  ; "Largest Free", "Words", int (fun _ gc -> gc.largest_free)
+  ; "Compactions", "Compactions", int (fun _ gc -> gc.compactions)
+  ; "Top Heap Words", "Words", int (fun _ gc -> gc.top_heap_words)
+  ; ( "User CPU Time"
+    , "Seconds"
+    , float (fun t _ -> Time.Span.to_secs (resource_usage t).user_cpu_time) )
+  ; ( "System CPU Time"
+    , "Seconds"
+    , float (fun t _ -> Time.Span.to_secs (resource_usage t).system_cpu_time) )
   ]
 ;;
 
-let format_results bench_results =
-  (* tagging data for json conversion *)
-  let size, clean, zero = tag_results bench_results in
-  (* bench results *)
-  [ { Output.name = "Misc"; metrics = [ "Size of _boot/dune.exe", size, "Bytes" ] } ]
-  @ display_clean_and_zero_with_sandboxing clean zero
+let format_results ~size ~clean:(clean_times, clean_gc) ~zero =
+  { Output.name = "Misc"; metrics = [ "Size of _boot/dune.exe", Json.int size, "Bytes" ] }
+  :: List.map metrics ~f:(fun (what, units, get) ->
+    { Output.name = what
+    ; metrics =
+        [ "[Clean] " ^ what, get clean_times clean_gc, units
+        ; ( "[Null] " ^ what
+          , Json.list (List.map zero ~f:(fun (times, gc) -> get times gc))
+          , units )
+        ]
+    })
 ;;
 
 let () =
@@ -242,10 +212,10 @@ let () =
     let* () = prepare_workspace () in
     (* Build the clean and null builds *)
     Console.printf "Building clean and null builds";
-    let+ clean, zero = run_bench ~sandbox:`No in
+    let+ clean, zero = run_bench () in
     Console.printf "Finished building clean and null builds";
     (* Return the bench results *)
-    format_results { size; clean; zero }
+    format_results ~size ~clean ~zero
   in
   let version = 4 in
   let output = { Output.config = []; version; results } in

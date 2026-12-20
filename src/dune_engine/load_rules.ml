@@ -435,22 +435,25 @@ let call_rules_generator
        Normal (Normal.combine_exn parent child))
 ;;
 
-let rec gen_rules_impl d =
-  match Build_directory.parent d with
-  | None -> call_rules_generator ~parent_rules:None d
-  | Some d' ->
-    gen_rules d'
-    >>= (function
-     | Under_directory_target _ as res -> Memo.return res
-     | Normal rules ->
-       if Path.Build.Map.mem rules.directory_targets d.dir
-       then Memo.return (Under_directory_target { directory_target_ancestor = d.dir })
-       else call_rules_generator ~parent_rules:(Some rules) d)
-
-and gen_rules x = Memo.exec (Lazy.force gen_rules_memo) x
-
-and gen_rules_memo =
-  lazy (Memo.create ~input:(module Build_directory) "gen-rules" gen_rules_impl)
+let gen_rules =
+  let memo =
+    Memo.create_rec
+      ~input:(module Build_directory)
+      "gen-rules"
+      (fun gen_rules d ->
+         match Build_directory.parent d with
+         | None -> call_rules_generator ~parent_rules:None d
+         | Some d' ->
+           gen_rules d'
+           >>= (function
+            | Under_directory_target _ as res -> Memo.return res
+            | Normal rules ->
+              if Path.Build.Map.mem rules.directory_targets d.dir
+              then
+                Memo.return (Under_directory_target { directory_target_ancestor = d.dir })
+              else call_rules_generator ~parent_rules:(Some rules) d))
+  in
+  Memo.exec memo
 ;;
 
 let report_rule_internal_dir_conflict target_name loc =

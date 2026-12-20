@@ -15,3 +15,6 @@ type build_system =
 val get : unit -> build_system Memo.t
 val find_context_exn : build_system -> name:Context_name.t -> Context.t
 val find_scontext_exn : build_system -> name:Context_name.t -> Super_context.t
+
+(** Publish Merlin copy mappings when this watch goal completes. *)
+val watch_goal : unit Action_builder.t -> unit Action_builder.t

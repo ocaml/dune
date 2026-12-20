@@ -1182,7 +1182,8 @@ let print_entering_message ~no_print_directory =
 
 let action_builder_of_rpc_request request =
   let open Dune_engine.Action_builder.O in
-  Dune_engine.Action_builder.of_memo (Memo.of_thunk Util.setup) >>= request
+  Dune_rules.Main.watch_goal
+    (Dune_engine.Action_builder.of_memo (Memo.of_thunk Util.setup) >>= request)
 ;;
 
 let rpc_request_action

@@ -21,6 +21,7 @@ let run_build_system ~action_runner ~run_id ~request =
 
 let run_build_command_poll ~(common : Common.t) ~config ~sticky_goal : unit =
   let build_loop = Common.build_loop common in
+  let sticky_goal = Option.map sticky_goal ~f:Dune_rules.Main.watch_goal in
   Scheduler_setup.go_with_rpc_server_and_file_watcher ~common ~config (fun () ->
     Dune_engine.Build_loop.run build_loop (fun () ->
       Dune_engine.Build_loop.poll

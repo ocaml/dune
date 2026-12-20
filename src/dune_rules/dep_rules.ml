@@ -644,23 +644,24 @@ let make_transitive_deps ~obj_dir ~modules ~sandbox ~impl ~dir ~sctx ~for_ =
   , imported_vlib_deps )
 ;;
 
-let deps_of_module ~modules ~transitive_deps ~ml_kind m =
-  match Module.kind m with
-  | Wrapped_compat ->
-    wrapped_compat_deps modules m |> Action_builder.return |> Memo.return
-  | _ ->
-    let deps = transitive_deps_of transitive_deps ~ml_kind m in
-    Memo.return
-      (match Modules.With_vlib.alias_for modules m with
-       | [] -> deps
-       | aliases ->
-         let open Action_builder.O in
-         let+ deps = deps in
-         aliases @ deps)
-;;
-
 (** Tests whether a set of modules is a singleton *)
 let has_single_file modules = Option.is_some @@ Modules.With_vlib.as_singleton modules
+
+let deps_of_normal_module ~modules ~transitive_deps ~ml_kind m =
+  match Module.kind m with
+  | Root | Alias _ -> Action_builder.return []
+  | _ when has_single_file modules || not (Module.has m ~ml_kind) ->
+    Action_builder.return []
+  | Wrapped_compat -> wrapped_compat_deps modules m |> Action_builder.return
+  | _ ->
+    let deps = transitive_deps_of transitive_deps ~ml_kind m in
+    (match Modules.With_vlib.alias_for modules m with
+     | [] -> deps
+     | aliases ->
+       let open Action_builder.O in
+       let+ deps = deps in
+       aliases @ deps)
+;;
 
 let rec deps_of
           ~modules
@@ -669,41 +670,23 @@ let rec deps_of
           ~ml_kind
           (m : Modules.Sourced_module.t)
   =
-  let is_alias_or_root =
-    match m with
-    | Impl_of_virtual_module _ -> false
-    | Imported_from_vlib m | Normal m ->
-      (match Module.kind m with
-       | Root | Alias _ -> true
-       | _ -> false)
-  in
-  if is_alias_or_root || has_single_file modules
+  if has_single_file modules
   then Memo.return (Action_builder.return [])
   else (
-    let skip_if_source_absent f sourced_module =
-      let module_ = Modules.Sourced_module.to_module sourced_module in
-      if Module.has module_ ~ml_kind
-      then f sourced_module
-      else Memo.return (Action_builder.return [])
-    in
     match m with
-    | Imported_from_vlib _ ->
-      (match imported_vlib_deps with
-       | None -> Code_error.raise "imported vlib module without vlib deps" []
-       | Some imported_vlib_deps ->
-         skip_if_source_absent
-           (fun sourced_module ->
-              let+ deps = imported_vlib_deps.deps_of sourced_module ~ml_kind in
-              Action_builder.map deps ~f:(function
-                | Transitive deps -> deps
-                | Immediate deps -> List.map deps ~f:fst))
-           m)
-    | Normal _ ->
-      skip_if_source_absent
-        (fun sourced_module ->
-           Modules.Sourced_module.to_module sourced_module
-           |> deps_of_module ~modules ~transitive_deps ~ml_kind)
-        m
+    | Normal m -> Memo.return (deps_of_normal_module ~modules ~transitive_deps ~ml_kind m)
+    | Imported_from_vlib m_mod ->
+      (match Module.kind m_mod with
+       | Root | Alias _ -> Memo.return (Action_builder.return [])
+       | _ when not (Module.has m_mod ~ml_kind) -> Memo.return (Action_builder.return [])
+       | _ ->
+         (match imported_vlib_deps with
+          | None -> Code_error.raise "imported vlib module without vlib deps" []
+          | Some imported_vlib_deps ->
+            let+ deps = imported_vlib_deps.deps_of m ~ml_kind in
+            Action_builder.map deps ~f:(function
+              | Transitive deps -> deps
+              | Immediate deps -> List.map deps ~f:fst)))
     | Impl_of_virtual_module impl_or_vlib ->
       deps_of ~modules ~transitive_deps ~imported_vlib_deps ~ml_kind
       @@
@@ -711,34 +694,6 @@ let rec deps_of
       (match ml_kind with
        | Intf -> Imported_from_vlib m
        | Impl -> Normal m))
-;;
-
-let read_transitive_deps_of_module
-      ~sandbox
-      ~sctx
-      ~modules
-      ~obj_dir
-      ~impl
-      ~dir
-      ~for_
-      ~ml_kind
-      unit
-  =
-  match Module.kind unit with
-  | Root | Alias _ -> Action_builder.return []
-  | Wrapped_compat -> wrapped_compat_deps modules unit |> Action_builder.return
-  | _ ->
-    if has_single_file modules
-    then Action_builder.return []
-    else
-      let open Action_builder.O in
-      let transitive_deps, _imported_vlib_deps =
-        make_transitive_deps ~obj_dir ~modules ~sandbox ~impl ~dir ~sctx ~for_
-      in
-      let+ deps = transitive_deps_of transitive_deps ~ml_kind unit in
-      (match Modules.With_vlib.alias_for modules unit with
-       | [] -> deps
-       | aliases -> aliases @ deps)
 ;;
 
 let read_immediate_deps_of ~sandbox ~sctx ~obj_dir ~modules ~ml_kind m =
@@ -752,26 +707,18 @@ let read_immediate_deps_of ~sandbox ~sctx ~obj_dir ~modules ~ml_kind m =
 ;;
 
 let read_deps_of ~sandbox ~sctx ~obj_dir ~modules ~impl ~dir ~for_ ~ml_kind m =
-  if Module.has m ~ml_kind
-  then
-    read_transitive_deps_of_module
-      ~sandbox
-      ~sctx
-      ~modules
-      ~obj_dir
-      ~impl
-      ~dir
-      ~for_
-      ~ml_kind
-      m
-  else Action_builder.return []
+  if has_single_file modules
+  then Action_builder.return []
+  else (
+    let transitive_deps, _imported_vlib_deps =
+      make_transitive_deps ~obj_dir ~modules ~sandbox ~impl ~dir ~sctx ~for_
+    in
+    deps_of_normal_module ~modules ~transitive_deps ~ml_kind m)
 ;;
 
 let for_module_impl ~obj_dir ~modules ~sandbox ~impl ~dir ~sctx ~for_ module_ =
-  let transitive_deps, imported_vlib_deps =
-    make_transitive_deps ~obj_dir ~modules ~sandbox ~impl ~dir ~sctx ~for_
-  in
-  deps_of ~modules ~transitive_deps ~imported_vlib_deps ~ml_kind:Impl (Normal module_)
+  read_deps_of ~sandbox ~sctx ~obj_dir ~modules ~impl ~dir ~for_ ~ml_kind:Impl module_
+  |> Memo.return
 ;;
 
 let rules ~obj_dir ~modules ~sandbox ~impl ~sctx ~dir ~for_ =

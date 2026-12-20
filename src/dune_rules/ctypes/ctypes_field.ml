@@ -146,14 +146,7 @@ type t =
   ; generated_types : Module_name.t
   ; generated_entry_point : Module_name.t
   ; deps : Dep_conf.t list
-  ; version : Syntax.Version.t
   }
-
-include Stanza.Make (struct
-    type nonrec t = t
-
-    include Poly
-  end)
 
 let decode =
   let open Dune_lang.Decoder in
@@ -167,8 +160,7 @@ let decode =
      and+ headers = field_o "headers" Headers.decode
      and+ generated_types = field_o "generated_types" Module_name.decode
      and+ generated_entry_point = field "generated_entry_point" Module_name.decode
-     and+ deps = field_o "deps" (repeat Dep_conf.decode)
-     and+ version = Syntax.get_exn syntax in
+     and+ deps = field_o "deps" (repeat Dep_conf.decode) in
      let external_library_name = External_lib_name.of_string external_library_name in
      (match
         String.Map.of_list_map function_description ~f:(fun fd ->
@@ -196,13 +188,14 @@ let decode =
            ~default:(Module_name.of_checked_string "Types_generated")
      ; generated_entry_point
      ; deps = Option.value ~default:[] deps
-     ; version
      })
 ;;
 
-let () =
-  let open Dune_lang.Decoder in
-  Dune_project.Extension.register_simple syntax (return [ name, decode_stanza decode ])
+let () = Dune_project.Extension.register_simple syntax (Dune_lang.Decoder.return [])
+
+let libraries_needed_for_ctypes ~loc =
+  List.map [ "ctypes"; "ctypes.stubs" ] ~f:(fun lib ->
+    Lib_dep.Direct (loc, Lib_name.of_string lib))
 ;;
 
 let type_gen_script ctypes =

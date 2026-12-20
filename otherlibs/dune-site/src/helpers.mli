@@ -22,7 +22,6 @@ module Hardcoded_ocaml_path : sig
     | None
     | Relocatable
     | Hardcoded of string list
-    | Findlib_config of string
 
   val t : t Lazy.t
 end

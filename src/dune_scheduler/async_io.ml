@@ -456,19 +456,13 @@ let enqueue_ready (type a) (entries : (a * Fd.t) list) what : a Task.t =
     if Fd.is_closed fd
     then Code_error.raise "Async_io.ready_one called on closed fd" [ "fd", Fd.to_dyn fd ]);
   let entries = dedup_fds entries in
-  let ivar = Fiber.Ivar.create () in
   let table =
     match what with
     | `Read -> t.readers
     | `Write -> t.writers
   in
-  let queues =
-    List.map entries ~f:(fun (value, fd) ->
-      let q = Table.find_or_add table fd ~f:(fun _ -> Queue.create ()) in
-      value, q)
-  in
   let task =
-    { ivar
+    { ivar = Fiber.Ivar.create ()
     ; select = t
     ; what
     ; id = Task_id.gen ()
@@ -476,7 +470,9 @@ let enqueue_ready (type a) (entries : (a * Fd.t) list) what : a Task.t =
     ; status = Waiting
     }
   in
-  List.iter queues ~f:(fun (value, q) -> Queue.push q (Task (task, value)));
+  List.iter entries ~f:(fun (value, fd) ->
+    let q = Table.find_or_add table fd ~f:(fun _ -> Queue.create ()) in
+    Queue.push q (Task (task, value)));
   wakeup_loop t;
   Task.User_task task
 ;;

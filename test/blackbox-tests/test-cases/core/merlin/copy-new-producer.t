@@ -16,6 +16,16 @@ action. Look up the old source after each change.
   $ lookup '(rule (action (write-file foo.ml "")))'
    (UNIT_NAME foo)
 
+A generator outside user rules can also replace a copy.
+
+  $ chain='(rule (action (copy# bar.ml foo.ml)))'
+  $ lookup "$chain (rule (action (copy# first.txt bar.ml)))"
+   (UNIT_NAME foo__Bar)
+  $ echo 'rule token = parse eof { () }' > bar.mll
+  $ lookup "$chain (ocamllex bar)"
+   (UNIT_NAME foo)
+  $ mv bar.mll _bar.mll
+
 Both copy_files and a handwritten source can preserve the exact bytes
 of the generated file, including its line directive.
 

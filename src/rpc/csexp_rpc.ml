@@ -209,37 +209,58 @@ module Session = struct
           | len ->
             Io_buffer.commit_write in_buf ~len;
             Fiber.return (Ok `Continue))
-      and read parser =
-        let* res = refill () in
-        match res with
-        | Error _ as e -> Fiber.return e
-        | Ok `Eof -> Fiber.return (eof parser)
-        | Ok `Continue ->
-          let char = Io_buffer.read_char_exn in_buf in
-          (match Lexer.feed lexer char with
-           | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
-           | Atom n ->
-             if Io_buffer.length in_buf >= n
-             then (
-               let atom =
-                 Bytes.sub_string
-                   (Io_buffer.bytes in_buf)
-                   ~pos:(Io_buffer.pos in_buf)
-                   ~len:n
-               in
-               Io_buffer.read in_buf n;
-               match Stack.add_atom atom parser with
-               | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
-               | parser -> read parser)
-             else (
-               let b = get_buf () in
-               let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
-               atom parser b (n - n'))
-           | (Lparen | Rparen | Await) as token ->
-             (match Stack.add_token token parser with
-              | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
-              | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
-              | parser -> read parser))
+      in
+      let parse_tokens parser =
+        let bytes = Io_buffer.bytes in_buf in
+        let start_pos = Io_buffer.pos in_buf in
+        let limit = Io_buffer.write_pos in_buf in
+        let rec loop parser pos =
+          if pos >= limit
+          then (
+            if pos > start_pos then Io_buffer.read in_buf (pos - start_pos);
+            `Refill_token parser)
+          else (
+            let char = Bytes.unsafe_get bytes pos in
+            let pos = pos + 1 in
+            match Lexer.feed lexer char with
+            | Await -> loop parser pos
+            | Atom n ->
+              if limit - pos >= n
+              then (
+                let atom = Bytes.sub_string bytes ~pos ~len:n in
+                let pos = pos + n in
+                match Stack.add_atom atom parser with
+                | Sexp (sexp, Empty) ->
+                  Io_buffer.read in_buf (pos - start_pos);
+                  `Done sexp
+                | parser -> loop parser pos)
+              else (
+                Io_buffer.read in_buf (pos - start_pos);
+                let b = get_buf () in
+                let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
+                `Refill_atom (parser, b, n - n'))
+            | (Lparen | Rparen) as token ->
+              (match Stack.add_token token parser with
+               | Sexp (sexp, Empty) ->
+                 Io_buffer.read in_buf (pos - start_pos);
+                 `Done sexp
+               | parser -> loop parser pos))
+        in
+        match loop parser start_pos with
+        | res -> res
+        | exception (Csexp.Parser.Parse_error _ as exn) -> `Error exn
+      in
+      let rec read parser =
+        match parse_tokens parser with
+        | `Done sexp -> Fiber.return (Ok (Some sexp))
+        | `Error exn -> Fiber.return (Error exn)
+        | `Refill_token parser ->
+          refill ()
+          >>= (function
+           | Error _ as e -> Fiber.return e
+           | Ok `Eof -> Fiber.return (eof parser)
+           | Ok `Continue -> read parser)
+        | `Refill_atom (parser, b, n) -> atom parser b n
       and atom parser b n =
         if n = 0
         then (

@@ -6,7 +6,6 @@ module Inline_tests : sig
     | Disabled
     | Ignored
 
-  val decode : t Decoder.t
   val to_string : t -> string
 end
 
@@ -16,8 +15,6 @@ module Odoc : sig
     | Nonfatal
 
   type t = { warnings : warnings option }
-
-  val decode : t Decoder.t
 end
 
 type config =
@@ -51,11 +48,6 @@ type t =
 val hash : t -> int
 val to_dyn : t -> Dyn.t
 val equal : t -> t -> bool
-
-val foreign_flags
-  :  since:Syntax.Version.t option
-  -> Ordered_set_lang.Unexpanded.t Foreign_language.Dict.t Decoder.fields_parser
-
 val decode : t Decoder.t
 val empty : t
 val find_opt : t -> profile:Profile.t -> config option

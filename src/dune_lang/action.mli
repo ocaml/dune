@@ -121,7 +121,6 @@ val map
   -> blang:(Slang.Blang.t -> Slang.Blang.t)
   -> t
 
-val compare_no_locs : t -> t -> Ordering.t
 val equal_no_locs : t -> t -> bool
 val repr : t Repr.t
 val to_dyn : t -> Dyn.t

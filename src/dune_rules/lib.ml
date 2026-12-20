@@ -378,7 +378,7 @@ module T = struct
     ; (* [requires] is contains all required libraries, including the ones
          mentioned in [re_exports]. *)
       requires : t list Resolve.t Compilation_mode.Per_mode.t
-    ; user_written_requires : (Loc.t * t) list Resolve.Memo.t Compilation_mode.Per_mode.t
+    ; user_written_requires : (Loc.t * t) list Resolve.t Compilation_mode.Per_mode.t
     ; ppx_runtime_deps : t list Resolve.t Compilation_mode.Per_mode.t
     ; pps : t list Resolve.t Compilation_mode.Per_mode.t
     ; resolved_selects : Resolved_select.t list Resolve.t Compilation_mode.Per_mode.t
@@ -1134,16 +1134,16 @@ module Resolved = struct
 
   type t =
     { requires : lib list Resolve.t
+    ; user_written : (Loc.t * lib) list Resolve.t
     ; pps : lib list Resolve.t
     ; selects : Resolved_select.t list
     ; re_exports : lib list Resolve.t
     }
 
-  let user_written { resolved; selects = _; re_exports } =
+  let user_written resolved =
     let open Resolve.O in
-    let+ resolved = resolved
-    and+ re_exports = re_exports in
-    resolved @ re_exports
+    let+ resolved = resolved in
+    resolved
     |> List.map ~f:(fun (loc, lib) -> lib, loc)
     |> Map.of_list_multi
     |> Map.to_list_map ~f:(fun lib locs ->
@@ -1163,14 +1163,6 @@ module Resolve_names : sig
     -> (Loc.t * Lib_name.t) list
     -> private_deps:private_deps
     -> t list Resolve.Memo.t
-
-  val resolve_complex_deps
-    :  db
-    -> Lib_dep.t list
-    -> private_deps:private_deps
-    -> parameters:(Loc.t * lib) list
-    -> for_:Compilation_mode.t
-    -> Resolved.deps Memo.t
 
   val resolve_deps_and_add_runtime_deps
     :  db
@@ -1564,15 +1556,6 @@ end = struct
         let deps = Compilation_mode.Per_mode.get ppx_runtime_deps ~for_ in
         resolve_simple_deps db ~private_deps deps)
     in
-    let user_written_requires =
-      Compilation_mode.Per_mode.from_fun (fun ~for_ ->
-        let open Memo.O in
-        let+ complex =
-          Lib_info.requires info ~for_
-          |> resolve_complex_deps db ~private_deps ~parameters:[] ~for_
-        in
-        Resolved.user_written complex)
-    in
     let* allow_unused_libraries =
       Lib_info.allow_unused_libraries info |> resolve_simple_deps db ~private_deps
     in
@@ -1603,6 +1586,11 @@ end = struct
            Compilation_mode.Per_mode.from_fun (fun ~for_ ->
              let open Resolve.O in
              resolved >>| Compilation_mode.Per_mode.get ~for_ >>= fun r -> r.pps)
+         in
+         let user_written_requires =
+           Compilation_mode.Per_mode.from_fun (fun ~for_ ->
+             let open Resolve.O in
+             resolved >>| Compilation_mode.Per_mode.get ~for_ >>= fun r -> r.user_written)
          in
          let re_exports =
            Compilation_mode.Per_mode.from_fun (fun ~for_ ->
@@ -1949,6 +1937,7 @@ end = struct
     =
     let { runtime_deps; pps } = pp_deps db pps ~dune_version ~private_deps ~for_ in
     let open Memo.O in
+    let user_written = Resolved.user_written resolved in
     let resolved = Resolve.map ~f:(List.map ~f:snd) resolved in
     let re_exports = Resolve.map ~f:(List.map ~f:snd) re_exports in
     let+ requires =
@@ -1958,7 +1947,7 @@ end = struct
       let parameters = List.map ~f:snd parameters in
       re_exports_closure (List.concat [ resolved; runtime_deps; parameters ]) ~for_
     and+ pps = pps in
-    { Resolved.requires; pps; selects; re_exports }
+    { Resolved.requires; user_written; pps; selects; re_exports }
 
   and resolve_deps_and_add_runtime_deps
         db
@@ -2248,7 +2237,9 @@ module Compile = struct
                 ~for_))
     in
     { direct_requires = requires
-    ; user_written_requires = t.user_written_requires
+    ; user_written_requires =
+        Compilation_mode.Per_mode.map t.user_written_requires ~f:(fun ~for_:_ ->
+          Memo.return)
     ; requires_link
     ; resolved_selects =
         Compilation_mode.Per_mode.map t.resolved_selects ~f:(fun ~for_:_ -> Memo.return)
@@ -2533,15 +2524,9 @@ module DB = struct
       : (Loc.t * lib) list Resolve.Memo.t Compilation_mode.Per_mode.t
       =
       let resolved_user_written_requires =
-        Memo.lazy_ ~name:"user-written-library-requires" (fun () ->
-          Resolve_names.resolve_complex_deps
-            t
-            ~private_deps:Allow_all
-            deps
-            ~parameters:[]
-            ~for_
-          |> Memo.map ~f:Resolved.user_written)
-        |> Memo.Lazy.force
+        let open Memo.O in
+        let+ resolved = Memo.Lazy.force resolved in
+        resolved.user_written
       in
       let init = Resolve.Memo.return [] in
       Compilation_mode.Per_mode.of_list ~init [ for_, resolved_user_written_requires ]

@@ -569,3 +569,17 @@ let%expect_test "close on already-closed fd does not affect reused fd" =
    Async_io.close r2);
   [%expect {| reused fd unaffected |}]
 ;;
+
+let%expect_test "close on unwatched fd does not start loop thread" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let t = (For_tests.Types.Scheduler.t ()).async_io in
+   let r, w = pipe () in
+   let+ () = Async_io.close r in
+   Fd.close w;
+   assert (Fd.is_closed r);
+   match t.state with
+   | Init _ -> print_endline "closed without starting loop"
+   | Running _ | Shutting_down _ | Destroyed -> print_endline "FAIL: loop started");
+  [%expect {| closed without starting loop |}]
+;;

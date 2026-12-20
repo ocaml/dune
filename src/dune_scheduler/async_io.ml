@@ -415,30 +415,44 @@ let with_ f =
 ;;
 
 let close fd =
-  let to_cancel =
-    with_ (fun t ->
-      if Fd.is_closed fd
-      then `Already_closed
-      else (
-        match Table.find t.to_close fd with
-        | Some ivar -> `Wait ivar
-        | None ->
-          let ivar = Fiber.Ivar.create () in
-          Table.add_exn t.to_close fd ivar;
-          let to_cancel = maybe_cancel t.readers fd [] in
-          let to_cancel = maybe_cancel t.writers fd to_cancel in
-          wakeup_loop t;
-          `Cancel (ivar, to_cancel)))
+  let action =
+    let t = (Types.Scheduler.t ()).async_io in
+    Mutex.protect t.mutex (fun () ->
+      match t.state with
+      | Shutting_down _ | Destroyed ->
+        Code_error.raise "cannot use async io after shutdown" []
+      | Init _ | Running _ ->
+        if Fd.is_closed fd
+        then `Done
+        else (
+          match Table.find t.to_close fd with
+          | Some ivar -> `Wait ivar
+          | None ->
+            if Table.mem t.watchers fd
+            then (
+              let ivar = Fiber.Ivar.create () in
+              Table.add_exn t.to_close fd ivar;
+              let to_cancel = maybe_cancel t.readers fd [] in
+              let to_cancel = maybe_cancel t.writers fd to_cancel in
+              wakeup_loop t;
+              `Cancel (Some ivar, to_cancel))
+            else (
+              Fd.close fd;
+              let to_cancel = maybe_cancel t.readers fd [] in
+              let to_cancel = maybe_cancel t.writers fd to_cancel in
+              `Cancel (None, to_cancel))))
   in
-  match to_cancel with
-  | `Already_closed -> Fiber.return ()
+  match action with
+  | `Done -> Fiber.return ()
   | `Wait ivar -> Fiber.Ivar.read ivar
   | `Cancel (ivar, to_cancel) ->
     let* () =
       Fiber.parallel_iter to_cancel ~f:(fun (Fiber.Fill (ivar, v)) ->
         Fiber.Ivar.fill ivar v)
     in
-    Fiber.Ivar.read ivar
+    (match ivar with
+     | None -> Fiber.return ()
+     | Some ivar -> Fiber.Ivar.read ivar)
 ;;
 
 let dedup_fds fds =

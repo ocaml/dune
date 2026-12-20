@@ -1601,6 +1601,24 @@ module Modal = struct
       `Handled
   ;;
 
+  let clamp_index ~len idx = if len <= 0 then 0 else max 0 (min idx (len - 1))
+  let nth_clamped items idx = List.nth items (clamp_index ~len:(List.length items) idx)
+
+  let step_index ~len ~dir idx =
+    let cur = clamp_index ~len idx in
+    match dir with
+    | `Next -> (cur + 1) mod len
+    | `Prev -> (cur - 1 + len) mod len
+  ;;
+
+  let step_opt_index ~len ~dir = function
+    | Option.None ->
+      (match dir with
+       | `Next -> 0
+       | `Prev -> len - 1)
+    | Some i -> step_index ~len ~dir i
+  ;;
+
   let consume_mouse ~x:_ ~y:_ = function
     | `Left | `Middle | `Right | `Scroll _ -> `Handled
   ;;
@@ -1648,7 +1666,7 @@ module Modal = struct
         (let+ workspaces = Monitor_state.workspaces state
          and+ active_root = Monitor_state.workspace_root state in
          let n = List.length workspaces in
-         let sel = if n = 0 then 0 else max 0 (min selected (n - 1)) in
+         let sel = clamp_index ~len:n selected in
          let body_lines =
            match workspaces with
            | [] -> [ I.string dim_attr "No running Dune RPC instances found." ]
@@ -1685,35 +1703,32 @@ module Modal = struct
            | Workspaces { selected } -> selected
            | _ -> selected
          in
+         let move dir =
+           if n > 0
+           then
+             set
+               t
+               (Workspaces { selected = step_index ~len:n ~dir (current_selected ()) })
+         in
          let keyboard_handler : Ui.key -> Ui.may_handle = function
            | _, mods when has_ctrl_or_meta mods -> `Handled
            | (`Escape | `ASCII 'W' | `ASCII 'q'), _ ->
              close t;
              `Handled
            | (`Arrow `Down | `ASCII 'j'), _ ->
-             let count = List.length workspaces in
-             if count > 0
-             then (
-               let cur = max 0 (min (current_selected ()) (count - 1)) in
-               set t (Workspaces { selected = (cur + 1) mod count }));
+             move `Next;
              `Handled
            | (`Arrow `Up | `ASCII 'k'), _ ->
-             let count = List.length workspaces in
-             if count > 0
-             then (
-               let cur = max 0 (min (current_selected ()) (count - 1)) in
-               set t (Workspaces { selected = (cur - 1 + count) mod count }));
+             move `Prev;
              `Handled
            | `ASCII 'r', _ ->
              Monitor_state.enqueue_workspace_command state Refresh;
              `Handled
            | `Enter, _ ->
-             let count = List.length workspaces in
-             if count > 0
-             then (
-               let idx = max 0 (min (current_selected ()) (count - 1)) in
-               Option.iter (List.nth workspaces idx) ~f:(fun inst ->
-                 Monitor_state.enqueue_workspace_command state (Switch inst)));
+             Option.iter
+               (nth_clamped workspaces (current_selected ()))
+               ~f:(fun inst ->
+                 Monitor_state.enqueue_workspace_command state (Switch inst));
              close t;
              `Handled
            | _ -> `Handled
@@ -1849,7 +1864,9 @@ module Modal = struct
         | Build_prompt { input; preset } -> input, preset
         | _ -> input, preset
       in
-      let select_preset idx =
+      let select_preset dir =
+        let _, cur_preset = current () in
+        let idx = step_opt_index ~len:(Array.length build_presets) ~dir cur_preset in
         set t (Build_prompt { input = build_presets.(idx); preset = Some idx })
       in
       let keyboard_handler : Ui.key -> Ui.may_handle = function
@@ -1865,24 +1882,10 @@ module Modal = struct
              Monitor_state.enqueue_action state (Build_targets targets);
              `Handled)
         | (`Tab | `Arrow `Down), mods when not (has_ctrl_or_meta mods) ->
-          let _, cur_preset = current () in
-          let n = Array.length build_presets in
-          let next =
-            match cur_preset with
-            | None -> 0
-            | Some i -> (i + 1) mod n
-          in
-          select_preset next;
+          select_preset `Next;
           `Handled
         | `Arrow `Up, mods when not (has_ctrl_or_meta mods) ->
-          let _, cur_preset = current () in
-          let n = Array.length build_presets in
-          let next =
-            match cur_preset with
-            | None -> n - 1
-            | Some i -> (i - 1 + n) mod n
-          in
-          select_preset next;
+          select_preset `Prev;
           `Handled
         | key ->
           let text, _ = current () in
@@ -1899,7 +1902,7 @@ module Modal = struct
          and+ { Drawing.Size.height; _ } = term_size in
          let module Pending = Dune_rpc.Private.Pending_promotion in
          let n = List.length promotions in
-         let sel = if n = 0 then 0 else max 0 (min selected (n - 1)) in
+         let sel = clamp_index ~len:n selected in
          let selected_source =
            Option.map (List.nth promotions sel) ~f:(fun (p : Pending.t) -> p.source)
          in
@@ -1944,7 +1947,15 @@ module Modal = struct
          in
          let selected_item () =
            let cur, _ = current () in
-           List.nth promotions (max 0 (min cur (n - 1)))
+           nth_clamped promotions cur
+         in
+         let move dir =
+           if n > 0
+           then (
+             let cur, _ = current () in
+             set
+               t
+               (Promotions { selected = step_index ~len:n ~dir cur; diff_preview = None }))
          in
          let keyboard_handler : Ui.key -> Ui.may_handle = function
            | _, mods when has_ctrl_or_meta mods -> `Handled
@@ -1952,18 +1963,10 @@ module Modal = struct
              close t;
              `Handled
            | (`Arrow `Down | `ASCII 'j'), _ ->
-             if n > 0
-             then (
-               let cur, _ = current () in
-               let cur = max 0 (min cur (n - 1)) in
-               set t (Promotions { selected = (cur + 1) mod n; diff_preview = None }));
+             move `Next;
              `Handled
            | (`Arrow `Up | `ASCII 'k'), _ ->
-             if n > 0
-             then (
-               let cur, _ = current () in
-               let cur = max 0 (min cur (n - 1)) in
-               set t (Promotions { selected = (cur - 1 + n) mod n; diff_preview = None }));
+             move `Prev;
              `Handled
            | `ASCII 'd', _ ->
              (match selected_item () with

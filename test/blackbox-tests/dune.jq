@@ -81,14 +81,8 @@ def depsGlobs:
 def depsGlobEntriesWithPredicate($predicate):
   depGlobEntries | select(.predicate == $predicate);
 
-def depsGlobDirsWithPredicate($predicate):
-  depsGlobEntriesWithPredicate($predicate) | .dir;
-
 def depsGlobPredicates:
   depGlobEntries | .predicate;
-
-def ruleDepFileEntries:
-  .deps | depFileEntries;
 
 def ruleDepFilePaths:
   .deps | depsFilePaths;
@@ -98,12 +92,6 @@ def ruleDepFilePathsOfKind($kind):
 
 def ruleDepGlobEntries:
   .deps | depGlobEntries;
-
-def ruleDepGlobDirsWithPredicate($predicate):
-  .deps | depsGlobDirsWithPredicate($predicate);
-
-def ruleDepGlobPredicates:
-  .deps | depsGlobPredicates;
 
 def ruleHasDepFile($path):
   [ ruleDepFilePaths | select(pathMatches($path)) ] | length > 0;
@@ -138,33 +126,6 @@ def ruleActionsNamed($name):
 def ruleActionRunArgv:
   ruleActionsNamed("run") | .[1:];
 
-def argListContainsSequence($seq):
-  . as $args
-  | ($seq | length) as $n
-  | if $n == 0 then false
-    elif ($args | length) < $n then false
-    else [ range(0; ($args | length) - $n + 1) as $i
-         | $args[$i:($i + $n)] == $seq
-         ] | any
-    end;
-
-def argListHasSuffix($suffix):
-  . as $args
-  | ($suffix | length) as $n
-  | if $n == 0 then false
-    elif ($args | length) < $n then false
-    else $args[(-$n):] == $suffix
-    end;
-
-def ruleHasRunArg($arg):
-  [ ruleActionRunArgv | index($arg) != null ] | any;
-
-def ruleHasRunContaining($seq):
-  [ ruleActionRunArgv | argListContainsSequence($seq) ] | any;
-
-def ruleHasRunSuffix($suffix):
-  [ ruleActionRunArgv | argListHasSuffix($suffix) ] | any;
-
 def ruleActionFlagValues($flag):
   ruleActionRunArgv as $args
   | ($args | length) as $n
@@ -192,12 +153,6 @@ def progMatchingFilter(f):
   | .args
   | {prog : (.prog | basename), process_args, target_files, target_dirs}
   | del(..|nulls);
-
-def slowestCommands($n):
-  [.[] | select(type == "object" and .args.commands != null)
-       | .args.test as $test | .args.commands[] | {test: $test} + .]
-  | sort_by(-.real)
-  | .[:$n];
 
 def rocqArg:
     sub(".*/coq/theories"; "coq/theories")
@@ -429,12 +384,6 @@ def actionRunnerTraceEvents($runner_name):
       }
     end
   ] | sort_by(actionRunnerTraceEventRank, .cat, .name, (.args.prog // ""));
-
-def lastRunnerSpawnPid:
-  [ .[]
-  | select(.cat == "action" and .name == "runner-spawn")
-  | .args.pid
-  ] | last;
 
 def writeFileCountBySuffix($suffix):
   [ .[]

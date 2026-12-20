@@ -1439,13 +1439,6 @@ query_ocaml_merlin_pp() {
   rm -f "$output"
 }
 
-query_ocaml_merlin_sexp() {
-  output=$(mktemp "${TMPDIR:-.}/merlin-output.XXXXXX")
-  query_ocaml_merlin "$@" > "$output"
-  dune internal sexp-pp --format=csexp --compact "$output"
-  rm -f "$output"
-}
-
 make_dir_with_dune() {
   path="$1"
   mkdir -p "$path"
@@ -1467,16 +1460,6 @@ make_dummy_impl() {
   cat >> "$dir/$name.ml" <<- EOF
 	type t = int
 	let f _ = ()
-	EOF
-}
-
-make_lib_impl() {
-  name="$1"
-  implements="$2"
-  make_dir_with_dune "$name" <<- EOF
-	(library
-	  (name $name)
-	  (implements $implements))
 	EOF
 }
 
@@ -1743,26 +1726,6 @@ wait_for_runner_event_count() {
     count=$2
     wait_for_trace_jq_true \
         "include \"dune\"; runnerEventCount(\"$event_name\") >= $count"
-}
-
-runner_spawn_pid() {
-    trace_jq 'include "dune"; lastRunnerSpawnPid // empty'
-}
-
-wait_for_runner_spawn_pid() {
-    iterations=${1:-200}
-    while [ "$iterations" -gt 0 ]
-    do
-        pid=$(runner_spawn_pid)
-        if [ -n "$pid" ] && [ "$pid" != "null" ]
-        then
-            printf '%s\n' "$pid"
-            return 0
-        fi
-        iterations=$((iterations - 1))
-        sleep 0.01
-    done
-    return 124
 }
 
 wait_for_dune_exit_with_timeout () {

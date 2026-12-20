@@ -54,13 +54,10 @@ let watch, collect_events =
   let mutex = Mutex.create () in
   let cond = Condition.create () in
   let inotify =
-    Inotify.create
-      ~mutex
-      ~modify_event_selector:`Closed_writable_fd
-      ~emit_events:(fun file_events ->
-        Mutex.protect mutex (fun () ->
-          Queue.push events file_events;
-          Condition.signal cond))
+    Inotify.create ~emit_events:(fun file_events ->
+      Mutex.protect mutex (fun () ->
+        Queue.push events file_events;
+        Condition.signal cond))
   in
   let watch fn = Inotify.add inotify fn in
   watch beginning_of_test_file;

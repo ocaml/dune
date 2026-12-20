@@ -36,3 +36,23 @@ Declaring the dependency in a directory scope keeps it available:
   $ mkdir sub
   $ cd sub && dune exec --root .. mybin
   from foo
+  $ cd ..
+
+An undeclared package should neither shadow foo's binary nor need a
+readable source for this lookup:
+
+  $ mkdir _other
+  $ (cd _other && make_dune_project_with_package 3.25 other)
+  $ echo '(install (section bin) (files mybin))' > _other/dune
+  $ printf '#!/bin/sh\necho from other\n' > _other/mybin
+  $ chmod +x _other/mybin
+  $ make_lockpkg other <<EOF
+  > (version 0.0.1)
+  > (source (copy "$PWD/_other"))
+  > (dune)
+  > EOF
+  $ dune exec mybin
+  from foo
+  $ rm -r _other
+  $ dune exec mybin
+  from foo

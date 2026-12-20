@@ -43,6 +43,7 @@ module Ext = struct
   module type Spec = sig
     include Spec_base
 
+    val id : (Path.t, Path.Build.t) t Type_eq.Id.t
     val is_dynamic : bool
   end
 

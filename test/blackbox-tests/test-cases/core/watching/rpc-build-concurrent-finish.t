@@ -153,9 +153,10 @@ failure.
   > (rule
   >  (target slow-stop)
   >  (action
-  >   (bash "trap \"touch '$cancelled'; exit 0\" TERM;
-  >          touch '$slow_started';
-  >          while true; do sleep 1; done")))
+  >   (bash "set +e; pid='';
+  >          trap ': > \"$cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
+  >          : > '$slow_started';
+  >          while :; do sleep 1 & pid=\$!; wait \"\$pid\"; done")))
   > EOF
 
   $ start_dune -j 2 --stop-on-first-error

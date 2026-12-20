@@ -69,22 +69,30 @@ let cleanup_other_fds waiters ~except task =
     if not (Fd.equal fd except) then remove_task_from_fd waiters fd task.id)
 ;;
 
+let complete_task fd waiters task res acc =
+  mark_task_filled_locked task;
+  cleanup_other_fds waiters ~except:fd task;
+  Fiber.Fill (task.ivar, res) :: acc
+;;
+
 let drain_until_ready fd waiters queue acc =
   match Queue.pop queue with
   | None -> acc
+  | Some (Task (task, value)) -> complete_task fd waiters task (Ok value) acc
+;;
+
+let rec drain_ready fd waiters q acc =
+  match Queue.pop q with
+  | None -> acc
   | Some (Task (task, value)) ->
-    mark_task_filled_locked task;
-    cleanup_other_fds waiters ~except:fd task;
-    Fiber.Fill (task.ivar, Ok value) :: acc
+    drain_ready fd waiters q (complete_task fd waiters task (Ok value) acc)
 ;;
 
 let rec drain_cancel fd waiters q acc =
   match Queue.pop q with
   | None -> acc
   | Some (Task (task, _)) ->
-    mark_task_filled_locked task;
-    cleanup_other_fds waiters ~except:fd task;
-    drain_cancel fd waiters q (Fiber.Fill (task.ivar, Error `Cancelled) :: acc)
+    drain_cancel fd waiters q (complete_task fd waiters task (Error `Cancelled) acc)
 ;;
 
 let maybe_cancel table fd acc =
@@ -131,10 +139,12 @@ let service_waiters waiters fd fills =
     fills
 ;;
 
-let rec service_all_waiters waiters fd fills =
+let service_all_waiters waiters fd fills =
   match Table.find waiters fd with
   | None -> fills
-  | Some _ -> service_all_waiters waiters fd (service_waiters waiters fd fills)
+  | Some q ->
+    Table.remove waiters fd;
+    drain_ready fd waiters q fills
 ;;
 
 let service_ready_watchers_locked t loop fills =

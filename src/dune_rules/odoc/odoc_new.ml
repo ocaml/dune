@@ -316,8 +316,6 @@ module Classify = struct
      a [Modules.t] value - or there exists one (or more!) libraries within
      the directory that don't satisfy this, and these are labelled
      fallback directories. *)
-  exception Fallback
-
   (* The fallback is simply a map of subdirectory to list of libraries
      found in that subdir. This is the value returned by [libs_of_local_dir] *)
   type fallback = { libs : Lib.t Lib_name.Map.t }
@@ -350,31 +348,21 @@ module Classify = struct
       Log.warn
         "classify_local_dir: No lib at this location"
         [ "location", Dune_package.External_location.to_dyn location ];
-      Memo.return Nothing
+      Nothing
     | Some libs ->
-      (try
-         let pkg, lib =
-           match Lib_name.Map.values libs with
-           | [ (dlib, lib) ] ->
-             let info = Dune_package.Lib.info dlib in
-             let pkg = Lib_name.package_name (Lib_info.name info) in
-             (match
-                let for_ =
-                  Compilation_mode.Set.of_lib_mode_set (Lib_info.modes info)
-                  |> Compilation_mode.Set.for_merlin
-                in
-                let mods_opt = Lib_info.modules ~for_ info in
-                mods_opt, Lib_info.entry_modules info ~for_
-              with
-              | External (Some _), External (Ok _) -> pkg, lib
-              | _ -> raise Fallback)
-           | _ -> raise Fallback
+      let fallback () = Fallback { libs = Lib_name.Map.map libs ~f:snd } in
+      (match Lib_name.Map.values libs with
+       | [ (dlib, lib) ] ->
+         let info = Dune_package.Lib.info dlib in
+         let pkg = Lib_name.package_name (Lib_info.name info) in
+         let for_ =
+           Compilation_mode.Set.of_lib_mode_set (Lib_info.modes info)
+           |> Compilation_mode.Set.for_merlin
          in
-         Memo.return (Dune_with_modules (pkg, lib))
-       with
-       | Fallback ->
-         let libs = Lib_name.Map.map libs ~f:snd in
-         Memo.return (Fallback { libs }))
+         (match Lib_info.modules ~for_ info, Lib_info.entry_modules info ~for_ with
+          | External (Some _), External (Ok _) -> Dune_with_modules (pkg, lib)
+          | _ -> fallback ())
+       | _ -> fallback ())
   ;;
 end
 
@@ -532,7 +520,7 @@ module Valid = struct
                [ "lib", Dyn.string (Lib.name lib |> Lib_name.to_string) ];
              Memo.return cats
            | Some location ->
-             let* classification = Classify.classify_location maps location in
+             let classification = Classify.classify_location maps location in
              let f (old : Classify.local_dir_type option) =
                match old with
                | None -> Some classification
@@ -925,11 +913,7 @@ let compile_mld sctx a ~parent_opt ~quiet ~is_index ~children =
     in
     let doc_dir = Path.Build.parent_exn (Artifact.odoc_file a) in
     let odoc_input = Artifact.source_file a in
-    let parent_args =
-      match parent_opt with
-      | None -> []
-      | _ -> parent_args parent_opt
-    in
+    let parent_args = parent_args parent_opt in
     let child_args =
       let child_args =
         List.fold_left children ~init:[] ~f:(fun args child ->

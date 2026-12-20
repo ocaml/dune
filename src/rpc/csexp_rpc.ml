@@ -164,7 +164,17 @@ module Session = struct
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
       let lexer = Lexer.create () in
-      let buf = Buffer.create 16 in
+      let buf = ref None in
+      let get_buf () =
+        match !buf with
+        | Some b ->
+          Buffer.clear b;
+          b
+        | None ->
+          let b = Buffer.create 64 in
+          buf := Some b;
+          b
+      in
       let eof parser =
         match parser with
         | Stack.Empty ->
@@ -209,17 +219,31 @@ module Session = struct
           (match Lexer.feed lexer char with
            | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
            | Atom n ->
-             Buffer.clear buf;
-             atom parser n
+             if Io_buffer.length in_buf >= n
+             then (
+               let atom =
+                 Bytes.sub_string
+                   (Io_buffer.bytes in_buf)
+                   ~pos:(Io_buffer.pos in_buf)
+                   ~len:n
+               in
+               Io_buffer.read in_buf n;
+               match Stack.add_atom atom parser with
+               | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
+               | parser -> read parser)
+             else (
+               let b = get_buf () in
+               let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
+               atom parser b (n - n'))
            | (Lparen | Rparen | Await) as token ->
              (match Stack.add_token token parser with
               | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
               | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
               | parser -> read parser))
-      and atom parser n =
+      and atom parser b n =
         if n = 0
         then (
-          let atom = Buffer.contents buf in
+          let atom = Buffer.contents b in
           match Stack.add_atom atom parser with
           | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
           | parser -> read parser)
@@ -231,8 +255,8 @@ module Session = struct
             Fiber.return
               (Error (Csexp.Parser.Parse_error Csexp.Parser.premature_end_of_input))
           | Ok `Continue ->
-            let n' = Io_buffer.read_into_buffer in_buf buf ~max_len:n in
-            atom parser (n - n')
+            let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
+            atom parser b (n - n')
       in
       Fiber.Mutex.with_lock read_mutex ~f:(fun () ->
         let* res = if is_closed t then Fiber.return (Ok None) else read Stack.Empty in

@@ -245,11 +245,15 @@ let cm_action
       ~force_write_cmi
       ~precompiled_cmi
       ~cm_kind
-      ~compiler
+      ~(compiler : Action.Prog.t Action_builder.t)
       ~rule_dir
-      { Cm_files.src; dst; obj = _; cmt; cms }
+      files
       m
   =
+  let open Action_builder.O in
+  (* Construct the compiler action only when the rule is evaluated. *)
+  let* compiler = compiler in
+  let { Cm_files.src; dst; obj = _; cmt; cms } = files in
   let sctx = Compilation_context.super_context cctx in
   let dir = Compilation_context.dir cctx in
   let obj_dir = Compilation_context.obj_dir cctx in
@@ -333,8 +337,7 @@ let cm_action
     match cm_kind with
     | Ocaml _ -> Command.Args.dyn flags
     | Melange cm_kind ->
-      (let open Action_builder.O in
-       let* flags = flags in
+      (let* flags = flags in
        let+ stdlib_deps =
          if List.mem flags "-nostdlib" ~equal:String.equal
          then Action_builder.return Dep.Set.empty
@@ -363,7 +366,6 @@ let cm_action
     Obj_dir.all_obj_dirs obj_dir ~mode
     |> List.concat_map ~f:(fun p -> [ Command.Args.A "-I"; Path (Path.build p) ])
   in
-  let open Action_builder.O in
   other_cm_files
   >>> Command.run'
         ~dir:(Path.build (Context.build_dir ctx))
@@ -406,18 +408,16 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
   let sctx = Compilation_context.super_context cctx in
   let dir = Compilation_context.dir cctx in
   let obj_dir = Compilation_context.obj_dir cctx in
-  let ocaml = Compilation_context.ocaml cctx in
-  let* compiler =
+  let compiler =
     match Lib_mode.of_cm_kind cm_kind with
     | Melange ->
       let loc = Compilation_context.loc cctx in
-      let+ melc = Melange_binary.melc sctx ~loc ~dir in
-      Some melc
+      Some (Action_builder.of_memo (Melange_binary.melc sctx ~loc ~dir))
     | Ocaml mode ->
-      Memo.return
-        (match Ocaml_toolchain.compiler ocaml mode with
-         | Ok _ as compiler -> Some compiler
-         | Error _ -> None)
+      let ocaml = Compilation_context.ocaml cctx in
+      (match Ocaml_toolchain.compiler ocaml mode with
+       | Ok _ as compiler -> Some (Action_builder.return compiler)
+       | Error _ -> None)
   in
   match compiler, Module.file m ~ml_kind:(Lib_mode.Cm_kind.source cm_kind) with
   | None, _ | _, None -> Memo.return ()
@@ -448,30 +448,15 @@ let build_cm cctx ~force_write_cmi ~precompiled_cmi ~cm_kind (m : Module.t) =
       else Context.build_dir (Super_context.context sctx)
     in
     let build =
-      match cm_kind with
-      | Ocaml _ ->
-        let open Action_builder.O in
-        (* Construct the compiler action only when the rule is evaluated. *)
-        let* () = Action_builder.return () in
-        cm_action
-          cctx
-          ~force_write_cmi
-          ~precompiled_cmi
-          ~cm_kind
-          ~compiler
-          ~rule_dir
-          files
-          m
-      | Melange _ ->
-        cm_action
-          cctx
-          ~force_write_cmi
-          ~precompiled_cmi
-          ~cm_kind
-          ~compiler
-          ~rule_dir
-          files
-          m
+      cm_action
+        cctx
+        ~force_write_cmi
+        ~precompiled_cmi
+        ~cm_kind
+        ~compiler
+        ~rule_dir
+        files
+        m
     in
     let file_targets = Cm_files.targets ~obj_dir ~cm_kind ~declare_cmi m files in
     let can_go_in_shared_cache = cm_kind_can_go_in_shared_cache cm_kind in

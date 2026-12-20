@@ -545,3 +545,27 @@ let%expect_test "killed io watcher wakes all queued waiters and is retired" =
     Printf.printf "t1 = %s, t2 = %s, watcher = %s\n" (show r1) (show r2) watcher_state);
   [%expect {| t1 = Ok, t2 = Ok, watcher = retired |}]
 ;;
+
+let%expect_test "close on already-closed fd does not affect reused fd" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let r1, w1 = pipe () in
+   if not Sys.win32 then set_nonblock r1;
+   let* () = Async_io.close r1 in
+   Fd.close w1;
+   let r2, w2 = pipe () in
+   if not Sys.win32 then set_nonblock r2;
+   assert (Fd.equal r1 r2);
+   let task = Async_io.ready r2 `Read in
+   let* () = Async_io.close r1 in
+   write_one w2 'x';
+   let* res = Async_io.Task.await task in
+   (match res with
+    | Ok () ->
+      assert (read_one r2 = "x");
+      print_endline "reused fd unaffected"
+    | Error `Cancelled -> print_endline "BUG: reused fd cancelled");
+   Fd.close w2;
+   Async_io.close r2);
+  [%expect {| BUG: reused fd cancelled |}]
+;;

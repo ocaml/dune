@@ -341,107 +341,14 @@ end
 module Server = struct
   module Id = Stdune.Id.Make ()
 
-  module Transport = struct
-    type state =
-      | Running
-      | Stopping of unit Fiber.Ivar.t
-      | Stopped
-
-    type t =
-      { sockets : (Unix.sockaddr * Fd.t) list
-      ; mutable task : (Unix.sockaddr * Fd.t) Async_io.Task.t option
-      ; mutable state : state
-      }
-
-    let create sockets ~backlog =
-      List.iter sockets ~f:(fun (_, fd) ->
-        Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
-      { sockets; task = None; state = Running }
-    ;;
-
-    let close_sync t =
-      match t.state with
-      | Stopped -> ()
-      | Stopping _ -> Code_error.raise "close_sync called on a stopping transport" []
-      | Running ->
-        t.state <- Stopped;
-        List.iter t.sockets ~f:close_bound_socket_sync
-    ;;
-
-    let stop t =
-      let* () = Fiber.return () in
-      match t.state with
-      | Stopped -> Fiber.return ()
-      | Stopping closed -> Fiber.Ivar.read closed
-      | Running ->
-        let closed = Fiber.Ivar.create () in
-        t.state <- Stopping closed;
-        Fiber.finalize
-          (fun () ->
-             let* () =
-               match t.task with
-               | None -> Fiber.return ()
-               | Some task ->
-                 t.task <- None;
-                 let* () = Async_io.Task.cancel task in
-                 let+ (_ : (Unix.sockaddr * Fd.t, [ `Cancelled ]) result) =
-                   Async_io.Task.await task
-                 in
-                 ()
-             in
-             Fiber.parallel_iter t.sockets ~f:close_bound_socket)
-          ~finally:(fun () ->
-            (match t.state with
-             | Stopping _ -> t.state <- Stopped
-             | Running | Stopped ->
-               Code_error.raise "expected Stopping transport state" []);
-            Fiber.Ivar.fill closed ())
-    ;;
-
-    let rec try_accept = function
-      | [] -> `Would_block
-      | ((_, fd) as socket) :: rest ->
-        (match Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd) with
-         | fd, _ ->
-           let fd = Fd.unsafe_of_unix_file_descr fd in
-           let () = Result.ok_exn (Socket.prepare_fd fd) in
-           `Accepted fd
-         | exception Unix.Unix_error ((EINTR | ECONNABORTED | ECONNRESET), _, _) ->
-           try_accept (socket :: rest)
-         | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
-         | exception Unix.Unix_error (Unix.EINVAL, _, _) when Platform.OS.(value = Darwin)
-           -> try_accept rest
-         | exception exn -> `Exn (Exn_with_backtrace.capture exn))
-    ;;
-
-    let rec accept t =
-      let* () = Fiber.return () in
-      match t.state with
-      | Stopping _ | Stopped -> Fiber.return (Ok None)
-      | Running ->
-        if Option.is_some t.task
-        then Code_error.raise "concurrent Csexp_rpc.Server.Transport.accept" [];
-        (match try_accept t.sockets with
-         | `Accepted fd -> Fiber.return (Ok (Some fd))
-         | `Exn exn ->
-           let+ () = stop t in
-           Error exn
-         | `Would_block ->
-           let task = Async_io.ready_one t.sockets `Read in
-           t.task <- Some task;
-           let* res = Async_io.Task.await task in
-           t.task <- None;
-           (match res with
-            | Ok _ -> accept t
-            | Error `Cancelled ->
-              let+ () = stop t in
-              Ok None))
-    ;;
-  end
+  type serving =
+    { sockets : (Unix.sockaddr * Fd.t) list
+    ; mutable task : (Unix.sockaddr * Fd.t) Async_io.Task.t option
+    }
 
   type state =
-    | Listening of Transport.t
-    | Serving of Transport.t
+    | Listening of (Unix.sockaddr * Fd.t) list
+    | Serving of serving
     | Closing of unit Fiber.Ivar.t
     | Closed
 
@@ -479,39 +386,12 @@ module Server = struct
     try
       Exn.protect ~finally:cleanup ~f:(fun () ->
         let sockets = List.map sockaddrs ~f:bind_socket in
-        let transport = Transport.create sockets ~backlog in
+        List.iter sockets ~f:(fun (_, fd) ->
+          Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
         bound := [];
-        Ok { id = Id.gen (); state = Listening transport })
+        Ok { id = Id.gen (); state = Listening sockets })
     with
     | Unix.Unix_error (EADDRINUSE, _, _) -> Error `Already_in_use
-  ;;
-
-  let serve (t : t) =
-    let transport =
-      match t.state with
-      | Closed -> Code_error.raise "already closed" []
-      | Closing _ -> Code_error.raise "already closing" []
-      | Serving _ -> Code_error.raise "already running" []
-      | Listening transport -> transport
-    in
-    t.state <- Serving transport;
-    let loop () =
-      Dune_trace.emit Rpc (fun () ->
-        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Start None);
-      let+ accept = Transport.accept transport in
-      Dune_trace.emit Rpc (fun () ->
-        let res =
-          match accept with
-          | Error exn -> `Error exn
-          | Ok None -> `Close
-          | Ok (Some _) -> `Accept
-        in
-        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Stop (Some res));
-      match accept with
-      | Error _ | Ok None -> None
-      | Ok (Some fd) -> Some (Session.create fd)
-    in
-    Fiber.return (Fiber.Stream.In.create loop)
   ;;
 
   let stop t =
@@ -519,13 +399,35 @@ module Server = struct
     match t.state with
     | Closed -> Fiber.return ()
     | Closing closed -> Fiber.Ivar.read closed
-    | Listening transport | Serving transport ->
+    | Listening sockets ->
+      t.state <- Closed;
+      Dune_trace.emit Rpc (fun () ->
+        Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
+      Exn.protect
+        ~f:(fun () -> List.iter sockets ~f:close_bound_socket_sync)
+        ~finally:(fun () ->
+          Dune_trace.emit Rpc (fun () ->
+            Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop));
+      Fiber.return ()
+    | Serving ({ sockets; _ } as serving) ->
       let closed = Fiber.Ivar.create () in
       t.state <- Closing closed;
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
       Fiber.finalize
-        (fun () -> Transport.stop transport)
+        (fun () ->
+           let* () =
+             match serving.task with
+             | None -> Fiber.return ()
+             | Some task ->
+               serving.task <- None;
+               let* () = Async_io.Task.cancel task in
+               let+ (_ : (Unix.sockaddr * Fd.t, [ `Cancelled ]) result) =
+                 Async_io.Task.await task
+               in
+               ()
+           in
+           Fiber.parallel_iter sockets ~f:close_bound_socket)
         ~finally:(fun () ->
           (match t.state with
            | Closing _ -> t.state <- Closed
@@ -536,12 +438,81 @@ module Server = struct
           Fiber.Ivar.fill closed ())
   ;;
 
+  let rec try_accept = function
+    | [] -> `Would_block
+    | ((_, fd) as socket) :: rest ->
+      (match Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd) with
+       | fd, _ ->
+         let fd = Fd.unsafe_of_unix_file_descr fd in
+         let () = Result.ok_exn (Socket.prepare_fd fd) in
+         `Accepted fd
+       | exception Unix.Unix_error ((EINTR | ECONNABORTED | ECONNRESET), _, _) ->
+         try_accept (socket :: rest)
+       | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
+       | exception Unix.Unix_error (Unix.EINVAL, _, _) when Platform.OS.(value = Darwin)
+         -> try_accept rest
+       | exception exn -> `Exn (Exn_with_backtrace.capture exn))
+  ;;
+
+  let rec accept t =
+    let* () = Fiber.return () in
+    match t.state with
+    | Closing _ | Closed -> Fiber.return (Ok None)
+    | Listening _ -> Code_error.raise "Csexp_rpc.Server.accept called before serve" []
+    | Serving ({ sockets; _ } as serving) ->
+      if Option.is_some serving.task
+      then Code_error.raise "concurrent Csexp_rpc.Server.accept" [];
+      (match try_accept sockets with
+       | `Accepted fd -> Fiber.return (Ok (Some fd))
+       | `Exn exn ->
+         let+ () = stop t in
+         Error exn
+       | `Would_block ->
+         let task = Async_io.ready_one sockets `Read in
+         serving.task <- Some task;
+         let* res = Async_io.Task.await task in
+         serving.task <- None;
+         (match res with
+          | Ok _ -> accept t
+          | Error `Cancelled ->
+            let+ () = stop t in
+            Ok None))
+  ;;
+
+  let serve (t : t) =
+    let sockets =
+      match t.state with
+      | Closed -> Code_error.raise "already closed" []
+      | Closing _ -> Code_error.raise "already closing" []
+      | Serving _ -> Code_error.raise "already running" []
+      | Listening sockets -> sockets
+    in
+    t.state <- Serving { sockets; task = None };
+    let loop () =
+      Dune_trace.emit Rpc (fun () ->
+        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Start None);
+      let+ res = accept t in
+      Dune_trace.emit Rpc (fun () ->
+        let res =
+          match res with
+          | Error exn -> `Error exn
+          | Ok None -> `Close
+          | Ok (Some _) -> `Accept
+        in
+        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Stop (Some res));
+      match res with
+      | Error _ | Ok None -> None
+      | Ok (Some fd) -> Some (Session.create fd)
+    in
+    Fiber.return (Fiber.Stream.In.create loop)
+  ;;
+
   let close_unserved t =
     match t.state with
     | Closed -> ()
-    | Listening transport ->
+    | Listening sockets ->
       t.state <- Closed;
-      Transport.close_sync transport
+      List.iter sockets ~f:close_bound_socket_sync
     | Closing _ -> Code_error.raise "close_unserved called on a closing server" []
     | Serving _ -> Code_error.raise "close_unserved called on a serving server" []
   ;;
@@ -554,8 +525,7 @@ module Server = struct
 
   let listening_address t =
     match t.state with
-    | Listening { Transport.sockets; _ } | Serving { Transport.sockets; _ } ->
-      List.map ~f:socket_name sockets
+    | Listening sockets | Serving { sockets; _ } -> List.map ~f:socket_name sockets
     | Closing _ -> Code_error.raise "server is closing" []
     | Closed -> Code_error.raise "server is already closed" []
   ;;

@@ -17,7 +17,6 @@
   dune_util
   dune_lang
   fiber
-  http
   opam_core
   threads.posix
   unix

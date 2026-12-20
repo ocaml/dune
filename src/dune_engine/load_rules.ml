@@ -181,7 +181,7 @@ let report_rule_conflict fn (rule' : Loaded.File_target.t) (rule : Loaded.File_t
 
 let remove_subdir_if_stale ~dir ~subdirs_to_keep fn =
   if not (Subdir_set.mem subdirs_to_keep fn)
-  then Rule_cache.Workspace_local.delete_subtree (Path.Build.relative_fname dir fn)
+  then Rule_cache.delete_subtree (Path.Build.relative_fname dir fn)
 ;;
 
 let readdir_build_dir_for_cleanup dir =
@@ -212,7 +212,7 @@ let remove_old_artifacts
       | Unix.S_DIR -> remove_subdir_if_stale ~dir ~subdirs_to_keep fn
       | _ ->
         let path = Path.Build.relative_fname dir fn in
-        let () = Rule_cache.Workspace_local.remove_target path in
+        let () = Rule_cache.remove_target path in
         Fpath.unlink_exn (Path.Build.to_string path)))
 ;;
 

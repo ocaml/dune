@@ -27,8 +27,8 @@ let command =
       Path.rm_rf ~chmod:true Path.build_dir
     | paths ->
       let remove_build_path path =
-        Dune_engine.Rule_cache.Workspace_local.remove_target path;
-        Dune_engine.Rule_cache.Workspace_local.delete_subtree path
+        Dune_engine.Rule_cache.remove_target path;
+        Dune_engine.Rule_cache.delete_subtree path
       in
       (* Paths already inside the build directory are removed as is. Source paths
          (including the project root) are resolved against every build context,

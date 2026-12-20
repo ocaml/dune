@@ -93,13 +93,6 @@ let lock_dir_encode_decode_round_trip_test ?commit ~lock_dir_path ~lock_dir () =
   print_endline (dyn_lock_dir |> Dyn.to_string)
 ;;
 
-let run thunk =
-  let config : Scheduler.Config.t =
-    { concurrency = 1; print_ctrl_c_warning = false; watch_exclusions = [] }
-  in
-  Scheduler.Run.go config thunk
-;;
-
 let%expect_test "encode/decode round trip test for lockdir with no deps" =
   lock_dir_encode_decode_round_trip_test
     ~lock_dir_path:"empty_lock_dir"
@@ -474,7 +467,7 @@ let%expect_test "encode/decode round trip test with locked repo revision" =
   let open Fiber.O in
   let module Action = Dune_lang.Action in
   let module String_with_vars = Dune_lang.String_with_vars in
-  run (fun () ->
+  Git_test_utils.run (fun () ->
     let cwd = Path.External.cwd () |> Path.external_ in
     let other_dir = Path.relative cwd "random-git-repo" in
     let+ git_hash = Git_test_utils.create_repo_at other_dir in

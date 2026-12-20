@@ -1,5 +1,4 @@
 open Stdune
-module Console = Console
 
 let () = Dune_tests_common.init ()
 

@@ -1,7 +1,6 @@
 include Stdune
 include Dune_vcs
 include Dune_scheduler
-module Console = Console
 module Digest = Dune_digest
 
 include struct
@@ -25,8 +24,6 @@ end
 
 include struct
   open Dune_util
-  module Execution_env = Execution_env
-  module Log = Log
   module Persistent = Persistent
   module Stringlike = Stringlike
 
@@ -48,7 +45,6 @@ include struct
   module Build_config = Build_config
   module Fs_memo = Fs_memo
   module Sandbox_config = Sandbox_config
-  module Sandbox_mode = Sandbox_mode
   module Action = Action
   module Action_ext = Action_ext
   module Action_plugin = Action_plugin
@@ -149,7 +145,6 @@ end
 
 include Dune_engine.No_io
 
-let phys_equal x y = x == y
 let ( == ) = `Use_phys_equal
 
 (** Controls whether we use background threads in the dune rules *)

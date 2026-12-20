@@ -135,6 +135,7 @@ include Either
 
 external reraise : exn -> _ = "%reraise"
 
+let phys_equal = Stdlib.( == )
 let compare _ _ = `Use_Poly_compare
 
 (* The following types are re-exported here so that they are always available in

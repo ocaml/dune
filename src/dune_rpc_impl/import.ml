@@ -1,5 +1,4 @@
 include Stdune
-module Console = Console
 module Dune_rpc = Dune_rpc.Private
 include Dune_scheduler
 

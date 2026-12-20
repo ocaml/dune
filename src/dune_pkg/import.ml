@@ -23,7 +23,6 @@ end
 include struct
   open Dune_engine
   module Process = Process
-  module Display = Display
 end
 
 module OpamUrl = OpamUrl0

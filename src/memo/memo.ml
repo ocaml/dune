@@ -11,7 +11,6 @@ end
 
 module Spec = Spec
 open Fiber.O
-module Console = Console
 module Event = Spec.Event
 include Fiber
 

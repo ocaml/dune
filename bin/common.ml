@@ -1,13 +1,10 @@
 open Stdune
 open Dune_config_file
 open Dune_scheduler
-module Console = Console
 module Profile = Dune_lang.Profile
 
 open struct
   open Dune_util
-  module Execution_env = Execution_env
-  module Log = Log
   module Report_error = Report_error
 end
 

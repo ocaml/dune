@@ -1,7 +1,6 @@
 module Metrics0 = Metrics
 open! Import
 module Metrics = Metrics0
-module Console = Console
 module Event = Spec.Event
 include Fiber
 open Fiber.O

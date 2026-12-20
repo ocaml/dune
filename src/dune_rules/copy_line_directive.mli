@@ -5,6 +5,7 @@ module DB : sig
     :  Action.Full.t Action_builder.With_targets.t
     -> Action.Full.t Action_builder.With_targets.t
 
+  val flush : success:bool -> unit
   val load_destinations : unit -> Path.Build.t list Path.Build.Map.t
 end
 

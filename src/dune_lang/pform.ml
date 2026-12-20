@@ -142,60 +142,58 @@ module Var = struct
 
   let compare : t -> t -> Ordering.t = Poly.compare
 
-  let to_dyn = function
-    | User_var v -> Dyn.Variant ("User_var", [ String v ])
-    | t ->
-      let open Dyn in
-      (match t with
-       | User_var _ -> assert false
-       | Nothing -> variant "Nothing" []
-       | Project_root -> variant "Project_root" []
-       | Workspace_root -> variant "Workspace_root" []
-       | First_dep -> variant "First_dep" []
-       | Deps -> variant "Deps" []
-       | Targets -> variant "Targets" []
-       | Target -> variant "Target" []
-       | Cc -> variant "Cc" []
-       | Cxx -> variant "Cxx" []
-       | Ccomp_type -> variant "Ccomp_type" []
-       | Cpp -> variant "Cpp" []
-       | Pa_cpp -> variant "Pa_cpp" []
-       | Make -> variant "Make" []
-       | Ocaml_version -> variant "Ocaml_version" []
-       | Ocaml -> variant "Ocaml" []
-       | Ocamlc -> variant "Ocamlc" []
-       | Ocamlopt -> variant "Ocamlopt" []
-       | Ocaml_bin_dir -> variant "Ocaml_bin_dir" []
-       | Ocaml_stdlib_dir -> variant "Ocaml_stdlib_dir" []
-       | Dev_null -> variant "Dev_null" []
-       | Ext_obj -> variant "Ext_obj" []
-       | Ext_asm -> variant "Ext_asm" []
-       | Ext_lib -> variant "Ext_lib" []
-       | Ext_dll -> variant "Ext_dll" []
-       | Ext_exe -> variant "Ext_exe" []
-       | Ext_plugin -> variant "Ext_plugin" []
-       | Profile -> variant "Profile" []
-       | Context_name -> variant "Context_name" []
-       | Os_type -> variant "Os_type" []
-       | Architecture -> variant "Architecture" []
-       | Arch_sixtyfour -> variant "Arch_sixtyfour" []
-       | System -> variant "System" []
-       | Model -> variant "Model" []
-       | Ignoring_promoted_rules -> variant "Ignoring_promoted_rules" []
-       | Input_file -> variant "Input_file" []
-       | Library_name -> variant "Library_name" []
-       | Partition -> variant "Partition" []
-       | Impl_files -> variant "Impl_files" []
-       | Intf_files -> variant "Intf_files" []
-       | Test -> variant "Test" []
-       | Corrected_suffix -> variant "Corrected_suffix" []
-       | Inline_tests -> variant "Inline_tests" []
-       | Toolchain -> variant "Toolchain" []
-       | Os os -> Os.to_dyn os
-       | Pkg pkg -> Pkg.to_dyn pkg
-       | Oxcaml_supported -> variant "Oxcaml_supported" []
-       | Dune_warnings -> variant "Dune_warnings" []
-       | Git_sha -> variant "Git_sha" [])
+  let to_dyn =
+    let open Dyn in
+    function
+    | User_var v -> variant "User_var" [ string v ]
+    | Nothing -> variant "Nothing" []
+    | Project_root -> variant "Project_root" []
+    | Workspace_root -> variant "Workspace_root" []
+    | First_dep -> variant "First_dep" []
+    | Deps -> variant "Deps" []
+    | Targets -> variant "Targets" []
+    | Target -> variant "Target" []
+    | Cc -> variant "Cc" []
+    | Cxx -> variant "Cxx" []
+    | Ccomp_type -> variant "Ccomp_type" []
+    | Cpp -> variant "Cpp" []
+    | Pa_cpp -> variant "Pa_cpp" []
+    | Make -> variant "Make" []
+    | Ocaml_version -> variant "Ocaml_version" []
+    | Ocaml -> variant "Ocaml" []
+    | Ocamlc -> variant "Ocamlc" []
+    | Ocamlopt -> variant "Ocamlopt" []
+    | Ocaml_bin_dir -> variant "Ocaml_bin_dir" []
+    | Ocaml_stdlib_dir -> variant "Ocaml_stdlib_dir" []
+    | Dev_null -> variant "Dev_null" []
+    | Ext_obj -> variant "Ext_obj" []
+    | Ext_asm -> variant "Ext_asm" []
+    | Ext_lib -> variant "Ext_lib" []
+    | Ext_dll -> variant "Ext_dll" []
+    | Ext_exe -> variant "Ext_exe" []
+    | Ext_plugin -> variant "Ext_plugin" []
+    | Profile -> variant "Profile" []
+    | Context_name -> variant "Context_name" []
+    | Os_type -> variant "Os_type" []
+    | Architecture -> variant "Architecture" []
+    | Arch_sixtyfour -> variant "Arch_sixtyfour" []
+    | System -> variant "System" []
+    | Model -> variant "Model" []
+    | Ignoring_promoted_rules -> variant "Ignoring_promoted_rules" []
+    | Input_file -> variant "Input_file" []
+    | Library_name -> variant "Library_name" []
+    | Partition -> variant "Partition" []
+    | Impl_files -> variant "Impl_files" []
+    | Intf_files -> variant "Intf_files" []
+    | Test -> variant "Test" []
+    | Corrected_suffix -> variant "Corrected_suffix" []
+    | Inline_tests -> variant "Inline_tests" []
+    | Toolchain -> variant "Toolchain" []
+    | Os os -> Os.to_dyn os
+    | Pkg pkg -> Pkg.to_dyn pkg
+    | Oxcaml_supported -> variant "Oxcaml_supported" []
+    | Dune_warnings -> variant "Dune_warnings" []
+    | Git_sha -> variant "Git_sha" []
   ;;
 
   let of_opam_global_variable_name name =
@@ -640,7 +638,6 @@ module Env = struct
 
   type t =
     { extensions : Syntax.Version.t Syntax.Map.t
-    ; syntax_lang : Syntax.t
     ; syntax_version : Syntax.Version.t
     ; vars : Var.t map
     ; macros : Macro.t map
@@ -681,7 +678,6 @@ module Env = struct
     fun syntax_lang syntax_version ->
       { vars
       ; macros
-      ; syntax_lang
       ; syntax_version
       ; extensions = Syntax.Map.singleton syntax_lang syntax_version
       }
@@ -736,24 +732,23 @@ module Env = struct
          @ List.map ~f:artifact Artifact.all)
     in
     let vars =
-      let lowercased : (string * Var.t With_versioning_info.t) list =
-        [ "cpp", No_info Cpp
-        ; "pa_cpp", No_info Pa_cpp
-        ; "ocaml", No_info Ocaml
-        ; "ocamlc", No_info Ocamlc
-        ; "ocamlopt", No_info Ocamlopt
-        ; "arch_sixtyfour", No_info Arch_sixtyfour
-        ; "make", No_info Make
-        ; "cc", No_info Cc
-        ; "cxx", No_info Cxx
+      let lowercased =
+        [ "cpp", Var.Cpp
+        ; "pa_cpp", Pa_cpp
+        ; "ocaml", Ocaml
+        ; "ocamlc", Ocamlc
+        ; "ocamlopt", Ocamlopt
+        ; "arch_sixtyfour", Arch_sixtyfour
+        ; "make", Make
+        ; "cc", Cc
+        ; "cxx", Cxx
         ]
       in
       let uppercased =
         List.map lowercased ~f:(fun (k, v) ->
-          match v with
-          | No_info v -> String.uppercase k, renamed_in v ~new_name:k ~version:(1, 0)
-          | _ -> assert false)
+          String.uppercase k, renamed_in v ~new_name:k ~version:(1, 0))
       in
+      let lowercased = List.map lowercased ~f:(fun (k, v) -> k, No_info v) in
       let other : (string * Var.t With_versioning_info.t) list =
         [ "targets", since ~version:(1, 0) Var.Targets
         ; "target", since ~version:(1, 11) Var.Target
@@ -819,7 +814,7 @@ module Env = struct
       let extensions =
         Syntax.Map.of_list_exn ((Stanza.syntax, syntax_version) :: extensions)
       in
-      { syntax_version; syntax_lang = Stanza.syntax; vars; macros; extensions }
+      { syntax_version; vars; macros; extensions }
   ;;
 
   let package_enabled_if =
@@ -830,7 +825,6 @@ module Env = struct
     in
     fun ~stanza:syntax_version ->
       { syntax_version
-      ; syntax_lang = Stanza.syntax
       ; vars
       ; macros = String.Map.empty
       ; extensions = Syntax.Map.singleton Stanza.syntax syntax_version
@@ -917,7 +911,7 @@ module Env = struct
       Macro { macro = unsafe_parse_without_checking_version t.macros pform; payload }
   ;;
 
-  let to_dyn { syntax_lang = _; syntax_version = _; extensions; vars; macros } =
+  let to_dyn { syntax_version = _; extensions; vars; macros } =
     let open Dyn in
     record
       [ "extensions", Syntax.Map.to_dyn Syntax.Version.to_dyn extensions
@@ -932,13 +926,5 @@ module Env = struct
         List.fold_left vars ~init:t.vars ~f:(fun vars var ->
           String.Map.set vars var (No_info (Var.User_var var)))
     }
-  ;;
-
-  let all_known { vars; macros; extensions = _; syntax_version = _; syntax_lang = _ } =
-    String.Map.union
-      (String.Map.map vars ~f:(fun x -> Var (With_versioning_info.get_data x)))
-      (String.Map.map macros ~f:(fun x ->
-         Macro { macro = With_versioning_info.get_data x; payload = Payload.of_string "" }))
-      ~f:(fun _ _ _ -> assert false)
   ;;
 end

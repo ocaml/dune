@@ -219,10 +219,6 @@ module Env : sig
       manually *)
   val unsafe_parse_without_checking_version : t -> Template.Pform.t -> pform
 
-  (** The set of all variables and macros known, including deleted ones. Macros
-      are returned with an empty payload. *)
-  val all_known : t -> pform String.Map.t
-
   val syntax_version : t -> Syntax.Version.t
 
   (** Introduce the renaming "<" -> "input-file". In [initial], "<" is marked as

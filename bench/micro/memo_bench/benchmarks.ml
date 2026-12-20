@@ -56,7 +56,7 @@ module Var = struct
   let peek t = !(t.value)
 end
 
-let incr v = Var.set v (Var.peek v)
+let incr v = Var.set v (Var.peek v + 1)
 
 module Case = struct
   (* The first [unit] it to delay the creation of functions until benchmarking

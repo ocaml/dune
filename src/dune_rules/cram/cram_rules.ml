@@ -297,7 +297,7 @@ let spec_for_test ~stanzas ~dune_version test =
           in
           let runtest_alias =
             match stanza.runtest_alias with
-            | None -> None
+            | None -> runtest_alias
             | Some (loc, set) ->
               (match runtest_alias with
                | None -> Some (loc, expander, set)

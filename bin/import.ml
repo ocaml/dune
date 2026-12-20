@@ -59,7 +59,6 @@ include struct
 end
 
 module Digest = Dune_digest
-module Console = Console
 
 include struct
   open Dune_lang

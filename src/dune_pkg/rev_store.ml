@@ -2,7 +2,6 @@ open Stdune
 open Dune_vcs
 module Process = Dune_engine.Process
 open Dune_scheduler
-module Console = Console
 open Fiber.O
 
 module Object : sig

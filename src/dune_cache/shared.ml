@@ -126,7 +126,7 @@ let link_even_if_there_are_too_many_links_already ~src ~dst =
         (* This replaces [src], which has too many links already, with a fresh
            copy we've just created in the [temp_file]. *)
         let src = Path.to_string src in
-        Unix.rename (Path.to_string temp_file) src;
+        Fpath.rename_exn (Path.to_string temp_file) src;
         (* This should now succeed. *)
         Fpath.link src (Path.to_string dst))
 ;;

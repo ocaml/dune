@@ -84,7 +84,11 @@ let read t len =
     Code_error.raise
       "not enough bytes in buffer"
       [ "len", Dyn.int len; "length", Dyn.int (length t) ];
-  t.pos_r <- pos_r
+  if pos_r = t.pos_w
+  then (
+    t.pos_r <- 0;
+    t.pos_w <- 0)
+  else t.pos_r <- pos_r
 ;;
 
 let write_csexps =

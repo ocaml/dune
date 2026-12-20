@@ -71,3 +71,16 @@ let%expect_test "reading" =
   {|
   ("(\"not enough bytes in buffer\", { len = 2; length = 1 })") |}]
 ;;
+
+let%expect_test "draining buffer resets cursors to zero" =
+  let buf = Io_buffer.create ~size:8 in
+  Io_buffer.write_csexps buf [ Csexp.Atom "abcde" ];
+  Io_buffer.read buf (Io_buffer.length buf);
+  print_dyn buf;
+  printfn "max_write_len: %d" (Io_buffer.max_write_len buf);
+  [%expect
+    {|
+    { contents = ""; pos_w = 0; pos_r = 0 }
+    max_write_len: 8
+    |}]
+;;

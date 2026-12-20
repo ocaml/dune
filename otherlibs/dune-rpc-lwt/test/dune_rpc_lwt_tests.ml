@@ -936,3 +936,203 @@ let%expect_test "Client.connect treats peer reset as clean disconnect" =
        (fun () -> Lwt_unix.close server));
   [%expect {| result: Connection_dead |}]
 ;;
+
+let%expect_test "buffered Channel.read handles pipelined responses and exact boundaries" =
+  let module Rpc = Dune_rpc.Private in
+  let module Canonical = Csexp.Make (Stdune.Sexp) in
+  let read_packet ic =
+    let open Canonical.Parser in
+    let lexer = Lexer.create () in
+    let rec loop stack =
+      let* c = Lwt_io.read_char_opt ic in
+      match c with
+      | None -> Lwt.return_none
+      | Some c ->
+        (match Lexer.feed lexer c with
+         | Await -> loop stack
+         | (Lparen | Rparen) as tok ->
+           (match Stack.add_token tok stack with
+            | Sexp (sexp, Empty) ->
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
+               | Ok pkt -> Lwt.return_some pkt
+               | Error err ->
+                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
+            | stack -> loop stack)
+         | Atom n ->
+           let bytes = Bytes.create n in
+           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
+           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
+            | Sexp (sexp, Empty) ->
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
+               | Ok pkt -> Lwt.return_some pkt
+               | Error err ->
+                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
+            | stack -> loop stack))
+    in
+    loop Stack.Empty
+  in
+  let encode_response id payload =
+    let pkt = Rpc.Packet.Response (id, Ok payload) in
+    Canonical.to_string (Stdune.Conv.to_sexp Rpc.Packet.sexp pkt)
+  in
+  let write_response oc id payload =
+    let* () = Lwt_io.write oc (encode_response id payload) in
+    Lwt_io.flush oc
+  in
+  let values = [ ""; "x"; "exact-boundary-payload"; String.make 40 'z' ] in
+  Sys.chdir initial_cwd;
+  Lwt_main.run
+    (with_unix_socket_server (fun ~socket_path ~server ->
+       let server_loop =
+         let* peer, _ = Lwt_unix.accept server in
+         let ic = Lwt_io.of_fd ~mode:Input peer in
+         let oc = Lwt_io.of_fd ~mode:Output ~close:(fun () -> Lwt.return_unit) peer in
+         Lwt.finalize
+           (fun () ->
+              let* init_pkt = read_packet ic in
+              let init_id =
+                match init_pkt with
+                | Some (Rpc.Packet.Request (id, _)) -> id
+                | _ -> Code_error.raise "expected initialize" []
+              in
+              let* () =
+                write_response
+                  oc
+                  init_id
+                  (Rpc.Initialize.Response.to_response
+                     (Rpc.Initialize.Response.create ()))
+              in
+              let* menu_pkt = read_packet ic in
+              let menu_id =
+                match menu_pkt with
+                | Some (Rpc.Packet.Request (id, _)) -> id
+                | _ -> Code_error.raise "expected version_menu" []
+              in
+              let menu_resp =
+                Stdune.Conv.to_sexp
+                  Rpc.Version_negotiation.Response.sexp
+                  (Rpc.Version_negotiation.Response.create
+                     [ Rpc.Method.Name.of_string "build_dir", 1 ])
+              in
+              let* () = write_response oc menu_id menu_resp in
+              let rec read_ids acc = function
+                | 0 -> Lwt.return (List.rev acc)
+                | n ->
+                  let* pkt = read_packet ic in
+                  (match pkt with
+                   | Some (Rpc.Packet.Request (id, _)) -> read_ids (id :: acc) (n - 1)
+                   | _ -> Code_error.raise "expected request" [])
+              in
+              let* req_ids = read_ids [] (List.length values) in
+              let pipelined =
+                List.map2 req_ids values ~f:(fun id v ->
+                  encode_response id (Stdune.Sexp.Atom v))
+                |> String.concat ~sep:""
+              in
+              let* () = Lwt_io.write oc pipelined in
+              Lwt_io.flush oc)
+           (fun () ->
+              Lwt.finalize (fun () -> Lwt_io.close oc) (fun () -> Lwt_io.close ic))
+       in
+       let client_loop =
+         let* real_ic, oc = connect_chan (`Unix socket_path) in
+         let ic =
+           Lwt_io.make
+             ~mode:Input
+             ~buffer:(Lwt_bytes.create 32)
+             ~close:(fun () -> Lwt_io.close real_ic)
+             (fun buf pos len -> Lwt_io.read_into_bigstring real_ic buf pos len)
+         in
+         let init =
+           Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "pipelined"))
+         in
+         Client.connect (ic, oc) init ~f:(fun client ->
+           let* req = Client.Versioned.prepare_request client Request.build_dir in
+           let req =
+             match req with
+             | Ok r -> r
+             | Error e -> raise (Version_error.E e)
+           in
+           let batch = Client.Batch.create client in
+           let promises =
+             List.mapi values ~f:(fun i _ ->
+               Client.Batch.request
+                 ~id:(Request.Id.make (Csexp.Atom (sprintf "r%d" i)))
+                 batch
+                 req
+                 ())
+           in
+           let* () = Client.Batch.submit batch in
+           let+ results = Lwt.all promises in
+           List.iter2 values results ~f:(fun expected res ->
+             match res with
+             | Ok path ->
+               let actual = Dune_rpc.V1.Path.to_string_absolute path in
+               printfn
+                 "len=%d matches=%b"
+                 (String.length actual)
+                 (String.equal actual expected)
+             | Error e -> raise (Response.Error.E e)))
+       in
+       Lwt.join [ server_loop; client_loop ]));
+  [%expect
+    {|
+    len=0 matches=true
+    len=1 matches=true
+    len=22 matches=true
+    len=40 matches=true
+    |}]
+;;
+
+let%expect_test "Channel.read treats premature eof and top-level atoms cleanly" =
+  let test_wire wire =
+    let initialize =
+      Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "wire"))
+    in
+    let ready, wake_ready = Lwt.wait () in
+    let pos = ref 0 in
+    let ic =
+      Lwt_io.make ~mode:Input ~buffer:(Lwt_bytes.create 16) (fun buf dst len ->
+        let* () = ready in
+        let remaining = String.length wire - !pos in
+        let n = Int.min len remaining in
+        if n > 0
+        then (
+          Lwt_bytes.blit_from_bytes (Bytes.unsafe_of_string wire) !pos buf dst n;
+          pos := !pos + n);
+        Lwt.return n)
+    in
+    let oc =
+      Lwt_io.make ~mode:Output (fun _ _ len ->
+        if Lwt.is_sleeping ready then Lwt.wakeup_later wake_ready ();
+        Lwt.return len)
+    in
+    Lwt.catch
+      (fun () ->
+         Lwt_unix.with_timeout 0.2 (fun () ->
+           Client.connect (ic, oc) initialize ~f:(fun _ -> Lwt.return "connected")))
+      (function
+        | Lwt_unix.Timeout -> Lwt.return "timeout"
+        | Code_error.E _ -> Lwt.return "Code_error"
+        | Response.Error.E err ->
+          Lwt.return
+            (match Response.Error.kind err with
+             | Connection_dead -> "Connection_dead"
+             | _ -> "other Response.Error")
+        | exn -> Lwt.return (Printexc.to_string exn))
+  in
+  Lwt_main.run
+    (let* r1 = test_wire "10:abc" in
+     let* r2 = test_wire "(3:foo" in
+     let* r3 = test_wire "4:abcd" in
+     printfn "truncated atom: %s" r1;
+     printfn "truncated list: %s" r2;
+     printfn "top-level atom: %s" r3;
+     Lwt.return_unit);
+  [%expect
+    {|
+    truncated atom: Connection_dead
+    truncated list: Connection_dead
+    top-level atom: Invalid_session { message = "Unexpected atom"; payload = [] }
+    |}]
+;;

@@ -654,3 +654,132 @@ let%expect_test "csexp client concurrent connect does not leak fds" =
     leaked fds: 0
     |}]
 ;;
+
+let%expect_test "csexp session reads pipelined sexps from a single buffer" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let payload = "0:5:hello((0:)(3:foo)(10:0123456789))1:z" in
+    let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+    Unix.close fd2;
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let rec loop () =
+      let* res = Session.read session in
+      match res with
+      | None -> Fiber.return ()
+      | Some sexp ->
+        printfn "read: %s" (Csexp.to_string sexp);
+        loop ()
+    in
+    let* () = loop () in
+    Session.close session
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    read: 0:
+    read: 5:hello
+    read: ((0:)(3:foo)(10:0123456789))
+    read: 1:z
+    |}]
+;;
+
+let%expect_test "csexp session reads large atoms spanning multiple refills" =
+  let make_str len offset =
+    String.init len ~f:(fun i -> Char.chr (Char.code 'a' + ((i + offset) mod 26)))
+  in
+  let s1 = make_str 200_000 0 in
+  let s2 = make_str 100_000 7 in
+  let sexps =
+    [ Csexp.Atom s1
+    ; Csexp.List [ Csexp.Atom ""; Csexp.Atom s2; Csexp.Atom "tail" ]
+    ; Csexp.Atom "ok"
+    ]
+  in
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let reader = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let writer = Session.of_fd (Fd.unsafe_of_unix_file_descr fd2) in
+    Fiber.fork_and_join_unit
+      (fun () ->
+         let* () = Session.write writer sexps >>| ok_exn in
+         Session.close writer)
+      (fun () ->
+         let rec loop acc =
+           let* res = Session.read reader in
+           match res with
+           | None -> Fiber.return (List.rev acc)
+           | Some sexp -> loop (sexp :: acc)
+         in
+         let* received = loop [] in
+         printfn "count: %d" (List.length received);
+         printfn "matches: %b" (List.equal Sexp.equal sexps received);
+         Session.close reader)
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    count: 3
+    matches: true
+    |}]
+;;
+
+let%expect_test "csexp session reads sexps delivered in small chunks" =
+  let payload = "(4:ping(0:)(12:abcdefghijkl))3:end" in
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let writer =
+      Thread.create
+        (fun () ->
+           for i = 0 to String.length payload - 1 do
+             let (_ : int) = Unix.single_write_substring fd2 payload i 1 in
+             Thread.yield ()
+           done;
+           Unix.close fd2)
+        ()
+    in
+    let rec loop () =
+      let* res = Session.read session in
+      match res with
+      | None -> Fiber.return ()
+      | Some sexp ->
+        printfn "read: %s" (Csexp.to_string sexp);
+        loop ()
+    in
+    let* () = loop () in
+    Thread.join writer;
+    Session.close session
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    read: (4:ping(0:)(12:abcdefghijkl))
+    read: 3:end
+    |}]
+;;
+
+let%expect_test "csexp session handles valid sexp followed by malformed syntax" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let payload = "3:foo)" in
+    let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+    let fd = Fd.unsafe_of_unix_file_descr fd1 in
+    let session = Session.of_fd fd in
+    let* first = Session.read session in
+    (match first with
+     | Some sexp -> printfn "first: %s" (Csexp.to_string sexp)
+     | None -> printfn "first: None");
+    let* second = Session.read session in
+    (match second with
+     | Some sexp -> printfn "second: %s" (Csexp.to_string sexp)
+     | None -> printfn "second: None (closed=%b)" (Fd.is_closed fd));
+    let+ () = Session.close session in
+    Unix.close fd2
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    first: 3:foo
+    second: None (closed=true)
+    |}]
+;;

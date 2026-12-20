@@ -193,13 +193,22 @@ module Cache = struct
            (Path.to_string path)))
   ;;
 
+  let closed = ref false
+
+  let check_open () =
+    if !closed then Code_error.raise "Rev_store.Cache accessed after close" []
+  ;;
+
   let () =
     at_exit (fun () ->
-      if Lazy.is_val db
+      if not !closed
       then (
-        match Lazy.force db with
-        | Some db -> Lmdb.Env.close db
-        | None -> ()))
+        closed := true;
+        if Lazy.is_val db
+        then (
+          match Lazy.force db with
+          | Some db -> Lmdb.Env.close db
+          | None -> ())))
   ;;
 
   module Key = struct
@@ -258,6 +267,7 @@ module Cache = struct
     ;;
 
     let get key =
+      check_open ();
       let open Option.O in
       let* m = Lazy.force map in
       match Lmdb.Map.get m key with
@@ -266,6 +276,7 @@ module Cache = struct
     ;;
 
     let set key lines =
+      check_open ();
       ignore
       @@
       let open Option.O in
@@ -275,6 +286,7 @@ module Cache = struct
   end
 
   let get keys =
+    check_open ();
     match Lazy.force map with
     | None -> Key.Map.empty
     | Some m ->
@@ -285,6 +297,7 @@ module Cache = struct
   ;;
 
   let set keys =
+    check_open ();
     ignore
     @@
     let open Option.O in
@@ -1233,10 +1246,26 @@ let content_of_files t files =
           "content_of_files failed"
           [ "files", Dyn.(list File.to_dyn) files ]
     in
+    let expected_len =
+      List.fold_left files ~init:0 ~f:(fun acc file ->
+        let size = File.size file in
+        if size < 0
+        then
+          Code_error.raise
+            "Rev_store.content_of_files: negative file size"
+            [ "file", File.to_dyn file; "size", Dyn.int size ];
+        acc + size)
+    in
+    if expected_len <> String.length out
+    then
+      Code_error.raise
+        "Rev_store.content_of_files: output length mismatch"
+        [ "expected", Dyn.int expected_len
+        ; "actual", Dyn.int (String.length out)
+        ; "files", Dyn.(list File.to_dyn) files
+        ];
     let rec loop acc pos = function
-      | [] ->
-        assert (pos = String.length out);
-        acc
+      | [] -> acc
       | (file : File.t) :: files ->
         let size = File.size file in
         let acc = String.sub out ~pos ~len:size :: acc in

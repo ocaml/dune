@@ -18,7 +18,7 @@ let run_lock t k =
 let lock t = primitive run_lock t
 
 let run_unlock t k =
-  assert t.locked;
+  if not t.locked then Code_error.raise "Fiber.Mutex.unlock: mutex is not locked" [];
   match Queue.pop t.waiters with
   | None ->
     t.locked <- false;

@@ -35,38 +35,95 @@ let () =
 ;;
 
 module Fields = struct
-  type t = Unparsed of Sexp.t String.Map.t
+  type t =
+    | Small of Sexp.t list
+    | Large of Sexp.t String.Map.t
 
-  let check_empty (Unparsed s) =
-    if not (String.Map.is_empty s)
-    then (
-      let payload =
-        [ ( "unparsed"
-          , Sexp.List
-              (String.Map.to_list s
-               |> List.map ~f:(fun (k, v) -> Sexp.List [ Sexp.Atom k; v ])) )
-        ]
-      in
-      raise_of_sexp ~payload "unexpected fields")
+  let small_limit = 16
+
+  let compare_field (a : Sexp.t) (b : Sexp.t) =
+    match a, b with
+    | List (Atom a :: _), List (Atom b :: _) -> String.compare a b
+    | _ -> Code_error.raise "Conv.Fields: malformed field entry" []
+  ;;
+
+  let check_empty = function
+    | Small [] -> ()
+    | Small xs ->
+      let sorted = List.sort xs ~compare:compare_field in
+      raise_of_sexp ~payload:[ "unparsed", Sexp.List sorted ] "unexpected fields"
+    | Large s ->
+      if not (String.Map.is_empty s)
+      then (
+        let payload =
+          [ ( "unparsed"
+            , Sexp.List
+                (String.Map.to_list s
+                 |> List.map ~f:(fun (k, v) -> Sexp.List [ Sexp.Atom k; v ])) )
+          ]
+        in
+        raise_of_sexp ~payload "unexpected fields")
+  ;;
+
+  let rec validate_and_len n = function
+    | [] -> n
+    | Sexp.List [ Atom _; _ ] :: rest -> validate_and_len (n + 1) rest
+    | _ :: _ -> raise_of_sexp "unable to read field"
+  ;;
+
+  let rec mem_key (k : string) = function
+    | [] -> false
+    | Sexp.List [ Atom k'; _ ] :: rest -> String.equal k k' || mem_key k rest
+    | _ :: _ -> Code_error.raise "Conv.Fields: malformed field entry" []
+  ;;
+
+  let rec check_no_dups = function
+    | [] | [ _ ] -> ()
+    | Sexp.List [ Atom k; _ ] :: rest ->
+      if mem_key k rest
+      then raise_of_sexp "duplicate fields" ~payload:[ "field", Atom k ]
+      else check_no_dups rest
+    | _ :: _ -> Code_error.raise "Conv.Fields: malformed field entry" []
   ;;
 
   let of_sexp (x : Sexp.t) =
     match x with
     | Atom _ -> raise_of_sexp "Unexpected atom"
-    | List x ->
-      (match
-         String.Map.of_list_map x ~f:(function
-           | List [ Atom s; v ] -> s, v
-           | _ -> raise_of_sexp "unable to read field")
-       with
-       | Error (s, _, _) -> raise_of_sexp "duplicate fields" ~payload:[ "field", Atom s ]
-       | Ok s -> Unparsed s)
+    | List xs ->
+      let len = validate_and_len 0 xs in
+      if len <= small_limit
+      then (
+        check_no_dups xs;
+        Small xs)
+      else (
+        match
+          String.Map.of_list_map xs ~f:(function
+            | List [ Atom s; v ] -> s, v
+            | _ -> raise_of_sexp "unable to read field")
+        with
+        | Error (s, _, _) -> raise_of_sexp "duplicate fields" ~payload:[ "field", Atom s ]
+        | Ok s -> Large s)
   ;;
 
-  let optional (Unparsed t) name =
-    match String.Map.find t name with
-    | None -> None, Unparsed t
-    | Some v -> Some v, Unparsed (String.Map.remove t name)
+  let rec take_field name acc = function
+    | [] -> None
+    | (Sexp.List [ Atom k; v ] as entry) :: rest ->
+      if String.equal k name
+      then Some (v, List.rev_append acc rest)
+      else take_field name (entry :: acc) rest
+    | _ :: _ -> Code_error.raise "Conv.Fields: malformed field entry" []
+  ;;
+
+  let optional t name =
+    match t with
+    | Small xs ->
+      (match take_field name [] xs with
+       | None -> None, t
+       | Some (v, rest) -> Some v, Small rest)
+    | Large m ->
+      (match String.Map.find m name with
+       | None -> None, t
+       | Some v -> Some v, Large (String.Map.remove m name))
   ;;
 
   let required t name =

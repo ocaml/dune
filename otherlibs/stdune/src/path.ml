@@ -48,12 +48,6 @@ module Local = struct
   ;;
 end
 
-module Relative_to_source_root = struct
-  let mkdir_p ?perms path =
-    ignore (Fpath.mkdir_p ?perms (Local.to_string path) : Fpath.mkdir_p_result)
-  ;;
-end
-
 module Source0 = struct
   include Path0.Source
 
@@ -109,13 +103,6 @@ module Outside_build_dir = struct
     if Filename.is_relative s
     then In_source_dir (Source0.of_string s)
     else External (External.of_string s)
-  ;;
-
-  let mkdir_p ?perms = function
-    | In_source_dir t -> Relative_to_source_root.mkdir_p ?perms (Source0.to_local t)
-    | External t ->
-      let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p ?perms (External.to_string t) in
-      ()
   ;;
 
   let relative t s =
@@ -740,7 +727,8 @@ let build_dir_exists () = Fpath.is_directory (to_string build_dir)
 let ensure_build_dir_exists () =
   let perms = Permissions.Mode.default_dir in
   match local_or_external build_dir with
-  | In_source_dir p -> Relative_to_source_root.mkdir_p (Source0.to_local p) ~perms
+  | In_source_dir p ->
+    ignore (Fpath.mkdir_p ~perms (Source0.to_string p) : Fpath.mkdir_p_result)
   | External p ->
     let p = External.to_string p in
     (match Fpath.mkdir ~perms p with
@@ -768,16 +756,7 @@ let rm_rf ?chmod ?(allow_external = false) t =
   Fpath.rm_rf ?chmod (to_string t)
 ;;
 
-let mkdir_p ?perms = function
-  | External s ->
-    let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p (External.to_string s) ?perms in
-    ()
-  | In_source_tree s -> Relative_to_source_root.mkdir_p (Source0.to_local s) ?perms
-  | In_build_dir k ->
-    Outside_build_dir.mkdir_p
-      ?perms
-      (Outside_build_dir.append_local (Fdecl.get Build.build_dir) (Build.local k))
-;;
+let mkdir_p ?perms p = ignore (Fpath.mkdir_p ?perms (to_string p) : Fpath.mkdir_p_result)
 
 let extension t =
   match t with

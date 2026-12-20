@@ -574,9 +574,9 @@ Trimming to size 0 should also remove zero-byte unused files.
   $ mkdir -p "$files"
   $ : > "$files/$empty_key"
   $ dune cache trim --size 0
-  Freed 0B (0 files removed)
+  Freed 0B (1 files removed)
   $ test -f "$files/$empty_key" && echo still-present || echo removed
-  still-present
+  removed
 
   $ reset
   $ mkdir -p "$files"
@@ -584,6 +584,6 @@ Trimming to size 0 should also remove zero-byte unused files.
   $ dune_cmd wait-for-fs-clock-to-advance
   $ : > "$files/$empty_key"
   $ dune cache trim --size 0
-  Freed 8B (1 files removed)
+  Freed 8B (2 files removed)
   $ test -f "$files/$empty_key" && echo still-present || echo removed
-  still-present
+  removed

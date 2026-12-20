@@ -8,8 +8,6 @@
 
 (library
  (name foreign_stubs_archive_creation_tests)
- (enabled_if
-  (>= %{ocaml_version} 4.12.0))
  (inline_tests
   (deps %{bin:dune}))
  (libraries stdune dune_tests_common unix)

@@ -94,13 +94,24 @@ let ocamlfind_ignore_dups_in = Findlib.Config.ocamlfind_ignore_dups_in
 let ocamltop_include_path = Env.Var.of_string "OCAMLTOP_INCLUDE_PATH"
 let manpath = Env.Var.of_string "MANPATH"
 
-let to_env_without_path t ~relative =
-  [ Ocaml.Env.caml_ld_library_path, relative t.lib_root "stublibs"
-  ; ocamlpath, t.lib_root
-  ; ocamltop_include_path, relative t.lib_root "toplevel"
-  ; ocamlfind_ignore_dups_in, t.lib_root
-  ; manpath, t.man
+let env_without_path_vars =
+  [ Ocaml.Env.caml_ld_library_path, `Lib_root_subdir "stublibs"
+  ; ocamlpath, `Lib_root
+  ; ocamltop_include_path, `Lib_root_subdir "toplevel"
+  ; ocamlfind_ignore_dups_in, `Lib_root
+  ; manpath, `Man
   ]
+;;
+
+let to_env_without_path t ~relative =
+  List.map env_without_path_vars ~f:(fun (var, dir) ->
+    let dir =
+      match dir with
+      | `Lib_root -> t.lib_root
+      | `Lib_root_subdir sub -> relative t.lib_root sub
+      | `Man -> t.man
+    in
+    var, dir)
 ;;
 
 let sep var =
@@ -109,31 +120,19 @@ let sep var =
   else None
 ;;
 
-(* CR-someday Alizter: phantom [unit Roots.t] and dummy [relative] are
-   awkward. Cleaner to factor [to_env_without_path] and this list out of a
-   single canonical spec list. Not doing it now; leave for a future
-   cleanup. *)
-let path_vars =
-  Env.Var.Set.of_list
-    (Env_path.var
-     :: List.map ~f:fst (to_env_without_path (make_all ()) ~relative:(fun () _ -> ())))
+let path_vars = Env.Var.Set.of_list (Env_path.var :: List.map ~f:fst env_without_path_vars)
+
+let cons_path env ~var path =
+  Env.update env ~var ~f:(fun _PATH ->
+    Some (Bin.cons_path ?path_sep:(sep var) (Path.build path) ~_PATH))
 ;;
 
 let add_to_env t env =
   let env =
     to_env_without_path t ~relative:Path.Build.relative
-    |> List.fold_left ~init:env ~f:(fun env (var, path) ->
-      Env.update env ~var ~f:(fun _PATH ->
-        let path_sep = sep var in
-        Some (Bin.cons_path ?path_sep (Path.build path) ~_PATH)))
+    |> List.fold_left ~init:env ~f:(fun env (var, path) -> cons_path env ~var path)
   in
-  Env.update env ~var:Env_path.var ~f:(fun _PATH ->
-    Some (Bin.cons_path (Path.build t.bin) ~_PATH))
-;;
-
-let cons_path env ~var path =
-  Env.update env ~var ~f:(fun _PATH ->
-    Some (Bin.cons_path ?path_sep:(sep var) (Path.build path) ~_PATH))
+  cons_path env ~var:Env_path.var t.bin
 ;;
 
 (* CR-soon Alizter: path-like env var manipulation is spread across at

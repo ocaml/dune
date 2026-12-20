@@ -13,15 +13,18 @@ as a dependency:
   $ make_lockpkg consumer <<EOF
   > (version 0.0.1)
   > (depends ws-empty)
-  > (build (run echo "building consumer"))
+  > (build
+  >  (progn
+  >   (run grep -q "(name ws-empty)" %{pkg:ws-empty:lib}/dune-package)
+  >   (run echo "building consumer")))
   > EOF
 
 A rule depends on the lock-dir package:
 
   $ write_lockdir_consumer_rule
 
-Lock-dir validation recognises empty workspace packages as valid dependency
-targets:
+The recipe reads the empty package's installed dune-package file through the
+materialiser, even though the package has no source content.
 
-  $ dune build out 2>&1
+  $ dune build out
   building consumer

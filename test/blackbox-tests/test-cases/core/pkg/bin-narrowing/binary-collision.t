@@ -146,8 +146,8 @@ and one sorting after it ([z-ocamllex]):
   >  (with-stdout-to out (run %{bin:ocamllex})))
   > EOF
 
-In scoped packages, both explicitly declared overrides currently win because
-[ocaml-compiler] is not in the narrowed package set:
+In scoped packages, both explicitly declared overrides win because the compiler
+packages are only used for programs that no dependency installs:
 
   $ dune build use-alt/out use-z/out
   $ cat _build/default/use-alt/out

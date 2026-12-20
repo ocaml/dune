@@ -154,16 +154,16 @@ OCaml installation.
   $ cp mycamlsources/ocaml mycamlsources/compiler-private-tool
   $ chmod +x mycamlsources/ocamllex mycamlsources/ocamlyacc \
   >   mycamlsources/ocaml mycamlsources/compiler-private-tool
-  $ make_lockpkg mycaml-tools <<EOF
+  $ make_lockpkg ocaml-compiler <<EOF
   > (version 0.0.1)
   > (source (copy $PWD/mycamlsources))
   > (build
-  >  (write-file mycaml-tools.install
+  >  (write-file ocaml-compiler.install
   >   "bin: [ \"ocaml\" \"ocamllex\" \"ocamlyacc\" \"compiler-private-tool\" ]"))
   > EOF
   $ make_lockpkg mycaml <<EOF
   > (version 0.0.1)
-  > (depends mycaml-tools)
+  > (depends ocaml-compiler)
   > (source (copy $PWD/mycamlsources))
   > (build (write-file mycaml.install "bin: [ \"ocamlc\" ]"))
   > EOF
@@ -208,21 +208,24 @@ generator inputs before each build so all four rules must run again.
   $ rebuild() {
   >   echo >>lexer.mll && echo >>parser.mly
   >   dune build lexer.ml parser.ml toplevel-output private-available
-  >   dune trace cat | grep -c '"name":"start".*mycaml-tools/target/bin/ocaml'
+  >   dune trace cat | grep -c '"name":"start".*ocaml-compiler/target/bin/ocaml'
   >   cat _build/default/lexer.ml _build/default/parser.ml \
   >     _build/default/toplevel-output _build/default/private-available
   > }
-Currently, a package scoped to the directory does not see the tools of the
-transitive compiler package and falls back to the ambient copies, which fail:
+
+A package scoped to the directory sees the tools of the transitive compiler
+package:
 
   $ make_dune_project 3.26
   $ echo '(package (name main) (allow_empty) (dir .))' >>dune-project
-  $ rebuild 2>/dev/null
-  0
-  false
-  [1]
+  $ rebuild
+  3
+  let source = "managed lexer"
+  let source = "managed parser"
+  managed toplevel
+  true
 
-An unscoped package sees them:
+An unscoped package sees them too:
 
   $ make_dune_project 3.26
   $ echo '(package (name main) (allow_empty))' >>dune-project

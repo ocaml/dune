@@ -126,6 +126,7 @@ module Action = struct
     | Promote_files of string list
     | Promote_all
     | Refresh_pending_promotions of { notify_errors : bool }
+    | Refresh_server_info
     | Format
     | Runtest
     | Flush_file_watcher
@@ -277,8 +278,6 @@ module Signal = struct
     Lwt_condition.signal t.cond ()
   ;;
 
-  let clear t = t.pending <- false
-
   let rec wait t =
     if t.pending
     then (
@@ -308,7 +307,6 @@ type t =
   ; actions : Action.t Async_queue.t
   ; rpc_health : Rpc_health.t Lwd.var
   ; server_info : Server_info.t option Lwd.var
-  ; server_info_refresh : Signal.t
   ; concurrency : int option Lwd.var
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
@@ -336,7 +334,6 @@ let create () =
   ; actions = Async_queue.create ()
   ; rpc_health = Lwd.var Rpc_health.Unknown
   ; server_info = Lwd.var None
-  ; server_info_refresh = Signal.create ()
   ; concurrency = Lwd.var None
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
@@ -366,7 +363,7 @@ let enqueue_action t action =
   | Connected -> Async_queue.push t.actions action
   | Waiting _ | Disconnected ->
     (match (action : Action.t) with
-     | Refresh_pending_promotions { notify_errors = false } -> ()
+     | Refresh_pending_promotions { notify_errors = false } | Refresh_server_info -> ()
      | _ -> set_toast t Error "Not connected to Dune RPC server.")
 ;;
 
@@ -385,8 +382,6 @@ let set_server_info t info =
   then Lwd.set t.server_info info
 ;;
 
-let request_server_info_refresh t = Signal.trigger t.server_info_refresh
-let next_server_info_refresh t = Signal.wait t.server_info_refresh
 let concurrency t = Lwd.get t.concurrency
 let current_concurrency t = Lwd.peek t.concurrency
 
@@ -494,8 +489,7 @@ let clear_rpc_state t =
   Lwd.set t.progress { current = Progress.Waiting; last_completed = None };
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
-  Async_queue.clear t.actions;
-  Signal.clear t.server_info_refresh
+  Async_queue.clear t.actions
 ;;
 
 let set_trace_path t trace_path =

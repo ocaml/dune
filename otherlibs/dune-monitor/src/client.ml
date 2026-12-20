@@ -253,6 +253,16 @@ let fetch_pending_promotions s ~notify_errors =
     Lwt.return_unit)
 ;;
 
+let refresh_server_info s =
+  if not (is_active s)
+  then Lwt.return_unit
+  else
+    let+ info = query_opt s.client Dune_rpc.Private.Public.Request.server_info () in
+    match info with
+    | Some info when is_active s -> Monitor_state.set_server_info s.state (Some info)
+    | Some _ | None -> ()
+;;
+
 let run_action s (action : Monitor_state.Action.t) =
   let module Req = Dune_rpc.Private.Public.Request in
   let toast = set_session_toast s in
@@ -345,6 +355,7 @@ let run_action s (action : Monitor_state.Action.t) =
          fetch_pending_promotions s ~notify_errors:false
        | Refresh_pending_promotions { notify_errors } ->
          fetch_pending_promotions s ~notify_errors
+       | Refresh_server_info -> refresh_server_info s
        | Format ->
          toast Info "Formatting workspace...";
          let+ resp =
@@ -388,13 +399,13 @@ let run_action s (action : Monitor_state.Action.t) =
             let+ () = Rpc_client.notification s.client notif () in
             toast Info "Requested Dune server shutdown.")
        | Set_concurrency n ->
-         let+ resp = request_or_toast s ~label:"Set concurrency" Req.set_concurrency n in
+         let* resp = request_or_toast s ~label:"Set concurrency" Req.set_concurrency n in
          (match resp with
-          | None -> ()
+          | None -> Lwt.return_unit
           | Some n ->
             Monitor_state.set_concurrency s.state (Some n);
-            Monitor_state.request_server_info_refresh s.state;
-            toast Info (Printf.sprintf "Concurrency set to -j %d" n)))
+            toast Info (Printf.sprintf "Concurrency set to -j %d" n);
+            refresh_server_info s))
     (fun exn -> if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
 ;;
 
@@ -465,8 +476,13 @@ let ping_loop s { interval; timeout } =
              | `Reply (Ok ()) ->
                let latency = Time.Span.max Time.Span.zero (Time.diff (Time.now ()) t0) in
                Monitor_state.set_rpc_health s.state (Healthy { latency });
-               Monitor_state.request_server_info_refresh s.state;
-               Lwt.return `Continue
+               let+ res =
+                 pick_or_stop
+                   s
+                   [ Lwt.map (fun () -> `Continue) (Lwt.protected (refresh_server_info s))
+                   ]
+               in
+               res
              | `Reply (Error _) -> Lwt.return `Stop
              | `Timeout ->
                let pending = Time.Span.max Time.Span.zero (Time.diff (Time.now ()) t0) in
@@ -490,43 +506,6 @@ let ping_loop s { interval; timeout } =
          in
          loop ())
       (fun exn -> if is_connection_closed exn then Lwt.return_unit else Lwt.fail exn)
-;;
-
-let server_info_refresh_loop s ~server_info_req =
-  match server_info_req with
-  | None -> Lwt.return_unit
-  | Some info_req ->
-    let rec loop () =
-      if not (is_active s)
-      then Lwt.return_unit
-      else
-        let* next =
-          pick_or_stop
-            s
-            [ Lwt.map
-                (fun () -> `Refresh)
-                (Monitor_state.next_server_info_refresh s.state)
-            ]
-        in
-        match next with
-        | `Stop -> Lwt.return_unit
-        | `Refresh ->
-          let* res =
-            pick_or_stop
-              s
-              [ Lwt.map
-                  (fun info -> `Info info)
-                  (Lwt.protected (request_opt s.client info_req ()))
-              ]
-          in
-          (match res with
-           | `Stop -> Lwt.return_unit
-           | `Info (Some info) ->
-             if is_active s then Monitor_state.set_server_info s.state (Some info);
-             loop ()
-           | `Info None -> loop ())
-    in
-    loop ()
 ;;
 
 let run_session
@@ -578,12 +557,7 @@ let run_session
                     let+ path = query_opt client Req.build_dir () in
                     Option.map path ~f:Dune_rpc.Private.Path.to_string_absolute
                   in
-                  let* server_info_req = prepare_opt client Req.server_info in
-                  let* initial_server_info =
-                    match server_info_req with
-                    | None -> Lwt.return_none
-                    | Some req -> request_opt client req ()
-                  in
+                  let* initial_server_info = query_opt client Req.server_info () in
                   let* concurrency = query_opt client Req.get_concurrency () in
                   if not (Lwt.is_sleeping quit)
                   then Lwt.return `Disconnected
@@ -679,21 +653,13 @@ let run_session
                       | None -> Lwt.return_unit
                       | Some ping_cfg -> ping_loop s ping_cfg
                     in
-                    let server_info_refresh_task =
-                      server_info_refresh_loop s ~server_info_req
-                    in
                     let* results =
                       Lwt.finalize
                         (fun () -> Lwt.all [ progress_task; diagnostics_task; jobs_task ])
                         (fun () ->
                            finish_session ();
                            Lwt.join
-                             [ disconnected_watcher
-                             ; trace_task
-                             ; action_task
-                             ; ping_task
-                             ; server_info_refresh_task
-                             ])
+                             [ disconnected_watcher; trace_task; action_task; ping_task ])
                     in
                     let first_error =
                       List.find_map results ~f:(function

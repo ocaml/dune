@@ -1252,7 +1252,7 @@ let%expect_test "run_session queries server_info on start, refresh, and ping" =
      in
      let driver =
        let* info1 = wait_clients 1 in
-       Monitor_state.request_server_info_refresh state;
+       Monitor_state.enqueue_action state Refresh_server_info;
        let* info2 = wait_clients 2 in
        let* info3 = wait_clients 3 in
        wake_once quit wakeup_quit;

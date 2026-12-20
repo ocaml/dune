@@ -64,6 +64,7 @@ module Action : sig
     | Promote_files of string list
     | Promote_all
     | Refresh_pending_promotions of { notify_errors : bool }
+    | Refresh_server_info
     | Format
     | Runtest
     | Flush_file_watcher
@@ -165,8 +166,6 @@ val next_action : t -> Action.t Lwt.t
 val rpc_health : t -> Rpc_health.t Lwd.t
 val server_info : t -> Dune_rpc.Private.Server_info.t option Lwd.t
 val set_server_info : t -> Dune_rpc.Private.Server_info.t option -> unit
-val request_server_info_refresh : t -> unit
-val next_server_info_refresh : t -> unit Lwt.t
 val concurrency : t -> int option Lwd.t
 val current_concurrency : t -> int option
 val set_concurrency : t -> int option -> unit

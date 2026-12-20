@@ -49,6 +49,7 @@ let show_action = function
   | Promote_all -> "promote_all"
   | Refresh_pending_promotions { notify_errors } ->
     Printf.sprintf "refresh:%b" notify_errors
+  | Refresh_server_info -> "refresh_server_info"
   | Format -> "format"
   | Runtest -> "runtest"
   | Flush_file_watcher -> "flush"
@@ -1711,9 +1712,10 @@ let%expect_test "jobs header, trace header, and server info modal display RPC se
     press_char renderer 'I';
     let modal_lines = sample () in
     let refresh_queued () =
-      let p = Monitor_state.next_server_info_refresh state in
+      let p = Monitor_state.next_action state in
       match Lwt.state p with
-      | Lwt.Return () -> true
+      | Lwt.Return Refresh_server_info -> true
+      | Lwt.Return _ -> false
       | Lwt.Sleep | Lwt.Fail _ ->
         Lwt.cancel p;
         false

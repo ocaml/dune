@@ -1813,7 +1813,7 @@ module Modal = struct
              close t;
              `Handled
            | `ASCII 'r', _ ->
-             Monitor_state.request_server_info_refresh state;
+             Monitor_state.enqueue_action state Refresh_server_info;
              `Handled
            | _ -> `Handled
          in
@@ -2080,7 +2080,7 @@ let document ~state ~term_size ~on_effect =
          Monitor_state.enqueue_action state Flush_file_watcher;
          `Handled
        | `ASCII 'I', _ ->
-         Monitor_state.request_server_info_refresh state;
+         Monitor_state.enqueue_action state Refresh_server_info;
          Modal.open_ modal Server_info;
          `Handled
        | `ASCII '+', _ ->

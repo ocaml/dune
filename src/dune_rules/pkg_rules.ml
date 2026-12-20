@@ -1973,7 +1973,7 @@ let dune_dep =
 
 let build_rule context_name ~source_deps (pkg : Pkg.t) =
   let+ build_action =
-    let+ copy_action, build_action, install_action =
+    let+ copy_action, build_action, install_action, install_action_kind =
       let+ copy_action =
         let+ copy_action =
           let+ () = Memo.return () in
@@ -2024,9 +2024,9 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
         match Action_expander.build_command context_name pkg with
         | None -> Memo.return []
         | Some build_command -> build_command >>| List.singleton
-      and+ install_action =
+      and+ install_action, install_action_kind =
         match Action_expander.install_command context_name pkg with
-        | None -> Memo.return []
+        | None -> Memo.return ([], `No_install_action)
         | Some install_action ->
           let+ install_action = install_action in
           let mkdir_install_dirs =
@@ -2038,16 +2038,12 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
             |> Action.Full.make
             |> Action_builder.With_targets.return
           in
-          [ mkdir_install_dirs; install_action ]
+          [ mkdir_install_dirs; install_action ], `Has_install_action
       in
-      copy_action, build_action, install_action
+      copy_action, build_action, install_action, install_action_kind
     in
     let install_file_action =
-      Install_action.action
-        pkg.write_paths
-        (match Action_expander.install_command context_name pkg with
-         | None -> `No_install_action
-         | Some _ -> `Has_install_action)
+      Install_action.action pkg.write_paths install_action_kind
       |> Action.Full.make
       |> Action_builder.return
       |> Action_builder.with_no_targets

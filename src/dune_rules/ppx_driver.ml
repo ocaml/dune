@@ -212,7 +212,19 @@ let build_ppx_driver =
     and* linkages =
       let ctx = Super_context.context sctx in
       let+ ocaml = Context.ocaml ctx in
-      [ Exe.Linkage.native_or_custom ocaml ]
+      (* A library without native code would be left out of a native driver,
+         so link the driver in bytecode if any of them is bytecode only. *)
+      let byte_only =
+        match Resolve.peek driver_and_libs with
+        | Error () -> false
+        | Ok (_, libs) ->
+          List.exists libs ~f:(fun lib ->
+            not (Lib_info.modes (Lib.info lib)).ocaml.native)
+      in
+      [ (if byte_only
+         then Exe.Linkage.custom ocaml.version
+         else Exe.Linkage.native_or_custom ocaml)
+      ]
     and+ cctx =
       let obj_dir = Obj_dir.for_pp ~dir in
       let requires_compile = Resolve.map driver_and_libs ~f:snd in

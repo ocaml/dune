@@ -366,40 +366,41 @@ let%expect_test "connect_chan supports long Unix socket paths" =
   [%expect {| connected |}]
 ;;
 
+let read_packet ic =
+  let module Rpc = Dune_rpc.Private in
+  let module Canonical = Csexp.Make (Stdune.Sexp) in
+  let open Canonical.Parser in
+  let lexer = Lexer.create () in
+  let decode sexp =
+    match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
+    | Ok pkt -> Lwt.return_some pkt
+    | Error err ->
+      Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ]
+  in
+  let rec loop stack =
+    let* c = Lwt_io.read_char_opt ic in
+    match c with
+    | None -> Lwt.return_none
+    | Some c ->
+      (match Lexer.feed lexer c with
+       | Await -> loop stack
+       | (Lparen | Rparen) as tok ->
+         (match Stack.add_token tok stack with
+          | Sexp (sexp, Empty) -> decode sexp
+          | stack -> loop stack)
+       | Atom n ->
+         let bytes = Bytes.create n in
+         let* () = Lwt_io.read_into_exactly ic bytes 0 n in
+         (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
+          | Sexp (sexp, Empty) -> decode sexp
+          | stack -> loop stack))
+  in
+  loop Stack.Empty
+;;
+
 let%expect_test "concurrent Client.Batch.submit does not interleave" =
   let module Rpc = Dune_rpc.Private in
   let module Canonical = Csexp.Make (Stdune.Sexp) in
-  let read_packet ic =
-    let open Canonical.Parser in
-    let lexer = Lexer.create () in
-    let rec loop stack =
-      let* c = Lwt_io.read_char_opt ic in
-      match c with
-      | None -> Lwt.return_none
-      | Some c ->
-        (match Lexer.feed lexer c with
-         | Await -> loop stack
-         | (Lparen | Rparen) as tok ->
-           (match Stack.add_token tok stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack)
-         | Atom n ->
-           let bytes = Bytes.create n in
-           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
-           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack))
-    in
-    loop Stack.Empty
-  in
   let write_response oc id payload =
     let pkt = Rpc.Packet.Response (id, Ok payload) in
     let sexp = Stdune.Conv.to_sexp Rpc.Packet.sexp pkt in
@@ -504,37 +505,6 @@ let%expect_test "concurrent Client.Batch.submit does not interleave" =
 let%expect_test "buffered Channel.read handles large payloads spanning refills" =
   let module Rpc = Dune_rpc.Private in
   let module Canonical = Csexp.Make (Stdune.Sexp) in
-  let read_packet ic =
-    let open Canonical.Parser in
-    let lexer = Lexer.create () in
-    let rec loop stack =
-      let* c = Lwt_io.read_char_opt ic in
-      match c with
-      | None -> Lwt.return_none
-      | Some c ->
-        (match Lexer.feed lexer c with
-         | Await -> loop stack
-         | (Lparen | Rparen) as tok ->
-           (match Stack.add_token tok stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack)
-         | Atom n ->
-           let bytes = Bytes.create n in
-           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
-           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack))
-    in
-    loop Stack.Empty
-  in
   let write_response oc id payload =
     let pkt = Rpc.Packet.Response (id, Ok payload) in
     let sexp = Stdune.Conv.to_sexp Rpc.Packet.sexp pkt in
@@ -1058,37 +1028,6 @@ let%expect_test "Client.connect treats peer reset as clean disconnect" =
 let%expect_test "buffered Channel.read handles pipelined responses and exact boundaries" =
   let module Rpc = Dune_rpc.Private in
   let module Canonical = Csexp.Make (Stdune.Sexp) in
-  let read_packet ic =
-    let open Canonical.Parser in
-    let lexer = Lexer.create () in
-    let rec loop stack =
-      let* c = Lwt_io.read_char_opt ic in
-      match c with
-      | None -> Lwt.return_none
-      | Some c ->
-        (match Lexer.feed lexer c with
-         | Await -> loop stack
-         | (Lparen | Rparen) as tok ->
-           (match Stack.add_token tok stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack)
-         | Atom n ->
-           let bytes = Bytes.create n in
-           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
-           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack))
-    in
-    loop Stack.Empty
-  in
   let encode_response id payload =
     let pkt = Rpc.Packet.Response (id, Ok payload) in
     Canonical.to_string (Stdune.Conv.to_sexp Rpc.Packet.sexp pkt)
@@ -1270,37 +1209,6 @@ let%expect_test "Channel.read treats premature eof and top-level atoms cleanly" 
 let%expect_test "Channel.read handles 1-byte buffer refills mid-length and mid-atom" =
   let module Rpc = Dune_rpc.Private in
   let module Canonical = Csexp.Make (Stdune.Sexp) in
-  let read_packet ic =
-    let open Canonical.Parser in
-    let lexer = Lexer.create () in
-    let rec loop stack =
-      let* c = Lwt_io.read_char_opt ic in
-      match c with
-      | None -> Lwt.return_none
-      | Some c ->
-        (match Lexer.feed lexer c with
-         | Await -> loop stack
-         | (Lparen | Rparen) as tok ->
-           (match Stack.add_token tok stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack)
-         | Atom n ->
-           let bytes = Bytes.create n in
-           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
-           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
-            | Sexp (sexp, Empty) ->
-              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
-               | Ok pkt -> Lwt.return_some pkt
-               | Error err ->
-                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
-            | stack -> loop stack))
-    in
-    loop Stack.Empty
-  in
   let encode_response id payload =
     let pkt = Rpc.Packet.Response (id, Ok payload) in
     Canonical.to_string (Stdune.Conv.to_sexp Rpc.Packet.sexp pkt)

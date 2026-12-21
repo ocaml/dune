@@ -35,47 +35,43 @@ module V1 = struct
         if !pending = 0 && not !failed then Lwt.wakeup_later wake_finished ()
       in
       let spawn x =
-        let p = Lwt.apply f x in
-        match Lwt.state p with
-        | Return () -> ()
-        | Fail exn -> fail exn
-        | Sleep ->
-          incr pending;
-          Lwt.on_any p finish_one fail
+        match f x with
+        | exception exn -> fail exn
+        | p ->
+          (match Lwt.state p with
+           | Return () -> ()
+           | Fail exn -> fail exn
+           | Sleep ->
+             incr pending;
+             Lwt.on_any p finish_one fail)
       in
       let rec loop () =
-        if !failed
-        then finished
-        else (
+        if not !failed
+        then (
           match ls () with
-          | exception exn ->
-            fail exn;
-            finished
+          | exception exn -> fail exn
           | next ->
             (match Lwt.state next with
-             | Return None ->
-               finish_one ();
-               finished
+             | Return None -> finish_one ()
              | Return (Some x) ->
                spawn x;
                loop ()
-             | Fail exn ->
-               fail exn;
-               finished
+             | Fail exn -> fail exn
              | Sleep ->
                Lwt.on_any
                  next
-                 (function
-                   | None -> finish_one ()
-                   | Some x ->
-                     if not !failed
-                     then (
-                       spawn x;
-                       ignore (loop () : unit Lwt.t)))
-                 fail;
-               finished))
+                 (fun x ->
+                    if not !failed
+                    then (
+                      match x with
+                      | None -> finish_one ()
+                      | Some x ->
+                        spawn x;
+                        loop ()))
+                 fail))
       in
-      loop ()
+      loop ();
+      finished
     ;;
 
     module Ivar = struct

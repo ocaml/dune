@@ -33,7 +33,7 @@ let term =
           then Some (template_file, Io.read_file_exn template_file)
           else None
         in
-        Dune_rules.Opam_create.generate project pkg ~template)
+        Dune_pkg.Opam_create.generate project pkg ~template)
       else Io.read_file_exn opam_file
     in
     Dyn.Tuple [ String (Path.to_string opam_file); String contents ]

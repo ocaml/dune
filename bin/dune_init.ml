@@ -500,7 +500,7 @@ end = struct
     let package =
       Package.set_version_and_info package ~version:(Package.version package) ~info
     in
-    Dune_rules.Opam_create.generate project package ~template:None
+    Dune_pkg.Opam_create.generate project package ~template:None
   ;;
 end
 

@@ -21,8 +21,61 @@ module V1 = struct
     let finalize f ~finally = Lwt.finalize f finally
 
     let parallel_iter ls ~f =
-      let stream = Lwt_stream.from ls in
-      Lwt_stream.iter_p f stream
+      let pending = ref 1 in
+      let finished, wake_finished = Lwt.wait () in
+      let failed = ref false in
+      let fail exn =
+        if not !failed
+        then (
+          failed := true;
+          Lwt.wakeup_later_exn wake_finished exn)
+      in
+      let finish_one () =
+        decr pending;
+        if !pending = 0 && not !failed then Lwt.wakeup_later wake_finished ()
+      in
+      let spawn x =
+        let p = Lwt.apply f x in
+        match Lwt.state p with
+        | Return () -> ()
+        | Fail exn -> fail exn
+        | Sleep ->
+          incr pending;
+          Lwt.on_any p finish_one fail
+      in
+      let rec loop () =
+        if !failed
+        then finished
+        else (
+          match ls () with
+          | exception exn ->
+            fail exn;
+            finished
+          | next ->
+            (match Lwt.state next with
+             | Return None ->
+               finish_one ();
+               finished
+             | Return (Some x) ->
+               spawn x;
+               loop ()
+             | Fail exn ->
+               fail exn;
+               finished
+             | Sleep ->
+               Lwt.on_any
+                 next
+                 (function
+                   | None -> finish_one ()
+                   | Some x ->
+                     if not !failed
+                     then (
+                       spawn x;
+                       ignore (loop () : unit Lwt.t)))
+                 fail;
+               finished))
+      in
+      loop ()
     ;;
 
     module Ivar = struct

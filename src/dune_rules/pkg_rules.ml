@@ -751,33 +751,15 @@ module Action_expander = struct
         }
 
       let name = "substitute"
-      let version = 4
+      let version = 5
       let runs_process = false
       let can_run_in_action_runner = false
       let bimap t f g = { t with src = f t.src; dst = g t.dst }
       let is_useful_to_memoize = true
 
-      let variable_value_repr =
-        Repr.variant
-          "pkg-variable-value"
-          [ Repr.case "B" Bool.repr ~proj:(function
-              | Variable.B x -> Some x
-              | _ -> None)
-          ; Repr.case "S" String.repr ~proj:(function
-              | Variable.S x -> Some x
-              | _ -> None)
-          ; Repr.case
-              "L"
-              Repr.(list String.repr)
-              ~proj:(function
-                | Variable.L x -> Some x
-                | _ -> None)
-          ]
-      ;;
-
       let variable_map_repr =
         Repr.view
-          Repr.(list (pair Package_variable_name.repr variable_value_repr))
+          Repr.(list (pair Package_variable_name.repr Variable.value_repr))
           ~to_:Package_variable_name.Map.to_list
       ;;
 
@@ -1664,18 +1646,10 @@ module Install_action = struct
                 Install.Entry.Expanded.load_install_file install_file (fun local ->
                   Path.append_local dir local)
               in
-              let by_src =
-                List.rev_map install_entries ~f:(fun (entry : _ Install.Entry.t) ->
-                  entry.src, entry)
-                |> Path.Map.of_list_multi
-              in
               let+ install_entries =
-                Path.Map.to_list_map by_src ~f:(fun src entries ->
-                  List.map entries ~f:(fun entry -> src, entry))
-                |> List.concat
-                |> Fiber.parallel_map ~f:(fun (src, entry) ->
+                Fiber.parallel_map install_entries ~f:(fun (entry : _ Install.Entry.t) ->
                   Async.async (fun () ->
-                    install_entry ~src ~install_file ~target_dir entry))
+                    install_entry ~src:entry.src ~install_file ~target_dir entry))
                 >>| List.filter_opt
               in
               List.rev_map install_entries ~f:(fun (section, file) ->
@@ -1999,7 +1973,7 @@ let dune_dep =
 
 let build_rule context_name ~source_deps (pkg : Pkg.t) =
   let+ build_action =
-    let+ copy_action, build_action, install_action =
+    let+ copy_action, build_action, install_action, install_action_kind =
       let+ copy_action =
         let+ copy_action =
           let+ () = Memo.return () in
@@ -2050,9 +2024,9 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
         match Action_expander.build_command context_name pkg with
         | None -> Memo.return []
         | Some build_command -> build_command >>| List.singleton
-      and+ install_action =
+      and+ install_action, install_action_kind =
         match Action_expander.install_command context_name pkg with
-        | None -> Memo.return []
+        | None -> Memo.return ([], `No_install_action)
         | Some install_action ->
           let+ install_action = install_action in
           let mkdir_install_dirs =
@@ -2064,16 +2038,12 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
             |> Action.Full.make
             |> Action_builder.With_targets.return
           in
-          [ mkdir_install_dirs; install_action ]
+          [ mkdir_install_dirs; install_action ], `Has_install_action
       in
-      copy_action, build_action, install_action
+      copy_action, build_action, install_action, install_action_kind
     in
     let install_file_action =
-      Install_action.action
-        pkg.write_paths
-        (match Action_expander.install_command context_name pkg with
-         | None -> `No_install_action
-         | Some _ -> `Has_install_action)
+      Install_action.action pkg.write_paths install_action_kind
       |> Action.Full.make
       |> Action_builder.return
       |> Action_builder.with_no_targets

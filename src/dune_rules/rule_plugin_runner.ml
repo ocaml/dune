@@ -567,9 +567,7 @@ module Registry = struct
       |> Memo.of_reproducible_fiber
     in
     let+ response =
-      List.map arguments ~f:Dune_lang.Ast.remove_locs
-      |> Process.load_rules process ~loc
-      |> Memo.of_reproducible_fiber
+      Process.load_rules process ~loc arguments |> Memo.of_reproducible_fiber
     in
     List.map response ~f:(Dune_lang.Ast.add_loc ~loc)
   ;;

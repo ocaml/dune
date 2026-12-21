@@ -19,7 +19,7 @@ is reused.
   > open Dune_rules_plugin_lwt
   > let requests = ref 0
   > let atom = function
-  >   | Sexp.Atom atom -> Sexp.Atom.to_string atom
+  >   | Sexp.Ast.Atom (_, atom) -> Sexp.Atom.to_string atom
   >   | Quoted_string _ | Template _ | List _ -> invalid_arg "atom expected"
   > ;;
   > let () =

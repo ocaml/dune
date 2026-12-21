@@ -18,7 +18,7 @@ A rule plugin may generate multiple stanzas while only being started once.
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
   > let atom = function
-  >   | Sexp.Atom atom -> Sexp.Atom.to_string atom
+  >   | Sexp.Ast.Atom (_, atom) -> Sexp.Atom.to_string atom
   >   | Quoted_string _ | Template _ | List _ -> invalid_arg "atom expected"
   > ;;
   > let load_rules = function

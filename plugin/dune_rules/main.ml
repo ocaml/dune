@@ -6,8 +6,7 @@ module Plugin =
   Dune_rules_plugin.Make (Rpc.Private.Fiber) (Rpc.Csexp_rpc.Session) (Rpc.Client)
 
 let parse_args decoder args =
-  let ast = Sexp.Ast.List (Loc.none, List.map args ~f:(Sexp.Ast.add_loc ~loc:Loc.none)) in
-  Sexp.Decoder.parse decoder Univ_map.empty ast
+  Sexp.Decoder.parse decoder Univ_map.empty (Sexp.Ast.List (Loc.none, args))
 ;;
 
 let bash_n_fields =

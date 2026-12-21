@@ -1,5 +1,6 @@
 module Rpc = Dune_rpc.Private
 module Protocol = Rpc.Rule_plugin
+module Loc = Protocol.Loc
 
 module Sexp = struct
   include Protocol.Sexp

@@ -159,15 +159,12 @@ let formula_to_package_names version_by_package_name opam_formula =
     Ok package_names
 ;;
 
-(* Override the setting of the "post" variable to a given boolean
-   value by passing [Some value], or force it to be unset by passing
-   [None]. *)
-let override_post post_value env var =
+let disable variables env var =
   match OpamVariable.Full.scope var with
   | Global
-    when Package_variable_name.equal
-           (Package_variable_name.of_opam @@ OpamVariable.Full.variable var)
-           Package_variable_name.post -> Option.map post_value ~f:(fun b -> OpamTypes.B b)
+    when Package_variable_name.one_of
+           (Package_variable_name.of_opam (OpamVariable.Full.variable var))
+           variables -> Some (OpamVariable.B false)
   | _ -> env var
 ;;
 
@@ -205,14 +202,27 @@ let formula_to_package_names_allow_missing version_by_package_name opam_formula 
         else None)))
 ;;
 
-let filtered_formula_to_package_names ~env ~packages formula =
+let filtered_formula_to_package_names ~local ~env ~packages formula =
   let open Result.O in
   let+ all = apply_filter env ~formula |> formula_to_package_names packages in
+  let without variables = apply_filter (disable variables env) ~formula in
   let regular_set =
-    override_post (Some false) env
-    |> apply_filter ~formula
+    without Package_variable_name.[ post ]
     |> formula_to_package_names_allow_missing packages
     |> Package_name.Set.of_list
   in
-  List.filter all ~f:(Package_name.Set.mem regular_set)
+  let regular, post = List.partition all ~f:(Package_name.Set.mem regular_set) in
+  if (not local) || List.is_empty post
+  then regular
+  else (
+    let non_dev =
+      let formula = without Package_variable_name.[ with_test; with_dev_setup ] in
+      (* Choose a complete alternative when possible. Disabling qualifiers
+         can also leave a formula the selected versions no longer satisfy. *)
+      (match formula_to_package_names packages formula with
+       | Ok names -> names
+       | Error _ -> formula_to_package_names_allow_missing packages formula)
+      |> Package_name.Set.of_list
+    in
+    regular @ List.filter post ~f:(fun name -> not (Package_name.Set.mem non_dev name)))
 ;;

@@ -11,9 +11,10 @@ val add_self_to_filter_env
     implementation shared by the solver and by validation
     ([Package_universe]), so the two cannot drift apart. The package's own
     [name] and [version] are bound as self variables and the running version
-    of Dune is injected into [packages]. Only regular (non-post) dependencies
-    are returned. Dune is removed from the returned list because it is a
-    pseudo-package that is not written to lockdirs. *)
+    of Dune is injected into [packages]. In addition to regular dependencies,
+    keep post dependencies needed only for workspace tests or development
+    setup. Dune is removed from the returned list because it is a pseudo-package
+    that is not written to lockdirs. *)
 val local_package_dependencies
   :  Local_package.t
   -> solver_env:Solver_env.t

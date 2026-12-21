@@ -28,11 +28,12 @@ let local_package_dependencies
   in
   let packages = Package_name.Map.set packages Dune_dep.name dune_version in
   Resolve_opam_formula.filtered_formula_to_package_names
+    ~local:true
     ~env
     ~packages
     (Dependency_formula.to_filtered_formula local_package.dependencies)
-  |> Result.map ~f:(fun regular ->
-    List.filter regular ~f:(Fun.negate (Package_name.equal Dune_dep.name)))
+  |> Result.map ~f:(fun depends ->
+    List.filter depends ~f:(Fun.negate (Package_name.equal Dune_dep.name)))
 ;;
 
 let local_package_dependencies_with_depopts
@@ -522,6 +523,7 @@ let opam_package_to_lock_file_pkg_single
   let depends =
     let resolve what =
       Resolve_opam_formula.filtered_formula_to_package_names
+        ~local:false
         ~packages:version_by_package_name
         ~env:
           (add_self_to_filter_env

@@ -60,9 +60,9 @@ querying the transitive dependencies crashes with an internal error:
     ("cycles aren't allowed because we forbid post deps", {})
   [1]
 
-When a depends on b only via a development setup post dependency, Dune
-currently drops that edge. The transitive query sees only b's dependency
-on a, so it does not encounter a cycle:
+A post dependency needed for development setup can also close a workspace
+cycle. The transitive query disables :with-test but not :with-dev-setup,
+so it currently hits the same internal error:
 
   $ solve_project <<EOF
   > (lang dune 3.26)
@@ -79,11 +79,10 @@ on a, so it does not encounter a cycle:
   (no dependencies to lock)
 
   $ dune pkg validate-lockdir
-  $ dune describe pkg list-locked-dependencies --transitive
-  Dependencies of local packages locked in dune.lock
-  - Transitive dependencies of local package a.dev
-    
-    
-  - Transitive dependencies of local package b.dev
-    - a.dev
-    
+  $ dune describe pkg list-locked-dependencies --transitive 2>&1 | head -5
+  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  providing the file _build/trace.csexp, if possible. This includes build
+  commands, message logs, and file paths.
+  Description:
+    ("cycles aren't allowed because we forbid post deps", {})
+  [1]

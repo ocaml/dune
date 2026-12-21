@@ -31,10 +31,11 @@ end
 type unsatisfied_formula =
   [ `Formula_could_not_be_satisfied of Unsatisfied_formula_hint.t list ]
 
-(** Evaluate filters in an [OpamTypes.filtered_formula] and resolve it to the
-    non-post package names from [packages] that satisfy the formula. *)
+(** Resolve the filtered formula against [packages]. Exclude post dependencies
+    except those needed only for tests or development setup of a local package. *)
 val filtered_formula_to_package_names
-  :  env:OpamFilter.env
+  :  local:bool
+  -> env:OpamFilter.env
   -> packages:Package_version.t Package_name.Map.t
   -> OpamTypes.filtered_formula
   -> (Package_name.t list, unsatisfied_formula) result

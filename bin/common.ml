@@ -655,7 +655,13 @@ module Builder = struct
 
   let has_used_args t = t.has_used_args
   let root t = t.root
-  let ignore_workspace t = t.workspace_config.ignore_workspace
+
+  let ignore_workspace t =
+    match t.workspace_config.workspace_file with
+    | `Ignored_workspace -> true
+    | `Auto | `Workspace_file _ -> false
+  ;;
+
   let set_root t root = { t with root = Some root }
   let forbid_builds t = { t with allow_builds = false; no_print_directory = true }
   let default_root_is_cwd t = t.default_root_is_cwd
@@ -727,7 +733,7 @@ module Builder = struct
          that commands are printed before they are being executed."
       in
       Arg.(value & flag & info [ "no-buffer" ] ~docs ~docv:"DIR" ~doc:(Some doc))
-    and+ workspace =
+    and+ workspace_file =
       one_of
         (let+ workspace_file =
            let doc = "Use this specific workspace file instead of looking it up." in
@@ -741,7 +747,10 @@ module Builder = struct
                  ~doc:(Some doc)
                  ~env:(Cmd.Env.info ~doc "DUNE_WORKSPACE"))
          in
-         Option.map workspace_file ~f:(fun path -> `Workspace_file path))
+         match workspace_file with
+         | None -> `Auto
+         | Some path ->
+           `Workspace_file (Path.Outside_build_dir.External (Arg.Path.External.path path)))
         (let+ ignore_workspace =
            let doc =
              "Ignore any workspace file, including when finding the root. This option is \
@@ -749,7 +758,7 @@ module Builder = struct
            in
            Arg.(value & flag & info [ "ignore-workspace" ] ~docs ~doc:(Some doc))
          in
-         Option.some_if ignore_workspace `Ignore_workspace)
+         if ignore_workspace then `Ignored_workspace else `Auto)
     and+ promote =
       one_of
         (let+ auto =
@@ -1022,13 +1031,6 @@ module Builder = struct
             ~docs
             ~doc:(Some "Run spawned build processes in an external dune action runner."))
     in
-    let workspace_file, ignore_workspace =
-      match workspace with
-      | None -> None, false
-      | Some `Ignore_workspace -> None, true
-      | Some (`Workspace_file path) ->
-        Some (Path.Outside_build_dir.External (Arg.Path.External.path path)), false
-    in
     { no_build
     ; debug_dep_path
     ; debug_memo_cycles
@@ -1054,7 +1056,6 @@ module Builder = struct
         ; profile
         ; instrument_with
         ; workspace_file
-        ; ignore_workspace
         ; config_from_command_line
         ; config_from_config_file
         }

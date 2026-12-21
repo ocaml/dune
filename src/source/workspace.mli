@@ -226,8 +226,8 @@ module Clflags : sig
     { x : Context_name.t option
     ; profile : Profile.t option
     ; instrument_with : Lib_name.t list option
-    ; workspace_file : Path.Outside_build_dir.t option
-    ; ignore_workspace : bool
+    ; workspace_file :
+        [ `Auto | `Ignored_workspace | `Workspace_file of Path.Outside_build_dir.t ]
     ; config_from_command_line : Dune_config.Partial.t
     ; config_from_config_file : Dune_config.Partial.t
     }

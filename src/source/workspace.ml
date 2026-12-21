@@ -1168,8 +1168,8 @@ module Clflags = struct
     { x : Context_name.t option
     ; profile : Profile.t option
     ; instrument_with : Lib_name.t list option
-    ; workspace_file : Path.Outside_build_dir.t option
-    ; ignore_workspace : bool
+    ; workspace_file :
+        [ `Auto | `Ignored_workspace | `Workspace_file of Path.Outside_build_dir.t ]
     ; config_from_command_line : Dune_config.Partial.t
     ; config_from_config_file : Dune_config.Partial.t
     }
@@ -1191,9 +1191,22 @@ module Clflags = struct
           ~get:(fun t -> t.instrument_with)
       ; Repr.field
           "workspace_file"
-          (Repr.option (Repr.abstract Path.Outside_build_dir.to_dyn))
+          (Repr.variant
+             "workspace_file"
+             [ Repr.case0 "Auto" ~test:(function
+                 | `Auto -> true
+                 | `Ignored_workspace | `Workspace_file _ -> false)
+             ; Repr.case0 "Ignored_workspace" ~test:(function
+                 | `Ignored_workspace -> true
+                 | `Auto | `Workspace_file _ -> false)
+             ; Repr.case
+                 "Workspace_file"
+                 (Repr.abstract Path.Outside_build_dir.to_dyn)
+                 ~proj:(function
+                 | `Workspace_file p -> Some p
+                 | `Auto | `Ignored_workspace -> None)
+             ])
           ~get:(fun t -> t.workspace_file)
-      ; Repr.field "ignore_workspace" Repr.bool ~get:(fun t -> t.ignore_workspace)
       ; Repr.field
           "config_from_command_line"
           (Repr.abstract Dune_config.Partial.to_dyn)
@@ -1432,12 +1445,11 @@ let check_tool_groups_contexts contexts (tool_groups : Tool_group.t list) =
            [ Pp.textf "Context %S is not defined." (Context_name.to_string name) ]))
 ;;
 
-let step1 ~(lang : Lang.Instance.t) clflags =
+let step1 ~(lang : Lang.Instance.t) clflags ~workspace_file =
   let { Clflags.x
       ; profile = cl_profile
       ; instrument_with = cl_instrument_with
-      ; workspace_file
-      ; ignore_workspace = _
+      ; workspace_file = _
       ; config_from_command_line
       ; config_from_config_file
       }
@@ -1445,16 +1457,13 @@ let step1 ~(lang : Lang.Instance.t) clflags =
     clflags
   in
   let dir =
-    match workspace_file with
-    | None -> Path.Source.root
-    | Some file ->
-      (match Path.Outside_build_dir.parent file with
-       | None -> assert false
-       | Some (External _) ->
-         (* CR-someday rgrinberg: not really correct, but we don't support lock
-            directories outside the workspace (for now) *)
-         Path.Source.root
-       | Some (In_source_dir s) -> s)
+    match Path.Outside_build_dir.parent workspace_file with
+    | None -> assert false
+    | Some (External _) ->
+      (* CR-someday rgrinberg: not really correct, but we don't support lock
+         directories outside the workspace (for now) *)
+      Path.Source.root
+    | Some (In_source_dir s) -> s
   in
   let x =
     Option.map x ~f:(fun s -> Context.Target.Named { name = s; target_exec = None })
@@ -1574,14 +1583,13 @@ let step1 ~(lang : Lang.Instance.t) clflags =
   { Step1.t; config }
 ;;
 
-let step1 ~lang clflags = fields (step1 ~lang clflags)
+let step1 ~lang clflags ~workspace_file = fields (step1 ~lang clflags ~workspace_file)
 
 let default clflags =
   let { Clflags.x
       ; profile
       ; instrument_with
       ; workspace_file = _
-      ; ignore_workspace = _
       ; config_from_command_line
       ; config_from_config_file
       }
@@ -1622,7 +1630,7 @@ let load_step1 clflags p =
       parse_contents lb ~f:(fun lang ->
         String_with_vars.set_decoding_env
           (Pform.Env.initial ~stanza:lang.version ~extensions:[])
-          (step1 ~lang clflags)))
+          (step1 ~lang clflags ~workspace_file:p)))
 ;;
 
 let filename = Filename.dune_workspace
@@ -1631,34 +1639,31 @@ let workspace_step1 =
   let open Memo.O in
   let f () =
     let clflags = Clflags.t () in
-    if clflags.ignore_workspace
-    then Memo.return (default_step1 clflags)
-    else
-      let* workspace_file =
-        match clflags.workspace_file with
-        | None ->
-          let p =
-            Path.Outside_build_dir.relative_fname
-              (Path.Outside_build_dir.In_source_dir Path.Source.root)
-              filename
-          in
-          let+ exists = Fs_memo.file_exists p in
-          Option.some_if exists p
-        | Some p ->
-          Fs_memo.file_exists p
-          >>| (function
-           | true -> Some p
-           | false ->
-             User_error.raise
-               [ Pp.textf
-                   "Workspace file %s does not exist"
-                   (Path.Outside_build_dir.to_string_maybe_quoted p)
-               ])
-      in
-      let clflags = { clflags with workspace_file } in
-      match workspace_file with
-      | None -> Memo.return (default_step1 clflags)
-      | Some p -> load_step1 clflags p
+    let* workspace_file =
+      match clflags.workspace_file with
+      | `Ignored_workspace -> Memo.return None
+      | `Auto ->
+        let p =
+          Path.Outside_build_dir.relative_fname
+            (Path.Outside_build_dir.In_source_dir Path.Source.root)
+            filename
+        in
+        let+ exists = Fs_memo.file_exists p in
+        Option.some_if exists p
+      | `Workspace_file p ->
+        Fs_memo.file_exists p
+        >>| (function
+         | true -> Some p
+         | false ->
+           User_error.raise
+             [ Pp.textf
+                 "Workspace file %s does not exist"
+                 (Path.Outside_build_dir.to_string_maybe_quoted p)
+             ])
+    in
+    match workspace_file with
+    | None -> Memo.return (default_step1 clflags)
+    | Some p -> load_step1 clflags p
   in
   let memo = Memo.lazy_ ~name:"workspaces-internal" f in
   fun () -> Memo.Lazy.force memo

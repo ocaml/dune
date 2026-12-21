@@ -86,6 +86,48 @@ without sources).
   -> required by _build/_private/default/.pkg/no-source/target
   [1]
 
+Errors from an action that runs after a patch point at the lock directory in
+the source tree:
+
+  $ make_lockpkg residual <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/test-source))
+  > (build
+  >  (progn
+  >   (patch foo.patch)
+  >   (write-file /outside foo)))
+  > EOF
+  $ make_lockpkg_file residual foo.patch < ${source_lock_dir}/test.files/foo.patch
+
+  $ build_pkg residual
+  File "dune.lock/residual.pkg", line 6, characters 14-22:
+  6 |   (write-file /outside foo)))
+                    ^^^^^^^^
+  Error: write-file /outside is outside the build directory. This is not
+  allowed.
+  [1]
+
+A patch can edit a file that is read-only in an external (copy ...) source.
+The patch applies to dune's copy of the source; the original file is left
+untouched and still read-only:
+
+  $ mkdir read-only-source
+  $ echo 'Hello World' > read-only-source/foo.ml
+  $ chmod a-w read-only-source/foo.ml
+  $ make_lockpkg read-only < "${source_lock_dir}/no-source.pkg"
+  $ append_to_lockpkg read-only <<EOF
+  > (source (copy $PWD/read-only-source))
+  > EOF
+  $ make_lockpkg_file read-only foo.patch \
+  >   < "${source_lock_dir}/no-source.files/foo.patch"
+
+  $ build_pkg read-only
+  Patched World
+  $ cat read-only-source/foo.ml
+  Hello World
+  $ test -w read-only-source/foo.ml || echo read-only
+  read-only
+
 Empty patches are treated as a no-op, matching Opam behavior:
 
   $ mkdir empty-test-source
@@ -172,3 +214,70 @@ Skip this case on Windows, where Dune does not support symlink sandboxing.
   >   cat "$pkg_dir/source/nested/input" >> symlink.out &&
   >   diff symlink.expected symlink.out
   > fi
+
+Patches apply in order. A file edited by two patches gets both edits,
+a created file can be in a new directory, a deleted file is gone, and a renamed
+file keeps its contents:
+
+  $ mkdir chain-source
+  $ printf 'one\ntwo\n' > chain-source/a
+  $ echo doomed > chain-source/b
+  $ echo moved > chain-source/c
+  $ make_lockpkg chain <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/chain-source))
+  > (build
+  >  (progn
+  >   (patch first.patch)
+  >   (patch second.patch)
+  >   (system "cat a new/d e && test ! -e b && test ! -e c")))
+  > EOF
+  $ make_lockpkg_file chain first.patch <<EOF
+  > --- a/a
+  > +++ b/a
+  > @@ -1,2 +1,2 @@
+  > -one
+  > +ONE
+  >  two
+  > --- /dev/null
+  > +++ b/new/d
+  > @@ -0,0 +1 @@
+  > +created
+  > --- a/b
+  > +++ /dev/null
+  > @@ -1 +0,0 @@
+  > -doomed
+  > EOF
+  $ make_lockpkg_file chain second.patch <<EOF
+  > diff --git a/a b/a
+  > --- a/a
+  > +++ b/a
+  > @@ -1,2 +1,2 @@
+  >  ONE
+  > -two
+  > +TWO
+  > diff --git a/c b/e
+  > similarity index 100%
+  > rename from c
+  > rename to e
+  > EOF
+  $ build_pkg chain
+  ONE
+  TWO
+  created
+  moved
+
+A hunk that does not match fails the build of the package. The error does not
+say which patch failed:
+
+  $ make_lockpkg_file chain second.patch <<EOF
+  > --- a/a
+  > +++ b/a
+  > @@ -1 +1 @@
+  > -three
+  > +THREE
+  > EOF
+  $ build_pkg chain
+  Error: Patch could not be applied to "a": hunk does not match file contents
+  -> required by _build/_private/default/.pkg/chain/target
+  [1]

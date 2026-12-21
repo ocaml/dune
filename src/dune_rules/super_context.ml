@@ -3,12 +3,7 @@ open Memo.O
 
 type t =
   { context : Context.t
-  ; context_env : Env.t Memo.t
-    (** context env with additional variables, but doesn't contain the lockdir
-        packages in PATH. Use context_env_by_dir with ~dir. *)
-  ; default_env : Env_node.t Memo.Lazy.t
   ; host : t option
-  ; root_expander : Expander.t
   ; artifacts : Artifacts.t Memo.t
   ; get_node : Path.Build.t -> Env_node.t Memo.t
   ; get_expander : Path.Build.t -> Expander.t Memo.t
@@ -24,14 +19,13 @@ let set_context context path =
   Path.Build.append_source (Context.build_dir context) path
 ;;
 
-let artifacts_host t ~dir =
-  let t, dir =
-    match t.host with
-    | None -> t, dir
-    | Some host -> host, set_context host.context dir
-  in
-  t.get_node dir >>= Env_node.artifacts
+let artifacts_host_of ~host ~get_node ~dir =
+  match host with
+  | None -> get_node dir >>= Env_node.artifacts
+  | Some host -> host.get_node (set_context host.context dir) >>= Env_node.artifacts
 ;;
+
+let artifacts_host t ~dir = artifacts_host_of ~host:t.host ~get_node:t.get_node ~dir
 
 let scope_host ~scope (context : Context.t) =
   match Context.for_host context with
@@ -45,50 +39,34 @@ let scope_host ~scope (context : Context.t) =
     Scope.DB.find_by_dir dir
 ;;
 
-let expander_for_artifacts t ~dir =
-  let external_env = t.get_node dir >>= Env_node.external_env in
+let expander_for_artifacts ~context ~root_expander ~get_node ~dir =
+  let external_env = get_node dir >>= Env_node.external_env in
   let scope = Scope.DB.find_by_dir dir in
-  let scope_host = scope_host ~scope t.context in
+  let scope_host = scope_host ~scope context in
   let+ project = Dune_load.find_project ~dir in
-  Expander.extend_env t.root_expander ~env:external_env
+  Expander.extend_env root_expander ~env:external_env
   |> Expander.set_scope ~dir ~project ~scope ~scope_host
 ;;
 
 let expander t ~dir = t.get_expander dir
 
-let get_env_stanza ~dir =
-  Dune_load.stanzas_in_dir dir
-  >>= (function
-   | None -> Memo.return None
-   | Some dune_file ->
-     Dune_file.find_stanzas dune_file Dune_env.key
-     >>| (function
-      | [] -> None
-      | [ x ] -> Some x
-      | _ :: _ -> assert false))
-  >>| Option.value ~default:Dune_env.empty
-;;
-
-let get_impl t dir =
+let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_node dir =
   let inherit_from =
     Memo.lazy_ ~name:"inherited-environment-node" (fun () ->
-      let* scope_root = Dune_load.find_project ~dir >>| Dune_project.root in
-      if Path.Source.equal (Path.Build.drop_build_context_exn dir) scope_root
-      then Memo.Lazy.force t.default_env
-      else (
-        match Path.Build.parent dir with
-        | Some parent -> t.get_node parent
-        | None ->
-          Code_error.raise
-            "Super_context.Env.get called on invalid directory"
-            [ "dir", Path.Build.to_dyn dir ]))
+      Env_stanza_db.parent_or_project_root ~dir
+      >>= function
+      | `Project_root _ -> Memo.Lazy.force default_env
+      | `Parent parent -> get_node parent)
   in
-  let+ config_stanza = get_env_stanza ~dir in
+  let+ config_stanza =
+    Env_stanza_db.in_dir ~dir >>| Option.value ~default:Dune_env.empty
+  in
   let expander =
-    Memo.lazy_ ~name:"expander-for-artifacts" (fun () -> expander_for_artifacts t ~dir)
+    Memo.lazy_ ~name:"expander-for-artifacts" (fun () ->
+      expander_for_artifacts ~context ~root_expander ~get_node ~dir)
     |> Memo.Lazy.force
   in
-  let profile = Context.profile t.context in
+  let profile = Context.profile context in
   let visible_packages = expander >>= Expander.visible_packages in
   Env_node.make
     ~dir
@@ -96,66 +74,40 @@ let get_impl t dir =
     ~inherit_from:(Some inherit_from)
     ~profile
     ~expander
-    ~default_env:t.context_env
-    ~default_artifacts:t.artifacts
+    ~default_env:context_env
+    ~default_artifacts:artifacts
     ~visible_packages
 ;;
 
-(* Here we jump through some hoops to construct [t] as well as memoized
-   functions that have access to [t] and are used in [t.get_node] and
-   [t.get_expander].
-
-   Morally, the code below is just:
-
-   let rec env_tree = ... and get_node = ... and get_expander = ... in env_tree
-
-   However, these right-hand sides are not allowed in a recursive let binding.
-   To work around this limitation, we place the functions into a recursive
-   module [Rec]. Since recursive let-modules are not allowed either, we need to
-   also wrap [Rec] inside a non-recursive module [Non_rec]. *)
 let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~context_env =
-  let module Non_rec = struct
-    module rec Rec : sig
-      val env_tree : unit -> t
-      val get_node : Path.Build.t -> Env_node.t Memo.t
-      val get_expander : Path.Build.t -> Expander.t Memo.t
-    end = struct
-      let env_tree =
-        { context
-        ; context_env
-        ; default_env
-        ; host = host_env_tree
-        ; root_expander
-        ; artifacts
-        ; get_node = Rec.get_node
-        ; get_expander = Rec.get_expander
-        }
-      ;;
-
-      let get_node =
-        Memo.exec
-          (Memo.create
-             "env-nodes-memo"
-             ~input:(module Path.Build)
-             (fun path -> get_impl env_tree path))
-      ;;
-
-      let get_expander =
-        Memo.exec
-          (Memo.create
-             "super-context-expanders"
-             ~input:(module Path.Build)
-             (fun dir ->
-                let+ expander_for_artifacts = expander_for_artifacts env_tree ~dir in
-                let artifacts_host = artifacts_host env_tree ~dir in
-                Expander.set_artifacts expander_for_artifacts ~artifacts_host))
-      ;;
-
-      let env_tree () = env_tree
-    end
-  end
+  let get_node =
+    Memo.create_rec
+      "env-nodes-memo"
+      ~input:(module Path.Build)
+      (fun get_node dir ->
+         get_impl
+           ~context
+           ~context_env
+           ~default_env
+           ~root_expander
+           ~artifacts
+           ~get_node
+           dir)
+    |> Memo.exec
   in
-  Non_rec.Rec.env_tree ()
+  let get_expander =
+    Memo.create
+      "super-context-expanders"
+      ~input:(module Path.Build)
+      (fun dir ->
+         let+ expander_for_artifacts =
+           expander_for_artifacts ~context ~root_expander ~get_node ~dir
+         in
+         let artifacts_host = artifacts_host_of ~host:host_env_tree ~get_node ~dir in
+         Expander.set_artifacts expander_for_artifacts ~artifacts_host)
+    |> Memo.exec
+  in
+  { context; host = host_env_tree; artifacts; get_node; get_expander }
 ;;
 
 let extend_action_env t ~dir action =

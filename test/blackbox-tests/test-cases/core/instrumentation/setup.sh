@@ -1,5 +1,6 @@
-make_instrumentation_backends() {
-  mkdir -p ppx trivial_ppx
+make_hello_backend() {
+  local driver="$1"
+  mkdir -p ppx
 
   cat >ppx/dune-project <<'EOF'
 (lang dune 2.7)
@@ -7,13 +8,13 @@ make_instrumentation_backends() {
 (package (name hello))
 EOF
 
-  cat >ppx/dune <<'EOF'
+  cat >ppx/dune <<EOF
 (library
  (name hello_ppx)
  (public_name hello.ppx)
  (kind ppx_rewriter)
  (ppx_runtime_libraries hello)
- (libraries ppxlib)
+ $driver
  (modules hello_ppx))
 
 (library
@@ -27,6 +28,11 @@ EOF
   cat >ppx/hello.ml <<'EOF'
 let hello s = print_endline (Printf.sprintf "Hello from %s!" s)
 EOF
+}
+
+make_instrumentation_backends() {
+  make_hello_backend '(libraries ppxlib)'
+  mkdir -p trivial_ppx
 
   cat >ppx/hello_ppx.ml <<'EOF'
 open Ast_helper

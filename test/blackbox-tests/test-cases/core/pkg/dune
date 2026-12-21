@@ -33,6 +33,10 @@
   (package dune-private-libs)))
 
 (cram
+ (applies_to instrumentation.t)
+ (setup_scripts ../instrumentation/setup.sh))
+
+(cram
  (applies_to rev-store-lock-linux.t)
  (enabled_if
   (= %{system} linux))

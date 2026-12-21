@@ -390,10 +390,6 @@ module Extension = struct
   ;;
 end
 
-module Melange_syntax = struct
-  let name = Syntax.name Melange.syntax
-end
-
 let make_parsing_context ~(lang : Lang.Instance.t) extensions =
   let init =
     let init = Univ_map.singleton (Syntax.key lang.syntax) (Active lang.version) in
@@ -1113,7 +1109,9 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
     let root = dir in
     let dialects =
       let dialects =
-        match Syntax.Name.Map.find explicit_extensions_map Melange_syntax.name with
+        match
+          Syntax.Name.Map.find explicit_extensions_map (Syntax.name Melange.syntax)
+        with
         | Some extension when extension.version < (1, 0) ->
           (extension.loc, Dialect.rescript) :: dialects
         | Some _ | None -> dialects

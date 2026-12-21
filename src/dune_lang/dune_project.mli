@@ -139,10 +139,6 @@ val allow_approximate_merlin : t -> Loc.t option
     usually use [Dune_load.packages_of_project] instead. *)
 val including_hidden_packages : t -> Package.t Package.Name.Map.t
 
-module Melange_syntax : sig
-  val name : Syntax.Name.t
-end
-
 (** Load a project description from the following directory. [files] is the set
     of files in this directory.
 

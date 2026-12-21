@@ -214,11 +214,7 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
     in
     let { Action_builder.With_targets.build; targets } =
       (let open Action_builder.O in
-       let+ packages =
-         let open Memo.O in
-         Dune_load.packages ()
-         >>| Dune_lang.Package.Name.Map.map ~f:Local_package.of_package
-         |> Action_builder.of_memo
+       let+ packages = Action_builder.of_memo (Dune_load.local_packages ())
        and+ repos =
          Action_builder.of_memo
            (Memo.of_thunk (fun () ->
@@ -252,7 +248,7 @@ let setup_lock_rules ~dir ~lock_dir : Gen_rules.t =
          Action_builder.of_memo
            (Memo.of_thunk (fun () ->
               let open Memo.O in
-              let* project_pins = Dune_load.projects () >>| Pin.Project.collect_all in
+              let* project_pins = Dune_load.project_pins () in
               let names =
                 Dune_lang.Pin_stanza.Workspace.map workspace.pins
                 |> String.Map.foldi ~init:[] ~f:(fun _repo_name pkg_map acc ->

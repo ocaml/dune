@@ -63,11 +63,7 @@ let repositories_of_lock_dir workspace ~lock_dir_path =
   (Workspace.lock_dir workspace lock_dir_path).repositories
 ;;
 
-let find_local_packages =
-  let open Memo.O in
-  Dune_rules.Dune_load.packages ()
-  >>| Package.Name.Map.map ~f:Dune_pkg.Local_package.of_package
-;;
+let find_local_packages = Memo.of_thunk Dune_rules.Dune_load.local_packages
 
 let pp_package { Lock_dir.Pkg.info = { Lock_dir.Pkg_info.name; version; avoid; _ }; _ } =
   let warn =

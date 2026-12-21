@@ -825,10 +825,7 @@ let package_universe =
        let open Memo.O in
        let+ platform = Lock_dir.Sys_vars.solver_env
        and+ lock_dir = Lock_dir.get_exn context
-       and+ local_packages =
-         Dune_load.packages ()
-         >>| Package.Name.Map.map ~f:Dune_pkg.Local_package.of_package
-       in
+       and+ local_packages = Dune_load.local_packages () in
        Dune_pkg.Package_universe.create_unvalidated ~platform local_packages lock_dir)
 ;;
 

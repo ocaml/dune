@@ -248,3 +248,47 @@ let projects () =
   let+ t = load () in
   t.projects
 ;;
+
+let local_package project pkg =
+  let+ template =
+    match Dune_pkg.Local_package.template_file pkg with
+    | None -> Memo.return None
+    | Some file ->
+      let path = Path.Outside_build_dir.In_source_dir file in
+      Fs_memo.file_exists path
+      >>= (function
+       | false -> Memo.return None
+       | true -> Fs_memo.file_contents path >>| fun contents -> Some (file, contents))
+  in
+  Dune_pkg.Local_package.of_package project pkg ~template
+;;
+
+let local_packages =
+  let memo =
+    Memo.lazy_ ~name:"local-packages" (fun () ->
+      let* { projects; mask; _ } = load () in
+      Memo.parallel_map projects ~f:(fun project ->
+        Dune_project.including_hidden_packages project
+        |> Only_packages.filter_packages mask
+        |> Package_map_traversals.parallel_map ~f:(fun _name pkg ->
+          local_package project pkg))
+      >>| List.fold_left ~init:Package.Name.Map.empty ~f:Package.Name.Map.superpose)
+  in
+  fun () -> Memo.Lazy.force memo
+;;
+
+let project_pins =
+  let memo =
+    Memo.lazy_ ~name:"project-pins" (fun () ->
+      let* { projects; _ } = load () in
+      Memo.parallel_map projects ~f:(fun project ->
+        let+ packages =
+          Dune_project.including_hidden_packages project
+          |> Package_map_traversals.parallel_map ~f:(fun _name pkg ->
+            local_package project pkg)
+        in
+        project, packages)
+      >>| Dune_pkg.Pin.Project.collect_all)
+  in
+  fun () -> Memo.Lazy.force memo
+;;

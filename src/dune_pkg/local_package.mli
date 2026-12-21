@@ -64,4 +64,16 @@ end
 val to_opam_file : t -> OpamFile.OPAM.t
 
 val non_local_dependencies : t list -> Dependency_formula.t
-val of_package : Dune_lang.Package.t -> t
+
+(** The [<package>.opam.template] file of a package whose opam file is
+    generated. *)
+val template_file : Dune_lang.Package.t -> Path.Source.t option
+
+(** [of_package project pkg ~template] where [template] is [template_file pkg]
+    and its contents, if that file exists. A package with a template is read
+    from the opam file that would be generated for it. *)
+val of_package
+  :  Dune_lang.Dune_project.t
+  -> Dune_lang.Package.t
+  -> template:(Path.Source.t * string) option
+  -> t

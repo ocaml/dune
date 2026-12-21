@@ -63,8 +63,8 @@ Demonstrate the build command we construct for different types of projects:
   > }
   $ build_command "(dune)" dune-only
    (all_platforms ((dune))))
-  $ build_command "(dune)" template
-   (all_platforms ((dune))))
+  $ build_command "(build" template
+  (build
   $ build_command "(build" mixed
   (build
   $ build_command "(build" opam-only
@@ -75,3 +75,4 @@ pins:
   $ dune build @pkg-install 2>&1 | sort
   mixed
   opam only
+  template

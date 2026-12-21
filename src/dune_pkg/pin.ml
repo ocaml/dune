@@ -29,9 +29,7 @@ module DB = struct
   let equal = Poly.equal
 
   let add_opam_pins t pins =
-    let pins =
-      Package_name.Map.map pins ~f:Local_package.of_package |> Pinned_package.collect
-    in
+    let pins = Pinned_package.collect pins in
     { t with
       map =
         Package_name.Map.fold pins ~init:t.map ~f:(fun (pin : Local_package.pin) acc ->
@@ -143,13 +141,13 @@ end
 
 module Scan_project = struct
   type t =
-    read:(Path.Source.t -> string Fiber.t)
+    read:(Path.Source.t -> string option Fiber.t)
     -> files:Filename.Array.Set.t
-    -> (DB.t * Dune_lang.Package.t Package_name.Map.t) option Fiber.t
+    -> (DB.t * Local_package.t Package_name.Map.t) option Fiber.t
 
   type state =
     { traversed :
-        (OpamUrl.t, (DB.t * Dune_lang.Package.t Package_name.Map.t) option) Fiber.Cache.t
+        (OpamUrl.t, (DB.t * Local_package.t Package_name.Map.t) option) Fiber.Cache.t
     }
 
   let make_state () = { traversed = Fiber.Cache.create (module OpamUrl) }
@@ -166,16 +164,7 @@ module Scan_project = struct
         >>| Filename.Map.keys
         >>| Filename.Array.Set.of_sorted_list
       in
-      let read path =
-        let path = Path.Source.to_local path in
-        Mount.read mount path
-        >>| function
-        | Some s -> s
-        | None ->
-          Code_error.raise
-            "expected file to exist"
-            [ "path", Path.Local.to_dyn path; "url", OpamUrl.to_dyn url ]
-      in
+      let read path = Mount.read mount (Path.Source.to_local path) in
       t ~read ~files)
   ;;
 end
@@ -298,9 +287,8 @@ let resolve (t : DB.t) ~(scan_project : Scan_project.t)
             (Package_name.to_string package.name)
             (OpamUrl.to_string (snd package.url))
         ]
-    | Some pkg ->
+    | Some (local_package : Local_package.t) ->
       let resolved_package =
-        let local_package = Local_package.of_package pkg in
         let opam_file =
           local_package
           |> Local_package.to_opam_file
@@ -338,7 +326,6 @@ let resolve (t : DB.t) ~(scan_project : Scan_project.t)
          | None -> pinned_via_opam stack package
          | Some (pins, packages) ->
            pinned_via_dune packages package;
-           let pins = DB.add_opam_pins pins packages in
            loop stack pins))
   in
   let+ () = loop Stack.empty t in
@@ -346,32 +333,48 @@ let resolve (t : DB.t) ~(scan_project : Scan_project.t)
 ;;
 
 module Project = struct
-  let collect project =
+  let collect project packages =
     let dir = Dune_project.root project in
     let pins = Dune_project.pins project in
-    let packages = Dune_project.including_hidden_packages project in
     DB.add_opam_pins (DB.of_stanza ~dir pins) packages
   ;;
 
   let collect_all projects =
-    List.fold_left projects ~init:DB.empty ~f:(fun acc project ->
-      DB.combine_exn acc (collect project))
+    List.fold_left projects ~init:DB.empty ~f:(fun acc (project, packages) ->
+      DB.combine_exn acc (collect project packages))
   ;;
+
+  module Memo_package_name = Memo.Map (Package_name.Map)
 
   let resolve project_pins =
     let scan_project ~read ~files =
       let open Memo.O in
       let read file = Memo.of_reproducible_fiber (read file) in
       Dune_project.gen_load
-        ~read
+        ~read:(fun file ->
+          read file
+          >>| function
+          | Some contents -> contents
+          | None ->
+            Code_error.raise "expected file to exist" [ "file", Path.Source.to_dyn file ])
         ~files
         ~dir:Path.Source.root
         ~infer_from_opam_files:false
         ~load_opam_file_with_contents:Opam_file.load_opam_file_with_contents
-      >>| Option.map ~f:(fun project ->
-        let packages = Dune_project.including_hidden_packages project in
-        let pins = collect project in
-        pins, packages)
+      >>= (function
+       | None -> Memo.return None
+       | Some project ->
+         let+ packages =
+           Dune_project.including_hidden_packages project
+           |> Memo_package_name.parallel_map ~f:(fun _ pkg ->
+             let+ template =
+               match Local_package.template_file pkg with
+               | None -> Memo.return None
+               | Some file -> read file >>| Option.map ~f:(fun contents -> file, contents)
+             in
+             Local_package.of_package project pkg ~template)
+         in
+         Some (collect project packages, packages))
       |> Memo.run
     in
     resolve project_pins ~scan_project

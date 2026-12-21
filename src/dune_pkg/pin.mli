@@ -11,7 +11,7 @@ module DB : sig
   val hash : t -> int
   val of_stanza : dir:Path.Source.t -> Pin_stanza.Project.t -> t
   val combine_exn : t -> t -> t
-  val add_opam_pins : t -> Dune_lang.Package.t Package_name.Map.t -> t
+  val add_opam_pins : t -> Local_package.t Package_name.Map.t -> t
 
   (** [filter_by_package_names t ~package_names] returns a new pin database
       containing only the pins for packages whose names are in [package_names]. *)
@@ -32,12 +32,16 @@ end
 
 module Scan_project : sig
   type t =
-    read:(Path.Source.t -> string Fiber.t)
+    read:(Path.Source.t -> string option Fiber.t)
     -> files:Filename.Array.Set.t
-    -> (DB.t * Dune_lang.Package.t Package_name.Map.t) option Fiber.t
+    -> (DB.t * Local_package.t Package_name.Map.t) option Fiber.t
 end
 
 module Project : sig
-  val collect_all : Dune_lang.Dune_project.t list -> DB.t
+  (** The pins of projects together with their packages. *)
+  val collect_all
+    :  (Dune_lang.Dune_project.t * Local_package.t Package_name.Map.t) list
+    -> DB.t
+
   val resolve : DB.t -> Resolved_package.t Package_name.Map.t Fiber.t
 end

@@ -344,10 +344,7 @@ let solve
     List.iter write_disk_list ~f:Lock_dir.Write_disk.commit
 ;;
 
-let project_pins =
-  let open Memo.O in
-  Dune_rules.Dune_load.projects () >>| Pin.Project.collect_all
-;;
+let project_pins = Memo.of_thunk Dune_rules.Dune_load.project_pins
 
 let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir =
   let open Fiber.O in

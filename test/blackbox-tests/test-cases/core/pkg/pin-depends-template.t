@@ -1,5 +1,6 @@
-pin-depends in a <package>.opam.template file should be respected when the
-package is defined in dune-project. See #17009.
+pin-depends in a <package>.opam.template file is respected when the package is
+defined in dune-project, as locking reads the opam file that would be generated
+for the package. See #17009.
 
   $ add_mock_repo_if_needed
   $ mkrepo
@@ -25,7 +26,7 @@ package is defined in dune-project. See #17009.
 
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
-  - bar.0.0.1
+  - bar.1.0.0
 
 The template is only part of the opam file when opam files are generated:
 
@@ -56,7 +57,7 @@ Templates inside the opam/ directory:
   $ mv foo.opam.template opam/
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
-  - bar.0.0.1
+  - bar.1.0.0
   $ rm -r opam
 
 The template of a dune project pinned with the (pin) stanza is respected too:
@@ -77,7 +78,7 @@ The template of a dune project pinned with the (pin) stanza is respected too:
 
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
-  - bar.0.0.1
+  - bar.1.0.0
   - foo.dev
 
 Templates inside the opam/ directory of a pinned project:
@@ -96,7 +97,7 @@ Templates inside the opam/ directory of a pinned project:
 
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
-  - bar.0.0.1
+  - bar.1.0.0
   - foo.dev
 
   $ rm -r _foo/opam
@@ -118,7 +119,7 @@ A template may set opam-version itself:
 
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
-  - bar.0.0.1
+  - bar.1.0.0
   - foo.dev
 
 A malformed template:
@@ -140,12 +141,13 @@ A malformed template:
 It breaks the build:
 
   $ dune build
-  File "_build/default/main.opam.template", line 2, characters 0-0:
+  File "main.opam.template", line 2, characters 0-0:
   Error: Parse error
   [1]
 
 And locking:
 
   $ dune_pkg_lock_normalized
-  Solution for dune.lock:
-  (no dependencies to lock)
+  File "main.opam.template", line 2, characters 0-0:
+  Error: Parse error
+  [1]

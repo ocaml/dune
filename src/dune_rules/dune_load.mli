@@ -13,3 +13,9 @@ val mask : unit -> Only_packages.t Memo.t
 val packages : unit -> Package.t Package.Name.Map.t Memo.t
 val packages_of_project : Dune_project.t -> Package.t Package.Name.Map.t Memo.t
 val projects : unit -> Dune_project.t list Memo.t
+
+(** The packages of the workspace as seen by package management. *)
+val local_packages : unit -> Dune_pkg.Local_package.t Package.Name.Map.t Memo.t
+
+(** The pins of all the projects in the workspace. *)
+val project_pins : unit -> Dune_pkg.Pin.DB.t Memo.t

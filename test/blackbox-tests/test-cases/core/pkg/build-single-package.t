@@ -57,22 +57,30 @@ Editing a lock input must rebuild the affected package.
   $ build_pkg foo
   rebuilt foo
 
-Lock directory files are inputs of the package, including their executable
-bits: changing only the permissions, or removing a file, rebuilds it.
+Lock inputs staged through _lock preserve binary contents and executable
+bits, including changes that leave the bytes unchanged. Removed inputs
+must not survive in the package's mount.
 
+  $ foo_dir=$(get_build_pkg_dir foo)
   $ mkdir -p dune.lock/foo.files/sub
   $ printf 'payload\000tail\n' > dune.lock/foo.files/sub/data
   $ printf '#!/bin/sh\nexit 0\n' > dune.lock/foo.files/script
   $ chmod +x dune.lock/foo.files/script
   $ build_pkg foo
   rebuilt foo
+  $ cmp dune.lock/foo.files/sub/data "$foo_dir/sub/data"
+  $ cmp dune.lock/foo.files/script "$foo_dir/script"
+  $ test -x "$foo_dir/script"
+  $ dune internal digest-db dump 2>&1 | grep 'In_source_tree' | grep 'foo.files/'
+  [1]
   $ chmod -x dune.lock/foo.files/script
   $ build_pkg foo
   rebuilt foo
+  $ test ! -x "$foo_dir/script"
   $ rm dune.lock/foo.files/sub/data
   $ build_pkg foo
   rebuilt foo
-  $ build_pkg foo
+  $ test ! -e "$foo_dir/sub/data"
 
 Binary lock payloads reach the installed package byte-for-byte.
 

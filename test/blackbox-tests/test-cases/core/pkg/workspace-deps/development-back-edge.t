@@ -1,6 +1,7 @@
 A locked package depends on a workspace package, which depends back on the
-locked package only for its own development. The solver selects the back-edge
-only when the corresponding development feature is enabled.
+locked package only for its own development. Installing the workspace package
+for the locked package doesn't need its development dependencies, so this
+is not a cycle.
 
   $ mkrepo
 
@@ -16,6 +17,8 @@ only when the corresponding development feature is enabled.
   > EOF
   > }
 
+  $ write_lockdir_consumer_rule
+
 A test tool can depend on the package under test. It isn't needed when
 tests are disabled:
 
@@ -28,7 +31,8 @@ tests are disabled:
   (none)
   $ dune pkg validate-lockdir
 
-Lock it for workspace tests:
+Lock it for workspace tests, but don't require it to install the workspace
+package:
 
   $ write_workspace "with-test"
   $ dune pkg lock
@@ -42,6 +46,7 @@ Lock it for workspace tests:
   - Immediate dependencies of local package ws.dev
     
     - consumer.0.0.1 (test only)
+  $ dune build out
 
 The workspace package depends on the locked package for its development setup:
 
@@ -53,6 +58,7 @@ The workspace package depends on the locked package for its development setup:
   Dependencies common to all supported platforms:
   - consumer.0.0.1
   $ dune pkg validate-lockdir
+  $ dune build out
 
 The workspace package depends on the locked package for its documentation:
 
@@ -64,8 +70,10 @@ The workspace package depends on the locked package for its documentation:
   Dependencies common to all supported platforms:
   - consumer.0.0.1
   $ dune pkg validate-lockdir
+  $ dune build out
 
-An unconditional back-edge is also included in the lock directory:
+An unconditional back-edge is a cycle. Locking doesn't look for cycles, but
+building reports it:
 
   $ write_workspace "with-test"
   $ make_named_package_project ws 3.26 consumer
@@ -75,3 +83,11 @@ An unconditional back-edge is also included in the lock directory:
   Dependencies common to all supported platforms:
   - consumer.0.0.1
   $ dune pkg validate-lockdir
+  $ dune build out
+  Error: Dependency cycle between packages:
+     ws
+  -> consumer
+  -> ws
+  -> required by _build/default/.pkg/consumer/_install
+  -> required by _build/default/out
+  [1]

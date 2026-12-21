@@ -7,7 +7,6 @@ The wrapper below stands in for such a compiler. Its launchers look for the
 runtime next to themselves only, then delegate to the real tool:
 
   $ real_ocaml_bin=$(dirname "$(command -v ocamlc)")
-  $ real_ocaml_lib=$(ocamlc -where)
 
   $ mkdir fake-compiler
   $ {
@@ -31,31 +30,8 @@ runtime next to themselves only, then delegate to the real tool:
 As in a real lock directory, the package named by [(ocaml ..)] is a meta
 package and one of its dependencies installs the binaries:
 
-  $ make_lockdir
-  $ cat >> dune.lock/lock.dune <<'EOF'
-  > (ocaml ocaml-base-compiler)
-  > EOF
-  $ make_lockpkg relocatable-compiler <<EOF
-  > (version 5.2.1)
-  > EOF
-  $ make_lockpkg ocaml-compiler <<EOF
-  > (version 5.2.1)
-  > (depends relocatable-compiler)
-  > (install
-  >  (progn
-  >   (run mkdir -p %{prefix}/bin %{prefix}/lib/ocaml)
-  >   (run sh -c
-  >    "for t in ocamlc ocamlc.opt ocamldep ocamldep.opt ocamlmklib \
-  >       ocamlobjinfo ocamlopt ocamlopt.opt ocaml ocamlrun-a104; \
-  >     do cp compiler %{prefix}/bin/\$t; done")
-  >   (run cp $real_ocaml_lib/Makefile.config
-  >        %{prefix}/lib/ocaml/Makefile.config)))
-  > (source (copy $PWD/fake-compiler))
-  > EOF
-  $ make_lockpkg ocaml-base-compiler <<EOF
-  > (version 5.2.1)
-  > (depends ocaml-compiler)
-  > EOF
+  $ make_fake_compiler_lockdir "ocamlc ocamlc.opt ocamldep ocamldep.opt \
+  >   ocamlmklib ocamlobjinfo ocamlopt ocamlopt.opt ocaml ocamlrun-a104"
 
   $ cat > dune-workspace <<'EOF'
   > (lang dune 3.26)

@@ -1,6 +1,6 @@
 A patch that leads a recipe can be guarded by a variable of a dependency.
 Some of these are only known once the dependency is built: here conf defines
-them in its .config file.
+them in its .config file. Such a patch is left to the recipe.
 
   $ make_conf() {
   >   make_lockpkg conf <<EOF
@@ -35,6 +35,79 @@ them in its .config file.
   > +let message = "patched"
   > EOF
   > }
+
+The package has a dune project. A condition known only once conf is built
+leaves the patch to the recipe, so foo is built by its recipe, which fails.
+
+  $ mkdir _native
+  $ cd _native
+  $ make_foo_consumer_with_source _source original
+  $ make_patch
+  $ run() {
+  >   dune build main.exe && _build/default/main.exe
+  > }
+
+  $ make_conf 'feature: true'
+  $ make_foo '%{pkg:conf:feature}' '(run false)'
+  $ run
+  File "dune.lock/foo.pkg", line 7, characters 7-12:
+  7 |   (run false)))
+             ^^^^^
+  Error: Logs for package foo
+  
+  [1]
+  $ make_foo '(and %{pkg:conf:installed} %{pkg:conf:feature})' '(run false)'
+  $ run
+  File "dune.lock/foo.pkg", line 7, characters 7-12:
+  7 |   (run false)))
+             ^^^^^
+  Error: Logs for package foo
+  
+  [1]
+  $ make_foo '(or_absorb_undefined_var %{pkg:absent:foo} %{pkg:conf:feature})' '(run false)'
+  $ run
+  File "dune.lock/foo.pkg", line 7, characters 7-12:
+  7 |   (run false)))
+             ^^^^^
+  Error: Logs for package foo
+  
+  [1]
+  $ make_foo '(= (catch_undefined_var %{pkg:conf:feature} true) true)' '(run false)'
+  $ run
+  File "dune.lock/foo.pkg", line 7, characters 7-12:
+  7 |   (run false)))
+             ^^^^^
+  Error: Logs for package foo
+  
+  [1]
+
+Variables known from the lock directory alone keep foo native.
+
+  $ make_foo '%{pkg:conf:installed}' '(run false)'
+  $ run
+  patched
+  $ make_foo '%{pkg:absent:installed}' '(run false)'
+  $ run
+  original
+  $ make_foo '(and_absorb_undefined_var %{pkg:conf:feature} %{pkg:absent:installed})' '(run false)'
+  $ run
+  original
+  $ make_foo '(or_absorb_undefined_var %{pkg:absent:foo} %{pkg:conf:feature} %{pkg:conf:installed})' '(run false)'
+  $ run
+  patched
+
+Versions are metadata too: conf's recipe must not run, and a false condition
+must not read its missing patch.
+
+  $ make_lockpkg conf <<'EOF'
+  > (version 1.0)
+  > (build (run false))
+  > EOF
+  $ make_foo '(and (= %{pkg:conf:version} 1.0) (= %{pkg-self:version} 1.0))' \
+  >   '(when (= %{pkg-self:version} 9.0) (patch missing.patch)) (run false)'
+  $ run
+  patched
+  $ cd ..
 
 The package has no dune project and is built by its recipe.
 
@@ -127,3 +200,20 @@ in the closure.
   version
   let message = "patched"
   $ cd ..
+
+A workspace package that is only a transitive dependency, through conf, is
+left to the recipe too.
+
+  $ make_opaque_project _workspace
+  $ echo '(package (name ws) (version 4.2) (allow_empty))' >> dune-project
+  $ make_lockpkg conf <<'EOF2'
+  > (version 1.0)
+  > (depends ws)
+  > EOF2
+  $ make_foo '%{pkg:ws:installed}' "$recipe"
+  $ build_pkg foo
+  let message = "patched"
+  $ make_foo '(= %{pkg:ws:version} 4.2)' "(progn (run echo version) $recipe)"
+  $ build_pkg foo
+  version
+  let message = "patched"

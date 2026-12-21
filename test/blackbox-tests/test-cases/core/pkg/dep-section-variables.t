@@ -71,7 +71,7 @@ Section variables expanded via (system) point to the sandbox's install layout:
   >   )))
   > EOF
 
-  $ build_pkg system-consumer 2>&1 | censor
+  $ build_pkg system-consumer 2>&1 | censor | tee direct-output
   $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/dep
   $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/lib/dep
   $PWD/_build/.sandbox/$DIGEST1/_private/default/.packages/$DIGEST2/bin
@@ -145,6 +145,22 @@ These expand to the same absolute paths in the sandbox's install layout:
   man-data
   toplevel-data
   stublibs-data
+
+Both consumers must see the same paths and data from native install stanzas.
+
+  $ mkdir _dep native
+  $ (cd _dep && make_dune_project_with_package 3.25 dep)
+  $ for section in lib libexec bin sbin share etc doc man toplevel stublibs; do
+  >   echo "$section-data" > "_dep/$section-file"
+  >   echo "(install (section $section) (files $section-file))" >> _dep/dune
+  > done
+  $ cp -R dune.lock native/
+  $ cd native
+  $ make_dune_source_lockpkg native dep "$PWD/../_dep"
+  $ build_pkg system-consumer 2>&1 | censor | diff ../direct-output -
+  $ build_pkg run-consumer 2>&1 | censor |
+  >   dune_cmd subst '/[^ ]*/cat:' 'cat:' | diff ../direct-output -
+  $ cd ..
 
 Group two providers' files without mixing their sections or losing an entryless
 dependency's exports. List the binaries in reverse destination order; every

@@ -28,18 +28,21 @@ Dune file in OCaml syntax and a files directory should work
 
   $ dune build
 
-The workspace Dune file itself may also need the locked compiler. Its rules
-must not be needed to materialize that compiler for the first time.
+A native dependency's OCaml-syntax Dune file must be evaluated with the locked
+compiler. Restored from the mounted prototype: the opaque recipe must not run.
+Its toplevel wrapper leaves a marker to prove it evaluated the script.
 
-  $ mkdir workspace-script
-  $ cd workspace-script
-  $ make_dune_project 3.26
-  $ cat > dune <<'EOF'
+  $ mkdir compiler-for-script
+  $ cd compiler-for-script
+  $ make_named_package_project workspace 3.26 scripted
+  $ make_dir_with_dune _scripted <<'EOF'
   > (* -*- tuareg -*- *)
   > let () = Jbuild_plugin.V1.send {|
-  > (rule (target result) (action (write-file %{target} workspace-evaluated)))
+  > (rule (target result) (action (write-file %{target} evaluated)))
+  > (install (package scripted) (section share) (files result))
   > |}
   > EOF
+  $ (cd _scripted && make_dune_project_with_package 3.25 scripted)
   $ make_lockdir
   $ echo '(ocaml script-compiler)' >> dune.lock/lock.dune
   $ mkdir _compiler
@@ -61,8 +64,29 @@ must not be needed to materialize that compiler for the first time.
   >   (system "mkdir -p %{bin}")
   >   (run cp ocamlc ocaml %{bin})))
   > EOF
+  $ make_dune_source_lockpkg native scripted "$PWD/_scripted"
+  $ echo '(depends script-compiler)' | append_to_lockpkg scripted
+  $ dune build @pkg-install
+  $ cat _build/default/.pkg/scripted/result
+  evaluated
+  $ cat compiler-used
+  locked-compiler
+
+The workspace Dune file itself may also need the locked compiler. Its rules
+must not be needed to materialize that compiler for the first time.
+
+  $ mkdir ../workspace-script
+  $ cd ../workspace-script
+  $ make_dune_project 3.26
+  $ cat > dune <<'EOF'
+  > (* -*- tuareg -*- *)
+  > let () = Jbuild_plugin.V1.send {|
+  > (rule (target result) (action (write-file %{target} workspace-evaluated)))
+  > |}
+  > EOF
+  $ make_lockdir
+  $ echo '(ocaml script-compiler)' >> dune.lock/lock.dune
+  $ cp ../compiler-for-script/dune.lock/script-compiler.pkg dune.lock/
   $ dune build result
   $ cat _build/default/result
   workspace-evaluated
-  $ cat compiler-used
-  locked-compiler

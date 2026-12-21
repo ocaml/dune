@@ -14,10 +14,7 @@ A package that builds and one whose source does not exist.
   $ mkdir _good
   $ (cd _good && make_dune_project_with_package 3.25 good)
   $ echo '(library (public_name good))' > _good/dune
-  $ make_lockpkg good <<EOF
-  > (version 0.0.1)
-  > (source (copy $PWD/_good))
-  > EOF
+  $ make_dune_source_lockpkg native good "$PWD/_good"
   $ make_lockpkg unfetchable <<EOF
   > (version 1.0)
   > (source (copy $PWD/_absent))
@@ -62,3 +59,20 @@ tree. A locked package that cannot be fetched is not asked for.
   $ dune build _build/install/default/lib/ws/META
   $ test ! -d _build/_fetch
 
+A locked package whose mounted source defines its package twice is not loaded
+either.
+
+  $ mkdir -p _dup/vendor
+  $ (cd _dup && make_dune_project_with_package 3.25 dup)
+  $ cp _dup/dune-project _dup/vendor/
+  $ echo '(vendored_dirs vendor)' > _dup/dune
+  $ make_dune_source_lockpkg native dup "$PWD/_dup"
+  $ dune build ./x
+
+Asking for it reports the duplicate.
+
+  $ dune build @_build/default/.pkg/dup/default
+  Error: The package "dup" is defined more than once:
+  - _build/default/.pkg/dup/vendor/dune-project:2
+  - _build/default/.pkg/dup/dune-project:2
+  [1]

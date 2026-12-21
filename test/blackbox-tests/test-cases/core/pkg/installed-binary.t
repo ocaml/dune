@@ -120,6 +120,17 @@ listing a package before its dependencies. Incremental and fresh builds agree.
   from other package
   from other package
 
+Swapping the dependencies of [middle] back changes neither build.
+
+  $ middle test other
+  $ dune build "$target" 2>&1 | head -1
+  $ fresh=_fresh_swap/${target#_build/}
+  $ dune build --build-dir _fresh_swap "$fresh" 2>&1 | head -1
+  selecting
+  $ cat "$target/selected" "$fresh/selected"
+  from other package
+  from other package
+
 Both installations are inputs. An unused directory on the inherited PATH is not.
 
   $ a=$(get_build_pkg_dir test)/_install/bin/foo

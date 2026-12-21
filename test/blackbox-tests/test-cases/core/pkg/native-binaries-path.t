@@ -4,7 +4,8 @@ recipes.
 
 [provider] installs [launcher] and [helper]. It depends on [companion], a
 native package installing [cohelper], on [tool], an opaque package installing
-[toolbin] and exporting [TOOL_VAR]. [launcher] runs the others by name.
+[toolbin] and exporting [TOOL_VAR], and on [wsp], a workspace package
+installing [wshelper]. [launcher] runs the others by name.
 
   $ mkdir _provider _companion
   $ (cd _companion && make_dune_project_with_package 3.26 companion)
@@ -15,7 +16,7 @@ native package installing [cohelper], on [tool], an opaque package installing
   $ printf '#!/bin/sh\necho from helper\n' > _provider/helper
   $ cat > _provider/launcher <<'EOF'
   > #!/bin/sh
-  > for prog in helper cohelper toolbin; do
+  > for prog in helper cohelper toolbin wshelper; do
   >   if command -v $prog >/dev/null; then
   >     $prog
   >   else
@@ -39,9 +40,13 @@ native package installing [cohelper], on [tool], an opaque package installing
   > (exported_env (= TOOL_VAR from-tool))
   > EOF
   $ append_to_lockpkg provider <<EOF
-  > (depends companion tool)
+  > (depends companion tool wsp)
   > EOF
   $ make_dune_project 3.26
+  $ echo '(package (name wsp) (allow_empty))' >> dune-project
+  $ echo '(install (section bin) (files wshelper))' > dune
+  $ printf '#!/bin/sh\necho from wshelper\n' > wshelper
+  $ chmod +x wshelper
 
 [dune exec] of a program a locked package installs, from a clean build
 directory:
@@ -50,6 +55,7 @@ directory:
   from helper
   from cohelper
   from toolbin
+  from wshelper
   TOOL_VAR=from-tool
 
 Nothing is built with [--no-build], the install layout of the program's
@@ -59,6 +65,7 @@ package included:
   helper is missing from PATH
   cohelper is missing from PATH
   from toolbin
+  wshelper is missing from PATH
   TOOL_VAR=from-tool
 
 Known gap: the context environment lists an [_install/bin] entry for every
@@ -113,6 +120,7 @@ explicitly, which, once built, takes precedence over the [helper] of
   > (exported_env (= TOOL_VAR from-tool) (+= MANPATH /tool-man))
   > EOF
   $ cat > dune <<'EOF'
+  > (install (section bin) (files wshelper))
   > (env
   >  (_
   >   (env-vars (TOOL_VAR from-workspace))
@@ -151,7 +159,7 @@ workspace no longer binds [helper]:
   $ echo '(install (section bin) (files cohelper helper))' > _companion/dune
   $ printf '#!/bin/sh\necho from the helper of companion\n' > _companion/helper
   $ chmod +x _companion/helper
-  $ rm dune
+  $ echo '(install (section bin) (files wshelper))' > dune
   $ dune exec launcher
   from helper
   TOOL_VAR=from-tool

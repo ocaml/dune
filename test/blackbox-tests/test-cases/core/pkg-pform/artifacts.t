@@ -70,9 +70,10 @@ All source files appear as dependencies (not install staging paths):
 
 Library-file pforms use the installed names of a public sublibrary's files.
 The libexec section shares its library directory and is reachable through
-both lib and libexec pforms.
+both lib and libexec pforms. Reuse one provider and consumer through workspace,
+native and opaque installations.
 
-  $ mkdir foo/support
+  $ mkdir foo/support _provider native
   $ cat > foo/support/dune <<'EOF'
   > (library (name support) (public_name foo.support))
   > (install (section lib) (files (data as support/renamed.txt)))
@@ -97,3 +98,29 @@ both lib and libexec pforms.
   installed-name
   installed-name
   installed-name
+
+Use the complete producer and the same pforms with both locked backends.
+The contents agree, but the native rule depends on the mounted source
+while the opaque rule depends on the installed file.
+
+  $ cp -R dune-project foo _provider/
+  $ (cd native && make_named_package_project consumer 3.26 foo)
+  $ cp dune native/dune
+  $ cp -R native opaque
+  $ make_backend_lockdirs foo "$PWD/_provider"
+  $ (cd native && dune build out renamed libexec-data lib-data)
+  $ cmp _build/default/out native/_build/default/out
+  $ cmp _build/default/renamed native/_build/default/renamed
+  $ cmp _build/default/libexec-data native/_build/default/libexec-data
+  $ cmp _build/default/lib-data native/_build/default/lib-data
+  $ (cd native && dune rules --format=json _build/default/out) \
+  >   | jq_dune '.[] | ruleDepFilePaths | select(test("/share_(src|dst)$"))'
+  "_build/default/.pkg/foo/foo/share_src"
+  $ (cd opaque && dune build out renamed libexec-data lib-data)
+  $ cmp _build/default/out opaque/_build/default/out
+  $ cmp _build/default/renamed opaque/_build/default/renamed
+  $ cmp _build/default/libexec-data opaque/_build/default/libexec-data
+  $ cmp _build/default/lib-data opaque/_build/default/lib-data
+  $ (cd opaque && dune rules --format=json _build/default/out) \
+  >   | jq_dune '.[] | ruleDepFilePaths | select(test("/share_(src|dst)$"))'
+  "_build/default/.pkg/foo/_install/share/foo/share_dst"

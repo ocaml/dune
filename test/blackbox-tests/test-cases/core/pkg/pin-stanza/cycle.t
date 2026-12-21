@@ -48,3 +48,8 @@ Cycles are not looked for when locking.
   
   Dependencies common to all supported platforms:
   - a.dev
+
+Building succeeds: b's root project declares it, so b is built natively and
+no package cycle is reported.
+
+  $ (cd a && dune build @pkg-install 2>&1)

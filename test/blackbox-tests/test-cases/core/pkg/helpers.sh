@@ -511,6 +511,14 @@ setup_dev_tool_workspace() {
 	EOF
 }
 
+make_host_target_workspace() {
+  cat > dune-workspace <<- EOF
+	(lang dune 3.25)
+	(context (default (name host)))
+	(context (default (name target) (host host)))
+	EOF
+}
+
 make_mock_dev_tool_package() {
   local pkg="$1"
   local exe="$2"
@@ -612,6 +620,17 @@ make_fake_jsoo() {
   export PATH="$PWD/_bin:$PATH"
 }
 
+make_backend_lockdirs() {
+  local pkg="$1"
+  local source="$2"
+  local backend
+
+  for backend in native opaque; do
+    (cd "$backend" && make_lockdir &&
+      make_dune_source_lockpkg "$backend" "$pkg" "$source") || return 1
+  done
+}
+
 append_to_lockpkg() {
   local pkg="${1}"
   cat >> "${source_lock_dir}/${pkg}.pkg"
@@ -680,6 +699,27 @@ make_lockdir() {
 	(expanded_solver_variable_bindings
 	 (qualifiers with-test with-dev-setup))
 	EOF
+}
+
+make_mounted_foo() {
+  make_lockdir || return 1
+  make_named_package_project main 3.26 foo || return 1
+  make_dune_source_lockpkg native foo "$PWD/$1"
+}
+
+make_foo_consumer() {
+  make_lockdir
+  make_named_package_project main 3.26 foo
+  echo '(executable (name main) (libraries foo))' > dune
+  echo 'let () = print_endline Foo.message' > main.ml
+}
+
+make_foo_consumer_with_source() {
+  make_foo_consumer &&
+  mkdir "$1" &&
+  (cd "$1" && make_dune_project_with_package 3.25 foo) &&
+  echo '(library (public_name foo))' > "$1/dune" &&
+  printf 'let message = "%s"\n' "$2" > "$1/foo.ml"
 }
 
 make_named_package_project() {

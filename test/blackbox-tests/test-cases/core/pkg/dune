@@ -1,21 +1,8 @@
-(cram
- (alias pkg)
- (applies_to :whole_subtree))
-
-(env
- (_
-  (binaries ../../../utils/curl)
-  (env-vars
-   (DUNE_DEBUG_PACKAGE_LOGS 1))))
+(include pkg-tests.inc)
 
 (enabled_if
  (= %{profile} dev)
  (plugin.dune_rules check-sh helpers.sh))
-
-(cram
- (deps %{bin:git})
- (setup_scripts helpers.sh)
- (applies_to :whole_subtree))
 
 (cram
  (applies_to autolock-with-watch-server.t))
@@ -60,11 +47,14 @@
 
 (cram
  (deps %{bin:cmp})
- (applies_to build-single-package.t bin-runtime-deps.t))
+ (applies_to
+  build-single-package.t
+  bin-runtime-deps.t
+  mounted-dune-package.t))
 
 (cram
  (deps %{bin:diff})
- (applies_to dependency-hash.t))
+ (applies_to dependency-hash.t dep-section-variables.t))
 
 (cram
  (deps ../../../utils/fakegit.sh)
@@ -87,8 +77,14 @@
   zip-extract-fail.t))
 
 (cram
+ (deps %{bin:ocamlfind})
+ (applies_to
+  depopt-through-locked-package.t
+  package-dep-library-closure-native.t))
+
+(cram
  (deps %{bin:cmp} %{bin:ocamlfind})
- (applies_to package-library-closure.t))
+ (applies_to package-library-closure.t mounted-dune-package-discovery.t))
 
 (cram
  (deps %{bin:curl})

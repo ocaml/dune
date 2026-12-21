@@ -1169,6 +1169,7 @@ module Clflags = struct
     ; profile : Profile.t option
     ; instrument_with : Lib_name.t list option
     ; workspace_file : Path.Outside_build_dir.t option
+    ; ignore_workspace : bool
     ; config_from_command_line : Dune_config.Partial.t
     ; config_from_config_file : Dune_config.Partial.t
     }
@@ -1192,6 +1193,7 @@ module Clflags = struct
           "workspace_file"
           (Repr.option (Repr.abstract Path.Outside_build_dir.to_dyn))
           ~get:(fun t -> t.workspace_file)
+      ; Repr.field "ignore_workspace" Repr.bool ~get:(fun t -> t.ignore_workspace)
       ; Repr.field
           "config_from_command_line"
           (Repr.abstract Dune_config.Partial.to_dyn)
@@ -1435,6 +1437,7 @@ let step1 ~(lang : Lang.Instance.t) clflags =
       ; profile = cl_profile
       ; instrument_with = cl_instrument_with
       ; workspace_file
+      ; ignore_workspace = _
       ; config_from_command_line
       ; config_from_config_file
       }
@@ -1578,6 +1581,7 @@ let default clflags =
       ; profile
       ; instrument_with
       ; workspace_file = _
+      ; ignore_workspace = _
       ; config_from_command_line
       ; config_from_config_file
       }
@@ -1627,31 +1631,34 @@ let workspace_step1 =
   let open Memo.O in
   let f () =
     let clflags = Clflags.t () in
-    let* workspace_file =
-      match clflags.workspace_file with
-      | None ->
-        let p =
-          Path.Outside_build_dir.relative_fname
-            (Path.Outside_build_dir.In_source_dir Path.Source.root)
-            filename
-        in
-        let+ exists = Fs_memo.file_exists p in
-        Option.some_if exists p
-      | Some p ->
-        Fs_memo.file_exists p
-        >>| (function
-         | true -> Some p
-         | false ->
-           User_error.raise
-             [ Pp.textf
-                 "Workspace file %s does not exist"
-                 (Path.Outside_build_dir.to_string_maybe_quoted p)
-             ])
-    in
-    let clflags = { clflags with workspace_file } in
-    match workspace_file with
-    | None -> Memo.return (default_step1 clflags)
-    | Some p -> load_step1 clflags p
+    if clflags.ignore_workspace
+    then Memo.return (default_step1 clflags)
+    else
+      let* workspace_file =
+        match clflags.workspace_file with
+        | None ->
+          let p =
+            Path.Outside_build_dir.relative_fname
+              (Path.Outside_build_dir.In_source_dir Path.Source.root)
+              filename
+          in
+          let+ exists = Fs_memo.file_exists p in
+          Option.some_if exists p
+        | Some p ->
+          Fs_memo.file_exists p
+          >>| (function
+           | true -> Some p
+           | false ->
+             User_error.raise
+               [ Pp.textf
+                   "Workspace file %s does not exist"
+                   (Path.Outside_build_dir.to_string_maybe_quoted p)
+               ])
+      in
+      let clflags = { clflags with workspace_file } in
+      match workspace_file with
+      | None -> Memo.return (default_step1 clflags)
+      | Some p -> load_step1 clflags p
   in
   let memo = Memo.lazy_ ~name:"workspaces-internal" f in
   fun () -> Memo.Lazy.force memo

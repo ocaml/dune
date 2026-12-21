@@ -157,6 +157,7 @@ module Options_implied_by_dash_p = struct
   type t =
     { root : string option
     ; only_packages : Only_packages.Clflags.t
+    ; ignore_workspace : bool
     ; ignore_promoted_rules : bool
     ; config_from_config_file : Dune_config.Partial.t
     ; profile : Profile.t option
@@ -285,6 +286,7 @@ module Options_implied_by_dash_p = struct
     in
     { root
     ; only_packages = No_restriction
+    ; ignore_workspace = false
     ; ignore_promoted_rules
     ; config_from_config_file
     ; profile = None
@@ -376,7 +378,7 @@ module Options_implied_by_dash_p = struct
 
   let term =
     let+ t = options
-    and+ _ = dash_p
+    and+ ignore_workspace = dash_p
     and+ profile =
       let doc = "Build profile. $(b,dev) if unspecified or $(b,release) if -p is set." in
       Arg.(
@@ -393,6 +395,7 @@ module Options_implied_by_dash_p = struct
                      The default is $(b,%s)."
                     (Profile.to_string Profile.default))))
     in
+    let t = { t with ignore_workspace } in
     match profile with
     | None -> t
     | Some _ -> { t with profile }
@@ -810,6 +813,7 @@ module Builder = struct
                  "Dump the garbage collector stats to a file after the build is complete."))
     and+ { Options_implied_by_dash_p.root
          ; only_packages
+         ; ignore_workspace
          ; ignore_promoted_rules
          ; config_from_config_file
          ; profile
@@ -1034,6 +1038,7 @@ module Builder = struct
         ; workspace_file =
             Option.map workspace_file ~f:(fun p ->
               Path.Outside_build_dir.External (Arg.Path.External.path p))
+        ; ignore_workspace
         ; config_from_command_line
         ; config_from_config_file
         }

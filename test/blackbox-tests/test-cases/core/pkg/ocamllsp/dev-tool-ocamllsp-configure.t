@@ -26,8 +26,7 @@ version, with the group solved on its own:
   > (pkg enabled)
   > (tool_group
   >  (name ocaml-lsp-server)
-  >  (tools ocaml-lsp-server (ocamlbuild (= 0.0.2)))
-  >  (executables ocamllsp)
+  >  (tools (ocaml-lsp-server (executables ocamllsp)) (ocamlbuild (= 0.0.2)))
   >  (lock_dir (repositories mock)))
   > (lock_dir
   >  (repositories mock))
@@ -50,8 +49,7 @@ the project's compiler:
   > (pkg enabled)
   > (tool_group
   >  (name ocaml-lsp-server)
-  >  (tools ocaml-lsp-server (ocamlbuild (= 0.0.2)))
-  >  (executables ocamllsp)
+  >  (tools (ocaml-lsp-server (executables ocamllsp)) (ocamlbuild (= 0.0.2)))
   >  (inherit (context default)))
   > (lock_dir
   >  (repositories mock))

@@ -113,3 +113,35 @@ Group names must be valid tool names:
   contain at least a letter.
   Hint: foo_bar would be a correct tool name
   [1]
+
+A tool lists its executables after its constraint:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools (ocamlformat (executables ocamlformat) (= 0.27.0)))
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 48-49:
+  4 |  (tools (ocamlformat (executables ocamlformat) (= 0.27.0)))
+                                                      ^
+  Error: Unknown field "="
+  [1]
+
+A malformed constraint is reported:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools (ocamlformat (and) (executables ocamlformat)))
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 22-25:
+  4 |  (tools (ocamlformat (and) (executables ocamlformat)))
+                            ^^^
+  Error: Unknown field "and"
+  [1]

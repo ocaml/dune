@@ -1,5 +1,6 @@
-A tool group lists the executables it provides with `(executables ...)`, so
-`dune tools exec` knows which group to lock, build and run.
+Each tool of a tool group lists the executables it provides with
+`(executables ...)`, so `dune tools exec` knows which group to lock, build and
+run.
 
   $ mkrepo
   $ make_mock_dev_tool_package foo foo-main "hello from foo"
@@ -16,13 +17,11 @@ A tool group lists the executables it provides with `(executables ...)`, so
   >  (name mock)
   >  (url "file://$(pwd)/mock-opam-repository"))
   > (tool_group
-  >  (tools foo)
-  >  (executables foo-main)
+  >  (tools (foo (executables foo-main)))
   >  (lock_dir (repositories mock)))
   > (tool_group
   >  (name other)
-  >  (tools bar baz)
-  >  (executables bar-main baz-main)
+  >  (tools (bar (executables bar-main)) (baz (executables baz-main)))
   >  (lock_dir (repositories mock)))
   > EOF
 

@@ -320,7 +320,10 @@ let tool_group_package (group : Workspace.Tool_group.t) =
         (Tool_name.to_string (Workspace.Tool_group.name group) ^ "_tool_group")
   ; version = Pkg_info.default_version
   ; dependencies =
-      Dependency_formula.of_dependencies (inherited @ List.map group.tools ~f:snd)
+      Dependency_formula.of_dependencies
+        (inherited
+         @ List.map group.tools ~f:(fun (_, (tool : Workspace.Tool_group.tool)) ->
+           tool.dependency))
   ; conflicts = []
   ; depopts = []
   ; pins = Package_name.Map.empty
@@ -373,8 +376,10 @@ let tool_group_tools (group : Workspace.Tool_group.t) =
          lock_dir)
       package.name
   in
-  List.filter_map group.tools ~f:(fun (_, { Dune_lang.Package_dependency.name; _ }) ->
-    Option.some_if (List.mem selected name ~equal:Package_name.equal) name)
+  List.filter_map group.tools ~f:(fun (_, { Workspace.Tool_group.dependency; _ }) ->
+    Option.some_if
+      (List.mem selected dependency.name ~equal:Package_name.equal)
+      dependency.name)
 ;;
 
 (* Returns a version constraint accepting (almost) all versions whose prefix is
@@ -418,11 +423,11 @@ let builtin_tool_group (workspace : Workspace.t) dev_tool =
   ; name = { implicit = true; loc = Loc.none; name }
   ; tools =
       [ ( Loc.none
-        , { Dune_lang.Package_dependency.name = Dev_tool.package_name dev_tool
-          ; constraint_
+        , { Workspace.Tool_group.dependency =
+              { name = Dev_tool.package_name dev_tool; constraint_ }
+          ; executables = [ Loc.none, Dev_tool.exe_name dev_tool ]
           } )
       ]
-  ; executables = [ Loc.none, Dev_tool.exe_name dev_tool ]
   ; lock_dir =
       (match Dev_tool.needs_to_build_with_same_compiler_as_project dev_tool with
        | true ->

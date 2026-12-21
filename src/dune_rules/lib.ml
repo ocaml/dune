@@ -2306,35 +2306,41 @@ module DB = struct
       Findlib.find findlib name
       >>| function
       | Ok entry ->
-        [ (match entry with
+        Some
+          (match entry with
            | Library lib -> Found (Dune_package.Lib.info lib)
            | Deprecated_library_name d ->
              Redirect_in_the_same_db (d.loc, d.new_public_name)
            | Hidden_library lib ->
              Hidden (Hidden.unsatisfied_exists_if (Dune_package.Lib.info lib)))
-        ]
       | Error e ->
-        [ (match e with
-           | Invalid_dune_package why -> Invalid why
-           | Not_found when (not has_bigarray_library) && Lib_name.equal name bigarray ->
-             (* Recent versions of OCaml already include a [bigrray] library,
-                so we just silently ignore dependencies on it. The more
-                correct thing to do would be to redirect it to the stdlib,
-                but the stdlib isn't first class. *)
-             Ignore
-           | Not_found -> Not_found)
-        ]
+        (match e with
+         | Invalid_dune_package why -> Some (Invalid why)
+         | Not_found when (not has_bigarray_library) && Lib_name.equal name bigarray ->
+           (* Recent versions of OCaml already include a [bigrray] library,
+              so we just silently ignore dependencies on it. The more
+              correct thing to do would be to redirect it to the stdlib,
+              but the stdlib isn't first class. *)
+           Some Ignore
+         | Not_found -> None)
   ;;
 
   let create_from_findlib findlib ~has_bigarray_library =
-    let resolve = resolve_in_findlib findlib ~has_bigarray_library in
+    let resolve_in_findlib = resolve_in_findlib findlib ~has_bigarray_library in
+    let resolve name =
+      let open Memo.O in
+      resolve_in_findlib name
+      >>| function
+      | Some res -> [ res ]
+      | None -> [ Not_found ]
+    in
     create
       ()
       ~parent:None
       ~resolve
       ~resolve_lib_id:(fun lib_id ->
         let open Memo.O in
-        resolve (Lib_id.name lib_id) >>| List.hd)
+        resolve_in_findlib (Lib_id.name lib_id) >>| Option.value ~default:Not_found)
       ~all:(fun () ->
         let open Memo.O in
         Findlib.all_packages findlib >>| List.map ~f:Dune_package.Entry.name)

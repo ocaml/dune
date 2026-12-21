@@ -309,14 +309,16 @@ module DB = struct
           Lib.DB.create
             ~parent:None
             ~resolve:(fun name ->
-              resolve name
+              resolve_findlib name
               >>= function
-              | _ :: _ as results -> Memo.return results
-              | [] -> resolve_findlib name)
+              | Some res -> Memo.return [ res ]
+              | None -> resolve name)
             ~resolve_lib_id:(fun lib_id ->
               match (lib_id : Lib_id.t) with
               | Local _ -> resolve_lib_id lib_id
-              | External _ -> resolve_findlib (Lib_id.name lib_id) >>| List.hd)
+              | External _ ->
+                resolve_findlib (Lib_id.name lib_id)
+                >>| Option.value ~default:Lib.DB.Resolve_result.not_found)
             ~instrument_with
             ~all:(fun () ->
               Findlib.all_packages findlib >>| List.map ~f:Dune_package.Entry.name)
@@ -389,8 +391,17 @@ module DB = struct
     let instrument_with = Context.instrument_with context in
     let+ public_libs =
       let+ installed_libs =
-        Pkg_rules.lock_dir_active context_name
-        >>= function
+        let* use_workspace_fallback =
+          Pkg_rules.lock_dir_active context_name
+          >>= function
+          | false -> Memo.return false
+          | true ->
+            Lock_dir.get context_name
+            >>| (function
+             | Ok lock_dir -> not (Dune_pkg.Lock_dir.self_contained lock_dir)
+             | Error _ -> false)
+        in
+        match use_workspace_fallback with
         | false -> Lib.DB.installed context >>| fun db -> `Installed db
         | true ->
           let+ findlib = Findlib.create context_name in

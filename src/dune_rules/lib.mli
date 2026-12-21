@@ -160,7 +160,7 @@ module DB : sig
     :  Findlib.t
     -> has_bigarray_library:bool
     -> Lib_name.t
-    -> Resolve_result.t list Memo.t
+    -> Resolve_result.t option Memo.t
 
   (** Create a new library database. [resolve] is used to resolve library names
       in this database.

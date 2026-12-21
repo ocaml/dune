@@ -81,10 +81,14 @@ executable using `bundle`:
 installed `helper` required by `bundle`:
 
   $ dune build ./app/app.bc
-  File "_none_", line 1:
-  Error: Files ../_private/default/.pkg/bundle/target/lib/bundle/bundle.cma(Bundle)
-         and ws_helper/helper.cma(Helper)
-         make inconsistent assumptions over interface Helper
+  Error: Conflict between the following libraries:
+  - "helper" in _build/default/ws_helper
+  - "helper" in _build/_private/default/.pkg/bundle/target/lib/helper
+    -> required by library "bundle" in
+       _build/_private/default/.pkg/bundle/target/lib/bundle
+  -> required by executable app in app/dune:2
+  -> required by _build/default/app/.app.eobjs/byte/dune__exe__App.cmo
+  -> required by _build/default/app/app.bc
   [1]
 
 2. With `(allow_overlapping_dependencies)`, Dune builds and links the
@@ -98,11 +102,7 @@ installed `helper`:
   >  (libraries bundle))
   > EOF
   $ dune exec ./app/app.bc
-  File "_none_", line 1:
-  Error: Files ../_private/default/.pkg/bundle/target/lib/bundle/bundle.cma(Bundle)
-         and ws_helper/helper.cma(Helper)
-         make inconsistent assumptions over interface Helper
-  [1]
+  installed
 
 3. When the workspace `helper` is disabled with `(enabled_if false)`, Dune
 resolves `bundle`'s dependency to the installed `helper`:
@@ -120,11 +120,4 @@ resolves `bundle`'s dependency to the installed `helper`:
   >  (libraries bundle))
   > EOF
   $ dune exec ./app/app.bc
-  File "_build/_private/default/.pkg/bundle/target/lib/bundle/META", line 1, characters 0-0:
-  Error: Library "helper" not found.
-  -> required by library "bundle" in
-     _build/_private/default/.pkg/bundle/target/lib/bundle
-  -> required by executable app in app/dune:2
-  -> required by _build/default/app/.app.eobjs/byte/dune__exe__App.cmo
-  -> required by _build/default/app/app.bc
-  [1]
+  installed

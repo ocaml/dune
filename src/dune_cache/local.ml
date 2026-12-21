@@ -194,9 +194,7 @@ module Artifacts = struct
 
     let store entries ~mode ~rule_digest : Store_result.t =
       let metadata = { entries } in
-      let path_in_cache =
-        Lazy.force (Layout.metadata_path ~rule_or_action_digest:rule_digest)
-      in
+      let path_in_cache = Layout.metadata_path ~rule_or_action_digest:rule_digest in
       match
         let content = Csexp.to_string (to_sexp metadata) in
         Util.write_atomically ~mode ~content path_in_cache
@@ -225,7 +223,7 @@ module Artifacts = struct
     ;;
 
     let restore ~rule_digest =
-      Layout.metadata_path ~rule_or_action_digest:rule_digest |> Lazy.force |> load
+      Layout.metadata_path ~rule_or_action_digest:rule_digest |> load
     ;;
   end
 

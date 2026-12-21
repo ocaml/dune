@@ -187,7 +187,7 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
         results
       | Some file_digest ->
         let path_in_temp_dir = Path.append_local temp_dir target in
-        let path_in_cache = Lazy.force (Layout.file_path ~file_digest) in
+        let path_in_cache = Layout.file_path ~file_digest in
         let result =
           match
             ( (mode : Mode.t)
@@ -329,7 +329,7 @@ module File_restore = struct
     let mk_file file file_digest =
       let target = Path.Build.append_local artifacts.root file in
       let dst = Path.build target in
-      let src = Lazy.force (Layout.file_path ~file_digest) in
+      let src = Layout.file_path ~file_digest in
       (* Registered before the restore, so that a restore that fails partway
          does not leave a partial file behind. *)
       Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target));

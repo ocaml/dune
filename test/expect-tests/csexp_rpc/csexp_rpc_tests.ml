@@ -789,9 +789,9 @@ let%expect_test "csexp session handles malformed atom lengths" =
     let run () =
       let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
       let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
-      Unix.close fd2;
       let fd = Fd.unsafe_of_unix_file_descr fd1 in
       let session = Session.of_fd fd in
+      Unix.close fd2;
       let* res = Session.read session in
       (match res with
        | None -> printfn "%S -> None (closed=%b)" payload (Fd.is_closed fd)

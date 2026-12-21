@@ -125,9 +125,7 @@ end = struct
       empty_none
     | Library.T lib ->
       let* enabled_if =
-        Lib.DB.available_by_lib_id
-          (Scope.libs scope)
-          (Local (Library.to_lib_id ~src_dir lib))
+        Lib.DB.available_by_lib_id (Scope.libs scope) (Local (Library.to_lib_id ~dir lib))
       in
       if_available
         (fun () ->

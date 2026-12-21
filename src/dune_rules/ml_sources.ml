@@ -100,12 +100,7 @@ module Per_stanza = struct
         libs
         ~init:(Lib_id.Local.Map.empty, Path.Build.Map.empty)
         ~f:(fun (by_id, by_obj_dir) part ->
-          let lib_id =
-            let src_dir =
-              Path.drop_optional_build_context_src_exn (Path.build part.dir)
-            in
-            Library.to_lib_id ~src_dir part.stanza
-          in
+          let lib_id = Library.to_lib_id ~dir:part.dir part.stanza in
           let by_id =
             let origin : Origin.t = Library part.stanza in
             Lib_id.Local.Map.add_exn by_id lib_id (origin, part.modules, part.obj_dir)
@@ -411,8 +406,7 @@ let find_origin (t : t) ~libs path =
       match origin with
       | Executables _ | Tests _ | Melange _ -> Memo.return (Some origin)
       | Library lib ->
-        let src_dir = Path.drop_optional_build_context_src_exn (Path.build dir) in
-        Lib.DB.available_by_lib_id libs (Local (Library.to_lib_id ~src_dir lib))
+        Lib.DB.available_by_lib_id libs (Local (Library.to_lib_id ~dir lib))
         >>| (function
          | false -> None
          | true -> Some origin))
@@ -802,8 +796,7 @@ let make_lib_modules
       let open Memo.O in
       let* libs = libs in
       let* resolved =
-        let src_dir = Path.drop_optional_build_context_src_exn (Path.build dir) in
-        Lib.DB.find_lib_id_even_when_hidden libs (Local (Library.to_lib_id ~src_dir lib))
+        Lib.DB.find_lib_id_even_when_hidden libs (Local (Library.to_lib_id ~dir lib))
         (* can't happen because this library is defined using the current
            stanza *)
         >>| Option.value_exn

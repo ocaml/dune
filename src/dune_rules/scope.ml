@@ -132,7 +132,6 @@ module DB = struct
           ~init:(Lib_name.Map.empty, Lib_id.Map.empty, Lib_name.Map.empty)
           ~f:(fun (by_name, by_id, libname_conflict_map) (dir, stanza) ->
             let lib_id, name, r2 =
-              let src_dir = Path.drop_optional_build_context_src_exn (Path.build dir) in
               match (stanza : Library_related_stanza.t) with
               | Library_redirect s ->
                 let lib_name, redirect =
@@ -144,7 +143,7 @@ module DB = struct
                     |> Memo.Lazy.force
                   in
                   Found_or_redirect.redirect ~enabled old_public_name s.new_public_name
-                and lib_id = Library_redirect.Local.to_lib_id ~src_dir s in
+                and lib_id = Library_redirect.Local.to_lib_id ~dir s in
                 Some lib_id, lib_name, redirect
               | Deprecated_library_name s ->
                 let lib_name, deprecated_lib =
@@ -158,7 +157,7 @@ module DB = struct
                 let info =
                   let expander = Expander0.get ~dir in
                   Library.to_lib_info conf ~expander ~dir ~lib_config |> Lib_info.of_local
-                and lib_id = Library.to_lib_id ~src_dir conf in
+                and lib_id = Library.to_lib_id ~dir conf in
                 Some lib_id, Library.best_name conf, Found_or_redirect.found info
             in
             let libname_conflict_map =
@@ -262,12 +261,7 @@ module DB = struct
             let candidate =
               match stanza with
               | Library ({ project; visibility = Public p; _ } as conf) ->
-                let lib_id =
-                  let src_dir =
-                    Path.drop_optional_build_context_src_exn (Path.build dir)
-                  in
-                  Library.to_lib_id ~src_dir conf
-                in
+                let lib_id = Library.to_lib_id ~dir conf in
                 let enabled =
                   Memo.lazy_ ~name:"library-enabled" (fun () ->
                     let* expander = Expander0.get ~dir in
@@ -621,7 +615,7 @@ module DB = struct
       if not enabled
       then Memo.return None
       else
-        Lib.DB.find_lib_id db (Local (Library.to_lib_id ~src_dir lib))
+        Lib.DB.find_lib_id db (Local (Library.to_lib_id ~dir:lib_dir lib))
         >>| Option.map ~f:(fun lib -> Lib_entry.Library (Lib.Local.of_lib_exn lib))
     in
     let per_package =

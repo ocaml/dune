@@ -1,8 +1,13 @@
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules check-sh helpers.sh))
+
 ; Coq for macos does not support native compilation yet.
 ; TODO Enable tests when ready
 
 (cram
  (applies_to :whole_subtree)
+ (setup_scripts helpers.sh)
  (deps %{bin:rocq} scrub_coq_args.sh)
  (enabled_if
   (= %{env:DUNE_ROCQ_TEST=disable} enable)))

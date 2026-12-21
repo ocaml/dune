@@ -224,13 +224,13 @@ let source_in_dir ~dir fn ~for_ =
 ;;
 
 let raise_duplicate_module ?loc ~dir name f1 f2 =
-  let src_dir = Path.Build.drop_build_context_exn dir in
+  let src_dir = Source_file_dir.source_location dir in
   User_error.raise
     ?loc
     [ Pp.textf
         "Too many files for module %s in %s:"
         (Module_name.to_string (Module_name.Unchecked.allow_invalid name))
-        (Path.Source.to_string_maybe_quoted src_dir)
+        (Path.to_string_maybe_quoted src_dir)
     ; Pp.textf "- %s" (Path.to_string_maybe_quoted (Module.File.path f1))
     ; Pp.textf "- %s" (Path.to_string_maybe_quoted (Module.File.path f2))
     ]
@@ -887,7 +887,7 @@ let module_path ~loc ~include_subdirs ~dir path_to_root =
     let loc =
       match loc with
       | Some loc -> loc
-      | None -> Path.build dir |> Path.drop_optional_build_context |> Loc.in_dir
+      | None -> Source_file_dir.source_location dir |> Loc.in_dir
     in
     List.map path_to_root ~f:(fun m -> Module_name.of_string_allow_invalid (loc, m))
 ;;
@@ -1351,8 +1351,7 @@ let make
             List.compare a b ~compare:Module_name.Unchecked.compare)
         in
         let source_dir dir =
-          (dir |> Path.Build.drop_build_context_exn |> Path.Source.to_string_maybe_quoted)
-          ^ "/"
+          (Source_file_dir.source_location dir |> Path.to_string_maybe_quoted) ^ "/"
         in
         let rec find_module_prefix (modules : _ Module_trie.Unchecked.t) = function
           | [] -> None
@@ -1408,7 +1407,8 @@ let make
                     Module.Source.files m
                     |> List.hd
                     |> Module.File.path
-                    |> Path.drop_optional_build_context
+                    |> Path.as_in_build_dir_exn
+                    |> Source_file_dir.source_location
                     |> Path.to_string_maybe_quoted
                   | Map _ ->
                     Code_error.raise

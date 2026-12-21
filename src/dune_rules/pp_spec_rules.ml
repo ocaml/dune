@@ -35,7 +35,7 @@ let loc_filename_arg_for_pp ~input_path ~loc_filename =
   else
     S
       [ A "-loc-filename"
-      ; A (Path.Build.drop_build_context_exn loc_filename |> Path.Source.to_string)
+      ; A (Source_file_dir.source_location loc_filename |> Path.to_string)
       ]
 ;;
 

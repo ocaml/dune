@@ -821,3 +821,42 @@ let%expect_test "csexp session handles malformed atom lengths" =
     "10000000:abc" -> None (closed=true)
     |}]
 ;;
+
+let%expect_test
+    "csexp session reads buffered data and rejects writes when peer already closed"
+  =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let payload = "5:hello" in
+    let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+    Unix.close fd2;
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let* first = Session.read session in
+    (match first with
+     | Some sexp -> printfn "read: %s" (Csexp.to_string sexp)
+     | None -> printfn "read: None");
+    let* write_res = Session.write session [ Atom "reply" ] in
+    (match write_res with
+     | Ok () -> printfn "write: Ok"
+     | Error `Closed -> printfn "write: Closed");
+    Session.close session
+  in
+  run_scheduler run;
+  let run_write_first () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    Unix.close fd2;
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let* write_res = Session.write session [ Atom "reply" ] in
+    (match write_res with
+     | Ok () -> printfn "write_first: Ok"
+     | Error `Closed -> printfn "write_first: Closed");
+    Session.close session
+  in
+  run_scheduler run_write_first;
+  [%expect
+    {|
+    read: 5:hello
+    write: Closed
+    write_first: Closed
+    |}]
+;;

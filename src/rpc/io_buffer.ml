@@ -41,12 +41,12 @@ let maybe_resize_to_fit t write_size =
       then t.bytes
       else (
         let new_size =
-          let needed = buf_len + max 0 (write_size - free_space) in
+          let needed = len + write_size in
           max (min max_buffer_size (buf_len * 2)) needed
         in
         Bytes.create new_size)
     in
-    Bytes.blit ~src:t.bytes ~src_pos:t.pos_r ~dst:bytes ~dst_pos:0 ~len;
+    if len > 0 then Bytes.blit ~src:t.bytes ~src_pos:t.pos_r ~dst:bytes ~dst_pos:0 ~len;
     t.bytes <- bytes;
     t.pos_w <- len;
     t.pos_r <- 0)

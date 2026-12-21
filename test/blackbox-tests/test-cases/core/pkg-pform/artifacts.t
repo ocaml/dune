@@ -67,3 +67,33 @@ All source files appear as dependencies (not install staging paths):
   "_build/default/foo/share_src"
   "_build/default/foo/stublibs_src"
   "_build/default/foo/toplevel_src"
+
+Library-file pforms use the installed names of a public sublibrary's files.
+The libexec section shares its library directory and is reachable through
+both lib and libexec pforms.
+
+  $ mkdir foo/support
+  $ cat > foo/support/dune <<'EOF'
+  > (library (name support) (public_name foo.support))
+  > (install (section lib) (files (data as support/renamed.txt)))
+  > (install (section libexec) (files (data as support/executable-data)))
+  > EOF
+  $ echo 'let x = ()' > foo/support/support.ml
+  $ echo installed-name > foo/support/data
+  $ cat >> dune <<'EOF'
+  > (rule
+  >  (target renamed)
+  >  (action (copy %{lib:foo.support:renamed.txt} %{target})))
+  > (rule
+  >  (target libexec-data)
+  >  (action (copy %{libexec:foo.support:executable-data} %{target})))
+  > (rule
+  >  (target lib-data)
+  >  (action (copy %{lib:foo.support:executable-data} %{target})))
+  > EOF
+  $ dune build renamed libexec-data lib-data
+  $ cat _build/default/renamed _build/default/libexec-data \
+  >   _build/default/lib-data
+  installed-name
+  installed-name
+  installed-name

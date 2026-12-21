@@ -388,7 +388,7 @@ module Extension = struct
 
   let parse_extensions ~lang_version =
     let open Decoder in
-    let* explicit_extensions =
+    let+ explicit_extensions =
       multi_field
         "using"
         (let+ loc = loc
@@ -399,16 +399,7 @@ module Extension = struct
           version of extensions before parsing them. *)
          instantiate ~dune_lang_ver:lang_version ~loc ~parse_args name ver)
     in
-    String_with_vars.set_decoding_env
-      (let extensions =
-         List.map explicit_extensions ~f:(fun (instance : instance) ->
-           let (Packed { syntax; _ }) = instance.extension in
-           syntax, instance.version)
-       in
-       Pform.Env.initial ~stanza:lang_version ~extensions)
-    @@
-    let explicit_extensions_map = explicit_extensions_map explicit_extensions in
-    return (explicit_extensions_map, explicit_extensions)
+    explicit_extensions_map explicit_extensions
   ;;
 end
 
@@ -450,7 +441,6 @@ let make_parsing_context ~(lang : Lang.Instance.t) extensions =
 ;;
 
 let interpret_lang_and_extensions ~(lang : Lang.Instance.t) ~explicit_extensions =
-  let explicit_extensions = Extension.explicit_extensions_map explicit_extensions in
   let extensions = Extension.automatic ~explicitly_selected:explicit_extensions in
   let parsing_context = make_parsing_context ~lang extensions in
   let extension_args, extension_stanzas =
@@ -510,7 +500,7 @@ let interpret_lang_and_extensions ~(lang : Lang.Instance.t) ~explicit_extensions
 
 let parse_workspace_parsing_context ~syntax ~version =
   let open Decoder in
-  let+ _, explicit_extensions = Extension.parse_extensions ~lang_version:version in
+  let+ explicit_extensions = Extension.parse_extensions ~lang_version:version in
   let lang = { Lang.Instance.syntax; version; data = [] } in
   let parsing_context, _stanza_parser, _extension_args =
     interpret_lang_and_extensions ~lang ~explicit_extensions
@@ -600,7 +590,7 @@ let infer ~dir info packages =
   let lang = get_dune_lang () in
   let name = default_name ~dir ~packages in
   let parsing_context, stanza_parser, extension_args =
-    interpret_lang_and_extensions ~lang ~explicit_extensions:[]
+    interpret_lang_and_extensions ~lang ~explicit_extensions:Syntax.Name.Map.empty
   in
   let implicit_transitive_deps = Implicit_transitive_deps.Stanza.default ~lang in
   let wrapped_executables = wrapped_executables_default ~lang in
@@ -978,11 +968,9 @@ let parse ~dir ~(lang : Lang.Instance.t) ~file =
   let open Decoder in
   fields
   @@
-  let* explicit_extensions_map, explicit_extensions =
-    Extension.parse_extensions ~lang_version:lang.version
-  in
+  let* explicit_extensions_map = Extension.parse_extensions ~lang_version:lang.version in
   let parsing_context, stanza_parser, extension_args =
-    interpret_lang_and_extensions ~lang ~explicit_extensions
+    interpret_lang_and_extensions ~lang ~explicit_extensions:explicit_extensions_map
   in
   Decoder.set_many parsing_context
   @@

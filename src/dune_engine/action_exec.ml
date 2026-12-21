@@ -270,7 +270,7 @@ and exec_pipe outputs ts ~ectx ~eenv : unit Fiber.t =
 ;;
 
 type input =
-  { targets : Targets.Validated.t option (* Some Jane Street actions use [None] *)
+  { targets : Targets.Validated.t
   ; root : Path.t
   ; env : Env.t
   ; rule_loc : Loc.t
@@ -293,12 +293,12 @@ let exec
       ~build_deps
   =
   let env =
-    Dtemp.add_to_env env ~purpose:(Process_metadata.Build_job targets)
+    Dtemp.add_to_env env ~purpose:(Process_metadata.Build_job (Some targets))
     |> Env.add ~var:(Env.Var.of_string "DUNE_JOB_SLOTS") ~value:(Int.to_string job_slots)
   in
   let ectx =
     let metadata =
-      Process_metadata.create ~purpose:(Process_metadata.Build_job targets) ()
+      Process_metadata.create ~purpose:(Process_metadata.Build_job (Some targets)) ()
     in
     { root; metadata = { metadata with job_slots }; sandbox; rule_loc; build_deps }
   and eenv =

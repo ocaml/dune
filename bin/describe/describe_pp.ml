@@ -59,7 +59,7 @@ let execute_pp_action ~sctx ~dialect ~ml_kind pp_file dump_file =
     in
     let+ env = Dune_rules.Super_context.context_env_by_dir ~dir sctx
     and+ execution_parameters = Source.Workspace.default_execution_parameters () in
-    { Dune_engine.Action_exec.targets = Some (Targets.Validated.file dump_file)
+    { Dune_engine.Action_exec.targets = Targets.Validated.file dump_file
     ; root = Path.build build_dir
     ; env
     ; rule_loc = Loc.none

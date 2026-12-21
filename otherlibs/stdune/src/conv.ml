@@ -34,6 +34,12 @@ let () =
     | _ -> None)
 ;;
 
+let compare_field (a : Sexp.t) (b : Sexp.t) =
+  match a, b with
+  | List (Atom a :: _), List (Atom b :: _) -> Stdlib.String.compare a b
+  | _ -> Code_error.raise "Conv: malformed field entry" []
+;;
+
 module Fields = struct
   type t =
     | Small of Sexp.t list
@@ -41,16 +47,10 @@ module Fields = struct
 
   let small_limit = 16
 
-  let compare_field (a : Sexp.t) (b : Sexp.t) =
-    match a, b with
-    | List (Atom a :: _), List (Atom b :: _) -> String.compare a b
-    | _ -> Code_error.raise "Conv.Fields: malformed field entry" []
-  ;;
-
   let check_empty = function
     | Small [] -> ()
     | Small xs ->
-      let sorted = List.sort xs ~compare:compare_field in
+      let sorted = Stdlib.List.sort compare_field xs in
       raise_of_sexp ~payload:[ "unparsed", Sexp.List sorted ] "unexpected fields"
     | Large s ->
       if not (String.Map.is_empty s)
@@ -269,12 +269,6 @@ let sexp_for_digest t =
   iter [] t
 ;;
 
-let compare_field (a : Sexp.t) (b : Sexp.t) =
-  match a, b with
-  | List (Atom a :: _), List (Atom b :: _) -> String.compare a b
-  | _ -> Code_error.raise "Conv.to_sexp: malformed field entry" []
-;;
-
 let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
   let rec value : type a. (a, values) t -> a -> Sexp.t =
     fun t a ->
@@ -298,7 +292,7 @@ let to_sexp : 'a. ('a, values) t -> 'a -> Sexp.t =
       let entries =
         match entries with
         | [] | [ _ ] -> entries
-        | _ -> List.sort entries ~compare:compare_field
+        | _ -> Stdlib.List.sort compare_field entries
       in
       List entries
     | Iso_result (t, _, from) -> value t (from a)

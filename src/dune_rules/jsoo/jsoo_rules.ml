@@ -436,7 +436,7 @@ module Runtime_key : sig
     type t = private
       { mode : Js_of_ocaml.Mode.t
       ; lib_names : Lib_name.t list
-      ; project_root : Path.Source.t option
+      ; project_root : Path.Local.t option
       }
 
     val of_libs : mode:Js_of_ocaml.Mode.t -> Lib.t list -> t
@@ -451,13 +451,13 @@ end = struct
     type t =
       { mode : Js_of_ocaml.Mode.t
       ; lib_names : Lib_name.t list
-      ; project_root : Path.Source.t option
+      ; project_root : Path.Local.t option
       }
 
     let equal x y =
       Js_of_ocaml.Mode.equal x.mode y.mode
       && List.equal Lib_name.equal x.lib_names y.lib_names
-      && Option.equal Path.Source.equal x.project_root y.project_root
+      && Option.equal Path.Local.equal x.project_root y.project_root
     ;;
 
     let to_string { mode; lib_names; project_root } =
@@ -470,7 +470,7 @@ end = struct
       match project_root with
       | None -> s
       | Some dir ->
-        sprintf "%s (in project: %s)" s (Path.Source.to_string_maybe_quoted dir)
+        sprintf "%s (in project: %s)" s (Path.Local.to_string_maybe_quoted dir)
     ;;
 
     let of_libs ~mode libs =
@@ -505,7 +505,7 @@ end = struct
   let encode ({ Decoded.mode; lib_names; project_root } as x) =
     let y =
       Digest.repr
-        Repr.(triple mode_repr (list Lib_name.repr) (option Path.Source.repr))
+        Repr.(triple mode_repr (list Lib_name.repr) (option Path.Local.repr))
         (mode, lib_names, project_root)
     in
     match Table.find reverse_table y with

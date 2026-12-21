@@ -20,7 +20,7 @@ val resolve_executable_deps : t -> db:Lib.DB.t -> Executables.t -> Lib.Compile.t
 (** Scope databases *)
 module DB : sig
   val find_by_dir : Path.Build.t -> t Memo.t
-  val find_by_project_root : Context.t -> Path.Source.t option -> t Memo.t
+  val find_by_project_root : Context.t -> Path.Local.t option -> t Memo.t
   val find_by_project : Context_name.t -> Dune_project.t -> t Memo.t
   val public_libs : Context_name.t -> Lib.DB.t Memo.t
 

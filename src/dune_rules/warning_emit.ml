@@ -3,7 +3,7 @@ open Memo.O
 
 module Context = struct
   type t =
-    | Source_dir_or_enable of Path.Source.t option
+    | Source_dir_or_enable of Path.Local.t option
     | Project of Dune_project.t
 
   let project p = Project p
@@ -44,7 +44,7 @@ let emit t context f =
        | Project project -> Some (Dune_project.root project)
      with
      | None -> Memo.return None
-     | Some dir -> Source_tree.nearest_dir dir >>| Option.some
+     | Some dir -> Source_tree.nearest_dir (Path.Source.of_local dir) >>| Option.some
    in
    match dir with
    | None -> `Enabled
@@ -59,7 +59,7 @@ module Bag = struct
   type decode =
     { active : Toggle.t
     ; warning : Warning.t
-    ; project_root : Path.Source.t option
+    ; project_root : Path.Local.t option
     ; produce : unit -> User_message.t Memo.t
     }
 
@@ -80,7 +80,7 @@ module Bag = struct
     (match project_root with
      | None -> Memo.return active
      | Some project_root ->
-       Source_tree.nearest_dir project_root
+       Source_tree.nearest_dir (Path.Source.of_local project_root)
        >>| Source_tree.Dir.status
        >>| (function
         | Vendored -> `Disabled

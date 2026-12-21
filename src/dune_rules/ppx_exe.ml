@@ -8,7 +8,7 @@ module Key : sig
   module Decoded : sig
     type t = private
       { pps : Lib_name.t list
-      ; project_root : Path.Source.t option
+      ; project_root : Path.Local.t option
       }
 
     val of_libs : Lib.t list -> t
@@ -22,12 +22,12 @@ end = struct
   module Decoded = struct
     type t =
       { pps : Lib_name.t list
-      ; project_root : Path.Source.t option
+      ; project_root : Path.Local.t option
       }
 
     let equal x y =
       List.equal Lib_name.equal x.pps y.pps
-      && Option.equal Path.Source.equal x.project_root y.project_root
+      && Option.equal Path.Local.equal x.project_root y.project_root
     ;;
 
     let to_string { pps; project_root } =
@@ -35,7 +35,7 @@ end = struct
       match project_root with
       | None -> s
       | Some dir ->
-        sprintf "%s (in project: %s)" s (Path.Source.to_string_maybe_quoted dir)
+        sprintf "%s (in project: %s)" s (Path.Local.to_string_maybe_quoted dir)
     ;;
 
     let of_libs libs =
@@ -53,7 +53,7 @@ end = struct
   let encode ({ Decoded.pps; project_root } as x) =
     let y =
       Digest.repr
-        Repr.(pair (list Lib_name.repr) (option Path.Source.repr))
+        Repr.(pair (list Lib_name.repr) (option Path.Local.repr))
         (pps, project_root)
     in
     match Table.find reverse_table y with

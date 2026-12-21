@@ -18,9 +18,8 @@ let in_dir ~dir =
 
 let parent_or_project_root ~dir =
   let+ project = Dune_load.find_project ~dir in
-  let without_context = Path.Build.drop_build_context_exn dir in
-  if Path.Source.equal without_context (Dune_project.root project)
-  then `Project_root without_context
+  if Dune_project.is_root project ~dir
+  then `Project_root (Path.Build.drop_build_context_exn dir)
   else (
     match Path.Build.parent dir with
     | Some parent -> `Parent parent

@@ -8,7 +8,7 @@ module Key : sig
   module Decoded : sig
     type t = private
       { pps : Lib_name.t list
-      ; project_root : Path.Source.t option
+      ; project_root : Path.Local.t option
       }
   end
 

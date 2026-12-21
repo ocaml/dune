@@ -319,7 +319,7 @@ end = struct
 
   let build_dir_is_project_root st_dir =
     let project_root = Source_tree.Dir.project st_dir |> Dune_project.root in
-    Source_tree.Dir.path st_dir |> Path.Source.equal project_root
+    Path.Source.equal (Source_tree.Dir.path st_dir) (Path.Source.of_local project_root)
   ;;
 
   let get_impl dir =

@@ -64,7 +64,7 @@ let rocq_stanzas_by_project_dir rocq_stanzas =
     rocq_stanzas
     ~f:(fun (dir, (stanza : Rocq_stanza.Theory.t)) ->
       let project = stanza.project in
-      Dune_project.root project, (dir, stanza))
+      Path.Source.of_local (Dune_project.root project), (dir, stanza))
 ;;
 
 let make context ~public_libs ~db_by_project_dir ~projects_by_root rocq_stanzas =

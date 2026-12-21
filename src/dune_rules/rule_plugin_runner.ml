@@ -522,7 +522,7 @@ module Registry = struct
       entries
       ~init:Path.Source.Map.empty
       ~f:(fun projects ({ project; definition; _ } as entry) ->
-        let root = Dune_project.root project in
+        let root = Dune_project.root project |> Path.Source.of_local in
         let plugins =
           Option.value (Path.Source.Map.find projects root) ~default:Name.Map.empty
         in
@@ -545,7 +545,7 @@ module Registry = struct
 
   let find t ~project { Rule_plugin.Invocation.loc; name; arguments = _ } =
     let found =
-      let root = Dune_project.root project in
+      let root = Dune_project.root project |> Path.Source.of_local in
       match Path.Source.Map.find t root with
       | None -> None
       | Some plugins -> Name.Map.find plugins name
@@ -646,7 +646,9 @@ module Registry = struct
     in
     let* () = Build_system.build_file (Path.build executable) in
     let* process =
-      let key = Dune_project.root project, context, definition_name in
+      let key =
+        Path.Source.of_local (Dune_project.root project), context, definition_name
+      in
       let prog = Path.to_absolute_filename (Path.build executable) in
       let cwd = Path.source definition_dir in
       let* env = Context.installed_env host in
@@ -658,7 +660,7 @@ module Registry = struct
     let request =
       { Protocol.Request.id = Rpc_plugin.Invocation.id inv
       ; dir
-      ; project_root = Dune_project.root project
+      ; project_root = Path.Source.of_local (Dune_project.root project)
       ; loc
       ; arguments
       }

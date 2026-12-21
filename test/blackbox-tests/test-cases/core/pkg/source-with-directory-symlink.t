@@ -53,18 +53,20 @@ Case 2: Tarball source containing a directory symlink.
   > (source
   >  (fetch
   >   (url file://$PWD/_src.tar.gz)))
-  > (build (run cat real_dir/file.txt))
+  > (build (run cat link_to_dir/file.txt))
   > EOF
 
 This is now fixed
   $ build_pkg bar
   content
 
+The built source tree contains both entries and the real directory's contents:
 
-The tarball was fully extracted (including the symlink):
   $ ls _build/_private/default/.pkg/bar/source
   link_to_dir
   real_dir
+  $ cat "$pkg_root/bar/source/real_dir/file.txt"
+  content
 
 --------------------------------------------------------------------------------
 

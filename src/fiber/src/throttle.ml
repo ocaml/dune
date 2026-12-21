@@ -2,15 +2,10 @@ open Stdune
 open Core
 open Core.O
 
-type waiting =
-  { weight : int
-  ; ivar : unit Ivar.t
-  }
-
 type t =
   { mutable size : int
   ; mutable running : int
-  ; waiting : waiter Queue.t
+  ; waiting : slot_waiter Queue.t
   }
 
 and slot =
@@ -23,10 +18,6 @@ and state =
   | Released
   | Waiting of slot_waiter
   | Acquired
-
-and waiter =
-  | Anonymous of waiting
-  | Slot of slot_waiter
 
 and slot_waiter =
   { slot : slot
@@ -60,12 +51,8 @@ let rec restart t =
   else (
     match Queue.pop t.waiting with
     | None -> return ()
-    | Some (Slot waiter) when Ivar.peek waiter.ready = Some `Cancelled -> restart t
-    | Some (Anonymous { weight; ivar }) ->
-      t.running <- t.running + weight;
-      let* () = Ivar.fill ivar () in
-      restart t
-    | Some (Slot waiter) ->
+    | Some waiter when Ivar.peek waiter.ready = Some `Cancelled -> restart t
+    | Some waiter ->
       (match waiter.slot.state with
        | Waiting _ -> waiter.slot.state <- Acquired
        | Released | Acquired ->
@@ -141,28 +128,18 @@ module Slot = struct
          else (
            let waiter = { slot = t; ready = Ivar.create () } in
            t.state <- Waiting waiter;
-           Queue.push throttle.waiting (Slot waiter);
+           Queue.push throttle.waiting waiter;
            wait_for_slot ?cancellation t waiter))
   ;;
 end
 
 let run t ~size ~f =
   check_size ~op:"Fiber.Throttle.run" size;
-  let weight = min size t.size in
-  finalize
-    ~finally:(fun () ->
-      release_running t weight;
-      restart t)
-    (fun () ->
-       if Queue.is_empty t.waiting && t.running < t.size
-       then (
-         t.running <- t.running + weight;
-         f ())
-       else (
-         let ivar = Ivar.create () in
-         Queue.push t.waiting (Anonymous { weight; ivar });
-         let* () = Ivar.read ivar in
-         f ()))
+  let slot = Slot.create t ~size in
+  Slot.acquire slot
+  >>= function
+  | `Ok -> finalize ~finally:(fun () -> Slot.release slot) f
+  | `Cancelled -> Code_error.raise "Fiber.Throttle.run: unexpected cancellation" []
 ;;
 
 let run_cancellable t ~size ~cancellation ~f =

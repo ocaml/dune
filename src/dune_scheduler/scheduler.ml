@@ -418,16 +418,23 @@ type saw_shutdown =
   | Ok
   | Got_shutdown
 
-let rec cleanup_iter t saw_shutdown =
+let rec next_event_or_shutdown t =
   Console.Status_line.refresh ();
   match Event.Queue.next t.events with
   | Job_complete_ready ->
     (match Process_watcher.wait_unix t.process_watcher with
-     | [] -> cleanup_iter t saw_shutdown
-     | fills -> fills)
-  | Fiber_fill_ivar fill -> [ fill ]
+     | [] -> next_event_or_shutdown t
+     | fills -> `Fills fills)
+  | Fiber_fill_ivar fill -> `Fills [ fill ]
   | Shutdown reason ->
     got_shutdown reason;
+    `Shutdown reason
+;;
+
+let rec cleanup_iter t saw_shutdown =
+  match next_event_or_shutdown t with
+  | `Fills fills -> fills
+  | `Shutdown _ ->
     saw_shutdown := Got_shutdown;
     cleanup_iter t saw_shutdown
 ;;
@@ -545,17 +552,10 @@ module Run_once = struct
       - notifying completed jobs
       - starting cancellations
       - terminating the scheduler on signals *)
-  let rec iter (t : t) : Fiber.fill list =
-    Console.Status_line.refresh ();
-    match Event.Queue.next t.events with
-    | Job_complete_ready ->
-      (match Process_watcher.wait_unix t.process_watcher with
-       | [] -> iter t
-       | fills -> fills)
-    | Fiber_fill_ivar fill -> [ fill ]
-    | Shutdown reason ->
-      got_shutdown reason;
-      raise @@ Abort (Shutdown_requested reason)
+  let iter (t : t) : Fiber.fill list =
+    match next_event_or_shutdown t with
+    | `Fills fills -> fills
+    | `Shutdown reason -> raise @@ Abort (Shutdown_requested reason)
   ;;
 
   let run t f : _ result =
@@ -697,7 +697,7 @@ let shutdown reason =
   Event.Queue.send_shutdown t.events reason
 ;;
 
-let wait_for_process_with_timeout t pid waiter ~timeout ~is_process_group_leader =
+let wait_for_process_with_timeout t ~cancellation ~timeout ~is_process_group_leader pid =
   Fiber.of_thunk (fun () ->
     let sleep = Async_io.sleep t.async_io timeout in
     let+ clock_result =
@@ -712,7 +712,7 @@ let wait_for_process_with_timeout t pid waiter ~timeout ~is_process_group_leader
         `Timed_out
       | Ok () | Error `Cancelled -> `Finished
     and+ res, termination_reason =
-      let* res = waiter t ~is_process_group_leader pid in
+      let* res = wait_for_build_process t ?cancellation ~is_process_group_leader pid in
       let+ () = Async_io.Task.cancel sleep in
       res
     in
@@ -728,13 +728,7 @@ let wait_for_build_process ?cancellation ?timeout ~is_process_group_leader pid =
   match timeout with
   | None -> wait_for_build_process t ?cancellation ~is_process_group_leader pid
   | Some timeout ->
-    wait_for_process_with_timeout
-      t
-      pid
-      (fun t ~is_process_group_leader pid ->
-         wait_for_build_process t ?cancellation ~is_process_group_leader pid)
-      ~timeout
-      ~is_process_group_leader
+    wait_for_process_with_timeout t ~cancellation ~timeout ~is_process_group_leader pid
 ;;
 
 let wait_for_process ?timeout ~is_process_group_leader pid =

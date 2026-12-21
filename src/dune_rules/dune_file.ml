@@ -111,8 +111,7 @@ let rec parse_file_includes ~stanza_parser ~allow_rule_plugins ~project ~context
 ;;
 
 type eval =
-  { project : Dune_project.t
-  ; dir : Path.Source.t
+  { source_dir : Source_tree.Dir.t
   ; mask : Stanza.t Mask.t
   }
 
@@ -130,6 +129,8 @@ let check_single_env_stanza stanzas =
 ;;
 
 let decode_stanzas ~file ~(eval : eval) sexps =
+  let project = Source_tree.Dir.project eval.source_dir in
+  let dir = Source_tree.Dir.path eval.source_dir in
   let warnings = Warning_emit.Bag.create () in
   let+ stanzas =
     let context =
@@ -139,19 +140,14 @@ let decode_stanzas ~file ~(eval : eval) sexps =
       | Some f -> f
       | None ->
         (* TODO this is wrong *)
-        Path.Source.relative_fname eval.dir Source.Dune_file.fname
+        Path.Source.relative_fname dir Source.Dune_file.fname
     in
     let stanza_parser =
-      Dune_project.stanza_parser ~dir:(Path.Source.to_local eval.dir) eval.project
+      Dune_project.stanza_parser ~dir:(Path.Source.to_local dir) project
       |> Warning_emit.Bag.set warnings
     in
-    let allow_rule_plugins = Dune_project.dune_version eval.project >= (3, 26) in
-    parse_file_includes
-      ~stanza_parser
-      ~allow_rule_plugins
-      ~project:eval.project
-      ~context
-      sexps
+    let allow_rule_plugins = Dune_project.dune_version project >= (3, 26) in
+    parse_file_includes ~stanza_parser ~allow_rule_plugins ~project ~context sexps
   in
   stanzas, warnings
 ;;
@@ -228,7 +224,11 @@ let prepare_stanzas sexps ~file ~eval =
 
 let expand_enabled_if ~(eval : eval) ~context stanzas =
   let* expander =
-    let dir = Path.Build.append_source (Context_name.build_dir context) eval.dir in
+    let dir =
+      Path.Build.append_source
+        (Context_name.build_dir context)
+        (Source_tree.Dir.path eval.source_dir)
+    in
     Expander0.get ~dir
   in
   let rec expand stanzas =
@@ -407,6 +407,7 @@ module Script = struct
   let generated_dune_files_dir = Path.Build.relative Path.Build.root ".dune"
 
   let eval_one ~context { file; from_parent; eval } =
+    let dir = Source_tree.Dir.path eval.source_dir in
     let generated_dune_file =
       Path.Build.append_source
         (Path.Build.relative generated_dune_files_dir (Context_name.to_string context))
@@ -424,7 +425,7 @@ module Script = struct
       Jbuild_plugin.create_plugin_wrapper
         (Context.name ctx)
         ocaml.ocaml_config
-        ~exec_dir:(Path.source eval.dir)
+        ~exec_dir:(Path.source dir)
         ~plugin:(In_source_dir file)
         ~wrapper
         ~target:generated_dune_file
@@ -435,7 +436,7 @@ module Script = struct
       let args =
         [ "-I"; "+compiler-libs"; Path.to_absolute_filename (Path.build wrapper) ]
       in
-      Process.run Strict ~display:Quiet ~dir:(Path.source eval.dir) ~env ocaml args
+      Process.run Strict ~display:Quiet ~dir:(Path.source dir) ~env ocaml args
       |> Memo.of_reproducible_fiber
     in
     if not (Fpath.exists (Path.to_string (Path.build generated_dune_file)))
@@ -481,9 +482,10 @@ module Eval = struct
   open Memo.O
 
   let make_entry ~(eval : eval) (stanzas, dynamic) =
+    let source_dir = eval.source_dir in
     let file =
-      { dir = eval.dir
-      ; project = eval.project
+      { dir = Source_tree.Dir.path source_dir
+      ; project = Source_tree.Dir.project source_dir
       ; static_stanzas = stanzas
       ; stanzas = Memo.Lazy.of_val stanzas
       }
@@ -518,6 +520,8 @@ module Eval = struct
     = function
     | [] -> Memo.return []
     | item :: rest ->
+      let project = Source_tree.Dir.project eval.source_dir in
+      let dir = Source_tree.Dir.path eval.source_dir in
       let* stanzas =
         match item with
         | Dynamic_include (loc, include_file) ->
@@ -538,7 +542,7 @@ module Eval = struct
                 (Path.build path
                  |> Path.drop_optional_build_context
                  |> Path.to_string_maybe_quoted)
-                (Path.Source.to_string_maybe_quoted eval.dir))
+                (Path.Source.to_string_maybe_quoted dir))
             (fun () ->
                let* ast, include_context =
                  Include_stanza.load_sexps ~context:include_context (loc, include_file)
@@ -562,8 +566,8 @@ module Eval = struct
                  Rule_plugin_runner.Registry.expand
                    registry
                    ~context
-                   ~dir:eval.dir
-                   ~project:eval.project
+                   ~dir
+                   ~project
                    invocation
                in
                collect_result
@@ -588,6 +592,7 @@ module Eval = struct
   ;;
 
   let set_dynamic_stanzas t ~registry ~context ~eval ~dynamic =
+    let dir = Source_tree.Dir.path eval.source_dir in
     let stanzas =
       match dynamic with
       | [] -> Memo.Lazy.of_val t.static_stanzas
@@ -598,7 +603,7 @@ module Eval = struct
           let origin =
             Path.Build.append_source
               (Context_name.build_dir context)
-              (Path.Source.relative_fname eval.dir Source.Dune_file.fname)
+              (Path.Source.relative_fname dir Source.Dune_file.fname)
           in
           let include_context = Include_stanza.in_build_file origin in
           collect_dynamic eval ~registry ~context ~plugin_depth:0 include_context dynamic
@@ -613,14 +618,13 @@ module Eval = struct
 
   let registry entries =
     List.concat_map entries ~f:(fun (eval, dune_file, _) ->
+      let source_dir = eval.source_dir in
+      let dir = Source_tree.Dir.path source_dir |> Path.Source.to_local in
+      let project = Source_tree.Dir.project source_dir in
       List.filter_map dune_file.static_stanzas ~f:(fun stanza ->
         match Stanza.repr stanza with
         | Rule_plugin.Definition.T definition ->
-          Some
-            { Rule_plugin_runner.Registry.dir = eval.dir
-            ; project = eval.project
-            ; definition
-            }
+          Some { Rule_plugin_runner.Registry.dir; project; definition }
         | _ -> None))
     |> Rule_plugin_runner.Registry.create
   ;;
@@ -629,9 +633,10 @@ module Eval = struct
     let mask = Mask.of_only_packages_mask mask in
     let+ independent, dependent =
       Appendable_list.to_list_rev dune_files
-      |> Memo.parallel_map ~f:(fun (dir, project, dune_file) ->
+      |> Memo.parallel_map ~f:(fun (source_dir, dune_file) ->
+        let project = Source_tree.Dir.project source_dir in
         let mask = Mask.combine mask (Mask.ignore_promote project) in
-        let eval = { dir; project; mask } in
+        let eval = { source_dir; mask } in
         context_independent ~eval dune_file)
       >>| List.partition_map ~f:Fun.id
     in

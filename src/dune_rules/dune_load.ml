@@ -35,7 +35,7 @@ module Projects_and_dune_files =
       type t = status * Dune_project.t
     end))
     (Monoid.Appendable_list (struct
-         type t = Path.Source.t * Dune_project.t * Source.Dune_file.t
+         type t = Source_tree.Dir.t * Source.Dune_file.t
        end))
 
 module Source_tree_map_reduce =
@@ -59,7 +59,7 @@ let load () =
       let dune_files =
         match Source_tree.Dir.dune_file dir with
         | None -> Appendable_list.empty
-        | Some d -> Appendable_list.singleton (path, project, d)
+        | Some dune_file -> Appendable_list.singleton (dir, dune_file)
       in
       Memo.return (projects, dune_files)
     in

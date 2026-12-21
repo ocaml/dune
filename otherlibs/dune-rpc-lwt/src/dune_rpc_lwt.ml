@@ -6,9 +6,7 @@ module V1 = struct
     include Lwt
 
     let collect_errors f =
-      Lwt.catch
-        (fun () -> f () |> Lwt.map (fun x -> Ok x))
-        (fun exn -> Lwt.return_error [ exn ])
+      Lwt.try_bind f Lwt.return_ok (fun exn -> Lwt.return_error [ exn ])
     ;;
 
     let fork_and_join_unit (x : unit -> unit Lwt.t) y =

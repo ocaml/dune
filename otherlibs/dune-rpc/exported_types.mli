@@ -201,6 +201,8 @@ module Progress : sig
     | Success
 
   val sexp : t Conv.value
+  val sexp_v1 : t Conv.value
+  val sexp_v2 : t Conv.value
 end
 
 module Message : sig

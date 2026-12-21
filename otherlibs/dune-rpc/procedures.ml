@@ -259,128 +259,20 @@ module Poll = struct
   let name t = t.name
 
   module Progress = struct
-    type 'counts legacy =
-      | Waiting
-      | In_progress of 'counts
-      | Failed
-      | Interrupted
-      | Success
-
-    let legacy_sexp fields =
-      let open Conv in
-      let waiting = constr "waiting" unit (fun () -> Waiting) in
-      let failed = constr "failed" unit (fun () -> Failed) in
-      let interrupted = constr "interrupted" unit (fun () -> Interrupted) in
-      let success = constr "success" unit (fun () -> Success) in
-      let in_progress =
-        constr "in_progress" (record fields) (fun counts -> In_progress counts)
-      in
-      sum
-        [ econstr waiting
-        ; econstr failed
-        ; econstr interrupted
-        ; econstr success
-        ; econstr in_progress
-        ]
-        (function
-          | Waiting -> case () waiting
-          | In_progress counts -> case counts in_progress
-          | Failed -> case () failed
-          | Interrupted -> case () interrupted
-          | Success -> case () success)
-    ;;
-
-    let complete = Conv.(field "complete" (required int))
-    let remaining = Conv.(field "remaining" (required int))
-
-    let legacy_in_progress ~complete ~remaining ~failed : Progress.t =
-      In_progress
-        { complete
-        ; remaining
-        ; failed
-        ; running_jobs = 0
-        ; goals = 0
-        ; run = None
-        ; started_at = None
-        ; action_duration = 0.
-        }
-    ;;
-
-    let legacy_to_progress ~in_progress : _ legacy -> Progress.t = function
-      | Waiting -> Waiting
-      | In_progress counts -> in_progress counts
-      | Failed -> Failed
-      | Interrupted -> Interrupted
-      | Success -> Success
-    ;;
-
-    let legacy_of_progress ~in_progress : Progress.t -> _ legacy = function
-      | Waiting -> Waiting
-      | In_progress counts ->
-        In_progress
-          (in_progress
-             ~complete:counts.complete
-             ~remaining:counts.remaining
-             ~failed:counts.failed)
-      | Failed -> Failed
-      | Interrupted -> Interrupted
-      | Success -> Success
-    ;;
-
-    module V1 = struct
-      let sexp = legacy_sexp (Conv.both complete remaining)
-
-      let to_progress =
-        legacy_to_progress ~in_progress:(fun (complete, remaining) ->
-          legacy_in_progress ~complete ~remaining ~failed:0)
-      ;;
-
-      let of_progress =
-        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed:_ ->
-          complete, remaining)
-      ;;
-    end
-
-    module V2 = struct
-      let sexp =
-        let open Conv in
-        let failed = field "failed" (required int) in
-        legacy_sexp (three complete remaining failed)
-      ;;
-
-      let to_progress =
-        legacy_to_progress ~in_progress:(fun (complete, remaining, failed) ->
-          legacy_in_progress ~complete ~remaining ~failed)
-      ;;
-
-      let of_progress =
-        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed ->
-          complete, remaining, failed)
-      ;;
-    end
-
     let name = "progress"
 
     let v1 =
-      Decl.Request.make_gen
+      Decl.Request.make_current_gen
         ~version:1
         ~req:Id.sexp
-        ~resp:(Conv.option V1.sexp)
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp:(Option.map ~f:V1.to_progress)
-        ~downgrade_resp:(Option.map ~f:V1.of_progress)
+        ~resp:(Conv.option Progress.sexp_v1)
     ;;
 
     let v2 =
-      Decl.Request.make_gen
+      Decl.Request.make_current_gen
         ~version:2
         ~req:Id.sexp
-        ~resp:(Conv.option V2.sexp)
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp:(Option.map ~f:V2.to_progress)
-        ~downgrade_resp:(Option.map ~f:V2.of_progress)
+        ~resp:(Conv.option Progress.sexp_v2)
     ;;
 
     let v3 =

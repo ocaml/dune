@@ -27,31 +27,17 @@
  (applies_to batch-mode.t watch-mode.t)
  (setup_scripts cached-failed-actions-helpers.sh))
 
-(cram
- (applies_to rpc-workspace-isolation.t)
- (enabled_if
-  (= %{ocaml-config:os_type} Win32))
- (alias runtest-windows))
-
-(cram
- (applies_to rpc-flush-file-watcher.t rpc-registry.t)
- (deps
-  %{bin:action_plugin_helper}
-  (package dune-rpc-lwt)
-  (package dune-rpc)
-  (package stdune)
-  (package top-closure)
-  (package ordering)
-  (package dyn)
-  (package fs-io)
-  (package ocamlc-loc)
-  (package xdg)))
-
-(cram
- (applies_to rpc-registry-process-id.t)
- (enabled_if
-  (= %{ocaml-config:os_type} Win32))
- (alias runtest-windows))
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules
+  cram-windows
+  rpc-workspace-isolation.t
+  rpc-registry-process-id.t)
+ (plugin.dune_rules
+  cram-packages
+  (applies_to rpc-flush-file-watcher.t rpc-registry.t)
+  (deps %{bin:action_plugin_helper})
+  (packages dune-rpc-lwt)))
 
 (cram
  (applies_to

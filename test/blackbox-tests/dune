@@ -4,15 +4,9 @@
  (action
   (run %{bin:jq} -L. "include \"dune\"; .")))
 
-(rule
- (alias runtest)
- (deps setup-script.sh)
- (action
-  (run %{bin:bash} -n %{deps})))
-
 (enabled_if
  (= %{profile} dev)
- (plugin.shellcheck setup-script.sh))
+ (plugin.dune_rules check-sh setup-script.sh))
 
 ;; This rule is here to make sure that all of our tests have descriptions
 

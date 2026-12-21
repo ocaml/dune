@@ -25,17 +25,9 @@
  (runtest_alias false)
  (enabled_if %{bin-available:hg}))
 
-(cram
- (applies_to junction-cleanup.t)
- (enabled_if
-  (= %{os_type} Win32))
- (alias runtest-windows))
-
-(cram
- (applies_to windows-path-rewriting.t)
- (enabled_if
-  (= %{os_type} Win32))
- (alias runtest-windows))
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules cram-windows junction-cleanup.t windows-path-rewriting.t))
 
 (cram
  (applies_to workspace-root-change.t)

@@ -1091,9 +1091,14 @@ module DB = struct
       { pkg : Pkg.t
       ; deps : dep list
       ; has_dune_dep : bool
+      ; parent : Context_name.t option
       }
 
-    let of_lock_dir (lock_dir : Dune_pkg.Lock_dir.t) ~platform ~system_provided =
+    let of_lock_dir (lock_dir : Dune_pkg.Lock_dir.t) ~platform ~system_provided ~parent =
+      let candidates =
+        Option.map parent ~f:(fun (ctx, lock, _, _) ->
+          ctx, Dune_pkg.Lock_dir.packages_on_platform lock ~platform)
+      in
       let pkgs_by_name = Dune_pkg.Lock_dir.packages_on_platform lock_dir ~platform in
       let cache = Package.Name.Table.create 10 in
       let rec compute_entry (pkg : Pkg.t) ~seen_set ~seen_list =
@@ -1133,11 +1138,36 @@ module DB = struct
                      let (_ : entry) = compute_entry dep_pkg ~seen_set ~seen_list in
                      has_dune_dep, { dep_pkg; dep_loc } :: acc)
           in
-          { pkg; deps; has_dune_dep })
+          let parent =
+            let open Option.O in
+            let* ctx, pkgs = candidates in
+            let* other = Package.Name.Map.find pkgs name in
+            Option.some_if
+              (Pkg.equal_on_platform ~platform pkg other
+               && List.for_all deps ~f:(fun { dep_pkg; _ } ->
+                 Option.is_some
+                   (Package.Name.Table.find_exn cache dep_pkg.info.name).parent))
+              ctx
+          in
+          { pkg; deps; has_dune_dep; parent })
       in
-      Package.Name.Map.map
-        pkgs_by_name
-        ~f:(compute_entry ~seen_set:Package.Name.Set.empty ~seen_list:[])
+      let entries =
+        Package.Name.Map.map
+          pkgs_by_name
+          ~f:(compute_entry ~seen_set:Package.Name.Set.empty ~seen_list:[])
+      in
+      Option.iter parent ~f:(fun (_, _, required, loc) ->
+        List.iter required ~f:(fun name ->
+          match Package.Name.Map.find entries name with
+          | Some { parent = Some _; _ } -> ()
+          | _ ->
+            User_error.raise
+              ~loc
+              [ Pp.textf
+                  "Cannot reuse the required build of %s"
+                  (Package.Name.to_string name)
+              ]));
+      entries
     ;;
 
     type t = entry Package.Name.Map.t
@@ -1174,11 +1204,17 @@ module DB = struct
                     [ "context", Context_name.to_dyn ctx ])
            in
            let+ lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
-           and+ platform = Lock_dir.Sys_vars.solver_env in
+           and+ platform = Lock_dir.Sys_vars.solver_env
+           and+ parent =
+             match universe with
+             | Tool name -> Lock_dir.tool_parent name
+             | Dependencies _ -> Memo.return None
+           in
            let pkg_table =
              Pkg_table.of_lock_dir
                lock_dir
                ~platform
+               ~parent
                ~system_provided:default_system_provided
            in
            let uses_versioned_paths = Dune_pkg.Lock_dir.uses_versioned_paths lock_dir in
@@ -1232,8 +1268,14 @@ end = struct
     let { DB.pkg_table; lock_dir_path; uses_versioned_paths; platform; _ } = db in
     match Package.Name.Map.find pkg_table package with
     | None -> Memo.return None
+    | Some { parent = Some ctx; _ } ->
+      let universe = Package_universe.Dependencies ctx in
+      let* db = DB.get universe in
+      let+ pkg = resolve db Loc.none package universe in
+      Some pkg
     | Some
-        { pkg =
+        { parent = None
+        ; pkg =
             { Lock_dir.Pkg.build_command
             ; install_command
             ; depends = _
@@ -2212,7 +2254,11 @@ let setup_rules ~components ~dir ctx =
     in
     let package_universe = Package_universe.Tool tool_name in
     let* db = DB.get package_universe in
-    setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
+    let owned =
+      Package.Name.Map.filter db.pkg_table ~f:(fun (entry : DB.Pkg_table.entry) ->
+        Option.is_none entry.parent)
+    in
+    setup_package_rules db ~package_universe (Package.Name.Map.keys owned)
   | true, [ ".dev-tool" ] -> Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return
   | _, [ ".pkg" ] ->
     (* Only generate pkg rules if there is a lock dir for that context *)
@@ -2336,15 +2382,31 @@ let which ~packages context program =
   Filename.Map.find binaries program
 ;;
 
-let tool_binaries name ~packages =
-  let universe = Package_universe.Tool name in
+let tool_packages group =
+  let universe = Package_universe.Tool (Workspace.Tool_group.name group) in
+  let* packages = Lock_dir.tool_group_tools group in
   let* db = DB.get universe in
-  let+ { binaries; dep_info = _ } =
-    Memo.parallel_map packages ~f:(fun package ->
-      Resolve.resolve db Loc.none package universe)
-    >>= Action_expander.Artifacts_and_deps.of_closure
-  in
-  binaries
+  Memo.parallel_map packages ~f:(fun package ->
+    Resolve.resolve db group.loc package universe)
+;;
+
+let tool_group_target_dirs group =
+  let+ tools = tool_packages group in
+  List.map tools ~f:(fun (pkg : Pkg.t) -> pkg.paths.target_dir)
+;;
+
+let find_tool_binary group prog =
+  let* tools = tool_packages group in
+  let+ { binaries; dep_info = _ } = Action_expander.Artifacts_and_deps.of_closure tools in
+  Filename.Map.find binaries prog
+  |> Option.map ~f:(fun path ->
+    let env =
+      match group.lock_dir with
+      | Lock_dir _ -> Env.empty
+      | Inherit _ ->
+        Pkg.top_closure tools |> Pkg.build_env_of_deps |> Value_list_env.to_env
+    in
+    path, env)
 ;;
 
 let ocamlpath universe =

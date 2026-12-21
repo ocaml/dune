@@ -85,3 +85,41 @@ A group replacing a builtin dev tool is relocked, like the builtin:
   ocamllsp 2
   $ dune exec foo
   foo 2
+
+An inheriting group should be reported as out of sync in the same way:
+
+  $ mkpkg lib </dev/null
+  $ make_named_package_project x 3.26 lib
+  $ write_inheriting_workspace() {
+  > cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > (tool_group
+  >  (name inherited)
+  >  (tools (foo (= $1)))
+  >  (inherit (context default)))
+  > EOF
+  > }
+  $ write_inheriting_workspace 1
+  $ dune pkg lock > /dev/null 2>&1
+  $ dune tools install inherited
+  Solution for _build/.dev-tools.locks/inherited:
+  - foo.1
+  $ dune exec foo
+  foo 1
+  $ write_inheriting_workspace 2
+  $ dune exec foo
+  File "dune-workspace", lines 9-12, characters 0-80:
+   9 | (tool_group
+  10 |  (name inherited)
+  11 |  (tools (foo (= 2)))
+  12 |  (inherit (context default)))
+  Error: The lock dir is not in sync with the tool group "inherited"
+  Hint: run dune tools install inherited
+  [1]

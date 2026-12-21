@@ -618,6 +618,28 @@ module Pkg = struct
     }
   ;;
 
+  let equal_on_platform ~platform a b =
+    let choose field =
+      match Conditional_choice.choose_for_platform field ~platform with
+      | None -> Conditional_choice.empty
+      | Some x -> Conditional_choice.singleton_all_platforms x
+    in
+    let select t =
+      let t = remove_locs t in
+      let deps =
+        Conditional_choice.choose_for_platform t.depends ~platform
+        |> Option.value ~default:[]
+      in
+      { t with
+        build_command = choose t.build_command
+      ; install_command = choose t.install_command
+      ; depends = Conditional_choice.singleton_all_platforms deps
+      ; enabled_on_platforms = []
+      }
+    in
+    equal (select a) (select b)
+  ;;
+
   let to_dyn
         { build_command
         ; install_command

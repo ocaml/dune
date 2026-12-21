@@ -157,16 +157,14 @@ let tool_group_binary sctx ~prog =
       >>= function
       | false -> Memo.return None
       | true ->
-        let+ binaries =
-          Dune_rules.Lock_dir.tool_group_tools group
-          >>= fun packages -> Dune_rules.Pkg_rules.tool_binaries name ~packages
+        let+ tool =
+          Dune_rules.Pkg_rules.find_tool_binary group (Filename.of_string_exn prog)
         in
-        Filename.Map.find binaries (Filename.of_string_exn prog)
-        |> Option.map ~f:(fun path -> name, path))
+        Option.map tool ~f:(fun tool -> name, tool))
   in
   match binaries with
   | [] -> Memo.return None
-  | [ (_, path) ] -> Memo.return (Some path)
+  | [ (_, tool) ] -> Memo.return (Some tool)
   | _ :: _ :: _ ->
     User_error.raise
       [ Pp.textf
@@ -182,7 +180,7 @@ let dir_of_context (root : Workspace_root.t) sctx =
   Path.Build.relative (Context.build_dir context) root.reach_from_root_prefix
 ;;
 
-let get_path root sctx ~prog =
+let get_path_and_env root sctx ~prog =
   if
     String.equal (Filename.basename prog) Filename.current_dir_name
     || String.equal (Filename.basename prog) Filename.parent_dir_name
@@ -193,20 +191,20 @@ let get_path root sctx ~prog =
   | In_path ->
     Super_context.resolve_program_memo sctx ~dir ~loc:None prog
     >>= (function
-     | Ok p when Path.is_in_build_dir p -> Memo.return p
+     | Ok p when Path.is_in_build_dir p -> Memo.return (p, Env.empty)
      | resolved ->
        tool_group_binary sctx ~prog
        >>= (function
-        | Some p -> Memo.return p
+        | Some tool -> Memo.return tool
         | None ->
           (match resolved with
-           | Ok p -> Memo.return p
+           | Ok p -> Memo.return (p, Env.empty)
            | Error (_ : Action.Prog.Not_found.t) -> not_found_with_suggestions ~dir ~prog)))
   | Relative_to_current_dir ->
     let path = Path.relative_to_source_in_build_or_external ~dir prog in
     Build_system.file_exists path
     >>= (function
-     | true -> Memo.return path
+     | true -> Memo.return (path, Env.empty)
      | false -> not_found_with_suggestions ~dir ~prog)
   | Absolute ->
     let path =
@@ -220,16 +218,21 @@ let get_path root sctx ~prog =
     else
       Build_system.file_exists path
       >>= (function
-       | true -> Memo.return path
+       | true -> Memo.return (path, Env.empty)
        | false -> not_found_with_suggestions ~dir ~prog)
 ;;
 
+let get_path root sctx ~prog = Memo.map (get_path_and_env root sctx ~prog) ~f:fst
+
 let get_path_and_build_if_necessary root sctx ~no_rebuild ~prog =
   let open Memo.O in
-  let* path = get_path root sctx ~prog in
-  match Filename.analyze_program_name prog with
-  | In_path | Relative_to_current_dir -> build_prog ~no_rebuild ~prog path
-  | Absolute -> Memo.return path
+  let* path, env = get_path_and_env root sctx ~prog in
+  let+ path =
+    match Filename.analyze_program_name prog with
+    | In_path | Relative_to_current_dir -> build_prog ~no_rebuild ~prog path
+    | Absolute -> Memo.return path
+  in
+  path, env
 ;;
 
 (* Similar to [get_path_and_build_if_necessary] but doesn't require the build
@@ -333,11 +336,12 @@ let exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild =
     let+ env =
       let dir = dir_of_context root sctx in
       Super_context.context_env_by_dir ~dir sctx
-    and+ path =
+    and+ path, tool_env =
       let* prog = expand prog in
       get_path_and_build_if_necessary root sctx ~no_rebuild ~prog
     and+ args = Memo.parallel_map args ~f:expand in
-    path, args, extend_with_staging_env context env
+    let env = extend_with_staging_env context env in
+    path, args, Install.Roots.extend_env_concat_path_vars env tool_env
   in
   match Common.watch common with
   | Yes Passive ->

@@ -27,6 +27,8 @@ val solve_lock_dir
   -> Opam_repo.t list
   -> local_packages:Local_package.t Package_name.Map.t
   -> pins:Resolved_package.t Package_name.Map.t
+  -> preferred_versions:Package_version.t Package_name.Map.t
+       (** Try these versions first when choosing repository candidates. *)
   -> constraints:Dune_lang.Package_dependency.t list
   -> selected_depopts:Package_name.t list
   -> portable_lock_dir:bool

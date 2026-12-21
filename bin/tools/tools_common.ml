@@ -97,7 +97,7 @@ let lock_tool name =
   match group with
   | Some group ->
     let* () = Lock_dev_tool.lock_tool_group group in
-    tool_group_paths group
+    Dune_rules.Pkg_rules.tool_group_target_dirs group
   | None ->
     User_error.raise
       [ Pp.textf "%S is neither a tool group nor a builtin tool." name ]

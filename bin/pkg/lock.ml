@@ -148,6 +148,7 @@ let solve_lock_dir
       ~dune_version
       ~local_packages
       ~project_pins
+      ~preferred_versions
       ~print_perf_stats
       ~portable_lock_dir
       version_preference
@@ -216,6 +217,7 @@ let solve_lock_dir
          ~from_context:lock_dir.version_preference)
       repos
       ~pins
+      ~preferred_versions
       ~local_packages
       ~constraints:lock_dir.constraints
       ~selected_depopts:(List.map lock_dir.depopts ~f:snd)
@@ -269,6 +271,7 @@ let solve
       ~dune_version
       ~local_packages
       ~project_pins
+      ~preferred_versions
       ~solver_env_from_current_system
       ~version_preference
       ~lock_dirs
@@ -296,6 +299,7 @@ let solve
                   ~dune_version
                   ~local_packages
                   ~project_pins
+                  ~preferred_versions
                   ~print_perf_stats
                   ~portable_lock_dir
                   version_preference
@@ -370,6 +374,7 @@ let lock workspace ~version_preference ~lock_dirs_arg ~print_perf_stats ~portabl
     ~dune_version
     ~local_packages
     ~project_pins
+    ~preferred_versions:Package_name.Map.empty
     ~solver_env_from_current_system
     ~version_preference
     ~lock_dirs

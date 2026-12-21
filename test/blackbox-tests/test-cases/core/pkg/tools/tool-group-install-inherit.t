@@ -1,6 +1,5 @@
-Installing a tool group that inherits from a context: the tools are solved
-with the context's compiler, and with the context's versions of the shared
-packages.
+Installing a tool group that inherits from a context: only the packages the
+context does not have are locked.
 
   $ mkrepo
   $ mk_ocaml 5.2.0
@@ -40,11 +39,11 @@ packages.
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
 
-Without shared packages, only the compiler is the context's:
+The compiler is the context's. So is bar, since the context's version works:
 
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.2
+  - bar.1
   - foo.0.0.1
   - ocaml.5.2.0
   - ocaml-base-compiler.5.2.0
@@ -53,7 +52,7 @@ Without shared packages, only the compiler is the context's:
   $ (eval $(dune tools env) && foo)
   hello from foo
 
-With shared packages, those are the context's too:
+With bar shared, the result is the same:
 
   $ cat > dune-workspace <<EOF
   > (lang dune 3.26)
@@ -111,7 +110,7 @@ A group inheriting another context is only usable from that context, so
   - ocaml-compiler.5.2.0
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.2
+  - bar.1
   - foo.0.0.1
   - ocaml.5.2.0
   - ocaml-base-compiler.5.2.0
@@ -146,7 +145,7 @@ same version of OCaml: a context using `ocaml-variants` shares it.
   - ocaml-variants.5.2.0
   $ dune tools install foo
   Solution for _build/.dev-tools.locks/foo:
-  - bar.2
+  - bar.1
   - foo.0.0.1
   - ocaml.5.2.0
   - ocaml-compiler.5.2.0
@@ -202,3 +201,62 @@ The context's pins are inherited too:
   - ocaml.5.2.0
   - ocaml-base-compiler.5.2.0
   - ocaml-compiler.5.2.0
+
+A tool that the project itself depends on should be taken from the context:
+
+  $ make_mock_dev_tool_package both both "hello from both"
+  $ make_named_package_project x 3.26 both
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > (tool_group
+  >  (tools both)
+  >  (inherit (context default)))
+  > EOF
+  $ dune pkg lock > /dev/null 2>&1
+  $ dune tools install both
+  Solution for _build/.dev-tools.locks/both:
+  - both.0.0.1
+  $ ls _build/_private/default/.pkg/both/target/bin
+  both
+  $ ls _build/_private/default/.dev-tool/both
+  ls: cannot access '_build/_private/default/.dev-tool/both': No such file or directory
+  [2]
+
+Relocking the context can change a dependency without changing any version.
+The project has p.1 and q.1; check-q shares p and needs its own q.2:
+
+  $ mkpkg p 1 </dev/null
+  $ mkpkg q 1 </dev/null
+  $ mkpkg q 2 </dev/null
+  $ mkpkg check-q <<EOF
+  > depends: [ "p" "q" {= "2"} ]
+  > build: [ "sh" "-c" "test %{q:version}% = 2" ]
+  > EOF
+  $ make_named_package_project x 3.26 "p (q (= 1))"
+  $ sed 's/(tools both)/(tools check-q)/' dune-workspace > dune-workspace.new
+  $ mv dune-workspace.new dune-workspace
+  $ dune pkg lock > /dev/null 2>&1
+  $ dune tools install check-q
+  Solution for _build/.dev-tools.locks/check-q:
+  - check-q.0.0.1
+  - p.1
+  - q.2
+  $ ls _build/_private/default/.dev-tool/check-q
+  check-q
+  q
+
+p.1 now depends on q, so the project builds it against q.1. check-q should
+still build, with q.2:
+
+  $ mkpkg p 1 <<EOF
+  > depends: [ "q" ]
+  > EOF
+  $ dune pkg lock > /dev/null 2>&1
+  $ dune build _build/_private/default/.dev-tool/check-q/check-q/target

@@ -84,10 +84,6 @@ make_menhir_project() {
   make_dune_project_with_extension "$1" menhir "$2"
 }
 
-make_mdx_project() {
-  make_dune_project_with_extension "$1" mdx "$2"
-}
-
 make_private_module_virtual_lib_fixture() {
   local modes="${1:-}"
 

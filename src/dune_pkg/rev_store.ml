@@ -1313,3 +1313,7 @@ let get =
   Fiber.Lazy.create (fun () -> load_or_create ~dir:(Lazy.force git_repo_dir))
   |> Fiber.Lazy.force
 ;;
+
+module For_tests = struct
+  let load_or_create = load_or_create
+end

@@ -677,21 +677,15 @@ type timeout =
   ; timeout : Time.Span.t
   }
 
-let signal_sent signal source =
+let signal_sent signal (`Timeout { pid; group_leader; timeout }) =
   let args =
-    match source with
-    | `Ui -> [ "source", Arg.string "ui" ]
-    | `Timeout { pid; group_leader; timeout } ->
-      [ "pid", Arg.int (Pid.to_int pid)
-      ; "group_leader", Arg.bool group_leader
-      ; "timeout", Arg.span timeout
-      ]
+    [ "signal", Arg.string (Signal.name signal)
+    ; "pid", Arg.int (Pid.to_int pid)
+    ; "group_leader", Arg.bool group_leader
+    ; "timeout", Arg.span timeout
+    ]
   in
-  Event.instant
-    ~args:([ "signal", Arg.string (Signal.name signal) ] @ args)
-    ~name:"signal_sent"
-    (Time.now ())
-    Process
+  Event.instant ~args ~name:"signal_sent" (Time.now ()) Process
 ;;
 
 let persistent ~file ~module_ what ~start ~stop =
@@ -718,11 +712,6 @@ module Rpc = struct
   let server ~id ~name stage = Event.async (Event.Id.int id) (Time.now ()) stage ~name Rpc
   let session ~id stage = server ~id ~name:"rpc_session" stage
 
-  let rec to_json : Sexp.t -> Arg.t = function
-    | Atom s -> Arg.string s
-    | List s -> Arg.list (List.map s ~f:to_json)
-  ;;
-
   let message what ~meth_ ~id stage =
     let now = Time.now () in
     let name =
@@ -734,7 +723,7 @@ module Rpc = struct
       let args = [ "meth", Arg.string meth_ ] in
       match what with
       | `Notification -> args
-      | `Request id -> ("request_id", to_json id) :: args
+      | `Request id -> ("request_id", Arg.sexp id) :: args
     in
     Event.async (Event.Id.int id) ~args ~name now stage Rpc
   ;;
@@ -768,12 +757,6 @@ module Rpc = struct
   ;;
 
   let shutdown ~id stage = server ~id ~name:"shutdown" stage
-
-  let startup_failure exn =
-    let now = Time.now () in
-    let args = [ "error", Arg.dyn (Exn_with_backtrace.to_dyn exn) ] in
-    Event.instant ~args ~name:"startup-failure" now Rpc
-  ;;
 
   let registry_write ~path =
     let now = Time.now () in

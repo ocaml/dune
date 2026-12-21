@@ -16,10 +16,10 @@ val create_cache_directories : unit -> (unit, Path.t * Unix.error) result
 
 (** Path to the metadata file corresponding to a build action or rule with the
     given [rule_or_action_digest]. *)
-val metadata_path : rule_or_action_digest:Digest.t -> Path.t Lazy.t
+val metadata_path : rule_or_action_digest:Digest.t -> Path.t
 
 (** Path to the artifact corresponding to a given [file_digest]. *)
-val file_path : file_digest:Digest.t -> Path.t Lazy.t
+val file_path : file_digest:Digest.t -> Path.t
 
 (** This directory contains temporary files used for atomic file operations
     needed when storing new artifacts in the cache. See [write_atomically]. *)
@@ -32,7 +32,7 @@ val legacy_cache_dir : Path.t Lazy.t
 module type Versioned = sig
   val metadata_storage_dir : Version.Metadata.t -> Path.t Lazy.t
   val file_storage_dir : Version.File.t -> Path.t Lazy.t
-  val file_path : Version.File.t -> file_digest:Digest.t -> Path.t Lazy.t
+  val file_path : Version.File.t -> file_digest:Digest.t -> Path.t
 
   (** List all metadata entries currently stored in the cache. Note that there
       is no guarantee that the result is up-to-date, since files can be added or

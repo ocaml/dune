@@ -32,7 +32,7 @@ let list_entries ~storage =
 module type Versioned = sig
   val metadata_storage_dir : Version.Metadata.t -> Path.t Lazy.t
   val file_storage_dir : Version.File.t -> Path.t Lazy.t
-  val file_path : Version.File.t -> file_digest:Digest.t -> Path.t Lazy.t
+  val file_path : Version.File.t -> file_digest:Digest.t -> Path.t
   val list_metadata_entries : Version.Metadata.t -> Path.t Seq.t
   val list_file_entries : Version.File.t -> Path.t Seq.t
 end
@@ -56,9 +56,8 @@ module Make_versioned (Root : sig
   ;;
 
   let file_path t ~file_digest =
-    lazy
-      (let dir = Lazy.force (file_storage_dir t) in
-       cache_path ~dir ~hex:(Digest.to_string file_digest))
+    let dir = Lazy.force (file_storage_dir t) in
+    cache_path ~dir ~hex:(Digest.to_string file_digest)
   ;;
 
   let list_metadata_entries t =
@@ -79,10 +78,9 @@ module Versioned = Make_versioned (struct
 let metadata_storage_dir = Versioned.metadata_storage_dir Version.Metadata.current
 
 let metadata_path ~rule_or_action_digest =
-  lazy
-    (cache_path
-       ~dir:(Lazy.force metadata_storage_dir)
-       ~hex:(Digest.to_string rule_or_action_digest))
+  cache_path
+    ~dir:(Lazy.force metadata_storage_dir)
+    ~hex:(Digest.to_string rule_or_action_digest)
 ;;
 
 let file_storage_dir = Versioned.file_storage_dir Version.File.current

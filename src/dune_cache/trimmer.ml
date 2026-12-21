@@ -48,7 +48,7 @@ let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimm
                 (* no digest means it's a directory. *)
                 false
               | { digest = Some file_digest; path = _ } ->
-                let reference = Lazy.force (file_path ~file_digest) in
+                let reference = file_path ~file_digest in
                 not (Fpath.exists (Path.to_string reference)))
         in
         match should_be_removed with

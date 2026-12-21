@@ -124,18 +124,59 @@ let report_rule_src_dir_conflict dir fn (rule : Rule.t) =
 
 let report_rule_conflict fn (rule' : Loaded.File_target.t) (rule : Loaded.File_target.t) =
   let fn = Path.build fn in
+  let hints =
+    match rule, rule' with
+    | Source_file_copy _, _ | _, Source_file_copy _ ->
+      [ Pp.textf
+          "rm -f %s"
+          (Path.to_string_maybe_quoted (Path.drop_optional_build_context fn))
+      ]
+    | Rule _, Rule _ -> []
+  in
+  let compound =
+    let loc_of_rule = function
+      | Loaded.File_target.Rule { info = From_dune_file loc; _ }
+        when not (Loc.is_none loc) -> Some loc
+      | Rule _ | Source_file_copy _ -> None
+    in
+    match loc_of_rule rule', loc_of_rule rule with
+    | Some loc1, Some loc2 ->
+      let main =
+        User_message.make
+          ~loc:loc1
+          ~hints
+          [ Pp.textf "Multiple rules generated for %s." (Path.to_string_maybe_quoted fn) ]
+      in
+      let related =
+        [ User_message.make ~loc:loc2 [ Pp.text "Conflicting rule defined here" ] ]
+      in
+      [ Compound_user_error.make ~main ~related ]
+    | Some loc, None | None, Some loc ->
+      let other =
+        match rule', rule with
+        | Source_file_copy _, _ | _, Source_file_copy _ ->
+          " (conflicts with file present in source tree)"
+        | Rule _, Rule _ -> " (conflicts with an internal rule)"
+      in
+      let main =
+        User_message.make
+          ~loc
+          ~hints
+          [ Pp.textf
+              "Multiple rules generated for %s%s."
+              (Path.to_string_maybe_quoted fn)
+              other
+          ]
+      in
+      [ Compound_user_error.make ~main ~related:[] ]
+    | None, None -> []
+  in
   User_error.raise
+    ~compound
     [ Pp.textf "Multiple rules generated for %s:" (Path.to_string_maybe_quoted fn)
     ; Pp.enumerate ~f:Loaded.File_target.describe [ rule'; rule ]
     ]
-    ~hints:
-      (match rule, rule' with
-       | Source_file_copy _, _ | _, Source_file_copy _ ->
-         [ Pp.textf
-             "rm -f %s"
-             (Path.to_string_maybe_quoted (Path.drop_optional_build_context fn))
-         ]
-       | Rule _, Rule _ -> [])
+    ~hints
 ;;
 
 let remove_subdir_if_stale ~dir ~subdirs_to_keep fn =

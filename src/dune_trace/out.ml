@@ -10,16 +10,20 @@ type runtime =
   ; cursor : Runtime.cursor
   }
 
-type t =
+type writer =
   { fd : Fd.t
   ; buf : Buffer.t
-  ; cats : Category.Set.t
   ; mutex : Mutex.t
+  }
+
+type t =
+  { writer : writer
+  ; cats : Category.Set.t
   ; alloc : Alloc.t option
   ; runtime : runtime option
   }
 
-let fd t = t.fd
+let fd t = t.writer.fd
 let cats t = t.cats
 let alloc t = t.alloc
 
@@ -37,70 +41,74 @@ let flush_unlocked =
      write everything (albeit inefficiently) if the user is running out of disk
      space, is on NFS, or some exotic operation system that doesn't give us
      atomic writes with [O_APPEND] *)
-  let rec loop t pos len =
+  let rec loop (w : writer) pos len =
     if len = 0
-    then Buffer.clear t.buf
+    then Buffer.clear w.buf
     else (
       match
         write_bigstring
-          (Fd.unsafe_to_unix_file_descr t.fd)
-          (Buffer.buf t.buf)
+          (Fd.unsafe_to_unix_file_descr w.fd)
+          (Buffer.buf w.buf)
           pos
-          (Buffer.pos t.buf - pos)
+          (Buffer.pos w.buf - pos)
       with
-      | n -> loop t (pos + n) (len - n)
+      | n -> loop w (pos + n) (len - n)
       | exception e ->
         let () =
           (* inefficient, but we just want to make sure we're preserving the
              invariants of [t] even if we fail for some odd reason. *)
-          Buffer.drop t.buf pos
+          Buffer.drop w.buf pos
         in
         raise e)
   in
-  fun t -> loop t 0 (Buffer.pos t.buf)
+  fun w -> loop w 0 (Buffer.pos w.buf)
 ;;
 
 let close t =
-  Mutex.protect t.mutex (fun () ->
-    if not (Fd.is_closed t.fd)
+  let w = t.writer in
+  Mutex.protect w.mutex (fun () ->
+    if not (Fd.is_closed w.fd)
     then (
-      flush_unlocked t;
-      Fd.close t.fd))
+      flush_unlocked w;
+      Fd.close w.fd))
 ;;
 
-let to_buffer t sexp =
+let to_buffer (w : writer) sexp =
   let rec loop = function
     | Csexp.Atom str ->
-      Buffer.add_string t.buf (string_of_int (String.length str));
-      Buffer.add_char t.buf ':';
-      Buffer.add_string t.buf str
+      Buffer.add_string w.buf (string_of_int (String.length str));
+      Buffer.add_char w.buf ':';
+      Buffer.add_string w.buf str
     | List e ->
-      Buffer.add_char t.buf '(';
+      Buffer.add_char w.buf '(';
       List.iter ~f:loop e;
-      Buffer.add_char t.buf ')'
+      Buffer.add_char w.buf ')'
   in
   loop sexp
 ;;
 
-let emit_buffered t event =
+let emit_buffered (w : writer) event =
   let needed = Csexp.serialised_length event in
-  if Buffer.available t.buf < needed
+  if Buffer.available w.buf < needed
   then (
-    let new_size = max (Buffer.pos t.buf + needed) (2 * Buffer.max_size t.buf) in
-    Buffer.resize t.buf new_size);
-  to_buffer t event
+    let new_size = max (Buffer.pos w.buf + needed) (2 * Buffer.max_size w.buf) in
+    Buffer.resize w.buf new_size);
+  to_buffer w event
 ;;
 
-let emit ?(buffered = false) t event =
-  Mutex.protect t.mutex (fun () ->
-    if not (Fd.is_closed t.fd)
+let emit_writer ?(buffered = false) (w : writer) event =
+  Mutex.protect w.mutex (fun () ->
+    if not (Fd.is_closed w.fd)
     then (
-      emit_buffered t event;
-      if not buffered then flush_unlocked t))
+      emit_buffered w event;
+      if not buffered then flush_unlocked w))
 ;;
+
+let emit ?buffered t event = emit_writer ?buffered t.writer event
 
 let flush t =
-  Mutex.protect t.mutex (fun () -> if not (Fd.is_closed t.fd) then flush_unlocked t)
+  let w = t.writer in
+  Mutex.protect w.mutex (fun () -> if not (Fd.is_closed w.fd) then flush_unlocked w)
 ;;
 
 let emit_runtime t =
@@ -165,9 +173,9 @@ let runtime_callbacks =
     let delta = Int64.sub timestamp runtime |> Int64.to_int |> Time.Span.of_ns in
     Time.add dune delta
   in
-  fun t ->
+  fun writer ->
     let clock = ref None in
-    let emit event = emit (Lazy.force t) ~buffered:true event in
+    let emit event = emit_writer writer ~buffered:true event in
     let time timestamp = time_of_runtime_timestamp clock timestamp in
     Runtime.Callbacks.create
       ~runtime_begin:(fun ring_id timestamp phase ->
@@ -234,19 +242,16 @@ let create how =
     | `Fd fd -> fd
     | `Path path -> open_path path
   in
-  let buf = Buffer.create (1 lsl 16) in
+  let writer = { fd; buf = Buffer.create (1 lsl 16); mutex = Mutex.create () } in
   let alloc = if Category.Set.mem cats Alloc then Some (Alloc.start ()) else None in
-  let rec t =
-    lazy { fd; cats; buf; mutex = Mutex.create (); alloc; runtime = Lazy.force runtime }
-  and runtime =
-    lazy
-      (match runtime_enabled with
-       | false -> None
-       | true ->
-         let callbacks = runtime_callbacks t in
-         Some { callbacks; cursor = Runtime.create_cursor None })
+  let runtime =
+    match runtime_enabled with
+    | false -> None
+    | true ->
+      let callbacks = runtime_callbacks writer in
+      Some { callbacks; cursor = Runtime.create_cursor None }
   in
-  let t = Lazy.force t in
+  let t = { writer; cats; alloc; runtime } in
   if runtime_enabled then Runtime.resume ();
   t
 ;;

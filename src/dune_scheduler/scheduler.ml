@@ -418,16 +418,23 @@ type saw_shutdown =
   | Ok
   | Got_shutdown
 
-let rec cleanup_iter t saw_shutdown =
+let rec next_event_or_shutdown t =
   Console.Status_line.refresh ();
   match Event.Queue.next t.events with
   | Job_complete_ready ->
     (match Process_watcher.wait_unix t.process_watcher with
-     | [] -> cleanup_iter t saw_shutdown
-     | fills -> fills)
-  | Fiber_fill_ivar fill -> [ fill ]
+     | [] -> next_event_or_shutdown t
+     | fills -> `Fills fills)
+  | Fiber_fill_ivar fill -> `Fills [ fill ]
   | Shutdown reason ->
     got_shutdown reason;
+    `Shutdown reason
+;;
+
+let rec cleanup_iter t saw_shutdown =
+  match next_event_or_shutdown t with
+  | `Fills fills -> fills
+  | `Shutdown _ ->
     saw_shutdown := Got_shutdown;
     cleanup_iter t saw_shutdown
 ;;
@@ -545,17 +552,10 @@ module Run_once = struct
       - notifying completed jobs
       - starting cancellations
       - terminating the scheduler on signals *)
-  let rec iter (t : t) : Fiber.fill list =
-    Console.Status_line.refresh ();
-    match Event.Queue.next t.events with
-    | Job_complete_ready ->
-      (match Process_watcher.wait_unix t.process_watcher with
-       | [] -> iter t
-       | fills -> fills)
-    | Fiber_fill_ivar fill -> [ fill ]
-    | Shutdown reason ->
-      got_shutdown reason;
-      raise @@ Abort (Shutdown_requested reason)
+  let iter (t : t) : Fiber.fill list =
+    match next_event_or_shutdown t with
+    | `Fills fills -> fills
+    | `Shutdown reason -> raise @@ Abort (Shutdown_requested reason)
   ;;
 
   let run t f : _ result =

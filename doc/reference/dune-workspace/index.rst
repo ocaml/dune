@@ -56,7 +56,7 @@ The build directory defaults to ``_build``. It can be changed with the
     (build_dir _build-dev)
 
 Relative paths are interpreted from the workspace root. Absolute paths are
-also supported. The :option:`dune build --build-dir` command-line option takes
+also supported. The ``dune build --build-dir`` command-line option takes
 precedence over this field, as does the ``DUNE_BUILD_DIR`` environment variable.
 
 .. toctree::

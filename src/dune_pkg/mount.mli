@@ -8,6 +8,8 @@ type backend =
   | Path of Path.t
   | Git of Rev_store.At_rev.t
 
+val equal_backend : backend -> backend -> bool
+val backend_to_dyn : backend -> Dyn.t
 val backend : t -> backend
 val of_opam_url : Loc.t -> OpamUrl.t -> t Fiber.t
 val stat : t -> Path.Local.t -> [ `Absent_or_unrecognized | `Dir | `File ] Fiber.t

@@ -139,14 +139,6 @@ let commit_write t ~len =
   t.pos_w <- pos_w
 ;;
 
-let read_char_exn t =
-  if t.pos_r >= t.pos_w
-  then Code_error.raise "Io_buffer.read_char_exn: buffer is empty" [];
-  let c = Bytes.get t.bytes t.pos_r in
-  read t 1;
-  c
-;;
-
 let read_into_buffer t buf ~max_len =
   check_non_negative ~op:"read_into_buffer" ~name:"max_len" max_len;
   let len = min max_len (t.pos_w - t.pos_r) in

@@ -5,6 +5,27 @@ type backend =
   | Path of Path.t
   | Git of Rev_store.At_rev.t
 
+let equal_backend a b =
+  match a, b with
+  | Path a, Path b -> Path.equal a b
+  | Git a, Git b -> Rev_store.At_rev.equal a b
+  | _, _ -> false
+;;
+
+let backend_repr =
+  Repr.variant
+    "mount-backend"
+    [ Repr.case "Path" Path.repr ~proj:(function
+        | Path path -> Some path
+        | Git _ -> None)
+    ; Repr.case "Git" (Repr.abstract Dyn.opaque) ~proj:(function
+        | Git repo -> Some repo
+        | Path _ -> None)
+    ]
+;;
+
+let backend_to_dyn = Repr.to_dyn backend_repr
+
 type t = backend
 
 let backend t = t

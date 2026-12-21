@@ -65,6 +65,10 @@ module Local : sig
 
   val parse_string_result : string -> (t, [ `Outside_the_workspace ]) result
 
+  (** Whether a string is a non-empty canonical relative path: no ["."], [".."],
+      repeated ['/'], leading or trailing ['/']. *)
+  val is_canonicalized : string -> bool
+
   module L : sig
     val relative : ?error_loc:Loc0.t -> t -> string list -> t
   end

@@ -99,6 +99,49 @@ let%expect_test "local path parsing produces canonical representations" =
     |}]
 ;;
 
+let%expect_test "Path.Local.is_canonicalized" =
+  List.iter
+    [ ""
+    ; "."
+    ; ".."
+    ; "..."
+    ; "foo"
+    ; ".foo"
+    ; "foo."
+    ; "foo/bar"
+    ; "/foo"
+    ; "foo/"
+    ; "./foo"
+    ; "foo/."
+    ; "foo/./bar"
+    ; "foo//bar"
+    ; "foo/../bar"
+    ; "foo/.."
+    ; "../foo"
+    ]
+    ~f:(fun s -> printfn "%S -> %b" s (Path.Local.is_canonicalized s));
+  [%expect
+    {|
+    "" -> false
+    "." -> false
+    ".." -> false
+    "..." -> true
+    "foo" -> true
+    ".foo" -> true
+    "foo." -> true
+    "foo/bar" -> true
+    "/foo" -> false
+    "foo/" -> false
+    "./foo" -> false
+    "foo/." -> false
+    "foo/./bar" -> false
+    "foo//bar" -> false
+    "foo/../bar" -> false
+    "foo/.." -> false
+    "../foo" -> false
+    |}]
+;;
+
 let%expect_test "canonical local component boundaries" =
   let option f = function
     | None -> "none"

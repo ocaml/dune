@@ -79,3 +79,36 @@ When both [--root] and [DUNE_ROOT] are specified, [--root] has priority:
 
   $ DUNE_ROOT=./subdir1 dune runtest --force --root=./subdir2
   subdir2
+
+With --ignore-workspace, a workspace file should not determine the root.
+Run outside the Dune source tree with automatic root discovery enabled.
+
+  $ unset INSIDE_DUNE
+  $ cd "$(mktemp -d)"
+  $ echo '(lang dune 3.21)' > dune-workspace
+  $ mkdir -p project/subdir
+  $ echo '(lang dune 3.21)' > project/dune-project
+  $ cd project/subdir
+
+By default, the workspace file determines the root.
+
+  $ dune build --no-print-directory --build-dir _build-auto
+  $ test -d ../../_build-auto
+
+With --ignore-workspace, Dune should discover the project root instead.
+
+  $ dune build --ignore-workspace --no-print-directory --build-dir _build-ignore
+  $ test -d ../_build-ignore
+
+An explicitly specified root still takes precedence.
+
+  $ dune build --ignore-workspace --root ../.. --no-print-directory --build-dir _build-explicit
+  $ test -d ../../_build-explicit
+
+A workspace file alone is insufficient to discover a root when ignored.
+
+  $ cd ../..
+  $ dune build --ignore-workspace 2> error.log
+  [1]
+  $ head -n 1 error.log
+  Error: I cannot find the root of the current workspace/project.

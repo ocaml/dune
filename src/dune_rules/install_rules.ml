@@ -495,15 +495,10 @@ end = struct
         if enabled_if
         then
           if lib.optional
-          then (
-            let src_dir =
-              Expander.dir expander
-              |> Path.build
-              |> Path.drop_optional_build_context_src_exn
-            in
+          then
             Lib.DB.available_by_lib_id
               (Scope.libs scope)
-              (Local (Library.to_lib_id ~src_dir lib)))
+              (Local (Library.to_lib_id ~dir:(Expander.dir expander) lib))
           else Memo.return true
         else Memo.return false
       | Documentation.T _ -> Memo.return true

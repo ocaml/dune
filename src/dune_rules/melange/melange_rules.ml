@@ -200,10 +200,9 @@ let impl_only_modules_defined_in_this_lib ~sctx ~scope ~info lib =
             | Some dune_file -> Dune_file.find_stanzas dune_file Library.key
           in
           let lib_id = Lib_info.lib_id info |> Lib_id.to_local_exn in
-          let src_dir = Path.Build.drop_build_context_exn dir in
           let library =
             List.find stanzas ~f:(fun library ->
-              Lib_id.Local.equal (Library.to_lib_id ~src_dir library) lib_id)
+              Lib_id.Local.equal (Library.to_lib_id ~dir library) lib_id)
           in
           match library with
           | None ->

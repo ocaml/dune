@@ -43,10 +43,7 @@ let library_info_memo =
        | None -> Memo.return None
        | Some lib ->
          let* scope = Scope.DB.find_by_dir lib_dir in
-         let lib_id =
-           let src_dir = Path.Build.drop_build_context_exn lib_dir in
-           Library.to_lib_id ~src_dir lib
-         in
+         let lib_id = Library.to_lib_id ~dir:lib_dir lib in
          let+ local_lib, compile_info =
            Lib.DB.get_compile_info
              (Scope.libs scope)

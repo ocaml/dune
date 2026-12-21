@@ -403,9 +403,9 @@ module Extension = struct
   ;;
 end
 
-let make_parsing_context ~(lang : Lang.Instance.t) extensions =
+let make_parsing_context ~syntax ~version extensions =
   let init =
-    let init = Univ_map.singleton (Syntax.key lang.syntax) (Active lang.version) in
+    let init = Univ_map.singleton (Syntax.key syntax) (Active version) in
     let extensions =
       List.fold_left extensions ~init:[] ~f:(fun acc (ext : Extension.automatic) ->
         match ext with
@@ -420,7 +420,7 @@ let make_parsing_context ~(lang : Lang.Instance.t) extensions =
     Univ_map.set
       init
       String_with_vars.decoding_env_key
-      (Pform.Env.initial ~stanza:lang.version ~extensions)
+      (Pform.Env.initial ~stanza:version ~extensions)
   in
   List.fold_left extensions ~init ~f:(fun acc (ext : Extension.automatic) ->
     let syntax =
@@ -434,15 +434,16 @@ let make_parsing_context ~(lang : Lang.Instance.t) extensions =
     let status : Syntax.Key.t =
       match ext with
       | Selected ext -> Active ext.version
-      | Not_selected (Packed e) ->
-        Inactive { lang = e.syntax; dune_lang_ver = lang.version }
+      | Not_selected (Packed e) -> Inactive { lang = e.syntax; dune_lang_ver = version }
     in
     Univ_map.set acc (Syntax.key syntax) status)
 ;;
 
 let interpret_lang_and_extensions ~(lang : Lang.Instance.t) ~explicit_extensions =
   let extensions = Extension.automatic ~explicitly_selected:explicit_extensions in
-  let parsing_context = make_parsing_context ~lang extensions in
+  let parsing_context =
+    make_parsing_context ~syntax:lang.syntax ~version:lang.version extensions
+  in
   let extension_args, extension_stanzas =
     List.fold_left
       extensions
@@ -501,10 +502,18 @@ let interpret_lang_and_extensions ~(lang : Lang.Instance.t) ~explicit_extensions
 let parse_workspace_parsing_context ~syntax ~version =
   let open Decoder in
   let+ explicit_extensions = Extension.parse_extensions ~lang_version:version in
-  let lang = { Lang.Instance.syntax; version; data = [] } in
-  let parsing_context, _stanza_parser, _extension_args =
-    interpret_lang_and_extensions ~lang ~explicit_extensions
-  in
+  let extensions = Extension.automatic ~explicitly_selected:explicit_extensions in
+  let parsing_context = make_parsing_context ~syntax ~version extensions in
+  Syntax.Name.Map.iter explicit_extensions ~f:(fun (instance : Extension.instance) ->
+    let (Extension.Packed e) = instance.extension in
+    let _ : Univ_map.t * Stanza.Parser.t list =
+      instance.parse_args
+        (Decoder.set_many
+           parsing_context
+           (let+ _arg, stanzas = e.stanzas in
+            Univ_map.empty, stanzas))
+    in
+    ());
   parsing_context
 ;;
 

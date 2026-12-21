@@ -146,10 +146,10 @@ module Session = struct
           Fiber.Ivar.fill closed ())
   ;;
 
-  module Lexer = Csexp.Parser.Lexer
   module Stack = Csexp.Parser.Stack
 
   let min_read = 16384
+  let premature_eof = Error (Csexp.Parser.Parse_error Csexp.Parser.premature_end_of_input)
 
   let emit_packet_read t ~success ~error =
     Dune_trace.emit Rpc (fun () ->
@@ -163,8 +163,6 @@ module Session = struct
       emit_packet_read t ~success:true ~error:None;
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
-      let lexer = Lexer.create () in
-      let in_lexer = ref false in
       let buf = ref None in
       let get_buf () =
         match !buf with
@@ -176,13 +174,9 @@ module Session = struct
           buf := Some b;
           b
       in
-      let eof parser =
-        match parser with
-        | Stack.Empty ->
-          (match Lexer.feed_eoi lexer with
-           | () -> Ok None
-           | exception exn -> Error exn)
-        | _ -> Error (Csexp.Parser.Parse_error Csexp.Parser.premature_end_of_input)
+      let eof = function
+        | Stack.Empty -> Ok None
+        | Open _ | Sexp _ -> premature_eof
       in
       let rec refill () =
         if Io_buffer.length in_buf > 0
@@ -211,7 +205,7 @@ module Session = struct
             Io_buffer.commit_write in_buf ~len;
             Fiber.return (Ok `Continue))
       in
-      let parse_tokens parser =
+      let parse_tokens ~resume_len parser =
         let bytes = Io_buffer.bytes in_buf in
         let start_pos = Io_buffer.pos in_buf in
         let limit = Io_buffer.write_pos in_buf in
@@ -230,44 +224,26 @@ module Session = struct
             let b = get_buf () in
             let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
             `Refill_atom (parser, b, n - n'))
-        and loop_lexer parser pos =
+        and scan_len parser pos n =
           if pos >= limit
           then (
             if pos > start_pos then Io_buffer.read in_buf (pos - start_pos);
-            `Refill_token parser)
-          else (
-            let char = Bytes.unsafe_get bytes pos in
-            let pos = pos + 1 in
-            match Lexer.feed lexer char with
-            | Await -> loop_lexer parser pos
-            | Atom n ->
-              in_lexer := false;
-              finish_atom parser pos n
-            | (Lparen | Rparen) as token ->
-              in_lexer := false;
-              (match Stack.add_token token parser with
-               | Sexp (sexp, Empty) ->
-                 Io_buffer.read in_buf (pos - start_pos);
-                 `Done sexp
-               | parser -> loop parser pos))
-        and scan_len parser tok_start pos n =
-          if pos >= limit
-          then (
-            in_lexer := true;
-            loop_lexer parser tok_start)
+            `Refill_len (parser, n))
           else (
             match Bytes.unsafe_get bytes pos with
             | ':' -> finish_atom parser (pos + 1) n
             | '0' .. '9' as c ->
               let n' = (n * 10) + (Char.code c - Char.code '0') in
               if n' > Sys.max_string_length
-              then (
-                in_lexer := true;
-                loop_lexer parser tok_start)
-              else scan_len parser tok_start (pos + 1) n'
-            | _ ->
-              in_lexer := true;
-              loop_lexer parser tok_start)
+              then `Error (Csexp.Parser.Parse_error "atom too big to represent")
+              else scan_len parser (pos + 1) n'
+            | c ->
+              `Error
+                (Csexp.Parser.Parse_error
+                   (Printf.sprintf
+                      "invalid character %C while parsing atom length, expected '0'..'9' \
+                       or ':'"
+                      c)))
         and loop parser pos =
           if pos >= limit
           then (
@@ -283,20 +259,24 @@ module Session = struct
                  Io_buffer.read in_buf (pos - start_pos);
                  `Done sexp
                | parser -> loop parser pos)
-            | '0' .. '9' as c ->
-              scan_len parser pos (pos + 1) (Char.code c - Char.code '0')
-            | _ ->
-              in_lexer := true;
-              loop_lexer parser pos)
+            | '0' .. '9' as c -> scan_len parser (pos + 1) (Char.code c - Char.code '0')
+            | c ->
+              `Error
+                (Csexp.Parser.Parse_error
+                   (Printf.sprintf
+                      "invalid character %C, expected '(', ')' or '0'..'9'"
+                      c)))
         in
         match
-          if !in_lexer then loop_lexer parser start_pos else loop parser start_pos
+          match resume_len with
+          | None -> loop parser start_pos
+          | Some n -> scan_len parser start_pos n
         with
         | res -> res
         | exception (Csexp.Parser.Parse_error _ as exn) -> `Error exn
       in
-      let rec read parser =
-        match parse_tokens parser with
+      let rec read ~resume_len parser =
+        match parse_tokens ~resume_len parser with
         | `Done sexp -> Fiber.return (Ok (Some sexp))
         | `Error exn -> Fiber.return (Error exn)
         | `Refill_token parser ->
@@ -304,7 +284,13 @@ module Session = struct
           >>= (function
            | Error _ as e -> Fiber.return e
            | Ok `Eof -> Fiber.return (eof parser)
-           | Ok `Continue -> read parser)
+           | Ok `Continue -> read ~resume_len:None parser)
+        | `Refill_len (parser, n) ->
+          refill ()
+          >>= (function
+           | Error _ as e -> Fiber.return e
+           | Ok `Eof -> Fiber.return premature_eof
+           | Ok `Continue -> read ~resume_len:(Some n) parser)
         | `Refill_atom (parser, b, n) -> atom parser b n
       and atom parser b n =
         if n = 0
@@ -312,20 +298,22 @@ module Session = struct
           let atom = Buffer.contents b in
           match Stack.add_atom atom parser with
           | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
-          | parser -> read parser)
+          | parser -> read ~resume_len:None parser)
         else
           refill ()
           >>= function
           | Error _ as e -> Fiber.return e
-          | Ok `Eof ->
-            Fiber.return
-              (Error (Csexp.Parser.Parse_error Csexp.Parser.premature_end_of_input))
+          | Ok `Eof -> Fiber.return premature_eof
           | Ok `Continue ->
             let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
             atom parser b (n - n')
       in
       Fiber.Mutex.with_lock read_mutex ~f:(fun () ->
-        let* res = if is_closed t then Fiber.return (Ok None) else read Stack.Empty in
+        let* res =
+          if is_closed t
+          then Fiber.return (Ok None)
+          else read ~resume_len:None Stack.Empty
+        in
         match res with
         | Error exn ->
           let error = Printexc.to_string exn in

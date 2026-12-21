@@ -783,3 +783,41 @@ let%expect_test "csexp session handles valid sexp followed by malformed syntax" 
     second: None (closed=true)
     |}]
 ;;
+
+let%expect_test "csexp session handles malformed atom lengths" =
+  let test_malformed payload =
+    let run () =
+      let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+      Unix.close fd2;
+      let fd = Fd.unsafe_of_unix_file_descr fd1 in
+      let session = Session.of_fd fd in
+      let* res = Session.read session in
+      (match res with
+       | None -> printfn "%S -> None (closed=%b)" payload (Fd.is_closed fd)
+       | Some sexp -> printfn "%S -> Some %s" payload (Csexp.to_string sexp));
+      Session.close session
+    in
+    run_scheduler run
+  in
+  let old_verbose = !Log.verbose in
+  Exn.protect
+    ~f:(fun () ->
+      Log.verbose := true;
+      test_malformed "12x";
+      test_malformed "999999999999999999:";
+      test_malformed "12";
+      test_malformed "10000000:abc")
+    ~finally:(fun () -> Log.verbose := old_verbose);
+  [%expect
+    {|
+    Warning: malformed csexp rpc packet id: 14 error: "Csexp.Make(Sexp).Parser.Parse_error(\"invalid character 'x' while parsing atom length, expected '0'..'9' or ':'\")"
+    "12x" -> None (closed=true)
+    Warning: malformed csexp rpc packet id: 15 error: "Csexp.Make(Sexp).Parser.Parse_error(\"atom too big to represent\")"
+    "999999999999999999:" -> None (closed=true)
+    Warning: malformed csexp rpc packet id: 16 error: "Csexp.Make(Sexp).Parser.Parse_error(\"premature end of input\")"
+    "12" -> None (closed=true)
+    Warning: malformed csexp rpc packet id: 17 error: "Csexp.Make(Sexp).Parser.Parse_error(\"premature end of input\")"
+    "10000000:abc" -> None (closed=true)
+    |}]
+;;

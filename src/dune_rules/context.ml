@@ -588,8 +588,8 @@ let create (builder : Builder.t) ~(kind : Kind.t) =
 
 module Group = struct
   type nonrec t =
-    { native : t Memo.Lazy.t
-    ; targets : t Memo.Lazy.t list
+    { native : t
+    ; targets : t list
     }
 
   let create builder ~(kind : Kind.t) ~targets =
@@ -602,32 +602,28 @@ module Group = struct
              Workspace.Context.Target.Native)
       in
       let builder = { builder with implicit } in
-      ( builder.name
-      , Memo.Lazy.create ~name:"native-context" (fun () ->
-          Memo.return (create builder ~kind)) )
+      builder.name, create builder ~kind
     in
     let targets =
       let builder =
         { builder with
           implicit = false
         ; merlin = false
-        ; for_host = Some (name, Memo.Lazy.force native)
+        ; for_host = Some (name, Memo.return native)
         }
       in
       List.filter_map targets ~f:(function
         | Native -> None
         | Named { name = findlib_toolchain; target_exec } ->
+          let name = Context_name.target builder.name ~toolchain:findlib_toolchain in
           Some
-            (Memo.Lazy.create ~name:"findlib_toolchain" (fun () ->
-               let name = Context_name.target builder.name ~toolchain:findlib_toolchain in
-               create
-                 { builder with
-                   name
-                 ; findlib_toolchain = Some findlib_toolchain
-                 ; target_exec = default_target_exec ~target_exec findlib_toolchain
-                 }
-                 ~kind
-               |> Memo.return)))
+            (create
+               { builder with
+                 name
+               ; findlib_toolchain = Some findlib_toolchain
+               ; target_exec = default_target_exec ~target_exec findlib_toolchain
+               }
+               ~kind))
     in
     { native; targets }
   ;;
@@ -672,83 +668,79 @@ module Group = struct
     create builder ~kind:(Opam switch) ~targets
   ;;
 
-  module rec Instantiate : sig
-    val instantiate : Context_name.t -> t Memo.t
-  end = struct
-    let instantiate_impl name : t Memo.t =
-      let* workspace = Workspace.workspace () in
-      let context =
-        List.find_exn workspace.contexts ~f:(fun ctx ->
-          Context_name.equal (Workspace.Context.name ctx) name)
-      in
-      let* host_context =
-        match Workspace.Context.host_context context with
-        | None -> Memo.return None
-        | Some context_name ->
-          let+ { native; targets = _ } = Instantiate.instantiate context_name in
-          Some (context_name, Memo.Lazy.force native)
-      in
-      let builder : Builder.t =
-        let builder =
-          let env_nodes =
-            let context = Workspace.Context.env context in
-            { Env_nodes.context; workspace = workspace.env }
-          in
-          { Builder.empty with env_nodes; for_host = host_context }
-        in
-        match context with
-        | Opam opam -> Builder.set_workspace_base builder opam.base
-        | Default default ->
-          let builder = Builder.set_workspace_base builder default.base in
-          let merlin =
-            workspace.merlin_context = Some (Workspace.Context.name context)
-            ||
-            match default.base.merlin with
-            | Rules_only -> true
-            | Not_selected | Selected -> false
-          in
-          { builder with merlin }
-      in
-      match context with
-      | Opam { base; switch } ->
-        create_for_opam builder ~switch ~loc:base.loc ~targets:base.targets
-      | Default { lock_dir; base } ->
-        let* builder =
-          match builder.findlib_toolchain with
-          | Some _ -> Memo.return builder
-          | None ->
-            let+ env = builder.env in
-            (match Env.get env (Env.Var.of_string "OCAMLFIND_TOOLCHAIN") with
-             | None -> builder
-             | Some name ->
-               { builder with
-                 findlib_toolchain = Some (Context_name.parse_string_exn (Loc.none, name))
-               })
-        in
-        let lock = Option.is_some lock_dir in
-        default builder ~targets:base.targets ~lock
-    ;;
-
+  let instantiate =
     let memo =
-      Memo.create "instantiate-context" ~input:(module Context_name) instantiate_impl
-    ;;
-
-    let instantiate name = Memo.exec memo name
-  end
-
-  include Instantiate
+      Memo.create_rec
+        "instantiate-context"
+        ~input:(module Context_name)
+        (fun instantiate name ->
+           let* workspace = Workspace.workspace () in
+           let context =
+             List.find_exn workspace.contexts ~f:(fun ctx ->
+               Context_name.equal (Workspace.Context.name ctx) name)
+           in
+           let* host_context =
+             match Workspace.Context.host_context context with
+             | None -> Memo.return None
+             | Some context_name ->
+               let+ { native; targets = _ } = instantiate context_name in
+               Some (context_name, Memo.return native)
+           in
+           let builder : Builder.t =
+             let builder =
+               let env_nodes =
+                 let context = Workspace.Context.env context in
+                 { Env_nodes.context; workspace = workspace.env }
+               in
+               { Builder.empty with env_nodes; for_host = host_context }
+             in
+             match context with
+             | Opam opam -> Builder.set_workspace_base builder opam.base
+             | Default default ->
+               let builder = Builder.set_workspace_base builder default.base in
+               let merlin =
+                 workspace.merlin_context = Some (Workspace.Context.name context)
+                 ||
+                 match default.base.merlin with
+                 | Rules_only -> true
+                 | Not_selected | Selected -> false
+               in
+               { builder with merlin }
+           in
+           match context with
+           | Opam { base; switch } ->
+             create_for_opam builder ~switch ~loc:base.loc ~targets:base.targets
+           | Default { lock_dir; base } ->
+             let* builder =
+               match builder.findlib_toolchain with
+               | Some _ -> Memo.return builder
+               | None ->
+                 let+ env = builder.env in
+                 (match Env.get env (Env.Var.of_string "OCAMLFIND_TOOLCHAIN") with
+                  | None -> builder
+                  | Some name ->
+                    { builder with
+                      findlib_toolchain =
+                        Some (Context_name.parse_string_exn (Loc.none, name))
+                    })
+             in
+             let lock = Option.is_some lock_dir in
+             default builder ~targets:base.targets ~lock)
+    in
+    fun name -> Memo.exec memo name
+  ;;
 end
 
 module DB = struct
   let all =
     let impl () =
       let* workspace = Workspace.workspace () in
-      let* contexts =
+      let+ contexts =
         Memo.parallel_map workspace.contexts ~f:(fun c ->
           let+ { Group.native; targets } = Group.instantiate (Workspace.Context.name c) in
           native :: targets)
       in
-      let+ all = List.concat contexts |> Memo.parallel_map ~f:Memo.Lazy.force in
+      let all = List.concat contexts in
       List.iter all ~f:(fun t -> Log.info "Dune context" [ "context", to_dyn t ]);
       all
     in

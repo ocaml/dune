@@ -600,83 +600,137 @@ module Progress = struct
     | Interrupted
     | Success
 
-  let sexp =
+  let make_sexp fields of_fields to_fields =
     let open Conv in
     let waiting = constr "waiting" unit (fun () -> Waiting) in
     let failed = constr "failed" unit (fun () -> Failed) in
-    let in_progress =
-      let complete = field "complete" (required int) in
-      let remaining = field "remaining" (required int) in
-      let failed = field "failed" (required int) in
-      let running_jobs = field "running_jobs" (required int) in
-      let goals = field "goals" (required int) in
-      let run = field "run" (optional int) in
-      let started_at = field "started_at" (optional float) in
-      let action_duration = field "action_duration" (required float) in
-      constr
-        "in_progress"
-        (record
-           (eight
-              complete
-              remaining
-              failed
-              running_jobs
-              goals
-              run
-              started_at
-              action_duration))
-        (fun ( complete
-             , remaining
-             , failed
-             , running_jobs
-             , goals
-             , run
-             , started_at
-             , action_duration ) ->
-           In_progress
-             { complete
-             ; remaining
-             ; failed
-             ; running_jobs
-             ; goals
-             ; run
-             ; started_at
-             ; action_duration
-             })
-    in
     let interrupted = constr "interrupted" unit (fun () -> Interrupted) in
     let success = constr "success" unit (fun () -> Success) in
-    let constrs =
-      List.map ~f:econstr [ waiting; failed; interrupted; success ]
-      @ [ econstr in_progress ]
-    in
-    let serialize = function
-      | Waiting -> case () waiting
-      | In_progress
-          { complete
-          ; remaining
-          ; failed
-          ; running_jobs
-          ; goals
-          ; run
-          ; started_at
-          ; action_duration
-          } ->
-        case
-          ( complete
-          , remaining
-          , failed
-          , running_jobs
-          , goals
-          , run
-          , started_at
-          , action_duration )
-          in_progress
-      | Failed -> case () failed
-      | Interrupted -> case () interrupted
-      | Success -> case () success
-    in
-    sum constrs serialize
+    let in_progress = constr "in_progress" (record fields) of_fields in
+    sum
+      [ econstr waiting
+      ; econstr failed
+      ; econstr interrupted
+      ; econstr success
+      ; econstr in_progress
+      ]
+      (function
+        | Waiting -> case () waiting
+        | In_progress
+            { complete
+            ; remaining
+            ; failed
+            ; running_jobs
+            ; goals
+            ; run
+            ; started_at
+            ; action_duration
+            } ->
+          case
+            (to_fields
+               ~complete
+               ~remaining
+               ~failed
+               ~running_jobs
+               ~goals
+               ~run
+               ~started_at
+               ~action_duration)
+            in_progress
+        | Failed -> case () failed
+        | Interrupted -> case () interrupted
+        | Success -> case () success)
+  ;;
+
+  let complete = Conv.(field "complete" (required int))
+  let remaining = Conv.(field "remaining" (required int))
+  let failed = Conv.(field "failed" (required int))
+
+  let legacy_in_progress ~complete ~remaining ~failed =
+    In_progress
+      { complete
+      ; remaining
+      ; failed
+      ; running_jobs = 0
+      ; goals = 0
+      ; run = None
+      ; started_at = None
+      ; action_duration = 0.
+      }
+  ;;
+
+  let sexp_v1 =
+    make_sexp
+      (Conv.both complete remaining)
+      (fun (complete, remaining) -> legacy_in_progress ~complete ~remaining ~failed:0)
+      (fun ~complete
+        ~remaining
+        ~failed:_
+        ~running_jobs:_
+        ~goals:_
+        ~run:_
+        ~started_at:_
+        ~action_duration:_ -> complete, remaining)
+  ;;
+
+  let sexp_v2 =
+    make_sexp
+      (Conv.three complete remaining failed)
+      (fun (complete, remaining, failed) ->
+         legacy_in_progress ~complete ~remaining ~failed)
+      (fun ~complete
+        ~remaining
+        ~failed
+        ~running_jobs:_
+        ~goals:_
+        ~run:_
+        ~started_at:_
+        ~action_duration:_ -> complete, remaining, failed)
+  ;;
+
+  let sexp =
+    let open Conv in
+    let running_jobs = field "running_jobs" (required int) in
+    let goals = field "goals" (required int) in
+    let run = field "run" (optional int) in
+    let started_at = field "started_at" (optional float) in
+    let action_duration = field "action_duration" (required float) in
+    make_sexp
+      (eight complete remaining failed running_jobs goals run started_at action_duration)
+      (fun ( complete
+           , remaining
+           , failed
+           , running_jobs
+           , goals
+           , run
+           , started_at
+           , action_duration ) ->
+         In_progress
+           { complete
+           ; remaining
+           ; failed
+           ; running_jobs
+           ; goals
+           ; run
+           ; started_at
+           ; action_duration
+           })
+      (fun ~complete
+        ~remaining
+        ~failed
+        ~running_jobs
+        ~goals
+        ~run
+        ~started_at
+        ~action_duration ->
+         ( complete
+         , remaining
+         , failed
+         , running_jobs
+         , goals
+         , run
+         , started_at
+         , action_duration ))
   ;;
 end
 

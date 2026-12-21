@@ -24,21 +24,9 @@ let raise_request_and_notification method_ =
     [ "method", Method.Name.to_dyn method_ ]
 ;;
 
-(* Pack a universal map key. See below. We can afford to erase the type of
-   the key, because we only care about the keyset of the stored generation
-   listing. *)
-type packed = T : 'a Method.Version.Map.t Univ_map.Key.t -> packed
-
-let declared_versions (known_keys, table) method_ =
-  match Method.Name.Map.find known_keys method_ with
-  | None -> Method.Version.Set.empty
-  | Some keys ->
-    List.fold_left keys ~init:Method.Version.Set.empty ~f:(fun acc (T key) ->
-      match Univ_map.find table key with
-      | None -> acc
-      | Some listing ->
-        Method.Version.Map.foldi listing ~init:acc ~f:(fun version _ acc ->
-          Method.Version.Set.add acc version))
+let declared_versions (known_versions, _table) method_ =
+  Method.Name.Map.find known_versions method_
+  |> Option.value ~default:Method.Version.Set.empty
 ;;
 
 let merge_generations ~method_ ~existing ~prior generations =
@@ -65,16 +53,16 @@ let merge_generations ~method_ ~existing ~prior generations =
       ]
 ;;
 
-let declare_in (known_keys, table) ~method_ ~key ~generations =
-  let existing = declared_versions (known_keys, table) method_ in
+let declare_in (known_versions, table) ~method_ ~key ~generations =
+  let existing = declared_versions (known_versions, table) method_ in
   let prior = Univ_map.find table key in
   let all_generations = merge_generations ~method_ ~existing ~prior generations in
-  let known_keys =
-    match prior with
-    | Some _ -> known_keys
-    | None -> Method.Name.Map.add_multi known_keys method_ (T key)
+  let versions =
+    List.fold_left generations ~init:existing ~f:(fun acc (n, _) ->
+      Method.Version.Set.add acc n)
   in
-  known_keys, Univ_map.set table key all_generations
+  ( Method.Name.Map.set known_versions method_ versions
+  , Univ_map.set table key all_generations )
 ;;
 
 let version_error ~method_ message =
@@ -167,8 +155,8 @@ struct
      mapping of all known keys and their associated method names, which we use
      to construct the initial version menu, then discard. *)
   type 'state builder =
-    { mutable declared_requests : packed list Method.Name.Map.t * Univ_map.t
-    ; mutable declared_notifications : packed list Method.Name.Map.t * Univ_map.t
+    { mutable declared_requests : Method.Version.Set.t Method.Name.Map.t * Univ_map.t
+    ; mutable declared_notifications : Method.Version.Set.t Method.Name.Map.t * Univ_map.t
     ; implemented_requests :
         (Method.Name.t, 'state r_handler Method.Version.Map.t) Table.t
     ; implemented_notifications :
@@ -279,9 +267,8 @@ struct
       }
 
     let registered_procedures_by_kind
-          { declared_requests = declared_request_keys, declared_request_table
-          ; declared_notifications =
-              declared_notification_keys, declared_notification_table
+          { declared_requests = declared_request_versions, _
+          ; declared_notifications = declared_notification_versions, _
           ; implemented_requests
           ; implemented_notifications
           }
@@ -292,31 +279,12 @@ struct
         |> List.sort ~compare:(fun (a, _) (b, _) ->
           String.compare (Method.Name.to_string a) (Method.Name.to_string b))
       in
-      let batch_declarations which declared_keys declaration_table =
-        Method.Name.Map.foldi declared_keys ~init:[] ~f:(fun name keys acc ->
-          let generations =
-            List.fold_left keys ~init:[] ~f:(fun acc (T key) ->
-              match Univ_map.find declaration_table key with
-              | Some listing -> Method.Version.Map.keys listing @ acc
-              | None ->
-                Code_error.raise
-                  "versioning: method found in versioning table without actually being \
-                   declared"
-                  [ "method_", Method.Name.to_dyn name
-                  ; "table", Dyn.String ("known_" ^ which ^ "_table")
-                  ])
-          in
-          (name, generations) :: acc)
+      let batch_declarations declared_versions =
+        Method.Name.Map.to_list_map declared_versions ~f:(fun name versions ->
+          name, Method.Version.Set.to_list versions)
       in
-      let declared_requests =
-        batch_declarations "request" declared_request_keys declared_request_table
-      in
-      let declared_notifications =
-        batch_declarations
-          "notification"
-          declared_notification_keys
-          declared_notification_table
-      in
+      let declared_requests = batch_declarations declared_request_versions in
+      let declared_notifications = batch_declarations declared_notification_versions in
       let batch_implementations table =
         Table.foldi table ~init:[] ~f:(fun name listing acc ->
           (name, Method.Version.Map.keys listing) :: acc)

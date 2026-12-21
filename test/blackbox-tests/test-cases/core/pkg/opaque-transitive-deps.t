@@ -1,7 +1,28 @@
+A package's recipe can use its source as data even when the source contains
+invalid Dune configuration.
+
+  $ make_lockdir
+  $ mkdir _sources
+  $ echo '(' > _sources/dune-project
+  $ echo '(include missing)' > _sources/dune
+  $ echo original > _sources/input
+  $ make_lockpkg first <<EOF
+  > (version 1.0)
+  > (source (copy $PWD/_sources))
+  > (build
+  >  (progn
+  >   (system "cat input > result && echo modified > input")
+  >   (run sh -c "printf 'share: [ \"result\" ]\n' > %{pkg-self:name}.install")
+  >   (substitute result prepared)))
+  > EOF
+
+  $ build_pkg first
+  $ cat "$(get_build_pkg_dir first)/target/share/first/result"
+  original
+
 Opaque recipes see transitive tools and read the installed files of their
 dependencies through section variables.
 
-  $ make_lockdir
   $ make_lockpkg leaf <<'EOF'
   > (version 1.0)
   > (install

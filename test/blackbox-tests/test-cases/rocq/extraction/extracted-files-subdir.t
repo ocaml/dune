@@ -15,9 +15,13 @@ Naming a file in a subdirectory:
   >  (extracted_files extr.ml extr.mli sub/extr.ml))
   > EOF
 
-  $ dune build 2>&1 | grep -E "^Internal error|^  \(\""
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Filename.of_string_exn: invalid filename", { filename = "sub/extr.ml" })
+  $ dune build
+  File "dune", line 3, characters 35-46:
+  3 |  (extracted_files extr.ml extr.mli sub/extr.ml))
+                                         ^^^^^^^^^^^
+  Error: "sub/extr.ml" is not a valid name for an extracted file. Extracted
+  files must be in the directory of the rocq.extraction stanza.
+  Hint: Use a rule to copy an extracted file to another directory.
   [1]
 
 The same with extracted_modules in older versions of the Rocq language:
@@ -30,7 +34,11 @@ The same with extracted_modules in older versions of the Rocq language:
   >  (extracted_modules extr sub/extr))
   > EOF
 
-  $ dune build 2>&1 | grep -E "^Internal error|^  \(\""
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("Filename.of_string_exn: invalid filename", { filename = "sub/extr.ml" })
+  $ dune build
+  File "dune", line 3, characters 25-33:
+  3 |  (extracted_modules extr sub/extr))
+                               ^^^^^^^^
+  Error: "sub/extr.ml" is not a valid name for an extracted file. Extracted
+  files must be in the directory of the rocq.extraction stanza.
+  Hint: Use a rule to copy an extracted file to another directory.
   [1]

@@ -48,7 +48,9 @@ module Curl = struct
   let compressed_supported =
     (* We check if curl supports --compressed by running curl -V and checking if
        the output contains the features we need. *)
-    Fiber.Lazy.create (fun () ->
+    Memo.lazy_ ~name:"curl-compressed-supported" (fun () ->
+      Memo.of_reproducible_fiber
+      @@
       let+ lines, _ =
         let stderr_to =
           Process.Io.make_stderr
@@ -68,7 +70,9 @@ module Curl = struct
   ;;
 
   let run ~url ~temp_dir ~output =
-    let* compressed_supported = Fiber.Lazy.force compressed_supported in
+    let* () = Fiber.return () in
+    let bin = Lazy.force bin in
+    let* compressed_supported = Memo.run (Memo.Lazy.force compressed_supported) in
     let args =
       List.flatten
         [ [ "-L"
@@ -88,12 +92,7 @@ module Curl = struct
     let stderr = Path.relative temp_dir "curl.stderr" in
     let+ http_code, exit_code =
       let stderr_to = Process.Io.file stderr Out in
-      Process.run_capture_line
-        Return
-        ~stderr_to
-        ~display:!Clflags.display
-        (Lazy.force bin)
-        args
+      Process.run_capture_line Return ~stderr_to ~display:!Clflags.display bin args
     in
     if exit_code <> 0
     then (

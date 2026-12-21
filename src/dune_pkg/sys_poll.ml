@@ -235,26 +235,34 @@ let sys_ocaml_version ~path =
   | None -> run_capture_line ~path ~prog:"ocamlc" ~args:[ "-vnum" ]
 ;;
 
-let make_lazy f = Fiber.Lazy.create f |> Fiber.Lazy.force
+let make_lazy ~name f =
+  let lazy_ = Memo.lazy_ ~name (fun () -> Memo.of_reproducible_fiber (f ())) in
+  Memo.run (Memo.Lazy.force lazy_)
+;;
 
 let make ~path =
-  let arch = make_lazy (fun () -> arch ~path) in
-  let os = make_lazy (fun () -> os ~path) in
+  let arch = make_lazy ~name:"sys-poll-arch" (fun () -> arch ~path) in
+  let os = make_lazy ~name:"sys-poll-os" (fun () -> os ~path) in
   let os_release_fields = lazy (os_release_fields ()) in
   let android_release =
-    make_lazy (fun () ->
+    make_lazy ~name:"sys-poll-android-release" (fun () ->
       run_capture_line ~path ~prog:"getprop" ~args:[ "ro.build.version.release" ])
   in
   let os_version =
-    make_lazy (fun () -> os_version ~android_release ~os_release_fields ~os ~path)
+    make_lazy ~name:"sys-poll-os-version" (fun () ->
+      os_version ~android_release ~os_release_fields ~os ~path)
   in
   let os_distribution =
-    make_lazy (fun () -> os_distribution ~android_release ~os_release_fields ~os ~path)
+    make_lazy ~name:"sys-poll-os-distribution" (fun () ->
+      os_distribution ~android_release ~os_release_fields ~os ~path)
   in
   let os_family =
-    make_lazy (fun () -> os_family ~os_release_fields ~os_distribution ~os)
+    make_lazy ~name:"sys-poll-os-family" (fun () ->
+      os_family ~os_release_fields ~os_distribution ~os)
   in
-  let sys_ocaml_version = make_lazy (fun () -> sys_ocaml_version ~path) in
+  let sys_ocaml_version =
+    make_lazy ~name:"sys-poll-sys-ocaml-version" (fun () -> sys_ocaml_version ~path)
+  in
   { arch; os; os_version; os_distribution; os_family; sys_ocaml_version }
 ;;
 

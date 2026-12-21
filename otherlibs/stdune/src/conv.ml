@@ -64,9 +64,10 @@ module Fields = struct
         raise_of_sexp ~payload "unexpected fields")
   ;;
 
-  let rec validate_and_len n = function
-    | [] -> n
-    | Sexp.List [ Atom _; _ ] :: rest -> validate_and_len (n + 1) rest
+  let rec validate_small n = function
+    | [] -> `Small
+    | _ :: _ when n = small_limit -> `Large
+    | Sexp.List [ Atom _; _ ] :: rest -> validate_small (n + 1) rest
     | _ :: _ -> raise_of_sexp "unable to read field"
   ;;
 
@@ -89,19 +90,19 @@ module Fields = struct
     match x with
     | Atom _ -> raise_of_sexp "Unexpected atom"
     | List xs ->
-      let len = validate_and_len 0 xs in
-      if len <= small_limit
-      then (
-        check_no_dups xs;
-        Small xs)
-      else (
-        match
-          String.Map.of_list_map xs ~f:(function
-            | List [ Atom s; v ] -> s, v
-            | _ -> raise_of_sexp "unable to read field")
-        with
-        | Error (s, _, _) -> raise_of_sexp "duplicate fields" ~payload:[ "field", Atom s ]
-        | Ok s -> Large s)
+      (match validate_small 0 xs with
+       | `Small ->
+         check_no_dups xs;
+         Small xs
+       | `Large ->
+         (match
+            String.Map.of_list_map xs ~f:(function
+              | List [ Atom s; v ] -> s, v
+              | _ -> raise_of_sexp "unable to read field")
+          with
+          | Error (s, _, _) ->
+            raise_of_sexp "duplicate fields" ~payload:[ "field", Atom s ]
+          | Ok s -> Large s))
   ;;
 
   let rec take_field name acc = function

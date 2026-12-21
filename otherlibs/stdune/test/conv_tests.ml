@@ -241,6 +241,21 @@ let%expect_test "records exceeding small field threshold round-trip and report e
   Printf.printf
     "dup: %s\n"
     (show_err (Conv.of_sexp conv (Sexp.List (List.hd entries :: entries))));
+  Printf.printf
+    "missing: %s\n"
+    (show_err
+       (Conv.of_sexp
+          conv
+          (Sexp.List (Sexp.List [ Atom "zzz"; Atom "0" ] :: List.tl entries))));
+  Printf.printf
+    "malformed: %s\n"
+    (show_err (Conv.of_sexp conv (Sexp.List (entries @ [ Sexp.Atom "bad" ]))));
+  Printf.printf
+    "dup+malformed: %s\n"
+    (show_err
+       (Conv.of_sexp
+          conv
+          (Sexp.List ((List.hd entries :: entries) @ [ Sexp.Atom "bad" ]))));
   [%expect
     {|
     round trip: true
@@ -248,5 +263,8 @@ let%expect_test "records exceeding small field threshold round-trip and report e
     ; payload = [ ("unparsed", [ [ "zzz"; "0" ] ]) ]
     }
     dup: { message = "duplicate fields"; payload = [ ("field", "f01") ] }
+    missing: { message = "missing required field"; payload = [ ("name", "f01") ] }
+    malformed: { message = "unable to read field"; payload = [] }
+    dup+malformed: { message = "unable to read field"; payload = [] }
     |}]
 ;;

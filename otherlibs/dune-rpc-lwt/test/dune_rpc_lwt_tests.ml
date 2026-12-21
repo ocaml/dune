@@ -807,6 +807,124 @@ let%expect_test "Fiber.Ivar is not poisoned when a waiter is cancelled" =
   [%expect {| result: value |}]
 ;;
 
+let%expect_test "Fiber.parallel_iter handles large synchronous bursts and concurrency" =
+  let module Fiber = Dune_rpc_lwt.V1.Private.Fiber in
+  Lwt_main.run
+    (let remaining = ref 200_000 in
+     let count = ref 0 in
+     let* () =
+       Fiber.parallel_iter
+         (fun () ->
+            if !remaining = 0
+            then Lwt.return_none
+            else (
+              decr remaining;
+              Lwt.return_some !remaining))
+         ~f:(fun _ ->
+           incr count;
+           Lwt.return_unit)
+     in
+     printfn "sync_burst=%d" !count;
+     let gate, wake_gate = Lwt.wait () in
+     let items = ref [ 1; 2 ] in
+     let order = ref [] in
+     let* () =
+       Fiber.parallel_iter
+         (fun () ->
+            match !items with
+            | [] -> Lwt.return_none
+            | x :: xs ->
+              items := xs;
+              Lwt.return_some x)
+         ~f:(fun x ->
+           if x = 1
+           then
+             let+ () = gate in
+             order := 1 :: !order
+           else (
+             order := 2 :: !order;
+             Lwt.wakeup_later wake_gate ();
+             Lwt.return_unit))
+     in
+     printfn
+       "concurrent=%s"
+       (String.concat ~sep:"," (List.rev_map !order ~f:Int.to_string));
+     Lwt.return_unit);
+  [%expect
+    {|
+    sync_burst=200000
+    concurrent=2,1
+    |}]
+;;
+
+let%expect_test "Fiber.parallel_iter fails fast without hanging on blocked producer" =
+  let module Fiber = Dune_rpc_lwt.V1.Private.Fiber in
+  Lwt_main.run
+    (let run_case label ls ~f =
+       let* res =
+         Lwt.catch
+           (fun () ->
+              let+ () = Lwt_unix.with_timeout 0.2 (fun () -> Fiber.parallel_iter ls ~f) in
+              "ok")
+           (function
+             | Failure msg -> Lwt.return msg
+             | Lwt_unix.Timeout -> Lwt.return "timeout"
+             | exn -> Lwt.return (Printexc.to_string exn))
+       in
+       printfn "%s: %s" label res;
+       Lwt.return_unit
+     in
+     let sent = ref false in
+     let blocked, _wake_blocked = Lwt.wait () in
+     let* () =
+       run_case
+         "sync_handler_exn"
+         (fun () ->
+            if !sent
+            then blocked
+            else (
+              sent := true;
+              Lwt.return_some ()))
+         ~f:(fun () -> failwith "sync handler fail")
+     in
+     let sent = ref false in
+     let blocked, _wake_blocked = Lwt.wait () in
+     let* () =
+       run_case
+         "async_handler_exn"
+         (fun () ->
+            if !sent
+            then blocked
+            else (
+              sent := true;
+              Lwt.return_some ()))
+         ~f:(fun () ->
+           let* () = Lwt.pause () in
+           Lwt.fail_with "async handler fail")
+     in
+     let in_flight, wake_in_flight = Lwt.wait () in
+     let step = ref 0 in
+     let* () =
+       run_case
+         "producer_exn"
+         (fun () ->
+            incr step;
+            match !step with
+            | 1 -> Lwt.return_some ()
+            | _ -> Lwt.fail_with "producer fail")
+         ~f:(fun () -> in_flight)
+     in
+     Lwt.wakeup_later wake_in_flight ();
+     let* () = Lwt.pause () in
+     Lwt.return_unit);
+  [%expect
+    {|
+    sync_handler_exn: sync handler fail
+    async_handler_exn: async handler fail
+    producer_exn: producer fail
+    |}]
+;;
+
 let%expect_test "Client.connect rejects notification before handshake without hanging" =
   let module Rpc = Dune_rpc.Private in
   let module Canonical = Csexp.Make (Stdune.Sexp) in

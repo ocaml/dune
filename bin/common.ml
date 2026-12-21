@@ -157,7 +157,6 @@ module Options_implied_by_dash_p = struct
   type t =
     { root : string option
     ; only_packages : Only_packages.Clflags.t
-    ; ignore_workspace : bool
     ; ignore_promoted_rules : bool
     ; config_from_config_file : Dune_config.Partial.t
     ; profile : Profile.t option
@@ -286,7 +285,6 @@ module Options_implied_by_dash_p = struct
     in
     { root
     ; only_packages = No_restriction
-    ; ignore_workspace = false
     ; ignore_promoted_rules
     ; config_from_config_file
     ; profile = None
@@ -358,7 +356,9 @@ module Options_implied_by_dash_p = struct
   ;;
 
   let dash_p =
-    let dash_p_implies = [ "--release"; "--pkg=disabled"; "--only-packages" ] in
+    let dash_p_implies =
+      [ "--release"; "--pkg=disabled"; "--ignore-workspace"; "--only-packages" ]
+    in
     Arg.(
       value
       & alias_opt (fun s -> dash_p_implies @ [ s ])
@@ -378,7 +378,7 @@ module Options_implied_by_dash_p = struct
 
   let term =
     let+ t = options
-    and+ ignore_workspace = dash_p
+    and+ _ = dash_p
     and+ profile =
       let doc = "Build profile. $(b,dev) if unspecified or $(b,release) if -p is set." in
       Arg.(
@@ -395,7 +395,6 @@ module Options_implied_by_dash_p = struct
                      The default is $(b,%s)."
                     (Profile.to_string Profile.default))))
     in
-    let t = { t with ignore_workspace } in
     match profile with
     | None -> t
     | Some _ -> { t with profile }
@@ -727,17 +726,26 @@ module Builder = struct
          that commands are printed before they are being executed."
       in
       Arg.(value & flag & info [ "no-buffer" ] ~docs ~docv:"DIR" ~doc:(Some doc))
-    and+ workspace_file =
-      let doc = "Use this specific workspace file instead of looking it up." in
-      Arg.(
-        value
-        & opt (some external_path) None
-        & info
-            [ "workspace" ]
-            ~docs
-            ~docv:"FILE"
-            ~doc:(Some doc)
-            ~env:(Cmd.Env.info ~doc "DUNE_WORKSPACE"))
+    and+ workspace =
+      one_of
+        (let+ workspace_file =
+           let doc = "Use this specific workspace file instead of looking it up." in
+           Arg.(
+             value
+             & opt (some external_path) None
+             & info
+                 [ "workspace" ]
+                 ~docs
+                 ~docv:"FILE"
+                 ~doc:(Some doc)
+                 ~env:(Cmd.Env.info ~doc "DUNE_WORKSPACE"))
+         in
+         Option.map workspace_file ~f:(fun path -> `Workspace_file path))
+        (let+ ignore_workspace =
+           let doc = "Ignore any workspace file. This option is implied by -p." in
+           Arg.(value & flag & info [ "ignore-workspace" ] ~docs ~doc:(Some doc))
+         in
+         Option.some_if ignore_workspace `Ignore_workspace)
     and+ promote =
       one_of
         (let+ auto =
@@ -813,7 +821,6 @@ module Builder = struct
                  "Dump the garbage collector stats to a file after the build is complete."))
     and+ { Options_implied_by_dash_p.root
          ; only_packages
-         ; ignore_workspace
          ; ignore_promoted_rules
          ; config_from_config_file
          ; profile
@@ -1011,6 +1018,13 @@ module Builder = struct
             ~docs
             ~doc:(Some "Run spawned build processes in an external dune action runner."))
     in
+    let workspace_file, ignore_workspace =
+      match workspace with
+      | None -> None, false
+      | Some `Ignore_workspace -> None, true
+      | Some (`Workspace_file path) ->
+        Some (Path.Outside_build_dir.External (Arg.Path.External.path path)), false
+    in
     { no_build
     ; debug_dep_path
     ; debug_memo_cycles
@@ -1035,9 +1049,7 @@ module Builder = struct
         { x
         ; profile
         ; instrument_with
-        ; workspace_file =
-            Option.map workspace_file ~f:(fun p ->
-              Path.Outside_build_dir.External (Arg.Path.External.path p))
+        ; workspace_file
         ; ignore_workspace
         ; config_from_command_line
         ; config_from_config_file

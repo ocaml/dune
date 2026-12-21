@@ -164,7 +164,7 @@ end = struct
         Memo.parallel_map stanzas ~f:(fun stanza ->
           match Stanza.repr stanza with
           | Rocq_stanza.Rocqpp.T { modules; _ } ->
-            Rocq_sources.mlg_files ~sctx ~dir ~modules
+            Rocq_sources.mlg_files ~dir ~modules
             >>| List.rev_map ~f:(fun mlg_file ->
               Path.Build.set_extension mlg_file ~ext:Filename.Extension.ml
               |> Path.Build.basename)

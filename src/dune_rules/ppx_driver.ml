@@ -393,5 +393,3 @@ let get_ppx_driver ctx ~for_ ~loc ~expander ~scope ~lib_name ~flags pps =
   in
   exe, flags
 ;;
-
-let ppx_exe ctx ~scope pp = Ppx_exe.get_ppx_exe ctx ~scope [ Loc.none, pp ]

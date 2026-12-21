@@ -115,8 +115,7 @@ end = struct
     match lib.kind with
     | Virtual | Parameter | Dune_file (Normal | Ppx_deriver _) -> Memo.return []
     | Dune_file (Ppx_rewriter _) ->
-      Library.best_name lib
-      |> Ppx_driver.ppx_exe ctx ~scope
+      Ppx_exe.get_ppx_exe ctx ~scope [ Loc.none, Library.best_name lib ]
       |> Resolve.Memo.read_memo
       >>| List.singleton
   ;;

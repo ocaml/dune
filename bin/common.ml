@@ -655,6 +655,7 @@ module Builder = struct
 
   let has_used_args t = t.has_used_args
   let root t = t.root
+  let ignore_workspace t = t.workspace_config.ignore_workspace
   let set_root t root = { t with root = Some root }
   let forbid_builds t = { t with allow_builds = false; no_print_directory = true }
   let default_root_is_cwd t = t.default_root_is_cwd
@@ -742,7 +743,10 @@ module Builder = struct
          in
          Option.map workspace_file ~f:(fun path -> `Workspace_file path))
         (let+ ignore_workspace =
-           let doc = "Ignore any workspace file. This option is implied by -p." in
+           let doc =
+             "Ignore any workspace file, including when finding the root. This option is \
+              implied by -p."
+           in
            Arg.(value & flag & info [ "ignore-workspace" ] ~docs ~doc:(Some doc))
          in
          Option.some_if ignore_workspace `Ignore_workspace)
@@ -1425,6 +1429,7 @@ let create_root (builder : Builder.t) =
     ~from:Filename.current_dir_name
     ~default_is_cwd:builder.default_root_is_cwd
     ~specified_by_user:builder.root
+    ~ignore_workspace:(Builder.ignore_workspace builder)
     ()
 ;;
 

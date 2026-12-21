@@ -20,6 +20,7 @@ val create
   :  from:string
   -> default_is_cwd:bool
   -> specified_by_user:string option
+  -> ignore_workspace:bool
   -> unit
   -> t option
 
@@ -27,5 +28,6 @@ val create_exn
   :  from:string
   -> default_is_cwd:bool
   -> specified_by_user:string option
+  -> ignore_workspace:bool
   -> unit
   -> t

@@ -16,8 +16,8 @@ module Kind = struct
 
   let lowest_priority = max_int
 
-  let of_dir_contents files =
-    if Filename.Set.mem files Source.Workspace.filename
+  let of_dir_contents ~ignore_workspace files =
+    if (not ignore_workspace) && Filename.Set.mem files Source.Workspace.filename
     then Some Dune_workspace
     else if Filename.Set.mem files Dune_lang.Dune_project.filename
     then Some Dune_project
@@ -40,7 +40,7 @@ module Candidate = struct
     }
 end
 
-let find from =
+let find ~ignore_workspace from =
   let cwd =
     if Filename.is_relative from then Filename.concat Fpath.initial_cwd from else from
   in
@@ -65,7 +65,7 @@ let find from =
           | Some c -> Kind.priority c.kind
           | None -> Kind.lowest_priority
         in
-        match Kind.of_dir_contents files with
+        match Kind.of_dir_contents ~ignore_workspace files with
         | Some kind when Kind.priority kind <= candidate_priority ->
           Some { Candidate.kind; dir; to_cwd }
         | _ -> candidate
@@ -85,7 +85,7 @@ let find from =
   loop 0 ~to_cwd:[] cwd ~candidate:None
 ;;
 
-let create ~from ~default_is_cwd ~specified_by_user () =
+let create ~from ~default_is_cwd ~specified_by_user ~ignore_workspace () =
   match
     match specified_by_user with
     | Some dn -> Some { Candidate.kind = Explicit; dir = dn; to_cwd = [] }
@@ -94,7 +94,7 @@ let create ~from ~default_is_cwd ~specified_by_user () =
       if Execution_env.inside_dune
       then Some cwd
       else (
-        match find from with
+        match find ~ignore_workspace from with
         | Some s -> Some s
         | None -> if default_is_cwd then Some cwd else None)
   with
@@ -109,8 +109,8 @@ let create ~from ~default_is_cwd ~specified_by_user () =
       }
 ;;
 
-let create_exn ~from ~default_is_cwd ~specified_by_user () =
-  match create ~from ~default_is_cwd ~specified_by_user () with
+let create_exn ~from ~default_is_cwd ~specified_by_user ~ignore_workspace () =
+  match create ~from ~default_is_cwd ~specified_by_user ~ignore_workspace () with
   | Some x -> x
   | None ->
     raise

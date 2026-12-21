@@ -406,7 +406,9 @@ let gen_project_rules =
       | None -> Memo.return ()
       | Some _ when dune_version < version -> Memo.return ()
       | Some loc ->
-        let+ vendored = Source_tree.is_vendored (Dune_project.root project) in
+        let+ vendored =
+          Source_tree.is_vendored (Path.Source.of_local (Dune_project.root project))
+        in
         if not vendored
         then
           Dune_lang.Syntax.Warning.deprecated_in
@@ -432,7 +434,7 @@ let gen_project_rules =
              (Warning_emit.Context.project project)
              (fun () ->
                 let+ () = Memo.return () in
-                let loc = Loc.in_file (Path.source project_file) in
+                let loc = Loc.in_file (Dune_project.display_path project project_file) in
                 User_message.make
                   ~loc
                   [ Pp.text
@@ -458,7 +460,9 @@ let gen_project_rules =
     let* () = Memo.return () in
     let project = Source_tree.Dir.project source_dir in
     match
-      Path.Source.equal (Source_tree.Dir.path source_dir) (Dune_project.root project)
+      Path.Source.equal
+        (Source_tree.Dir.path source_dir)
+        (Path.Source.of_local (Dune_project.root project))
     with
     | false -> Memo.return Rules.empty
     | true -> Rules.collect_unit (fun () -> rules sctx project)
@@ -619,7 +623,13 @@ let gen_rules_regular_directory (sctx : Super_context.t Memo.t) ~src_dir ~compon
           Gen_rules.Rules
             (make_rules (gen_rules_standalone_or_root sctx ~dir ~source_dir))
       in
-      let opam_rules = Opam_create.gen_rules sctx ~dir ~nearest_src_dir ~src_dir in
+      let opam_rules =
+        Opam_create.gen_rules
+          sctx
+          ~dir
+          ~nearest_src_dir
+          ~src_dir:(Path.Source.to_local src_dir)
+      in
       Gen_rules.combine opam_rules rules
     and+ melange_rules = Melange_rules.setup_emit_js_rules sctx ~dir in
     Gen_rules.combine melange_rules rules

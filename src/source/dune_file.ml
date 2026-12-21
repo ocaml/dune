@@ -564,7 +564,7 @@ let load file ~from_parent ~project =
 
 let ensure_dune_project_file_exists =
   let impl ~is_error project =
-    let project_dir = Dune_project.root project in
+    let project_dir = Dune_project.root project |> Path.Source.of_local in
     let+ exists =
       let supposed_project_file =
         Path.Source.relative_fname project_dir Dune_project.filename

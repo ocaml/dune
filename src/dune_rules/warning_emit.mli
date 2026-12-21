@@ -8,7 +8,7 @@ module Context : sig
   type t
 
   val project : Dune_project.t -> t
-  val source_dir_or_enable : Path.Source.t option -> t
+  val source_dir_or_enable : Path.Local.t option -> t
 end
 
 (** [emit w ctx f] will call [f] if [w] is enabled in [ctx]. [f] should

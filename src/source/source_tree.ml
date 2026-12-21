@@ -396,7 +396,12 @@ let root =
       ~load_opam_file_with_contents:Dune_pkg.Opam_file.load_opam_file_with_contents
     >>| function
     | Some p -> p
-    | None -> Dune_project.anonymous ~dir:path Package_info.empty Package.Name.Map.empty
+    | None ->
+      Dune_project.anonymous
+        ~dir:(Path.Source.to_local path)
+        ~display_dir:(Path.source path)
+        Package_info.empty
+        Package.Name.Map.empty
   in
   let* gitignore =
     extend_gitignore

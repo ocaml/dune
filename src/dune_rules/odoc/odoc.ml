@@ -1024,7 +1024,7 @@ let setup_package_aliases_format sctx (pkg : Package.t) (output : Output_format.
   let name = Package.name pkg in
   let alias =
     let pkg_dir = Package.dir pkg in
-    let dir = Path.Build.append_source (Context.build_dir ctx) pkg_dir in
+    let dir = Path.Build.append_local (Context.build_dir ctx) pkg_dir in
     Output_format.alias output ~dir
   in
   match (output : Output_format.t) with

@@ -11,7 +11,7 @@ let install_file ~(package : Package.Name.t) ~findlib_toolchain =
 
 (** Alias for all the files in [_build/install] that belong to a package. *)
 let package_install ~(context : Build_context.t) ~(pkg : Package.t) =
-  let dir = Path.Build.append_source context.build_dir (Package.dir pkg) in
+  let dir = Path.Build.append_local context.build_dir (Package.dir pkg) in
   let name = Package.name pkg in
   sprintf ".%s-files" (Package.Name.to_string name)
   |> Alias.Name.of_string
@@ -32,14 +32,14 @@ module Package_paths = struct
   let opam_file (context : Context.t) (pkg : Package.t) =
     let ctx = Context.build_context context in
     let opam_file = Package.opam_file pkg in
-    let build_opam_file = Path.Build.append_source ctx.build_dir opam_file in
+    let build_opam_file = Path.Build.append_local ctx.build_dir opam_file in
     match Package.has_opam_file pkg with
     | Exists false -> Memo.return None
     | Exists true -> Memo.return (Some build_opam_file)
     | Generated | Generated_with_diff ->
       let+ use_source_opam =
         if Profile.is_release (Context.profile context)
-        then Build_system.file_exists (Path.source opam_file)
+        then Build_system.file_exists (Path.source (Path.Source.of_local opam_file))
         else Memo.return false
       in
       Some (if use_source_opam then build_opam_file else generated_opam_file ctx pkg)
@@ -50,7 +50,7 @@ module Package_paths = struct
   let deprecated_meta_file (ctx : Build_context.t) pkg name =
     let meta_fn = meta_fn name in
     let pkg_dir = Package.dir pkg in
-    Path.Build.append_source ctx.build_dir (Path.Source.relative pkg_dir meta_fn)
+    Path.Build.append_local ctx.build_dir (Path.Local.relative pkg_dir meta_fn)
   ;;
 
   let meta_file ctx pkg =
@@ -60,7 +60,7 @@ module Package_paths = struct
 
   let build_dir (ctx : Build_context.t) (pkg : Package.t) =
     let dir = Package.dir pkg in
-    Path.Build.append_source ctx.build_dir dir
+    Path.Build.append_local ctx.build_dir dir
   ;;
 
   let dune_package_file ctx pkg =
@@ -692,11 +692,11 @@ end = struct
         | Some opam_file -> file Lib opam_file "opam" :: deprecated_meta_and_dune_files
       in
       let pkg_dir = Package.dir pkg in
-      Source_tree.find_dir pkg_dir
+      Source_tree.find_dir (Path.Source.of_local pkg_dir)
       >>| function
       | None -> init
       | Some dir ->
-        let pkg_dir = Path.Build.append_source ctx.build_dir pkg_dir in
+        let pkg_dir = Path.Build.append_local ctx.build_dir pkg_dir in
         Source_tree.Dir.filenames dir
         |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
           if is_odig_doc_file (Filename.to_string fn)

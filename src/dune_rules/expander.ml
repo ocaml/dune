@@ -425,13 +425,10 @@ let expand_lib_variable t source ~lib ~file ~lib_exec ~lib_private =
                   same project. The current project's name is %S, but the reference is \
                   to %s."
                  (if lib_exec then "exec" else "")
-                 (Dune_project_name.to_string_hum (Dune_project.name current_project))
+                 (Dune_project.name_hum current_project)
                  (match referenced_project with
                   | None -> "an external library"
-                  | Some project ->
-                    Dune_project.name project
-                    |> Dune_project_name.to_string_hum
-                    |> String.quoted)
+                  | Some project -> Dune_project.name_hum project |> String.quoted)
              ])
     else (
       let artifacts, context =
@@ -628,7 +625,7 @@ let expand_pform_var t ~source (var : Pform.Var.t) : value =
   | Project_root ->
     Without
       ([ Value.Dir
-           (Path.Build.append_source
+           (Path.Build.append_local
               (Context.build_dir context)
               (Dune_project.root t.project)
             |> Path.build)
@@ -839,7 +836,7 @@ let visible_packages t =
   if not lock_dir_active
   then Memo.return Package.Name.Selection.All
   else (
-    let src_dir = Path.Build.drop_build_context_exn t.dir in
+    let src_dir = Dune_project.dir_in_context t.dir in
     match Dune_project.exclusive_package t.project ~dir:src_dir with
     | None -> Memo.return Package.Name.Selection.All
     | Some pkg_id ->

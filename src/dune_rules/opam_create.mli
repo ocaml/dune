@@ -16,5 +16,5 @@ val gen_rules
   :  Super_context.t Memo.t
   -> dir:Path.Build.t
   -> nearest_src_dir:Source_tree.Dir.t option
-  -> src_dir:Path.Source.t
+  -> src_dir:Path.Local.t
   -> Build_config.Gen_rules.t

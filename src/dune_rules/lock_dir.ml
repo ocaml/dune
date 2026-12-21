@@ -264,7 +264,10 @@ let workspace_packages_with_vendored =
           ~trace_event_name:"Workspace packages"
           ~f:(fun dir ->
             let project = Source_tree.Dir.project dir in
-            if Path.Source.equal (Source_tree.Dir.path dir) (Dune_project.root project)
+            if
+              Path.Source.equal
+                (Source_tree.Dir.path dir)
+                (Path.Source.of_local (Dune_project.root project))
             then (
               let status =
                 match Source_tree.Dir.status dir with

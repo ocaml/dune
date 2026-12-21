@@ -142,7 +142,7 @@ let decode_stanzas ~file ~(eval : eval) sexps =
         Path.Source.relative_fname eval.dir Source.Dune_file.fname
     in
     let stanza_parser =
-      Dune_project.stanza_parser ~dir:eval.dir eval.project
+      Dune_project.stanza_parser ~dir:(Path.Source.to_local eval.dir) eval.project
       |> Warning_emit.Bag.set warnings
     in
     let allow_rule_plugins = Dune_project.dune_version eval.project >= (3, 26) in

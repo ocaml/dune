@@ -50,7 +50,7 @@ module DB = struct
   let find_by_dir t dir = Find_closest_source_dir.find_by_dir_exn t.by_dir ~dir
 
   let find_by_project t project =
-    Path.Source.Map.find_exn t.by_dir (Dune_project.root project)
+    Path.Source.Map.find_exn t.by_dir (Path.Source.of_local (Dune_project.root project))
   ;;
 
   module Found_or_redirect : sig
@@ -368,7 +368,7 @@ module DB = struct
           | Library_redirect x -> x.project
           | Deprecated_library_name x -> x.project
         in
-        Dune_project.root project, (dir, stanza))
+        Path.Source.of_local (Dune_project.root project), (dir, stanza))
       |> Path.Source.Map.of_list_multi
     in
     let db_by_project_dir =
@@ -394,7 +394,7 @@ module DB = struct
         ~projects_by_root
     in
     Path.Source.Map.mapi db_by_project_dir ~f:(fun dir (project, db) ->
-      let root = Path.Build.append_source build_dir (Dune_project.root project) in
+      let root = Path.Build.append_local build_dir (Dune_project.root project) in
       let rocq_db = Rocq_scope.find rocq_scopes ~dir in
       { project; db; rocq_db; root })
   ;;
@@ -503,7 +503,7 @@ module DB = struct
       | None -> Context.build_dir context
       | Some project_root ->
         let build_context = Context.build_context context in
-        Path.Build.append_source build_context.build_dir project_root
+        Path.Build.append_local build_context.build_dir project_root
     in
     find_by_dir dir
   ;;

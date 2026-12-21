@@ -1,3 +1,11 @@
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules check-sh helpers.sh))
+
+(cram
+ (applies_to :whole_subtree)
+ (setup_scripts helpers.sh))
+
 (data_only_dirs lib-pform-fixtures)
 
 (env

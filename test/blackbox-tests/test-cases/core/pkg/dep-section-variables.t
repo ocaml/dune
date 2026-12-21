@@ -147,3 +147,47 @@ sandbox:
   man-data
   toplevel-data
   stublibs-data
+
+Group two providers' files without mixing their sections or losing an entryless
+dependency's exports. List the binaries in reverse destination order; every
+binary and each provider's own share file must remain available.
+
+  $ for package in left right; do
+  >   make_lockpkg "$package" <<EOF
+  > (version 1.0)
+  > (build
+  >  (progn
+  >   (write-file a "#!/bin/sh\necho $package-a\n")
+  >   (write-file z "#!/bin/sh\necho $package-z\n")
+  >   (run chmod +x a z)
+  >   (write-file payload "$package-data\n")
+  >   (write-file $package.install
+  >    "bin: [ \"z\" {\"z-$package-tool\"} \"a\" {\"a-$package-tool\"} ]\nshare: [ \"payload\" ]")))
+  > EOF
+  > done
+  $ make_lockpkg empty <<'EOF'
+  > (version 1.0)
+  > (exported_env (= EMPTY_MARKER kept))
+  > EOF
+  $ make_lockpkg grouped-consumer <<'EOF'
+  > (version 1.0)
+  > (depends left right empty)
+  > (build
+  >  (progn
+  >   (run a-left-tool)
+  >   (run z-left-tool)
+  >   (run a-right-tool)
+  >   (run z-right-tool)
+  >   (run cat %{pkg:left:share}/payload %{pkg:right:share}/payload)
+  >   (system "echo $EMPTY_MARKER")))
+  > EOF
+  $ build_pkg grouped-consumer
+  left-a
+  left-z
+  right-a
+  right-z
+  left-data
+  right-data
+  kept
+  $ find "$pkg_root/empty/target" -type f
+  _build/_private/default/.pkg/empty/target/cookie

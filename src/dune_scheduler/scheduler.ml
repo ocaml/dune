@@ -697,7 +697,7 @@ let shutdown reason =
   Event.Queue.send_shutdown t.events reason
 ;;
 
-let wait_for_process_with_timeout t pid waiter ~timeout ~is_process_group_leader =
+let wait_for_process_with_timeout t ~cancellation ~timeout ~is_process_group_leader pid =
   Fiber.of_thunk (fun () ->
     let sleep = Async_io.sleep t.async_io timeout in
     let+ clock_result =
@@ -712,7 +712,7 @@ let wait_for_process_with_timeout t pid waiter ~timeout ~is_process_group_leader
         `Timed_out
       | Ok () | Error `Cancelled -> `Finished
     and+ res, termination_reason =
-      let* res = waiter t ~is_process_group_leader pid in
+      let* res = wait_for_build_process t ?cancellation ~is_process_group_leader pid in
       let+ () = Async_io.Task.cancel sleep in
       res
     in
@@ -728,13 +728,7 @@ let wait_for_build_process ?cancellation ?timeout ~is_process_group_leader pid =
   match timeout with
   | None -> wait_for_build_process t ?cancellation ~is_process_group_leader pid
   | Some timeout ->
-    wait_for_process_with_timeout
-      t
-      pid
-      (fun t ~is_process_group_leader pid ->
-         wait_for_build_process t ?cancellation ~is_process_group_leader pid)
-      ~timeout
-      ~is_process_group_leader
+    wait_for_process_with_timeout t ~cancellation ~timeout ~is_process_group_leader pid
 ;;
 
 let wait_for_process ?timeout ~is_process_group_leader pid =

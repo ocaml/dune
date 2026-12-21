@@ -127,10 +127,15 @@ module Fields = struct
   ;;
 
   let required t name =
-    let r, t = optional t name in
-    match r with
-    | Some s -> s, t
-    | None -> raise_of_sexp "missing required field" ~payload:[ "name", Atom name ]
+    match t with
+    | Small xs ->
+      (match take_field name [] xs with
+       | Some (v, rest) -> v, Small rest
+       | None -> raise_of_sexp "missing required field" ~payload:[ "name", Atom name ])
+    | Large m ->
+      (match String.Map.find m name with
+       | Some v -> v, Large (String.Map.remove m name)
+       | None -> raise_of_sexp "missing required field" ~payload:[ "name", Atom name ])
   ;;
 end
 

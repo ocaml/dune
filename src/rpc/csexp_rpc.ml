@@ -163,17 +163,6 @@ module Session = struct
       emit_packet_read t ~success:true ~error:None;
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
-      let buf = ref None in
-      let get_buf () =
-        match !buf with
-        | Some b ->
-          Buffer.clear b;
-          b
-        | None ->
-          let b = Buffer.create 64 in
-          buf := Some b;
-          b
-      in
       let eof = function
         | Stack.Empty -> Ok None
         | Open _ | Sexp _ -> premature_eof
@@ -221,7 +210,7 @@ module Session = struct
             | parser -> loop parser pos)
           else (
             Io_buffer.read in_buf (pos - start_pos);
-            let b = get_buf () in
+            let b = Buffer.create (Int.min n 65536) in
             let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
             `Refill_atom (parser, b, n - n'))
         and scan_len parser pos n =

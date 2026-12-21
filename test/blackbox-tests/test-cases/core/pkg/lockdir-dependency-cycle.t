@@ -59,3 +59,31 @@ querying the transitive dependencies crashes with an internal error:
   Description:
     ("cycles aren't allowed because we forbid post deps", {})
   [1]
+
+When a depends on b only via a development setup post dependency, Dune
+currently drops that edge. The transitive query sees only b's dependency
+on a, so it does not encounter a cycle:
+
+  $ solve_project <<EOF
+  > (lang dune 3.26)
+  > (package
+  >  (name a)
+  >  (allow_empty)
+  >  (depends (b (and :with-dev-setup :post))))
+  > (package
+  >  (name b)
+  >  (allow_empty)
+  >  (depends a))
+  > EOF
+  Solution for dune.lock:
+  (no dependencies to lock)
+
+  $ dune pkg validate-lockdir
+  $ dune describe pkg list-locked-dependencies --transitive
+  Dependencies of local packages locked in dune.lock
+  - Transitive dependencies of local package a.dev
+    
+    
+  - Transitive dependencies of local package b.dev
+    - a.dev
+    

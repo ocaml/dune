@@ -2205,10 +2205,8 @@ let%expect_test "duplicate dune stanza error" =
             ]
           ]
         ]
-      ; [ "message"
-        ; [ "Verbatim"; "This stanza was already specified at:\n\
-                         " ]
-        ]
+      ; [ "message"; [ "Verbatim"; "This stanza was already specified.\n\
+                                    " ] ]
       ; [ "promotion"; [] ]
       ; [ "related"
         ; [ [ [ "loc"

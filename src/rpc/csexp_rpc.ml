@@ -39,14 +39,23 @@ module Socket = struct
   ;;
 
   let maybe_set_nosigpipe fd =
-    if is_osx () then set_nosigpipe (Fd.unsafe_to_unix_file_descr fd)
+    if not (is_osx ())
+    then Ok ()
+    else (
+      match set_nosigpipe (Fd.unsafe_to_unix_file_descr fd) with
+      | () -> Ok ()
+      | exception Unix.Unix_error (EINVAL, _, _) -> Error `Peer_closed)
   ;;
 
   let prepare_fd fd =
     try
-      maybe_set_nosigpipe fd;
+      let write_closed =
+        match maybe_set_nosigpipe fd with
+        | Ok () -> false
+        | Error `Peer_closed -> true
+      in
       Fd.set_nonblock fd;
-      Ok ()
+      Ok (`Write_closed write_closed)
     with
     | exn ->
       Fd.close fd;
@@ -81,6 +90,7 @@ module Session = struct
           ; in_buf : Io_buffer.t
           ; fd : Fd.t
           ; mutable read_eof : bool
+          ; write_closed : bool
           ; write_mutex : Fiber.Mutex.t
           ; read_mutex : Fiber.Mutex.t
           }
@@ -93,7 +103,7 @@ module Session = struct
     ; mutable state : State.t
     }
 
-  let create fd =
+  let create ~write_closed fd =
     if Fd.is_closed fd
     then
       Code_error.raise
@@ -108,6 +118,7 @@ module Session = struct
         ; in_buf = Io_buffer.create ~size
         ; out_buf = Io_buffer.create ~size
         ; read_eof = false
+        ; write_closed
         ; write_mutex = Fiber.Mutex.create ()
         ; read_mutex = Fiber.Mutex.create ()
         }
@@ -117,9 +128,9 @@ module Session = struct
 
   let of_fd fd =
     Socket.prepare_fd fd
-    |> Result.map ~f:(fun () ->
+    |> Result.map ~f:(fun (`Write_closed write_closed) ->
       Fd.set_close_on_exec fd;
-      create fd)
+      create ~write_closed fd)
     |> Result.ok_exn
   ;;
 
@@ -370,7 +381,11 @@ module Session = struct
       Dune_trace.Event.Rpc.packet_write ~id:(Id.to_int t.id) ~count:(List.length sexps));
     match t.state with
     | Closed | Closing _ -> Fiber.return (Error `Closed)
-    | Open { fd; out_buf; write_mutex; _ } ->
+    | Open { write_closed = true; write_mutex; _ } ->
+      Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+        let+ () = close_fd t in
+        Error `Closed)
+    | Open { fd; out_buf; write_mutex; write_closed = false; _ } ->
       Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
         if is_closed t
         then Fiber.return (Error `Closed)
@@ -511,8 +526,9 @@ module Server = struct
       (match Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd) with
        | fd, _ ->
          let fd = Fd.unsafe_of_unix_file_descr fd in
-         let () = Result.ok_exn (Socket.prepare_fd fd) in
-         `Accepted fd
+         (match Socket.prepare_fd fd with
+          | Ok (`Write_closed write_closed) -> `Accepted (fd, write_closed)
+          | Error exn -> `Exn (Exn_with_backtrace.capture exn))
        | exception Unix.Unix_error ((EINTR | ECONNABORTED | ECONNRESET), _, _) ->
          try_accept (socket :: rest)
        | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
@@ -569,7 +585,7 @@ module Server = struct
         Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Stop (Some res));
       match res with
       | Error _ | Ok None -> None
-      | Ok (Some fd) -> Some (Session.create fd)
+      | Ok (Some (fd, write_closed)) -> Some (Session.create ~write_closed fd)
     in
     Fiber.return (Fiber.Stream.In.create loop)
   ;;
@@ -618,7 +634,8 @@ module Client = struct
     | exception (Unix.Unix_error _ as exn) -> Error exn
     | fd ->
       let fd = Fd.unsafe_of_unix_file_descr fd in
-      Result.map (Socket.prepare_fd fd) ~f:(fun () -> fd)
+      Result.map (Socket.prepare_fd fd) ~f:(fun (`Write_closed write_closed) ->
+        fd, write_closed)
   ;;
 
   let connect t =
@@ -632,7 +649,7 @@ module Client = struct
     | Idle ->
       (match create_fd t.sockaddr with
        | Error exn -> Fiber.return (error exn)
-       | Ok fd ->
+       | Ok (fd, write_closed) ->
          t.state <- Connecting fd;
          let close_if_still_owned () =
            match t.state with
@@ -648,7 +665,7 @@ module Client = struct
              (match t.state with
               | Connecting fd' when Fd.equal fd fd' ->
                 t.state <- Idle;
-                Ok (Session.create fd)
+                Ok (Session.create ~write_closed fd)
               | Idle | Connecting _ | Stopped -> cancelled ())
            | Error `Cancelled -> cancelled ()
            | Error (`Exn exn) -> error exn))

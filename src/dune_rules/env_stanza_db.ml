@@ -1,6 +1,35 @@
 open Import
 open Memo.O
 
+let in_dir ~dir =
+  Dune_load.stanzas_in_dir dir
+  >>= function
+  | None -> Memo.return None
+  | Some stanzas ->
+    Dune_file.find_stanzas stanzas Dune_env.key
+    >>| (function
+     | [] -> None
+     | [ config ] -> Some config
+     | _ :: _ ->
+       Code_error.raise
+         "multiple env stanzas in directory"
+         [ "dir", Path.Build.to_dyn dir ])
+;;
+
+let parent_or_project_root ~dir =
+  let+ project = Dune_load.find_project ~dir in
+  let without_context = Path.Build.drop_build_context_exn dir in
+  if Path.Source.equal without_context (Dune_project.root project)
+  then `Project_root without_context
+  else (
+    match Path.Build.parent dir with
+    | Some parent -> `Parent parent
+    | None ->
+      Code_error.raise
+        "Env_stanza_db.parent_or_project_root called on invalid directory"
+        [ "dir", Path.Build.to_dyn dir ])
+;;
+
 module Node = struct
   type t =
     { value : Dune_env.t
@@ -20,29 +49,12 @@ module Node = struct
         }
   ;;
 
-  let in_dir ~dir =
-    Dune_load.stanzas_in_dir dir
-    >>= function
-    | None -> Memo.return None
-    | Some stanzas ->
-      Dune_file.find_stanzas stanzas Dune_env.key
-      >>| (function
-       | [ config ] -> Some config
-       | _ -> None)
-  ;;
-
   let rec by_dir dir =
     let parent =
-      let* project = Dune_load.find_project ~dir in
-      if
-        Path.Source.equal
-          (Path.Build.drop_build_context_exn dir)
-          (Dune_project.root project)
-      then by_context dir
-      else (
-        match Path.Build.parent dir with
-        | None -> by_context dir
-        | Some parent -> by_dir parent)
+      parent_or_project_root ~dir
+      >>= function
+      | `Project_root _ -> by_context dir
+      | `Parent parent -> by_dir parent
     in
     in_dir ~dir
     >>= function
@@ -150,7 +162,7 @@ module Inherit = struct
         ~input:(module Path.Build)
         (fun memo path ->
            let* env =
-             Node.in_dir ~dir:path
+             in_dir ~dir:path
              >>= function
              | None -> Memo.return None
              | Some stanza ->
@@ -158,18 +170,9 @@ module Inherit = struct
                Dune_env.find_opt stanza ~profile
            in
            let parent =
-             let* parent_path =
-               match Path.Build.parent path with
-               | None -> Code_error.raise "invalid path" []
-               | Some parent ->
-                 let+ project = Dune_load.find_project ~dir:path in
-                 let without_context = Path.Build.drop_build_context_exn path in
-                 if Path.Source.equal (Dune_project.root project) without_context
-                 then `Root without_context
-                 else `Parent parent
-             in
-             match parent_path with
-             | `Root without_context -> root without_context
+             parent_or_project_root ~dir:path
+             >>= function
+             | `Project_root without_context -> root without_context
              | `Parent p -> memo p
            in
            match env with

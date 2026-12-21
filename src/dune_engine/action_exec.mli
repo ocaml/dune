@@ -1,7 +1,7 @@
 open Import
 
 type input =
-  { targets : Targets.Validated.t option (* Some Jane Street actions use [None] *)
+  { targets : Targets.Validated.t
   ; root : Path.t
     (** [root] should be the root of the current build context, or the root
       of the sandbox if the action is sandboxed. *)

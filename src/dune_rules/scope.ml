@@ -45,12 +45,17 @@ let resolve_executable_deps
 
 module DB = struct
   type scope = t
-  type t = { by_dir : scope Path.Source.Map.t }
+
+  type t =
+    { build_dir : Path.Build.t
+    ; by_dir : scope Path.Build.Map.t
+    }
 
   let find_by_dir t dir = Find_closest_source_dir.find_by_dir_exn t.by_dir ~dir
 
   let find_by_project t project =
-    Path.Source.Map.find_exn t.by_dir (Path.Source.of_local (Dune_project.root project))
+    let root = Path.Build.append_local t.build_dir (Dune_project.root project) in
+    Path.Build.Map.find_exn t.by_dir root
   ;;
 
   module Found_or_redirect : sig
@@ -362,18 +367,19 @@ module DB = struct
           | Library_redirect x -> x.project
           | Deprecated_library_name x -> x.project
         in
-        Path.Source.of_local (Dune_project.root project), (dir, stanza))
-      |> Path.Source.Map.of_list_multi
+        let root = Path.Build.append_local build_dir (Dune_project.root project) in
+        root, (dir, stanza))
+      |> Path.Build.Map.of_list_multi
     in
     let db_by_project_dir =
-      Path.Source.Map.merge
+      Path.Build.Map.merge
         projects_by_root
         stanzas_by_project_dir
         ~f:(fun _dir project stanzas ->
           let project = Option.value_exn project in
           let stanzas = Option.value stanzas ~default:[] in
           Some (project, stanzas))
-      |> Path.Source.Map.map ~f:(fun (project, stanzas) ->
+      |> Path.Build.Map.map ~f:(fun (project, stanzas) ->
         let db =
           create_db_from_stanzas stanzas ~instrument_with ~public_libs ~lib_config
         in
@@ -387,9 +393,8 @@ module DB = struct
         ~db_by_project_dir
         ~projects_by_root
     in
-    Path.Source.Map.mapi db_by_project_dir ~f:(fun dir (project, db) ->
-      let root = Path.Build.append_local build_dir (Dune_project.root project) in
-      let rocq_db = Rocq_scope.find rocq_scopes ~dir in
+    Path.Build.Map.mapi db_by_project_dir ~f:(fun root (project, db) ->
+      let rocq_db = Rocq_scope.find rocq_scopes ~dir:root in
       { project; db; rocq_db; root })
   ;;
 
@@ -432,7 +437,7 @@ module DB = struct
         stanzas
         rocq_stanzas
     in
-    let value = { by_dir } in
+    let value = { build_dir; by_dir } in
     Fdecl.set t value;
     value, public_libs
   ;;
@@ -465,7 +470,7 @@ module DB = struct
   let all =
     Per_context.create_by_name ~name:"scope" (fun context ->
       Memo.Lazy.create ~name:"scope" (fun () ->
-        let* projects_by_root = Dune_load.projects_by_root ()
+        let* projects_by_root = Dune_load.projects_by_root context
         and* stanzas = Dune_load.dune_files context in
         create_from_stanzas ~projects_by_root ~context stanzas)
       |> Memo.Lazy.force)

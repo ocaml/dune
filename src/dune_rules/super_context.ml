@@ -55,7 +55,7 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
     Memo.lazy_ ~name:"inherited-environment-node" (fun () ->
       Env_stanza_db.parent_or_project_root ~dir
       >>= function
-      | `Project_root _ -> Memo.Lazy.force default_env
+      | `Project_root -> Memo.Lazy.force default_env
       | `Parent parent -> get_node parent)
   in
   let+ config_stanza =

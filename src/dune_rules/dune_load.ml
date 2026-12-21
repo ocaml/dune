@@ -20,7 +20,6 @@ type t =
   { dune_files : Dune_file.t list Per_context.t
   ; packages : Package.t Package.Name.Map.t
   ; projects : Dune_project.t list
-  ; projects_by_root : Dune_project.t Path.Source.Map.t
   ; dune_file_by_dir : Dune_file_db.t Per_context.t
   ; mask : Only_packages.t
   }
@@ -159,15 +158,7 @@ let load () =
     |> Staged.unstage
   in
   let dune_file_by_dir = Dune_file_db.per_context dune_files |> Staged.unstage in
-  { dune_files
-  ; mask
-  ; dune_file_by_dir
-  ; packages
-  ; projects
-  ; projects_by_root =
-      Path.Source.Map.of_list_map_exn projects ~f:(fun project ->
-        Path.Source.of_local (Dune_project.root project), project)
-  }
+  { dune_files; mask; dune_file_by_dir; packages; projects }
 ;;
 
 let load =
@@ -175,9 +166,39 @@ let load =
   fun () -> Memo.Lazy.force memo
 ;;
 
+let projects_by_root =
+  Memo.create
+    "projects-by-root"
+    ~input:(module Context_name)
+    (fun context ->
+       let build_dir = Context_name.build_dir context in
+       let+ { projects; _ } = load () in
+       Path.Build.Map.of_list_map_exn projects ~f:(fun project ->
+         let root = Path.Build.append_local build_dir (Dune_project.root project) in
+         root, project))
+  |> Memo.exec
+;;
+
+let invalid_path dir =
+  Code_error.raise
+    "path doesn't belong to any source dir"
+    [ "dir", Path.Build.to_dyn dir ]
+;;
+
 let find_project ~dir =
-  let+ { projects_by_root; _ } = load () in
-  Find_closest_source_dir.find_by_dir_exn projects_by_root ~dir
+  if Path.Build.is_root dir
+  then invalid_path dir
+  else (
+    match Dpath.analyse_target dir with
+    | Regular (context, source) ->
+      (match Install.Context.analyze_path context source with
+       | Normal (context, source) ->
+         let build_dir = Context_name.build_dir context in
+         let dir = Path.Build.append_source build_dir source in
+         let+ projects_by_root = projects_by_root context in
+         Find_closest_source_dir.find_by_dir_exn projects_by_root ~dir
+       | _ -> invalid_path dir)
+    | _ -> invalid_path dir)
 ;;
 
 let stanzas_in_dir dir =
@@ -211,11 +232,6 @@ let packages_of_project project =
 let dune_files context =
   let* t = load () in
   t.dune_files context
-;;
-
-let projects_by_root () =
-  let+ t = load () in
-  t.projects_by_root
 ;;
 
 let projects () =

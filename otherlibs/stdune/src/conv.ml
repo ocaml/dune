@@ -58,8 +58,7 @@ module Fields = struct
         let payload =
           [ ( "unparsed"
             , Sexp.List
-                (String.Map.to_list s
-                 |> List.map ~f:(fun (k, v) -> Sexp.List [ Sexp.Atom k; v ])) )
+                (String.Map.to_list_map s ~f:(fun k v -> Sexp.List [ Sexp.Atom k; v ])) )
           ]
         in
         raise_of_sexp ~payload "unexpected fields")

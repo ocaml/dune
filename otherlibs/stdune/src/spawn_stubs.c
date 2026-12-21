@@ -172,16 +172,10 @@ CAMLprim value dune_spawn_landlock_restrict_self(value v_ruleset_fd)
 #endif
 }
 
-/* Fil-C, a memory-safe implementation of C, does not provide vfork(2). */
-#if defined(__FILC__)
-# define vfork fork
-#endif
-
 #if defined(__APPLE__)
 
 # if defined(__MAC_OS_X_VERSION_MAX_ALLOWED)
 #  define USE_POSIX_SPAWN
-#  define vfork fork
 # endif
 
 #include <fcntl.h>
@@ -300,24 +294,6 @@ static pthread_mutex_t safe_pipe_mutex = PTHREAD_MUTEX_INITIALIZER;
 #define enter_safe_pipe_section() pthread_mutex_lock(&safe_pipe_mutex)
 #define leave_safe_pipe_section() pthread_mutex_unlock(&safe_pipe_mutex)
 
-CAMLprim value dune_spawn_pipe()
-{
-  int fd[2];
-  int ret;
-  value res;
-  caml_enter_blocking_section();
-  enter_safe_pipe_section();
-  ret = safe_pipe(fd);
-  leave_safe_pipe_section();
-  caml_leave_blocking_section();
-  if (ret == -1)
-    uerror("pipe", Nothing);
-  res = caml_alloc_small(2, 0);
-  Field(res, 0) = Val_int(fd[0]);
-  Field(res, 1) = Val_int(fd[1]);
-  return res;
-}
-
 #else
 
 #define enter_safe_pipe_section()
@@ -330,21 +306,30 @@ static int safe_pipe(int fd[2])
   return promote_pipe_fds(fd);
 }
 
-CAMLprim value dune_spawn_pipe()
+#endif
+
+CAMLprim value dune_spawn_pipe(value unit)
 {
+  (void)unit;
   int fd[2];
+  int ret;
   value res;
-
-  if (safe_pipe(fd) == -1) uerror("safe_pipe", Nothing);
-
+#if defined(__APPLE__) || defined(__HAIKU__)
+  caml_enter_blocking_section();
+  enter_safe_pipe_section();
+  ret = safe_pipe(fd);
+  leave_safe_pipe_section();
+  caml_leave_blocking_section();
+#else
+  ret = safe_pipe(fd);
+#endif
+  if (ret == -1)
+    uerror("pipe", Nothing);
   res = caml_alloc_small(2, 0);
   Field(res, 0) = Val_int(fd[0]);
   Field(res, 1) = Val_int(fd[1]);
-
   return res;
 }
-
-#endif
 
 /* +-----------------------------------------------------------------+
    | Code executed in the child                                      |
@@ -843,7 +828,6 @@ CAMLprim value dune_spawn_unix(value v_env,
                                value v_stdin,
                                value v_stdout,
                                value v_stderr,
-                               value v_use_vfork,
                                value v_setpgid,
                                value v_sigprocmask,
                                value v_landlock_fd,
@@ -1004,7 +988,6 @@ CAMLprim value dune_spawn_unix(value v_env,
                                value v_stdin,
                                value v_stdout,
                                value v_stderr,
-                               value v_use_vfork,
                                value v_setpgid,
                                value v_sigprocmask,
                                value v_landlock_fd,
@@ -1059,7 +1042,11 @@ CAMLprim value dune_spawn_unix(value v_env,
   sigfillset(&sigset);
   pthread_sigmask(SIG_SETMASK, &sigset, &saved_procmask);
 
-  ret = Bool_val(v_use_vfork) ? vfork() : fork();
+#if defined(__linux__) && !defined(__FILC__)
+  ret = vfork();
+#else
+  ret = fork();
+#endif
 
   if (ret == 0) {
     close(result_pipe[0]);
@@ -1148,7 +1135,6 @@ CAMLprim value dune_spawn_unix(value v_env,
                                value v_stdin,
                                value v_stdout,
                                value v_stderr,
-                               value v_use_vfork,
                                value v_setpgid,
                                value v_sigprocmask,
                                value v_landlock_fd,
@@ -1163,7 +1149,6 @@ CAMLprim value dune_spawn_unix(value v_env,
   (void)v_stdin;
   (void)v_stdout;
   (void)v_stderr;
-  (void)v_use_vfork;
   (void)v_setpgid;
   (void)v_sigprocmask;
   (void)v_landlock_fd;
@@ -1253,8 +1238,9 @@ CAMLprim value dune_spawn_windows(value v_env,
   return Val_long(pi.hProcess);
 }
 
-CAMLprim value dune_spawn_pipe()
+CAMLprim value dune_spawn_pipe(value unit)
 {
+  (void)unit;
   unix_error(ENOSYS, "spawn_pipe", Nothing);
 }
 
@@ -1274,8 +1260,7 @@ CAMLprim value dune_spawn_unix_byte(value * argv)
                     argv[9],
                     argv[10],
                     argv[11],
-                    argv[12],
-                    argv[13]);
+                    argv[12]);
 }
 
 CAMLprim value dune_spawn_windows_byte(value * argv)

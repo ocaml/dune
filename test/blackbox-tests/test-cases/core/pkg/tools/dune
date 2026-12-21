@@ -1,0 +1,5 @@
+(cram
+ (deps %{bin:curl})
+ (applies_to
+  tool-group-exec-inherit-compiler.t
+  tool-group-fetch-source-inherit.t))

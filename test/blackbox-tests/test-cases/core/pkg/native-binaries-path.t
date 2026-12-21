@@ -151,3 +151,16 @@ so the program does not run:
   (cd _build/.sandbox/$DIGEST/default && $SH -c 'exit 1')
   Command exited with code 1.
   [1]
+
+[companion] also installs a [helper]. [provider] depends on [companion], so
+its own [helper] shadows that of [companion] on PATH. The workspace no
+longer binds [helper]:
+
+  $ echo '(install (section bin) (files cohelper helper))' > _companion/dune
+  $ printf '#!/bin/sh\necho from the helper of companion\n' > _companion/helper
+  $ chmod +x _companion/helper
+  $ rm dune
+  $ dune exec launcher
+  from helper
+  TOOL_VAR=from-tool
+  /tool-man in MANPATH: 1

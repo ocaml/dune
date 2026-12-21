@@ -30,6 +30,8 @@ Testing install actions
   $ show_pkg_cookie test
   { files =
       [ (LIB_ROOT, [ In_build_dir "_private/default/.pkg/test/target/lib/xxx" ])
+      ; (ROOT, [ In_build_dir "_private/default/.pkg/test/target/lib/xxx" ])
+      ; (ROOTEXEC, [ In_build_dir "_private/default/.pkg/test/target/lib/xxx" ])
       ]
   ; variables = []
   }
@@ -55,6 +57,14 @@ as libexec, so the cookie incorrectly records it in both lib and libexec.
              "_private/default/.pkg/overlap/target/lib/overlap/payload"
          ])
       ; (LIBEXEC,
+         [ In_build_dir
+             "_private/default/.pkg/overlap/target/lib/overlap/payload"
+         ])
+      ; (ROOT,
+         [ In_build_dir
+             "_private/default/.pkg/overlap/target/lib/overlap/payload"
+         ])
+      ; (ROOTEXEC,
          [ In_build_dir
              "_private/default/.pkg/overlap/target/lib/overlap/payload"
          ])
@@ -84,6 +94,10 @@ use it.
          [ In_build_dir "_private/default/.pkg/twice/target/bin/shared-tool"
          ; In_build_dir "_private/default/.pkg/twice/target/bin/shared-tool"
          ])
+      ; (ROOT,
+         [ In_build_dir "_private/default/.pkg/twice/target/bin/shared-tool" ])
+      ; (ROOTEXEC,
+         [ In_build_dir "_private/default/.pkg/twice/target/bin/shared-tool" ])
       ]
   ; variables = []
   }

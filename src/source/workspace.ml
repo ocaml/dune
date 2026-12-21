@@ -1282,6 +1282,7 @@ module Step1 = struct
   type nonrec t =
     { t : t Lazy.t
     ; config : Dune_config.t
+    ; build_dir : string option
     }
 end
 
@@ -1480,6 +1481,8 @@ let step1 ~(lang : Lang.Instance.t) clflags =
          (lazy_ (Dune_lang.Syntax.since Stanza.syntax (2, 7) >>> repeat Lib_name.decode))
          ~default:(lazy []))
   and+ config_from_workspace_file = Dune_config.decode_fields_of_workspace_file
+  and+ build_dir =
+    field_o "build_dir" (Dune_lang.Syntax.since Stanza.syntax (3, 26) >>> string)
   and+ lock_dirs = multi_field "lock_dir" (Lock_dir.decode ~dir)
   and+ tool_groups =
     multi_field "tool_group" (Dune_lang.Unreleased.since () >>> Tool_group.decode ~dir)
@@ -1568,7 +1571,7 @@ let step1 ~(lang : Lang.Instance.t) clflags =
        ; tool_groups
        })
   in
-  { Step1.t; config }
+  { Step1.t; config; build_dir }
 ;;
 
 let step1 ~lang clflags = fields (step1 ~lang clflags)
@@ -1607,53 +1610,83 @@ let default clflags =
 
 let default_step1 clflags =
   let t = default clflags in
-  { Step1.t = lazy t; config = t.config }
+  { Step1.t = lazy t; config = t.config; build_dir = None }
 ;;
 
-let load_step1 clflags p =
-  Fs_memo.with_lexbuf_from_file p ~f:(fun lb ->
-    if Dune_lang.Dune_file_script.eof_reached lb
-    then default_step1 clflags
-    else
-      parse_contents lb ~f:(fun lang ->
-        String_with_vars.set_decoding_env
-          (Pform.Env.initial ~stanza:lang.version ~extensions:[])
-          (step1 ~lang clflags)))
+let parse_step1 clflags lb =
+  if Dune_lang.Dune_file_script.eof_reached lb
+  then default_step1 clflags
+  else
+    parse_contents lb ~f:(fun lang ->
+      String_with_vars.set_decoding_env
+        (Pform.Env.initial ~stanza:lang.version ~extensions:[])
+        (step1 ~lang clflags))
 ;;
 
 let filename = Filename.dune_workspace
 
-let workspace_step1 =
+type file_tracking =
+  | Tracked
+  | Untracked
+
+let load_workspace_step1 tracking =
   let open Memo.O in
-  let f () =
-    let clflags = Clflags.t () in
-    let* workspace_file =
-      match clflags.workspace_file with
-      | None ->
-        let p =
-          Path.Outside_build_dir.relative_fname
-            (Path.Outside_build_dir.In_source_dir Path.Source.root)
-            filename
-        in
-        let+ exists = Fs_memo.file_exists p in
-        Option.some_if exists p
-      | Some p ->
-        Fs_memo.file_exists p
-        >>| (function
-         | true -> Some p
-         | false ->
-           User_error.raise
-             [ Pp.textf
-                 "Workspace file %s does not exist"
-                 (Path.Outside_build_dir.to_string_maybe_quoted p)
-             ])
-    in
-    let clflags = { clflags with workspace_file } in
-    match workspace_file with
-    | None -> Memo.return (default_step1 clflags)
-    | Some p -> load_step1 clflags p
+  let clflags : Clflags.t = Clflags.t () in
+  let file_exists p =
+    match tracking with
+    | Tracked -> Fs_memo.file_exists p
+    | Untracked -> Memo.return (Fpath.exists (Path.Outside_build_dir.to_string p))
   in
-  let memo = Memo.lazy_ ~name:"workspaces-internal" f in
+  let* workspace_file =
+    match clflags.workspace_file with
+    | None ->
+      let p =
+        Path.Outside_build_dir.relative_fname
+          (Path.Outside_build_dir.In_source_dir Path.Source.root)
+          filename
+      in
+      let+ exists = file_exists p in
+      Option.some_if exists p
+    | Some p ->
+      file_exists p
+      >>| (function
+       | true -> Some p
+       | false ->
+         User_error.raise
+           [ Pp.textf
+               "Workspace file %s does not exist"
+               (Path.Outside_build_dir.to_string_maybe_quoted p)
+           ])
+  in
+  let clflags = { clflags with workspace_file } in
+  match workspace_file with
+  | None -> Memo.return (default_step1 clflags)
+  | Some p ->
+    (match tracking with
+     | Tracked -> Fs_memo.with_lexbuf_from_file p ~f:(parse_step1 clflags)
+     | Untracked ->
+       Io.Untracked.with_lexbuf_from_file_exn
+         (Path.outside_build_dir p)
+         ~f:(parse_step1 clflags)
+       |> Memo.return)
+;;
+
+let workspace_build_dir =
+  let memo =
+    Memo.lazy_ ~name:"workspace-build-dir" (fun () ->
+      (* The persistent file-system cache lives in the build directory, so the
+         first read cannot use [Fs_memo]. The regular workspace load below is
+         still tracked. *)
+      let open Memo.O in
+      load_workspace_step1 Untracked >>| fun step1 -> step1.build_dir)
+  in
+  fun () -> Memo.Lazy.force memo
+;;
+
+let workspace_step1 =
+  let memo =
+    Memo.lazy_ ~name:"workspaces-internal" (fun () -> load_workspace_step1 Tracked)
+  in
   fun () -> Memo.Lazy.force memo
 ;;
 

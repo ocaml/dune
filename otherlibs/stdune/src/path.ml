@@ -390,7 +390,12 @@ let to_string_maybe_quoted t = String.maybe_quoted (to_string t)
 let root = in_source_tree Source0.root
 
 let make_local_path p =
-  match Local.Prefix.drop (Fdecl.get Build.build_dir_prefix) p with
+  let build_dir_prefix =
+    (* Workspace parsing needs to construct source paths before the build
+       directory has been read from the workspace file. *)
+    Fdecl.get_opt Build.build_dir_prefix |> Option.value ~default:Local.Prefix.invalid
+  in
+  match Local.Prefix.drop build_dir_prefix p with
   | None -> in_source_tree (Source0.of_local p)
   | Some p -> in_build_dir (Build.of_local p)
 ;;

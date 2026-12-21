@@ -76,14 +76,14 @@ val make
 type group
 
 val group : default:t -> alternatives:t list -> group
-val more_src_dirs : Dir_contents.t -> source_dirs:Path.Source.t list -> Path.Source.t list
+val more_src_dirs : Dir_contents.t -> source_dirs:Path.Build.t list -> Path.Build.t list
 
 (** Add rules for generating the merlin configuration of a specific stanza
     identified by [ident] in a directory *)
 val add_rules
   :  Super_context.t
   -> dir:Path.Build.t
-  -> more_src_dirs:Path.Source.t list
+  -> more_src_dirs:Path.Build.t list
   -> expander:Expander.t
   -> group
   -> unit Memo.t

@@ -54,7 +54,7 @@ module For_stanza : sig
     -> ( Merlin.group list
          , Compilation_context.t option Compilation_mode.Per_mode.t Loc.Map.t
          , Path.Build.t list
-         , Path.Source.t list )
+         , Path.Build.t list )
          t
          Memo.t
 end = struct
@@ -180,7 +180,9 @@ end = struct
              let error_loc = String_with_vars.loc glob in
              Path.relative (Path.source src_dir) src_glob ~error_loc
            with
-           | In_source_tree s -> Some (Path.Source.parent_exn s)
+           | In_source_tree s ->
+             let build_dir = Super_context.context sctx |> Context.build_dir in
+             Some (Path.Build.append_source build_dir (Path.Source.parent_exn s))
            | In_build_dir _ | External _ -> None)
       in
       { empty_none with source_dirs }
@@ -259,7 +261,7 @@ let gen_rules_for_stanzas sctx dir_contents cctxs expander ~dune_file ~dir:ctx_d
   in
   let+ () =
     let more_src_dirs =
-      Merlin.more_src_dirs dir_contents ~source_dirs:(src_dir :: source_dirs)
+      Merlin.more_src_dirs dir_contents ~source_dirs:(ctx_dir :: source_dirs)
     in
     Memo.parallel_iter
       merlins

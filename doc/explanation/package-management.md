@@ -137,18 +137,16 @@ However, it is also possible to declare specific revisions of the repositories,
 to get a reproducible solution. Due to using Git, any previous revision of the
 repository can be used by specifying a commit hash.
 
-Dune uses three repositories by default, in order of priority:
+Dune uses two repositories by default, in order of priority:
 
 * `overlay` refers to
   [opam-overlays](https://github.com/ocaml-dune/opam-overlays), which defines
   packages patched to work with package management. The long-term goal is to
   have as few packages as possible in this repository as more and more packages
   work within Dune Package Management upstream. Check the
-  [compatibility](#compatibility) section for details.
-* `relocatable` refers to the `relocatable` branch of
-  [ocaml-dune/opam-repository-relocatable](https://github.com/ocaml-dune/opam-repository-relocatable/tree/relocatable),
-  which provides relocatable compiler packages for older OCaml releases.
-  Their build artifacts can be shared across workspaces.
+  [compatibility](#compatibility) section for details. It also provides
+  relocatable compiler packages (versioned `X.Y.Z+dune`) for OCaml releases
+  before 5.5.
 * `upstream` refers to the default branch of `opam-repository`, which contains
   all the publicly released packages.
 
@@ -209,8 +207,10 @@ installed packages are cleaned as well and will be reinstalled at the next
 build.
 
 Dune builds and installs compiler packages like other packages. Compilers
-installed this way must be relocatable. With the default repositories,
-`dune pkg lock` can select relocatable builds of older OCaml versions.
+installed this way must be relocatable. OCaml 5.5 and later are relocatable
+upstream; for older releases, the `overlay` repository provides relocatable
+builds, which `dune pkg lock` selects for constraints such as
+`(ocaml (= 4.14.2))`.
 
 ## External System Dependencies (depexts)
 

@@ -55,7 +55,7 @@ let%expect_test "sys_poll recovers after build cancellation" =
            | _ -> false)
         | _ -> false
       in
-      if List.exists exns ~f:is_cancelled
+      if List.for_all exns ~f:is_cancelled
       then print_endline "cancelled"
       else
         List.iter exns ~f:(fun { Exn_with_backtrace.exn; _ } ->
@@ -68,6 +68,6 @@ let%expect_test "sys_poll recovers after build cancellation" =
   [%expect
     {|
     cancelled
-    cancelled
+    ok
     |}]
 ;;

@@ -696,10 +696,15 @@ let load_or_create ~dir =
                   repository."
              ])
       | `Created ->
-        run t ~display:Quiet [ "init"; "--bare" ]
-        >>| (function
-         | Ok () -> ()
-         | Error git_error -> Git_error.raise_code_error git_error)
+        let initialized = ref false in
+        Fiber.finalize_now
+          ~finally:(fun () ->
+            if not !initialized then Path.rm_rf ~allow_external:true dir)
+          (fun () ->
+             run t ~display:Quiet [ "init"; "--bare" ]
+             >>| function
+             | Ok () -> initialized := true
+             | Error git_error -> Git_error.raise_code_error git_error)
       | exception Unix.Unix_error (e, x, y) ->
         User_error.raise
           [ Pp.textf "%s isn't a directory" (Path.to_string_maybe_quoted dir)
@@ -1137,7 +1142,9 @@ let remote =
     let f url =
       let command = [ "ls-remote"; url ] in
       let refs =
-        Fiber.Lazy.create (fun () ->
+        Memo.lazy_ ~name:"rev-store-remote-refs" (fun () ->
+          Memo.of_reproducible_fiber
+          @@
           let+ hits =
             run_capture_lines t ~display:!Clflags.display command
             >>| function
@@ -1173,10 +1180,8 @@ let remote =
           in
           default_branch, String.Map.of_list_exn refs)
       in
-      { Remote.url
-      ; default_branch = Fiber.Lazy.force refs >>| fst
-      ; refs = Fiber.Lazy.force refs >>| snd
-      }
+      let refs = Memo.run (Memo.Lazy.force refs) in
+      { Remote.url; default_branch = refs >>| fst; refs = refs >>| snd }
     in
     Table.find_or_add t.remotes ~f url
 ;;
@@ -1310,8 +1315,11 @@ let git_repo_dir =
 ;;
 
 let get =
-  Fiber.Lazy.create (fun () -> load_or_create ~dir:(Lazy.force git_repo_dir))
-  |> Fiber.Lazy.force
+  let lazy_ =
+    Memo.lazy_ ~name:"rev-store" (fun () ->
+      Memo.of_reproducible_fiber (load_or_create ~dir:(Lazy.force git_repo_dir)))
+  in
+  Memo.run (Memo.Lazy.force lazy_)
 ;;
 
 module For_tests = struct

@@ -248,7 +248,7 @@ let run_in_build ~cancelled f =
          | _ -> false)
       | _ -> false
     in
-    if List.exists exns ~f:is_cancelled
+    if List.for_all exns ~f:is_cancelled
     then Error `Cancelled
     else
       Error
@@ -298,7 +298,7 @@ let%expect_test "remote recovers after build cancellation" =
   [%expect
     {|
     cancelled
-    cancelled
+    ok: matched head
     |}]
 ;;
 
@@ -318,7 +318,6 @@ let%expect_test "load_or_create cleans up directory on cancellation" =
   [%expect
     {|
     cancelled
-    Error: The folder at the revision store location is not a valid bare git
-    repository.
+    ok: loaded
     |}]
 ;;

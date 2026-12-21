@@ -10,8 +10,6 @@ let add_dev_tools_to_path env =
   List.fold_left dev_tool_bin_dirs ~init:env ~f:(fun acc dir -> Env_path.cons acc ~dir)
 ;;
 
-let dev_tool_exe_path dev_tool = Path.build @@ Pkg_dev_tool.exe_path dev_tool
-
 (* Ensure all fs events are flushed so that the daemon sees any lockdir change,
    then build [paths]. *)
 let build_files_after_locking ~config ~lock_held_by builder paths =
@@ -55,41 +53,6 @@ let lock_and_build ~common ~config builder lock =
       match result with
       | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
       | Ok () -> !built)
-;;
-
-let which_command dev_tool =
-  let exe_path = dev_tool_exe_path dev_tool in
-  let exe_name = Pkg_dev_tool.exe_name dev_tool in
-  let term =
-    let+ builder = Common.Builder.term
-    and+ allow_not_installed =
-      Arg.(
-        value
-        & flag
-        & info
-            [ "allow-not-installed" ]
-            ~doc:
-              (Some
-                 (sprintf
-                    "If %s is not installed as a dev tool, still print where it would be \
-                     installed."
-                    exe_name)))
-    in
-    let _ : Common.t * Dune_config_file.Dune_config.t = Common.init builder in
-    if allow_not_installed || Fpath.exists (Path.to_string exe_path)
-    then print_endline (Path.to_absolute_filename exe_path)
-    else User_error.raise [ Pp.textf "%s is not installed as a dev tool" exe_name ]
-  in
-  let info =
-    let doc =
-      sprintf
-        "Prints the path to the %s dev tool executable if it exists, errors out \
-         otherwise."
-        exe_name
-    in
-    Cmd.info exe_name ~doc
-  in
-  Cmd.v info term
 ;;
 
 (* The tool group providing the executable [exe]. *)
@@ -251,6 +214,60 @@ let exec_command =
        needed."
     in
     Cmd.info "exec" ~doc
+  in
+  Cmd.v info term
+;;
+
+let which_command =
+  let term =
+    let+ builder = Common.Builder.term
+    and+ exe =
+      Arg.(
+        required
+        & pos 0 (some string) None
+        & info [] ~docv:"EXECUTABLE" ~doc:(Some "The executable to locate."))
+    and+ allow_not_installed =
+      Arg.(
+        value
+        & flag
+        & info
+            [ "allow-not-installed" ]
+            ~doc:
+              (Some
+                 "If the executable is not installed, still print where it would be \
+                  installed."))
+    in
+    let _common, config = Common.init builder in
+    let path =
+      Scheduler_setup.no_build_no_rpc ~config (fun () ->
+        Memo.run
+          (let open Memo.O in
+           tool_group_of_executable exe
+           >>| function
+           | None ->
+             User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
+           | Some group ->
+             let _, { Workspace.Tool_group.dependency = { name = package; _ }; _ } =
+               List.find_exn
+                 group.tools
+                 ~f:(fun (_, (tool : Workspace.Tool_group.tool)) ->
+                   List.exists tool.executables ~f:(fun (_, executable) ->
+                     String.equal executable exe))
+             in
+             Path.build
+               (Path.Build.L.relative
+                  (Pkg_dev_tool.package_target_dir
+                     (Workspace.Tool_group.name group)
+                     package)
+                  [ "bin"; exe ])))
+    in
+    if allow_not_installed || Fpath.exists (Path.to_string path)
+    then print_endline (Path.to_absolute_filename path)
+    else User_error.raise [ Pp.textf "%s is not installed as a dev tool" exe ]
+  in
+  let info =
+    let doc = "Print the path to an executable provided by a tool group." in
+    Cmd.info "which" ~doc
   in
   Cmd.v info term
 ;;

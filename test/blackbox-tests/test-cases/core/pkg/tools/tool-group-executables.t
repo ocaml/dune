@@ -25,6 +25,15 @@ run.
   >  (lock_dir (repositories mock)))
   > EOF
 
+Before installing, `dune tools which --allow-not-installed` prints where an
+executable will be, even in a group with several tools:
+
+  $ dune tools which --allow-not-installed baz-main
+  $TESTCASE_ROOT/_build/_private/default/.dev-tool/other/baz/target/bin/baz-main
+  $ dune tools which baz-main
+  Error: baz-main is not installed as a dev tool
+  [1]
+
 The group providing the executable is locked, built and run:
 
   $ dune tools exec foo-main
@@ -49,5 +58,15 @@ Once locked, the group is not locked again:
 An executable no group provides is an error:
 
   $ dune tools exec qux
+  Error: No tool group provides the executable "qux".
+  [1]
+
+`dune tools which` prints the path of an installed executable of any group:
+
+  $ dune tools which foo-main
+  $TESTCASE_ROOT/_build/_private/default/.dev-tool/foo/foo/target/bin/foo-main
+  $ dune tools which baz-main
+  $TESTCASE_ROOT/_build/_private/default/.dev-tool/other/baz/target/bin/baz-main
+  $ dune tools which qux
   Error: No tool group provides the executable "qux".
   [1]

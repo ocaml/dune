@@ -34,10 +34,6 @@ val commit_write : t -> len:int -> unit
     fit *)
 val max_write_len : t -> int
 
-(** [read_char_exn t] reads and returns the next available byte. [t] must not be
-    empty *)
-val read_char_exn : t -> char
-
 (** [read_into_buffer t buf ~max_len] reads at most [max_len] from [t] and
     appends what was read to [buf] *)
 val read_into_buffer : t -> Buffer.t -> max_len:int -> int

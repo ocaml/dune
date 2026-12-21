@@ -123,3 +123,7 @@ module Debug : sig
   val files_and_submodules_cache : bool ref
   val content_of_files_cache : bool ref
 end
+
+module For_tests : sig
+  val load_or_create : dir:Path.t -> t Fiber.t
+end

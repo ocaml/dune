@@ -14,7 +14,7 @@ let () =
        fun var -> Env.get env (Env.Var.of_string var)
      in
      Xdg.create ~env ());
-  Config.init String.Map.empty;
+  if not (Config.is_initialized ()) then Config.init String.Map.empty;
   Dune_tests_common.init ()
 ;;
 
@@ -214,4 +214,111 @@ let%expect_test "fetching an object twice from the store" =
       |> Dyn.pp
     ];
   [%expect {| [ "data.mdb"; "lock.mdb" ] |}]
+;;
+
+let run_in_build ~cancelled f =
+  let* cancellation =
+    let c = Fiber.Cancel.create () in
+    let+ () = if cancelled then Fiber.Cancel.fire c else Fiber.return () in
+    c
+  in
+  let build =
+    Process.Build.create
+      ~action_runner:None
+      ~run_id:Dune_engine.Run_id.Batch
+      ~cancellation
+  in
+  let+ res =
+    Fiber.collect_errors (fun () ->
+      Process.Build.with_ build (fun () ->
+        Memo.run_with_error_handler
+          ~handle_error_no_raise:(fun _ -> Fiber.return ())
+          (fun () -> Memo.of_reproducible_fiber (f ()))))
+  in
+  match res with
+  | Ok v -> Ok v
+  | Error exns ->
+    let is_cancelled (e : Exn_with_backtrace.t) =
+      match e.exn with
+      | Scheduler.Run.Build_cancelled
+      | Memo.Non_reproducible Scheduler.Run.Build_cancelled -> true
+      | Memo.Error.E err ->
+        (match Memo.Error.get err with
+         | Scheduler.Run.Build_cancelled -> true
+         | _ -> false)
+      | _ -> false
+    in
+    if List.exists exns ~f:is_cancelled
+    then Error `Cancelled
+    else
+      Error
+        (`User_error
+            (List.map exns ~f:(fun { Exn_with_backtrace.exn; _ } ->
+               let exn =
+                 match exn with
+                 | Memo.Error.E err -> Memo.Error.get err
+                 | exn -> exn
+               in
+               match exn with
+               | User_error.E msg ->
+                 Format.asprintf "%a" Pp.to_fmt (Pp.concat ~sep:Pp.newline msg.paragraphs)
+               | exn -> Printexc.to_string exn)))
+;;
+
+let print_outcome = function
+  | Ok s -> print_endline ("ok: " ^ s)
+  | Error `Cancelled -> print_endline "cancelled"
+  | Error (`User_error msgs) -> List.iter msgs ~f:print_endline
+;;
+
+let%expect_test "remote recovers after build cancellation" =
+  let dir = Temp.create Dir ~prefix:"git-repo-cancel-" ~suffix:"" in
+  let rev_store = run (fun () -> Rev_store.get) in
+  let head = run (fun () -> create_repo_at dir) in
+  let remote =
+    Rev_store.remote
+      rev_store
+      ~loc:Loc.none
+      ~url:(Path.to_string dir |> OpamUrl.parse |> OpamUrl.to_string)
+  in
+  let check () =
+    let+ branch = Rev_store.Remote.default_branch remote in
+    match branch with
+    | Some obj
+      when String.equal (Rev_store.Object.to_hex (obj :> Rev_store.Object.t)) head ->
+      "matched head"
+    | _ -> "unexpected"
+  in
+  run (fun () ->
+    let* r1 = run_in_build ~cancelled:true check in
+    print_outcome r1;
+    Memo.reset Memo.Invalidation.empty;
+    let+ r2 = run_in_build ~cancelled:false check in
+    print_outcome r2);
+  [%expect
+    {|
+    cancelled
+    cancelled
+    |}]
+;;
+
+let%expect_test "load_or_create cleans up directory on cancellation" =
+  let parent = Temp.create Dir ~prefix:"rev-store-cancel-" ~suffix:"" in
+  let dir = Path.relative parent "git-repo" in
+  let load () =
+    let+ (_ : Rev_store.t) = Rev_store.For_tests.load_or_create ~dir in
+    "loaded"
+  in
+  run (fun () ->
+    let* r1 = run_in_build ~cancelled:true load in
+    print_outcome r1;
+    Memo.reset Memo.Invalidation.empty;
+    let+ r2 = run_in_build ~cancelled:false load in
+    print_outcome r2);
+  [%expect
+    {|
+    cancelled
+    Error: The folder at the revision store location is not a valid bare git
+    repository.
+    |}]
 ;;

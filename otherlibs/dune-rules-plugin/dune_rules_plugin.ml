@@ -1,6 +1,49 @@
 module Rpc = Dune_rpc.Private
 module Protocol = Rpc.Rule_plugin
-module Sexp = Protocol.Sexp
+
+module Sexp = struct
+  include Protocol.Sexp
+
+  let list xs = List xs
+  let quoted s = Quoted_string s
+
+  let var name =
+    if String.equal name "" then invalid_arg "Sexp.var: empty variable name";
+    Template
+      { Template.quoted = false
+      ; parts = [ Pform { Template.Pform.loc = Protocol.Loc.none; name; payload = None } ]
+      ; loc = Protocol.Loc.none
+      }
+  ;;
+
+  let macro name payload =
+    if String.equal name "" then invalid_arg "Sexp.macro: empty macro name";
+    if String.equal payload "" then invalid_arg "Sexp.macro: empty macro payload";
+    Template
+      { Template.quoted = false
+      ; parts =
+          [ Pform
+              { Template.Pform.loc = Protocol.Loc.none
+              ; name
+              ; payload = Some (Template.Pform.Payload.of_string payload)
+              }
+          ]
+      ; loc = Protocol.Loc.none
+      }
+  ;;
+
+  let parse ~mode str =
+    match Parser.parse_string ~fname:"<plugin>" ~mode str with
+    | res -> res
+    | exception exn ->
+      (match Protocol.user_error_of_exn exn with
+       | Some msg -> invalid_arg (Protocol.user_message_to_string msg)
+       | None -> raise exn)
+  ;;
+
+  let parse_single str = parse ~mode:Single str |> Ast.remove_locs
+  let parse_many str = parse ~mode:Many str |> List.map Ast.remove_locs
+end
 
 module Make
     (Fiber : Rpc.Fiber)

@@ -46,54 +46,101 @@ module V1 = struct
 
     let read (i, _) =
       let open Csexp.Parser in
-      let lexer = Lexer.create () in
       let eoi stack =
         match stack with
-        | Stack.Empty ->
-          Lexer.feed_eoi lexer;
-          Lwt.return_none
+        | Stack.Empty -> Lwt.return_none
         | _ -> Lwt.fail (Parse_error premature_end_of_input)
       in
       let read_from (da : Lwt_io.direct_access) =
-        let rec loop stack =
-          if da.da_ptr < da.da_max
+        let buf = da.da_buffer in
+        let rec loop stack ptr max =
+          if ptr < max
           then (
-            let c = Lwt_bytes.unsafe_get da.da_buffer da.da_ptr in
-            da.da_ptr <- da.da_ptr + 1;
-            match Lexer.feed lexer c with
-            | Await -> loop stack
-            | (Lparen | Rparen) as token ->
-              (match Stack.add_token token stack with
-               | Sexp (sexp, Empty) -> Lwt.return_some sexp
-               | stack -> loop stack)
-            | Atom count ->
-              let bytes = Bytes.create count in
-              read_atom stack bytes 0 count)
-          else
-            let* n = da.da_perform () in
-            if n = 0 then eoi stack else loop stack
-        and read_atom stack bytes pos remaining =
-          if remaining = 0
-          then (
-            let atom = Bytes.unsafe_to_string bytes in
-            match Stack.add_atom atom stack with
-            | Sexp (sexp, Empty) -> Lwt.return_some sexp
-            | stack -> loop stack)
+            match Lwt_bytes.unsafe_get buf ptr with
+            | '(' -> loop (Stack.open_paren stack) (ptr + 1) max
+            | ')' ->
+              let ptr = ptr + 1 in
+              (match Stack.close_paren stack with
+               | Sexp (sexp, Empty) ->
+                 da.da_ptr <- ptr;
+                 Lwt.return_some sexp
+               | stack -> loop stack ptr max)
+            | '0' .. '9' as c -> scan_len stack (ptr + 1) max (Char.code c - Char.code '0')
+            | _ ->
+              da.da_ptr <- ptr;
+              Lwt.fail (Parse_error "invalid character"))
           else (
-            let avail = da.da_max - da.da_ptr in
-            if avail > 0
+            da.da_ptr <- ptr;
+            let* n = da.da_perform () in
+            if n = 0 then eoi stack else loop stack da.da_ptr da.da_max)
+        and scan_len stack ptr max len =
+          if ptr < max
+          then (
+            match Lwt_bytes.unsafe_get buf ptr with
+            | ':' -> finish_atom stack (ptr + 1) max len
+            | '0' .. '9' as c ->
+              let len' = (len * 10) + (Char.code c - Char.code '0') in
+              if len' > Sys.max_string_length
+              then (
+                da.da_ptr <- ptr;
+                Lwt.fail (Parse_error "atom too big to represent"))
+              else scan_len stack (ptr + 1) max len'
+            | _ ->
+              da.da_ptr <- ptr;
+              Lwt.fail (Parse_error "invalid character while parsing atom length"))
+          else (
+            da.da_ptr <- ptr;
+            let* n = da.da_perform () in
+            if n = 0
+            then Lwt.fail (Parse_error premature_end_of_input)
+            else scan_len stack da.da_ptr da.da_max len)
+        and finish_atom stack ptr max count =
+          let avail = max - ptr in
+          if avail >= count
+          then (
+            let atom =
+              if count = 0
+              then ""
+              else (
+                let bytes = Bytes.create count in
+                Lwt_bytes.blit_to_bytes buf ptr bytes 0 count;
+                Bytes.unsafe_to_string bytes)
+            in
+            let ptr = ptr + count in
+            match Stack.add_atom atom stack with
+            | Sexp (sexp, Empty) ->
+              da.da_ptr <- ptr;
+              Lwt.return_some sexp
+            | stack -> loop stack ptr max)
+          else (
+            let bytes = Bytes.create count in
+            if avail > 0 then Lwt_bytes.blit_to_bytes buf ptr bytes 0 avail;
+            da.da_ptr <- max;
+            read_atom_slow stack bytes avail (count - avail))
+        and read_atom_slow stack bytes pos remaining =
+          let* n = da.da_perform () in
+          if n = 0
+          then Lwt.fail (Parse_error premature_end_of_input)
+          else (
+            let ptr = da.da_ptr in
+            let max = da.da_max in
+            let len = Int.min (max - ptr) remaining in
+            Lwt_bytes.blit_to_bytes buf ptr bytes pos len;
+            let ptr = ptr + len in
+            let remaining = remaining - len in
+            if remaining = 0
             then (
-              let len = Int.min avail remaining in
-              Lwt_bytes.blit_to_bytes da.da_buffer da.da_ptr bytes pos len;
-              da.da_ptr <- da.da_ptr + len;
-              read_atom stack bytes (pos + len) (remaining - len))
-            else
-              let* n = da.da_perform () in
-              if n = 0
-              then Lwt.fail (Parse_error premature_end_of_input)
-              else read_atom stack bytes pos remaining)
+              let atom = Bytes.unsafe_to_string bytes in
+              match Stack.add_atom atom stack with
+              | Sexp (sexp, Empty) ->
+                da.da_ptr <- ptr;
+                Lwt.return_some sexp
+              | stack -> loop stack ptr max)
+            else (
+              da.da_ptr <- ptr;
+              read_atom_slow stack bytes (pos + len) remaining))
         in
-        loop Stack.Empty
+        loop Stack.Empty da.da_ptr da.da_max
       in
       Lwt.catch
         (fun () -> Lwt_io.direct_access i read_from)

@@ -1125,14 +1125,146 @@ let%expect_test "Channel.read treats premature eof and top-level atoms cleanly" 
     (let* r1 = test_wire "10:abc" in
      let* r2 = test_wire "(3:foo" in
      let* r3 = test_wire "4:abcd" in
+     let* r4 = test_wire "12" in
+     let* r5 = test_wire "12x" in
+     let* r6 = test_wire "999999999999999999999999999999:a" in
+     let* r7 = test_wire ")" in
      printfn "truncated atom: %s" r1;
      printfn "truncated list: %s" r2;
      printfn "top-level atom: %s" r3;
+     printfn "truncated length: %s" r4;
+     printfn "invalid length char: %s" r5;
+     printfn "overflow length: %s" r6;
+     printfn "unmatched rparen: %s" r7;
      Lwt.return_unit);
   [%expect
     {|
     truncated atom: Connection_dead
     truncated list: Connection_dead
     top-level atom: Invalid_session { message = "Unexpected atom"; payload = [] }
+    truncated length: Connection_dead
+    invalid length char: Connection_dead
+    overflow length: Connection_dead
+    unmatched rparen: Connection_dead
     |}]
+;;
+
+let%expect_test "Channel.read handles 1-byte buffer refills mid-length and mid-atom" =
+  let module Rpc = Dune_rpc.Private in
+  let module Canonical = Csexp.Make (Stdune.Sexp) in
+  let read_packet ic =
+    let open Canonical.Parser in
+    let lexer = Lexer.create () in
+    let rec loop stack =
+      let* c = Lwt_io.read_char_opt ic in
+      match c with
+      | None -> Lwt.return_none
+      | Some c ->
+        (match Lexer.feed lexer c with
+         | Await -> loop stack
+         | (Lparen | Rparen) as tok ->
+           (match Stack.add_token tok stack with
+            | Sexp (sexp, Empty) ->
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
+               | Ok pkt -> Lwt.return_some pkt
+               | Error err ->
+                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
+            | stack -> loop stack)
+         | Atom n ->
+           let bytes = Bytes.create n in
+           let* () = Lwt_io.read_into_exactly ic bytes 0 n in
+           (match Stack.add_atom (Bytes.unsafe_to_string bytes) stack with
+            | Sexp (sexp, Empty) ->
+              (match Stdune.Conv.of_sexp Rpc.Packet.sexp sexp with
+               | Ok pkt -> Lwt.return_some pkt
+               | Error err ->
+                 Code_error.raise "invalid packet" [ "err", Stdune.Conv.dyn_of_error err ])
+            | stack -> loop stack))
+    in
+    loop Stack.Empty
+  in
+  let encode_response id payload =
+    let pkt = Rpc.Packet.Response (id, Ok payload) in
+    Canonical.to_string (Stdune.Conv.to_sexp Rpc.Packet.sexp pkt)
+  in
+  let payload = String.make 123 'z' in
+  Lwt_main.run
+    (let fd1, fd2 = Lwt_unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+     let s_ic = Lwt_io.of_fd ~mode:Input fd1 in
+     let s_oc = Lwt_io.of_fd ~mode:Output ~close:(fun () -> Lwt.return_unit) fd1 in
+     let c_ic =
+       Lwt_io.make
+         ~mode:Input
+         ~buffer:(Lwt_bytes.create 16)
+         ~close:(fun () -> Lwt_unix.close fd2)
+         (fun buf dst _len -> Lwt_bytes.read fd2 buf dst 1)
+     in
+     let c_oc = Lwt_io.of_fd ~mode:Output ~close:(fun () -> Lwt.return_unit) fd2 in
+     let server_loop =
+       let* init_pkt = read_packet s_ic in
+       let init_id =
+         match init_pkt with
+         | Some (Rpc.Packet.Request (id, _)) -> id
+         | _ -> assert false
+       in
+       let* () =
+         Lwt_io.write
+           s_oc
+           (encode_response
+              init_id
+              (Rpc.Initialize.Response.to_response (Rpc.Initialize.Response.create ())))
+       in
+       let* () = Lwt_io.flush s_oc in
+       let* menu_pkt = read_packet s_ic in
+       let menu_id =
+         match menu_pkt with
+         | Some (Rpc.Packet.Request (id, _)) -> id
+         | _ -> assert false
+       in
+       let menu_resp =
+         Stdune.Conv.to_sexp
+           Rpc.Version_negotiation.Response.sexp
+           (Rpc.Version_negotiation.Response.create
+              [ Rpc.Procedures.Public.format_dune_file.decl.method_, 1 ])
+       in
+       let* () = Lwt_io.write s_oc (encode_response menu_id menu_resp) in
+       let* () = Lwt_io.flush s_oc in
+       let* req_pkt = read_packet s_ic in
+       let req_id =
+         match req_pkt with
+         | Some (Rpc.Packet.Request (id, _)) -> id
+         | _ -> assert false
+       in
+       let* () = Lwt_io.write s_oc (encode_response req_id (Stdune.Sexp.Atom payload)) in
+       let* () = Lwt_io.flush s_oc in
+       Lwt_io.close s_ic
+     in
+     let initialize =
+       Request.Initialize.create ~id:(Request.Id.make (Csexp.Atom "one-byte"))
+     in
+     let client_loop =
+       Client.connect (c_ic, c_oc) initialize ~f:(fun client ->
+         let* fmt = Client.Versioned.prepare_request client Request.format_dune_file in
+         let fmt =
+           match fmt with
+           | Ok r -> r
+           | Error e -> raise (Version_error.E e)
+         in
+         let* res =
+           Client.request
+             client
+             fmt
+             (Dune_rpc.V1.Path.relative Dune_rpc.V1.Path.dune_root "dune", `Contents "")
+         in
+         match res with
+         | Ok actual ->
+           printfn
+             "len=%d matches=%b"
+             (String.length actual)
+             (String.equal actual payload);
+           Lwt.return_unit
+         | Error e -> raise (Response.Error.E e))
+     in
+     Lwt.join [ server_loop; client_loop ]);
+  [%expect {| len=123 matches=true |}]
 ;;

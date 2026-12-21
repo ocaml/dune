@@ -50,34 +50,17 @@ let expander_for_artifacts ~context ~root_expander ~get_node ~dir =
 
 let expander t ~dir = t.get_expander dir
 
-let get_env_stanza ~dir =
-  Dune_load.stanzas_in_dir dir
-  >>= (function
-   | None -> Memo.return None
-   | Some dune_file ->
-     Dune_file.find_stanzas dune_file Dune_env.key
-     >>| (function
-      | [] -> None
-      | [ x ] -> Some x
-      | _ :: _ -> assert false))
-  >>| Option.value ~default:Dune_env.empty
-;;
-
 let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_node dir =
   let inherit_from =
     Memo.lazy_ ~name:"inherited-environment-node" (fun () ->
-      let* scope_root = Dune_load.find_project ~dir >>| Dune_project.root in
-      if Path.Source.equal (Path.Build.drop_build_context_exn dir) scope_root
-      then Memo.Lazy.force default_env
-      else (
-        match Path.Build.parent dir with
-        | Some parent -> get_node parent
-        | None ->
-          Code_error.raise
-            "Super_context.Env.get called on invalid directory"
-            [ "dir", Path.Build.to_dyn dir ]))
+      Env_stanza_db.parent_or_project_root ~dir
+      >>= function
+      | `Project_root _ -> Memo.Lazy.force default_env
+      | `Parent parent -> get_node parent)
   in
-  let+ config_stanza = get_env_stanza ~dir in
+  let+ config_stanza =
+    Env_stanza_db.in_dir ~dir >>| Option.value ~default:Dune_env.empty
+  in
   let expander =
     Memo.lazy_ ~name:"expander-for-artifacts" (fun () ->
       expander_for_artifacts ~context ~root_expander ~get_node ~dir)

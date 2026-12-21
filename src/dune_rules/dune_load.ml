@@ -111,12 +111,36 @@ let load () =
         in
         let acc_packages =
           Package.Name.Map.union acc_packages packages ~f:(fun name (a, _) (b, _) ->
+            let loc_a = Package.loc a in
+            let loc_b = Package.loc b in
+            let compound =
+              let msg =
+                Pp.textf
+                  "The package %S is defined more than once."
+                  (Package.Name.to_string name)
+              in
+              match Loc.is_none loc_a, Loc.is_none loc_b with
+              | false, false ->
+                Compound_user_error.duplicate ~main_loc:loc_a ~previous_loc:loc_b msg
+              | false, true ->
+                [ Compound_user_error.make
+                    ~main:(User_message.make ~loc:loc_a [ msg ])
+                    ~related:[]
+                ]
+              | true, false ->
+                [ Compound_user_error.make
+                    ~main:(User_message.make ~loc:loc_b [ msg ])
+                    ~related:[]
+                ]
+              | true, true -> []
+            in
             User_error.raise
+              ~compound
               [ Pp.textf
                   "The package %S is defined more than once:"
                   (Package.Name.to_string name)
-              ; Pp.textf "- %s" (Loc.to_file_colon_line (Package.loc a))
-              ; Pp.textf "- %s" (Loc.to_file_colon_line (Package.loc b))
+              ; Pp.textf "- %s" (Loc.to_file_colon_line loc_a)
+              ; Pp.textf "- %s" (Loc.to_file_colon_line loc_b)
               ])
         in
         acc_packages, vendored)

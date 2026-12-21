@@ -446,21 +446,16 @@ let write_file_atomic ~perm ~path ~data =
     Fd.close fd;
     res
   | None ->
-    (match Temp.String_path.temp_file_fd ~perm ~dir ~prefix:".#dune" ~suffix:"tmp" () with
-     | exception exn -> Error exn
-     | temp_path, fd ->
-       let res = Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data in
-       Fd.close fd;
-       (match res with
-        | Error _ as err ->
-          Fpath.unlink_no_err temp_path;
-          err
-        | Ok () ->
-          (match Fpath.rename_exn temp_path path with
-           | () -> Ok ()
-           | exception exn ->
-             Fpath.unlink_no_err temp_path;
-             Error exn)))
+    (match
+       with_named_atomic_temp_file ~perm ~dir path ~f:(fun fd ->
+         let res = Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data in
+         Fd.close fd;
+         match res with
+         | Ok () -> ()
+         | Error exn -> Exn.reraise exn)
+     with
+     | () -> Ok ()
+     | exception exn -> Error exn)
 ;;
 
 let with_file_out_atomic ~binary ~perm path ~f =

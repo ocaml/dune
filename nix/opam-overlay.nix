@@ -29,29 +29,12 @@ let
   extractBlock =
     startMarker: lines:
     let
-      go =
-        state: lines:
-        if lines == [ ] then
-          state.result
-        else
-          let
-            line = builtins.head lines;
-            rest = builtins.tail lines;
-          in
-          if state.inBlock then
-            if lib.hasPrefix "]" line || lib.hasPrefix "}" line then
-              state.result
-            else
-              go (state // { result = state.result ++ [ line ]; }) rest
-          else if lib.hasInfix startMarker line then
-            go (state // { inBlock = true; }) rest
-          else
-            go state rest;
+      start = lib.lists.findFirstIndex (lib.hasInfix startMarker) null lines;
+      rest = lib.drop (start + 1) lines;
+      closes = line: lib.hasPrefix "]" line || lib.hasPrefix "}" line;
     in
-    go {
-      inBlock = false;
-      result = [ ];
-    } lines;
+    if start == null then [ ] else
+    lib.take (lib.lists.findFirstIndex closes (builtins.length rest) rest) rest;
 
   readOpamLines =
     pkgName: version:
@@ -135,14 +118,13 @@ let
       urlBlock = extractBlock "url {" (readOpamLines pkgName version);
       urlLine = lib.findFirst (l: lib.hasInfix "https://" l || lib.hasInfix "http://" l) null urlBlock;
       url = extractQuoted urlLine;
-      sha256Line = lib.findFirst (l: lib.hasInfix "sha256=" l) null urlBlock;
-      sha512Line = lib.findFirst (l: lib.hasInfix "sha512=" l) null urlBlock;
-      sha256raw = extractQuoted sha256Line;
-      sha512raw = extractQuoted sha512Line;
-      hash =
-        if sha256raw != null then "sha256:${lib.removePrefix "sha256=" sha256raw}"
-        else if sha512raw != null then "sha512:${lib.removePrefix "sha512=" sha512raw}"
-        else null;
+      checksum = algorithm:
+        let
+          prefix = "${algorithm}=";
+          value = extractQuoted (lib.findFirst (lib.hasInfix prefix) null urlBlock);
+        in
+        if value == null then null else "${algorithm}:${lib.removePrefix prefix value}";
+      hash = lib.findFirst (h: h != null) null (map checksum [ "sha256" "sha512" ]);
     in
     if url != null && hash != null then pkgs.fetchurl { inherit url hash; } else null;
 
@@ -160,11 +142,12 @@ let
         && !(lib.hasInfix "with-dev-setup" l);
       isBuildDep = l:
         lib.hasInfix "{build}" l || lib.hasInfix "{build " l || lib.hasInfix "{build&" l;
-      allDepLines = builtins.filter isDepLine depsBlock;
+      deps = builtins.partition isBuildDep (builtins.filter isDepLine depsBlock);
+      names = lines: builtins.filter (x: x != null) (map extractDepName lines);
     in
     {
-      buildDeps = builtins.filter (x: x != null) (map extractDepName (builtins.filter isBuildDep allDepLines));
-      runtimeDeps = builtins.filter (x: x != null) (map extractDepName (builtins.filter (l: !isBuildDep l) allDepLines));
+      buildDeps = names deps.right;
+      runtimeDeps = names deps.wrong;
     };
 
   # --- Discovery ---

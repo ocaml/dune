@@ -46,23 +46,23 @@ Rule plugin failures, recursive expansion, and gated process lifecycle.
   >       signal ".exiting";
   >       wait_for ".release-exit"));
   >   Lwt_main.run (run (Lwt.wrap1 (function
-  >     | [Sexp.Atom (A "error")] ->
+  >     | [Sexp.Ast.Atom (_, A "error")] ->
   >       prerr_endline "plugin stderr: callback failed";
   >       failwith "invalid plugin input"
-  >     | [Sexp.Atom (A "crash")] ->
+  >     | [Sexp.Ast.Atom (_, A "crash")] ->
   >       prerr_endline "plugin stderr: exiting with code 1";
   >       exit 1
-  >     | [Sexp.Atom (A "exit")] -> exit 0
-  >     | [Sexp.Atom (A "pid")] ->
+  >     | [Sexp.Ast.Atom (_, A "exit")] -> exit 0
+  >     | [Sexp.Ast.Atom (_, A "pid")] ->
   >       Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ ->
   >         signal ".terminated";
   >         exit 0));
   >       rule "pid" (Printf.sprintf "%d\n" (Unix.getpid ()))
-  >     | [Sexp.Atom (A "block"); Atom (A target)] ->
+  >     | [Sexp.Ast.Atom (_, A "block"); Atom (_, A target)] ->
   >       signal ".blocked";
   >       wait_for ".release-request";
   >       rule target "stale response\n"
-  >     | [Sexp.Atom (A "recurse"); Atom (A depth); Atom (A target)] ->
+  >     | [Sexp.Ast.Atom (_, A "recurse"); Atom (_, A depth); Atom (_, A target)] ->
   >       let depth = int_of_string depth in
   >       if depth = 0 then rule target "recursive expansion works\n"
   >       else

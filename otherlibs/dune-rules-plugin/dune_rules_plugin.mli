@@ -1,6 +1,8 @@
 [@@@alert unstable "The API of this library is not stable and may change without notice."]
 [@@@alert "-unstable"]
 
+module Loc = Dune_rpc.Private.Rule_plugin.Loc
+
 module Sexp : sig
   include module type of Dune_rpc.Private.Rule_plugin.Sexp
 
@@ -35,9 +37,9 @@ module Make
       event loop. Dune provides the client identity in the plugin process's
       environment.
 
-      The callback receives the arguments of a [(plugin.NAME ...)] invocation
-      and returns the stanzas that should replace it. Invocations in the same
-      [dune] file are processed in source order; requests from different
-      directories may arrive concurrently. *)
-  val run : Chan.t -> f:(Sexp.t list -> Sexp.t list Fiber.t) -> unit Fiber.t
+      The callback receives the located arguments of a [(plugin.NAME ...)]
+      invocation and returns the stanzas that should replace it. Invocations in
+      the same [dune] file are processed in source order; requests from
+      different directories may arrive concurrently. *)
+  val run : Chan.t -> f:(Sexp.Ast.t list -> Sexp.t list Fiber.t) -> unit Fiber.t
 end

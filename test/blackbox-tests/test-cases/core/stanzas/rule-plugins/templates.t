@@ -33,25 +33,37 @@ lists, and quoted and unquoted templates with and without payloads.
 
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
+  > let check_loc label loc =
+  >   let got = Loc.to_file_colon_line loc in
+  >   if got <> "use/dune:2" then
+  >     failwith (Printf.sprintf "unexpected loc for %s: %s" label got)
   > let () =
   >   Lwt_main.run (run (Lwt.wrap1 (function
-  >     | Sexp.Atom (A "atom")
-  >       :: Quoted_string "quoted"
+  >     | Sexp.Ast.Atom (atom_loc, A "atom")
+  >       :: Quoted_string (quoted_loc, "quoted")
   >       :: Template
-  >            { quoted = false
-  >            ; parts = [ Pform { name = "profile"; payload = None; _ } ]
-  >            ; _
+  >            { loc = t1_loc
+  >            ; quoted = false
+  >            ; parts = [ Pform { loc = p1_loc; name = "profile"; payload = None } ]
   >            }
   >       :: Template
-  >            { quoted = true
+  >            { loc = t2_loc
+  >            ; quoted = true
   >            ; parts =
   >                [ Text "prefix-"
-  >                ; Pform { name = "dep"; payload = Some payload; _ }
+  >                ; Pform { loc = p2_loc; name = "dep"; payload = Some payload }
   >                ]
-  >            ; _
   >            }
-  >       :: List [] :: stanzas
-  >       when Sexp.Template.Pform.Payload.to_string payload = "input" -> stanzas
+  >       :: List (list_loc, []) :: stanzas
+  >       when Sexp.Template.Pform.Payload.to_string payload = "input" ->
+  >       check_loc "atom" atom_loc;
+  >       check_loc "quoted" quoted_loc;
+  >       check_loc "template1" t1_loc;
+  >       check_loc "pform1" p1_loc;
+  >       check_loc "template2" t2_loc;
+  >       check_loc "pform2" p2_loc;
+  >       check_loc "list" list_loc;
+  >       List.map Sexp.Ast.remove_locs stanzas
   >     | _ -> failwith "unexpected invocation arguments")))
   > EOF
   $ cat > use/dune <<'EOF'
@@ -91,7 +103,7 @@ and syntax errors in `parse_single` / `parse_many` report as plugin failures.
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
   > let load_rules = function
-  >   | [ Sexp.Atom (A "helpers") ] ->
+  >   | [ Sexp.Ast.Atom (_, A "helpers") ] ->
   >     let open Sexp in
   >     [ list
   >         [ atom "rule"
@@ -112,7 +124,7 @@ and syntax errors in `parse_single` / `parse_many` report as plugin failures.
   >             ]
   >         ]
   >     ]
-  >   | [ Sexp.Atom (A "bad-parse") ] -> Sexp.parse_many "(rule (unclosed"
+  >   | [ Sexp.Ast.Atom (_, A "bad-parse") ] -> Sexp.parse_many "(rule (unclosed"
   >   | _ -> []
   > let () = Lwt_main.run (run (Lwt.wrap1 load_rules))
   > EOF

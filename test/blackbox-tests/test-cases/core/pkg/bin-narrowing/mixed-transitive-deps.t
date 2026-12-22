@@ -56,12 +56,8 @@ workspace -> lockdir edge is narrowed like any other: only the packages [p]
 lists are searched.
 
 [p] (workspace) -> [q] (lockdir) -> [r] (workspace). Now the [q] -> [r] edge is
-a lockdir package depending on a workspace package. This is a lock-VALIDATION
-restriction, not a narrowing case: it is rejected before any binary resolution
-runs, so narrowing does not change it -- it flips only when the in-out work
-lifts the restriction (see [../lockdir-workspace-deps/basic.t] for the bare
-rejection). Even then, [p] would only resolve [r-tool] if it listed [r]
-directly.
+a lockdir package depending on a workspace package. Even though [q] can depend
+on workspace package [r], [p] only resolves [r-tool] if it lists [r] directly.
 
   $ rm -rf p q r dune.lock
   $ dune clean

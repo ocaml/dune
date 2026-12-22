@@ -30,7 +30,7 @@ extend OCAMLPATH and PATH in its build action. Updating those variables with
   >   (system "\| echo "ocamlpath_first=${OCAMLPATH%%:*}"
   >           "\| rest=${OCAMLPATH#*:}
   >           "\| echo "has_myws_meta=$(test -f "${rest%%:*}/myws/META" && echo yes || echo no)"
-  >           "\| case ":$PATH:" in *:/extra/bin:*) echo "has_extra_bin=yes" ;; *) echo "has_extra_bin=no" ;; esac
+  >           "\| echo "$PATH" | tr ':' '\n' | grep -E '^(/extra/bin|.*/.packages/.*/bin)$' | head -n 2 | sed 's|.*/.packages/.*/bin|ws-layout-bin|'
   >           "\| ws-tool 2>/dev/null || echo "ws-tool missing"
   >   )))
   > EOF
@@ -38,5 +38,6 @@ extend OCAMLPATH and PATH in its build action. Updating those variables with
   $ build_pkg mylock
   ocamlpath_first=/extra/lib
   has_myws_meta=yes
-  has_extra_bin=yes
+  /extra/bin
+  ws-layout-bin
   from ws-tool

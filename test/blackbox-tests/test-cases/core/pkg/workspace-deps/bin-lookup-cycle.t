@@ -79,3 +79,48 @@ in `ws/` looks up a binary such as `sh`:
   $ dune build _build/_private/default/.pkg/logs/target
   $ cat _build/_private/default/.pkg/logs/target/share/logs/data
   scoped-ws-data
+
+4. Transitive `top -> logs -> ws` is also excluded from unscoped binary
+lookup, while a self-contained sibling locked package `sibling` remains
+discoverable via unscoped `%{bin-available:...}`:
+
+  $ cd ..
+  $ mkdir transitive_case
+  $ cd transitive_case
+  $ make_dune_project 3.26
+  $ cat >> dune-project <<EOF
+  > (package (name ws))
+  > EOF
+  $ cat > dune <<'EOF'
+  > (rule
+  >  (target data)
+  >  (action (with-stdout-to %{target} (run sh -c "echo ws-data"))))
+  > (install (package ws) (section share) (files data))
+  > (rule
+  >  (target probe)
+  >  (action
+  >   (with-stdout-to %{target}
+  >    (echo "sibling=%{bin-available:sibling-tool} top=%{bin-available:top-tool}\n"))))
+  > EOF
+  $ make_lockdir
+  $ make_lockpkg sibling <<'EOF'
+  > (version 1)
+  > (build
+  >  (progn
+  >   (system "printf '#!/bin/sh\necho sibling\n' > sibling-tool && chmod +x sibling-tool")
+  >   (system "echo 'bin: [ \"sibling-tool\" ]' > sibling.install")))
+  > EOF
+  $ make_lockpkg logs <<'EOF'
+  > (version 1)
+  > (depends ws)
+  > EOF
+  $ make_lockpkg top <<'EOF'
+  > (version 1)
+  > (depends logs)
+  > (build
+  >  (progn
+  >   (system "printf '#!/bin/sh\necho top\n' > top-tool && chmod +x top-tool")
+  >   (system "echo 'bin: [ \"top-tool\" ]' > top.install")))
+  > EOF
+  $ dune build probe && cat _build/default/probe
+  sibling=true top=false

@@ -70,9 +70,6 @@ install-ocamlformat:
 dev-deps:
 	opam install -y . --deps-only --with-dev-setup
 
-.PHONY: dev-deps-sans-melange
-dev-deps-sans-melange: dev-deps
-
 .PHONY: dev-switch
 dev-switch:
 	opam update
@@ -170,9 +167,6 @@ fmt-preview: $(BIN)
 promote: $(BIN)
 	@$(BIN) promote
 
-.PHONY: accept-corrections
-accept-corrections: promote
-
 .PHONY: clean
 clean:
 	rm -rf _boot _build
@@ -188,9 +182,6 @@ doc:
 # livedoc-deps: you may need to [pip3 install sphinx-autobuild] and [pip3 install -r doc/requirements.txt]
 livedoc:
 	cd doc && sphinx-autobuild . _build --port 8888 -q --re-ignore '\.#.*'
-
-update-jbuilds: $(BIN)
-	$(BIN) build @doc/runtest --auto-promote
 
 # If the first argument is "run"...
 ifeq (dune,$(firstword $(MAKECMDGOALS)))

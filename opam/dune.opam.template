@@ -9,27 +9,44 @@ depends: [
   ("ocaml" {>= "4.14"} | ("ocaml" {>= "4.02" & < "4.14~~"} & "ocamlfind-secondary" & "ocaml-secondary-compiler" {>= "4.14"}))
   "base-unix"
   "base-threads"
-  "lwd" { with-dev-setup & >= "0.5" }
-  "lwt" { with-dev-setup & >= "5.6.0" & os != "win32" }
-  "nottui" { with-dev-setup & >= "0.5" & os != "win32" }
-  "notty-community" { with-dev-setup & >= "0.2.4" & os != "win32" }
-  "cinaps" { with-dev-setup }
-  "csexp" { with-dev-setup & >= "1.5.0" }
-  "js_of_ocaml" { with-dev-setup & >= "6.4" & os != "win32" }
-  "js_of_ocaml-compiler" { with-dev-setup & >= "6.4" & os != "win32" }
-  "mdx" { with-dev-setup & >= "2.3.0" & os != "win32" }
-  "menhir" { with-dev-setup & os != "win32" }
-  "ocamlfind" { with-dev-setup & os != "win32" }
-  "odoc" { with-dev-setup & >= "3.2.0" & os != "win32" }
-  "ppx_expect" { with-dev-setup & >= "v0.17" & os != "win32" }
-  "ppx_optcomp" {with-dev-setup}
-  "spawn" { with-dev-setup }
-  "ppx_inline_test" { with-dev-setup & os != "win32" }
-  "ppxlib" { with-dev-setup & >= "0.37.0" & os != "win32" }
-  "ctypes" { with-dev-setup & os != "win32" }
-  "utop" { with-dev-setup & >= "2.6.0" & os != "win32" }
-  "melange" { with-dev-setup & >= "7.0.0" & os != "win32" }
-  # the rev store negotiation test launches a git daemon, needs it to be
-  # installed on some distributions
-  "conf-git-daemon" { with-test }
+  # Packages built with Dune must not be prerequisites of the bootstrap.
+  # All platforms, including the Windows test subset.
+  "pp" {with-dev-setup & post & >= "2.0.0"}
+  "ppx_expect" {with-dev-setup & post & >= "v0.17"}
+  "ppx_optcomp" {with-dev-setup & post}
+  "re" {with-dev-setup & post & >= "1.10.0"}
+  # Remaining core tests.
+  "base" {with-dev-setup & post & os != "win32"}
+  "conf-bash" {with-dev-setup & os != "win32"}
+  "conf-diffutils" {with-dev-setup & os != "win32"}
+  "conf-git" {with-dev-setup & os != "win32"}
+  "conf-git-daemon" {with-test | (with-dev-setup & os != "win32")}
+  "conf-jq" {with-dev-setup & os != "win32"}
+  "conf-pkg-config" {with-dev-setup & os != "win32"}
+  "conf-timeout" {with-dev-setup & os != "win32"}
+  "conf-which" {with-dev-setup & os != "win32"}
+  "csexp" {with-dev-setup & post & os != "win32" & >= "1.5.0"}
+  "lwt" {with-dev-setup & post & os != "win32" & >= "5.6.0"}
+  "ocamlfind" {with-dev-setup & os != "win32"}
+  "ocamlformat" {with-dev-setup & post & os != "win32" & = "0.30.0"}
+  "ppx_inline_test" {with-dev-setup & post & os != "win32"}
+  "ppx_quick_test" {with-dev-setup & post & os != "win32"}
+  "ppxlib" {with-dev-setup & post & os != "win32" & >= "0.37.0"}
+  "stdio" {with-dev-setup & post & os != "win32"}
+  # Integration tests and benchmarks.
+  "cinaps" {with-dev-setup & post & os = "linux"}
+  "core_bench" {with-dev-setup & post & os = "linux"}
+  "ctypes" {with-dev-setup & post & os = "linux"}
+  "integers" {with-dev-setup & post & os = "linux"}
+  "js_of_ocaml" {with-dev-setup & post & os = "linux" & >= "6.4"}
+  "js_of_ocaml-compiler" {with-dev-setup & post & os = "linux" & >= "6.4"}
+  "lwd" {with-dev-setup & post & os = "linux" & >= "0.5"}
+  "mdx" {with-dev-setup & post & os = "linux" & >= "2.3.0"}
+  "melange" {with-dev-setup & post & os = "linux" & >= "7.0.0"}
+  "menhir" {with-dev-setup & post & os = "linux"}
+  "nottui" {with-dev-setup & post & os = "linux" & >= "0.5"}
+  "notty-community" {with-dev-setup & post & os = "linux" & >= "0.2.4"}
+  "odoc" {with-dev-setup & post & os = "linux" & >= "3.2.0"}
+  "ppx_bench" {with-dev-setup & post & os = "linux"}
+  "utop" {with-dev-setup & post & os = "linux" & >= "2.6.0"}
 ]

@@ -161,6 +161,11 @@ Keep duplicates visible rather than silently deduplicating either list.
   $ uniq -d "$TMPDIR/nix-shards"
   $ diff -u "$TMPDIR/runtest-shards" "$TMPDIR/nix-shards"
 
+The development dependency on OCamlFormat must match the project configuration.
+
+  $ version=$(awk -F= '$1 == "version" {print $2}' .ocamlformat)
+  $ grep '"ocamlformat"' opam/dune.opam.template | grep -Fq " = \"$version\""
+
 Every cram test is part of either @runtest-core or a shard.
 
   $ find . -name '.cram.*' -prune -o -name '*.t' -print -prune \

@@ -21,9 +21,12 @@ To create a directory-local opam switch with the dependencies necessary to build
 
 This can also be used to keep the switch updated when dependencies change.
 
-The ``Makefile`` also has a ``make dev-deps`` which will install just the
-dependencies used by tests. These are marked ``{ with-dev-setup }`` in Dune's
-opam file.
+In an existing switch, ``make dev-deps`` installs the root ``dune`` package's
+``with-dev-setup`` dependencies. These are selected for the Windows tests on
+Windows, the core tests on macOS, and core and integration tests on Linux.
+On macOS and Linux this includes the OCamlFormat version specified in
+``.ocamlformat``. You still need system programs such as ``strace`` for
+Linux core tests and Node.js for JavaScript and Melange tests.
 
 Bootstrapping
 =============

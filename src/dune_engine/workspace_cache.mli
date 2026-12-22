@@ -5,6 +5,7 @@
 open Import
 
 val mark_dirty : unit -> unit
+val is_dirty : unit -> bool
 
 module Dir_contents : sig
   type t =

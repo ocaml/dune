@@ -48,6 +48,7 @@ module Builder : sig
 
   val has_used_args : t -> bool
   val root : t -> string option
+  val ignore_workspace : t -> bool
   val set_root : t -> string -> t
   val forbid_builds : t -> t
   val default_root_is_cwd : t -> bool

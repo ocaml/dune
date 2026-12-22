@@ -356,7 +356,9 @@ module Options_implied_by_dash_p = struct
   ;;
 
   let dash_p =
-    let dash_p_implies = [ "--release"; "--pkg=disabled"; "--only-packages" ] in
+    let dash_p_implies =
+      [ "--release"; "--pkg=disabled"; "--ignore-workspace"; "--only-packages" ]
+    in
     Arg.(
       value
       & alias_opt (fun s -> dash_p_implies @ [ s ])
@@ -653,6 +655,13 @@ module Builder = struct
 
   let has_used_args t = t.has_used_args
   let root t = t.root
+
+  let ignore_workspace t =
+    match t.workspace_config.workspace_file with
+    | `Ignored_workspace -> true
+    | `Auto | `Workspace_file _ -> false
+  ;;
+
   let set_root t root = { t with root = Some root }
   let forbid_builds t = { t with allow_builds = false; no_print_directory = true }
   let default_root_is_cwd t = t.default_root_is_cwd
@@ -725,16 +734,31 @@ module Builder = struct
       in
       Arg.(value & flag & info [ "no-buffer" ] ~docs ~docv:"DIR" ~doc:(Some doc))
     and+ workspace_file =
-      let doc = "Use this specific workspace file instead of looking it up." in
-      Arg.(
-        value
-        & opt (some external_path) None
-        & info
-            [ "workspace" ]
-            ~docs
-            ~docv:"FILE"
-            ~doc:(Some doc)
-            ~env:(Cmd.Env.info ~doc "DUNE_WORKSPACE"))
+      one_of
+        (let+ workspace_file =
+           let doc = "Use this specific workspace file instead of looking it up." in
+           Arg.(
+             value
+             & opt (some external_path) None
+             & info
+                 [ "workspace" ]
+                 ~docs
+                 ~docv:"FILE"
+                 ~doc:(Some doc)
+                 ~env:(Cmd.Env.info ~doc "DUNE_WORKSPACE"))
+         in
+         match workspace_file with
+         | None -> `Auto
+         | Some path ->
+           `Workspace_file (Path.Outside_build_dir.External (Arg.Path.External.path path)))
+        (let+ ignore_workspace =
+           let doc =
+             "Ignore any workspace file, including when finding the root. This option is \
+              implied by -p."
+           in
+           Arg.(value & flag & info [ "ignore-workspace" ] ~docs ~doc:(Some doc))
+         in
+         if ignore_workspace then `Ignored_workspace else `Auto)
     and+ promote =
       one_of
         (let+ auto =
@@ -1031,9 +1055,7 @@ module Builder = struct
         { x
         ; profile
         ; instrument_with
-        ; workspace_file =
-            Option.map workspace_file ~f:(fun p ->
-              Path.Outside_build_dir.External (Arg.Path.External.path p))
+        ; workspace_file
         ; config_from_command_line
         ; config_from_config_file
         }
@@ -1408,6 +1430,7 @@ let create_root (builder : Builder.t) =
     ~from:Filename.current_dir_name
     ~default_is_cwd:builder.default_root_is_cwd
     ~specified_by_user:builder.root
+    ~ignore_workspace:(Builder.ignore_workspace builder)
     ()
 ;;
 

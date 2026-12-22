@@ -61,6 +61,7 @@ let term =
            ~from
            ~default_is_cwd:(Common.Builder.default_root_is_cwd builder)
            ~specified_by_user:(Common.Builder.root builder)
+           ~ignore_workspace:(Common.Builder.ignore_workspace builder)
            ()
        with
        | None -> Dune_lang.Syntax.greatest_supported_version_exn Dune_lang.Stanza.syntax

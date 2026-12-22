@@ -147,9 +147,12 @@ file is found, only parent ``dune-workspace`` files will be considered when
 looking for the root; however, if a `dune-project` file is found both parent
 ``dune-workspace`` and ``dune-project`` files will be considered.
 
+When ``--ignore-workspace`` is used, only ``dune-project`` files are considered
+when looking for the root.
+
 A ``dune-workspace`` file is also a configuration file. Dune will read it
-unless the ``--workspace`` command line option is used. See
-:doc:`/reference/dune-workspace/index` for the syntax of this file. The
+unless the ``--workspace`` or ``--ignore-workspace`` command line option is used.
+See :doc:`/reference/dune-workspace/index` for the syntax of this file. The
 scope of ``dune-project`` files is wider than the scope ``dune-workspace``
 files. For instance, a ``dune-project`` file may specify the name of the
 project which is a universal property of the project, while a

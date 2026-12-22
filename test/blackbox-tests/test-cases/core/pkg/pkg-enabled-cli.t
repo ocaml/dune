@@ -62,8 +62,16 @@ With the CLI option disabled
   > (package (name foo) (allow_empty))
   > EOF
 
-The '-p' option implies --pkg=disabled, and it has priority over the workspace
+The '-p' option implies --pkg=disabled
+  $ dune pkg enabled -p foo
+  [1]
+
+Since '-p' also implies --ignore-workspace, it cannot be combined with --workspace
   $ dune pkg enabled -p foo --workspace=./dune-workspace.enabled
+  Usage: dune pkg enabled [--help] [OPTION]…
+  dune: Cannot use --workspace and --ignore-workspace simultaneously
   [1]
   $ dune pkg enabled -p foo --workspace=./dune-workspace.disabled
+  Usage: dune pkg enabled [--help] [OPTION]…
+  dune: Cannot use --workspace and --ignore-workspace simultaneously
   [1]

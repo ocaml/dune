@@ -2496,6 +2496,11 @@ module Context_and_packages = struct
   let hash = Tuple.T2.hash Context_name.hash Package.Name.Selection.hash
 end
 
+let depends_on_workspace (pkg : Pkg.t) =
+  List.exists (pkg :: Pkg.deps_closure pkg) ~f:(fun (p : Pkg.t) ->
+    not (Package.Name.Set.is_empty p.workspace_deps))
+;;
+
 let lock_dir_binaries =
   Memo.create
     "lock-directory-binaries"
@@ -2507,8 +2512,14 @@ let lock_dir_binaries =
            (describe_packages packages)
            (Context_name.to_string context)))
     (fun (context, packages) ->
+       let* deps = project_deps ~packages context in
+       let deps =
+         match packages with
+         | All -> List.filter deps ~f:(fun pkg -> not (depends_on_workspace pkg))
+         | Only _ -> deps
+       in
        let+ { binaries; dep_info = _ } =
-         project_deps ~packages context >>= Action_expander.Artifacts_and_deps.of_closure
+         Action_expander.Artifacts_and_deps.of_closure deps
        in
        binaries)
 ;;

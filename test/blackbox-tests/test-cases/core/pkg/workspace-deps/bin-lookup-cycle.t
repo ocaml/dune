@@ -43,32 +43,11 @@ building that locked package.
 
 1. An unscoped `%{bin-available:sh}` lookup succeeds without cycling:
 
-  $ dune build probe 2>&1 | censor && cat _build/default/probe
-  Error: Dependency cycle between:
-     Loading the binaries of all packages in the lock directory for "default"
-  -> looking up binary "sh" in context "default"
-  -> _build/default/data
-  -> _build/_private/default/.packages/$DIGEST/share/ws/data
-  -> _build/_private/default/.pkg/logs/target/cookie
-  -> Loading the binaries of all packages in the lock directory for "default"
-  -> required by looking up binary "sh" in context "default"
-  -> required by %{bin-available:sh} at dune:7
-  -> required by _build/default/probe
-  [1]
+  $ dune build probe && cat _build/default/probe
+  true
 
 2. A scoped package `(dir app)` declaring `(depends logs)` can still resolve
 and run `logs-tool` installed by `logs`:
 
-  $ dune build app/out 2>&1 | censor && cat _build/default/app/out
-  Error: Dependency cycle between:
-     _build/_private/default/.pkg/logs/target/cookie
-  -> Loading the binaries of all packages in the lock directory for "default"
-  -> looking up binary "sh" in context "default"
-  -> _build/default/data
-  -> _build/_private/default/.packages/$DIGEST/share/ws/data
-  -> _build/_private/default/.pkg/logs/target/cookie
-  -> required by Loading the binaries of app, logs in the lock directory for
-     "default"
-  -> required by looking up binary "logs-tool" in context "default"
-  -> required by _build/default/app/out
-  [1]
+  $ dune build app/out && cat _build/default/app/out
+  from-logs-tool

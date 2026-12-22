@@ -49,48 +49,39 @@ let
         ))
       );
       find = depth: remaining:
-        if remaining == [] then null else
-        let
-          token = builtins.head remaining;
-          rest = builtins.tail remaining;
-          nextDepth =
-            if builtins.elem token [ "[" "{" ] then depth + 1
-            else if builtins.elem token [ "]" "}" ] then depth - 1
-            else depth;
-        in
-        if depth == 0 && token == "patches" && rest != []
-          && builtins.head rest == ":" then
-          builtins.tail rest
-        else
-          find nextDepth rest;
-      collect = depth: remaining:
-        if remaining == [] then throw "unterminated opam patches list" else
+        if remaining == [] then [] else
         let
           token = builtins.head remaining;
           rest = builtins.tail remaining;
         in
-        if token == "{" then collect (depth + 1) rest
-        else if token == "}" then
-          if depth == 0 then throw "unexpected } in opam patches"
-          else collect (depth - 1) rest
-        else if depth > 0 then collect depth rest
-        else if token == "]" then []
-        else [ (extractQuoted token) ] ++ collect 0 rest;
-      value = find 0 tokens;
-      names =
-        if value == null then []
-        else if value == [] then throw "missing opam patches value"
+        if depth == 0 && token == "patches" && rest != [] && builtins.head rest == ":" then
+          readPatches (builtins.tail rest)
+        else if builtins.elem token [ "[" "{" ] then find (depth + 1) rest
+        else if builtins.elem token [ "]" "}" ] then find (depth - 1) rest
+        else find depth rest;
+      readPatches = value:
+        let
+          rest = builtins.tail value;
+          end = lib.lists.findFirstIndex (t: t == "]") null rest;
+        in
+        if value == [] then throw "missing opam patches value in ${dir}"
         else if builtins.head value == "[" then
-          collect 0 (builtins.tail value)
-        else
-          [ (extractQuoted (builtins.head value)) ];
+          if end == null then throw "unterminated opam patches list in ${dir}"
+          else lib.take end rest
+        else if rest != [] && builtins.head rest == "{" then
+          throw "unsupported patch filter in ${dir}"
+        else [ (builtins.head value) ];
+      patch = token:
+        let match = builtins.match ''"([^"\\]+)"'' token; in
+        if match == null then throw "unsupported opam patch token ${token} in ${dir}"
+        else "${dir}/files/${builtins.head match}";
     in
     if builtins.elem "(*" tokens then
       throw "block comments are unsupported in opam metadata"
     else if builtins.elem "\"" tokens then
       throw "unsupported quoted opam string"
     else
-      map (file: "${dir}/files/${file}") names;
+      map patch (find 0 tokens);
 
   src =
     let

@@ -5,27 +5,13 @@ module Sexp = Dune_rules_plugin.Sexp
 module Plugin =
   Dune_rules_plugin.Make (Rpc.Private.Fiber) (Rpc.Csexp_rpc.Session) (Rpc.Client)
 
-let atom = Sexp.atom
-let quoted s = Sexp.Quoted_string s
-let list xs = Sexp.List xs
-
-let parse_sexp str =
-  Sexp.Parser.parse_string ~fname:"plugin/dune_rules/main.ml" ~mode:Single str
-  |> Sexp.Ast.remove_locs
-;;
-
-let parse_sexps str =
-  Sexp.Parser.parse_string ~fname:"plugin/dune_rules/main.ml" ~mode:Many str
-  |> List.map ~f:Sexp.Ast.remove_locs
-;;
-
 let parse_args decoder args =
   let ast = Sexp.Ast.List (Loc.none, List.map args ~f:(Sexp.Ast.add_loc ~loc:Loc.none)) in
   Sexp.Decoder.parse decoder Univ_map.empty ast
 ;;
 
 let bash_n_fields =
-  parse_sexps
+  Sexp.parse_many
     {|
 (alias runtest)
 (action (run %{bin:bash} -n %{deps}))
@@ -33,7 +19,7 @@ let bash_n_fields =
 ;;
 
 let shellcheck_fields =
-  parse_sexps
+  Sexp.parse_many
     {|
 (alias runtest)
 (enabled_if %{bin-available:shellcheck})
@@ -42,6 +28,7 @@ let shellcheck_fields =
 ;;
 
 let check_sh scripts =
+  let open Sexp in
   let scripts = Nonempty_list.to_list scripts in
   let bash_rules =
     List.map scripts ~f:(fun script ->
@@ -55,13 +42,13 @@ let check_sh scripts =
 ;;
 
 let opam_templates ~from ~packages =
+  let open Sexp in
   List.map packages ~f:(fun pkg ->
     list [ atom "rule"; list [ atom "copy"; atom from; atom (pkg ^ ".opam.template") ] ])
 ;;
 
-let target_pform = parse_sexp "%{target}"
-
 let github_workflows entries =
+  let open Sexp in
   List.concat_map entries ~f:(fun (target, input, extra_args) ->
     let gen = target ^ ".gen" in
     let cmd =
@@ -73,7 +60,7 @@ let github_workflows entries =
         [ atom "rule"
         ; list [ atom "deps"; atom input ]
         ; list [ atom "target"; atom gen ]
-        ; list [ atom "action"; list [ atom "with-stdout-to"; target_pform; list cmd ] ]
+        ; list [ atom "action"; list [ atom "with-stdout-to"; var "target"; list cmd ] ]
         ]
     ; list
         [ atom "rule"
@@ -84,6 +71,7 @@ let github_workflows entries =
 ;;
 
 let empty_mli modules =
+  let open Sexp in
   List.map modules ~f:(fun m ->
     list
       [ atom "rule"
@@ -116,6 +104,7 @@ let transitive_packages pkgs =
 ;;
 
 let cram_packages ~applies_to ~extra_deps ~packages =
+  let open Sexp in
   let pkg_deps =
     transitive_packages packages
     |> List.map ~f:(fun pkg -> list [ atom "package"; atom pkg ])
@@ -130,7 +119,7 @@ let cram_packages ~applies_to ~extra_deps ~packages =
 ;;
 
 let cram_windows_fields =
-  parse_sexps
+  Sexp.parse_many
     {|
 (enabled_if (= %{os_type} Win32))
 (alias runtest-windows)
@@ -138,6 +127,7 @@ let cram_windows_fields =
 ;;
 
 let cram_windows tests =
+  let open Sexp in
   [ list
       (atom "cram"
        :: list (atom "applies_to" :: List.map tests ~f:atom)
@@ -146,73 +136,59 @@ let cram_windows tests =
 ;;
 
 let cram_c_library ~name ~source ~header ~macos_rpath =
+  let open Sexp in
   let obj = Stdlib.Filename.remove_extension source ^ ".o" in
   let lib_a = Printf.sprintf "lib%s.a" name in
   let lib_so = Printf.sprintf "lib%s.so" name in
+  let rule ~deps ~target ~extra_fields action =
+    list
+      ((atom "rule"
+        :: list (atom "deps" :: deps)
+        :: list [ atom "target"; atom target ]
+        :: extra_fields)
+       @ [ list [ atom "action"; list (atom "run" :: action) ] ])
+  in
   let compile =
-    parse_sexp
-      (Printf.sprintf
-         {|
-(rule
- (deps (:c %s) %s)
- (target %s)
- (action (run %%{cc} -c -fPIC -o %%{target} %%{c})))
-|}
-         source
-         header
-         obj)
+    rule
+      ~deps:[ list [ atom ":c"; atom source ]; atom header ]
+      ~target:obj
+      ~extra_fields:[]
+      [ var "cc"; atom "-c"; atom "-fPIC"; atom "-o"; var "target"; var "c" ]
   in
   let archive =
-    parse_sexp
-      (Printf.sprintf
-         {|
-(rule
- (deps %s)
- (target %s)
- (action (run ar rcs %%{target} %%{deps})))
-|}
-         obj
-         lib_a)
+    rule
+      ~deps:[ atom obj ]
+      ~target:lib_a
+      ~extra_fields:[]
+      [ atom "ar"; atom "rcs"; var "target"; var "deps" ]
   in
   let shared =
+    let shared_action extra_args =
+      [ var "cc"; atom "-shared"; atom "-o"; var "target" ] @ extra_args @ [ var "deps" ]
+    in
     if macos_rpath
     then
-      parse_sexps
-        (Printf.sprintf
-           {|
-(rule
- (deps %s)
- (target %s)
- (enabled_if (= %%{system} macosx))
- (action (run %%{cc} -shared -o %%{target} -Wl,-install_name,@rpath/%s %%{deps})))
-(rule
- (deps %s)
- (target %s)
- (enabled_if (<> %%{system} macosx))
- (action (run %%{cc} -shared -o %%{target} %%{deps})))
-|}
-           obj
-           lib_so
-           lib_so
-           obj
-           lib_so)
-    else
-      [ parse_sexp
-          (Printf.sprintf
-             {|
-(rule
- (deps %s)
- (target %s)
- (action (run %%{cc} -shared -o %%{target} %%{deps})))
-|}
-             obj
-             lib_so)
+      [ rule
+          ~deps:[ atom obj ]
+          ~target:lib_so
+          ~extra_fields:
+            [ list [ atom "enabled_if"; list [ atom "="; var "system"; atom "macosx" ] ] ]
+          (shared_action [ atom (Printf.sprintf "-Wl,-install_name,@rpath/%s" lib_so) ])
+      ; rule
+          ~deps:[ atom obj ]
+          ~target:lib_so
+          ~extra_fields:
+            [ list [ atom "enabled_if"; list [ atom "<>"; var "system"; atom "macosx" ] ]
+            ]
+          (shared_action [])
       ]
+    else [ rule ~deps:[ atom obj ] ~target:lib_so ~extra_fields:[] (shared_action []) ]
   in
   compile :: archive :: shared
 ;;
 
 let bench_mains libs =
+  let open Sexp in
   List.map libs ~f:(fun lib ->
     let name = lib ^ "_main" in
     list

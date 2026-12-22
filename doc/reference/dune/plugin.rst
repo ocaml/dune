@@ -54,7 +54,9 @@ and RPC client implementations and has no Lwt dependency. Both libraries require
 OCaml 5.4 or later.
 
 Callbacks use the canonical ``Stdune.Dune_sexp.t`` type, re-exported as
-``Dune_rules_plugin.Sexp``. Use ``Sexp.atom`` to construct validated atoms.
+``Dune_rules_plugin.Sexp``. Use ``Sexp.atom``, ``Sexp.quoted``, ``Sexp.list``,
+``Sexp.var``, ``Sexp.macro``, ``Sexp.parse_single``, and ``Sexp.parse_many`` to
+build stanzas.
 
 Dune builds the executable as a host tool and starts one process per plugin and
 build context. Invocations in one ``dune`` file are processed in source order,

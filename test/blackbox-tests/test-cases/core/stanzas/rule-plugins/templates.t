@@ -16,11 +16,7 @@ Rule plugins preserve templates in generated stanzas.
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
   > let load_rules _ =
-  >   Sexp.Parser.parse_string
-  >     ~fname:"plugin"
-  >     ~mode:Many
-  >     "(rule (target out) (action (copy %{dep:input} out)))"
-  >   |> List.map Sexp.Ast.remove_locs
+  >   Sexp.parse_many "(rule (target out) (action (copy %{dep:input} out)))"
   > let () = Lwt_main.run (run (Lwt.wrap1 load_rules))
   > EOF
   $ cat > use/dune <<'EOF'
@@ -78,11 +74,7 @@ Errors in generated template variables point to the invocation.
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
   > let load_rules _ =
-  >   Sexp.Parser.parse_string
-  >     ~fname:"plugin"
-  >     ~mode:Many
-  >     "(rule (target bad) (action (echo %{unknown})))"
-  >   |> List.map Sexp.Ast.remove_locs
+  >   [ Sexp.parse_single "(rule (target bad) (action (echo %{unknown})))" ]
   > let () = Lwt_main.run (run (Lwt.wrap1 load_rules))
   > EOF
   $ echo '(plugin.generate)' > use/dune
@@ -91,4 +83,48 @@ Errors in generated template variables point to the invocation.
   1 | (plugin.generate)
       ^^^^^^^^^^^^^^^^^
   Error: Unknown variable %{unknown}
+  [1]
+
+Sexp helpers construct lists, quoted strings, variables, and macros directly,
+and syntax errors in `parse_single` / `parse_many` report as plugin failures.
+
+  $ cat > plugin/rules.ml <<'EOF'
+  > open Dune_rules_plugin_lwt
+  > let load_rules = function
+  >   | [ Sexp.Atom (A "helpers") ] ->
+  >     let open Sexp in
+  >     [ list
+  >         [ atom "rule"
+  >         ; list [ atom "target"; atom "built" ]
+  >         ; list
+  >             [ atom "action"
+  >             ; list
+  >                 [ atom "with-stdout-to"
+  >                 ; var "target"
+  >                 ; list
+  >                     [ atom "progn"
+  >                     ; list [ atom "echo"; quoted "profile=" ]
+  >                     ; list [ atom "echo"; var "profile" ]
+  >                     ; list [ atom "echo"; quoted " input=" ]
+  >                     ; list [ atom "echo"; macro "read-lines" "input" ]
+  >                     ]
+  >                 ]
+  >             ]
+  >         ]
+  >     ]
+  >   | [ Sexp.Atom (A "bad-parse") ] -> Sexp.parse_many "(rule (unclosed"
+  >   | _ -> []
+  > let () = Lwt_main.run (run (Lwt.wrap1 load_rules))
+  > EOF
+  $ echo '(plugin.generate helpers)' > use/dune
+  $ dune build use/built
+  $ cat _build/default/use/built
+  profile=dev input=contents
+  $ echo '(plugin.generate bad-parse)' > use/dune
+  $ dune build use
+  File "use/dune", line 1, characters 0-27:
+  1 | (plugin.generate bad-parse)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "generate" failed:
+  Invalid_argument("unclosed parenthesis at end of input")
   [1]

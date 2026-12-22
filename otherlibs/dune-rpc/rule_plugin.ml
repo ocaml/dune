@@ -1,4 +1,5 @@
 open Import
+module Loc = Stdune.Loc
 module Sexp = Stdune.Dune_sexp
 
 let atom =
@@ -65,6 +66,13 @@ let sexp =
 ;;
 
 let instance_id_env_var = "DUNE_RULES_PLUGIN_ID"
+
+let user_error_of_exn = function
+  | Stdune.User_error.E msg -> Some msg
+  | _ -> None
+;;
+
+let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
   let conv = Conv.list sexp in

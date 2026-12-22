@@ -37,6 +37,6 @@ extend OCAMLPATH and PATH in its build action. Updating those variables with
 
   $ build_pkg mylock
   ocamlpath_first=/extra/lib
-  has_myws_meta=no
+  has_myws_meta=yes
   has_extra_bin=yes
-  ws-tool missing
+  from ws-tool

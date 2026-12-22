@@ -299,6 +299,12 @@ module Value_list_env = struct
       let paths = Option.value paths ~default:[] in
       Some (Value.Dir path :: paths))
   ;;
+
+  let add_roots (t : t) (roots : Path.t Install.Roots.t) : t =
+    let init = add_path t Env_path.var roots.bin in
+    let vars = Install.Roots.to_env_without_path roots ~relative:Path.relative in
+    List.fold_left vars ~init ~f:(fun acc (var, path) -> add_path acc var path)
+  ;;
 end
 
 module Env_update = struct
@@ -445,13 +451,7 @@ module Pkg = struct
      package in the same order as the argument list. *)
   let build_env_of_deps ts =
     List.fold_left ts ~init:Env.Map.empty ~f:(fun env t ->
-      let env =
-        let roots = install_roots t in
-        let init = Value_list_env.add_path env Env_path.var roots.bin in
-        let vars = Install.Roots.to_env_without_path roots ~relative:Path.relative in
-        List.fold_left vars ~init ~f:(fun acc (var, path) ->
-          Value_list_env.add_path acc var path)
-      in
+      let env = Value_list_env.add_roots env (install_roots t) in
       List.fold_left t.exported_env ~init:env ~f:Env_update.set)
   ;;
 
@@ -1158,6 +1158,7 @@ module Action_expander = struct
   ;;
 
   let expander context (pkg : Pkg.t) =
+    let+ workspace_deps = workspace_deps_of_pkg context pkg in
     let closure =
       Memo.lazy_
         ~name:"package-dependency-closure"
@@ -1167,15 +1168,18 @@ module Action_expander = struct
             (Package.Name.to_string pkg.info.name))
         (fun () -> Pkg.deps_closure pkg |> Artifacts_and_deps.of_closure)
     in
-    let workspace_deps =
-      Memo.lazy_ ~name:"package-workspace-deps" (fun () ->
-        workspace_deps_of_pkg context pkg)
+    let env =
+      let env = Pkg.exported_value_env pkg in
+      if Package.Name.Set.is_empty workspace_deps
+      then env
+      else (
+        let layout_root = Path.build (Install_layout.root context workspace_deps) in
+        let roots = Install.Roots.opam_from_prefix layout_root ~relative:Path.relative in
+        Value_list_env.add_roots env roots)
     in
-    let env = Pkg.exported_value_env pkg in
     let depends =
       Memo.Lazy.create ~name:"package-dependency-info" (fun () ->
-        let* { Artifacts_and_deps.dep_info; _ } = Memo.Lazy.force closure
-        and* workspace_deps = Memo.Lazy.force workspace_deps in
+        let* { Artifacts_and_deps.dep_info; _ } = Memo.Lazy.force closure in
         let dep_info =
           Package.Name.Map.add_exn
             dep_info
@@ -1186,8 +1190,7 @@ module Action_expander = struct
       |> Memo.Lazy.force
     in
     let artifacts =
-      let* { Artifacts_and_deps.binaries; _ } = Memo.Lazy.force closure
-      and* workspace_deps = Memo.Lazy.force workspace_deps in
+      let* { Artifacts_and_deps.binaries; _ } = Memo.Lazy.force closure in
       Artifacts_and_deps.workspace_binaries binaries context workspace_deps
     in
     { Expander.paths = pkg.paths
@@ -1202,7 +1205,7 @@ module Action_expander = struct
 
   let expand context (pkg : Pkg.t) action =
     let+ action =
-      let expander = expander context pkg in
+      let* expander = expander context pkg in
       let dir = Path.as_in_build_dir_exn pkg.paths.source_dir in
       expand action ~expander >>| Action.chdir dir
     in
@@ -1438,7 +1441,7 @@ end = struct
         }
       in
       let+ exported_env =
-        let expander =
+        let* expander =
           Action_expander.expander (Package_universe.context_name package_universe) t
         in
         Memo.parallel_map exported_env ~f:(Action_expander.exported_env expander)
@@ -2697,7 +2700,7 @@ let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =
 let all_filtered_depexts context =
   let* all_project_deps = all_project_deps context in
   Memo.List.concat_map all_project_deps ~f:(fun (pkg : Pkg.t) ->
-    let expander = Action_expander.expander context pkg in
+    let* expander = Action_expander.expander context pkg in
     Action_expander.Expander.filtered_depexts expander)
   >>| List.sort_uniq ~compare:String.compare
 ;;

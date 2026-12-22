@@ -25,7 +25,6 @@ let
   ]
   ++ builtins.filter (lib.hasPrefix "conf-") names;
   nonDunePackages = [
-    "obuild"
     "ocamlbuild"
     "ocamlfind"
     "topkg"
@@ -44,26 +43,6 @@ let
       map (name: oself.${nixName name} or null) (lib.subtractLists virtualPackages deps)
     );
 
-  # Keep the nixpkgs build recipe for packages not built with Dune.
-  overrideSource =
-    existing: opam:
-    if !lib.isDerivation existing then
-      existing
-    else
-      existing.overrideAttrs (
-        old:
-        {
-          doCheck = false;
-        }
-        // lib.optionalAttrs (opam.src != null) {
-          inherit (opam) src;
-          postUnpack = (old.postUnpack or "") + "\n" + opam.postUnpack;
-        }
-        // lib.optionalAttrs (opam.patches != [ ]) {
-          patches = (old.patches or [ ]) ++ opam.patches;
-        }
-      );
-
   extraBuildTools = {
     # The opam dependency on menhir lacks the {build} filter.
     js_of_ocaml-compiler = [ oself.menhir ];
@@ -77,7 +56,13 @@ let
       opam = readPackage name;
     in
     if builtins.elem name nonDunePackages then
-      overrideSource (osuper.${nixName name} or null) opam
+      # Keep the nixpkgs build recipe, but use the OxCaml source and patches.
+      osuper.${nixName name}.overrideAttrs (old: {
+        src = if opam.src == null then throw "missing OxCaml source for ${name}" else opam.src;
+        postUnpack = (old.postUnpack or "") + "\n" + opam.postUnpack;
+        patches = (old.patches or [ ]) ++ opam.patches;
+        doCheck = false;
+      })
     else
       oself.buildDunePackage {
         pname = name;

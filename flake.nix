@@ -156,6 +156,7 @@
               inherit
                 pkgs
                 INSIDE_NIX
+                shardNames
                 sourceDune
                 ;
               ocamlformat = pkgs.ocamlPackages.${ocamlformatAttr};

@@ -5,12 +5,9 @@
   pkgs,
   INSIDE_NIX,
   ocamlformat,
+  shardNames,
   sourceDune,
 }:
-
-let
-  allShards = builtins.attrNames (import ./test-deps.nix { inherit pkgs ocamlformat; }).shards;
-in
 {
   extraBuildInputs ? (pkgs: [ ]),
   meta ? null,
@@ -18,7 +15,7 @@ in
   includeTestDeps ? true,
   # The shards (see nix/test-deps.nix) whose packages to add to those of the
   # core tests.
-  shards ? allShards,
+  shards ? shardNames,
   # Apply overlays in order after the optional source Dune override.
   extraOCamlOverlays ? [ ],
 }:

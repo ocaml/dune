@@ -1,7 +1,8 @@
 # Read the opam fields used to build one package from the OxCaml repository.
-{ pkgs, lib, packagesDir }:
+{ pkgs, packagesDir }:
 name:
 let
+  inherit (pkgs) lib;
   packageDir = "${packagesDir}/${name}";
   versions = builtins.filter (lib.hasPrefix "${name}.") (builtins.attrNames (builtins.readDir packageDir));
   newestFirst = lib.reverseList (builtins.sort lib.versionOlder versions);

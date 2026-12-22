@@ -1,15 +1,15 @@
 # OxCaml package set — builds packages from the oxcaml opam repository.
 {
   pkgs,
-  lib,
   oxcamlOpamRepo,
   odocPin,
 }:
 
 oself: osuper:
 let
+  inherit (pkgs) lib;
   packagesDir = "${oxcamlOpamRepo}/packages";
-  readPackage = import ./ox-opam.nix { inherit pkgs lib packagesDir; };
+  readPackage = import ./ox-opam.nix { inherit pkgs packagesDir; };
   names = builtins.attrNames (builtins.readDir packagesDir);
   virtualPackages = [
     "ocaml"

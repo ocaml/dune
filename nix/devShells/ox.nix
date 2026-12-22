@@ -17,7 +17,7 @@ let
     // pins.opamRepository
   );
   packageSet = import ../ox-package-set.nix {
-    inherit pkgs lib oxcamlOpamRepo;
+    inherit pkgs oxcamlOpamRepo;
     odocPin = pins.odoc;
   };
   compilerOpam = builtins.readFile (

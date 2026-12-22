@@ -48,8 +48,8 @@ module Rpc = struct
   let action_id_env_variable = Env.Var.of_string "DUNE_DYNAMIC_RUN_ACTION_ID"
   let initialize = Procedures.Public.Action_plugin.initialize
   let build_deps = Procedures.Public.Action_plugin.build_deps
-  let initialize_request = initialize.decl
-  let build_deps_request = build_deps.decl
+  let initialize_request = Public.Request.Action_plugin.initialize
+  let build_deps_request = Public.Request.Action_plugin.build_deps
 end
 
 module Make

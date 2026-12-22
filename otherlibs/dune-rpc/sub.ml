@@ -1,14 +1,5 @@
-open Types
+type 'a t = 'a Decl.Caller.Poll.t
 
-type 'a t =
-  { poll : (Id.t, 'a option) Decl.Request.witness
-  ; cancel : Id.t Decl.Notification.witness
-  }
-
-let of_procedure p =
-  let open Procedures.Poll in
-  { poll = (poll p).decl; cancel = (cancel p).decl }
-;;
-
-let poll t = t.poll
-let poll_cancel t = t.cancel
+let of_procedure = Decl.Both.Poll.caller
+let poll = Decl.Caller.Poll.poll
+let poll_cancel = Decl.Caller.Poll.cancel

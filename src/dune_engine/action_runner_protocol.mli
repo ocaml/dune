@@ -26,8 +26,8 @@ module Request : sig
 end
 
 module Decl : sig
-  val exec : (Request.Exec.t, Request.Exec.response) Dune_rpc.Decl.Request.t
-  val ready : (Request.Ready.t, unit) Dune_rpc.Decl.Request.t
-  val cancel_build : (Request.Cancel_build.t, unit) Dune_rpc.Decl.Request.t
-  val finish_build : (Request.Finish_build.t, unit) Dune_rpc.Decl.Request.t
+  val exec : (Request.Exec.t, Request.Exec.response) Dune_rpc.Decl.Both.Request.t
+  val ready : (Request.Ready.t, unit) Dune_rpc.Decl.Both.Request.t
+  val cancel_build : (Request.Cancel_build.t, unit) Dune_rpc.Decl.Both.Request.t
+  val finish_build : (Request.Finish_build.t, unit) Dune_rpc.Decl.Both.Request.t
 end

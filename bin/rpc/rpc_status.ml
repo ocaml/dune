@@ -49,7 +49,7 @@ let server_status ~where =
         let** decl =
           Client.Versioned.prepare_request
             session
-            (Dune_rpc.Decl.Request.witness Dune_rpc_impl.Decl.status)
+            (Dune_rpc.Decl.Both.Request.caller Dune_rpc_impl.Decl.status)
           >>| Result.map_error ~f:(fun e ->
             User_error.make [ Pp.text (Dune_rpc.Version_error.message e) ])
         in

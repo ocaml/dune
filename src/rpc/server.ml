@@ -389,9 +389,9 @@ module Session = struct
   let compare x y = Stage1.compare x.base y.base
   let id t = t.base.id
   let of_stage1 (base : _ Stage1.t) handler = { base; handler }
-  let prepare_notification t decl = V.Handler.prepare_notification t.handler decl
+  let prepare_notification t caller = V.Handler.prepare_notification t.handler caller
 
-  let send_notification t { Versioned.Staged.encode } n =
+  let send_notification t { Decl.Staged.encode } n =
     Stage1.write_unit t.base (Notification (encode n))
   ;;
 
@@ -407,9 +407,9 @@ module Session = struct
     raise (Response.Error.E error)
   ;;
 
-  let prepare_request t decl = V.Handler.prepare_request t.handler decl
+  let prepare_request t caller = V.Handler.prepare_request t.handler caller
 
-  let send_request t { Versioned.Staged.encode_req; decode_resp } id req =
+  let send_request t { Decl.Staged.encode_req; decode_resp } id req =
     let req = encode_req req in
     let* ivar = Stage1.request t.base (id, req) in
     Fiber.Ivar.read ivar
@@ -421,16 +421,17 @@ module Session = struct
        | Ok resp ->
          (match decode_resp resp with
           | Ok s -> s
-          | Error error ->
+          | Error (Decl.Staged.Conversion error) -> raise (Response.Error.E error)
+          | Error (Decl.Staged.Wire error) ->
             (* CR-soon rgrinberg: this is not a code error *)
             Code_error.raise
               "unexpected response"
               [ "error", Response.Error.to_dyn error ]))
   ;;
 
-  let request t decl id req =
+  let request t caller id req =
     let* () = Fiber.return () in
-    match prepare_request t decl with
+    match prepare_request t caller with
     | Error error ->
       Code_error.raise
         "client doesn't support request"
@@ -521,7 +522,7 @@ module Handler = struct
   let declare_notification (t : _ t) = V.Builder.declare_notification t.builder
   let declare_request (t : _ t) = V.Builder.declare_request t.builder
 
-  let implement_poll (t : _ t) (sub : _ Procedures.Poll.t) ~on_poll ~on_cancel =
+  let implement_poll (t : _ t) (sub : _ Decl.Callee.Poll.t) ~on_poll ~on_cancel =
     let on_poll session id =
       let { Session.base; handler = _ } = session in
       if not (Session.Close.is_open base.close)
@@ -550,8 +551,8 @@ module Handler = struct
         on_cancel session poller
     in
     let builder = V.Builder.copy t.builder in
-    V.Builder.implement_request builder (Procedures.Poll.poll sub) on_poll;
-    V.Builder.implement_notification builder (Procedures.Poll.cancel sub) on_cancel;
+    V.Builder.implement_request builder (Decl.Callee.Poll.poll sub) on_poll;
+    V.Builder.implement_notification builder (Decl.Callee.Poll.cancel sub) on_cancel;
     t.builder <- builder
   ;;
 

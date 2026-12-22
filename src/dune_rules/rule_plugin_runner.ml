@@ -374,7 +374,7 @@ module Process = struct
         (match
            Rpc_server.Session.prepare_request
              session
-             (Rpc.Decl.Request.witness Protocol.load_rules)
+             (Rpc.Decl.Both.Request.caller Protocol.load_rules)
          with
          | Error _ -> Fiber.return (Error `Unsupported)
          | Ok staged ->

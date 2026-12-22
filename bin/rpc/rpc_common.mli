@@ -32,7 +32,7 @@ val fire_request
   :  name:string
   -> wait:bool
   -> ?lock_held_by:Global_lock.Lock_held_by.t
-  -> ('a, 'b) Dune_rpc.Decl.request
+  -> ('a, 'b) Dune_rpc.Decl.Both.Request.t
   -> 'a
   -> 'b Fiber.t
 
@@ -46,7 +46,7 @@ val fire_request_with_progress
   -> ?lock_held_by:Global_lock.Lock_held_by.t
   -> config:Dune_config.t
   -> Common.Builder.t
-  -> ('a, 'b) Dune_rpc.Decl.request
+  -> ('a, 'b) Dune_rpc.Decl.Both.Request.t
   -> 'a
   -> 'b Fiber.t
 
@@ -58,7 +58,7 @@ val fire_notification
   :  name:string
   -> wait:bool
   -> ?lock_held_by:Global_lock.Lock_held_by.t
-  -> 'a Dune_rpc.Decl.notification
+  -> 'a Dune_rpc.Decl.Both.Notification.t
   -> 'a
   -> unit Fiber.t
 

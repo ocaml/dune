@@ -46,6 +46,7 @@ module Method = struct
 
     let repr = Repr.string
     let equal = String.equal
+    let compare = String.compare
     let to_dyn = Repr.to_dyn repr
     let hash = String.hash
     let of_string s = s
@@ -338,117 +339,4 @@ module Packet = struct
          | Response _ -> None)
        |> Record.finish)
   ;;
-end
-
-module Decl = struct
-  type 'gen t =
-    { method_ : Method.Name.t
-    ; key : 'gen Method.Version.Map.t Univ_map.Key.t
-    }
-
-  module Generation = struct
-    type ('wire_req, 'wire_resp, 'real_req, 'real_resp) conv =
-      { req : 'wire_req Conv.value
-      ; resp : 'wire_resp Conv.value
-      ; upgrade_req : 'wire_req -> 'real_req
-      ; downgrade_req : 'real_req -> 'wire_req
-      ; upgrade_resp : 'wire_resp -> 'real_resp
-      ; downgrade_resp : 'real_resp -> 'wire_resp
-      }
-
-    type (_, _) t =
-      | T :
-          ('wire_req, 'wire_resp, 'real_req, 'real_resp) conv
-          -> ('real_req, 'real_resp) t
-  end
-
-  let gen_to_dyn _ = Dyn.String "<generation>"
-
-  let make_witness method_ =
-    { method_
-    ; key =
-        Univ_map.Key.create
-          ~name:(Method.Name.to_string method_)
-          (Int.Map.to_dyn gen_to_dyn)
-    }
-  ;;
-
-  module Request = struct
-    type ('req, 'resp) gen = Method.Version.t * ('req, 'resp) Generation.t
-
-    let make_gen
-          ~req
-          ~resp
-          ~upgrade_req
-          ~downgrade_req
-          ~upgrade_resp
-          ~downgrade_resp
-          ~version
-      =
-      ( version
-      , Generation.T
-          { req; resp; upgrade_req; downgrade_req; upgrade_resp; downgrade_resp } )
-    ;;
-
-    let make_current_gen ~req ~resp ~version =
-      make_gen
-        ~req
-        ~resp
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp:Fun.id
-        ~downgrade_resp:Fun.id
-        ~version
-    ;;
-
-    type ('req, 'resp) witness = ('req, 'resp) Generation.t t
-
-    type nonrec ('req, 'resp) t =
-      { decl : ('req, 'resp) witness
-      ; generations : ('req, 'resp) gen list
-      }
-
-    let make ~method_ ~generations = { generations; decl = make_witness method_ }
-    let witness t = t.decl
-  end
-
-  module Notification = struct
-    type 'payload gen = Method.Version.t * ('payload, unit) Generation.t
-
-    let make_gen
-          (type a b)
-          ~(conv : a Conv.value)
-          ~(upgrade : a -> b)
-          ~(downgrade : b -> a)
-          ~version
-      : b gen
-      =
-      ( version
-      , Generation.T
-          { req = conv
-          ; resp = Conv.unit
-          ; upgrade_req = upgrade
-          ; downgrade_req = downgrade
-          ; upgrade_resp = Fun.id
-          ; downgrade_resp = Fun.id
-          } )
-    ;;
-
-    let make_current_gen (type a) ~(conv : a Conv.value) ~version : a gen =
-      make_gen ~conv ~upgrade:Fun.id ~downgrade:Fun.id ~version
-    ;;
-
-    type 'payload witness = ('payload, unit) Generation.t t
-
-    type nonrec 'payload t =
-      { decl : 'payload witness
-      ; generations : 'payload gen list
-      }
-
-    let make ~method_ ~generations = { generations; decl = make_witness method_ }
-    let witness t = t.decl
-  end
-
-  type ('a, 'b) request = ('a, 'b) Request.t
-  type 'a notification = 'a Notification.t
 end

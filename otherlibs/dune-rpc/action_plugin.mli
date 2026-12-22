@@ -24,10 +24,10 @@ module Rpc : sig
   val initialize
     : ( Action_id.t
         , Procedures.Public.Action_plugin.Initialize_response.t )
-        Types.Decl.Request.t
+        Decl.Both.Request.t
 
   val build_deps
-    : (Procedures.Public.Action_plugin.Build_deps.t, string option) Types.Decl.Request.t
+    : (Procedures.Public.Action_plugin.Build_deps.t, string option) Decl.Both.Request.t
 end
 
 type run_context =

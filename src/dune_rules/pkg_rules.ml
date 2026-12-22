@@ -245,8 +245,9 @@ module Installed = struct
     let binaries =
       Section.Map.Multi.find files Bin
       |> List.map ~f:(fun bin ->
-        let name = Path.basename bin |> Filename.to_string |> Bin.strip_exe in
-        Filename.of_string_exn name, bin)
+        let basename = Path.basename bin in
+        let name = Bin.strip_exe (Filename.to_string basename) in
+        Option.value (Filename.of_string name) ~default:basename, bin)
     in
     let variables =
       Package_variable_name.Map.superpose

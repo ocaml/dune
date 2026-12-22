@@ -108,3 +108,54 @@ Installing the group again moves it to the project's bar:
   - foo.0.0.1
   foo built with bar.0.0.2
   $ dune build _build/_private/default/.dev-tool/foo/foo/target
+
+A package can come with extra files, which are not part of its description in
+the lock directory. patched prints such a file when it is built:
+
+  $ mkpkg patched <<EOF
+  > build: [ "sh" "-c" "cat message.txt" ]
+  > EOF
+  $ files=mock-opam-repository/packages/patched/patched.0.0.1/files
+  $ mkdir $files
+  $ echo original > $files/message.txt
+  $ mkpkg usespatched <<EOF
+  > depends: [ "patched" ]
+  > EOF
+
+The project locks patched, then the file changes in the repository, then the
+group is installed:
+
+  $ cat > dune-project <<EOF
+  > (lang dune 3.20)
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (depends patched))
+  > EOF
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (pkg enabled)
+  > (repository
+  >  (name mock)
+  >  (url "file://$(pwd)/mock-opam-repository"))
+  > (lock_dir
+  >  (repositories mock))
+  > (tool_group
+  >  (tools usespatched)
+  >  (inherit (context default)))
+  > EOF
+  $ dune pkg lock > /dev/null 2>&1
+  $ echo changed > $files/message.txt
+
+The two lock directories describe patched in the same way but hold different
+files, so the group builds its own patched, from the changed file:
+
+  $ dune tools install usespatched
+  Solution for _build/.dev-tools.locks/usespatched:
+  - patched.0.0.1
+  - usespatched.0.0.1
+  changed
+  $ ls _build/_private/default/.dev-tool/usespatched
+  patched
+  usespatched

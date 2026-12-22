@@ -40,6 +40,11 @@ watch server is running (#13676).
   > EOF
   $ chmod +x extra-bin/client_only_tool
 
+Without a server, a relative executable path respects the explicit context:
+
+  $ dune exec --context alt ./foo.exe sentinel
+  foo (alt): sentinel
+
   $ start_dune
 
 Running a public executable with --no-build before it is built:
@@ -114,6 +119,12 @@ Running a binary only present in the client's PATH:
   executable "client_only_tool" within this project. Dune will attempt to
   resolve the executable's name within your PATH only.
   from client PATH
+
+With a server, the same command currently runs the default executable
+instead of the one from the requested context:
+
+  $ dune exec --context alt ./foo.exe sentinel
+  foo (default): sentinel
 
 Adding a new public executable while the watch server is running:
   $ cat >> dune <<'EOF'

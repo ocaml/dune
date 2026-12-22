@@ -137,3 +137,28 @@ An inactive constraint must not prevent selection:
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
   - foo.2
+
+The same constraint should select the older version only on Linux:
+
+  $ platform() {
+  >   workspace "(solve_for_platforms ((os $1) (arch x86_64)))
+  >              (depopts foo) (constraints (foo (and (= :os linux) (= 0.0.1))))"
+  >   dune_pkg_lock_normalized
+  > }
+  $ platform macos
+  Solution for dune.lock:
+  - foo.2
+  $ platform linux
+  Solution for dune.lock:
+  - foo.2
+
+Remove the local package and solve for one platform so that foo is the only
+solver root. No local package needs foo, so it is dropped from the lockdir
+after solving. The impossible constraint should still prevent a solution:
+
+  $ make_dune_project 3.26
+  $ workspace '(solve_for_platforms ((os linux) (arch x86_64)))
+  >            (depopts foo) (constraints (foo (= 3)))'
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  (no dependencies to lock)

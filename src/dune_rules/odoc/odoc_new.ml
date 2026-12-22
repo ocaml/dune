@@ -87,8 +87,39 @@ module Index = struct
     | Sub_dir str -> variant "LocalSubLib" [ String str ]
   ;;
 
-  let to_dyn x = Dyn.list ty_to_dyn x
-  let compare_ty x y = Dyn.compare (ty_to_dyn x) (ty_to_dyn y)
+  let compare_ext_ty x y =
+    match x, y with
+    | Local_packages, Local_packages -> Ordering.Eq
+    | Local_packages, _ -> Lt
+    | _, Local_packages -> Gt
+    | Other, Other -> Eq
+    | Other, _ -> Lt
+    | _, Other -> Gt
+    | Relative_to_findlib (a, _), Relative_to_findlib (b, _) -> Int.compare a b
+    | Relative_to_findlib _, _ -> Lt
+    | _, Relative_to_findlib _ -> Gt
+    | Relative_to_stdlib, Relative_to_stdlib -> Eq
+  ;;
+
+  let compare_ty x y =
+    match x, y with
+    | Sub_dir a, Sub_dir b -> String.compare a b
+    | Sub_dir _, _ -> Ordering.Lt
+    | _, Sub_dir _ -> Gt
+    | Top_dir a, Top_dir b -> compare_ext_ty a b
+    | Top_dir _, _ -> Lt
+    | _, Top_dir _ -> Gt
+    | Private_lib a, Private_lib b -> String.compare a b
+  ;;
+
+  let compare = List.compare ~compare:compare_ty
+
+  module Ty_map = Map.Make (struct
+      type t = ty
+
+      let compare = compare_ty
+      let to_dyn = ty_to_dyn
+    end)
 
   let subdir = function
     | Private_lib s -> s
@@ -1312,7 +1343,7 @@ module Index_tree = struct
     ; is_fallback : bool
     }
 
-  type 'a t = Br of 'a * (Index.ty * 'a t) list
+  type 'a t = Br of 'a * 'a t Index.Ty_map.t
 
   let all_artifacts info =
     List.fold_left ~init:[] info.artifact_sets ~f:(fun acc x ->
@@ -1320,24 +1351,26 @@ module Index_tree = struct
   ;;
 
   let of_index_list ~empty ~combine indexes =
-    let cmp x (y, _) = Index.compare_ty x y = Eq in
     let add_one (cur : 'a t) (index, v) =
       let list = List.rev index in
       let rec inner (tree : 'a t) index_list =
         match tree, index_list with
         | Br (w, children), [] -> Br (combine w v, children)
         | Br (w, children), path :: paths ->
-          let subtree, other_children =
-            match List.partition children ~f:(cmp path) with
-            | [ (_, tree) ], others -> tree, others
-            | [], others -> Br (empty, []), others
-            | _ -> assert false
+          let children =
+            Index.Ty_map.update children path ~f:(fun existing ->
+              let subtree =
+                match existing with
+                | Some tree -> tree
+                | None -> Br (empty, Index.Ty_map.empty)
+              in
+              Some (inner subtree paths))
           in
-          Br (w, (path, inner subtree paths) :: other_children)
+          Br (w, children)
       in
       inner cur list
     in
-    List.fold_left indexes ~init:(Br (empty, [])) ~f:add_one
+    List.fold_left indexes ~init:(Br (empty, Index.Ty_map.empty)) ~f:add_one
   ;;
 
   let of_index_info =
@@ -1367,7 +1400,7 @@ module Index_tree = struct
   let fold t ~init ~f =
     let rec inner index acc (Br (x, children)) =
       let acc = f index x acc in
-      List.fold_left ~init:acc children ~f:(fun acc (i, x) ->
+      Index.Ty_map.foldi ~init:acc children ~f:(fun i x acc ->
         let index = i :: index in
         inner index acc x)
     in
@@ -1661,12 +1694,12 @@ let default_index index tree entry_modules =
   (match subtitle with
    | None -> ()
    | Some s -> Printf.bprintf b "{i %s}\n" s);
-  let subindexes = List.map children ~f:(fun (ty, _) -> ty :: index) in
-  if List.length children > 0
+  let subindexes = Index.Ty_map.keys children |> List.map ~f:(fun ty -> ty :: index) in
+  if not (Index.Ty_map.is_empty children)
   then (
     Printf.bprintf b "{1 Sub-indexes}\n%!";
     subindexes
-    |> List.sort ~compare:(fun x y -> Dyn.compare (Index.to_dyn x) (Index.to_dyn y))
+    |> List.sort ~compare:Index.compare
     |> List.iter ~f:(fun i ->
       Printf.bprintf b "- {{!page-\"%s\"}%s}\n" (Index.mld_name i) (Index.mld_name i)));
   if info.is_fallback
@@ -1679,11 +1712,7 @@ let toplevel_index_contents t =
   let b = Buffer.create 1024 in
   Printf.bprintf b "{0 Docs}\n\n";
   let all_descendents = Index_tree.fold ~init:[] ~f:(fun idx _ acc -> idx :: acc) t in
-  let sorted =
-    List.sort
-      ~compare:(fun x y -> Dyn.compare (Index.to_dyn x) (Index.to_dyn y))
-      all_descendents
-  in
+  let sorted = List.sort ~compare:Index.compare all_descendents in
   let output_indices label = function
     | [] -> ()
     | indices ->
@@ -1751,7 +1780,7 @@ let hierarchical_index_rules sctx (tree : Index_tree.info Index_tree.t) =
   let rec inner index (Index_tree.Br ((ii : Index_tree.info), children) as t) =
     let mld = Artifact.index ctx index in
     let extra_children =
-      let subindexes = List.map children ~f:(function x, _ -> x :: index) in
+      let subindexes = Index.Ty_map.keys children |> List.map ~f:(fun x -> x :: index) in
       List.map ~f:(Artifact.index ctx) subindexes
     in
     let quiet = false in
@@ -1810,7 +1839,8 @@ let hierarchical_index_rules sctx (tree : Index_tree.info Index_tree.t) =
         ~indices:(all_descendent_artifacts @ all_artifacts)
         ~quiet
     in
-    Memo.parallel_iter ~f:(fun (x, tree) -> inner (x :: index) tree) children
+    Index.Ty_map.to_list children
+    |> Memo.parallel_iter ~f:(fun (x, tree) -> inner (x :: index) tree)
   in
   inner [] tree
 ;;

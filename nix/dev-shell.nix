@@ -20,14 +20,15 @@ in
   # core tests.
   shards ? allShards,
   excludeOcamlLibs ? [ ],
-  packageOverrides ? (oself: osuper: { }),
+  # An OCaml package overlay that replaces the compiler.
+  packageOverrides ? null,
   # Extra overlays to compose on top of `ocamlPackages` after the base
   # branch above. Each is an `oself: osuper: { ... }` overlay; they're
   # applied in list order via successive `overrideScope` calls.
   extraOCamlOverlays ? [ ],
 }:
 let
-  hasOcamlOverride = (packageOverrides { } { ocaml = null; }) ? ocaml;
+  hasOcamlOverride = packageOverrides != null;
 
   pkgs'-base =
     if hasOcamlOverride then

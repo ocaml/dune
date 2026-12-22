@@ -254,8 +254,8 @@ let promote_one dst srcs =
         [ Pp.textf " -> ignored %s." (Path.to_string_maybe_quoted path); Pp.space ])
   in
   match srcs with
-  | [] -> assert false
-  | srcs ->
+  | [] -> Code_error.raise "Diff_promotion.promote_one: empty op list" []
+  | (File f as op) :: others ->
     (* We used to remove promoted files from the digest cache, to force Dune
        to redigest them on the next run. We did this because on OSX [mtime] is
        not precise enough and if a file is modified and promoted quickly, it
@@ -269,37 +269,20 @@ let promote_one dst srcs =
        not promote into the build directory anyway), and source digests should
        be correctly invalidated via [fs_memo]. If that doesn't happen, we
        should fix [fs_memo] instead of manually resetting the caches here. *)
-    (match
-       List.find srcs ~f:(function
-         | File _ -> true
-         | _ -> false)
-     with
-     | Some (File f) ->
-       File.promote f;
-       ignored (List.filter srcs ~f:(fun op -> not (compare_op op (File f) = Eq)))
-     | Some _ -> assert false
-     | None ->
-       (match
-          List.find srcs ~f:(function
-            | Create_directory _ -> true
-            | _ -> false)
-        with
-        | Some (Create_directory _) ->
-          create_directory dst;
-          ignored
-            (List.filter srcs ~f:(function
-               | Create_directory _ -> false
-               | _ -> true))
-        | Some _ -> assert false
-        | None ->
-          (match srcs with
-           | Delete (`File, _) :: others ->
-             Fpath.unlink_exn (Path.Source.to_string dst);
-             ignored others
-           | Delete (`Directory, _) :: others ->
-             Fpath.rm_rf (Path.Source.to_string dst);
-             ignored others
-           | _ -> assert false)))
+    File.promote f;
+    ignored (List.filter others ~f:(fun other -> not (compare_op other op = Eq)))
+  | Create_directory _ :: others ->
+    create_directory dst;
+    ignored
+      (List.filter others ~f:(function
+         | Create_directory _ -> false
+         | _ -> true))
+  | Delete (`File, _) :: others ->
+    Fpath.unlink_exn (Path.Source.to_string dst);
+    ignored others
+  | Delete (`Directory, _) :: others ->
+    Fpath.rm_rf (Path.Source.to_string dst);
+    ignored others
 ;;
 
 let do_promote_all db = group_by_targets db |> Path.Source.Map.iteri ~f:promote_one
@@ -416,24 +399,9 @@ let partition_db (db : db) files_to_promote =
 let register_delete what src = db := Delete (what, src) :: !db
 let register_create_directory src = db := Create_directory src :: !db
 
-let select_op srcs =
-  match
-    List.find srcs ~f:(function
-      | File _ -> true
-      | _ -> false)
-  with
-  | Some op -> op
-  | None ->
-    (match
-       List.find srcs ~f:(function
-         | Create_directory _ -> true
-         | _ -> false)
-     with
-     | Some op -> op
-     | None ->
-       (match srcs with
-        | (Delete _ as op) :: _ -> op
-        | _ -> Code_error.raise "Diff_promotion.select_op: empty op list" []))
+let select_op = function
+  | [] -> Code_error.raise "Diff_promotion.select_op: empty op list" []
+  | op :: _ -> op
 ;;
 
 let pending () =

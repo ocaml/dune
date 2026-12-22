@@ -98,23 +98,28 @@ in
   ox-minimal-trunk = minimalShell trunkCompiler "Minimal shell with the OxCaml trunk compiler.";
 
   ox = makeDuneDevShell {
-    excludeOcamlLibs = [
-      "ppx_quick_test"
-      "utop"
-    ];
-    shards = [
-      "js"
-      "wasm"
-      "odoc"
-      "menhir"
-      "ctypes"
-      "cinaps"
-    ];
-    extraBuildInputs = pkgs: [ pkgs.tree ];
+    includeTestDeps = false;
     extraOCamlOverlays = overlays pinnedCompiler;
-    meta.description = ''
-      Provides a full shell environment with the OxCaml compiler to
-      develop with Dune.
-    '';
+    extraBuildInputs =
+      pkgs:
+      (with pkgs; [
+        binaryen
+        jq
+        nodejs-slim
+        tree
+      ])
+      ++ (with pkgs.ocamlPackages; [
+        csexp
+        pp
+        ppx_expect
+        ppx_optcomp
+        re
+        js_of_ocaml-compiler
+        wasm_of_ocaml-compiler
+        menhir
+        odoc
+        ppx_inline_test
+      ]);
+    meta.description = "Run the OxCaml tests with make test-ox.";
   };
 }

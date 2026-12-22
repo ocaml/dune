@@ -1086,7 +1086,7 @@ module Action_expander = struct
               [ Context_name.to_string context; ".pkg" ])
   ;;
 
-  let expand_workspace_deps ws_pkgs initial =
+  let expand_workspace_deps ~platform ws_pkgs initial =
     let rec loop seen queue =
       match queue with
       | [] -> seen
@@ -1099,9 +1099,9 @@ module Action_expander = struct
           | None -> loop seen rest
           | Some pkg ->
             let next =
-              Package.depends pkg
-              |> List.filter_map ~f:(fun (dep : Package_dependency.t) ->
-                if Package.Name.Map.mem ws_pkgs dep.name then Some dep.name else None)
+              Dune_pkg.Local_package.of_package pkg
+              |> Dune_pkg.Local_package.build_dependencies ~platform
+              |> List.filter ~f:(Package.Name.Map.mem ws_pkgs)
             in
             loop seen (next @ rest))
     in
@@ -1121,8 +1121,9 @@ module Action_expander = struct
       if Package.Name.Set.is_empty direct_ws
       then Memo.return Package.Name.Set.empty
       else
-        let+ ws_pkgs = Lock_dir.workspace_packages () in
-        expand_workspace_deps ws_pkgs direct_ws)
+        let+ ws_pkgs = Lock_dir.workspace_packages ()
+        and+ platform = Lock_dir.Sys_vars.solver_env in
+        expand_workspace_deps ~platform ws_pkgs direct_ws)
   ;;
 
   let expander context (pkg : Pkg.t) =

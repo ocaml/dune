@@ -301,18 +301,31 @@ module DB = struct
         | None -> Memo.return []
         | Some rt -> Memo.List.map ~f:(resolve_redirect_to t) rt
       in
+      let public_libs_db = Fdecl.create Dyn.opaque in
       let installed_libs =
         match installed_libs with
         | `Installed installed_libs -> installed_libs
         | `With_workspace_fallback (findlib, has_bigarray_library) ->
           let resolve_findlib = Lib.DB.resolve_in_findlib findlib ~has_bigarray_library in
+          let resolve_workspace name =
+            match Lib_name.Map.find by_name name with
+            | None -> Memo.return []
+            | Some rt ->
+              Memo.List.map rt ~f:(function
+                | Project _ as rt -> resolve_redirect_to t rt
+                | Name name ->
+                  Memo.return
+                    (Lib.DB.Resolve_result.redirect_by_name
+                       (Fdecl.get public_libs_db)
+                       name))
+          in
           Lib.DB.create
             ~parent:None
             ~resolve:(fun name ->
               resolve_findlib name
               >>= function
               | Some res -> Memo.return [ res ]
-              | None -> resolve name)
+              | None -> resolve_workspace name)
             ~resolve_lib_id:(fun lib_id ->
               match (lib_id : Lib_id.t) with
               | Local _ -> Memo.return Lib.DB.Resolve_result.not_found
@@ -324,13 +337,17 @@ module DB = struct
               Findlib.all_packages findlib >>| List.map ~f:Dune_package.Entry.name)
             ()
       in
-      Lib.DB.create
-        ~parent:(Some installed_libs)
-        ~resolve
-        ~resolve_lib_id
-        ~instrument_with
-        ~all:(fun () -> Lib_name.Map.keys by_name |> Memo.return)
-        ()
+      let db =
+        Lib.DB.create
+          ~parent:(Some installed_libs)
+          ~resolve
+          ~resolve_lib_id
+          ~instrument_with
+          ~all:(fun () -> Lib_name.Map.keys by_name |> Memo.return)
+          ()
+      in
+      Fdecl.set public_libs_db db;
+      db
   ;;
 
   let scopes_by_dir

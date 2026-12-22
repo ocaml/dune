@@ -89,12 +89,4 @@ in Findlib.
   > EOF
 
   $ dune exec ./app/app.bc
-  Error: Conflict between the following libraries:
-  - "helper" in _build/default/ws_helper
-  - "helper" in _build/_private/default/.pkg/ext_helper/target/lib/helper
-    -> required by library "bundle" in
-       _build/_private/default/.pkg/bundle/target/lib/bundle
-  -> required by executable app in app/dune:2
-  -> required by _build/default/app/.app.eobjs/byte/dune__exe__App.cmo
-  -> required by _build/default/app/app.bc
-  [1]
+  workspace

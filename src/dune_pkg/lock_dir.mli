@@ -144,8 +144,6 @@ val create_latest_version
   -> portable_lock_dir:bool
   -> t
 
-module Metadata : Dune_sexp.Versioned_file.S with type data := unit
-
 val metadata_filename : Filename.t
 
 module Write_disk : sig

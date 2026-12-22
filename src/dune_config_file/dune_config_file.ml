@@ -619,16 +619,10 @@ module Dune_config = struct
        Path.relative (Path.of_filename_relative_to_initial_cwd config_dir) "dune/config")
   ;;
 
-  include Dune_lang.Versioned_file.Make (struct
-      type t = unit
-    end)
-
-  let () = Lang.register syntax ()
-
   let load_config_file p =
-    load_exn p ~f:(fun lang ->
+    Dune_lang.Versioned_file.load_exn syntax p ~f:(fun lang_version ->
       String_with_vars.set_decoding_env
-        (Pform.Env.initial ~stanza:lang.version ~extensions:[])
+        (Pform.Env.initial ~stanza:lang_version ~extensions:[])
         decode)
   ;;
 

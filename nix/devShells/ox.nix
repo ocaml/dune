@@ -85,12 +85,7 @@ in
 
   ox = makeDuneDevShell {
     excludeOcamlLibs = [
-      "lwd"
-      "nottui"
-      "notty-community"
-      "ocaml-index"
       "ppx_quick_test"
-      "sherlodoc"
       "utop"
     ];
     shards = [

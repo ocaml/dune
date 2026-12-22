@@ -839,7 +839,7 @@ module Crawl = struct
       Lib.Set.union exe_libs project_libs
       |> Lib.Set.to_list (* TODO(anmonteiro): support Melange *)
       |> Lib.descriptive_closure ~with_pps:options.with_pps ~for_
-      >>= Memo.parallel_map ~f:(library ~options sctx)
+      |> Memo.parallel_map ~f:(library ~options sctx)
       >>| List.filter_opt
     in
     let root = root () in

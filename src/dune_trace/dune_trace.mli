@@ -107,7 +107,7 @@ module Event : sig
     }
 
   val signal_received : Signal.t -> t
-  val signal_sent : Signal.t -> [ `Ui | `Timeout of timeout ] -> t
+  val signal_sent : Signal.t -> [ `Timeout of timeout ] -> t
 
   val persistent
     :  file:Path.t
@@ -231,7 +231,6 @@ module Event : sig
       -> t
 
     val shutdown : id:int -> stage -> t
-    val startup_failure : Exn_with_backtrace.t -> t
     val registry_write : path:string -> t
     val close : id:int -> t
     val dropped_write_client_disconnect : Exn.t -> t

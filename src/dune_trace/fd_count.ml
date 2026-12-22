@@ -19,7 +19,6 @@ let how = ref `Unknown
 
 let get () =
   match !how with
-  | `Disable -> Unknown
   | `Proc_fs -> proc_fs ()
   | `Mac -> This (Mac.open_fds ~pid:(Pid.me () |> Pid.to_int))
   | `Unknown ->

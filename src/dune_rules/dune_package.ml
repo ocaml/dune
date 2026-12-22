@@ -1,9 +1,5 @@
 open Import
 
-module Vfile = Dune_lang.Versioned_file.Make (struct
-    type t = unit
-  end)
-
 let fn = "dune-package"
 
 module External_location = struct
@@ -215,7 +211,7 @@ module Lib = struct
       | _ -> assert false)
   ;;
 
-  let decode ~(lang : Vfile.Lang.Instance.t) ~base ~package =
+  let decode ~lang_version ~base ~package =
     let open Dune_lang.Decoder in
     let path = Dune_lang.Path.Local.decode ~dir:base in
     let field_l s x = field ~default:[] s (repeat x) in
@@ -260,13 +256,13 @@ module Lib = struct
        and+ foreign_objects = paths "foreign_objects"
        and+ public_headers = paths "public_headers"
        and+ foreign_archives =
-         if lang.version >= (3, 5)
+         if lang_version >= (3, 5)
          then
            let+ field_o = field_o "foreign_archives" (Mode.Map.decode path) in
            match field_o with
            | Some archives -> archives
            | None -> Mode.Map.empty
-         else if lang.version >= (2, 0)
+         else if lang_version >= (2, 0)
          then
            let+ paths = paths "foreign_archives" in
            Mode.Map.Multi.create_for_all_modes paths
@@ -491,10 +487,10 @@ module Entry = struct
     | Deprecated_library_name d -> d.loc
   ;;
 
-  let cstrs ~lang ~dir ~package =
+  let cstrs ~lang_version ~dir ~package =
     let open Dune_lang.Decoder in
     [ ( "library"
-      , let+ lib = Lib.decode ~lang ~base:dir ~package in
+      , let+ lib = Lib.decode ~lang_version ~base:dir ~package in
         Library lib )
     ; ( "deprecated_library_name"
       , let+ x = Deprecated_library_name.decode in
@@ -553,7 +549,7 @@ type t =
   ; files : (Section.t * path list) list
   }
 
-let decode ~lang ~dir ~package =
+let decode ~lang_version ~dir ~package =
   let open Dune_lang.Decoder in
   let+ name = field "name" Package.Name.decode
   and+ version = field_o "version" Package_version.decode
@@ -566,7 +562,7 @@ let decode ~lang ~dir ~package =
     field ~default:[] "sites" (repeat (pair (located Site.decode) Section.decode))
   and+ files =
     field ~default:[] "files" (repeat (pair Section.decode (enter (repeat decode_path))))
-  and+ entries = leftover_fields_as_sums (Entry.cstrs ~lang ~dir ~package) in
+  and+ entries = leftover_fields_as_sums (Entry.cstrs ~lang_version ~dir ~package) in
   let entries =
     List.map entries ~f:(fun e ->
       let e =
@@ -598,8 +594,6 @@ let decode ~lang ~dir ~package =
   let sites = section_map Site.Map.of_list_map Site.to_string sites in
   { name; version; entries; dir; sections; sites; files }
 ;;
-
-let () = Vfile.Lang.register Stanza.syntax ()
 
 let prepend_version ~dune_version sexps =
   let open Dune_lang.Encoder in
@@ -697,14 +691,14 @@ module Or_meta = struct
     | Dune_package p -> encode ~encoding ~dune_version p
   ;;
 
-  let decode ~lang ~dir ~package =
+  let decode ~lang_version ~dir ~package =
     let open Dune_lang.Decoder in
     fields
       (let* use_meta = field_b "use_meta" in
        if use_meta
        then return Use_meta
        else
-         let+ package = decode ~lang ~dir ~package in
+         let+ package = decode ~lang_version ~dir ~package in
          Dune_package package)
   ;;
 
@@ -716,10 +710,10 @@ module Or_meta = struct
         Syntax.set ext (Active version) decoder)
     in
     match
-      Vfile.parse_contents lexbuf ~f:(fun lang ->
+      Dune_lang.Versioned_file.parse_contents Stanza.syntax lexbuf ~f:(fun lang_version ->
         String_with_vars.set_decoding_env
-          (Pform.Env.initial ~stanza:lang.version ~extensions)
-          (with_extensions (decode ~lang ~dir ~package)))
+          (Pform.Env.initial ~stanza:lang_version ~extensions)
+          (with_extensions (decode ~lang_version ~dir ~package)))
     with
     | contents -> Ok contents
     | exception User_error.E message -> Error message

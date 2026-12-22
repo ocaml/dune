@@ -1164,10 +1164,6 @@ let create_latest_version
 
 let metadata_filename = Filename.lock_dune
 
-module Metadata = Dune_sexp.Versioned_file.Make (Unit)
-
-let () = Metadata.Lang.register Dune_lang.Pkg.syntax ()
-
 let encode_metadata
       ~portable_lock_dir
       { version
@@ -1314,7 +1310,12 @@ module Write_disk = struct
       let metadata_path = Path.relative_fname path metadata_filename in
       (match Path.stat metadata_path with
        | Ok { st_kind = S_REG; _ } ->
-         (match Metadata.load metadata_path ~f:(Fun.const decode_metadata) with
+         (match
+            Dune_sexp.Versioned_file.load
+              Dune_lang.Pkg.syntax
+              metadata_path
+              ~f:(Fun.const decode_metadata)
+          with
           | Ok _unused -> Ok `Is_existing_lock_dir
           | Error exn -> Error (`Failed_to_parse_metadata (metadata_path, exn)))
        | _ -> Error `No_metadata_file)
@@ -1514,26 +1515,14 @@ module Make_load (Io : sig
   end) =
 struct
   let load_metadata metadata_file_path =
-    let open Io.O in
-    let+ syntax, version, metadata =
-      Io.with_lexbuf_from_file metadata_file_path ~f:(fun lexbuf ->
-        Metadata.parse_contents
-          lexbuf
-          ~f:(fun { Metadata.Lang.Instance.syntax; data = (); version } ->
-            let open Decoder in
-            let+ metadata = decode_metadata in
-            syntax, version, metadata))
-    in
-    if Syntax.Name.equal (Syntax.name syntax) (Syntax.name Dune_lang.Pkg.syntax)
-    then version, metadata
-    else
-      User_error.raise
-        [ Pp.textf
-            "In %s, expected language to be %s, but found %s"
-            (Path.to_string metadata_file_path)
-            (Syntax.Name.to_string (Syntax.name Dune_lang.Pkg.syntax))
-            (Syntax.Name.to_string (Syntax.name syntax))
-        ]
+    Io.with_lexbuf_from_file metadata_file_path ~f:(fun lexbuf ->
+      Dune_sexp.Versioned_file.parse_contents
+        Dune_lang.Pkg.syntax
+        lexbuf
+        ~f:(fun version ->
+          let open Decoder in
+          let+ metadata = decode_metadata in
+          version, metadata))
   ;;
 
   let load_pkg

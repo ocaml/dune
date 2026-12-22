@@ -640,7 +640,7 @@ module Builder = struct
     ; stop_on_first_error : bool
     ; require_dune_project_file : bool
     ; watch_exclusions : string list
-    ; build_dir : string
+    ; build_dir : string option
     ; root : string option
     ; trace_file : [ `Default | `User_specified of string ] option
     ; allow_builds : bool
@@ -841,7 +841,10 @@ module Builder = struct
             ~doc:(Some doc)
             ~env:(Cmd.Env.info ~doc "DUNE_TARGET_EXEC"))
     and+ build_dir =
-      let doc = "Specified build directory. _build if unspecified" in
+      let doc =
+        "Specified build directory. Takes precedence over dune-workspace. _build if \
+         otherwise unspecified"
+      in
       Arg.(
         value
         & opt (some string) None
@@ -1042,7 +1045,7 @@ module Builder = struct
     ; stop_on_first_error
     ; require_dune_project_file
     ; watch_exclusions
-    ; build_dir = Option.value ~default:default_build_dir build_dir
+    ; build_dir
     ; root
     ; trace_file =
         (match trace_file with
@@ -1230,7 +1233,20 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
   No_build.set builder.no_build;
   if root.dir <> Filename.current_dir_name then Sys.chdir root.dir;
   Path.set_root (normalize_path (Path.External.cwd ()));
-  Path.Build.set_build_dir (Path.Outside_build_dir.of_string builder.build_dir);
+  (* We need to print this before reading the workspace file, so that the editor
+     can interpret errors in the workspace file. *)
+  print_entering_message ~no_print_directory:builder.no_print_directory;
+  Workspace.Clflags.set builder.workspace_config;
+  let workspace_build_dir =
+    (* Here we make the assumption that this computation doesn't yield. *)
+    Fiber.run (Memo.run (Workspace.workspace_build_dir ())) ~iter:(fun () -> assert false)
+  in
+  let build_dir =
+    Option.value
+      builder.build_dir
+      ~default:(Option.value workspace_build_dir ~default:default_build_dir)
+  in
+  Path.Build.set_build_dir (Path.Outside_build_dir.of_string build_dir);
   let () =
     match builder.trace_file with
     | None -> Log.init No_log_file
@@ -1269,10 +1285,6 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
          Log.init
            (Redirect (fun w -> Dune_trace.emit Log (fun () -> Dune_trace.Event.log w))))
   in
-  (* We need to print this before reading the workspace file, so that the editor
-     can interpret errors in the workspace file. *)
-  print_entering_message ~no_print_directory:builder.no_print_directory;
-  Workspace.Clflags.set builder.workspace_config;
   let config =
     (* Here we make the assumption that this computation doesn't yield. *)
     Fiber.run (Memo.run (Workspace.workspace_config ())) ~iter:(fun () -> assert false)

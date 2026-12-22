@@ -43,6 +43,22 @@ containing exactly:
 This allows you to use an empty ``dune-workspace`` file to mark the root of your
 project.
 
+Build Directory
+---------------
+
+.. versionadded:: 3.26
+
+The build directory defaults to ``_build``. It can be changed with the
+``build_dir`` field:
+
+.. code:: dune
+
+    (build_dir _build-dev)
+
+Relative paths are interpreted from the workspace root. Absolute paths are
+also supported. The ``dune build --build-dir`` command-line option takes
+precedence over this field, as does the ``DUNE_BUILD_DIR`` environment variable.
+
 .. toctree::
 
   config

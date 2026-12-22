@@ -244,6 +244,9 @@ val workspace : unit -> t Memo.t
     other than the ones of [config], they are not reported. *)
 val workspace_config : unit -> Dune_config.t Memo.t
 
+(** The build directory selected in the workspace file, if any. *)
+val workspace_build_dir : unit -> string option Memo.t
+
 (** Default execution parameters, updated according to what is written in the
     [dune-workspace] file. *)
 val default_execution_parameters : unit -> Execution_parameters.t Memo.t

@@ -44,3 +44,30 @@ Test with a build directory that doesn't start with _
   $ touch pkg.opam
   $ dune build --build-dir build pkg.opam
   $ dune build --build-dir build
+
+The build directory can also be set in the workspace file.
+
+  $ cat >dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (build_dir _workspace-build)
+  > EOF
+  $ dune build foo && find _workspace-build | grep -v '/[.]' | LANG=C sort
+  _workspace-build
+  _workspace-build/default
+  _workspace-build/default/foo
+  _workspace-build/trace.csexp
+
+The command line takes precedence over the workspace file.
+
+  $ rm -rf _workspace-build
+  $ dune build foo --build-dir _cli-build
+  $ test -f _cli-build/default/foo && test ! -e _workspace-build/default/foo
+
+Absolute paths are supported in the workspace file too.
+
+  $ cat >dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (build_dir $PWD/_absolute-workspace-build)
+  > EOF
+  $ dune build foo
+  $ test -f _absolute-workspace-build/default/foo

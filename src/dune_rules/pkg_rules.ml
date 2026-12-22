@@ -2363,18 +2363,23 @@ let ocamlpath universe =
 ;;
 
 let project_ocamlpath context = ocamlpath (Dependencies context)
-let dev_tool_ocamlpath dev_tool = ocamlpath (Tool (Dune_pkg.Dev_tool.tool_name dev_tool))
+
+let dev_tool_ocamlpath dev_tool =
+  let* group, _ = Lock_dir.tool_of_executable (Pkg_dev_tool.exe_name dev_tool) in
+  ocamlpath (Tool (Workspace.Tool_group.name group))
+;;
+
 let lock_dir_active = Lock_dir.lock_dir_active
 let lock_dir_path = Lock_dir.get_path
 
 let dev_tool_env tool =
-  let package_name = Dune_pkg.Dev_tool.package_name tool in
+  let* group, package_name = Lock_dir.tool_of_executable (Pkg_dev_tool.exe_name tool) in
   Memo.push_stack_frame ~human_readable_description:(fun () ->
     Pp.textf
       "lock directory environment for dev tools %S"
       (Package.Name.to_string package_name))
   @@ fun () ->
-  let package_universe = Package_universe.Tool (Dune_pkg.Dev_tool.tool_name tool) in
+  let package_universe = Package_universe.Tool (Workspace.Tool_group.name group) in
   let* db = DB.get package_universe in
   let+ pkg = Resolve.resolve db Loc.none package_name package_universe in
   Pkg.exported_env pkg

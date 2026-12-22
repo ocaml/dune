@@ -124,8 +124,8 @@ let requires ~loc ~db ~libs =
 
 let utop_dev_tool_lock_dir_exists =
   Memo.Lazy.create ~name:"utop-dev-tool-lock-dir-exists" (fun () ->
-    let path = Lock_dir.dev_tool_external_lock_dir Utop in
-    Fs_memo.dir_exists (Path.Outside_build_dir.External path))
+    Lock_dir.dev_tool_external_lock_dir Utop
+    >>= fun path -> Fs_memo.dir_exists (Path.Outside_build_dir.External path))
 ;;
 
 let utop_findlib_conf =

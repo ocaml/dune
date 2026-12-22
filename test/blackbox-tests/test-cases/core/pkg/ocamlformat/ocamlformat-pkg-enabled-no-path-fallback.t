@@ -17,7 +17,7 @@ tool and never fall back to the one in PATH.
   > (using unreleased 0.1)
   > (pkg enabled)
   > (tool_group
-  >  (tools ocamlformat)
+  >  (tools (ocamlformat (executables ocamlformat)))
   >  (lock_dir (repositories mock)))
   > (lock_dir
   >  (repositories mock))

@@ -170,10 +170,6 @@ let tool_external_lock_dir name =
     (Dune_pkg.Tool_name.to_string name)
 ;;
 
-let dev_tool_external_lock_dir dev_tool =
-  tool_external_lock_dir (Dev_tool.tool_name dev_tool)
-;;
-
 let tool_names () =
   let+ workspace = Workspace.workspace () in
   List.map Dev_tool.all ~f:Dev_tool.tool_name
@@ -438,6 +434,14 @@ let builtin_tool_group (workspace : Workspace.t) dev_tool =
   }
 ;;
 
+(* The package of [group] that lists the executable [exe]. *)
+let tool_group_package_of_executable (group : Workspace.Tool_group.t) exe =
+  List.find_map group.tools ~f:(fun (_, { dependency; executables }) ->
+    Option.some_if
+      (List.exists executables ~f:(fun (_, executable) -> String.equal executable exe))
+      dependency.name)
+;;
+
 let tool_groups () =
   let+ workspace = Workspace.workspace () in
   let builtins = List.map Dev_tool.all ~f:(builtin_tool_group workspace) in
@@ -450,11 +454,36 @@ let tool_groups () =
            (Workspace.Tool_group.name group))))
 ;;
 
-let dev_tool_group dev_tool =
-  let name = Dev_tool.tool_name dev_tool in
+let tool_of_executable_opt exe =
   let+ groups = tool_groups () in
-  List.find_exn groups ~f:(fun group ->
-    Tool_name.equal (Workspace.Tool_group.name group) name)
+  match
+    List.filter_map groups ~f:(fun group ->
+      Option.map (tool_group_package_of_executable group exe) ~f:(fun package ->
+        group, package))
+  with
+  | [] -> None
+  | [ tool ] -> Some tool
+  | tools ->
+    User_error.raise
+      [ Pp.textf
+          "Executable %S is provided by several tool groups: %s."
+          exe
+          (List.map tools ~f:(fun (group, _) ->
+             Tool_name.to_string (Workspace.Tool_group.name group))
+           |> String.concat ~sep:", ")
+      ]
+;;
+
+let tool_of_executable exe =
+  tool_of_executable_opt exe
+  >>| function
+  | Some tool -> tool
+  | None -> User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
+;;
+
+let dev_tool_external_lock_dir dev_tool =
+  tool_of_executable (Dev_tool.exe_name dev_tool)
+  >>| fun (group, _) -> tool_external_lock_dir (Workspace.Tool_group.name group)
 ;;
 
 let lock_dirs_of_workspace (workspace : Workspace.t) =

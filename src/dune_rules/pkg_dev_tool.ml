@@ -24,7 +24,9 @@ let package_target_dir name package =
 ;;
 
 let exe_path t =
+  let open Memo.O in
+  let+ group, package = Lock_dir.tool_of_executable (exe_name t) in
   Path.Build.L.relative
-    (package_target_dir (tool_name t) (package_name t))
+    (package_target_dir (Workspace.Tool_group.name group) package)
     (exe_path_components_within_package t)
 ;;

@@ -10,6 +10,9 @@
 
 let
   oxcaml-setup = import ../oxcaml.nix { inherit pkgs; };
+  packageOverrides = oself: osuper: oxcaml-setup.packageSet oself osuper // {
+    ocaml = oxcaml-setup.compiler;
+  };
   duneVersion =
     let
       versionLine =
@@ -33,12 +36,7 @@ in
 {
   ox-minimal = makeDuneDevShell {
     includeTestDeps = false;
-    packageOverrides =
-      oself: osuper:
-      (oxcaml-setup.packageSet oself osuper)
-      // {
-        ocaml = oxcaml-setup.compiler;
-      };
+    inherit packageOverrides;
     meta.description = ''
       Provides a minimal shell environment with OxCaml in order to
       run the OxCaml tests.
@@ -97,12 +95,7 @@ in
       "cinaps"
     ];
     extraBuildInputs = pkgs: [ pkgs.tree ];
-    packageOverrides =
-      oself: osuper:
-      (oxcaml-setup.packageSet oself osuper)
-      // {
-        ocaml = oxcaml-setup.compiler;
-      };
+    inherit packageOverrides;
     meta.description = ''
       Provides a full shell environment with the OxCaml compiler to
       develop with Dune.

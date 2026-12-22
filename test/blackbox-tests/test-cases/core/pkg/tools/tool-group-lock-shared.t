@@ -163,3 +163,49 @@ conflicts with needs-rival, which depends on it:
         needs-rival.0.0.1:
           Incompatible with restriction: conflict with all versions
   [1]
+
+A shared package can have an optional dependency that only the group selects.
+opt optionally depends on extra. The project does not use extra, but
+needs-both depends on both:
+
+  $ mkpkg opt <<EOF
+  > depopts: [ "extra" ]
+  > EOF
+  $ mkpkg extra <<EOF
+  > EOF
+  $ mkpkg needs-both <<EOF
+  > depends: [ "opt" "extra" ]
+  > EOF
+  $ cat > dune-project <<EOF
+  > (lang dune 3.20)
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (depends opt))
+  > EOF
+  $ workspace "(tool_group
+  >  (tools needs-both)
+  >  (inherit (context default) (shared_packages opt)))"
+  $ dune pkg lock > /dev/null 2>&1
+
+In the group, opt would be built with extra, so it cannot be the context's
+opt, and installing the group fails. Known limitation: the error is only found
+after the lock directory has been written, so the lock directory is left
+behind.
+
+  $ dune tools install needs-both
+  Solution for _build/.dev-tools.locks/needs-both:
+  - extra.0.0.1
+  - needs-both.0.0.1
+  - opt.0.0.1
+  File "dune-workspace", lines 9-11, characters 0-83:
+   9 | (tool_group
+  10 |  (tools needs-both)
+  11 |  (inherit (context default) (shared_packages opt)))
+  Error: Cannot reuse the required build of opt
+  [1]
+  $ ls _build/.dev-tools.locks/needs-both
+  extra.pkg
+  lock.dune
+  needs-both.pkg
+  opt.pkg

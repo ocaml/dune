@@ -49,3 +49,17 @@ necessary during solving.
   $ dune_pkg_lock_normalized
   Solution for dune.lock:
   (no dependencies to lock)
+
+Only the tests need "a": version 0.0.1 cannot satisfy the other occurrence
+of "a", so the disjunction requires "b". Currently "a" is dropped:
+
+  $ cat > x.opam <<EOF
+  > opam-version: "2.0"
+  > depends: [
+  >   "a" {with-test & post}
+  >   ("a" {>= "2"} | "b")
+  > ]
+  > EOF
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - b.0.0.1

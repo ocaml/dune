@@ -3,11 +3,15 @@ lock-file package.
 
   $ make_lockdir
 
+On Windows, stripping the suffix from a binary named .exe would leave an
+empty name. This must not break lookup of an unrelated file.
+
   $ make_lockpkg lockpkg <<'EOF'
   > (version 0.0.1)
   > (install
   >  (progn
-  >   (run mkdir -p %{pkg-self:share})
+  >   (run mkdir -p %{pkg-self:share} %{pkg-self:bin})
+  >   (run touch %{pkg-self:bin}/.exe)
   >   (system "echo lock-data > %{pkg-self:share}/data.txt")))
   > EOF
 

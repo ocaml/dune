@@ -293,3 +293,19 @@ let solver_env_from_current_system t =
     | Some value -> Solver_env.Variables.set solver_env var value
     | None -> solver_env)
 ;;
+
+let host_platform_exn env =
+  let value name =
+    Option.map (Solver_env.Variables.get env name) ~f:Variable_value.to_string
+  in
+  let error hint =
+    User_error.raise
+      [ Pp.text "Could not determine the current operating system and architecture." ]
+      ~hints:[ Pp.text hint ]
+  in
+  match value Package_variable_name.os, value Package_variable_name.arch with
+  | Some "", _ -> error "Unset DUNE_CONFIG__OS or give it a non-empty value."
+  | _, Some "" -> error "Unset DUNE_CONFIG__ARCH or give it a non-empty value."
+  | None, _ | _, None -> error "On Unix, check that uname is available on PATH."
+  | Some _, Some _ -> Solver_env.Variables.default_platform env
+;;

@@ -47,7 +47,6 @@ let
 in
 {
   compiler = builtins.seq tagOk (compilerFor pins.release);
-  latestCompiler = compilerFor pins.latest;
 
   packageSet = import ./ox-package-set.nix {
     inherit pkgs lib;

@@ -50,6 +50,50 @@ necessary during solving.
   Solution for dune.lock:
   (no dependencies to lock)
 
+Only the tests need "a". The alternative requiring both "a" and "c"
+cannot be satisfied because "c" is unavailable. Whichever alternative comes
+first, the lockdir should contain both "a" and "b". Currently it omits "a"
+and fails validation:
+
+  $ check_alternatives() {
+  >   cat > x.opam <<EOF
+  > opam-version: "2.0"
+  > depends: [
+  >   "a" {with-test & post}
+  >   ($1)
+  > ]
+  > EOF
+  >   dune_pkg_lock_normalized && dune pkg validate-lockdir
+  > }
+  $ check_alternatives '("a" {post} & "c") | "b"'
+  Solution for dune.lock:
+  - b.0.0.1
+  Lockdir dune.lock does not contain a solution for local packages:
+  File "x.opam", line 1, characters 0-0:
+  Error: The dependencies of local package "x" could not be satisfied from the
+  lockdir:
+  Package "a" is missing
+  Package "a" is missing
+  Hint: The lockdir no longer contains a solution for the local packages in
+  this project. Regenerate the lockdir by running: 'dune pkg lock'
+  Error: Some lockdirs do not contain solutions for local packages:
+  - dune.lock
+  [1]
+  $ check_alternatives '"b" | ("a" {post} & "c")'
+  Solution for dune.lock:
+  - b.0.0.1
+  Lockdir dune.lock does not contain a solution for local packages:
+  File "x.opam", line 1, characters 0-0:
+  Error: The dependencies of local package "x" could not be satisfied from the
+  lockdir:
+  Package "a" is missing
+  Package "a" is missing
+  Hint: The lockdir no longer contains a solution for the local packages in
+  this project. Regenerate the lockdir by running: 'dune pkg lock'
+  Error: Some lockdirs do not contain solutions for local packages:
+  - dune.lock
+  [1]
+
 Only the tests need "a": version 0.0.1 cannot satisfy the other occurrence
 of "a", so the disjunction requires "b". Currently "a" is dropped:
 

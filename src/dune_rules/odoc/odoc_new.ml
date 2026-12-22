@@ -19,8 +19,6 @@ let stdlib_lib ctx =
   Lib.DB.find public_libs (Lib_name.of_string "stdlib")
 ;;
 
-let lib_equal l1 l2 = Lib.compare l1 l2 |> Ordering.is_eq
-
 module Paths = struct
   let odoc_support_dirname = "docs/odoc.support"
 
@@ -316,8 +314,6 @@ module Classify = struct
      a [Modules.t] value - or there exists one (or more!) libraries within
      the directory that don't satisfy this, and these are labelled
      fallback directories. *)
-  exception Fallback
-
   (* The fallback is simply a map of subdirectory to list of libraries
      found in that subdir. This is the value returned by [libs_of_local_dir] *)
   type fallback = { libs : Lib.t Lib_name.Map.t }
@@ -350,31 +346,21 @@ module Classify = struct
       Log.warn
         "classify_local_dir: No lib at this location"
         [ "location", Dune_package.External_location.to_dyn location ];
-      Memo.return Nothing
+      Nothing
     | Some libs ->
-      (try
-         let pkg, lib =
-           match Lib_name.Map.values libs with
-           | [ (dlib, lib) ] ->
-             let info = Dune_package.Lib.info dlib in
-             let pkg = Lib_name.package_name (Lib_info.name info) in
-             (match
-                let for_ =
-                  Compilation_mode.Set.of_lib_mode_set (Lib_info.modes info)
-                  |> Compilation_mode.Set.for_merlin
-                in
-                let mods_opt = Lib_info.modules ~for_ info in
-                mods_opt, Lib_info.entry_modules info ~for_
-              with
-              | External (Some _), External (Ok _) -> pkg, lib
-              | _ -> raise Fallback)
-           | _ -> raise Fallback
+      let fallback () = Fallback { libs = Lib_name.Map.map libs ~f:snd } in
+      (match Lib_name.Map.values libs with
+       | [ (dlib, lib) ] ->
+         let info = Dune_package.Lib.info dlib in
+         let pkg = Lib_name.package_name (Lib_info.name info) in
+         let for_ =
+           Compilation_mode.Set.of_lib_mode_set (Lib_info.modes info)
+           |> Compilation_mode.Set.for_merlin
          in
-         Memo.return (Dune_with_modules (pkg, lib))
-       with
-       | Fallback ->
-         let libs = Lib_name.Map.map libs ~f:snd in
-         Memo.return (Fallback { libs }))
+         (match Lib_info.modules ~for_ info, Lib_info.entry_modules info ~for_ with
+          | External (Some _), External (Ok _) -> Dune_with_modules (pkg, lib)
+          | _ -> fallback ())
+       | _ -> fallback ())
   ;;
 end
 
@@ -415,7 +401,7 @@ module Valid = struct
               libs_acc, Package.Name.Map.keys pkgs @ pkg_acc)))
       in
       let* libs, packages = libs_and_pkgs in
-      let+ libs_list =
+      let+ valid_libs =
         let* libs_list =
           let* stdlib = stdlib_lib (Context.name ctx) in
           Memo.parallel_map libs ~f:(fun (_, _lib_db, libs) ->
@@ -438,8 +424,9 @@ module Valid = struct
         |> Lib.Set.of_list
         |> Lib.Set.to_list
         |> Memo.List.filter ~f:Odoc.is_documentation_relevant
+        >>| Lib.Set.of_list
       in
-      libs_list, packages
+      valid_libs, packages
     in
     let module Input = struct
       type t = Context.t * Dune_project.t list
@@ -465,17 +452,17 @@ module Valid = struct
 
   let filter_libs ctx libs =
     let+ valid_libs, _ = get ctx in
-    List.filter libs ~f:(fun l -> List.mem valid_libs l ~equal:lib_equal)
+    List.filter libs ~f:(fun l -> Lib.Set.mem valid_libs l)
   ;;
 
   let filter_fallback_libs ctx libs =
     let+ valid_libs, _ = get ctx in
-    Lib_name.Map.filter libs ~f:(fun lib -> List.mem valid_libs lib ~equal:lib_equal)
+    Lib_name.Map.filter libs ~f:(fun lib -> Lib.Set.mem valid_libs lib)
   ;;
 
   let libs_maps ctx =
     let* libs, _packages = get ctx in
-    let local, external_ = List.partition libs ~f:Lib.is_local in
+    let local, external_ = Lib.Set.to_list libs |> List.partition ~f:Lib.is_local in
     let+ maps = libs_maps_general ctx (List.map external_ ~f:Lib.name) in
     let libs_of_pkg =
       List.fold_left local ~init:maps.libs_of_pkg ~f:(fun acc lib ->
@@ -504,13 +491,13 @@ module Valid = struct
 
   let get_categorized_memo =
     let run ctx =
-      let* libs, packages = get ctx in
+      let* libs, packages = get ctx
+      and* maps = libs_maps ctx in
       let init =
-        Memo.return
-          { empty_categorized with packages = Package.Name.Set.of_list packages }
+        { empty_categorized with packages = Package.Name.Set.of_list packages }
       in
-      List.fold_left libs ~init ~f:(fun cats lib ->
-        let* cats = cats in
+      Memo.return
+      @@ Lib.Set.fold libs ~init ~f:(fun lib cats ->
         match Lib.Local.of_lib lib with
         | Some llib ->
           let local =
@@ -522,17 +509,16 @@ module Valid = struct
                 [ "lib", Dyn.string (Lib.name (llib :> Lib.t) |> Lib_name.to_string) ];
               cats.local
           in
-          Memo.return { cats with local }
+          { cats with local }
         | None ->
-          let* maps = libs_maps ctx in
           (match Lib_name.Map.find maps.loc_of_lib (Lib.name lib) with
            | None ->
              Log.info
                "No location for lib"
                [ "lib", Dyn.string (Lib.name lib |> Lib_name.to_string) ];
-             Memo.return cats
+             cats
            | Some location ->
-             let* classification = Classify.classify_location maps location in
+             let classification = Classify.classify_location maps location in
              let f (old : Classify.local_dir_type option) =
                match old with
                | None -> Some classification
@@ -548,7 +534,7 @@ module Valid = struct
                  old
              in
              let externals = Ext_loc_map.update cats.externals location ~f in
-             Memo.return { cats with externals }))
+             { cats with externals }))
     in
     let module Input = struct
       type t = Context.t
@@ -577,7 +563,7 @@ module Dep : sig
   val deps
     :  Context.t
     -> ext_loc_maps
-    -> Lib.t list
+    -> Lib.Set.t
     -> Package.Name.t option
     -> Lib.t list Resolve.t
     -> unit Action_builder.t
@@ -607,7 +593,7 @@ end = struct
            List.rev_append pkg_libs libs, init
        in
        List.fold_left libs ~init ~f:(fun acc (lib : Lib.t) ->
-         match List.mem ~equal:lib_equal valid_libs lib with
+         match Lib.Set.mem valid_libs lib with
          | false -> acc
          | true ->
            let index =
@@ -902,7 +888,7 @@ let compile_requires stdlib_opt libs =
       | Some l -> l :: requires
       | None -> requires
     in
-    List.filter requires ~f:(fun l -> not (List.mem libs l ~equal:lib_equal)))
+    List.filter requires ~f:(fun l -> not (List.mem libs l ~equal:Lib.equal)))
 ;;
 
 (* TODO(anmonteiro): this is likely wrong? *)
@@ -925,11 +911,7 @@ let compile_mld sctx a ~parent_opt ~quiet ~is_index ~children =
     in
     let doc_dir = Path.Build.parent_exn (Artifact.odoc_file a) in
     let odoc_input = Artifact.source_file a in
-    let parent_args =
-      match parent_opt with
-      | None -> []
-      | _ -> parent_args parent_opt
-    in
+    let parent_args = parent_args parent_opt in
     let child_args =
       let child_args =
         List.fold_left children ~init:[] ~f:(fun args child ->

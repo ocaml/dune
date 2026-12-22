@@ -119,7 +119,7 @@ let find_module ~sctx file =
      | _ -> Some (`Module m))
 ;;
 
-let get_pped_file common super_context file =
+let get_pped_file root super_context file =
   let open Memo.O in
   let context = Super_context.context super_context in
   let file_in_build_dir =
@@ -128,7 +128,7 @@ let get_pped_file common super_context file =
     else
       Path.Build.append_source
         (Context.build_dir context)
-        (Common.source_path common file)
+        (Workspace_root.source_path root file)
   in
   let* dialect, ml_kind = dialect_and_ml_kind file in
   let file_not_found () =
@@ -159,9 +159,9 @@ let term =
     (* CR-someday Alizter: document this option *)
     Arg.(required & pos 0 (some string) None (Arg.info [] ~docv:"FILE" ~doc:None))
   in
-  Build.describe builder ~context_name (fun common _setup sctx ->
+  Build.describe builder ~context_name (fun root _setup sctx ->
     let open Memo.O in
-    let* pp_file, dialect, ml_kind = get_pped_file common sctx file in
+    let* pp_file, dialect, ml_kind = get_pped_file root sctx file in
     print_pped_file ~sctx ~dialect ~ml_kind pp_file)
 ;;
 

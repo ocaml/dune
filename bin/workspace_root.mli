@@ -16,6 +16,11 @@ type t =
   ; kind : Kind.t
   }
 
+(** Resolve a command-line path relative to the invocation directory (or
+    explicit root), and require it to be inside the workspace. For absolute
+    paths, [Path.set_root] must already have been called for this workspace. *)
+val source_path : t -> string -> Stdune.Path.Source.t
+
 val create
   :  from:string
   -> default_is_cwd:bool

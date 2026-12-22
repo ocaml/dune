@@ -1,11 +1,11 @@
 open Import
 module Diff_promotion = Dune_engine.Diff_promotion
 
-let files_to_promote ~common files : Dune_rpc.Files_to_promote.t =
+let files_to_promote ~root files : Dune_rpc.Files_to_promote.t =
   match files with
   | [] -> All
   | _ ->
-    let files = List.map files ~f:(Common.source_path common) in
+    let files = List.map files ~f:(Workspace_root.source_path root) in
     These files
 ;;
 
@@ -21,7 +21,10 @@ let on_missing missing =
 (* Promotion subcommands don't build anything: they read the [.to-promote] db
    and copy files between the build dir and source tree. *)
 let init_no_build builder =
-  Common.Builder.forbid_builds builder |> Common.Builder.disable_log_file |> Common.init
+  let common, config =
+    Common.Builder.forbid_builds builder |> Common.Builder.disable_log_file |> Common.init
+  in
+  Common.root common, config
 ;;
 
 (* Conv for a pending-promotion file: parses as the raw user string (same
@@ -41,14 +44,12 @@ let promote_file =
   let parser s = Ok s in
   let pp ppf s = Format.pp_print_string ppf s in
   let candidates ~(builder : Common.Builder.t) ~token =
-    let common, _config = init_no_build builder in
+    let root, _config = init_no_build builder in
     let { Diff_promotion.present; missing = _ } =
       let db = Diff_promotion.load_db () in
       Diff_promotion.partition_db db Dune_rpc.Files_to_promote.All
     in
-    let from =
-      Path.source (Path.Source.L.relative Path.Source.root (Common.root common).to_cwd)
-    in
+    let from = Path.source (Path.Source.L.relative Path.Source.root root.to_cwd) in
     List.filter_map present ~f:(fun file ->
       let cwd_relative =
         Path.source (Diff_promotion.File.source file) |> Path.reach ~from
@@ -105,8 +106,8 @@ module Apply = struct
       (* CR-someday Alizter: document this option *)
       Arg.(value & pos_all promote_file [] & info [] ~docv:"FILE" ~doc:None)
     in
-    let common, config = init_no_build builder in
-    let files_to_promote = files_to_promote ~common files in
+    let root, config = init_no_build builder in
+    let files_to_promote = files_to_promote ~root files in
     let matching : Dune_rpc.Promote_targets.Matching.t =
       if exact then Exact else Prefix
     in
@@ -132,8 +133,8 @@ module Apply = struct
   let command = Cmd.v info term
 end
 
-let promotion_files common files =
-  let files_to_promote = files_to_promote ~common files in
+let promotion_files root files =
+  let files_to_promote = files_to_promote ~root files in
   let db = Diff_promotion.load_db () in
   let { Diff_promotion.present; missing } =
     Diff_promotion.partition_db db files_to_promote
@@ -165,10 +166,9 @@ module Diff = struct
       (* CR-someday Alizter: document this option *)
       Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
     in
-    let common, config = init_no_build builder in
-    (* CR-soon rgrinberg: remove pointless args *)
+    let root, config = init_no_build builder in
     Scheduler_setup.no_build_no_rpc ~config (fun () ->
-      let present = promotion_files common files in
+      let present = promotion_files root files in
       display_diffs present)
   ;;
 
@@ -185,9 +185,8 @@ module Files = struct
       (* CR-soon rgrinberg: why do we even need this argument? *)
       Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
     in
-    let common, _config = init_no_build builder in
-    (* CR-soon rgrinberg: remove pointless args *)
-    let present = promotion_files common files in
+    let root, _config = init_no_build builder in
+    let present = promotion_files root files in
     List.sort present ~compare:(fun x y ->
       Path.Source.compare (Diff_promotion.File.source x) (Diff_promotion.File.source y))
     |> List.iter ~f:(fun file ->
@@ -220,8 +219,8 @@ module Show = struct
          are users supposed to distinguish the output? *)
       Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
     in
-    let common, _config = init_no_build builder in
-    promotion_files common files |> display_corrected_contents
+    let root, _config = init_no_build builder in
+    promotion_files root files |> display_corrected_contents
   ;;
 
   let command = Cmd.v info term

@@ -219,5 +219,5 @@ let describe builder ~context_name f =
   let open Memo.O in
   let* setup = Util.setup () in
   let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context_name in
-  f common setup sctx
+  f (Common.root common) setup sctx
 ;;

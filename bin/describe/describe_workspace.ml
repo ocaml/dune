@@ -848,8 +848,8 @@ module Crawl = struct
   ;;
 end
 
-let find_dir common dir =
-  let p = Common.source_path common dir in
+let find_dir root dir =
+  let p = Workspace_root.source_path root dir in
   let s = Path.source p in
   if not @@ Fpath.exists (Path.to_string s)
   then User_error.raise [ Pp.textf "No such file or directory: %s" (Path.to_string s) ];
@@ -883,14 +883,14 @@ let term : unit Term.t =
     | [] -> None
     | _ :: _ -> Some what
   in
-  Build.describe builder ~context_name (fun common _setup super_context ->
+  Build.describe builder ~context_name (fun root _setup super_context ->
     let open Memo.O in
     let context = Super_context.context super_context in
     let* findlib_paths = Context.findlib_paths context in
     (* prefix directories with the workspace root, so that the
        command also works correctly when it is run from a
        subdirectory *)
-    let dirs = Option.map dirs ~f:(List.map ~f:(find_dir common)) in
+    let dirs = Option.map dirs ~f:(List.map ~f:(find_dir root)) in
     Crawl.workspace options super_context dirs
     >>| Sanitize_for_tests.Workspace.sanitize
           ~sanitize_for_tests:options.sanitize_for_tests

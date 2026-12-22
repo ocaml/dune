@@ -28,7 +28,9 @@ let term =
   (* CR-someday Alizter: document this option *)
   and+ args = Arg.(value & pos_right 0 string [] (Arg.info [] ~docv:"ARGS" ~doc:None)) in
   let common, config = Common.init builder in
-  let dir = Common.source_path common dir |> Path.Source.to_string in
+  let dir =
+    Workspace_root.source_path (Common.root common) dir |> Path.Source.to_string
+  in
   if not (Fpath.is_directory (Path.to_string (Path.of_string dir)))
   then User_error.raise [ Pp.textf "cannot find directory: %s" (String.maybe_quoted dir) ];
   let env, utop_path =

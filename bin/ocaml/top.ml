@@ -66,7 +66,7 @@ let term =
         let dir =
           Path.Build.append_source
             (Context.build_dir context)
-            (Common.source_path common dir)
+            (Workspace_root.source_path (Common.root common) dir)
         in
         let* db =
           let+ scope = Dune_rules.Scope.DB.find_by_dir dir in
@@ -232,7 +232,9 @@ module Module = struct
         let open Memo.O in
         let* sctx = find_sctx ctx_name in
         let+ directives =
-          module_directives sctx (Common.source_path common module_path)
+          module_directives
+            sctx
+            (Workspace_root.source_path (Common.root common) module_path)
         in
         Dune_rules.Toplevel.print_toplevel_init_file directives))
   ;;

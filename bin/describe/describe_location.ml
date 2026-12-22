@@ -28,9 +28,8 @@ let term : unit Term.t =
     Arg.(
       required & pos 0 (some Exec.Cmd_arg.conv) None (Arg.info [] ~docv:"PROG" ~doc:None))
   in
-  Build.describe builder ~context_name:context (fun common _setup sctx ->
+  Build.describe builder ~context_name:context (fun root _setup sctx ->
     let open Memo.O in
-    let root = Common.root common in
     let* prog = Exec.Cmd_arg.expand ~root ~sctx prog in
     let+ path = Exec.get_path root sctx ~prog >>| Path.to_string in
     Console.printf "%s" path)

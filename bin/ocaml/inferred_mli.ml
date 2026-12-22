@@ -23,7 +23,7 @@ let term =
       & info [] ~docv:"MODULE" ~doc:(Some "Path to an OCaml implementation."))
   and+ context_name = Common.context_arg ~doc:(Some "Build context to use.") in
   let common, config = Common.init builder in
-  let source = Common.source_path common module_path in
+  let source = Workspace_root.source_path (Common.root common) module_path in
   if
     not
       (Filename.Extension.Or_empty.check

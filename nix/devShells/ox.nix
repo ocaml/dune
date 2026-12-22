@@ -42,7 +42,14 @@ let
     });
   withCompiler =
     ocaml: oself: osuper:
-    packageSet oself osuper // { inherit ocaml; };
+    lib.mapAttrs (
+      _: pkg:
+      if lib.isDerivation pkg && pkg ? overrideAttrs then pkg.overrideAttrs { doCheck = false; } else pkg
+    ) osuper
+    // packageSet oself osuper
+    // {
+      inherit ocaml;
+    };
   pinnedCompiler =
     if compilerTag != release.tag then
       throw "oxcaml-opam-repository expects tag '${compilerTag}' but the compiler pin targets '${release.tag}'"
@@ -82,7 +89,7 @@ in
 {
   ox-minimal = makeDuneDevShell {
     includeTestDeps = false;
-    packageOverrides = withCompiler pinnedCompiler;
+    extraOCamlOverlays = [ (withCompiler pinnedCompiler) ];
     meta.description = ''
       Provides a minimal shell environment with OxCaml in order to
       run the OxCaml tests.
@@ -91,7 +98,7 @@ in
 
   ox-minimal-trunk = makeDuneDevShell {
     includeTestDeps = false;
-    packageOverrides = withCompiler trunkCompiler;
+    extraOCamlOverlays = [ (withCompiler trunkCompiler) ];
     meta.description = ''
       Like ox-minimal but with the OxCaml trunk compiler.
     '';
@@ -111,7 +118,7 @@ in
       "cinaps"
     ];
     extraBuildInputs = pkgs: [ pkgs.tree ];
-    packageOverrides = withCompiler pinnedCompiler;
+    extraOCamlOverlays = [ (withCompiler pinnedCompiler) ];
     meta.description = ''
       Provides a full shell environment with the OxCaml compiler to
       develop with Dune.

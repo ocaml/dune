@@ -61,3 +61,15 @@ user error rather than a crash:
   $ dune describe pp /tmp/does-not-exist.ml
   Error: Path is not a descendant of the workspace root.
   [1]
+
+From outside an explicit workspace, relative and absolute paths must both
+resolve inside the root selected by --root:
+
+  $ (cd sub && make_dune_project 3.25)
+  $ dune describe pp --no-print-directory --root sub bar.ml
+  let () = print_endline "preprocessed"
+  $ dune describe pp --no-print-directory --root sub "$PWD/sub/bar.ml"
+  let () = print_endline "preprocessed"
+  $ dune describe pp --no-print-directory --root sub "$PWD/foo.ml"
+  Error: Path is not a descendant of the workspace root.
+  [1]

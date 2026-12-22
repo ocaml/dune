@@ -63,15 +63,15 @@ Case 1: ambient host OCAMLPATH / CAML_LD_LIBRARY_PATH with workspace-only dep.
   $ OCAMLPATH=/host/leaked/lib CAML_LD_LIBRARY_PATH=/host/leaked/stublibs \
   >   dune build _build/_private/default/.pkg/ws_only/target
   $ cat _build/_private/default/.pkg/ws_only/target/share/ws_only/env.txt | censor
-  OCAMLPATH=$PWD/_build/_private/default/.packages/$DIGEST/lib:/host/leaked/lib
-  CAML_LD=$PWD/_build/_private/default/.packages/$DIGEST/lib/stublibs:/host/leaked/stublibs
+  OCAMLPATH=$PWD/_build/_private/default/.packages/$DIGEST/lib
+  CAML_LD=$PWD/_build/_private/default/.packages/$DIGEST/lib/stublibs
 
 Case 2: L1 -> L2 -> myws precedence (L2 must take precedence over upstream myws).
 
   $ dune build _build/_private/default/.pkg/l1/target
   $ cat _build/_private/default/.pkg/l1/target/share/l1/out.txt | censor
-  OCAMLPATH=$PWD/_build/_private/default/.packages/$DIGEST/lib:/from-l2-exported
-  $PWD/_build/_private/default/.packages/$DIGEST/bin
+  OCAMLPATH=/from-l2-exported
   $PWD/_build/_private/default/.pkg/l2/target/bin
+  $PWD/_build/_private/default/.packages/$DIGEST/bin
   $ cat _build/_private/default/.pkg/l1/target/share/l1/tool.txt
-  from-ws
+  from-l2

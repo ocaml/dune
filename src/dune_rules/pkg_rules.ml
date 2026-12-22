@@ -1053,55 +1053,53 @@ module Action_expander = struct
             { binaries; dep_info }))
     ;;
 
-    let add_workspace_deps init ctx workspace_deps =
+    let workspace_dep_info init ctx workspace_deps =
       if Package.Name.Set.is_empty workspace_deps
       then Memo.return init
       else
-        let* env, _ =
-          Action_builder.evaluate_and_collect_facts
-            (Install_layout.env ctx workspace_deps)
-        in
-        let* ws_pkgs = workspace_packages () in
+        let+ ws_pkgs = workspace_packages () in
         let layout_root = Path.build (Install_layout.root ctx workspace_deps) in
-        let+ binaries =
-          match Env_path.path env with
-          | bin_dir :: _ ->
-            let+ bin_files = Build_system.files_of ~dir:bin_dir in
-            Filename_set.filenames bin_files
-            |> Filename.Array.Set.fold ~init:init.binaries ~f:(fun fn acc ->
-              Filename.Map.set
-                acc
-                (Filename.of_string_exn (Bin.strip_exe (Filename.to_string fn)))
-                (Path.relative_fname bin_dir fn))
-          | [] -> Memo.return init.binaries
+        Package.Name.Set.fold workspace_deps ~init ~f:(fun name acc ->
+          if Package.Name.Map.mem acc name
+          then acc
+          else (
+            let version =
+              match Package.Name.Map.find ws_pkgs name with
+              | Some p ->
+                Option.value (Package.version p) ~default:Pkg_info.default_version
+              | None -> Pkg_info.default_version
+            in
+            let vars =
+              Pkg_info.variables
+                { Pkg_info.name
+                ; version
+                ; dev = true
+                ; avoid = false
+                ; source = None
+                ; extra_sources = []
+                }
+            in
+            let paths =
+              Paths.of_prefix name ~prefix:layout_root ~relative:Path.relative
+            in
+            Package.Name.Map.add_exn acc name (vars, paths)))
+    ;;
+
+    let workspace_binaries init ctx workspace_deps =
+      if Package.Name.Set.is_empty workspace_deps
+      then Memo.return init
+      else (
+        let layout_root = Install_layout.root ctx workspace_deps in
+        let bin_dir =
+          (Install.Roots.opam_from_prefix layout_root ~relative:Path.Build.relative).bin
         in
-        let dep_info =
-          Package.Name.Set.fold workspace_deps ~init:init.dep_info ~f:(fun name acc ->
-            if Package.Name.Map.mem acc name
-            then acc
-            else (
-              let version =
-                match Package.Name.Map.find ws_pkgs name with
-                | Some p ->
-                  Option.value (Package.version p) ~default:Pkg_info.default_version
-                | None -> Pkg_info.default_version
-              in
-              let vars =
-                Pkg_info.variables
-                  { Pkg_info.name
-                  ; version
-                  ; dev = true
-                  ; avoid = false
-                  ; source = None
-                  ; extra_sources = []
-                  }
-              in
-              let paths =
-                Paths.of_prefix name ~prefix:layout_root ~relative:Path.relative
-              in
-              Package.Name.Map.add_exn acc name (vars, paths)))
-        in
-        { binaries; dep_info }
+        let+ bin_files = Build_system.files_of ~dir:(Path.build bin_dir) in
+        Filename_set.filenames bin_files
+        |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
+          Filename.Map.set
+            acc
+            (Filename.of_string_exn (Bin.strip_exe (Filename.to_string fn)))
+            (Path.build (Path.Build.relative_fname bin_dir fn))))
     ;;
   end
 
@@ -1137,6 +1135,23 @@ module Action_expander = struct
     loop Package.Name.Set.empty (Package.Name.Set.to_list initial)
   ;;
 
+  let workspace_deps_of_pkg context (pkg : Pkg.t) =
+    if not (is_project_pkg context pkg)
+    then Memo.return Package.Name.Set.empty
+    else (
+      let direct_ws =
+        List.fold_left
+          (pkg :: Pkg.deps_closure pkg)
+          ~init:Package.Name.Set.empty
+          ~f:(fun acc (p : Pkg.t) -> Package.Name.Set.union acc p.workspace_deps)
+      in
+      if Package.Name.Set.is_empty direct_ws
+      then Memo.return Package.Name.Set.empty
+      else
+        let+ ws_pkgs = workspace_packages () in
+        expand_workspace_deps ws_pkgs direct_ws)
+  ;;
+
   let expander context (pkg : Pkg.t) =
     let closure =
       Memo.lazy_
@@ -1145,40 +1160,30 @@ module Action_expander = struct
           Pp.textf
             "Computing closure for package %S"
             (Package.Name.to_string pkg.info.name))
-        (fun () ->
-           let deps_closure = Pkg.deps_closure pkg in
-           let* init = Artifacts_and_deps.of_closure deps_closure in
-           if not (is_project_pkg context pkg)
-           then Memo.return init
-           else (
-             let direct_ws =
-               List.fold_left
-                 (pkg :: deps_closure)
-                 ~init:Package.Name.Set.empty
-                 ~f:(fun acc (p : Pkg.t) -> Package.Name.Set.union acc p.workspace_deps)
-             in
-             if Package.Name.Set.is_empty direct_ws
-             then Memo.return init
-             else
-               let* ws_pkgs = workspace_packages () in
-               let workspace_deps = expand_workspace_deps ws_pkgs direct_ws in
-               Artifacts_and_deps.add_workspace_deps init context workspace_deps))
+        (fun () -> Pkg.deps_closure pkg |> Artifacts_and_deps.of_closure)
+    in
+    let workspace_deps =
+      Memo.lazy_ ~name:"package-workspace-deps" (fun () ->
+        workspace_deps_of_pkg context pkg)
     in
     let env = Pkg.exported_value_env pkg in
     let depends =
-      Memo.Lazy.map
-        ~name:"package-dependency-info"
-        closure
-        ~f:(fun { Artifacts_and_deps.dep_info; _ } ->
+      Memo.Lazy.create ~name:"package-dependency-info" (fun () ->
+        let* { Artifacts_and_deps.dep_info; _ } = Memo.Lazy.force closure
+        and* workspace_deps = Memo.Lazy.force workspace_deps in
+        let dep_info =
           Package.Name.Map.add_exn
             dep_info
             pkg.info.name
-            (Pkg_info.variables pkg.info, pkg.paths))
+            (Pkg_info.variables pkg.info, pkg.paths)
+        in
+        Artifacts_and_deps.workspace_dep_info dep_info context workspace_deps)
       |> Memo.Lazy.force
     in
     let artifacts =
-      let+ { Artifacts_and_deps.binaries; _ } = Memo.Lazy.force closure in
-      binaries
+      let* { Artifacts_and_deps.binaries; _ } = Memo.Lazy.force closure
+      and* workspace_deps = Memo.Lazy.force workspace_deps in
+      Artifacts_and_deps.workspace_binaries binaries context workspace_deps
     in
     { Expander.paths = pkg.paths
     ; artifacts

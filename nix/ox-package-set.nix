@@ -195,12 +195,10 @@ let
         '';
         doCheck = false;
       };
-
-  overlay = builtins.listToAttrs (
-    map (name: lib.nameValuePair (nixName name) (package name)) (lib.subtractLists excluded names)
-  );
 in
-overlay
+lib.genAttrs' (lib.subtractLists excluded names) (
+  name: lib.nameValuePair (nixName name) (package name)
+)
 // {
   # Use the upstream OxCaml port of odoc.
   odoc-parser = osuper.odoc-parser.overrideAttrs (_: {

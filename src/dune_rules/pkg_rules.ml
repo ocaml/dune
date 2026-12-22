@@ -473,6 +473,10 @@ module Action_expander = struct
     type t =
       { paths : Path.t Paths.t
       ; artifacts : Path.t Filename.Map.t Memo.t
+      ; static_depends :
+          (Variable.value Package_variable_name.Map.t * Path.t Paths.t) Package.Name.Map.t
+            Memo.t
+      ; locked_deps : Package.Name.Set.t
       ; depends :
           (Variable.value Package_variable_name.Map.t * Path.t Paths.t) Package.Name.Map.t
             Memo.t
@@ -552,8 +556,14 @@ module Action_expander = struct
         Memo.return [ Value.Dir dir ]
     ;;
 
-    let expand_pkg_macro ~loc (paths : _ Paths.t) deps macro_invocation =
-      let* deps = deps in
+    let expand_pkg_macro
+          ~loc
+          (paths : _ Paths.t)
+          ~static_depends
+          ~locked_deps
+          ~depends
+          macro_invocation
+      =
       let { Package_variable.name = variable_name; scope } =
         match Package_variable.of_macro_invocation ~loc macro_invocation with
         | Ok package_variable -> package_variable
@@ -563,20 +573,28 @@ module Action_expander = struct
              encoding"
             []
       in
-      let variables, paths =
-        let package_name =
-          match scope with
-          | Self -> paths.name
-          | Package package_name -> package_name
-        in
-        match Package.Name.Map.find deps package_name with
-        | None -> Package_variable_name.Map.empty, None
-        | Some (var, paths) -> var, Some paths
+      let package_name =
+        match scope with
+        | Self -> paths.name
+        | Package package_name -> package_name
+      in
+      let* variables, pkg_paths =
+        let* static_deps = static_depends in
+        match Package.Name.Map.find static_deps package_name with
+        | Some (vars, pkg_paths) -> Memo.return (vars, Some pkg_paths)
+        | None ->
+          if not (Package.Name.Set.mem locked_deps package_name)
+          then Memo.return (Package_variable_name.Map.empty, None)
+          else
+            let+ deps = depends in
+            (match Package.Name.Map.find deps package_name with
+             | None -> Package_variable_name.Map.empty, None
+             | Some (vars, pkg_paths) -> vars, Some pkg_paths)
       in
       match Package_variable_name.Map.find variables variable_name with
       | Some v -> Memo.return @@ Ok (Variable.dune_value v)
       | None ->
-        let present = Option.is_some paths in
+        let present = Option.is_some pkg_paths in
         (* TODO we should be looking it up in all packages now *)
         (match Package_variable_name.to_string variable_name with
          | "pinned" -> Memo.return @@ Ok [ Value.false_ ]
@@ -589,9 +607,9 @@ module Action_expander = struct
               fixed dummy value that won't collide with real opam build-ids. *)
            Memo.return @@ Ok [ Value.String "d00ed00ed00ed00ed00ed00ed00ed00e" ]
          | _ ->
-           (match paths with
+           (match pkg_paths with
             | None -> Memo.return (Error (`Undefined_pkg_var variable_name))
-            | Some paths ->
+            | Some pkg_paths ->
               (match
                  Pform.Var.Pkg.Section.of_string
                    (Package_variable_name.to_string variable_name)
@@ -599,12 +617,21 @@ module Action_expander = struct
                | None -> Memo.return (Error (`Undefined_pkg_var variable_name))
                | Some section ->
                  let section = dune_section_of_pform section in
-                 let install_paths = Paths.install_paths paths in
+                 let install_paths = Paths.install_paths pkg_paths in
                  Memo.return @@ Ok [ Value.Dir (Install.Paths.get install_paths section) ])))
     ;;
 
     let expand_pform
-          { env = _; paths; artifacts = _; context; depends; version = _; depexts = _ }
+          { env = _
+          ; paths
+          ; artifacts = _
+          ; context
+          ; static_depends
+          ; locked_deps
+          ; depends
+          ; version = _
+          ; depexts = _
+          }
           ~source
           (pform : Pform.t)
       : (Value.t list, [ `Undefined_pkg_var of Package_variable_name.t ]) result Memo.t
@@ -621,7 +648,7 @@ module Action_expander = struct
         in
         Ok [ Value.Path make ]
       | Macro ({ macro = Pkg | Pkg_self; _ } as macro_invocation) ->
-        expand_pkg_macro ~loc paths depends macro_invocation
+        expand_pkg_macro ~loc paths ~static_depends ~locked_deps ~depends macro_invocation
       | _ -> Expander0.isn't_allowed_in_this_position ~source
     ;;
 
@@ -1134,6 +1161,24 @@ module Action_expander = struct
         expand_workspace_deps ~platform ws_pkgs direct_ws)
   ;;
 
+  let workspace_dep_layouts context (pkg : Pkg.t) =
+    if not (is_project_pkg context pkg)
+    then Memo.return []
+    else
+      let* ws_deps = workspace_deps_of_pkg context pkg in
+      if Package.Name.Set.is_empty ws_deps
+      then Memo.return []
+      else
+        let+ dep_layouts =
+          Pkg.deps_closure pkg
+          |> List.filter ~f:(fun (dep : Pkg.t) -> not (List.is_empty dep.exported_env))
+          |> Memo.parallel_map ~f:(workspace_deps_of_pkg context)
+        in
+        ws_deps :: dep_layouts
+        |> List.filter ~f:(fun s -> not (Package.Name.Set.is_empty s))
+        |> List.sort_uniq ~compare:Package.Name.Set.compare
+  ;;
+
   let workspace_roots context workspace_deps =
     if Package.Name.Set.is_empty workspace_deps
     then None
@@ -1156,6 +1201,18 @@ module Action_expander = struct
     let env =
       Pkg.exported_value_env_with_roots pkg (workspace_roots context workspace_deps)
     in
+    let locked_deps =
+      Pkg.deps_closure pkg
+      |> Package.Name.Set.of_list_map ~f:(fun (p : Pkg.t) -> p.info.name)
+    in
+    let static_depends =
+      Memo.Lazy.create ~name:"package-static-dependency-info" (fun () ->
+        let init =
+          Package.Name.Map.singleton pkg.info.name (Pkg_info.variables pkg.info, pkg.paths)
+        in
+        Artifacts_and_deps.workspace_dep_info init context workspace_deps)
+      |> Memo.Lazy.force
+    in
     let depends =
       Memo.Lazy.create ~name:"package-dependency-info" (fun () ->
         let* { Artifacts_and_deps.dep_info; _ } = Memo.Lazy.force closure in
@@ -1175,6 +1232,8 @@ module Action_expander = struct
     { Expander.paths = pkg.paths
     ; artifacts
     ; context
+    ; static_depends
+    ; locked_deps
     ; depends
     ; depexts = pkg.depexts
     ; version = pkg.info.version
@@ -2220,7 +2279,8 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
     ]
     |> List.concat
     |> Action_builder.progn
-  and+ ws_deps = Action_expander.workspace_deps_of_pkg context_name pkg in
+  and+ ws_deps = Action_expander.workspace_deps_of_pkg context_name pkg
+  and+ ws_layouts = Action_expander.workspace_dep_layouts context_name pkg in
   let open Action_builder.With_targets.O in
   (let deps =
      let open Action_builder.O in
@@ -2242,16 +2302,19 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
          |> Value_list_env.to_env
          |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
        in
-       if Package.Name.Set.is_empty ws_deps
-       then add_env env build_action
-       else (
+       match ws_layouts with
+       | [] -> add_env env build_action
+       | layouts ->
          let { Action_builder.With_targets.build; targets } = build_action in
          Action_builder.with_targets
            ~targets
            (let open Action_builder.O in
-            let+ (_ : Env.t) = Install_layout.env context_name ws_deps
+            let+ () =
+              Action_builder.all_unit
+                (List.map layouts ~f:(fun s ->
+                   Install_layout.env context_name s |> Action_builder.ignore))
             and+ action = build in
-            Action.Full.add_env env action)))
+            Action.Full.add_env env action))
   |> Action_builder.With_targets.map ~f:(fun action ->
     let action =
       Action.Full.map action ~f:(fun action ->
@@ -2616,14 +2679,14 @@ let find_package ctx pkg =
   | false -> Memo.return None
   | true ->
     let* pkg = resolve_pkg_dep ctx (Loc.none, pkg) in
-    let+ ws_deps = Action_expander.workspace_deps_of_pkg ctx pkg in
+    let+ ws_layouts = Action_expander.workspace_dep_layouts ctx pkg in
     let open Action_builder.O in
     let build =
       let+ () = Action_builder.deps (Dep.Set.add (Pkg.package_deps pkg) (Pkg.dep pkg))
       and+ () =
-        if Package.Name.Set.is_empty ws_deps
-        then Action_builder.return ()
-        else Install_layout.env ctx ws_deps |> Action_builder.ignore
+        Action_builder.all_unit
+          (List.map ws_layouts ~f:(fun s ->
+             Install_layout.env ctx s |> Action_builder.ignore))
       in
       ()
     in

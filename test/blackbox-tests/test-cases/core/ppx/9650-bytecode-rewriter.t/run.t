@@ -13,4 +13,5 @@ Runs bytecode-only PPX rewriters when preprocessing executables.
   > EOF
 
   $ dune exec -- bin/e.exe
+  running rewriter
   Hello World

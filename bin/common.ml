@@ -1078,13 +1078,11 @@ type t =
       ]
   }
 
-let capture_outputs t = t.builder.capture_outputs
 let root t = t.root
 let build_loop t = t.build_loop
 let watch t = t.builder.watch
 let x t = t.builder.workspace_config.x
 let file_watcher t = t.builder.file_watcher
-let sandbox_actions t = t.builder.sandbox_actions
 let prefix_target t s = t.root.reach_from_root_prefix ^ s
 
 let rpc t =
@@ -1487,8 +1485,6 @@ let envs =
         "DUNE_CACHE_ROOT"
     ]
 ;;
-
-let config_from_config_file = Options_implied_by_dash_p.config_term
 
 let context_arg ~doc =
   Arg.(

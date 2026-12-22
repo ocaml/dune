@@ -20,21 +20,17 @@ module Path : sig
     type t
 
     val path : t -> Path.External.t
-    val arg : t -> string
   end
 
   type t
 
   val path : t -> Path.t
-  val arg : t -> string
 end
 
 module Dep : sig
   type t = Dune_lang.Dep_conf.t
 
-  val file : string -> t
   val alias : dir:Stdune.Path.Local.t -> Dune_engine.Alias.Name.t -> t
-  val alias_rec : dir:Stdune.Path.Local.t -> Dune_engine.Alias.Name.t -> t
   val to_string_maybe_quoted : t -> string
   val alias_arg : t conv
   val alias_rec_arg : t conv

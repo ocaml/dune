@@ -2580,10 +2580,14 @@ let lock_dir_binaries =
            (Context_name.to_string context)))
     (fun (context, packages) ->
        let* deps = project_deps ~packages context in
-       let deps =
+       let* deps =
          match packages with
-         | All -> List.filter deps ~f:(fun pkg -> not (depends_on_workspace pkg))
-         | Only _ -> deps
+         | All ->
+           Memo.return (List.filter deps ~f:(fun pkg -> not (depends_on_workspace pkg)))
+         | Only selected ->
+           Memo.List.filter deps ~f:(fun pkg ->
+             let+ ws_deps = Action_expander.workspace_deps_of_pkg context pkg in
+             Package.Name.Set.is_empty (Package.Name.Set.inter ws_deps selected))
        in
        let+ { binaries; dep_info = _ } =
          Action_expander.Artifacts_and_deps.of_closure deps

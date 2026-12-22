@@ -815,6 +815,20 @@ let%expect_test "drop prefix with a trailing /" =
   [%expect {| Some "d/e" |}]
 ;;
 
+let%expect_test "drop prefix followed by several separators" =
+  let drop_prefix path ~prefix =
+    Path.drop_prefix ~prefix:(Path.of_string prefix) (Path.of_string path)
+    |> Dyn.option Path.Local.to_dyn
+    |> print_dyn
+  in
+  drop_prefix "/a/b//c" ~prefix:"/a/b";
+  drop_prefix "/a/b//c" ~prefix:"/a/b/";
+  drop_prefix "/a/b//" ~prefix:"/a/b";
+  [%expect.unreachable]
+[@@expect.uncaught_exn
+  {| ("(\"Local.relative: received absolute path\", { t = \".\"; path = \"/c\" })") |}]
+;;
+
 let%expect_test "external relative plain" =
   external_relative "/root" "foo/bar";
   [%expect {| /root/foo/bar |}]

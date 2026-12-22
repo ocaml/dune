@@ -118,16 +118,19 @@ module List_locked_dependencies = struct
     |> Pp.vbox
   ;;
 
-  let enumerate_lock_dirs_by_path workspace ~lock_dirs =
-    let lock_dirs =
-      Pkg.Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs workspace
+  let list_locked_dependencies ~transitive ~lock_dirs () =
+    let open Fiber.O in
+    let* lock_dirs_by_path, local_packages =
+      Memo.both
+        (Pkg.Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs)
+        Pkg.Pkg_common.find_local_packages
+      |> Memo.run
     in
-    List.filter_map lock_dirs ~f:(fun lock_dir_path ->
-      if Fpath.exists (Path.Source.to_string lock_dir_path)
-      then (
-        match Lock_dir.read_disk_exn (Path.source lock_dir_path) with
-        | lock_dir -> Some (lock_dir_path, lock_dir)
-        | exception User_error.E e ->
+    let lock_dirs_by_path =
+      List.filter_map lock_dirs_by_path ~f:(fun (lock_dir_path, res) ->
+        match res with
+        | Ok lock_dir -> Some (lock_dir_path, lock_dir)
+        | Error e ->
           User_warning.emit
             [ Pp.textf
                 "Failed to parse lockdir %s:"
@@ -135,17 +138,6 @@ module List_locked_dependencies = struct
             ; User_message.pp e
             ];
           None)
-      else None)
-  ;;
-
-  let list_locked_dependencies ~transitive ~lock_dirs () =
-    let open Fiber.O in
-    let* lock_dirs_by_path, local_packages =
-      let open Memo.O in
-      Memo.both
-        (Workspace.workspace () >>| enumerate_lock_dirs_by_path ~lock_dirs)
-        Pkg.Pkg_common.find_local_packages
-      |> Memo.run
     in
     let+ pp =
       Fiber.parallel_map lock_dirs_by_path ~f:(fun (lock_dir_path, lock_dir) ->

@@ -55,6 +55,10 @@ module Lock_dirs_arg : sig
       A user error is raised if the list of positional arguments used when
       creating [t] is not a subset of the lock directories of the workspace. *)
   val lock_dirs_of_workspace : t -> Workspace.t -> Path.Source.t list
+
+  val read_lock_dirs
+    :  t
+    -> (Path.Source.t * (Dune_pkg.Lock_dir.t, User_message.t) result) list Memo.t
 end
 
 (** [pp_packages lock_dir] returns a list of pretty-printed packages occurring in

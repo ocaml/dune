@@ -149,6 +149,22 @@ module Lock_dirs_arg = struct
           ; Pp.enumerate workspace_lock_dirs ~f
           ])
   ;;
+
+  let read_lock_dirs t =
+    let open Memo.O in
+    let+ workspace = Workspace.workspace () in
+    lock_dirs_of_workspace t workspace
+    |> List.filter_map ~f:(fun lock_dir_path ->
+      if Fpath.exists (Path.Source.to_string lock_dir_path)
+      then (
+        let res =
+          match Dune_pkg.Lock_dir.read_disk_exn (Path.source lock_dir_path) with
+          | lock_dir -> Ok lock_dir
+          | exception User_error.E e -> Error e
+        in
+        Some (lock_dir_path, res))
+      else None)
+  ;;
 end
 
 let error_if_pkg_management_disabled () =

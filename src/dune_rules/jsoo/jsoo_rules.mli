@@ -35,7 +35,8 @@ val build_from_cm
   -> Action.Full.t With_targets.t
 
 val build_cm
-  :  Compilation_context.t
+  :  Super_context.t
+  -> requires_link:Lib.t list Resolve.Memo.t
   -> dir:Path.Build.t
   -> in_context:Js_of_ocaml.In_context.t
   -> mode:Js_of_ocaml.Mode.t

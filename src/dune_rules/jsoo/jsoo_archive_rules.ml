@@ -29,9 +29,9 @@ let find_library ~expander ~dir ~lib_name =
       | _ -> Memo.return None)
 ;;
 
-let library_cctx_memo =
+let library_info_memo =
   Memo.create
-    "jsoo-library-cctx"
+    "jsoo-library-info"
     ~input:(module Library_key)
     (fun (lib_dir, lib_name) ->
        let* sctx =
@@ -42,23 +42,25 @@ let library_cctx_memo =
        >>= function
        | None -> Memo.return None
        | Some lib ->
-         let* dir_contents = Dir_contents.get sctx ~dir:lib_dir in
          let* scope = Scope.DB.find_by_dir lib_dir in
-         (* [compile_context] may produce rules (via [modules_rules]) as implicit
-            output. We collect and discard them here; they will be replayed by memo
-            when the library directory is loaded through [Lib_rules.rules]. *)
-         let* cctx, _cctx_rules =
-           Rules.collect (fun () ->
-             Lib_rules.compile_context
-               lib
-               ~sctx
-               ~dir_contents
-               ~expander
-               ~scope
-               ~for_:Ocaml)
+         let lib_id =
+           let src_dir = Path.Build.drop_build_context_exn lib_dir in
+           Library.to_lib_id ~src_dir lib
          in
-         let modes = Compilation_context.modes cctx |> Option.value_exn in
-         if modes.byte then Memo.return (Some (lib, cctx)) else Memo.return None)
+         let+ local_lib, compile_info =
+           Lib.DB.get_compile_info
+             (Scope.libs scope)
+             (Local lib_id)
+             ~allow_overlaps:lib.buildable.allow_overlapping_dependencies
+         in
+         let modes = (Lib_info.modes (Lib.info local_lib)).ocaml in
+         if modes.byte
+         then (
+           let requires_link =
+             Lib.Compile.requires_link compile_info ~for_:Ocaml |> Memo.Lazy.force
+           in
+           Some (lib, requires_link))
+         else None)
 ;;
 
 module Lib_archive_rule_key = struct
@@ -115,10 +117,10 @@ let lib_archive_rules_memo =
     "jsoo-lib-archive-rules"
     ~input:(module Lib_archive_rule_key)
     (fun { Lib_archive_rule_key.lib_dir; lib_name; config } ->
-       Memo.exec library_cctx_memo (lib_dir, lib_name)
+       Memo.exec library_info_memo (lib_dir, lib_name)
        >>= function
        | None -> Memo.return None
-       | Some (lib, cctx) ->
+       | Some (lib, requires_link) ->
          let* sctx =
            Context.DB.by_dir lib_dir >>| Context.name >>= Super_context.find_exn
          in
@@ -136,7 +138,8 @@ let lib_archive_rules_memo =
              Memo.parallel_iter Js_of_ocaml.Mode.all ~f:(fun mode ->
                let in_context = Js_of_ocaml.Mode.Pair.select ~mode in_context in
                Jsoo_rules.build_cm
-                 cctx
+                 sctx
+                 ~requires_link
                  ~dir:obj_dir_dir
                  ~in_context
                  ~mode
@@ -158,7 +161,7 @@ let lib_archive_rules_for_dir ~dir =
   match parse_lib_archive_dir dir with
   | None -> Memo.return Not_found
   | Some (lib_dir, lib_name, None) ->
-    Memo.exec library_cctx_memo (lib_dir, lib_name)
+    Memo.exec library_info_memo (lib_dir, lib_name)
     >>| (function
      | None -> Not_found
      | Some _ -> Root)

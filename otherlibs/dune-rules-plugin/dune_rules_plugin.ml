@@ -46,6 +46,69 @@ module Sexp = struct
   let parse_many str = parse ~mode:Many str |> List.map Ast.remove_locs
 end
 
+module Query = struct
+  type 'a t =
+    | Return : 'a -> 'a t
+    | Map : 'a t * ('a -> 'b) -> 'b t
+    | Both : 'a t * 'b t -> ('a * 'b) t
+    | All : 'a t list -> 'a list t
+    | Leaf : Protocol.Query.t * (Protocol.Query.Response.t -> 'a) -> 'a t
+
+  let return x = Return x
+  let map t ~f = Map (t, f)
+  let both a b = Both (a, b)
+  let all ts = All ts
+
+  module O = struct
+    let ( let+ ) t f = map t ~f
+    let ( and+ ) = both
+  end
+
+  let directory =
+    Leaf
+      ( Protocol.Query.Directory
+      , function
+        | Protocol.Query.Response.Directory dir -> dir
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for directory" )
+  ;;
+
+  let profile =
+    Leaf
+      ( Protocol.Query.Profile
+      , function
+        | Protocol.Query.Response.Profile profile -> profile
+        | _ -> invalid_arg "Dune_rules_plugin.Query: unexpected response for profile" )
+  ;;
+
+  let collect (type a) (t : a t) : Protocol.Query.t list =
+    let seen = Hashtbl.create 8 in
+    let rec loop : type a. Protocol.Query.t list -> a t -> Protocol.Query.t list =
+      fun acc -> function
+        | Return _ -> acc
+        | Map (t, _) -> loop acc t
+        | Both (a, b) -> loop (loop acc a) b
+        | All ts -> List.fold_left loop acc ts
+        | Leaf (q, _) ->
+          if Hashtbl.mem seen q
+          then acc
+          else (
+            Hashtbl.add seen q ();
+            q :: acc)
+    in
+    List.rev (loop [] t)
+  ;;
+
+  let rec decode : type a. a t -> (Protocol.Query.t -> Protocol.Query.Response.t) -> a =
+    fun t lookup ->
+    match t with
+    | Return x -> x
+    | Map (t, f) -> f (decode t lookup)
+    | Both (a, b) -> decode a lookup, decode b lookup
+    | All ts -> List.map (fun t -> decode t lookup) ts
+    | Leaf (q, parse) -> parse (lookup q)
+  ;;
+end
+
 let error = Protocol.user_error
 
 module Make
@@ -56,11 +119,53 @@ module Make
     (Client : Rpc.Client.S with type 'a fiber := 'a Fiber.t and type chan := Chan.t) =
 struct
   module Request = struct
-    type t = Protocol.Request.t
+    type t =
+      { id : Protocol.Invocation_id.t
+      ; loc : Loc.t
+      ; arguments : Sexp.Ast.t list
+      ; client : Client.t
+      ; query_request :
+          ( Protocol.Query.Request.t
+            , Protocol.Query.Response.t list )
+            Client.Versioned.request
+            option
+      }
 
-    let loc { Protocol.Request.loc; _ } = loc
-    let arguments { Protocol.Request.arguments; _ } = arguments
-    let decode = Protocol.Request.decode
+    let loc { loc; _ } = loc
+    let arguments { arguments; _ } = arguments
+
+    let decode decoder { loc; arguments; _ } =
+      Protocol.Request.decode decoder ~loc arguments
+    ;;
+
+    let query { id; client; query_request; _ } q =
+      match Query.collect q with
+      | [] ->
+        Fiber.return
+          (Query.decode q (fun _ -> invalid_arg "Dune_rules_plugin.Query: internal error"))
+      | queries ->
+        let query_request =
+          match query_request with
+          | Some req -> req
+          | None ->
+            invalid_arg
+              "Dune_rules_plugin.Request.query: unsupported by this version of Dune"
+        in
+        let open Fiber.O in
+        let+ result =
+          Client.request client query_request { Protocol.Query.Request.id; queries }
+        in
+        (match result with
+         | Ok responses ->
+           if List.length responses <> List.length queries
+           then invalid_arg "Dune_rules_plugin.Request.query: mismatched response count";
+           let table = Hashtbl.create (List.length queries) in
+           List.iter2 (Hashtbl.add table) queries responses;
+           Query.decode q (Hashtbl.find table)
+         | Error err ->
+           invalid_arg
+             ("Dune_rules_plugin.Request.query: " ^ Rpc.Response.Error.message err))
+    ;;
   end
 
   let run chan ~f =
@@ -77,8 +182,11 @@ struct
              Protocol.instance_id_env_var)
     in
     let initialize = Rpc.Initialize.Request.create ~id in
-    let handle_request req =
+    let ready = Fiber.Ivar.create () in
+    let handle_request { Protocol.Request.id; loc; arguments } =
       let open Fiber.O in
+      let* client, query_request = Fiber.Ivar.read ready in
+      let req = { Request.id; loc; arguments; client; query_request } in
       let+ result = Fiber.collect_errors (fun () -> f req) in
       match result with
       | Ok sexps -> Ok sexps
@@ -90,7 +198,24 @@ struct
       | Error [] ->
         invalid_arg "Dune_rules_plugin: Fiber.collect_errors returned no exceptions"
     in
-    let private_menu = [ Client.Handle_request (Protocol.load_rules, handle_request) ] in
-    Client.connect_with_menu ~private_menu chan initialize ~f:Client.disconnected
+    let private_menu =
+      [ Client.Handle_request (Protocol.load_rules, handle_request)
+      ; Client.Request Protocol.query
+      ]
+    in
+    Client.connect_with_menu ~private_menu chan initialize ~f:(fun client ->
+      let open Fiber.O in
+      let* query_request =
+        let+ prepared =
+          Client.Versioned.prepare_request
+            client
+            (Rpc.Decl.Request.witness Protocol.query)
+        in
+        match prepared with
+        | Ok req -> Some req
+        | Error _ -> None
+      in
+      let* () = Fiber.Ivar.fill ready (client, query_request) in
+      Client.disconnected client)
   ;;
 end

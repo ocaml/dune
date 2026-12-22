@@ -14,6 +14,7 @@ module Registry : sig
   val expand
     :  t
     -> context:Context_name.t
+    -> dir:Path.Source.t
     -> project:Dune_project.t
     -> Rule_plugin.Invocation.t
     -> Dune_lang.Ast.t list Memo.t

@@ -550,6 +550,7 @@ module Eval = struct
                  Rule_plugin_runner.Registry.expand
                    registry
                    ~context
+                   ~dir:eval.dir
                    ~project:eval.project
                    invocation
                in

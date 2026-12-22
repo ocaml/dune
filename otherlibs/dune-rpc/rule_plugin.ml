@@ -122,13 +122,26 @@ let ast =
         | List (loc, value) -> case (loc, value) list))
 ;;
 
+module Invocation_id = struct
+  type t = int
+
+  let of_int t = t
+  let to_int t = t
+  let equal = Int.equal
+  let hash = Int.hash
+  let repr = Repr.int
+  let to_dyn = Repr.to_dyn repr
+  let sexp = Conv.int
+end
+
 module Request = struct
   type t =
-    { loc : Loc.t
+    { id : Invocation_id.t
+    ; loc : Loc.t
     ; arguments : Sexp.Ast.t list
     }
 
-  let decode decoder { loc; arguments } =
+  let decode decoder ~loc arguments =
     Sexp.Decoder.parse
       (Sexp.Decoder.enter decoder)
       Univ_map.empty
@@ -138,7 +151,8 @@ module Request = struct
   let sexp =
     let open Conv in
     record
-      (Record.make (fun loc arguments -> { loc; arguments })
+      (Record.make (fun id loc arguments -> { id; loc; arguments })
+       |> Record.field "id" (required Invocation_id.sexp) ~get:(fun { id; _ } -> id)
        |> Record.field "loc" (required loc) ~get:(fun { loc; _ } -> loc)
        |> Record.field
             "arguments"
@@ -146,6 +160,62 @@ module Request = struct
             ~get:(fun { arguments; _ } -> arguments)
        |> Record.finish)
   ;;
+end
+
+module Query = struct
+  type t =
+    | Directory
+    | Profile
+
+  let sexp =
+    let open Conv in
+    let directory = constr "directory" unit (fun () -> Directory) in
+    let profile = constr "profile" unit (fun () -> Profile) in
+    sum
+      [ econstr directory; econstr profile ]
+      (function
+        | Directory -> case () directory
+        | Profile -> case () profile)
+  ;;
+
+  module Response = struct
+    type t =
+      | Directory of string
+      | Profile of string
+
+    let sexp =
+      let open Conv in
+      let directory = constr "directory" string (fun s -> Directory s) in
+      let profile = constr "profile" string (fun s -> Profile s) in
+      sum
+        [ econstr directory; econstr profile ]
+        (function
+          | Directory s -> case s directory
+          | Profile s -> case s profile)
+    ;;
+  end
+
+  module Request = struct
+    type query = t
+
+    type t =
+      { id : Invocation_id.t
+      ; queries : query list
+      }
+
+    let sexp =
+      let query_sexp = sexp in
+      let open Conv in
+      record
+        (Record.make (fun id queries -> { id; queries })
+         |> Record.field "id" (required Invocation_id.sexp) ~get:(fun { id; _ } -> id)
+         |> Record.field
+              "queries"
+              (required (list query_sexp))
+              ~get:(fun { queries; _ } -> queries)
+         |> Record.finish)
+    ;;
+  end
 end
 
 let response =
@@ -174,9 +244,21 @@ let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
   let generation =
-    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:3
+    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:4
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/load-rules")
+    ~generations:[ generation ]
+;;
+
+let query =
+  let generation =
+    Types.Decl.Request.make_current_gen
+      ~req:Query.Request.sexp
+      ~resp:(Conv.list Query.Response.sexp)
+      ~version:1
+  in
+  Types.Decl.Request.make
+    ~method_:(Types.Method.Name.of_string "dune/rules-plugin/query")
     ~generations:[ generation ]
 ;;

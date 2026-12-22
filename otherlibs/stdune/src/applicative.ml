@@ -25,15 +25,3 @@ module Make (A : Applicative_intf.Basic) = struct
   ;;
 end
 [@@inline always]
-
-module Id = struct
-  include Make (struct
-      type 'a t = 'a
-
-      let return a = a
-      let map x ~f = f x
-      let both x y = x, y
-    end)
-
-  let all x = x
-end

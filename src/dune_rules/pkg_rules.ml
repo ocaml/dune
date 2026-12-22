@@ -361,38 +361,6 @@ module Env_update = struct
   ;;
 end
 
-module Workspace_packages_map_reduce =
-  Source_tree.Dir.Make_map_reduce
-    (Memo)
-    (Monoid.Appendable_list (struct
-         type t = Package.Name.t * Package.t
-       end))
-
-let workspace_packages =
-  let memo =
-    Memo.lazy_ ~name:"pkg-workspace-packages" (fun () ->
-      let* root = Source_tree.root () in
-      let+ list =
-        Workspace_packages_map_reduce.map_reduce
-          root
-          ~traverse:
-            { Source_dir_status.Map.normal = true; vendored = true; data_only = false }
-          ~trace_event_name:"Workspace packages"
-          ~f:(fun dir ->
-            let project = Source_tree.Dir.project dir in
-            if Path.Source.equal (Source_tree.Dir.path dir) (Dune_project.root project)
-            then
-              Dune_project.including_hidden_packages project
-              |> Package.Name.Map.to_list
-              |> Appendable_list.of_list
-              |> Memo.return
-            else Memo.return Appendable_list.empty)
-      in
-      Appendable_list.to_list list |> Package.Name.Map.of_list_reduce ~f:(fun a _ -> a))
-  in
-  fun () -> Memo.Lazy.force memo
-;;
-
 module Pkg = struct
   module Id = Id.Make ()
 
@@ -1062,7 +1030,7 @@ module Action_expander = struct
       if Package.Name.Set.is_empty workspace_deps
       then Memo.return init
       else
-        let+ ws_pkgs = workspace_packages () in
+        let+ ws_pkgs = Lock_dir.workspace_packages () in
         let layout_root = Path.build (Install_layout.root ctx workspace_deps) in
         Package.Name.Set.fold workspace_deps ~init ~f:(fun name acc ->
           if Package.Name.Map.mem acc name
@@ -1153,7 +1121,7 @@ module Action_expander = struct
       if Package.Name.Set.is_empty direct_ws
       then Memo.return Package.Name.Set.empty
       else
-        let+ ws_pkgs = workspace_packages () in
+        let+ ws_pkgs = Lock_dir.workspace_packages () in
         expand_workspace_deps ws_pkgs direct_ws)
   ;;
 
@@ -2230,22 +2198,7 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
     ]
     |> List.concat
     |> Action_builder.progn
-  and+ ws_deps =
-    if Action_expander.is_project_pkg context_name pkg
-    then (
-      let direct_ws =
-        List.fold_left
-          (pkg :: Pkg.deps_closure pkg)
-          ~init:Package.Name.Set.empty
-          ~f:(fun acc (p : Pkg.t) -> Package.Name.Set.union acc p.workspace_deps)
-      in
-      if Package.Name.Set.is_empty direct_ws
-      then Memo.return Package.Name.Set.empty
-      else
-        let+ ws_pkgs = workspace_packages () in
-        Action_expander.expand_workspace_deps ws_pkgs direct_ws)
-    else Memo.return Package.Name.Set.empty
-  in
+  and+ ws_deps = Action_expander.workspace_deps_of_pkg context_name pkg in
   let open Action_builder.With_targets.O in
   (let deps =
      let open Action_builder.O in
@@ -2638,19 +2591,7 @@ let find_package ctx pkg =
   | false -> Memo.return None
   | true ->
     let* pkg = resolve_pkg_dep ctx (Loc.none, pkg) in
-    let direct_ws =
-      List.fold_left
-        (pkg :: Pkg.deps_closure pkg)
-        ~init:Package.Name.Set.empty
-        ~f:(fun acc (p : Pkg.t) -> Package.Name.Set.union acc p.workspace_deps)
-    in
-    let+ ws_deps =
-      if Package.Name.Set.is_empty direct_ws
-      then Memo.return Package.Name.Set.empty
-      else
-        let+ ws_pkgs = workspace_packages () in
-        Action_expander.expand_workspace_deps ws_pkgs direct_ws
-    in
+    let+ ws_deps = Action_expander.workspace_deps_of_pkg ctx pkg in
     let open Action_builder.O in
     let build =
       let+ () = Action_builder.deps (Dep.Set.add (Pkg.package_deps pkg) (Pkg.dep pkg))

@@ -248,7 +248,7 @@ module DB = struct
       | None -> Memo.return Lib.DB.Resolve_result.not_found
       | Some rt -> resolve_redirect_to t rt
     in
-    fun t ~installed_libs stanzas ->
+    fun t ~instrument_with ~installed_libs stanzas ->
       let by_name, by_id =
         List.fold_left
           stanzas
@@ -303,7 +303,7 @@ module DB = struct
       let installed_libs =
         match installed_libs with
         | `Installed installed_libs -> installed_libs
-        | `With_workspace_fallback (findlib, has_bigarray_library, instrument_with) ->
+        | `With_workspace_fallback (findlib, has_bigarray_library) ->
           let resolve_findlib = Lib.DB.resolve_in_findlib findlib ~has_bigarray_library in
           Lib.DB.create
             ~parent:None
@@ -314,7 +314,7 @@ module DB = struct
               | None -> resolve name)
             ~resolve_lib_id:(fun lib_id ->
               match (lib_id : Lib_id.t) with
-              | Local _ -> resolve_lib_id lib_id
+              | Local _ -> Memo.return Lib.DB.Resolve_result.not_found
               | External _ ->
                 resolve_findlib (Lib_id.name lib_id)
                 >>| Option.value ~default:Lib.DB.Resolve_result.not_found)
@@ -327,6 +327,7 @@ module DB = struct
         ~parent:(Some installed_libs)
         ~resolve
         ~resolve_lib_id
+        ~instrument_with
         ~all:(fun () -> Lib_name.Map.keys by_name |> Memo.return)
         ()
   ;;
@@ -390,10 +391,9 @@ module DB = struct
     let+ public_libs =
       let+ installed_libs =
         let* use_workspace_fallback =
-          Pkg_rules.lock_dir_active context_name
-          >>= function
-          | false -> Memo.return false
-          | true ->
+          match Context.kind context with
+          | Default | Opam _ -> Memo.return false
+          | Lock ->
             Lock_dir.get context_name
             >>| (function
              | Ok lock_dir -> not (Dune_pkg.Lock_dir.self_contained lock_dir)
@@ -404,7 +404,7 @@ module DB = struct
         | true ->
           let+ findlib = Findlib.create context_name in
           `With_workspace_fallback
-            (findlib, Ocaml.Version.has_bigarray_library ocaml.version, instrument_with)
+            (findlib, Ocaml.Version.has_bigarray_library ocaml.version)
       in
       public_libs t ~instrument_with ~installed_libs stanzas
     in

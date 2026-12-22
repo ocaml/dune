@@ -634,6 +634,7 @@ module Pkg = struct
         build_command = choose t.build_command
       ; install_command = choose t.install_command
       ; depends = Conditional_choice.singleton_all_platforms deps
+      ; depexts = []
       ; enabled_on_platforms = []
       }
     in

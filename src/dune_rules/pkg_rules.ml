@@ -417,16 +417,13 @@ module Pkg = struct
      the input list. Environment updates via the `exported_env` field
      (equivalent to opam's `setenv` field) are applied for each
      package in the same order as the argument list. *)
-  let build_env_of_deps ts =
-    List.fold_left ts ~init:Env.Map.empty ~f:(fun env t ->
+  let build_env_of_deps_with_init ~init ts =
+    List.fold_left ts ~init ~f:(fun env t ->
       let env = Value_list_env.add_roots env (install_roots t) in
       List.fold_left t.exported_env ~init:env ~f:Env_update.set)
   ;;
 
-  (* [build_env t] returns an env containing paths containing all the
-     tools and libraries required to build the package [t] inside the
-     faux opam directory contained in the _build dir. *)
-  let build_env t = build_env_of_deps @@ deps_closure t
+  let build_env_of_deps ts = build_env_of_deps_with_init ~init:Env.Map.empty ts
 
   let base_env t =
     Env.Map.of_list_exn
@@ -442,10 +439,19 @@ module Pkg = struct
       ]
   ;;
 
-  (* [exported_value_env t] returns the complete env that will be used
-     to build the package [t] *)
-  let exported_value_env t =
-    let package_env = build_env t |> Env.Map.superpose (base_env t) in
+  (* [exported_value_env_with_roots t ws_roots] returns the complete env that
+     will be used to build the package [t], placing any workspace install
+     layout [ws_roots] underneath locked dependencies so downstream locked
+     packages take precedence and host path variables are not leaked. *)
+  let exported_value_env_with_roots t ws_roots =
+    let init =
+      match ws_roots with
+      | None -> Env.Map.empty
+      | Some roots -> Value_list_env.add_roots Env.Map.empty roots
+    in
+    let package_env =
+      build_env_of_deps_with_init ~init (deps_closure t) |> Env.Map.superpose (base_env t)
+    in
     (* TODO: Run actions in a constrained environment. [Global.env ()] is the
        environment from which dune was executed, and some of the environment
        variables may affect builds in unintended ways and make builds less
@@ -456,6 +462,7 @@ module Pkg = struct
     Value_list_env.extend_concat_path (Lazy.force Value_list_env.global) package_env
   ;;
 
+  let exported_value_env t = exported_value_env_with_roots t None
   let exported_env t = Value_list_env.to_env @@ exported_value_env t
 end
 
@@ -1069,10 +1076,11 @@ module Action_expander = struct
         let+ bin_files = Build_system.files_of ~dir:(Path.build bin_dir) in
         Filename_set.filenames bin_files
         |> Filename.Array.Set.fold ~init ~f:(fun fn acc ->
-          Filename.Map.set
-            acc
-            (Filename.of_string_exn (Bin.strip_exe (Filename.to_string fn)))
-            (Path.build (Path.Build.relative_fname bin_dir fn))))
+          let name = Filename.of_string_exn (Bin.strip_exe (Filename.to_string fn)) in
+          if Filename.Map.mem acc name
+          then acc
+          else
+            Filename.Map.set acc name (Path.build (Path.Build.relative_fname bin_dir fn))))
     ;;
   end
 
@@ -1126,6 +1134,14 @@ module Action_expander = struct
         expand_workspace_deps ~platform ws_pkgs direct_ws)
   ;;
 
+  let workspace_roots context workspace_deps =
+    if Package.Name.Set.is_empty workspace_deps
+    then None
+    else (
+      let layout_root = Path.build (Install_layout.root context workspace_deps) in
+      Some (Install.Roots.opam_from_prefix layout_root ~relative:Path.relative))
+  ;;
+
   let expander context (pkg : Pkg.t) =
     let+ workspace_deps = workspace_deps_of_pkg context pkg in
     let closure =
@@ -1138,13 +1154,7 @@ module Action_expander = struct
         (fun () -> Pkg.deps_closure pkg |> Artifacts_and_deps.of_closure)
     in
     let env =
-      let env = Pkg.exported_value_env pkg in
-      if Package.Name.Set.is_empty workspace_deps
-      then env
-      else (
-        let layout_root = Path.build (Install_layout.root context workspace_deps) in
-        let roots = Install.Roots.opam_from_prefix layout_root ~relative:Path.relative in
-        Value_list_env.add_roots env roots)
+      Pkg.exported_value_env_with_roots pkg (workspace_roots context workspace_deps)
     in
     let depends =
       Memo.Lazy.create ~name:"package-dependency-info" (fun () ->
@@ -2226,7 +2236,11 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
    Action_builder.with_no_targets (Action_builder.dyn_deps deps))
   (* TODO should we add env deps on these? *)
   >>> (let env =
-         Pkg.exported_env pkg |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
+         Pkg.exported_value_env_with_roots
+           pkg
+           (Action_expander.workspace_roots context_name ws_deps)
+         |> Value_list_env.to_env
+         |> Env.remove ~var:Opam_switch.opam_switch_prefix_var_name
        in
        if Package.Name.Set.is_empty ws_deps
        then add_env env build_action
@@ -2235,9 +2249,8 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
          Action_builder.with_targets
            ~targets
            (let open Action_builder.O in
-            let+ ws_env = Install_layout.env context_name ws_deps
+            let+ (_ : Env.t) = Install_layout.env context_name ws_deps
             and+ action = build in
-            let env = Install.Roots.extend_env_concat_path_vars env ws_env in
             Action.Full.add_env env action)))
   |> Action_builder.With_targets.map ~f:(fun action ->
     let action =

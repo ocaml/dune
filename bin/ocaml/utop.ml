@@ -28,22 +28,21 @@ let term =
   (* CR-someday Alizter: document this option *)
   and+ args = Arg.(value & pos_right 0 string [] (Arg.info [] ~docv:"ARGS" ~doc:None)) in
   let common, config = Common.init builder in
-  let dir =
-    Workspace_root.source_path (Common.root common) dir |> Path.Source.to_string
-  in
-  if not (Fpath.is_directory (Path.to_string (Path.of_string dir)))
-  then User_error.raise [ Pp.textf "cannot find directory: %s" (String.maybe_quoted dir) ];
+  let root = Common.root common in
+  let dir = Workspace_root.source_path root dir in
+  if not (Fpath.is_directory (Path.Source.to_string dir))
+  then
+    User_error.raise
+      [ Pp.textf "cannot find directory: %s" (Path.Source.to_string_maybe_quoted dir) ];
   let env, utop_path =
     Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
       Build_system.run_exn (fun () ->
         let open Memo.O in
         let* setup = Util.setup () in
         let context = Dune_rules.Main.find_context_exn setup ~name:ctx_name in
+        let build_dir = Path.Build.append_source (Context.build_dir context) dir in
         let utop_target_path filename =
-          Path.build
-            (Path.Build.relative
-               (Context.build_dir context)
-               (Filename.concat dir filename))
+          Path.build (Path.Build.relative build_dir filename)
         in
         let utop_exe = utop_target_path Utop.utop_exe in
         let utop_findlib_conf = utop_target_path Utop.utop_findlib_conf in
@@ -58,7 +57,10 @@ let term =
         >>= function
         | false ->
           User_error.raise
-            [ Pp.textf "no library is defined in %s" (String.maybe_quoted dir) ]
+            [ Pp.textf
+                "no library is defined in %s"
+                (Path.Source.to_string_maybe_quoted dir)
+            ]
         | true ->
           let* () = Build_system.build_file utop_exe in
           let* utop_dev_tool_lock_dir_exists =
@@ -73,7 +75,6 @@ let term =
             else Memo.return ()
           in
           let sctx = Dune_rules.Main.find_scontext_exn setup ~name:ctx_name in
-          let build_dir = Path.Build.relative (Context.build_dir context) dir in
           let* requires = Utop.requires_under_dir sctx ~dir:build_dir in
           let+ requires = Resolve.read_memo requires
           and+ lib_config =
@@ -105,7 +106,7 @@ let term =
           in
           env, Path.to_string utop_exe))
   in
-  Util.restore_cwd_and_execve (Common.root common) utop_path args env
+  Util.restore_cwd_and_execve root utop_path args env
 ;;
 
 let command = Cmd.v info term

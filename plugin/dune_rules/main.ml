@@ -5,9 +5,7 @@ module Sexp = Dune_rules_plugin.Sexp
 module Plugin =
   Dune_rules_plugin.Make (Rpc.Private.Fiber) (Rpc.Csexp_rpc.Session) (Rpc.Client)
 
-let parse_args decoder args =
-  Sexp.Decoder.parse decoder Univ_map.empty (Sexp.Ast.List (Loc.none, args))
-;;
+module Request = Plugin.Request
 
 let bash_n_fields =
   Sexp.parse_many
@@ -206,54 +204,57 @@ let decode_raw_list =
 
 let decode_command =
   let open Sexp.Decoder in
-  sum
-    [ ( "check-sh"
-      , let+ scripts = repeat1 string in
-        check_sh scripts )
-    ; ( "opam-templates"
-      , fields
-          (let+ from = field "from" string
-           and+ packages = field "packages" (repeat1 string) in
-           opam_templates ~from ~packages:(Nonempty_list.to_list packages)) )
-    ; ( "github-workflows"
-      , let+ entries =
-          repeat1
-            (enter
-               (let+ target = string
-                and+ input = string
-                and+ extra_args = repeat string in
-                target, input, extra_args))
-        in
-        github_workflows (Nonempty_list.to_list entries) )
-    ; ( "empty-mli"
-      , let+ modules = repeat1 string in
-        empty_mli (Nonempty_list.to_list modules) )
-    ; ( "cram-packages"
-      , fields
-          (let+ applies_to = field_o "applies_to" decode_raw_list
-           and+ extra_deps = field ~default:[] "deps" decode_raw_list
-           and+ packages = field "packages" (repeat1 string) in
-           cram_packages
-             ~applies_to
-             ~extra_deps
-             ~packages:(Nonempty_list.to_list packages)) )
-    ; ( "cram-windows"
-      , let+ tests = repeat1 string in
-        cram_windows (Nonempty_list.to_list tests) )
-    ; ( "cram-c-library"
-      , fields
-          (let+ name = field "name" string
-           and+ source = field "source" string
-           and+ header = field "header" string
-           and+ macos_rpath = field_b "macos_rpath" in
-           cram_c_library ~name ~source ~header ~macos_rpath) )
-    ; ( "bench-mains"
-      , let+ libs = repeat1 string in
-        bench_mains (Nonempty_list.to_list libs) )
-    ]
+  let* cmd =
+    enum
+      [ ( "check-sh"
+        , let+ scripts = repeat1 string in
+          check_sh scripts )
+      ; ( "opam-templates"
+        , fields
+            (let+ from = field "from" string
+             and+ packages = field "packages" (repeat1 string) in
+             opam_templates ~from ~packages:(Nonempty_list.to_list packages)) )
+      ; ( "github-workflows"
+        , let+ entries =
+            repeat1
+              (enter
+                 (let+ target = string
+                  and+ input = string
+                  and+ extra_args = repeat string in
+                  target, input, extra_args))
+          in
+          github_workflows (Nonempty_list.to_list entries) )
+      ; ( "empty-mli"
+        , let+ modules = repeat1 string in
+          empty_mli (Nonempty_list.to_list modules) )
+      ; ( "cram-packages"
+        , fields
+            (let+ applies_to = field_o "applies_to" decode_raw_list
+             and+ extra_deps = field ~default:[] "deps" decode_raw_list
+             and+ packages = field "packages" (repeat1 string) in
+             cram_packages
+               ~applies_to
+               ~extra_deps
+               ~packages:(Nonempty_list.to_list packages)) )
+      ; ( "cram-windows"
+        , let+ tests = repeat1 string in
+          cram_windows (Nonempty_list.to_list tests) )
+      ; ( "cram-c-library"
+        , fields
+            (let+ name = field "name" string
+             and+ source = field "source" string
+             and+ header = field "header" string
+             and+ macos_rpath = field_b "macos_rpath" in
+             cram_c_library ~name ~source ~header ~macos_rpath) )
+      ; ( "bench-mains"
+        , let+ libs = repeat1 string in
+          bench_mains (Nonempty_list.to_list libs) )
+      ]
+  in
+  cmd
 ;;
 
-let rules args = parse_args decode_command args
+let rules req = Request.decode decode_command req
 
 let () =
   let where =

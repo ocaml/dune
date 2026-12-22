@@ -122,7 +122,48 @@ let ast =
         | List (loc, value) -> case (loc, value) list))
 ;;
 
+module Request = struct
+  type t =
+    { loc : Loc.t
+    ; arguments : Sexp.Ast.t list
+    }
+
+  let decode decoder { loc; arguments } =
+    Sexp.Decoder.parse
+      (Sexp.Decoder.enter decoder)
+      Univ_map.empty
+      (Sexp.Ast.List (loc, arguments))
+  ;;
+
+  let sexp =
+    let open Conv in
+    record
+      (Record.make (fun loc arguments -> { loc; arguments })
+       |> Record.field "loc" (required loc) ~get:(fun { loc; _ } -> loc)
+       |> Record.field
+            "arguments"
+            (required (list ast))
+            ~get:(fun { arguments; _ } -> arguments)
+       |> Record.finish)
+  ;;
+end
+
+let response =
+  let dune_sexp = sexp in
+  let open Conv in
+  let ok = constr "ok" (list dune_sexp) Result.ok in
+  let error =
+    constr "error" Exported_types.User_message.sexp_without_annots Result.error
+  in
+  sum
+    [ econstr ok; econstr error ]
+    (function
+      | Ok value -> case value ok
+      | Error value -> case value error)
+;;
+
 let instance_id_env_var = "DUNE_RULES_PLUGIN_ID"
+let user_error ~loc msg = Stdune.User_error.raise ~loc [ Stdune.Pp.text msg ]
 
 let user_error_of_exn = function
   | Stdune.User_error.E msg -> Some msg
@@ -133,10 +174,7 @@ let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
   let generation =
-    Types.Decl.Request.make_current_gen
-      ~req:(Conv.list ast)
-      ~resp:(Conv.list sexp)
-      ~version:2
+    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:3
   in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/load-rules")

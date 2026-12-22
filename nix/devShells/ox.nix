@@ -1,7 +1,3 @@
-# OxCaml-related devShells: `ox-minimal`, `ox-minimal-trunk`, and
-# `ox`. All consume `nix/oxcaml.nix` for the compiler + package-set
-# wiring; only `ox-minimal-trunk` is impure (needs `--impure` because
-# of fetchGit main).
 {
   pkgs,
   makeDuneDevShell,
@@ -9,10 +5,54 @@
 }:
 
 let
-  oxcaml-setup = import ../oxcaml.nix { inherit pkgs; };
-  packageOverrides = oself: osuper: oxcaml-setup.packageSet oself osuper // {
-    ocaml = oxcaml-setup.compiler;
+  inherit (pkgs) lib;
+  pins = builtins.fromJSON (builtins.readFile ../oxcaml.json);
+  inherit (pins) release;
+  oxcamlOpamRepo = builtins.fetchTree (
+    {
+      type = "github";
+      owner = "oxcaml";
+      repo = "opam-repository";
+    }
+    // pins.opamRepository
+  );
+  packageSet = import ../ox-package-set.nix {
+    inherit pkgs lib oxcamlOpamRepo;
+    odocPin = pins.odoc;
   };
+  compilerOpam = builtins.readFile (
+    "${oxcamlOpamRepo}/packages/oxcaml-compiler/oxcaml-compiler.${release.version}/opam"
+  );
+  compilerTag =
+    let
+      match = builtins.match ''.*archive/refs/tags/([^"]+)\.tar\.gz.*'' compilerOpam;
+    in
+    if match == null then
+      throw "could not parse the OxCaml tag from the pinned opam package"
+    else
+      builtins.head match;
+  compiler =
+    ref:
+    let
+      flake = builtins.getFlake "github:oxcaml/oxcaml/${ref}";
+    in
+    flake.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+      passthru = (old.passthru or { }) // pkgs.ocamlPackages.ocaml.passthru;
+      meta = (old.meta or { }) // pkgs.ocamlPackages.ocaml.meta;
+    });
+  packageOverrides =
+    oself: osuper:
+    packageSet oself osuper
+    // {
+      ocaml =
+        if compilerTag != release.tag then
+          throw "oxcaml-opam-repository expects tag '${compilerTag}' but the compiler pin targets '${release.tag}'"
+        else
+          (compiler "${release.rev}?narHash=${lib.escapeURL release.narHash}").overrideAttrs {
+            NIX_CFLAGS_COMPILE = "-std=gnu17";
+          };
+    };
+
   duneVersion =
     let
       versionLine =
@@ -43,38 +83,23 @@ in
     '';
   };
 
-  # Like ox-minimal but with the OxCaml compiler rebuilt from the
-  # `main` branch. Doubles as the trunk-build smoke test:
-  # `.github/workflows/revdeps-dev-build.yml` runs
-  #   nix develop .#ox-minimal-trunk --impure -c true
-  # to build the trunk compiler, then
-  #   nix develop .#ox-minimal-trunk --impure -c make test-bootstrap
-  # to bootstrap Dune with it, keeping the rest of the closure to the
-  # same minimal set as `ox-minimal`. Requires `--impure` because the
-  # fetchGit ref moves.
+  # The trunk smoke test needs --impure because main is a moving ref.
   ox-minimal-trunk = makeDuneDevShell {
     includeTestDeps = false;
     packageOverrides =
       oself: osuper:
-      (oxcaml-setup.packageSet oself osuper)
+      packageSet oself osuper
       // {
-        ocaml =
-          let
-            oxcamlFlake = builtins.getFlake "github:oxcaml/oxcaml/main";
-            oxcaml = oxcamlFlake.packages.${pkgs.stdenv.hostPlatform.system}.default;
-          in
-          oxcaml.overrideAttrs (old: {
-            CFLAGS = (old.CFLAGS or "") + " -std=gnu17";
-            passthru = (old.passthru or { }) // pkgs.ocamlPackages.ocaml.passthru;
-            meta = (old.meta or { }) // pkgs.ocamlPackages.ocaml.meta;
-            nativeBuildInputs = [
-              sourceDuneForOx
-            ]
-            ++ builtins.filter (input: pkgs.lib.getName input != "dune") old.nativeBuildInputs;
-            postFixup = ''
-              remove-references-to -t ${sourceDuneForOx} $out/lib/ocaml/Makefile.config
-            '';
-          });
+        ocaml = (compiler "main").overrideAttrs (old: {
+          CFLAGS = (old.CFLAGS or "") + " -std=gnu17";
+          nativeBuildInputs = [
+            sourceDuneForOx
+          ]
+          ++ builtins.filter (input: pkgs.lib.getName input != "dune") old.nativeBuildInputs;
+          postFixup = ''
+            remove-references-to -t ${sourceDuneForOx} $out/lib/ocaml/Makefile.config
+          '';
+        });
       };
     meta.description = ''
       Like ox-minimal but with the OxCaml trunk compiler.

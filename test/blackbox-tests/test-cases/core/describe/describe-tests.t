@@ -441,3 +441,13 @@ Test invalid context:
   $ dune describe tests --context nonexistent
   Error: Context "nonexistent" not found!
   [1]
+
+Report an invalid enabled_if before constructing the test target:
+
+  $ echo '(test (name /x) (enabled_if invalid))' > dune
+  $ dune describe tests
+  File "dune", line 1, characters 28-35:
+  1 | (test (name /x) (enabled_if invalid))
+                                  ^^^^^^^
+  Error: This value must be either true or false
+  [1]

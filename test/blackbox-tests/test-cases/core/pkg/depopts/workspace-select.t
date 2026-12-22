@@ -98,3 +98,42 @@ Only the depopt's filter decides whether it is kept, so foo is still locked:
   > EOF
   Solution for dune.lock:
   - foo.0.0.1
+
+Unlike a version condition on a project's depopt, a lock directory constraint
+should restrict the version selected by the solver.
+
+  $ mkpkg foo 2
+  $ make_dune_project 3.26
+  $ echo '(package (name app) (depopts foo))' >> dune-project
+  $ workspace() {
+  >   cat > dune-workspace <<EOF
+  > (lang dune 3.26)
+  > (repository (name mock) (url "$(default_repo_path)"))
+  > (lock_dir (repositories mock) $1)
+  > EOF
+  > }
+
+A constraint alone does not select foo:
+
+  $ workspace '(constraints (foo (= 0.0.1)))'
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  (no dependencies to lock)
+
+BUG: selecting foo ignores the constraint, even when no version satisfies it:
+
+  $ workspace '(depopts foo) (constraints (foo (= 0.0.1)))'
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - foo.2
+  $ workspace '(depopts foo) (constraints (foo (= 3)))'
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - foo.2
+
+An inactive constraint must not prevent selection:
+
+  $ workspace '(depopts foo) (constraints (foo (and (= :os never) (= 0.0.1))))'
+  $ dune_pkg_lock_normalized
+  Solution for dune.lock:
+  - foo.2

@@ -76,16 +76,6 @@ in `ws/` looks up a binary such as `sh`:
   > (build
   >  (system "mkdir -p %{share}/logs && cp %{pkg:ws:share}/data %{share}/logs/"))
   > EOF
-  $ dune build _build/_private/default/.pkg/logs/target 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/_private/default/.packages/$DIGEST/share/ws/data
-  -> _build/_private/default/.pkg/logs/target/cookie
-  -> Loading the binaries of logs, ws in the lock directory for "default"
-  -> looking up binary "sh" in context "default"
-  -> _build/default/ws/data
-  -> _build/_private/default/.packages/$DIGEST/share/ws/data
-  -> required by _build/_private/default/.pkg/logs/target
-  [1]
+  $ dune build _build/_private/default/.pkg/logs/target
   $ cat _build/_private/default/.pkg/logs/target/share/logs/data
-  cat: _build/_private/default/.pkg/logs/target/share/logs/data: No such file or directory
-  [1]
+  scoped-ws-data

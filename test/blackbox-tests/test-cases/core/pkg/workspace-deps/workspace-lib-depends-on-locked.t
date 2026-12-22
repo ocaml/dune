@@ -62,11 +62,5 @@ resolve libraries belonging to `ws_base`, not every library in the workspace
   > (build (run sh build.sh))
   > EOF
 
-  $ dune exec ./app/app.bc 2>&1 | censor
-  Error: Dependency cycle between:
-     library "app_lib" in _build/default/app_lib
-  -> _build/default/META.ws_base
-  -> _build/_private/default/.packages/$DIGEST/lib/ws_base/META
-  -> _build/_private/default/.pkg/mylock/target
-  -> library "app_lib" in _build/default/app_lib
-  [1]
+  $ dune exec ./app/app.bc
+  42

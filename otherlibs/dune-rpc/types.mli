@@ -32,6 +32,7 @@ module Method : sig
     val of_string : string -> t
     val to_string : t -> string
     val sexp : t Conv.value
+    val compare : t -> t -> Ordering.t
     val equal : t -> t -> bool
     val hash : t -> int
 
@@ -153,90 +154,4 @@ module Packet : sig
     | Notification of Call.t
 
   val sexp : t Conv.value
-end
-
-module Decl : sig
-  type 'gen t =
-    { method_ : Method.Name.t
-    ; key : 'gen Method.Version.Map.t Univ_map.Key.t
-    }
-
-  module Generation : sig
-    type ('wire_req, 'wire_resp, 'real_req, 'real_resp) conv =
-      { req : 'wire_req Conv.value
-      ; resp : 'wire_resp Conv.value
-      ; upgrade_req : 'wire_req -> 'real_req
-      ; downgrade_req : 'real_req -> 'wire_req
-      ; upgrade_resp : 'wire_resp -> 'real_resp
-      ; downgrade_resp : 'real_resp -> 'wire_resp
-      }
-
-    type (_, _) t =
-      | T :
-          ('wire_req, 'wire_resp, 'real_req, 'real_resp) conv
-          -> ('real_req, 'real_resp) t
-  end
-
-  module Request : sig
-    type ('req, 'resp) gen = Method.Version.t * ('req, 'resp) Generation.t
-
-    val make_gen
-      :  req:'wire_req Conv.value
-      -> resp:'wire_resp Conv.value
-      -> upgrade_req:('wire_req -> 'req)
-      -> downgrade_req:('req -> 'wire_req)
-      -> upgrade_resp:('wire_resp -> 'resp)
-      -> downgrade_resp:('resp -> 'wire_resp)
-      -> version:Method.Version.t
-      -> ('req, 'resp) gen
-
-    val make_current_gen
-      :  req:'req Conv.value
-      -> resp:'resp Conv.value
-      -> version:Method.Version.t
-      -> ('req, 'resp) gen
-
-    type ('req, 'resp) witness = ('req, 'resp) Generation.t t
-
-    type nonrec ('req, 'resp) t =
-      { decl : ('req, 'resp) witness
-      ; generations : ('req, 'resp) gen list
-      }
-
-    val make
-      :  method_:Method.Name.t
-      -> generations:('req, 'resp) gen list
-      -> ('req, 'resp) t
-
-    val witness : ('a, 'b) t -> ('a, 'b) witness
-  end
-
-  module Notification : sig
-    type 'payload gen = Method.Version.t * ('payload, unit) Generation.t
-
-    val make_gen
-      :  conv:'wire Conv.value
-      -> upgrade:('wire -> 'model)
-      -> downgrade:('model -> 'wire)
-      -> version:Method.Version.t
-      -> 'model gen
-
-    val make_current_gen
-      :  conv:'model Conv.value
-      -> version:Method.Version.t
-      -> 'model gen
-
-    type 'payload witness = ('payload, unit) Generation.t t
-
-    type nonrec 'payload t =
-      { decl : 'payload witness
-      ; generations : 'payload gen list
-      }
-
-    val make : method_:Method.Name.t -> generations:'payload gen list -> 'payload t
-    val witness : 'a t -> 'a witness
-  end
-
-  type ('a, 'b) request = ('a, 'b) Request.t
-  type 'a notification = 'a Notification.t
 end

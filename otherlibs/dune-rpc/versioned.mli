@@ -3,15 +3,6 @@
 
 open Types
 
-module Staged : sig
-  type ('req, 'resp) request =
-    { encode_req : 'req -> Call.t
-    ; decode_resp : Csexp.t -> ('resp, Response.Error.t) result
-    }
-
-  type 'payload notification = { encode : 'payload -> Call.t }
-end
-
 type registered_procedures =
   { requests : (Method.Name.t * Method.Version.t list) list
   ; notifications : (Method.Name.t * Method.Version.t list) list
@@ -29,6 +20,7 @@ module Make (Fiber : sig
   module Handler : sig
     type 'state t
 
+    val menu : _ t -> Menu.t
     val handle_request : 'state t -> 'state -> Request.t -> Response.t Fiber.t
 
     val handle_notification
@@ -39,13 +31,18 @@ module Make (Fiber : sig
 
     val prepare_request
       :  'a t
-      -> ('req, 'resp) Decl.Request.witness
-      -> (('req, 'resp) Staged.request, Version_error.t) result
+      -> ('req, 'resp) Decl.Caller.Request.t
+      -> (('req, 'resp) Decl.Staged.request, Version_error.t) result
 
     val prepare_notification
       :  'a t
-      -> 'payload Decl.Notification.witness
-      -> ('payload Staged.notification, Version_error.t) result
+      -> 'payload Decl.Caller.Notification.t
+      -> ('payload Decl.Staged.notification, Version_error.t) result
+
+    val prepare_poll
+      :  'a t
+      -> 'resp Decl.Caller.Poll.t
+      -> ('resp Decl.Staged.poll, Version_error.t) result
   end
 
   module Builder : sig
@@ -68,33 +65,28 @@ module Make (Fiber : sig
         procedure enables you to *receive* that procedure (and probably do
         something in response).
 
-        Currently, attempting to both implement and declare the same procedure
-        in the same builder will raise. While there is nothing fundamentally
-        wrong with allowing this, it is simpler for the initial version
-        negotiation to treat all method names uniformly, rather than specifying
-        whether a given (set of) generation(s) is implemented or declared.
+        Attempting to both implement and declare the same method name, or to
+        register the same method name as both a request and a notification,
+        will raise. *)
+    val declare_notification : 'state t -> 'payload Decl.Caller.Notification.t -> unit
 
-        Finally, attempting to declare or implement the same generation twice
-        will also raise. *)
-    val declare_notification : 'state t -> 'payload Decl.notification -> unit
-
-    val declare_request : 'state t -> ('req, 'resp) Decl.request -> unit
+    val declare_request : 'state t -> ('req, 'resp) Decl.Caller.Request.t -> unit
 
     val implement_notification
       :  'state t
-      -> 'payload Decl.notification
+      -> 'payload Decl.Callee.Notification.t
       -> ('state -> 'payload -> unit Fiber.t)
       -> unit
 
     val implement_request
       :  'state t
-      -> ('req, 'resp) Decl.request
+      -> ('req, 'resp) Decl.Callee.Request.t
       -> ('state -> 'req -> 'resp Fiber.t)
       -> unit
 
     val implement_request_with_id
       :  'state t
-      -> ('req, 'resp) Decl.request
+      -> ('req, 'resp) Decl.Callee.Request.t
       -> ('state -> Id.t -> 'req -> 'resp Fiber.t)
       -> unit
   end

@@ -42,7 +42,7 @@ let raise_rpc_error (e : Rpc_error.t) =
 let request_exn client request arg =
   let open Fiber.O in
   let* decl =
-    Client.Versioned.prepare_request client (Dune_rpc.Decl.Request.witness request)
+    Client.Versioned.prepare_request client (Dune_rpc.Decl.Both.Request.caller request)
   in
   match decl with
   | Ok decl ->
@@ -58,7 +58,7 @@ let notify_exn client notification arg =
   let* res =
     Client.Versioned.prepare_notification
       client
-      (Dune_rpc.Decl.Notification.witness notification)
+      (Dune_rpc.Decl.Both.Notification.caller notification)
   in
   match res with
   | Ok decl -> Client.notification client decl arg

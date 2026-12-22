@@ -3,6 +3,7 @@ open Types
 type t
 
 val find : t -> Method.Name.t -> Method.Version.t option
+val filter_methods : t -> f:(Method.Name.t -> bool) -> t
 
 (** For each method known by both local and remote, choose the highest common
     version number. Returns [Ok None] if the resulting menu would be empty, or

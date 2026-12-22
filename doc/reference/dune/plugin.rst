@@ -62,11 +62,12 @@ paths relative to the workspace root, ``Path.reach ~from`` for paths relative
 to a directory), ``Request.decode`` to decode arguments with ``Sexp.Decoder``
 while preserving source locations, ``Request.query`` with
 ``Dune_rules_plugin.Query`` (for example ``Query.directory``, ``Query.profile``,
-``Query.file_exists``, ``Query.dir_exists``, ``Query.file_contents``, and
-``Query.read_dir``, combinable into a single RPC request with ``Query.both``,
-``Query.all``, or ``Query.O``) to query build metadata and source files from
-Dune, and ``Dune_rules_plugin.error`` to raise located user errors. Use
-``Sexp.atom``, ``Sexp.quoted``, ``Sexp.list``, ``Sexp.var``, ``Sexp.macro``,
+``Query.project_root``, ``Query.ocaml_config``, ``Query.file_exists``,
+``Query.dir_exists``, ``Query.file_contents``, and ``Query.read_dir``,
+combinable into a single RPC request with ``Query.both``, ``Query.all``, or
+``Query.O``) to query build metadata and source files from Dune, and
+``Dune_rules_plugin.error`` to raise located user errors. Use ``Sexp.atom``,
+``Sexp.quoted``, ``Sexp.list``, ``Sexp.var``, ``Sexp.macro``,
 ``Sexp.parse_single``, and ``Sexp.parse_many`` to build stanzas.
 
 It is not safe to store or cache values returned by ``Request.query`` across

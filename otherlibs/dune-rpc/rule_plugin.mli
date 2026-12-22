@@ -76,6 +76,8 @@ module Query : sig
   type t =
     | Directory
     | Profile
+    | Project_root
+    | Ocaml_config of string
     | File_exists of Path.t
     | Dir_exists of Path.t
     | File_contents of Path.t
@@ -87,6 +89,8 @@ module Query : sig
     type t =
       | Directory of Path.t
       | Profile of string
+      | Project_root of Path.t
+      | Ocaml_config of string option
       | File_exists of bool
       | Dir_exists of bool
       | File_contents of string option

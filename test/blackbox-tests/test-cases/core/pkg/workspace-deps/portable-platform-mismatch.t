@@ -35,5 +35,9 @@ Dune must not silently classify `b` as a workspace dependency.
   > EOF
 
   $ dune build _build/_private/default/.pkg/a/target
-  $ cat _build/_private/default/.pkg/a/target/share/a/out.txt
-  b_installed=true b_version=dev
+  File "dune.lock/a.0.0.1.pkg", line 2, characters 25-26:
+  2 | (depends (all_platforms (b)))
+                               ^
+  Error: Package "a" depends on "b", which is not enabled on the current
+  platform.
+  [1]

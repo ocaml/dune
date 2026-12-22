@@ -997,6 +997,7 @@ end
 module Packages = struct
   type t = Pkg.t Package_version.Map.t Package_name.Map.t
 
+  let mem = Package_name.Map.mem
   let remove_locs = Package_name.Map.map ~f:(Package_version.Map.map ~f:Pkg.remove_locs)
   let equal = Package_name.Map.equal ~equal:(Package_version.Map.equal ~equal:Pkg.equal)
   let to_dyn = Package_name.Map.to_dyn (Package_version.Map.to_dyn Pkg.to_dyn)

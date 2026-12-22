@@ -96,6 +96,7 @@ end
 module Packages : sig
   type t
 
+  val mem : t -> Package_name.t -> bool
   val to_pkg_list : t -> Pkg.t list
 
   val pkgs_on_platform_by_name

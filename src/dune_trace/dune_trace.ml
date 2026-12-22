@@ -40,30 +40,27 @@ let at_exit =
   At_exit.at_exit Global_lock.at_exit (fun () ->
     match !global with
     | None -> ()
-    | Some { out; ownership = Borrowed } ->
+    | Some { out; ownership } ->
       Out.emit_runtime out;
       let alloc_summary = capture_alloc_profile `Exit in
       Option.iter (Out.alloc out) ~f:Alloc.stop;
       Option.iter alloc_summary ~f:(Out.emit out);
-      Out.close out
-    | Some { out; ownership = Owned path } ->
-      Out.emit_runtime out;
-      let alloc_summary = capture_alloc_profile `Exit in
-      Option.iter (Out.alloc out) ~f:Alloc.stop;
-      Option.iter alloc_summary ~f:(Out.emit out);
-      Out.emit out (Event.exit ());
-      Out.close out;
-      (match Env.(get initial Var._DUNE_ACTION_TRACE_DIR) with
-       | None -> ()
-       | Some dir ->
-         let dir = Path.of_string dir in
-         Path.mkdir_p dir;
-         let dst =
-           Path.relative
-             (Temp.temp_dir ~parent_dir:dir ~prefix:"dune" ~suffix:"trace")
-             "trace.csexp"
-         in
-         Io.copy_file_exn ~overwrite:true ~src:path ~dst ()))
+      (match ownership with
+       | Borrowed -> Out.close out
+       | Owned path ->
+         Out.emit out (Event.exit ());
+         Out.close out;
+         (match Env.(get initial Var._DUNE_ACTION_TRACE_DIR) with
+          | None -> ()
+          | Some dir ->
+            let dir = Path.of_string dir in
+            Path.mkdir_p dir;
+            let dst =
+              Path.relative
+                (Temp.temp_dir ~parent_dir:dir ~prefix:"dune" ~suffix:"trace")
+                "trace.csexp"
+            in
+            Io.copy_file_exn ~overwrite:true ~src:path ~dst ())))
 ;;
 
 let set_global_impl ~ownership out =

@@ -85,24 +85,18 @@ let
       remove-references-to -t ${sourceDuneForOx} $out/lib/ocaml/Makefile.config
     '';
   });
+
+  minimalShell =
+    ocaml: description:
+    makeDuneDevShell {
+      includeTestDeps = false;
+      extraOCamlOverlays = [ (withCompiler ocaml) ];
+      meta = { inherit description; };
+    };
 in
 {
-  ox-minimal = makeDuneDevShell {
-    includeTestDeps = false;
-    extraOCamlOverlays = [ (withCompiler pinnedCompiler) ];
-    meta.description = ''
-      Provides a minimal shell environment with OxCaml in order to
-      run the OxCaml tests.
-    '';
-  };
-
-  ox-minimal-trunk = makeDuneDevShell {
-    includeTestDeps = false;
-    extraOCamlOverlays = [ (withCompiler trunkCompiler) ];
-    meta.description = ''
-      Like ox-minimal but with the OxCaml trunk compiler.
-    '';
-  };
+  ox-minimal = minimalShell pinnedCompiler "Minimal shell with the pinned OxCaml compiler.";
+  ox-minimal-trunk = minimalShell trunkCompiler "Minimal shell with the OxCaml trunk compiler.";
 
   ox = makeDuneDevShell {
     excludeOcamlLibs = [

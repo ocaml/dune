@@ -22,6 +22,5 @@ in the directory of the theory. See #11190.
   $ echo 'Definition a := 1.' > theories/a.v
 
   $ dune build 2>&1 | grep -e 'Internal error' -e 'dependency cycle' -e 'myrocq'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-    ("internal dependency cycle",
+  myrocq called
   [1]

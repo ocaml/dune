@@ -47,9 +47,30 @@ let rocq ~loc ~dir ~sctx =
     ~hint:"opam install rocq-runtime"
 ;;
 
+(* A [rocq] from [(env (binaries ...))] resolves to a symlink in the [.bin]
+   directory of the env stanza. When that is the theory's own directory,
+   building the symlink needs the rules of this directory, so we would get a
+   dependency cycle. Read the config from the binary the symlink points to. *)
+let rocq_for_config ~sctx ~dir rocq =
+  match rocq with
+  | Ok (Path.In_build_dir path) ->
+    (match Path.Build.parent path with
+     | Some bin_dir when Path.Build.equal bin_dir (Artifacts.local_bin dir) ->
+       let+ bindings = Super_context.env_node sctx ~dir >>= Env_node.local_binaries in
+       (match
+          List.find bindings ~f:(fun binding ->
+            Path.Build.equal (File_binding.Expanded.dst_path binding ~dir:bin_dir) path)
+        with
+        | Some binding -> Ok (Path.build (File_binding.Expanded.src binding))
+        | None -> rocq)
+     | _ -> Memo.return rocq)
+  | _ -> Memo.return rocq
+;;
+
 let select_native_mode ~sctx ~dir (buildable : Rocq_stanza.Buildable.t) =
   Memo.Option.value buildable.mode ~default:(fun () ->
     let* rocq = rocq ~sctx ~dir ~loc:buildable.loc in
+    let* rocq = rocq_for_config ~sctx ~dir rocq in
     let+ config = Rocq_config.make ~rocq in
     match config with
     | Error _ -> Rocq_mode.VoOnly

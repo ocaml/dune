@@ -89,17 +89,11 @@ module Package_universe = struct
       Context_name.default
   ;;
 
-  let lock_dir_path t =
-    match t with
-    | Dependencies ctx -> Lock_dir.get_path ctx
+  let lock_dir_with_path = function
+    | Dependencies ctx -> Lock_dir.get_with_path ctx >>| User_error.ok_exn
     | Tool name ->
-      Lock_dir.tool_external_lock_dir name |> Path.external_ |> Option.some |> Memo.return
-  ;;
-
-  let lock_dir t =
-    match t with
-    | Dependencies ctx -> Lock_dir.get_exn ctx
-    | Tool name -> Lock_dir.of_tool name
+      let+ lock_dir = Lock_dir.of_tool name in
+      Path.external_ (Lock_dir.tool_external_lock_dir name), lock_dir
   ;;
 end
 
@@ -1154,6 +1148,9 @@ module DB = struct
   type t =
     { id : Id.t
     ; pkg_table : Pkg_table.t
+    ; lock_dir_path : Path.t
+    ; uses_versioned_paths : bool
+    ; platform : Dune_pkg.Solver_env.Variables.t
     }
 
   let equal x y = Id.equal x.id y.id
@@ -1176,7 +1173,7 @@ module DB = struct
                     "invalid context"
                     [ "context", Context_name.to_dyn ctx ])
            in
-           let+ lock_dir = Package_universe.lock_dir universe
+           let+ lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
            and+ platform = Lock_dir.Sys_vars.solver_env in
            let pkg_table =
              Pkg_table.of_lock_dir
@@ -1184,7 +1181,8 @@ module DB = struct
                ~platform
                ~system_provided:default_system_provided
            in
-           { id = Id.gen (); pkg_table })
+           let uses_versioned_paths = Dune_pkg.Lock_dir.uses_versioned_paths lock_dir in
+           { id = Id.gen (); pkg_table; lock_dir_path; uses_versioned_paths; platform })
     in
     fun universe -> Memo.exec memo universe
   ;;
@@ -1231,7 +1229,8 @@ end = struct
   ;;
 
   let resolve_impl { Input.db; package; universe = package_universe } =
-    match Package.Name.Map.find db.pkg_table package with
+    let { DB.pkg_table; lock_dir_path; uses_versioned_paths; platform; _ } = db in
+    match Package.Name.Map.find pkg_table package with
     | None -> Memo.return None
     | Some
         { pkg =
@@ -1246,20 +1245,15 @@ end = struct
         ; deps
         ; has_dune_dep
         } ->
-      let* platform = Lock_dir.Sys_vars.solver_env in
       let choose_for_current_platform field =
         Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform field ~platform
       in
       let* depends =
         Memo.parallel_map deps ~f:(fun { DB.Pkg_table.dep_pkg; dep_loc } ->
           resolve db dep_loc dep_pkg.info.name package_universe)
-      and+ files_dir =
-        let+ lock_dir_path =
-          Package_universe.lock_dir_path package_universe >>| Option.value_exn
-        and+ lock_dir = Package_universe.lock_dir package_universe in
-        let version =
-          Option.some_if (Dune_pkg.Lock_dir.uses_versioned_paths lock_dir) info.version
-        in
+      in
+      let files_dir =
+        let version = Option.some_if uses_versioned_paths info.version in
         Dune_pkg.Lock_dir.Pkg.files_dir info.name version ~lock_dir:lock_dir_path
       in
       let id = Pkg.Id.gen () in

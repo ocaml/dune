@@ -160,16 +160,9 @@ module Lock_dirs_arg = struct
     |> List.filter_map ~f:(fun lock_dir_path ->
       if Fpath.exists (Path.Source.to_string lock_dir_path)
       then (
-        let path = Path.source lock_dir_path in
         let res =
           match
-            let lock_dir = Dune_pkg.Lock_dir.read_disk_unchecked path in
-            Dune_pkg.Lock_dir.check_dependencies
-              lock_dir
-              ~lock_dir_path:path
-              ~local_packages
-            |> User_error.ok_exn;
-            lock_dir
+            Dune_pkg.Lock_dir.read_disk_exn ~local_packages (Path.source lock_dir_path)
           with
           | lock_dir -> Ok lock_dir
           | exception User_error.E e -> Error e

@@ -13,13 +13,16 @@ module Show_lock = struct
       let lock_dir_path = Path.source lock_dir_path in
       let lock_dir = Lock_dir.read_disk_unchecked lock_dir_path in
       let+ platform = Pkg.Pkg_common.solver_env_from_system_and_context ~lock_dir_path
-      and+ local_packages =
+      and+ () =
         if Lock_dir.self_contained lock_dir
-        then Fiber.return Package_name.Set.empty
-        else Memo.run (Dune_rules.Dune_load.packages ()) >>| Package_name.Set.of_keys
+        then Fiber.return ()
+        else
+          let+ local_packages =
+            Memo.run (Dune_rules.Dune_load.packages ()) >>| Package_name.Set.of_keys
+          in
+          Lock_dir.check_dependencies lock_dir ~lock_dir_path ~local_packages
+          |> User_error.ok_exn
       in
-      Lock_dir.check_dependencies lock_dir ~lock_dir_path ~local_packages
-      |> User_error.ok_exn;
       let packages =
         Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform
         |> Package_name.Map.values

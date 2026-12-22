@@ -27,12 +27,17 @@ explicit prepend to MANPATH should still come before the managed path.
   > (depends provider)
   > (build
   >  (system "\| first=${CAML_LD_LIBRARY_PATH%%:*}
+  >          "\| prefix=${first%/lib/stublibs}
+  >          "\| echo "${first##*/}"
   >          "\| echo "${CAML_LD_LIBRARY_PATH#*:}"
   >          "\| echo "${MANPATH%%:*}"
-  >          "\| cat "${first%/stublibs}/findlib.conf"
+  >          "\| rest=${MANPATH#*:}
+  >          "\| test "${rest%%:*}" = "$prefix/man" || exit 1
+  >          "\| cat "$prefix/lib/findlib.conf"
   >  ))
   > EOF
   $ build_pkg consumer
+  stublibs
   /compiler/stublibs
   /extra-man
   found

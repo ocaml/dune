@@ -6,58 +6,27 @@
   INSIDE_NIX,
   ocamlformat,
   shardNames,
-  sourceDune,
 }:
 {
   extraBuildInputs ? (pkgs: [ ]),
   meta ? null,
-  duneFromScope ? false,
   includeTestDeps ? true,
   # The shards (see nix/test-deps.nix) whose packages to add to those of the
   # core tests.
   shards ? shardNames,
-  # Apply overlays in order after the optional source Dune override.
+  # Apply overlays to the OCaml package set in order.
   extraOCamlOverlays ? [ ],
 }:
 let
-  pkgs'-base =
-    if duneFromScope then
-      pkgs.extend (
-        pself: psuper: {
-          ocamlPackages = psuper.ocamlPackages.overrideScope (
-            oself: osuper: with oself; {
-              dune_3 = sourceDune;
-              fs-io = buildDunePackage {
-                pname = "fs-io";
-                inherit (dune_3) src version;
-              };
-              top-closure = buildDunePackage {
-                pname = "top-closure";
-                inherit (dune_3) src version;
-              };
-              stdune = osuper.stdune.overrideAttrs (o: {
-                propagatedBuildInputs = o.propagatedBuildInputs ++ [
-                  pp
-                  fs-io
-                  top-closure
-                ];
-              });
-            }
-          );
-        }
-      )
-    else
-      pkgs;
-
   pkgs' =
     if extraOCamlOverlays == [ ] then
-      pkgs'-base
+      pkgs
     else
-      pkgs'-base.extend (
-        pself: psuper: {
+      pkgs.extend (
+        _: prev: {
           ocamlPackages = builtins.foldl' (
-            acc: o: acc.overrideScope o
-          ) psuper.ocamlPackages extraOCamlOverlays;
+            scope: overlay: scope.overrideScope overlay
+          ) prev.ocamlPackages extraOCamlOverlays;
         }
       );
 

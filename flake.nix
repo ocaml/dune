@@ -153,12 +153,7 @@
           makeDuneDevShellWith =
             pkgs:
             import ./nix/dev-shell.nix {
-              inherit
-                pkgs
-                INSIDE_NIX
-                shardNames
-                sourceDune
-                ;
+              inherit pkgs INSIDE_NIX shardNames;
               ocamlformat = pkgs.ocamlPackages.${ocamlformatAttr};
             };
           makeDuneDevShell = makeDuneDevShellWith pkgs;
@@ -324,11 +319,28 @@
           };
 
           scope = makeDuneDevShell {
-            duneFromScope = true;
+            extraOCamlOverlays = [
+              (oself: osuper: with oself; {
+                dune_3 = sourceDune;
+                fs-io = buildDunePackage {
+                  pname = "fs-io";
+                  inherit (dune_3) src version;
+                };
+                top-closure = buildDunePackage {
+                  pname = "top-closure";
+                  inherit (dune_3) src version;
+                };
+                stdune = osuper.stdune.overrideAttrs (old: {
+                  propagatedBuildInputs = old.propagatedBuildInputs ++ [
+                    pp
+                    fs-io
+                    top-closure
+                  ];
+                });
+              })
+            ];
             meta.description = ''
-              Provides a minimal shell environment built purely from nixpkgs
-              that replaces the Dune executable in the `ocamlPackages` scope by
-              the Dune binary built by from the repo.
+              Build the OCaml package set with Dune from this checkout.
             '';
           };
           default = makeDuneDevShell defaultShell;

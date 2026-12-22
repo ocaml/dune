@@ -2145,7 +2145,7 @@ let closure l ~linking =
   else Resolve_names.compile_closure_with_overlap_checks None l ~forbidden_libraries
 ;;
 
-let descriptive_closure (l : lib list) ~with_pps ~for_ : lib list Memo.t =
+let descriptive_closure (l : lib list) ~with_pps ~for_ : lib list =
   (* [add_work todo l] adds the libraries in [l] to the list [todo],
      that contains the libraries to handle next *)
   let add_work todo l = if List.is_empty l then todo else l :: todo in
@@ -2184,7 +2184,7 @@ let descriptive_closure (l : lib list) ~with_pps ~for_ : lib list Memo.t =
         work todo acc)
   in
   (* we compute the transitive closure and convert it to a list *)
-  work [ l ] Set.empty |> Set.to_list |> Memo.return
+  work [ l ] Set.empty |> Set.to_list
 ;;
 
 module Compile = struct

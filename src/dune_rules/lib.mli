@@ -234,11 +234,7 @@ val closure : t list -> linking:bool -> for_:Compilation_mode.t -> t list Resolv
     sorted. The difference with [closure libs] is that the latter may raise an
     error when overlapping implementations of virtual libraries are detected.
     [descriptive_closure libs] makes no such check. *)
-val descriptive_closure
-  :  t list
-  -> with_pps:bool
-  -> for_:Compilation_mode.t
-  -> t list Memo.t
+val descriptive_closure : t list -> with_pps:bool -> for_:Compilation_mode.t -> t list
 
 (** {1 Sub-systems} *)
 

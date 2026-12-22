@@ -267,7 +267,7 @@ let expand_package_set context package_names =
     ~combine:Package.Name.Set.union
     ~f:(fun package_name ->
       (* Find all the libraries present in a given package. *)
-      let* libs =
+      let+ libs =
         Package_db.find_package context package_name
         >>= function
         | None -> Memo.return []
@@ -291,8 +291,8 @@ let expand_package_set context package_names =
           Memo.return []
       in
       Lib.descriptive_closure libs ~with_pps:false ~for_:Compilation_mode.Ocaml
-      >>| List.filter_map ~f:(fun lib -> Lib_info.package (Lib.info lib))
-      >>| Package.Name.Set.of_list)
+      |> List.filter_map ~f:(fun lib -> Lib_info.package (Lib.info lib))
+      |> Package.Name.Set.of_list)
 ;;
 
 let rec dep expander : Dep_conf.t -> _ = function

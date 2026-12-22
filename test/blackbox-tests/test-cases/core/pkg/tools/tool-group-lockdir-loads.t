@@ -25,10 +25,10 @@ Rebuild the installed targets to exclude solving and installation from the trace
   >     dune trace cat | jq -s '[.[] | select(.name == "load_lock_dir")] | length'
   > }
 
-One load to populate the package database should suffice in both builds.
-Currently there is an additional load for each resolved package.
+Both builds load the lock directory once to populate the package database,
+regardless of how many packages they resolve.
 
   $ count_loads a
-  2
+  1
   $ count_loads demo
-  4
+  1

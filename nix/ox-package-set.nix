@@ -64,6 +64,13 @@ let
         }
       );
 
+  extraBuildTools = {
+    # The opam dependency on menhir lacks the {build} filter.
+    js_of_ocaml-compiler = [ oself.menhir ];
+    # conf-binaryen is virtual, but building the runtime needs wasm-merge.
+    wasm_of_ocaml-compiler = [ pkgs.binaryen ];
+  };
+
   package =
     name:
     let
@@ -81,7 +88,7 @@ let
           postUnpack
           ;
         DUNE_ROOT = ".";
-        nativeBuildInputs = resolve opam.buildDeps;
+        nativeBuildInputs = resolve opam.buildDeps ++ (extraBuildTools.${name} or [ ]);
         propagatedBuildInputs = resolve opam.runtimeDeps;
         preBuild = ''
           patchShebangs .
@@ -95,17 +102,6 @@ let
 in
 overlay
 // {
-  # menhir is a build tool but the opam file doesn't mark it {build},
-  # so it ends up in propagatedBuildInputs instead of
-  # nativeBuildInputs, making it unavailable in PATH during the build.
-  js_of_ocaml-compiler = overlay.js_of_ocaml-compiler.overrideAttrs (old: {
-    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ oself.menhir ];
-  });
-  # conf-binaryen is virtual, but wasm-merge is needed
-  # while building the runtime.
-  wasm_of_ocaml-compiler = overlay.wasm_of_ocaml-compiler.overrideAttrs (old: {
-    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.binaryen ];
-  });
   # Use the upstream OxCaml port of odoc.
   odoc-parser = osuper.odoc-parser.overrideAttrs (_: {
     inherit (odocPin) version;

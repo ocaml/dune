@@ -25,14 +25,12 @@ module Path = struct
     type t = string
 
     let path p = Path.External.of_filename_relative_to_initial_cwd p
-    let arg s = s
     let conv = conv ((fun p -> Ok p), Format.pp_print_string)
   end
 
   type t = string
 
   let path p = Path.of_filename_relative_to_initial_cwd p
-  let arg s = s
   let conv = conv ((fun p -> Ok p), Format.pp_print_string)
 end
 
@@ -45,19 +43,14 @@ module Dep = struct
 
   type t = Dep_conf.t
 
-  let file s = Dep_conf.File (String_with_vars.make_text Loc.none s)
-
-  let make_alias_sw ~dir s =
+  let alias ~dir s =
     let path =
       Dune_engine.Alias.Name.to_string s
       |> Stdune.Path.Local.relative dir
       |> Stdune.Path.Local.to_string
     in
-    String_with_vars.make_text Loc.none path
+    Dep_conf.Alias (String_with_vars.make_text Loc.none path)
   ;;
-
-  let alias ~dir s = Dep_conf.Alias (make_alias_sw ~dir s)
-  let alias_rec ~dir s = Dep_conf.Alias_rec (make_alias_sw ~dir s)
 
   let parse_alias s =
     if not (String.starts_with ~prefix:"@" s)

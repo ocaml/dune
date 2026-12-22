@@ -97,6 +97,22 @@ module Extraction = struct
 
   let target_fnames t = t.target_fnames
 
+  (* Extraction writes its files next to the stanza, and a rule cannot have
+     targets in another directory. *)
+  let check_fname (loc, fname) =
+    match Filename.of_string fname with
+    | Some _ -> fname
+    | None ->
+      User_error.raise
+        ~loc
+        [ Pp.textf
+            "%S is not a valid name for an extracted file. Extracted files must be in \
+             the directory of the rocq.extraction stanza."
+            fname
+        ]
+        ~hints:[ Pp.text "Use a rule to copy an extracted file to another directory." ]
+  ;;
+
   let decode =
     fields
       (let* ver = get_rocq_syntax () in
@@ -109,11 +125,11 @@ module Extraction = struct
               ~extra_info:
                 "Use (extracted_files ...) instead, listing each .ml and .mli file \
                  explicitly."
-            >>> repeat string)
+            >>> repeat (located string))
        and+ extracted_files_opt =
          field_o
            "extracted_files"
-           (Dune_lang.Syntax.since rocq_syntax (0, 13) >>> repeat string)
+           (Dune_lang.Syntax.since rocq_syntax (0, 13) >>> repeat (located string))
        and+ prelude = field "prelude" (located (string >>| Rocq_module.Name.make))
        and+ buildable = Buildable.decode
        and+ loc = loc in
@@ -124,12 +140,15 @@ module Extraction = struct
            | None ->
              User_error.raise ~loc [ Pp.text "Field \"extracted_modules\" is required" ]
            | Some modules ->
-             List.concat_map modules ~f:(fun m -> [ m ^ ".ml"; m ^ ".mli" ]))
+             List.concat_map modules ~f:(fun (loc, m) ->
+               let ml = check_fname (loc, m ^ ".ml") in
+               let mli = check_fname (loc, m ^ ".mli") in
+               [ ml; mli ]))
          else (
            match extracted_files_opt with
            | None ->
              User_error.raise ~loc [ Pp.text "Field \"extracted_files\" is required" ]
-           | Some files -> files)
+           | Some files -> List.map files ~f:check_fname)
        in
        { target_fnames; prelude; buildable })
   ;;

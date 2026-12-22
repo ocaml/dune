@@ -28,20 +28,11 @@ let build_files_after_locking ~config ~lock_held_by builder paths =
 ;;
 
 let build_dev_tool_directly dev_tool =
-  let open Fiber.O in
-  let+ result =
-    Build.run_build_system
-      ~action_runner:None
-      ~run_id:Dune_engine.Run_id.Batch
-      ~request:(fun _build_system ->
-        let open Action_builder.O in
-        let* () = dev_tool |> Lock_dev_tool.lock_dev_tool |> Action_builder.of_memo in
-        (* Make sure the tool's lockdir is generated before building the tool. *)
-        Action_builder.path (dev_tool_exe_path dev_tool))
-  in
-  match result with
-  | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
-  | Ok () -> ()
+  Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
+    let open Action_builder.O in
+    let* () = dev_tool |> Lock_dev_tool.lock_dev_tool |> Action_builder.of_memo in
+    (* Make sure the tool's lockdir is generated before building the tool. *)
+    Action_builder.path (dev_tool_exe_path dev_tool))
 ;;
 
 let lock_and_build_dev_tool ~common ~config builder dev_tool =
@@ -177,18 +168,9 @@ let install_command =
         build_files_after_locking ~config ~lock_held_by builder paths)
     | Ok () ->
       Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
-        let open Fiber.O in
-        let+ result =
-          Build.run_build_system
-            ~action_runner:None
-            ~run_id:Dune_engine.Run_id.Batch
-            ~request:(fun _build_system ->
-              let open Action_builder.O in
-              Action_builder.of_memo (lock_tools names) >>= Action_builder.paths)
-        in
-        match result with
-        | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
-        | Ok () -> ())
+        Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
+          let open Action_builder.O in
+          Action_builder.of_memo (lock_tools names) >>= Action_builder.paths))
   in
   let info =
     let doc = "Install tool groups declared in the workspace, or builtin tools." in

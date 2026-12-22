@@ -101,7 +101,7 @@ let term : unit Term.t =
   let+ builder = Common.Builder.term
   and+ context_name = Common.context_arg ~doc:(Some "Build context to use.")
   and+ format = Describe_format.arg in
-  Build.describe builder ~context_name (fun _root _setup super_context ->
+  Build.describe builder ~context_name (fun _root super_context ->
     let open Memo.O in
     let* tests_data = Crawl.tests super_context in
     let dyn_data =

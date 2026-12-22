@@ -876,7 +876,7 @@ let term : unit Term.t =
   and+ format = Describe_format.arg
   and+ _lang = Lang.arg
   and+ options = Options.arg in
-  Build.describe builder ~context_name (fun root _setup super_context ->
+  Build.describe builder ~context_name (fun root super_context ->
     let open Memo.O in
     let context = Super_context.context super_context in
     let* findlib_paths = Context.findlib_paths context in

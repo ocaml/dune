@@ -159,7 +159,7 @@ let term =
     (* CR-someday Alizter: document this option *)
     Arg.(required & pos 0 (some string) None (Arg.info [] ~docv:"FILE" ~doc:None))
   in
-  Build.describe builder ~context_name (fun root _setup sctx ->
+  Build.describe builder ~context_name (fun root sctx ->
     let open Memo.O in
     let* pp_file, dialect, ml_kind = get_pped_file root sctx file in
     print_pped_file ~sctx ~dialect ~ml_kind pp_file)

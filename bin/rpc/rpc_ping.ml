@@ -15,12 +15,7 @@ let term =
   @@ fun () ->
   let open Fiber.O in
   let+ () =
-    Rpc_common.fire_request
-      ~name:"ping_cmd"
-      ~wait
-      builder
-      Dune_rpc.Procedures.Public.ping
-      ()
+    Rpc_common.fire_request ~name:"ping_cmd" ~wait Dune_rpc.Procedures.Public.ping ()
   in
   Console.print [ Pp.text "Server appears to be responding normally" ]
 ;;

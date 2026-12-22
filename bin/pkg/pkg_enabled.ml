@@ -22,7 +22,6 @@ let term =
           ~name:"pkg-enabled"
           ~wait:false
           ~lock_held_by
-          builder
           Dune_rpc_impl.Decl.pkg_enabled
           ()
     in

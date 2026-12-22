@@ -153,3 +153,97 @@ Test that executable permissions are restored from the shared cache.
   false
   $ dune_cmd stat permissions executable/_build/default/tool
   555
+
+Test storing and restoring many independent rules concurrently into the same
+directory in copy mode.
+
+  $ rm -rf .xdg-cache concurrent
+  $ mkdir concurrent
+  $ cat > concurrent/dune-project <<EOF
+  > (lang dune 3.5)
+  > EOF
+  $ i=1; while [ "$i" -le 32 ]; do
+  >   printf '(rule (target f%02d) (action (progn (no-infer (with-stdout-to m%02d (echo ran))) (with-stdout-to %%{target} (echo "payload-%02d")))))\n' "$i" "$i" "$i"
+  >   i=$((i + 1))
+  > done > concurrent/dune
+
+  $ (cd concurrent && dune build --cache=enabled --cache-storage-mode=copy @all)
+  $ dune_cmd exists concurrent/_build/default/m01
+  true
+  $ dune_cmd exists concurrent/_build/default/m32
+  true
+  $ dune_cmd stat hardlinks concurrent/_build/default/f01
+  1
+  $ dune_cmd stat hardlinks concurrent/_build/default/f32
+  1
+
+  $ rm -rf concurrent/_build
+  $ (cd concurrent && dune build --cache=enabled --cache-storage-mode=copy @all)
+  $ (cd concurrent && dune trace cat | jq_dune -s '[ cacheHitsMatching("^_build/default/f[0-9]") ] | length')
+  32
+  $ dune_cmd exists concurrent/_build/default/m01
+  false
+  $ dune_cmd exists concurrent/_build/default/m32
+  false
+  $ dune_cmd stat hardlinks concurrent/_build/default/f01
+  1
+  $ dune_cmd stat hardlinks concurrent/_build/default/f32
+  1
+  $ cat concurrent/_build/default/f01
+  payload-01
+  $ cat concurrent/_build/default/f32
+  payload-32
+
+Test storing and restoring directory targets (including nested subdirectories
+and executable files) concurrently in copy mode.
+
+  $ rm -rf .xdg-cache dir-targets
+  $ mkdir dir-targets
+  $ cat > dir-targets/dune-project <<EOF
+  > (lang dune 3.11)
+  > (using directory-targets 0.1)
+  > EOF
+  $ cat > dir-targets/dune <<EOF
+  > (rule
+  >  (target (dir d1))
+  >  (action
+  >   (progn
+  >    (no-infer (with-stdout-to m1 (echo ran)))
+  >    (bash "mkdir -p d1/sub/nested && echo a1 > d1/a && echo b1 > d1/sub/nested/b && echo '#!/bin/sh' > d1/run && chmod +x d1/run"))))
+  > (rule
+  >  (target (dir d2))
+  >  (action
+  >   (progn
+  >    (no-infer (with-stdout-to m2 (echo ran)))
+  >    (bash "mkdir -p d2/sub && echo a2 > d2/a && echo b2 > d2/sub/b"))))
+  > EOF
+
+  $ (cd dir-targets && dune build --cache=enabled --cache-storage-mode=copy d1 d2)
+  $ dune_cmd exists dir-targets/_build/default/m1
+  true
+  $ dune_cmd exists dir-targets/_build/default/m2
+  true
+  $ dune_cmd stat hardlinks dir-targets/_build/default/d1/sub/nested/b
+  1
+  $ dune_cmd stat permissions dir-targets/_build/default/d1/run
+  555
+
+  $ rm -rf dir-targets/_build
+  $ (cd dir-targets && dune build --cache=enabled --cache-storage-mode=copy d1 d2)
+  $ (cd dir-targets && dune trace cat | jq_dune -s '[ cacheHitsMatching("^_build/default/d[12]") ] | length')
+  2
+  $ dune_cmd exists dir-targets/_build/default/m1
+  false
+  $ dune_cmd exists dir-targets/_build/default/m2
+  false
+  $ dune_cmd stat hardlinks dir-targets/_build/default/d1/sub/nested/b
+  1
+  $ dune_cmd stat hardlinks dir-targets/_build/default/d2/sub/b
+  1
+  $ dune_cmd stat permissions dir-targets/_build/default/d1/run
+  555
+  $ cat dir-targets/_build/default/d1/a dir-targets/_build/default/d1/sub/nested/b dir-targets/_build/default/d2/a dir-targets/_build/default/d2/sub/b
+  a1
+  b1
+  a2
+  b2

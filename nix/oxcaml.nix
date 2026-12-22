@@ -51,5 +51,6 @@ in
   packageSet = import ./ox-package-set.nix {
     inherit pkgs lib;
     oxcamlOpamRepo = oxcaml-opam-repository;
+    odocPin = pins.odoc;
   };
 }

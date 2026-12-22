@@ -2,12 +2,11 @@
 { pkgs
 , lib
 , oxcamlOpamRepo
-,
+, odocPin
 }:
 
 oself: osuper:
 let
-  pins = builtins.fromJSON (builtins.readFile ./oxcaml.json);
   packagesDir = "${oxcamlOpamRepo}/packages";
   overlay = import ./opam-overlay.nix
     {
@@ -65,12 +64,12 @@ overlay // {
   });
   # Use the upstream OxCaml port of odoc.
   odoc-parser = osuper.odoc-parser.overrideAttrs (_: {
-    inherit (pins.odoc) version;
+    inherit (odocPin) version;
     src = pkgs.fetchFromGitHub {
       owner = "ocaml";
       repo = "odoc";
-      inherit (pins.odoc) rev;
-      hash = pins.odoc.narHash;
+      inherit (odocPin) rev;
+      hash = odocPin.narHash;
     };
   });
   odoc =
@@ -84,7 +83,7 @@ overlay // {
           + ''
             while IFS= read -r -d "" file; do
               substituteInPlace "$file" \
-                --replace-fail "%%VERSION%%" "${pins.odoc.version}"
+                --replace-fail "%%VERSION%%" "${odocPin.version}"
             done < <(grep -rlZ '%%VERSION%%' src test)
           '';
       });

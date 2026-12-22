@@ -20,35 +20,12 @@ in
   # core tests.
   shards ? allShards,
   excludeOcamlLibs ? [ ],
-  packageOverrides ? (oself: osuper: { }),
-  # Extra overlays to compose on top of `ocamlPackages` after the base
-  # branch above. Each is an `oself: osuper: { ... }` overlay; they're
-  # applied in list order via successive `overrideScope` calls.
+  # Apply overlays in order after the optional source Dune override.
   extraOCamlOverlays ? [ ],
 }:
 let
-  hasOcamlOverride = (packageOverrides { } { ocaml = null; }) ? ocaml;
-
   pkgs'-base =
-    if hasOcamlOverride then
-      pkgs.extend (
-        pself: psuper: {
-          ocamlPackages = psuper.ocamlPackages.overrideScope (
-            oself: osuper:
-            (pkgs.lib.mapAttrs (
-              name: pkg:
-              if pkgs.lib.isDerivation pkg && pkg ? overrideAttrs then
-                pkg.overrideAttrs (old: {
-                  doCheck = false;
-                })
-              else
-                pkg
-            ) osuper)
-            // (packageOverrides oself osuper)
-          );
-        }
-      )
-    else if duneFromScope then
+    if duneFromScope then
       pkgs.extend (
         pself: psuper: {
           ocamlPackages = psuper.ocamlPackages.overrideScope (
@@ -88,6 +65,7 @@ let
         }
       );
 
+  hasOcamlOverride = pkgs'.ocamlPackages.ocaml != pkgs.ocamlPackages.ocaml;
   inherit (pkgs') writeScriptBin stdenv;
 
   duneScript = writeScriptBin "dune" ''

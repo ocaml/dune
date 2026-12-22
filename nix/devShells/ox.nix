@@ -1,7 +1,3 @@
-# OxCaml-related devShells: `ox-minimal`, `ox-minimal-trunk`, and
-# `ox`. All consume `nix/oxcaml.nix` for the compiler + package-set
-# wiring; only `ox-minimal-trunk` is impure (needs `--impure` because
-# of fetchGit main).
 {
   pkgs,
   makeDuneDevShell,
@@ -9,19 +5,67 @@
 }:
 
 let
-  oxcaml-setup = import ../oxcaml.nix { inherit pkgs; };
-  duneVersion =
+  inherit (pkgs) lib;
+  pins = builtins.fromJSON (builtins.readFile ../oxcaml.json);
+  inherit (pins) release;
+  oxcamlOpamRepo = builtins.fetchTree (
+    {
+      type = "github";
+      owner = "oxcaml";
+      repo = "opam-repository";
+    }
+    // pins.opamRepository
+  );
+  packageSet = import ../ox-package-set.nix {
+    inherit pkgs oxcamlOpamRepo;
+    odocPin = pins.odoc;
+  };
+  compilerOpam = builtins.readFile (
+    "${oxcamlOpamRepo}/packages/oxcaml-compiler/oxcaml-compiler.${release.version}/opam"
+  );
+  compilerTag =
     let
-      versionLine =
-        pkgs.lib.findFirst (line: pkgs.lib.strings.hasPrefix "  let latest = " line)
-          (throw "could not determine the Dune version")
-          (pkgs.lib.strings.splitString "\n" (builtins.readFile ../../otherlibs/dune-rpc/types.ml));
-      match = builtins.match "  let latest = ([0-9]+), ([0-9]+)" versionLine;
+      match = builtins.match ''.*archive/refs/tags/([^"]+)\.tar\.gz.*'' compilerOpam;
     in
     if match == null then
-      throw "could not parse the Dune version from '${versionLine}'"
+      throw "could not parse the OxCaml tag from the pinned opam package"
     else
-      "${builtins.elemAt match 0}.${builtins.elemAt match 1}.0";
+      builtins.head match;
+  compiler =
+    ref:
+    let
+      flake = builtins.getFlake "github:oxcaml/oxcaml/${ref}";
+    in
+    flake.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+      passthru = (old.passthru or { }) // pkgs.ocamlPackages.ocaml.passthru;
+      meta = (old.meta or { }) // pkgs.ocamlPackages.ocaml.meta;
+    });
+  overlays = ocaml: [
+    packageSet
+    (_: prev: {
+      inherit ocaml;
+      cppo = prev.cppo.overrideAttrs { doCheck = false; };
+      gen = prev.gen.overrideAttrs { doCheck = false; };
+      stdlib-shims = prev.stdlib-shims.overrideAttrs { doCheck = false; };
+    })
+  ];
+  pinnedCompiler =
+    if compilerTag != release.tag then
+      throw "oxcaml-opam-repository expects tag '${compilerTag}' but the compiler pin targets '${release.tag}'"
+    else
+      (compiler "${release.rev}?narHash=${lib.escapeURL release.narHash}").overrideAttrs {
+        NIX_CFLAGS_COMPILE = "-std=gnu17";
+      };
+
+  duneVersion =
+    let
+      types = builtins.readFile ../../otherlibs/dune-rpc/types.ml;
+      version = builtins.match ".*\n  let latest = ([0-9]+), ([0-9]+)\n.*" types;
+    in
+    if version == null then
+      throw "could not determine the Dune version from otherlibs/dune-rpc/types.ml"
+    else
+      lib.concatStringsSep "." (version ++ [ "0" ]);
   sourceDuneForOx = sourceDune.overrideAttrs (old: {
     __intentionallyOverridingVersion = true;
     version = duneVersion;
@@ -29,88 +73,53 @@ let
       sed -i '/^(name dune)$/i(version ${duneVersion})' dune-project
     '';
   });
+  # The trunk smoke test needs --impure because main is a moving ref.
+  trunkCompiler = (compiler "main").overrideAttrs (old: {
+    CFLAGS = (old.CFLAGS or "") + " -std=gnu17";
+    nativeBuildInputs = [
+      sourceDuneForOx
+    ]
+    ++ builtins.filter (input: lib.getName input != "dune") old.nativeBuildInputs;
+    postFixup = ''
+      remove-references-to -t ${sourceDuneForOx} $out/lib/ocaml/Makefile.config
+    '';
+  });
+
+  minimalShell =
+    ocaml: description:
+    makeDuneDevShell {
+      includeTestDeps = false;
+      extraOCamlOverlays = overlays ocaml;
+      meta = { inherit description; };
+    };
 in
 {
-  ox-minimal = makeDuneDevShell {
-    includeTestDeps = false;
-    packageOverrides =
-      oself: osuper:
-      (oxcaml-setup.packageSet oself osuper)
-      // {
-        ocaml = oxcaml-setup.compiler;
-      };
-    meta.description = ''
-      Provides a minimal shell environment with OxCaml in order to
-      run the OxCaml tests.
-    '';
-  };
-
-  # Like ox-minimal but with the OxCaml compiler rebuilt from the
-  # `main` branch. Doubles as the trunk-build smoke test:
-  # `.github/workflows/revdeps-dev-build.yml` runs
-  #   nix develop .#ox-minimal-trunk --impure -c true
-  # to build the trunk compiler, then
-  #   nix develop .#ox-minimal-trunk --impure -c make test-bootstrap
-  # to bootstrap Dune with it, keeping the rest of the closure to the
-  # same minimal set as `ox-minimal`. Requires `--impure` because the
-  # fetchGit ref moves.
-  ox-minimal-trunk = makeDuneDevShell {
-    includeTestDeps = false;
-    packageOverrides =
-      oself: osuper:
-      (oxcaml-setup.packageSet oself osuper)
-      // {
-        ocaml =
-          let
-            oxcamlFlake = builtins.getFlake "github:oxcaml/oxcaml/main";
-            oxcaml = oxcamlFlake.packages.${pkgs.stdenv.hostPlatform.system}.default;
-          in
-          oxcaml.overrideAttrs (old: {
-            CFLAGS = (old.CFLAGS or "") + " -std=gnu17";
-            passthru = (old.passthru or { }) // pkgs.ocamlPackages.ocaml.passthru;
-            meta = (old.meta or { }) // pkgs.ocamlPackages.ocaml.meta;
-            nativeBuildInputs = [
-              sourceDuneForOx
-            ]
-            ++ builtins.filter (input: pkgs.lib.getName input != "dune") old.nativeBuildInputs;
-            postFixup = ''
-              remove-references-to -t ${sourceDuneForOx} $out/lib/ocaml/Makefile.config
-            '';
-          });
-      };
-    meta.description = ''
-      Like ox-minimal but with the OxCaml trunk compiler.
-    '';
-  };
+  ox-minimal = minimalShell pinnedCompiler "Minimal shell with the pinned OxCaml compiler.";
+  ox-minimal-trunk = minimalShell trunkCompiler "Minimal shell with the OxCaml trunk compiler.";
 
   ox = makeDuneDevShell {
-    excludeOcamlLibs = [
-      "lwd"
-      "nottui"
-      "notty-community"
-      "ocaml-index"
-      "ppx_quick_test"
-      "sherlodoc"
-      "utop"
-    ];
-    shards = [
-      "js"
-      "wasm"
-      "odoc"
-      "menhir"
-      "ctypes"
-      "cinaps"
-    ];
-    extraBuildInputs = pkgs: [ pkgs.tree ];
-    packageOverrides =
-      oself: osuper:
-      (oxcaml-setup.packageSet oself osuper)
-      // {
-        ocaml = oxcaml-setup.compiler;
-      };
-    meta.description = ''
-      Provides a full shell environment with the OxCaml compiler to
-      develop with Dune.
-    '';
+    includeTestDeps = false;
+    extraOCamlOverlays = overlays pinnedCompiler;
+    extraBuildInputs =
+      pkgs:
+      (with pkgs; [
+        binaryen
+        jq
+        nodejs-slim
+        tree
+      ])
+      ++ (with pkgs.ocamlPackages; [
+        csexp
+        pp
+        ppx_expect
+        ppx_optcomp
+        re
+        js_of_ocaml-compiler
+        wasm_of_ocaml-compiler
+        menhir
+        odoc
+        ppx_inline_test
+      ]);
+    meta.description = "Run the OxCaml tests with make test-ox.";
   };
 }

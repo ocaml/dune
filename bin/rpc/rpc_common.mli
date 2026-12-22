@@ -27,20 +27,18 @@ val prepare_targets_relative_to_root
 (** Send a request to the RPC server. If [wait], it will poll forever until a server is listening.
     Should be scheduled by a scheduler that does not come with a RPC server on its own.
 
-    [warn_forwarding] defaults to false; when true, warns the user that since a RPC server is running, some arguments are ignored.
     [lock_held_by] defaults to [Unknown], is only used to allow error messages to print the PID. *)
 val fire_request
   :  name:string
   -> wait:bool
-  -> ?warn_forwarding:bool
   -> ?lock_held_by:Global_lock.Lock_held_by.t
-  -> Common.Builder.t
   -> ('a, 'b) Dune_rpc.Decl.request
   -> 'a
   -> 'b Fiber.t
 
 (** Like [fire_request], but also subscribe to and display the progress in the
-    status line if [config] enables it. *)
+    status line if [config] enables it. If [warn_forwarding] is true (default:
+    false), warn the user about arguments ignored by the running server. *)
 val fire_request_with_progress
   :  name:string
   -> wait:bool
@@ -55,14 +53,11 @@ val fire_request_with_progress
 (** Send a notification to the RPC server. If [wait], it will poll forever until a server is listening.
     Should be scheduled by a scheduler that does not come with a RPC server on its own.
 
-    [warn_forwarding] defaults to false; when true, warns the user that since a RPC server is running, some arguments are ignored.
     [lock_held_by] defaults to [Unknown], is only used to allow error messages to print the PID. *)
 val fire_notification
   :  name:string
   -> wait:bool
-  -> ?warn_forwarding:bool
   -> ?lock_held_by:Global_lock.Lock_held_by.t
-  -> Common.Builder.t
   -> 'a Dune_rpc.Decl.notification
   -> 'a
   -> unit Fiber.t

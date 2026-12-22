@@ -13,7 +13,6 @@ let term =
       Rpc.Rpc_common.fire_request
         ~name:"diagnostics_cmd"
         ~wait:false
-        builder
         Dune_rpc.Procedures.Public.diagnostics
         ()
     in

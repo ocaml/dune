@@ -12,7 +12,6 @@ let term =
     (Rpc.Rpc_common.fire_notification
        ~name:"shutdown_cmd"
        ~wait:false
-       builder
        Dune_rpc.Procedures.Public.shutdown)
 ;;
 

@@ -15,7 +15,6 @@ let term =
     Rpc_common.fire_request
       ~name:"flush_file_watcher_cmd"
       ~wait
-      builder
       Dune_rpc.Procedures.Public.flush_file_watcher
       ()
   in

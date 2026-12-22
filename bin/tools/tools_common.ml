@@ -21,7 +21,6 @@ let build_files_after_locking ~config ~lock_held_by builder paths =
       ~name:"flush_file_watcher"
       ~wait:false
       ~lock_held_by
-      builder
       Dune_rpc.Procedures.Public.flush_file_watcher
       ()
   in

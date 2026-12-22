@@ -15,7 +15,6 @@ let term =
     Rpc_common.fire_request
       ~name:"simulate_file_watcher_queue_overflow_cmd"
       ~wait
-      builder
       Dune_rpc_impl.Decl.simulate_file_watcher_queue_overflow
       ()
   in

@@ -852,6 +852,12 @@ let load_dir dir =
   Event.instant ~name:"load-dir" ~args now Debug
 ;;
 
+let action_env dir =
+  let now = Time.now () in
+  let args = [ "dir", Arg.path dir ] in
+  Event.instant ~name:"action-env" ~args now Debug
+;;
+
 let error loc kind exn backtrace memo_stack =
   let now = Time.now () in
   let name =

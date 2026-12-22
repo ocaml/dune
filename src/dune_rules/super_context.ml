@@ -116,6 +116,7 @@ let extend_action_env t ~dir action =
   and+ env, local_bin_dirs =
     Action_builder.of_memo
       (let open Memo.O in
+       Dune_trace.emit Debug (fun () -> Dune_trace.Event.action_env (Path.build dir));
        let* node = t.get_node dir in
        let+ env = Env_node.base_env node
        and+ local_bin_dirs = Env_node.local_bin_dirs node
@@ -370,6 +371,7 @@ let context t = t.context
 let env_node t ~dir = t.get_node dir
 
 let context_env_by_dir t ~dir =
+  Dune_trace.emit Debug (fun () -> Dune_trace.Event.action_env (Path.build dir));
   let* node = env_node t ~dir in
   let* env = Env_node.base_env node in
   let* local_bin_dirs = Env_node.local_bin_dirs node in

@@ -196,6 +196,11 @@ module Event : sig
 
   val resolve_targets : Path.t list -> alias list -> t
   val load_dir : Path.t -> t
+
+  (** The environment of the actions of a directory, including [PATH], was
+      composed. *)
+  val action_env : Path.t -> t
+
   val log : Log.Message.t -> t
 
   val error

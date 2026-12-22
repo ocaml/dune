@@ -40,16 +40,15 @@ let
       passthru = (old.passthru or { }) // pkgs.ocamlPackages.ocaml.passthru;
       meta = (old.meta or { }) // pkgs.ocamlPackages.ocaml.meta;
     });
-  withCompiler =
-    ocaml: oself: osuper:
-    lib.mapAttrs (
-      _: pkg:
-      if lib.isDerivation pkg && pkg ? overrideAttrs then pkg.overrideAttrs { doCheck = false; } else pkg
-    ) osuper
-    // packageSet oself osuper
-    // {
+  overlays = ocaml: [
+    packageSet
+    (_: prev: {
       inherit ocaml;
-    };
+      cppo = prev.cppo.overrideAttrs { doCheck = false; };
+      gen = prev.gen.overrideAttrs { doCheck = false; };
+      stdlib-shims = prev.stdlib-shims.overrideAttrs { doCheck = false; };
+    })
+  ];
   pinnedCompiler =
     if compilerTag != release.tag then
       throw "oxcaml-opam-repository expects tag '${compilerTag}' but the compiler pin targets '${release.tag}'"
@@ -90,7 +89,7 @@ let
     ocaml: description:
     makeDuneDevShell {
       includeTestDeps = false;
-      extraOCamlOverlays = [ (withCompiler ocaml) ];
+      extraOCamlOverlays = overlays ocaml;
       meta = { inherit description; };
     };
 in
@@ -112,7 +111,7 @@ in
       "cinaps"
     ];
     extraBuildInputs = pkgs: [ pkgs.tree ];
-    extraOCamlOverlays = [ (withCompiler pinnedCompiler) ];
+    extraOCamlOverlays = overlays pinnedCompiler;
     meta.description = ''
       Provides a full shell environment with the OxCaml compiler to
       develop with Dune.

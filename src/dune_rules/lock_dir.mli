@@ -54,6 +54,10 @@ val tool_names : unit -> Dune_pkg.Tool_name.Set.t Memo.t
 (** Returns the lock directories present in the given workspace. *)
 val lock_dirs_of_workspace : Workspace.t -> Path.Source.Set.t Memo.t
 
+(** Returns all packages defined in workspace projects (excluding data-only
+    directories). *)
+val workspace_packages : unit -> Package.t Package.Name.Map.t Memo.t
+
 module Sys_vars : sig
   type t =
     { os : string option Memo.Lazy.t

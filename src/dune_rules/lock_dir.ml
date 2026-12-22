@@ -221,21 +221,35 @@ let get_workspace_lock_dir ctx =
 ;;
 
 module Workspace_packages_map_reduce =
-  Source_tree.Dir.Make_map_reduce (Memo) (Monoid.Union (Package_name.Set))
+  Source_tree.Dir.Make_map_reduce
+    (Memo)
+    (Monoid.Appendable_list (struct
+         type t = Package.Name.t * Package.t
+       end))
 
-let workspace_package_names () =
-  let* root = Source_tree.root () in
-  Workspace_packages_map_reduce.map_reduce
-    root
-    ~traverse:{ Source_dir_status.Map.normal = true; vendored = true; data_only = false }
-    ~trace_event_name:"Workspace package names"
-    ~f:(fun dir ->
-      let project = Source_tree.Dir.project dir in
-      if Path.Source.equal (Source_tree.Dir.path dir) (Dune_project.root project)
-      then
-        Memo.return
-          (Dune_project.including_hidden_packages project |> Package_name.Set.of_keys)
-      else Memo.return Package_name.Set.empty)
+let workspace_packages =
+  let memo =
+    Memo.lazy_ ~name:"lock-dir-workspace-packages" (fun () ->
+      let* root = Source_tree.root () in
+      let+ list =
+        Workspace_packages_map_reduce.map_reduce
+          root
+          ~traverse:
+            { Source_dir_status.Map.normal = true; vendored = true; data_only = false }
+          ~trace_event_name:"Workspace packages"
+          ~f:(fun dir ->
+            let project = Source_tree.Dir.project dir in
+            if Path.Source.equal (Source_tree.Dir.path dir) (Dune_project.root project)
+            then
+              Dune_project.including_hidden_packages project
+              |> Package.Name.Map.to_list
+              |> Appendable_list.of_list
+              |> Memo.return
+            else Memo.return Appendable_list.empty)
+      in
+      Appendable_list.to_list list |> Package.Name.Map.of_list_reduce ~f:(fun a _ -> a))
+  in
+  fun () -> Memo.Lazy.force memo
 ;;
 
 let get_with_path =
@@ -257,7 +271,7 @@ let get_with_path =
             if Dune_pkg.Lock_dir.self_contained lock_dir
             then Memo.return (Ok lock_dir)
             else
-              let+ local_packages = workspace_package_names () in
+              let+ local_packages = workspace_packages () >>| Package.Name.Set.of_keys in
               Dune_pkg.Lock_dir.check_dependencies
                 lock_dir
                 ~lock_dir_path:path

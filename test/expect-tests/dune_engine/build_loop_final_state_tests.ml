@@ -16,7 +16,6 @@ let config =
 let show_state = function
   | Build_system.State.Initializing -> "Initializing"
   | Building _ -> "Building"
-  | Restarting_current_build -> "Restarting_current_build"
   | Build_succeeded__now_waiting_for_changes -> "Build_succeeded__now_waiting_for_changes"
   | Build_failed__now_waiting_for_changes -> "Build_failed__now_waiting_for_changes"
 ;;

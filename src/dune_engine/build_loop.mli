@@ -29,6 +29,10 @@ val current_run_id : t -> Run_id.t option
 (** When the build currently running started, if any. *)
 val current_build_started_at : t -> Time.t option
 
+(** [true] while a running build is being cancelled to restart or the loop is
+    waiting to start the restarted build. *)
+val is_restarting : t -> bool
+
 (** The status line section for the timing of the build [run_id], building
     [goals] goals. *)
 val build_timing_status

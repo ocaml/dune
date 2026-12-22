@@ -1755,7 +1755,7 @@ let%expect_test "progress after sole RPC client disconnects in passive watch mod
         printfn "progress: %s" (show_progress progress)))
   in
   run test;
-  [%expect {| progress: Interrupted |}]
+  [%expect {| progress: Waiting |}]
 ;;
 
 let%expect_test "progress after sole RPC client disconnects in eager watch mode" =
@@ -1803,7 +1803,7 @@ let%expect_test "progress after sole RPC client disconnects in eager watch mode"
   [%expect
     {|
     initial: Success
-    after disconnect: Interrupted |}]
+    after disconnect: Waiting |}]
 ;;
 
 let%expect_test "dune file syntax error and recovery" =

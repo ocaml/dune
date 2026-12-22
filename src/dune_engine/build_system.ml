@@ -46,7 +46,6 @@ module State = struct
   type t =
     | Initializing
     | Building of Progress.t
-    | Restarting_current_build
     | Build_succeeded__now_waiting_for_changes
     | Build_failed__now_waiting_for_changes
 
@@ -56,33 +55,19 @@ module State = struct
       [ Repr.case0 "Initializing" ~test:(function
           | Initializing -> true
           | Building _
-          | Restarting_current_build
           | Build_succeeded__now_waiting_for_changes
           | Build_failed__now_waiting_for_changes -> false)
       ; Repr.case "Building" Progress.repr ~proj:(function
           | Building progress -> Some progress
           | Initializing
-          | Restarting_current_build
           | Build_succeeded__now_waiting_for_changes
           | Build_failed__now_waiting_for_changes -> None)
-      ; Repr.case0 "Restarting_current_build" ~test:(function
-          | Restarting_current_build -> true
-          | Initializing
-          | Building _
-          | Build_succeeded__now_waiting_for_changes
-          | Build_failed__now_waiting_for_changes -> false)
       ; Repr.case0 "Build_succeeded__now_waiting_for_changes" ~test:(function
           | Build_succeeded__now_waiting_for_changes -> true
-          | Initializing
-          | Building _
-          | Restarting_current_build
-          | Build_failed__now_waiting_for_changes -> false)
+          | Initializing | Building _ | Build_failed__now_waiting_for_changes -> false)
       ; Repr.case0 "Build_failed__now_waiting_for_changes" ~test:(function
           | Build_failed__now_waiting_for_changes -> true
-          | Initializing
-          | Building _
-          | Restarting_current_build
-          | Build_succeeded__now_waiting_for_changes -> false)
+          | Initializing | Building _ | Build_succeeded__now_waiting_for_changes -> false)
       ]
   ;;
 
@@ -128,7 +113,6 @@ module State = struct
     match !t with
     | Building progress -> t := Building (f progress)
     | Initializing
-    | Restarting_current_build
     | Build_succeeded__now_waiting_for_changes
     | Build_failed__now_waiting_for_changes -> ()
   ;;
@@ -1432,12 +1416,9 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
            | Error exns ->
              handle_final_exns exns;
              finalize_diff_promotion ();
-             let final_status =
-               if List.for_all exns ~f:caused_by_cancellation
-               then State.Restarting_current_build
-               else Build_failed__now_waiting_for_changes
-             in
-             Error `Already_reported, final_status
+             if List.for_all exns ~f:caused_by_cancellation
+             then Error `Cancelled, State.Initializing
+             else Error `Already_reported, State.Build_failed__now_waiting_for_changes
          in
          Metrics.reset ();
          let+ () = Scheduler.flush_file_watcher () in
@@ -1474,7 +1455,7 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
              ~outcome:
                (match outcome with
                 | Ok _ -> `Success
-                | Error `Already_reported -> `Failure)
+                | Error (`Already_reported | `Cancelled) -> `Failure)
              ~start:build_started_at
              ~stop
              ~restart_duration
@@ -1484,6 +1465,11 @@ let run_with_error_collection ?restart_started_at ~build_started_at ~build colle
          |> Option.iter ~f:Dune_trace.always_emit;
          outcome)
       ~finally:(fun () ->
+        (match !State.t with
+         | Building _ -> State.set Build_failed__now_waiting_for_changes
+         | Initializing
+         | Build_succeeded__now_waiting_for_changes
+         | Build_failed__now_waiting_for_changes -> ());
         Option.iter timing_section ~f:Console.Status_line.remove_section)
   in
   Fiber.finalize
@@ -1582,7 +1568,8 @@ let run_exn f =
       Memo.run_with_error_handler ~handle_error_no_raise:report_early_exn f))
   >>| function
   | Ok res -> res
-  | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
+  | Error (`Already_reported | `Cancelled) ->
+    raise Dune_util.Report_error.Already_reported
 ;;
 
 let build_file p =

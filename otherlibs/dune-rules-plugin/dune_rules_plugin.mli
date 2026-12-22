@@ -16,7 +16,8 @@ module Make
       environment.
 
       The callback receives the arguments of a [(plugin.NAME ...)] invocation
-      and returns the stanzas that should replace it. Dune serializes requests
-      sent to an individual plugin process. *)
+      and returns the stanzas that should replace it. Invocations in the same
+      [dune] file are processed in source order; requests from different
+      directories may arrive concurrently. *)
   val run : Chan.t -> f:(Sexp.t list -> Sexp.t list Fiber.t) -> unit Fiber.t
 end

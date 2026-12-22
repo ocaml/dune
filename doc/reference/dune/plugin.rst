@@ -56,10 +56,11 @@ OCaml 5.4 or later.
 Callbacks use the canonical ``Stdune.Dune_sexp.t`` type, re-exported as
 ``Dune_rules_plugin.Sexp``. Use ``Sexp.atom`` to construct validated atoms.
 
-Dune builds the executable as a host tool, starts one process per plugin and
-build context, and serializes requests to that process. Invocations in one
-``dune`` file are processed in source order. At the end of each build, Dune
-closes the plugin's RPC connection and waits for its process to exit.
+Dune builds the executable as a host tool and starts one process per plugin and
+build context. Invocations in one ``dune`` file are processed in source order,
+while invocations from different directories may be sent concurrently. At the
+end of each build, Dune closes the plugin's RPC connection and waits for its
+process to exit.
 
 The executable's rules must be loadable without evaluating the invocation's
 generated stanzas. Keep the executable in a separate directory if loading its

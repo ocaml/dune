@@ -33,12 +33,14 @@ lists, and quoted and unquoted templates with and without payloads.
 
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
-  > let check_loc label loc =
+  > let check_loc expected label loc =
   >   let got = Loc.to_file_colon_line loc in
-  >   if got <> "use/dune:2" then
+  >   if got <> expected then
   >     failwith (Printf.sprintf "unexpected loc for %s: %s" label got)
   > let () =
-  >   Lwt_main.run (run (Lwt.wrap1 (function
+  >   Lwt_main.run (run (Lwt.wrap1 (fun req ->
+  >     check_loc "use/dune:1" "request" (Request.loc req);
+  >     match Request.arguments req with
   >     | Sexp.Ast.Atom (atom_loc, A "atom")
   >       :: Quoted_string (quoted_loc, "quoted")
   >       :: Template
@@ -56,13 +58,13 @@ lists, and quoted and unquoted templates with and without payloads.
   >            }
   >       :: List (list_loc, []) :: stanzas
   >       when Sexp.Template.Pform.Payload.to_string payload = "input" ->
-  >       check_loc "atom" atom_loc;
-  >       check_loc "quoted" quoted_loc;
-  >       check_loc "template1" t1_loc;
-  >       check_loc "pform1" p1_loc;
-  >       check_loc "template2" t2_loc;
-  >       check_loc "pform2" p2_loc;
-  >       check_loc "list" list_loc;
+  >       check_loc "use/dune:2" "atom" atom_loc;
+  >       check_loc "use/dune:2" "quoted" quoted_loc;
+  >       check_loc "use/dune:2" "template1" t1_loc;
+  >       check_loc "use/dune:2" "pform1" p1_loc;
+  >       check_loc "use/dune:2" "template2" t2_loc;
+  >       check_loc "use/dune:2" "pform2" p2_loc;
+  >       check_loc "use/dune:2" "list" list_loc;
   >       List.map Sexp.Ast.remove_locs stanzas
   >     | _ -> failwith "unexpected invocation arguments")))
   > EOF
@@ -102,8 +104,9 @@ and syntax errors in `parse_single` / `parse_many` report as plugin failures.
 
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
-  > let load_rules = function
-  >   | [ Sexp.Ast.Atom (_, A "helpers") ] ->
+  > let load_rules req =
+  >   match Request.decode Sexp.Decoder.string req with
+  >   | "helpers" ->
   >     let open Sexp in
   >     [ list
   >         [ atom "rule"
@@ -124,7 +127,7 @@ and syntax errors in `parse_single` / `parse_many` report as plugin failures.
   >             ]
   >         ]
   >     ]
-  >   | [ Sexp.Ast.Atom (_, A "bad-parse") ] -> Sexp.parse_many "(rule (unclosed"
+  >   | "bad-parse" -> Sexp.parse_many "(rule (unclosed"
   >   | _ -> []
   > let () = Lwt_main.run (run (Lwt.wrap1 load_rules))
   > EOF

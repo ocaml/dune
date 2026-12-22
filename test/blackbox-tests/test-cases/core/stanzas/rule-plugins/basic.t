@@ -17,27 +17,21 @@ A rule plugin may generate multiple stanzas while only being started once.
 
   $ cat > plugin/rules.ml <<'EOF'
   > open Dune_rules_plugin_lwt
-  > let atom = function
-  >   | Sexp.Ast.Atom (_, atom) -> Sexp.Atom.to_string atom
-  >   | Quoted_string _ | Template _ | List _ -> invalid_arg "atom expected"
-  > ;;
-  > let load_rules = function
-  >   | [ argument ] ->
-  >     let target = atom argument in
-  >     [ Sexp.List
-  >         [ Sexp.atom "rule"
-  >         ; List [ Sexp.atom "target"; Sexp.atom target ]
-  >         ; List
-  >             [ Sexp.atom "action"
-  >             ; List
-  >                 [ Sexp.atom "with-stdout-to"
-  >                 ; Sexp.atom target
-  >                 ; List [ Sexp.atom "echo"; Sexp.atom target ]
-  >                 ]
-  >             ]
-  >         ]
-  >     ]
-  >   | _ -> invalid_arg "one argument expected"
+  > let load_rules req =
+  >   let target = Request.decode Sexp.Decoder.string req in
+  >   [ Sexp.List
+  >       [ Sexp.atom "rule"
+  >       ; List [ Sexp.atom "target"; Sexp.atom target ]
+  >       ; List
+  >           [ Sexp.atom "action"
+  >           ; List
+  >               [ Sexp.atom "with-stdout-to"
+  >               ; Sexp.atom target
+  >               ; List [ Sexp.atom "echo"; Sexp.atom target ]
+  >               ]
+  >           ]
+  >       ]
+  >   ]
   > ;;
   > let () =
   >   prerr_endline "rules plugin started";

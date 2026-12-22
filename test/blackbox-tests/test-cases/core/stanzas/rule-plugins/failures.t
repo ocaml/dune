@@ -45,7 +45,8 @@ Rule plugin failures, recursive expansion, and gated process lifecycle.
   >     if Sys.getenv_opt "STALL_AT_EXIT" = Some "1" then (
   >       signal ".exiting";
   >       wait_for ".release-exit"));
-  >   Lwt_main.run (run (Lwt.wrap1 (function
+  >   Lwt_main.run (run (Lwt.wrap1 (fun req ->
+  >     match Request.arguments req with
   >     | [Sexp.Ast.Atom (_, A "error")] ->
   >       prerr_endline "plugin stderr: callback failed";
   >       failwith "invalid plugin input"

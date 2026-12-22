@@ -363,7 +363,8 @@ module Process = struct
 
   module Request_id = Id.Make ()
 
-  let load_rules t ~loc arguments =
+  let load_rules t (request : Protocol.Request.t) =
+    let { Protocol.Request.loc; arguments = _ } = request in
     let* result =
       Fiber.collect_errors (fun () ->
         Rpc_plugin.initialized t.rpc
@@ -383,7 +384,7 @@ module Process = struct
                    session
                    (Rpc.Decl.Request.witness Protocol.load_rules)
                    id
-                   arguments
+                   request
                in
                Ok response))
     in
@@ -393,9 +394,20 @@ module Process = struct
       raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
     else (
       match result with
-      | Ok (Ok response) ->
+      | Ok (Ok (Ok response)) ->
         print_output (Output.drain t.output);
         Fiber.return response
+      | Ok (Ok (Error msg)) ->
+        let output = Output.drain t.output in
+        let msg_loc =
+          match msg.loc with
+          | Some msg_loc when not (Loc.is_none msg_loc) -> Some msg_loc
+          | Some _ | None -> Some loc
+        in
+        let msg =
+          { msg with loc = msg_loc; paragraphs = msg.paragraphs @ pp_output output }
+        in
+        raise (User_error.E msg)
       | Ok (Error `Disconnected) -> disconnected t ~loc
       | Error [ { Exn_with_backtrace.exn = Rpc.Response.Error.E error; _ } ] ->
         (match error.kind with
@@ -567,7 +579,8 @@ module Registry = struct
       |> Memo.of_reproducible_fiber
     in
     let+ response =
-      Process.load_rules process ~loc arguments |> Memo.of_reproducible_fiber
+      Process.load_rules process { Protocol.Request.loc; arguments }
+      |> Memo.of_reproducible_fiber
     in
     List.map response ~f:(Dune_lang.Ast.add_loc ~loc)
   ;;

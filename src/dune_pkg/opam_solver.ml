@@ -214,6 +214,12 @@ module Context = struct
     }
   ;;
 
+  let filter_env t ~platform ~local =
+    Solver_env.extend t.solver_env platform
+    |> Solver_env.to_env ~local
+    |> Solver_stats.Updater.wrap_env t.stats_updater
+  ;;
+
   (* Filter deps for a specific platform *)
   let filter_deps t ~platform package filtered_formula =
     (* Add additional constraints to the formula. This works in two steps.
@@ -238,9 +244,7 @@ module Context = struct
       |> Package_name.of_opam_package_name
       |> Package_name.Map.mem (Lazy.force t.local_packages)
     in
-    let solver_env = Solver_env.extend t.solver_env platform in
-    Solver_env.to_env solver_env ~local:package_is_local
-    |> Solver_stats.Updater.wrap_env t.stats_updater
+    filter_env t ~platform ~local:package_is_local
     |> Lock_pkg.add_self_to_filter_env package
     |> Resolve_opam_formula.apply_filter ~formula:filtered_formula
   ;;
@@ -1354,6 +1358,9 @@ module Solver = struct
 
       let pp = function
         | UserRequested r -> Pp.paragraphf "User requested %s" (format_restrictions [ r ])
+        | Restricts (Input.Virtual (_, [ _ ]), _, r) ->
+          (* The virtual root has one implementation, unlike disjunctions. *)
+          Pp.paragraphf "Lock directory requires %s" (format_restrictions r)
         | Restricts (other_role, impl, r) ->
           Pp.hovbox
             ~indent:2
@@ -1792,22 +1799,28 @@ module Solver = struct
   end
 
   let solve context pkgs =
-    let platforms = context.Context.platforms in
+    let depends =
+      List.concat_map context.Context.platforms ~f:(fun platform ->
+        let env = Context.filter_env context ~platform ~local:true in
+        List.map pkgs ~f:(fun (name, constraint_) ->
+          (* A filter can disable a constraint, but not the request itself. *)
+          let restrictions =
+            match constraint_ with
+            | None -> []
+            | Some formula ->
+              Resolve_opam_formula.apply_filter env ~formula
+              |> Input.ensure
+              |> OpamFormula.fold_right (fun acc (_, rs) -> rs @ acc) []
+          in
+          { Input.drole = Real (Package_name.to_opam_package_name name, platform)
+          ; importance = Ensure
+          ; restrictions
+          }))
+    in
     let req =
-      match pkgs, platforms with
-      | [ pkg ], [ platform ] ->
-        (* Single package, single platform - use Real directly *)
-        Input.Real (pkg, platform)
+      match depends with
+      | [ { Input.drole; restrictions = []; _ } ] -> drole
       | _ ->
-        (* Multiple packages or platforms - create virtual root *)
-        let depends =
-          List.concat_map platforms ~f:(fun platform ->
-            List.map pkgs ~f:(fun name ->
-              { Input.drole = Real (name, platform)
-              ; importance = Ensure
-              ; restrictions = []
-              }))
-        in
         let impl : Input.Impl.t = VirtualImpl (Input.Rank.bottom, depends) in
         Input.virtual_role [ impl ]
     in
@@ -2342,9 +2355,14 @@ let solve_lock_dir
            ~stats_updater
            ~constraints
        in
-       Package_name.Map.keys local_packages @ selected_depopts
-       |> List.map ~f:Package_name.to_opam_package_name
-       |> solve_package_list ~context
+       let roots =
+         Package_name.Map.to_list_map local_packages ~f:(fun name _ -> name, None)
+       in
+       let depopts =
+         List.map selected_depopts ~f:(fun name ->
+           name, Package_name.Map.find context.constraints name)
+       in
+       solve_package_list (roots @ depopts) ~context
        >>= (function
         | Error _ as e -> Fiber.return e
         | Ok (solution, packages_by_platform) ->

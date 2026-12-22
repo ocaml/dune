@@ -64,9 +64,22 @@ module Request : sig
 end
 
 module Query : sig
+  module Dir_contents : sig
+    type t =
+      { files : Path.Filename.t list
+      ; sub_dirs : Path.Filename.t list
+      }
+
+    val sexp : t Stdune.Conv.value
+  end
+
   type t =
     | Directory
     | Profile
+    | File_exists of Path.t
+    | Dir_exists of Path.t
+    | File_contents of Path.t
+    | Read_dir of Path.t
 
   val sexp : t Stdune.Conv.value
 
@@ -74,6 +87,10 @@ module Query : sig
     type t =
       | Directory of Path.t
       | Profile of string
+      | File_exists of bool
+      | Dir_exists of bool
+      | File_contents of string option
+      | Read_dir of Dir_contents.t option
 
     val sexp : t Stdune.Conv.value
   end

@@ -5,18 +5,24 @@ let action_builder_of_request request =
   Action_builder.of_memo (Memo.of_thunk Util.setup) >>= request
 ;;
 
-let run_build_system ~action_runner ~run_id ~request =
+let run_build_system ~action_runner ~request =
+  let open Fiber.O in
   let build =
     Dune_engine.Process.Build.create
       ~action_runner
-      ~run_id
+      ~run_id:Dune_engine.Run_id.Batch
       ~cancellation:(Fiber.Cancel.create ())
   in
-  action_builder_of_request request
-  |> Dune_engine.Build_system.Request.Goal.create
-  |> List.singleton
-  |> Dune_engine.Build_system.Request.create
-  |> Dune_engine.Build_system.run_build_requests ~build_started_at:(Time.now ()) ~build
+  let+ result =
+    action_builder_of_request request
+    |> Dune_engine.Build_system.Request.Goal.create
+    |> List.singleton
+    |> Dune_engine.Build_system.Request.create
+    |> Dune_engine.Build_system.run_build_requests ~build_started_at:(Time.now ()) ~build
+  in
+  match result with
+  | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
+  | Ok () -> ()
 ;;
 
 let run_build_command_poll ~(common : Common.t) ~config ~sticky_goal : unit =
@@ -30,17 +36,8 @@ let run_build_command_poll ~(common : Common.t) ~config ~sticky_goal : unit =
 ;;
 
 let run_build_command_once ~(common : Common.t) ~config ~request =
-  let open Fiber.O in
-  let once () =
-    run_build_system
-      ~action_runner:(Common.action_runner common)
-      ~run_id:Dune_engine.Run_id.Batch
-      ~request
-    >>| function
-    | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
-    | Ok () -> ()
-  in
-  Scheduler_setup.go_with_rpc_server ~common ~config once
+  Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
+    run_build_system ~action_runner:(Common.action_runner common) ~request)
 ;;
 
 let run_build_command ~(common : Common.t) ~config ~request =

@@ -58,12 +58,7 @@ module Sexp_io = struct
       | None -> Csexp.input_many stdin
     in
     match parsed with
-    | Ok sexps ->
-      List.map sexps ~f:(fun sexp ->
-        sexp
-        |> Util.dune_lang_of_sexp
-        |> Dune_lang.Ast.add_loc ~loc:Loc.none
-        |> Dune_lang.Cst.concrete)
+    | Ok sexps -> List.map sexps ~f:Util.dune_lang_of_sexp
     | Error message ->
       let input =
         match path with
@@ -130,28 +125,8 @@ module Sexp_pp = struct
     let pp_top_sexps = Pp.concat_map ~sep:Pp.newline ~f:pp_top_sexp
   end
 
-  let print_pretty format csts =
-    let ppf = Format.std_formatter in
-    Format.pp_set_margin ppf 78;
-    match format with
-    | Sexp ->
-      Format.fprintf ppf "%a%!" Pp.to_fmt (Dune_lang.Format.pp_top_sexps ~version csts)
-    | Csexp ->
-      let sexps = List.filter_map csts ~f:Dune_lang.Cst.to_sexp in
-      Format.fprintf ppf "%a%!" Pp.to_fmt (Stable.pp_top_sexps sexps)
-  ;;
-
-  let print_compact csts =
-    List.iter csts ~f:(fun cst ->
-      match Dune_lang.Cst.to_sexp cst with
-      | None -> ()
-      | Some sexp -> print_endline (Dune_lang.to_string sexp))
-  ;;
-
-  let print format style csts =
-    match style with
-    | Pretty -> print_pretty format csts
-    | Compact -> print_compact csts
+  let print_compact sexps =
+    List.iter sexps ~f:(fun sexp -> print_endline (Dune_lang.to_string sexp))
   ;;
 
   let command =
@@ -162,13 +137,23 @@ module Sexp_pp = struct
       and+ compact = style_arg
       and+ input = Sexp_io.input_arg in
       let input = Sexp_io.input_path input in
-      let csts =
-        match format with
-        | Sexp -> Sexp_io.parse_dune_sexps input
-        | Csexp -> Sexp_io.parse_csexps input
-      in
       let style = if compact then Compact else Pretty in
-      print format style csts
+      match format, style with
+      | Sexp, Pretty ->
+        let csts = Sexp_io.parse_dune_sexps input in
+        let ppf = Format.std_formatter in
+        Format.pp_set_margin ppf 78;
+        Format.fprintf ppf "%a%!" Pp.to_fmt (Dune_lang.Format.pp_top_sexps ~version csts)
+      | Sexp, Compact ->
+        Sexp_io.parse_dune_sexps input
+        |> List.filter_map ~f:Dune_lang.Cst.to_sexp
+        |> print_compact
+      | Csexp, Pretty ->
+        let sexps = Sexp_io.parse_csexps input in
+        let ppf = Format.std_formatter in
+        Format.pp_set_margin ppf 78;
+        Format.fprintf ppf "%a%!" Pp.to_fmt (Stable.pp_top_sexps sexps)
+      | Csexp, Compact -> Sexp_io.parse_csexps input |> print_compact
     in
     Cmd.v info term
   ;;

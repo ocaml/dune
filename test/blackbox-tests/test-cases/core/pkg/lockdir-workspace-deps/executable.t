@@ -24,7 +24,7 @@ as a dependency:
   $ make_lockpkg consumer <<EOF
   > (version 0.0.1)
   > (depends ws-tool)
-  > (build (run echo "building consumer"))
+  > (build (run ws-tool))
   > EOF
 
 A rule depends on the lock-dir package:
@@ -32,7 +32,7 @@ A rule depends on the lock-dir package:
   $ write_lockdir_consumer_rule
 
 Lock-dir validation recognises workspace executable packages as valid
-dependency targets:
+dependency targets and resolves `ws-tool` via `(run ws-tool)`:
 
   $ dune build out 2>&1
-  building consumer
+  Hello from ws-tool!

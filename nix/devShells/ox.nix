@@ -55,16 +55,13 @@ let
 
   duneVersion =
     let
-      versionLine =
-        pkgs.lib.findFirst (line: pkgs.lib.strings.hasPrefix "  let latest = " line)
-          (throw "could not determine the Dune version")
-          (pkgs.lib.strings.splitString "\n" (builtins.readFile ../../otherlibs/dune-rpc/types.ml));
-      match = builtins.match "  let latest = ([0-9]+), ([0-9]+)" versionLine;
+      types = builtins.readFile ../../otherlibs/dune-rpc/types.ml;
+      version = builtins.match ".*\n  let latest = ([0-9]+), ([0-9]+)\n.*" types;
     in
-    if match == null then
-      throw "could not parse the Dune version from '${versionLine}'"
+    if version == null then
+      throw "could not determine the Dune version from otherlibs/dune-rpc/types.ml"
     else
-      "${builtins.elemAt match 0}.${builtins.elemAt match 1}.0";
+      lib.concatStringsSep "." (version ++ [ "0" ]);
   sourceDuneForOx = sourceDune.overrideAttrs (old: {
     __intentionallyOverridingVersion = true;
     version = duneVersion;

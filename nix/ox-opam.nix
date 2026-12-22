@@ -2,17 +2,13 @@
 { pkgs, lib, packagesDir }:
 name:
 let
-  versions = builtins.filter (lib.hasPrefix "${name}.") (
-    builtins.attrNames (builtins.readDir "${packagesDir}/${name}")
-  );
-  preferred = builtins.filter (version:
-    !lib.hasInfix "flags: avoid-version"
-      (builtins.readFile "${packagesDir}/${name}/${version}/opam")
-  ) versions;
-  selected = lib.last (builtins.sort lib.versionOlder (
-    if preferred == [ ] then versions else preferred
-  ));
-  dir = "${packagesDir}/${name}/${selected}";
+  packageDir = "${packagesDir}/${name}";
+  versions = builtins.filter (lib.hasPrefix "${name}.") (builtins.attrNames (builtins.readDir packageDir));
+  newestFirst = lib.reverseList (builtins.sort lib.versionOlder versions);
+  preferred = version:
+    !lib.hasInfix "flags: avoid-version" (builtins.readFile "${packageDir}/${version}/opam");
+  selected = lib.findFirst preferred (builtins.head newestFirst) newestFirst;
+  dir = "${packageDir}/${selected}";
   contents = builtins.readFile "${dir}/opam";
   lines = map lib.trim (lib.splitString "\n" contents);
 

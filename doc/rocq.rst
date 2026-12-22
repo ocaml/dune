@@ -1050,12 +1050,8 @@ setting. The corresponding fields in ``rocq.theory`` take precedence
 when present. When enabled, these fields take precedence over conflicting Rocq
 flags.
 
-The output files are targets of the rule compiling ``foo.v``. You can build
-them directly, and Dune keeps them in the build directory. Set these fields in
-``dune-workspace``, or in a workspace file selected by ``DUNE_WORKSPACE``, to
-provide defaults for the entire workspace. These files are ignored when
-building packages with ``dune build -p``. For example, to enable profiling only
-when the ``ROCQ_PROFILING`` environment variable is set to ``true``:
+For example, to enable profiling only when the ``ROCQ_PROFILING`` environment
+variable is set to ``true``:
 
 .. code:: dune
 

@@ -4,9 +4,7 @@ module Diff_promotion = Dune_engine.Diff_promotion
 let files_to_promote ~root files : Dune_rpc.Files_to_promote.t =
   match files with
   | [] -> All
-  | _ ->
-    let files = List.map files ~f:(Workspace_root.source_path root) in
-    These files
+  | _ -> These (List.map files ~f:(Workspace_root.source_path root))
 ;;
 
 let on_missing missing =
@@ -133,14 +131,20 @@ module Apply = struct
   let command = Cmd.v info term
 end
 
-let promotion_files root files =
+let promotion_files =
+  let+ builder = Common.Builder.term
+  and+ files =
+    (* CR-someday Alizter: document this option *)
+    Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
+  in
+  let root, config = init_no_build builder in
   let files_to_promote = files_to_promote ~root files in
   let db = Diff_promotion.load_db () in
   let { Diff_promotion.present; missing } =
     Diff_promotion.partition_db db files_to_promote
   in
   on_missing missing;
-  present
+  config, present
 ;;
 
 module Diff = struct
@@ -161,15 +165,8 @@ module Diff = struct
   ;;
 
   let term =
-    let+ builder = Common.Builder.term
-    and+ files =
-      (* CR-someday Alizter: document this option *)
-      Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
-    in
-    let root, config = init_no_build builder in
-    Scheduler_setup.no_build_no_rpc ~config (fun () ->
-      let present = promotion_files root files in
-      display_diffs present)
+    let+ config, present = promotion_files in
+    Scheduler_setup.no_build_no_rpc ~config (fun () -> display_diffs present)
   ;;
 
   let command = Cmd.v info term
@@ -179,14 +176,8 @@ module Files = struct
   let info = Cmd.info ~doc:"List promotions files" "list"
 
   let term =
-    let+ builder = Common.Builder.term
-    and+ files =
-      (* CR-someday Alizter: document this option *)
-      (* CR-soon rgrinberg: why do we even need this argument? *)
-      Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
-    in
-    let root, _config = init_no_build builder in
-    let present = promotion_files root files in
+    (* CR-soon rgrinberg: why do we even need this argument? *)
+    let+ _config, present = promotion_files in
     List.sort present ~compare:(fun x y ->
       Path.Source.compare (Diff_promotion.File.source x) (Diff_promotion.File.source y))
     |> List.iter ~f:(fun file ->
@@ -213,14 +204,10 @@ module Show = struct
   ;;
 
   let term =
-    let+ builder = Common.Builder.term
-    and+ files =
-      (* CR-someday rgrinberg: should we really allow more than one file? How
-         are users supposed to distinguish the output? *)
-      Arg.(value & pos_all Cmdliner.Arg.file [] & info [] ~docv:"FILE" ~doc:None)
-    in
-    let root, _config = init_no_build builder in
-    promotion_files root files |> display_corrected_contents
+    (* CR-someday rgrinberg: should we really allow more than one file? How
+       are users supposed to distinguish the output? *)
+    let+ _config, present = promotion_files in
+    display_corrected_contents present
   ;;
 
   let command = Cmd.v info term

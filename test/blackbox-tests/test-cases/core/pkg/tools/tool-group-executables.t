@@ -1,6 +1,6 @@
 Each tool of a tool group lists the executables it provides with
 `(executables ...)`, so `dune tools exec` knows which group to lock, build and
-run.
+run. The constraint, if any, may come before or after it.
 
   $ mkrepo
   $ make_mock_dev_tool_package foo foo-main "hello from foo"
@@ -21,7 +21,9 @@ run.
   >  (lock_dir (repositories mock)))
   > (tool_group
   >  (name other)
-  >  (tools (bar (executables bar-main)) (baz (executables baz-main)))
+  >  (tools
+  >   (bar (>= 0.0.1) (executables bar-main))
+  >   (baz (executables baz-main) (>= 0.0.1)))
   >  (lock_dir (repositories mock)))
   > EOF
 

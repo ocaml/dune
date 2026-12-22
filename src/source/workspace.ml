@@ -413,17 +413,44 @@ module Tool_group = struct
     | _ -> false
   ;;
 
-  (* A package, as in [depends], followed by the executables it provides:
-     [(<name> <constraint>? (executables <exe> ...))]. *)
+  (* A package, as in [depends], with the executables it provides, in any
+     order: [(<name> <constraint>? (executables <exe> ...)?)]. *)
   let decode_tool =
     peek_exn
     >>= function
     | List _ ->
       enter
         (let+ name = Dune_lang.Package_name.decode
-         and+ constraint_ = maybe Dune_lang.Package_constraint.decode
-         and+ executables =
-           fields (field "executables" (repeat (located string)) ~default:[])
+         and+ constraints, executables =
+           let+ items =
+             repeat
+               (peek_exn
+                >>= function
+                | List (_, Atom (_, A "executables") :: _) ->
+                  let+ executables =
+                    located (enter (keyword "executables" >>> repeat (located string)))
+                  in
+                  Either.Right executables
+                | _ ->
+                  let+ constraint_ = located Dune_lang.Package_constraint.decode in
+                  Either.Left constraint_)
+           in
+           List.partition_map items ~f:Fun.id
+         in
+         let constraint_ =
+           match constraints with
+           | [] -> None
+           | [ (_, constraint_) ] -> Some constraint_
+           | _ :: (loc, _) :: _ ->
+             User_error.raise ~loc [ Pp.text "A tool may have only one constraint." ]
+         and executables =
+           match executables with
+           | [] -> []
+           | [ (_, executables) ] -> executables
+           | _ :: (loc, _) :: _ ->
+             User_error.raise
+               ~loc
+               [ Pp.text "A tool may have only one \"executables\" field." ]
          in
          { dependency = { name; constraint_ }; executables })
     | _ ->

@@ -60,7 +60,7 @@ virtual library:
   > EOF
   $ PATH="$PWD/fake-bin:$PATH" dune build --root impl
   $ sort -u log
-  MY_VAR=<unset>
+  MY_VAR=visible
   $ rm log
 
 It is also used to find unused libraries, both on the modules of the stanza and
@@ -80,4 +80,4 @@ on the archives of external libraries:
   > EOF
   $ PATH="$PWD/fake-bin:$PATH" dune build --root unused @unused-libs
   $ sort log | uniq -c | sed 's/^ *//'
-  2 MY_VAR=<unset>
+  2 MY_VAR=visible

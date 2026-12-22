@@ -185,7 +185,7 @@ let ooi_deps
   let m = Modules.Sourced_module.to_module sourced_module in
   let+ ocaml = Context.ocaml (Super_context.context sctx) in
   let read unit =
-    Ocamlobjinfo.rules ocaml ~sandbox ~dir ~units:[ unit ]
+    Ocamlobjinfo.rules sctx ocaml ~sandbox ~dir ~units:[ unit ]
     |> Action_builder.map ~f:(function
       | [ x ] -> x
       | [] | _ :: _ -> assert false)

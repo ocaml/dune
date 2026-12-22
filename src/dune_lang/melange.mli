@@ -8,6 +8,7 @@ module Cm_kind : sig
   val compare : t -> t -> Ordering.t
   val source : t -> Ocaml.Ml_kind.t
   val ext : t -> Filename.Extension.t
+  val repr : t Repr.t
   val to_dyn : t -> Dyn.t
 
   module Map : sig

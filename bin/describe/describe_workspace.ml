@@ -849,20 +849,18 @@ module Crawl = struct
 end
 
 let find_dir root dir =
-  let p = Workspace_root.source_path root dir in
-  let s = Path.source p in
-  if not @@ Fpath.exists (Path.to_string s)
-  then User_error.raise [ Pp.textf "No such file or directory: %s" (Path.to_string s) ];
-  if not @@ Fpath.is_directory (Path.to_string s)
-  then
-    User_error.raise
-      [ Pp.textf "File exists, but is not a directory: %s" (Path.to_string s) ];
-  p
+  let path = Workspace_root.source_path root dir in
+  let dir = Path.Source.to_string path in
+  if not (Fpath.exists dir)
+  then User_error.raise [ Pp.textf "No such file or directory: %s" dir ];
+  if not (Fpath.is_directory dir)
+  then User_error.raise [ Pp.textf "File exists, but is not a directory: %s" dir ];
+  path
 ;;
 
 let term : unit Term.t =
   let+ builder = Common.Builder.term
-  and+ what =
+  and+ dirs =
     Arg.(
       value
       & pos_all string []
@@ -878,19 +876,15 @@ let term : unit Term.t =
   and+ format = Describe_format.arg
   and+ _lang = Lang.arg
   and+ options = Options.arg in
-  let dirs =
-    match what with
-    | [] -> None
-    | _ :: _ -> Some what
-  in
   Build.describe builder ~context_name (fun root _setup super_context ->
     let open Memo.O in
     let context = Super_context.context super_context in
     let* findlib_paths = Context.findlib_paths context in
-    (* prefix directories with the workspace root, so that the
-       command also works correctly when it is run from a
-       subdirectory *)
-    let dirs = Option.map dirs ~f:(List.map ~f:(find_dir root)) in
+    let dirs =
+      match dirs with
+      | [] -> None
+      | _ :: _ -> Some (List.map dirs ~f:(find_dir root))
+    in
     Crawl.workspace options super_context dirs
     >>| Sanitize_for_tests.Workspace.sanitize
           ~sanitize_for_tests:options.sanitize_for_tests

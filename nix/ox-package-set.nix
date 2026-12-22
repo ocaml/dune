@@ -112,19 +112,15 @@ overlay
       hash = odocPin.narHash;
     };
   });
-  odoc =
-    (osuper.odoc.override {
-      odoc-parser = oself.odoc-parser;
-    }).overrideAttrs
-      (old: {
-        postPatch =
-          (old.postPatch or "")
-          + "\n"
-          + ''
-            while IFS= read -r -d "" file; do
-              substituteInPlace "$file" \
-                --replace-fail "%%VERSION%%" "${odocPin.version}"
-            done < <(grep -rlZ '%%VERSION%%' src test)
-          '';
-      });
+  odoc = osuper.odoc.overrideAttrs (old: {
+    postPatch =
+      (old.postPatch or "")
+      + "\n"
+      + ''
+        while IFS= read -r -d "" file; do
+          substituteInPlace "$file" \
+            --replace-fail "%%VERSION%%" "${odocPin.version}"
+        done < <(grep -rlZ '%%VERSION%%' src test)
+      '';
+  });
 }

@@ -74,15 +74,16 @@ let path =
   Arg.(value & pos 1 (some string) None & info [] ~docv ~doc:None)
 ;;
 
+let init_context builder ~path =
+  let _common, config = Common.init builder in
+  Scheduler_setup.no_build_no_rpc ~config (fun () ->
+    Memo.run (Init_context.make path config.project_defaults))
+;;
+
 let context_cwd : Init_context.t Term.t =
   let+ builder = Common.Builder.term_no_trace_no_pkg
   and+ path = path in
-  let builder = Common.Builder.set_default_root_is_cwd builder true in
-  let _common, config = Common.init builder in
-  let project_defaults = config.project_defaults in
-  (* CR-soon rgrinberg: remove pointless args *)
-  Scheduler_setup.no_build_no_rpc ~config (fun () ->
-    Memo.run (Init_context.make path project_defaults))
+  init_context (Common.Builder.set_default_root_is_cwd builder true) ~path
 ;;
 
 module Public_name = struct
@@ -262,23 +263,9 @@ let project =
      in
      check_module_name common.name;
      let context =
-       let init_context = Init_context.make path in
-       let root =
-         match path with
-         (* If a path is given, we use that for the root during project
-            initialization, creating the path to it if needed. *)
-         | Some path -> path
-         (* Otherwise we will use the project's given name, and create a
-            directory accordingly. *)
-         | None -> name
-       in
-       let builder = Builder.set_root common_builder root in
+       let root = Option.value path ~default:name in
        let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p root in
-       let _common, config = Common.init builder in
-       let project_defaults = config.project_defaults in
-       (* CR-soon rgrinberg: remove pointless args *)
-       Scheduler_setup.no_build_no_rpc ~config (fun () ->
-         Memo.run @@ init_context project_defaults)
+       init_context (Builder.set_root common_builder root) ~path
      in
      init_project context common ~template ~inline_tests ~pkg;
      print_completion "project" (Dune_lang.Atom.of_string name)

@@ -321,7 +321,7 @@
           scope = makeDuneDevShell {
             extraOCamlOverlays = [
               (oself: osuper: with oself; {
-                dune_3 = sourceDune;
+                dune_3 = osuper.dune_3.overrideAttrs { inherit (sourceDune) src; };
                 fs-io = buildDunePackage {
                   pname = "fs-io";
                   inherit (dune_3) src version;

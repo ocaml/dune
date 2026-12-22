@@ -33,14 +33,5 @@ trigger building the workspace package (which would cycle through Scope.DB).
   > EOF
 
   $ build_pkg consumer
-  Error: Dependency cycle between:
-     - package consumer
-  -> lock directory environment for context "default"
-  -> base environment for context "default"
-  -> loading findlib for context "default"
-  -> loading the OCaml compiler for context "default"
-  -> Computing closure for package "mylock"
-  -> - package mylock
-  -> - package consumer
-  -> required by _build/_private/default/.pkg/consumer/target
-  [1]
+  hello
+  hello

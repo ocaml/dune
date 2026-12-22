@@ -27,11 +27,23 @@ end
 module Crawl = struct
   open Memo.O
 
-  let describe_stanza ~sctx ~dir stanza : Test_description.t list Memo.t =
+  let describe_stanza ~sctx ~dir ~source_dir stanza =
+    let eval_enabled_if enabled_if =
+      let* expander = Super_context.expander sctx ~dir in
+      Expander.eval_blang expander enabled_if
+    in
+    let describe ~enabled ~package ~loc targets =
+      let package =
+        Option.map package ~f:(fun p ->
+          Dune_lang.Package.name p |> Dune_lang.Package_name.to_string)
+      in
+      let location = Loc.to_file_colon_line loc in
+      List.map targets ~f:(fun (name, target) ->
+        { Test_description.name; source_dir; package; enabled; location; target })
+    in
     match Stanza.repr stanza with
     | Tests.T (tests : Tests.t) ->
-      let* expander = Super_context.expander sctx ~dir in
-      let* enabled = Expander.eval_blang expander tests.enabled_if in
+      let+ enabled = eval_enabled_if tests.enabled_if in
       (* the private names of the tests, each replaced by its public name when
          there is one *)
       let names =
@@ -44,55 +56,28 @@ module Crawl = struct
             (Nonempty_list.to_list_map public_names ~f:snd)
             ~f:(fun name public_name -> Option.value public_name ~default:name)
       in
-      let package =
-        Option.map tests.package ~f:(fun p ->
-          Dune_lang.Package.name p |> Dune_lang.Package_name.to_string)
-      in
-      let location = Loc.to_file_colon_line tests.exes.buildable.loc in
-      let source_dir = Path.Build.drop_build_context_exn dir |> Path.Source.to_string in
-      let descs =
+      let targets =
         List.map names ~f:(fun name ->
-          let target = Path.Build.relative dir (name ^ ".exe") |> Path.Build.to_string in
-          { Test_description.name; source_dir; package; enabled; location; target })
+          name, Path.Build.to_string (Path.Build.relative dir (name ^ ".exe")))
       in
-      Memo.return descs
+      describe ~enabled ~package:tests.package ~loc:tests.exes.buildable.loc targets
     | Cram_stanza.T cram ->
-      let* expander = Super_context.expander sctx ~dir in
-      let* enabled = Expander.eval_blang expander cram.enabled_if in
-      let package =
-        Option.map cram.package ~f:(fun p ->
-          Dune_lang.Package.name p |> Dune_lang.Package_name.to_string)
-      in
-      let location = Loc.to_file_colon_line cram.loc in
-      let source_dir = Path.Build.drop_build_context_exn dir |> Path.Source.to_string in
-      let name = "cram" in
-      (* Use the runtest alias as target, which is the actual executable target *)
-      let target = "@" ^ source_dir ^ "/runtest" in
-      let description =
-        { Test_description.name; source_dir; package; enabled; location; target }
-      in
-      Memo.return [ description ]
+      let+ enabled = eval_enabled_if cram.enabled_if in
+      describe
+        ~enabled
+        ~package:cram.package
+        ~loc:cram.loc
+        [ "cram", "@" ^ source_dir ^ "/runtest" ]
     | Library.T lib ->
       (match Sub_system_name.Map.find lib.sub_systems Inline_tests_info.Tests.name with
        | Some (Dune_rules.Inline_tests_info.Tests.T inline_tests) ->
-         let* expander = Super_context.expander sctx ~dir in
-         let* enabled = Expander.eval_blang expander inline_tests.enabled_if in
+         let+ enabled = eval_enabled_if inline_tests.enabled_if in
          let name = Lib_name.Local.to_string (snd lib.name) in
-         let package =
-           Option.map (Library.package lib) ~f:(fun p ->
-             Dune_lang.Package.name p |> Dune_lang.Package_name.to_string)
-         in
-         let location = Loc.to_file_colon_line lib.buildable.loc in
-         let source_dir =
-           Path.Build.drop_build_context_exn dir |> Path.Source.to_string
-         in
-         let target =
-           "@" ^ source_dir ^ "/runtest-" ^ Lib_name.Local.to_string (snd lib.name)
-         in
-         let description =
-           { Test_description.name; source_dir; package; enabled; location; target }
-         in
-         Memo.return [ description ]
+         describe
+           ~enabled
+           ~package:(Library.package lib)
+           ~loc:lib.buildable.loc
+           [ name, "@" ^ source_dir ^ "/runtest-" ^ name ]
        | _ -> Memo.return [])
     | _ -> Memo.return []
   ;;
@@ -103,10 +88,11 @@ module Crawl = struct
     let* dune_files = Dune_load.dune_files (Context.name context) in
     Memo.parallel_map dune_files ~f:(fun (dune_file : Dune_file.t) ->
       let* stanzas = Dune_file.stanzas dune_file in
-      let dir =
-        Path.Build.append_source (Context.build_dir context) (Dune_file.dir dune_file)
-      in
-      Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir) >>| List.concat)
+      let source_dir = Dune_file.dir dune_file in
+      let dir = Path.Build.append_source (Context.build_dir context) source_dir in
+      let source_dir = Path.Source.to_string source_dir in
+      Memo.parallel_map stanzas ~f:(describe_stanza ~sctx ~dir ~source_dir)
+      >>| List.concat)
     >>| List.concat
   ;;
 end

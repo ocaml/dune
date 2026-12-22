@@ -2181,6 +2181,33 @@ let dune_dep =
 ;;
 
 let build_rule context_name ~source_deps (pkg : Pkg.t) =
+  let* ws_deps = Action_expander.workspace_deps_of_pkg context_name pkg in
+  let* () =
+    if Package.Name.Set.is_empty ws_deps
+    then Memo.return ()
+    else
+      let+ visible_pkgs = Lock_dir.visible_workspace_packages () in
+      let missing =
+        Package.Name.Set.filter ws_deps ~f:(fun name ->
+          not (Package.Name.Map.mem visible_pkgs name))
+      in
+      if not (Package.Name.Set.is_empty missing)
+      then (
+        let names =
+          Package.Name.Set.to_list_map missing ~f:Package.Name.to_string
+          |> List.map ~f:(Printf.sprintf "%S")
+        in
+        let plural = Package.Name.Set.cardinal missing > 1 in
+        User_error.raise
+          [ Pp.textf
+              "Locked package %S depends on workspace %s %s, which %s disabled or \
+               excluded by --only-packages."
+              (Package.Name.to_string pkg.info.name)
+              (if plural then "packages" else "package")
+              (String.enumerate_and names)
+              (if plural then "are" else "is")
+          ])
+  in
   let+ build_action =
     let+ copy_action, build_action, install_action, install_action_kind =
       let+ copy_action =
@@ -2279,7 +2306,6 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
     ]
     |> List.concat
     |> Action_builder.progn
-  and+ ws_deps = Action_expander.workspace_deps_of_pkg context_name pkg
   and+ ws_layouts = Action_expander.workspace_dep_layouts context_name pkg in
   let open Action_builder.With_targets.O in
   (let deps =

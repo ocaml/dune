@@ -220,14 +220,39 @@ let get_workspace_lock_dir ctx =
   Workspace.find_lock_dir workspace path
 ;;
 
+module Package_map_traversals = Memo.Map (Package.Name.Map)
+
+let eval_project_packages packages =
+  Package_map_traversals.parallel_map packages ~f:(fun _name package ->
+    let+ status =
+      match Package.enabled_if package with
+      | None -> Memo.return `Enabled
+      | Some expr ->
+        Blang_expand.eval expr ~dir:Path.root ~f:(fun ~source:_ pform ->
+          match pform with
+          | Var (Os v) -> Sys_vars.(os_values poll v)
+          | Var Architecture ->
+            let+ arch = Memo.Lazy.force Sys_vars.poll.arch in
+            [ Value.String (Option.value ~default:"" arch) ]
+          | _ ->
+            Code_error.raise
+              "unexpected pform in package enabled_if"
+              [ "pform", Pform.to_dyn pform ])
+        >>| (function
+         | true -> `Enabled
+         | false -> `Disabled)
+    in
+    package, status)
+;;
+
 module Workspace_packages_map_reduce =
   Source_tree.Dir.Make_map_reduce
     (Memo)
     (Monoid.Appendable_list (struct
-         type t = Package.Name.t * Package.t
+         type t = [ `Regular | `Vendored ] * Package.Name.t * Package.t
        end))
 
-let workspace_packages =
+let workspace_packages_with_vendored =
   let memo =
     Memo.lazy_ ~name:"lock-dir-workspace-packages" (fun () ->
       let* root = Source_tree.root () in
@@ -240,14 +265,49 @@ let workspace_packages =
           ~f:(fun dir ->
             let project = Source_tree.Dir.project dir in
             if Path.Source.equal (Source_tree.Dir.path dir) (Dune_project.root project)
-            then
+            then (
+              let status =
+                match Source_tree.Dir.status dir with
+                | Vendored -> `Vendored
+                | Normal | Data_only -> `Regular
+              in
               Dune_project.including_hidden_packages project
-              |> Package.Name.Map.to_list
+              |> Package.Name.Map.to_list_map ~f:(fun name pkg -> status, name, pkg)
               |> Appendable_list.of_list
-              |> Memo.return
+              |> Memo.return)
             else Memo.return Appendable_list.empty)
       in
-      Appendable_list.to_list list |> Package.Name.Map.of_list_reduce ~f:(fun a _ -> a))
+      let all, vendored =
+        Appendable_list.to_list list
+        |> List.fold_left
+             ~init:(Package.Name.Map.empty, Package.Name.Set.empty)
+             ~f:(fun (all, vendored) (status, name, pkg) ->
+               let all =
+                 Package.Name.Map.update all name ~f:(function
+                   | None -> Some pkg
+                   | Some existing -> Some existing)
+               in
+               let vendored =
+                 match status with
+                 | `Vendored -> Package.Name.Set.add vendored name
+                 | `Regular -> vendored
+               in
+               all, vendored)
+      in
+      all, vendored)
+  in
+  fun () -> Memo.Lazy.force memo
+;;
+
+let workspace_packages () = workspace_packages_with_vendored () >>| fst
+
+let visible_workspace_packages =
+  let memo =
+    Memo.lazy_ ~name:"lock-dir-visible-workspace-packages" (fun () ->
+      let* all, vendored = workspace_packages_with_vendored () in
+      let+ evaluated = eval_project_packages all in
+      let mask = Only_packages.mask evaluated ~vendored in
+      Only_packages.filter_packages mask all)
   in
   fun () -> Memo.Lazy.force memo
 ;;

@@ -58,6 +58,15 @@ val lock_dirs_of_workspace : Workspace.t -> Path.Source.Set.t Memo.t
     directories). *)
 val workspace_packages : unit -> Package.t Package.Name.Map.t Memo.t
 
+(** Evaluates [enabled_if] for each package in a project. *)
+val eval_project_packages
+  :  Package.t Package.Name.Map.t
+  -> (Package.t * [ `Enabled | `Disabled ]) Package.Name.Map.t Memo.t
+
+(** Returns workspace packages that are enabled and not excluded by
+    [--only-packages]. *)
+val visible_workspace_packages : unit -> Package.t Package.Name.Map.t Memo.t
+
 module Sys_vars : sig
   type t =
     { os : string option Memo.Lazy.t

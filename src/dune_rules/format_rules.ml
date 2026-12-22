@@ -31,7 +31,8 @@ module Ocamlformat = struct
     let open Action_builder.O in
     let dir = Path.Build.parent_exn input in
     let action =
-      let path = Path.build @@ Pkg_dev_tool.exe_path Ocamlformat in
+      let* path = Action_builder.of_memo (Pkg_dev_tool.exe_path Ocamlformat) in
+      let path = Path.build path in
       (* This ensures that ocamlformat is installed as a dev tool before
          running it. *)
       let+ () = Action_builder.path path

@@ -74,7 +74,9 @@ let lock_tool_group_if_stale group =
 ;;
 
 let lock_dev_tool dev_tool =
-  Memo.O.(Dune_rules.Lock_dir.dev_tool_group dev_tool >>= lock_tool_group_if_stale)
+  Memo.O.(
+    Dune_rules.Lock_dir.tool_of_executable (Dune_pkg.Dev_tool.exe_name dev_tool)
+    >>= fun (group, _) -> lock_tool_group_if_stale group)
 ;;
 
 let lock_dev_tool_if_enabled dev_tool =

@@ -1076,6 +1076,88 @@ module Action_expander = struct
   ;;
 end
 
+let rec scan_contents p =
+  let module P = Path.Build in
+  let dir_contents =
+    match Readdir.read_directory_with_kinds (P.to_string p) with
+    | Error (Unix.ENOENT, _, _) ->
+      (* Directory doesn't exist - package has no extra files *)
+      []
+    | Ok dir_contents -> dir_contents
+    | Error e ->
+      Code_error.raise
+        "Failure to enumerate files"
+        [ "error", Unix_error.Detailed.to_dyn e ]
+  in
+  List.fold_left
+    dir_contents
+    ~init:(P.Set.empty, P.Set.empty)
+    ~f:(fun (files, empty_directories) (file_name, file_kind) ->
+      let p = P.relative_fname p file_name in
+      match (file_kind : Unix.file_kind) with
+      | S_REG -> P.Set.add files p, empty_directories
+      | S_DIR ->
+        let recursive_files, recursive_empty_dir = scan_contents p in
+        (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
+         | true, true ->
+           recursive_files, P.Set.union empty_directories recursive_empty_dir
+         | true, false -> files, P.Set.union empty_directories recursive_empty_dir
+         | false, _ -> P.Set.union files recursive_files, empty_directories)
+      | otherwise ->
+        Code_error.raise
+          "Unsupported directory content"
+          [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
+;;
+
+let rec scan_external dir =
+  Fs_memo.dir_contents (Path.Outside_build_dir.External dir)
+  >>= function
+  | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
+  | Error e ->
+    Code_error.raise
+      "Failure to enumerate files"
+      [ "error", Unix_error.Detailed.to_dyn e ]
+  | Ok entries ->
+    Fs_memo.Dir_contents.to_list entries
+    |> Memo.map_reduce
+         ~empty:Path.Set.empty
+         ~combine:Path.Set.union
+         ~f:(fun (fn, (kind : File_kind.t)) ->
+           let p = Path.External.relative_fname dir fn in
+           match kind with
+           | S_REG -> Memo.return (Path.Set.singleton (Path.external_ p))
+           | S_DIR -> scan_external p
+           | otherwise ->
+             Code_error.raise
+               "Unsupported directory content"
+               [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
+;;
+
+let files (path : Path.t) =
+  match path with
+  | In_source_tree src_dir ->
+    let prefix =
+      Path.build (Path.Build.append_source Lock_dir.context.build_dir src_dir)
+    in
+    let+ _, files = Source_deps.files prefix in
+    (prefix, files), Dep.Set.of_files_set files
+  | External ext_dir ->
+    let+ files = scan_external ext_dir in
+    (Path.external_ ext_dir, files), Dep.Set.of_files_set files
+  | In_build_dir build_dir ->
+    let files, empty_directories = scan_contents build_dir in
+    let to_path_set set =
+      Path.Build.Set.fold
+        set
+        ~f:(fun e acc -> Path.Set.add acc (Path.build e))
+        ~init:Path.Set.empty
+    in
+    let files = to_path_set files in
+    let empty_directories = to_path_set empty_directories in
+    Memo.return
+      ((Path.build build_dir, files), Dep.Set.of_source_files ~files ~empty_directories)
+;;
+
 module DB = struct
   let default_system_provided = Package.Name.Set.singleton Dune_pkg.Dune_dep.name
 
@@ -1866,88 +1948,6 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
     Dep.Set.union (User_error.ok_exn source_deps) (Dep.Set.of_files extra_source_deps)
   in
   source_deps, Memo.parallel_iter copy_rules ~f:(fun (loc, copy) -> rule ~loc copy)
-;;
-
-let rec scan_contents p =
-  let module P = Path.Build in
-  let dir_contents =
-    match Readdir.read_directory_with_kinds (P.to_string p) with
-    | Error (Unix.ENOENT, _, _) ->
-      (* Directory doesn't exist - package has no extra files *)
-      []
-    | Ok dir_contents -> dir_contents
-    | Error e ->
-      Code_error.raise
-        "Failure to enumerate files"
-        [ "error", Unix_error.Detailed.to_dyn e ]
-  in
-  List.fold_left
-    dir_contents
-    ~init:(P.Set.empty, P.Set.empty)
-    ~f:(fun (files, empty_directories) (file_name, file_kind) ->
-      let p = P.relative_fname p file_name in
-      match (file_kind : Unix.file_kind) with
-      | S_REG -> P.Set.add files p, empty_directories
-      | S_DIR ->
-        let recursive_files, recursive_empty_dir = scan_contents p in
-        (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
-         | true, true ->
-           recursive_files, P.Set.union empty_directories recursive_empty_dir
-         | true, false -> files, P.Set.union empty_directories recursive_empty_dir
-         | false, _ -> P.Set.union files recursive_files, empty_directories)
-      | otherwise ->
-        Code_error.raise
-          "Unsupported directory content"
-          [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
-;;
-
-let rec scan_external dir =
-  Fs_memo.dir_contents (Path.Outside_build_dir.External dir)
-  >>= function
-  | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
-  | Error e ->
-    Code_error.raise
-      "Failure to enumerate files"
-      [ "error", Unix_error.Detailed.to_dyn e ]
-  | Ok entries ->
-    Fs_memo.Dir_contents.to_list entries
-    |> Memo.map_reduce
-         ~empty:Path.Set.empty
-         ~combine:Path.Set.union
-         ~f:(fun (fn, (kind : File_kind.t)) ->
-           let p = Path.External.relative_fname dir fn in
-           match kind with
-           | S_REG -> Memo.return (Path.Set.singleton (Path.external_ p))
-           | S_DIR -> scan_external p
-           | otherwise ->
-             Code_error.raise
-               "Unsupported directory content"
-               [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
-;;
-
-let files (path : Path.t) =
-  match path with
-  | In_source_tree src_dir ->
-    let prefix =
-      Path.build (Path.Build.append_source Lock_dir.context.build_dir src_dir)
-    in
-    let+ _, files = Source_deps.files prefix in
-    (prefix, files), Dep.Set.of_files_set files
-  | External ext_dir ->
-    let+ files = scan_external ext_dir in
-    (Path.external_ ext_dir, files), Dep.Set.of_files_set files
-  | In_build_dir build_dir ->
-    let files, empty_directories = scan_contents build_dir in
-    let to_path_set set =
-      Path.Build.Set.fold
-        set
-        ~f:(fun e acc -> Path.Set.add acc (Path.build e))
-        ~init:Path.Set.empty
-    in
-    let files = to_path_set files in
-    let empty_directories = to_path_set empty_directories in
-    Memo.return
-      ((Path.build build_dir, files), Dep.Set.of_source_files ~files ~empty_directories)
 ;;
 
 module Prepare_source = struct

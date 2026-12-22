@@ -177,18 +177,18 @@ let tool_group_binary sctx ~prog =
       ]
 ;;
 
-let dir_of_context common sctx =
+let dir_of_context (root : Workspace_root.t) sctx =
   let context = Dune_rules.Super_context.context sctx in
-  Path.Build.relative (Context.build_dir context) (Common.prefix_target common "")
+  Path.Build.relative (Context.build_dir context) root.reach_from_root_prefix
 ;;
 
-let get_path common sctx ~prog =
+let get_path root sctx ~prog =
   if
     String.equal (Filename.basename prog) Filename.current_dir_name
     || String.equal (Filename.basename prog) Filename.parent_dir_name
   then not_found ~hints:[] ~prog;
   let open Memo.O in
-  let dir = dir_of_context common sctx in
+  let dir = dir_of_context root sctx in
   match Filename.analyze_program_name prog with
   | In_path ->
     Super_context.resolve_program_memo sctx ~dir ~loc:None prog
@@ -224,9 +224,9 @@ let get_path common sctx ~prog =
        | false -> not_found_with_suggestions ~dir ~prog)
 ;;
 
-let get_path_and_build_if_necessary common sctx ~no_rebuild ~prog =
+let get_path_and_build_if_necessary root sctx ~no_rebuild ~prog =
   let open Memo.O in
-  let* path = get_path common sctx ~prog in
+  let* path = get_path root sctx ~prog in
   match Filename.analyze_program_name prog with
   | In_path | Relative_to_current_dir -> build_prog ~no_rebuild ~prog path
   | Absolute -> Memo.return path
@@ -236,14 +236,13 @@ let prepare_exec ~common ~context ~prog ~args ~no_rebuild =
   let open Memo.O in
   let* setup = Util.setup () in
   let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context in
-  let dir = dir_of_context common sctx in
+  let root = Common.root common in
+  let dir = dir_of_context root sctx in
   let* env = Super_context.context_env_by_dir ~dir sctx
   and* path =
-    let* prog = Cmd_arg.expand ~root:(Common.root common) ~sctx prog in
-    get_path_and_build_if_necessary common sctx ~no_rebuild ~prog
-  and* args =
-    Memo.parallel_map args ~f:(Cmd_arg.expand ~root:(Common.root common) ~sctx)
-  in
+    let* prog = Cmd_arg.expand ~root ~sctx prog in
+    get_path_and_build_if_necessary root sctx ~no_rebuild ~prog
+  and* args = Memo.parallel_map args ~f:(Cmd_arg.expand ~root ~sctx) in
   let env = extend_with_staging_env context env in
   Memo.return (path, args, env)
 ;;

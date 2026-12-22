@@ -19,7 +19,6 @@ in
   # The shards (see nix/test-deps.nix) whose packages to add to those of the
   # core tests.
   shards ? allShards,
-  excludeOcamlLibs ? [ ],
   # Apply overlays in order after the optional source Dune override.
   extraOCamlOverlays ? [ ],
 }:
@@ -80,17 +79,10 @@ let
 
   baseInputs = if includeTestDeps then testDeps.core.nativeBuildInputs else [ ];
 
-  # Shards can share packages, e.g. nodejs-slim. Exclude before taking the
-  # unique packages, which evaluates them.
-  ocamlLibs =
-    if includeTestDeps then
-      pkgs'.lib.unique (
-        builtins.filter (p: !builtins.elem (p.pname or p.name or "") excludeOcamlLibs) (
-          testDeps.core.ocamlLibs ++ builtins.concatMap (shard: testDeps.shards.${shard}) shards
-        )
-      )
-    else
-      [ ];
+  # Shards can share packages, e.g. nodejs-slim.
+  ocamlLibs = pkgs'.lib.unique (
+    testDeps.core.ocamlLibs ++ builtins.concatMap (shard: testDeps.shards.${shard}) shards
+  );
 in
 
 pkgs'.mkShell {
@@ -116,8 +108,7 @@ pkgs'.mkShell {
     ++ (if hasOcamlOverride then [ pkgs'.ocamlPackages.ocaml ] else [ ]);
   inputsFrom = if hasOcamlOverride then [ ] else [ pkgs'.ocamlPackages.dune_3 ];
   buildInputs =
-    (if includeTestDeps then testDeps.core.buildInputs else [ ])
-    ++ ocamlLibs
+    pkgs'.lib.optionals includeTestDeps (testDeps.core.buildInputs ++ ocamlLibs)
     ++ (extraBuildInputs pkgs')
     ++ (if hasOcamlOverride then [ pkgs'.ocamlPackages.findlib ] else [ ]);
   inherit INSIDE_NIX;

@@ -1178,7 +1178,7 @@ let print_entering_message ~no_print_directory =
     Console.set_directory dir)
 ;;
 
-let action_builder_of_rpc_request request =
+let action_builder_of_request request =
   let open Dune_engine.Action_builder.O in
   Dune_engine.Action_builder.of_memo (Memo.of_thunk Util.setup) >>= request
 ;;
@@ -1187,7 +1187,7 @@ let rpc_request_action
       ~(root : Workspace_root.t)
       (kind : Dune_rpc_impl.Server.build_request)
   =
-  action_builder_of_rpc_request (fun setup ->
+  action_builder_of_request (fun setup ->
     match kind with
     | Build targets ->
       let root = { root with to_cwd = []; reach_from_root_prefix = "" } in

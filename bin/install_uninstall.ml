@@ -489,10 +489,10 @@ let install_entry
 let run
       what
       context
-      common
       pkgs
       sections
-      (config : Dune_config.t)
+      ~findlib_toolchain
+      ~verbosity
       ~dry_run
       ~destdir
       ~relocatable
@@ -503,20 +503,14 @@ let run
   let open Fiber.O in
   let* workspace = Workspace.get () in
   let contexts =
-    match context with
-    | None ->
-      (match Common.x common with
-       | Some findlib_toolchain ->
-         let contexts =
-           List.filter workspace.contexts ~f:(fun (ctx : Context.t) ->
-             match Context.findlib_toolchain ctx with
-             | None -> false
-             | Some ctx_findlib_toolchain ->
-               Dune_engine.Context_name.equal ctx_findlib_toolchain findlib_toolchain)
-         in
-         contexts
-       | None -> workspace.contexts)
-    | Some name ->
+    match context, findlib_toolchain with
+    | None, None -> workspace.contexts
+    | None, Some toolchain ->
+      List.filter workspace.contexts ~f:(fun ctx ->
+        match Context.findlib_toolchain ctx with
+        | None -> false
+        | Some name -> Context_name.equal name toolchain)
+    | Some name, _ ->
       (match
          List.find workspace.contexts ~f:(fun c ->
            Dune_engine.Context_name.equal (Context.name c) name)
@@ -642,8 +636,6 @@ let run
           ])
     else None
   in
-  let verbosity = config.display.verbosity in
-  let open Fiber.O in
   let ops = File_ops.create ~verbosity ~dry_run ~workspace in
   let files_deleted_in = ref Path.Set.empty in
   let+ () =
@@ -795,7 +787,6 @@ let make ~what =
     and+ sections = Sections.term in
     let builder = Common.Builder.forbid_builds builder in
     let builder = Common.Builder.disable_log_file builder in
-    (* CR-soon rgrinberg: stop taking pointless args *)
     let common, config = Common.init builder in
     Scheduler_setup.no_build_no_rpc ~config (fun () ->
       let from_command_line =
@@ -814,10 +805,10 @@ let make ~what =
       run
         what
         context
-        common
         pkgs
         sections
-        config
+        ~findlib_toolchain:(Common.x common)
+        ~verbosity:config.display.verbosity
         ~dry_run
         ~destdir
         ~relocatable

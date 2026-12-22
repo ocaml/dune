@@ -146,7 +146,6 @@ let i_must_not_crash =
 ;;
 
 let report_backtraces_flag = ref false
-let report_backtraces b = report_backtraces_flag := b
 let print_memo_stacks = ref false
 let format_memo_stack = Config.make_toggle_lazy_init ~name:"memo_stack" ~default:`Enabled
 
@@ -250,7 +249,7 @@ let gen_report exn backtrace =
 
 let report { Exn_with_backtrace.exn; backtrace } = gen_report exn (Some backtrace)
 let report_exception exn = gen_report exn None
-let debug_backtraces b = report_backtraces b
+let debug_backtraces b = report_backtraces_flag := b
 
 let user_message { Exn_with_backtrace.exn; backtrace = _ } =
   let exn, memo_stack = unwrap_memo_error exn in

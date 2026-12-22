@@ -14,9 +14,15 @@ val build_cache_dir : Path.t Lazy.t
     could not be created. *)
 val create_cache_directories : unit -> (unit, Path.t * Unix.error) result
 
+(** Directory storing cache metadata files. *)
+val metadata_storage_dir : Path.t Lazy.t
+
 (** Path to the metadata file corresponding to a build action or rule with the
     given [rule_or_action_digest]. *)
 val metadata_path : rule_or_action_digest:Digest.t -> Path.t
+
+(** Directory storing cached artifact files. *)
+val file_storage_dir : Path.t Lazy.t
 
 (** Path to the artifact corresponding to a given [file_digest]. *)
 val file_path : file_digest:Digest.t -> Path.t

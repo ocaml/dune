@@ -242,7 +242,11 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
     ~f:(function
     | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
     | Ok temp_dir ->
-      (match store_targets_to ~temp_dir ~targets ~mode with
+      (let store () = store_targets_to ~temp_dir ~targets ~mode in
+       match (mode : Mode.t) with
+       | Hardlink -> Fiber.return (store ())
+       | Copy -> Dune_scheduler.Scheduler.async_exn store)
+      >>= (function
        | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
        | Ok () ->
          compute_digests_in ~temp_dir ~targets
@@ -373,8 +377,23 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
   : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
-  let+ () = Fiber.return () in
-  match restore_artifacts ~mode ~rule_digest ~target_dir:targets.root with
+  let* () = Fiber.return () in
+  let restore () = restore_artifacts ~mode ~rule_digest ~target_dir:targets.root in
+  let+ result =
+    match (mode : Mode.t) with
+    | Hardlink ->
+      (* In [Hardlink] mode a restore is a few fast system calls, and the
+         fallback for [EMLINK] uses [Temp], which is not thread safe. *)
+      Fiber.return (restore ())
+    | Copy ->
+      (* Background threads must not force a shared lazy value concurrently.
+         Force the cache directory paths here before handing off to the thread
+         pool. *)
+      ignore (Lazy.force Layout.metadata_storage_dir : Path.t);
+      ignore (Lazy.force Layout.file_storage_dir : Path.t);
+      Dune_scheduler.Scheduler.async_exn restore
+  in
+  match result with
   | Not_found_in_cache -> Hit_or_miss.Miss Miss_reason.Not_found_in_cache
   | Error exn -> Miss (Error (Printexc.to_string exn))
   | Restored artifacts ->

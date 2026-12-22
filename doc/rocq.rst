@@ -1025,6 +1025,45 @@ with the following values for ``<rocq_fields>``:
    Sets the default HTML footer file for ``rocq doc --with-footer``. The
    ``rocqdoc_footer`` field in :ref:`rocq-theory` overrides this setting.
 
+.. describe:: (rocq (wrapper <program>))
+
+   Runs all Rocq commands through ``<program>``, including the toplevel
+   started by ``dune rocq top``. Only the queries that Dune uses to determine
+   the Rocq version and configuration bypass the wrapper.
+
+   The first argument passed to the wrapper is the path to the actual Rocq
+   executable (or to the toplevel chosen with ``dune rocq top --toplevel``),
+   followed by the arguments that would normally be passed to it.
+   The wrapper is expected to eventually run that executable with these
+   arguments. For example, a wrapper could be the following script:
+
+   .. code:: sh
+
+      #!/bin/sh
+      echo "running rocq $2" >&2
+      exec "$@"
+
+   ``<program>`` is resolved like the program of a ``run`` action: a name
+   without a directory separator, such as ``env``, is looked up among the
+   binaries of the workspace and in ``PATH``, a path given by a variable such
+   as ``%{bin:wrap}`` is used as is, and other values are paths relative to the
+   directory of the ``env`` stanza that sets the field.
+   It is a single program: to pass extra arguments to it, write a script. An
+   empty value, such as ``(wrapper "")``, means that no wrapper is used, which
+   allows disabling a wrapper set in an enclosing directory.
+
+   The wrapper must not write to its standard output, since Dune reads the
+   output of ``rocq dep`` to compute dependencies, and records the output of
+   ``rocq compile`` for ``.expected`` output tests (see :ref:`rocq-theory`).
+   Writing to the standard error is fine.
+
+   Note that ``rocq doc`` runs in a sandbox: depending on the sandboxing mode,
+   the wrapper may not be able to write files outside of it. Moreover, files
+   used by the wrapper, other than the wrapper itself, are not tracked as
+   dependencies of the commands that it runs.
+
+   .. versionadded:: 3.26
+
 .. _rocq-env-timing:
 
 .. describe:: (rocq (timing <blang expression>))

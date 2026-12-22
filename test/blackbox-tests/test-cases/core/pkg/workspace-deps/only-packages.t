@@ -55,16 +55,16 @@ workspace install layout.
   $ cat _build/_private/default/.pkg/mylock/target/share/mylock/out.txt
   found
 
-3. `--only-packages=app` excludes `myws`; currently `mylock` silently runs with
-an empty install layout (marker is missing):
+3. `--only-packages=app` excludes `myws`; building `mylock` fails clearly:
 
   $ dune build --only-packages=app @check
-  built
-  $ cat _build/_private/default/.pkg/mylock/target/share/mylock/out.txt
-  missing
+  Error: Locked package "mylock" depends on workspace package "myws", which is
+  disabled or excluded by --only-packages.
+  -> required by _build/_private/default/.pkg/mylock/target
+  -> required by alias app/check in app/dune:1
+  [1]
 
-4. `(enabled_if false)` on `myws`; currently `mylock` also silently runs with
-an empty install layout:
+4. `(enabled_if false)` on `myws`; building `mylock` also fails clearly:
 
   $ cat > dune-project <<EOF
   > (lang dune 3.26)
@@ -75,5 +75,7 @@ an empty install layout:
   > EOF
 
   $ dune build _build/_private/default/.pkg/mylock/target
-  $ cat _build/_private/default/.pkg/mylock/target/share/mylock/out.txt
-  missing
+  Error: Locked package "mylock" depends on workspace package "myws", which is
+  disabled or excluded by --only-packages.
+  -> required by _build/_private/default/.pkg/mylock/target
+  [1]

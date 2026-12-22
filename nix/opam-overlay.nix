@@ -1,23 +1,8 @@
-# Builds an ocamlPackages overlay from an opam repository.
-#
-# Given a packagesDir (e.g. "${opamRepo}/packages"), auto-discovers packages,
-# parses their sources/patches/dependencies, and builds them with buildDunePackage.
-#
-# Usage:
-#   overlay = import ./opam-overlay.nix {
-#     inherit pkgs lib;
-#     packagesDir = "${opamRepo}/packages";
-#     virtualPackages = [ "ocaml" "dune" ... ];
-#     nonDunePackages = [ "ocamlfind" ... ];
-#     skipPackages = [ "uutf" ... ];
-#     nameMap = { "ocamlfind" = "findlib"; };
-#   };
-#   # overlay : oself -> osuper -> { ... }
+# Build an ocamlPackages overlay from the OxCaml opam repository.
 #
 # - virtualPackages: provided externally (compiler, build system) — excluded from deps and builds
 # - nonDunePackages: not built with dune — override nixpkgs with source+patches from the repo
 # - skipPackages: use nixpkgs version as-is (not overridden)
-# - nameMap: opam name -> nix attr name (only where they differ)
 {
   pkgs,
   lib,
@@ -25,7 +10,6 @@
   virtualPackages,
   nonDunePackages,
   skipPackages,
-  nameMap,
 }:
 
 let
@@ -208,7 +192,7 @@ let
 
   # --- Building ---
 
-  nixAttrName = opamName: nameMap.${opamName} or opamName;
+  nixAttrName = name: if name == "ocamlfind" then "findlib" else name;
 
   resolveDeps =
     oself: depNames:
@@ -240,10 +224,10 @@ let
     };
 
   applyNonDuneOverride =
-    osuper: nixName: ver:
+    osuper: opamName:
     let
-      existing = osuper.${nixName} or null;
-      opamName = lib.findFirst (n: nixAttrName n == nixName) nixName nonDunePackages;
+      ver = discovered.${opamName};
+      existing = osuper.${nixAttrName opamName} or null;
       src = getSource opamName ver;
       patches = getPatches opamName ver;
     in
@@ -268,17 +252,6 @@ let
     (name: !(builtins.elem name excludedPackages))
     (builtins.attrNames (builtins.readDir packagesDir));
 
-  nonDuneOverrides = builtins.listToAttrs (
-    builtins.filter (x: x != null) (
-      map (name:
-        if discovered ? ${name} then
-          { name = nixAttrName name; value = discovered.${name}; }
-        else
-          null
-      ) nonDunePackages
-    )
-  );
-
 in
 # The overlay: oself -> osuper -> { ... }
 oself: osuper:
@@ -290,8 +263,11 @@ let
     }) dunePackageNames
   );
 
-  nonDuneBuilt = lib.mapAttrs
-    (name: ver: applyNonDuneOverride osuper name ver)
-    nonDuneOverrides;
+  nonDuneBuilt = builtins.listToAttrs (
+    map (name: {
+      name = nixAttrName name;
+      value = applyNonDuneOverride osuper name;
+    }) (builtins.filter (name: discovered ? ${name}) nonDunePackages)
+  );
 in
 autoBuilt // nonDuneBuilt

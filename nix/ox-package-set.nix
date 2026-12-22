@@ -42,10 +42,6 @@ let
         "odoc"
         "odoc-parser"
       ];
-
-      nameMap = {
-        "ocamlfind" = "findlib";
-      };
     }
     oself
     osuper;

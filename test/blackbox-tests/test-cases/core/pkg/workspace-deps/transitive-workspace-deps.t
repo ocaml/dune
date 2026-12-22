@@ -44,7 +44,7 @@ Case 1: locked package `mylock` depends on `ws_a`, which is defined via
 
   $ dune build _build/_private/default/.pkg/mylock/target
   $ cat _build/_private/default/.pkg/mylock/target/share/mylock/out.txt
-  ws_b_installed=false
+  ws_b_installed=true
 
 Case 2: `ws_a` has a `:with-test` dependency on `ws_test`, which itself
 depends on `mylock`. Building `mylock` must not pull `ws_test` into the
@@ -101,9 +101,4 @@ install layout (which would cycle).
   > (build (run sh build.sh))
   > EOF
 
-  $ dune build _build/_private/default/.pkg/mylock/target 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/_private/default/.pkg/mylock/target
-  -> _build/_private/default/.packages/$DIGEST/bin/ws_test
-  -> _build/_private/default/.pkg/mylock/target
-  [1]
+  $ dune build _build/_private/default/.pkg/mylock/target

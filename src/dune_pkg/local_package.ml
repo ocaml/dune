@@ -107,6 +107,22 @@ let non_local_dependencies local_deps =
   Dependency_formula.remove_packages formula local_deps_names
 ;;
 
+let build_dependencies t ~platform =
+  let filter_env =
+    Solver_env.make
+      platform
+      { Solver_env.Qualifiers.with_test = false
+      ; with_doc = false
+      ; with_dev_setup = false
+      }
+    |> Solver_env.to_env ~local:false
+  in
+  let formula = Dependency_formula.to_filtered_formula t.dependencies in
+  Resolve_opam_formula.apply_filter filter_env ~formula
+  |> OpamFormula.atoms
+  |> List.map ~f:(fun (name, _) -> Package_name.of_opam_package_name name)
+;;
+
 let of_package (t : Dune_lang.Package.t) =
   let module Package = Dune_lang.Package in
   let loc = Package.loc t in

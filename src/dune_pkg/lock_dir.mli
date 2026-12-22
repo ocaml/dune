@@ -169,8 +169,8 @@ val check_dependencies
   -> (unit, User_message.t) result
 
 val read_disk_unchecked : Path.t -> t
-val read_disk : Path.t -> (t, User_message.t) result
-val read_disk_exn : Path.t -> t
+val read_disk : local_packages:Package_name.Set.t -> Path.t -> (t, User_message.t) result
+val read_disk_exn : local_packages:Package_name.Set.t -> Path.t -> t
 
 module Make_load (Io : sig
     include Monad.S

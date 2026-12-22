@@ -1136,6 +1136,14 @@ let validate_packages ~local_packages packages =
   else Error (`Missing_dependencies missing_dependencies)
 ;;
 
+let self_contained { packages; _ } =
+  Package_name.Map.for_all packages ~f:(fun versions ->
+    Package_version.Map.for_all versions ~f:(fun (pkg : Pkg.t) ->
+      List.for_all pkg.depends ~f:(fun { Conditional.value; _ } ->
+        List.for_all value ~f:(fun { Dependency.name; _ } ->
+          Package_name.Map.mem packages name || Package_name.equal name Dune_dep.name))))
+;;
+
 let create_latest_version
       packages
       ~local_packages
@@ -1545,10 +1553,6 @@ module Write_disk = struct
   let commit t = t ()
 end
 
-let self_contained { packages; _ } =
-  validate_packages ~local_packages:Package_name.Set.empty packages |> Result.is_ok
-;;
-
 let check_dependencies { packages; _ } ~lock_dir_path ~local_packages =
   match validate_packages ~local_packages packages with
   | Ok () -> Ok ()
@@ -1710,13 +1714,15 @@ module Load_immediate = Make_load (struct
 
 let read_disk_unchecked = Load_immediate.load
 
-let read_disk lock_dir_path =
+let read_disk ~local_packages lock_dir_path =
   let lock_dir = read_disk_unchecked lock_dir_path in
-  check_dependencies lock_dir ~lock_dir_path ~local_packages:Package_name.Set.empty
+  check_dependencies lock_dir ~lock_dir_path ~local_packages
   |> Result.map ~f:(fun () -> lock_dir)
 ;;
 
-let read_disk_exn lock_dir_path = read_disk lock_dir_path |> User_error.ok_exn
+let read_disk_exn ~local_packages lock_dir_path =
+  read_disk ~local_packages lock_dir_path |> User_error.ok_exn
+;;
 
 let transitive_dependency_closure t ~platform start =
   let missing_packages =

@@ -98,30 +98,18 @@ let
     in
     if url != null && hash != null then pkgs.fetchurl { inherit url hash; } else null;
 
-  dependencies =
-    let
-      depsBlock = extractBlock "depends:";
-      extractDepName = line:
-        let m = builtins.match ''.*"([a-zA-Z0-9_-]+)".*'' line;
-        in if m != null then builtins.head m else null;
-      isDepLine = l:
-        l != "" && l != "[" && l != "]"
-        && !(lib.hasInfix "with-test" l)
-        && !(lib.hasInfix "with-doc" l)
-        && !(lib.hasInfix "with-dev-setup" l);
-      isBuildDep = l:
-        lib.hasInfix "{build}" l || lib.hasInfix "{build " l || lib.hasInfix "{build&" l;
-      deps = builtins.partition isBuildDep (builtins.filter isDepLine depsBlock);
-      names = deps: builtins.filter (x: x != null) (map extractDepName deps);
-    in
-    {
-      buildDeps = names deps.right;
-      runtimeDeps = names deps.wrong;
-    };
+  required = line: builtins.match ".*with-(test|doc|dev-setup).*" line == null;
+  buildOnly = line: builtins.match ''.*\{build[} &].*'' line != null;
+  deps = builtins.partition buildOnly (builtins.filter required (extractBlock "depends:"));
+  depNames = lines: builtins.concatMap (line:
+    let match = builtins.match ''.*"([a-zA-Z0-9_-]+)".*'' line; in
+    if match == null then [ ] else match
+  ) lines;
 in
 {
   inherit src patches;
-  inherit (dependencies) buildDeps runtimeDeps;
+  buildDeps = depNames deps.right;
+  runtimeDeps = depNames deps.wrong;
   version = lib.removePrefix "${name}." selected;
   postUnpack = lib.optionalString (subpath != null) ''
     sourceRoot="$sourceRoot"/${lib.escapeShellArg subpath}

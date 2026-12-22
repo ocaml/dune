@@ -15,6 +15,7 @@ val plugin_ext : t -> Filename.Extension.t
 val cm_kind : t -> Cm_kind.t
 val variant : t -> Variant.t
 val to_string : t -> string
+val repr : t Repr.t
 val to_dyn : t -> Dyn.t
 
 module Dict : sig

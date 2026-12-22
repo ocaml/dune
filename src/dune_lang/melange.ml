@@ -22,12 +22,19 @@ module Cm_kind = struct
     | Cmj -> Filename.Extension.cmj
   ;;
 
-  let to_dyn =
-    let open Dyn in
-    function
-    | Cmi -> variant "cmi" []
-    | Cmj -> variant "cmj" []
+  let repr =
+    Repr.variant
+      "cm-kind"
+      [ Repr.case0 "cmi" ~test:(function
+          | Cmi -> true
+          | Cmj -> false)
+      ; Repr.case0 "cmj" ~test:(function
+          | Cmj -> true
+          | Cmi -> false)
+      ]
   ;;
+
+  let to_dyn = Repr.to_dyn repr
 
   module Map = struct
     type 'a t =

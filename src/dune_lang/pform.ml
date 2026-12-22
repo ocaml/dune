@@ -232,53 +232,60 @@ module Artifact = struct
     | Cmt
     | Cmti
 
-  let dyn_of_mod_ =
-    let open Dyn in
-    function
-    | Cm_kind x -> Ocaml.Cm_kind.to_dyn x
-    | Melange (Cm_kind x) -> variant "Melange" [ Melange.Cm_kind.to_dyn x ]
-    | Melange Cmt -> variant "Melange" [ variant "Cmt" [] ]
-    | Melange Cmti -> variant "Melange" [ variant "Cmti" [] ]
-    | Cmt -> variant "Cmt" []
-    | Cmti -> variant "Cmti" []
+  let melange_repr =
+    Repr.variant
+      "melange"
+      [ Repr.case "Cm_kind" Melange.Cm_kind.repr ~proj:(function
+          | (Cm_kind x : melange) -> Some x
+          | Cmt | Cmti -> None)
+      ; Repr.case0 "Cmt" ~test:(function
+          | (Cmt : melange) -> true
+          | Cm_kind _ | Cmti -> false)
+      ; Repr.case0 "Cmti" ~test:(function
+          | (Cmti : melange) -> true
+          | Cm_kind _ | Cmt -> false)
+      ]
+  ;;
+
+  let mod_repr =
+    Repr.variant
+      "mod"
+      [ Repr.case "Cm_kind" Ocaml.Cm_kind.repr ~proj:(function
+          | (Cm_kind x : mod_) -> Some x
+          | Melange _ | Cmt | Cmti -> None)
+      ; Repr.case "Melange" melange_repr ~proj:(function
+          | (Melange x : mod_) -> Some x
+          | Cm_kind _ | Cmt | Cmti -> None)
+      ; Repr.case0 "Cmt" ~test:(function
+          | (Cmt : mod_) -> true
+          | Cm_kind _ | Melange _ | Cmti -> false)
+      ; Repr.case0 "Cmti" ~test:(function
+          | (Cmti : mod_) -> true
+          | Cm_kind _ | Melange _ | Cmt -> false)
+      ]
   ;;
 
   type t =
     | Mod of mod_
     | Lib of Mode.t
 
-  let compare_melange (x : melange) (y : melange) =
-    match x, y with
-    | Cm_kind x, Cm_kind y -> Melange.Cm_kind.compare x y
-    | Cm_kind _, _ -> Lt
-    | _, Cm_kind _ -> Gt
-    | Cmt, Cmt -> Eq
-    | Cmt, _ -> Lt
-    | _, Cmt -> Gt
-    | Cmti, Cmti -> Eq
+  let repr =
+    Repr.variant
+      "artifact"
+      [ Repr.case "Mod" mod_repr ~proj:(function
+          | Mod x -> Some x
+          | Lib _ -> None)
+      ; Repr.case "Lib" Mode.repr ~proj:(function
+          | Lib x -> Some x
+          | Mod _ -> None)
+      ]
   ;;
 
-  let compare_mod x y =
-    match x, y with
-    | Cm_kind x, Cm_kind y -> Ocaml.Cm_kind.compare x y
-    | Cm_kind _, _ -> Lt
-    | _, Cm_kind _ -> Gt
-    | Melange x, Melange y -> compare_melange x y
-    | Melange _, _ -> Lt
-    | _, Melange _ -> Gt
-    | Cmt, Cmt -> Eq
-    | Cmt, _ -> Lt
-    | _, Cmt -> Gt
-    | Cmti, Cmti -> Eq
-  ;;
+  include Repr.Poly (struct
+      type nonrec t = t
 
-  let compare x y =
-    match x, y with
-    | Mod x, Mod y -> compare_mod x y
-    | Mod _, _ -> Lt
-    | _, Mod _ -> Gt
-    | Lib x, Lib y -> Mode.compare x y
-  ;;
+      let repr = repr
+    end)
 
   let ext = function
     | Mod (Cmt | Melange Cmt) -> Filename.Extension.cmt
@@ -306,12 +313,7 @@ module Artifact = struct
         @ List.map ~f:(fun mode -> Lib mode) Mode.all)
   ;;
 
-  let to_dyn a =
-    let open Dyn in
-    match a with
-    | Mod cm_kind -> variant "Mod" [ dyn_of_mod_ cm_kind ]
-    | Lib mode -> variant "Lib" [ Mode.to_dyn mode ]
-  ;;
+  let to_dyn = Repr.to_dyn repr
 end
 
 module Macro = struct
@@ -340,98 +342,86 @@ module Macro = struct
     | Pkg_self
     | Ppx
 
-  let compare x y =
-    match x, y with
-    | Exe, Exe -> Eq
-    | Exe, _ -> Lt
-    | _, Exe -> Gt
-    | Dep, Dep -> Eq
-    | Dep, _ -> Lt
-    | _, Dep -> Gt
-    | Bin, Bin -> Eq
-    | Bin, _ -> Lt
-    | _, Bin -> Gt
-    | Lib { lib_exec; lib_private }, Lib t ->
-      let open Ordering.O in
-      let= () = Bool.compare lib_exec t.lib_exec in
-      Bool.compare lib_private t.lib_private
-    | Lib _, _ -> Lt
-    | _, Lib _ -> Gt
-    | Lib_available, Lib_available -> Eq
-    | Lib_available, _ -> Lt
-    | _, Lib_available -> Gt
-    | Bin_available, Bin_available -> Eq
-    | Bin_available, _ -> Lt
-    | _, Bin_available -> Gt
-    | File_available, File_available -> Eq
-    | File_available, _ -> Lt
-    | _, File_available -> Gt
-    | Version, Version -> Eq
-    | Version, _ -> Lt
-    | _, Version -> Gt
-    | Read, Read -> Eq
-    | Read, _ -> Lt
-    | _, Read -> Gt
-    | Read_strings, Read_strings -> Eq
-    | Read_strings, _ -> Lt
-    | _, Read_strings -> Gt
-    | Read_lines, Read_lines -> Eq
-    | Read_lines, _ -> Lt
-    | _, Read_lines -> Gt
-    | Path_no_dep, Path_no_dep -> Eq
-    | Path_no_dep, _ -> Lt
-    | _, Path_no_dep -> Gt
-    | Ocaml_config, Ocaml_config -> Eq
-    | Ocaml_config, _ -> Lt
-    | _, Ocaml_config -> Gt
-    | Rocq_config, Rocq_config -> Eq
-    | Rocq_config, _ -> Lt
-    | _, Rocq_config -> Gt
-    | Env, Env -> Eq
-    | Env, _ -> Lt
-    | _, Env -> Gt
-    | Melange_emit, Melange_emit -> Eq
-    | Melange_emit, _ -> Lt
-    | _, Melange_emit -> Gt
-    | Pkg, Pkg -> Eq
-    | Pkg, _ -> Lt
-    | _, Pkg -> Gt
-    | Pkg_self, Pkg_self -> Eq
-    | Pkg_self, _ -> Lt
-    | _, Pkg_self -> Gt
-    | Ppx, Ppx -> Eq
-    | Ppx, _ -> Lt
-    | _, Ppx -> Gt
-    | Artifact x, Artifact y -> Artifact.compare x y
+  let repr =
+    let lib_repr =
+      Repr.record
+        "lib"
+        [ Repr.field "lib_exec" Repr.bool ~get:fst
+        ; Repr.field "lib_private" Repr.bool ~get:snd
+        ]
+    in
+    Repr.variant
+      "macro"
+      [ Repr.case0 "Exe" ~test:(function
+          | Exe -> true
+          | _ -> false)
+      ; Repr.case0 "Dep" ~test:(function
+          | Dep -> true
+          | _ -> false)
+      ; Repr.case0 "Bin" ~test:(function
+          | Bin -> true
+          | _ -> false)
+      ; Repr.case "Lib" lib_repr ~proj:(function
+          | Lib { lib_exec; lib_private } -> Some (lib_exec, lib_private)
+          | _ -> None)
+      ; Repr.case0 "Lib_available" ~test:(function
+          | Lib_available -> true
+          | _ -> false)
+      ; Repr.case0 "Bin_available" ~test:(function
+          | Bin_available -> true
+          | _ -> false)
+      ; Repr.case0 "File_available" ~test:(function
+          | File_available -> true
+          | _ -> false)
+      ; Repr.case0 "Version" ~test:(function
+          | Version -> true
+          | _ -> false)
+      ; Repr.case0 "Read" ~test:(function
+          | Read -> true
+          | _ -> false)
+      ; Repr.case0 "Read_strings" ~test:(function
+          | Read_strings -> true
+          | _ -> false)
+      ; Repr.case0 "Read_lines" ~test:(function
+          | Read_lines -> true
+          | _ -> false)
+      ; Repr.case0 "Path_no_dep" ~test:(function
+          | Path_no_dep -> true
+          | _ -> false)
+      ; Repr.case0 "Ocaml_config" ~test:(function
+          | Ocaml_config -> true
+          | _ -> false)
+      ; Repr.case0 "Rocq_config" ~test:(function
+          | Rocq_config -> true
+          | _ -> false)
+      ; Repr.case0 "Env" ~test:(function
+          | Env -> true
+          | _ -> false)
+      ; Repr.case0 "Melange_emit" ~test:(function
+          | Melange_emit -> true
+          | _ -> false)
+      ; Repr.case "Artifact" Artifact.repr ~proj:(function
+          | Artifact x -> Some x
+          | _ -> None)
+      ; Repr.case0 "Pkg" ~test:(function
+          | Pkg -> true
+          | _ -> false)
+      ; Repr.case0 "Pkg_self" ~test:(function
+          | Pkg_self -> true
+          | _ -> false)
+      ; Repr.case0 "Ppx" ~test:(function
+          | Ppx -> true
+          | _ -> false)
+      ]
   ;;
 
-  let to_dyn =
-    let open Dyn in
-    function
-    | Exe -> string "Exe"
-    | Dep -> string "Dep"
-    | Bin -> string "Bin"
-    | Lib { lib_private; lib_exec } ->
-      variant
-        "Lib"
-        [ record [ "lib_exec", bool lib_exec; "lib_private", bool lib_private ] ]
-    | Lib_available -> string "Lib_available"
-    | Bin_available -> string "Bin_available"
-    | File_available -> string "File_available"
-    | Version -> string "Version"
-    | Read -> string "Read"
-    | Read_strings -> string "Read_strings"
-    | Read_lines -> string "Read_lines"
-    | Path_no_dep -> string "Path_no_dep"
-    | Ocaml_config -> string "Ocaml_config"
-    | Rocq_config -> string "Rocq_config"
-    | Env -> string "Env"
-    | Melange_emit -> string "Melange_emit"
-    | Artifact ext -> variant "Artifact" [ Artifact.to_dyn ext ]
-    | Pkg -> variant "Pkg" []
-    | Pkg_self -> variant "Pkg_self" []
-    | Ppx -> string "Ppx"
-  ;;
+  include Repr.Poly (struct
+      type nonrec t = t
+
+      let repr = repr
+    end)
+
+  let to_dyn = Repr.to_dyn repr
 
   let encode = function
     | Exe -> Ok "exe"

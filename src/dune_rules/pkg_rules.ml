@@ -1036,26 +1036,26 @@ module Action_expander = struct
           if Package.Name.Map.mem acc name
           then acc
           else (
-            let version =
-              match Package.Name.Map.find ws_pkgs name with
-              | Some p ->
+            match Package.Name.Map.find ws_pkgs name with
+            | None -> acc
+            | Some p ->
+              let version =
                 Option.value (Package.version p) ~default:Pkg_info.default_version
-              | None -> Pkg_info.default_version
-            in
-            let vars =
-              Pkg_info.variables
-                { Pkg_info.name
-                ; version
-                ; dev = true
-                ; avoid = false
-                ; source = None
-                ; extra_sources = []
-                }
-            in
-            let paths =
-              Paths.of_prefix name ~prefix:layout_root ~relative:Path.relative
-            in
-            Package.Name.Map.add_exn acc name (vars, paths)))
+              in
+              let vars =
+                Pkg_info.variables
+                  { Pkg_info.name
+                  ; version
+                  ; dev = true
+                  ; avoid = false
+                  ; source = None
+                  ; extra_sources = []
+                  }
+              in
+              let paths =
+                Paths.of_prefix name ~prefix:layout_root ~relative:Path.relative
+              in
+              Package.Name.Map.add_exn acc name (vars, paths)))
     ;;
 
     let workspace_binaries init ctx workspace_deps =
@@ -1261,7 +1261,18 @@ module DB = struct
                       | Some dep_pkg ->
                         let (_ : entry) = compute_entry dep_pkg ~seen_set ~seen_list in
                         has_dune_dep, { dep_pkg; dep_loc } :: acc, ws_deps
-                      | None -> has_dune_dep, acc, Package.Name.Set.add ws_deps name))
+                      | None ->
+                        if Dune_pkg.Lock_dir.Packages.mem lock_dir.packages name
+                        then
+                          User_error.raise
+                            ~loc:dep_loc
+                            [ Pp.textf
+                                "Package %S depends on %S, which is not enabled on the \
+                                 current platform."
+                                (Package.Name.to_string pkg.info.name)
+                                (Package.Name.to_string name)
+                            ]
+                        else has_dune_dep, acc, Package.Name.Set.add ws_deps name))
           in
           { pkg; deps; workspace_deps; has_dune_dep })
       in

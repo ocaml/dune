@@ -767,8 +767,8 @@ struct
     let module Builder = V.Builder in
     let t : unit Builder.t = Builder.create () in
     List.iter Procedures.Builtin.declared_by_client ~f:(function
-      | Procedures.Builtin.Request { decl; _ } -> Builder.declare_request t decl
-      | Procedures.Builtin.Notification { decl; _ } -> Builder.declare_notification t decl);
+      | Procedures.Builtin.Request decl -> Builder.declare_request t decl
+      | Procedures.Builtin.Notification decl -> Builder.declare_notification t decl);
     Builder.implement_notification t Procedures.Server_side.abort (fun () ->
       handler.abort);
     Builder.implement_notification t Procedures.Server_side.log (fun () -> handler.log);

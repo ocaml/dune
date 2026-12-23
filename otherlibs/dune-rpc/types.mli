@@ -27,6 +27,7 @@ module Method : sig
   module Name : sig
     type t
 
+    val repr : t Stdune.Repr.t
     val to_dyn : t -> Dyn.t
     val of_string : string -> t
     val to_string : t -> string

@@ -216,22 +216,22 @@ module Public = struct
 end
 
 module Server_side = struct
-  let notification name =
+  let abort_method = Method.Name.of_string "notify/abort"
+
+  let notification method_ =
     let generation = Decl.Notification.make_current_gen ~conv:Message.sexp ~version:1 in
-    Decl.Notification.make
-      ~method_:(Method.Name.of_string ("notify/" ^ name))
-      ~generations:[ generation ]
+    Decl.Notification.make ~method_ ~generations:[ generation ]
   ;;
 
-  let abort = notification "abort"
-  let log = notification "log"
+  let abort = notification abort_method
+  let log = notification (Method.Name.of_string "notify/log")
 end
 
 module Poll = struct
   let cancel_gen = Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1
 
   module Name = struct
-    include String
+    type t = string
 
     let make s = s
   end
@@ -239,7 +239,6 @@ module Poll = struct
   type 'a t =
     { poll : (Id.t, 'a option) Decl.request
     ; cancel : Id.t Decl.notification
-    ; name : Name.t
     }
 
   let make name generations =
@@ -251,12 +250,11 @@ module Poll = struct
         ~method_:(Method.Name.of_string ("cancel-poll/" ^ name))
         ~generations:[ cancel_gen ]
     in
-    { poll; cancel; name }
+    { poll; cancel }
   ;;
 
-  let poll t = t.poll
-  let cancel t = t.cancel
-  let name t = t.name
+  let poll { poll; _ } = poll
+  let cancel { cancel; _ } = cancel
 
   module Progress = struct
     let name = "progress"
@@ -334,57 +332,44 @@ end
 
 module Builtin = struct
   type t =
-    | Request :
-        { decl : ('req, 'resp) Decl.Request.t
-        ; declare_with_client : bool
-        }
-        -> t
-    | Notification :
-        { decl : 'payload Decl.Notification.t
-        ; declare_with_client : bool
-        }
-        -> t
+    | Request : ('req, 'resp) Decl.Request.t -> t
+    | Notification : 'payload Decl.Notification.t -> t
 
-  let request ?(declare_with_client = true) decl = Request { decl; declare_with_client }
-
-  let notification ?(declare_with_client = true) decl =
-    Notification { decl; declare_with_client }
-  ;;
-
-  let all =
-    [ request Public.ping
-    ; request Public.diagnostics
-    ; notification Public.shutdown
-    ; request Public.format
-    ; request Public.flush_file_watcher
-    ; request Public.format_dune_file
-    ; request Public.promote
-    ; request Public.promote_many
-    ; request Public.pending_promotions
-    ; request Public.build_dir
-    ; request Public.runtest
-    ; request Public.server_info
-    ; request Public.get_concurrency
-    ; request Public.set_concurrency
-    ; request Public.build
-    ; notification Public.cancel_request
-    ; request Public.job_output
-    ; request Public.Action_plugin.initialize
-    ; request Public.Action_plugin.build_deps
-    ; notification ~declare_with_client:false Server_side.abort
-    ; notification ~declare_with_client:false Server_side.log
-    ; request (Poll.poll Poll.running_jobs)
-    ; request (Poll.poll Poll.diagnostic)
-    ; request (Poll.poll Poll.progress)
-    ; notification (Poll.cancel Poll.running_jobs)
-    ; notification (Poll.cancel Poll.diagnostic)
-    ; notification (Poll.cancel Poll.progress)
+  let client_public =
+    [ Request Public.ping
+    ; Request Public.diagnostics
+    ; Notification Public.shutdown
+    ; Request Public.format
+    ; Request Public.flush_file_watcher
+    ; Request Public.format_dune_file
+    ; Request Public.promote
+    ; Request Public.promote_many
+    ; Request Public.pending_promotions
+    ; Request Public.build_dir
+    ; Request Public.runtest
+    ; Request Public.server_info
+    ; Request Public.get_concurrency
+    ; Request Public.set_concurrency
+    ; Request Public.build
+    ; Notification Public.cancel_request
+    ; Request Public.job_output
+    ; Request Public.Action_plugin.initialize
+    ; Request Public.Action_plugin.build_deps
     ]
   ;;
 
-  let declared_by_client =
-    List.filter all ~f:(function
-        | Request { declare_with_client; _ } | Notification { declare_with_client; _ } ->
-        declare_with_client)
+  let server_side = [ Notification Server_side.abort; Notification Server_side.log ]
+
+  let client_polls =
+    [ Request (Poll.poll Poll.running_jobs)
+    ; Request (Poll.poll Poll.diagnostic)
+    ; Request (Poll.poll Poll.progress)
+    ; Notification (Poll.cancel Poll.running_jobs)
+    ; Notification (Poll.cancel Poll.diagnostic)
+    ; Notification (Poll.cancel Poll.progress)
+    ]
   ;;
+
+  let all = client_public @ server_side @ client_polls
+  let declared_by_client = client_public @ client_polls
 end

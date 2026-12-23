@@ -143,6 +143,7 @@ module Spec = struct
         version_preference
         repos
         ~pins
+        ~preferred_versions:Package.Name.Map.empty
         ~local_packages:packages
         ~constraints
         ~selected_depopts

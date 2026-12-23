@@ -20,8 +20,8 @@ module Priority = struct
      fed to the solver. Any change to package selection should be reflected in
      this priority rather than implemented in an ad-hoc manner *)
   type t =
-    { (* We prefer packages with [avoid-version: false] *)
-      avoid : bool
+    { preferred : bool
+    ; avoid : bool
     ; version : OpamPackage.Version.t
     }
 
@@ -33,21 +33,23 @@ module Priority = struct
       | Newest -> ord y x
   ;;
 
-  let compare pref t { avoid; version } =
-    Tuple.T2.compare
+  let compare pref t { preferred; avoid; version } =
+    Tuple.T3.compare
+      Bool.compare
       Bool.compare
       (compare_version pref)
-      (t.avoid, t.version)
-      (avoid, version)
+      (not t.preferred, t.avoid, t.version)
+      (not preferred, avoid, version)
   ;;
 
-  let make (package : OpamFile.OPAM.t) =
+  let make ~preferred (package : OpamFile.OPAM.t) =
     let avoid = List.mem package.flags Pkgflag_AvoidVersion ~equal:Poly.equal in
     let version = OpamFile.OPAM.package package |> OpamPackage.version in
-    { version; avoid }
+    let preferred = Option.equal OpamPackage.Version.equal preferred (Some version) in
+    { preferred; version; avoid }
   ;;
 
-  let allowed version = { avoid = false; version }
+  let allowed version = { preferred = false; avoid = false; version }
 end
 
 module Context = struct
@@ -89,6 +91,7 @@ module Context = struct
     { repos : Opam_repo.t list
     ; version_preference : Version_preference.t
     ; pinned_packages : Resolved_package.t Package_name.Map.t
+    ; preferred_versions : Package_version.t Package_name.Map.t
     ; local_packages : local_package Package_name.Map.t Lazy.t
     ; local_constraints : (Package_name.t, local_package list) Table.t Lazy.t
     ; solver_env : Solver_env.t
@@ -108,6 +111,7 @@ module Context = struct
 
   let create
         ~pinned_packages
+        ~preferred_versions
         ~solver_env
         ~platforms
         ~repos
@@ -153,6 +157,7 @@ module Context = struct
     ; version_preference
     ; local_packages
     ; pinned_packages
+    ; preferred_versions
     ; solver_env =
         Solver_env.add_sentinel_values_for_unset_platform_vars solver_env
         (* The platform envs don't need sentinel values - they only contain
@@ -348,15 +353,17 @@ module Context = struct
         not (refuted_on_all_platforms t package))
     in
     let+ resolved = Opam_repo.load_all_versions_by_keys versions in
-    Table.add_exn
-      t.expanded_packages
-      (Package_name.of_opam_package_name name)
-      (OpamPackage.Version.Map.cardinal resolved);
+    let key = Package_name.of_opam_package_name name in
+    Table.add_exn t.expanded_packages key (OpamPackage.Version.Map.cardinal resolved);
+    let preferred =
+      Package_name.Map.find t.preferred_versions key
+      |> Option.map ~f:Package_version.to_opam_package_version
+    in
     let unfiltered =
       OpamPackage.Version.Map.values resolved
       |> List.map ~f:(fun resolved_package ->
         let opam = Resolved_package.opam_file resolved_package in
-        { priority = Priority.make opam; opam; origin = Repository })
+        { priority = Priority.make ~preferred opam; opam; origin = Repository })
       |> List.sort ~compare:(fun x y ->
         Priority.compare t.version_preference x.priority y.priority)
     in
@@ -768,7 +775,7 @@ module Solver = struct
           match Context.rejection_for_platform context ~platform candidate with
           | Some _ -> None
           | None ->
-            let { Priority.version; avoid } = priority in
+            let { Priority.version; avoid; _ } = priority in
             let pkg = OpamPackage.create name version in
             (* Note: we ignore depopts here: see opam/doc/design/depopts-and-features *)
             let requires =
@@ -2268,6 +2275,7 @@ let solve_lock_dir
       repos
       ~local_packages
       ~pins:pinned_packages
+      ~preferred_versions
       ~constraints
       ~selected_depopts
       ~portable_lock_dir
@@ -2322,6 +2330,7 @@ let solve_lock_dir
          in
          Context.create
            ~pinned_packages
+           ~preferred_versions
            ~solver_env
            ~platforms
            ~repos

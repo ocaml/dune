@@ -70,6 +70,14 @@ Only declared groups and builtin tools can be installed:
   $ dune exec baz
   hello from baz
 
+The project does not use package management. Nothing was built among the
+default context's packages, and no project lock directory was created:
+
+  $ test -e _build/_private/default/.pkg
+  [1]
+  $ test -e dune.lock
+  [1]
+
 A group that is not locked is not built by `dune exec`:
 
   $ make_mock_dev_tool_package qux qux "hello from qux"
@@ -81,6 +89,23 @@ A group that is not locked is not built by `dune exec`:
   $ dune exec qux
   Error: Program 'qux' not found!
   [1]
+
+If a program of that name is in PATH, it is the one that runs, with no hint to
+install the group. See #16190.
+
+  $ mkdir path
+  $ printf '#!/bin/sh\necho hello from PATH\n' > path/qux
+  $ chmod +x path/qux
+  $ PATH=$PWD/path:$PATH dune exec qux
+  hello from PATH
+
+Once the group is installed, its qux wins:
+
+  $ dune tools install qux
+  Solution for _build/.dev-tools.locks/qux:
+  - qux.0.0.1
+  $ PATH=$PWD/path:$PATH dune exec qux
+  hello from qux
 
 A binary provided by several installed groups is ambiguous:
 

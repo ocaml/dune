@@ -50,13 +50,15 @@ val bin_paths_for_packages
     of the lock directory of [context]. *)
 val compiler_bin_paths : Context_name.t -> Path.t list Memo.t
 
-(** [tool_binaries name ~packages] are the binaries installed by [packages] in
-    the lock directory of the tool [name], not by their dependencies. Computing
-    them builds the packages. *)
-val tool_binaries
-  :  Dune_pkg.Tool_name.t
-  -> packages:Package.Name.t list
-  -> Path.t Filename.Map.t Memo.t
+(** Installation targets of the tools selected on this platform. *)
+val tool_group_target_dirs : Workspace.Tool_group.t -> Path.t list Memo.t
+
+(** Look up a binary installed by a tool in the group. For inheriting groups,
+    include the environment of the tools and their dependencies. *)
+val find_tool_binary
+  :  Workspace.Tool_group.t
+  -> Filename.t
+  -> (Path.t * Env.t) option Memo.t
 
 val exported_env : Context_name.t -> Env.t Memo.t
 val project_ocamlpath : Context_name.t -> Path.t list Memo.t

@@ -7,6 +7,10 @@ val get_with_path : Context_name.t -> (Path.t * t, User_message.t) result Memo.t
 val get : Context_name.t -> (t, User_message.t) result Memo.t
 val get_exn : Context_name.t -> t Memo.t
 
+val tool_parent
+  :  Dune_pkg.Tool_name.t
+  -> (Context_name.t * t * Package.Name.t list * Loc.t) option Memo.t
+
 (** The lock dir of the tool with the given name. User error if it is a tool
     group whose lock dir is not in sync with the group. *)
 val of_tool : Dune_pkg.Tool_name.t -> t Memo.t
@@ -32,6 +36,11 @@ val tool_groups : unit -> Workspace.Tool_group.t list Memo.t
 val dev_tool_group : Dune_pkg.Dev_tool.t -> Workspace.Tool_group.t Memo.t
 
 val lock_dir_active : Context_name.t -> bool Memo.t
+
+(** Load the lock directory of the context a tool group inherits from. Fails
+    with an error for the user if that context has no package management. *)
+val parent_lock_dir : Workspace.Tool_group.t -> context:Context_name.t -> t Memo.t
+
 val get_path : Context_name.t -> Path.t option Memo.t
 val context : Build_context.t
 

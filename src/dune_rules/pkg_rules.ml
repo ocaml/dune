@@ -1076,6 +1076,121 @@ module Action_expander = struct
   ;;
 end
 
+let rec scan_contents p =
+  let module P = Path.Build in
+  let dir_contents =
+    match Readdir.read_directory_with_kinds (P.to_string p) with
+    | Error (Unix.ENOENT, _, _) ->
+      (* Directory doesn't exist - package has no extra files *)
+      []
+    | Ok dir_contents -> dir_contents
+    | Error e ->
+      Code_error.raise
+        "Failure to enumerate files"
+        [ "error", Unix_error.Detailed.to_dyn e ]
+  in
+  List.fold_left
+    dir_contents
+    ~init:(P.Set.empty, P.Set.empty)
+    ~f:(fun (files, empty_directories) (file_name, file_kind) ->
+      let p = P.relative_fname p file_name in
+      match (file_kind : Unix.file_kind) with
+      | S_REG -> P.Set.add files p, empty_directories
+      | S_DIR ->
+        let recursive_files, recursive_empty_dir = scan_contents p in
+        (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
+         | true, true ->
+           recursive_files, P.Set.union empty_directories recursive_empty_dir
+         | true, false -> files, P.Set.union empty_directories recursive_empty_dir
+         | false, _ -> P.Set.union files recursive_files, empty_directories)
+      | otherwise ->
+        Code_error.raise
+          "Unsupported directory content"
+          [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
+;;
+
+let rec scan_external dir =
+  Fs_memo.dir_contents (Path.Outside_build_dir.External dir)
+  >>= function
+  | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
+  | Error e ->
+    Code_error.raise
+      "Failure to enumerate files"
+      [ "error", Unix_error.Detailed.to_dyn e ]
+  | Ok entries ->
+    Fs_memo.Dir_contents.to_list entries
+    |> Memo.map_reduce
+         ~empty:Path.Set.empty
+         ~combine:Path.Set.union
+         ~f:(fun (fn, (kind : File_kind.t)) ->
+           let p = Path.External.relative_fname dir fn in
+           match kind with
+           | S_REG -> Memo.return (Path.Set.singleton (Path.external_ p))
+           | S_DIR -> scan_external p
+           | otherwise ->
+             Code_error.raise
+               "Unsupported directory content"
+               [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
+;;
+
+let files (path : Path.t) =
+  match path with
+  | In_source_tree src_dir ->
+    let prefix =
+      Path.build (Path.Build.append_source Lock_dir.context.build_dir src_dir)
+    in
+    let+ _, files = Source_deps.files prefix in
+    (prefix, files), Dep.Set.of_files_set files
+  | External ext_dir ->
+    let+ files = scan_external ext_dir in
+    (Path.external_ ext_dir, files), Dep.Set.of_files_set files
+  | In_build_dir build_dir ->
+    let files, empty_directories = scan_contents build_dir in
+    let to_path_set set =
+      Path.Build.Set.fold
+        set
+        ~f:(fun e acc -> Path.Set.add acc (Path.build e))
+        ~init:Path.Set.empty
+    in
+    let files = to_path_set files in
+    let empty_directories = to_path_set empty_directories in
+    Memo.return
+      ((Path.build build_dir, files), Dep.Set.of_source_files ~files ~empty_directories)
+;;
+
+(* The extra files of a package in a lock directory: for each file, its path
+   relative to [files_dir] and a digest of its contents. We keep a digest so
+   that the result, which is cached, does not hold the contents of every file.
+   The files are read one by one because a lock directory can be in the build
+   directory, where there is no function to digest a whole directory. *)
+let extra_files files_dir =
+  let* (prefix, paths), (_ : Dep.Set.t) = files files_dir in
+  Path.Set.to_list paths
+  |> Memo.parallel_map ~f:(fun path ->
+    let+ contents = Build_system.read_file path in
+    Path.drop_prefix_exn path ~prefix, Digest.string contents)
+;;
+
+(* The packages locked by both lock directories whose extra files differ. *)
+let different_extra_files mine ~platform ~parent =
+  let files_dirs (lock_dir_path, lock_dir) =
+    let versioned = Dune_pkg.Lock_dir.uses_versioned_paths lock_dir in
+    Dune_pkg.Lock_dir.packages_on_platform lock_dir ~platform
+    |> Package.Name.Map.map ~f:(fun (pkg : Lock_dir.Pkg.t) ->
+      let version = Option.some_if versioned pkg.info.version in
+      Dune_pkg.Lock_dir.Pkg.files_dir pkg.info.name version ~lock_dir:lock_dir_path)
+  in
+  let* theirs = Package_universe.lock_dir_with_path parent >>| files_dirs in
+  Package.Name.Map.merge (files_dirs mine) theirs ~f:(fun _ a b -> Option.both a b)
+  |> Package.Name.Map.to_list
+  |> Memo.List.filter_map ~f:(fun (name, (a, b)) ->
+    let+ a = extra_files a
+    and+ b = extra_files b in
+    let same = List.equal (Tuple.T2.equal Path.Local.equal Digest.equal) a b in
+    Option.some_if (not same) name)
+  >>| Package.Name.Set.of_list
+;;
+
 module DB = struct
   let default_system_provided = Package.Name.Set.singleton Dune_pkg.Dune_dep.name
 
@@ -1091,9 +1206,20 @@ module DB = struct
       { pkg : Pkg.t
       ; deps : dep list
       ; has_dune_dep : bool
+      ; parent : Context_name.t option
       }
 
-    let of_lock_dir (lock_dir : Dune_pkg.Lock_dir.t) ~platform ~system_provided =
+    let of_lock_dir
+          (lock_dir : Dune_pkg.Lock_dir.t)
+          ~platform
+          ~system_provided
+          ~parent
+          ~different_extra_files
+      =
+      let candidates =
+        Option.map parent ~f:(fun (ctx, lock, _, _) ->
+          ctx, Dune_pkg.Lock_dir.packages_on_platform lock ~platform)
+      in
       let pkgs_by_name = Dune_pkg.Lock_dir.packages_on_platform lock_dir ~platform in
       let cache = Package.Name.Table.create 10 in
       let rec compute_entry (pkg : Pkg.t) ~seen_set ~seen_list =
@@ -1133,11 +1259,37 @@ module DB = struct
                      let (_ : entry) = compute_entry dep_pkg ~seen_set ~seen_list in
                      has_dune_dep, { dep_pkg; dep_loc } :: acc)
           in
-          { pkg; deps; has_dune_dep })
+          let parent =
+            let open Option.O in
+            let* ctx, pkgs = candidates in
+            let* other = Package.Name.Map.find pkgs name in
+            Option.some_if
+              (Pkg.equal_on_platform ~platform pkg other
+               && (not (Package.Name.Set.mem different_extra_files name))
+               && List.for_all deps ~f:(fun { dep_pkg; _ } ->
+                 Option.is_some
+                   (Package.Name.Table.find_exn cache dep_pkg.info.name).parent))
+              ctx
+          in
+          { pkg; deps; has_dune_dep; parent })
       in
-      Package.Name.Map.map
-        pkgs_by_name
-        ~f:(compute_entry ~seen_set:Package.Name.Set.empty ~seen_list:[])
+      let entries =
+        Package.Name.Map.map
+          pkgs_by_name
+          ~f:(compute_entry ~seen_set:Package.Name.Set.empty ~seen_list:[])
+      in
+      Option.iter parent ~f:(fun (_, _, required, loc) ->
+        List.iter required ~f:(fun name ->
+          match Package.Name.Map.find entries name with
+          | Some { parent = Some _; _ } -> ()
+          | _ ->
+            User_error.raise
+              ~loc
+              [ Pp.textf
+                  "Cannot reuse the required build of %s"
+                  (Package.Name.to_string name)
+              ]));
+      entries
     ;;
 
     type t = entry Package.Name.Map.t
@@ -1173,12 +1325,28 @@ module DB = struct
                     "invalid context"
                     [ "context", Context_name.to_dyn ctx ])
            in
-           let+ lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
-           and+ platform = Lock_dir.Sys_vars.solver_env in
+           let* lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
+           and* platform = Lock_dir.Sys_vars.solver_env
+           and* parent =
+             match universe with
+             | Tool name -> Lock_dir.tool_parent name
+             | Dependencies _ -> Memo.return None
+           in
+           let+ different_extra_files =
+             match parent with
+             | None -> Memo.return Package.Name.Set.empty
+             | Some (ctx, _, _, _) ->
+               different_extra_files
+                 (lock_dir_path, lock_dir)
+                 ~platform
+                 ~parent:(Dependencies ctx)
+           in
            let pkg_table =
              Pkg_table.of_lock_dir
                lock_dir
                ~platform
+               ~parent
+               ~different_extra_files
                ~system_provided:default_system_provided
            in
            let uses_versioned_paths = Dune_pkg.Lock_dir.uses_versioned_paths lock_dir in
@@ -1232,8 +1400,14 @@ end = struct
     let { DB.pkg_table; lock_dir_path; uses_versioned_paths; platform; _ } = db in
     match Package.Name.Map.find pkg_table package with
     | None -> Memo.return None
+    | Some { parent = Some ctx; _ } ->
+      let universe = Package_universe.Dependencies ctx in
+      let* db = DB.get universe in
+      let+ pkg = resolve db Loc.none package universe in
+      Some pkg
     | Some
-        { pkg =
+        { parent = None
+        ; pkg =
             { Lock_dir.Pkg.build_command
             ; install_command
             ; depends = _
@@ -1826,88 +2000,6 @@ let source_rules (paths : Path.Build.t Paths.t) (info : Pkg_info.t) =
   source_deps, Memo.parallel_iter copy_rules ~f:(fun (loc, copy) -> rule ~loc copy)
 ;;
 
-let rec scan_contents p =
-  let module P = Path.Build in
-  let dir_contents =
-    match Readdir.read_directory_with_kinds (P.to_string p) with
-    | Error (Unix.ENOENT, _, _) ->
-      (* Directory doesn't exist - package has no extra files *)
-      []
-    | Ok dir_contents -> dir_contents
-    | Error e ->
-      Code_error.raise
-        "Failure to enumerate files"
-        [ "error", Unix_error.Detailed.to_dyn e ]
-  in
-  List.fold_left
-    dir_contents
-    ~init:(P.Set.empty, P.Set.empty)
-    ~f:(fun (files, empty_directories) (file_name, file_kind) ->
-      let p = P.relative_fname p file_name in
-      match (file_kind : Unix.file_kind) with
-      | S_REG -> P.Set.add files p, empty_directories
-      | S_DIR ->
-        let recursive_files, recursive_empty_dir = scan_contents p in
-        (match P.Set.is_empty recursive_files, P.Set.is_empty recursive_empty_dir with
-         | true, true ->
-           recursive_files, P.Set.union empty_directories recursive_empty_dir
-         | true, false -> files, P.Set.union empty_directories recursive_empty_dir
-         | false, _ -> P.Set.union files recursive_files, empty_directories)
-      | otherwise ->
-        Code_error.raise
-          "Unsupported directory content"
-          [ "path", P.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
-;;
-
-let rec scan_external dir =
-  Fs_memo.dir_contents (Path.Outside_build_dir.External dir)
-  >>= function
-  | Error (ENOENT, _, _) -> Memo.return Path.Set.empty
-  | Error e ->
-    Code_error.raise
-      "Failure to enumerate files"
-      [ "error", Unix_error.Detailed.to_dyn e ]
-  | Ok entries ->
-    Fs_memo.Dir_contents.to_list entries
-    |> Memo.map_reduce
-         ~empty:Path.Set.empty
-         ~combine:Path.Set.union
-         ~f:(fun (fn, (kind : File_kind.t)) ->
-           let p = Path.External.relative_fname dir fn in
-           match kind with
-           | S_REG -> Memo.return (Path.Set.singleton (Path.external_ p))
-           | S_DIR -> scan_external p
-           | otherwise ->
-             Code_error.raise
-               "Unsupported directory content"
-               [ "path", Path.External.to_dyn p; "file_kind", File_kind.to_dyn otherwise ])
-;;
-
-let files (path : Path.t) =
-  match path with
-  | In_source_tree src_dir ->
-    let prefix =
-      Path.build (Path.Build.append_source Lock_dir.context.build_dir src_dir)
-    in
-    let+ _, files = Source_deps.files prefix in
-    (prefix, files), Dep.Set.of_files_set files
-  | External ext_dir ->
-    let+ files = scan_external ext_dir in
-    (Path.external_ ext_dir, files), Dep.Set.of_files_set files
-  | In_build_dir build_dir ->
-    let files, empty_directories = scan_contents build_dir in
-    let to_path_set set =
-      Path.Build.Set.fold
-        set
-        ~f:(fun e acc -> Path.Set.add acc (Path.build e))
-        ~init:Path.Set.empty
-    in
-    let files = to_path_set files in
-    let empty_directories = to_path_set empty_directories in
-    Memo.return
-      ((Path.build build_dir, files), Dep.Set.of_source_files ~files ~empty_directories)
-;;
-
 module Prepare_source = struct
   module A = Action_ext.Make (struct
       type ('path, 'target) t = 'path
@@ -2212,7 +2304,11 @@ let setup_rules ~components ~dir ctx =
     in
     let package_universe = Package_universe.Tool tool_name in
     let* db = DB.get package_universe in
-    setup_package_rules db ~package_universe (Package.Name.Map.keys db.pkg_table)
+    let owned =
+      Package.Name.Map.filter db.pkg_table ~f:(fun (entry : DB.Pkg_table.entry) ->
+        Option.is_none entry.parent)
+    in
+    setup_package_rules db ~package_universe (Package.Name.Map.keys owned)
   | true, [ ".dev-tool" ] -> Gen_rules.make_empty ~dir Subdir_set.all |> Memo.return
   | _, [ ".pkg" ] ->
     (* Only generate pkg rules if there is a lock dir for that context *)
@@ -2336,15 +2432,31 @@ let which ~packages context program =
   Filename.Map.find binaries program
 ;;
 
-let tool_binaries name ~packages =
-  let universe = Package_universe.Tool name in
+let tool_packages group =
+  let universe = Package_universe.Tool (Workspace.Tool_group.name group) in
+  let* packages = Lock_dir.tool_group_tools group in
   let* db = DB.get universe in
-  let+ { binaries; dep_info = _ } =
-    Memo.parallel_map packages ~f:(fun package ->
-      Resolve.resolve db Loc.none package universe)
-    >>= Action_expander.Artifacts_and_deps.of_closure
-  in
-  binaries
+  Memo.parallel_map packages ~f:(fun package ->
+    Resolve.resolve db group.loc package universe)
+;;
+
+let tool_group_target_dirs group =
+  let+ tools = tool_packages group in
+  List.map tools ~f:(fun (pkg : Pkg.t) -> pkg.paths.target_dir)
+;;
+
+let find_tool_binary group prog =
+  let* tools = tool_packages group in
+  let+ { binaries; dep_info = _ } = Action_expander.Artifacts_and_deps.of_closure tools in
+  Filename.Map.find binaries prog
+  |> Option.map ~f:(fun path ->
+    let env =
+      match group.lock_dir with
+      | Lock_dir _ -> Env.empty
+      | Inherit _ ->
+        Pkg.top_closure tools |> Pkg.build_env_of_deps |> Value_list_env.to_env
+    in
+    path, env)
 ;;
 
 let ocamlpath universe =

@@ -8,6 +8,7 @@ val solve
   -> dune_version:Dune_lang.Syntax.Version.t
   -> local_packages:Dune_pkg.Local_package.t Package_name.Map.t
   -> project_pins:Dune_pkg.Pin.DB.t
+  -> preferred_versions:Package_version.t Package_name.Map.t
   -> solver_env_from_current_system:Dune_pkg.Solver_env.Variables.t
   -> version_preference:Dune_pkg.Version_preference.t option
   -> lock_dirs:Workspace.Lock_dir.t list (** The lock directories to solve. *)

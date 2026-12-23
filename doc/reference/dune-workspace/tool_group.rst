@@ -53,6 +53,13 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
       context and use the versions it locked for the ``shared_packages``. The
       tools are only usable from that context.
 
+      A package that is the same in the group and in the context, with the
+      same dependencies, is built once: the group uses the context's build.
+      The compiler and the ``shared_packages`` must be reused this way; it is
+      an error if they cannot be.
+
+      After the context's lock directory changes, install the group again.
+
       .. describe:: (context <name>)
 
          Required. The :doc:`context` whose lock directory the tools are

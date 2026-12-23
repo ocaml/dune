@@ -94,6 +94,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Must run before anything else touches the tree.
+      - name: Ensure no files with CRLF line endings are committed
+        if: matrix.name == 'Format'
+        run: git diff --exit-code
       - uses: ./.github/actions/nix-shell
       - run: ${{ matrix.run }}
       - uses: ./.github/actions/upload-trace
@@ -127,13 +131,6 @@ jobs:
       - run: ${{ matrix.run }}
       - uses: ./.github/actions/upload-trace
         if: ${{ !cancelled() }}
-
-  diff-on-checkout:
-    name: Ensure no files with CRLF line endings are committed to the repo
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: git diff --exit-code
 
   build:
     name: Build (opam)

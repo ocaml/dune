@@ -177,7 +177,19 @@ module With_instrumentation = struct
       ]
   ;;
 
-  let equal (x : t) (y : t) = Poly.equal x y
+  let equal x y =
+    match x, y with
+    | Ordinary (loc1, lib1), Ordinary (loc2, lib2) ->
+      Loc.equal loc1 loc2 && Lib_name.equal lib1 lib2
+    | ( Instrumentation_backend { libname = loc1, lib1; deps = deps1; flags = flags1 }
+      , Instrumentation_backend { libname = loc2, lib2; deps = deps2; flags = flags2 } )
+      ->
+      Loc.equal loc1 loc2
+      && Lib_name.equal lib1 lib2
+      && List.equal Dep_conf.equal deps1 deps2
+      && List.equal String_with_vars.equal flags1 flags2
+    | (Ordinary _ | Instrumentation_backend _), _ -> false
+  ;;
 end
 
 let decode =

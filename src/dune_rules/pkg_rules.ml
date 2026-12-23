@@ -1557,13 +1557,16 @@ module Install_action = struct
       | true, _ ->
         let dst = prepare_copy ~install_file ~target_dir entry in
         (let src =
-           match Path.to_string src |> Unix.readlink with
-           | exception Unix.Unix_error (_, _, _) -> src
-           | link ->
-             Path.external_
-               (let base = Path.parent_exn src in
-                Filename.concat (Path.to_absolute_filename base) link
-                |> Path.External.of_string)
+           match Fpath.follow_symlink (Path.to_string src) with
+           | Error Not_a_symlink -> src
+           | Ok resolved -> Path.of_filename_relative_to_initial_cwd resolved
+           | Error Max_depth_exceeded ->
+             User_error.raise
+               [ Pp.textf
+                   "Unable to resolve symlink %s: too many levels of symbolic links"
+                   (Path.to_string src)
+               ]
+           | Error (Unix_error e) -> Unix_error.Detailed.raise e
          in
          Io.portable_hardlink ~overwrite:true ~src ~dst);
         maybe_set_executable entry.section dst;

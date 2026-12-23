@@ -10,15 +10,8 @@ symlinks and multi-hop relative symlinks without failing with ENOENT.
   > EOF
 
   $ build_pkg foo 2>&1 | censor
-  Error: Sandbox creation error: cannot resolve symbolic link
-  "$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/foo/source/$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/foo/source/sub/real".
-  Reason:
-  readlink($PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/foo/source/$PWD/_build/.sandbox/$DIGEST/_private/default/.pkg/foo/source/sub/real): No such file or directory
-  -> required by _build/_private/default/.pkg/foo/target
-  [1]
+  
   $ cat _build/_private/default/.pkg/foo/target/share/foo/abs_link
-  cat: _build/_private/default/.pkg/foo/target/share/foo/abs_link: No such file or directory
-  [1]
+  real-content
   $ cat _build/_private/default/.pkg/foo/target/share/foo/link1
-  cat: _build/_private/default/.pkg/foo/target/share/foo/link1: No such file or directory
-  [1]
+  real-content

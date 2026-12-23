@@ -23,6 +23,7 @@ on:
 %%PR%%cache-mode: read
 
 concurrency:
+%%PR%%  # Keep in sync with cancel-closed-pr.yml.
   group: "${{ github.workflow }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
 %%PR%%  cancel-in-progress: true
 %%MAIN%%  cancel-in-progress: false

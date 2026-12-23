@@ -52,6 +52,7 @@ let gen_rules_for_context cctx compile_info ~loc =
       in
       let* results =
         Ocamlobjinfo.rules
+          sctx
           toolchain
           ~dir:build_dir
           ~sandbox:(Some Sandbox_config.needs_sandboxing)
@@ -60,6 +61,7 @@ let gen_rules_for_context cctx compile_info ~loc =
         List.map external_lib_archives ~f:(fun (lib, (loc, archive)) ->
           let+ modules =
             Ocamlobjinfo.archive_rules
+              sctx
               toolchain
               ~dir:build_dir
               ~sandbox:(Some Sandbox_config.needs_sandboxing)

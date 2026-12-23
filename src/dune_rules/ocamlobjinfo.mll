@@ -52,7 +52,7 @@ let parse_archive s =
   Lexing.from_string s
   |> archive Module_name.Unique.Set.empty
 
-let rules (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~units =
+let rules sctx (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~units =
   let no_approx =
     if Ocaml.Version.ooi_supports_no_approx ocaml.version then
       [Command.Args.A "-no-approx"]
@@ -65,7 +65,7 @@ let rules (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~units =
     else
       []
   in
-  let anon =
+  let action =
     Command.run' ?sandbox
       ~dir:(Path.build dir) ocaml.ocamlobjinfo
       (List.concat
@@ -73,21 +73,19 @@ let rules (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~units =
          ; no_code
          ; [ Deps units ]
          ])
-    |> Rule.Anonymous_action.make ~dir
   in
-  Dune_engine.Build_system.execute_action_stdout anon
+  Super_context.execute_action_stdout sctx ~loc:Loc.none ~dir action
   |> Memo.map ~f:parse
   |> Action_builder.of_memo
 ;;
 
-let archive_rules (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~archive =
-  let anon =
+let archive_rules sctx (ocaml : Ocaml_toolchain.t) ~dir ~sandbox ~archive =
+  let action =
     Command.run' ?sandbox
       ~dir:(Path.build dir) ocaml.ocamlobjinfo
       [ Dep archive ]
-    |> Rule.Anonymous_action.make ~dir
   in
-  Dune_engine.Build_system.execute_action_stdout anon
+  Super_context.execute_action_stdout sctx ~loc:Loc.none ~dir action
   |> Memo.map ~f:parse_archive
   |> Action_builder.of_memo
 }

@@ -7,7 +7,8 @@ type t = Module_name.Unique.Set.t Ml_kind.Dict.t
 val to_dyn : t -> Dyn.t
 
 val rules
-  :  Ocaml_toolchain.t
+  :  Super_context.t
+  -> Ocaml_toolchain.t
   -> dir:Path.Build.t
   -> sandbox:Sandbox_config.t option
   -> units:Path.t list
@@ -15,7 +16,8 @@ val rules
 
 (** Run ocamlobjinfo on an archive to extract module names defined in it *)
 val archive_rules
-  :  Ocaml_toolchain.t
+  :  Super_context.t
+  -> Ocaml_toolchain.t
   -> dir:Path.Build.t
   -> sandbox:Sandbox_config.t option
   -> archive:Path.t

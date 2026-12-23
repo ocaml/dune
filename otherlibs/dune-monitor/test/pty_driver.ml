@@ -88,6 +88,20 @@ let drain_remaining master pending =
   out
 ;;
 
+(* Return everything printed up to the end of the frame showing [target]. *)
+let wait_output master pending target =
+  let rec loop acc =
+    let acc = acc ^ drain_remaining master pending in
+    if Option.is_some (find_sub ~sub:target acc)
+    then acc
+    else (
+      let data = read_chunk master in
+      if String.is_empty data then failwith "terminal closed before its next checkpoint";
+      loop (acc ^ data))
+  in
+  loop ""
+;;
+
 let rec waitpid_retry flags pid =
   match Unix.waitpid flags pid with
   | res -> res
@@ -140,11 +154,19 @@ let write_all fd s =
   loop 0
 ;;
 
+let open_build_prompt master pending =
+  wait_sequence master pending "[1] Diagnostics";
+  write_all master "b";
+  wait_sequence master pending " @install ";
+  ignore (drain_remaining master pending : string)
+;;
+
 let () =
   let mode =
     match Sys.argv with
     | [| _; "suspend-resume" |] -> `Suspend_resume
     | [| _; "sigterm-while-stopped" |] -> `Sigterm_while_stopped
+    | [| _; "unchanged-rows" |] -> `Unchanged_rows
     | [| _; "build-install-selected" |] -> `Build `Install_preset
     | [| _; "build-install-typed" |] -> `Build (`Typed "@install")
     | [| _; "build-target"; target |] -> `Build (`Typed target)
@@ -210,6 +232,12 @@ let () =
     (fun () ->
        wait_sequence master pending "\x1b[?1049h";
        Printf.printf "initial terminal mode is raw: %b\n%!" (is_raw slave);
+       let terminate () =
+         Unix.kill pid Sys.sigterm;
+         let _, status = wait_draining master pending [] pid in
+         reaped := true;
+         Printf.printf "exit status: %d\n%!" (exit_code status)
+       in
        match mode with
        | `Suspend_resume ->
          for cycle = 1 to 2 do
@@ -261,6 +289,14 @@ let () =
          let _, status = wait_draining master pending [] pid in
          reaped := true;
          Printf.printf "monitor exit status: %d\n%!" (exit_code status)
+       | `Unchanged_rows ->
+         open_build_prompt master pending;
+         write_all master "typed-target";
+         let output = wait_output master pending "typed-target" in
+         Printf.printf
+           "typing repaints unchanged rows: %b\n%!"
+           (Option.is_some (find_sub ~sub:" @install " output));
+         terminate ()
        | `Sigterm_while_stopped ->
          Unix.kill pid Sys.sigtstp;
          let _, status = wait_draining master pending [ Unix.WUNTRACED ] pid in

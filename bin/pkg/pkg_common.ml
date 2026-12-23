@@ -104,7 +104,7 @@ module Lock_dirs_arg = struct
                       "Lock directories to check for outdated packages. Defaults to \
                        dune.lock."))
          in
-         Selected (List.map arg ~f:Path.Source.of_string))
+         fun root -> Selected (List.map arg ~f:(Workspace_root.source_path root)))
         (let+ _all =
            Arg.(
              value
@@ -115,10 +115,10 @@ module Lock_dirs_arg = struct
                    (Some
                       "Check all lock directories in the workspace for outdated packages."))
          in
-         All)
+         fun _ -> All)
     in
-    let _common, config = Common.init (Common.Builder.forbid_builds builder) in
-    config, lock_dirs
+    let common, config = Common.init (Common.Builder.forbid_builds builder) in
+    config, lock_dirs (Common.root common)
   ;;
 
   let lock_dirs_of_workspace t (workspace : Workspace.t) =

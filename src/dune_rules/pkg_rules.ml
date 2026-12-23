@@ -476,7 +476,7 @@ module Action_expander = struct
       ; static_depends :
           (Variable.value Package_variable_name.Map.t * Path.t Paths.t) Package.Name.Map.t
             Memo.t
-      ; locked_deps : Package.Name.Set.t
+      ; locked_dep_paths : Path.t Paths.t Package.Name.Map.t
       ; depends :
           (Variable.value Package_variable_name.Map.t * Path.t Paths.t) Package.Name.Map.t
             Memo.t
@@ -560,7 +560,7 @@ module Action_expander = struct
           ~loc
           (paths : _ Paths.t)
           ~static_depends
-          ~locked_deps
+          ~locked_dep_paths
           ~depends
           macro_invocation
       =
@@ -578,47 +578,65 @@ module Action_expander = struct
         | Self -> paths.name
         | Package package_name -> package_name
       in
-      let* variables, pkg_paths =
-        let* static_deps = static_depends in
-        match Package.Name.Map.find static_deps package_name with
-        | Some (vars, pkg_paths) -> Memo.return (vars, Some pkg_paths)
-        | None ->
-          if not (Package.Name.Set.mem locked_deps package_name)
-          then Memo.return (Package_variable_name.Map.empty, None)
-          else
-            let+ deps = depends in
-            (match Package.Name.Map.find deps package_name with
-             | None -> Package_variable_name.Map.empty, None
-             | Some (vars, pkg_paths) -> vars, Some pkg_paths)
+      let built_in ~present =
+        match Package_variable_name.to_string variable_name with
+        | "pinned" -> Some [ Value.false_ ]
+        | "enable" -> Some [ Value.String (if present then "enable" else "disable") ]
+        | "installed" -> Some [ Value.String (Bool.to_string present) ]
+        | "build-id" ->
+          (* build-id is used by some packages (e.g., relocatable-compiler) for
+             caching across opam switches. Since dune doesn't do this, we use a
+             fixed dummy value that won't collide with real opam build-ids. *)
+          Some [ Value.String "d00ed00ed00ed00ed00ed00ed00ed00e" ]
+        | _ -> None
       in
-      match Package_variable_name.Map.find variables variable_name with
-      | Some v -> Memo.return @@ Ok (Variable.dune_value v)
+      let section_dir pkg_paths =
+        match
+          Pform.Var.Pkg.Section.of_string (Package_variable_name.to_string variable_name)
+        with
+        | None -> None
+        | Some section ->
+          let section = dune_section_of_pform section in
+          let install_paths = Paths.install_paths pkg_paths in
+          Some [ Value.Dir (Install.Paths.get install_paths section) ]
+      in
+      let resolve_from_map ~present variables pkg_paths =
+        match Package_variable_name.Map.find variables variable_name with
+        | Some v -> Ok (Variable.dune_value v)
+        | None ->
+          (match built_in ~present with
+           | Some v -> Ok v
+           | None ->
+             (match pkg_paths with
+              | None -> Error (`Undefined_pkg_var variable_name)
+              | Some pkg_paths ->
+                (match section_dir pkg_paths with
+                 | Some v -> Ok v
+                 | None -> Error (`Undefined_pkg_var variable_name))))
+      in
+      let* static_deps = static_depends in
+      match Package.Name.Map.find static_deps package_name with
+      | Some (vars, pkg_paths) ->
+        Memo.return (resolve_from_map ~present:true vars (Some pkg_paths))
       | None ->
-        let present = Option.is_some pkg_paths in
-        (* TODO we should be looking it up in all packages now *)
-        (match Package_variable_name.to_string variable_name with
-         | "pinned" -> Memo.return @@ Ok [ Value.false_ ]
-         | "enable" ->
-           Memo.return @@ Ok [ Value.String (if present then "enable" else "disable") ]
-         | "installed" -> Memo.return @@ Ok [ Value.String (Bool.to_string present) ]
-         | "build-id" ->
-           (* build-id is used by some packages (e.g., relocatable-compiler) for
-              caching across opam switches. Since dune doesn't do this, we use a
-              fixed dummy value that won't collide with real opam build-ids. *)
-           Memo.return @@ Ok [ Value.String "d00ed00ed00ed00ed00ed00ed00ed00e" ]
-         | _ ->
-           (match pkg_paths with
-            | None -> Memo.return (Error (`Undefined_pkg_var variable_name))
-            | Some pkg_paths ->
-              (match
-                 Pform.Var.Pkg.Section.of_string
-                   (Package_variable_name.to_string variable_name)
-               with
-               | None -> Memo.return (Error (`Undefined_pkg_var variable_name))
-               | Some section ->
-                 let section = dune_section_of_pform section in
-                 let install_paths = Paths.install_paths pkg_paths in
-                 Memo.return @@ Ok [ Value.Dir (Install.Paths.get install_paths section) ])))
+        (match Package.Name.Map.find locked_dep_paths package_name with
+         | None ->
+           Memo.return
+             (resolve_from_map ~present:false Package_variable_name.Map.empty None)
+         | Some locked_paths ->
+           (match built_in ~present:true with
+            | Some v -> Memo.return (Ok v)
+            | None ->
+              (match section_dir locked_paths with
+               | Some v -> Memo.return (Ok v)
+               | None ->
+                 let+ deps = depends in
+                 let variables, pkg_paths =
+                   match Package.Name.Map.find deps package_name with
+                   | None -> Package_variable_name.Map.empty, None
+                   | Some (vars, pkg_paths) -> vars, Some pkg_paths
+                 in
+                 resolve_from_map ~present:(Option.is_some pkg_paths) variables pkg_paths)))
     ;;
 
     let expand_pform
@@ -627,7 +645,7 @@ module Action_expander = struct
           ; artifacts = _
           ; context
           ; static_depends
-          ; locked_deps
+          ; locked_dep_paths
           ; depends
           ; version = _
           ; depexts = _
@@ -648,7 +666,13 @@ module Action_expander = struct
         in
         Ok [ Value.Path make ]
       | Macro ({ macro = Pkg | Pkg_self; _ } as macro_invocation) ->
-        expand_pkg_macro ~loc paths ~static_depends ~locked_deps ~depends macro_invocation
+        expand_pkg_macro
+          ~loc
+          paths
+          ~static_depends
+          ~locked_dep_paths
+          ~depends
+          macro_invocation
       | _ -> Expander0.isn't_allowed_in_this_position ~source
     ;;
 
@@ -1201,9 +1225,9 @@ module Action_expander = struct
     let env =
       Pkg.exported_value_env_with_roots pkg (workspace_roots context workspace_deps)
     in
-    let locked_deps =
+    let locked_dep_paths =
       Pkg.deps_closure pkg
-      |> Package.Name.Set.of_list_map ~f:(fun (p : Pkg.t) -> p.info.name)
+      |> Package.Name.Map.of_list_map_exn ~f:(fun (p : Pkg.t) -> p.info.name, p.paths)
     in
     let static_depends =
       Memo.Lazy.create ~name:"package-static-dependency-info" (fun () ->
@@ -1233,7 +1257,7 @@ module Action_expander = struct
     ; artifacts
     ; context
     ; static_depends
-    ; locked_deps
+    ; locked_dep_paths
     ; depends
     ; depexts = pkg.depexts
     ; version = pkg.info.version

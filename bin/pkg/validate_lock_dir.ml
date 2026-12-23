@@ -1,5 +1,4 @@
 open Import
-open Pkg_common
 module Package_universe = Dune_pkg.Package_universe
 
 let info =
@@ -26,7 +25,7 @@ let validate_lock_dirs ~lock_dirs () =
         | p, Error e -> Fiber.return (Some (Path.source p, `Parse_error e))
         | lock_dir_path, Ok lock_dir ->
           let lock_dir_path = Path.source lock_dir_path in
-          let+ platform = solver_env_from_system_and_context ~lock_dir_path in
+          let+ platform = Pkg_common.solver_env_from_system_and_context ~lock_dir_path in
           (match Package_universe.create ~platform local_packages lock_dir with
            | Ok _ -> None
            | Error e -> Some (lock_dir_path, `Lock_dir_out_of_sync e)))

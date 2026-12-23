@@ -76,12 +76,12 @@ let eval0 =
   let expand_and_eval t set ~parse ~key ~standard =
     let open Action_builder.O in
     let+ set = Expander.expand_ordered_set_lang t set in
-    let fake_modules = ref Module_name.Unchecked.Path.Map.empty in
+    let fake_modules = Excluded_modules.create () in
     let r =
       let parse ~loc x = parse ~loc ~fake_modules x in
       Unordered.eval_loc set ~parse ~key ~standard
     in
-    r, !fake_modules
+    r, fake_modules
   in
   let parse ~all_modules ~include_subdirs ~version ~loc ~fake_modules s =
     let path =
@@ -99,7 +99,7 @@ let eval0 =
     match Module_name.Unchecked.Path.Map.find all_modules path with
     | Some source -> Ok source
     | None ->
-      fake_modules := Module_name.Unchecked.Path.Map.set !fake_modules path loc;
+      Excluded_modules.add fake_modules ~loc path;
       Error path
   in
   fun ~expander ~loc ~all_modules ~include_subdirs ~version ~standard osl ->
@@ -121,15 +121,11 @@ let eval0 =
                 (Module_name.Unchecked.Path.to_string path)
             ])
     in
-    Module_name.Unchecked.Path.Map.iteri
-      ~f:(fun path loc ->
-        User_error.raise
-          ~loc
-          [ Pp.textf
-              "Module %s is excluded but it doesn't exist."
-              (Module_name.Unchecked.Path.to_string path)
-          ])
-      fake_modules;
+    (* The modules that are included were checked above, so these are excluded. *)
+    Excluded_modules.check
+      fake_modules
+      ~excluded:(fun _ -> true)
+      ~to_string:Module_name.Unchecked.Path.to_string;
     modules
 ;;
 

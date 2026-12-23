@@ -120,6 +120,10 @@ let equal { name; constraint_ } t =
   && Option.equal Package_constraint.equal constraint_ t.constraint_
 ;;
 
+let hash { name; constraint_ } =
+  Tuple.T2.hash Package_name.hash (Option.hash Package_constraint.hash) (name, constraint_)
+;;
+
 let rec has_constraint_on var (constraint_ : Package_constraint.t) =
   match constraint_ with
   | Bvar candidate -> Package_variable_name.equal var candidate

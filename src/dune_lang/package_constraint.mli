@@ -29,5 +29,6 @@ val encode : t Encoder.t
 val decode : t Decoder.t
 val to_dyn : t -> Dyn.t
 val equal : t -> t -> bool
+val hash : t -> int
 
 include Comparable_intf.S with type key := t

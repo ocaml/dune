@@ -85,18 +85,25 @@ module Lock_dir = struct
         ; solve_for_platforms
         }
     =
-    Poly.hash
-      ( loc
-      , path
-      , version_preference
-      , solver_env
-      , qualifiers
-      , unset_solver_vars
-      , repositories
-      , constraints
-      , pins
-      , depopts
-      , solve_for_platforms )
+    List.hash
+      Int.hash
+      [ Loc.hash loc
+      ; Path.Source.hash path
+      ; Option.hash Dune_pkg.Version_preference.hash version_preference
+      ; Option.hash Solver_env.Variables.hash solver_env
+      ; Solver_env.Qualifiers.hash (Option.hash Bool.hash) qualifiers
+      ; Option.hash
+          (fun s ->
+             List.hash Package_variable_name.hash (Package_variable_name.Set.to_list s))
+          unset_solver_vars
+      ; List.hash
+          (Tuple.T2.hash Loc.hash Dune_pkg.Pkg_workspace.Repository.Name.hash)
+          repositories
+      ; List.hash Dune_lang.Package_dependency.hash constraints
+      ; List.hash (Tuple.T2.hash Loc.hash String.hash) pins
+      ; List.hash (Tuple.T2.hash Loc.hash Package.Name.hash) depopts
+      ; Option.hash (List.hash Solver_env.Variables.hash) solve_for_platforms
+      ]
   ;;
 
   let equal
@@ -379,7 +386,31 @@ module Tool_group = struct
   ;;
 
   let to_dyn = Repr.to_dyn repr
-  let hash { loc; name; tools; lock_dir } = Poly.hash (loc, name, tools, lock_dir)
+
+  let hash_inherit { context; shared_packages } =
+    Tuple.T2.hash
+      (Tuple.T2.hash Loc.hash Context_name.hash)
+      (Option.hash (List.hash (Tuple.T2.hash Loc.hash Package.Name.hash)))
+      (context, shared_packages)
+  ;;
+
+  let name_hash { implicit; loc; name } =
+    Tuple.T3.hash Bool.hash Loc.hash Dune_pkg.Tool_name.hash (implicit, loc, name)
+  ;;
+
+  let hash_lock_dir = function
+    | Lock_dir ld -> Tuple.T2.hash Int.hash Lock_dir.hash (0, ld)
+    | Inherit inh -> Tuple.T2.hash Int.hash hash_inherit (1, inh)
+  ;;
+
+  let hash { loc; name; tools; lock_dir } =
+    Tuple.T2.hash
+      (Tuple.T2.hash Loc.hash name_hash)
+      (Tuple.T2.hash
+         (List.hash (Tuple.T2.hash Loc.hash Dune_lang.Package_dependency.hash))
+         hash_lock_dir)
+      ((loc, name), (tools, lock_dir))
+  ;;
 
   let equal_inherit { context; shared_packages } t =
     Tuple.T2.equal Loc.equal Context_name.equal context t.context

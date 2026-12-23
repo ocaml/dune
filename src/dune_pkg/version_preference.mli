@@ -5,6 +5,7 @@ type t =
   | Oldest
 
 val equal : t -> t -> bool
+val hash : t -> int
 val to_string : t -> string
 val to_dyn : t -> Dyn.t
 val default : t

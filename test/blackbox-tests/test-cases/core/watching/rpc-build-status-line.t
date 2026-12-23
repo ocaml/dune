@@ -220,7 +220,7 @@ has already built stops the build duration timer once the server returns idle.
   $ wait_for_pid_to_exit_with_timeout "$CLIENT" 200 || (cat "$markers/cancelled.out"; false)
   $ wait "$CLIENT" || true
   $ wait_for_file_with_timeout "$markers/cancelled"
-  $ sleep 0.2
+  $ wait_for_build_finish
 
   $ : > .#dune-output
   $ with_timeout_quiet dune rpc ping

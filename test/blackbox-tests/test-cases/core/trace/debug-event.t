@@ -25,17 +25,16 @@ The debug event can be triggered with Sigusr1
   $ make_dune_project 3.22
 
   $ ready=$(mktemp -d)/ready
-  $ mkfifo $ready
 
   $ cat >dune << EOF
   > (rule
   >  (alias foo)
-  >  (action (bash "echo done > $ready; sleep 5")))
+  >  (action (bash "touch '$ready'; sleep 1000")))
   > EOF
 
   $ dune build @foo &
 
-  $ read line < $ready
+  $ wait_for_file_with_timeout "$ready"
 
   $ pid=$(dune trace cat | jq '.args.pid' -r | head -1)
   $ debug_events=$(count_trace_events "$debug_events_jq")
@@ -70,12 +69,11 @@ The debug event also includes active RPC connections and in-flight requests.
   $ make_dune_project 3.23
 
   $ ready=$(mktemp -d)/ready
-  $ mkfifo $ready
 
   $ cat >dune << EOF
   > (rule
   >  (target x)
-  >  (action (bash "echo done > $ready; sleep 5")))
+  >  (action (bash "touch '$ready'; sleep 1000")))
   > EOF
 
   $ export DUNE_TRACE=rpc,diagnostics,config
@@ -93,7 +91,7 @@ Wait for both RPC requests to be accepted before dumping state.
 
   $ wait_for_trace_events "$build_request_starts_jq" $((build_request_starts + 2))
 
-  $ read line < $ready
+  $ wait_for_file_with_timeout "$ready"
 
   $ pid=$(dune trace cat | jq '.args.pid' -r | head -1)
   $ debug_events=$(count_trace_events "$debug_events_jq")
@@ -123,3 +121,4 @@ Wait for both RPC requests to be accepted before dumping state.
   $ stop_dune_quiet
   $ wait "$build1_pid" || true
   $ wait "$build2_pid" || true
+  $ rm -f "$output1" "$output2"

@@ -9,7 +9,7 @@ iteration and restart it with the RPC request incorporated.
   > (rule
   >  (alias default)
   >  (target eager.txt)
-  >  (action (bash "touch '$marker'; sleep 1; echo eager > eager.txt")))
+  >  (action (bash "if [ ! -f '$marker' ]; then touch '$marker'; sleep 1000; fi; echo eager > eager.txt")))
   > (rule
   >  (target rpc.txt)
   >  (action (with-stdout-to rpc.txt (echo rpc))))
@@ -18,7 +18,7 @@ iteration and restart it with the RPC request incorporated.
   $ dune build @default --watch > .#dune-output 2>&1 &
   $ DUNE_PID=$!
   $ wait_for_rpc_server
-  $ wait_for_file "$marker"
+  $ wait_for_file_with_timeout "$marker"
   $ with_timeout dune rpc build --wait rpc.txt
   Success
 
@@ -58,7 +58,7 @@ The sticky goal is not rebuilt when nothing changes (idle optimization).
 
   $ rm -rf _build
   $ make_dune_project 3.18
-  $ marker="$(mktemp -u)"
+  $ marker="$marker_dir/idle-started"
   $ cat > dune <<EOF
   > (rule
   >  (alias default)
@@ -68,7 +68,7 @@ The sticky goal is not rebuilt when nothing changes (idle optimization).
   $ dune build @default --watch > .#dune-output 2>&1 &
   $ DUNE_PID=$!
   $ wait_for_rpc_server
-  $ wait_for_file "$marker"
+  $ wait_for_file_with_timeout "$marker"
   $ wait_for_watch_build_summary 1
   $ with_timeout dune rpc flush-file-watcher --wait
   $ stop_dune > /dev/null

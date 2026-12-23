@@ -92,7 +92,7 @@ end = struct
     ; js =
         (match x.js with
          | None -> acc.js
-         | Some js -> List.rev_append acc.js js)
+         | Some js -> List.rev_append js acc.js)
     }
   ;;
 

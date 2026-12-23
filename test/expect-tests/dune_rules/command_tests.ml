@@ -46,12 +46,12 @@ let%expect_test "dependency set digest encoding" =
     {|
     empty: af1349b9f5f9a1a6a0404dea36dcc949
     env: 8207bb77ced4c5c379c6131bba780a0f
-    file: 5daf2b80cce9c80447af0a286098da6d
+    file: 3fe86253375a2c1161c1659a69b86508
     alias: 404f27abc43904a90df236b530f225b5
     selector: 6ef1a176ddddab81b386615e9de8b744
     universe: 846333980f613b6bffc8021457063c93
-    all: 1f2f766e7ab1d232850a4b730a11446c
-    reversed: 1f2f766e7ab1d232850a4b730a11446c
+    all: a733c6a6404c1cd8d2b23b7417b5723d
+    reversed: a733c6a6404c1cd8d2b23b7417b5723d
     |}]
 ;;
 

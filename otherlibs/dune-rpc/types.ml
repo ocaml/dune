@@ -40,8 +40,9 @@ module Method = struct
   module Name = struct
     type t = string
 
+    let repr = Repr.string
     let equal = String.equal
-    let to_dyn = Dyn.string
+    let to_dyn = Repr.to_dyn repr
     let hash = String.hash
     let of_string s = s
     let to_string s = s

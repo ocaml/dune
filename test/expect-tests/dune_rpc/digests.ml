@@ -76,10 +76,10 @@ let%expect_test "sexp_for_digest" =
 let%expect_test "print digests for all declared RPCs" =
   List.iter Procedures.Builtin.all ~f:(fun proc ->
     match proc with
-    | Procedures.Builtin.Request { decl; _ } ->
+    | Procedures.Builtin.Request decl ->
       Printf.printf "%s\n" (Method.Name.to_string decl.decl.method_);
       print_request_generations decl.generations
-    | Procedures.Builtin.Notification { decl; _ } ->
+    | Procedures.Builtin.Notification decl ->
       Printf.printf "%s\n" (Method.Name.to_string decl.decl.method_);
       print_notification_generations decl.generations);
   [%expect

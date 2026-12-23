@@ -595,7 +595,7 @@ module H = struct
     let msg = { Message.message; payload } in
     let call =
       { Call.params = Message.to_sexp_unversioned msg
-      ; method_ = Method.Name.of_string "notify/abort"
+      ; method_ = Procedures.Server_side.abort_method
       }
     in
     let* () = Session.Stage1.write_unit session (Notification call) in

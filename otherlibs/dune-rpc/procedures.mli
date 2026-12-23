@@ -45,6 +45,7 @@ module Public : sig
 end
 
 module Server_side : sig
+  val abort_method : Method.Name.t
   val abort : Message.t Decl.Notification.t
   val log : Message.t Decl.Notification.t
 end
@@ -59,11 +60,9 @@ module Poll : sig
     type t
 
     val make : string -> t
-    val compare : t -> t -> Ordering.t
   end
 
   val make : Name.t -> (Id.t, 'a option) Decl.Request.gen list -> 'a t
-  val name : 'a t -> Name.t
   val progress : Progress.t t
   val diagnostic : Diagnostic.Event.t list t
   val running_jobs : Job.Event.t list t
@@ -71,16 +70,8 @@ end
 
 module Builtin : sig
   type t =
-    | Request :
-        { decl : ('req, 'resp) Decl.Request.t
-        ; declare_with_client : bool
-        }
-        -> t
-    | Notification :
-        { decl : 'payload Decl.Notification.t
-        ; declare_with_client : bool
-        }
-        -> t
+    | Request : ('req, 'resp) Decl.Request.t -> t
+    | Notification : 'payload Decl.Notification.t -> t
 
   val all : t list
   val declared_by_client : t list

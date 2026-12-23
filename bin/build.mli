@@ -22,5 +22,5 @@ val run_build_command
 val describe
   :  Common.Builder.t
   -> context_name:Dune_engine.Context_name.t
-  -> (Workspace_root.t -> Dune_rules.Main.build_system -> Super_context.t -> 'a Memo.t)
+  -> (Workspace_root.t -> Super_context.t -> 'a Memo.t)
   -> 'a

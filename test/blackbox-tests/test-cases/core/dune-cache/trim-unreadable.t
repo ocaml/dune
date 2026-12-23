@@ -31,7 +31,5 @@ Case 2: unreadable files shard directory should not crash trim.
   $ dune build a
   $ chmod 000 "$shard"
   $ dune cache trim --trimmed-size=0B 2>&1 | censor
-  Error:
-  stat($PWD/.cache/db/files/v4/c4/$DIGEST): Permission denied
-  [1]
+  Freed 0B (0 files removed)
   $ chmod 700 "$shard"

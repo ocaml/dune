@@ -53,7 +53,9 @@ let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimm
                 false
               | { digest = Some file_digest; path = _ } ->
                 let reference = file_path ~file_digest in
-                not (Fpath.exists (Path.to_string reference)))
+                (match Fpath.exists (Path.to_string reference) with
+                 | exists -> not exists
+                 | exception Unix.Unix_error _ -> false))
         in
         match should_be_removed with
         | false -> trimmed_so_far

@@ -2518,6 +2518,16 @@ let resolve_pkg_dep context (loc, package_name) =
   Resolve.resolve db loc package_name package_universe
 ;;
 
+let workspace_deps context package =
+  let universe = Package_universe.Dependencies context in
+  let* db = DB.get universe in
+  match Package.Name.Map.mem db.pkg_table package with
+  | false -> Memo.return Package.Name.Set.empty
+  | true ->
+    Resolve.resolve db Loc.none package universe
+    >>= Action_expander.workspace_deps_of_pkg context
+;;
+
 let ocaml_toolchain context =
   Memo.push_stack_frame ~human_readable_description:(fun () ->
     Pp.textf
@@ -2604,14 +2614,10 @@ let lock_dir_binaries =
            (Context_name.to_string context)))
     (fun (context, packages) ->
        let* deps = project_deps ~packages context in
-       let* deps =
+       let deps =
          match packages with
-         | All ->
-           Memo.return (List.filter deps ~f:(fun pkg -> not (depends_on_workspace pkg)))
-         | Only selected ->
-           Memo.List.filter deps ~f:(fun pkg ->
-             let+ ws_deps = Action_expander.workspace_deps_of_pkg context pkg in
-             Package.Name.Set.is_empty (Package.Name.Set.inter ws_deps selected))
+         | All -> List.filter deps ~f:(fun pkg -> not (depends_on_workspace pkg))
+         | Only _ -> deps
        in
        let+ { binaries; dep_info = _ } =
          Action_expander.Artifacts_and_deps.of_closure deps

@@ -28,6 +28,41 @@ let find_package ctx pkg =
         | Error Not_found -> Memo.return None))
 ;;
 
+let expand_package_set ~with_pps context package_names =
+  Memo.map_reduce_seq
+    (Package.Name.Set.to_seq package_names)
+    ~empty:package_names
+    ~combine:Package.Name.Set.union
+    ~f:(fun package_name ->
+      (* Find all the libraries present in a given package. *)
+      let+ libs =
+        find_package context package_name
+        >>= function
+        | None -> Memo.return []
+        | Some (Installed { entries; _ }) ->
+          let* lib_db = Scope.DB.public_libs context in
+          Lib_name.Map.keys entries |> Memo.List.filter_map ~f:(Lib.DB.find lib_db)
+        | Some (Local pkg) ->
+          let* { Scope.DB.Lib_entry.Set.libraries; deprecated_library_names } =
+            Scope.DB.lib_entries_of_package context (Package.name pkg)
+          in
+          let+ redirected =
+            let* lib_db = Scope.DB.public_libs context in
+            Memo.List.filter_map deprecated_library_names ~f:(fun redirect ->
+              Lib.DB.find lib_db (Deprecated_library_name.old_public_name redirect))
+          in
+          List.map libraries ~f:Lib.Local.to_lib @ redirected
+        | Some (Build _) ->
+          (* We cannot know the libraries of a given dune pkg package so
+             easily, however the dependency on that package already expands
+             correctly to include the closure we are after. *)
+          Memo.return []
+      in
+      Lib.descriptive_closure libs ~with_pps ~for_:Compilation_mode.Ocaml
+      |> List.filter_map ~f:(fun lib -> Lib_info.package (Lib.info lib))
+      |> Package.Name.Set.of_list)
+;;
+
 let section_of_any_package_site any_package pkg_name loc site =
   let sites =
     match any_package with

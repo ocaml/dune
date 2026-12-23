@@ -25,7 +25,7 @@ val ocaml_toolchain : Context_name.t -> Ocaml_toolchain.t Action_builder.t optio
 (** [which ~packages context program] looks [program] up among the binaries
     installed by [packages] in the lock directory. Only those packages are
     considered, not their dependencies. [All] means the whole lock
-    directory. *)
+    directory, except the packages that depend on a workspace package. *)
 val which
   :  packages:Package.Name.Selection.t
   -> Context_name.t
@@ -69,6 +69,10 @@ val package_prefixes : Context_name.t -> (Path.Build.t * Package.Name.t) list Me
 (** Locked packages in the context's lock directory that transitively depend on
     at least one workspace package. *)
 val workspace_dependent_packages : Context_name.t -> Package.Name.Set.t Memo.t
+
+(** The workspace packages declared as dependencies, directly or not, by a
+    package of the context's lock directory. Empty for other packages. *)
+val workspace_deps : Context_name.t -> Package.Name.t -> Package.Name.Set.t Memo.t
 
 val resolve_installed_file
   :  loc:Loc.t

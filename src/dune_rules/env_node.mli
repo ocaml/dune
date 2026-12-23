@@ -13,6 +13,7 @@ val make
   -> default_env:Env.t Memo.t
   -> default_artifacts:Artifacts.t Memo.t
   -> visible_packages:Package.Name.Selection.t Memo.t
+  -> visible_lock_dir_packages:Package.Name.Selection.t Memo.t
   -> t
 
 val external_env : t -> Env.t Memo.t

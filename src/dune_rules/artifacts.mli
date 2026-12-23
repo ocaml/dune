@@ -52,7 +52,11 @@ val create
   -> t
 
 (** Restrict [binary] and [binary_available] to the binaries installed by
-    [visible_packages], whether they come from a workspace package or from the
-    lock directory. Programs found on the ambient [PATH] and binaries bound by
+    [visible_packages] in the workspace and by [visible_lock_dir_packages] in
+    the lock directory. Programs found on the ambient [PATH] and binaries bound by
     [(env (binaries ...))] are unaffected. *)
-val set_visible_packages : t -> visible_packages:Package.Name.Selection.t -> t
+val set_visible_packages
+  :  t
+  -> visible_packages:Package.Name.Selection.t
+  -> visible_lock_dir_packages:Package.Name.Selection.t Memo.t
+  -> t

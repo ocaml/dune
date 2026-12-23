@@ -68,6 +68,11 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
   in
   let profile = Context.profile context in
   let visible_packages = expander >>= Expander.visible_packages in
+  let visible_lock_dir_packages =
+    Memo.lazy_ ~name:"visible-lock-dir-packages" (fun () ->
+      expander >>= Expander.visible_lock_dir_packages)
+    |> Memo.Lazy.force
+  in
   Env_node.make
     ~dir
     ~config_stanza
@@ -77,6 +82,7 @@ let get_impl ~context ~context_env ~default_env ~root_expander ~artifacts ~get_n
     ~default_env:context_env
     ~default_artifacts:artifacts
     ~visible_packages
+    ~visible_lock_dir_packages
 ;;
 
 let create ~context ~host_env_tree ~default_env ~root_expander ~artifacts ~context_env =
@@ -221,6 +227,7 @@ let make_default_env_node
       ~default_env:root_env
       ~default_artifacts:artifacts
       ~visible_packages:(Memo.return Package.Name.Selection.All)
+      ~visible_lock_dir_packages:(Memo.return Package.Name.Selection.All)
   in
   make
     ~config_stanza:env_nodes.context

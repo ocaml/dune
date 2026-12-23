@@ -161,9 +161,10 @@ Findlib lookup:
   [1]
   $ cd ..
 
-4. Undeclared workspace-to-workspace dependency combined with a `:with-test`
-scoped binary lookup (`ws1` links `ws2` without declaring `(depends ws2)` in
-`dune-project`, `logs -> ws1`, and `(dir ws2)` has `(depends (logs :with-test))`):
+4. An undeclared workspace-to-workspace dependency is taken into account in a
+`:with-test` scoped binary lookup when it is on a library (`ws1` links `ws2`
+without declaring `(depends ws2)` in `dune-project`, `logs -> ws1`, and
+`(dir ws2)` has `(depends (logs :with-test))`):
 
   $ mkdir case4 && cd case4
   $ make_dune_project 3.26
@@ -189,17 +190,5 @@ scoped binary lookup (`ws1` links `ws2` without declaring `(depends ws2)` in
   > (version 0.0.1)
   > (depends ws1)
   > EOF
-  $ dune build _build/_private/default/.pkg/logs/target 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/_private/default/.packages/$DIGEST/lib/ws1/ws1.cma
-  -> _build/_private/default/.pkg/logs/target/cookie
-  -> Loading the binaries of logs, ws2 in the lock directory for "default"
-  -> looking up binary "sh" in context "default"
-  -> _build/default/ws2/ws2.ml
-  -> _build/default/ws2/.ws2.objs/byte/ws2.cmi
-  -> _build/default/ws1/.ws1.objs/byte/ws1.cmo
-  -> _build/default/ws1/ws1.cma
-  -> _build/_private/default/.packages/$DIGEST/lib/ws1/ws1.cma
-  -> required by _build/_private/default/.pkg/logs/target
-  [1]
+  $ dune build _build/_private/default/.pkg/logs/target
   $ cd ..

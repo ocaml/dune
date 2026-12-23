@@ -36,9 +36,10 @@ type t =
     local_bins : local_bins Memo.Lazy.t
   ; (* The packages whose binaries are visible from the dir: its owning package
        and the packages it directly depends on (or depopts on). Dependencies of
-       those packages are not included unless they are listed too. Applies to
-       both [local_bins] and the lock directory. *)
+       those packages are not included unless they are listed too. *)
     visible_packages : Package.Name.Selection.t
+  ; (* The visible packages to look up in the lock directory. *)
+    visible_lock_dir_packages : Package.Name.Selection.t Memo.t
   }
 
 let force { local_bins; _ } =
@@ -80,10 +81,8 @@ let analyze_binary t ~dir name =
       match lookup_name with
       | None -> Memo.return `None
       | Some lookup_name ->
-        Context.which_narrowed_to_packages
-          t.context
-          ~packages:t.visible_packages
-          lookup_name
+        let* packages = t.visible_lock_dir_packages in
+        Context.which_narrowed_to_packages t.context ~packages lookup_name
         >>= (function
          | Some path -> Memo.return (`In_lock_dir path)
          | None ->
@@ -187,7 +186,9 @@ let add_binaries t ~dir l =
   { t with local_bins }
 ;;
 
-let set_visible_packages t ~visible_packages = { t with visible_packages }
+let set_visible_packages t ~visible_packages ~visible_lock_dir_packages =
+  { t with visible_packages; visible_lock_dir_packages }
+;;
 
 let create =
   fun (context : Context.t)
@@ -200,5 +201,9 @@ let create =
         , Origin (Appendable_list.to_list sources) ))
       |> Filename.Map.of_list_exn)
   in
-  { context; local_bins; visible_packages = Package.Name.Selection.All }
+  { context
+  ; local_bins
+  ; visible_packages = Package.Name.Selection.All
+  ; visible_lock_dir_packages = Memo.return Package.Name.Selection.All
+  }
 ;;

@@ -1,5 +1,4 @@
 open Import
-open Pkg_common
 module Package_version = Dune_pkg.Package_version
 module Opam_repo = Dune_pkg.Opam_repo
 module Lock_dir = Dune_pkg.Lock_dir
@@ -123,7 +122,7 @@ let summary_message
          (Path.to_string_maybe_quoted (user_lock_dir_path lock_dir_path)))
     :: (match Lock_dir.Packages.to_pkg_list lock_dir.packages with
         | [] -> Pp.tag User_message.Style.Warning @@ Pp.text "(no dependencies to lock)"
-        | packages -> pp_packages packages)
+        | packages -> Pkg_common.pp_packages packages)
     :: maybe_perf_stats
 ;;
 
@@ -188,7 +187,7 @@ let solve_lock_dir
   in
   let time_start = Time.now () in
   let* repos =
-    let repo_map = repositories_of_workspace workspace in
+    let repo_map = Pkg_common.repositories_of_workspace workspace in
     let repo_names =
       Dune_pkg.Pkg_workspace.Repository.Name.Map.keys repo_map
       |> List.sort ~compare:Dune_pkg.Pkg_workspace.Repository.Name.compare
@@ -351,14 +350,14 @@ let project_pins =
 
 let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir =
   let open Fiber.O in
-  let* solver_env_from_current_system = poll_solver_env_from_current_system ()
+  let* solver_env_from_current_system = Pkg_common.poll_solver_env_from_current_system ()
   and* workspace, dune_version, local_packages, project_pins =
     Memo.run
     @@
     let open Memo.O in
     let+ workspace = Workspace.workspace ()
     and+ dune_version = Source_tree.root_dune_version ()
-    and+ local_packages = find_local_packages
+    and+ local_packages = Pkg_common.find_local_packages
     and+ project_pins = project_pins in
     workspace, dune_version, local_packages, project_pins
   in
@@ -379,7 +378,7 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
 ;;
 
 let term =
-  let+ version_preference = Version_preference.term
+  let+ version_preference = Pkg_common.Version_preference.term
   (* CR-someday Alizter: document this option *)
   and+ print_perf_stats = Arg.(value & flag & info [ "print-perf-stats" ] ~doc:None)
   and+ config, lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in

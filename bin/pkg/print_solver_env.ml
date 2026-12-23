@@ -1,5 +1,4 @@
 open Import
-open Pkg_common
 
 let print_solver_env_for_lock_dir
       workspace
@@ -35,7 +34,9 @@ let print_solver_env ~lock_dirs_arg =
     |> Dune_pkg.Sys_poll.solver_env_from_current_system
     >>| Option.some
   in
-  let lock_dirs = Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace in
+  let lock_dirs =
+    Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
+  in
   List.iter lock_dirs ~f:(fun lock_dir ->
     let lock_dir = Path.source lock_dir in
     print_solver_env_for_lock_dir
@@ -46,7 +47,7 @@ let print_solver_env ~lock_dirs_arg =
 ;;
 
 let term =
-  let+ config, lock_dirs_arg = Lock_dirs_arg.term in
+  let+ config, lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in
   Scheduler_setup.no_build_no_rpc ~config (fun () -> print_solver_env ~lock_dirs_arg)
 ;;
 

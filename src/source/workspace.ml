@@ -603,6 +603,11 @@ module Lock_dir_selection = struct
     | _ -> false
   ;;
 
+  let hash = function
+    | Name name -> Tuple.T2.hash Int.hash String.hash (0, name)
+    | Cond _ -> 1
+  ;;
+
   let eval t ~dir ~f =
     let open Memo.O in
     match t with
@@ -637,6 +642,11 @@ module Context = struct
       | Native, Native -> true
       | Native, _ | _, Native -> false
       | Named x, Named y -> Context_name.equal x.name y.name
+    ;;
+
+    let hash = function
+      | Native -> 0
+      | Named x -> Tuple.T2.hash Int.hash Context_name.hash (1, x.name)
     ;;
 
     let t =
@@ -824,6 +834,37 @@ module Context = struct
       && Cms_cmt_dependency.equal cms_cmt_dependency t.cms_cmt_dependency
     ;;
 
+    let hash
+          { loc = _
+          ; profile
+          ; targets
+          ; env
+          ; toolchain
+          ; name
+          ; host_context
+          ; paths
+          ; dynamically_linked_foreign_archives
+          ; instrument_with
+          ; merlin
+          ; cms_cmt_dependency
+          }
+      =
+      List.hash
+        Int.hash
+        [ String.hash (Profile.to_string profile)
+        ; List.hash Target.hash targets
+        ; Option.hash Dune_env.hash env
+        ; Option.hash Context_name.hash toolchain
+        ; Context_name.hash name
+        ; Option.hash Context_name.hash host_context
+        ; List.hash (fun (k, _) -> String.hash k) paths
+        ; Bool.hash dynamically_linked_foreign_archives
+        ; List.hash Lib_name.hash instrument_with
+        ; Merlin.hash merlin
+        ; Cms_cmt_dependency.hash cms_cmt_dependency
+        ]
+    ;;
+
     let decode =
       let+ env = env_field
       and+ targets = field "targets" (repeat Target.t) ~default:[ Target.Native ]
@@ -930,6 +971,10 @@ module Context = struct
       Common.equal base t.base && Opam_switch.equal switch t.switch
     ;;
 
+    let hash { base; switch = { Opam_switch.switch; root } } =
+      Tuple.T3.hash Common.hash String.hash (Option.hash String.hash) (base, switch, root)
+    ;;
+
     let name_hint_opt name =
       if String.starts_with ~prefix:"/" name
       then (
@@ -1003,13 +1048,20 @@ module Context = struct
       Common.equal base t.base
       && Option.equal Lock_dir_selection.equal lock_dir t.lock_dir
     ;;
+
+    let hash { base; lock_dir } =
+      Tuple.T2.hash Common.hash (Option.hash Lock_dir_selection.hash) (base, lock_dir)
+    ;;
   end
 
   type t =
     | Default of Default.t
     | Opam of Opam.t
 
-  let hash = Poly.hash
+  let hash = function
+    | Default d -> Tuple.T2.hash Int.hash Default.hash (0, d)
+    | Opam o -> Tuple.T2.hash Int.hash Opam.hash (1, o)
+  ;;
 
   let repr =
     Repr.variant

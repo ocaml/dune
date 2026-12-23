@@ -28,4 +28,3 @@ the live rule/digest entries for a:
 
   $ dune build b
   $ dune build a
-  running-v2

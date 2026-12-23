@@ -452,6 +452,10 @@ end
     memoized function. *)
 val node : ('i, 'o) Table.t -> 'i -> ('i, 'o) Node.t
 
+(** Return the existing memoization node for an input if present in the table,
+    without inserting a new one. *)
+val node_opt : ('i, 'o) Table.t -> 'i -> ('i, 'o) Node.t option
+
 (** Create a staged constructor for nodes sharing one specification of [f].
     Each application of the constructor creates a fresh node, even for equal
     inputs. Nodes are not stored in a memoization table, and [f] runs only when

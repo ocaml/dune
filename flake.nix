@@ -87,27 +87,8 @@
       packages = forAllSystems (
         pkgs:
         let
-          ocamlTrunkPackages = pkgs.ocaml-ng.ocamlPackages_trunk.overrideScope (
-            _oself: osuper: {
-              ocaml =
-                (osuper.ocaml.override {
-                  flambdaSupport = false;
-                }).overrideAttrs
-                  (_: {
-                    src = ocaml-trunk;
-                  });
-            }
-          );
-          trunkPkgs = pkgs // {
-            ocamlPackages = ocamlTrunkPackages;
-          };
           dune-package = import ./nix/dune-package.nix {
             inherit nixpkgs pkgs;
-            src = ./.;
-          };
-          dune-trunk-package = import ./nix/dune-package.nix {
-            inherit nixpkgs;
-            pkgs = trunkPkgs;
             src = ./.;
           };
         in
@@ -118,7 +99,6 @@
             windows-static
             ;
           dune = default;
-          dune-trunk = dune-trunk-package.default;
           dune-static = musl-static;
         }
       );
@@ -287,6 +267,26 @@
               to test the bootstrapping script.
             '';
           };
+
+          bootstrap-check-trunk =
+            let
+              ocaml =
+                (pkgs.ocaml-ng.ocamlPackages_trunk.ocaml.override {
+                  flambdaSupport = false;
+                }).overrideAttrs
+                  { src = ocaml-trunk; };
+            in
+            pkgs.mkShell {
+              inherit INSIDE_NIX;
+              buildInputs = [
+                pkgs.gnumake
+                ocaml
+              ];
+              meta.description = ''
+                Provides a minimal shell environment with OCaml trunk in order
+                to test the bootstrapping script.
+              '';
+            };
 
           inherit
             (import ./nix/devShells/ox.nix {

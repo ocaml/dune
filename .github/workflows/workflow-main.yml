@@ -132,7 +132,7 @@ jobs:
       matrix:
         include:
           - name: Bootstrap with OCaml trunk (Nix)
-            run: nix build .#dune-trunk
+            run: nix develop -i .#bootstrap-check-trunk -c make release
           # Please keep the OCaml version of the .#bootstrap-check shell in
           # sync with the lower bound in opam/dune.opam.template and
           # boot/bootstrap.ml

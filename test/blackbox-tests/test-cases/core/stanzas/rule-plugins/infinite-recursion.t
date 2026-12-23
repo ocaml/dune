@@ -26,4 +26,8 @@ with a User_error rather than looping indefinitely.
 
   $ dune build plugin/rules.exe
   $ "$timeout" 2 dune build use
-  [124]
+  File "use/dune", line 1, characters 0-13:
+  1 | (plugin.loop)
+      ^^^^^^^^^^^^^
+  Error: Rule plugin "loop" exceeded the maximum recursion depth (64)
+  [1]

@@ -512,7 +512,10 @@ module Eval = struct
               }))
   ;;
 
-  let rec collect_dynamic (eval : eval) ~registry ~context include_context = function
+  let max_plugin_depth = 64
+
+  let rec collect_dynamic (eval : eval) ~registry ~context ~plugin_depth include_context
+    = function
     | [] -> Memo.return []
     | item :: rest ->
       let* stanzas =
@@ -540,8 +543,17 @@ module Eval = struct
                let* ast, include_context =
                  Include_stanza.load_sexps ~context:include_context (loc, include_file)
                in
-               collect_result eval ~registry ~context include_context ast)
+               collect_result eval ~registry ~context ~plugin_depth include_context ast)
         | Rule_plugin invocation ->
+          if plugin_depth >= max_plugin_depth
+          then
+            User_error.raise
+              ~loc:invocation.loc
+              [ Pp.textf
+                  "Rule plugin %S exceeded the maximum recursion depth (%d)"
+                  (Rule_plugin.Name.to_string invocation.name)
+                  max_plugin_depth
+              ];
           Memo.push_stack_frame
             ~human_readable_description:(fun () ->
               Pp.textf "rule plugin %s" (Rule_plugin.Name.to_string invocation.name))
@@ -554,14 +566,24 @@ module Eval = struct
                    ~project:eval.project
                    invocation
                in
-               collect_result eval ~registry ~context include_context ast)
+               collect_result
+                 eval
+                 ~registry
+                 ~context
+                 ~plugin_depth:(plugin_depth + 1)
+                 include_context
+                 ast)
       in
-      let+ rest = collect_dynamic eval ~registry ~context include_context rest in
+      let+ rest =
+        collect_dynamic eval ~registry ~context ~plugin_depth include_context rest
+      in
       stanzas @ rest
 
-  and collect_result eval ~registry ~context include_context ast =
+  and collect_result eval ~registry ~context ~plugin_depth include_context ast =
     let* stanzas, dynamic = parse_stanzas ast ~file:None ~eval ~context in
-    let+ nested = collect_dynamic eval ~registry ~context include_context dynamic in
+    let+ nested =
+      collect_dynamic eval ~registry ~context ~plugin_depth include_context dynamic
+    in
     stanzas @ nested
   ;;
 
@@ -579,7 +601,7 @@ module Eval = struct
               (Path.Source.relative_fname eval.dir Source.Dune_file.fname)
           in
           let include_context = Include_stanza.in_build_file origin in
-          collect_dynamic eval ~registry ~context include_context dynamic
+          collect_dynamic eval ~registry ~context ~plugin_depth:0 include_context dynamic
         in
         List.iter stanzas ~f:check_dynamic_stanza;
         let all = t.static_stanzas @ stanzas in

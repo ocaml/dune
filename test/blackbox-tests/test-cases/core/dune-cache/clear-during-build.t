@@ -20,4 +20,3 @@ cache.
 With a recreated temp dir, the second build should be a cache hit (no "running"):
   $ rm -rf _build
   $ dune build a
-  running

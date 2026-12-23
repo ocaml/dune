@@ -90,11 +90,9 @@ let prepare_dir path =
 
 let copy_to_temp_file ~temp_dir ~src =
   let src = Path.to_string src in
-  Temp.String_path.try_paths
-    ~dir:(Path.to_string temp_dir)
-    ~prefix:"dune"
-    ~suffix:"copy"
-    ~f:(fun dst ->
+  let temp_dir = Path.to_string temp_dir in
+  let run () =
+    Temp.String_path.try_paths ~dir:temp_dir ~prefix:"dune" ~suffix:"copy" ~f:(fun dst ->
       match Io.String_path.copy_file ~overwrite:false ~src ~dst () with
       | Ok () -> Ok (Ok dst)
       | Error (`Other (Unix.Unix_error (Unix.EEXIST, _, _)) | `Dst_is_a_dir) ->
@@ -104,6 +102,13 @@ let copy_to_temp_file ~temp_dir ~src =
       | Error (`Other exn) ->
         Fpath.unlink_no_err dst;
         Ok (Error (`Other exn)))
+  in
+  match run () with
+  | Error (`Other (Unix.Unix_error (Unix.ENOENT, _, _))) as err ->
+    (match Fpath.mkdir_p temp_dir with
+     | `Created -> run ()
+     | `Already_exists | (exception _) -> err)
+  | res -> res
 ;;
 
 (* This function is like [Unix.link] but handles the "Too many links" error by
@@ -202,35 +207,40 @@ let compute_digests_in_build_dir ~targets : Digest.t Targets.Produced.t Or_exn.t
 (* Deduplicate [path_in_build_dir] against an existing [path_in_cache] by
    staging a hard link in [temp_dir] and renaming it over [path_in_build_dir]. *)
 let deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir =
-  match
-    (* At first, we create a link in [temp_dir]. Doing this intermediate step
-       allows us to keep the original target in case the link step fails. This
-       might happen if the trimmer has just deleted [path_in_cache]. In this
-       rare case, this function fails with an [Error], and so we might end up
-       with some duplicates in the workspace. *)
-    Temp.String_path.try_paths
-      ~dir:(Path.to_string temp_dir)
-      ~prefix:"dune"
-      ~suffix:"dedup"
-      ~f:(fun dst ->
-        match
-          link_even_if_there_are_too_many_links_already
-            ~src:path_in_cache
-            ~dst:(Path.of_string dst)
-        with
-        | Ok () -> Ok (Ok dst)
-        | Error `Already_exists -> Error `Retry
-        | Error `Src_missing ->
-          Ok
-            (Error
-               (user_error
-                  [ Pp.textf
-                      "Cache entry %s disappeared during deduplication"
-                      (Path.to_string_maybe_quoted path_in_cache)
-                  ]))
-        | Error (`Error exn) -> Ok (Error exn))
-  with
-  | Error e -> Store_result.Error e
+  let temp_dir = Path.to_string temp_dir in
+  (* At first, we create a link in [temp_dir]. Doing this intermediate step
+     allows us to keep the original target in case the link step fails. This
+     might happen if the trimmer has just deleted [path_in_cache]. In this
+     rare case, this function fails with an [Error], and so we might end up
+     with some duplicates in the workspace. *)
+  let link_temp () =
+    Temp.String_path.try_paths ~dir:temp_dir ~prefix:"dune" ~suffix:"dedup" ~f:(fun dst ->
+      match
+        link_even_if_there_are_too_many_links_already
+          ~src:path_in_cache
+          ~dst:(Path.of_string dst)
+      with
+      | Ok () -> Ok (Ok dst)
+      | Error `Already_exists -> Error `Retry
+      | Error (`Src_missing | `Error _) as err -> Ok err)
+  in
+  let res =
+    match link_temp () with
+    | Error `Src_missing ->
+      (match Fpath.mkdir_p temp_dir with
+       | `Created -> link_temp ()
+       | `Already_exists | (exception _) -> Error `Src_missing)
+    | res -> res
+  in
+  match res with
+  | Error `Src_missing ->
+    Store_result.Error
+      (user_error
+         [ Pp.textf
+             "Cache entry %s disappeared during deduplication"
+             (Path.to_string_maybe_quoted path_in_cache)
+         ])
+  | Error (`Error e) -> Store_result.Error e
   | Ok temp_file ->
     (* Now we can simply rename the temporary file into the target, knowing that
        the original target remains in place if the renaming fails.

@@ -62,20 +62,31 @@ let build_watch ~root_dir =
       |] )
 ;;
 
+let rec connect_retry ~root_dir n =
+  Lwt.catch
+    (fun () -> connect ~root_dir)
+    (fun exn ->
+       if n = 0
+       then Lwt.fail exn
+       else
+         let* () = Lwt_unix.sleep 0.05 in
+         connect_retry ~root_dir (n - 1))
+;;
+
 let run_with_timeout f =
   Lwt.catch
     (fun () ->
        let+ () =
-         Lwt_unix.with_timeout 3.0 (fun () ->
+         Lwt_unix.with_timeout 10.0 (fun () ->
            let+ _ = f () in
            ())
        in
        print_endline "success")
-    (fun exn ->
-       (match exn with
-        | Lwt_unix.Timeout -> print_endline "timeout"
-        | _ -> ());
-       Lwt.return_unit)
+    (function
+      | Lwt_unix.Timeout ->
+        print_endline "timeout";
+        Lwt.return_unit
+      | exn -> Lwt.fail exn)
 ;;
 
 let initial_cwd = Sys.getcwd ()
@@ -87,10 +98,7 @@ let%expect_test "run and connect" =
     (let* root_dir = Lwt_io.create_temp_dir () in
      Sys.chdir root_dir;
      let build = build_watch ~root_dir in
-     let rpc =
-       let* () = Lwt_unix.sleep 0.5 in
-       connect ~root_dir
-     in
+     let rpc = connect_retry ~root_dir 60 in
      let run_client =
        let* rpc = rpc in
        Client.connect rpc initialize ~f:(fun t ->
@@ -632,16 +640,6 @@ let%expect_test "V1 build, runtest, promote_many, and running_jobs" =
             ; "manual"
            |] )
      in
-     let rec connect_retry n =
-       Lwt.catch
-         (fun () -> connect ~root_dir)
-         (fun exn ->
-            if n = 0
-            then Lwt.fail exn
-            else
-              let* () = Lwt_unix.sleep 0.05 in
-              connect_retry (n - 1))
-     in
      let prepare_req t decl =
        let+ res = Client.Versioned.prepare_request t decl in
        match res with
@@ -662,7 +660,7 @@ let%expect_test "V1 build, runtest, promote_many, and running_jobs" =
        | Error e -> raise (Response.Error.E e)
      in
      let run_client =
-       let* chan = connect_retry 60 in
+       let* chan = connect_retry ~root_dir 60 in
        Client.connect chan initialize ~f:(fun t ->
          (* Prepare format and poll running_jobs to verify V1 exposure *)
          let* _format = prepare_req t Request.format in

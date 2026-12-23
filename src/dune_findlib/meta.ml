@@ -55,11 +55,58 @@ let rec filter_variable t ~f =
 ;;
 
 module Simplified = struct
+  let action_repr =
+    Repr.variant
+      "meta-action"
+      [ Repr.case0 "Set" ~test:(function
+          | Set -> true
+          | Add -> false)
+      ; Repr.case0 "Add" ~test:(function
+          | Add -> true
+          | Set -> false)
+      ]
+  ;;
+
+  let predicate_repr =
+    Repr.variant
+      "meta-predicate"
+      [ Repr.case "Pos" Repr.string ~proj:(function
+          | Pos s -> Some s
+          | Neg _ -> None)
+      ; Repr.case "Neg" Repr.string ~proj:(function
+          | Neg s -> Some s
+          | Pos _ -> None)
+      ]
+  ;;
+
+  let rule_repr =
+    Repr.record
+      "meta-rule"
+      [ Repr.field "var" Repr.string ~get:(fun r -> r.var)
+      ; Repr.field "predicates" (Repr.list predicate_repr) ~get:(fun r -> r.predicates)
+      ; Repr.field "action" action_repr ~get:(fun r -> r.action)
+      ; Repr.field "value" Repr.string ~get:(fun r -> r.value)
+      ]
+  ;;
+
   module Rules = struct
-    type t =
-      { set_rules : rule list
-      ; add_rules : rule list
-      }
+    module T = struct
+      type t =
+        { set_rules : rule list
+        ; add_rules : rule list
+        }
+
+      let repr =
+        Repr.record
+          "meta-rules"
+          [ Repr.field "set_rules" (Repr.list rule_repr) ~get:(fun t -> t.set_rules)
+          ; Repr.field "add_rules" (Repr.list rule_repr) ~get:(fun t -> t.add_rules)
+          ]
+      ;;
+    end
+
+    include T
+    include Repr.Poly (T)
 
     let to_dyn { set_rules; add_rules } =
       let open Dyn in
@@ -76,8 +123,20 @@ module Simplified = struct
     ; subs : t list
     }
 
-  let equal = Poly.equal
-  let hash = Poly.hash
+  let rec equal { name; vars; subs } t =
+    Option.equal Lib_name.equal name t.name
+    && String.Map.equal ~equal:Rules.equal vars t.vars
+    && List.equal equal subs t.subs
+  ;;
+
+  let rec hash { name; vars; subs } =
+    Tuple.T3.hash
+      (Option.hash Lib_name.hash)
+      (fun vars ->
+         List.hash (Tuple.T2.hash String.hash Rules.hash) (String.Map.to_list vars))
+      (List.hash hash)
+      (name, vars, subs)
+  ;;
 
   let rec to_dyn { name; vars; subs } =
     let open Dyn in

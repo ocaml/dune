@@ -25,6 +25,13 @@ together).
   >  (name x)
   >  (depends p bar))
   > EOF
-  Solution for dune.lock:
-  - bar.1.0.0
-  - p.1.0.0
+  Error:
+  Unable to solve dependencies while generating lock directory: dune.lock
+  
+  Couldn't solve the package dependency formula.
+  Selected candidates: p.1.0.0 x.dev
+  - bar -> (problem)
+      p 1.0.0 requires conflict with all versions
+      Rejected candidates:
+        bar.1.0.0: Incompatible with restriction: conflict with all versions
+  [1]

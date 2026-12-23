@@ -98,15 +98,22 @@ let name = function
   | Unknown n -> Int.to_string n
 ;;
 
-let compare (x : t) (y : t) = Poly.compare x y
-let equal (x : t) (y : t) = Poly.equal x y
-
-let to_dyn =
-  let open Dyn in
-  function
-  | Unknown n -> variant "Unknown" [ int n ]
-  | t -> variant (name t) []
+let repr =
+  Repr.variant
+    "signal"
+    (Repr.case "Unknown" Repr.int ~proj:(function
+       | Unknown n -> Some n
+       | _ -> None)
+     :: List.map all ~f:(fun (s, _) -> Repr.case0 (name s) ~test:(fun x -> x == s)))
 ;;
+
+include Repr.Poly (struct
+    type nonrec t = t
+
+    let repr = repr
+  end)
+
+let to_dyn = Repr.to_dyn repr
 
 include Comparable.Make (struct
     type nonrec t = t

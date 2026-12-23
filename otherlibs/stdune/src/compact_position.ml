@@ -2,6 +2,9 @@ module Position = struct
   (* We encode the position in three, 21 bit fields: [cnum][lnum][bol] *)
   type t = int
 
+  let compare a b = Ordering.of_int (Stdlib.Int.compare a b)
+  let equal = Stdlib.Int.equal
+  let hash (x : t) = Stdlib.Hashtbl.hash x
   let field_size = 21
   let field_mask = (1 lsl field_size) - 1
   let shift_bol = 0
@@ -45,6 +48,9 @@ module Same_line_loc = struct
   *)
   type t = int
 
+  let compare a b = Ordering.of_int (Stdlib.Int.compare a b)
+  let equal = Stdlib.Int.equal
+  let hash (x : t) = Stdlib.Hashtbl.hash x
   let field_size = 15
   let field_mask = (1 lsl field_size) - 1
   let shift_bol = 0

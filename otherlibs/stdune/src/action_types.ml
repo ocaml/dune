@@ -120,17 +120,27 @@ module Action_output_on_success = struct
   ;;
 
   let all = [ "print", Print; "swallow", Swallow; "must-be-empty", Must_be_empty ]
-  let equal = Poly.equal
-  let hash = Poly.hash
 
   let repr =
     Repr.variant
       "action-output-on-success"
-      [ Repr.case0 "Print" ~test:(equal Print)
-      ; Repr.case0 "Swallow" ~test:(equal Swallow)
-      ; Repr.case0 "Must_be_empty" ~test:(equal Must_be_empty)
+      [ Repr.case0 "Print" ~test:(function
+          | Print -> true
+          | Swallow | Must_be_empty -> false)
+      ; Repr.case0 "Swallow" ~test:(function
+          | Swallow -> true
+          | Print | Must_be_empty -> false)
+      ; Repr.case0 "Must_be_empty" ~test:(function
+          | Must_be_empty -> true
+          | Print | Swallow -> false)
       ]
   ;;
+
+  include Repr.Poly (struct
+      type nonrec t = t
+
+      let repr = repr
+    end)
 
   let to_dyn = Repr.to_dyn repr
 end

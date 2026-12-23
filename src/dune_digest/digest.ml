@@ -14,8 +14,6 @@ module Set = C.Set
 module Map = C.Map
 
 module Hasher = struct
-  type t = Blake3_mini.t
-
   let singleton = lazy (Blake3_mini.create ())
   let singleton_in_use = ref false
 
@@ -49,37 +47,37 @@ module Hasher = struct
 
   let take_pooled () =
     Mutex.lock pool_mutex;
-    let hasher =
+    let entry =
       match !pool with
-      | hasher :: rest ->
+      | entry :: rest ->
         pool := rest;
-        hasher
-      | [] -> Blake3_mini.create ()
+        entry
+      | [] -> Blake3_mini.create (), Bytes.create 32768
     in
     Mutex.unlock pool_mutex;
-    hasher
+    entry
   ;;
 
-  let release_pooled hasher =
+  let release_pooled entry =
     Mutex.lock pool_mutex;
-    pool := hasher :: !pool;
+    pool := entry :: !pool;
     Mutex.unlock pool_mutex
   ;;
 
   let with_pooled f x =
-    let hasher = take_pooled () in
+    let ((hasher, _) as entry) = take_pooled () in
     match
-      f hasher x;
+      f entry x;
       Blake3_mini.digest hasher
     with
     | digest ->
       Blake3_mini.reset hasher;
-      release_pooled hasher;
+      release_pooled entry;
       digest
     | exception exn ->
       let exn = Exn_with_backtrace.capture exn in
       Blake3_mini.reset hasher;
-      release_pooled hasher;
+      release_pooled entry;
       Exn_with_backtrace.reraise exn
   ;;
 end
@@ -136,142 +134,6 @@ let feed_string_raw hasher s =
   Blake3_mini.feed_string hasher s ~pos:0 ~len:(String.length s)
 ;;
 
-let feed_bytes_raw hasher bytes ~len =
-  Counter.add Metrics.Digest.Value.bytes len;
-  Blake3_mini.feed_string hasher (Bytes.unsafe_to_string bytes) ~pos:0 ~len
-;;
-
-let feed_bool hasher scratch b =
-  Bytes.set scratch 0 (if b then '\001' else '\000');
-  feed_bytes_raw hasher scratch ~len:1
-;;
-
-let feed_int hasher scratch i =
-  Stdlib.Bytes.set_int64_le scratch 0 (Int64.of_int i);
-  feed_bytes_raw hasher scratch ~len:8
-;;
-
-let feed_string hasher scratch s =
-  feed_int hasher scratch (String.length s);
-  feed_string_raw hasher s
-;;
-
-let feed_int_and_int64 hasher scratch first second =
-  Stdlib.Bytes.set_int64_le scratch 0 (Int64.of_int first);
-  Stdlib.Bytes.set_int64_le scratch 8 second;
-  feed_bytes_raw hasher scratch ~len:16
-;;
-
-let feed_int_and_int hasher scratch first second =
-  feed_int_and_int64 hasher scratch first (Int64.of_int second)
-;;
-
-let feed_int_and_bool hasher scratch i b =
-  Stdlib.Bytes.set_int64_le scratch 0 (Int64.of_int i);
-  Bytes.set scratch 8 (if b then '\001' else '\000');
-  feed_bytes_raw hasher scratch ~len:9
-;;
-
-let feed_string_raw_and_bool hasher scratch string bool =
-  let length = String.length string in
-  if length < Bytes.length scratch
-  then (
-    Bytes.unsafe_blit_string ~src:string ~src_pos:0 ~dst:scratch ~dst_pos:0 ~len:length;
-    Bytes.set scratch length (if bool then '\001' else '\000');
-    feed_bytes_raw hasher scratch ~len:(length + 1))
-  else (
-    feed_string_raw hasher string;
-    feed_bool hasher scratch bool)
-;;
-
-let rec feed_repr : type a. Hasher.t -> Bytes.t -> a Repr.t -> a -> unit =
-  fun hasher scratch repr value ->
-  match repr with
-  | Unit -> feed_int_and_bool hasher scratch 1 false
-  | Bool -> feed_int_and_bool hasher scratch 2 value
-  | Int -> feed_int_and_int hasher scratch 3 value
-  | String ->
-    feed_int_and_int hasher scratch 4 (String.length value);
-    feed_string_raw hasher value
-  | Int32 -> feed_int_and_int64 hasher scratch 12 (Int64.of_int32 value)
-  | Int64 -> feed_int_and_int64 hasher scratch 13 value
-  | Nativeint -> feed_int_and_int64 hasher scratch 14 (Int64.of_nativeint value)
-  | Bytes ->
-    feed_int_and_int hasher scratch 15 (Bytes.length value);
-    feed_bytes_raw hasher value ~len:(Bytes.length value)
-  | Char -> feed_int_and_int hasher scratch 16 (Char.code value)
-  | Float -> feed_int_and_int64 hasher scratch 17 (Int64.bits_of_float value)
-  | Option repr ->
-    (match value with
-     | None -> feed_int_and_bool hasher scratch 5 false
-     | Some x ->
-       feed_int_and_bool hasher scratch 5 true;
-       feed_repr hasher scratch repr x)
-  | List repr ->
-    feed_int_and_int hasher scratch 6 (List.length value);
-    List.iter value ~f:(feed_repr hasher scratch repr)
-  | Array repr ->
-    feed_int_and_int hasher scratch 7 (Array.length value);
-    Array.iter value ~f:(feed_repr hasher scratch repr)
-  | Pair (left, right) ->
-    feed_int hasher scratch 8;
-    let left_value, right_value = value in
-    feed_repr hasher scratch left left_value;
-    feed_repr hasher scratch right right_value
-  | Triple (first, second, third) ->
-    feed_int hasher scratch 9;
-    let first_value, second_value, third_value = value in
-    feed_repr hasher scratch first first_value;
-    feed_repr hasher scratch second second_value;
-    feed_repr hasher scratch third third_value
-  | Quadruple (first, second, third, fourth) ->
-    feed_int hasher scratch 18;
-    let first_value, second_value, third_value, fourth_value = value in
-    feed_repr hasher scratch first first_value;
-    feed_repr hasher scratch second second_value;
-    feed_repr hasher scratch third third_value;
-    feed_repr hasher scratch fourth fourth_value
-  | Fix repr -> feed_repr hasher scratch (Lazy.force repr) value
-  | Record (_, fields) ->
-    feed_int hasher scratch 10;
-    feed_repr_fields hasher scratch fields value
-  | Variant (_, cases) -> feed_repr_cases hasher scratch cases value
-  | View { repr; to_ } -> feed_repr hasher scratch repr (to_ value)
-  | Abstract _ ->
-    Code_error.raise
-      "Digest.repr does not support Repr.abstract"
-      [ "repr", Dyn.string "<abstract>" ]
-
-and feed_repr_fields : type a. Hasher.t -> Bytes.t -> a Repr.field list -> a -> unit =
-  fun hasher scratch fields value ->
-  feed_int hasher scratch (List.length fields);
-  List.iter fields ~f:(fun (Repr.Field { name; repr; get; mutable_ = _ }) ->
-    feed_string hasher scratch name;
-    feed_repr hasher scratch repr (get value))
-
-and feed_repr_cases : type a. Hasher.t -> Bytes.t -> a Repr.case list -> a -> unit =
-  fun hasher scratch cases value ->
-  match cases with
-  | [] ->
-    feed_int hasher scratch 11;
-    Code_error.raise
-      "Repr.variant: value did not match any case"
-      [ "value", Dyn.string "<opaque>" ]
-  | Repr.Case0 { tag; test } :: rest ->
-    if test value
-    then (
-      feed_int_and_int hasher scratch 11 (String.length tag);
-      feed_string_raw_and_bool hasher scratch tag false)
-    else feed_repr_cases hasher scratch rest value
-  | Repr.Case1 { tag; repr; proj } :: rest ->
-    (match proj value with
-     | Some argument ->
-       feed_int_and_int hasher scratch 11 (String.length tag);
-       feed_string_raw_and_bool hasher scratch tag true;
-       feed_repr hasher scratch repr argument
-     | None -> feed_repr_cases hasher scratch rest value)
-;;
-
 module Manual = struct
   type t =
     { hasher : Blake3_mini.t
@@ -318,6 +180,7 @@ module Manual = struct
     then Code_error.raise "Digest.Manual handle used after get or reset" [];
     if t.pos > 0
     then (
+      Counter.add Metrics.Digest.Value.bytes t.pos;
       Blake3_mini.feed_bytes ~pos:0 ~len:t.pos t.hasher t.buffer;
       t.pos <- 0)
   ;;
@@ -327,7 +190,7 @@ module Manual = struct
     if length > buffer_length
     then (
       flush t;
-      Blake3_mini.feed_string ~pos:0 ~len:length t.hasher value)
+      feed_string_raw t.hasher value)
     else (
       if t.pos + length > buffer_length then flush t;
       Bytes.unsafe_blit_string
@@ -339,11 +202,26 @@ module Manual = struct
       t.pos <- t.pos + length)
   ;;
 
-  let int t value =
+  let feed_bytes t value =
+    let length = Bytes.length value in
+    if length > buffer_length
+    then (
+      flush t;
+      Counter.add Metrics.Digest.Value.bytes length;
+      Blake3_mini.feed_bytes ~pos:0 ~len:length t.hasher value)
+    else (
+      if t.pos + length > buffer_length then flush t;
+      Bytes.unsafe_blit ~src:value ~src_pos:0 ~dst:t.buffer ~dst_pos:t.pos ~len:length;
+      t.pos <- t.pos + length)
+  ;;
+
+  let int64 t value =
     if t.pos + 8 > buffer_length then flush t;
-    Stdlib.Bytes.set_int64_le t.buffer t.pos (Int64.of_int value);
+    Stdlib.Bytes.set_int64_le t.buffer t.pos value;
     t.pos <- t.pos + 8
   ;;
+
+  let int t value = int64 t (Int64.of_int value)
 
   let bool t value =
     if t.pos >= buffer_length then flush t;
@@ -402,9 +280,113 @@ module Manual = struct
       list t ~f:sexp values
   ;;
 
-  let repr t repr value =
-    flush t;
-    feed_repr t.hasher t.buffer repr value
+  let rec repr : type a. t -> a Repr.t -> a -> unit =
+    fun t r value ->
+    match r with
+    | Unit ->
+      int t 1;
+      bool t false
+    | Bool ->
+      int t 2;
+      bool t value
+    | Int ->
+      int t 3;
+      int t value
+    | String ->
+      int t 4;
+      string t value
+    | Int32 ->
+      int t 12;
+      int64 t (Int64.of_int32 value)
+    | Int64 ->
+      int t 13;
+      int64 t value
+    | Nativeint ->
+      int t 14;
+      int64 t (Int64.of_nativeint value)
+    | Bytes ->
+      int t 15;
+      int t (Bytes.length value);
+      feed_bytes t value
+    | Char ->
+      int t 16;
+      int t (Char.code value)
+    | Float ->
+      int t 17;
+      int64 t (Int64.bits_of_float value)
+    | Option r ->
+      int t 5;
+      (match value with
+       | None -> bool t false
+       | Some x ->
+         bool t true;
+         repr t r x)
+    | List r ->
+      int t 6;
+      list t ~f:(fun t x -> repr t r x) value
+    | Array r ->
+      int t 7;
+      int t (Array.length value);
+      Array.iter value ~f:(repr t r)
+    | Pair (left, right) ->
+      int t 8;
+      let left_value, right_value = value in
+      repr t left left_value;
+      repr t right right_value
+    | Triple (first, second, third) ->
+      int t 9;
+      let first_value, second_value, third_value = value in
+      repr t first first_value;
+      repr t second second_value;
+      repr t third third_value
+    | Quadruple (first, second, third, fourth) ->
+      int t 18;
+      let first_value, second_value, third_value, fourth_value = value in
+      repr t first first_value;
+      repr t second second_value;
+      repr t third third_value;
+      repr t fourth fourth_value
+    | Fix r -> repr t (Lazy.force r) value
+    | Record (_, fields) ->
+      int t 10;
+      repr_fields t fields value
+    | Variant (_, cases) -> repr_cases t cases value
+    | View { repr = r; to_ } -> repr t r (to_ value)
+    | Abstract _ ->
+      Code_error.raise
+        "Digest.repr does not support Repr.abstract"
+        [ "repr", Dyn.string "<abstract>" ]
+
+  and repr_fields : type a. t -> a Repr.field list -> a -> unit =
+    fun t fields value ->
+    int t (List.length fields);
+    List.iter fields ~f:(fun (Repr.Field { name; repr = r; get; mutable_ = _ }) ->
+      string t name;
+      repr t r (get value))
+
+  and repr_cases : type a. t -> a Repr.case list -> a -> unit =
+    fun t cases value ->
+    match cases with
+    | [] ->
+      int t 11;
+      Code_error.raise
+        "Repr.variant: value did not match any case"
+        [ "value", Dyn.string "<opaque>" ]
+    | Repr.Case0 { tag; test } :: rest ->
+      if test value
+      then (
+        int t 11;
+        string t tag;
+        bool t false)
+      else repr_cases t rest value
+    | Repr.Case1 { tag; repr = r; proj } :: rest ->
+      (match proj value with
+       | Some argument ->
+         int t 11;
+         string t tag;
+         bool t true;
+         repr t r argument
+       | None -> repr_cases t rest value)
   ;;
 
   let digest t value = feed_string t (Blake3_mini.Digest.to_binary value)
@@ -427,22 +409,40 @@ module Manual = struct
 end
 
 let string s = Hasher.with_singleton feed_string_raw s
-let string_pooled s = Hasher.with_pooled feed_string_raw s
+let string_pooled s = Hasher.with_pooled (fun (hasher, _) -> feed_string_raw hasher) s
 let to_string_raw s = Blake3_mini.Digest.to_binary s
 let digest_repr = Repr.view Repr.string ~to_:to_string
 
-let repr_with compute_digest repr a =
+let repr repr a =
   let start = Counter.Timer.start () in
   Counter.incr Metrics.Digest.Value.count;
+  let t = Manual.create () in
   let res =
-    compute_digest (fun hasher value -> feed_repr hasher (Bytes.create 16) repr value) a
+    match Manual.repr t repr a with
+    | () -> Manual.get t
+    | exception exn ->
+      let exn = Exn_with_backtrace.capture exn in
+      Manual.reset t;
+      Exn_with_backtrace.reraise exn
   in
   Counter.Timer.stop Metrics.Digest.Value.time start;
   res
 ;;
 
-let repr repr a = repr_with Hasher.with_singleton repr a
-let repr_pooled repr a = repr_with Hasher.with_pooled repr a
+let repr_pooled repr a =
+  let start = Counter.Timer.start () in
+  Counter.incr Metrics.Digest.Value.count;
+  let res =
+    Hasher.with_pooled
+      (fun (hasher, buffer) value ->
+         let t = { Manual.hasher; buffer; pos = 0 } in
+         Manual.repr t repr value;
+         Manual.flush t)
+      a
+  in
+  Counter.Timer.stop Metrics.Digest.Value.time start;
+  res
+;;
 
 let path_with_executable_bit_with string_digest =
   let string_and_bool ~digest_hex ~bool =

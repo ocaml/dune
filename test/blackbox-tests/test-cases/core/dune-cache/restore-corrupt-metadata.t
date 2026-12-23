@@ -25,20 +25,10 @@ targets.
 Case 1: empty metadata crashes with Code_error instead of treating as cache miss.
   $ printf '((8:metadata)(5:files))' > "$foo_meta"
   $ rm -rf _build
-  $ dune build foo 2>&1 | sed '/^Raised at /,$d'
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("No matching directory target",
-     { path = In_build_dir "default/foo"
-     ; targets =
-         { root = In_build_dir "default"
-         ; files = set { "foo" }
-         ; dirs = set {}
-         }
-     })
-  [1]
+  $ dune build foo 2>&1 | censor
+  Warning: cache store error [$DIGEST1]: ((in_cache ())
+  (computed ((foo $DIGEST2)))) after executing action
+  at dune:1
 
 Case 2: metadata referencing a sibling rule's target and a missing file must not
 delete the sibling target when restore unwinds.
@@ -51,4 +41,4 @@ delete the sibling target when restore unwinds.
   $DIGEST3))) (computed ((foo
   $DIGEST4)))) after executing action at dune:1
   $ test -f _build/default/bar && echo "bar still exists" || echo "bar was deleted!"
-  bar was deleted!
+  bar still exists

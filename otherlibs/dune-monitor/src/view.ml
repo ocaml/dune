@@ -847,8 +847,17 @@ module Jobs_view = struct
                 ]))
       | None, None -> None
     in
+    let job_slots =
+      let+ concurrency = Monitor_state.concurrency state
+      and+ server_info = Monitor_state.server_info state in
+      match concurrency, server_info with
+      | Some concurrency, _ -> concurrency
+      | None, Some { Dune_rpc.Private.Server_info.concurrency; _ } -> concurrency
+      | None, None -> 1
+    in
     let content =
       let+ jobs = sorted_jobs
+      and+ job_slots = job_slots
       and+ active_procs = Monitor_state.active_processes state
       and+ slowest = Monitor_state.slowest_actions state
       and+ peeked = Monitor_state.peeked_job state
@@ -857,53 +866,49 @@ module Jobs_view = struct
       and+ expanded = Lwd.get expanded_slow_id
       and+ { Drawing.Size.width = w; _ } = term_size in
       let rule = Drawing.horizontal_rule ~attr:dim_attr ~w:(max 1 (w - 1)) in
-      let live_lines =
+      let live_header =
+        I.string
+          A.(st bold ++ fg yellow)
+          (Printf.sprintf " %-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
+      in
+      let live_rows =
         match jobs with
         | [] -> [ I.string dim_attr "No running jobs." ]
         | jobs ->
-          let header =
-            I.string
-              A.(st bold ++ fg yellow)
-              (Printf.sprintf " %-8s %-9s %s" "PID" "ELAPSED" "COMMAND")
-          in
-          let rows =
-            List.concat_map jobs ~f:(fun job ->
-              let id = Dune_rpc.Private.Job.id job in
-              let is_selected = Option.equal Row.equal selected (Some (Row.Running id)) in
-              let prefix = if is_selected then ">" else " " in
-              let row_attr = if is_selected then active_tab_attr else A.empty in
-              let pid = Dune_rpc.Private.Job.pid job in
-              let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
-              let elapsed =
-                Time.Span.max Time.Span.zero (Time.diff now started_at)
-                |> Time.Span.to_secs
-              in
-              let elapsed_str = Printf.sprintf "%.1fs" elapsed in
-              let desc = pp_to_single_line (Dune_rpc.Private.Job.description job) in
-              let meta =
-                match Int.Map.find active_procs pid with
-                | None -> ""
-                | Some proc -> format_active_meta proc
-              in
-              let row =
-                I.hcat
-                  [ I.string
-                      (if is_selected then active_tab_attr else user_feedback_attr)
-                      (Printf.sprintf "%s%-8d " prefix pid)
-                  ; I.string
-                      (if is_selected then active_tab_attr else ok_attr)
-                      (Printf.sprintf "%-9s " elapsed_str)
-                  ; I.string row_attr desc
-                  ; I.string (if is_selected then active_tab_attr else dim_attr) meta
-                  ]
-              in
-              match peeked with
-              | Some { Monitor_state.Peeked_job.id = peek_id; output }
-                when Dune_rpc.Private.Job.Id.equal peek_id id ->
-                row :: render_peek_output output
-              | _ -> [ row ])
-          in
-          header :: rule :: rows
+          List.concat_map jobs ~f:(fun job ->
+            let id = Dune_rpc.Private.Job.id job in
+            let is_selected = Option.equal Row.equal selected (Some (Row.Running id)) in
+            let prefix = if is_selected then ">" else " " in
+            let row_attr = if is_selected then active_tab_attr else A.empty in
+            let pid = Dune_rpc.Private.Job.pid job in
+            let started_at = Time.of_epoch_secs (Dune_rpc.Private.Job.started_at job) in
+            let elapsed =
+              Time.Span.max Time.Span.zero (Time.diff now started_at) |> Time.Span.to_secs
+            in
+            let elapsed_str = Printf.sprintf "%.1fs" elapsed in
+            let desc = pp_to_single_line (Dune_rpc.Private.Job.description job) in
+            let meta =
+              match Int.Map.find active_procs pid with
+              | None -> ""
+              | Some proc -> format_active_meta proc
+            in
+            let row =
+              I.hcat
+                [ I.string
+                    (if is_selected then active_tab_attr else user_feedback_attr)
+                    (Printf.sprintf "%s%-8d " prefix pid)
+                ; I.string
+                    (if is_selected then active_tab_attr else ok_attr)
+                    (Printf.sprintf "%-9s " elapsed_str)
+                ; I.string row_attr desc
+                ; I.string (if is_selected then active_tab_attr else dim_attr) meta
+                ]
+            in
+            match peeked with
+            | Some { Monitor_state.Peeked_job.id = peek_id; output }
+              when Dune_rpc.Private.Job.Id.equal peek_id id ->
+              row :: render_peek_output output
+            | _ -> [ row ])
       in
       let slow_lines =
         match slowest with
@@ -961,9 +966,12 @@ module Jobs_view = struct
               in
               if is_expanded then row :: render_slow_detail a else [ row ])
           in
-          I.void 0 1 :: title :: rule :: rows
+          (* Reserve a row for every job slot so that this section does not move
+             as jobs start and finish. *)
+          let unused_slots = max 0 (job_slots - max 1 (List.length jobs)) in
+          I.void 0 (unused_slots + 1) :: title :: rule :: rows
       in
-      Ui.atom (I.vcat (live_lines @ slow_lines))
+      Ui.atom (I.vcat ((live_header :: rule :: live_rows) @ slow_lines))
     in
     let+ info_header = info_header
     and+ jobs = sorted_jobs

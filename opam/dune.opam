@@ -54,6 +54,8 @@ depends: [
   "notty-community" { with-dev-setup & >= "0.2.4" & os != "win32" }
   "cinaps" { with-dev-setup }
   "csexp" { with-dev-setup & >= "1.5.0" }
+  "pp" { with-dev-setup & >= "2.0.0" }
+  "re" { with-dev-setup }
   "js_of_ocaml" { with-dev-setup & >= "6.4" & os != "win32" }
   "js_of_ocaml-compiler" { with-dev-setup & >= "6.4" & os != "win32" }
   "mdx" { with-dev-setup & >= "2.3.0" & os != "win32" }

@@ -47,5 +47,4 @@ module Glob : sig
   val hash : t -> int
   val decode : t Dune_sexp.Decoder.t
   val encode : t -> Dune_sexp.t
-  val digest : t -> Dune_digest.t
 end

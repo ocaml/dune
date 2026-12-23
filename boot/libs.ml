@@ -124,6 +124,12 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
+  ; { path = "src/predicate_lang"
+    ; main_module_name = Some "Predicate_lang"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
   ; { path = "vendor/ocaml-inotify/src"
     ; main_module_name = Some "Ocaml_inotify"
     ; include_subdirs = No
@@ -174,12 +180,6 @@ let local_libraries =
     }
   ; { path = "src/dune_digest"
     ; main_module_name = Some "Dune_digest"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "src/predicate_lang"
-    ; main_module_name = Some "Predicate_lang"
     ; include_subdirs = No
     ; special_builtin_support = None
     ; root_module = None

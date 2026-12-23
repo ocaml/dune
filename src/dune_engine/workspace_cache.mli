@@ -67,6 +67,7 @@ module Source_file_copy : sig
     ; mutable src_stats : Fs_memo.Stats.t option
     ; dst_stats : Fs_memo.Stats.t
     ; dst_digest : Digest.t
+    ; generation : int
     }
 end
 

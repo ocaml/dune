@@ -72,7 +72,6 @@ module Source_file_copy_cache : sig
     -> unit
 
   val remove : Path.Build.t -> unit
-  val remove_subtree : Path.Build.t -> unit
 end
 
 (** Digest the contents of a source or external file and declare a dependency on

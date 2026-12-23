@@ -221,7 +221,6 @@ let remove targets = Database.remove targets
 let remove_target = Database.remove_target
 
 let delete_subtree path =
-  Fs_memo.Source_file_copy_cache.remove_subtree path;
   Workspace_cache.invalidate_subtree path;
   Path.rm_rf ~chmod:true (Path.build path)
 ;;

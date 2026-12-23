@@ -171,6 +171,7 @@ module Source_file_copy = struct
     ; mutable src_stats : Fs_memo.Stats.t option
     ; dst_stats : Fs_memo.Stats.t
     ; dst_digest : Digest.t
+    ; generation : int
     }
 
   let repr =
@@ -181,6 +182,7 @@ module Source_file_copy = struct
           t.src_stats)
       ; Repr.field "dst_stats" Fs_memo.Stats.repr ~get:(fun t -> t.dst_stats)
       ; Repr.field "dst_digest" digest_repr ~get:(fun t -> t.dst_digest)
+      ; Repr.field "generation" Repr.int ~get:(fun t -> t.generation)
       ]
   ;;
 end
@@ -357,7 +359,7 @@ module P = Persistent.Make (struct
     type nonrec t = t
 
     let name = "WORKSPACE-CACHE"
-    let version = 10
+    let version = 11
     let sharing = true
     let repr = repr
   end)
@@ -411,7 +413,7 @@ let is_generation_valid path ~generation =
    targets are removed via [Rule_cache.remove_target]. Only permanently deleted
    subtrees leave orphaned [Entry.t] records, and pruning them would require
    scanning [rule_cache.rules] on every compaction. *)
-let compact { rule_cache; subtree_invalidation; _ } =
+let compact { rule_cache; source_file_copies; subtree_invalidation; _ } =
   if not (Subtree_invalidation.is_empty subtree_invalidation)
   then (
     Path.Build.Table.filteri_inplace
@@ -422,6 +424,10 @@ let compact { rule_cache; subtree_invalidation; _ } =
         let head = Targets.Produced.head produced_targets in
         Path.Build.equal path head
         || Subtree_invalidation.is_valid subtree_invalidation head ~generation);
+    Path.Build.Table.filteri_inplace
+      source_file_copies
+      ~f:(fun ~key:path ~data:{ Source_file_copy.generation; _ } ->
+        Subtree_invalidation.is_valid subtree_invalidation path ~generation);
     Path.Build.Table.clear subtree_invalidation.invalidated_subtrees)
 ;;
 

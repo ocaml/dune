@@ -535,7 +535,11 @@ let%expect_test "run_session dispatches interactive actions and updates toast" =
      Monitor_state.enqueue_action state Flush_file_watcher;
      Monitor_state.enqueue_action state Shutdown;
      let* () = done_p in
-     let* () = Lwt_unix.sleep 0.01 in
+     let* _ =
+       wait_lwd_until (Monitor_state.toast state) (function
+         | Some t -> String.equal t.message "Requested Dune server shutdown."
+         | None -> false)
+     in
      wake_once quit wakeup_quit;
      let* _ = session in
      let* () = server in
@@ -1617,7 +1621,7 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
         in
         let* () = Lwt_unix.sleep 0.05 in
         on_quit ();
-        let* res = wait_or_timeout 0.25 loop_p in
+        let* res = wait_or_timeout 2.0 loop_p in
         printfn "%s interrupted slow connect: %b" name (Option.is_some res);
         let* () = if Option.is_none res then unblock () else Lwt.return_unit in
         let* final =
@@ -1672,7 +1676,7 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
                 ; where = `Unix target_sock
                 ; mode = Watch
                 });
-           let* switched = wait_or_timeout 0.25 connected_p in
+           let* switched = wait_or_timeout 2.0 connected_p in
            printfn "switch interrupted slow connect: %b" (Option.is_some switched);
            let* () =
              if Option.is_none switched

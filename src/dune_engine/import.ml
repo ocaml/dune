@@ -3,7 +3,14 @@ module Digest = Dune_digest.Digest
 module Compound_user_error = Dune_rpc.Private.Compound_user_error
 module Stringlike = Dune_util.Stringlike
 module Files_to_promote = Dune_rpc.Private.Files_to_promote
-include Dune_scheduler
+
+include struct
+  open Dune_scheduler
+  module Event = Event
+  module File_watcher = File_watcher
+  module Scheduler = Scheduler
+end
+
 module Dune_rpc = Dune_rpc.Private
 
 module type Stringlike = Dune_util.Stringlike

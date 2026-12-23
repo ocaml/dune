@@ -347,9 +347,14 @@ module Normal = struct
     { build_dir_only_sub_dirs : Build_only_sub_dirs.t
     ; directory_targets : Loc.t Path.Build.Map.t
     ; rules : Rules.t Memo.Lazy.t
+    ; rules_generated_in : Path.Unspecified.w Dir_set.t Memo.Lazy.t
     }
 
-  let combine_exn r { build_dir_only_sub_dirs; directory_targets; rules } =
+  let combine_exn
+        ~subdir
+        r
+        { build_dir_only_sub_dirs; directory_targets; rules; rules_generated_in }
+    =
     { build_dir_only_sub_dirs =
         Build_only_sub_dirs.union r.build_dir_only_sub_dirs build_dir_only_sub_dirs
     ; directory_targets = Path.Build.Map.union_exn r.directory_targets directory_targets
@@ -358,6 +363,11 @@ module Normal = struct
           let+ r = Memo.Lazy.force r.rules
           and+ r' = Memo.Lazy.force rules in
           Rules.union r r')
+    ; rules_generated_in =
+        Memo.lazy_ ~name:"descend-rules-generated-in" (fun () ->
+          let+ parent = Memo.Lazy.force r.rules_generated_in
+          and+ child = Memo.Lazy.force rules_generated_in in
+          Dir_set.union (Dir_set.descend parent subdir) child)
     }
   ;;
 
@@ -449,7 +459,16 @@ module Normal = struct
           ~directory_targets;
         rules)
     in
-    { build_dir_only_sub_dirs; directory_targets; rules }
+    let rules_generated_in =
+      Memo.lazy_ ~name:"rules-generated-in" (fun () ->
+        let+ rules = Memo.Lazy.force rules in
+        Rules.to_map rules
+        |> Path.Build.Map.foldi ~init:Dir_set.empty ~f:(fun p _ acc ->
+          match Path.Local_gen.descendant ~of_ p with
+          | None -> acc
+          | Some p -> Dir_set.union acc (Dir_set.singleton p)))
+    in
+    { build_dir_only_sub_dirs; directory_targets; rules; rules_generated_in }
   ;;
 end
 
@@ -473,7 +492,7 @@ let call_rules_generator
          [ "context_name", Context_name.to_dyn context_name ]
      | Some parent ->
        let child = Normal.make_rules_gen_result ~of_:dir child in
-       Normal (Normal.combine_exn parent child))
+       Normal (Normal.combine_exn ~subdir:(Path.Build.basename dir) parent child))
 ;;
 
 let gen_rules =
@@ -609,6 +628,7 @@ and descendants_to_keep
       ({ Build_directory.dir; context_name = _; context_type; sub_dir } as build_dir)
       (build_dir_only_sub_dirs : Subdir_set.t)
       ~source_dirs
+      ~rules_generated_in
       rules_produced
   =
   let+ allowed_by_parent =
@@ -618,7 +638,7 @@ and descendants_to_keep
            && Filename.Set.mem internal_dirs (Path.Build.basename dir) ->
       Memo.return Unrestricted
     | _ -> allowed_by_parent build_dir
-  in
+  and+ rules_generated_in = Memo.Lazy.force rules_generated_in in
   let allowed_grand_descendants_of_parent =
     match allowed_by_parent with
     | Unrestricted ->
@@ -639,13 +659,6 @@ and descendants_to_keep
             ; "restriction", Dir_set.to_dyn restriction
             ]);
       restriction
-  in
-  let rules_generated_in =
-    Rules.to_map rules_produced
-    |> Path.Build.Map.foldi ~init:Dir_set.empty ~f:(fun p _ acc ->
-      match Path.Local_gen.descendant ~of_:dir p with
-      | None -> acc
-      | Some p -> Dir_set.union acc (Dir_set.singleton p))
   in
   let subdirs_to_keep =
     if Filename.Array.Set.is_empty source_dirs
@@ -670,7 +683,7 @@ and load_build_directory_exn
   >>= function
   | Under_directory_target { directory_target_ancestor } ->
     Memo.return (Loaded.Under_directory_target { directory_target_ancestor })
-  | Normal { rules; build_dir_only_sub_dirs; directory_targets } ->
+  | Normal { rules; build_dir_only_sub_dirs; directory_targets; rules_generated_in } ->
     let build_dir_only_sub_dirs =
       let from_gen_rules =
         Path.Build.Map.find build_dir_only_sub_dirs dir
@@ -704,15 +717,7 @@ and load_build_directory_exn
     let* { source_filenames; source_dirs } =
       match context_type with
       | Empty -> Memo.return Source_files_and_dirs.empty
-      | With_sources _ ->
-        (* Directory targets are already checked above. *)
-        if not (Subdir_set.is_empty build_dir_only_sub_dirs)
-        then
-          List.iter rules ~f:(fun ({ Rule.targets; _ } as rule) ->
-            Filename.Set.find targets.files ~f:(Subdir_set.mem build_dir_only_sub_dirs)
-            |> Option.iter ~f:(fun target_name ->
-              report_rule_internal_dir_conflict target_name (Rule.loc rule)));
-        source_files_and_dirs ~rules sub_dir
+      | With_sources _ -> source_files_and_dirs ~rules sub_dir
     in
     (* Compile the rules and cleanup stale artifacts *)
     let rules =
@@ -725,9 +730,34 @@ and load_build_directory_exn
       else add_non_fallback_rules ~init:[] ~source_filenames rules
     in
     let* descendants_to_keep =
-      descendants_to_keep build_dir build_dir_only_sub_dirs ~source_dirs rules_produced
+      descendants_to_keep
+        build_dir
+        build_dir_only_sub_dirs
+        ~source_dirs
+        ~rules_generated_in
+        rules_produced
     in
     let rules_here = compile_rules ~dir ~sub_dir ~source_dirs ~source_filenames rules in
+    (* Directory targets are already checked above. *)
+    (match context_type with
+     | Empty -> ()
+     | With_sources _ ->
+       if not (Subdir_set.is_empty build_dir_only_sub_dirs)
+       then (
+         match
+           Dir_set.toplevel_subdirs (Subdir_set.to_dir_set build_dir_only_sub_dirs)
+         with
+         | Finite set ->
+           Filename.Set.iter set ~f:(fun target_name ->
+             match Filename.Map.find rules_here.by_file_targets target_name with
+             | Some (Rule rule) ->
+               report_rule_internal_dir_conflict target_name (Rule.loc rule)
+             | Some (Source_file_copy _) | None -> ())
+         | Infinite ->
+           Filename.Map.iteri rules_here.by_file_targets ~f:(fun target_name target ->
+             match target with
+             | Rule rule -> report_rule_internal_dir_conflict target_name (Rule.loc rule)
+             | Source_file_copy _ -> ())));
     (let subdirs_to_keep = Subdir_set.of_dir_set descendants_to_keep in
      remove_old_artifacts ~dir ~rules_here ~subdirs_to_keep;
      remove_old_sub_dirs_in_anonymous_actions_dir

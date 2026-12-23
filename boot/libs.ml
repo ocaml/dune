@@ -241,18 +241,6 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
-  ; { path = "otherlibs/dune-private-libs/meta_parser"
-    ; main_module_name = Some "Dune_meta_parser"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "src/dune_findlib"
-    ; main_module_name = Some "Dune_findlib"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
   ; { path = "vendor/ocaml-lmdb"
     ; main_module_name = Some "Lmdb"
     ; include_subdirs = No
@@ -285,6 +273,18 @@ let local_libraries =
     }
   ; { path = "src/install"
     ; main_module_name = Some "Install"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
+  ; { path = "otherlibs/dune-private-libs/meta_parser"
+    ; main_module_name = Some "Dune_meta_parser"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
+  ; { path = "src/dune_findlib"
+    ; main_module_name = Some "Dune_findlib"
     ; include_subdirs = No
     ; special_builtin_support = None
     ; root_module = None

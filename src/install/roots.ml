@@ -87,10 +87,8 @@ let first_has_priority x y =
     | None -> y)
 ;;
 
-open Dune_findlib
-
-let ocamlpath = Findlib.Config.ocamlpath_var
-let ocamlfind_ignore_dups_in = Findlib.Config.ocamlfind_ignore_dups_in
+let ocamlpath = Ocaml.Env.ocamlpath_var
+let ocamlfind_ignore_dups_in = Ocaml.Env.ocamlfind_ignore_dups_in
 let ocamltop_include_path = Env.Var.of_string "OCAMLTOP_INCLUDE_PATH"
 let manpath = Env.Var.of_string "MANPATH"
 
@@ -116,7 +114,7 @@ let to_env_without_path t ~relative =
 
 let sep var =
   if var = ocamlpath || var = ocamlfind_ignore_dups_in
-  then Some Findlib.Config.ocamlpath_sep
+  then Some Ocaml.Env.ocamlpath_sep
   else None
 ;;
 

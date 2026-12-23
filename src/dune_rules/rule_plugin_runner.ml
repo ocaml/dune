@@ -184,8 +184,10 @@ module Process = struct
   let finish_output t ~cancelled ~status =
     if cancelled
     then Output.discard t.output
-    else if Poly.equal status (Unix.WEXITED 0)
-    then print_output (Output.drain t.output)
+    else (
+      match status with
+      | Unix.WEXITED 0 -> print_output (Output.drain t.output)
+      | _ -> ())
   ;;
 
   let pp_rpc_error name (error : Rpc.Response.Error.t) =

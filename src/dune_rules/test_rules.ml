@@ -54,7 +54,14 @@ let runtest_modes modes jsoo_enabled_modes project =
         None
       | Jsoo mode ->
         Option.some_if (Js_of_ocaml.Mode.Pair.select ~mode jsoo_enabled_modes) (`js mode))
-    |> List.sort_uniq ~compare:Poly.compare
+    |> List.sort_uniq ~compare:(fun a b ->
+      match a, b with
+      | `bc, `bc | `exe, `exe -> Ordering.Eq
+      | `js a, `js b -> Js_of_ocaml.Mode.compare a b
+      | `bc, _ -> Lt
+      | _, `bc -> Gt
+      | `exe, _ -> Lt
+      | _, `exe -> Gt)
 ;;
 
 let rules (t : Tests.t) ~sctx ~dir ~scope ~expander ~dir_contents =

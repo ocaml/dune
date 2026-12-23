@@ -256,36 +256,6 @@ let local_libraries =
     ; special_builtin_support = None
     ; root_module = None
     }
-  ; { path = "vendor/ocaml-lmdb"
-    ; main_module_name = Some "Lmdb"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "src/dune_vcs"
-    ; main_module_name = Some "Dune_vcs"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "otherlibs/dune-build-info/src"
-    ; main_module_name = Some "Build_info"
-    ; include_subdirs = No
-    ; special_builtin_support = Some "Build_info_data"
-    ; root_module = None
-    }
-  ; { path = "src/sat"
-    ; main_module_name = Some "Sat"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
-  ; { path = "src/dune_pkg"
-    ; main_module_name = Some "Dune_pkg"
-    ; include_subdirs = No
-    ; special_builtin_support = None
-    ; root_module = None
-    }
   ; { path = "src/install"
     ; main_module_name = Some "Install"
     ; include_subdirs = No
@@ -312,6 +282,36 @@ let local_libraries =
     }
   ; { path = "src/dune_patch"
     ; main_module_name = Some "Dune_patch"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
+  ; { path = "vendor/ocaml-lmdb"
+    ; main_module_name = Some "Lmdb"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
+  ; { path = "src/dune_vcs"
+    ; main_module_name = Some "Dune_vcs"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
+  ; { path = "otherlibs/dune-build-info/src"
+    ; main_module_name = Some "Build_info"
+    ; include_subdirs = No
+    ; special_builtin_support = Some "Build_info_data"
+    ; root_module = None
+    }
+  ; { path = "src/sat"
+    ; main_module_name = Some "Sat"
+    ; include_subdirs = No
+    ; special_builtin_support = None
+    ; root_module = None
+    }
+  ; { path = "src/dune_pkg"
+    ; main_module_name = Some "Dune_pkg"
     ; include_subdirs = No
     ; special_builtin_support = None
     ; root_module = None

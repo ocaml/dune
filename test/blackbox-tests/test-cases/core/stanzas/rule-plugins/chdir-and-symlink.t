@@ -30,12 +30,5 @@ change working directory (or live in a symlinked directory) can still connect.
   > EOF
 
   $ dune build use/hello
-  File "use/dune", line 1, characters 0-12:
-  1 | (plugin.gen)
-      ^^^^^^^^^^^^
-  Error: Rule plugin "gen" exited with code 2.
-  Fatal error: exception Unix.Unix_error(Unix.ENOENT, "connect", "")
-  [1]
   $ cat _build/default/use/hello
-  cat: _build/default/use/hello: No such file or directory
-  [1]
+  ok

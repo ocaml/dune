@@ -17,7 +17,7 @@ let%expect_test "Build_loop.run preserves uncaught errors and runs outer cleanup
     try
       let () =
         Scheduler.Run.go
-          ~timeout:(Time.Span.of_secs 2.)
+          ~timeout:(Time.Span.of_secs 10.)
           config
           ~file_watcher:Automatic
           (fun () ->

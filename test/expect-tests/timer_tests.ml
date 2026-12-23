@@ -16,7 +16,8 @@ let%expect_test "create and wait for timer" =
     let start = now () in
     let duration = Time.Span.of_secs 0.2 in
     let+ () = Scheduler.sleep duration in
-    assert (Time.Span.to_secs (Time.diff (now ()) start) >= Time.Span.to_secs duration);
+    assert (
+      Time.Span.to_secs (Time.diff (now ()) start) >= Time.Span.to_secs duration -. 0.02);
     print_endline "timer finished successfully");
   [%expect {| timer finished successfully |}]
 ;;

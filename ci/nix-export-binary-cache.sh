@@ -7,13 +7,12 @@
 # pruned DEST only: the full closure is copied to DEST first, so the peak
 # disk use is the closure's size.
 #
-# A lookup error that Nix reports (e.g. an unreachable host or a server
-# error) fails the script, so it is not taken for a miss. Nix's HTTP binary
-# cache store treats 403 and similar responses as a missing path, though,
-# so an authentication problem looks like a miss. As a guard against that,
-# the script fails if cache.nixos.org serves under 20% of the closure: it
-# serves about 40% of the rocq and ox closures, and the flake's substituter
-# most of the rest.
+# A substituter serves a path if it has a .narinfo file for it. Any answer
+# other than found or not found (e.g. an unreachable host, a server error or
+# a refused request) fails the script, so it is not taken for a miss. As a
+# further guard, the script fails if cache.nixos.org serves under 20% of the
+# closure: it serves about 40% of the rocq and ox closures, and the flake's
+# substituter most of the rest.
 #
 # Run from the repository root, so that flake.nix can be read.
 
@@ -53,31 +52,35 @@ closure=$(nix path-info -r "$profile")
 mapfile -t paths <<< "$closure"
 echo "The closure has ${#paths[@]} paths."
 
-# A path missing from a substituter comes back as null, and nix path-info
-# still succeeds (its "don't know how to build" message is dropped). Also
-# check that every path was answered.
+# Ask with curl instead of nix path-info, which since Nix 2.35 fails if any
+# path is missing.
 : > "$tmp/served"
 for url in "${substituters[@]}"; do
-  if ! nix path-info --store "$url" --json --json-format 2 "${paths[@]}" \
-    > "$tmp/info.json" 2> "$tmp/err"; then
-    cat "$tmp/err" >&2
+  sed -E "s|^/nix/store/([^-]+)-.*|url = \"$url/\1.narinfo\"\noutput = /dev/null|" \
+    <<< "$closure" > "$tmp/requests"
+  if ! curl -sS --head --parallel --retry 3 \
+    -w '%{http_code} %{url}\n' -K "$tmp/requests" > "$tmp/answers"; then
     echo "::error::Failed to query $url"
     exit 1
   fi
-  answered=$(jq '.info | length' "$tmp/info.json")
+  if grep -vE '^(200|404) ' "$tmp/answers"; then
+    echo "::error::Unexpected answer from $url"
+    exit 1
+  fi
+  answered=$(wc -l < "$tmp/answers")
   if [ "$answered" -ne "${#paths[@]}" ]; then
     echo "::error::$url answered for $answered of ${#paths[@]} paths"
     exit 1
   fi
-  served=$(jq '[.info[] | select(. != null)] | length' "$tmp/info.json")
+  sed -nE 's|^200 .*/([^/]+)\.narinfo$|\1|p' "$tmp/answers" > "$tmp/hits"
+  served=$(wc -l < "$tmp/hits")
   echo "$url serves $served paths."
   if [ "$url" = https://cache.nixos.org ] &&
     [ $((served * 5)) -lt "${#paths[@]}" ]; then
     echo "::error::$url serves under 20% of the closure"
     exit 1
   fi
-  jq -r '.info | to_entries[] | select(.value != null) | .key[0:32]' \
-    "$tmp/info.json" >> "$tmp/served"
+  cat "$tmp/hits" >> "$tmp/served"
 done
 
 # A binary cache only accepts a path whose references it already holds, so

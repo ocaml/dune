@@ -119,6 +119,7 @@ A failed pipe currently retains its temporary file until the build finishes.
   $ mkdir "$TMPDIR/pipe-cleanup"
   $ export TMPDIR="$TMPDIR/pipe-cleanup"
   $ pipe_started="$PWD/pipe-started"
+  $ pipe_failed="$PWD/pipe-failed"
   $ blocker_started="$PWD/blocker-started"
   $ release="$PWD/pipe-release"
 
@@ -128,7 +129,7 @@ A failed pipe currently retains its temporary file until the build finishes.
   >  (action
   >   (pipe-stdout
   >    (bash "touch '$pipe_started'; echo input")
-  >    (system "exit 1"))))
+  >    (bash "touch '$pipe_failed'; exit 1"))))
   > (rule
   >  (target blocked)
   >  (action
@@ -141,11 +142,8 @@ A failed pipe currently retains its temporary file until the build finishes.
   $ dune build -j2 @failed-pipe blocked >pipe-output 2>&1 &
   $ build_pid=$!
   $ with_timeout dune_cmd wait-for-file-to-appear "$pipe_started"
+  $ with_timeout dune_cmd wait-for-file-to-appear "$pipe_failed"
   $ with_timeout dune_cmd wait-for-file-to-appear "$blocker_started"
-  $ $timeout 1 sh -c '
-  > while find "$TMPDIR" -type f -name "dune-pipe-action-*" | grep -q .; do
-  >   sleep 0.01
-  > done' || true
 
   $ find "$TMPDIR" -type f -name 'dune-pipe-action-*' -exec basename {} \; |
   > sed -E 's/^dune-pipe-action-.*$/dune-pipe-action-<id>/'

@@ -68,7 +68,8 @@ let find_module_stanza stanzas =
     | Melange_stanzas.Emit.T { loc; _ }
     | Library.T { buildable = { loc; _ }; _ }
     | Executables.T { buildable = { loc; _ }; _ }
-    | Tests.T { exes = { buildable = { loc; _ }; _ }; _ } -> Some loc
+    | Tests.T { exes = { buildable = { loc; _ }; _ }; _ }
+    | Rocq_stanza.Theory.T { buildable = { loc; _ }; _ } -> Some loc
     | _ -> None)
 ;;
 

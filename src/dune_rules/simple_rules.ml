@@ -141,7 +141,11 @@ let dep_uses_patch_back_source_tree (d : Dep_conf.t) =
   match d with
   | Sandbox_config config ->
     Dep_conf.Sandbox_config.fold config ~init:false ~f:(fun mode acc ->
-      acc || Poly.equal mode `Patch_back_source_tree)
+      acc
+      ||
+      match mode with
+      | `Patch_back_source_tree -> true
+      | `None | `Always | `Preserve_file_kind -> false)
   | _ -> false
 ;;
 

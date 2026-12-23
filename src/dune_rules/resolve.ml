@@ -20,7 +20,8 @@ include Monad.Make (struct
 let error_equal { message; stack_frames } b =
   User_message.equal message b.message
   && Stdune.List.equal
-       (fun (lazy a) (lazy b) -> Poly.equal a b)
+       (fun (lazy a) (lazy b) ->
+          Ordering.is_eq (Pp.compare ~compare:User_message.Style.compare a b))
        stack_frames
        b.stack_frames
 ;;

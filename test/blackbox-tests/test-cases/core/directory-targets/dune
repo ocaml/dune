@@ -4,6 +4,11 @@
 
 (cram
  (enabled_if
+  (<> %{os_type} "Win32"))
+ (applies_to readonly-subdir.t))
+
+(cram
+ (enabled_if
   (= %{os_type} "Win32"))
  (applies_to install-dir-target-copy-windows.t)
  (alias runtest-windows))

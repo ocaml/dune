@@ -483,7 +483,7 @@ let lock_dir_active ctx =
     Workspace.workspace ()
   in
   match pkg_enabled with
-  | Set (_, `Enabled) -> Memo.return true
+  | Set (_, `Enabled) -> get_source_path_for_context ctx >>| Option.is_some
   | Set (_, `Disabled) -> Memo.return false
   | Unset ->
     get_source_path_for_context ctx

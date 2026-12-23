@@ -6,7 +6,6 @@ type t =
   ]
 
 let default_port = 8587
-let compare = Poly.compare
 
 let ( let* ) x f =
   match x with
@@ -88,6 +87,12 @@ let repr =
         | `Unix _ -> None)
     ]
 ;;
+
+include Repr.Poly (struct
+    type nonrec t = t
+
+    let repr = repr
+  end)
 
 let to_dyn = Repr.to_dyn repr
 let to_string t = Dbus_address.to_string (to_dbus t)

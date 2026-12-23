@@ -5,8 +5,13 @@ module Id = struct
     type t = Sexp.t
 
     let repr = Sexp.repr
-    let equal = Poly.equal
-    let compare = Poly.compare
+
+    include Repr.Poly (struct
+        type nonrec t = t
+
+        let repr = repr
+      end)
+
     let to_dyn = Stdune.Repr.to_dyn repr
   end
 
@@ -18,7 +23,6 @@ module Id = struct
   let gen f = Conv.field "id" (f sexp)
   let required_field = gen Conv.required
   let optional_field = gen Conv.optional
-  let hash = Poly.hash
 
   module C = Comparable.Make (T)
   module Set = C.Set

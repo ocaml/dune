@@ -476,7 +476,7 @@ module Diagnostic = struct
 
     let compare (a : t) (b : t) = Int.compare a b
     let equal (a : t) (b : t) = Int.equal a b
-    let hash (t : t) = Hashtbl.hash t
+    let hash (t : t) = Int.hash t
     let create t : t = t
     let to_int (t : t) : int = t
     let sexp = Conv.int

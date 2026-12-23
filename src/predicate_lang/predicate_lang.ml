@@ -256,5 +256,4 @@ module Glob = struct
   let hash t = Poly.hash t
   let decode = decode Element.decode
   let encode t = encode Element.encode t
-  let digest t = Dune_digest.repr repr t
 end

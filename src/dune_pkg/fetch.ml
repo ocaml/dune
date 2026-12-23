@@ -626,5 +626,31 @@ let%test_module "resolve symlink tests" =
         $DIR/real_dir/file.txt [hardlink of $DIR/link/file.txt]
         |}]
     ;;
+
+    let%expect_test "curl_features_regex" =
+      let test line =
+        let supported =
+          match Re.exec_opt Curl.curl_features_regex line with
+          | Some group -> Re.Group.test group 0
+          | None -> false
+        in
+        Printf.printf "%s -> %b\n" line supported
+      in
+      test "Features: AsynchDNS IPv6";
+      test "Features: AsynchDNS libz IPv6";
+      test "Features: AsynchDNS libz2 IPv6";
+      test "Features: brotli";
+      test "Features: zstd";
+      test "curl 8.0.0";
+      [%expect
+        {|
+        Features: AsynchDNS IPv6 -> true
+        Features: AsynchDNS libz IPv6 -> true
+        Features: AsynchDNS libz2 IPv6 -> true
+        Features: brotli -> true
+        Features: zstd -> true
+        curl 8.0.0 -> false
+        |}]
+    ;;
   end)
 ;;

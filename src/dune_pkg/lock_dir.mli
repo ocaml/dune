@@ -72,7 +72,10 @@ module Pkg : sig
     }
 
   val equal : t -> t -> bool
+
+  (** Like [equal], but only for [platform], and ignoring depexts. *)
   val equal_on_platform : platform:Solver_env.Variables.t -> t -> t -> bool
+
   val hash : t -> int
   val to_dyn : t -> Dyn.t
   val files_dir : Package_name.t -> Package_version.t option -> lock_dir:Path.t -> Path.t

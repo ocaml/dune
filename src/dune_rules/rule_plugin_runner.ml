@@ -369,22 +369,25 @@ module Process = struct
       >>= function
       | None -> Fiber.return (Error `Disconnected)
       | Some session ->
-        let id =
-          Sexp.Atom (Request_id.gen () |> Request_id.to_int |> Int.to_string)
-          |> Rpc.Id.make
-        in
-        trace t Request_start;
-        Fiber.finalize_now
-          ~finally:(fun () -> trace t Request_finish)
-          (fun () ->
-             let+ response =
-               Rpc_server.Session.request
-                 session
-                 (Rpc.Decl.Request.witness Protocol.load_rules)
-                 id
-                 request
-             in
-             Ok response))
+        (match
+           Rpc_server.Session.prepare_request
+             session
+             (Rpc.Decl.Request.witness Protocol.load_rules)
+         with
+         | Error _ -> Fiber.return (Error `Unsupported)
+         | Ok staged ->
+           let id =
+             Sexp.Atom (Request_id.gen () |> Request_id.to_int |> Int.to_string)
+             |> Rpc.Id.make
+           in
+           trace t Request_start;
+           Fiber.finalize_now
+             ~finally:(fun () -> trace t Request_finish)
+             (fun () ->
+                let+ response =
+                  Rpc_server.Session.send_request session staged id request
+                in
+                Ok response)))
   ;;
 
   let finish_load_rules t ~loc result =
@@ -409,6 +412,16 @@ module Process = struct
         in
         raise (User_error.E msg)
       | Ok (Error `Disconnected) -> disconnected t ~loc
+      | Ok (Error `Unsupported) ->
+        let output = Output.drain t.output in
+        User_error.raise
+          ~loc
+          ~hints:[ Pp.text "Rebuild the plugin against this version of Dune." ]
+          (Pp.textf
+             "Rule plugin %S does not support a compatible version of the rule plugin \
+              protocol."
+             (Name.to_string t.name)
+           :: pp_output output)
       | Error [ { Exn_with_backtrace.exn = Rpc.Response.Error.E error; _ } ] ->
         (match error.kind with
          | Connection_dead -> disconnected t ~loc

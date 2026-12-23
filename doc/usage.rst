@@ -533,6 +533,22 @@ per-section flags explicitly:
 
     $ dune install --prefix /usr --mandir /usr/share/man --docdir /usr/share/doc PACKAGE
 
+Selecting Installation Sections
+-------------------------------
+
+By default, ``dune install`` installs files from all sections. To install only
+specific sections, pass ``--sections`` with a comma-separated list of section
+names from the table in :doc:`/reference/dune/install`. For example, to skip
+documentation and manual pages:
+
+.. code:: console
+
+    $ dune install --sections=lib,lib_root,libexec,libexec_root,bin,sbin,toplevel,share,share_root,etc,stublibs,misc PACKAGE
+
+The sections omitted from the list are not installed. ``--sections`` only
+affects installation and uninstallation, not the files built by
+``dune build @install`` or the package metadata written to ``dune-package``.
+
 Relocation Mode
 ---------------
 

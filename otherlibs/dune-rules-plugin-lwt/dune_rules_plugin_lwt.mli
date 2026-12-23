@@ -3,6 +3,7 @@
 
 module Loc = Dune_rules_plugin.Loc
 module Sexp = Dune_rules_plugin.Sexp
+module Query = Dune_rules_plugin.Query
 
 module Request : sig
   type t
@@ -10,6 +11,15 @@ module Request : sig
   val loc : t -> Loc.t
   val arguments : t -> Sexp.Ast.t list
   val decode : 'a Sexp.Decoder.t -> t -> 'a
+
+  (** [query request q] evaluates [q] in Dune in the context of [request].
+      Combined queries are batched into a single RPC request; pure queries
+      perform no RPC round-trip.
+
+      It is not safe to store or cache queried values across requests. Any
+      queried value used to produce stanzas must be re-fetched with [query] on
+      every request so Dune tracks its dependencies. *)
+  val query : t -> 'a Query.t -> 'a Lwt.t
 end
 
 val error : loc:Loc.t -> string -> _

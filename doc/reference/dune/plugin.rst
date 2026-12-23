@@ -57,10 +57,18 @@ Callbacks receive a ``Request.t`` carrying the invocation's source location and
 located ``Sexp.Ast.t`` arguments, and return stanzas using
 ``Stdune.Dune_sexp.t`` (re-exported as ``Dune_rules_plugin.Sexp``). Use
 ``Request.decode`` to decode arguments with ``Sexp.Decoder`` while preserving
-source locations, and ``Dune_rules_plugin.error`` to raise located user errors.
-Use ``Sexp.atom``, ``Sexp.quoted``, ``Sexp.list``, ``Sexp.var``,
+source locations, ``Request.query`` with ``Dune_rules_plugin.Query`` (for
+example ``Query.directory`` and ``Query.profile``, combinable into a single RPC
+request with ``Query.both``, ``Query.all``, or ``Query.O``) to query build
+metadata from Dune, and ``Dune_rules_plugin.error`` to raise located user
+errors. Use ``Sexp.atom``, ``Sexp.quoted``, ``Sexp.list``, ``Sexp.var``,
 ``Sexp.macro``, ``Sexp.parse_single``, and ``Sexp.parse_many`` to build
 stanzas.
+
+It is not safe to store or cache values returned by ``Request.query`` across
+requests. Dune only records dependencies for queries performed during the
+current request, so any queried value used to produce stanzas must be
+re-fetched on every invocation.
 
 Dune builds the executable as a host tool and starts one process per plugin and
 build context. Invocations in one ``dune`` file are processed in source order,

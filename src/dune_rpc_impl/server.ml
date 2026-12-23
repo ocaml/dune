@@ -43,6 +43,104 @@ type build =
       }
 
 module Rule_plugin = struct
+  module Invocation_id = Dune_rpc.Rule_plugin.Invocation_id
+  module Query = Dune_rpc.Rule_plugin.Query
+
+  module Invocation = struct
+    type pending_query =
+      { queries : Query.t list
+      ; reply : (Query.Response.t list, Dune_rpc.Response.Error.t) result Fiber.Ivar.t
+      }
+
+    type event =
+      | Query of pending_query
+      | Done
+
+    type t =
+      { id : Invocation_id.t
+      ; queue : pending_query Queue.t
+      ; mutable waiter : event Fiber.Ivar.t option
+      ; mutable closed : bool
+      }
+
+    let next_id = ref 0
+    let active = Table.create (module Invocation_id) 16
+
+    let create () =
+      incr next_id;
+      let id = Invocation_id.of_int !next_id in
+      let t = { id; queue = Queue.create (); waiter = None; closed = false } in
+      Table.add_exn active id t;
+      t
+    ;;
+
+    let id { id; _ } = id
+
+    let next t =
+      match Queue.pop t.queue with
+      | Some pending -> Fiber.return (Query pending)
+      | None ->
+        if t.closed
+        then Fiber.return Done
+        else (
+          let ivar = Fiber.Ivar.create () in
+          t.waiter <- Some ivar;
+          Fiber.Ivar.read ivar)
+    ;;
+
+    let close t =
+      if t.closed
+      then Fiber.return ()
+      else (
+        t.closed <- true;
+        Table.remove active t.id;
+        let waiter = t.waiter in
+        t.waiter <- None;
+        let pending = Queue.to_list t.queue in
+        Queue.clear t.queue;
+        let* () =
+          match waiter with
+          | None -> Fiber.return ()
+          | Some ivar -> Fiber.Ivar.fill ivar Done
+        in
+        let error =
+          Dune_rpc.Response.Error.create
+            ~kind:Invalid_request
+            ~message:"rule plugin invocation ended"
+            ()
+        in
+        Fiber.parallel_iter pending ~f:(fun { reply; _ } ->
+          Fiber.Ivar.fill reply (Error error)))
+    ;;
+
+    let handle_query _session { Query.Request.id; queries } =
+      match Table.find active id with
+      | None ->
+        raise
+          (Dune_rpc.Response.Error.E
+             (Dune_rpc.Response.Error.create
+                ~kind:Invalid_request
+                ~message:"unknown rule plugin invocation"
+                ()))
+      | Some t ->
+        let reply = Fiber.Ivar.create () in
+        let pending = { queries; reply } in
+        let* () =
+          match t.waiter with
+          | Some ivar ->
+            t.waiter <- None;
+            Fiber.Ivar.fill ivar (Query pending)
+          | None ->
+            Queue.push t.queue pending;
+            Fiber.return ()
+        in
+        let+ response = Fiber.Ivar.read reply in
+        (match response with
+         | Ok responses -> responses
+         | Error error -> raise (Dune_rpc.Response.Error.E error))
+    ;;
+  end
+
   type status =
     | Starting
     | Initialized
@@ -724,6 +822,10 @@ let handler (t : t) : unit Handler.t =
   in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
+  Handler.implement_request
+    rpc
+    Dune_rpc.Rule_plugin.query
+    Rule_plugin.Invocation.handle_query;
   rpc
 ;;
 

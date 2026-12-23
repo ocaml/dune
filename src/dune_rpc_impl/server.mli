@@ -17,6 +17,26 @@ type build =
 module Rule_plugin : sig
   type t
 
+  module Invocation : sig
+    type t
+
+    type pending_query =
+      { queries : Dune_rpc.Rule_plugin.Query.t list
+      ; reply :
+          (Dune_rpc.Rule_plugin.Query.Response.t list, Dune_rpc.Response.Error.t) result
+            Fiber.Ivar.t
+      }
+
+    type event =
+      | Query of pending_query
+      | Done
+
+    val create : unit -> t
+    val id : t -> Dune_rpc.Rule_plugin.Invocation_id.t
+    val next : t -> event Fiber.t
+    val close : t -> unit Fiber.t
+  end
+
   val register
     :  id:Dune_rpc.Id.t
     -> build:Dune_engine.Process.Build.t

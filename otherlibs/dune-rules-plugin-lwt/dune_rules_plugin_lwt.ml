@@ -1,5 +1,6 @@
 module Loc = Dune_rules_plugin.Loc
 module Sexp = Dune_rules_plugin.Sexp
+module Query = Dune_rules_plugin.Query
 
 let error = Dune_rules_plugin.error
 

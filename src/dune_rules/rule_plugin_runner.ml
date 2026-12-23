@@ -363,31 +363,31 @@ module Process = struct
 
   module Request_id = Id.Make ()
 
-  let load_rules t (request : Protocol.Request.t) =
-    let { Protocol.Request.loc; arguments = _ } = request in
-    let* result =
-      Fiber.collect_errors (fun () ->
-        Rpc_plugin.initialized t.rpc
-        >>= function
-        | None -> Fiber.return (Error `Disconnected)
-        | Some session ->
-          let id =
-            Sexp.Atom (Request_id.gen () |> Request_id.to_int |> Int.to_string)
-            |> Rpc.Id.make
-          in
-          trace t Request_start;
-          Fiber.finalize_now
-            ~finally:(fun () -> trace t Request_finish)
-            (fun () ->
-               let+ response =
-                 Rpc_server.Session.request
-                   session
-                   (Rpc.Decl.Request.witness Protocol.load_rules)
-                   id
-                   request
-               in
-               Ok response))
-    in
+  let send_load_rules t (request : Protocol.Request.t) =
+    Fiber.collect_errors (fun () ->
+      Rpc_plugin.initialized t.rpc
+      >>= function
+      | None -> Fiber.return (Error `Disconnected)
+      | Some session ->
+        let id =
+          Sexp.Atom (Request_id.gen () |> Request_id.to_int |> Int.to_string)
+          |> Rpc.Id.make
+        in
+        trace t Request_start;
+        Fiber.finalize_now
+          ~finally:(fun () -> trace t Request_finish)
+          (fun () ->
+             let+ response =
+               Rpc_server.Session.request
+                 session
+                 (Rpc.Decl.Request.witness Protocol.load_rules)
+                 id
+                 request
+             in
+             Ok response))
+  ;;
+
+  let finish_load_rules t ~loc result =
     if Fiber.Cancel.fired t.cancellation || Fiber.Cancel.fired t.build_cancellation
     then
       let* () = stop t in
@@ -397,7 +397,7 @@ module Process = struct
       | Ok (Ok (Ok response)) ->
         print_output (Output.drain t.output);
         Fiber.return response
-      | Ok (Ok (Error msg)) ->
+      | Ok (Ok (Error (msg : User_message.t))) ->
         let output = Output.drain t.output in
         let msg_loc =
           match msg.loc with
@@ -544,7 +544,15 @@ module Registry = struct
         ]
   ;;
 
-  let expand t ~context ~project invocation =
+  let eval_query ~dir ~context = function
+    | Protocol.Query.Directory ->
+      Memo.return (Protocol.Query.Response.Directory (Path.Source.to_string dir))
+    | Profile ->
+      let+ profile = Per_context.profile context in
+      Protocol.Query.Response.Profile (Profile.to_string profile)
+  ;;
+
+  let expand t ~context ~dir ~project invocation =
     let { Rule_plugin.Invocation.loc; arguments; name = _ } = invocation in
     let { dir = definition_dir
         ; definition =
@@ -578,10 +586,35 @@ module Registry = struct
       get_process ~key ~definition_loc ~name:definition_name ~prog ~cwd ~env
       |> Memo.of_reproducible_fiber
     in
-    let+ response =
-      Process.load_rules process { Protocol.Request.loc; arguments }
+    let inv = Rpc_plugin.Invocation.create () in
+    let response_ivar = Fiber.Ivar.create () in
+    let request =
+      { Protocol.Request.id = Rpc_plugin.Invocation.id inv; loc; arguments }
+    in
+    let* () =
+      Fiber.Pool.task pool ~f:(fun () ->
+        Fiber.finalize
+          (fun () ->
+             let open Fiber.O in
+             let* result = Process.send_load_rules process request in
+             Fiber.Ivar.fill response_ivar result)
+          ~finally:(fun () -> Rpc_plugin.Invocation.close inv))
       |> Memo.of_reproducible_fiber
     in
+    let rec loop () =
+      let* event = Memo.of_reproducible_fiber (Rpc_plugin.Invocation.next inv) in
+      match event with
+      | Done ->
+        Memo.of_reproducible_fiber
+          (let open Fiber.O in
+           let* result = Fiber.Ivar.read response_ivar in
+           Process.finish_load_rules process ~loc result)
+      | Query { queries; reply } ->
+        let* answers = Memo.parallel_map queries ~f:(eval_query ~dir ~context) in
+        let* () = Memo.of_reproducible_fiber (Fiber.Ivar.fill reply (Ok answers)) in
+        loop ()
+    in
+    let+ response = loop () in
     List.map response ~f:(Dune_lang.Ast.add_loc ~loc)
   ;;
 end

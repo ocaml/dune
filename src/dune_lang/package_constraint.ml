@@ -18,6 +18,11 @@ module Value = struct
     | Variable a, Variable b -> Package_variable_name.compare a b
   ;;
 
+  let hash = function
+    | String_literal s -> Tuple.T2.hash Int.hash String.hash (0, s)
+    | Variable v -> Tuple.T2.hash Int.hash Package_variable_name.hash (1, v)
+  ;;
+
   let encode = function
     | String_literal s -> Encoder.string s
     | Variable v -> Package_variable_name.Project.encode v
@@ -76,6 +81,19 @@ module T = struct
     | Or _, _ -> Lt
     | _, Or _ -> Gt
     | Not a, Not b -> compare a b
+  ;;
+
+  let rec hash = function
+    | Bvar v -> Tuple.T2.hash Int.hash Package_variable_name.hash (0, v)
+    | Uop (op, v) -> Tuple.T3.hash Int.hash Relop.hash Value.hash (1, op, v)
+    | Bop (op, lhs, rhs) ->
+      Tuple.T2.hash
+        (Tuple.T2.hash Int.hash Relop.hash)
+        (Tuple.T2.hash Value.hash Value.hash)
+        ((2, op), (lhs, rhs))
+    | And cs -> Tuple.T2.hash Int.hash (List.hash hash) (3, cs)
+    | Or cs -> Tuple.T2.hash Int.hash (List.hash hash) (4, cs)
+    | Not c -> Tuple.T2.hash Int.hash hash (5, c)
   ;;
 end
 

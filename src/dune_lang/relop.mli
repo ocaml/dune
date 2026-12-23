@@ -8,6 +8,7 @@ type t =
 
 val compare : t -> t -> Ordering.t
 val equal : t -> t -> bool
+val hash : t -> int
 val to_dyn : t -> Dyn.t
 val to_string : t -> string
 val map : (string * t) list

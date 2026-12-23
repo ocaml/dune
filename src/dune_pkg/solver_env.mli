@@ -77,6 +77,7 @@ module Qualifiers : sig
 
   val repr : 'a Repr.t -> 'a t Repr.t
   val equal : ('a -> 'a -> bool) -> 'a t -> 'a t -> bool
+  val hash : ('a -> int) -> 'a t -> int
 
   (** No value set. *)
   val unset : 'a option t

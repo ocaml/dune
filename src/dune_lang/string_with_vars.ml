@@ -42,6 +42,24 @@ let compare_no_loc { quoted; parts; loc = _ } t =
 
 let equal_no_loc t1 t2 = Ordering.is_eq (compare_no_loc t1 t2)
 
+let hash_part = function
+  | Text s -> Tuple.T2.hash Int.hash String.hash (0, s)
+  | Pform (_, p) ->
+    (match Pform.encode_to_latest_dune_lang_version p with
+     | Pform_was_deleted -> 1
+     | Success { name; payload } ->
+       Tuple.T3.hash
+         Int.hash
+         String.hash
+         (Option.hash (fun p -> String.hash (Pform.Payload.Args.whole p)))
+         (2, name, payload))
+  | Error (_, _) -> 3
+;;
+
+let hash_no_loc { quoted; parts; loc = _ } =
+  Tuple.T2.hash Bool.hash (List.hash hash_part) (quoted, parts)
+;;
+
 let add_prefix t prefix =
   if String.equal prefix ""
   then t

@@ -7,6 +7,7 @@ type t =
   | User_defined of string
 
 val equal : t -> t -> bool
+val hash : t -> int
 val is_dev : t -> bool
 val is_release : t -> bool
 val is_inline_test : t -> bool

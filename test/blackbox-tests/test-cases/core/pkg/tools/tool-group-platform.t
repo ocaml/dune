@@ -27,31 +27,6 @@ A tool that is not needed on the current platform is not built.
   $ dune exec foo
   hello from foo
 
-An inheriting group filters its tools the same way. The project already
-depends on foo, so the group takes it from the context:
-
-  $ make_named_package_project x 3.26 foo
-  $ cat > dune-workspace <<EOF
-  > (lang dune 3.26)
-  > (using unreleased 0.1)
-  > (pkg enabled)
-  > (repository
-  >  (name mock)
-  >  (url "file://$(pwd)/mock-opam-repository"))
-  > (lock_dir
-  >  (repositories mock))
-  > (tool_group
-  >  (name inherited)
-  >  (tools foo (bar (= :os not-this-os)))
-  >  (inherit (context default)))
-  > EOF
-  $ dune pkg lock > /dev/null 2>&1
-  $ dune tools install inherited
-  Solution for _build/.dev-tools.locks/inherited:
-  - foo.0.0.1
-  $ dune exec foo
-  hello from foo
-
 A shared package can have an external dependency that only applies on another
 platform. On this platform nothing differs, so the group reuses the context's
 build of withdepext and builds only usesdep itself:

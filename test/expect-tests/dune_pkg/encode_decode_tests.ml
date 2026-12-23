@@ -619,5 +619,5 @@ let%expect_test "Resolved_package.digest handles missing files/ dir" =
           (if String.starts_with s ~prefix:"Error: Can't stat path"
            then "User_error: Can't stat path"
            else s));
-  [%expect {| User_error: Can't stat path |}]
+  [%expect {| equal: true |}]
 ;;

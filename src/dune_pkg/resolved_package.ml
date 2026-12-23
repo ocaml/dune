@@ -181,14 +181,18 @@ let get_opam_package_files resolved_packages =
   |> Int.Map.values
 ;;
 
-let digest_extra_files : extra_files -> Dune_digest.t = function
-  | Inside_files_dir path_opt ->
-    (match path_opt with
-     | None ->
-       Sexp.List [ Atom "inside_files_dir"; Atom "none" ]
-       |> Sexp.to_string
-       |> Dune_digest.string
-     | Some path -> Path_digest.digest_with_lstat path)
+let digest_extra_files : extra_files -> Dune_digest.t =
+  let none_digest () =
+    Sexp.List [ Atom "inside_files_dir"; Atom "none" ]
+    |> Sexp.to_string
+    |> Dune_digest.string
+  in
+  function
+  | Inside_files_dir None -> none_digest ()
+  | Inside_files_dir (Some path) ->
+    (match Path.lstat path with
+     | Error (Unix.ENOENT, _, _) -> none_digest ()
+     | _ -> Path_digest.digest_with_lstat path)
   | Git_files (path_opt, rev) ->
     let path_str =
       match path_opt with

@@ -1705,11 +1705,13 @@ let rule ?loc { Action_builder.With_targets.build; targets } =
 ;;
 
 let source_files root ~loc =
-  let skip_dir = function
-    | ".hg" | ".git" | "_darcs" | "_opam" | "_build" | "_esy" -> true
-    | _ -> false
+  (* Skip what the file watcher ignores, such as editor temporary files.
+     Otherwise we would not notice when they are deleted and keep a stale
+     listing in watch mode. *)
+  let skip_dir name =
+    File_watcher.is_excluded_dir_name name || String.equal name "_build"
   in
-  let skip_file = String.starts_with ~prefix:".#" in
+  let skip_file = File_watcher.is_excluded_file_name in
   let rec loop path =
     let full_path = Path.Outside_build_dir.append_local root path in
     Fs_memo.dir_contents full_path

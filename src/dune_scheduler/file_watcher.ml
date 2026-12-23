@@ -353,27 +353,52 @@ let create_should_exclude_predicate ~watch_exclusions =
   Re.execp (Re.compile (Re.alt (List.map watch_exclusions ~f:Re.Posix.re)))
 ;;
 
-let standard_watch_exclusions =
-  [ {|^_opam(/|$)|}
-  ; {|/_opam(/|$)|}
-  ; {|^_esy(/|$)|}
-  ; {|/_esy(/|$)|}
-  ; {|^\.#.*|} (* Such files can be created by Emacs and also Dune itself. *)
-  ; {|/\.#.*|}
-  ; {|~$|}
-  ; {|^#[^#]*#$|}
-  ; {|/#[^#]*#$|}
-  ; {|^#[0-9]+$|} (* Linux O_TMPFILE synthetic inotify names (#<inode>). *)
-  ; {|/#[0-9]+$|}
-  ; {|^4913$|} (* https://github.com/neovim/neovim/issues/3460 *)
-  ; {|/4913$|}
-  ; {|^\.git(/|$)|}
-  ; {|/\.git(/|$)|}
-  ; {|^\.hg(/|$)|}
-  ; {|/\.hg(/|$)|}
-  ; {|:/windows|}
-  ]
-;;
+(* Regular expressions for single path components that the file watcher
+   ignores. *)
+module Exclusions = struct
+  (* Names of files and directories. Everything under an excluded directory is
+     excluded too. *)
+  let names =
+    [ {|_opam|}
+    ; {|_esy|}
+    ; {|\.git|}
+    ; {|\.hg|}
+    ; {|_darcs|}
+    ; {|\.#.*|} (* Such files can be created by Emacs and also Dune itself. *)
+    ]
+  ;;
+
+  (* Names of files only. *)
+  let file_names =
+    [ {|.*~|}
+    ; {|#[^#]*#|} (* Emacs autosave files *)
+    ; {|4913|} (* https://github.com/neovim/neovim/issues/3460 *)
+    ]
+  ;;
+
+  (* Linux O_TMPFILE synthetic inotify names (#<inode>). These never show up
+     in a directory listing. *)
+  let synthetic_names = [ {|#[0-9]+|} ]
+  let in_path ~suffix re = [ "^" ^ re ^ suffix; "/" ^ re ^ suffix ]
+
+  let paths =
+    List.concat_map names ~f:(in_path ~suffix:"(/|$)")
+    @ List.concat_map (file_names @ synthetic_names) ~f:(in_path ~suffix:"$")
+    @ [ {|:/windows|} ]
+  ;;
+
+  let matcher l =
+    let re = lazy (Re.compile (Re.whole_string (Re.alt (List.map l ~f:Re.Posix.re)))) in
+    fun name -> Re.execp (Lazy.force re) name
+  ;;
+
+  let is_excluded_dir_name = matcher names
+  let is_excluded_file_name = matcher (names @ file_names)
+end
+
+let standard_watch_exclusions = Exclusions.paths
+let is_excluded_dir_name = Exclusions.is_excluded_dir_name
+let is_excluded_file_name = Exclusions.is_excluded_file_name
 
 let%expect_test "watch exclusion patterns" =
   let should_exclude =
@@ -423,6 +448,8 @@ let%expect_test "watch exclusion patterns" =
   test "_esy/foo";
   test "_esy_foo";
   test "dir/_esy.ml";
+  test "_darcs";
+  test "dir/_darcs/patches";
   [%expect
     {|
     should_exclude(file.ml) = false
@@ -466,6 +493,32 @@ let%expect_test "watch exclusion patterns" =
     should_exclude(_esy/foo) = true
     should_exclude(_esy_foo) = false
     should_exclude(dir/_esy.ml) = false
+    should_exclude(_darcs) = true
+    should_exclude(dir/_darcs/patches) = true
+    |}]
+;;
+
+let%expect_test "excluded names" =
+  let test name =
+    Printf.printf
+      "%s: dir = %b, file = %b\n"
+      name
+      (is_excluded_dir_name name)
+      (is_excluded_file_name name)
+  in
+  List.iter
+    ~f:test
+    [ "file.ml"; ".git"; "_opam"; ".#file"; "#file#"; "file~"; "4913"; "#12345" ];
+  [%expect
+    {|
+    file.ml: dir = false, file = false
+    .git: dir = true, file = true
+    _opam: dir = true, file = true
+    .#file: dir = true, file = true
+    #file#: dir = false, file = true
+    file~: dir = false, file = true
+    4913: dir = false, file = true
+    #12345: dir = false, file = false
     |}]
 ;;
 

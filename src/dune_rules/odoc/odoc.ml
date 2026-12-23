@@ -850,7 +850,7 @@ let setup_pkg_odocl_rules_def =
       && Compilation_mode.equal c1 c2
     ;;
 
-    let hash = Tuple.T3.hash Super_context.hash Package.Name.hash Poly.hash
+    let hash = Tuple.T3.hash Super_context.hash Package.Name.hash Compilation_mode.hash
     let to_dyn (_, package, _) = Package.Name.to_dyn package
   end
   in

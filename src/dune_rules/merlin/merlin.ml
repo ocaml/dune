@@ -1016,7 +1016,7 @@ module Unprocessed = struct
         Tuple.T3.equal Super_context.equal Lib.Local.equal Compilation_mode.equal
       ;;
 
-      let hash = Tuple.T3.hash Super_context.hash Lib.Local.hash Poly.hash
+      let hash = Tuple.T3.hash Super_context.hash Lib.Local.hash Compilation_mode.hash
 
       let repr =
         Repr.triple

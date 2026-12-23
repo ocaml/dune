@@ -220,6 +220,7 @@ let exec ~(ectx : context) ~(eenv : env) prog args =
 module Spec = struct
   type ('path, 'target) t = ('path, Action.Prog.Not_found.t) result * string list
 
+  let id : (Path.t, Path.Build.t) t Type_eq.Id.t = Type_eq.Id.create ()
   let name = "dynamic-run"
   let version = 1
   let is_useful_to_memoize = true

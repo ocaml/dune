@@ -78,13 +78,4 @@ on a workspace package:
   > EOF
 
   $ dune build @check 2>&1 | censor
-  Error: Dependency cycle between:
-     loading the OCaml compiler for context "default"
-  -> _build/_private/default/.pkg/l1/target/cookie
-  -> Computing closure for package "l2"
-  -> - package l2
-  -> lock directory environment for context "default"
-  -> base environment for context "default"
-  -> loading findlib for context "default"
-  -> loading the OCaml compiler for context "default"
-  [1]
+  l1_installed=true

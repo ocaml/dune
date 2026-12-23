@@ -18,6 +18,10 @@ must not be dropped from the lockfile's depends list.
   > EOF
   Solution for dune.lock:
   - b.1.0.0
+  - c.1.0.0
   - p.1.0.0
   $ cat dune.lock/p.1.0.0.pkg
   (version 1.0.0)
+  
+  (depends
+   (all_platforms (c)))

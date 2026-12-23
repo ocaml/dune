@@ -73,7 +73,6 @@ and fails validation:
   Error: The dependencies of local package "x" could not be satisfied from the
   lockdir:
   Package "a" is missing
-  Package "a" is missing
   Hint: The lockdir no longer contains a solution for the local packages in
   this project. Regenerate the lockdir by running: 'dune pkg lock'
   Error: Some lockdirs do not contain solutions for local packages:
@@ -86,7 +85,6 @@ and fails validation:
   File "x.opam", line 1, characters 0-0:
   Error: The dependencies of local package "x" could not be satisfied from the
   lockdir:
-  Package "a" is missing
   Package "a" is missing
   Hint: The lockdir no longer contains a solution for the local packages in
   this project. Regenerate the lockdir by running: 'dune pkg lock'

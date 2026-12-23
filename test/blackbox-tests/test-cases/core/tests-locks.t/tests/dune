@@ -1,4 +1,6 @@
 (cram
  (applies_to :whole_subtree)
  (locks a)
+ (deps
+  (env_var TEST_SYNC_DIR))
  (alias all-tests))

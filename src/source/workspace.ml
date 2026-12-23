@@ -403,12 +403,17 @@ module Tool_group = struct
     | Inherit inh -> Tuple.T2.hash Int.hash hash_inherit (1, inh)
   ;;
 
+  let tool_hash { dependency; executables } =
+    Tuple.T2.hash
+      Dune_lang.Package_dependency.hash
+      (List.hash (Tuple.T2.hash Loc.hash String.hash))
+      (dependency, executables)
+  ;;
+
   let hash { loc; name; tools; lock_dir } =
     Tuple.T2.hash
       (Tuple.T2.hash Loc.hash name_hash)
-      (Tuple.T2.hash
-         (List.hash (Tuple.T2.hash Loc.hash Dune_lang.Package_dependency.hash))
-         hash_lock_dir)
+      (Tuple.T2.hash (List.hash (Tuple.T2.hash Loc.hash tool_hash)) hash_lock_dir)
       ((loc, name), (tools, lock_dir))
   ;;
 

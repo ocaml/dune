@@ -2734,6 +2734,17 @@ let package_prefixes ctx =
             target_dir, name)
 ;;
 
+let workspace_dependent_packages ctx =
+  lock_dir_active ctx
+  >>= function
+  | false -> Memo.return Package.Name.Set.empty
+  | true ->
+    all_project_deps ctx
+    >>| List.filter_map ~f:(fun (pkg : Pkg.t) ->
+      if depends_on_workspace pkg then Some pkg.info.name else None)
+    >>| Package.Name.Set.of_list
+;;
+
 let resolve_installed_file ~loc ~context_name ~pkg_name ~section ~file =
   let open Action_builder.O in
   let* { paths; _ } =

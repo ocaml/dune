@@ -95,26 +95,9 @@ and `bridge` cleanly.
 
 Case 1: `ws` depends on `unix`:
 
-  $ dune build ws/ws.cma 2>&1 | censor
-  Error: Dependency cycle between:
-     library "ws" in _build/default/ws
-  -> _build/default/META.ws
-  -> _build/_private/default/.packages/$DIGEST/lib/ws/META
-  -> _build/_private/default/.pkg/bridge/target/cookie
-  -> Computing closure for package "utop"
-  -> _build/_private/default/.pkg/utop/target
-  -> library "ws" in _build/default/ws
-  [1]
-  $ dune exec ./app/app.bc 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/_private/default/.pkg/utop/target
-  -> library "ws" in _build/default/ws
-  -> _build/default/META.ws
-  -> _build/_private/default/.packages/$DIGEST/lib/ws/META
-  -> _build/_private/default/.pkg/bridge/target/cookie
-  -> Computing closure for package "utop"
-  -> _build/_private/default/.pkg/utop/target
-  [1]
+  $ dune build ws/ws.cma
+  $ dune exec ./app/app.bc
+  utop+bridge+from-ws
 
 Case 2: `ws` also uses a missing optional library via `(select ...)`:
 
@@ -139,23 +122,6 @@ Case 2: `ws` also uses a missing optional library via `(select ...)`:
   > let msg = "from-ws-" ^ Opt.tag
   > EOF
 
-  $ dune build ws/ws.cma 2>&1 | censor
-  Error: Dependency cycle between:
-     library "ws" in _build/default/ws
-  -> _build/default/META.ws
-  -> _build/_private/default/.packages/$DIGEST/lib/ws/META
-  -> _build/_private/default/.pkg/bridge/target/cookie
-  -> Computing closure for package "utop"
-  -> _build/_private/default/.pkg/utop/target
-  -> library "ws" in _build/default/ws
-  [1]
-  $ dune exec ./app/app.bc 2>&1 | censor
-  Error: Dependency cycle between:
-     _build/_private/default/.pkg/utop/target
-  -> library "ws" in _build/default/ws
-  -> _build/default/META.ws
-  -> _build/_private/default/.packages/$DIGEST/lib/ws/META
-  -> _build/_private/default/.pkg/bridge/target/cookie
-  -> Computing closure for package "utop"
-  -> _build/_private/default/.pkg/utop/target
-  [1]
+  $ dune build ws/ws.cma
+  $ dune exec ./app/app.bc
+  utop+bridge+from-ws-no

@@ -253,7 +253,17 @@ module Glob = struct
 
   let compare x y = compare Element.compare x y
   let equal x y = Ordering.is_eq (compare x y)
-  let hash t = Poly.hash t
+
+  include (
+    Repr.Poly (struct
+      type nonrec t = t
+
+      let repr = repr
+    end) :
+    sig
+      val hash : t -> int
+    end)
+
   let decode = decode Element.decode
   let encode t = encode Element.encode t
 end

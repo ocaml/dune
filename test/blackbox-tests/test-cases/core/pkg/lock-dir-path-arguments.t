@@ -26,14 +26,18 @@ A relative path from the workspace root works:
   - with-doc = none
   - with-dev-setup = local
 
-An absolute path to the same lock directory crashes:
+An absolute path to the same lock directory works too:
 
-  $ dune pkg print-solver-env "$PWD/sub/dune.lock" 2>&1 | grep "Internal error"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  [1]
+  $ dune pkg print-solver-env "$PWD/sub/dune.lock"
+  Solver environment for lock directory sub/dune.lock:
+  - opam-version = 2.2.0
+  - post = true
+  - with-test = local
+  - with-doc = none
+  - with-dev-setup = local
 
-`dune pkg lock` accepts an absolute build directory, but crashes when the
-lock directory is also given as an absolute path:
+`dune pkg lock` accepts an absolute build directory, and an absolute lock
+directory as well:
 
   $ build_dir="$PWD/_other_build"
   $ dune pkg lock --build-dir "$build_dir" sub/dune.lock
@@ -42,31 +46,28 @@ lock directory is also given as an absolute path:
   Dependencies common to all supported platforms:
   (none)
   $ dune pkg lock --build-dir "$build_dir" "$PWD/sub/dune.lock" 2>err
-  [1]
-  $ grep 'Local.relative' err
-    ("Local.relative: received absolute path",
+  $ head -n 1 err
+  Solution for sub/dune.lock
 
-Validation also crashes even though the lock directory exists:
+Validation works too and finds nothing to report:
 
-  $ dune pkg validate-lockdir "$PWD/sub/dune.lock" 2>&1 | grep "Internal error"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  [1]
+  $ dune pkg validate-lockdir "$PWD/sub/dune.lock"
 
-A relative path given from a subdirectory is resolved from the workspace root
-rather than from that subdirectory:
+A relative path given from a subdirectory is resolved from that subdirectory,
+like other paths given on the command line:
 
   $ (cd sub &&
   >  unset INSIDE_DUNE &&
   >  dune pkg print-solver-env dune.lock)
-  Solver environment for lock directory dune.lock:
+  Solver environment for lock directory sub/dune.lock:
   - opam-version = 2.2.0
   - post = true
   - with-test = local
   - with-doc = none
   - with-dev-setup = local
 
-An absolute path outside the workspace crashes too:
+An absolute path outside the workspace is reported as an error:
 
-  $ dune pkg print-solver-env /tmp/does-not-exist.lock 2>&1 | grep "Internal error"
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
+  $ dune pkg print-solver-env /tmp/does-not-exist.lock
+  Error: Path is not a descendant of the workspace root.
   [1]

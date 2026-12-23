@@ -17,6 +17,7 @@ reachability pruning just as they were during solving.
   Solution for dune.lock
   
   Dependencies common to all supported platforms:
-  (none)
+  - foo.1.0.0
   $ ls dune.lock
+  foo.1.0.0.pkg
   lock.dune

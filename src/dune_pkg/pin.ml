@@ -17,6 +17,70 @@ module DB = struct
     | Workspace
     | Project of { dir : Path.Source.t }
 
+  let equal_context a b =
+    match a, b with
+    | Workspace, Workspace -> true
+    | Project { dir = a }, Project { dir = b } -> Path.Source.equal a b
+    | (Workspace | Project _), _ -> false
+  ;;
+
+  let hash_context = function
+    | Workspace -> 0
+    | Project { dir } -> Tuple.T2.hash Int.hash Path.Source.hash (1, dir)
+  ;;
+
+  let equal_origin (a : Local_package.Origin.t) (b : Local_package.Origin.t) =
+    match a, b with
+    | Opam_file, Opam_file | Pin_stanza, Pin_stanza -> true
+    | (Opam_file | Pin_stanza), _ -> false
+  ;;
+
+  let hash_origin (o : Local_package.Origin.t) =
+    match o with
+    | Opam_file -> 0
+    | Pin_stanza -> 1
+  ;;
+
+  let equal_loc_url = Tuple.T2.equal Loc.equal OpamUrl.equal
+  let hash_loc_url = Tuple.T2.hash Loc.hash OpamUrl.hash
+
+  let equal_local_pin (a : Local_package.pin) (b : Local_package.pin) =
+    Loc.equal a.loc b.loc
+    && Package_version.equal a.version b.version
+    && equal_loc_url a.url b.url
+    && Package_name.equal a.name b.name
+    && equal_origin a.origin b.origin
+  ;;
+
+  let hash_local_pin { Local_package.loc; version; url; name; origin } =
+    Tuple.T2.hash
+      (Tuple.T3.hash Loc.hash Package_version.hash hash_loc_url)
+      (Tuple.T2.hash Package_name.hash hash_origin)
+      ((loc, version, url), (name, origin))
+  ;;
+
+  let equal_stanza_package (a : Package.t) (b : Package.t) =
+    Option.equal Package_version.equal a.version b.version
+    && Package_name.equal a.name b.name
+    && Loc.equal a.loc b.loc
+  ;;
+
+  let hash_stanza_package { Package.version; name; loc } =
+    Tuple.T3.hash
+      (Option.hash Package_version.hash)
+      Package_name.hash
+      Loc.hash
+      (version, name, loc)
+  ;;
+
+  let equal_stanza (a : Pin_stanza.t) (b : Pin_stanza.t) =
+    equal_loc_url a.url b.url && List.equal equal_stanza_package a.packages b.packages
+  ;;
+
+  let hash_stanza { Pin_stanza.url; packages } =
+    Tuple.T2.hash hash_loc_url (List.hash hash_stanza_package) (url, packages)
+  ;;
+
   type nonrec t =
     { all : Pin_stanza.t list (* we keep this for [encode] *)
     ; map : (Local_package.pin * context) Package_name.Map.t
@@ -25,8 +89,22 @@ module DB = struct
 
   let empty = { all = []; map = Package_name.Map.empty; context = Workspace }
   let to_dyn = Dyn.opaque
-  let hash = Poly.hash
-  let equal = Poly.equal
+  let equal_map_entry = Tuple.T2.equal equal_local_pin equal_context
+  let hash_map_entry = Tuple.T2.hash hash_local_pin hash_context
+
+  let hash { all; map; context } =
+    Tuple.T3.hash
+      (List.hash hash_stanza)
+      (List.hash (Tuple.T2.hash Package_name.hash hash_map_entry))
+      hash_context
+      (all, Package_name.Map.to_list map, context)
+  ;;
+
+  let equal { all; map; context } t =
+    List.equal equal_stanza all t.all
+    && Package_name.Map.equal ~equal:equal_map_entry map t.map
+    && equal_context context t.context
+  ;;
 
   let add_opam_pins t pins =
     let pins =
@@ -119,9 +197,17 @@ module DB = struct
       { all = []; map; context = Workspace }
     ;;
 
-    let equal = String.Map.equal ~equal:Poly.equal
+    let equal_pkg_map = Package_name.Map.equal ~equal:equal_local_pin
+
+    let hash_pkg_map m =
+      List.hash
+        (Tuple.T2.hash Package_name.hash hash_local_pin)
+        (Package_name.Map.to_list m)
+    ;;
+
+    let equal = String.Map.equal ~equal:equal_pkg_map
     let to_dyn = Dyn.opaque
-    let hash = Poly.hash
+    let hash t = List.hash (Tuple.T2.hash String.hash hash_pkg_map) (String.Map.to_list t)
   end
 end
 

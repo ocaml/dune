@@ -249,6 +249,10 @@ let deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir =
        Store_result.Error (Unix.Unix_error (err, syscall, arg)))
 ;;
 
+(* Refresh [path]'s ctime via [utimes(path, NULL)] so copy-mode trimming keeps
+   recently stored or restored entries. *)
+let touch_ctime path = Unix.utimes path 0.0 0.0
+
 let store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache =
   match (mode : Mode.t) with
   | Hardlink ->
@@ -257,10 +261,16 @@ let store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache =
      | Error e -> Error e
      | Already_present -> deduplicate_target ~temp_dir ~path_in_cache ~path_in_build_dir)
   | Copy ->
-    (match Fpath.exists (Path.to_string path_in_cache) with
-     | exception e -> Store_result.Error e
-     | true -> Already_present
-     | false ->
+    let path_in_cache_str = Path.to_string path_in_cache in
+    (match touch_ctime path_in_cache_str with
+     | () -> Already_present
+     | exception Unix.Unix_error (Unix.EPERM, _, _) -> Already_present
+     | exception (Unix.Unix_error (Unix.EACCES, _, _) as e) ->
+       (match Fpath.exists path_in_cache_str with
+        | true -> Already_present
+        | false -> Store_result.Error e
+        | exception exn -> Store_result.Error exn)
+     | exception Unix.Unix_error ((Unix.ENOENT | Unix.ENOTDIR), _, _) ->
        (match copy_to_temp_file ~temp_dir ~src:path_in_build_dir with
         | Error `Src_missing ->
           Store_result.Error
@@ -286,7 +296,8 @@ let store_file_to_cache ~mode ~temp_dir ~path_in_build_dir ~path_in_cache =
            with
            | Ok -> Stored
            | Already_present -> Already_present
-           | Error e -> Error e)))
+           | Error e -> Error e))
+     | exception e -> Store_result.Error e)
 ;;
 
 let store_to_cache ~mode ~temp_dir artifacts =

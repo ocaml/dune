@@ -27,33 +27,14 @@ val repositories_of_lock_dir
 val find_local_packages : Dune_pkg.Local_package.t Package_name.Map.t Memo.t
 
 module Lock_dirs_arg : sig
-  (** [Lock_dirs_arg.t] is the type of lock directory arguments. This can be
-      created with [Lock_dirs_arg.term] and used with
-      [Lock_dirs_arg.lock_dirs_of_workspace]. *)
   type t
 
-  (** Select all lockdirs *)
-  val all : t
+  (** Parse positional lock directories or [--all] and initialize Dune with
+      builds forbidden. *)
+  val term : (Dune_config.t * t) Term.t
 
-  (** [Lock_dirs_arg.term] is a command-line argument that can be used to
-      specify the lock directories to consider. This can then be passed to
-      [Lock_dirs_arg.lock_dirs_of_workspace].
-
-      There are two mutually exclusive cases:
-      - The user passed a list of lick directories as positional
-        arguments.contents
-      - The user passed the ["--all"] flag, in which case all lock directories
-        of the workspace are considered. *)
-  val term : t Term.t
-
-  (** [Lock_dirs_arg.lock_dirs_of_workspace t workspace] returns the list of
-      lock directories that should be considered for various operations.
-
-      The [workspace] argument is used to determine the list of all lock lock
-      directories.
-
-      A user error is raised if the list of positional arguments used when
-      creating [t] is not a subset of the lock directories of the workspace. *)
+  (** Select the requested lock directories, defaulting to [dune.lock].
+      Raise a user error for directories not declared in the workspace. *)
   val lock_dirs_of_workspace : t -> Workspace.t -> Path.Source.t list
 end
 

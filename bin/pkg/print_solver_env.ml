@@ -46,10 +46,7 @@ let print_solver_env ~lock_dirs_arg =
 ;;
 
 let term =
-  let+ builder = Common.Builder.term
-  and+ lock_dirs_arg = Lock_dirs_arg.term in
-  let builder = Common.Builder.forbid_builds builder in
-  let _common, config = Common.init builder in
+  let+ config, lock_dirs_arg = Lock_dirs_arg.term in
   Scheduler_setup.no_build_no_rpc ~config (fun () -> print_solver_env ~lock_dirs_arg)
 ;;
 

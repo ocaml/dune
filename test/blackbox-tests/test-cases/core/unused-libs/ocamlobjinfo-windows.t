@@ -1,6 +1,7 @@
-Reproduce #18732 without relying on the installed ocamlobjinfo having any
+Test the fix of #18732 without relying on the installed ocamlobjinfo having any
 particular DLL dependencies. Give it a native launcher that imports a private
-DLL at startup. Only PATH points to the directory containing the DLL.
+DLL at startup. Only PATH points to the directory containing the DLL. The
+launcher records that it started by creating the file "launched".
 
   $ make_dune_project 3.21
   $ echo '(executable (name main))' > dune
@@ -10,11 +11,14 @@ DLL at startup. Only PATH points to the directory containing the DLL.
   > __declspec(dllexport) int probe(void) { return 0; }
   > EOF
   $ real=$(cygpath -m "$(command -v ocamlobjinfo)")
+  $ launched=$(cygpath -m "$PWD/launched")
   $ cat > launcher.c <<EOF
   > #include <process.h>
+  > #include <stdio.h>
   > __declspec(dllimport) int probe(void);
   > int main(int argc, char **argv) {
-  >   if (probe()) return 1;
+  >   FILE *launched = fopen("$launched", "w");
+  >   if (!launched || fclose(launched) || probe()) return 1;
   >   return _spawnv(_P_WAIT, "$real", (const char *const *)argv);
   > }
   > EOF
@@ -38,13 +42,11 @@ The launcher can load the DLL and run the real tool in the calling environment:
   $ tools/ocamlobjinfo.exe main.cmo > info
   $ grep -o 'Unit name: Main' info
   Unit name: Main
+  $ rm launched
 
-The anonymous action currently loses PATH. Windows fails to start the same
-launcher with STATUS_DLL_NOT_FOUND (0xc0000135):
+Dune runs it with the PATH of the context, so the DLL is found and the launcher
+starts:
 
-  $ dune build --always-show-command-line @unused-libs > log 2>&1
-  [1]
-  $ grep -o 'ocamlobjinfo\.exe' log
-  ocamlobjinfo.exe
-  $ grep -o 'Command exited with code 0xc0000135\.' log
-  Command exited with code 0xc0000135.
+  $ dune build @unused-libs
+  $ ls launched
+  launched

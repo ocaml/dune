@@ -172,6 +172,13 @@ package versions by default if the existing versions satisfy the constraints),
 but it avoids interference from already installed packages that lead to
 potentially different solutions.
 
+A package from a repository can depend on a package in the workspace. For
+example, if workspace package `app` depends on repository package `tool`, and
+`tool` depends on workspace package `lib`, Dune checks `tool`'s constraints
+against the workspace version of `lib`. It locks `tool` without locking a
+second copy of `lib`. If you change the version of `lib`, run `dune pkg lock`
+again so Dune can check those constraints against the new version.
+
 After solving is done, the solution gets written into the lock directory with
 all the metadata necessary to build and install the packages. From this point
 on, there is no need to access the package metadata repositories.

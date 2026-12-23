@@ -11,8 +11,18 @@ module Show_lock = struct
     in
     Fiber.parallel_map lock_dir_paths ~f:(fun lock_dir_path ->
       let lock_dir_path = Path.source lock_dir_path in
-      let+ platform = Pkg.Pkg_common.solver_env_from_system_and_context ~lock_dir_path in
-      let lock_dir = Lock_dir.read_disk_exn lock_dir_path in
+      let lock_dir = Lock_dir.read_disk_unchecked lock_dir_path in
+      let+ platform = Pkg.Pkg_common.solver_env_from_system_and_context ~lock_dir_path
+      and+ () =
+        if Lock_dir.self_contained lock_dir
+        then Fiber.return ()
+        else
+          let+ local_packages =
+            Memo.run (Dune_rules.Dune_load.packages ()) >>| Package_name.Set.of_keys
+          in
+          Lock_dir.check_dependencies lock_dir ~lock_dir_path ~local_packages
+          |> User_error.ok_exn
+      in
       let packages =
         Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform
         |> Package_name.Map.values
@@ -45,11 +55,11 @@ module Dependency_hash = struct
     let+ local_packages =
       Pkg.Pkg_common.find_local_packages |> Memo.run >>| Package_name.Map.values
     in
-    let hash =
-      Local_package.non_local_dependencies local_packages
-      |> Local_package.Dependency_hash.of_dependency_formula
-    in
-    match hash with
+    match
+      Local_package.dependency_hash
+        local_packages
+        ~referenced_packages:Package_name.Set.empty
+    with
     | None -> User_error.raise [ Pp.text "No non-local dependencies" ]
     | Some dependency_hash ->
       print_endline (Local_package.Dependency_hash.to_string dependency_hash)
@@ -64,8 +74,8 @@ module Dependency_hash = struct
 
   let info =
     let doc =
-      "Print the hash of the project's non-local dependencies such as what would appear \
-       in the \"dependency_hash\" field of a a lock.dune file."
+      "Print the hash of the project's non-local dependencies. A lock directory whose \
+       packages depend on workspace packages records a different hash."
     in
     Cmd.info "dependency-hash" ~doc
   ;;
@@ -118,9 +128,14 @@ module List_locked_dependencies = struct
   let list_locked_dependencies ~transitive ~lock_dirs () =
     let open Fiber.O in
     let* lock_dirs_by_path, local_packages =
-      Memo.both
-        (Pkg.Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs)
-        Pkg.Pkg_common.find_local_packages
+      (let open Memo.O in
+       let* local_packages = Pkg.Pkg_common.find_local_packages in
+       let+ lock_dirs_by_path =
+         Pkg.Pkg_common.Lock_dirs_arg.read_lock_dirs
+           lock_dirs
+           ~local_packages:(Package_name.Set.of_keys local_packages)
+       in
+       lock_dirs_by_path, local_packages)
       |> Memo.run
     in
     let lock_dirs_by_path =

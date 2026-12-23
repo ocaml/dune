@@ -54,14 +54,6 @@ module Dependency_hash = struct
         ~loc
         [ Pp.textf "Dependency hash is not a valid md5 hash: %s" hash ]
   ;;
-
-  let of_dependency_formula formula =
-    match Dependency_formula.has_entries formula with
-    | false -> None
-    | true ->
-      let hashable = formula |> Dependency_formula.to_dyn |> Dyn.to_string in
-      Some (Stdlib.Digest.string hashable)
-  ;;
 end
 
 let to_opam_file
@@ -105,6 +97,40 @@ let non_local_dependencies local_deps =
     |> Dependency_formula.ands
   in
   Dependency_formula.remove_packages formula local_deps_names
+;;
+
+let build_dependencies t ~platform =
+  let filter_env =
+    Solver_env.make
+      platform
+      { Solver_env.Qualifiers.with_test = false
+      ; with_doc = false
+      ; with_dev_setup = false
+      }
+    |> Solver_env.to_env ~local:false
+  in
+  let formula = Dependency_formula.to_filtered_formula t.dependencies in
+  Resolve_opam_formula.apply_filter filter_env ~formula
+  |> OpamFormula.atoms
+  |> List.map ~f:(fun (name, _) -> Package_name.of_opam_package_name name)
+;;
+
+let solver_metadata t =
+  to_opam_file { t with command_source = Assume_defaults }
+  |> OpamFile.OPAM.write_to_string
+;;
+
+let dependency_hash local_packages ~referenced_packages =
+  let formula = non_local_dependencies local_packages in
+  match Dependency_formula.has_entries formula with
+  | false -> None
+  | true ->
+    (Dependency_formula.to_dyn formula |> Dyn.to_string)
+    :: List.filter_map local_packages ~f:(fun t ->
+      Option.some_if (Package_name.Set.mem referenced_packages t.name) (solver_metadata t))
+    |> String.concat ~sep:""
+    |> Stdlib.Digest.string
+    |> Option.some
 ;;
 
 let of_package (t : Dune_lang.Package.t) =

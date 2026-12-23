@@ -13,8 +13,6 @@
   dune_engine
   memo
   dune_util
-  dyn
-  ordering
   predicate_lang
   dune_section))
 

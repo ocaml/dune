@@ -49,7 +49,6 @@
   unix
   csexp
   stdune
-  dyn
   fiber
   memo
   threads.posix

@@ -1,12 +1,3 @@
 (library
  (name dune_util)
- (libraries
-  stdune
-  dune_trace
-  xdg
-  dyn
-  ordering
-  pp
-  build_path_prefix_map
-  memo
-  unix))
+ (libraries stdune dune_trace xdg build_path_prefix_map memo unix))

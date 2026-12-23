@@ -1,4 +1,4 @@
 (library
  (name fiber)
- (libraries stdune dyn unix)
+ (libraries stdune unix)
  (synopsis "Monadic concurrency library"))

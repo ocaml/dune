@@ -47,8 +47,18 @@ let version_by_package_name local_packages lock_packages =
 ;;
 
 let lock_dir_solver_env t =
-  Solver_stats.Expanded_variable_bindings.to_solver_env
-    t.lock_dir.expanded_solver_variable_bindings
+  let solver_env =
+    Solver_stats.Expanded_variable_bindings.to_solver_env
+      t.lock_dir.expanded_solver_variable_bindings
+  in
+  (* Portable lockdirs omit platform variables from the saved bindings. Use
+     those of the solved platform that the current platform selects. *)
+  let _loc, solved_for_platforms = t.lock_dir.solved_for_platforms in
+  match
+    List.find solved_for_platforms ~f:(Solver_env.Variables.is_subset ~of_:t.platform)
+  with
+  | None -> solver_env
+  | Some platform -> Solver_env.extend solver_env platform
 ;;
 
 let unsatisfied_dependencies_error

@@ -56,33 +56,26 @@ method, which Dune has never supported.
   >     | "\(.[0].name) \(length)"'
   > }
 
-This should be a user error located at the invocation, but it is currently
-reported as an internal error.
+A protocol version mismatch is reported as a user error located at the
+invocation.
 
   $ echo '(plugin.generate)' > a/dune
   $ build_dirs a
   [1]
-  $ sed -e '/Raised at/,$d' -e 's/Atom "[0-9]*"/Atom "$ID"/' .#dune-output
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("client doesn't support request",
-     { id = Atom "$ID"
-     ; error =
-         { message = "remote and local have no common version for method"
-         ; payload = Some [ [ "method"; "dune/rules-plugin/load-rules" ] ]
-         }
-     })
+  $ cat .#dune-output
+  File "a/dune", line 1, characters 0-17:
+  1 | (plugin.generate)
+      ^^^^^^^^^^^^^^^^^
+  Error: Rule plugin "generate" does not support a compatible version of the
+  rule plugin protocol.
+  Hint: Rebuild the plugin against this version of Dune.
 
-Dune nevertheless exits instead of hanging, and the plugin exits with it.
+Dune exits cleanly instead of hanging, and the plugin exits with it.
 
   $ plugin_events
   rule-plugin-connected 1
   rule-plugin-disconnected 1
   rule-plugin-exited 1
-  rule-plugin-request-finish 1
-  rule-plugin-request-start 1
   rule-plugin-spawn 1
   $ PLUGIN_PID=$(trace_jq '
   >   .[] | select(.name == "rule-plugin-spawn") | .args.pid')
@@ -95,7 +88,7 @@ invocations in one directory give a single error.
   $ printf '(plugin.generate)\n(plugin.generate)\n' > a/dune
   $ build_dirs a
   [1]
-  $ grep -c "client doesn't support request" .#dune-output
+  $ grep -c 'does not support a compatible version' .#dune-output
   1
 
 The error is repeated for every directory that invokes the plugin, although they
@@ -104,16 +97,14 @@ all share one plugin process.
   $ for dir in a b c; do echo '(plugin.generate)' > $dir/dune; done
   $ build_dirs a b c
   [1]
-  $ grep -c "client doesn't support request" .#dune-output
+  $ grep -c 'does not support a compatible version' .#dune-output
   3
-  $ grep -o '"gen-rules", In_build_dir "[^"]*"' .#dune-output | sort
-  "gen-rules", In_build_dir "default/a"
-  "gen-rules", In_build_dir "default/b"
-  "gen-rules", In_build_dir "default/c"
+  $ grep -o 'File "[^"]*"' .#dune-output | sort
+  File "a/dune"
+  File "b/dune"
+  File "c/dune"
   $ plugin_events
   rule-plugin-connected 1
   rule-plugin-disconnected 1
   rule-plugin-exited 1
-  rule-plugin-request-finish 3
-  rule-plugin-request-start 3
   rule-plugin-spawn 1

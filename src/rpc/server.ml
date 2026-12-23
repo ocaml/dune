@@ -407,32 +407,37 @@ module Session = struct
     raise (Response.Error.E error)
   ;;
 
+  let prepare_request t decl = V.Handler.prepare_request t.handler decl
+
+  let send_request t { Versioned.Staged.encode_req; decode_resp } id req =
+    let req = encode_req req in
+    let* ivar = Stage1.request t.base (id, req) in
+    Fiber.Ivar.read ivar
+    >>| function
+    | Pending_response.Closed -> raise_connection_dead id
+    | Response response ->
+      (match response with
+       | Error error -> raise (Response.Error.E error)
+       | Ok resp ->
+         (match decode_resp resp with
+          | Ok s -> s
+          | Error error ->
+            (* CR-soon rgrinberg: this is not a code error *)
+            Code_error.raise
+              "unexpected response"
+              [ "error", Response.Error.to_dyn error ]))
+  ;;
+
   let request t decl id req =
     let* () = Fiber.return () in
-    match V.Handler.prepare_request t.handler decl with
+    match prepare_request t decl with
     | Error error ->
       Code_error.raise
         "client doesn't support request"
         [ "id", Dune_rpc.Private.Id.to_dyn id
         ; "error", Dune_rpc.Private.Version_error.to_dyn error
         ]
-    | Ok { Versioned.Staged.encode_req; decode_resp } ->
-      let req = encode_req req in
-      let* ivar = Stage1.request t.base (id, req) in
-      Fiber.Ivar.read ivar
-      >>| (function
-       | Pending_response.Closed -> raise_connection_dead id
-       | Response response ->
-         (match response with
-          | Error error -> raise (Response.Error.E error)
-          | Ok resp ->
-            (match decode_resp resp with
-             | Ok s -> s
-             | Error error ->
-               (* CR-soon rgrinberg: this is not a code error *)
-               Code_error.raise
-                 "unexpected response"
-                 [ "error", Response.Error.to_dyn error ])))
+    | Ok staged -> send_request t staged id req
   ;;
 
   let repr state_repr =

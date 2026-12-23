@@ -33,6 +33,26 @@ module Session : sig
       [session] *)
   val send_notification : _ t -> 'a Versioned.Staged.notification -> 'a -> unit Fiber.t
 
+  (** [prepare_request t r] prepares a request [r] by checking if [t] supports
+      it. If it supports it, [Ok _] is returned. Otherwise [Error _] is
+      returned. *)
+  val prepare_request
+    :  _ t
+    -> ('a, 'b) Decl.Request.witness
+    -> (('a, 'b) Versioned.Staged.request, Version_error.t) result
+
+  (** [send_request t r id payload] sends a prepared request [r] to [t] with
+      [id] and [payload].
+
+      Raises [Response.Error.E] with kind [Connection_dead] if the session is
+      closed before a response is received. *)
+  val send_request
+    :  _ t
+    -> ('a, 'b) Versioned.Staged.request
+    -> Dune_rpc.Private.Id.t
+    -> 'a
+    -> 'b Fiber.t
+
   (** [request t r id payload] sends a request [r] to [t] with [id] and
       [payload].
 

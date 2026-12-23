@@ -1,3 +1,5 @@
 (cram
  (applies_to :whole_subtree)
+ (deps
+  (env_var TEST_SYNC_DIR))
  (alias all-tests-nolocks))

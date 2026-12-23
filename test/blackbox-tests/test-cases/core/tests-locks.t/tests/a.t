@@ -1,3 +1,7 @@
-Sleeps while holding the shared tests lock.
+Checks mutual exclusion while holding the shared tests lock.
 
-  $ sleep 1 && date +%s
+  $ mkdir "$TEST_SYNC_DIR/active"
+  $ sleep 0.05
+  $ rmdir "$TEST_SYNC_DIR/active"
+  $ echo ok
+  ok

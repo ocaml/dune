@@ -1108,8 +1108,11 @@ module At_rev = struct
     let* archives =
       let all = Path.Local.Map.add_exn submodules Path.Local.root revision in
       Path.Local.Map.to_list all
-      |> Fiber.parallel_map ~f:(fun (path, rev) ->
-        let archive = Path.relative temp_dir (sprintf "%s.tar" (Object.to_hex rev)) in
+      |> List.mapi ~f:(fun i entry -> i, entry)
+      |> Fiber.parallel_map ~f:(fun (i, (path, rev)) ->
+        let archive =
+          Path.relative temp_dir (sprintf "%d-%s.tar" i (Object.to_hex rev))
+        in
         let stdout_to = Process.Io.file archive Process.Io.Out in
         let args = [ "archive"; "--format=tar"; Object.to_hex rev ] in
         let+ (), exit_code =
@@ -1127,7 +1130,11 @@ module At_rev = struct
          easiest thing to do *)
       Fiber.sequential_iter archives ~f:(fun (path, archive) ->
         let target_in_temp_dir = Path.append_local target_in_temp_dir path in
-        Archive_driver.extract Archive_driver.tar ~archive ~target:target_in_temp_dir)
+        Archive_driver.extract
+          Archive_driver.tar
+          ~archive
+          ~target:target_in_temp_dir
+          ~strip_top_level:false)
     in
     Unix.rename (Path.to_string target_in_temp_dir) (Path.to_string target)
   ;;

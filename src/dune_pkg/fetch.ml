@@ -200,7 +200,13 @@ let fetch_curl ~unpack:unpack_flag ~checksum ~target (url : OpamUrl.t) =
       let archive_driver =
         Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
       in
-      let+ () = Archive_driver.extract archive_driver ~archive:output ~target in
+      let+ () =
+        Archive_driver.extract
+          archive_driver
+          ~archive:output
+          ~target
+          ~strip_top_level:true
+      in
       Ok ())
 ;;
 
@@ -228,7 +234,9 @@ let fetch_local ~checksum ~target (url, url_loc) =
     let archive_driver =
       Archive_driver.choose_for_filename_default_to_tar (OpamUrl0.to_string url)
     in
-    let+ () = Archive_driver.extract archive_driver ~archive:path ~target in
+    let+ () =
+      Archive_driver.extract archive_driver ~archive:path ~target ~strip_top_level:true
+    in
     Ok ()
 ;;
 

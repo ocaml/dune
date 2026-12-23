@@ -18,10 +18,4 @@ tarball wrapper directory.
   > EOF
 
   $ build_pkg foo
-  File "dune.lock/foo.pkg", line 3, characters 12-15:
-  3 | (build (run cat src/hello.txt))
-                  ^^^
-  Error: Logs for package foo
-  cat: src/hello.txt: No such file or directory
-  
-  [1]
+  hello

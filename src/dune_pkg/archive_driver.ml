@@ -162,7 +162,7 @@ let choose_for_filename_default_to_tar filename =
   choose_for_filename filename |> Option.value ~default:tar
 ;;
 
-let extract t ~archive ~target =
+let extract t ~archive ~target ~strip_top_level =
   let* () = Fiber.return () in
   let* command =
     Memo.run (Memo.Lazy.force t.command)
@@ -193,15 +193,18 @@ let extract t ~archive ~target =
   then (
     (* extract process sucess *)
     let target_in_temp =
-      match Path.readdir_unsorted_with_kinds target_in_temp with
-      | Error e ->
-        User_error.raise
-          [ Pp.textf "failed to extract %s" (Path.to_string_maybe_quoted archive)
-          ; Pp.text "reason:"
-          ; Pp.text (Unix_error.Detailed.to_string_hum e)
-          ]
-      | Ok [ (fname, S_DIR) ] -> Path.relative_fname target_in_temp fname
-      | Ok _ -> target_in_temp
+      if strip_top_level
+      then (
+        match Path.readdir_unsorted_with_kinds target_in_temp with
+        | Error e ->
+          User_error.raise
+            [ Pp.textf "failed to extract %s" (Path.to_string_maybe_quoted archive)
+            ; Pp.text "reason:"
+            ; Pp.text (Unix_error.Detailed.to_string_hum e)
+            ]
+        | Ok [ (fname, S_DIR) ] -> Path.relative_fname target_in_temp fname
+        | Ok _ -> target_in_temp)
+      else target_in_temp
     in
     Path.mkdir_p (Path.parent_exn target);
     Unix.rename (Path.to_string target_in_temp) (Path.to_string target))

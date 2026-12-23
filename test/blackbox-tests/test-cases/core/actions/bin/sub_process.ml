@@ -1,7 +1,9 @@
 let write_pid path =
-  let oc = open_out path in
+  let tmp = path ^ ".tmp" in
+  let oc = open_out tmp in
   Printf.fprintf oc "%d" (Unix.getpid ());
-  close_out oc
+  close_out oc;
+  Sys.rename tmp path
 ;;
 
 let sleep_forever () =

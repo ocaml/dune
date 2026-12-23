@@ -420,10 +420,13 @@ module Spawn_stray_process = struct
       let command = Stdlib.Filename.quote_command Sys.executable_name [ name; "sub" ] in
       exit (Sys.command command)
     | `Child ->
-      let oc = open_out (Sys.getenv "BEACON_FILE") in
+      let path = Sys.getenv "BEACON_FILE" in
+      let tmp = path ^ ".tmp" in
+      let oc = open_out tmp in
       Fun.protect
         ~finally:(fun () -> close_out_noerr oc)
         (fun () -> Printf.fprintf oc "%d" (Unix.getpid ()));
+      Unix.rename tmp path;
       Unix.sleep max_int
   ;;
 

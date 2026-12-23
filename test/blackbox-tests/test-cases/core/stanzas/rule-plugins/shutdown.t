@@ -22,9 +22,10 @@ ignored, which macOS sigwait cannot observe.
   > let () =
   >   Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ ->
   >     failwith "shutdown: signal TERM received"));
-  >   let output = open_out "started" in
+  >   let output = open_out "started.tmp" in
   >   Printf.fprintf output "%d\n%!" (Unix.getpid ());
   >   close_out output;
+  >   Sys.rename "started.tmp" "started";
   >   while true do
   >     Unix.sleep 1
   >   done
@@ -37,6 +38,7 @@ ignored, which macOS sigwait cannot observe.
   $ DUNE_PID=$!
   $ with_timeout dune_cmd wait-for-file-to-appear plugin/started
   $ PLUGIN_PID=$(cat plugin/started)
+  $ [ -n "$PLUGIN_PID" ]
   $ kill -TERM "$DUNE_PID"
   $ wait_for_pid_to_exit_with_timeout "$DUNE_PID" 200 || \
   >   (kill -KILL "$DUNE_PID" "$PLUGIN_PID" 2>/dev/null; false)

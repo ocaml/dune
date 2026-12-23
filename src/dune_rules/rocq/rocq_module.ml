@@ -154,6 +154,22 @@ let parse ~dir ~loc s =
 let eval =
   let key x = String.concat ~sep:"." (x.prefix @ [ x.name ]) in
   let eq_key x y = String.equal (key x) (key y) in
-  fun ~dir ~standard osl ->
-    Ordered_set_lang.eval ~parse:(parse ~dir) ~standard ~eq:eq_key osl
+  fun ~dir ~standard ~check_excluded osl ->
+    let missing = ref [] in
+    let parse ~loc s =
+      let m = parse ~dir ~loc s in
+      if not (List.exists standard ~f:(eq_key m)) then missing := (loc, m) :: !missing;
+      m
+    in
+    let modules = Ordered_set_lang.eval ~parse ~standard ~eq:eq_key osl in
+    if check_excluded
+    then
+      List.rev !missing
+      |> List.iter ~f:(fun (loc, m) ->
+        if not (List.exists modules ~f:(eq_key m))
+        then
+          User_error.raise
+            ~loc
+            [ Pp.textf "Module %s is excluded but it doesn't exist." (key m) ]);
+    modules
 ;;

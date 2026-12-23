@@ -169,8 +169,6 @@
                 ocaml-index
                 ocaml-lsp
                 patdiff
-                spawn
-                uutf
               ])
               ++ docInputs
               ++ [ pkgs.python3.pkgs.sphinx-autobuild ];
@@ -206,8 +204,6 @@
               ppx_expect
               ppx_optcomp
               re
-              spawn
-              uutf
               findlib
             ];
             meta.description = ''

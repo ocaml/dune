@@ -379,13 +379,10 @@ let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
 ;;
 
 let term =
-  let+ builder = Common.Builder.term
-  and+ version_preference = Version_preference.term
-  and+ lock_dirs_arg = Pkg_common.Lock_dirs_arg.term
+  let+ version_preference = Version_preference.term
   (* CR-someday Alizter: document this option *)
-  and+ print_perf_stats = Arg.(value & flag & info [ "print-perf-stats" ] ~doc:None) in
-  let builder = Common.Builder.forbid_builds builder in
-  let _common, config = Common.init builder in
+  and+ print_perf_stats = Arg.(value & flag & info [ "print-perf-stats" ] ~doc:None)
+  and+ config, lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in
   Scheduler_setup.no_build_no_rpc ~config (fun () ->
     let open Fiber.O in
     Pkg_common.error_if_pkg_management_disabled ()

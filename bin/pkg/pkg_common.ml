@@ -88,34 +88,37 @@ module Lock_dirs_arg = struct
     | All
     | Selected of Path.Source.t list
 
-  let all = All
-
   let term =
-    Common.one_of
-      (let+ arg =
-         Arg.(
-           value
-           & pos_all string []
-           & info
-               []
-               ~docv:"LOCKDIRS"
-               ~doc:
-                 (Some
-                    "Lock directories to check for outdated packages. Defaults to \
-                     dune.lock."))
-       in
-       Selected (List.map arg ~f:Path.Source.of_string))
-      (let+ _all =
-         Arg.(
-           value
-           & flag
-           & info
-               [ "all" ]
-               ~doc:
-                 (Some
-                    "Check all lock directories in the workspace for outdated packages."))
-       in
-       All)
+    let+ builder = Common.Builder.term
+    and+ lock_dirs =
+      Common.one_of
+        (let+ arg =
+           Arg.(
+             value
+             & pos_all string []
+             & info
+                 []
+                 ~docv:"LOCKDIRS"
+                 ~doc:
+                   (Some
+                      "Lock directories to check for outdated packages. Defaults to \
+                       dune.lock."))
+         in
+         Selected (List.map arg ~f:Path.Source.of_string))
+        (let+ _all =
+           Arg.(
+             value
+             & flag
+             & info
+                 [ "all" ]
+                 ~doc:
+                   (Some
+                      "Check all lock directories in the workspace for outdated packages."))
+         in
+         All)
+    in
+    let _common, config = Common.init (Common.Builder.forbid_builds builder) in
+    config, lock_dirs
   ;;
 
   let lock_dirs_of_workspace t (workspace : Workspace.t) =

@@ -28,10 +28,7 @@ module Show_lock = struct
   ;;
 
   let term =
-    let+ builder = Common.Builder.term
-    and+ lock_dir_arg = Pkg.Pkg_common.Lock_dirs_arg.term in
-    let builder = Common.Builder.forbid_builds builder in
-    let _common, config = Common.init builder in
+    let+ config, lock_dir_arg = Pkg.Pkg_common.Lock_dirs_arg.term in
     Scheduler_setup.no_build_no_rpc ~config @@ print_lock lock_dir_arg
   ;;
 
@@ -175,8 +172,7 @@ module List_locked_dependencies = struct
   ;;
 
   let term =
-    let+ builder = Common.Builder.term
-    and+ transitive =
+    let+ transitive =
       Arg.(
         value
         & flag
@@ -186,9 +182,7 @@ module List_locked_dependencies = struct
               (Some
                  "Display transitive dependencies (by default only immediate \
                   dependencies are displayed)"))
-    and+ lock_dirs = Pkg.Pkg_common.Lock_dirs_arg.term in
-    let builder = Common.Builder.forbid_builds builder in
-    let _common, config = Common.init builder in
+    and+ config, lock_dirs = Pkg.Pkg_common.Lock_dirs_arg.term in
     Scheduler_setup.no_build_no_rpc ~config
     @@ list_locked_dependencies ~transitive ~lock_dirs
   ;;

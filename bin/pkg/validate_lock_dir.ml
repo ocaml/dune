@@ -77,10 +77,7 @@ let validate_lock_dirs ~lock_dirs () =
 ;;
 
 let term =
-  let+ builder = Common.Builder.term
-  and+ lock_dirs = Pkg_common.Lock_dirs_arg.term in
-  let builder = Common.Builder.forbid_builds builder in
-  let _common, config = Common.init builder in
+  let+ config, lock_dirs = Pkg_common.Lock_dirs_arg.term in
   Scheduler_setup.no_build_no_rpc ~config (fun () ->
     let open Fiber.O in
     Pkg_common.error_if_pkg_management_disabled () >>> validate_lock_dirs ~lock_dirs ())

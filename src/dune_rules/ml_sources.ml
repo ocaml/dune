@@ -453,10 +453,18 @@ let modules_and_obj_dir t ~libs ~for_ =
   with
   | Some (Library _, modules, obj_dir) ->
     let* () =
-      Modules.fold_user_written modules ~init:[] ~f:(fun m acc -> Module.path m :: acc)
-      |> Memo.List.iter ~f:(fun module_path ->
-        let+ (_origin : Origin.t option) = find_origin t ~libs module_path in
-        ())
+      match
+        Modules.fold_user_written modules ~init:[] ~f:(fun m acc ->
+          let path = Module.path m in
+          match Module_name.Path.Map.find t.modules.rev_map path with
+          | None | Some ([] | [ _ ]) -> acc
+          | Some (_ :: _ :: _) -> path :: acc)
+      with
+      | [] -> Memo.return ()
+      | ambiguous ->
+        Memo.parallel_iter ambiguous ~f:(fun module_path ->
+          let+ (_origin : Origin.t option) = find_origin t ~libs module_path in
+          ())
     in
     (match
        Path.Build.Map.find_exn t.modules.libraries_by_obj_dir (Obj_dir.obj_dir obj_dir)

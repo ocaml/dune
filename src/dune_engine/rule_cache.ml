@@ -216,6 +216,6 @@ module Workspace_local = struct
 
   let delete_subtree path =
     Database.remove_subtree path;
-    Path.rm_rf (Path.build path)
+    Path.rm_rf ~chmod:true (Path.build path)
   ;;
 end

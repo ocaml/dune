@@ -24,7 +24,7 @@ let command =
     | [] ->
       Dune_engine.Target_promotion.files_in_source_tree_to_delete ()
       |> Path.Source.Set.iter ~f:(fun p -> Fpath.unlink_no_err (Path.Source.to_string p));
-      Path.rm_rf Path.build_dir
+      Path.rm_rf ~chmod:true Path.build_dir
     | paths ->
       let remove_build_path path =
         Dune_engine.Rule_cache.Workspace_local.remove_target path;

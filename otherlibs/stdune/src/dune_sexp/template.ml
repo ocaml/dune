@@ -42,24 +42,24 @@ module Pform = struct
   let loc (t : t) = t.loc
 
   let payload_loc t =
-    if Option.is_some t.payload
-    then (
-      let loc_with_start =
-        Loc.set_start
-          t.loc
-          { (Loc.start t.loc) with
-            (* Add 3 for the "%{" at the start of the pform and then ":"
-               separating the name from the payload *)
-            pos_cnum = Loc.start_pos_cnum t.loc + String.length t.name + 3
-          }
-      in
-      Loc.set_stop
-        loc_with_start
-        { (Loc.stop loc_with_start) with
-          (* Subtract 1 for the "}" at the end of the pform *)
-          pos_cnum = Loc.stop_pos_cnum loc_with_start - 1
-        })
-    else Loc.none
+    match t.payload with
+    | None -> Loc.none
+    | Some payload ->
+      (* Add 3 for "%{" and ":", subtract 1 for "}". When [t.loc] is a
+         synthetic location (e.g. from a rule plugin), the span may not
+         correspond to the literal macro text; fall back to [t.loc] rather
+         than producing an inverted or truncated range. *)
+      let start_cnum = Loc.start_pos_cnum t.loc + String.length t.name + 3 in
+      let stop_cnum = Loc.stop_pos_cnum t.loc - 1 in
+      if start_cnum <= stop_cnum && stop_cnum - start_cnum >= String.length payload
+      then (
+        let loc_with_start =
+          Loc.set_start t.loc { (Loc.start t.loc) with pos_cnum = start_cnum }
+        in
+        Loc.set_stop
+          loc_with_start
+          { (Loc.stop loc_with_start) with pos_cnum = stop_cnum })
+      else t.loc
   ;;
 
   let name { name; _ } = name

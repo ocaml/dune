@@ -594,8 +594,8 @@ dune_pkg_lock_normalized() {
   local out
   local processed
   out="$(mktemp)"
+  processed="$(mktemp)"
   if dune pkg lock "$@" 2>> "${out}"; then
-    processed="$(mktemp)"
     if [ "${DUNE_CONFIG__PORTABLE_LOCK_DIR:-}" = "disabled" ]; then
       cp "${out}" "${processed}"
     else
@@ -604,14 +604,15 @@ dune_pkg_lock_normalized() {
         > "${processed}"
     fi
     cat "${processed}"
+    rm -f "${out}" "${processed}"
   else
-    processed="$(mktemp)"
     dune_cmd delete-between \
       'The dependency solver failed to find a solution for the requested platforms:' \
       '\.\.\.with this error:' \
       < "${out}" \
       > "${processed}"
     cat "${processed}"
+    rm -f "${out}" "${processed}"
     return 1
   fi
 }

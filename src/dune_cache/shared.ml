@@ -348,7 +348,36 @@ module File_restore = struct
   ;;
 end
 
-let restore_artifacts ~mode ~rule_digest ~target_dir =
+let validate_restored_artifacts
+      ~(targets : Targets.Validated.t)
+      (artifacts : _ Targets.Produced.t)
+  =
+  let keys_equal_set map set =
+    let keys = Filename.Array.Map.keys map in
+    Filename.Array.Set.length keys = Filename.Set.cardinal set
+    && Filename.Array.Set.fold keys ~init:true ~f:(fun key acc ->
+      acc && Filename.Set.mem set key)
+  in
+  let rec no_file_dir_overlap
+            ({ Targets.Produced.files; subdirs } : _ Targets.Produced.dir_contents)
+    =
+    Filename.Array.Set.are_disjoint
+      (Filename.Array.Map.keys files)
+      (Filename.Array.Map.keys subdirs)
+    && not
+         (Filename.Array.Map.exists subdirs ~f:(fun dir -> not (no_file_dir_overlap dir)))
+  in
+  let is_empty ({ Targets.Produced.files; subdirs } : _ Targets.Produced.dir_contents) =
+    Filename.Array.Map.is_empty files && Filename.Array.Map.is_empty subdirs
+  in
+  let { Targets.Produced.files; subdirs } = artifacts.contents in
+  keys_equal_set files targets.files
+  && keys_equal_set subdirs targets.dirs
+  && (not (Filename.Array.Map.exists subdirs ~f:is_empty))
+  && no_file_dir_overlap artifacts.contents
+;;
+
+let restore_artifacts ~mode ~rule_digest ~(targets : Targets.Validated.t) =
   Artifacts.list ~rule_digest
   |> Restore_result.bind ~f:(fun (entries : Artifacts.Metadata_entry.t list) ->
     match
@@ -361,24 +390,29 @@ let restore_artifacts ~mode ~rule_digest ~target_dir =
         (Failure
            (sprintf "Duplicate path %S in cache metadata" (Path.Local.to_string path)))
     | Ok files ->
-      let artifacts = Targets.Produced.of_files target_dir files in
-      (try
-         File_restore.create_all_or_none mode artifacts;
-         Restored artifacts
-       with
-       | File_restore.E result ->
-         (* If [result] is [Not_found_in_cache] then one of the entries mentioned in
-            the metadata is missing. The trimmer will eventually delete such "broken"
-            metadata, so it is reasonable to consider that this [rule_digest] is not
-            found in the cache. *)
-         result))
+      let artifacts = Targets.Produced.of_files targets.root files in
+      if not (validate_restored_artifacts ~targets artifacts)
+      then
+        Restore_result.Error
+          (Failure "Cache metadata entries do not match declared rule targets")
+      else (
+        try
+          File_restore.create_all_or_none mode artifacts;
+          Restored artifacts
+        with
+        | File_restore.E result ->
+          (* If [result] is [Not_found_in_cache] then one of the entries mentioned in
+             the metadata is missing. The trimmer will eventually delete such "broken"
+             metadata, so it is reasonable to consider that this [rule_digest] is not
+             found in the cache. *)
+          result))
 ;;
 
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
   : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
   let* () = Fiber.return () in
-  let restore () = restore_artifacts ~mode ~rule_digest ~target_dir:targets.root in
+  let restore () = restore_artifacts ~mode ~rule_digest ~targets in
   let+ result =
     match (mode : Mode.t) with
     | Hardlink ->

@@ -26,32 +26,9 @@ Case 1: empty metadata crashes with Code_error instead of treating as cache miss
   $ printf '((8:metadata)(5:files))' > "$foo_meta"
   $ rm -rf _build
   $ dune build foo 2>&1 | censor
-  Internal error! Please report to https://github.com/ocaml/dune/issues,
-  providing the file _build/trace.csexp, if possible. This includes build
-  commands, message logs, and file paths.
-  Description:
-    ("No matching directory target",
-     { path = In_build_dir "default/foo"
-     ; targets =
-         { root = In_build_dir "default"
-         ; files = set { "foo" }
-         ; dirs = set {}
-         }
-     })
-  Raised at Stdune__Code_error.raise in file
-    "otherlibs/stdune/src/code_error.ml", line 10, characters 30-62
-  Called from Dune_engine__Build_system.build_file_impl.(fun) in file
-    "src/dune_engine/build_system.ml", lines 1113-1117, characters 11-14
-  Called from Fiber__Scheduler.exec in file "src/fiber/src/scheduler.ml", line
-    122, characters 11-14
-  -> required by ("build-file", In_build_dir "default/foo")
-  
-  I must not crash.  Uncertainty is the mind-killer. Exceptions are the
-  little-death that brings total obliteration.  I will fully express my cases. 
-  Execution will pass over me and through me.  And when it has gone past, I
-  will unwind the stack along its path.  Where the cases are handled there will
-  be nothing.  Only I will remain.
-  [1]
+  Warning: cache store error [$DIGEST1]: ((in_cache ())
+  (computed ((foo $DIGEST2)))) after executing action
+  at dune:1
 
 Case 2: metadata referencing a sibling rule's target and a missing file must not
 delete the sibling target when restore unwinds.
@@ -64,4 +41,4 @@ delete the sibling target when restore unwinds.
   $DIGEST3))) (computed ((foo
   $DIGEST4)))) after executing action at dune:1
   $ test -f _build/default/bar && echo "bar still exists" || echo "bar was deleted!"
-  bar was deleted!
+  bar still exists

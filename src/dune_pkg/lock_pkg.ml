@@ -475,6 +475,7 @@ let opam_package_to_lock_file_pkg_single
       solver_env
       stats_updater
       version_by_package_name
+      ~depexts_packages_in_solution
       opam_package
       ~pinned
       resolved_package
@@ -633,7 +634,7 @@ let opam_package_to_lock_file_pkg_single
     if portable_lock_dir
     then
       depexts_to_conditional_external_dependencies
-        ~packages_in_solution
+        ~packages_in_solution:depexts_packages_in_solution
         opam_package
         (OpamFile.OPAM.depexts opam_file)
     else (
@@ -700,6 +701,13 @@ let opam_package_to_lock_file_pkg_branches
       | first :: _ when not portable_lock_dir -> [ first ]
       | _ -> solver_envs
     in
+    let depexts_packages_in_solution =
+      List.fold_left
+        solver_envs
+        ~init:Package_name.Map.empty
+        ~f:(fun acc (_, version_by_package_name) ->
+          Package_name.Map.union acc version_by_package_name ~f:(fun _ v _ -> Some v))
+    in
     Ok
       (List.map solver_envs ~f:(fun (solver_env, version_by_package_name) ->
          ( solver_env
@@ -707,6 +715,7 @@ let opam_package_to_lock_file_pkg_branches
              solver_env
              stats_updater
              version_by_package_name
+             ~depexts_packages_in_solution
              opam_package
              ~pinned
              resolved_package

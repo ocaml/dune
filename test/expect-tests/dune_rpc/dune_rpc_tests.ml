@@ -1105,3 +1105,143 @@ let%expect_test "Versioned.Builder registration invariants" =
     duplicate declared notification generation (distinct decls): Code_error: attempted to register duplicate generations for RPC method
     |}]
 ;;
+
+let%expect_test "Builder.to_handler isolates handler from subsequent Builder mutations" =
+  let module V = Versioned.Make (Fiber) in
+  let method_ = Method.Name.of_string "added-after" in
+  let decl = simple_request ~method_ ~version:1 Conv.unit Conv.int in
+  let b = V.Builder.create () in
+  let menu =
+    match Menu.of_list [ method_, 1 ] with
+    | Ok menu -> menu
+    | Error _ -> Code_error.raise "duplicate menu entry" []
+  in
+  let handler = V.Builder.to_handler b ~menu in
+  V.Builder.implement_request b decl (fun () () -> Fiber.return 42);
+  let resp =
+    Scheduler.run
+      (Scheduler.create ())
+      (V.Handler.handle_request
+         handler
+         ()
+         (Id.make (Atom "1"), { Call.method_; params = List [] }))
+  in
+  (match resp with
+   | Ok sexp -> printfn "ok: %s" (Sexp.to_string sexp)
+   | Error { Response.Error.kind; message; _ } ->
+     let kind =
+       match kind with
+       | Invalid_request -> "Invalid_request"
+       | Code_error -> "Code_error"
+       | Connection_dead -> "Connection_dead"
+     in
+     printfn "error (%s): %s" kind message);
+  [%expect {| ok: 42 |}]
+;;
+
+let%expect_test
+    "Handler.handle_request catches Conv.to_sexp and preserves Response.Error.E"
+  =
+  let module V = Versioned.Make (Fiber) in
+  let run_req decl =
+    let method_ = decl.Decl.Request.decl.method_ in
+    let b = V.Builder.create () in
+    V.Builder.implement_request b decl (fun () x -> Fiber.return x);
+    let menu =
+      match Menu.of_list [ method_, 1 ] with
+      | Ok menu -> menu
+      | Error _ -> Code_error.raise "duplicate menu entry" []
+    in
+    let handler = V.Builder.to_handler b ~menu in
+    match
+      Scheduler.run
+        (Scheduler.create ())
+        (V.Handler.handle_request
+           handler
+           ()
+           (Id.make (Atom "1"), { Call.method_; params = Atom "1" }))
+    with
+    | Ok sexp -> printfn "ok: %s" (Sexp.to_string sexp)
+    | Error { Response.Error.kind; message; _ } ->
+      let kind =
+        match kind with
+        | Invalid_request -> "Invalid_request"
+        | Code_error -> "Code_error"
+        | Connection_dead -> "Connection_dead"
+      in
+      printfn "error (%s): %s" kind message
+    | exception exn -> printfn "raised: %s" (Printexc.to_string exn)
+  in
+  let boom_conv = Conv.iso Conv.int Fun.id (fun _ -> failwith "conv to_sexp boom") in
+  let decl_to_sexp =
+    simple_request
+      ~method_:(Method.Name.of_string "to-sexp-boom")
+      ~version:1
+      Conv.int
+      boom_conv
+  in
+  run_req decl_to_sexp;
+  let invalid_err = Response.Error.create ~kind:Invalid_request ~message:"bad input" () in
+  let decl_resp_err =
+    Decl.Request.make
+      ~method_:(Method.Name.of_string "resp-err")
+      ~generations:
+        [ Decl.Request.make_gen
+            ~req:Conv.int
+            ~resp:Conv.int
+            ~upgrade_req:(fun _ -> raise (Response.Error.E invalid_err))
+            ~downgrade_req:Fun.id
+            ~upgrade_resp:Fun.id
+            ~downgrade_resp:Fun.id
+            ~version:1
+        ]
+  in
+  run_req decl_resp_err;
+  [%expect
+    {|
+    raised: Failure("conv to_sexp boom")
+    error (Code_error): Unable to decode request
+    |}]
+;;
+
+let%expect_test
+    "Server.Handler.implement_poll does not leave partial registration on error"
+  =
+  let handler = Handler.create ~on_init:(fun _ _ -> Fiber.return ()) () in
+  let cancel_conflict =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string "cancel-poll/dup")
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1 ]
+  in
+  Handler.implement_notification handler cancel_conflict (fun _ _ -> Fiber.return ());
+  let poll =
+    Procedures.Poll.make
+      (Procedures.Poll.Name.make "dup")
+      [ Decl.Request.make_current_gen ~req:Id.sexp ~resp:(Conv.option Conv.int) ~version:1
+      ]
+  in
+  (match
+     Handler.For_tests.implement_poll
+       handler
+       poll
+       ~on_poll:(fun _ -> Fiber.return None)
+       ~on_cancel:(fun _ -> Fiber.return ())
+   with
+   | () -> printfn "unexpected ok"
+   | exception Code_error.E e -> printfn "raised: %s" e.message);
+  let { Handler.requests; notifications } = Handler.registered_procedures handler in
+  printfn
+    "requests: %s"
+    (List.map requests ~f:(fun (m, _) -> Method.Name.to_string m)
+     |> String.concat ~sep:", ");
+  printfn
+    "notifications: %s"
+    (List.map notifications ~f:(fun (m, _) -> Method.Name.to_string m)
+     |> String.concat ~sep:", ");
+  [%expect
+    {|
+    raised: attempted to register duplicate generations for RPC method
+    requests: poll/dup
+    notifications: cancel-poll/dup
+    |}]
+;;

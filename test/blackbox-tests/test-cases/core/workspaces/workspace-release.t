@@ -70,3 +70,10 @@ The workspace selection options are mutually exclusive.
   Usage: dune build [--help] [OPTION]… [TARGET]…
   dune: Cannot use --workspace and --ignore-workspace simultaneously
   [1]
+
+Since -p implies --ignore-workspace, it also conflicts with --workspace.
+
+  $ dune build -p foo --workspace dune-workspace
+  Usage: dune build [--help] [OPTION]… [TARGET]…
+  dune: Cannot use --workspace and --ignore-workspace simultaneously
+  [1]

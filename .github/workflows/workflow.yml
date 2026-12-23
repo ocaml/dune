@@ -53,22 +53,7 @@ jobs:
         env:
           PREFIX: dune-core-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**', '.ocamlformat') }}-
           REVISION: ${{ github.event.pull_request.base.sha || github.sha }}
-        run: |
-          db=$(realpath -m "$GITHUB_WORKSPACE/../dune-core-cache/db")
-          mkdir -p "$db" "$HOME/.cache/dune" "$HOME/.config/dune" _build
-          ln -sT "$db" "$HOME/.cache/dune/db"
-          probe=$(mktemp "$db/probe.XXXXXX")
-          ln "$probe" _build/.cache-hardlink-probe
-          rm "$probe" _build/.cache-hardlink-probe
-          # User config is ignored inside Dune tests. Do not export cache
-          # settings or relocate _build: cram tests must keep their defaults.
-          printf '%s\n' '(lang dune 3.0)' '(cache enabled)' \
-            '(cache-storage-mode hardlink)' > "$HOME/.config/dune/config"
-          {
-            echo "db=$db"
-            echo "key=$PREFIX$REVISION"
-            echo "prefix=$PREFIX"
-          } >> "$GITHUB_OUTPUT"
+        run: ci/core-cache.sh setup
       - uses: actions/cache/restore@v6
         id: restore
         continue-on-error: true

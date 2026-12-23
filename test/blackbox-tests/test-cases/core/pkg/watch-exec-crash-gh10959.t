@@ -4,7 +4,7 @@ Repro `dune exec --watch` crash with pkg management
 
 Now we set up a lock file with this package and then attempt to use it:
 
-  $ make_dune_project 3.11
+  $ make_dune_project 3.26
 
   $ make_lockdir
   $ make_lockpkg mypkg <<EOF
@@ -26,19 +26,13 @@ Now we set up a lock file with this package and then attempt to use it:
   > EOF
 
   $ dune exec -w ./x.exe > output.log 2>&1 &
-  $ PID=$!
+  $ DUNE_PID=$!
 
-  $ TIME_WAITED=0
-  $ MAX_WAIT_TIME=20
-  $ SLEEP_INTERVAL=1
-  $ while [ $(cat output.log | wc -l) -lt 2 ] && [ "$TIME_WAITED" -lt "$MAX_WAIT_TIME" ]; do
-  >   sleep 0.1
-  >   TIME_WAITED=$((TIME_WAITED + SLEEP_INTERVAL))
-  > done
+  $ wait_for_rpc_server
+  $ wait_for_line_with_timeout output.log '^hello$' 1000
+  $ wait_for_line_with_timeout output.log 'Success, waiting for filesystem changes\.\.\.' 1000
 
   $ cat output.log | sort
   Success, waiting for filesystem changes...
   hello
-  $ kill $PID
-  $ wait $PID
-  [130]
+  $ stop_dune_quiet

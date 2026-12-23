@@ -59,8 +59,6 @@
  (name dune_rpc_jobs_test)
  (modules dune_rpc_jobs)
  (inline_tests
-  ;; this test is flaky
-  (enabled_if false)
   (deps
    (package dune)))
  (libraries fiber stdune rpc dune_rpc_e2e dune_rpc unix)

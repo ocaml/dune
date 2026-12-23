@@ -441,6 +441,13 @@ let parser_gen_origins (t : t) =
   |> fun map -> add Parser_gen_origin.Menhir map t.modules.menhirs
 ;;
 
+let check_no_conflicts t ~libs modules =
+  Modules.fold_user_written modules ~init:[] ~f:(fun m acc -> Module.path m :: acc)
+  |> Memo.List.iter ~f:(fun module_path ->
+    let+ (_origin : Origin.t option) = find_origin t ~libs module_path in
+    ())
+;;
+
 let modules_and_obj_dir t ~libs ~for_ =
   match
     match for_ with
@@ -452,12 +459,7 @@ let modules_and_obj_dir t ~libs ~for_ =
        | Melange -> String.Map.find t.modules.melange_emits name)
   with
   | Some (Library _, modules, obj_dir) ->
-    let* () =
-      Modules.fold_user_written modules ~init:[] ~f:(fun m acc -> Module.path m :: acc)
-      |> Memo.List.iter ~f:(fun module_path ->
-        let+ (_origin : Origin.t option) = find_origin t ~libs module_path in
-        ())
-    in
+    let* () = check_no_conflicts t ~libs modules in
     (match
        Path.Build.Map.find_exn t.modules.libraries_by_obj_dir (Obj_dir.obj_dir obj_dir)
      with
@@ -481,6 +483,13 @@ let modules_and_obj_dir t ~libs ~for_ =
                 "Library %S appears for the second time in this directory"
                 (Lib_name.to_string (Lib_id.Local.name lib_id))
             ]))
+  | Some
+      ( (Executables { dune_version; _ } | Tests { exes = { dune_version; _ }; _ })
+      , modules
+      , obj_dir )
+    when dune_version >= (3, 26) ->
+    let+ () = check_no_conflicts t ~libs modules in
+    modules, obj_dir
   | Some (_, modules, obj_dir) -> Memo.return (modules, obj_dir)
   | None ->
     let map =

@@ -125,8 +125,8 @@ discoverable via unscoped `%{bin-available:...}`:
   $ dune build probe && cat _build/default/probe
   sibling=true top=false
 
-5. A package declaring both `logs` and the `ws` that `logs` depends on cannot
-run `logs-tool`, although this is not a cycle:
+5. A package declaring both `logs` and the `ws` that `logs` depends on can run
+`logs-tool`, as this is not a cycle:
 
   $ cd ..
   $ mkdir shared_dep_case
@@ -150,10 +150,4 @@ run `logs-tool`, although this is not a cycle:
   >   (system "echo 'bin: [ \"logs-tool\" ]' > logs.install")))
   > EOF
   $ dune build app/out && cat _build/default/app/out
-  File "app/dune", line 1, characters 31-40:
-  1 | (rule (with-stdout-to out (run logs-tool)))
-                                     ^^^^^^^^^
-  Error: Program logs-tool not found in the tree or in PATH
-   (context: default)
-  Hint: add a dependency on the package installing "logs-tool" to this package
-  [1]
+  from-logs-tool

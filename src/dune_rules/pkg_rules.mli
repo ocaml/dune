@@ -71,6 +71,14 @@ val package_prefixes : Context_name.t -> (Path.Build.t * Package.Name.t) list Me
     at least one workspace package. *)
 val workspace_dependent_packages : Context_name.t -> Package.Name.Set.t Memo.t
 
+(** The locked packages among [packages] that depend, directly or not, on the
+    given workspace package. *)
+val locked_packages_depending_on
+  :  Context_name.t
+  -> packages:Package.Name.Selection.t
+  -> Package.Name.t
+  -> Package.Name.Set.t Memo.t
+
 val resolve_installed_file
   :  loc:Loc.t
   -> context_name:Context_name.t

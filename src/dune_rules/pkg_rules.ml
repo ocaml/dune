@@ -2566,15 +2566,20 @@ let lock_dir_binaries =
        let deps =
          match packages with
          | All -> List.filter deps ~f:(fun pkg -> not (depends_on_workspace pkg))
-         | Only selected ->
-           List.filter deps ~f:(fun pkg ->
-             let ws_deps = Action_expander.workspace_deps_of_pkg context pkg in
-             Package.Name.Set.is_empty (Package.Name.Set.inter ws_deps selected))
+         | Only _ -> deps
        in
        let+ { binaries; dep_info = _ } =
          Action_expander.Artifacts_and_deps.of_closure deps
        in
        binaries)
+;;
+
+let locked_packages_depending_on context ~packages workspace_package =
+  project_deps ~packages context
+  >>| List.filter ~f:(fun pkg ->
+    Action_expander.workspace_deps_of_pkg context pkg
+    |> fun deps -> Package.Name.Set.mem deps workspace_package)
+  >>| Package.Name.Set.of_list_map ~f:(fun (pkg : Pkg.t) -> pkg.info.name)
 ;;
 
 let which ~packages context program =

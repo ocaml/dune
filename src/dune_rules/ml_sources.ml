@@ -918,33 +918,38 @@ let group_interface_rename ~dir path_to_root =
 
 module Generated_modules = struct
   let merge_two a b =
-    (* Handle the corresponding opposite `Ml_kind.t` coming from one of the
-       generated modules *)
-    Module_trie.Unchecked.merge a b ~f:(fun path m1 m2 ->
-      match m1, m2 with
-      | None, None -> None
-      | Some m, None | None, Some m -> Some m
-      | Some m1, Some m2 ->
-        let { Ml_kind.Dict.impl; intf } =
-          let files1 = Module.Source.files_by_ml_kind m1 in
-          let files2 = Module.Source.files_by_ml_kind m2 in
-          Ml_kind.Dict.of_func (fun ~ml_kind ->
-            match Ml_kind.Dict.get files1 ml_kind, Ml_kind.Dict.get files2 ml_kind with
-            | None, None -> None
-            | Some m, None | None, Some m -> Some m
-            | Some f1, Some f2 ->
-              if Path.equal (Module.File.path f1) (Module.File.path f2)
-              then Some f2
-              else (
-                let dir =
-                  Module.File.original_path f2
-                  |> Path.as_in_build_dir_exn
-                  |> Path.Build.parent_exn
-                in
-                raise_duplicate_module ~dir (Nonempty_list.last path) f1 f2))
-        in
-        let m = Module.Source.make ~impl ~intf (Module.Source.path m1) in
-        Some m)
+    if Module_trie.Unchecked.is_empty b
+    then a
+    else if Module_trie.Unchecked.is_empty a
+    then b
+    else
+      (* Handle the corresponding opposite `Ml_kind.t` coming from one of the
+         generated modules *)
+      Module_trie.Unchecked.merge a b ~f:(fun path m1 m2 ->
+        match m1, m2 with
+        | None, None -> None
+        | Some m, None | None, Some m -> Some m
+        | Some m1, Some m2 ->
+          let { Ml_kind.Dict.impl; intf } =
+            let files1 = Module.Source.files_by_ml_kind m1 in
+            let files2 = Module.Source.files_by_ml_kind m2 in
+            Ml_kind.Dict.of_func (fun ~ml_kind ->
+              match Ml_kind.Dict.get files1 ml_kind, Ml_kind.Dict.get files2 ml_kind with
+              | None, None -> None
+              | Some m, None | None, Some m -> Some m
+              | Some f1, Some f2 ->
+                if Path.equal (Module.File.path f1) (Module.File.path f2)
+                then Some f2
+                else (
+                  let dir =
+                    Module.File.original_path f2
+                    |> Path.as_in_build_dir_exn
+                    |> Path.Build.parent_exn
+                  in
+                  raise_duplicate_module ~dir (Nonempty_list.last path) f1 f2))
+          in
+          let m = Module.Source.make ~impl ~intf (Module.Source.path m1) in
+          Some m)
   ;;
 
   let with_lib_select_deps =
@@ -1016,45 +1021,53 @@ module Generated_modules = struct
                     | Intf -> Right (module_path, (loc, file)))
                  | None -> Skip)))
       in
-      let impls = parse_one_set ~dir impl_files in
-      let intfs = parse_one_set ~dir intf_files in
-      Module_name.Unchecked.Path.Map.merge impls intfs ~f:(fun path impl intf ->
-        let path =
-          Nonempty_list.map path ~f:Module_name.Unchecked.allow_invalid
-          |> Module.Source.logical_path_of_trie_path
-        in
-        let impl = Option.map ~f:snd impl in
-        let intf = Option.map ~f:snd intf in
-        Some (Module.Source.make path ~impl ~intf))
-      |> Module_name.Unchecked.Path.Map.foldi
-           ~init:Module_trie.Unchecked.empty
-           ~f:(fun k m acc -> Module_trie.Unchecked.set acc k m)
-      |> merge_two modules
+      match impl_files, intf_files with
+      | [], [] -> modules
+      | _, _ ->
+        let impls = parse_one_set ~dir impl_files in
+        let intfs = parse_one_set ~dir intf_files in
+        Module_name.Unchecked.Path.Map.merge impls intfs ~f:(fun path impl intf ->
+          let path =
+            Nonempty_list.map path ~f:Module_name.Unchecked.allow_invalid
+            |> Module.Source.logical_path_of_trie_path
+          in
+          let impl = Option.map ~f:snd impl in
+          let intf = Option.map ~f:snd intf in
+          Some (Module.Source.make path ~impl ~intf))
+        |> Module_name.Unchecked.Path.Map.foldi
+             ~init:Module_trie.Unchecked.empty
+             ~f:(fun k m acc -> Module_trie.Unchecked.set acc k m)
+        |> merge_two modules
   ;;
 
   let merge_parser_targets ~ocamllexes ~ocamlyaccs ~menhirs modules =
-    let parser_gen_modules =
-      List.concat
-        [ List.map ocamllexes ~f:(fun (x : _ Per_stanza.parser_gen_group) -> x.dep_info)
-        ; List.map ocamlyaccs ~f:(fun (x : _ Per_stanza.parser_gen_group) -> x.dep_info)
-        ; List.map menhirs ~f:(fun (x : _ Per_stanza.parser_gen_group) -> x.dep_info)
-        ]
-      |> List.fold_left
-           ~init:Module_trie.Unchecked.empty
-           ~f:(fun acc { targets; deps = _ } ->
-             Module_trie.foldi targets ~init:acc ~f:(fun module_path (loc, m) acc ->
-               let module_path = Nonempty_list.map module_path ~f:Module_name.unchecked in
-               (match Module_trie.Unchecked.find acc module_path with
-                | None -> ()
-                | Some previous ->
-                  Parser_generators.check_duplicate_module
-                    ~loc
-                    (Nonempty_list.last module_path)
-                    previous
-                    m);
-               Module_trie.Unchecked.set acc module_path m))
-    in
-    merge_two modules parser_gen_modules
+    match ocamllexes, ocamlyaccs, menhirs with
+    | [], [], [] -> modules
+    | _, _, _ ->
+      let parser_gen_modules =
+        List.concat
+          [ List.map ocamllexes ~f:(fun (x : _ Per_stanza.parser_gen_group) -> x.dep_info)
+          ; List.map ocamlyaccs ~f:(fun (x : _ Per_stanza.parser_gen_group) -> x.dep_info)
+          ; List.map menhirs ~f:(fun (x : _ Per_stanza.parser_gen_group) -> x.dep_info)
+          ]
+        |> List.fold_left
+             ~init:Module_trie.Unchecked.empty
+             ~f:(fun acc { targets; deps = _ } ->
+               Module_trie.foldi targets ~init:acc ~f:(fun module_path (loc, m) acc ->
+                 let module_path =
+                   Nonempty_list.map module_path ~f:Module_name.unchecked
+                 in
+                 (match Module_trie.Unchecked.find acc module_path with
+                  | None -> ()
+                  | Some previous ->
+                    Parser_generators.check_duplicate_module
+                      ~loc
+                      (Nonempty_list.last module_path)
+                      previous
+                      m);
+                 Module_trie.Unchecked.set acc module_path m))
+      in
+      merge_two modules parser_gen_modules
   ;;
 end
 
@@ -1405,7 +1418,9 @@ let make
                       ~for_
                       ~group_interface_rename:(group_interface_rename ~dir path_to_root)
                   in
-                  Module_trie.Unchecked.set_map acc path modules
+                  if Module_name.Unchecked.Map.is_empty modules
+                  then Ok acc
+                  else Module_trie.Unchecked.set_map acc path modules
               with
               | Ok s -> s
               | Error module_ ->

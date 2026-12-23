@@ -21,6 +21,7 @@ module Make (S : S) :
     | Map of 'a t
 
   let empty = Map.empty
+  let is_empty = Map.is_empty
 
   let mapi =
     let rec loop t f acc =

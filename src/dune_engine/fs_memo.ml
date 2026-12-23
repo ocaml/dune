@@ -159,6 +159,7 @@ module Cached_digest = struct
                 ; src_stats
                 ; dst_stats = _
                 ; dst_digest = _
+                ; generation = _
                 } as data)
              ->
              Option.iter src_stats ~f:(fun src_stats ->
@@ -373,13 +374,30 @@ module Cached_digest = struct
 end
 
 module Source_file_copy_cache = struct
+  let find_entry dst =
+    let copies = Workspace_cache.source_file_copies () in
+    match Path.Build.Table.find copies dst with
+    | None -> None
+    | Some ({ Workspace_cache.Source_file_copy.generation; _ } as entry) ->
+      if
+        Workspace_cache.Rule_cache.is_generation_valid
+          (Workspace_cache.rule_cache ())
+          dst
+          ~generation
+      then Some entry
+      else (
+        Workspace_cache.mark_dirty ();
+        Path.Build.Table.remove copies dst;
+        None)
+  ;;
+
   let dst_stats dst =
-    Path.Build.Table.find (Workspace_cache.source_file_copies ()) dst
+    find_entry dst
     |> Option.map ~f:(fun { Workspace_cache.Source_file_copy.dst_stats; _ } -> dst_stats)
   ;;
 
   let find ~src ~dst ~src_stats =
-    match Path.Build.Table.find (Workspace_cache.source_file_copies ()) dst with
+    match find_entry dst with
     | Some
         { Workspace_cache.Source_file_copy.src = cached_src
         ; src_stats = Some cached_src_stats
@@ -407,11 +425,12 @@ module Source_file_copy_cache = struct
       ; src_stats = Some src_stats
       ; dst_stats
       ; dst_digest
+      ; generation = (Workspace_cache.rule_cache ()).generation
       }
   ;;
 
   let invalidate dst =
-    match Path.Build.Table.find (Workspace_cache.source_file_copies ()) dst with
+    match find_entry dst with
     | Some ({ src_stats = Some _; _ } as data) ->
       Workspace_cache.mark_dirty ();
       data.src_stats <- None
@@ -424,16 +443,6 @@ module Source_file_copy_cache = struct
     then (
       Workspace_cache.mark_dirty ();
       Path.Build.Table.remove t dst)
-  ;;
-
-  let remove_subtree root =
-    Workspace_cache.source_file_copies ()
-    |> Path.Build.Table.filteri_inplace ~f:(fun ~key:path ~data:_ ->
-      if Path.Build.is_descendant path ~of_:root
-      then (
-        Workspace_cache.mark_dirty ();
-        false)
-      else true)
   ;;
 end
 

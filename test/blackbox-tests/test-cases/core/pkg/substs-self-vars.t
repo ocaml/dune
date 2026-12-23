@@ -21,6 +21,6 @@ than expanding to empty strings.
   $ build_pkg foo
   name=foo
   version=1.0.0
-  dev=
-  installed=
-  enable=
+  dev=false
+  installed=true
+  enable=enable

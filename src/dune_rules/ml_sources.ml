@@ -402,13 +402,14 @@ let raise_module_conflict_error ~module_path origins =
     ]
 ;;
 
-let find_origin (t : t) ~libs path =
+let find_origin_skipping ~skip_melange (t : t) ~libs path =
   match Module_name.Path.Map.find t.modules.rev_map path with
   | None | Some [] -> Memo.return None
   | Some [ (origin, _) ] -> Memo.return (Some origin)
   | Some origins ->
     Memo.List.filter_map origins ~f:(fun (origin, dir) ->
       match origin with
+      | Melange _ when skip_melange -> Memo.return None
       | Executables _ | Tests _ | Melange _ -> Memo.return (Some origin)
       | Library lib ->
         let src_dir = Path.drop_optional_build_context_src_exn (Path.build dir) in
@@ -421,6 +422,8 @@ let find_origin (t : t) ~libs path =
      | [ origin ] -> Some origin
      | origins -> raise_module_conflict_error origins ~module_path:path)
 ;;
+
+let find_origin t ~libs path = find_origin_skipping ~skip_melange:false t ~libs path
 
 module Parser_gen_origin = struct
   type t =
@@ -441,6 +444,15 @@ let parser_gen_origins (t : t) =
   |> fun map -> add Parser_gen_origin.Menhir map t.modules.menhirs
 ;;
 
+let check_no_conflicts ?(skip_melange = false) t ~libs modules =
+  Modules.fold_user_written modules ~init:[] ~f:(fun m acc -> Module.path m :: acc)
+  |> Memo.List.iter ~f:(fun module_path ->
+    let+ (_origin : Origin.t option) =
+      find_origin_skipping ~skip_melange t ~libs module_path
+    in
+    ())
+;;
+
 let modules_and_obj_dir t ~libs ~for_ =
   match
     match for_ with
@@ -452,12 +464,7 @@ let modules_and_obj_dir t ~libs ~for_ =
        | Melange -> String.Map.find t.modules.melange_emits name)
   with
   | Some (Library _, modules, obj_dir) ->
-    let* () =
-      Modules.fold_user_written modules ~init:[] ~f:(fun m acc -> Module.path m :: acc)
-      |> Memo.List.iter ~f:(fun module_path ->
-        let+ (_origin : Origin.t option) = find_origin t ~libs module_path in
-        ())
-    in
+    let* () = check_no_conflicts t ~libs modules in
     (match
        Path.Build.Map.find_exn t.modules.libraries_by_obj_dir (Obj_dir.obj_dir obj_dir)
      with
@@ -481,6 +488,15 @@ let modules_and_obj_dir t ~libs ~for_ =
                 "Library %S appears for the second time in this directory"
                 (Lib_name.to_string (Lib_id.Local.name lib_id))
             ]))
+  | Some
+      ( (Executables { dune_version; _ } | Tests { exes = { dune_version; _ }; _ })
+      , modules
+      , obj_dir )
+    when dune_version >= (3, 26) ->
+    (* An executable and a melange.emit stanza are built separately, so they
+       may share modules. *)
+    let+ () = check_no_conflicts ~skip_melange:true t ~libs modules in
+    modules, obj_dir
   | Some (_, modules, obj_dir) -> Memo.return (modules, obj_dir)
   | None ->
     let map =

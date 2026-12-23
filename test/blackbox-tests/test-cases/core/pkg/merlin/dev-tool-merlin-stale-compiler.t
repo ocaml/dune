@@ -84,7 +84,7 @@ recipe executions: a cache hit is not a shared target.
 
   $ dependency_target() {
   >   exe=$(dune tools which "$1") || return 1
-  >   target=$(dirname "$(dirname "$exe")")
+  >   target=$(dirname "$(dirname "${exe#"$PWD"/}")")
   >   dune rules --format=json "$target" | jq_dune -er --arg pkg "$2" '
   >     [.[] | ruleDepFilePaths | select(test("/" + $pkg + "([.][^/]*)?/target$"))]
   >     | unique | if length == 1 then .[0] else error("expected one package target") end'
@@ -92,7 +92,7 @@ recipe executions: a cache hit is not a shared target.
   $ project_only=$(get_build_pkg_dir project-only)/target
   $ for tool in ocamlmerlin ocamllsp; do
   >   exe=$(dune tools which "$tool") || exit 1
-  >   dune rules --format=json "$(dirname "$(dirname "$exe")")" |
+  >   dune rules --format=json "$(dirname "$(dirname "${exe#"$PWD"/}")")" |
   >     jq_dune --arg target "$project_only" '.[] | ruleHasDepFile($target)'
   > done
   false

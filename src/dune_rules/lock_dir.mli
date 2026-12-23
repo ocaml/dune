@@ -25,6 +25,12 @@ val tool_group_up_to_date : Workspace.Tool_group.t -> t -> bool Memo.t
     for the current platform. *)
 val tool_group_tools : Workspace.Tool_group.t -> Package.Name.t list Memo.t
 
+(** The tool groups of the workspace, including the builtins. *)
+val tool_groups : unit -> Workspace.Tool_group.t list Memo.t
+
+(** The tool group of a builtin dev tool. *)
+val dev_tool_group : Dune_pkg.Dev_tool.t -> Workspace.Tool_group.t Memo.t
+
 val lock_dir_active : Context_name.t -> bool Memo.t
 val get_path : Context_name.t -> Path.t option Memo.t
 val context : Build_context.t

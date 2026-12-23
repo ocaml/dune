@@ -60,10 +60,15 @@ module Tool_group : sig
     | Lock_dir of Lock_dir.t
     | Inherit of inherit_
 
+  type tool =
+    { dependency : Dune_lang.Package_dependency.t
+    ; executables : (Loc.t * string) list (** The executables the tool provides. *)
+    }
+
   type t =
     { loc : Loc.t
     ; name : name (** The name of the tool. *)
-    ; tools : (Loc.t * Dune_lang.Package_dependency.t) list
+    ; tools : (Loc.t * tool) list
     ; lock_dir : lock_dir
     }
 

@@ -23,13 +23,18 @@ To enable the stanza, add ``(using unreleased 0.1)`` :doc:`extension
       package. A group named after the package of a builtin dev tool, such as
       ``ocamlformat`` or ``ocaml-lsp-server``, replaces that dev tool.
 
-   .. describe:: (tools <dep-specification> ...)
+   .. describe:: (tools <tool> ...)
 
-      The packages providing the tools, in the
-      :token:`~pkg-dep:dep_specification` format used by ``depends``. At least
-      one is required. A package declared in a group with ``lock_dir`` may
-      not be declared in any other group. Otherwise a package may be declared
-      at most once per inherited context.
+      The packages providing the tools. At least one is required. A package
+      declared in a group with ``lock_dir`` may not be declared in any other
+      group. Otherwise a package may be declared at most once per inherited
+      context.
+
+      Each tool is a :token:`~pkg-dep:dep` as in ``depends``, optionally
+      followed, inside the parentheses, by the executables the package
+      provides: ``(<name> <constraint>? (executables <string> ...))``. These
+      executables are runnable via ``dune tools exec <executable>``, which
+      locks and builds the group first if needed.
 
    At most one of ``lock_dir`` or ``inherit`` may be given. Without either,
    the group behaves as with an empty ``(lock_dir)``.
@@ -74,7 +79,9 @@ Example:
 
    (tool_group
     (name dev)
-    (tools (ocaml-lsp-server (>= 1.27.0)) utop)
+    (tools
+     (ocaml-lsp-server (>= 1.27.0) (executables ocamllsp))
+     (utop (executables utop)))
     (inherit
      (context default)
      (shared_packages ppxlib)))
@@ -86,5 +93,7 @@ With this workspace:
 - ``dune tools install odig`` installs the first group, named after its only
   tool.
 - ``dune tools install`` installs all three groups.
+- ``dune tools exec utop`` locks and builds the ``dev`` group if needed, then
+  runs ``utop``.
 - ``eval $(dune tools env)`` puts all their executables in ``PATH``. A group
   inheriting a context other than ``default`` would be left out.

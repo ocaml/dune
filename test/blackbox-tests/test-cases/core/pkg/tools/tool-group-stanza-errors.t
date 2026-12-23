@@ -113,3 +113,52 @@ Group names must be valid tool names:
   contain at least a letter.
   Hint: foo_bar would be a correct tool name
   [1]
+
+A tool has at most one constraint:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools (ocamlformat (= 0.27.0) (executables ocamlformat) (>= 0.26.0)))
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 58-69:
+  4 |  (tools (ocamlformat (= 0.27.0) (executables ocamlformat) (>= 0.26.0)))
+                                                                ^^^^^^^^^^^
+  Error: A tool may have only one constraint.
+  [1]
+
+A tool lists its executables at most once:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools (ocamlformat (executables ocamlformat) (executables ocamlformat)))
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 47-72:
+  4 |  (tools (ocamlformat (executables ocamlformat) (executables ocamlformat)))
+                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  Error: A tool may have only one "executables" field.
+  [1]
+
+A malformed constraint is reported:
+
+  $ cat > dune-workspace <<EOF
+  > (lang dune 3.25)
+  > (using unreleased 0.1)
+  > (tool_group
+  >  (tools (ocamlformat (and) (executables ocamlformat)))
+  >  (lock_dir))
+  > EOF
+  $ dune build
+  File "dune-workspace", line 4, characters 21-26:
+  4 |  (tools (ocamlformat (and) (executables ocamlformat)))
+                           ^^^^^
+  Error: Logical operators with no arguments was deleted in version 3.9 of the
+  dune language.
+  [1]

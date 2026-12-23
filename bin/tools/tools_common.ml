@@ -10,8 +10,6 @@ let add_dev_tools_to_path env =
   List.fold_left dev_tool_bin_dirs ~init:env ~f:(fun acc dir -> Env_path.cons acc ~dir)
 ;;
 
-let dev_tool_exe_path dev_tool = Path.build @@ Pkg_dev_tool.exe_path dev_tool
-
 (* Ensure all fs events are flushed so that the daemon sees any lockdir change,
    then build [paths]. *)
 let build_files_after_locking ~config ~lock_held_by builder paths =
@@ -27,106 +25,83 @@ let build_files_after_locking ~config ~lock_held_by builder paths =
   Rpc.Rpc_common.build_files ~config ~lock_held_by builder paths
 ;;
 
-let build_dev_tool_directly dev_tool =
-  Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
-    let open Action_builder.O in
-    let* () = dev_tool |> Lock_dev_tool.lock_dev_tool |> Action_builder.of_memo in
-    (* Make sure the tool's lockdir is generated before building the tool. *)
-    Action_builder.path (dev_tool_exe_path dev_tool))
-;;
-
-let lock_and_build_dev_tool ~common ~config builder dev_tool =
+(* Run [lock], which locks tools and returns the paths to build to install
+   them, then build these paths, through the build server if one is running.
+   Returns the built paths. *)
+let lock_and_build ~common ~config builder lock =
   let open Fiber.O in
   match Global_lock.lock () with
   | Error lock_held_by ->
     Scheduler_setup.no_build_no_rpc ~config (fun () ->
-      let* () = Lock_dev_tool.lock_dev_tool dev_tool |> Memo.run in
-      let path = dev_tool_exe_path dev_tool in
-      build_files_after_locking ~config ~lock_held_by builder [ path ])
+      let* paths = Memo.run lock in
+      let+ () = build_files_after_locking ~config ~lock_held_by builder paths in
+      paths)
   | Ok () ->
     Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
-      build_dev_tool_directly dev_tool)
+      let built = ref [] in
+      let+ () =
+        Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
+          let open Action_builder.O in
+          let* paths = Action_builder.of_memo lock in
+          built := paths;
+          Action_builder.paths paths)
+      in
+      !built)
 ;;
 
-let run_dev_tool workspace_root dev_tool ~args =
-  let exe_name = Pkg_dev_tool.exe_name dev_tool in
-  let exe_path_string = Path.to_string (dev_tool_exe_path dev_tool) in
-  Console.print_user_message
-    (Dune_rules.Pkg_build_progress.format_user_message
-       ~verb:"Running"
-       ~object_:(User_message.command (String.concat ~sep:" " (exe_name :: args))));
-  Console.finish ();
-  let env = add_dev_tools_to_path Env.initial in
-  Util.restore_cwd_and_execve workspace_root exe_path_string args env
+(* The tool group providing the executable [exe]. *)
+let tool_group_of_executable exe =
+  let open Memo.O in
+  let+ groups = Dune_rules.Lock_dir.tool_groups () in
+  match
+    List.filter groups ~f:(fun (group : Workspace.Tool_group.t) ->
+      List.exists group.tools ~f:(fun (_, (tool : Workspace.Tool_group.tool)) ->
+        List.exists tool.executables ~f:(fun (_, executable) ->
+          String.equal executable exe)))
+  with
+  | [] -> None
+  | [ group ] -> Some group
+  | groups ->
+    User_error.raise
+      [ Pp.textf
+          "Executable %S is provided by several tool groups: %s."
+          exe
+          (List.map groups ~f:(fun group ->
+             Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group))
+           |> String.concat ~sep:", ")
+      ]
 ;;
 
-let lock_build_and_run_dev_tool ~common ~config builder dev_tool ~args =
-  lock_and_build_dev_tool ~common ~config builder dev_tool;
-  run_dev_tool (Common.root common) dev_tool ~args
+(* The paths to build to install the tools of [group]. *)
+let tool_group_paths group =
+  let open Memo.O in
+  let name = Workspace.Tool_group.name group in
+  let+ packages = Dune_rules.Lock_dir.tool_group_tools group in
+  List.map packages ~f:(fun package ->
+    Path.build (Pkg_dev_tool.package_target_dir name package))
 ;;
 
-let which_command dev_tool =
-  let exe_path = dev_tool_exe_path dev_tool in
-  let exe_name = Pkg_dev_tool.exe_name dev_tool in
-  let term =
-    let+ builder = Common.Builder.term
-    and+ allow_not_installed =
-      Arg.(
-        value
-        & flag
-        & info
-            [ "allow-not-installed" ]
-            ~doc:
-              (Some
-                 (sprintf
-                    "If %s is not installed as a dev tool, still print where it would be \
-                     installed."
-                    exe_name)))
-    in
-    let _ : Common.t * Dune_config_file.Dune_config.t = Common.init builder in
-    if allow_not_installed || Fpath.exists (Path.to_string exe_path)
-    then print_endline (Path.to_string exe_path)
-    else User_error.raise [ Pp.textf "%s is not installed as a dev tool" exe_name ]
-  in
-  let info =
-    let doc =
-      sprintf
-        "Prints the path to the %s dev tool executable if it exists, errors out \
-         otherwise."
-        exe_name
-    in
-    Cmd.info exe_name ~doc
-  in
-  Cmd.v info term
-;;
-
-(* Lock the tool [name], a tool group declared in the workspace or else a
-   builtin dev tool, and return the paths to build to install it. *)
+(* Lock the tool [name], a tool group or an executable one provides, and return
+   the paths to build to install it. *)
 let lock_tool name =
   let open Memo.O in
-  let* workspace = Workspace.workspace () in
-  match
-    List.find workspace.tool_groups ~f:(fun group ->
-      String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
-  with
+  let* group =
+    let* groups = Dune_rules.Lock_dir.tool_groups () in
+    match
+      List.find groups ~f:(fun group ->
+        String.equal (Dune_pkg.Tool_name.to_string (Workspace.Tool_group.name group)) name)
+    with
+    | Some group -> Memo.return (Some group)
+    | None -> tool_group_of_executable name
+  in
+  match group with
   | Some group ->
-    let tool_name = Workspace.Tool_group.name group in
     let* () = Lock_dev_tool.lock_tool_group group in
-    let+ packages = Dune_rules.Lock_dir.tool_group_tools group in
-    List.map packages ~f:(fun package ->
-      Path.build (Pkg_dev_tool.package_target_dir tool_name package))
+    tool_group_paths group
   | None ->
-    (match
-       List.find Pkg_dev_tool.all ~f:(fun dev_tool ->
-         String.equal (Pkg_dev_tool.exe_name dev_tool) name)
-     with
-     | Some dev_tool ->
-       let+ () = Lock_dev_tool.lock_dev_tool dev_tool in
-       [ dev_tool_exe_path dev_tool ]
-     | None ->
-       User_error.raise
-         [ Pp.textf "%S is neither a tool group nor a builtin tool." name ]
-         ~hints:[ Pp.text "Declare it with a (tool_group ...) stanza in dune-workspace." ])
+    User_error.raise
+      [ Pp.textf "%S is neither a tool group nor a builtin tool." name ]
+      ~hints:[ Pp.text "Declare it with a (tool_group ...) stanza in dune-workspace." ]
 ;;
 
 (* Lock the tools [names], or all the tool groups declared in the workspace when
@@ -160,17 +135,8 @@ let install_command =
                   groups declared in the workspace are installed."))
     in
     let common, config = Common.init builder in
-    match Global_lock.lock () with
-    | Error lock_held_by ->
-      Scheduler_setup.no_build_no_rpc ~config (fun () ->
-        let open Fiber.O in
-        let* paths = Memo.run (lock_tools names) in
-        build_files_after_locking ~config ~lock_held_by builder paths)
-    | Ok () ->
-      Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
-        Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
-          let open Action_builder.O in
-          Action_builder.of_memo (lock_tools names) >>= Action_builder.paths))
+    let (_ : Path.t list) = lock_and_build ~common ~config builder (lock_tools names) in
+    ()
   in
   let info =
     let doc = "Install tool groups declared in the workspace, or builtin tools." in
@@ -179,28 +145,123 @@ let install_command =
   Cmd.v info term
 ;;
 
-let exec_command dev_tool =
-  let exe_name = Pkg_dev_tool.exe_name dev_tool in
+let exec_command =
   let term =
     let+ builder = Common.Builder.term
-    (* CR-someday Alizter: document this option *)
-    and+ args = Arg.(value & pos_all string [] (info [] ~docv:"ARGS" ~doc:None)) in
+    and+ exe =
+      Arg.(
+        required
+        & pos 0 (some string) None
+        & info [] ~docv:"EXECUTABLE" ~doc:(Some "The executable to run."))
+    and+ args =
+      Arg.(
+        value
+        & pos_right 0 string []
+        & info
+            []
+            ~docv:"ARGS"
+            ~doc:
+              (Some
+                 "Arguments passed to the executable. Pass flags after '--', such as \
+                  'dune tools exec ocamlformat -- --help'."))
+    in
     let common, config = Common.init builder in
-    lock_build_and_run_dev_tool ~common ~config builder dev_tool ~args
+    let dirs =
+      lock_and_build
+        ~common
+        ~config
+        builder
+        (let open Memo.O in
+         tool_group_of_executable exe
+         >>= function
+         | None ->
+           User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
+         | Some group ->
+           let* () = Lock_dev_tool.lock_tool_group_if_stale group in
+           tool_group_paths group)
+    in
+    let exe_path =
+      match
+        List.find_map dirs ~f:(fun dir ->
+          let path = Path.L.relative dir [ "bin"; exe ] in
+          Option.some_if (Fpath.exists (Path.to_string path)) path)
+      with
+      | Some path -> path
+      | None ->
+        User_error.raise
+          [ Pp.textf "The tool group providing %S did not install it." exe ]
+    in
+    Console.print_user_message
+      (Dune_rules.Pkg_build_progress.format_user_message
+         ~verb:"Running"
+         ~object_:(User_message.command (String.concat ~sep:" " (exe :: args))));
+    Console.finish ();
+    Util.restore_cwd_and_execve
+      (Common.root common)
+      (Path.to_string exe_path)
+      args
+      (add_dev_tools_to_path Env.initial)
   in
   let info =
     let doc =
-      sprintf
-        {|Wrapper for running %s intended to be run automatically
-          by a text editor. All positional arguments will be passed to the
-          %s executable (pass flags to %s after the '--'
-          argument, such as 'dune tools exec %s -- --help').|}
-        exe_name
-        exe_name
-        exe_name
-        exe_name
+      "Run an executable provided by a tool group, locking and building it first if \
+       needed."
     in
-    Cmd.info exe_name ~doc
+    Cmd.info "exec" ~doc
+  in
+  Cmd.v info term
+;;
+
+let which_command =
+  let term =
+    let+ builder = Common.Builder.term
+    and+ exe =
+      Arg.(
+        required
+        & pos 0 (some string) None
+        & info [] ~docv:"EXECUTABLE" ~doc:(Some "The executable to locate."))
+    and+ allow_not_installed =
+      Arg.(
+        value
+        & flag
+        & info
+            [ "allow-not-installed" ]
+            ~doc:
+              (Some
+                 "If the executable is not installed, still print where it would be \
+                  installed."))
+    in
+    let _common, config = Common.init builder in
+    let path =
+      Scheduler_setup.no_build_no_rpc ~config (fun () ->
+        Memo.run
+          (let open Memo.O in
+           tool_group_of_executable exe
+           >>| function
+           | None ->
+             User_error.raise [ Pp.textf "No tool group provides the executable %S." exe ]
+           | Some group ->
+             let _, { Workspace.Tool_group.dependency = { name = package; _ }; _ } =
+               List.find_exn
+                 group.tools
+                 ~f:(fun (_, (tool : Workspace.Tool_group.tool)) ->
+                   List.exists tool.executables ~f:(fun (_, executable) ->
+                     String.equal executable exe))
+             in
+             Path.build
+               (Path.Build.L.relative
+                  (Pkg_dev_tool.package_target_dir
+                     (Workspace.Tool_group.name group)
+                     package)
+                  [ "bin"; exe ])))
+    in
+    if allow_not_installed || Fpath.exists (Path.to_string path)
+    then print_endline (Path.to_absolute_filename path)
+    else User_error.raise [ Pp.textf "%s is not installed as a dev tool" exe ]
+  in
+  let info =
+    let doc = "Print the path to an executable provided by a tool group." in
+    Cmd.info "which" ~doc
   in
   Cmd.v info term
 ;;
@@ -234,7 +295,10 @@ let env_command =
                let name = Workspace.Tool_group.name group in
                List.map
                  group.tools
-                 ~f:(fun (_, { Dune_lang.Package_dependency.name = package; _ }) ->
+                 ~f:
+                   (fun
+                     (_, { Workspace.Tool_group.dependency = { name = package; _ }; _ })
+                   ->
                    Path.build
                      (Path.Build.relative
                         (Pkg_dev_tool.package_target_dir name package)

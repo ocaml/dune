@@ -69,13 +69,13 @@ This should fail as there is no version matching 0.24.1:
   Error: Unable to solve dependencies for the following lock directories:
   Lock directory _build/.dev-tools.locks/ocamlformat:
   Couldn't solve the package dependency formula.
-  Selected candidates: ocamlformat_dev_tool_wrapper.dev
+  Selected candidates: ocamlformat_tool_group.dev
   - ocamlformat -> (problem)
       No usable implementations:
         ocamlformat.0.25+bar:
           Package does not satisfy constraints of local package
-          ocamlformat_dev_tool_wrapper
+          ocamlformat_tool_group
         ocamlformat.0.24+foo:
           Package does not satisfy constraints of local package
-          ocamlformat_dev_tool_wrapper
+          ocamlformat_tool_group
   [1]

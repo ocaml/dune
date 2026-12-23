@@ -29,10 +29,9 @@ Change the version in .ocamlformat.
   > version = 0.27.0
   > EOF
 
-Install ocamlformat again. Dune should detect that the version has changed and relock:
-  $ dune tools install ocamlformat
-  The lock directory for the tool "ocamlformat" exists but contains a solution
-  for 0.26.0 of the tool, whereas version 0.27.0 now needs to be installed. The
-  tool will now be re-locked.
+Run ocamlformat. Dune should detect that the version has changed and relock:
+  $ dune tools exec ocamlformat -- --version
   Solution for _build/.dev-tools.locks/ocamlformat:
   - ocamlformat.0.27.0
+       Running 'ocamlformat --version'
+  formatted with version 0.27.0

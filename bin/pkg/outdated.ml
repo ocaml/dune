@@ -2,8 +2,9 @@ open Import
 
 let find_outdated_packages ~transitive ~lock_dirs_arg () =
   let open Fiber.O in
+  let* workspace = Memo.run (Workspace.workspace ()) in
+  Pkg_common.error_if_pkg_management_not_enabled workspace;
   let+ pps, not_founds =
-    let* workspace = Memo.run (Workspace.workspace ()) in
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
     |> Fiber.parallel_map ~f:(fun lock_dir_path ->
       let lock_dir_path = Path.source lock_dir_path in
@@ -72,10 +73,9 @@ let term =
           [ "transitive" ]
           ~doc:(Some "Check for outdated packages in transitive dependencies"))
   and+ config, lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in
-  Scheduler_setup.no_build_no_rpc ~config (fun () ->
-    let open Fiber.O in
-    Pkg_common.error_if_pkg_management_not_enabled ()
-    >>> find_outdated_packages ~transitive ~lock_dirs_arg ())
+  Scheduler_setup.no_build_no_rpc
+    ~config
+    (find_outdated_packages ~transitive ~lock_dirs_arg)
 ;;
 
 let info =

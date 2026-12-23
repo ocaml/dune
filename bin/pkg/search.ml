@@ -29,6 +29,7 @@ let packages_in_repo ~query repo =
 let search_packages ~query () =
   let open Fiber.O in
   let* workspace = Memo.run (Workspace.workspace ()) in
+  Pkg_common.error_if_pkg_management_disabled workspace;
   let* lock_dir_path = Dune_rules.Lock_dir.get_path Context_name.default |> Memo.run in
   let lock_dir_path =
     match lock_dir_path with
@@ -106,9 +107,7 @@ let term =
   and+ query = Arg.(value & pos 0 (some string) None & info [] ~docv:"QUERY" ~doc:None) in
   let builder = Common.Builder.forbid_builds builder in
   let _common, config = Common.init builder in
-  Scheduler_setup.no_build_no_rpc ~config (fun () ->
-    let open Fiber.O in
-    Pkg_common.error_if_pkg_management_disabled () >>> search_packages ~query ())
+  Scheduler_setup.no_build_no_rpc ~config (search_packages ~query)
 ;;
 
 let info =

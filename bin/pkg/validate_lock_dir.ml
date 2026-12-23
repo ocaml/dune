@@ -9,6 +9,8 @@ let info =
 
 let validate_lock_dirs ~lock_dirs () =
   let open Fiber.O in
+  let* workspace = Memo.run (Workspace.workspace ()) in
+  Pkg_common.error_if_pkg_management_disabled workspace;
   let* lock_dirs_by_path, local_packages =
     Memo.both
       (Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs)
@@ -58,9 +60,7 @@ let validate_lock_dirs ~lock_dirs () =
 
 let term =
   let+ config, lock_dirs = Pkg_common.Lock_dirs_arg.term in
-  Scheduler_setup.no_build_no_rpc ~config (fun () ->
-    let open Fiber.O in
-    Pkg_common.error_if_pkg_management_disabled () >>> validate_lock_dirs ~lock_dirs ())
+  Scheduler_setup.no_build_no_rpc ~config (validate_lock_dirs ~lock_dirs)
 ;;
 
 let command = Cmd.v info term

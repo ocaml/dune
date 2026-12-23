@@ -170,11 +170,7 @@ module Lock_dirs_arg = struct
   ;;
 end
 
-let error_if_pkg_management_disabled () =
-  Memo.run
-  @@
-  let open Memo.O in
-  let+ workspace = Workspace.workspace () in
+let error_if_pkg_management_disabled (workspace : Workspace.t) =
   match workspace.config.pkg_enabled with
   | Set (_, `Enabled) | Unset -> ()
   | Set (Cli, `Disabled) ->
@@ -196,10 +192,8 @@ let error_if_pkg_management_disabled () =
         ]
 ;;
 
-let error_if_pkg_management_not_enabled () =
-  let open Fiber.O in
-  let* () = error_if_pkg_management_disabled () in
-  let+ workspace = Memo.run (Workspace.workspace ()) in
+let error_if_pkg_management_not_enabled workspace =
+  error_if_pkg_management_disabled workspace;
   if not (Workspace.pkg_enabled workspace)
   then
     User_error.raise

@@ -348,18 +348,18 @@ let project_pins =
   Dune_rules.Dune_load.projects () >>| Pin.Project.collect_all
 ;;
 
-let lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir =
+let lock workspace ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir
+  =
   let open Fiber.O in
   let* solver_env_from_current_system = Pkg_common.poll_solver_env_from_current_system ()
-  and* workspace, dune_version, local_packages, project_pins =
+  and* dune_version, local_packages, project_pins =
     Memo.run
     @@
     let open Memo.O in
-    let+ workspace = Workspace.workspace ()
-    and+ dune_version = Source_tree.root_dune_version ()
+    let+ dune_version = Source_tree.root_dune_version ()
     and+ local_packages = Pkg_common.find_local_packages
     and+ project_pins = project_pins in
-    workspace, dune_version, local_packages, project_pins
+    dune_version, local_packages, project_pins
   in
   let lock_dirs =
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
@@ -384,14 +384,14 @@ let term =
   and+ config, lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in
   Scheduler_setup.no_build_no_rpc ~config (fun () ->
     let open Fiber.O in
-    Pkg_common.error_if_pkg_management_disabled ()
-    >>>
+    let* workspace = Memo.run (Workspace.workspace ()) in
+    Pkg_common.error_if_pkg_management_disabled workspace;
     let portable_lock_dir =
       match Config.get Dune_rules.Compile_time.portable_lock_dir with
       | `Enabled -> true
       | `Disabled -> false
     in
-    lock ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir)
+    lock workspace ~version_preference ~lock_dirs_arg ~print_perf_stats ~portable_lock_dir)
 ;;
 
 let info =

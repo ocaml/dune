@@ -1362,6 +1362,52 @@ let%expect_test "jobs tab enriches running jobs from trace and expands slowest a
     detail shows stderr: true |}]
 ;;
 
+let%expect_test "slowest actions position as running jobs come and go" =
+  let term_size = Lwd.var (Dune_monitor.Drawing.Size.of_pair (80, 20)) in
+  with_view_at_size term_size (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
+    Monitor_state.set_connection state Connected;
+    Monitor_state.set_server_info state (Some { sample_server_info with concurrency = 4 });
+    Monitor_state.add_trace_events
+      state
+      [ parse_trace_event
+          (trace_dur_sexp
+             "process"
+             "finish"
+             ~ts:200
+             ~dur_ns:2_500_000_000L
+             [ kv "pid" "4040"; kv "prog" "ocamlopt" ])
+      ];
+    Monitor_state.set_active_tab state Jobs;
+    let start id =
+      Dune_rpc.Private.Job.Event.Start (make_job id (1000 + id) "ocamlopt")
+    in
+    let stop id = Dune_rpc.Private.Job.Event.Stop (Dune_rpc.Private.Job.Id.create id) in
+    let print_position label events =
+      Monitor_state.apply_jobs state events;
+      let row =
+        sample ()
+        |> List.mapi ~f:(fun row line -> row, line)
+        |> List.find_map ~f:(fun (row, line) ->
+          Option.some_if (has_text [ line ] "SLOWEST COMPLETED ACTIONS") row)
+      in
+      match row with
+      | None -> printfn "%s: hidden" label
+      | Some row -> printfn "%s: row %d" label row
+    in
+    print_position "idle" [];
+    print_position "1 job" [ start 1 ];
+    print_position "4 jobs" [ start 2; start 3; start 4 ];
+    print_position "2 jobs" [ stop 1; stop 3 ];
+    print_position "idle again" [ stop 2; stop 4 ]);
+  [%expect
+    {|
+    idle: row 7
+    1 job: row 9
+    4 jobs: row 12
+    2 jobs: row 10
+    idle again: row 7 |}]
+;;
+
 let%expect_test "promoted badge ignores staged diffs and matches workspace-relative path" =
   with_view ~size:(80, 14) (fun ~state ~renderer:_ ~sample ~quit_called:_ ->
     Monitor_state.set_connection state Connected;

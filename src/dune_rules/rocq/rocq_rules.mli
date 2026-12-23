@@ -78,3 +78,7 @@ val install_rules
 
 (** Compute the effective Rocq enviroment *)
 val rocq_env : dir:Path.Build.t -> Rocq_flags.t Action_builder.t
+
+(** The wrapper program through which Rocq commands are run, if any, as set by
+    the [(rocq (wrapper ...))] field of [env] stanzas. *)
+val command_wrapper : dir:Path.Build.t -> Action.Prog.t option Action_builder.t

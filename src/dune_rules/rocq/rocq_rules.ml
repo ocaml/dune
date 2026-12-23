@@ -108,6 +108,79 @@ let rocq_env =
     |> Action_builder.of_memo_join
 ;;
 
+(* The wrapper program is resolved like the program of a [(run ...)] action,
+   relative to the directory of the [env] stanza that sets it. An empty value
+   means that no wrapper is used. *)
+let resolve_command_wrapper expander program =
+  let open Action_builder.O in
+  let loc = String_with_vars.loc program in
+  let dir = Expander.dir expander in
+  let* value = Expander.expand expander ~mode:Single program in
+  match value with
+  | Dir p ->
+    User_error.raise
+      ~loc
+      [ Pp.textf
+          "%s is a directory and cannot be used as a Rocq wrapper"
+          (Path.to_string_maybe_quoted p)
+      ]
+  | Path p -> Action_builder.return (Some (Ok p))
+  | String "" -> Action_builder.return None
+  | (String _ | Jobs _) as value ->
+    let s = Value.to_string value ~dir:(Path.build dir) in
+    (match Filename.analyze_program_name s with
+     | Relative_to_current_dir | Absolute ->
+       Action_builder.return (Some (Ok (Path.relative (Path.build dir) s)))
+     | In_path ->
+       Action_builder.of_memo
+       @@
+       let open Memo.O in
+       let* artifacts = Expander.artifacts expander in
+       let+ prog =
+         Artifacts.binary ~loc:(Some loc) ~where:Original_path ~dir artifacts s
+       in
+       Some prog)
+;;
+
+let command_wrapper =
+  let f =
+    Env_stanza_db_flags.flags
+      ~name:"rocq-command-wrapper"
+      ~root:(fun _ _ -> Memo.return (Action_builder.return None))
+      ~f:(fun ~parent expander (config : Dune_env.config) ->
+        match Rocq_env.wrapper config.rocq with
+        | None -> parent
+        | Some program -> Memo.return (resolve_command_wrapper expander program))
+  in
+  fun ~dir ->
+    (let* () = Memo.return () in
+     (Staged.unstage f) dir)
+    |> Action_builder.of_memo_join
+;;
+
+(* Runs [rocq args] from [run_dir], through the command wrapper configured for
+   [dir] if any. The wrapper receives the path to [rocq] as first argument. *)
+let run_rocq ~dir ~run_dir ~stdout_to ~sandbox rocq args =
+  let command_wrapper = command_wrapper ~dir in
+  let prog =
+    Action_builder.map command_wrapper ~f:(function
+      | None -> rocq
+      | Some command_wrapper -> command_wrapper)
+  in
+  let rocq_arg =
+    Command.Args.Dyn
+      (Action_builder.map command_wrapper ~f:(function
+         | None -> Command.Args.empty
+         | Some _ ->
+           let rocq = Action.Prog.ok_exn rocq in
+           Command.Args.S
+             [ Hidden_deps (Dep.Set.of_files [ rocq ])
+             ; A (Path.reach_for_running rocq ~from:run_dir)
+             ]))
+  in
+  Command.run_dyn_prog ~dir:run_dir ?stdout_to ~sandbox prog (rocq_arg :: args)
+;;
+
 let rocq_flags ~dir ~stanza_flags ~per_file_flags ~expander =
   let standard, flags_to_expand =
     match per_file_flags with
@@ -594,15 +667,29 @@ let setup_rocqdep_for_theory_rule
     ~dir
     (let open Action_builder.With_targets.O in
      Action_builder.(with_no_targets (goal source_rule))
-     >>> Command.run ~dir:(Path.build dir) ~stdout_to rocq rocqdep_flags)
+     >>> run_rocq
+           ~dir
+           ~run_dir:(Path.build dir)
+           ~stdout_to:(Some stdout_to)
+           ~sandbox:Sandbox_config.default
+           rocq
+           rocqdep_flags)
 ;;
 
 module Dep_map = Stdune.Map.Make (Path)
 
-let rocqdep_invalid phase line =
-  Code_error.raise
-    "coqdep returned invalid output"
-    [ "phase", Dyn.string phase; "line", Dyn.string line ]
+let rocqdep_invalid ~file line =
+  User_error.raise
+    ~hints:
+      [ Pp.text
+          "If a Rocq wrapper is configured, make sure that it does not write to its \
+           standard output."
+      ]
+    [ Pp.textf
+        "Invalid output from rocq dep in %s:"
+        (Path.to_string_maybe_quoted (Path.build file))
+    ; Pp.verbatim line
+    ]
 ;;
 
 (* Handle the case where the path contains ":" and rocqdep escapes this
@@ -615,15 +702,15 @@ let rocqdep_invalid phase line =
 let escaped_colon = Re.compile (Re.str "\\:")
 let unescape_rocqdep string = Re.replace_string escaped_colon ~by:":" string
 
-let parse_line ~dir line =
+let parse_line ~dir ~file line =
   match String.lsplit2 line ~on:':' with
-  | None -> rocqdep_invalid "split" line
+  | None -> rocqdep_invalid ~file line
   | Some (basename, deps) ->
     (* This should always have a file, but let's handle the error
        properly *)
     let target =
       match String.extract_blank_separated_words basename with
-      | [] -> rocqdep_invalid "target" line
+      | [] -> rocqdep_invalid ~file line
       | vo :: _ -> vo
     in
     (* let depname, ext = Filename.split_extension ff in *)
@@ -640,7 +727,7 @@ let parse_line ~dir line =
 let get_dep_map ~dir ~wrapper_name : Path.t list Dep_map.t Action_builder.t =
   let file = dep_theory_file ~dir ~wrapper_name in
   let open Action_builder.O in
-  let f = parse_line ~dir in
+  let f = parse_line ~dir ~file in
   Action_builder.lines_of (Path.build file)
   >>| fun lines ->
   List.map ~f lines
@@ -882,9 +969,10 @@ let setup_rocqc_rule
      (* The way we handle the transitive dependencies of .vo files is not safe for
         sandboxing *)
      >>> Action_builder.With_targets.add ~file_targets
-         @@ Command.run
-              ~dir:(Path.build rocqc_dir)
-              ?stdout_to:output_file
+         @@ run_rocq
+              ~dir
+              ~run_dir:(Path.build rocqc_dir)
+              ~stdout_to:output_file
               ~sandbox:Sandbox_config.no_sandboxing
               rocq
               [ cflag
@@ -993,9 +1081,11 @@ let setup_rocqdoc_rules ~sctx ~dir ~theories_deps (s : Rocq_stanza.Theory.t) roc
                 @@ List.map ~f:(Rocq_module.glob_file ~obj_dir:dir) rocq_modules)
            ]
          in
-         Command.run
+         run_rocq
+           ~dir
+           ~run_dir:(Path.build dir)
+           ~stdout_to:None
            ~sandbox:Sandbox_config.needs_sandboxing
-           ~dir:(Path.build dir)
            rocq
            file_flags
          |> Action_builder.With_targets.map
@@ -1259,7 +1349,13 @@ let setup_rocqpp_rules ~sctx ~dir ({ loc; modules } : Rocq_stanza.Rocqpp.t) =
     let target = Path.Build.set_extension m ~ext:Filename.Extension.ml in
     let args = [ Command.Args.A "pp-mlg"; Dep source; Hidden_targets [ target ] ] in
     let build_dir = Super_context.context sctx |> Context.build_dir in
-    Command.run ~dir:(Path.build build_dir) rocq args
+    run_rocq
+      ~dir
+      ~run_dir:(Path.build build_dir)
+      ~stdout_to:None
+      ~sandbox:Sandbox_config.default
+      rocq
+      args
   in
   List.rev_map ~f:mlg_rule mlg_files |> Super_context.add_rules ~loc ~dir sctx
 ;;

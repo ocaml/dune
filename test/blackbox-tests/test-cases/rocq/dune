@@ -11,3 +11,7 @@
  (deps %{bin:rocq} scrub_coq_args.sh)
  (enabled_if
   (= %{env:DUNE_ROCQ_TEST=disable} enable)))
+
+(cram
+ (applies_to wrapper.t)
+ (setup_scripts ../core/pkg/helpers.sh))

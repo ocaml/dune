@@ -177,18 +177,18 @@ let tool_group_binary sctx ~prog =
       ]
 ;;
 
-let dir_of_context common sctx =
+let dir_of_context (root : Workspace_root.t) sctx =
   let context = Dune_rules.Super_context.context sctx in
-  Path.Build.relative (Context.build_dir context) (Common.prefix_target common "")
+  Path.Build.relative (Context.build_dir context) root.reach_from_root_prefix
 ;;
 
-let get_path common sctx ~prog =
+let get_path root sctx ~prog =
   if
     String.equal (Filename.basename prog) Filename.current_dir_name
     || String.equal (Filename.basename prog) Filename.parent_dir_name
   then not_found ~hints:[] ~prog;
   let open Memo.O in
-  let dir = dir_of_context common sctx in
+  let dir = dir_of_context root sctx in
   match Filename.analyze_program_name prog with
   | In_path ->
     Super_context.resolve_program_memo sctx ~dir ~loc:None prog
@@ -224,35 +224,12 @@ let get_path common sctx ~prog =
        | false -> not_found_with_suggestions ~dir ~prog)
 ;;
 
-let get_path_and_build_if_necessary common sctx ~no_rebuild ~prog =
+let get_path_and_build_if_necessary root sctx ~no_rebuild ~prog =
   let open Memo.O in
-  let* path = get_path common sctx ~prog in
+  let* path = get_path root sctx ~prog in
   match Filename.analyze_program_name prog with
   | In_path | Relative_to_current_dir -> build_prog ~no_rebuild ~prog path
   | Absolute -> Memo.return path
-;;
-
-let step ~prog ~args ~common ~no_rebuild ~context ~on_exit () =
-  let open Memo.O in
-  let* sctx = Super_context.find_exn context in
-  let* path =
-    let* prog = Cmd_arg.expand ~root:(Common.root common) ~sctx prog in
-    get_path_and_build_if_necessary common sctx ~no_rebuild ~prog
-  and* args =
-    Memo.parallel_map args ~f:(Cmd_arg.expand ~root:(Common.root common) ~sctx)
-  in
-  let dir = dir_of_context common sctx in
-  let* env = Super_context.context_env_by_dir ~dir sctx in
-  let env = extend_with_staging_env context env in
-  Memo.of_non_reproducible_fiber
-  @@ Dune_engine.Process.run_inherit_std_in_out
-       ~dir:(Path.of_string Fpath.initial_cwd)
-       ~env
-       path
-       args
-  >>| function
-  | 0 -> ()
-  | exit_code -> on_exit exit_code
 ;;
 
 (* Similar to [get_path_and_build_if_necessary] but doesn't require the build
@@ -307,16 +284,6 @@ let build_prog_via_rpc_if_necessary ~dir ~config ~no_rebuild builder lock_held_b
     else not_found ~hints:[] ~prog
 ;;
 
-type prepared_exec =
-  { prog : string
-  ; args : string list
-  ; env : Env.t
-  }
-
-let run_prepared_exec { prog; args; env } ~(root : Workspace_root.t) =
-  Util.restore_cwd_and_execve root prog args env
-;;
-
 let prepare_exec_via_rpc_server
       ~common
       ~config
@@ -339,7 +306,11 @@ let prepare_exec_via_rpc_server
             raw
         ]
   in
-  let context = Common.x common |> Option.value ~default:Context_name.default in
+  let context =
+    match Common.x common with
+    | None -> Context_name.default
+    | Some toolchain -> Context_name.target Context_name.default ~toolchain
+  in
   let args = List.map args ~f:ensure_terminal in
   let+ prog =
     let prog = ensure_terminal prog in
@@ -350,51 +321,52 @@ let prepare_exec_via_rpc_server
     in
     build_prog_via_rpc_if_necessary ~dir ~config ~no_rebuild builder lock_held_by prog
   in
-  let env = extend_with_staging_env context Env.initial in
-  { prog; args; env }
+  prog, args, extend_with_staging_env context Env.initial
 ;;
 
 let exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild =
+  let root = Common.root common in
+  let prepare () =
+    let open Memo.O in
+    let* sctx = Util.setup () >>| Dune_rules.Main.find_scontext_exn ~name:context in
+    let expand = Cmd_arg.expand ~root ~sctx in
+    let+ env =
+      let dir = dir_of_context root sctx in
+      Super_context.context_env_by_dir ~dir sctx
+    and+ path =
+      let* prog = expand prog in
+      get_path_and_build_if_necessary root sctx ~no_rebuild ~prog
+    and+ args = Memo.parallel_map args ~f:expand in
+    path, args, extend_with_staging_env context env
+  in
   match Common.watch common with
   | Yes Passive ->
     User_error.raise [ Pp.textf "passive watch mode is unsupported by exec" ]
   | Yes Eager ->
-    Scheduler_setup.go_with_rpc_server_and_file_watcher ~common ~config
-    @@ fun () ->
-    let on_exit = Console.printf "Program exited with code [%d]" in
-    let sticky_goal =
-      Some
-        (Action_builder.of_memo
-           (Memo.of_thunk (fun () ->
-              Console.maybe_clear_screen ~details_hum:[];
-              step ~prog ~args ~common ~no_rebuild ~context ~on_exit ())))
-    in
-    let build_loop = Common.build_loop common in
-    Dune_engine.Build_loop.run build_loop (fun () ->
-      Dune_engine.Build_loop.poll
-        build_loop
-        ~action_runner:(Common.action_runner common)
-        ~sticky_goal)
-  | No ->
-    let prepared_exec =
-      Scheduler_setup.go_with_rpc_server ~common ~config
+    let goal =
+      Action_builder.of_memo
+      @@ Memo.of_thunk
       @@ fun () ->
-      Build_system.run_exn (fun () ->
-        let open Memo.O in
-        let* setup = Util.setup () in
-        let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context in
-        let dir = dir_of_context common sctx in
-        let* env = Super_context.context_env_by_dir ~dir sctx
-        and* prog =
-          let* prog = Cmd_arg.expand ~root:(Common.root common) ~sctx prog in
-          get_path_and_build_if_necessary common sctx ~no_rebuild ~prog >>| Path.to_string
-        and* args =
-          Memo.parallel_map ~f:(Cmd_arg.expand ~root:(Common.root common) ~sctx) args
-        in
-        let env = extend_with_staging_env context env in
-        Memo.return { prog; args; env })
+      let open Memo.O in
+      Console.maybe_clear_screen ~details_hum:[];
+      let* path, args, env = prepare () in
+      Memo.of_non_reproducible_fiber
+      @@ Dune_engine.Process.run_inherit_std_in_out
+           ~dir:(Path.of_string Fpath.initial_cwd)
+           ~env
+           path
+           args
+      >>| function
+      | 0 -> ()
+      | exit_code -> Console.printf "Program exited with code [%d]" exit_code
     in
-    run_prepared_exec prepared_exec ~root:(Common.root common)
+    Build.run_build_command_poll ~common ~config ~sticky_goal:(Some goal)
+  | No ->
+    let path, args, env =
+      Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
+        Build_system.run_exn prepare)
+    in
+    Util.restore_cwd_and_execve root (Path.to_string path) args env
 ;;
 
 let term : unit Term.t =
@@ -429,8 +401,8 @@ let term : unit Term.t =
               | Pid_from_lockfile pid -> sprintf " (pid: %d)" pid)
          ]
      | No ->
-       let prepared_exec =
-         Scheduler_setup.go_without_rpc_server ~common ~config
+       let prog, args, env =
+         Scheduler_setup.no_build_no_rpc ~config
          @@ fun () ->
          prepare_exec_via_rpc_server
            ~common
@@ -441,7 +413,7 @@ let term : unit Term.t =
            builder
            lock_held_by
        in
-       run_prepared_exec prepared_exec ~root:(Common.root common))
+       Util.restore_cwd_and_execve (Common.root common) prog args env)
   | Ok () -> exec_building_directly ~common ~config ~context ~prog ~args ~no_rebuild
 ;;
 

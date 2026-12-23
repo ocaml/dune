@@ -66,8 +66,7 @@ let%expect_test "run -> stop -> run a pool" =
    in
    Pool.run pool);
   [%expect.unreachable]
-[@@expect.uncaught_exn
-  {| ("(\"Fiber.Pool.run: concurent calls to run aren't allowed\", {})") |}]
+[@@expect.uncaught_exn {| ("(\"Fiber.Pool.run: pool has already finished\", {})") |}]
 ;;
 
 let%expect_test "stop a pool and then run it" =

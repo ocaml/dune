@@ -5,12 +5,9 @@ let cclibs =
   (* https://github.com/ocaml/dune/issues/119 *)
   let msvc_hack_cclibs =
     List.map ~f:(fun lib ->
-      let lib =
-        match String.drop_prefix lib ~prefix:"-l" with
-        | None -> lib
-        | Some l -> l ^ ".lib"
-      in
-      Option.value ~default:lib (String.drop_prefix ~prefix:"-l" lib))
+      match String.drop_prefix lib ~prefix:"-l" with
+      | None -> lib
+      | Some l -> l ^ ".lib")
   in
   fun (ccomp : Ocaml_config.Ccomp_type.t) ~flag c_library_flags ->
     Command.quote_args
@@ -178,7 +175,6 @@ let ocamlmklib
         ~f:(cclibs ocaml.lib_config.ccomp_type ~flag:"-ldopt")
     in
     fun ~custom ~sandbox targets ->
-      let ctx = Super_context.context sctx in
       [ Command.Args.A "-g"
       ; (if custom then A "-custom" else Command.Args.empty)
       ; A "-o"
@@ -629,30 +625,18 @@ let library_rules (lib : Library.t) ~cctx ~source_modules ~dir_contents ~compile
       }
   and+ () =
     Unused_libs_rules.gen_rules_for_context cctx compile_info ~loc:lib.buildable.loc
-  and+ merlin =
-    let+ parameters = Compilation_context.parameters cctx in
-    let flags = Compilation_context.flags cctx in
-    let preprocess =
-      match for_ with
-      | Ocaml -> lib.buildable.preprocess
-      | Melange -> lib.buildable.melange_preprocess
-    in
-    Merlin.make
-      ~requires_compile:(Compilation_context.requires_compile cctx)
-      ~requires_hidden:(Compilation_context.requires_hidden cctx)
-      ~stdlib_dir:lib_config.stdlib_dir
-      ~flags
-      ~modules
-      ~preprocess:(Preprocess.Per_module.without_instrumentation preprocess.config)
-      ~preprocessor_deps:preprocess.preprocessor_deps
-      ~libname:(Some (snd lib.name))
-      ~obj_dir
-      ~dialects:(Dune_project.dialects (Scope.project scope))
-      ~ident:(Merlin_ident.for_lib (Library.best_name lib))
-      ~for_
-      ~parameters
   in
-  merlin
+  let preprocess =
+    match for_ with
+    | Ocaml -> lib.buildable.preprocess
+    | Melange -> lib.buildable.melange_preprocess
+  in
+  Merlin.make
+    cctx
+    ~preprocess:(Preprocess.Per_module.without_instrumentation preprocess.config)
+    ~preprocessor_deps:preprocess.preprocessor_deps
+    ~libname:(Some (snd lib.name))
+    ~ident:(Merlin_ident.for_lib (Library.best_name lib))
 ;;
 
 let resolve_compile_info (lib : Library.t) ~dir ~scope =
@@ -692,13 +676,6 @@ let compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_ =
   local_lib, compile_info, source_modules, cctx
 ;;
 
-let compile_context lib ~sctx ~dir_contents ~expander ~scope ~for_ =
-  let+ _, _, _, cctx =
-    compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_
-  in
-  cctx
-;;
-
 let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
   let info = Lib.Local.info local_lib in
   let dir = Lib_info.src_dir info in
@@ -715,12 +692,12 @@ let compile_context_of_local_lib sctx (local_lib : Lib.Local.t) ~for_ =
   | Some lib ->
     let* expander = Super_context.expander sctx ~dir
     and* scope = Scope.DB.find_by_dir dir in
-    (* [compile_context] produces the rules of the modules of the library as
-       implicit output. They belong to the directory of the library and are
+    (* [compile_context_data] produces the rules of the modules of the library
+       as implicit output. They belong to the directory of the library and are
        produced again when it is loaded through [rules], so drop them. *)
-    let+ cctx, _rules =
+    let+ (_, _, _, cctx), _rules =
       Rules.collect (fun () ->
-        compile_context lib ~sctx ~dir_contents ~expander ~scope ~for_)
+        compile_context_data lib ~sctx ~dir_contents ~expander ~scope ~for_)
     in
     cctx
 ;;

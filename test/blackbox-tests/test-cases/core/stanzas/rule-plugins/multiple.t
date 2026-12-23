@@ -18,18 +18,13 @@ is reused.
   >   cat > "$name/rules.ml" <<EOF
   > open Dune_rules_plugin_lwt
   > let requests = ref 0
-  > let atom = function
-  >   | Sexp.Atom atom -> Sexp.Atom.to_string atom
-  >   | Quoted_string _ | Template _ | List _ -> invalid_arg "atom expected"
-  > ;;
   > let () =
   >   prerr_endline "$name started";
-  >   Lwt_main.run (run (Lwt.wrap1 (function
-  >     | [ argument ] ->
-  >       incr requests;
-  >       Printf.eprintf "$name %s %d\n%!" (atom argument) !requests;
-  >       []
-  >     | _ -> invalid_arg "one argument expected")))
+  >   Lwt_main.run (run (Lwt.wrap1 (fun req ->
+  >     let arg = Request.decode Sexp.Decoder.string req in
+  >     incr requests;
+  >     Printf.eprintf "$name %s %d\n%!" arg !requests;
+  >     [])))
   > ;;
   > EOF
   > done

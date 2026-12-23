@@ -182,6 +182,13 @@ let submit_build_request t session request_id kind =
     else Fiber.return (Build_outcome.Failure [])
 ;;
 
+let cancel_build_request t session request_id =
+  match t.build with
+  | Disabled -> Fiber.return ()
+  | Enabled { build_loop; _ } ->
+    Build_loop.cancel_rpc_request build_loop ~session_id:(Session.id session) ~request_id
+;;
+
 let cancel_build_requests_for_session t session =
   match t.build with
   | Disabled -> Fiber.return ()
@@ -214,6 +221,56 @@ let stop (t : t) =
   match !current with
   | Some t' when Stdlib.( == ) t t' -> current := None
   | Some _ | None -> ()
+;;
+
+let max_job_output_bytes = 65536
+
+let rec open_ro_exn path =
+  match Unix.openfile path [ Unix.O_RDONLY; Unix.O_SHARE_DELETE; Unix.O_CLOEXEC ] 0 with
+  | fd -> fd
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> open_ro_exn path
+;;
+
+let read_tail_file path ~max_bytes =
+  match open_ro_exn (Path.to_string path) with
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> "", false
+  | fd ->
+    let ic = Unix.in_channel_of_descr fd in
+    Exn.protectx ic ~finally:Io.close_in ~f:(fun ic ->
+      Stdlib.In_channel.set_binary_mode ic true;
+      let size = Stdlib.In_channel.length ic in
+      let max_bytes64 = Int64.of_int max_bytes in
+      let start, truncated =
+        if Int64.compare size max_bytes64 > 0
+        then Int64.sub size max_bytes64, true
+        else 0L, false
+      in
+      Stdlib.In_channel.seek ic start;
+      let to_read = Int64.to_int (Int64.sub size start) in
+      let contents =
+        Stdlib.In_channel.really_input_string ic to_read |> Option.value ~default:""
+      in
+      contents, truncated)
+;;
+
+let read_capture_file file ~max_bytes =
+  match file with
+  | None -> "", false
+  | Some path -> read_tail_file path ~max_bytes
+;;
+
+let read_job_output { Dune_rpc.Job_output.Request.id; max_bytes } =
+  let max_bytes = Int.max 1 (Int.min max_bytes max_job_output_bytes) in
+  let target = Job.Id.to_int id in
+  Fiber.Svar.read Running_jobs.jobs
+  |> Running_jobs.current
+  |> Running_jobs.Id.Map.values
+  |> List.find ~f:(fun ({ Running_jobs.id; _ } : Running_jobs.job) ->
+    Int.equal (Running_jobs.Id.to_int id) target)
+  |> Option.map ~f:(fun { Running_jobs.stdout_file; stderr_file; _ } ->
+    let stdout, stdout_truncated = read_capture_file stdout_file ~max_bytes in
+    let stderr, stderr_truncated = read_capture_file stderr_file ~max_bytes in
+    { Dune_rpc.Job_output.stdout; stderr; stdout_truncated; stderr_truncated })
 ;;
 
 let handler (t : t) : unit Handler.t =
@@ -257,7 +314,7 @@ let handler (t : t) : unit Handler.t =
       ~diff
   in
   let () =
-    let start_job { Running_jobs.pid; description; started_at; id } =
+    let start_job { Running_jobs.pid; description; started_at; id; _ } =
       let id = Running_jobs.Id.to_int id |> Job.Id.create in
       let pid = Pid.to_int pid in
       let started_at = Time.to_secs started_at in
@@ -361,22 +418,22 @@ let handler (t : t) : unit Handler.t =
     Handler.declare_notification rpc Procedures.Server_side.log
   in
   let () = Handler.implement_request rpc Procedures.Public.ping (fun _ -> Fiber.return) in
+  let diagnostics_of_errors errors =
+    List.map errors ~f:(fun error ->
+      match Build_system_error.description error with
+      | `Exn exn ->
+        Dune_rpc.Compound_user_error.make
+          ~main:(Dune_util.Report_error.user_message exn)
+          ~related:[]
+      | `Diagnostic compound_user_error -> compound_user_error)
+  in
   let implement_build_request decl ~f =
     let handler session request_id input =
       let+ outcome = submit_build_request t session request_id (f input) in
       match outcome with
       | Success -> Dune_rpc.Build_outcome_with_diagnostics.Success
       | Failure errors ->
-        let diagnostics =
-          List.map errors ~f:(fun error ->
-            match Build_system_error.description error with
-            | `Exn exn ->
-              Dune_rpc.Compound_user_error.make
-                ~main:(Dune_util.Report_error.user_message exn)
-                ~related:[]
-            | `Diagnostic compound_user_error -> compound_user_error)
-        in
-        Dune_rpc.Build_outcome_with_diagnostics.Failure diagnostics
+        Dune_rpc.Build_outcome_with_diagnostics.Failure (diagnostics_of_errors errors)
     in
     Handler.implement_request_with_id rpc decl handler
   in
@@ -401,6 +458,12 @@ let handler (t : t) : unit Handler.t =
     implement_build_request Procedures.Public.runtest ~f:(fun paths -> Runtest paths)
   in
   let () =
+    Handler.implement_notification
+      rpc
+      Procedures.Public.cancel_request
+      (fun session request_id -> cancel_build_request t session request_id)
+  in
+  let () =
     let f session request_id dir =
       let dir = For_handlers.source_path_of_string dir in
       let alias =
@@ -415,21 +478,30 @@ let handler (t : t) : unit Handler.t =
         (Build [ Dune_lang.Dep_conf.Alias_rec alias ])
       >>| function
       (* A 'successful' formatting means there is nothing to promote. *)
-      | Success -> ()
-      | Failure _ ->
-        if session_active t session
-        then (
-          match
-            Diff_promotion.promote_files_registered_in_last_run
-              ~matching:Exact
-              Dune_rpc.Files_to_promote.All
-          with
-          | [] -> ()
-          | (_non_empty : Path.Source.t list) ->
-            Code_error.raise
-              "promote_files_registered_in_last_run All should always return an empty \
-               list"
-              [])
+      | Success -> Dune_rpc.Build_outcome_with_diagnostics.Success
+      | Failure errors ->
+        if not (session_active t session)
+        then Dune_rpc.Build_outcome_with_diagnostics.Failure []
+        else (
+          let promotions, other_errors =
+            List.partition_map errors ~f:(fun error ->
+              match Build_system_error.promotion error with
+              | Some { User_message.Diff_annot.in_source; in_build = _ } -> Left in_source
+              | None -> Right error)
+          in
+          (match promotions with
+           | [] -> ()
+           | _ :: _ ->
+             ignore
+               (Diff_promotion.promote_files_registered_in_last_run
+                  ~matching:Exact
+                  (Dune_rpc.Files_to_promote.These promotions)
+                : Path.Source.t list));
+          match promotions, other_errors with
+          | _ :: _, [] -> Dune_rpc.Build_outcome_with_diagnostics.Success
+          | _, _ ->
+            Dune_rpc.Build_outcome_with_diagnostics.Failure
+              (diagnostics_of_errors other_errors))
     in
     Handler.implement_request_with_id rpc Procedures.Public.format f
   in
@@ -646,6 +718,10 @@ let handler (t : t) : unit Handler.t =
     in
     Handler.implement_request rpc Procedures.Public.format_dune_file f
   in
+  let () =
+    let f _ req = Fiber.return (read_job_output req) in
+    Handler.implement_request rpc Procedures.Public.job_output f
+  in
   Action_plugin.Server.implement_handler rpc;
   Handler.declare_request rpc Dune_rpc.Rule_plugin.load_rules;
   rpc
@@ -720,3 +796,7 @@ let run t =
   in
   ()
 ;;
+
+module For_tests = struct
+  let read_job_output = read_job_output
+end

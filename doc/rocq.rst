@@ -531,6 +531,8 @@ process by using the ``rocq.extraction`` stanza:
    Lists the files Dune expects extraction to produce. Include each file's
    extension, for example OCaml (``.ml``, ``.mli``), Haskell (``.hs``), or
    Scheme (``.scm``).
+   The files are produced in the directory of the stanza, so each name must be
+   a plain file name without a directory.
 
    .. versionadded:: 3.23
 

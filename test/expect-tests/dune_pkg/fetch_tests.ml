@@ -24,18 +24,97 @@ let subdir destination =
   Path.external_ ext
 ;;
 
+module Http_server = struct
+  type t =
+    { sock : Unix.file_descr
+    ; addr : Unix.sockaddr
+    }
+
+  let make addr =
+    let sock = Unix.socket ~cloexec:true Unix.PF_INET Unix.SOCK_STREAM 0 in
+    { sock; addr }
+  ;;
+
+  let port t =
+    match Unix.getsockname t.sock with
+    | Unix.ADDR_INET (_, port) -> port
+    | ADDR_UNIX _ -> failwith "no port defined"
+  ;;
+
+  let start t =
+    Unix.setsockopt t.sock Unix.SO_REUSEADDR true;
+    Unix.bind t.sock t.addr;
+    Unix.listen t.sock 1
+  ;;
+
+  let accept_request in_ =
+    let rec loop () =
+      match In_channel.input_line in_ with
+      | Some "\r" | None -> ()
+      | Some _ -> loop ()
+    in
+    loop ()
+  ;;
+
+  let auto_shutdown_seconds =
+    match Sys.getenv_opt "DUNE_WEBSERVER_TIMEOUT" with
+    | None -> 5.
+    | Some s -> Float.of_string s |> Option.value_exn
+  ;;
+
+  let accept t ~f =
+    let descr, _sockaddr =
+      let read_fds, _write_fds, _excpt_fds =
+        Unix.select [ t.sock ] [] [] auto_shutdown_seconds
+      in
+      match read_fds with
+      | _ :: _ -> Unix.accept ~cloexec:true t.sock
+      | [] ->
+        Format.eprintf "Exiting after timeout@.";
+        failwith "timeout"
+    in
+    let out = Unix.out_channel_of_descr descr in
+    let in_ = Unix.in_channel_of_descr descr in
+    Exn.protect ~f:(fun () -> f (in_, out)) ~finally:(fun () -> Out_channel.close out)
+  ;;
+
+  let stop t = Unix.close t.sock
+
+  let respond_file (_, out) ~file =
+    In_channel.with_open_bin file (fun chan ->
+      let content_length = In_channel.length chan in
+      Printf.fprintf
+        out
+        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %Ld\r\n\r\n%!"
+        content_length;
+      let bytes = Bytes.create 65536 in
+      let to_write = ref (Int64.to_int content_length) in
+      let rec loop () =
+        let size = In_channel.input chan bytes 0 (Bytes.length bytes) in
+        if size > 0
+        then (
+          to_write := !to_write - size;
+          Out_channel.output out bytes 0 size;
+          loop ())
+      in
+      loop ();
+      assert (!to_write = 0);
+      Out_channel.flush out)
+  ;;
+end
+
 let serve_once ~filename =
   let host = Unix.inet_addr_loopback in
   let addr = Unix.ADDR_INET (host, 0) in
-  let server = Http.Server.make addr in
-  Http.Server.start server;
-  let port = Http.Server.port server in
+  let server = Http_server.make addr in
+  Http_server.start server;
+  let port = Http_server.port server in
   let thread =
     Scheduler.spawn_thread ~name:"http-server" (fun () ->
-      Http.Server.accept server ~f:(fun session ->
-        let () = Http.Server.accept_request session in
-        Http.Server.respond_file session ~file:filename);
-      Http.Server.stop server)
+      Http_server.accept server ~f:(fun ((in_, _) as session) ->
+        Http_server.accept_request in_;
+        Http_server.respond_file session ~file:filename);
+      Http_server.stop server)
   in
   port, thread
 ;;

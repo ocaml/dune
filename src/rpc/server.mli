@@ -27,15 +27,11 @@ module Session : sig
   val prepare_notification
     :  _ t
     -> 'payload Decl.Notification.witness
-    -> ('payload Versioned_intf.Staged.notification, Version_error.t) result
+    -> ('payload Versioned.Staged.notification, Version_error.t) result
 
   (** [send_notification session n a] Send notification [a] defined by [n] to
       [session] *)
-  val send_notification
-    :  _ t
-    -> 'a Versioned_intf.Staged.notification
-    -> 'a
-    -> unit Fiber.t
+  val send_notification : _ t -> 'a Versioned.Staged.notification -> 'a -> unit Fiber.t
 
   (** [request t r id payload] sends a request [r] to [t] with [id] and
       [payload].
@@ -139,7 +135,7 @@ module Handler : sig
     -> diff:(last:'state option -> now:'state -> 'diff)
     -> unit
 
-  type registered_procedures = Versioned_intf.registered_procedures =
+  type registered_procedures = Versioned.registered_procedures =
     { requests : (Method.Name.t * Method.Version.t list) list
     ; notifications : (Method.Name.t * Method.Version.t list) list
     }
@@ -172,7 +168,7 @@ module Lifecycle : sig
     val create
       :  root:string
       -> where:Where.t
-      -> registry:[ `Add | `Skip ]
+      -> registry:[ `Watch | `Batch | `Skip ]
       -> server:Csexp_rpc.Server.t
       -> t
 

@@ -70,19 +70,16 @@ end = struct
 
   let add_map hds tl =
     List.fold_left hds ~init:tl ~f:(fun tl (loc, hd) ->
-      Loc.Map.update tl loc ~f:(function
-        | None ->
-          Some
-            (Compilation_mode.Per_mode.of_list
-               ~init:None
-               [ Compilation_context.for_ hd, Some hd ])
-        | Some e ->
-          let current = Compilation_mode.Per_mode.to_list e in
-          Some
-            (Compilation_mode.Per_mode.of_list
-               ~init:None
-               ((Compilation_context.for_ hd, Some hd)
-                :: List.map current ~f:(fun (k, v) -> k, Some v)))))
+      Loc.Map.update tl loc ~f:(fun cur ->
+        let cur =
+          Option.value
+            cur
+            ~default:{ Compilation_mode.Per_mode.ocaml = None; melange = None }
+        in
+        Some
+          (match Compilation_context.for_ hd with
+           | Ocaml -> { cur with ocaml = Some hd }
+           | Melange -> { cur with melange = Some hd })))
   ;;
 
   let cons acc x =
@@ -445,7 +442,7 @@ let gen_project_rules =
                   ]))
     and+ () =
       (* Emit warnings for duplicate dependencies in packages *)
-      let packages = Dune_project.packages project in
+      let* packages = Dune_load.packages_of_project project in
       Dune_lang.Package.Name.Map.values packages
       |> Memo.parallel_iter ~f:(fun pkg ->
         Dune_lang.Package.duplicate_dep_warnings pkg

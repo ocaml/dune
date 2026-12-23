@@ -16,12 +16,11 @@ output or cause a forwarded build to exit 0.
   Server appears to be responding normally
 
   $ dune build @fail
-  File "$TESTCASE_ROOT/foo.ml", line 1, characters 4-5:
-  1 | let x = 1
-          ^
-  Warning: unused variable x.
+  File "foo.ml", line 1, characters 4-5:
+  Warning 26 [unused-var]: unused variable x.
   Fatal error: boom
-  Warning: Build completed with 1 warning.
+  Error: Build failed with 1 error.
+  [1]
   $ wait_for_watch_build_summary 1
   $ stop_dune
   File "foo.ml", line 1, characters 4-5:

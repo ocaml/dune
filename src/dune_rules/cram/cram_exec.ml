@@ -581,8 +581,6 @@ let create_sh_script cram_stanzas ~temp_dir ~setup_scripts (shell : Cram_stanza.
   { script; cram_to_output; metadata_file; time_file = user_shell_time_file }
 ;;
 
-let _display_with_bars s = List.iter (String.split_lines s) ~f:(Printf.eprintf "| %s\n")
-
 let make_run_env env ~temp_dir ~cwd =
   let env = Env.add env ~var:Env.Var._LC_ALL ~value:"C" in
   let temp_dir = Path.relative temp_dir "tmp" in
@@ -777,7 +775,6 @@ let run_produce_correction ~env ~sandbox script lexbuf =
   let temp_dir = make_temp_dir ~script in
   let cram_stanzas = cram_stanzas lexbuf ~conflict_markers:Ignore |> List.map ~f:snd in
   let cwd = Path.parent_exn script in
-  let env = make_run_env env ~temp_dir ~cwd in
   let open Fiber.O in
   run_cram_test
     env
@@ -826,7 +823,6 @@ let run_and_produce_output
       (* We don't want the ".cram.run.t" dir around when executing the script. *)
       Path.rm_rf (Path.parent_exn script);
       let temp_dir = make_temp_dir ~script in
-      let env = make_run_env env ~temp_dir ~cwd in
       run_cram_test
         env
         ~src
@@ -984,7 +980,7 @@ module Diff = struct
       ; out : 'path
       }
 
-    let name = "cram-generate"
+    let name = "cram-diff"
     let version = 2
     let runs_process = false
     let can_run_in_action_runner = false

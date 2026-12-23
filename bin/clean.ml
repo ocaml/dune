@@ -56,7 +56,7 @@ let command =
         match source_paths with
         | [] -> []
         | _ :: _ ->
-          Scheduler_setup.go_without_rpc_server ~common ~config (fun () ->
+          Scheduler_setup.no_build_no_rpc ~config (fun () ->
             Memo.run
               (let open Memo.O in
                let+ contexts = Context.DB.all () in

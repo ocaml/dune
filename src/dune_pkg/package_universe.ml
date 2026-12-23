@@ -4,6 +4,7 @@ type t =
   { local_packages : Local_package.t Package_name.Map.t
   ; lock_dir : Lock_dir.t
   ; platform : Solver_env.Variables.t
+  ; lock_packages : Lock_dir.Pkg.t Package_name.Map.t
   ; version_by_package_name : Package_version.t Package_name.Map.t
   }
 
@@ -18,14 +19,13 @@ let lockdir_regenerate_hints =
   ]
 ;;
 
-let version_by_package_name ~platform local_packages (lock_dir : Lock_dir.t) =
+let version_by_package_name local_packages lock_packages =
   let from_local_packages =
     Package_name.Map.map local_packages ~f:(fun (local_package : Local_package.t) ->
       local_package.version)
   in
   let from_lock_dir =
-    Lock_dir.Packages.pkgs_on_platform_by_name ~platform lock_dir.packages
-    |> Package_name.Map.map ~f:(fun (pkg : Lock_dir.Pkg.t) -> pkg.info.version)
+    Package_name.Map.map lock_packages ~f:(fun (pkg : Lock_dir.Pkg.t) -> pkg.info.version)
   in
   let exception Duplicate_package of Package_name.t in
   try
@@ -83,7 +83,7 @@ let local_dependencies t name ~with_test ~include_depopts =
   in
   match
     resolve
-      (Local_package.for_solver local_package)
+      local_package
       ~solver_env
       ~packages:t.version_by_package_name
       ~dune_version:(Package_version.of_opam_package_version Dune_dep.version)
@@ -101,7 +101,30 @@ let selected_dependencies_of_local_package t name =
   local_dependencies t name ~with_test:true ~include_depopts:true
 ;;
 
-let all_non_local_dependencies_of_local_packages t =
+let immediate_dependencies t name =
+  match Package_name.Map.find t.lock_packages name with
+  | Some pkg ->
+    Lock_dir.Conditional_choice.choose_for_platform pkg.depends ~platform:t.platform
+    |> Option.value ~default:[]
+    |> List.filter_map ~f:(fun { Lock_dir.Dependency.name; loc = _ } ->
+      if Package_name.equal name Dune_dep.name then None else Some name)
+  | None when Package_name.Map.mem t.local_packages name ->
+    concrete_dependencies_of_local_package t name ~with_test:false
+  | None -> []
+;;
+
+let dependency_closure t ~seen start =
+  let rec loop seen = function
+    | [] -> seen
+    | name :: rest ->
+      if Package_name.Set.mem seen name
+      then loop seen rest
+      else loop (Package_name.Set.add seen name) (immediate_dependencies t name @ rest)
+  in
+  loop seen (Package_name.Set.to_list start)
+;;
+
+let check_for_unnecessary_packages_in_lock_dir t =
   let all_dependencies_of_local_packages =
     Package_name.Map.keys t.local_packages
     |> List.map ~f:(fun p ->
@@ -109,36 +132,14 @@ let all_non_local_dependencies_of_local_packages t =
       |> Package_name.Set.of_list)
     |> Package_name.Set.union_all
   in
-  Package_name.Set.diff
-    all_dependencies_of_local_packages
-    (Package_name.Set.of_keys t.local_packages)
-;;
-
-let check_for_unnecessary_packges_in_lock_dir
-      ~platform
-      (lock_dir : Lock_dir.t)
-      all_non_local_dependencies_of_local_packages
-  =
-  let packages = Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform in
+  let packages = t.lock_packages in
   let unneeded_packages_in_lock_dir =
-    let locked_transitive_closure_of_local_package_dependencies =
-      match
-        Lock_dir.transitive_dependency_closure
-          lock_dir
-          ~platform
-          all_non_local_dependencies_of_local_packages
-      with
-      | Ok x -> x
-      | Error (`Missing_packages missing_packages) ->
-        (* Resolving the dependency formulae would have failed if there were any missing packages in the lockdir. *)
-        Code_error.raise
-          "Missing packages from lockdir after confirming no missing packages in lockdir"
-          [ "missing package", Package_name.Set.to_dyn missing_packages ]
-    in
+    (* All locals were resolved with the lockdir's qualifiers. Don't resolve
+       them again without tests when a locked package depends on them. *)
+    let seen = Package_name.Set.of_keys t.local_packages in
+    let needed = dependency_closure t ~seen all_dependencies_of_local_packages in
     let all_locked_packages = Package_name.Set.of_keys packages in
-    Package_name.Set.diff
-      all_locked_packages
-      locked_transitive_closure_of_local_package_dependencies
+    Package_name.Set.diff all_locked_packages needed
   in
   if Package_name.Set.is_empty unneeded_packages_in_lock_dir
   then ()
@@ -161,10 +162,8 @@ let check_for_unnecessary_packges_in_lock_dir
 ;;
 
 let dependency_digest local_packages =
-  let local_packages =
-    Package_name.Map.values local_packages |> List.map ~f:Local_package.for_solver
-  in
-  Local_package.For_solver.non_local_dependencies local_packages
+  Package_name.Map.values local_packages
+  |> Local_package.non_local_dependencies
   |> Local_package.Dependency_hash.of_dependency_formula
 ;;
 
@@ -183,8 +182,8 @@ let up_to_date local_packages ~dependency_hash:saved_dependency_hash =
 ;;
 
 let validate_dependency_hash local_packages ~saved_dependency_hash =
-  let local_packages =
-    Package_name.Map.values local_packages |> List.map ~f:Local_package.for_solver
+  let non_local_dependencies =
+    Package_name.Map.values local_packages |> Local_package.non_local_dependencies
   in
   let regenerate_lock_dir_hints =
     [ Pp.concat
@@ -195,8 +194,7 @@ let validate_dependency_hash local_packages ~saved_dependency_hash =
     ]
   in
   let dependency_hash =
-    Local_package.For_solver.non_local_dependencies local_packages
-    |> Local_package.Dependency_hash.of_dependency_formula
+    Local_package.Dependency_hash.of_dependency_formula non_local_dependencies
   in
   match saved_dependency_hash, dependency_hash with
   | None, None -> ()
@@ -211,9 +209,6 @@ let validate_dependency_hash local_packages ~saved_dependency_hash =
       ]
   | None, Some _ ->
     let any_non_local_dependency_name =
-      let non_local_dependencies =
-        Local_package.For_solver.non_local_dependencies local_packages
-      in
       match Dependency_formula.any_package_name non_local_dependencies with
       | Some x -> x
       | None ->
@@ -254,15 +249,15 @@ let validate t =
   validate_dependency_hash
     t.local_packages
     ~saved_dependency_hash:t.lock_dir.dependency_hash;
-  all_non_local_dependencies_of_local_packages t
-  |> check_for_unnecessary_packges_in_lock_dir ~platform:t.platform t.lock_dir
+  check_for_unnecessary_packages_in_lock_dir t
 ;;
 
 let create_unvalidated ~platform local_packages lock_dir =
-  let version_by_package_name =
-    version_by_package_name ~platform local_packages lock_dir
+  let lock_packages =
+    Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.Lock_dir.packages ~platform
   in
-  { local_packages; lock_dir; platform; version_by_package_name }
+  let version_by_package_name = version_by_package_name local_packages lock_packages in
+  { local_packages; lock_dir; platform; lock_packages; version_by_package_name }
 ;;
 
 let create ~platform local_packages lock_dir =
@@ -274,68 +269,12 @@ let create ~platform local_packages lock_dir =
   | User_error.E e -> Error e
 ;;
 
-let local_transitive_dependency_closure_without_test =
-  let module Top_closure = Top_closure.Make (Package_name.Set) (Monad.Id) in
-  fun t start ->
-    match
-      Top_closure.top_closure
-        ~deps:(fun a ->
-          concrete_dependencies_of_local_package t a ~with_test:false
-          |> List.filter ~f:(Package_name.Map.mem t.local_packages))
-        ~key:Fun.id
-        start
-    with
-    | Ok s -> Package_name.Set.of_list s
-    | Error _ -> Code_error.raise "cycles aren't allowed because we forbid post deps" []
-;;
-
 let transitive_dependency_closure_without_test t start =
-  let local_package_names = Package_name.Set.of_keys t.local_packages in
-  let local_transitive_dependency_closure =
-    local_transitive_dependency_closure_without_test
-      t
-      (Package_name.Set.inter local_package_names start |> Package_name.Set.to_list)
-  in
-  let non_local_transitive_dependency_closure =
-    let non_local_immediate_dependencies_of_local_transitive_dependency_closure =
-      local_transitive_dependency_closure
-      |> Package_name.Set.to_list
-      |> Package_name.Set.union_map ~f:(fun name ->
-        let all_deps =
-          concrete_dependencies_of_local_package t name ~with_test:false
-          |> Package_name.Set.of_list
-        in
-        Package_name.Set.diff all_deps local_package_names)
-    in
-    match
-      Lock_dir.transitive_dependency_closure
-        t.lock_dir
-        ~platform:t.platform
-        Package_name.Set.(
-          union
-            non_local_immediate_dependencies_of_local_transitive_dependency_closure
-            (diff start local_package_names))
-    with
-    | Ok x -> x
-    | Error (`Missing_packages missing_packages) ->
-      Code_error.raise
-        "Attempted to find non-existent packages in lockdir after validation which \
-         should not be possible"
-        (Package_name.Set.to_list missing_packages
-         |> List.map ~f:(fun p -> "missing package", Package_name.to_dyn p))
-  in
-  Package_name.Set.union
-    local_transitive_dependency_closure
-    non_local_transitive_dependency_closure
+  dependency_closure t ~seen:Package_name.Set.empty start
 ;;
 
 let contains_package t package_name =
-  let in_local_packages = Package_name.Map.mem t.local_packages package_name in
-  let lock_dir_packages =
-    Lock_dir.Packages.pkgs_on_platform_by_name ~platform:t.platform t.lock_dir.packages
-  in
-  let in_lock_dir = Package_name.Map.mem lock_dir_packages package_name in
-  in_local_packages || in_lock_dir
+  Package_name.Map.mem t.version_by_package_name package_name
 ;;
 
 let check_contains_package t package_name =

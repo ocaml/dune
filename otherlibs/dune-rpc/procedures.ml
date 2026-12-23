@@ -40,6 +40,8 @@ module Public = struct
   ;;
 
   let format =
+    let upgrade_resp () = Build_outcome_with_diagnostics.Success in
+    let downgrade_resp _ = () in
     let v1 =
       Decl.Request.make_gen
         ~req:Conv.unit
@@ -47,11 +49,28 @@ module Public = struct
         ~version:1
         ~upgrade_req:(fun () -> Path.dune_root)
         ~downgrade_req:(fun _ -> ())
-        ~upgrade_resp:Fun.id
-        ~downgrade_resp:Fun.id
+        ~upgrade_resp
+        ~downgrade_resp
     in
-    let v2 = Decl.Request.make_current_gen ~req:Path.sexp ~resp:Conv.unit ~version:2 in
-    Decl.Request.make ~method_:(Method.Name.of_string "format") ~generations:[ v1; v2 ]
+    let v2 =
+      Decl.Request.make_gen
+        ~req:Path.sexp
+        ~resp:Conv.unit
+        ~version:2
+        ~upgrade_req:Fun.id
+        ~downgrade_req:Fun.id
+        ~upgrade_resp
+        ~downgrade_resp
+    in
+    let v3 =
+      Decl.Request.make_current_gen
+        ~req:Path.sexp
+        ~resp:Build_outcome_with_diagnostics.sexp
+        ~version:3
+    in
+    Decl.Request.make
+      ~method_:(Method.Name.of_string "format")
+      ~generations:[ v1; v2; v3 ]
   ;;
 
   let flush_file_watcher =
@@ -88,7 +107,7 @@ module Public = struct
   let promote_many =
     let v1 =
       Decl.Request.make_gen
-        ~req:Files_to_promote.sexp
+        ~req:Files_to_promote.sexp_v1
         ~resp:Build_outcome_with_diagnostics.sexp
         ~version:1
         ~upgrade_req:(fun files -> { Promote_targets.files; matching = Exact })
@@ -98,13 +117,19 @@ module Public = struct
     in
     let v2 =
       Decl.Request.make_current_gen
-        ~req:Promote_targets.sexp
+        ~req:Promote_targets.sexp_v2
         ~resp:Build_outcome_with_diagnostics.sexp
         ~version:2
     in
+    let v3 =
+      Decl.Request.make_current_gen
+        ~req:Promote_targets.sexp_v3
+        ~resp:Build_outcome_with_diagnostics.sexp
+        ~version:3
+    in
     Decl.Request.make
       ~method_:(Method.Name.of_string "promote_many")
-      ~generations:[ v1; v2 ]
+      ~generations:[ v1; v2; v3 ]
   ;;
 
   let pending_promotions =
@@ -138,6 +163,19 @@ module Public = struct
         ~version:2
     in
     Decl.Request.make ~method_:(Method.Name.of_string "build") ~generations:[ v1; v2 ]
+  ;;
+
+  let cancel_request =
+    Decl.Notification.make
+      ~method_:(Method.Name.of_string "cancel-request")
+      ~generations:[ Decl.Notification.make_current_gen ~conv:Id.sexp ~version:1 ]
+  ;;
+
+  let job_output =
+    request_v1
+      "job_output"
+      ~req:Job_output.Request.sexp
+      ~resp:(Conv.option Job_output.sexp)
   ;;
 
   module Action_plugin = struct
@@ -221,128 +259,20 @@ module Poll = struct
   let name t = t.name
 
   module Progress = struct
-    type 'counts legacy =
-      | Waiting
-      | In_progress of 'counts
-      | Failed
-      | Interrupted
-      | Success
-
-    let legacy_sexp fields =
-      let open Conv in
-      let waiting = constr "waiting" unit (fun () -> Waiting) in
-      let failed = constr "failed" unit (fun () -> Failed) in
-      let interrupted = constr "interrupted" unit (fun () -> Interrupted) in
-      let success = constr "success" unit (fun () -> Success) in
-      let in_progress =
-        constr "in_progress" (record fields) (fun counts -> In_progress counts)
-      in
-      sum
-        [ econstr waiting
-        ; econstr failed
-        ; econstr interrupted
-        ; econstr success
-        ; econstr in_progress
-        ]
-        (function
-          | Waiting -> case () waiting
-          | In_progress counts -> case counts in_progress
-          | Failed -> case () failed
-          | Interrupted -> case () interrupted
-          | Success -> case () success)
-    ;;
-
-    let complete = Conv.(field "complete" (required int))
-    let remaining = Conv.(field "remaining" (required int))
-
-    let legacy_in_progress ~complete ~remaining ~failed : Progress.t =
-      In_progress
-        { complete
-        ; remaining
-        ; failed
-        ; running_jobs = 0
-        ; goals = 0
-        ; run = None
-        ; started_at = None
-        ; action_duration = 0.
-        }
-    ;;
-
-    let legacy_to_progress ~in_progress : _ legacy -> Progress.t = function
-      | Waiting -> Waiting
-      | In_progress counts -> in_progress counts
-      | Failed -> Failed
-      | Interrupted -> Interrupted
-      | Success -> Success
-    ;;
-
-    let legacy_of_progress ~in_progress : Progress.t -> _ legacy = function
-      | Waiting -> Waiting
-      | In_progress counts ->
-        In_progress
-          (in_progress
-             ~complete:counts.complete
-             ~remaining:counts.remaining
-             ~failed:counts.failed)
-      | Failed -> Failed
-      | Interrupted -> Interrupted
-      | Success -> Success
-    ;;
-
-    module V1 = struct
-      let sexp = legacy_sexp (Conv.both complete remaining)
-
-      let to_progress =
-        legacy_to_progress ~in_progress:(fun (complete, remaining) ->
-          legacy_in_progress ~complete ~remaining ~failed:0)
-      ;;
-
-      let of_progress =
-        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed:_ ->
-          complete, remaining)
-      ;;
-    end
-
-    module V2 = struct
-      let sexp =
-        let open Conv in
-        let failed = field "failed" (required int) in
-        legacy_sexp (three complete remaining failed)
-      ;;
-
-      let to_progress =
-        legacy_to_progress ~in_progress:(fun (complete, remaining, failed) ->
-          legacy_in_progress ~complete ~remaining ~failed)
-      ;;
-
-      let of_progress =
-        legacy_of_progress ~in_progress:(fun ~complete ~remaining ~failed ->
-          complete, remaining, failed)
-      ;;
-    end
-
     let name = "progress"
 
     let v1 =
-      Decl.Request.make_gen
+      Decl.Request.make_current_gen
         ~version:1
         ~req:Id.sexp
-        ~resp:(Conv.option V1.sexp)
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp:(Option.map ~f:V1.to_progress)
-        ~downgrade_resp:(Option.map ~f:V1.of_progress)
+        ~resp:(Conv.option Progress.sexp_v1)
     ;;
 
     let v2 =
-      Decl.Request.make_gen
+      Decl.Request.make_current_gen
         ~version:2
         ~req:Id.sexp
-        ~resp:(Conv.option V2.sexp)
-        ~upgrade_req:Fun.id
-        ~downgrade_req:Fun.id
-        ~upgrade_resp:(Option.map ~f:V2.to_progress)
-        ~downgrade_resp:(Option.map ~f:V2.of_progress)
+        ~resp:(Conv.option Progress.sexp_v2)
     ;;
 
     let v3 =
@@ -437,6 +367,8 @@ module Builtin = struct
     ; request Public.get_concurrency
     ; request Public.set_concurrency
     ; request Public.build
+    ; notification Public.cancel_request
+    ; request Public.job_output
     ; request Public.Action_plugin.initialize
     ; request Public.Action_plugin.build_deps
     ; notification ~declare_with_client:false Server_side.abort

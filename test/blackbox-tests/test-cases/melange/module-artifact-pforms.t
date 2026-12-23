@@ -17,29 +17,28 @@ libraries.
   > let x = 42
   > EOF
 
-The Melange compiler produces all four module artifacts.
+Requesting the interface annotation leaves the implementation unbuilt.
 
-  $ dune build .foo.objs/melange/foo.{cmi,cmj,cmt,cmti}
+  $ dune build '%{cmti:foo}'
+  $ ls _build/default/.foo.objs/melange/foo.* | sort
+  _build/default/.foo.objs/melange/foo.cmi
+  _build/default/.foo.objs/melange/foo.cmti
+
+Requesting the compiled module adds the implementation artifacts.
+
+  $ dune build '%{cmj:foo}'
   $ ls _build/default/.foo.objs/melange/foo.* | sort
   _build/default/.foo.objs/melange/foo.cmi
   _build/default/.foo.objs/melange/foo.cmj
   _build/default/.foo.objs/melange/foo.cmt
   _build/default/.foo.objs/melange/foo.cmti
 
-Module artifact variables resolve artifacts from the Melange object directory
-for a Melange-only library.
+The other artifact variables also resolve to the Melange object directory.
 
-  $ dune build '%{cmi:foo}'
-  $ dune build '%{cmt:foo}'
-  $ dune build '%{cmti:foo}'
-
-The cmj variable resolves Melange's compiled module artifact.
-
-  $ dune build '%{cmj:foo}'
+  $ dune build '%{cmi:foo}' '%{cmt:foo}'
 
 The cmj variable is available in dune files since Dune 3.26. CLI arguments use
-the latest language version, which is why the command above succeeds in this
-Dune 3.21 project.
+the latest language version, which is why %{cmj:foo} works in this 3.21 project.
 
   $ mkdir cmj-version
   $ cat > cmj-version/dune <<'EOF'

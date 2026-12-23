@@ -24,13 +24,6 @@ module Store_artifacts_result = struct
     | Will_not_store_due_to_non_determinism details ->
       Will_not_store_due_to_non_determinism (artifacts, details)
   ;;
-
-  let bind t ~f =
-    match t with
-    | Stored data -> f data
-    | Already_present data -> f data
-    | (Error _ | Will_not_store_due_to_non_determinism _) as res -> res
-  ;;
 end
 
 module Miss_reason = struct
@@ -72,14 +65,33 @@ module Target = struct
     match Unix.lstat path with
     | { Unix.st_kind = Unix.S_REG; st_perm; _ } ->
       let mode = Permissions.Mode.of_int st_perm in
-      Unix.chmod path (remove_write_permissions st_perm);
-      let executable = Permissions.test Permissions.execute mode in
-      Some (File { executable })
+      let chmod_ok =
+        if Permissions.test_any Permissions.write mode
+        then (
+          match Unix.chmod path (remove_write_permissions st_perm) with
+          | () -> true
+          | exception Unix.Unix_error _ -> false)
+        else true
+      in
+      if chmod_ok
+      then Some (File { executable = Permissions.test Permissions.execute mode })
+      else None
     | { Unix.st_kind = Unix.S_DIR; st_perm; _ } ->
       let mode = Permissions.Mode.of_int st_perm in
       (* Adding "executable" permissions to directories mean we can traverse them. *)
-      Unix.chmod path (Permissions.add Permissions.execute mode |> Permissions.Mode.to_int);
-      Some Directory
+      let chmod_ok =
+        if Permissions.test Permissions.execute mode
+        then true
+        else (
+          match
+            Unix.chmod
+              path
+              (Permissions.add Permissions.execute mode |> Permissions.Mode.to_int)
+          with
+          | () -> true
+          | exception Unix.Unix_error _ -> false)
+      in
+      if chmod_ok then Some Directory else None
     | (exception Unix.Unix_error _) | _ -> None
   ;;
 end
@@ -114,7 +126,7 @@ let link_even_if_there_are_too_many_links_already ~src ~dst =
         (* This replaces [src], which has too many links already, with a fresh
            copy we've just created in the [temp_file]. *)
         let src = Path.to_string src in
-        Unix.rename (Path.to_string temp_file) src;
+        Fpath.rename_exn (Path.to_string temp_file) src;
         (* This should now succeed. *)
         Fpath.link src (Path.to_string dst))
 ;;
@@ -175,7 +187,7 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
         results
       | Some file_digest ->
         let path_in_temp_dir = Path.append_local temp_dir target in
-        let path_in_cache = Lazy.force (Layout.file_path ~file_digest) in
+        let path_in_cache = Layout.file_path ~file_digest in
         let result =
           match
             ( (mode : Mode.t)
@@ -230,7 +242,11 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
     ~f:(function
     | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
     | Ok temp_dir ->
-      (match store_targets_to ~temp_dir ~targets ~mode with
+      (let store () = store_targets_to ~temp_dir ~targets ~mode in
+       match (mode : Mode.t) with
+       | Hardlink -> Fiber.return (store ())
+       | Copy -> Dune_scheduler.Scheduler.async_exn store)
+      >>= (function
        | Error exn -> Fiber.return (Store_artifacts_result.Error exn)
        | Ok () ->
          compute_digests_in ~temp_dir ~targets
@@ -243,9 +259,15 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
 
 let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.t =
   let+ result = store_skipping_metadata ~mode ~targets in
-  Store_artifacts_result.bind result ~f:(fun artifacts ->
-    let result = store_metadata ~mode ~rule_digest artifacts in
-    Store_artifacts_result.of_store_result ~artifacts result)
+  match result with
+  | (Error _ | Will_not_store_due_to_non_determinism _) as res -> res
+  | Stored artifacts ->
+    store_metadata ~mode ~rule_digest artifacts
+    |> Store_result.combine Stored
+    |> Store_artifacts_result.of_store_result ~artifacts
+  | Already_present artifacts ->
+    store_metadata ~mode ~rule_digest artifacts
+    |> Store_artifacts_result.of_store_result ~artifacts
 ;;
 
 module File_restore = struct
@@ -311,7 +333,7 @@ module File_restore = struct
     let mk_file file file_digest =
       let target = Path.Build.append_local artifacts.root file in
       let dst = Path.build target in
-      let src = Lazy.force (Layout.file_path ~file_digest) in
+      let src = Layout.file_path ~file_digest in
       (* Registered before the restore, so that a restore that fails partway
          does not leave a partial file behind. *)
       Unwind.push unwind (fun () -> Fpath.unlink_no_err (Path.Build.to_string target));
@@ -329,29 +351,49 @@ end
 let restore_artifacts ~mode ~rule_digest ~target_dir =
   Artifacts.list ~rule_digest
   |> Restore_result.bind ~f:(fun (entries : Artifacts.Metadata_entry.t list) ->
-    let artifacts =
-      Path.Local.Map.of_list_map_exn
+    match
+      Path.Local.Map.of_list_map
         entries
         ~f:(fun { Artifacts.Metadata_entry.path; digest } -> path, digest)
-      |> Targets.Produced.of_files target_dir
-    in
-    try
-      File_restore.create_all_or_none mode artifacts;
-      Restored artifacts
     with
-    | File_restore.E result ->
-      (* If [result] is [Not_found_in_cache] then one of the entries mentioned in
-           the metadata is missing. The trimmer will eventually delete such "broken"
-           metadata, so it is reasonable to consider that this [rule_digest] is not
-           found in the cache. *)
-      result)
+    | Error (path, _, _) ->
+      Restore_result.Error
+        (Failure
+           (sprintf "Duplicate path %S in cache metadata" (Path.Local.to_string path)))
+    | Ok files ->
+      let artifacts = Targets.Produced.of_files target_dir files in
+      (try
+         File_restore.create_all_or_none mode artifacts;
+         Restored artifacts
+       with
+       | File_restore.E result ->
+         (* If [result] is [Not_found_in_cache] then one of the entries mentioned in
+            the metadata is missing. The trimmer will eventually delete such "broken"
+            metadata, so it is reasonable to consider that this [rule_digest] is not
+            found in the cache. *)
+         result))
 ;;
 
 let try_to_restore_from_shared_cache ~mode ~rule_digest ~(targets : Targets.Validated.t)
   : (Digest.t Targets.Produced.t, Miss_reason.t) Hit_or_miss.t Fiber.t
   =
-  let+ () = Fiber.return () in
-  match restore_artifacts ~mode ~rule_digest ~target_dir:targets.root with
+  let* () = Fiber.return () in
+  let restore () = restore_artifacts ~mode ~rule_digest ~target_dir:targets.root in
+  let+ result =
+    match (mode : Mode.t) with
+    | Hardlink ->
+      (* In [Hardlink] mode a restore is a few fast system calls, and the
+         fallback for [EMLINK] uses [Temp], which is not thread safe. *)
+      Fiber.return (restore ())
+    | Copy ->
+      (* Background threads must not force a shared lazy value concurrently.
+         Force the cache directory paths here before handing off to the thread
+         pool. *)
+      ignore (Lazy.force Layout.metadata_storage_dir : Path.t);
+      ignore (Lazy.force Layout.file_storage_dir : Path.t);
+      Dune_scheduler.Scheduler.async_exn restore
+  in
+  match result with
   | Not_found_in_cache -> Hit_or_miss.Miss Miss_reason.Not_found_in_cache
   | Error exn -> Miss (Error (Printexc.to_string exn))
   | Restored artifacts ->
@@ -430,8 +472,8 @@ let try_to_store_to_shared_cache ~mode ~rule_digest ~loc ~produced_targets
         | Some Directory | None -> Error ())
       ~d:(fun target ->
         match Target.create target with
-        | Some _ -> Ok ()
-        | None -> Error ())
+        | Some Directory -> Ok ()
+        | Some (File _) | None -> Error ())
   with
   | Error errors ->
     Log.info
@@ -492,9 +534,12 @@ module File_digest = struct
           | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
        | S_REG ->
          let perm = remove_write_permissions stats.st_perm in
-         (match Unix.chmod (Path.Build.to_string path) perm with
-          | () -> refresh_async { stats with st_perm = perm } path
-          | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
+         if perm = stats.st_perm
+         then refresh_async stats path
+         else (
+           match Unix.chmod (Path.Build.to_string path) perm with
+           | () -> refresh_async { stats with st_perm = perm } path
+           | exception exn -> Fiber.return (Error (Digest_result.Error.of_exn exn)))
        | _ -> refresh_async stats path)
   ;;
 end

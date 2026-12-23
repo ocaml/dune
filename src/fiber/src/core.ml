@@ -254,7 +254,7 @@ let rec continue : type a. a continuation -> a -> eff =
      | Nothing_yet ->
        state := Got_a x;
        End_of_fiber ()
-     | Got_a _ -> assert false
+     | Got_a _ -> Code_error.raise "Fiber.fork_and_join: left branch completed twice" []
      | Got_b b -> continue k (x, b))
   | Fork_join_right (state, k) ->
     (match !state with
@@ -262,13 +262,14 @@ let rec continue : type a. a continuation -> a -> eff =
        state := Got_b x;
        End_of_fiber ()
      | Got_a a -> continue k (a, x)
-     | Got_b _ -> assert false)
+     | Got_b _ -> Code_error.raise "Fiber.fork_and_join: right branch completed twice" [])
   | Resume_many (suspended, k) ->
     (match suspended with
      | [] -> continue k ()
      | suspended :: rest -> Resume (suspended, (), Resume_many (rest, k)))
   | Unreachable -> Nothing.unreachable_code x
-  | Never_called -> assert false
+  | Never_called ->
+    Code_error.raise "Fiber.Core.continue: Never_called continuation invoked" []
   | Accumulate_error map_reduce_context ->
     map_reduce_context.errors <- map_reduce_context.combine map_reduce_context.errors x;
     End_of_map_reduce_error_handler map_reduce_context

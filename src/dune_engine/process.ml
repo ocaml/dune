@@ -284,11 +284,14 @@ module Io = struct
 
   let flush : type a. a t -> unit =
     fun t ->
-    if Lazy.is_val t.channel
-    then (
-      match Lazy.force t.channel with
-      | Out_chan oc -> flush oc
-      | In_chan _ -> ())
+    match t.status with
+    | Closed -> Code_error.raise "Process.Io.flush called on closed io" []
+    | Keep_open | Close_after_exec ->
+      if Lazy.is_val t.channel
+      then (
+        match Lazy.force t.channel with
+        | Out_chan oc -> flush oc
+        | In_chan _ -> ())
   ;;
 
   let fd t =
@@ -296,8 +299,12 @@ module Io = struct
     Lazy.force t.fd
   ;;
 
-  let out_channel = function
-    | { channel = (lazy (Out_chan oc)); _ } -> oc
+  let out_channel (t : output t) =
+    match t.status with
+    | Closed -> Code_error.raise "Process.Io.out_channel called on closed io" []
+    | Keep_open | Close_after_exec ->
+      let (Out_chan oc) = Lazy.force t.channel in
+      oc
   ;;
 
   let release t =
@@ -311,7 +318,11 @@ module Io = struct
       else Fd.close (Lazy.force t.fd)
   ;;
 
-  let multi_use t = { t with status = Keep_open }
+  let multi_use t =
+    match t.status with
+    | Closed -> Code_error.raise "Process.Io.multi_use called on closed io" []
+    | Keep_open | Close_after_exec -> { t with status = Keep_open }
+  ;;
 
   let output_on_success (out : output t) =
     match out.kind with
@@ -716,9 +727,14 @@ module Handle_exit_status = struct
       | Has_output output ->
         if output.has_embedded_location
         then (
-          match Compound_user_error.parse_output ~dir output.without_color with
-          | [] -> compound, true
-          | errors -> errors, true)
+          let errors = Compound_user_error.parse_output ~dir output.without_color in
+          if
+            List.exists errors ~f:(fun { Compound_user_error.severity; _ } ->
+              match severity with
+              | Error -> true
+              | Warning -> false)
+          then errors, true
+          else compound, true)
         else compound, false
     in
     loc, compound, has_embedded_location, dir, promotion
@@ -867,17 +883,20 @@ type t =
   ; pid : Pid.t
   ; is_process_group_leader : bool
   ; response_file : Path.t option
-  ; stdout : Path.t option
-  ; stderr : Path.t option
-  ; stdout_on_success : Action_output_on_success.t
+  }
+
+type prepared_outputs =
+  { stdout_on_success : Action_output_on_success.t
   ; stderr_on_success : Action_output_on_success.t
   ; stdout_limit : Action_output_limit.t
   ; stderr_limit : Action_output_limit.t
+  ; stdout_capture : Path.t option
+  ; stderr_capture : Path.t option
+  ; stdout : Io.output Io.t
+  ; stderr : Io.output Io.t
   }
 
 module Result = struct
-  type nonrec process = t
-
   module Out = struct
     type state =
       | No_capture
@@ -905,15 +924,13 @@ module Result = struct
         contents
     ;;
 
-    let cleanup_file t =
-      match t.state with
-      | File p -> Temp.destroy File p
-      | _ -> ()
-    ;;
-
     let close t =
-      cleanup_file t;
-      t.state <- Closed
+      match t.state with
+      | Closed -> ()
+      | No_capture | Read _ -> t.state <- Closed
+      | File p ->
+        Temp.destroy File p;
+        t.state <- Closed
     ;;
 
     let make f ~on_success ~limit =
@@ -1020,15 +1037,15 @@ module Result = struct
     ;;
 
     let check_unexpected_output_and_swallow_on_success t =
-      (match t.state with
-       | Closed -> Code_error.raise "already closed" []
-       | _ -> ());
-      match t.on_success with
-      | Must_be_empty -> t.unexpected_output <- get t <> ""
-      | Swallow ->
-        cleanup_file t;
+      match t.state, t.on_success with
+      | Closed, _ -> Code_error.raise "already closed" []
+      | Read _, _ ->
+        Code_error.raise "check_unexpected_output_and_swallow_on_success: already read" []
+      | (No_capture | File _), Must_be_empty -> t.unexpected_output <- get t <> ""
+      | File p, Swallow ->
+        Temp.destroy File p;
         t.state <- No_capture
-      | Print -> ()
+      | No_capture, Swallow | (No_capture | File _), Print -> ()
     ;;
   end
 
@@ -1048,16 +1065,21 @@ module Result = struct
          ; stderr_on_success
          ; stdout_limit
          ; stderr_limit
-         ; stdout
-         ; stderr
-         ; _
+         ; stdout_capture
+         ; stderr_capture
+         ; stdout = _
+         ; stderr = _
          } :
-          process)
+          prepared_outputs)
         (process_info : Proc.Process_info.t)
         fail_mode
     =
-    let stdout = Out.make stdout ~on_success:stdout_on_success ~limit:stdout_limit in
-    let stderr = Out.make stderr ~on_success:stderr_on_success ~limit:stderr_limit in
+    let stdout =
+      Out.make stdout_capture ~on_success:stdout_on_success ~limit:stdout_limit
+    in
+    let stderr =
+      Out.make stderr_capture ~on_success:stderr_on_success ~limit:stderr_limit
+    in
     let exit_status : Exit_status.t =
       match process_info.status with
       | WEXITED n when Failure_mode.accepted_codes fail_mode n ->
@@ -1113,16 +1135,32 @@ let report_process_finished
       ~(times : Proc.Times.t))
 ;;
 
-type prepared_outputs =
-  { stdout_on_success : Action_output_on_success.t
-  ; stderr_on_success : Action_output_on_success.t
-  ; stdout_limit : Action_output_limit.t
-  ; stderr_limit : Action_output_limit.t
-  ; stdout_capture : Path.t option
-  ; stderr_capture : Path.t option
-  ; stdout : Io.output Io.t
-  ; stderr : Io.output Io.t
-  }
+let emit_process_start
+      ~extra_args
+      ~metadata
+      ~pid
+      ~dir
+      ~prog
+      ~args
+      ~timeout
+      ~started_at
+      ~queued
+  =
+  Dune_trace.emit Process (fun () ->
+    Dune_trace.Event.process_start
+      ~extra_args
+      ~targets:(targets_of_purpose metadata.Process_metadata.purpose)
+      ~pid
+      ~dir
+      ~prog
+      ~args
+      ~timeout
+      ~name:metadata.Process_metadata.name
+      ~categories:metadata.Process_metadata.categories
+      ~started_at
+      ~queued
+      ~job_slots:metadata.job_slots)
+;;
 
 let prepare_outputs ~(stdout : _ Io.t) ~(stderr : _ Io.t) =
   let stdout_on_success = Io.output_on_success stdout
@@ -1200,7 +1238,8 @@ let spawn
       ?dir
       ?(env = Env.initial)
       ?(emit_trace = true)
-      ~(prepared_outputs : prepared_outputs)
+      ~(stdout : Io.output Io.t)
+      ~(stderr : Io.output Io.t)
       ~(stdin : _ Io.t)
       ~queued
       ~setpgid
@@ -1211,18 +1250,6 @@ let spawn
       ~sandbox
       ()
   =
-  let { stdout_on_success
-      ; stderr_on_success
-      ; stdout_limit
-      ; stderr_limit
-      ; stdout_capture
-      ; stderr_capture
-      ; stdout
-      ; stderr
-      }
-    =
-    prepared_outputs
-  in
   let prog_str = Path.reach_for_running ?from:dir prog in
   (* Normalise to backslashes on Windows. Dune's path representation uses '/'
      across platforms for consistency, but some Windows programs (notably
@@ -1283,33 +1310,19 @@ let spawn
   in
   if emit_trace
   then
-    Dune_trace.emit Process (fun () ->
-      Dune_trace.Event.process_start
-        ~extra_args:[]
-        ~targets:(targets_of_purpose metadata.purpose)
-        ~pid
-        ~dir
-        ~prog:prog_str
-        ~args
-        ~timeout
-        ~name:metadata.Process_metadata.name
-        ~categories:metadata.Process_metadata.categories
-        ~started_at
-        ~queued
-        ~job_slots:metadata.job_slots);
+    emit_process_start
+      ~extra_args:[]
+      ~metadata
+      ~pid
+      ~dir
+      ~prog:prog_str
+      ~args
+      ~timeout
+      ~started_at
+      ~queued;
   Io.release stdout;
   Io.release stderr;
-  { started_at
-  ; pid
-  ; is_process_group_leader = Option.is_some setpgid
-  ; response_file
-  ; stdout = stdout_capture
-  ; stderr = stderr_capture
-  ; stdout_on_success
-  ; stderr_on_success
-  ; stdout_limit
-  ; stderr_limit
-  }
+  { started_at; pid; is_process_group_leader = Option.is_some setpgid; response_file }
 ;;
 
 let runner_stdio (io : _ Io.t) : Process_runner.stdio option =
@@ -1400,17 +1413,6 @@ let exec_locally
     | Same_as_stdout -> stdout
     | Output stdio -> output stdio Io.stderr
   in
-  let prepared_outputs =
-    { stdout_on_success = Io.output_on_success stdout
-    ; stderr_on_success = Io.output_on_success stderr
-    ; stdout_limit = Io.output_limit stdout
-    ; stderr_limit = Io.output_limit stderr
-    ; stdout_capture = None
-    ; stderr_capture = None
-    ; stdout
-    ; stderr
-    }
-  in
   Fiber.finalize_now
     (fun () ->
        let t =
@@ -1418,7 +1420,8 @@ let exec_locally
            ?dir
            ~env
            ~emit_trace:false
-           ~prepared_outputs
+           ~stdout
+           ~stderr
            ~stdin
            ~queued
            ~setpgid:
@@ -1528,7 +1531,8 @@ let run_internal
         spawn
           ?dir
           ~env
-          ~prepared_outputs
+          ~stdout:prepared_outputs.stdout
+          ~stderr:prepared_outputs.stderr
           ~stdin:stdin_from
           ~queued
           ~setpgid
@@ -1549,7 +1553,13 @@ let run_internal
             |> Path.Build.to_string_maybe_quoted
             |> Pp.verbatim
         in
-        Running_jobs.start id t.pid ~description ~started_at:t.started_at
+        Running_jobs.start
+          id
+          t.pid
+          ~description
+          ~started_at:t.started_at
+          ~stdout_file:prepared_outputs.stdout_capture
+          ~stderr_file:prepared_outputs.stderr_capture
       in
       let* process_info, termination_reason = await ?cancellation ~timeout t in
       let+ () = Running_jobs.stop id in
@@ -1558,9 +1568,9 @@ let run_internal
         ; resource_usage = process_info.resource_usage
         }
       in
-      t, process_info, termination_reason, times, None, []
+      t.pid, t.started_at, process_info, termination_reason, times, []
     in
-    let* t, process_info, termination_reason, times, remote_started_at, trace_args =
+    let* pid, started_at, process_info, termination_reason, times, trace_args =
       match build with
       | None -> local ()
       | Some build ->
@@ -1598,24 +1608,21 @@ let run_internal
                   ~cancellation:(Build.cancellation build)
                   request
               in
-              let dummy_process =
-                { started_at
-                ; pid = process_info.pid
-                ; is_process_group_leader = Option.is_some setpgid
-                ; response_file = None
-                ; stdout = prepared_outputs.stdout_capture
-                ; stderr = prepared_outputs.stderr_capture
-                ; stdout_on_success = prepared_outputs.stdout_on_success
-                ; stderr_on_success = prepared_outputs.stderr_on_success
-                ; stdout_limit = prepared_outputs.stdout_limit
-                ; stderr_limit = prepared_outputs.stderr_limit
-                }
-              in
-              ( dummy_process
+              emit_process_start
+                ~extra_args:trace_args
+                ~metadata
+                ~pid:process_info.pid
+                ~dir
+                ~prog:prog_str
+                ~args
+                ~timeout
+                ~started_at
+                ~queued;
+              ( process_info.pid
+              , started_at
               , process_info
               , termination_reason
               , times
-              , Some started_at
               , trace_args )))
     in
     Option.iter build ~f:(fun (_ : Build.t) ->
@@ -1629,47 +1636,19 @@ let run_internal
         ~elapsed_time:times.elapsed_time
         ~user_cpu_time
         ~system_cpu_time);
-    let result = Result.make t process_info fail_mode in
-    (match remote_started_at with
-     | None ->
-       report_process_finished
-         ~metadata
-         ~dir
-         ~prog:prog_str
-         ~pid:t.pid
-         ~args
-         ~started_at:t.started_at
-         ~exit_status:result.exit_status
-         ~stdout:result.stdout
-         ~stderr:result.stderr
-         times
-     | Some started_at ->
-       Dune_trace.emit Process (fun () ->
-         Dune_trace.Event.process_start
-           ~extra_args:trace_args
-           ~targets:(targets_of_purpose metadata.purpose)
-           ~pid:process_info.pid
-           ~dir
-           ~prog:prog_str
-           ~args
-           ~timeout
-           ~name:metadata.Process_metadata.name
-           ~categories:metadata.Process_metadata.categories
-           ~started_at
-           ~queued
-           ~job_slots:metadata.job_slots);
-       report_process_finished
-         ~extra_args:trace_args
-         ~metadata
-         ~dir
-         ~prog:prog_str
-         ~pid:process_info.pid
-         ~args
-         ~started_at
-         ~exit_status:result.exit_status
-         ~stdout:result.stdout
-         ~stderr:result.stderr
-         times);
+    let result = Result.make prepared_outputs process_info fail_mode in
+    report_process_finished
+      ~extra_args:trace_args
+      ~metadata
+      ~dir
+      ~prog:prog_str
+      ~pid
+      ~args
+      ~started_at
+      ~exit_status:result.exit_status
+      ~stdout:result.stdout
+      ~stderr:result.stderr
+      times;
     Fiber.return
       (match termination_reason with
        | Cancel ->

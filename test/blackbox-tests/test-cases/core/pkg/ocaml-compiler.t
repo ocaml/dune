@@ -133,3 +133,109 @@ when a dune file evaluates %{ocaml_version} in a top-level enabled_if stanza.
   > EOF
   $ DUNE_CONFIG__SYS_OCAML_VERSION=4.14.1 dune build @sub/bar
   enabled-ok
+  $ rm -r sub
+
+The compiler's auxiliary tools can live in a transitive compiler package, as
+with the ocaml / ocaml-base-compiler / ocaml-compiler split. They must remain
+available to both scoped and unscoped workspace packages, without an ambient
+OCaml installation.
+
+  $ cat >mycamlsources/ocamllex <<'EOF'
+  > #!/bin/sh
+  > while test "$1" != -o; do shift; done
+  > printf 'let source = "managed lexer"\n' > "$2"
+  > EOF
+  $ cat >mycamlsources/ocamlyacc <<'EOF'
+  > #!/bin/sh
+  > printf 'let source = "managed parser"\n' > "${1%.mly}.ml"
+  > printf 'val source : string\n' > "${1%.mly}.mli"
+  > EOF
+  $ printf '#!/bin/sh\necho managed toplevel\n' >mycamlsources/ocaml
+  $ cp mycamlsources/ocaml mycamlsources/compiler-private-tool
+  $ chmod +x mycamlsources/ocamllex mycamlsources/ocamlyacc \
+  >   mycamlsources/ocaml mycamlsources/compiler-private-tool
+  $ make_lockpkg mycaml-tools <<EOF
+  > (version 0.0.1)
+  > (source (copy $PWD/mycamlsources))
+  > (build
+  >  (write-file mycaml-tools.install
+  >   "bin: [ \"ocaml\" \"ocamllex\" \"ocamlyacc\" \"compiler-private-tool\" ]"))
+  > EOF
+  $ make_lockpkg mycaml <<EOF
+  > (version 0.0.1)
+  > (depends mycaml-tools)
+  > (source (copy $PWD/mycamlsources))
+  > (build (write-file mycaml.install "bin: [ \"ocamlc\" ]"))
+  > EOF
+
+Keep only the tools needed to build the fake compiler on PATH.
+
+  $ mkdir _path
+  $ for tool in dune sh bash cat mkdir cp chmod grep; do
+  >   ln -s "$(command -v "$tool")" "_path/$tool"
+  > done
+  $ export PATH="$PWD/_path"
+  $ cat >dune <<'EOF'
+  > (dirs :standard \ mycamlsources shadowsystemocaml stdlib)
+  > (ocamllex lexer)
+  > (ocamlyacc parser)
+  > (rule
+  >  (deps lexer.mll parser.mly)
+  >  (action (with-stdout-to toplevel-output (run ocaml))))
+  > (rule
+  >  (deps lexer.mll parser.mly)
+  >  (action
+  >   (with-stdout-to private-available
+  >    (echo %{bin-available:compiler-private-tool}))))
+  > EOF
+  $ echo 'rule token = parse | eof { () }' >lexer.mll
+  $ cat >parser.mly <<'EOF'
+  > %token EOF
+  > %start main
+  > %type <unit> main
+  > %%
+  > main: EOF { () }
+  > EOF
+
+An ambient copy must not replace the selected compiler's tools. The compiler
+also remains available without an explicit package dependency on it. Change the
+generator inputs before each build so all four rules must run again.
+
+  $ for tool in ocaml ocamllex ocamlyacc; do
+  >   printf '#!/bin/sh\nexit 42\n' >"_path/$tool"
+  >   chmod +x "_path/$tool"
+  > done
+  $ rebuild() {
+  >   echo >>lexer.mll && echo >>parser.mly
+  >   dune build lexer.ml parser.ml toplevel-output private-available
+  >   dune trace cat | grep -c '"name":"start".*mycaml-tools/target/bin/ocaml'
+  >   cat _build/default/lexer.ml _build/default/parser.ml \
+  >     _build/default/toplevel-output _build/default/private-available
+  > }
+Currently, a package scoped to the directory does not see the tools of the
+transitive compiler package and falls back to the ambient copies, which fail:
+
+  $ make_dune_project 3.26
+  $ echo '(package (name main) (allow_empty) (dir .))' >>dune-project
+  $ rebuild 2>/dev/null
+  0
+  false
+  [1]
+
+An unscoped package sees them:
+
+  $ make_dune_project 3.26
+  $ echo '(package (name main) (allow_empty))' >>dune-project
+  $ rebuild
+  3
+  let source = "managed lexer"
+  let source = "managed parser"
+  managed toplevel
+  true
+
+The locked compiler is asked for its configuration once per build, however
+many of its tools are looked up.
+
+  $ dune build lexer.ml parser.ml toplevel-output
+  $ dune trace cat | grep -c '"name":"start".*"-config"'
+  1

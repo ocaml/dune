@@ -9,10 +9,16 @@ module Async_io = struct
 
   type 'a or_cancel = ('a, [ `Cancelled ]) result
 
-  type status =
-    [ `Filled
-    | `Waiting
-    ]
+  type timer_state =
+    | Pending
+    | Armed of Lev.Timer.t
+    | Cancelling of Lev.Timer.t
+    | Aborted
+    | Done
+
+  type task_status =
+    | Waiting
+    | Filled
 
   type resources =
     { loop : Lev.Loop.t
@@ -44,8 +50,7 @@ module Async_io = struct
     ; deadline : Time.t
     ; select : t
     ; id : Task_id.t
-    ; mutable watcher : Lev.Timer.t option
-    ; mutable status : status
+    ; mutable state : timer_state
     }
 
   and 'a task =
@@ -54,7 +59,7 @@ module Async_io = struct
     ; what : [ `Read | `Write ]
     ; fds : Fd.t list
     ; id : Task_id.t
-    ; mutable status : status
+    ; mutable status : task_status
     }
 
   and packed_task = Task : 'a task * 'a -> packed_task

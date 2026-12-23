@@ -1,6 +1,7 @@
 open Import
 module Diagnostic = Dune_rpc.Private.Diagnostic
 module Job = Dune_rpc.Private.Job
+module Job_output = Dune_rpc.Private.Job_output
 module Progress = Dune_rpc.Private.Progress
 module Server_info = Dune_rpc.Private.Server_info
 
@@ -126,11 +127,18 @@ module Action = struct
     | Promote_files of string list
     | Promote_all
     | Refresh_pending_promotions of { notify_errors : bool }
+    | Refresh_server_info
     | Format
     | Runtest
     | Flush_file_watcher
     | Shutdown
     | Set_concurrency of int
+end
+
+module Workspace_command = struct
+  type t =
+    | Switch of Workspace_registry.Instance.t
+    | Refresh
 end
 
 module Toast = struct
@@ -237,6 +245,13 @@ type completed_timing =
   ; action_duration : Time.Span.t
   }
 
+module Peeked_job = struct
+  type t =
+    { id : Job.Id.t
+    ; output : Job_output.t option
+    }
+end
+
 type progress_state =
   { current : Progress.t
   ; last_completed : completed_timing option
@@ -293,6 +308,8 @@ type t =
   ; progress : progress_state Lwd.var
   ; diagnostics : Diagnostic.t Diagnostic_id.Map.t Lwd.var
   ; jobs : Job.t Job_id_map.t Lwd.var
+  ; peeked_job : Peeked_job.t option Lwd.var
+  ; peek_job : Signal.t
   ; trace_events : Trace_event.t list Lwd.var
   ; trace_summary : Trace_summary.t Lwd.var
   ; build_rounds : Build_round.t list Lwd.var
@@ -308,14 +325,10 @@ type t =
   ; actions : Action.t Async_queue.t
   ; rpc_health : Rpc_health.t Lwd.var
   ; server_info : Server_info.t option Lwd.var
-  ; server_info_refresh : Signal.t
   ; concurrency : int option Lwd.var
   ; workspace_root : Path.External.t option Lwd.var
   ; workspaces : Workspace_registry.Instance.t list Lwd.var
-  ; workspace_switches : Workspace_registry.Instance.t Async_queue.t
-  ; workspaces_refresh : Signal.t
-  ; open_locs : Lexbuf.Loc.t Async_queue.t
-  ; copy_requests : string Async_queue.t
+  ; workspace_commands : Workspace_command.t Async_queue.t
   }
 
 let create () =
@@ -323,6 +336,8 @@ let create () =
   ; progress = Lwd.var { current = Progress.Waiting; last_completed = None }
   ; diagnostics = Lwd.var Diagnostic_id.Map.empty
   ; jobs = Lwd.var Job_id_map.empty
+  ; peeked_job = Lwd.var None
+  ; peek_job = Signal.create ()
   ; trace_events = Lwd.var []
   ; trace_summary = Lwd.var Trace_summary.empty
   ; build_rounds = Lwd.var []
@@ -338,19 +353,41 @@ let create () =
   ; actions = Async_queue.create ()
   ; rpc_health = Lwd.var Rpc_health.Unknown
   ; server_info = Lwd.var None
-  ; server_info_refresh = Signal.create ()
   ; concurrency = Lwd.var None
   ; workspace_root = Lwd.var None
   ; workspaces = Lwd.var []
-  ; workspace_switches = Async_queue.create ()
-  ; workspaces_refresh = Signal.create ()
-  ; open_locs = Async_queue.create ()
-  ; copy_requests = Async_queue.create ()
+  ; workspace_commands = Async_queue.create ()
   }
 ;;
 
 let diagnostics t = Lwd.map (Lwd.get t.diagnostics) ~f:Diagnostic_id.Map.values
 let jobs t = Lwd.map (Lwd.get t.jobs) ~f:Job_id_map.values
+let peeked_job t = Lwd.get t.peeked_job
+
+let current_peeked_job_id t =
+  Option.map (Lwd.peek t.peeked_job) ~f:(fun ({ id; _ } : Peeked_job.t) -> id)
+;;
+
+let set_peeked_job t id_opt =
+  let next = Option.map id_opt ~f:(fun id -> { Peeked_job.id; output = None }) in
+  Lwd.set t.peeked_job next;
+  Signal.trigger t.peek_job
+;;
+
+let set_peeked_job_output t id output =
+  match Lwd.peek t.peeked_job with
+  | Some { Peeked_job.id = cur; _ } when Job.Id.equal cur id ->
+    Lwd.set t.peeked_job (Some { Peeked_job.id; output = Some output })
+  | _ -> ()
+;;
+
+let clear_peeked_job_if t id =
+  match Lwd.peek t.peeked_job with
+  | Some { Peeked_job.id = cur; _ } when Job.Id.equal cur id -> set_peeked_job t None
+  | _ -> ()
+;;
+
+let next_peek_job t = Signal.wait t.peek_job
 let trace_events t = Lwd.get t.trace_events
 let trace_summary t = Lwd.get t.trace_summary
 let build_rounds t = Lwd.get t.build_rounds
@@ -370,7 +407,7 @@ let enqueue_action t action =
   | Connected -> Async_queue.push t.actions action
   | Waiting _ | Disconnected ->
     (match (action : Action.t) with
-     | Refresh_pending_promotions { notify_errors = false } -> ()
+     | Refresh_pending_promotions { notify_errors = false } | Refresh_server_info -> ()
      | _ -> set_toast t Error "Not connected to Dune RPC server.")
 ;;
 
@@ -389,8 +426,6 @@ let set_server_info t info =
   then Lwd.set t.server_info info
 ;;
 
-let request_server_info_refresh t = Signal.trigger t.server_info_refresh
-let next_server_info_refresh t = Signal.wait t.server_info_refresh
 let concurrency t = Lwd.get t.concurrency
 let current_concurrency t = Lwd.peek t.concurrency
 
@@ -414,26 +449,27 @@ let current_workspace_root t = Lwd.peek t.workspace_root
 let set_workspace_root t root = Lwd.set t.workspace_root root
 let workspaces t = Lwd.get t.workspaces
 let set_workspaces t ws = Lwd.set t.workspaces ws
-let request_workspace_switch t inst = Async_queue.push t.workspace_switches inst
-let next_workspace_switch t = Async_queue.pop t.workspace_switches
-let request_workspaces_refresh t = Signal.trigger t.workspaces_refresh
-let next_workspaces_refresh t = Signal.wait t.workspaces_refresh
-let request_open_loc t loc = Async_queue.push t.open_locs loc
-let next_open_loc t = Async_queue.pop t.open_locs
-let request_copy t text = Async_queue.push t.copy_requests text
-let next_copy t = Async_queue.pop t.copy_requests
+let enqueue_workspace_command t cmd = Async_queue.push t.workspace_commands cmd
+let next_workspace_command t = Async_queue.pop t.workspace_commands
 
 let clear_live_session t =
   Lwd.set t.jobs Job_id_map.empty;
+  if Option.is_some (Lwd.peek t.peeked_job) then set_peeked_job t None;
   set_rpc_health t Unknown;
   set_server_info t None;
   set_concurrency t None
 ;;
 
 let set_connection t conn =
-  (match (conn : Connection.t) with
-   | Disconnected -> clear_live_session t
-   | Waiting _ | Connected -> ());
+  (match Lwd.peek t.connection, (conn : Connection.t) with
+   | Connected, Connected ->
+     Code_error.raise "Monitor_state.set_connection: already connected" []
+   | _, Waiting { attempt } when attempt < 0 ->
+     Code_error.raise
+       "Monitor_state.set_connection: negative waiting attempt"
+       [ "attempt", Dyn.int attempt ]
+   | _, Disconnected | Connected, Waiting _ -> clear_live_session t
+   | (Waiting _ | Disconnected), (Waiting _ | Connected) -> ());
   Lwd.set t.connection conn
 ;;
 
@@ -486,7 +522,10 @@ let apply_jobs t = function
         | Start job -> Job_id_map.set acc (Job.id job) job
         | Stop id -> Job_id_map.remove acc id)
     in
-    Lwd.set t.jobs map
+    Lwd.set t.jobs map;
+    (match Lwd.peek t.peeked_job with
+     | Some { Peeked_job.id; _ } when not (Job_id_map.mem map id) -> set_peeked_job t None
+     | _ -> ())
 ;;
 
 let clear_rpc_state t =
@@ -497,7 +536,7 @@ let clear_rpc_state t =
   if not (String.Set.is_empty (Lwd.peek t.promoted_files))
   then Lwd.set t.promoted_files String.Set.empty;
   Async_queue.clear t.actions;
-  Signal.clear t.server_info_refresh
+  Signal.clear t.peek_job
 ;;
 
 let set_trace_path t trace_path =

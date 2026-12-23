@@ -18,10 +18,11 @@ running.
   > (rule
   >  (target slow-target)
   >  (action
-  >   (bash "trap \"touch '$slow_cancelled'; exit 0\" TERM;
+  >   (bash "set +e; pid='';
+  >          trap ': > \"$slow_cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
   >          echo start >> '$slow_starts';
-  >          touch '$slow_started';
-  >          while [ ! -e '$slow_release' ]; do sleep 0.01; done;
+  >          : > '$slow_started';
+  >          while [ ! -e '$slow_release' ]; do sleep 0.01 & pid=\$!; wait \"\$pid\"; done;
   >          echo slow > slow-target")))
   > (rule
   >  (target fast-target)
@@ -67,10 +68,11 @@ running.
   >  (alias default)
   >  (target eager-target)
   >  (action
-  >   (bash "trap \"touch '$eager_cancelled'; exit 0\" TERM;
+  >   (bash "set +e; pid='';
+  >          trap ': > \"$eager_cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
   >          echo start >> '$eager_starts';
-  >          touch '$eager_started';
-  >          while [ ! -e '$eager_release' ]; do sleep 0.01; done;
+  >          : > '$eager_started';
+  >          while [ ! -e '$eager_release' ]; do sleep 0.01 & pid=\$!; wait \"\$pid\"; done;
   >          echo eager > eager-target")))
   > (rule
   >  (target rpc-target)

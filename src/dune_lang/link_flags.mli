@@ -6,7 +6,7 @@ type 'a t =
   }
 
 module Spec : sig
-  type nonrec t = Ordered_set_lang.Unexpanded.t t
+  type t = Ordered_set_lang.Unexpanded.t
 
   val standard : t
   val decode : check:unit Decoder.t option -> (t, Decoder.fields) Decoder.parser

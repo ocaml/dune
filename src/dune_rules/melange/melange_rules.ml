@@ -309,23 +309,23 @@ let make_same_lib_emission_deps =
       |> Action_builder.map ~f:melange_cross_module_opt_enabled
     in
     let dep_graph = impl_dep_graph ~sctx ~dir ~obj_dir ~modules in
+    let intf_deps =
+      Dep_rules.read_deps_of
+        ~sandbox:Compilation_mode.default_sandbox
+        ~sctx
+        ~obj_dir
+        ~modules
+        ~impl:Virtual_rules.no_implements
+        ~dir
+        ~for_
+        ~ml_kind:Intf
+    in
     fun module_ ->
       let open Action_builder.O in
       xopt_enabled
       >>= function
       | true ->
-        let* intf_deps =
-          Dep_rules.read_deps_of
-            ~sandbox:Compilation_mode.default_sandbox
-            ~sctx
-            ~obj_dir
-            ~modules
-            ~impl:Virtual_rules.no_implements
-            ~dir
-            ~for_
-            ~ml_kind:Intf
-            module_
-        in
+        let* intf_deps = intf_deps module_ in
         (* Cross-module optimization follows implementation artifacts, but the
            initial reachability also comes from the emitted module's interface
            dependencies. Seed the implementation graph with that interface
@@ -624,7 +624,6 @@ let setup_emit_cmj_rules
       Memo.when_ (Compilation_context.bin_annot cctx) (fun () ->
         Ocaml_index.cctx_rules cctx)
     in
-    let stdlib_dir = (Compilation_context.ocaml cctx).lib_config.stdlib_dir in
     let+ () =
       let emit_and_libs_deps =
         let target_dir = Melange_stanzas.Emit.target_dir ~dir mel in
@@ -652,19 +651,11 @@ let setup_emit_cmj_rules
     in
     ( cctx
     , Merlin.make
-        ~requires_compile:(Compilation_context.requires_compile cctx)
-        ~requires_hidden:(Compilation_context.requires_hidden cctx)
-        ~stdlib_dir
-        ~flags
-        ~modules
+        cctx
         ~libname:None
         ~preprocess:(Preprocess.Per_module.without_instrumentation mel.preprocess.config)
         ~preprocessor_deps:mel.preprocess.preprocessor_deps
-        ~obj_dir
-        ~ident:merlin_ident
-        ~dialects:(Dune_project.dialects (Scope.project scope))
-        ~for_
-        ~parameters:(Resolve.return []) )
+        ~ident:merlin_ident )
   in
   let* () = Buildable_rules.gen_select_rules sctx compile_info ~dir ~for_ in
   Buildable_rules.with_lib_deps ctx merlin_ident ~dir ~f

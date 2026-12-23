@@ -102,6 +102,10 @@ val print : Style.t list Pp.t -> unit
 (** Print to [Format.err_formatter] *)
 val prerr : Style.t list Pp.t -> unit
 
+(** [supports_color env isatty] is whether colors should be used, according to
+    the environment [env] and whether the output [isatty]. *)
+val supports_color : Env.t -> bool Lazy.t -> bool
+
 (** Whether [stdout]/[stderr] support colors *)
 val stdout_supports_color : bool Lazy.t
 

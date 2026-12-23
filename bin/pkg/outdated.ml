@@ -1,20 +1,20 @@
 open Import
-open Pkg_common
 
 let find_outdated_packages ~transitive ~lock_dirs_arg () =
   let open Fiber.O in
+  let* workspace = Memo.run (Workspace.workspace ()) in
+  Pkg_common.error_if_pkg_management_not_enabled workspace;
   let+ pps, not_founds =
-    let* workspace = Memo.run (Workspace.workspace ()) in
     Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs_arg workspace
     |> Fiber.parallel_map ~f:(fun lock_dir_path ->
       let lock_dir_path = Path.source lock_dir_path in
       (* updating makes sense when checking for outdated packages *)
       let* repos =
         Dune_pkg.Opam_repo.resolve_repositories
-          ~available_repos:(repositories_of_workspace workspace)
-          ~repositories:(repositories_of_lock_dir workspace ~lock_dir_path)
-      and+ local_packages = Memo.run find_local_packages
-      and+ platform = solver_env_from_system_and_context ~lock_dir_path in
+          ~available_repos:(Pkg_common.repositories_of_workspace workspace)
+          ~repositories:(Pkg_common.repositories_of_lock_dir workspace ~lock_dir_path)
+      and+ local_packages = Memo.run Pkg_common.find_local_packages
+      and+ platform = Pkg_common.solver_env_from_system_and_context ~lock_dir_path in
       let lock_dir = Dune_pkg.Lock_dir.read_disk_exn lock_dir_path in
       let packages =
         Dune_pkg.Lock_dir.Packages.pkgs_on_platform_by_name lock_dir.packages ~platform
@@ -65,21 +65,17 @@ let find_outdated_packages ~transitive ~lock_dirs_arg () =
 ;;
 
 let term =
-  let+ builder = Common.Builder.term
-  and+ transitive =
+  let+ transitive =
     Arg.(
       value
       & flag
       & info
           [ "transitive" ]
           ~doc:(Some "Check for outdated packages in transitive dependencies"))
-  and+ lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in
-  let builder = Common.Builder.forbid_builds builder in
-  let common, config = Common.init builder in
-  Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
-    let open Fiber.O in
-    Pkg_common.error_if_pkg_management_not_enabled ()
-    >>> find_outdated_packages ~transitive ~lock_dirs_arg ())
+  and+ config, lock_dirs_arg = Pkg_common.Lock_dirs_arg.term in
+  Scheduler_setup.no_build_no_rpc
+    ~config
+    (find_outdated_packages ~transitive ~lock_dirs_arg)
 ;;
 
 let info =

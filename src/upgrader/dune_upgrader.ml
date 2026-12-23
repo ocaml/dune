@@ -21,8 +21,6 @@ include struct
   module Dune_project = Dune_project
 end
 
-module Console = Console
-
 type todo = { mutable to_edit : (Path.Source.t * string) list }
 
 type project_version =

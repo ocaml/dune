@@ -21,5 +21,4 @@ val of_string
   -> contexts:Context.t list
   -> t
 
-val pp : t -> _ Pp.t
 val request : t -> unit Action_builder.t

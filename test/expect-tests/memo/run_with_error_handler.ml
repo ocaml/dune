@@ -1,11 +1,6 @@
 open Stdune
 module Caml_lazy = Lazy
-
-module Scheduler = struct
-  let t = Test_scheduler.create ()
-  let yield () = Test_scheduler.yield t
-  let run f = Test_scheduler.run t f
-end
+open Test_helpers.Make ()
 
 let rec delay_n_time_units counter n =
   if n = 0

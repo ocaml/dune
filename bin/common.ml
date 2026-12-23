@@ -1,13 +1,10 @@
 open Stdune
 open Dune_config_file
 open Dune_scheduler
-module Console = Console
 module Profile = Dune_lang.Profile
 
 open struct
   open Dune_util
-  module Execution_env = Execution_env
-  module Log = Log
   module Report_error = Report_error
 end
 
@@ -360,22 +357,21 @@ module Options_implied_by_dash_p = struct
 
   let dash_p =
     let dash_p_implies = [ "--release"; "--pkg=disabled"; "--only-packages" ] in
-    Term.with_used_args
-      Arg.(
-        value
-        & alias_opt (fun s -> dash_p_implies @ [ s ])
-        & info
-            [ "p"; "for-release-of-packages" ]
-            ~docs
-            ~docv:"PACKAGES"
-            ~doc:
-              (Some
-                 (sprintf
-                    "Shorthand for $(b,%s PACKAGE). You must use this option in your \
-                     $(i,<package>.opam) files, in order to build only what's necessary \
-                     when your project contains multiple packages as well as getting \
-                     reproducible builds."
-                    (String.concat ~sep:" " dash_p_implies))))
+    Arg.(
+      value
+      & alias_opt (fun s -> dash_p_implies @ [ s ])
+      & info
+          [ "p"; "for-release-of-packages" ]
+          ~docs
+          ~docv:"PACKAGES"
+          ~doc:
+            (Some
+               (sprintf
+                  "Shorthand for $(b,%s PACKAGE). You must use this option in your \
+                   $(i,<package>.opam) files, in order to build only what's necessary \
+                   when your project contains multiple packages as well as getting \
+                   reproducible builds."
+                  (String.concat ~sep:" " dash_p_implies))))
   ;;
 
   let term =
@@ -1076,23 +1072,36 @@ type t =
   { builder : Builder.t
   ; root : Workspace_root.t
   ; build_loop : Dune_engine.Build_loop.t
-  ; rpc : [ `Allow of Dune_rpc_impl.Server.t Lazy.t | `Forbid_builds ]
-  ; action_runner : Dune_engine.Action_runner.t option Lazy.t
+  ; rpc :
+      [ `Allow of (Dune_rpc_impl.Server.t * Dune_engine.Action_runner.t option) Lazy.t
+      | `Forbid_builds
+      ]
   }
 
-let capture_outputs t = t.builder.capture_outputs
 let root t = t.root
 let build_loop t = t.build_loop
 let watch t = t.builder.watch
 let x t = t.builder.workspace_config.x
 let file_watcher t = t.builder.file_watcher
-let sandbox_actions t = t.builder.sandbox_actions
 let prefix_target t s = t.root.reach_from_root_prefix ^ s
 
 let rpc t =
   match t.rpc with
   | `Forbid_builds -> `Forbid_builds
-  | `Allow rpc -> `Allow (Lazy.force rpc)
+  | `Allow rpc -> `Allow (fst (Lazy.force rpc))
+;;
+
+let action_runner_requested t =
+  t.builder.allow_builds && (t.builder.action_runner || t.builder.sandbox_actions)
+;;
+
+let action_runner t =
+  if not (action_runner_requested t)
+  then None
+  else (
+    match t.rpc with
+    | `Forbid_builds -> None
+    | `Allow rpc -> snd (Lazy.force rpc))
 ;;
 
 let watch_exclusions t = t.builder.watch_exclusions
@@ -1118,20 +1127,9 @@ let normalize_path path =
   else path
 ;;
 
-let source_path t path =
-  if Filename.is_relative path
-  then Path.Source.of_string (prefix_target t path)
-  else (
-    let root = Path.External.cwd () |> normalize_path |> Path.external_ in
-    match Path.drop_prefix ~prefix:root (Path.of_string path) with
-    | Some path -> Path.Source.of_local path
-    | None ->
-      User_error.raise [ Pp.text "Path is not a descendant of the workspace root." ])
-;;
-
-let print_entering_message c =
+let print_entering_message ~no_print_directory =
   let cwd = Path.to_absolute_filename Path.root in
-  if cwd <> Fpath.initial_cwd && not c.builder.no_print_directory
+  if cwd <> Fpath.initial_cwd && not no_print_directory
   then (
     (* Editors such as Emacs parse the output of the build system and interpret
        filenames in error messages relative to where the build system was
@@ -1169,7 +1167,7 @@ let print_entering_message c =
     Console.set_directory dir)
 ;;
 
-let action_builder_of_rpc_request request =
+let action_builder_of_request request =
   let open Dune_engine.Action_builder.O in
   Dune_engine.Action_builder.of_memo (Memo.of_thunk Util.setup) >>= request
 ;;
@@ -1178,20 +1176,13 @@ let rpc_request_action
       ~(root : Workspace_root.t)
       (kind : Dune_rpc_impl.Server.build_request)
   =
-  action_builder_of_rpc_request (fun setup ->
+  action_builder_of_request (fun setup ->
     match kind with
     | Build targets ->
       let root = { root with to_cwd = []; reach_from_root_prefix = "" } in
       Target.interpret_targets root setup targets
     | Runtest test_paths ->
       Runtest_common.make_request ~scontexts:setup.scontexts ~to_cwd:[] ~test_paths)
-;;
-
-(* CR-someday rleshchinskiy: The split between `build` and `init` seems quite arbitrary,
-   we should probably refactor that at some point. *)
-let build (root : Workspace_root.t) (builder : Builder.t) =
-  let build_loop = Dune_engine.Build_loop.create () in
-  { builder; root; build_loop; rpc = `Forbid_builds; action_runner = lazy None }
 ;;
 
 let maybe_init_cache (cache_config : Dune_cache.Config.t) =
@@ -1216,19 +1207,6 @@ let maybe_init_cache (cache_config : Dune_cache.Config.t) =
        Disabled)
 ;;
 
-let action_runner_requested t =
-  t.builder.allow_builds && (t.builder.action_runner || t.builder.sandbox_actions)
-;;
-
-let action_runner t =
-  if action_runner_requested t
-  then (
-    match t.rpc with
-    | `Allow rpc -> ignore (Lazy.force rpc : Dune_rpc_impl.Server.t)
-    | `Forbid_builds -> Code_error.raise "action runners require the dune RPC server" []);
-  Lazy.force t.action_runner
-;;
-
 let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Builder.t) =
   (match builder.watch with
    | No ->
@@ -1236,11 +1214,10 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
      (* Don't queue watches for workspace reads in a one-shot process. *)
      ignore (Dune_engine.Fs_memo.init ~dune_file_watcher:None : Memo.Invalidation.t)
    | Yes _ -> Memo.set_incremental true);
-  let c = build root builder in
-  No_build.set c.builder.no_build;
-  if c.root.dir <> Filename.current_dir_name then Sys.chdir c.root.dir;
+  No_build.set builder.no_build;
+  if root.dir <> Filename.current_dir_name then Sys.chdir root.dir;
   Path.set_root (normalize_path (Path.External.cwd ()));
-  Path.Build.set_build_dir (Path.Outside_build_dir.of_string c.builder.build_dir);
+  Path.Build.set_build_dir (Path.Outside_build_dir.of_string builder.build_dir);
   let () =
     match builder.trace_file with
     | None -> Log.init No_log_file
@@ -1281,8 +1258,8 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
   in
   (* We need to print this before reading the workspace file, so that the editor
      can interpret errors in the workspace file. *)
-  print_entering_message c;
-  Workspace.Clflags.set c.builder.workspace_config;
+  print_entering_message ~no_print_directory:builder.no_print_directory;
+  Workspace.Clflags.set builder.workspace_config;
   let config =
     (* Here we make the assumption that this computation doesn't yield. *)
     Fiber.run (Memo.run (Workspace.workspace_config ())) ~iter:(fun () -> assert false)
@@ -1295,10 +1272,10 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
   Dune_config.init
     config
     ~watch:
-      (match c.builder.watch with
+      (match builder.watch with
        | No -> false
        | Yes _ -> true);
-  Dune_rules.Global.init ~capture_outputs:c.builder.capture_outputs;
+  Dune_rules.Global.init ~capture_outputs:builder.capture_outputs;
   let cache_config =
     match config.cache_enabled with
     | Disabled -> Dune_cache.Config.Disabled
@@ -1313,31 +1290,31 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
     [ "cache_enabled", Dune_config.Cache.Toggle.to_dyn config.cache_enabled ];
   Dune_cache.Shared.config := maybe_init_cache cache_config;
   Dune_rules.Main.init
-    ~sandbox_actions:c.builder.sandbox_actions
+    ~sandbox_actions:builder.sandbox_actions
     ~sandboxing_preference:config.sandboxing_preference
     ();
-  Only_packages.Clflags.set c.builder.only_packages;
-  Report_error.print_memo_stacks := c.builder.debug_dep_path;
-  Report_error.debug_memo_cycles := c.builder.debug_memo_cycles;
-  Clflags.report_errors_config := c.builder.report_errors_config;
-  Clflags.debug_package_logs := c.builder.debug_package_logs;
-  Clflags.wait_for_filesystem_clock := c.builder.wait_for_filesystem_clock;
-  Clflags.capture_outputs := c.builder.capture_outputs;
-  Clflags.diff_command := c.builder.diff_command;
-  Clflags.promote := c.builder.promote;
-  Clflags.force := c.builder.force;
-  Clflags.stop_on_first_error := c.builder.stop_on_first_error;
-  Clflags.store_orig_src_dir := c.builder.store_orig_src_dir;
-  Clflags.promote_install_files := c.builder.promote_install_files;
-  Clflags.always_show_command_line := c.builder.always_show_command_line;
-  Clflags.ignore_promoted_rules := c.builder.ignore_promoted_rules;
+  Only_packages.Clflags.set builder.only_packages;
+  Report_error.print_memo_stacks := builder.debug_dep_path;
+  Report_error.debug_memo_cycles := builder.debug_memo_cycles;
+  Clflags.report_errors_config := builder.report_errors_config;
+  Clflags.debug_package_logs := builder.debug_package_logs;
+  Clflags.wait_for_filesystem_clock := builder.wait_for_filesystem_clock;
+  Clflags.capture_outputs := builder.capture_outputs;
+  Clflags.diff_command := builder.diff_command;
+  Clflags.promote := builder.promote;
+  Clflags.force := builder.force;
+  Clflags.stop_on_first_error := builder.stop_on_first_error;
+  Clflags.store_orig_src_dir := builder.store_orig_src_dir;
+  Clflags.promote_install_files := builder.promote_install_files;
+  Clflags.always_show_command_line := builder.always_show_command_line;
+  Clflags.ignore_promoted_rules := builder.ignore_promoted_rules;
   Clflags.on_missing_dune_project_file
-  := if c.builder.require_dune_project_file then Error else Warn;
+  := if builder.require_dune_project_file then Error else Warn;
   (Clflags.can_go_in_shared_cache_default
    := match config.cache_enabled with
       | Disabled | Enabled_except_user_rules -> false
       | Enabled -> true);
-  (match c.builder.target_exec with
+  (match builder.target_exec with
    | None -> Clflags.target_exec := None
    | Some spec ->
      let toolchain, wrapper_cmd =
@@ -1356,10 +1333,10 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
   Log.info
     "Workspace root"
     [ "root", Dyn.string (Path.to_absolute_filename Path.root |> String.maybe_quoted) ];
-  Console.separate_messages c.builder.separate_error_messages;
+  Console.separate_messages builder.separate_error_messages;
   (* Setup hook for printing GC stats to a file *)
   at_exit (fun () ->
-    match c.builder.dump_gc_stats with
+    match builder.dump_gc_stats with
     | None -> ()
     | Some file ->
       Gc.full_major ();
@@ -1367,44 +1344,46 @@ let init_with_root_and_rpc ~(root : Workspace_root.t) ~rpc_build (builder : Buil
       let stat = Gc.stat () in
       let path = Path.external_ file in
       Dune_util.Gc.serialize ~path stat);
-  let where = lazy (Dune_rpc_impl.Where.default ()) in
-  let action_runner =
-    lazy
-      (if action_runner_requested c
-       then Some (Action_runner.create ~config ~sandbox_actions:c.builder.sandbox_actions)
-       else None)
-  in
+  let build_loop = Dune_engine.Build_loop.create () in
   let rpc =
-    if c.builder.allow_builds
+    if builder.allow_builds
     then
       `Allow
         (lazy
-          (let rpc_build =
-             lazy
-               (match rpc_build with
-                | `Disabled -> Dune_rpc_impl.Server.Disabled
-                | `Enabled ->
-                  Dune_rpc_impl.Server.Enabled
-                    { build_loop = c.build_loop; build_action = rpc_request_action ~root })
+          (let action_runner =
+             if builder.action_runner || builder.sandbox_actions
+             then
+               Some
+                 (Action_runner.create ~config ~sandbox_actions:builder.sandbox_actions)
+             else None
+           in
+           let rpc_build () =
+             match rpc_build with
+             | `Disabled -> Dune_rpc_impl.Server.Disabled
+             | `Enabled ->
+               Dune_rpc_impl.Server.Enabled
+                 { build_loop; build_action = rpc_request_action ~root }
            in
            let registry, build, required =
-             match c.builder.watch with
-             | Yes Passive -> `Add, Lazy.force rpc_build, true
-             | Yes Eager -> `Add, Lazy.force rpc_build, false
-             | No -> `Skip, Dune_rpc_impl.Server.Disabled, false
+             match builder.watch with
+             | Yes Passive -> `Watch, rpc_build (), true
+             | Yes Eager -> `Watch, rpc_build (), false
+             | No -> `Batch, Dune_rpc_impl.Server.Disabled, false
            in
-           Dune_rpc_impl.Server.create
-             ~registry
-             ~root:(Path.to_absolute_filename Path.root)
-             ~build
-             ~where:(Lazy.force where)
-             ~action_runner:(Lazy.force action_runner)
-             ~required
-             c.builder.watch))
+           let server =
+             Dune_rpc_impl.Server.create
+               ~registry
+               ~root:(Path.to_absolute_filename Path.root)
+               ~build
+               ~where:(Dune_rpc_impl.Where.default ())
+               ~action_runner
+               ~required
+               builder.watch
+           in
+           server, action_runner))
     else `Forbid_builds
   in
-  let c = { c with rpc; action_runner } in
-  c, config
+  { builder; root; build_loop; rpc }, config
 ;;
 
 let init_with_root ~root (builder : Builder.t) =
@@ -1484,22 +1463,17 @@ let command_alias ?orig_name cmd term name =
 
 let envs =
   Cmd.Env.
-    [ info
-        ~doc:
-          "If different than $(b,0), ANSI colors are supported and should be used when \
-           the program isn't piped. If equal to $(b,0), don't output ANSI color escape \
-           codes"
-        "CLICOLOR"
+    [ info ~doc:"If set and non-empty, prevents the addition of ANSI color." "NO_COLOR"
     ; info
-        ~doc:"If different than $(b,0), ANSI colors should be enabled no matter what."
-        "CLICOLOR_FORCE"
+        ~doc:
+          "If set and non-empty, forces the addition of ANSI color. Takes precedence \
+           over $(b,NO_COLOR)."
+        "FORCE_COLOR"
     ; info
         ~doc:"If set, determines the location of all the different caches used by dune."
         "DUNE_CACHE_ROOT"
     ]
 ;;
-
-let config_from_config_file = Options_implied_by_dash_p.config_term
 
 let context_arg ~doc =
   Arg.(

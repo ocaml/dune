@@ -41,11 +41,23 @@ let diagnostic_of_error : Build_system_error.t -> Dune_rpc.Diagnostic.t =
   in
   let related =
     List.map related ~f:(fun (related : User_message.t) ->
-      { Dune_rpc.Diagnostic.Related.message = Pp.concat related.paragraphs
+      { Dune_rpc.Diagnostic.Related.message = User_message.pp_body related
       ; loc = make_loc (Option.value_exn related.loc)
       })
   in
-  let message = User_message.pp_body message in
+  let message =
+    let message =
+      match message.context with
+      | None | Some "default" | Some ".sandbox" -> message
+      | Some context ->
+        { message with
+          paragraphs =
+            Pp.tag User_message.Style.Loc (Pp.textf "Context: %s" context)
+            :: message.paragraphs
+        }
+    in
+    User_message.pp_body message
+  in
   { Dune_rpc.Diagnostic.severity
   ; id
   ; targets = []

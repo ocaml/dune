@@ -212,7 +212,19 @@ let build_ppx_driver =
     and* linkages =
       let ctx = Super_context.context sctx in
       let+ ocaml = Context.ocaml ctx in
-      [ Exe.Linkage.native_or_custom ocaml ]
+      (* A library without native code would be left out of a native driver,
+         so link the driver in bytecode if any of them is bytecode only. *)
+      let byte_only =
+        match Resolve.peek driver_and_libs with
+        | Error () -> false
+        | Ok (_, libs) ->
+          List.exists libs ~f:(fun lib ->
+            not (Lib_info.modes (Lib.info lib)).ocaml.native)
+      in
+      [ (if byte_only
+         then Exe.Linkage.custom ocaml.version
+         else Exe.Linkage.native_or_custom ocaml)
+      ]
     and+ cctx =
       let obj_dir = Obj_dir.for_pp ~dir in
       let requires_compile = Resolve.map driver_and_libs ~f:snd in
@@ -332,12 +344,15 @@ let ppx_driver_and_flags_internal
       Action_builder.List.concat_map flags ~f:(Expander.expand ~mode:Many expander)
       |> Action_builder.map
            ~f:(List.map ~f:(Value.to_string ~dir:(Path.build @@ Expander.dir expander)))
-  and+ cookies =
-    let* libs = Resolve.Memo.read (Lib.closure libs ~linking:true ~for_) in
-    Action_builder.of_memo
-      (get_cookies ~loc ~lib_name ~expander ~compilation_mode ~dune_version libs)
+  and+ cookies, closed_libs =
+    let* closed_libs = Resolve.Memo.read (Lib.closure libs ~linking:true ~for_) in
+    let+ cookies =
+      Action_builder.of_memo
+        (get_cookies ~loc ~lib_name ~expander ~compilation_mode ~dune_version closed_libs)
+    in
+    cookies, closed_libs
   and+ ppx_driver_exe = Action_builder.of_memo @@ Ppx_exe.ppx_driver_exe context libs in
-  ppx_driver_exe, flags @ cookies
+  ppx_driver_exe, flags @ cookies, closed_libs
 ;;
 
 let resolve_pps scope pps = Resolve.Memo.read (Lib.DB.resolve_pps (Scope.libs scope) pps)
@@ -354,7 +369,7 @@ let ppx_driver_and_flags
   =
   let open Action_builder.O in
   let* libs = resolve_pps scope pps in
-  let+ exe, flags =
+  let* exe, flags, closed_libs =
     let dune_version = Scope.project scope |> Dune_project.dune_version in
     ppx_driver_and_flags_internal
       ctx
@@ -365,9 +380,9 @@ let ppx_driver_and_flags
       ~lib_name
       ~flags
       libs
-  and+ driver =
-    let* libs = Resolve.Memo.read (Lib.closure libs ~linking:true ~for_) in
-    Action_builder.of_memo (Driver.select libs ~loc:(User_file (loc, pps)))
+  in
+  let+ driver =
+    Action_builder.of_memo (Driver.select closed_libs ~loc:(User_file (loc, pps)))
     >>= Resolve.read
   in
   exe, driver, flags
@@ -377,15 +392,16 @@ let get_ppx_driver ctx ~for_ ~loc ~expander ~scope ~lib_name ~flags pps =
   let open Action_builder.O in
   let* libs = resolve_pps scope pps in
   let dune_version = Scope.project scope |> Dune_project.dune_version in
-  ppx_driver_and_flags_internal
-    ctx
-    ~for_
-    ~loc
-    ~expander
-    ~dune_version
-    ~lib_name
-    ~flags
-    libs
+  let+ exe, flags, _closed_libs =
+    ppx_driver_and_flags_internal
+      ctx
+      ~for_
+      ~loc
+      ~expander
+      ~dune_version
+      ~lib_name
+      ~flags
+      libs
+  in
+  exe, flags
 ;;
-
-let ppx_exe ctx ~scope pp = Ppx_exe.get_ppx_exe ctx ~scope [ Loc.none, pp ]

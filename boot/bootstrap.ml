@@ -29,6 +29,13 @@ let pps = "boot/pps"
 let main = "boot/duneboot"
 let modules = pps :: [ "boot/types"; "boot/libs"; "src/ocaml/compiler_gc" ]
 let duneboot = ".duneboot"
+let temp_files = ref []
+
+let open_temp_file prefix suffix =
+  let fn, out = Filename.open_temp_file prefix suffix in
+  temp_files := fn :: !temp_files;
+  fn, out
+;;
 
 let () =
   at_exit (fun () ->
@@ -41,15 +48,9 @@ let () =
   if not keep_generated_files
   then
     at_exit (fun () ->
-      (try Sys.remove "boot/pps.ml" with
-       | Sys_error _ -> ());
-      Array.iter (Sys.readdir ".") ~f:(fun fn ->
-        if
-          String.length fn >= String.length duneboot
-          && String.sub fn ~pos:0 ~len:(String.length duneboot) = duneboot
-        then (
-          try Sys.remove fn with
-          | Sys_error _ -> ())))
+      List.iter ("boot/pps.ml" :: !temp_files) ~f:(fun fn ->
+        try Sys.remove fn with
+        | Sys_error _ -> ()))
 ;;
 
 let runf fmt =
@@ -93,7 +94,7 @@ let secondary_error () =
    directly because ocamlfind does not support the [ocaml] toplevel as a
    subcommand — it only wraps compiler tools like [ocamlc] and [ocamlopt]. *)
 let find_secondary_bin_dir () =
-  let output_fn, out = Filename.open_temp_file "duneboot" "ocamlfind-output" in
+  let output_fn, out = open_temp_file "duneboot" "ocamlfind-output" in
   let n =
     runf
       "ocamlfind -toolchain secondary query ocaml -format \"%%d\" >%s 2>/dev/null"
@@ -129,7 +130,7 @@ let () =
   in
   exit_if_non_zero (runf "%s -ml -q -o %s %s" ocamllex (pps ^ ".ml") (pps ^ ".mll"));
   let script =
-    let fname, out = Filename.open_temp_file duneboot "main" in
+    let fname, out = open_temp_file duneboot "main" in
     script out;
     close_out out;
     fname

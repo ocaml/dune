@@ -89,17 +89,11 @@ module Package_universe = struct
       Context_name.default
   ;;
 
-  let lock_dir_path t =
-    match t with
-    | Dependencies ctx -> Lock_dir.get_path ctx
+  let lock_dir_with_path = function
+    | Dependencies ctx -> Lock_dir.get_with_path ctx >>| User_error.ok_exn
     | Tool name ->
-      Lock_dir.tool_external_lock_dir name |> Path.external_ |> Option.some |> Memo.return
-  ;;
-
-  let lock_dir t =
-    match t with
-    | Dependencies ctx -> Lock_dir.get_exn ctx
-    | Tool name -> Lock_dir.of_tool name
+      let+ lock_dir = Lock_dir.of_tool name in
+      Path.external_ (Lock_dir.tool_external_lock_dir name), lock_dir
   ;;
 end
 
@@ -732,8 +726,6 @@ module Action_expander = struct
   end
 
   module Substitute = struct
-    include Substs.Make (Memo)
-
     module Spec = struct
       type ('src, 'dst) t =
         { (* XXX it's not good to serialize the substitution map like this. We're
@@ -753,33 +745,15 @@ module Action_expander = struct
         }
 
       let name = "substitute"
-      let version = 4
+      let version = 5
       let runs_process = false
       let can_run_in_action_runner = false
       let bimap t f g = { t with src = f t.src; dst = g t.dst }
       let is_useful_to_memoize = true
 
-      let variable_value_repr =
-        Repr.variant
-          "pkg-variable-value"
-          [ Repr.case "B" Bool.repr ~proj:(function
-              | Variable.B x -> Some x
-              | _ -> None)
-          ; Repr.case "S" String.repr ~proj:(function
-              | Variable.S x -> Some x
-              | _ -> None)
-          ; Repr.case
-              "L"
-              Repr.(list String.repr)
-              ~proj:(function
-                | Variable.L x -> Some x
-                | _ -> None)
-          ]
-      ;;
-
       let variable_map_repr =
         Repr.view
-          Repr.(list (pair Package_variable_name.repr variable_value_repr))
+          Repr.(list (pair Package_variable_name.repr Variable.value_repr))
           ~to_:Package_variable_name.Map.to_list
       ;;
 
@@ -843,7 +817,7 @@ module Action_expander = struct
                  | xs -> Variable.L xs)))
           >>| Option.some
         in
-        subst env expander.paths.name ~src ~dst |> Memo.run
+        Substs.subst env expander.paths.name ~src ~dst |> Memo.run
       ;;
     end
 
@@ -1174,6 +1148,9 @@ module DB = struct
   type t =
     { id : Id.t
     ; pkg_table : Pkg_table.t
+    ; lock_dir_path : Path.t
+    ; uses_versioned_paths : bool
+    ; platform : Dune_pkg.Solver_env.Variables.t
     }
 
   let equal x y = Id.equal x.id y.id
@@ -1196,7 +1173,7 @@ module DB = struct
                     "invalid context"
                     [ "context", Context_name.to_dyn ctx ])
            in
-           let+ lock_dir = Package_universe.lock_dir universe
+           let+ lock_dir_path, lock_dir = Package_universe.lock_dir_with_path universe
            and+ platform = Lock_dir.Sys_vars.solver_env in
            let pkg_table =
              Pkg_table.of_lock_dir
@@ -1204,7 +1181,8 @@ module DB = struct
                ~platform
                ~system_provided:default_system_provided
            in
-           { id = Id.gen (); pkg_table })
+           let uses_versioned_paths = Dune_pkg.Lock_dir.uses_versioned_paths lock_dir in
+           { id = Id.gen (); pkg_table; lock_dir_path; uses_versioned_paths; platform })
     in
     fun universe -> Memo.exec memo universe
   ;;
@@ -1251,7 +1229,8 @@ end = struct
   ;;
 
   let resolve_impl { Input.db; package; universe = package_universe } =
-    match Package.Name.Map.find db.pkg_table package with
+    let { DB.pkg_table; lock_dir_path; uses_versioned_paths; platform; _ } = db in
+    match Package.Name.Map.find pkg_table package with
     | None -> Memo.return None
     | Some
         { pkg =
@@ -1266,20 +1245,15 @@ end = struct
         ; deps
         ; has_dune_dep
         } ->
-      let* platform = Lock_dir.Sys_vars.solver_env in
       let choose_for_current_platform field =
         Dune_pkg.Lock_dir.Conditional_choice.choose_for_platform field ~platform
       in
       let* depends =
         Memo.parallel_map deps ~f:(fun { DB.Pkg_table.dep_pkg; dep_loc } ->
           resolve db dep_loc dep_pkg.info.name package_universe)
-      and+ files_dir =
-        let+ lock_dir_path =
-          Package_universe.lock_dir_path package_universe >>| Option.value_exn
-        and+ lock_dir = Package_universe.lock_dir package_universe in
-        let version =
-          Option.some_if (Dune_pkg.Lock_dir.uses_versioned_paths lock_dir) info.version
-        in
+      in
+      let files_dir =
+        let version = Option.some_if uses_versioned_paths info.version in
         Dune_pkg.Lock_dir.Pkg.files_dir info.name version ~lock_dir:lock_dir_path
       in
       let id = Pkg.Id.gen () in
@@ -1666,18 +1640,10 @@ module Install_action = struct
                 Install.Entry.Expanded.load_install_file install_file (fun local ->
                   Path.append_local dir local)
               in
-              let by_src =
-                List.rev_map install_entries ~f:(fun (entry : _ Install.Entry.t) ->
-                  entry.src, entry)
-                |> Path.Map.of_list_multi
-              in
               let+ install_entries =
-                Path.Map.to_list_map by_src ~f:(fun src entries ->
-                  List.map entries ~f:(fun entry -> src, entry))
-                |> List.concat
-                |> Fiber.parallel_map ~f:(fun (src, entry) ->
+                Fiber.parallel_map install_entries ~f:(fun (entry : _ Install.Entry.t) ->
                   Async.async (fun () ->
-                    install_entry ~src ~install_file ~target_dir entry))
+                    install_entry ~src:entry.src ~install_file ~target_dir entry))
                 >>| List.filter_opt
               in
               List.rev_map install_entries ~f:(fun (section, file) ->
@@ -2001,7 +1967,7 @@ let dune_dep =
 
 let build_rule context_name ~source_deps (pkg : Pkg.t) =
   let+ build_action =
-    let+ copy_action, build_action, install_action =
+    let+ copy_action, build_action, install_action, install_action_kind =
       let+ copy_action =
         let+ copy_action =
           let+ () = Memo.return () in
@@ -2052,9 +2018,9 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
         match Action_expander.build_command context_name pkg with
         | None -> Memo.return []
         | Some build_command -> build_command >>| List.singleton
-      and+ install_action =
+      and+ install_action, install_action_kind =
         match Action_expander.install_command context_name pkg with
-        | None -> Memo.return []
+        | None -> Memo.return ([], `No_install_action)
         | Some install_action ->
           let+ install_action = install_action in
           let mkdir_install_dirs =
@@ -2066,16 +2032,12 @@ let build_rule context_name ~source_deps (pkg : Pkg.t) =
             |> Action.Full.make
             |> Action_builder.With_targets.return
           in
-          [ mkdir_install_dirs; install_action ]
+          [ mkdir_install_dirs; install_action ], `Has_install_action
       in
-      copy_action, build_action, install_action
+      copy_action, build_action, install_action, install_action_kind
     in
     let install_file_action =
-      Install_action.action
-        pkg.write_paths
-        (match Action_expander.install_command context_name pkg with
-         | None -> `No_install_action
-         | Some _ -> `Has_install_action)
+      Install_action.action pkg.write_paths install_action_kind
       |> Action.Full.make
       |> Action_builder.return
       |> Action_builder.with_no_targets
@@ -2523,3 +2485,7 @@ let all_filtered_depexts context =
   >>| List.concat
   >>| List.sort_uniq ~compare:String.compare
 ;;
+
+module For_tests = struct
+  let scan_contents = scan_contents
+end

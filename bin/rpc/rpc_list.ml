@@ -23,12 +23,7 @@ let term =
   @@ fun () ->
   let open Fiber.O in
   let+ { Dune_rpc_impl.Decl.List_methods.requests; notifications } =
-    Rpc_common.fire_request
-      ~name:"list_cmd"
-      ~wait
-      builder
-      Dune_rpc_impl.Decl.list_methods
-      ()
+    Rpc_common.fire_request ~name:"list_cmd" ~wait Dune_rpc_impl.Decl.list_methods ()
   in
   Console.print (format_section "Requests" requests);
   Console.print (format_section "Notifications" notifications)

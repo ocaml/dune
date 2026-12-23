@@ -144,10 +144,12 @@ static void dune_fsevents_callback(const FSEventStreamRef streamRef,
                                    CFArrayRef eventPaths,
                                    const FSEventStreamEventFlags eventFlags[],
                                    const FSEventStreamEventId eventIds[]) {
+  (void)streamRef;
+  (void)eventIds;
   set_register_thread();
   caml_acquire_runtime_system();
   CAMLparam0();
-  CAMLlocal5(v_events_xs, v_events_x, v_flags, v_id, v_event);
+  CAMLlocal4(v_events_xs, v_events_x, v_flags, v_event);
   CAMLlocal2(v_path, v_res);
   v_events_xs = Val_emptylist;
 
@@ -178,12 +180,10 @@ static void dune_fsevents_callback(const FSEventStreamRef streamRef,
                            0, 0, (UInt8 *)p, byte_len, NULL);
     assert(res == len);
 
-    v_id = caml_copy_int64(eventIds[i]);
     v_flags = caml_copy_int32(flags);
-    v_event = caml_alloc(3, 0);
+    v_event = caml_alloc(2, 0);
     Store_field(v_event, 0, v_path);
-    Store_field(v_event, 1, v_id);
-    Store_field(v_event, 2, v_flags);
+    Store_field(v_event, 1, v_flags);
 
     v_events_x = caml_alloc(2, 0);
     Store_field(v_events_x, 0, v_event);
@@ -324,24 +324,6 @@ CAMLprim value dune_fsevents_stop(value v_t) {
   pthread_mutex_unlock(&dq->dq_lock);
   caml_acquire_runtime_system();
   t->dq = NULL;
-  CAMLreturn(Val_unit);
-}
-
-CAMLprim value dune_fsevents_flush_async(value v_t) {
-  CAMLparam1(v_t);
-  dune_fsevents_t *t = Fsevents_val(v_t);
-  CAMLlocal1(v_event);
-  uint64_t id = FSEventStreamFlushAsync(t->stream);
-  v_event = caml_copy_int64(id);
-  CAMLreturn(v_event);
-}
-
-CAMLprim value dune_fsevents_flush_sync(value v_t) {
-  CAMLparam1(v_t);
-  dune_fsevents_t *t = Fsevents_val(v_t);
-  caml_release_runtime_system();
-  FSEventStreamFlushSync(t->stream);
-  caml_acquire_runtime_system();
   CAMLreturn(Val_unit);
 }
 
@@ -526,10 +508,6 @@ CAMLprim value dune_fsevents_set_exclusion_paths(value v_t, value v_paths) {
   (void)v_paths;
   caml_failwith(unavailable_message);
 }
-CAMLprim value dune_fsevents_flush_async(value v_t) {
-  (void)v_t;
-  caml_failwith(unavailable_message);
-}
 CAMLprim value dune_fsevents_kind(value v_flags) {
   (void)v_flags;
   caml_failwith(unavailable_message);
@@ -544,11 +522,6 @@ CAMLprim value dune_fsevents_flag_examples(value v_unit) {
 }
 CAMLprim value dune_fsevents_raw(value v_flags) {
   (void)v_flags;
-  caml_failwith(unavailable_message);
-}
-
-CAMLprim value dune_fsevents_flush_sync(value v_t) {
-  (void)v_t;
   caml_failwith(unavailable_message);
 }
 

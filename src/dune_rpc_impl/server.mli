@@ -33,7 +33,7 @@ end
  Socket creation errors are ignored and the server disabled unless
  [required]. *)
 val create
-  :  registry:[ `Add | `Skip ]
+  :  registry:[ `Watch | `Batch | `Skip ]
   -> root:string
   -> build:build
   -> where:Dune_rpc.Where.t
@@ -44,3 +44,7 @@ val create
 
 val run : t -> unit Fiber.t
 val stop : t -> unit Fiber.t
+
+module For_tests : sig
+  val read_job_output : Dune_rpc.Job_output.Request.t -> Dune_rpc.Job_output.t option
+end

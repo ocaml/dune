@@ -16,8 +16,8 @@ module Request_id = Stdune.Id.Make ()
 type t =
   { name : Action_runner_name.t
   ; mutable status : status
+  ; mutable started : bool
   ; pid : Pid.t
-  ; pool : Fiber.Pool.t
   ; connection : Root.Rpc.Csexp_rpc.Session.t
   }
 
@@ -38,7 +38,6 @@ let disconnect t =
     t.status <- Closed;
     Dune_trace.emit Action (fun () ->
       Dune_trace.Event.Action.Runner.runner_event ~name:t.name Disconnected);
-    let* () = Fiber.Pool.close t.pool in
     (match ready with
      | None -> Fiber.return ()
      | Some ready -> Fiber.Ivar.fill ready ())
@@ -70,8 +69,7 @@ let ensure_ready t =
   ()
 ;;
 
-let send_request ~request ~payload t =
-  let* (Session session) = await_initialized t in
+let send_request_with_session ~request ~payload t (Session session) =
   Fiber.collect_errors (fun () ->
     let id =
       Dune_rpc.Id.make (Sexp.Atom (Int.to_string (Request_id.to_int (Request_id.gen ()))))
@@ -89,6 +87,11 @@ let send_request ~request ~payload t =
   | Error exns -> Fiber.reraise_all exns
 ;;
 
+let send_request ~request ~payload t =
+  let* session = await_initialized t in
+  send_request_with_session ~request ~payload t session
+;;
+
 let cancel_build t ~run_id =
   let payload = { Request.Cancel_build.run_id } in
   Dune_trace.emit Action (fun () ->
@@ -97,7 +100,6 @@ let cancel_build t ~run_id =
 ;;
 
 let finish_build t ~run_id =
-  let* () = ensure_ready t in
   let payload = { Request.Finish_build.run_id } in
   send_request ~request:Decl.finish_build ~payload t
 ;;
@@ -109,11 +111,11 @@ let complete_build t ~run_id ~cancellation =
 ;;
 
 let exec_process_uncancelled t ~run_id process =
-  let* () = ensure_ready t in
+  let* session = await_initialized t in
   Dune_trace.emit Action (fun () ->
     Dune_trace.Event.Action.Runner.runner_event ~name:t.name Request_sent);
   (let payload = { Request.Exec.run_id; process } in
-   send_request ~request:Decl.exec ~payload t)
+   send_request_with_session ~request:Decl.exec ~payload t session)
   >>| function
   | Cancelled -> raise (Memo.Non_reproducible Scheduler.Run.Build_cancelled)
   | Completed response ->
@@ -144,28 +146,18 @@ let invalid_request message =
   raise (Dune_rpc.Response.Error.E error)
 ;;
 
-let ready t session ({ Request.Ready.name } : Request.Ready.t) =
-  match t with
-  | None -> invalid_request "unexpected action runner"
-  | Some worker when not (Action_runner_name.equal name worker.name) ->
-    invalid_request "unexpected action runner"
-  | Some worker ->
-    (match worker.status with
-     | Closed -> invalid_request "disconnected earlier"
-     | Initialized _ -> invalid_request "already signalled readiness to the server"
-     | Starting { ready } ->
-       worker.status <- Initialized (Session session);
-       Dune_trace.emit Action (fun () ->
-         Dune_trace.Event.Action.Runner.runner_event ~name:worker.name Connected);
-       let* () =
-         Fiber.Pool.task worker.pool ~f:(fun () ->
-           let* () = Server.Session.closed session in
-           disconnect worker)
-       in
-       (* An action runner may only connect once, so there's no need to wait
-          for tasks here *)
-       let* () = Fiber.Pool.close worker.pool in
-       Fiber.Ivar.fill ready ())
+let ready worker session ({ Request.Ready.name } : Request.Ready.t) =
+  if not (Action_runner_name.equal name worker.name)
+  then invalid_request "unexpected action runner"
+  else (
+    match worker.status with
+    | Closed -> invalid_request "disconnected earlier"
+    | Initialized _ -> invalid_request "already signalled readiness to the server"
+    | Starting { ready } ->
+      worker.status <- Initialized (Session session);
+      Dune_trace.emit Action (fun () ->
+        Dune_trace.Event.Action.Runner.runner_event ~name:worker.name Connected);
+      Fiber.Ivar.fill ready ())
 ;;
 
 let implement_handler t (handler : _ Root.Rpc.Server.Handler.t) =
@@ -176,17 +168,30 @@ let implement_handler t (handler : _ Root.Rpc.Server.Handler.t) =
 ;;
 
 let run t =
+  if t.started
+  then
+    Code_error.raise
+      "Action_runner.run called more than once"
+      [ "name", Dyn.string (Action_runner_name.to_string t.name) ];
+  (match t.status with
+   | Closed ->
+     Code_error.raise
+       "Action_runner.run called after close"
+       [ "name", Dyn.string (Action_runner_name.to_string t.name) ]
+   | Starting _ | Initialized _ -> ());
+  t.started <- true;
   let serve_session () =
     let handler =
       let on_init _ (_ : Dune_rpc.Initialize.Request.t) = Fiber.return () in
       let rpc = Server.Handler.create ~on_init () in
-      implement_handler (Some t) rpc;
+      implement_handler t rpc;
       Server.make rpc
     in
     Server.serve (Fiber.Stream.In.of_list [ t.connection ]) handler
   in
-  let+ () = Fiber.Pool.run t.pool
-  and+ () = serve_session ()
+  let+ () =
+    let* () = serve_session () in
+    disconnect t
   and+ () =
     let* (_status : Proc.Process_info.t) =
       Scheduler.wait_for_process t.pid ~is_process_group_leader:false
@@ -202,7 +207,7 @@ let stop t =
     | Starting _ | Closed -> Root.Rpc.Csexp_rpc.Session.close t.connection
     | Initialized (Session session) -> Server.Session.close session
   in
-  Fiber.Pool.close t.pool
+  disconnect t
 ;;
 
 let create name pid ~connection_fd =
@@ -212,8 +217,8 @@ let create name pid ~connection_fd =
   let connection = Root.Rpc.Csexp_rpc.Session.of_fd connection_fd in
   { name
   ; status = Starting { ready = Fiber.Ivar.create () }
+  ; started = false
   ; pid
-  ; pool = Fiber.Pool.create ()
   ; connection
   }
 ;;

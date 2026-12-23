@@ -34,8 +34,8 @@ let start =
     Arg.(value & opt (some fd) None (Arg.info [ "trace-fd" ] ~docv:"FD" ~doc:None))
   in
   let builder = Common.Builder.forbid_builds builder in
-  let common, config = Common.init builder in
-  Scheduler_setup.go_without_rpc_server ~common ~config (fun () ->
+  let _common, config = Common.init builder in
+  Scheduler_setup.no_build_no_rpc ~config (fun () ->
     Action_runner.start_worker ~name ~rpc_fd ~trace_fd)
 ;;
 

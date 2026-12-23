@@ -2,7 +2,6 @@ include Stdune
 include Dune_vcs
 include Dune_util
 include Dune_config_file
-module Console = Console
 
 include struct
   open Dune_engine
@@ -15,8 +14,6 @@ include struct
 end
 
 module Compound_user_error = Dune_rpc.Private.Compound_user_error
-
-let phys_equal x y = x == y
 
 include struct
   open Dune_digest

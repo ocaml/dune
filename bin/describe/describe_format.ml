@@ -12,14 +12,10 @@ let arg =
 ;;
 
 let print_as_sexp dyn =
-  let rec dune_lang_of_sexp : Sexp.t -> Dune_lang.t = function
-    | Atom s -> Dune_lang.atom_or_quoted_string s
-    | List l -> List (List.map l ~f:dune_lang_of_sexp)
-  in
   let cst =
     dyn
     |> Sexp.of_dyn
-    |> dune_lang_of_sexp
+    |> Util.dune_lang_of_sexp
     |> Dune_lang.Ast.add_loc ~loc:Loc.none
     |> Dune_lang.Cst.concrete
   in

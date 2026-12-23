@@ -133,7 +133,7 @@ directories still use unconditional selectors.
   >          | select(startswith("_build/_private/default/.packages/"))]
   >         | length),
   >      layout_groups: ($groups | length),
-  >      unconditional_groups: all($groups[]; .predicate == ["or", []])}'
+  >      unconditional_groups: all($groups[]; .predicate == ["and"])}'
   {
     "layout_files": 3,
     "layout_groups": 1,

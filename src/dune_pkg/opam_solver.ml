@@ -598,7 +598,7 @@ module Solver = struct
 
       let rejects role context =
         match role with
-        | Virtual _ -> Fiber.return ([], [])
+        | Virtual _ -> Fiber.return []
         | Real (name, platform) ->
           let pre_rejections =
             Context.pre_rejections context ~platform name
@@ -613,9 +613,7 @@ module Solver = struct
                 let pkg = OpamPackage.create name priority.version in
                 Some (Reject pkg, reason))
           in
-          let rejects = pre_rejections @ rejects in
-          let notes = [] in
-          rejects, notes
+          pre_rejections @ rejects
       ;;
 
       module Map = Map.Make (T)
@@ -1350,7 +1348,6 @@ module Solver = struct
       type t =
         | UserRequested of Input.Restriction.t
         | Restricts of Input.Role.t * Input.Impl.t * Input.Restriction.t list
-        | Feed_problem of string
 
       let pp = function
         | UserRequested r -> Pp.paragraphf "User requested %s" (format_restrictions [ r ])
@@ -1362,7 +1359,6 @@ module Solver = struct
              ++ Input.pp_version impl
              ++ Pp.text " requires "
              ++ Pp.paragraph (format_restrictions r))
-        | Feed_problem msg -> Pp.text msg
       ;;
     end
 
@@ -1375,7 +1371,6 @@ module Solver = struct
         | `FailsRestriction of Input.Restriction.t
         | `DepFailsRestriction of Input.dependency * Input.Restriction.t
         | `ClassConflict of Input.Role.t * OpamPackage.Name.t
-        | `ConflictsRole of Input.Role.t
         | `Cross_platform_version_conflict of Input.Role.t * Input.impl
         | `DiagnosticsFailure of User_message.Style.t Pp.t
         ]
@@ -1404,17 +1399,16 @@ module Solver = struct
          @param diagnostics can be used to produce diagnostics as a last resort. *)
       let create
             ~role
-            (candidates, orig_bad, feed_problems)
+            (candidates, orig_bad)
             (diagnostics : _ Pp.t Lazy.t)
             (selected_impl : Input.impl option)
         =
-        let notes = List.map ~f:(fun x -> Note.Feed_problem x) feed_problems in
         { role
         ; orig_good = candidates
         ; orig_bad
         ; good = candidates
         ; bad = List.map ~f:(fun (impl, reason) -> impl, `Model_rejection reason) orig_bad
-        ; notes
+        ; notes = []
         ; diagnostics
         ; selected_impl
         }
@@ -1524,8 +1518,6 @@ module Solver = struct
           Pp.hovbox
             (Pp.textf "In same conflict class (%s) as " (OpamPackage.Name.to_string cl)
              ++ Input.Role.pp other_role)
-        | `ConflictsRole other_role ->
-          Pp.hovbox (Pp.text "Conflicts with " ++ Input.Role.pp other_role)
         | `Cross_platform_version_conflict (other_role, other_impl) ->
           let platform =
             match Input.Role.platform other_role with
@@ -1769,12 +1761,8 @@ module Solver = struct
           let impl = if sel.impl = Input.Dummy then None else Some sel.impl in
           (* CR-someday rgrinberg: Are we recomputing things here? *)
           let* impl_candidates = Input.implementations role context in
-          let+ rejects, feed_problems = Input.Role.rejects role context in
-          Component.create
-            ~role
-            (impl_candidates, rejects, feed_problems)
-            diagnostics
-            impl
+          let+ rejects = Input.Role.rejects role context in
+          Component.create ~role (impl_candidates, rejects) diagnostics impl
         in
         Input.Role.Map.to_list impls
         |> Fiber.parallel_map ~f:(fun (k, v) ->
@@ -2110,7 +2098,7 @@ let reject_unreachable_packages =
         pkgs_by_name
         local_packages
         ~lock_dir:(fun (pkg : Lock_dir.Pkg.t) -> pkg.info.version)
-        ~local:(fun (pkg : Local_package.For_solver.t) -> pkg.version)
+        ~local:(fun (pkg : Local_package.t) -> pkg.version)
     in
     let pkgs_by_name =
       merge_packages
@@ -2122,7 +2110,7 @@ let reject_unreachable_packages =
             ~platform:(Solver_env.variables solver_env)
           |> Option.value ~default:[]
           |> List.map ~f:(fun (depend : Lock_dir.Dependency.t) -> depend.name))
-        ~local:(fun (pkg : Local_package.For_solver.t) ->
+        ~local:(fun (pkg : Local_package.t) ->
           match
             Lock_pkg.local_package_dependencies_with_depopts
               pkg
@@ -2207,28 +2195,25 @@ let resolve_url (file_url : OpamFile.URL.t) =
   let+ url : OpamUrl.t =
     match url.backend with
     | `git ->
-      let loc = Loc.none in
-      let+ mount = Mount.of_opam_url loc url in
-      (match Mount.backend mount with
-       | Path path ->
-         Code_error.raise
-           "Attempted to resolve git URL but loading it resolved to a local path"
-           [ "url", OpamUrl.to_dyn url; "path", Path.to_dyn path ]
-       | Git at_rev ->
-         let resolved_hash = at_rev |> Rev_store.At_rev.rev |> Rev_store.Object.to_hex in
-         (match !Clflags.display, url.hash with
-          | Short, Some old_hash ->
-            (match String.equal resolved_hash old_hash with
-             | true -> ()
-             | false ->
-               User_warning.emit
-                 [ Pp.textf
-                     "Locking repository URL %s to commit %s"
-                     (OpamUrl.to_string url)
-                     resolved_hash
-                 ])
-          | _ -> ());
-         { url with hash = Some resolved_hash })
+      let* rev_store = Rev_store.get in
+      let+ at_rev =
+        OpamUrl.resolve_and_fetch_revision url ~loc:Loc.none rev_store
+        >>| User_error.ok_exn
+      in
+      let resolved_hash = at_rev |> Rev_store.At_rev.rev |> Rev_store.Object.to_hex in
+      (match !Clflags.display, url.hash with
+       | Short, Some old_hash ->
+         (match String.equal resolved_hash old_hash with
+          | true -> ()
+          | false ->
+            User_warning.emit
+              [ Pp.textf
+                  "Locking repository URL %s to commit %s"
+                  (OpamUrl.to_string url)
+                  resolved_hash
+              ])
+       | _ -> ());
+      { url with hash = Some resolved_hash }
     | _ -> Fiber.return url
   in
   OpamFile.URL.with_url url file_url
@@ -2318,7 +2303,7 @@ let solve_lock_dir
          let local_packages' =
            lazy
              (Package_name.Map.map local_packages ~f:(fun local ->
-                let opam_file = Local_package.For_solver.to_opam_file local in
+                let opam_file = Local_package.to_opam_file local in
                 let version =
                   Option.value
                     opam_file.version

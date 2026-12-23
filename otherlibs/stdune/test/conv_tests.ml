@@ -212,3 +212,59 @@ let%expect_test "Pid.conv validates positive pids" =
     -1 -> Parse_error { message = "pid must be positive"; payload = [ ("pid", "-1") ] }
     |}]
 ;;
+
+let%expect_test "records exceeding small field threshold round-trip and report errors" =
+  let fields =
+    let open Conv in
+    let f n = field (Printf.sprintf "f%02d" n) (required int) in
+    let g4 a b c d = four (f a) (f b) (f c) (f d) in
+    five (g4 1 2 3 4) (g4 5 6 7 8) (g4 9 10 11 12) (g4 13 14 15 16) (f 17)
+  in
+  let conv = Conv.record fields in
+  let value = (1, 2, 3, 4), (5, 6, 7, 8), (9, 10, 11, 12), (13, 14, 15, 16), 17 in
+  let sexp = Conv.to_sexp conv value in
+  Printf.printf "round trip: %b\n" (Poly.equal (Conv.of_sexp conv sexp) (Ok value));
+  let entries =
+    match sexp with
+    | Sexp.List xs -> xs
+    | Atom _ -> assert false
+  in
+  let show_err res =
+    match res with
+    | Ok _ -> "Ok"
+    | Error err -> Dyn.to_string (Conv.dyn_of_error err)
+  in
+  Printf.printf
+    "extra: %s\n"
+    (show_err
+       (Conv.of_sexp conv (Sexp.List (Sexp.List [ Atom "zzz"; Atom "0" ] :: entries))));
+  Printf.printf
+    "dup: %s\n"
+    (show_err (Conv.of_sexp conv (Sexp.List (List.hd entries :: entries))));
+  Printf.printf
+    "missing: %s\n"
+    (show_err
+       (Conv.of_sexp
+          conv
+          (Sexp.List (Sexp.List [ Atom "zzz"; Atom "0" ] :: List.tl entries))));
+  Printf.printf
+    "malformed: %s\n"
+    (show_err (Conv.of_sexp conv (Sexp.List (entries @ [ Sexp.Atom "bad" ]))));
+  Printf.printf
+    "dup+malformed: %s\n"
+    (show_err
+       (Conv.of_sexp
+          conv
+          (Sexp.List ((List.hd entries :: entries) @ [ Sexp.Atom "bad" ]))));
+  [%expect
+    {|
+    round trip: true
+    extra: { message = "unexpected fields"
+    ; payload = [ ("unparsed", [ [ "zzz"; "0" ] ]) ]
+    }
+    dup: { message = "duplicate fields"; payload = [ ("field", "f01") ] }
+    missing: { message = "missing required field"; payload = [ ("name", "f01") ] }
+    malformed: { message = "unable to read field"; payload = [] }
+    dup+malformed: { message = "unable to read field"; payload = [] }
+    |}]
+;;

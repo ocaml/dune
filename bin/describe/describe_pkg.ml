@@ -28,11 +28,8 @@ module Show_lock = struct
   ;;
 
   let term =
-    let+ builder = Common.Builder.term
-    and+ lock_dir_arg = Pkg.Pkg_common.Lock_dirs_arg.term in
-    let builder = Common.Builder.forbid_builds builder in
-    let common, config = Common.init builder in
-    Scheduler_setup.go_with_rpc_server ~common ~config @@ print_lock lock_dir_arg
+    let+ config, lock_dir_arg = Pkg.Pkg_common.Lock_dirs_arg.term in
+    Scheduler_setup.no_build_no_rpc ~config @@ print_lock lock_dir_arg
   ;;
 
   let command =
@@ -46,13 +43,10 @@ module Dependency_hash = struct
   let print_local_packages_hash () =
     let open Fiber.O in
     let+ local_packages =
-      Pkg.Pkg_common.find_local_packages
-      |> Memo.run
-      >>| Package_name.Map.values
-      >>| List.map ~f:Local_package.for_solver
+      Pkg.Pkg_common.find_local_packages |> Memo.run >>| Package_name.Map.values
     in
     let hash =
-      Local_package.For_solver.non_local_dependencies local_packages
+      Local_package.non_local_dependencies local_packages
       |> Local_package.Dependency_hash.of_dependency_formula
     in
     match hash with
@@ -64,8 +58,8 @@ module Dependency_hash = struct
   let term =
     let+ builder = Common.Builder.term in
     let builder = Common.Builder.forbid_builds builder in
-    let common, config = Common.init builder in
-    Scheduler_setup.go_with_rpc_server ~common ~config print_local_packages_hash
+    let _common, config = Common.init builder in
+    Scheduler_setup.no_build_no_rpc ~config print_local_packages_hash
   ;;
 
   let info =
@@ -121,16 +115,19 @@ module List_locked_dependencies = struct
     |> Pp.vbox
   ;;
 
-  let enumerate_lock_dirs_by_path workspace ~lock_dirs =
-    let lock_dirs =
-      Pkg.Pkg_common.Lock_dirs_arg.lock_dirs_of_workspace lock_dirs workspace
+  let list_locked_dependencies ~transitive ~lock_dirs () =
+    let open Fiber.O in
+    let* lock_dirs_by_path, local_packages =
+      Memo.both
+        (Pkg.Pkg_common.Lock_dirs_arg.read_lock_dirs lock_dirs)
+        Pkg.Pkg_common.find_local_packages
+      |> Memo.run
     in
-    List.filter_map lock_dirs ~f:(fun lock_dir_path ->
-      if Fpath.exists (Path.Source.to_string lock_dir_path)
-      then (
-        match Lock_dir.read_disk_exn (Path.source lock_dir_path) with
-        | lock_dir -> Some (lock_dir_path, lock_dir)
-        | exception User_error.E e ->
+    let lock_dirs_by_path =
+      List.filter_map lock_dirs_by_path ~f:(fun (lock_dir_path, res) ->
+        match res with
+        | Ok lock_dir -> Some (lock_dir_path, lock_dir)
+        | Error e ->
           User_warning.emit
             [ Pp.textf
                 "Failed to parse lockdir %s:"
@@ -138,17 +135,6 @@ module List_locked_dependencies = struct
             ; User_message.pp e
             ];
           None)
-      else None)
-  ;;
-
-  let list_locked_dependencies ~transitive ~lock_dirs () =
-    let open Fiber.O in
-    let* lock_dirs_by_path, local_packages =
-      let open Memo.O in
-      Memo.both
-        (Workspace.workspace () >>| enumerate_lock_dirs_by_path ~lock_dirs)
-        Pkg.Pkg_common.find_local_packages
-      |> Memo.run
     in
     let+ pp =
       Fiber.parallel_map lock_dirs_by_path ~f:(fun (lock_dir_path, lock_dir) ->
@@ -178,8 +164,7 @@ module List_locked_dependencies = struct
   ;;
 
   let term =
-    let+ builder = Common.Builder.term
-    and+ transitive =
+    let+ transitive =
       Arg.(
         value
         & flag
@@ -189,10 +174,8 @@ module List_locked_dependencies = struct
               (Some
                  "Display transitive dependencies (by default only immediate \
                   dependencies are displayed)"))
-    and+ lock_dirs = Pkg.Pkg_common.Lock_dirs_arg.term in
-    let builder = Common.Builder.forbid_builds builder in
-    let common, config = Common.init builder in
-    Scheduler_setup.go_with_rpc_server ~common ~config
+    and+ config, lock_dirs = Pkg.Pkg_common.Lock_dirs_arg.term in
+    Scheduler_setup.no_build_no_rpc ~config
     @@ list_locked_dependencies ~transitive ~lock_dirs
   ;;
 

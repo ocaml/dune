@@ -5,22 +5,7 @@ val explode_path : string -> string list
 val is_dir_sep : char -> bool
 
 module Extension : Path_intf.Extensions with type 'w t := string
-
-module Local_gen : sig
-  include Path_intf.Local_gen
-
-  module Prefix : sig
-      type 'w local = 'w t
-      type 'w t
-
-      val make : 'w local -> 'w t
-      val drop : 'w t -> 'w local -> 'w local option
-
-      (* for all local path p, drop (invalid p = None) *)
-      val invalid : 'w t
-    end
-    with type 'w local := 'w t
-end
+module Local_gen : Path_intf.Local_gen
 
 module Local : sig
   type w = Unspecified.w
@@ -90,18 +75,6 @@ module Source : sig
   val explode : t -> Filename.t list
   val of_local : Local.t -> t
   val to_local : t -> Local.t
-
-  module Prefix : sig
-      type local = t
-      type t
-
-      val make : local -> t
-      val drop : t -> local -> local option
-
-      (* for all local path p, drop (invalid p = None) *)
-      val invalid : t
-    end
-    with type local := t
 end
 
 module Build : sig
@@ -131,16 +104,4 @@ module Build : sig
   val explode : t -> Filename.t list
   val of_local : Local.t -> t
   val local : t -> Local.t
-
-  module Prefix : sig
-      type local = t
-      type t
-
-      val make : local -> t
-      val drop : t -> local -> local option
-
-      (* for all local path p, drop (invalid p = None) *)
-      val invalid : t
-    end
-    with type local := t
 end

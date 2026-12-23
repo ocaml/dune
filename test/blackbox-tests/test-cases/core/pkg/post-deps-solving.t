@@ -92,3 +92,33 @@ In depopts:
   $ solve foo
   Solution for dune.lock:
   - foo.0.0.1
+
+Post dependencies selected only for a local package’s tests or development
+setup are dropped, so the generated lockdir fails validation:
+
+  $ mkpkg test-tool
+  $ mkpkg dev-setup-tool
+
+  $ solve_project <<EOF
+  > (lang dune 3.26)
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (depends
+  >   (test-tool (and :with-test :post))
+  >   (dev-setup-tool (and :with-dev-setup :post))))
+  > EOF
+  Solution for dune.lock:
+  (no dependencies to lock)
+
+  $ dune pkg validate-lockdir
+  Lockdir dune.lock does not contain a solution for local packages:
+  File "dune-project", lines 2-7, characters 0-129:
+  Error: The dependencies of local package "x" could not be satisfied from the
+  lockdir:
+  Package "test-tool" is missing
+  Hint: The lockdir no longer contains a solution for the local packages in
+  this project. Regenerate the lockdir by running: 'dune pkg lock'
+  Error: Some lockdirs do not contain solutions for local packages:
+  - dune.lock
+  [1]

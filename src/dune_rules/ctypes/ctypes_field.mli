@@ -58,13 +58,11 @@ type t =
   ; generated_types : Module_name.t
   ; generated_entry_point : Module_name.t
   ; deps : Dep_conf.t list
-  ; version : Syntax.Version.t
   }
-
-include Stanza.S with type t := t
 
 val decode : t Dune_lang.Decoder.t
 val syntax : Dune_lang.Syntax.t
+val libraries_needed_for_ctypes : loc:Loc.t -> Lib_dep.t list
 val ml_of_module_name : Module_name.t -> string
 val non_installable_modules : t -> Module_name.t list
 val generated_modules : t -> Module_name.t list

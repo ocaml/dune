@@ -200,14 +200,14 @@ module Copyfile = struct
               Error `Src_is_a_dir
             | _ ->
               let open Result.O in
+              let dst_perm =
+                src_stat.st_perm
+                |> Permissions.Mode.of_int
+                |> chmod
+                |> Permissions.Mode.to_int
+              in
               let+ fd_dst, src_size =
                 match
-                  let dst_perm =
-                    src_stat.st_perm
-                    |> Permissions.Mode.of_int
-                    |> chmod
-                    |> Permissions.Mode.to_int
-                  in
                   let creation = if overwrite then Unix.O_TRUNC else Unix.O_EXCL in
                   Unix.openfile dst [ O_WRONLY; O_CREAT; creation; O_CLOEXEC ] dst_perm
                 with
@@ -219,12 +219,12 @@ module Copyfile = struct
                    | Unix.Unix_error (Unix.EISDIR, _, _) -> Error `Dst_is_a_dir
                    | _ -> Error (`Other bt))
               in
-              fd_src, fd_dst, src_size))
+              fd_src, fd_dst, src_size, dst_perm))
     in
     fun ~overwrite ?chmod ~src ~dst () ->
       match setup_copy ~overwrite ?chmod ~src ~dst () with
       | Error _ as err -> err
-      | Ok (src, dst, src_size) ->
+      | Ok (src, dst, src_size, dst_perm) ->
         let close_fds () =
           Exn.try_all [ (fun () -> Fd.close src); (fun () -> Fd.close dst) ]
         in
@@ -232,7 +232,8 @@ module Copyfile = struct
            sendfile
              ~src:(Fd.unsafe_to_unix_file_descr src)
              ~dst:(Fd.unsafe_to_unix_file_descr dst)
-             src_size
+             src_size;
+           if overwrite then Unix.fchmod (Fd.unsafe_to_unix_file_descr dst) dst_perm
          with
          | exception Unix.Unix_error (EINVAL, "sendfile", _) ->
            (try
@@ -240,7 +241,12 @@ module Copyfile = struct
                 (Fd.to_in_channel src, Fd.to_out_channel dst)
                 (* we make sure to close the fd's with the channel api to make
                    sure everything has been flushed *)
-                ~f:(fun (ic, oc) -> copy_channels ic oc)
+                ~f:(fun (ic, oc) ->
+                  copy_channels ic oc;
+                  if overwrite
+                  then (
+                    flush oc;
+                    Unix.fchmod (Unix.descr_of_out_channel oc) dst_perm))
                 ~finally:close_both;
               Ok ()
             with
@@ -326,7 +332,12 @@ module Copyfile = struct
           | oc ->
             (try
                Exn.protectx (ic, oc) ~finally:close_both ~f:(fun (ic, oc) ->
-                 copy_channels ic oc);
+                 copy_channels ic oc;
+                 if overwrite && not Sys.win32
+                 then (
+                   flush oc;
+                   Unix.fchmod (Unix.descr_of_out_channel oc) perm));
+               if overwrite && Sys.win32 then Unix.chmod dst perm;
                Ok ()
              with
              | exn -> Error (`Other (Exn_with_backtrace.capture exn)))))
@@ -435,21 +446,16 @@ let write_file_atomic ~perm ~path ~data =
     Fd.close fd;
     res
   | None ->
-    (match Temp.String_path.temp_file_fd ~perm ~dir ~prefix:".#dune" ~suffix:"tmp" () with
-     | exception exn -> Error exn
-     | temp_path, fd ->
-       let res = Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data in
-       Fd.close fd;
-       (match res with
-        | Error _ as err ->
-          Fpath.unlink_no_err temp_path;
-          err
-        | Ok () ->
-          (match Fpath.rename_exn temp_path path with
-           | () -> Ok ()
-           | exception exn ->
-             Fpath.unlink_no_err temp_path;
-             Error exn)))
+    (match
+       with_named_atomic_temp_file ~perm ~dir path ~f:(fun fd ->
+         let res = Fs_io.write_fd (Fd.unsafe_to_unix_file_descr fd) data in
+         Fd.close fd;
+         match res with
+         | Ok () -> ()
+         | Error exn -> Exn.reraise exn)
+     with
+     | () -> Ok ()
+     | exception exn -> Error exn)
 ;;
 
 let with_file_out_atomic ~binary ~perm path ~f =

@@ -24,7 +24,6 @@ module Parameterised : sig
   val arguments : t -> t list
   val applied_modules : t -> Module_name.t Parameterised_name.t list Resolve.t
   val applied_name : t -> Module_name.t Parameterised_name.t Resolve.t
-  val requires : t -> for_:Compilation_mode.t -> t list Resolve.t
 
   val for_instance
     :  build_dir:Path.Build.t
@@ -55,7 +54,6 @@ val requires : t -> for_:Compilation_mode.t -> t list Resolve.Memo.t
 
 val re_exports : t -> for_:Compilation_mode.t -> t list Resolve.Memo.t
 val ppx_runtime_deps : t -> for_:Compilation_mode.t -> t list Resolve.Memo.t
-val pps : t -> for_:Compilation_mode.t -> t list Resolve.Memo.t
 
 include Comparable_intf.S with type key := t
 
@@ -153,7 +151,6 @@ module DB : sig
 
     val not_found : t
     val found : Lib_info.external_ -> t
-    val to_dyn : t Dyn.builder
     val redirect_by_name : db -> Loc.t * Lib_name.t -> t
     val redirect_by_id : db -> Lib_id.t -> t
     val redirect_in_the_same_db : Loc.t * Lib_name.t -> t
@@ -210,9 +207,8 @@ module DB : sig
 
   val resolve_pps : t -> (Loc.t * Lib_name.t) list -> lib list Resolve.Memo.t
 
-  (** Return the list of all libraries in this database. If [recursive] is true,
-      also include libraries in parent databases recursively. *)
-  val all : ?recursive:bool -> t -> Set.t Memo.t
+  (** Return the list of all libraries in this database. *)
+  val all : t -> Set.t Memo.t
 
   val instrumentation_backend
     :  t
@@ -238,11 +234,7 @@ val closure : t list -> linking:bool -> for_:Compilation_mode.t -> t list Resolv
     sorted. The difference with [closure libs] is that the latter may raise an
     error when overlapping implementations of virtual libraries are detected.
     [descriptive_closure libs] makes no such check. *)
-val descriptive_closure
-  :  t list
-  -> with_pps:bool
-  -> for_:Compilation_mode.t
-  -> t list Memo.t
+val descriptive_closure : t list -> with_pps:bool -> for_:Compilation_mode.t -> t list
 
 (** {1 Sub-systems} *)
 

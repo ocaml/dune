@@ -6,7 +6,7 @@ module Public : sig
   val ping : (unit, unit) Decl.Request.t
   val diagnostics : (unit, Diagnostic.t list) Decl.Request.t
   val shutdown : unit Decl.Notification.t
-  val format : (Path.t, unit) Decl.Request.t
+  val format : (Path.t, Build_outcome_with_diagnostics.t) Decl.Request.t
   val flush_file_watcher : (unit, [ `Ok | `Not_in_watch_mode ]) Decl.Request.t
   val format_dune_file : (Path.t * [ `Contents of string ], string) Decl.Request.t
   val promote : (Path.t, unit) Decl.Request.t
@@ -18,6 +18,8 @@ module Public : sig
   val get_concurrency : (unit, int) Decl.Request.t
   val set_concurrency : (int, int) Decl.Request.t
   val build : (string list, Build_outcome_with_diagnostics.t) Decl.Request.t
+  val cancel_request : Id.t Decl.Notification.t
+  val job_output : (Job_output.Request.t, Job_output.t option) Decl.Request.t
 
   module Action_plugin : sig
     module Build_deps : sig

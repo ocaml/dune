@@ -142,60 +142,58 @@ module Var = struct
 
   let compare : t -> t -> Ordering.t = Poly.compare
 
-  let to_dyn = function
-    | User_var v -> Dyn.Variant ("User_var", [ String v ])
-    | t ->
-      let open Dyn in
-      (match t with
-       | User_var _ -> assert false
-       | Nothing -> variant "Nothing" []
-       | Project_root -> variant "Project_root" []
-       | Workspace_root -> variant "Workspace_root" []
-       | First_dep -> variant "First_dep" []
-       | Deps -> variant "Deps" []
-       | Targets -> variant "Targets" []
-       | Target -> variant "Target" []
-       | Cc -> variant "Cc" []
-       | Cxx -> variant "Cxx" []
-       | Ccomp_type -> variant "Ccomp_type" []
-       | Cpp -> variant "Cpp" []
-       | Pa_cpp -> variant "Pa_cpp" []
-       | Make -> variant "Make" []
-       | Ocaml_version -> variant "Ocaml_version" []
-       | Ocaml -> variant "Ocaml" []
-       | Ocamlc -> variant "Ocamlc" []
-       | Ocamlopt -> variant "Ocamlopt" []
-       | Ocaml_bin_dir -> variant "Ocaml_bin_dir" []
-       | Ocaml_stdlib_dir -> variant "Ocaml_stdlib_dir" []
-       | Dev_null -> variant "Dev_null" []
-       | Ext_obj -> variant "Ext_obj" []
-       | Ext_asm -> variant "Ext_asm" []
-       | Ext_lib -> variant "Ext_lib" []
-       | Ext_dll -> variant "Ext_dll" []
-       | Ext_exe -> variant "Ext_exe" []
-       | Ext_plugin -> variant "Ext_plugin" []
-       | Profile -> variant "Profile" []
-       | Context_name -> variant "Context_name" []
-       | Os_type -> variant "Os_type" []
-       | Architecture -> variant "Architecture" []
-       | Arch_sixtyfour -> variant "Arch_sixtyfour" []
-       | System -> variant "System" []
-       | Model -> variant "Model" []
-       | Ignoring_promoted_rules -> variant "Ignoring_promoted_rules" []
-       | Input_file -> variant "Input_file" []
-       | Library_name -> variant "Library_name" []
-       | Partition -> variant "Partition" []
-       | Impl_files -> variant "Impl_files" []
-       | Intf_files -> variant "Intf_files" []
-       | Test -> variant "Test" []
-       | Corrected_suffix -> variant "Corrected_suffix" []
-       | Inline_tests -> variant "Inline_tests" []
-       | Toolchain -> variant "Toolchain" []
-       | Os os -> Os.to_dyn os
-       | Pkg pkg -> Pkg.to_dyn pkg
-       | Oxcaml_supported -> variant "Oxcaml_supported" []
-       | Dune_warnings -> variant "Dune_warnings" []
-       | Git_sha -> variant "Git_sha" [])
+  let to_dyn =
+    let open Dyn in
+    function
+    | User_var v -> variant "User_var" [ string v ]
+    | Nothing -> variant "Nothing" []
+    | Project_root -> variant "Project_root" []
+    | Workspace_root -> variant "Workspace_root" []
+    | First_dep -> variant "First_dep" []
+    | Deps -> variant "Deps" []
+    | Targets -> variant "Targets" []
+    | Target -> variant "Target" []
+    | Cc -> variant "Cc" []
+    | Cxx -> variant "Cxx" []
+    | Ccomp_type -> variant "Ccomp_type" []
+    | Cpp -> variant "Cpp" []
+    | Pa_cpp -> variant "Pa_cpp" []
+    | Make -> variant "Make" []
+    | Ocaml_version -> variant "Ocaml_version" []
+    | Ocaml -> variant "Ocaml" []
+    | Ocamlc -> variant "Ocamlc" []
+    | Ocamlopt -> variant "Ocamlopt" []
+    | Ocaml_bin_dir -> variant "Ocaml_bin_dir" []
+    | Ocaml_stdlib_dir -> variant "Ocaml_stdlib_dir" []
+    | Dev_null -> variant "Dev_null" []
+    | Ext_obj -> variant "Ext_obj" []
+    | Ext_asm -> variant "Ext_asm" []
+    | Ext_lib -> variant "Ext_lib" []
+    | Ext_dll -> variant "Ext_dll" []
+    | Ext_exe -> variant "Ext_exe" []
+    | Ext_plugin -> variant "Ext_plugin" []
+    | Profile -> variant "Profile" []
+    | Context_name -> variant "Context_name" []
+    | Os_type -> variant "Os_type" []
+    | Architecture -> variant "Architecture" []
+    | Arch_sixtyfour -> variant "Arch_sixtyfour" []
+    | System -> variant "System" []
+    | Model -> variant "Model" []
+    | Ignoring_promoted_rules -> variant "Ignoring_promoted_rules" []
+    | Input_file -> variant "Input_file" []
+    | Library_name -> variant "Library_name" []
+    | Partition -> variant "Partition" []
+    | Impl_files -> variant "Impl_files" []
+    | Intf_files -> variant "Intf_files" []
+    | Test -> variant "Test" []
+    | Corrected_suffix -> variant "Corrected_suffix" []
+    | Inline_tests -> variant "Inline_tests" []
+    | Toolchain -> variant "Toolchain" []
+    | Os os -> Os.to_dyn os
+    | Pkg pkg -> Pkg.to_dyn pkg
+    | Oxcaml_supported -> variant "Oxcaml_supported" []
+    | Dune_warnings -> variant "Dune_warnings" []
+    | Git_sha -> variant "Git_sha" []
   ;;
 
   let of_opam_global_variable_name name =
@@ -234,53 +232,60 @@ module Artifact = struct
     | Cmt
     | Cmti
 
-  let dyn_of_mod_ =
-    let open Dyn in
-    function
-    | Cm_kind x -> Ocaml.Cm_kind.to_dyn x
-    | Melange (Cm_kind x) -> variant "Melange" [ Melange.Cm_kind.to_dyn x ]
-    | Melange Cmt -> variant "Melange" [ variant "Cmt" [] ]
-    | Melange Cmti -> variant "Melange" [ variant "Cmti" [] ]
-    | Cmt -> variant "Cmt" []
-    | Cmti -> variant "Cmti" []
+  let melange_repr =
+    Repr.variant
+      "melange"
+      [ Repr.case "Cm_kind" Melange.Cm_kind.repr ~proj:(function
+          | (Cm_kind x : melange) -> Some x
+          | Cmt | Cmti -> None)
+      ; Repr.case0 "Cmt" ~test:(function
+          | (Cmt : melange) -> true
+          | Cm_kind _ | Cmti -> false)
+      ; Repr.case0 "Cmti" ~test:(function
+          | (Cmti : melange) -> true
+          | Cm_kind _ | Cmt -> false)
+      ]
+  ;;
+
+  let mod_repr =
+    Repr.variant
+      "mod"
+      [ Repr.case "Cm_kind" Ocaml.Cm_kind.repr ~proj:(function
+          | (Cm_kind x : mod_) -> Some x
+          | Melange _ | Cmt | Cmti -> None)
+      ; Repr.case "Melange" melange_repr ~proj:(function
+          | (Melange x : mod_) -> Some x
+          | Cm_kind _ | Cmt | Cmti -> None)
+      ; Repr.case0 "Cmt" ~test:(function
+          | (Cmt : mod_) -> true
+          | Cm_kind _ | Melange _ | Cmti -> false)
+      ; Repr.case0 "Cmti" ~test:(function
+          | (Cmti : mod_) -> true
+          | Cm_kind _ | Melange _ | Cmt -> false)
+      ]
   ;;
 
   type t =
     | Mod of mod_
     | Lib of Mode.t
 
-  let compare_melange (x : melange) (y : melange) =
-    match x, y with
-    | Cm_kind x, Cm_kind y -> Melange.Cm_kind.compare x y
-    | Cm_kind _, _ -> Lt
-    | _, Cm_kind _ -> Gt
-    | Cmt, Cmt -> Eq
-    | Cmt, _ -> Lt
-    | _, Cmt -> Gt
-    | Cmti, Cmti -> Eq
+  let repr =
+    Repr.variant
+      "artifact"
+      [ Repr.case "Mod" mod_repr ~proj:(function
+          | Mod x -> Some x
+          | Lib _ -> None)
+      ; Repr.case "Lib" Mode.repr ~proj:(function
+          | Lib x -> Some x
+          | Mod _ -> None)
+      ]
   ;;
 
-  let compare_mod x y =
-    match x, y with
-    | Cm_kind x, Cm_kind y -> Ocaml.Cm_kind.compare x y
-    | Cm_kind _, _ -> Lt
-    | _, Cm_kind _ -> Gt
-    | Melange x, Melange y -> compare_melange x y
-    | Melange _, _ -> Lt
-    | _, Melange _ -> Gt
-    | Cmt, Cmt -> Eq
-    | Cmt, _ -> Lt
-    | _, Cmt -> Gt
-    | Cmti, Cmti -> Eq
-  ;;
+  include Repr.Poly (struct
+      type nonrec t = t
 
-  let compare x y =
-    match x, y with
-    | Mod x, Mod y -> compare_mod x y
-    | Mod _, _ -> Lt
-    | _, Mod _ -> Gt
-    | Lib x, Lib y -> Mode.compare x y
-  ;;
+      let repr = repr
+    end)
 
   let ext = function
     | Mod (Cmt | Melange Cmt) -> Filename.Extension.cmt
@@ -308,12 +313,7 @@ module Artifact = struct
         @ List.map ~f:(fun mode -> Lib mode) Mode.all)
   ;;
 
-  let to_dyn a =
-    let open Dyn in
-    match a with
-    | Mod cm_kind -> variant "Mod" [ dyn_of_mod_ cm_kind ]
-    | Lib mode -> variant "Lib" [ Mode.to_dyn mode ]
-  ;;
+  let to_dyn = Repr.to_dyn repr
 end
 
 module Macro = struct
@@ -342,98 +342,86 @@ module Macro = struct
     | Pkg_self
     | Ppx
 
-  let compare x y =
-    match x, y with
-    | Exe, Exe -> Eq
-    | Exe, _ -> Lt
-    | _, Exe -> Gt
-    | Dep, Dep -> Eq
-    | Dep, _ -> Lt
-    | _, Dep -> Gt
-    | Bin, Bin -> Eq
-    | Bin, _ -> Lt
-    | _, Bin -> Gt
-    | Lib { lib_exec; lib_private }, Lib t ->
-      let open Ordering.O in
-      let= () = Bool.compare lib_exec t.lib_exec in
-      Bool.compare lib_private t.lib_private
-    | Lib _, _ -> Lt
-    | _, Lib _ -> Gt
-    | Lib_available, Lib_available -> Eq
-    | Lib_available, _ -> Lt
-    | _, Lib_available -> Gt
-    | Bin_available, Bin_available -> Eq
-    | Bin_available, _ -> Lt
-    | _, Bin_available -> Gt
-    | File_available, File_available -> Eq
-    | File_available, _ -> Lt
-    | _, File_available -> Gt
-    | Version, Version -> Eq
-    | Version, _ -> Lt
-    | _, Version -> Gt
-    | Read, Read -> Eq
-    | Read, _ -> Lt
-    | _, Read -> Gt
-    | Read_strings, Read_strings -> Eq
-    | Read_strings, _ -> Lt
-    | _, Read_strings -> Gt
-    | Read_lines, Read_lines -> Eq
-    | Read_lines, _ -> Lt
-    | _, Read_lines -> Gt
-    | Path_no_dep, Path_no_dep -> Eq
-    | Path_no_dep, _ -> Lt
-    | _, Path_no_dep -> Gt
-    | Ocaml_config, Ocaml_config -> Eq
-    | Ocaml_config, _ -> Lt
-    | _, Ocaml_config -> Gt
-    | Rocq_config, Rocq_config -> Eq
-    | Rocq_config, _ -> Lt
-    | _, Rocq_config -> Gt
-    | Env, Env -> Eq
-    | Env, _ -> Lt
-    | _, Env -> Gt
-    | Melange_emit, Melange_emit -> Eq
-    | Melange_emit, _ -> Lt
-    | _, Melange_emit -> Gt
-    | Pkg, Pkg -> Eq
-    | Pkg, _ -> Lt
-    | _, Pkg -> Gt
-    | Pkg_self, Pkg_self -> Eq
-    | Pkg_self, _ -> Lt
-    | _, Pkg_self -> Gt
-    | Ppx, Ppx -> Eq
-    | Ppx, _ -> Lt
-    | _, Ppx -> Gt
-    | Artifact x, Artifact y -> Artifact.compare x y
+  let repr =
+    let lib_repr =
+      Repr.record
+        "lib"
+        [ Repr.field "lib_exec" Repr.bool ~get:fst
+        ; Repr.field "lib_private" Repr.bool ~get:snd
+        ]
+    in
+    Repr.variant
+      "macro"
+      [ Repr.case0 "Exe" ~test:(function
+          | Exe -> true
+          | _ -> false)
+      ; Repr.case0 "Dep" ~test:(function
+          | Dep -> true
+          | _ -> false)
+      ; Repr.case0 "Bin" ~test:(function
+          | Bin -> true
+          | _ -> false)
+      ; Repr.case "Lib" lib_repr ~proj:(function
+          | Lib { lib_exec; lib_private } -> Some (lib_exec, lib_private)
+          | _ -> None)
+      ; Repr.case0 "Lib_available" ~test:(function
+          | Lib_available -> true
+          | _ -> false)
+      ; Repr.case0 "Bin_available" ~test:(function
+          | Bin_available -> true
+          | _ -> false)
+      ; Repr.case0 "File_available" ~test:(function
+          | File_available -> true
+          | _ -> false)
+      ; Repr.case0 "Version" ~test:(function
+          | Version -> true
+          | _ -> false)
+      ; Repr.case0 "Read" ~test:(function
+          | Read -> true
+          | _ -> false)
+      ; Repr.case0 "Read_strings" ~test:(function
+          | Read_strings -> true
+          | _ -> false)
+      ; Repr.case0 "Read_lines" ~test:(function
+          | Read_lines -> true
+          | _ -> false)
+      ; Repr.case0 "Path_no_dep" ~test:(function
+          | Path_no_dep -> true
+          | _ -> false)
+      ; Repr.case0 "Ocaml_config" ~test:(function
+          | Ocaml_config -> true
+          | _ -> false)
+      ; Repr.case0 "Rocq_config" ~test:(function
+          | Rocq_config -> true
+          | _ -> false)
+      ; Repr.case0 "Env" ~test:(function
+          | Env -> true
+          | _ -> false)
+      ; Repr.case0 "Melange_emit" ~test:(function
+          | Melange_emit -> true
+          | _ -> false)
+      ; Repr.case "Artifact" Artifact.repr ~proj:(function
+          | Artifact x -> Some x
+          | _ -> None)
+      ; Repr.case0 "Pkg" ~test:(function
+          | Pkg -> true
+          | _ -> false)
+      ; Repr.case0 "Pkg_self" ~test:(function
+          | Pkg_self -> true
+          | _ -> false)
+      ; Repr.case0 "Ppx" ~test:(function
+          | Ppx -> true
+          | _ -> false)
+      ]
   ;;
 
-  let to_dyn =
-    let open Dyn in
-    function
-    | Exe -> string "Exe"
-    | Dep -> string "Dep"
-    | Bin -> string "Bin"
-    | Lib { lib_private; lib_exec } ->
-      variant
-        "Lib"
-        [ record [ "lib_exec", bool lib_exec; "lib_private", bool lib_private ] ]
-    | Lib_available -> string "Lib_available"
-    | Bin_available -> string "Bin_available"
-    | File_available -> string "File_available"
-    | Version -> string "Version"
-    | Read -> string "Read"
-    | Read_strings -> string "Read_strings"
-    | Read_lines -> string "Read_lines"
-    | Path_no_dep -> string "Path_no_dep"
-    | Ocaml_config -> string "Ocaml_config"
-    | Rocq_config -> string "Rocq_config"
-    | Env -> string "Env"
-    | Melange_emit -> string "Melange_emit"
-    | Artifact ext -> variant "Artifact" [ Artifact.to_dyn ext ]
-    | Pkg -> variant "Pkg" []
-    | Pkg_self -> variant "Pkg_self" []
-    | Ppx -> string "Ppx"
-  ;;
+  include Repr.Poly (struct
+      type nonrec t = t
+
+      let repr = repr
+    end)
+
+  let to_dyn = Repr.to_dyn repr
 
   let encode = function
     | Exe -> Ok "exe"
@@ -640,7 +628,6 @@ module Env = struct
 
   type t =
     { extensions : Syntax.Version.t Syntax.Map.t
-    ; syntax_lang : Syntax.t
     ; syntax_version : Syntax.Version.t
     ; vars : Var.t map
     ; macros : Macro.t map
@@ -681,7 +668,6 @@ module Env = struct
     fun syntax_lang syntax_version ->
       { vars
       ; macros
-      ; syntax_lang
       ; syntax_version
       ; extensions = Syntax.Map.singleton syntax_lang syntax_version
       }
@@ -736,24 +722,23 @@ module Env = struct
          @ List.map ~f:artifact Artifact.all)
     in
     let vars =
-      let lowercased : (string * Var.t With_versioning_info.t) list =
-        [ "cpp", No_info Cpp
-        ; "pa_cpp", No_info Pa_cpp
-        ; "ocaml", No_info Ocaml
-        ; "ocamlc", No_info Ocamlc
-        ; "ocamlopt", No_info Ocamlopt
-        ; "arch_sixtyfour", No_info Arch_sixtyfour
-        ; "make", No_info Make
-        ; "cc", No_info Cc
-        ; "cxx", No_info Cxx
+      let lowercased =
+        [ "cpp", Var.Cpp
+        ; "pa_cpp", Pa_cpp
+        ; "ocaml", Ocaml
+        ; "ocamlc", Ocamlc
+        ; "ocamlopt", Ocamlopt
+        ; "arch_sixtyfour", Arch_sixtyfour
+        ; "make", Make
+        ; "cc", Cc
+        ; "cxx", Cxx
         ]
       in
       let uppercased =
         List.map lowercased ~f:(fun (k, v) ->
-          match v with
-          | No_info v -> String.uppercase k, renamed_in v ~new_name:k ~version:(1, 0)
-          | _ -> assert false)
+          String.uppercase k, renamed_in v ~new_name:k ~version:(1, 0))
       in
+      let lowercased = List.map lowercased ~f:(fun (k, v) -> k, No_info v) in
       let other : (string * Var.t With_versioning_info.t) list =
         [ "targets", since ~version:(1, 0) Var.Targets
         ; "target", since ~version:(1, 11) Var.Target
@@ -819,7 +804,7 @@ module Env = struct
       let extensions =
         Syntax.Map.of_list_exn ((Stanza.syntax, syntax_version) :: extensions)
       in
-      { syntax_version; syntax_lang = Stanza.syntax; vars; macros; extensions }
+      { syntax_version; vars; macros; extensions }
   ;;
 
   let package_enabled_if =
@@ -830,7 +815,6 @@ module Env = struct
     in
     fun ~stanza:syntax_version ->
       { syntax_version
-      ; syntax_lang = Stanza.syntax
       ; vars
       ; macros = String.Map.empty
       ; extensions = Syntax.Map.singleton Stanza.syntax syntax_version
@@ -917,7 +901,7 @@ module Env = struct
       Macro { macro = unsafe_parse_without_checking_version t.macros pform; payload }
   ;;
 
-  let to_dyn { syntax_lang = _; syntax_version = _; extensions; vars; macros } =
+  let to_dyn { syntax_version = _; extensions; vars; macros } =
     let open Dyn in
     record
       [ "extensions", Syntax.Map.to_dyn Syntax.Version.to_dyn extensions
@@ -932,13 +916,5 @@ module Env = struct
         List.fold_left vars ~init:t.vars ~f:(fun vars var ->
           String.Map.set vars var (No_info (Var.User_var var)))
     }
-  ;;
-
-  let all_known { vars; macros; extensions = _; syntax_version = _; syntax_lang = _ } =
-    String.Map.union
-      (String.Map.map vars ~f:(fun x -> Var (With_versioning_info.get_data x)))
-      (String.Map.map macros ~f:(fun x ->
-         Macro { macro = With_versioning_info.get_data x; payload = Payload.of_string "" }))
-      ~f:(fun _ _ _ -> assert false)
   ;;
 end

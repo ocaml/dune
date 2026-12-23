@@ -31,9 +31,13 @@ silently exiting 0, and should not promote unrelated pending diffs.
   $ dune rpc ping --wait
   Server appears to be responding normally
 
-BUG: `dune fmt` silently exits 0 on the formatter error:
+`dune fmt` reports the formatter error and exits non-zero:
 
   $ dune fmt
+  File "bad.ml", line 1, characters 0-0:
+  ocamlformat: syntax error in ./bad.ml
+  Error: Build failed with 1 error.
+  [1]
   $ stop_dune_quiet
 
 2. Broken `dune` file:
@@ -49,9 +53,15 @@ BUG: `dune fmt` silently exits 0 on the formatter error:
   $ dune rpc ping --wait
   Server appears to be responding normally
 
-BUG: `dune fmt` silently exits 0 on the broken `dune` file:
+`dune fmt` reports the broken `dune` file and exits non-zero:
 
   $ dune fmt
+  File "broken/dune", line 3, characters 15-32:
+  3 |   (formatting (enabled-with-typo a b c))))
+                     ^^^^^^^^^^^^^^^^^
+  Error: Unknown field "enabled-with-typo"
+  Error: Build failed with 1 error.
+  [1]
   $ stop_dune_quiet
 
 3. Both a valid formatting diff and a real formatter error:
@@ -63,9 +73,13 @@ BUG: `dune fmt` silently exits 0 on the broken `dune` file:
   $ dune rpc ping --wait
   Server appears to be responding normally
 
-BUG: `dune fmt` promotes `good.ml` and silently exits 0 despite `bad.ml` failing:
+`dune fmt` promotes `good.ml`, reports `bad.ml`'s error, and exits non-zero:
 
   $ dune fmt
+  File "bad.ml", line 1, characters 0-0:
+  ocamlformat: syntax error in ./bad.ml
+  Error: Build failed with 1 error.
+  [1]
   $ cat good.ml
   (* formatted *)
   $ stop_dune_quiet
@@ -124,15 +138,15 @@ a concurrent build goal (neither outside `sub/` nor inside `sub/`):
   $ wait "$FMT"
   $ cat fmt.out
 
-BUG: `dune fmt` in `sub/` promotes `other.txt` and `sub/other.txt` alongside
-`sub/good.ml`:
+`dune fmt` in `sub/` promotes only `sub/good.ml`, leaving `other.txt` and
+`sub/other.txt` untouched:
 
   $ cat sub/good.ml
   (* formatted *)
   $ cat other.txt
-  stale-promotion
+  original
   $ cat sub/other.txt
-  sub-stale-promotion
+  sub-original
   $ stop_dune_quiet
 
 5. Real formatter error while a concurrent build goal has an unrelated pending
@@ -168,12 +182,17 @@ diff:
   $ wait_for_pid_to_exit_with_timeout "$CHECK" 200
   $ touch "$markers/fmt.go"
   $ wait "$FMT"
+  [1]
   $ cat fmt.out
+  File "bad.ml", line 1, characters 0-0:
+  ocamlformat: syntax error in ./bad.ml
+  Error: Build failed with 1 error.
 
-BUG: `dune fmt` silently exits 0 and promotes `other.txt`:
+`dune fmt` reports the formatter error, exits non-zero, and leaves `other.txt`
+untouched:
 
   $ cat other.txt
-  stale-promotion
+  original
   $ stop_dune_quiet
 
 6. Formatting cleanly in a subdirectory while a concurrent sticky watch goal

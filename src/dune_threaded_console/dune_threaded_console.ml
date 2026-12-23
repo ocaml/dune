@@ -1,9 +1,15 @@
 open Import
 
+type lifecycle =
+  | Init
+  | Running of Terminal_signals.mask
+  | Finishing of Terminal_signals.mask
+  | Stopped of Terminal_signals.mask
+  | Finished
+
 type state =
   { messages : User_message.t Queue.t
-  ; mutable finish_requested : bool
-  ; mutable finished : bool
+  ; mutable lifecycle : lifecycle
   ; mutable status_line : User_message.Style.t Pp.t option
   ; mutable dirty : bool
   }
@@ -14,25 +20,28 @@ let make ~frames_per_second ~sleep (module Base : Console.Backend) : Console.Bac
     let finish_cv = Condition.create ()
 
     let state =
-      { messages = Queue.create ()
-      ; status_line = None
-      ; finished = false
-      ; finish_requested = false
-      ; dirty = true
-      }
+      { messages = Queue.create (); status_line = None; lifecycle = Init; dirty = true }
     ;;
-
-    let terminal_signal_mask = ref None
 
     let finish () =
       Mutex.protect mutex (fun () ->
-        state.dirty <- true;
-        state.finish_requested <- true;
-        while not state.finished do
-          Condition.wait finish_cv mutex
-        done;
-        Option.iter !terminal_signal_mask ~f:Terminal_signals.restore;
-        terminal_signal_mask := None)
+        let rec finish_locked () =
+          match state.lifecycle with
+          | Finished -> ()
+          | Init -> Code_error.raise "threaded console finished before start" []
+          | Running mask ->
+            state.dirty <- true;
+            state.lifecycle <- Finishing mask;
+            finish_locked ()
+          | Finishing _ ->
+            Condition.wait finish_cv mutex;
+            finish_locked ()
+          | Stopped mask ->
+            state.lifecycle <- Finished;
+            Terminal_signals.restore mask;
+            Condition.broadcast finish_cv
+        in
+        finish_locked ())
     ;;
 
     let print_user_message m =
@@ -74,7 +83,10 @@ let make ~frames_per_second ~sleep (module Base : Console.Backend) : Console.Bac
 
     let cleanup exn =
       Mutex.protect mutex (fun () ->
-        state.finished <- true;
+        (match state.lifecycle with
+         | Running mask | Finishing mask -> state.lifecycle <- Stopped mask
+         | Init | Stopped _ | Finished ->
+           Code_error.raise "threaded console cleanup in invalid state" []);
         Option.iter exn ~f:(fun exn ->
           Log.warn "Console failed" [ "error", Exn_with_backtrace.to_dyn exn ]);
         (match Exn_with_backtrace.try_with Base.finish with
@@ -93,8 +105,13 @@ let make ~frames_per_second ~sleep (module Base : Console.Backend) : Console.Bac
     ;;
 
     let start () =
-      Base.start ();
-      terminal_signal_mask := Some (Terminal_signals.block ());
+      Mutex.protect mutex (fun () ->
+        match state.lifecycle with
+        | Init ->
+          Base.start ();
+          state.lifecycle <- Running (Terminal_signals.block ())
+        | Running _ | Finishing _ | Stopped _ | Finished ->
+          Code_error.raise "threaded console already started" []);
       let (_ : Thread.t) =
         Scheduler.spawn_thread ~name:"console"
         @@ fun () ->
@@ -103,12 +120,21 @@ let make ~frames_per_second ~sleep (module Base : Console.Backend) : Console.Bac
         let rec loop last =
           let stop =
             Mutex.protect mutex (fun () ->
-              if state.dirty
-              then (
-                render ();
-                state.dirty <- false;
-                state.finish_requested)
-              else false)
+              match state.lifecycle with
+              | Running _ ->
+                if state.dirty
+                then (
+                  render ();
+                  state.dirty <- false);
+                false
+              | Finishing _ ->
+                if state.dirty
+                then (
+                  render ();
+                  state.dirty <- false);
+                true
+              | Init | Stopped _ | Finished ->
+                Code_error.raise "threaded console loop in invalid state" [])
           in
           if not stop
           then (

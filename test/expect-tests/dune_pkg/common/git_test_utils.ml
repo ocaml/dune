@@ -19,14 +19,14 @@ let make_stderr () = Process.Io.make_stderr ~output_on_success:Swallow ~output_l
 
 let git ~dir =
   let stdout_to = make_stdout () in
-  let stderr_to = make_stdout () in
+  let stderr_to = make_stderr () in
   let git = Lazy.force Vcs.git in
   let failure_mode = Process.Failure_mode.Strict in
   fun args -> Process.run ~dir ~display ~stdout_to ~stderr_to failure_mode git args
 ;;
 
 let git_out ~dir =
-  let stderr_to = make_stdout () in
+  let stderr_to = make_stderr () in
   let git = Lazy.force Vcs.git in
   let failure_mode = Process.Failure_mode.Strict in
   fun args -> Process.run_capture_line ~dir ~display ~stderr_to failure_mode git args

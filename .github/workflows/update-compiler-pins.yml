@@ -1,0 +1,50 @@
+name: Update compiler pins
+
+on:
+  schedule:
+    - cron: '0 5 * * 1' # Every Monday at 5:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Update ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: ocaml-trunk
+            name: OCaml trunk
+            file: flake.lock
+          - compiler: oxcaml
+            name: OxCaml
+            file: nix/oxcaml.json
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: nixbuild/nix-quick-install-action@v35
+
+      - name: Update pins
+        id: update
+        run: |
+          version=$(ci/update-${{ matrix.compiler }}.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Create PR
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-${{ matrix.compiler }}
+          add-paths: ${{ matrix.file }}
+          title: "nix: update ${{ matrix.name }} to ${{ steps.update.outputs.version }}"
+          body: Weekly update of the ${{ matrix.name }} pins in `${{ matrix.file }}`.
+          labels: no changelog
+          author: >-
+            github-actions[bot]
+            <41898282+github-actions[bot]@users.noreply.github.com>
+          signoff: true
+          commit-message: >-
+            nix: update ${{ matrix.name }} to ${{ steps.update.outputs.version }}

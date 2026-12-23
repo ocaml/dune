@@ -73,12 +73,11 @@ let default_build_command =
       then {| [ "dune" "install" "-p" name "--create-install-files" name ] |}
       else ""
     in
-    lazy
-      (Opam_file.parse_value
-         (Lexbuf.from_string
-            ~fname:"<internal>"
-            (Printf.sprintf
-               {|
+    Opam_file.parse_value
+      (Lexbuf.from_string
+         ~fname:"<internal>"
+         (Printf.sprintf
+            {|
 [
   %s
   [ "dune" "build" "-p" name "-j" jobs %s
@@ -89,37 +88,36 @@ let default_build_command =
   %s
 ]
 |}
-               subst
-               promote_install_files
-               install_alias
-               runtest
-               install)))
+            subst
+            promote_install_files
+            install_alias
+            runtest
+            install))
   in
   fun project package ->
     let version = Dune_project.dune_version project in
     let with_subst = Toggle.enabled (snd (Dune_project.subst_config project)) in
     let with_sites = Dune_project.(is_extension_set project dune_site_extension) in
-    Lazy.force
-      (if version < (1, 11)
-       then before_1_11
-       else if version < (2, 7)
-       then from_1_11_before_2_7
-       else if version < (2, 9)
-       then from_2_7
-       else if version < (3, 0)
-       then from_2_9
-       else if version < (3, 23)
-       then from_3 ~with_subst ~with_sites ~include_install_alias:true ~runtest:"@runtest"
-       else (
-         match Package.exclusive_dir package with
-         | None ->
-           from_3 ~with_subst ~with_sites ~include_install_alias:true ~runtest:"@runtest"
-         | Some (_loc, dir) ->
-           from_3
-             ~with_subst
-             ~with_sites
-             ~include_install_alias:false
-             ~runtest:("@runtest/" ^ Path.Source.to_string dir)))
+    if version < (1, 11)
+    then Lazy.force before_1_11
+    else if version < (2, 7)
+    then Lazy.force from_1_11_before_2_7
+    else if version < (2, 9)
+    then Lazy.force from_2_7
+    else if version < (3, 0)
+    then Lazy.force from_2_9
+    else if version < (3, 23)
+    then from_3 ~with_subst ~with_sites ~include_install_alias:true ~runtest:"@runtest"
+    else (
+      match Package.exclusive_dir package with
+      | None ->
+        from_3 ~with_subst ~with_sites ~include_install_alias:true ~runtest:"@runtest"
+      | Some (_loc, dir) ->
+        from_3
+          ~with_subst
+          ~with_sites
+          ~include_install_alias:false
+          ~runtest:("@runtest/" ^ Path.Source.to_string dir))
 ;;
 
 let opam_var_of_pform (pform : Pform.t) =
@@ -505,18 +503,23 @@ let add_opam_file_rule sctx ~project ~pkg =
     Super_context.add_rule sctx ~mode ~dir opam_rule
 ;;
 
-let add_opam_file_rules sctx project =
+let packages project ~vendored =
+  Dune_project.including_hidden_packages project
+  |> Only_packages.Clflags.filter_packages ~vendored
+;;
+
+let add_opam_file_rules sctx project ~vendored =
   Memo.when_ (Dune_project.generate_opam_files project) (fun () ->
-    let packages = Dune_project.packages project in
+    let packages = packages project ~vendored in
     Memo.parallel_iter_seq
       (Dune_lang.Package_name.Map.to_seq packages)
       ~f:(fun (_name, (pkg : Package.t)) -> add_opam_file_rule sctx ~project ~pkg))
 ;;
 
-let add_rules sctx project =
+let add_rules sctx project ~vendored =
   Memo.when_ (Dune_project.generate_opam_files project) (fun () ->
     let context = Super_context.context sctx in
-    let packages = Dune_project.packages project in
+    let packages = packages project ~vendored in
     Memo.parallel_iter_seq
       (Dune_lang.Package_name.Map.to_seq packages)
       ~f:(fun (_name, (pkg : Package.t)) ->
@@ -562,13 +565,15 @@ let gen_rules sctx ~dir ~nearest_src_dir ~src_dir =
              Filename.Set.singleton Filename.opam
            | `Relative_to_project | `Inside_opam_directory -> Filename.Set.empty
          in
+         let vendored = Source_tree.Dir.status nearest_src_dir = Vendored in
          let rules =
            Rules.collect_unit (fun () ->
              let* sctx = sctx in
-             let+ () = if project_rules then add_rules sctx project else Memo.return ()
+             let+ () =
+               if project_rules then add_rules sctx project ~vendored else Memo.return ()
              and+ () =
                if inside_generated_opam_directory
-               then add_opam_file_rules sctx project
+               then add_opam_file_rules sctx project ~vendored
                else Memo.return ()
              in
              ())

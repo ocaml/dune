@@ -20,3 +20,4 @@ val progress_status
   -> string
 
 val setup : unit -> Dune_rules.Main.build_system Memo.t
+val dune_lang_of_sexp : Sexp.t -> Dune_lang.t

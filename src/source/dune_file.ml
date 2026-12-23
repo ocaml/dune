@@ -43,9 +43,10 @@ module Dir_map = struct
   module Per_dir = struct
     let no_dupes =
       Option.merge ~f:(fun (loc, _) (loc2, _) ->
-        let main_message = Pp.text "This stanza was already specified at:" in
         let compound =
-          let main = User_message.make ~loc [ main_message ] in
+          let main =
+            User_message.make ~loc [ Pp.text "This stanza was already specified." ]
+          in
           let related =
             [ User_message.make ~loc:loc2 [ Pp.text "Already defined here" ] ]
           in
@@ -54,7 +55,9 @@ module Dir_map = struct
         User_error.raise
           ~loc
           ~compound
-          [ main_message; Pp.verbatim (Loc.to_file_colon_line loc2) ])
+          [ Pp.text "This stanza was already specified at:"
+          ; Pp.verbatim (Loc.to_file_colon_line loc2)
+          ])
     ;;
 
     module Files = struct

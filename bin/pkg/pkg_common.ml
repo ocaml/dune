@@ -88,34 +88,37 @@ module Lock_dirs_arg = struct
     | All
     | Selected of Path.Source.t list
 
-  let all = All
-
   let term =
-    Common.one_of
-      (let+ arg =
-         Arg.(
-           value
-           & pos_all string []
-           & info
-               []
-               ~docv:"LOCKDIRS"
-               ~doc:
-                 (Some
-                    "Lock directories to check for outdated packages. Defaults to \
-                     dune.lock."))
-       in
-       Selected (List.map arg ~f:Path.Source.of_string))
-      (let+ _all =
-         Arg.(
-           value
-           & flag
-           & info
-               [ "all" ]
-               ~doc:
-                 (Some
-                    "Check all lock directories in the workspace for outdated packages."))
-       in
-       All)
+    let+ builder = Common.Builder.term
+    and+ lock_dirs =
+      Common.one_of
+        (let+ arg =
+           Arg.(
+             value
+             & pos_all string []
+             & info
+                 []
+                 ~docv:"LOCKDIRS"
+                 ~doc:
+                   (Some
+                      "Lock directories to check for outdated packages. Defaults to \
+                       dune.lock."))
+         in
+         Selected (List.map arg ~f:Path.Source.of_string))
+        (let+ _all =
+           Arg.(
+             value
+             & flag
+             & info
+                 [ "all" ]
+                 ~doc:
+                   (Some
+                      "Check all lock directories in the workspace for outdated packages."))
+         in
+         All)
+    in
+    let _common, config = Common.init (Common.Builder.forbid_builds builder) in
+    config, lock_dirs
   ;;
 
   let lock_dirs_of_workspace t (workspace : Workspace.t) =
@@ -149,13 +152,25 @@ module Lock_dirs_arg = struct
           ; Pp.enumerate workspace_lock_dirs ~f
           ])
   ;;
+
+  let read_lock_dirs t =
+    let open Memo.O in
+    let+ workspace = Workspace.workspace () in
+    lock_dirs_of_workspace t workspace
+    |> List.filter_map ~f:(fun lock_dir_path ->
+      if Fpath.exists (Path.Source.to_string lock_dir_path)
+      then (
+        let res =
+          match Dune_pkg.Lock_dir.read_disk_exn (Path.source lock_dir_path) with
+          | lock_dir -> Ok lock_dir
+          | exception User_error.E e -> Error e
+        in
+        Some (lock_dir_path, res))
+      else None)
+  ;;
 end
 
-let error_if_pkg_management_disabled () =
-  Memo.run
-  @@
-  let open Memo.O in
-  let+ workspace = Workspace.workspace () in
+let error_if_pkg_management_disabled (workspace : Workspace.t) =
   match workspace.config.pkg_enabled with
   | Set (_, `Enabled) | Unset -> ()
   | Set (Cli, `Disabled) ->
@@ -177,10 +192,8 @@ let error_if_pkg_management_disabled () =
         ]
 ;;
 
-let error_if_pkg_management_not_enabled () =
-  let open Fiber.O in
-  let* () = error_if_pkg_management_disabled () in
-  let+ workspace = Memo.run (Workspace.workspace ()) in
+let error_if_pkg_management_not_enabled workspace =
+  error_if_pkg_management_disabled workspace;
   if not (Workspace.pkg_enabled workspace)
   then
     User_error.raise

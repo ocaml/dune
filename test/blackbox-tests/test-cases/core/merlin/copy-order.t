@@ -34,19 +34,51 @@ The temporary file is overwritten after the copy to foo.ml.
 
 The same happens when the intermediate file is a declared target.
 
-  $ mv _build _previous
-  $ cat > dune <<EOF
+  $ with_intermediate () {
+  >   cat > dune <<EOF
   > (library (name foo))
   > (rule
   >  (action
   >   (progn
-  >    (copy# input.txt intermediate.txt)
+  >    $1
   >    (copy# intermediate.txt foo.ml)
   >    (copy# other.txt intermediate.txt))))
   > EOF
-  $ check
+  >   check
+  > }
+  $ mv _build _previous
+  $ with_intermediate '(copy# input.txt intermediate.txt)'
   let value = 42
    (UNIT_NAME foo)
   ((ERROR "No config found for file other.txt. Try calling 'dune build'."))
   $ tail -1 _build/default/intermediate.txt
   let value = 43
+
+The copy to foo.ml reads a redirected file before a later copy#
+overwrites the intermediate with other.txt.
+
+  $ mv _build _previous2
+  $ with_intermediate '(with-stdout-to intermediate.txt (cat input.txt))'
+  let value = 42
+  ((ERROR "No config found for file input.txt. Try calling 'dune build'."))
+   (UNIT_NAME foo)
+  $ tail -1 _build/default/intermediate.txt
+  let value = 43
+
+When a copy# also writes the redirected output, check which write survives.
+
+  $ mv _build _previous3
+  $ redirect () {
+  >   echo "(library (name foo))" > dune
+  >   echo "(rule (action (with-stdout-to foo.ml (progn $1))))" >> dune
+  >   dune build .merlin-conf/lib-foo foo.ml &&
+  >   cat _build/default/foo.ml &&
+  >   query_ocaml_merlin_pp input.txt | grep -E 'UNIT_NAME|ERROR'
+  > }
+  $ redirect '(copy# input.txt foo.ml) (cat other.txt)'
+  let value = 43
+   (UNIT_NAME foo)
+  $ redirect '(run cat %{dep:other.txt}) (copy# input.txt foo.ml)'
+  # 1 "input.txt"
+  let value = 42
+   (UNIT_NAME foo)

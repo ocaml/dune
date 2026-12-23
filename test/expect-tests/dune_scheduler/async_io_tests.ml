@@ -426,7 +426,7 @@ let%expect_test "cancel armed timer does not stop watcher on caller thread" =
     | _ -> assert false
   in
   let watcher = Lev.Timer.create ~after:timer.after ignore in
-  timer.watcher <- Some watcher;
+  timer.state <- Armed watcher;
   Lev.Timer.start watcher resources.loop;
   let res =
     Fiber.run
@@ -544,4 +544,42 @@ let%expect_test "killed io watcher wakes all queued waiters and is retired" =
     in
     Printf.printf "t1 = %s, t2 = %s, watcher = %s\n" (show r1) (show r2) watcher_state);
   [%expect {| t1 = Ok, t2 = Ok, watcher = retired |}]
+;;
+
+let%expect_test "close on already-closed fd does not affect reused fd" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let r1, w1 = pipe () in
+   if not Sys.win32 then set_nonblock r1;
+   let* () = Async_io.close r1 in
+   Fd.close w1;
+   let r2, w2 = pipe () in
+   if not Sys.win32 then set_nonblock r2;
+   assert (Fd.equal r1 r2);
+   let task = Async_io.ready r2 `Read in
+   let* () = Async_io.close r1 in
+   write_one w2 'x';
+   let* res = Async_io.Task.await task in
+   (match res with
+    | Ok () ->
+      assert (read_one r2 = "x");
+      print_endline "reused fd unaffected"
+    | Error `Cancelled -> print_endline "BUG: reused fd cancelled");
+   Fd.close w2;
+   Async_io.close r2);
+  [%expect {| reused fd unaffected |}]
+;;
+
+let%expect_test "close on unwatched fd does not start loop thread" =
+  (Scheduler.Run.go config
+   @@ fun () ->
+   let t = (For_tests.Types.Scheduler.t ()).async_io in
+   let r, w = pipe () in
+   let+ () = Async_io.close r in
+   Fd.close w;
+   assert (Fd.is_closed r);
+   match t.state with
+   | Init _ -> print_endline "closed without starting loop"
+   | Running _ | Shutting_down _ | Destroyed -> print_endline "FAIL: loop started");
+  [%expect {| closed without starting loop |}]
 ;;

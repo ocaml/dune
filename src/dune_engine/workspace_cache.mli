@@ -5,6 +5,7 @@
 open Import
 
 val mark_dirty : unit -> unit
+val is_dirty : unit -> bool
 
 module Dir_contents : sig
   type t =
@@ -76,7 +77,7 @@ module Rule_cache : sig
 
   (* [rules] is keyed by the first target of the rule. *)
   type t =
-    { rules : Entry.t Path.Table.t
+    { rules : Entry.t Path.Build.Table.t
     ; digests : digest Path.Build.Table.t
     ; invalidated_subtrees : int Path.Build.Table.t
       (* A digest is only valid if its generation is greater or equal to the

@@ -3,11 +3,6 @@ open Import
 module Driver : sig
   type t
 
-  type loc =
-    | User_file of Loc.t * (Loc.t * Lib_name.t) list
-    | Dot_ppx of Path.Build.t * Lib_name.t list
-
-  val select : Lib.t list -> loc:loc -> t Resolve.t Memo.t
   val flags : t -> Ordered_set_lang.Unexpanded.t
   val as_ppx_flags : t -> Ordered_set_lang.Unexpanded.t
   val lint_flags : t -> Ordered_set_lang.Unexpanded.t
@@ -31,8 +26,6 @@ val ppx_driver_and_flags
   -> flags:String_with_vars.t list
   -> (Loc.t * Lib_name.t) list
   -> (Path.Build.t * Driver.t * string list) Action_builder.t
-
-val ppx_exe : Context.t -> scope:Scope.t -> Lib_name.t -> Path.Build.t Resolve.Memo.t
 
 (** Get a path to a cached ppx driver with some extra flags for cookies. *)
 val get_ppx_driver

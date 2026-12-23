@@ -568,7 +568,7 @@ let rec expand_action ~format_generated_diffs (t : Dune_lang.Action.t)
   | Copy (x, y) ->
     let+ x = E.dep x
     and+ y = E.target y in
-    O.Copy (x, y) |> Action.Full.make
+    O.progn [ O.Copy (x, y); Copy_line_directive.forget y ] |> Action.Full.make
   | Symlink (x, y) ->
     let+ x = E.dep x
     and+ y = E.target y in

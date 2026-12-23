@@ -323,11 +323,35 @@ module Make (Sexp : Sexp) = struct
     in
     fun t -> loop 0 t
 
+  let rec nat_digits digits x =
+    if x < 10 then digits else nat_digits (digits + 1) (x / 10)
+
+  let rec fill_nat bytes pos i x =
+    Bytes.set bytes i (Char.chr (Char.code '0' + (x mod 10)));
+    if i > pos then fill_nat bytes pos (i - 1) (x / 10)
+
+  let write_nat_into bytes pos n =
+    if n < 10 then (
+      Bytes.set bytes pos (Char.chr (Char.code '0' + n));
+      pos + 1)
+    else
+      let end_pos = pos + nat_digits 1 n in
+      fill_nat bytes pos (end_pos - 1) n;
+      end_pos
+
+  let rec add_nat_to_buffer buf n =
+    if n >= 10 then add_nat_to_buffer buf (n / 10);
+    Buffer.add_char buf (Char.chr (Char.code '0' + (n mod 10)))
+
+  let rec output_nat oc n =
+    if n >= 10 then output_nat oc (n / 10);
+    output_char oc (Char.chr (Char.code '0' + (n mod 10)))
+
   let to_buffer buf sexp =
     let rec loop = function
       | Atom str ->
-        Buffer.add_string buf (string_of_int (String.length str));
-        Buffer.add_string buf ":";
+        add_nat_to_buffer buf (String.length str);
+        Buffer.add_char buf ':';
         Buffer.add_string buf str
       | List e ->
         Buffer.add_char buf '(';
@@ -336,15 +360,33 @@ module Make (Sexp : Sexp) = struct
     in
     loop sexp
 
-  let to_string sexp =
-    let buf = Buffer.create (serialised_length sexp) in
-    to_buffer buf sexp;
-    Buffer.contents buf
+  let to_string =
+    let rec loop bytes pos = function
+      | Atom str ->
+        let len = String.length str in
+        let pos = write_nat_into bytes pos len in
+        Bytes.set bytes pos ':';
+        let pos = pos + 1 in
+        Bytes.blit_string str 0 bytes pos len;
+        pos + len
+      | List e ->
+        Bytes.set bytes pos '(';
+        let pos = loop_list bytes (pos + 1) e in
+        Bytes.set bytes pos ')';
+        pos + 1
+    and loop_list bytes pos = function
+      | [] -> pos
+      | sexp :: rest -> loop_list bytes (loop bytes pos sexp) rest
+    in
+    fun sexp ->
+      let bytes = Bytes.create (serialised_length sexp) in
+      let (_ : int) = loop bytes 0 sexp in
+      Bytes.unsafe_to_string bytes
 
   let to_channel oc sexp =
     let rec loop = function
       | Atom str ->
-        output_string oc (string_of_int (String.length str));
+        output_nat oc (String.length str);
         output_char oc ':';
         output_string oc str
       | List l ->

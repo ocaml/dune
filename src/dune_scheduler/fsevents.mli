@@ -14,19 +14,11 @@ module Dispatch_queue : sig
 end
 
 module Event : sig
-  module Id : sig
-    (** monotonically increasing id *)
-    type t
-  end
-
   (** file system event *)
   type t
 
   val to_dyn_raw : t -> Dyn.t
   val to_dyn : t -> Dyn.t
-
-  (** [id t] return the id of the event *)
-  val id : t -> Id.t
 
   (** [path t] returns the file path this event applies to *)
   val path : t -> string
@@ -72,20 +64,9 @@ val create : paths:string list -> latency:Time.Span.t -> f:(Event.t list -> unit
 (** [start t dq] will start listening for fsevents. *)
 val start : t -> Dispatch_queue.t -> unit
 
-val dispatch_queue : t -> Dispatch_queue.t option
-
 (** [stop t] stops listening to events. *)
 val stop : t -> unit
-
-(** [flush_sync t] flush all pending events that might be held up by debouncing.
-    this function blocks until the final invocation of the callback for all
-    buffered events completes. *)
-val flush_sync : t -> unit
 
 (** Set a list of directories to ignore. A maximum of 8 directories may be
     specified *)
 val set_exclusion_paths : t -> paths:string list -> unit
-
-(** [flush_async t] ask to flush buffered events but do not block. returns the
-    id of the last event buffered (if it exists) *)
-val flush_async : t -> [ `Last of Event.Id.t | `No_events_queued ]

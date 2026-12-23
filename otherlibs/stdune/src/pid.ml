@@ -8,7 +8,7 @@ let compare = Int.compare
 let repr = Repr.int
 
 let of_int_exn t =
-  assert (t > 0);
+  if t <= 0 then Code_error.raise "Pid.of_int_exn: non-positive pid" [ "pid", Dyn.int t ];
   t
 ;;
 
@@ -34,7 +34,9 @@ let signal pid where signal =
     match where with
     | `Pid -> pid
     | `Group ->
-      assert (not Sys.win32);
+      if Sys.win32
+      then
+        Code_error.raise "Pid.signal: process group signaling unsupported on Windows" [];
       -pid
   in
   match

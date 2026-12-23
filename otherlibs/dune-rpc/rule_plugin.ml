@@ -1,5 +1,8 @@
 open Import
+module Loc = Stdune.Loc
 module Sexp = Stdune.Dune_sexp
+
+let loc = Conv.iso Exported_types.Loc.sexp Loc.of_lexbuf_loc Loc.to_lexbuf_loc
 
 let atom =
   Conv.iso_result
@@ -11,20 +14,34 @@ let atom =
     Sexp.Atom.to_string
 ;;
 
+let pform_payload =
+  Conv.iso
+    Conv.string
+    Sexp.Template.Pform.Payload.of_string
+    Sexp.Template.Pform.Payload.to_string
+;;
+
 let pform =
   let open Conv in
-  let payload =
-    iso string Sexp.Template.Pform.Payload.of_string Sexp.Template.Pform.Payload.to_string
-  in
   record
     (Record.make (fun name payload ->
        { Sexp.Template.Pform.loc = Loc.none; name; payload })
      |> Record.field "name" (required string) ~get:Sexp.Template.Pform.name
-     |> Record.field "payload" (optional payload) ~get:Sexp.Template.Pform.payload
+     |> Record.field "payload" (optional pform_payload) ~get:Sexp.Template.Pform.payload
      |> Record.finish)
 ;;
 
-let template_part =
+let located_pform =
+  let open Conv in
+  record
+    (Record.make (fun loc name payload -> { Sexp.Template.Pform.loc; name; payload })
+     |> Record.field "loc" (required loc) ~get:Sexp.Template.Pform.loc
+     |> Record.field "name" (required string) ~get:Sexp.Template.Pform.name
+     |> Record.field "payload" (optional pform_payload) ~get:Sexp.Template.Pform.payload
+     |> Record.finish)
+;;
+
+let make_template_part pform =
   let open Conv in
   let text = constr "text" string (fun text -> Sexp.Template.Part.Text text) in
   let pform = constr "pform" pform (fun pform -> Sexp.Template.Part.Pform pform) in
@@ -37,8 +54,24 @@ let template_part =
 
 let template =
   let open Conv in
+  let template_part = make_template_part pform in
   record
     (Record.make (fun quoted parts -> { Sexp.Template.quoted; parts; loc = Loc.none })
+     |> Record.field "quoted" (required bool) ~get:(fun { Sexp.Template.quoted; _ } ->
+       quoted)
+     |> Record.field
+          "parts"
+          (required (list template_part))
+          ~get:(fun { Sexp.Template.parts; _ } -> parts)
+     |> Record.finish)
+;;
+
+let located_template =
+  let open Conv in
+  let template_part = make_template_part located_pform in
+  record
+    (Record.make (fun loc quoted parts -> { Sexp.Template.quoted; parts; loc })
+     |> Record.field "loc" (required loc) ~get:(fun { Sexp.Template.loc; _ } -> loc)
      |> Record.field "quoted" (required bool) ~get:(fun { Sexp.Template.quoted; _ } ->
        quoted)
      |> Record.field
@@ -64,11 +97,85 @@ let sexp =
         | List value -> case value list))
 ;;
 
+let ast =
+  let open Conv in
+  fixpoint (fun ast ->
+    let atom =
+      constr "atom" (pair loc atom) (fun (loc, atom) -> Sexp.Ast.Atom (loc, atom))
+    in
+    let quoted =
+      constr "quoted" (pair loc string) (fun (loc, string) ->
+        Sexp.Ast.Quoted_string (loc, string))
+    in
+    let template =
+      constr "template" located_template (fun template -> Sexp.Ast.Template template)
+    in
+    let list =
+      constr "list" (pair loc (list ast)) (fun (loc, asts) -> Sexp.Ast.List (loc, asts))
+    in
+    sum
+      [ econstr atom; econstr quoted; econstr template; econstr list ]
+      (function
+        | Sexp.Ast.Atom (loc, value) -> case (loc, value) atom
+        | Quoted_string (loc, value) -> case (loc, value) quoted
+        | Template value -> case value template
+        | List (loc, value) -> case (loc, value) list))
+;;
+
+module Request = struct
+  type t =
+    { loc : Loc.t
+    ; arguments : Sexp.Ast.t list
+    }
+
+  let decode decoder { loc; arguments } =
+    Sexp.Decoder.parse
+      (Sexp.Decoder.enter decoder)
+      Univ_map.empty
+      (Sexp.Ast.List (loc, arguments))
+  ;;
+
+  let sexp =
+    let open Conv in
+    record
+      (Record.make (fun loc arguments -> { loc; arguments })
+       |> Record.field "loc" (required loc) ~get:(fun { loc; _ } -> loc)
+       |> Record.field
+            "arguments"
+            (required (list ast))
+            ~get:(fun { arguments; _ } -> arguments)
+       |> Record.finish)
+  ;;
+end
+
+let response =
+  let dune_sexp = sexp in
+  let open Conv in
+  let ok = constr "ok" (list dune_sexp) Result.ok in
+  let error =
+    constr "error" Exported_types.User_message.sexp_without_annots Result.error
+  in
+  sum
+    [ econstr ok; econstr error ]
+    (function
+      | Ok value -> case value ok
+      | Error value -> case value error)
+;;
+
 let instance_id_env_var = "DUNE_RULES_PLUGIN_ID"
+let user_error ~loc msg = Stdune.User_error.raise ~loc [ Stdune.Pp.text msg ]
+
+let user_error_of_exn = function
+  | Stdune.User_error.E msg -> Some msg
+  | _ -> None
+;;
+
+let user_message_to_string = Stdune.User_message.to_string
 
 let load_rules =
-  let conv = Conv.list sexp in
-  let generation = Types.Decl.Request.make_current_gen ~req:conv ~resp:conv ~version:1 in
+  let generation =
+    Types.Decl.Request.make_current_gen ~req:Request.sexp ~resp:response ~version:3
+  in
   Types.Decl.Request.make
     ~method_:(Types.Method.Name.of_string "dune/rules-plugin/load-rules")
     ~generations:[ generation ]

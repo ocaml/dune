@@ -51,8 +51,6 @@ val dev_tool_external_lock_dir : Dune_pkg.Dev_tool.t -> Path.External.t
     and the tool groups declared in the workspace *)
 val tool_names : unit -> Dune_pkg.Tool_name.Set.t Memo.t
 
-val select_lock_dir : Workspace.Lock_dir_selection.t -> Path.Source.t Memo.t
-
 (** Returns the lock directories present in the given workspace. *)
 val lock_dirs_of_workspace : Workspace.t -> Path.Source.Set.t Memo.t
 

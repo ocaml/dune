@@ -20,6 +20,7 @@ module Request = struct
   let get_concurrency = Procedures.Public.get_concurrency.decl
   let set_concurrency = Procedures.Public.set_concurrency.decl
   let build = Procedures.Public.build.decl
+  let job_output = Procedures.Public.job_output.decl
 
   module Action_plugin = struct
     module Build_deps = Procedures.Public.Action_plugin.Build_deps
@@ -33,6 +34,7 @@ module Notification = struct
   type 'a t = 'a Decl.Notification.witness
 
   let shutdown = Procedures.Public.shutdown.decl
+  let cancel_request = Procedures.Public.cancel_request.decl
 end
 
 module Sub = struct

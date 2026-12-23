@@ -32,6 +32,17 @@ type t =
   ; kind : Kind.t
   }
 
+let source_path t path =
+  if Filename.is_relative path
+  then Path.Source.of_string (t.reach_from_root_prefix ^ path)
+  else (
+    let prefix = Path.to_absolute_filename Path.root |> Path.of_string in
+    match Path.drop_prefix ~prefix (Path.of_string path) with
+    | Some path -> Path.Source.of_local path
+    | None ->
+      User_error.raise [ Pp.text "Path is not a descendant of the workspace root." ])
+;;
+
 module Candidate = struct
   type t =
     { dir : string

@@ -90,10 +90,8 @@ let better_candidate
   let pkg_name = pkg.info.name |> Package_name.to_string |> OpamPackage.Name.of_string in
   let is_immediate_dep_of_local_package =
     Package_name.Map.exists local_packages ~f:(fun local_package ->
-      Local_package.(
-        for_solver local_package
-        |> (fun x -> x.dependencies)
-        |> Dependency_formula.to_filtered_formula)
+      local_package.dependencies
+      |> Dependency_formula.to_filtered_formula
       |> OpamFilter.filter_deps
            ~build:true
            ~post:false

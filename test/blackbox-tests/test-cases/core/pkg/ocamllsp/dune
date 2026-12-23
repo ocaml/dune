@@ -26,12 +26,6 @@
   dev-tool-ocamllsp-no-ocaml-lockfile.t)
  (enabled_if false))
 
-(rule
- (alias runtest)
- (deps helpers.sh)
- (action
-  (run %{bin:bash} -n %{deps})))
-
 (enabled_if
  (= %{profile} dev)
- (plugin.shellcheck helpers.sh))
+ (plugin.dune_rules check-sh helpers.sh))

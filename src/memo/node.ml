@@ -1,7 +1,6 @@
 module Metrics0 = Metrics
 open! Import
 module Metrics = Metrics0
-module Console = Console
 module Event = Spec.Event
 include Fiber
 open Fiber.O
@@ -639,11 +638,7 @@ module Computation = struct
      a deadlock. Forcing it twice will lead to [Fiber.Ivar.fill] raising. *)
   let force { ivar; dag_node } ~dep_node fiber =
     let frame = Stack_frame_with_state.create ~dag_node ~dep_node in
-    let* result =
-      (* The only reason we make the stack [frame] available to the [fiber] is
-         to let the latter get the discovered dependencies [deps_rev]. *)
-      Call_stack.push_frame frame (fun () -> fiber frame)
-    in
+    let* result = Call_stack.push_frame frame fiber in
     let+ () = Fiber.Ivar.maybe_fill ivar result in
     result
   ;;

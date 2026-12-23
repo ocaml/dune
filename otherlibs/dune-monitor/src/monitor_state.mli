@@ -64,11 +64,18 @@ module Action : sig
     | Promote_files of string list
     | Promote_all
     | Refresh_pending_promotions of { notify_errors : bool }
+    | Refresh_server_info
     | Format
     | Runtest
     | Flush_file_watcher
     | Shutdown
     | Set_concurrency of int
+end
+
+module Workspace_command : sig
+  type t =
+    | Switch of Workspace_registry.Instance.t
+    | Refresh
 end
 
 module Toast : sig
@@ -142,11 +149,30 @@ module Slow_action : sig
     }
 end
 
+module Peeked_job : sig
+  type t =
+    { id : Dune_rpc.Private.Job.Id.t
+    ; output : Dune_rpc.Private.Job_output.t option
+    }
+end
+
 type t
 
 val create : unit -> t
 val diagnostics : t -> Dune_rpc.Private.Diagnostic.t list Lwd.t
 val jobs : t -> Dune_rpc.Private.Job.t list Lwd.t
+val peeked_job : t -> Peeked_job.t option Lwd.t
+val current_peeked_job_id : t -> Dune_rpc.Private.Job.Id.t option
+val set_peeked_job : t -> Dune_rpc.Private.Job.Id.t option -> unit
+
+val set_peeked_job_output
+  :  t
+  -> Dune_rpc.Private.Job.Id.t
+  -> Dune_rpc.Private.Job_output.t
+  -> unit
+
+val clear_peeked_job_if : t -> Dune_rpc.Private.Job.Id.t -> unit
+val next_peek_job : t -> unit Lwt.t
 val trace_events : t -> Trace_event.t list Lwd.t
 val trace_summary : t -> Trace_summary.t Lwd.t
 val build_rounds : t -> Build_round.t list Lwd.t
@@ -165,8 +191,6 @@ val next_action : t -> Action.t Lwt.t
 val rpc_health : t -> Rpc_health.t Lwd.t
 val server_info : t -> Dune_rpc.Private.Server_info.t option Lwd.t
 val set_server_info : t -> Dune_rpc.Private.Server_info.t option -> unit
-val request_server_info_refresh : t -> unit
-val next_server_info_refresh : t -> unit Lwt.t
 val concurrency : t -> int option Lwd.t
 val current_concurrency : t -> int option
 val set_concurrency : t -> int option -> unit
@@ -176,14 +200,8 @@ val current_workspace_root : t -> Path.External.t option
 val set_workspace_root : t -> Path.External.t option -> unit
 val workspaces : t -> Workspace_registry.Instance.t list Lwd.t
 val set_workspaces : t -> Workspace_registry.Instance.t list -> unit
-val request_workspace_switch : t -> Workspace_registry.Instance.t -> unit
-val next_workspace_switch : t -> Workspace_registry.Instance.t Lwt.t
-val request_workspaces_refresh : t -> unit
-val next_workspaces_refresh : t -> unit Lwt.t
-val request_open_loc : t -> Lexbuf.Loc.t -> unit
-val next_open_loc : t -> Lexbuf.Loc.t Lwt.t
-val request_copy : t -> string -> unit
-val next_copy : t -> string Lwt.t
+val enqueue_workspace_command : t -> Workspace_command.t -> unit
+val next_workspace_command : t -> Workspace_command.t Lwt.t
 val set_connection : t -> Connection.t -> unit
 val set_rpc_health : t -> Rpc_health.t -> unit
 val set_progress : t -> Dune_rpc.Private.Progress.t -> unit

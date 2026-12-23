@@ -11,6 +11,7 @@ type runner =
     (* Ran out of work. Waiting to be resumed once work is added or
        pool is closed. *)
   | Awaiting_run (* Just created. [run] hasn't been called yet. *)
+  | Finished (* [run] completed after the pool was closed and drained. *)
 
 (* A pool consumes tasks from a queue in the context where [run] was executed.
 
@@ -35,6 +36,7 @@ let resume_runner t k =
   | Awaiting_resume r ->
     t.runner <- Running;
     Resume (r, (), k)
+  | Finished -> Code_error.raise "Fiber.Pool: cannot resume finished pool" []
 ;;
 
 let run_task t f k =
@@ -61,6 +63,7 @@ let run_pool t k =
   match t.runner with
   | Awaiting_resume _ | Running ->
     Code_error.raise "Fiber.Pool.run: concurent calls to run aren't allowed" []
+  | Finished -> Code_error.raise "Fiber.Pool.run: pool has already finished" []
   | Awaiting_run ->
     t.runner <- Running;
     (* The number of currently running fibers in the pool. Only when this
@@ -68,7 +71,13 @@ let run_pool t k =
     let n = ref 1 in
     let done_fiber () =
       decr n;
-      if !n = 0 then continue k () else end_of_fiber
+      if !n = 0
+      then (
+        (match t.status, t.runner with
+         | Closed, Running when Queue.is_empty t.tasks -> t.runner <- Finished
+         | _ -> Code_error.raise "Fiber.Pool: finished in invalid state" []);
+        continue k ())
+      else end_of_fiber
     in
     let rec read t =
       match Queue.pop t.tasks with
@@ -81,8 +90,12 @@ let run_pool t k =
     and read_delayed () = read t
     and suspend_k k =
       (* we are suspending because we have no tasks *)
-      assert (Queue.is_empty t.tasks);
-      t.runner <- Awaiting_resume k
+      if not (Queue.is_empty t.tasks)
+      then Code_error.raise "Fiber.Pool: suspended with pending tasks" [];
+      match t.runner with
+      | Running -> t.runner <- Awaiting_resume k
+      | Awaiting_run | Awaiting_resume _ | Finished ->
+        Code_error.raise "Fiber.Pool: suspended in invalid runner state" []
     and finish_or_suspend t =
       match t.status with
       | Closed -> done_fiber ()

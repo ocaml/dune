@@ -307,58 +307,49 @@ module Vars = struct
 
   exception E of Origin.t * string
 
-  module Getters (Origin : sig
-      val origin : Origin.t
-    end) =
-  struct
-    let fail fmt = Printf.ksprintf (fun msg -> raise (E (Origin.origin, msg))) fmt
-    let get_opt t var = String.Map.find t var
+  let fail ~origin fmt = Printf.ksprintf (fun msg -> raise (E (origin, msg))) fmt
+  let get_opt t var = String.Map.find t var
 
-    let get t var =
-      match get_opt t var with
-      | Some s -> s
-      | None -> fail "Variable %S not found." var
-    ;;
+  let get ~origin t var =
+    match get_opt t var with
+    | Some s -> s
+    | None -> fail ~origin "Variable %S not found." var
+  ;;
 
-    let get_bool t ?(default = false) var =
-      match get_opt t var with
-      | None -> default
-      | Some s ->
-        (match Bool.of_string s with
-         | Some s -> s
-         | None -> fail "Value of %S is neither 'true' neither 'false': %s." var s)
-    ;;
+  let get_bool ~origin t ?(default = false) var =
+    match get_opt t var with
+    | None -> default
+    | Some s ->
+      (match Bool.of_string s with
+       | Some s -> s
+       | None -> fail ~origin "Value of %S is neither 'true' neither 'false': %s." var s)
+  ;;
 
-    let get_int_opt t var =
-      Option.bind (get_opt t var) ~f:(fun s ->
-        match Int.of_string s with
-        | Some x -> Some x
-        | None -> fail "Value of %S is not an integer: %s." var s)
-    ;;
+  let get_int_opt ~origin t var =
+    Option.bind (get_opt t var) ~f:(fun s ->
+      match Int.of_string s with
+      | Some x -> Some x
+      | None -> fail ~origin "Value of %S is not an integer: %s." var s)
+  ;;
 
-    let get_words t var =
-      match get_opt t var with
-      | None -> []
-      | Some s -> String.extract_blank_separated_words s
-    ;;
+  let get_words t var =
+    match get_opt t var with
+    | None -> []
+    | Some s -> String.extract_blank_separated_words s
+  ;;
 
-    let get_prog_or_dummy t var =
-      Option.map (get_opt t var) ~f:(fun v ->
-        match split_prog v with
-        | None -> { prog = Printf.sprintf "%s-not-found-in-ocaml-config" var; args = [] }
-        | Some s -> s)
-    ;;
+  let get_prog_or_dummy t var =
+    Option.map (get_opt t var) ~f:(fun v ->
+      match split_prog v with
+      | None -> { prog = Printf.sprintf "%s-not-found-in-ocaml-config" var; args = [] }
+      | Some s -> s)
+  ;;
 
-    let get_prog_or_dummy_exn t var =
-      match get_prog_or_dummy t var with
-      | None -> fail "Variable %S not found." var
-      | Some s -> s
-    ;;
-  end
-
-  module Ocamlc_config_getters = Getters (struct
-      let origin = Origin.Ocamlc_config
-    end)
+  let get_prog_or_dummy_exn ~origin t var =
+    match get_prog_or_dummy t var with
+    | None -> fail ~origin "Variable %S not found." var
+    | Some s -> s
+  ;;
 end
 
 let get_arch_sixtyfour stdlib_dir =
@@ -383,7 +374,13 @@ let get_arch_sixtyfour stdlib_dir =
 
 let make vars =
   match
-    let open Vars.Ocamlc_config_getters in
+    let get_opt = Vars.get_opt in
+    let get = Vars.get ~origin:Ocamlc_config in
+    let get_bool = Vars.get_bool ~origin:Ocamlc_config in
+    let get_int_opt = Vars.get_int_opt ~origin:Ocamlc_config in
+    let get_words = Vars.get_words in
+    let get_prog_or_dummy = Vars.get_prog_or_dummy in
+    let get_prog_or_dummy_exn = Vars.get_prog_or_dummy_exn ~origin:Ocamlc_config in
     let bytecomp_c_compiler = get_prog_or_dummy_exn vars "bytecomp_c_compiler" in
     let native_c_compiler = get_prog_or_dummy_exn vars "native_c_compiler" in
     let native_pack_linker = get_prog_or_dummy_exn vars "native_pack_linker" in
@@ -481,11 +478,12 @@ let make vars =
     in
     let ox = get_bool vars "ox" in
     let makefile_vars = Vars.load_makefile_config file in
-    let module Getters = Vars.Getters (struct
-        let origin = Origin.Makefile_config file
-      end)
+    let supports_shared_libraries =
+      Vars.get_bool
+        ~origin:(Makefile_config file)
+        makefile_vars
+        "SUPPORTS_SHARED_LIBRARIES"
     in
-    let supports_shared_libraries = get_bool makefile_vars "SUPPORTS_SHARED_LIBRARIES" in
     { version
     ; version_string
     ; standard_library_default
@@ -544,8 +542,4 @@ let make vars =
   with
   | t -> Ok t
   | exception Vars.E (origin, msg) -> Error (origin, msg)
-;;
-
-let is_dev_version t =
-  Scanf.sscanf t.version_string "%u.%u.%u+dev" (fun _ _ _ -> ()) |> Result.is_ok
 ;;

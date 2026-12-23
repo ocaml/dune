@@ -19,7 +19,6 @@ let build_files_after_locking ~config ~lock_held_by builder paths =
       ~name:"flush_file_watcher"
       ~wait:false
       ~lock_held_by
-      builder
       Dune_rpc.Procedures.Public.flush_file_watcher
       ()
   in
@@ -40,19 +39,14 @@ let lock_and_build ~common ~config builder lock =
   | Ok () ->
     Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
       let built = ref [] in
-      let+ result =
-        Build.run_build_system
-          ~action_runner:None
-          ~run_id:Dune_engine.Run_id.Batch
-          ~request:(fun _build_system ->
-            let open Action_builder.O in
-            let* paths = Action_builder.of_memo lock in
-            built := paths;
-            Action_builder.paths paths)
+      let+ () =
+        Build.run_build_system ~action_runner:None ~request:(fun _build_system ->
+          let open Action_builder.O in
+          let* paths = Action_builder.of_memo lock in
+          built := paths;
+          Action_builder.paths paths)
       in
-      match result with
-      | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
-      | Ok () -> !built)
+      !built)
 ;;
 
 (* The tool group providing the executable [exe]. *)

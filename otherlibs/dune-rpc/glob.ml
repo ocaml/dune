@@ -47,32 +47,20 @@ let compare x y = String.compare (to_string x) (to_string y)
 let hash t = String.hash (to_string t)
 
 let matching_extensions extensions =
-  let re =
-    let open Re in
-    [ rep any
-    ; List.map extensions ~f:(fun s ->
-        let s = Filename.Extension.to_string s in
-        match of_string s with
-        | Literal _ -> str s
-        | Re _ ->
-          (* we cannot allow anything that can be parsed as a regex
-             here b/c we want the string representation to match [of_string]
-          *)
-          Code_error.raise "invalid extension" [ "s", Dyn.string s ])
-      |> alt
-    ]
-    |> seq
-    |> compile
+  let extensions =
+    List.map extensions ~f:(fun s ->
+      let s = Filename.Extension.to_string s in
+      match of_string s with
+      | Literal _ -> s
+      | Re _ ->
+        (* we cannot allow anything that can be parsed as a regex
+           here b/c we want the string representation to match [of_string]
+        *)
+        Code_error.raise "invalid extension" [ "s", Dyn.string s ])
   in
-  Re
-    { re
-    ; repr =
-        (match extensions with
-         | [] -> Code_error.raise "empty list of extensions" []
-         | [ x ] -> sprintf "*%s" (Filename.Extension.to_string x)
-         | xs ->
-           sprintf
-             "*{%s}"
-             (String.concat (List.map xs ~f:Filename.Extension.to_string) ~sep:","))
-    }
+  (match extensions with
+   | [] -> Code_error.raise "empty list of extensions" []
+   | [ x ] -> sprintf "*%s" x
+   | xs -> sprintf "*{%s}" (String.concat xs ~sep:","))
+  |> of_string
 ;;

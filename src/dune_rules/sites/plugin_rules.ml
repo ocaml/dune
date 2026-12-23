@@ -37,7 +37,7 @@ let setup_rules ~sctx ~dir t =
   |> Super_context.add_rule sctx ~dir
 ;;
 
-let install_rules ~sctx ~package_db ~dir ({ name; site = loc, (pkg, site); _ } as t) =
+let install_rules ~sctx ~dir ({ name; site = loc, (pkg, site); _ } as t) =
   let* skip_files =
     let* public_libs = public_libs sctx in
     if t.optional
@@ -48,6 +48,7 @@ let install_rules ~sctx ~package_db ~dir ({ name; site = loc, (pkg, site); _ } a
   then Memo.return []
   else (
     let meta = meta_file ~dir t in
+    let ctx = Super_context.context sctx |> Context.name in
     let+ entry =
       Install_entry_with_site.make_with_site
         ~dst:
@@ -56,7 +57,7 @@ let install_rules ~sctx ~package_db ~dir ({ name; site = loc, (pkg, site); _ } a
              (Package.Name.to_string name)
              (Dune_findlib.Package.meta_fn |> Filename.to_string))
         (Site { pkg; site; loc })
-        (Package_db.section_of_site package_db)
+        (Package_db.section_of_site ctx)
         ~kind:File
         meta
     in

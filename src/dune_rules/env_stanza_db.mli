@@ -1,5 +1,11 @@
 open Import
 
+val in_dir : dir:Path.Build.t -> Dune_env.t option Memo.t
+
+val parent_or_project_root
+  :  dir:Path.Build.t
+  -> [ `Project_root of Path.Source.t | `Parent of Path.Build.t ] Memo.t
+
 (** Define a value that is computed from the env stanza. This function is not
     memoized, so it's best used when the computation is simple. *)
 val value
@@ -13,7 +19,6 @@ val value_opt
   -> f:(Dune_env.config -> 'a option Memo.t)
   -> 'a option Memo.t
 
-val profile : dir:Path.Build.t -> Profile.t Memo.t
 val bin_annot : dir:Path.Build.t -> bool Memo.t
 val bin_annot_cms : dir:Path.Build.t -> bool Memo.t
 val inline_tests : dir:Path.Build.t -> Dune_env.Inline_tests.t Memo.t

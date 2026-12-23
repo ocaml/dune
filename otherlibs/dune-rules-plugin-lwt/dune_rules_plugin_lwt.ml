@@ -1,4 +1,7 @@
+module Loc = Dune_rules_plugin.Loc
 module Sexp = Dune_rules_plugin.Sexp
+
+let error = Dune_rules_plugin.error
 
 module Chan = struct
   type t = Lwt_io.input_channel * Lwt_io.output_channel
@@ -7,6 +10,8 @@ end
 module Plugin =
   Dune_rules_plugin.Make (Dune_rpc_lwt.V1.Private.Fiber) (Chan)
     (Dune_rpc_lwt.V1.Private.Client)
+
+module Request = Plugin.Request
 
 let run load_rules =
   let open Lwt.Infix in

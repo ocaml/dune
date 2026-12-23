@@ -17,7 +17,11 @@ let term =
   @@ fun () ->
   let open Memo.O in
   let+ project = Source_tree.root () >>| Source_tree.Dir.project in
-  let packages = Dune_project.packages project |> Package.Name.Map.values in
+  let packages =
+    Dune_project.including_hidden_packages project
+    |> Dune_rules.Only_packages.Clflags.filter_packages ~vendored:false
+    |> Package.Name.Map.values
+  in
   let opam_file_to_dyn pkg =
     let opam_file = Path.source (Package.opam_file pkg) in
     let contents =

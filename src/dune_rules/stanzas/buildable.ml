@@ -4,7 +4,7 @@ module Ocaml_flags = Dune_lang.Ocaml_flags
 
 type for_ =
   | Executable
-  | Library of Wrapped.t option
+  | Library
 
 type t =
   { loc : Loc.t
@@ -52,7 +52,7 @@ let decode (for_ : for_) =
   in
   let in_library =
     match for_ with
-    | Library _ -> true
+    | Library -> true
     | Executable -> false
   in
   let only_in_library decode = if in_library then decode else return None in
@@ -167,7 +167,7 @@ let decode (for_ : for_) =
     let ctypes_libraries =
       if Option.is_none ctypes
       then []
-      else Ctypes_stubs.libraries_needed_for_ctypes ~loc:Loc.none
+      else Ctypes_field.libraries_needed_for_ctypes ~loc:Loc.none
     in
     libraries @ ctypes_libraries
   in

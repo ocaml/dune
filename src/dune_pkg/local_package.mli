@@ -58,27 +58,10 @@ module Dependency_hash : sig
   val of_dependency_formula : Dependency_formula.t -> t option
 end
 
-module For_solver : sig
-  (** The minimum set of fields about a package needed by the solver. *)
-  type t =
-    { name : Package_name.t
-    ; version : Package_version.t
-    ; dependencies : Dependency_formula.t
-    ; conflicts : Package_dependency.t list
-    ; depopts : Package_dependency.t list
-    ; conflict_class : Package_name.t list
-    ; pins : pins
-    ; build : OpamTypes.command list
-    ; install : OpamTypes.command list
-    }
+(** [to_opam_file t] returns an [OpamFile.OPAM.t] whose fields are based on the
+    fields of [t]. Note that this does not actually create a corresponding file
+    on disk. *)
+val to_opam_file : t -> OpamFile.OPAM.t
 
-  (** [to_opam_file t] returns an [OpamFile.OPAM.t] whose fields are based on the
-      fields of [t]. Note that this does not actually create a corresponding file
-      on disk. *)
-  val to_opam_file : t -> OpamFile.OPAM.t
-
-  val non_local_dependencies : t list -> Dependency_formula.t
-end
-
-val for_solver : t -> For_solver.t
+val non_local_dependencies : t list -> Dependency_formula.t
 val of_package : Dune_lang.Package.t -> t

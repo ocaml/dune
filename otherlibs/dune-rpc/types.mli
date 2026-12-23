@@ -137,9 +137,9 @@ module Version_negotiation : sig
   end
 
   module Response : sig
-    type t = private Selected of (Method.Name.t * int) list
+    type t = private Selected of (Method.Name.t * Method.Version.t) list
 
-    val create : (Method.Name.t * int) list -> t
+    val create : (Method.Name.t * Method.Version.t) list -> t
     val to_response : t -> Sexp.t
     val sexp : t Conv.value
   end

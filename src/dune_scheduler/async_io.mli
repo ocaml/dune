@@ -15,8 +15,8 @@ val shutdown : t -> unit
 (** [close fd] must be used to close any file descriptor which has been
     watched at some point. This is needed to make sure we never close a file
     descriptor that is being selected. Any associated operations with [fd] will
-    be cancelled. The returned fiber is resolved only after [fd] has been
-    closed on the async-io thread. *)
+    be cancelled. The returned fiber is resolved only after [fd] is no longer
+    watched and has been closed. *)
 val close : Fd.t -> unit Fiber.t
 
 module Task : sig

@@ -53,13 +53,20 @@ the event loop and can run the returned promise with ``Lwt_main.run``. The
 and RPC client implementations and has no Lwt dependency. Both libraries require
 OCaml 5.4 or later.
 
-Callbacks use the canonical ``Stdune.Dune_sexp.t`` type, re-exported as
-``Dune_rules_plugin.Sexp``. Use ``Sexp.atom`` to construct validated atoms.
+Callbacks receive a ``Request.t`` carrying the invocation's source location and
+located ``Sexp.Ast.t`` arguments, and return stanzas using
+``Stdune.Dune_sexp.t`` (re-exported as ``Dune_rules_plugin.Sexp``). Use
+``Request.decode`` to decode arguments with ``Sexp.Decoder`` while preserving
+source locations, and ``Dune_rules_plugin.error`` to raise located user errors.
+Use ``Sexp.atom``, ``Sexp.quoted``, ``Sexp.list``, ``Sexp.var``,
+``Sexp.macro``, ``Sexp.parse_single``, and ``Sexp.parse_many`` to build
+stanzas.
 
-Dune builds the executable as a host tool, starts one process per plugin and
-build context, and serializes requests to that process. Invocations in one
-``dune`` file are processed in source order. At the end of each build, Dune
-closes the plugin's RPC connection and waits for its process to exit.
+Dune builds the executable as a host tool and starts one process per plugin and
+build context. Invocations in one ``dune`` file are processed in source order,
+while invocations from different directories may be sent concurrently. At the
+end of each build, Dune closes the plugin's RPC connection and waits for its
+process to exit.
 
 The executable's rules must be loadable without evaluating the invocation's
 generated stanzas. Keep the executable in a separate directory if loading its

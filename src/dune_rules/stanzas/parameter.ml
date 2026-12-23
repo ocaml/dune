@@ -1,55 +1,6 @@
 open Import
 open Dune_lang.Decoder
 
-type t =
-  { name : Loc.t * Lib_name.Local.t
-  ; project : Dune_project.t
-  ; visibility : Library.visibility
-  ; buildable : Buildable.t
-  ; stdlib : Ocaml_stdlib.t option
-  ; enabled_if : Blang.t
-  ; optional : bool
-  ; synopsis : string option
-  ; dune_version : Dune_lang.Syntax.Version.t
-  }
-
-let to_library t =
-  let loc, _ = t.name in
-  { Library.name = t.name
-  ; visibility = t.visibility
-  ; synopsis = t.synopsis
-  ; install_c_headers = []
-  ; public_headers = loc, []
-  ; ppx_runtime_libraries = []
-  ; modes = Mode_conf.Lib.Set.of_list [ Ocaml Byte, Inherited ]
-  ; kind = Parameter
-  ; library_flags = Ordered_set_lang.Unexpanded.standard
-  ; c_library_flags = Ordered_set_lang.Unexpanded.standard
-  ; virtual_deps = []
-  ; wrapped =
-      This (Simple true)
-      (* We set it as Simple true because, otherwise, we can't extract the
-         Singleton main module name. *)
-  ; buildable = t.buildable
-  ; dynlink = Dynlink_supported.of_bool false
-  ; project = t.project
-  ; sub_systems = Sub_system_name.Map.empty
-  ; dune_version = t.dune_version
-  ; virtual_modules = None
-  ; implements = None
-  ; parameters = []
-  ; default_implementation = None
-  ; private_modules = None
-  ; stdlib = t.stdlib
-  ; special_builtin_support = None
-  ; enabled_if = t.enabled_if
-  ; instrumentation_backend = None
-  ; melange_runtime_deps = loc, []
-  ; melange_ppx_runtime_libraries = None
-  ; optional = t.optional
-  }
-;;
-
 let decode_preprocess =
   let+ preprocess, preprocessor_deps = Preprocess.preprocess_fields ~for_:Ocaml
   and+ instrumentation = Preprocess.Instrumentation.instrumentation in
@@ -135,15 +86,38 @@ let decode =
                (Package.Name.to_string (Package.name public.package))
            ]
      in
-     to_library
-       { name
-       ; visibility
-       ; buildable
-       ; project
-       ; stdlib = None
-       ; enabled_if
-       ; optional
-       ; synopsis
-       ; dune_version
-       })
+     let loc, _ = name in
+     { Library.name
+     ; visibility
+     ; synopsis
+     ; install_c_headers = []
+     ; public_headers = loc, []
+     ; ppx_runtime_libraries = []
+     ; modes = Mode_conf.Lib.Set.of_list [ Ocaml Byte, Inherited ]
+     ; kind = Parameter
+     ; library_flags = Ordered_set_lang.Unexpanded.standard
+     ; c_library_flags = Ordered_set_lang.Unexpanded.standard
+     ; virtual_deps = []
+     ; wrapped =
+         This (Simple true)
+         (* We set it as Simple true because, otherwise, we can't extract the
+            Singleton main module name. *)
+     ; buildable
+     ; dynlink = Dynlink_supported.of_bool false
+     ; project
+     ; sub_systems = Sub_system_name.Map.empty
+     ; dune_version
+     ; virtual_modules = None
+     ; implements = None
+     ; parameters = []
+     ; default_implementation = None
+     ; private_modules = None
+     ; stdlib = None
+     ; special_builtin_support = None
+     ; enabled_if
+     ; instrumentation_backend = None
+     ; melange_runtime_deps = loc, []
+     ; melange_ppx_runtime_libraries = None
+     ; optional
+     })
 ;;

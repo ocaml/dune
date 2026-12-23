@@ -34,9 +34,10 @@ required sandboxing.
   >    (write-file slow partial)
   >    (write-file partial-file partial)
   >    (bash "mkdir -p partial-dir; echo partial > partial-dir/output;
-  >           trap \"touch '$markers/cancelled'; exit 0\" TERM;
-  >           touch '$markers/ready';
-  >           while true; do sleep 1; done"))))
+  >           set +e; pid='';
+  >           trap ': > \"$markers/cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
+  >           : > '$markers/ready';
+  >           while :; do sleep 1 & pid=\$!; wait \"\$pid\"; done"))))
   > (rule
   >  (target fast)
   >  (action (with-stdout-to fast (echo fast))))
@@ -104,9 +105,10 @@ Shutdown cancels pending RPC build requests.
   > (rule
   >  (target slow)
   >  (action
-  >   (bash "trap \"touch '$markers/cancelled'; exit 0\" TERM;
-  >          touch '$markers/ready';
-  >          while true; do sleep 1; done")))
+  >   (bash "set +e; pid='';
+  >          trap ': > \"$markers/cancelled\"; [ -n \"\$pid\" ] && kill \"\$pid\" 2>/dev/null; exit 0' TERM;
+  >          : > '$markers/ready';
+  >          while :; do sleep 1 & pid=\$!; wait \"\$pid\"; done")))
   > EOF
 
   $ start_dune

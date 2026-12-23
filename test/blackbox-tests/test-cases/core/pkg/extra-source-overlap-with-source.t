@@ -94,3 +94,31 @@ Removing the overlay alone restores the original file at the same target.
   $ rm "$overlay"
   $ dune build "$bar/target"
   $ cmp "$bar/target/share/bar/foo.txt" bar-source/foo.txt
+
+An extra source also wins over a lock directory file at the same path.
+Patching that file from the recipe fails because its staged copy is not
+writable:
+
+  $ rm foo-source/foo.install
+  $ make_lockpkg_file foo foo.txt <<'EOF'
+  > from lock
+  > EOF
+  $ make_lockpkg_file foo change.patch <<'EOF'
+  > --- a/foo.txt
+  > +++ b/foo.txt
+  > @@ -1 +1 @@
+  > -from extra source
+  > +patched
+  > EOF
+  $ make_lockpkg foo <<EOF
+  > (version 1)
+  > (build (progn (run cat foo.txt) (patch change.patch) (run cat foo.txt)))
+  > (source (copy $PWD/foo-source))
+  > (extra_sources (foo.txt (fetch (url file://$PWD/foo.txt))))
+  > EOF
+  $ build_pkg foo 2>&1 | censor
+  from extra source
+  Error:
+  open(_build/.sandbox/$DIGEST/_private/default/.pkg/foo/source/foo.txt): Permission denied
+  -> required by _build/_private/default/.pkg/foo/target
+  [1]

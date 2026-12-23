@@ -5,15 +5,6 @@
    (= %{system} linux))
   (deps
    (sandbox always)))
- (libraries
-  dune_scheduler
-  threads
-  ppx_expect.config
-  ppx_expect.config_types
-  base
-  stdune
-  ppx_inline_test.config
-  threads.posix
-  unix)
+ (libraries dune_scheduler threads stdune threads.posix unix)
  (preprocess
   (pps ppx_expect)))

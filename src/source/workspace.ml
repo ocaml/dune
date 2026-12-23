@@ -13,9 +13,7 @@ module Pin_stanza = Dune_lang.Pin_stanza
 module Repository = Dune_pkg.Pkg_workspace.Repository
 module Solver_env = Dune_pkg.Solver_env
 
-let default_repositories =
-  [ Repository.overlay; Repository.relocatable; Repository.upstream ]
-;;
+let default_repositories = [ Repository.overlay; Repository.upstream ]
 
 module Lock_dir = struct
   type t =
@@ -1214,14 +1212,6 @@ let lock_dir t path =
     }
 ;;
 
-(* Why do we even have a separate versioned file here if we're using the same
-   syntax as the dune project? *)
-include Dune_lang.Versioned_file.Make (struct
-    type t = unit
-  end)
-
-let () = Lang.register syntax ()
-
 module Clflags = struct
   type t =
     { x : Context_name.t option
@@ -1489,7 +1479,7 @@ let check_tool_groups_contexts contexts (tool_groups : Tool_group.t list) =
            [ Pp.textf "Context %S is not defined." (Context_name.to_string name) ]))
 ;;
 
-let step1 ~(lang : Lang.Instance.t) clflags =
+let step1 ~lang_version clflags =
   let { Clflags.x
       ; profile = cl_profile
       ; instrument_with = cl_instrument_with
@@ -1520,7 +1510,7 @@ let step1 ~(lang : Lang.Instance.t) clflags =
     lazy (Option.value cl ~default:(Lazy.force x))
   in
   let* parsing_context =
-    Dune_project.parse_workspace_parsing_context ~syntax:lang.syntax ~version:lang.version
+    Dune_project.parse_workspace_parsing_context ~syntax ~version:lang_version
   in
   Dune_lang.Decoder.set_many parsing_context
   @@
@@ -1630,7 +1620,7 @@ let step1 ~(lang : Lang.Instance.t) clflags =
   { Step1.t; config }
 ;;
 
-let step1 ~lang clflags = fields (step1 ~lang clflags)
+let step1 ~lang_version clflags = fields (step1 ~lang_version clflags)
 
 let default clflags =
   let { Clflags.x
@@ -1674,10 +1664,10 @@ let load_step1 clflags p =
     if Dune_lang.Dune_file_script.eof_reached lb
     then default_step1 clflags
     else
-      parse_contents lb ~f:(fun lang ->
+      Dune_lang.Versioned_file.parse_contents syntax lb ~f:(fun lang_version ->
         String_with_vars.set_decoding_env
-          (Pform.Env.initial ~stanza:lang.version ~extensions:[])
-          (step1 ~lang clflags)))
+          (Pform.Env.initial ~stanza:lang_version ~extensions:[])
+          (step1 ~lang_version clflags)))
 ;;
 
 let filename = Filename.dune_workspace

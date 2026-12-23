@@ -297,7 +297,6 @@ module Io = struct
 
   include Make_watcher ()
 
-  external destroy : t -> unit = "lev_io_destroy"
   external fd : t -> Fd.t = "lev_io_fd"
   external modify : t -> Event.Set.t -> unit = "lev_io_modify"
 
@@ -324,12 +323,8 @@ module Io = struct
   external stop : t -> Loop.t -> unit = "lev_io_stop"
 end
 
-let wrap_callback f t () = f t
-
 module Periodic = struct
   include Make_watcher ()
-
-  external destroy : t -> unit = "lev_periodic_destroy"
 
   type kind =
     | Regular of
@@ -339,20 +334,19 @@ module Periodic = struct
     | Custom of (t -> now:Time.t -> Time.t)
 
   external create_regular
-    :  (t -> unit -> unit)
+    :  (t -> unit)
     -> Time.t
     -> Time.Span.t
     -> t
     = "lev_periodic_create_regular"
 
   external create_custom
-    :  (t -> unit -> unit)
+    :  (t -> unit)
     -> (t -> now:Time.t -> Time.t)
     -> t
     = "lev_periodic_create_custom"
 
   let create f kind =
-    let f = wrap_callback f in
     match kind with
     | Custom rb -> create_custom f rb
     | Regular { offset; interval } ->
@@ -367,14 +361,9 @@ end
 module Timer = struct
   include Make_watcher ()
 
-  external create
-    :  (t -> unit -> unit)
-    -> Time.Span.t
-    -> Time.Span.t
-    -> t
-    = "lev_timer_create"
+  external create : (t -> unit) -> Time.Span.t -> Time.Span.t -> t = "lev_timer_create"
 
-  let create ?(repeat = Time.Span.zero) ~after f = create (wrap_callback f) after repeat
+  let create ?(repeat = Time.Span.zero) ~after f = create f after repeat
 
   external remaining : t -> Loop.t -> Time.Span.t = "lev_timer_remaining"
   external stop : t -> Loop.t -> unit = "lev_timer_stop"
@@ -387,9 +376,7 @@ module Signal = struct
 
   external stop : t -> Loop.t -> unit = "lev_signal_stop"
   external start : t -> Loop.t -> unit = "lev_signal_start"
-  external create : (t -> unit -> unit) -> signal:int -> t = "lev_signal_create"
-
-  let create f ~signal = create (wrap_callback f) ~signal
+  external create : (t -> unit) -> signal:int -> t = "lev_signal_create"
 end
 
 module Child = struct
@@ -435,31 +422,24 @@ module Cleanup = struct
 
   external stop : t -> Loop.t -> unit = "lev_cleanup_stop"
   external start : t -> Loop.t -> unit = "lev_cleanup_start"
-  external create : (t -> unit -> unit) -> t = "lev_cleanup_create"
-
-  let create f = create (wrap_callback f)
+  external create : (t -> unit) -> t = "lev_cleanup_create"
 end
 
 module Stat = struct
   include Make_watcher ()
 
-  external destroy : t -> unit = "lev_stat_destroy"
   external stop : t -> Loop.t -> unit = "lev_stat_stop"
   external start : t -> Loop.t -> unit = "lev_stat_start"
-  external create : (t -> unit -> unit) -> string -> Time.Span.t -> t = "lev_stat_create"
+  external create : (t -> unit) -> string -> Time.Span.t -> t = "lev_stat_create"
   external stat : t -> Unix.stats = "lev_stat_stat"
 
-  let create_unix ?(interval = Time.Span.zero) ~path f =
-    create (wrap_callback f) path interval
-  ;;
-
+  let create_unix ?(interval = Time.Span.zero) ~path f = create f path interval
   let create = if Sys.win32 then Error `Unimplemented else Ok create_unix
 end
 
 module Embed = struct
   include Make_watcher ()
 
-  external destroy : t -> unit = "lev_embed_destroy"
   external stop : t -> Loop.t -> unit = "lev_embed_stop"
   external start : t -> Loop.t -> unit = "lev_embed_start"
 
@@ -468,12 +448,12 @@ module Embed = struct
     | Manual of (t -> unit)
 
   external create_automatic : Loop.t -> t = "lev_embed_create_automatic"
-  external create_manual : (t -> unit -> unit) -> Loop.t -> t = "lev_embed_create_manual"
+  external create_manual : (t -> unit) -> Loop.t -> t = "lev_embed_create_manual"
 
   let create sweep loop =
     match sweep with
     | Automatic -> create_automatic loop
-    | Manual f -> create_manual (wrap_callback f) loop
+    | Manual f -> create_manual f loop
   ;;
 
   external sweep : t -> Loop.t -> unit = "lev_embed_sweep"
@@ -484,9 +464,7 @@ module Idle = struct
 
   external stop : t -> Loop.t -> unit = "lev_idle_stop"
   external start : t -> Loop.t -> unit = "lev_idle_start"
-  external create : (t -> unit -> unit) -> t = "lev_idle_create"
-
-  let create f = create (wrap_callback f)
+  external create : (t -> unit) -> t = "lev_idle_create"
 end
 
 module Check = struct
@@ -494,9 +472,7 @@ module Check = struct
 
   external stop : t -> Loop.t -> unit = "lev_check_stop"
   external start : t -> Loop.t -> unit = "lev_check_start"
-  external create : (t -> unit -> unit) -> t = "lev_check_create"
-
-  let create f = create (wrap_callback f)
+  external create : (t -> unit) -> t = "lev_check_create"
 end
 
 module Async = struct
@@ -506,9 +482,7 @@ module Async = struct
   external start : t -> Loop.t -> unit = "lev_async_start"
   external pending : t -> bool = "lev_async_pending"
   external send : t -> Loop.t -> unit = "lev_async_send"
-  external create : (t -> unit -> unit) -> t = "lev_async_create"
-
-  let create f = create (wrap_callback f)
+  external create : (t -> unit) -> t = "lev_async_create"
 end
 
 module Prepare = struct
@@ -516,7 +490,5 @@ module Prepare = struct
 
   external stop : t -> Loop.t -> unit = "lev_prepare_stop"
   external start : t -> Loop.t -> unit = "lev_prepare_start"
-  external create : (t -> unit -> unit) -> t = "lev_prepare_create"
-
-  let create f = create (wrap_callback f)
+  external create : (t -> unit) -> t = "lev_prepare_create"
 end

@@ -475,8 +475,10 @@ module Diagnostic = struct
     type t = int
 
     let compare (a : t) (b : t) = Int.compare a b
+    let equal (a : t) (b : t) = Int.equal a b
     let hash (t : t) = Hashtbl.hash t
     let create t : t = t
+    let to_int (t : t) : int = t
     let sexp = Conv.int
   end
 
@@ -598,83 +600,137 @@ module Progress = struct
     | Interrupted
     | Success
 
-  let sexp =
+  let make_sexp fields of_fields to_fields =
     let open Conv in
     let waiting = constr "waiting" unit (fun () -> Waiting) in
     let failed = constr "failed" unit (fun () -> Failed) in
-    let in_progress =
-      let complete = field "complete" (required int) in
-      let remaining = field "remaining" (required int) in
-      let failed = field "failed" (required int) in
-      let running_jobs = field "running_jobs" (required int) in
-      let goals = field "goals" (required int) in
-      let run = field "run" (optional int) in
-      let started_at = field "started_at" (optional float) in
-      let action_duration = field "action_duration" (required float) in
-      constr
-        "in_progress"
-        (record
-           (eight
-              complete
-              remaining
-              failed
-              running_jobs
-              goals
-              run
-              started_at
-              action_duration))
-        (fun ( complete
-             , remaining
-             , failed
-             , running_jobs
-             , goals
-             , run
-             , started_at
-             , action_duration ) ->
-           In_progress
-             { complete
-             ; remaining
-             ; failed
-             ; running_jobs
-             ; goals
-             ; run
-             ; started_at
-             ; action_duration
-             })
-    in
     let interrupted = constr "interrupted" unit (fun () -> Interrupted) in
     let success = constr "success" unit (fun () -> Success) in
-    let constrs =
-      List.map ~f:econstr [ waiting; failed; interrupted; success ]
-      @ [ econstr in_progress ]
-    in
-    let serialize = function
-      | Waiting -> case () waiting
-      | In_progress
-          { complete
-          ; remaining
-          ; failed
-          ; running_jobs
-          ; goals
-          ; run
-          ; started_at
-          ; action_duration
-          } ->
-        case
-          ( complete
-          , remaining
-          , failed
-          , running_jobs
-          , goals
-          , run
-          , started_at
-          , action_duration )
-          in_progress
-      | Failed -> case () failed
-      | Interrupted -> case () interrupted
-      | Success -> case () success
-    in
-    sum constrs serialize
+    let in_progress = constr "in_progress" (record fields) of_fields in
+    sum
+      [ econstr waiting
+      ; econstr failed
+      ; econstr interrupted
+      ; econstr success
+      ; econstr in_progress
+      ]
+      (function
+        | Waiting -> case () waiting
+        | In_progress
+            { complete
+            ; remaining
+            ; failed
+            ; running_jobs
+            ; goals
+            ; run
+            ; started_at
+            ; action_duration
+            } ->
+          case
+            (to_fields
+               ~complete
+               ~remaining
+               ~failed
+               ~running_jobs
+               ~goals
+               ~run
+               ~started_at
+               ~action_duration)
+            in_progress
+        | Failed -> case () failed
+        | Interrupted -> case () interrupted
+        | Success -> case () success)
+  ;;
+
+  let complete = Conv.(field "complete" (required int))
+  let remaining = Conv.(field "remaining" (required int))
+  let failed = Conv.(field "failed" (required int))
+
+  let legacy_in_progress ~complete ~remaining ~failed =
+    In_progress
+      { complete
+      ; remaining
+      ; failed
+      ; running_jobs = 0
+      ; goals = 0
+      ; run = None
+      ; started_at = None
+      ; action_duration = 0.
+      }
+  ;;
+
+  let sexp_v1 =
+    make_sexp
+      (Conv.both complete remaining)
+      (fun (complete, remaining) -> legacy_in_progress ~complete ~remaining ~failed:0)
+      (fun ~complete
+        ~remaining
+        ~failed:_
+        ~running_jobs:_
+        ~goals:_
+        ~run:_
+        ~started_at:_
+        ~action_duration:_ -> complete, remaining)
+  ;;
+
+  let sexp_v2 =
+    make_sexp
+      (Conv.three complete remaining failed)
+      (fun (complete, remaining, failed) ->
+         legacy_in_progress ~complete ~remaining ~failed)
+      (fun ~complete
+        ~remaining
+        ~failed
+        ~running_jobs:_
+        ~goals:_
+        ~run:_
+        ~started_at:_
+        ~action_duration:_ -> complete, remaining, failed)
+  ;;
+
+  let sexp =
+    let open Conv in
+    let running_jobs = field "running_jobs" (required int) in
+    let goals = field "goals" (required int) in
+    let run = field "run" (optional int) in
+    let started_at = field "started_at" (optional float) in
+    let action_duration = field "action_duration" (required float) in
+    make_sexp
+      (eight complete remaining failed running_jobs goals run started_at action_duration)
+      (fun ( complete
+           , remaining
+           , failed
+           , running_jobs
+           , goals
+           , run
+           , started_at
+           , action_duration ) ->
+         In_progress
+           { complete
+           ; remaining
+           ; failed
+           ; running_jobs
+           ; goals
+           ; run
+           ; started_at
+           ; action_duration
+           })
+      (fun ~complete
+        ~remaining
+        ~failed
+        ~running_jobs
+        ~goals
+        ~run
+        ~started_at
+        ~action_duration ->
+         ( complete
+         , remaining
+         , failed
+         , running_jobs
+         , goals
+         , run
+         , started_at
+         , action_duration ))
   ;;
 end
 
@@ -743,6 +799,51 @@ module Job = struct
           | Stop t -> case t stop)
     ;;
   end
+end
+
+module Job_output = struct
+  module Request = struct
+    type t =
+      { id : Job.Id.t
+      ; max_bytes : int
+      }
+
+    let id t = t.id
+    let max_bytes t = t.max_bytes
+
+    let sexp =
+      let open Conv in
+      record
+        (Record.make (fun id max_bytes -> { id; max_bytes })
+         |> Record.field "id" (required Job.Id.sexp) ~get:id
+         |> Record.field "max_bytes" (required int) ~get:max_bytes
+         |> Record.finish)
+    ;;
+  end
+
+  type t =
+    { stdout : string
+    ; stderr : string
+    ; stdout_truncated : bool
+    ; stderr_truncated : bool
+    }
+
+  let stdout t = t.stdout
+  let stderr t = t.stderr
+  let stdout_truncated t = t.stdout_truncated
+  let stderr_truncated t = t.stderr_truncated
+
+  let sexp =
+    let open Conv in
+    record
+      (Record.make (fun stdout stderr stdout_truncated stderr_truncated ->
+         { stdout; stderr; stdout_truncated; stderr_truncated })
+       |> Record.field "stdout" (required string) ~get:stdout
+       |> Record.field "stderr" (required string) ~get:stderr
+       |> Record.field "stdout_truncated" (required bool) ~get:stdout_truncated
+       |> Record.field "stderr_truncated" (required bool) ~get:stderr_truncated
+       |> Record.finish)
+  ;;
 end
 
 module Compound_user_error = struct
@@ -865,7 +966,7 @@ module Files_to_promote = struct
     | All
     | These of Stdune.Path.Source.t list
 
-  let sexp =
+  let sexp_v1 =
     let open Conv in
     let to_ = function
       | [] -> All
@@ -877,6 +978,22 @@ module Files_to_promote = struct
     in
     iso (list Path.sexp) to_ from
   ;;
+
+  let sexp_v2 =
+    let open Conv in
+    let all = constr "All" unit (fun () -> All) in
+    let these =
+      constr "These" (list Path.sexp) (fun paths ->
+        These (List.map ~f:Stdune.Path.Source.of_string paths))
+    in
+    sum
+      [ econstr all; econstr these ]
+      (function
+        | All -> case () all
+        | These paths -> case (List.map ~f:Stdune.Path.Source.to_string paths) these)
+  ;;
+
+  let sexp = sexp_v2
 end
 
 module Promote_targets = struct
@@ -896,16 +1013,19 @@ module Promote_targets = struct
     ; matching : Matching.t
     }
 
-  let sexp =
+  let make_sexp files_sexp =
     let open Conv in
     record
       (Record.make (fun files matching -> { files; matching })
-       |> Record.field "files" (required Files_to_promote.sexp) ~get:(fun { files; _ } ->
-         files)
+       |> Record.field "files" (required files_sexp) ~get:(fun { files; _ } -> files)
        |> Record.field "matching" (required Matching.sexp) ~get:(fun { matching; _ } ->
          matching)
        |> Record.finish)
   ;;
+
+  let sexp_v2 = make_sexp Files_to_promote.sexp_v1
+  let sexp_v3 = make_sexp Files_to_promote.sexp_v2
+  let sexp = sexp_v3
 end
 
 module Server_info = struct

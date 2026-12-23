@@ -339,20 +339,12 @@ let executables_rules
   in
   let merlin =
     Merlin.make
-      ~requires_compile
-      ~requires_hidden:(Compilation_context.requires_hidden cctx)
-      ~stdlib_dir:lib_config.stdlib_dir
-      ~flags
-      ~modules
+      cctx
       ~libname:None
-      ~obj_dir
       ~preprocess:
         (Preprocess.Per_module.without_instrumentation exes.buildable.preprocess.config)
       ~preprocessor_deps:exes.buildable.preprocess.preprocessor_deps
-      ~dialects:(Dune_project.dialects (Scope.project scope))
       ~ident:(Merlin_ident.for_exe_target (Executables.exe_target exes))
-      ~for_
-      ~parameters:(Resolve.return [])
   in
   Memo.return (cctx, merlin)
 ;;

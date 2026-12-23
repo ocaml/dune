@@ -39,28 +39,10 @@ module Event : sig
   val to_string : t -> string
 end
 
-type modify_event_selector =
-  [ `Any_change
-    (** Send a Modified event whenever the contents of the file changes (which
-        can be very often when writing a large file) *)
-  | `Closed_writable_fd
-    (** Only send a Modify event when someone with a file descriptor with write
-        permission to that file is closed. There are usually many fewer of these
-        events (for large files), but they come later. *)
-  ]
-
-(** [create] creates an inotify watcher.
-
-    [mutex] is used for the inotify bookkeeping. This is useful when
-    [emit_events] needs to synchronize its own bookkeeping with inotify event
-    processing.
+(** [create ~emit_events] creates an inotify watcher.
 
     [emit_events] is called with events emitted by the watcher. *)
-val create
-  :  mutex:Mutex.t
-  -> modify_event_selector:modify_event_selector
-  -> emit_events:(Event.t list -> unit)
-  -> t
+val create : emit_events:(Event.t list -> unit) -> t
 
 (** [add t path] add the path to t to be watched. The operation is synchronous,
     so when it returns the kernel has already acknowledged that the watch was

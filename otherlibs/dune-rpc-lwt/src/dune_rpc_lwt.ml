@@ -6,9 +6,7 @@ module V1 = struct
     include Lwt
 
     let collect_errors f =
-      Lwt.catch
-        (fun () -> f () |> Lwt.map (fun x -> Ok x))
-        (fun exn -> Lwt.return_error [ exn ])
+      Lwt.try_bind f Lwt.return_ok (fun exn -> Lwt.return_error [ exn ])
     ;;
 
     let fork_and_join_unit (x : unit -> unit Lwt.t) y =
@@ -21,8 +19,57 @@ module V1 = struct
     let finalize f ~finally = Lwt.finalize f finally
 
     let parallel_iter ls ~f =
-      let stream = Lwt_stream.from ls in
-      Lwt_stream.iter_p f stream
+      let pending = ref 1 in
+      let finished, wake_finished = Lwt.wait () in
+      let failed = ref false in
+      let fail exn =
+        if not !failed
+        then (
+          failed := true;
+          Lwt.wakeup_later_exn wake_finished exn)
+      in
+      let finish_one () =
+        decr pending;
+        if !pending = 0 && not !failed then Lwt.wakeup_later wake_finished ()
+      in
+      let spawn x =
+        match f x with
+        | exception exn -> fail exn
+        | p ->
+          (match Lwt.state p with
+           | Return () -> ()
+           | Fail exn -> fail exn
+           | Sleep ->
+             incr pending;
+             Lwt.on_any p finish_one fail)
+      in
+      let rec loop () =
+        if not !failed
+        then (
+          match ls () with
+          | exception exn -> fail exn
+          | next ->
+            (match Lwt.state next with
+             | Return None -> finish_one ()
+             | Return (Some x) ->
+               spawn x;
+               loop ()
+             | Fail exn -> fail exn
+             | Sleep ->
+               Lwt.on_any
+                 next
+                 (fun x ->
+                    if not !failed
+                    then (
+                      match x with
+                      | None -> finish_one ()
+                      | Some x ->
+                        spawn x;
+                        loop ()))
+                 fail))
+      in
+      loop ();
+      finished
     ;;
 
     module Ivar = struct
@@ -45,78 +92,152 @@ module V1 = struct
     type t = Lwt_io.input_channel * Lwt_io.output_channel
 
     let read (i, _) =
-      let open Csexp.Parser in
-      let lexer = Lexer.create () in
-      let eoi stack =
-        match stack with
-        | Stack.Empty ->
-          Lexer.feed_eoi lexer;
-          Lwt.return_none
-        | _ -> Lwt.fail (Parse_error premature_end_of_input)
-      in
+      let module Stack = Csexp.Parser.Stack in
       let read_from (da : Lwt_io.direct_access) =
-        let rec loop stack =
-          if da.da_ptr < da.da_max
+        let buf = da.da_buffer in
+        let rec loop stack ptr max =
+          if ptr < max
           then (
-            let c = Lwt_bytes.unsafe_get da.da_buffer da.da_ptr in
-            da.da_ptr <- da.da_ptr + 1;
-            match Lexer.feed lexer c with
-            | Await -> loop stack
-            | (Lparen | Rparen) as token ->
-              (match Stack.add_token token stack with
-               | Sexp (sexp, Empty) -> Lwt.return_some sexp
-               | stack -> loop stack)
-            | Atom count ->
-              let bytes = Bytes.create count in
-              read_atom stack bytes 0 count)
-          else
-            let* n = da.da_perform () in
-            if n = 0 then eoi stack else loop stack
-        and read_atom stack bytes pos remaining =
-          if remaining = 0
-          then (
-            let atom = Bytes.unsafe_to_string bytes in
-            match Stack.add_atom atom stack with
-            | Sexp (sexp, Empty) -> Lwt.return_some sexp
-            | stack -> loop stack)
+            match Lwt_bytes.unsafe_get buf ptr with
+            | '(' -> loop (Stack.open_paren stack) (ptr + 1) max
+            | ')' ->
+              (match stack with
+               | Stack.Empty ->
+                 da.da_ptr <- ptr;
+                 Lwt.return_none
+               | _ -> continue (Stack.close_paren stack) (ptr + 1) max)
+            | '0' .. '9' as c -> scan_len stack (ptr + 1) max (Char.code c - Char.code '0')
+            | _ ->
+              da.da_ptr <- ptr;
+              Lwt.return_none)
           else (
-            let avail = da.da_max - da.da_ptr in
-            if avail > 0
-            then (
-              let len = Int.min avail remaining in
-              Lwt_bytes.blit_to_bytes da.da_buffer da.da_ptr bytes pos len;
-              da.da_ptr <- da.da_ptr + len;
-              read_atom stack bytes (pos + len) (remaining - len))
-            else
-              let* n = da.da_perform () in
-              if n = 0
-              then Lwt.fail (Parse_error premature_end_of_input)
-              else read_atom stack bytes pos remaining)
+            da.da_ptr <- ptr;
+            let* n = da.da_perform () in
+            if n = 0 then Lwt.return_none else loop stack da.da_ptr da.da_max)
+        and continue stack ptr max =
+          match stack with
+          | Stack.Sexp (sexp, Empty) ->
+            da.da_ptr <- ptr;
+            Lwt.return_some sexp
+          | stack -> loop stack ptr max
+        and scan_len stack ptr max len =
+          if ptr < max
+          then (
+            match Lwt_bytes.unsafe_get buf ptr with
+            | ':' -> finish_atom stack (ptr + 1) max len
+            | '0' .. '9' as c ->
+              let len' = (len * 10) + (Char.code c - Char.code '0') in
+              if len' > Sys.max_string_length
+              then (
+                da.da_ptr <- ptr;
+                Lwt.return_none)
+              else scan_len stack (ptr + 1) max len'
+            | _ ->
+              da.da_ptr <- ptr;
+              Lwt.return_none)
+          else (
+            da.da_ptr <- ptr;
+            let* n = da.da_perform () in
+            if n = 0 then Lwt.return_none else scan_len stack da.da_ptr da.da_max len)
+        and finish_atom stack ptr max count =
+          let avail = max - ptr in
+          if avail >= count
+          then (
+            let atom =
+              if count = 0
+              then ""
+              else (
+                let bytes = Bytes.create count in
+                Lwt_bytes.blit_to_bytes buf ptr bytes 0 count;
+                Bytes.unsafe_to_string bytes)
+            in
+            continue (Stack.add_atom atom stack) (ptr + count) max)
+          else (
+            let bytes = Bytes.create count in
+            if avail > 0 then Lwt_bytes.blit_to_bytes buf ptr bytes 0 avail;
+            da.da_ptr <- max;
+            read_atom_slow stack bytes avail (count - avail))
+        and read_atom_slow stack bytes pos remaining =
+          let* n = da.da_perform () in
+          if n = 0
+          then Lwt.return_none
+          else (
+            let ptr = da.da_ptr in
+            let max = da.da_max in
+            let len = Int.min (max - ptr) remaining in
+            Lwt_bytes.blit_to_bytes buf ptr bytes pos len;
+            let ptr = ptr + len in
+            let remaining = remaining - len in
+            if remaining = 0
+            then continue (Stack.add_atom (Bytes.unsafe_to_string bytes) stack) ptr max
+            else (
+              da.da_ptr <- ptr;
+              read_atom_slow stack bytes (pos + len) remaining))
         in
-        loop Stack.Empty
+        loop Stack.Empty da.da_ptr da.da_max
       in
       Lwt.catch
         (fun () -> Lwt_io.direct_access i read_from)
         (function
-          | Lwt_io.Channel_closed _
-          | Unix.Unix_error (ECONNRESET, _, _)
-          | Csexp.Parser.Parse_error _ -> Lwt.return_none
+          | Lwt_io.Channel_closed _ | Unix.Unix_error (ECONNRESET, _, _) ->
+            Lwt.return_none
           | exn -> Lwt.fail exn)
     ;;
 
     let close (i, o) = Lwt.finalize (fun () -> Lwt_io.close o) (fun () -> Lwt_io.close i)
 
-    let write (_, o) csexps =
-      match csexps with
-      | [] -> Lwt.return_unit
-      | [ sexp ] -> Lwt_io.write o (Csexp.to_string sexp)
-      | _ :: _ ->
+    let rec nat_digits digits x =
+      if x < 10 then digits else nat_digits (digits + 1) (x / 10)
+    ;;
+
+    let rec fill_nat bytes pos i x =
+      Bytes.set bytes i (Char.chr (Char.code '0' + (x mod 10)));
+      if i > pos then fill_nat bytes pos (i - 1) (x / 10)
+    ;;
+
+    let write_nat_into bytes pos n =
+      if n < 10
+      then (
+        Bytes.set bytes pos (Char.chr (Char.code '0' + n));
+        pos + 1)
+      else (
+        let end_pos = pos + nat_digits 1 n in
+        fill_nat bytes pos (end_pos - 1) n;
+        end_pos)
+    ;;
+
+    let serialize_csexps =
+      let rec loop bytes pos (csexp : Csexp.t) =
+        match csexp with
+        | Atom str ->
+          let len = String.length str in
+          let pos = write_nat_into bytes pos len in
+          Bytes.set bytes pos ':';
+          let pos = pos + 1 in
+          Bytes.blit_string str 0 bytes pos len;
+          pos + len
+        | List e ->
+          Bytes.set bytes pos '(';
+          let pos = loop_list bytes (pos + 1) e in
+          Bytes.set bytes pos ')';
+          pos + 1
+      and loop_list bytes pos = function
+        | [] -> pos
+        | csexp :: rest -> loop_list bytes (loop bytes pos csexp) rest
+      in
+      fun csexps ->
         let len =
           List.fold_left (fun acc sexp -> acc + Csexp.serialised_length sexp) 0 csexps
         in
-        let buf = Buffer.create len in
-        List.iter (Csexp.to_buffer buf) csexps;
-        Lwt_io.write o (Buffer.contents buf)
+        let bytes = Bytes.create len in
+        let (_ : int) = loop_list bytes 0 csexps in
+        Bytes.unsafe_to_string bytes
+    ;;
+
+    let write (_, o) csexps =
+      match csexps with
+      | [] -> Lwt.return_unit
+      | _ :: _ -> Lwt_io.write o (serialize_csexps csexps)
     ;;
   end
 

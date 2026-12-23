@@ -11,12 +11,7 @@
   },
   "odoc": {
     "version": "3.3.0~dev+ox9",
-    "rev": "52a4618be8e085d981f1b449b5919e112180df2a",
-    "narHash": "sha256-g5PnkJjbAmwgbXq3tWl03ckj5T5n8tXgSbaga0KQpaI="
-  },
-  "latest": {
-    "tag": "5.2.0minus-39",
-    "rev": "dd4e8507373d22fb295422eb6dd3d997c76c47cb",
-    "narHash": "sha256-IXgxNbNS5JlZeR3loZt2SRKrOI7hrOfC//mQHGafhxY="
+    "rev": "0e4eb02276443b545b70836e503cceee7b0b5958",
+    "narHash": "sha256-PQ5/er8YCbfqC5n5pJSWTAO9RrNYcYmctrEWxc7FLVo="
   }
 }

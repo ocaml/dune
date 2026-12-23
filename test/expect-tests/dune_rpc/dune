@@ -14,22 +14,11 @@
  (preprocess
   (pps ppx_expect)))
 
-(rule
- (with-stdout-to
-  digests.mli
-  (echo "")))
-
-(rule
- (with-stdout-to
-  dune_rpc_tests.mli
-  (echo "")))
-
-(rule
- (with-stdout-to
-  long_polling.mli
-  (echo "")))
-
-(rule
- (with-stdout-to
-  finalization.mli
-  (echo "")))
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules
+  empty-mli
+  digests
+  dune_rpc_tests
+  long_polling
+  finalization))

@@ -41,3 +41,35 @@ conflicting packages and the install entry:
   -> required by _build/default/out
   Hint: Rename one of the install entries.
   [1]
+
+If [pkg-b] depends on [pkg-a], does its file take precedence? Read topfind
+from the first directory on OCAMLPATH to see which file the rule gets:
+
+  $ sed -i.bak 's/(package (name pkg-b))/(package (name pkg-b) (depends pkg-a))/' dune-project
+  $ cat >dune <<'EOF'
+  > (rule
+  >  (deps (package pkg-a) (package pkg-b))
+  >  (target out)
+  >  (action (with-stdout-to %{target} (system "cat \"${OCAMLPATH%%:*}/topfind\""))))
+  > EOF
+
+Without a lock directory, the dependencies of workspace packages are not
+known, and the collision remains:
+
+  $ dune build out 2>&1 | head -1
+  Error: "pkg-a" and "pkg-b" both install "topfind" to section lib_root.
+  [1]
+
+The collision persists even with a lock directory:
+
+  $ mkdir dune.lock
+  $ cat >dune.lock/lock.dune <<'EOF'
+  > (lang package 0.1)
+  > (repositories (complete true))
+  > EOF
+  $ dune build out 2>&1 | head -1
+  Error: "pkg-a" and "pkg-b" both install "topfind" to section lib_root.
+  [1]
+  $ cat _build/default/out
+  cat: _build/default/out: No such file or directory
+  [1]

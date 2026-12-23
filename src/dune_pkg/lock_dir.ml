@@ -1126,7 +1126,7 @@ let create_latest_version
      |> Code_error.raise "Invalid package table");
   let version = Syntax.greatest_supported_version_exn Dune_lang.Pkg.syntax in
   let dependency_hash =
-    Local_package.For_solver.non_local_dependencies local_packages
+    Local_package.non_local_dependencies local_packages
     |> Local_package.Dependency_hash.of_dependency_formula
     |> Option.map ~f:(fun dependency_hash -> Loc.none, dependency_hash)
   in
@@ -1163,10 +1163,6 @@ let create_latest_version
 ;;
 
 let metadata_filename = Filename.lock_dune
-
-module Metadata = Dune_sexp.Versioned_file.Make (Unit)
-
-let () = Metadata.Lang.register Dune_lang.Pkg.syntax ()
 
 let encode_metadata
       ~portable_lock_dir
@@ -1314,7 +1310,12 @@ module Write_disk = struct
       let metadata_path = Path.relative_fname path metadata_filename in
       (match Path.stat metadata_path with
        | Ok { st_kind = S_REG; _ } ->
-         (match Metadata.load metadata_path ~f:(Fun.const decode_metadata) with
+         (match
+            Dune_sexp.Versioned_file.load
+              Dune_lang.Pkg.syntax
+              metadata_path
+              ~f:(Fun.const decode_metadata)
+          with
           | Ok _unused -> Ok `Is_existing_lock_dir
           | Error exn -> Error (`Failed_to_parse_metadata (metadata_path, exn)))
        | _ -> Error `No_metadata_file)
@@ -1411,7 +1412,7 @@ module Write_disk = struct
       let error_reason_pp =
         Pp.textf
           "Directory %s already exists: can't rename safely"
-          (Path.to_string_maybe_quoted src)
+          (Path.to_string_maybe_quoted dst)
       in
       User_error.raise
         [ Pp.textf
@@ -1457,22 +1458,22 @@ module Write_disk = struct
         (* TODO the version should be chosen based on the version of the lock
            directory we're outputting *)
         let pp = Dune_lang.Format.pp_top_sexps ~version:(3, 11) cst in
-        Format.asprintf "%a" Pp.to_fmt pp |> Io.write_file_exn path;
-        Package_name.Map.iteri files ~f:(fun package_name files_by_version ->
-          Package_version.Map.iteri files_by_version ~f:(fun package_version files ->
-            let files_dir =
-              let maybe_package_version =
-                if portable_lock_dir then Some package_version else None
-              in
-              Pkg.files_dir package_name maybe_package_version ~lock_dir:lock_dir_path
+        Format.asprintf "%a" Pp.to_fmt pp |> Io.write_file_exn path);
+      Package_name.Map.iteri files ~f:(fun package_name files_by_version ->
+        Package_version.Map.iteri files_by_version ~f:(fun package_version files ->
+          let files_dir =
+            let maybe_package_version =
+              if portable_lock_dir then Some package_version else None
             in
-            Path.mkdir_p files_dir;
-            List.iter files ~f:(fun { File_entry.original; local_file } ->
-              let dst = Path.append_local files_dir local_file in
-              Path.mkdir_p (Path.parent_exn dst);
-              match original with
-              | Path src -> Io.copy_file_exn ~overwrite:true ~src ~dst ()
-              | Content content -> Io.write_file_exn dst content))));
+            Pkg.files_dir package_name maybe_package_version ~lock_dir:lock_dir_path
+          in
+          Path.mkdir_p files_dir;
+          List.iter files ~f:(fun { File_entry.original; local_file } ->
+            let dst = Path.append_local files_dir local_file in
+            Path.mkdir_p (Path.parent_exn dst);
+            match original with
+            | Path src -> Io.copy_file_exn ~overwrite:true ~src ~dst ()
+            | Content content -> Io.write_file_exn dst content)));
       rename_old_lock_dir_to_hidden ();
       safely_rename_lock_dir_thunk ~dst:lock_dir_path_external lock_dir_path ();
       remove_hidden_dir_if_exists ()
@@ -1514,26 +1515,14 @@ module Make_load (Io : sig
   end) =
 struct
   let load_metadata metadata_file_path =
-    let open Io.O in
-    let+ syntax, version, metadata =
-      Io.with_lexbuf_from_file metadata_file_path ~f:(fun lexbuf ->
-        Metadata.parse_contents
-          lexbuf
-          ~f:(fun { Metadata.Lang.Instance.syntax; data = (); version } ->
-            let open Decoder in
-            let+ metadata = decode_metadata in
-            syntax, version, metadata))
-    in
-    if Syntax.Name.equal (Syntax.name syntax) (Syntax.name Dune_lang.Pkg.syntax)
-    then version, metadata
-    else
-      User_error.raise
-        [ Pp.textf
-            "In %s, expected language to be %s, but found %s"
-            (Path.to_string metadata_file_path)
-            (Syntax.Name.to_string (Syntax.name Dune_lang.Pkg.syntax))
-            (Syntax.Name.to_string (Syntax.name syntax))
-        ]
+    Io.with_lexbuf_from_file metadata_file_path ~f:(fun lexbuf ->
+      Dune_sexp.Versioned_file.parse_contents
+        Dune_lang.Pkg.syntax
+        lexbuf
+        ~f:(fun version ->
+          let open Decoder in
+          let+ metadata = decode_metadata in
+          version, metadata))
   ;;
 
   let load_pkg

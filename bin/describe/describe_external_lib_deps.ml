@@ -272,7 +272,7 @@ let term =
   and+ include_empty = arg_include_empty
   and+ split_public_names = arg_split_public_names
   and+ format = Describe_format.arg in
-  Build.describe builder ~context_name (fun _common _setup super_context ->
+  Build.describe builder ~context_name (fun _root super_context ->
     let open Memo.O in
     let context_name =
       Super_context.context super_context

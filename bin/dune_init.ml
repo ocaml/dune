@@ -296,457 +296,386 @@ module Public_name = struct
   ;;
 end
 
-(** The components of a dune project: components generalize over executables,
-    libraries, tests, and projects (the latter of which can include the others) *)
-module Component = struct
-  (** The options that can be provided to specify a component *)
-  module Options = struct
-    (** Options common to all components *)
-    module Common = struct
-      type t =
-        { name : Dune_lang.Atom.t
-        ; public : Public_name.t option (** [public_name] field, if any *)
-        ; libraries : Dune_lang.Atom.t list
-        ; pps : Dune_lang.Atom.t list
-        }
-
-      let package_name common =
-        let name =
-          match common.public with
-          | None -> Dune_lang.Atom.to_string common.name
-          | Some public -> Public_name.to_string public
-        in
-        Package.Name.of_string name
-      ;;
-    end
-
-    (** The type of options, parameterized on the kind of component *)
-    type 'options t =
-      { context : Init_context.t
-      ; common : Common.t
-      ; options : 'options
-      }
-
-    (** Options for an executable *)
-    module Executable = struct
-      type t = unit
-    end
-
-    (** Options for a library *)
-    module Library = struct
-      type t = { inline_tests : bool }
-    end
-
-    (** Options for a whole project *)
-    module Project = struct
-      module Template = struct
-        type t =
-          | Exec
-          | Lib
-
-        let of_string = function
-          | "executable" -> Some Exec
-          | "library" -> Some Lib
-          | _ -> None
-        ;;
-
-        let commands = [ "executable", Exec; "library", Lib ]
-      end
-
-      module Pkg = struct
-        type t =
-          | Opam
-          | Esy
-
-        let commands = [ "opam", Opam; "esy", Esy ]
-      end
-
-      type t =
-        { template : Template.t
-        ; inline_tests : bool
-        ; pkg : Pkg.t
-        }
-    end
-
-    (** Options for a test *)
-    module Test = struct
-      type t = unit
-    end
-  end
-
-  (** The type of components, specified by the kind of options appropriate to
-      them *)
+(** Options common to all components *)
+module Options = struct
   type t =
-    | Executable of Options.Executable.t Options.t
-    | Library of Options.Library.t Options.t
-    | Project of Options.Project.t Options.t
-    | Test of Options.Test.t Options.t
-
-  (** Internal representation of the files comprising a component, and the
-      directory in which they live *)
-  type target =
-    { dir : Path.Source.t
-    ; files : File.t list
+    { name : Dune_lang.Atom.t
+    ; public : Public_name.t option (** [public_name] field, if any *)
+    ; libraries : Dune_lang.Atom.t list
+    ; pps : Dune_lang.Atom.t list
     }
 
-  let add_to_list_set elem set =
-    if List.mem ~equal:Dune_lang.Atom.equal set elem then set else elem :: set
-  ;;
-
-  (** Creates Dune language CST stanzas describing components *)
-  module Stanza_cst : sig
-    val executable : Options.Common.t -> Options.Executable.t -> Cst.t list
-    val library : Options.Common.t -> Options.Library.t -> Cst.t list
-    val test : Options.Common.t -> Options.Test.t -> Cst.t list
-
-    val dune_project_file
-      :  opam_file_gen:bool
-      -> defaults:Dune_config.Project_defaults.t
-      -> Path.Source.t
-      -> Options.Common.t
-      -> Cst.t list
-
-    val opam_file
-      :  defaults:Dune_config.Project_defaults.t
-      -> Path.Source.t
-      -> Options.Common.t
-      -> string
-  end = struct
-    open Dune_lang
-
-    module Field = struct
-      let inline_tests = Encoder.field_b "inline_tests"
-      let pps_encoder pps = Encoder.list Encoder.string ("pps" :: pps)
-
-      let preprocess_field = function
-        | [] -> []
-        | pps -> [ Encoder.field "preprocess" pps_encoder pps ]
-      ;;
-
-      let common (options : Options.Common.t) =
-        [ Encoder.field "name" Encoder.string (Atom.to_string options.name)
-        ; Encoder.field_l
-            "libraries"
-            Encoder.string
-            (List.map ~f:Atom.to_string options.libraries)
-        ]
-        @ preprocess_field (List.map ~f:Atom.to_string options.pps)
-      ;;
-    end
-
-    (* Make CST representation of a stanza for the given `kind` *)
-    let make kind common_options fields =
-      Encoder.named_record_fields kind (fields @ Field.common common_options)
-      (* Convert to a CST *)
-      |> Dune_lang.Ast.add_loc ~loc:Loc.none
-      |> Cst.concrete
-      (* Package as a list CSTs *) |> List.singleton
-    ;;
-
-    let public_name_field = Encoder.field_o "public_name" Public_name.encode
-
-    let project_info ~(defaults : Dune_config_file.Dune_config.Project_defaults.t) =
-      Package_info.example
-        ~authors:defaults.authors
-        ~maintainers:defaults.maintainers
-        ~license:defaults.license
-    ;;
-
-    let executable (common : Options.Common.t) (() : Options.Executable.t) =
-      make "executable" common [ public_name_field common.public ]
-    ;;
-
-    let library (common : Options.Common.t) { Options.Library.inline_tests } =
-      check_module_name common.name;
-      let common =
-        if inline_tests
-        then (
-          let pps =
-            add_to_list_set (Dune_lang.Atom.of_string "ppx_inline_test") common.pps
-          in
-          { common with pps })
-        else common
-      in
-      make
-        "library"
-        common
-        [ public_name_field common.public; Field.inline_tests inline_tests ]
-    ;;
-
-    let test common (() : Options.Test.t) = make "test" common []
-
-    let dune_project
-          ~opam_file_gen
-          ~(defaults : Dune_config_file.Dune_config.Project_defaults.t)
-          dir
-          (common : Options.Common.t)
-      =
-      let package =
-        Package.create
-          ~name:(Options.Common.package_name common)
-          ~loc:Loc.none
-          ~version:None
-          ~conflicts:[]
-          ~depopts:[]
-          ~info:Package_info.empty
-          ~sites:Site.Map.empty
-          ~allow_empty:false
-          ~deprecated_package_names:Package.Name.Map.empty
-          ~has_opam_file:(Exists false)
-          ~original_opam_file:None
-          ~dir
-          ~synopsis:(Some "A short synopsis")
-          ~description:(Some "A longer description")
-          ~tags:[ "add topics"; "to describe"; "your"; "project" ]
-          ~depends:
-            [ { Package_dependency.name = Package.Name.of_string "ocaml"
-              ; constraint_ = None
-              }
-            ]
-          ~contents_basename:None
-          ~enabled_if:None
-      in
-      let packages = Package.Name.Map.singleton (Package.name package) package in
-      let info = project_info ~defaults in
-      Dune_project.anonymous ~dir info packages
-      |> Dune_project.set_generate_opam_files opam_file_gen
-    ;;
-
-    (* A list of CSTs for dune-project file content *)
-    let dune_project_file
-          ~opam_file_gen
-          ~(defaults : Dune_config_file.Dune_config.Project_defaults.t)
-          dir
-          (common : Options.Common.t)
-      =
-      let cst =
-        dune_project ~opam_file_gen ~defaults dir common
-        |> Dune_project.encode
-        |> List.map ~f:(fun exp ->
-          exp |> Dune_lang.Ast.add_loc ~loc:Loc.none |> Cst.concrete)
-      in
-      List.append
-        cst
-        [ Cst.Comment
-            ( Loc.none
-            , [ " See the complete stanza docs at \
-                 https://dune.readthedocs.io/en/stable/reference/dune-project/index.html"
-              ] )
-        ]
-    ;;
-
-    let opam_file
-          ~(defaults : Dune_config_file.Dune_config.Project_defaults.t)
-          dir
-          (common : Options.Common.t)
-      =
-      let project = dune_project ~opam_file_gen:true ~defaults dir common in
-      let package_name = Options.Common.package_name common in
-      let package =
-        Package.Name.Map.find_exn (Dune_project.packages project) package_name
-      in
-      let info = Package_info.superpose (project_info ~defaults) (Package.info package) in
-      let package =
-        Package.set_version_and_info package ~version:(Package.version package) ~info
-      in
-      Dune_rules.Opam_create.generate project package ~template:None
-    ;;
-  end
-
-  (* TODO Support for merging in changes to an existing stanza *)
-  let add_stanza_to_dune_file ~(project : Dune_project.t) ~dir stanza =
-    File.load_dune_file ~dir |> File.Stanza.add project stanza
-  ;;
-
-  (** Functions to make the various components, represented as lists of targets *)
-  module Make : sig
-    (** A binary, which, as per convention, is defined in a ./bin subdirectory *)
-    val bin : Options.Executable.t Options.t -> target list
-
-    (** A library, which, as per convention, is defined in a ./lib subdirectory *)
-    val lib : Options.Library.t Options.t -> target list
-
-    (** A test suite, which, as per convention, is defined in a ./test subdirectory *)
-    val test : Options.Test.t Options.t -> target list
-
-    (** A project, which, as per convention, includes a ./lib and ./test and optionally a ./bin *)
-    val proj : Options.Project.t Options.t -> target list
-  end = struct
-    let bin ({ context; common; options } : Options.Executable.t Options.t) =
-      let dir = context.dir in
-      let bin_dune =
-        Stanza_cst.executable common options
-        |> add_stanza_to_dune_file ~dir ~project:context.project
-      in
-      let bin_ml =
-        let name = sprintf "%s.ml" (Dune_lang.Atom.to_string common.name) in
-        let content = sprintf "let () = print_endline \"Hello, World!\"\n" in
-        File.make_text ~dir name content
-      in
-      let files = [ bin_dune; bin_ml ] in
-      [ { dir; files } ]
-    ;;
-
-    let lib ({ context; common; options } : Options.Library.t Options.t) =
-      let dir = context.dir in
-      let lib_dune =
-        Stanza_cst.library common options
-        |> add_stanza_to_dune_file ~project:context.project ~dir
-      in
-      let files = [ lib_dune ] in
-      [ { dir; files } ]
-    ;;
-
-    let test ({ context; common; options } : Options.Test.t Options.t) =
-      let dir = context.dir in
-      let test_dune =
-        Stanza_cst.test common options
-        |> add_stanza_to_dune_file ~project:context.project ~dir
-      in
-      let test_ml =
-        let name = sprintf "%s.ml" (Dune_lang.Atom.to_string common.name) in
-        let content = "" in
-        File.make_text ~dir name content
-      in
-      let files = [ test_dune; test_ml ] in
-      [ { dir; files } ]
-    ;;
-
-    let dune_project_file
-          ~dir
-          ({ context; common; options } : Options.Project.t Options.t)
-      =
-      let opam_file_gen =
-        match options.pkg with
-        | Opam -> true
-        | Esy -> false
-      in
-      let content =
-        Stanza_cst.dune_project_file
-          ~opam_file_gen
-          ~defaults:context.defaults
-          context.dir
-          common
-      in
-      File.make_dune ~dir "dune-project" content
-    ;;
-
-    (* Convert a libname to a dune atom that can be used to declare a library as
-       a dependency  *)
-    let lib_name_to_atom lib : Dune_lang.Atom.t =
-      Lib_name.to_string lib
-      |> String.map ~f:(function
-        | '-' -> '_' (* in case the lib_name is public, containing a `-` *)
-        | c -> c)
-      |> Dune_lang.Atom.of_string
-    ;;
-
-    let proj_test dir context (common : Options.Common.t) =
-      let test_name = "test_" ^ Dune_lang.Atom.to_string common.name in
-      let libraries =
-        match common.public with
-        | None -> []
-        | Some lib -> [ lib_name_to_atom lib ]
-      in
-      test
-        { context = { context with dir = Path.Source.relative dir "test" }
-        ; options = ()
-        ; common = { common with name = Dune_lang.Atom.of_string test_name; libraries }
-        }
-    ;;
-
-    let proj_exec dir ({ context; common; options } : Options.Project.t Options.t) =
-      let lib_target =
-        lib
-          { context = { context with dir = Path.Source.relative dir "lib" }
-          ; options = { inline_tests = options.inline_tests }
-          ; common = { common with public = None }
-          }
-      in
-      let test_target = proj_test dir context common in
-      let bin_target =
-        (* Add the lib_target as a library to the executable*)
-        let libraries = add_to_list_set common.name common.libraries in
-        bin
-          { context = { context with dir = Path.Source.relative dir "bin" }
-          ; options = ()
-          ; common = { common with libraries; name = Dune_lang.Atom.of_string "main" }
-          }
-      in
-      bin_target @ lib_target @ test_target
-    ;;
-
-    let proj_lib dir ({ context; common; options } : Options.Project.t Options.t) =
-      let lib_target =
-        lib
-          { context = { context with dir = Path.Source.relative dir "lib" }
-          ; options = { inline_tests = options.inline_tests }
-          ; common
-          }
-      in
-      let test_target = proj_test dir context common in
-      lib_target @ test_target
-    ;;
-
-    let proj ({ context; common; options } as opts : Options.Project.t Options.t) =
-      let ({ template; pkg; _ } : Options.Project.t) = options in
-      let dir = Path.Source.root in
-      let proj_target =
-        let package_files =
-          match (pkg : Options.Project.Pkg.t) with
-          | Opam ->
-            let name = Options.Common.package_name common in
-            let opam_file = Package_name.file name ~dir in
-            let content =
-              Stanza_cst.opam_file ~defaults:context.defaults context.dir common
-            in
-            [ File.make_text
-                ~dir:(Path.Source.parent_exn opam_file)
-                (Path.Source.basename opam_file |> Filename.to_string)
-                content
-            ]
-          | Esy -> [ File.make_text ~dir "package.json" "" ]
-        in
-        { dir; files = dune_project_file ~dir opts :: package_files }
-      in
-      let component_targets =
-        (match (template : Options.Project.Template.t) with
-         | Exec -> proj_exec
-         | Lib -> proj_lib)
-          dir
-          opts
-      in
-      proj_target :: component_targets
-    ;;
-  end
-
-  let report_uncreated_file = function
-    | Ok _ -> ()
-    | Error path ->
-      let open Pp.O in
-      User_warning.emit
-        [ Pp.textf "File "
-          ++ Pp.tag
-               User_message.Style.Kwd
-               (Pp.verbatim (Path.to_string_maybe_quoted path))
-          ++ Pp.text " was not created because it already exists"
-        ]
-  ;;
-
-  (** Creates a component, writing the files to disk *)
-  let create target =
-    File.create_dir target.dir;
-    List.map ~f:File.write target.files
-  ;;
-
-  let init (t : t) =
-    let target =
-      match t with
-      | Executable params -> Make.bin params
-      | Library params -> Make.lib params
-      | Project params -> Make.proj params
-      | Test params -> Make.test params
+  let package_name common =
+    let name =
+      match common.public with
+      | None -> Dune_lang.Atom.to_string common.name
+      | Some public -> Public_name.to_string public
     in
-    List.concat_map ~f:create target |> List.iter ~f:report_uncreated_file
+    Package.Name.of_string name
   ;;
 end
+
+module Template = struct
+  type t =
+    | Exec
+    | Lib
+
+  let commands = [ "executable", Exec; "library", Lib ]
+end
+
+module Pkg = struct
+  type t =
+    | Opam
+    | Esy
+
+  let commands = [ "opam", Opam; "esy", Esy ]
+end
+
+(** Internal representation of the files comprising a component, and the
+    directory in which they live *)
+type target =
+  { dir : Path.Source.t
+  ; files : File.t list
+  }
+
+let add_to_list_set elem set =
+  if List.mem ~equal:Dune_lang.Atom.equal set elem then set else elem :: set
+;;
+
+(** Creates Dune language CST stanzas describing components *)
+module Stanza_cst : sig
+  val executable : Options.t -> Cst.t list
+  val library : Options.t -> inline_tests:bool -> Cst.t list
+  val test : Options.t -> Cst.t list
+
+  val dune_project_file
+    :  opam_file_gen:bool
+    -> defaults:Dune_config.Project_defaults.t
+    -> Path.Source.t
+    -> Options.t
+    -> Cst.t list
+
+  val opam_file
+    :  defaults:Dune_config.Project_defaults.t
+    -> Path.Source.t
+    -> Options.t
+    -> string
+end = struct
+  open Dune_lang
+
+  module Field = struct
+    let inline_tests = Encoder.field_b "inline_tests"
+    let pps_encoder pps = Encoder.list Encoder.string ("pps" :: pps)
+
+    let preprocess_field = function
+      | [] -> []
+      | pps -> [ Encoder.field "preprocess" pps_encoder pps ]
+    ;;
+
+    let common (options : Options.t) =
+      [ Encoder.field "name" Encoder.string (Atom.to_string options.name)
+      ; Encoder.field_l
+          "libraries"
+          Encoder.string
+          (List.map ~f:Atom.to_string options.libraries)
+      ]
+      @ preprocess_field (List.map ~f:Atom.to_string options.pps)
+    ;;
+  end
+
+  (* Make CST representation of a stanza for the given `kind` *)
+  let make kind common_options fields =
+    Encoder.named_record_fields kind (fields @ Field.common common_options)
+    (* Convert to a CST *)
+    |> Dune_lang.Ast.add_loc ~loc:Loc.none
+    |> Cst.concrete
+    (* Package as a list CSTs *) |> List.singleton
+  ;;
+
+  let public_name_field = Encoder.field_o "public_name" Public_name.encode
+
+  let project_info ~(defaults : Dune_config_file.Dune_config.Project_defaults.t) =
+    Package_info.example
+      ~authors:defaults.authors
+      ~maintainers:defaults.maintainers
+      ~license:defaults.license
+  ;;
+
+  let executable (common : Options.t) =
+    make "executable" common [ public_name_field common.public ]
+  ;;
+
+  let library (common : Options.t) ~inline_tests =
+    check_module_name common.name;
+    let common =
+      if inline_tests
+      then (
+        let pps =
+          add_to_list_set (Dune_lang.Atom.of_string "ppx_inline_test") common.pps
+        in
+        { common with pps })
+      else common
+    in
+    make
+      "library"
+      common
+      [ public_name_field common.public; Field.inline_tests inline_tests ]
+  ;;
+
+  let test common = make "test" common []
+
+  let dune_project
+        ~opam_file_gen
+        ~(defaults : Dune_config_file.Dune_config.Project_defaults.t)
+        dir
+        (common : Options.t)
+    =
+    let package =
+      Package.create
+        ~name:(Options.package_name common)
+        ~loc:Loc.none
+        ~version:None
+        ~conflicts:[]
+        ~depopts:[]
+        ~info:Package_info.empty
+        ~sites:Site.Map.empty
+        ~allow_empty:false
+        ~deprecated_package_names:Package.Name.Map.empty
+        ~has_opam_file:(Exists false)
+        ~original_opam_file:None
+        ~dir
+        ~synopsis:(Some "A short synopsis")
+        ~description:(Some "A longer description")
+        ~tags:[ "add topics"; "to describe"; "your"; "project" ]
+        ~depends:
+          [ { Package_dependency.name = Package.Name.of_string "ocaml"
+            ; constraint_ = None
+            }
+          ]
+        ~contents_basename:None
+        ~enabled_if:None
+    in
+    let packages = Package.Name.Map.singleton (Package.name package) package in
+    let info = project_info ~defaults in
+    Dune_project.anonymous ~dir info packages
+    |> Dune_project.set_generate_opam_files opam_file_gen
+  ;;
+
+  (* A list of CSTs for dune-project file content *)
+  let dune_project_file
+        ~opam_file_gen
+        ~(defaults : Dune_config_file.Dune_config.Project_defaults.t)
+        dir
+        (common : Options.t)
+    =
+    let cst =
+      dune_project ~opam_file_gen ~defaults dir common
+      |> Dune_project.encode
+      |> List.map ~f:(fun exp ->
+        exp |> Dune_lang.Ast.add_loc ~loc:Loc.none |> Cst.concrete)
+    in
+    List.append
+      cst
+      [ Cst.Comment
+          ( Loc.none
+          , [ " See the complete stanza docs at \
+               https://dune.readthedocs.io/en/stable/reference/dune-project/index.html"
+            ] )
+      ]
+  ;;
+
+  let opam_file
+        ~(defaults : Dune_config_file.Dune_config.Project_defaults.t)
+        dir
+        (common : Options.t)
+    =
+    let project = dune_project ~opam_file_gen:true ~defaults dir common in
+    let package_name = Options.package_name common in
+    let package =
+      Package.Name.Map.find_exn
+        (Dune_project.including_hidden_packages project)
+        package_name
+    in
+    let info = Package_info.superpose (project_info ~defaults) (Package.info package) in
+    let package =
+      Package.set_version_and_info package ~version:(Package.version package) ~info
+    in
+    Dune_rules.Opam_create.generate project package ~template:None
+  ;;
+end
+
+(* TODO Support for merging in changes to an existing stanza *)
+let add_stanza_to_dune_file ~(project : Dune_project.t) ~dir stanza =
+  File.load_dune_file ~dir |> File.Stanza.add project stanza
+;;
+
+(** Functions to make the various components, represented as lists of targets *)
+module Make = struct
+  let bin (context : Init_context.t) (common : Options.t) =
+    let dir = context.dir in
+    let bin_dune =
+      Stanza_cst.executable common
+      |> add_stanza_to_dune_file ~dir ~project:context.project
+    in
+    let bin_ml =
+      let name = sprintf "%s.ml" (Dune_lang.Atom.to_string common.name) in
+      let content = sprintf "let () = print_endline \"Hello, World!\"\n" in
+      File.make_text ~dir name content
+    in
+    let files = [ bin_dune; bin_ml ] in
+    [ { dir; files } ]
+  ;;
+
+  let lib (context : Init_context.t) (common : Options.t) ~inline_tests =
+    let dir = context.dir in
+    let lib_dune =
+      Stanza_cst.library common ~inline_tests
+      |> add_stanza_to_dune_file ~project:context.project ~dir
+    in
+    let files = [ lib_dune ] in
+    [ { dir; files } ]
+  ;;
+
+  let test (context : Init_context.t) (common : Options.t) =
+    let dir = context.dir in
+    let test_dune =
+      Stanza_cst.test common |> add_stanza_to_dune_file ~project:context.project ~dir
+    in
+    let test_ml =
+      let name = sprintf "%s.ml" (Dune_lang.Atom.to_string common.name) in
+      let content = "" in
+      File.make_text ~dir name content
+    in
+    let files = [ test_dune; test_ml ] in
+    [ { dir; files } ]
+  ;;
+
+  let dune_project_file ~dir (context : Init_context.t) (common : Options.t) ~pkg =
+    let opam_file_gen =
+      match (pkg : Pkg.t) with
+      | Opam -> true
+      | Esy -> false
+    in
+    let content =
+      Stanza_cst.dune_project_file
+        ~opam_file_gen
+        ~defaults:context.defaults
+        context.dir
+        common
+    in
+    File.make_dune ~dir "dune-project" content
+  ;;
+
+  (* Convert a libname to a dune atom that can be used to declare a library as
+     a dependency  *)
+  let lib_name_to_atom lib : Dune_lang.Atom.t =
+    Lib_name.to_string lib
+    |> String.map ~f:(function
+      | '-' -> '_' (* in case the lib_name is public, containing a `-` *)
+      | c -> c)
+    |> Dune_lang.Atom.of_string
+  ;;
+
+  let proj_test dir (context : Init_context.t) (common : Options.t) =
+    let test_name = "test_" ^ Dune_lang.Atom.to_string common.name in
+    let libraries =
+      match common.public with
+      | None -> []
+      | Some lib -> [ lib_name_to_atom lib ]
+    in
+    test
+      { context with dir = Path.Source.relative dir "test" }
+      { common with name = Dune_lang.Atom.of_string test_name; libraries }
+  ;;
+
+  let proj_exec dir (context : Init_context.t) (common : Options.t) ~inline_tests =
+    let lib_target =
+      lib
+        { context with dir = Path.Source.relative dir "lib" }
+        { common with public = None }
+        ~inline_tests
+    in
+    let test_target = proj_test dir context common in
+    let bin_target =
+      (* Add the lib_target as a library to the executable*)
+      let libraries = add_to_list_set common.name common.libraries in
+      bin
+        { context with dir = Path.Source.relative dir "bin" }
+        { common with libraries; name = Dune_lang.Atom.of_string "main" }
+    in
+    bin_target @ lib_target @ test_target
+  ;;
+
+  let proj_lib dir (context : Init_context.t) (common : Options.t) ~inline_tests =
+    let lib_target =
+      lib { context with dir = Path.Source.relative dir "lib" } common ~inline_tests
+    in
+    let test_target = proj_test dir context common in
+    lib_target @ test_target
+  ;;
+
+  let proj (context : Init_context.t) (common : Options.t) ~template ~inline_tests ~pkg =
+    let dir = Path.Source.root in
+    let proj_target =
+      let package_files =
+        match (pkg : Pkg.t) with
+        | Opam ->
+          let name = Options.package_name common in
+          let opam_file = Package_name.file name ~dir in
+          let content =
+            Stanza_cst.opam_file ~defaults:context.defaults context.dir common
+          in
+          [ File.make_text
+              ~dir:(Path.Source.parent_exn opam_file)
+              (Path.Source.basename opam_file |> Filename.to_string)
+              content
+          ]
+        | Esy -> [ File.make_text ~dir "package.json" "" ]
+      in
+      { dir; files = dune_project_file ~dir context common ~pkg :: package_files }
+    in
+    let component_targets =
+      (match (template : Template.t) with
+       | Exec -> proj_exec
+       | Lib -> proj_lib)
+        dir
+        context
+        common
+        ~inline_tests
+    in
+    proj_target :: component_targets
+  ;;
+end
+
+let report_uncreated_file = function
+  | Ok _ -> ()
+  | Error path ->
+    let open Pp.O in
+    User_warning.emit
+      [ Pp.textf "File "
+        ++ Pp.tag User_message.Style.Kwd (Pp.verbatim (Path.to_string_maybe_quoted path))
+        ++ Pp.text " was not created because it already exists"
+      ]
+;;
+
+(** Creates a component, writing the files to disk *)
+let create target =
+  File.create_dir target.dir;
+  List.map ~f:File.write target.files
+;;
+
+let write_targets targets =
+  List.concat_map ~f:create targets |> List.iter ~f:report_uncreated_file
+;;
+
+let init_executable context common = write_targets (Make.bin context common)
+
+let init_library context common ~inline_tests =
+  write_targets (Make.lib context common ~inline_tests)
+;;
+
+let init_test context common = write_targets (Make.test context common)
+
+let init_project context common ~template ~inline_tests ~pkg =
+  write_targets (Make.proj context common ~template ~inline_tests ~pkg)
+;;

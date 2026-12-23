@@ -116,7 +116,6 @@ external spawn_unix_raw
   -> stdin:Unix.file_descr
   -> stdout:Unix.file_descr
   -> stderr:Unix.file_descr
-  -> use_vfork:bool
   -> setpgid:int option
   -> sigprocmask:(Unix.sigprocmask_command * int list) option
   -> landlock_fd:Unix.file_descr option
@@ -134,7 +133,6 @@ let spawn_unix
       ~stdin
       ~stdout
       ~stderr
-      ~use_vfork
       ~setpgid
       ~sigprocmask
       ~landlock
@@ -158,7 +156,6 @@ let spawn_unix
       ~stdin:(Fd.unsafe_to_unix_file_descr stdin)
       ~stdout:(Fd.unsafe_to_unix_file_descr stdout)
       ~stderr:(Fd.unsafe_to_unix_file_descr stderr)
-      ~use_vfork
       ~setpgid
       ~sigprocmask
       ~landlock_fd:(Option.map landlock_fd ~f:Fd.unsafe_to_unix_file_descr)
@@ -191,21 +188,7 @@ let maybe_quote f =
   else f
 ;;
 
-let spawn_windows
-      ~env
-      ~cwd
-      ~prog
-      ~argv0
-      ~args
-      ~stdin
-      ~stdout
-      ~stderr
-      ~use_vfork:_
-      ~setpgid:_
-      ~sigprocmask:_
-      ~pdeathsig:_
-      ~nice:_
-  =
+let spawn_windows ~env ~cwd ~prog ~argv0 ~args ~stdin ~stdout ~stderr =
   let env = Option.map env ~f:Env.to_windows_block in
   let cwd =
     match (cwd : Working_dir.t) with
@@ -243,7 +226,6 @@ let no_null s =
 let default_stdin = Fd.unsafe_of_unix_file_descr Unix.stdin
 let default_stdout = Fd.unsafe_of_unix_file_descr Unix.stdout
 let default_stderr = Fd.unsafe_of_unix_file_descr Unix.stderr
-let use_vfork = Poly.equal Platform.OS.value Linux
 
 let spawn
       ~nice
@@ -268,21 +250,7 @@ let spawn
   no_null argv0;
   Array.Immutable.iter args ~f:no_null;
   if Sys.win32
-  then
-    spawn_windows
-      ~env
-      ~cwd
-      ~prog
-      ~argv0
-      ~args
-      ~stdin
-      ~stdout
-      ~stderr
-      ~use_vfork
-      ~setpgid
-      ~sigprocmask
-      ~pdeathsig
-      ~nice
+  then spawn_windows ~env ~cwd ~prog ~argv0 ~args ~stdin ~stdout ~stderr
   else
     spawn_unix
       ~env
@@ -293,7 +261,6 @@ let spawn
       ~stdin
       ~stdout
       ~stderr
-      ~use_vfork
       ~setpgid
       ~sigprocmask
       ~landlock

@@ -29,6 +29,7 @@ let packages_in_repo ~query repo =
 let search_packages ~query () =
   let open Fiber.O in
   let* workspace = Memo.run (Workspace.workspace ()) in
+  Pkg_common.error_if_pkg_management_disabled workspace;
   let* lock_dir_path = Dune_rules.Lock_dir.get_path Context_name.default |> Memo.run in
   let lock_dir_path =
     match lock_dir_path with
@@ -40,8 +41,10 @@ let search_packages ~query () =
       ~available_repos:(Pkg_common.repositories_of_workspace workspace)
       ~repositories:(Pkg_common.repositories_of_lock_dir workspace ~lock_dir_path)
   in
-  let re = Option.map ~f:(fun q -> Re.str q |> Re.no_case |> Re.compile) query in
-  let* filtered = Fiber.parallel_map ~f:(packages_in_repo ~query:re) repos in
+  let* filtered =
+    let re = Option.map ~f:(fun q -> Re.str q |> Re.no_case |> Re.compile) query in
+    Fiber.parallel_map ~f:(packages_in_repo ~query:re) repos
+  in
   let results =
     filtered
     |> List.concat
@@ -70,22 +73,15 @@ let search_packages ~query () =
     User_error.raise [ msg ])
   else (
     let results =
-      OpamPackage.Name.Map.bindings results
-      |> List.sort ~compare:(fun (a, _) (b, _) ->
-        (* Sort exact matches before substring matches *)
-        let order =
-          match query with
-          | Some q ->
-            let a_str = OpamPackage.Name.to_string a in
-            let b_str = OpamPackage.Name.to_string b in
-            if String.equal a_str q
-            then -1
-            else if String.equal b_str q
-            then 1
-            else OpamPackage.Name.compare a b
-          | None -> OpamPackage.Name.compare a b
+      let bindings = OpamPackage.Name.Map.bindings results in
+      match query with
+      | None -> bindings
+      | Some query ->
+        let exact, others =
+          List.partition bindings ~f:(fun (name, _) ->
+            String.equal (OpamPackage.Name.to_string name) query)
         in
-        Ordering.of_int order)
+        exact @ others
     in
     [ Pp.enumerate results ~f:(fun (name, (version, resolved_pkg)) ->
         let synopsis =
@@ -110,10 +106,8 @@ let term =
   (* CR-someday Alizter: document this option *)
   and+ query = Arg.(value & pos 0 (some string) None & info [] ~docv:"QUERY" ~doc:None) in
   let builder = Common.Builder.forbid_builds builder in
-  let common, config = Common.init builder in
-  Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
-    let open Fiber.O in
-    Pkg_common.error_if_pkg_management_disabled () >>> search_packages ~query ())
+  let _common, config = Common.init builder in
+  Scheduler_setup.no_build_no_rpc ~config (search_packages ~query)
 ;;
 
 let info =

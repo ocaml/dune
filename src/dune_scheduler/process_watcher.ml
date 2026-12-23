@@ -31,11 +31,15 @@ let kill_process_group pid signal ~is_process_group_leader =
     ignore (Pid.kill pid `Pid signal : [ `Delivered | `Dead ])
 ;;
 
+type win32 =
+  { mutex : Mutex.t
+  ; something_is_running : Condition.t
+  }
+
 (* This mutable table is safe: it does not interact with the state we track in
    the build system. *)
 type t =
-  { mutex : Mutex.t Lazy.t
-  ; something_is_running : Condition.t option
+  { win32 : win32 option
   ; table : (Pid.t, Event.job) Table.t
   ; events : Event.Queue.t
   ; mutable running_count : int
@@ -48,91 +52,67 @@ let to_dyn { table; running_count; _ } =
     ]
 ;;
 
-let is_running_unix t pid = Table.mem t.table pid
-
-let is_running_win32 t pid =
-  Mutex.protect (Lazy.force t.mutex) (fun () -> is_running_unix t pid)
+let with_lock t f =
+  match t.win32 with
+  | None -> f ()
+  | Some { mutex; _ } -> Mutex.protect mutex f
 ;;
 
-let is_running = if Sys.win32 then is_running_win32 else is_running_unix
+let is_running t pid = with_lock t (fun () -> Table.mem t.table pid)
 
-module Process_table = struct
-  let add t (job : Event.job) =
+let register_job t (job : Event.job) =
+  with_lock t (fun () ->
     match Table.find t.table job.pid with
     | None ->
       Table.set t.table job.pid job;
       t.running_count <- t.running_count + 1;
-      (match t.something_is_running with
+      (match t.win32 with
        | None -> ()
-       | Some something_is_running ->
+       | Some { something_is_running; _ } ->
          if t.running_count = 1 then Condition.signal something_is_running)
     | Some _ ->
       Code_error.raise
         "process watcher registered a running job twice"
-        [ "pid", Dyn.int (Pid.to_int job.pid) ]
-  ;;
-
-  let remove t (proc_info : Proc.Process_info.t) =
-    match Table.find t.table proc_info.pid with
-    | None -> None
-    | Some job ->
-      t.running_count <- t.running_count - 1;
-      Table.remove t.table proc_info.pid;
-      Some job
-  ;;
-
-  let iter t ~f = Table.iter t.table ~f
-  let running_count t = t.running_count
-
-  let running_pids t =
-    Table.foldi t.table ~init:Pid.Set.empty ~f:(fun pid _ acc -> Pid.Set.add acc pid)
-  ;;
-end
-
-let register_job_win32 t job =
-  Mutex.protect (Lazy.force t.mutex) (fun () -> Process_table.add t job)
+        [ "pid", Dyn.int (Pid.to_int job.pid) ])
 ;;
 
-let register_job_unix t job = Process_table.add t job
-let register_job = if Sys.win32 then register_job_win32 else register_job_unix
-
-let running_count_win32 t =
-  Mutex.protect (Lazy.force t.mutex) (fun () -> Process_table.running_count t)
+let remove t (proc_info : Proc.Process_info.t) =
+  match Table.find t.table proc_info.pid with
+  | None -> None
+  | Some job ->
+    t.running_count <- t.running_count - 1;
+    Table.remove t.table proc_info.pid;
+    Some job
 ;;
 
-let running_count_unix t = Process_table.running_count t
-let running_count = if Sys.win32 then running_count_win32 else running_count_unix
+let running_count t = with_lock t (fun () -> t.running_count)
 
-let running_pids_win32 t =
-  Mutex.protect (Lazy.force t.mutex) (fun () -> Process_table.running_pids t)
+let running_pids t =
+  with_lock t (fun () ->
+    Table.foldi t.table ~init:Pid.Set.empty ~f:(fun pid _ acc -> Pid.Set.add acc pid))
 ;;
 
-let running_pids = if Sys.win32 then running_pids_win32 else Process_table.running_pids
-
-let killall_unix t signal =
-  Process_table.iter t ~f:(fun job ->
-    kill_process_group job.pid signal ~is_process_group_leader:job.is_process_group_leader)
+let killall t signal =
+  with_lock t (fun () ->
+    Table.iter t.table ~f:(fun (job : Event.job) ->
+      kill_process_group
+        job.pid
+        signal
+        ~is_process_group_leader:job.is_process_group_leader))
 ;;
-
-let killall_win32 t signal =
-  (* CR-rgrinberg: weird naming? *)
-  Mutex.protect (Lazy.force t.mutex) (fun () -> killall_unix t signal)
-;;
-
-let killall = if Sys.win32 then killall_win32 else killall_unix
 
 exception Finished of Proc.Process_info.t
 
 let wait_nonblocking_win32 t =
   try
-    Process_table.iter t ~f:(fun job ->
+    Table.iter t.table ~f:(fun (job : Event.job) ->
       match Proc.wait (Pid job.pid) [ WNOHANG ] with
       | None -> ()
       | Some proc_info -> raise_notrace (Finished proc_info));
     false
   with
   | Finished proc_info ->
-    Process_table.remove t proc_info
+    remove t proc_info
     |> Option.iter ~f:(fun job -> Event.Queue.send_job_completed t.events job proc_info);
     true
 ;;
@@ -141,7 +121,7 @@ let rec wait_unix t acc =
   match Proc.wait Any [ WNOHANG ] with
   | None -> acc
   | Some proc_info ->
-    (match Process_table.remove t proc_info with
+    (match remove t proc_info with
      | None ->
        Dune_trace.emit Process (fun () -> Dune_trace.Event.unknown_process proc_info);
        wait_unix t acc
@@ -152,16 +132,10 @@ let rec wait_unix t acc =
 
 let wait_unix t = List.rev (wait_unix t [])
 
-let run_win32 t =
-  let mutex = Lazy.force t.mutex in
-  let something_is_running =
-    Option.value_exn'
-      t.something_is_running
-      ~message:"process watcher condition must exist on Windows"
-  in
+let run_win32 t { mutex; something_is_running } =
   Mutex.lock mutex;
   while true do
-    while Process_table.running_count t = 0 do
+    while t.running_count = 0 do
       Condition.wait something_is_running mutex
     done;
     while not (wait_nonblocking_win32 t) do
@@ -173,21 +147,16 @@ let run_win32 t =
 ;;
 
 let init events =
-  let t =
-    { mutex =
-        lazy
-          (if Sys.win32
-           then Mutex.create ()
-           else Code_error.raise "process watcher mutex is only needed on windows" [])
-    ; something_is_running = (if Sys.win32 then Some (Condition.create ()) else None)
-    ; table = Table.create (module Pid) 128
-    ; events
-    ; running_count = 0
-    }
+  let win32 =
+    if Sys.win32
+    then Some { mutex = Mutex.create (); something_is_running = Condition.create () }
+    else None
   in
-  if Sys.win32
-  then (
-    let (_ : Thread.t) = Thread0.spawn ~name:"process-watcher" (fun () -> run_win32 t) in
+  let t = { win32; table = Table.create (module Pid) 128; events; running_count = 0 } in
+  Option.iter win32 ~f:(fun win32 ->
+    let (_ : Thread.t) =
+      Thread0.spawn ~name:"process-watcher" (fun () -> run_win32 t win32)
+    in
     ());
   t
 ;;

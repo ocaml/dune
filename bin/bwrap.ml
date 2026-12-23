@@ -2,7 +2,7 @@ open Import
 
 type command =
   { prog : string
-  ; argv : string list
+  ; args : string list
   }
 
 let bwrap_prog () =
@@ -26,8 +26,8 @@ let shared_cache_bindings () =
 let wrap_with_bwrap ~cwd argv =
   let prog = Path.to_string (bwrap_prog ()) in
   { prog
-  ; argv =
-      [ prog; "--die-with-parent"; "--bind"; "/"; "/" ]
+  ; args =
+      [ "--die-with-parent"; "--bind"; "/"; "/" ]
       @ shared_cache_bindings ()
       @ [ "--proc"; "/proc"; "--dev"; "/dev"; "--chdir"; cwd; "--" ]
       @ argv
@@ -88,9 +88,8 @@ let wrap_with_sandbox_exec =
              [ Pp.text "Dune's sandbox-exec wrapper is only supported on macOS" ])
     in
     { prog
-    ; argv =
-        [ prog
-        ; "-p"
+    ; args =
+        [ "-p"
         ; sandbox_exec_profile ()
         ; "/bin/sh"
         ; "-c"
@@ -110,17 +109,15 @@ let wrap ~cwd argv =
     User_error.raise [ Pp.text "--sandbox-actions is only supported on Linux and macOS" ]
 ;;
 
-let command ~name ~doc ~wrap ~empty_error =
+let command ~name ~doc ~wrap =
   let info = Cmd.info name ~doc in
   let term =
     let+ argv = Arg.(value & pos_all string [] (info [] ~docv:"COMMAND" ~doc:None)) in
     match argv with
     | [] -> User_error.raise [ Pp.text "missing command after --" ]
     | _ :: _ ->
-      let { prog; argv } = wrap ~cwd:(Sys.getcwd ()) argv in
-      (match argv with
-       | _ :: args -> Proc.restore_cwd_and_execve prog args ~env:Env.initial
-       | [] -> Code_error.raise empty_error [])
+      let { prog; args } = wrap ~cwd:(Sys.getcwd ()) argv in
+      Proc.restore_cwd_and_execve prog args ~env:Env.initial
   in
   Cmd.v info term
 ;;
@@ -131,7 +128,6 @@ module With_bwrap = struct
       ~name:"with-bwrap"
       ~doc:"Run a command under Dune's bubblewrap wrapper."
       ~wrap:wrap_with_bwrap
-      ~empty_error:"bwrap command is empty"
   ;;
 end
 
@@ -141,6 +137,5 @@ module With_sandbox_exec = struct
       ~name:"with-sandbox-exec"
       ~doc:"Run a command under Dune's sandbox-exec wrapper."
       ~wrap:wrap_with_sandbox_exec
-      ~empty_error:"sandbox-exec command is empty"
   ;;
 end

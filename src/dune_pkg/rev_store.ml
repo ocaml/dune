@@ -2,7 +2,6 @@ open Stdune
 open Dune_vcs
 module Process = Dune_engine.Process
 open Dune_scheduler
-module Console = Console
 open Fiber.O
 
 module Object : sig
@@ -193,13 +192,22 @@ module Cache = struct
            (Path.to_string path)))
   ;;
 
+  let closed = ref false
+
+  let check_open () =
+    if !closed then Code_error.raise "Rev_store.Cache accessed after close" []
+  ;;
+
   let () =
     at_exit (fun () ->
-      if Lazy.is_val db
+      if not !closed
       then (
-        match Lazy.force db with
-        | Some db -> Lmdb.Env.close db
-        | None -> ()))
+        closed := true;
+        if Lazy.is_val db
+        then (
+          match Lazy.force db with
+          | Some db -> Lmdb.Env.close db
+          | None -> ())))
   ;;
 
   module Key = struct
@@ -258,6 +266,7 @@ module Cache = struct
     ;;
 
     let get key =
+      check_open ();
       let open Option.O in
       let* m = Lazy.force map in
       match Lmdb.Map.get m key with
@@ -266,6 +275,7 @@ module Cache = struct
     ;;
 
     let set key lines =
+      check_open ();
       ignore
       @@
       let open Option.O in
@@ -275,6 +285,7 @@ module Cache = struct
   end
 
   let get keys =
+    check_open ();
     match Lazy.force map with
     | None -> Key.Map.empty
     | Some m ->
@@ -285,6 +296,7 @@ module Cache = struct
   ;;
 
   let set keys =
+    check_open ();
     ignore
     @@
     let open Option.O in
@@ -461,13 +473,13 @@ module Git_error = struct
   ;;
 end
 
-let run_with_exit_code ~env { dir; _ } ~allow_codes ~display args =
+let run_with_env ~env { dir; _ } ~display args =
   let stdout_to = make_stdout () in
   let git = git () in
   let+ stderr, exit_code =
     Fiber.Temp.with_temp_file
       ~prefix:"dune"
-      ~suffix:"run_with_exit_code"
+      ~suffix:"run_with_env"
       ~dir:(Path.of_string (Filename.get_temp_dir_name ()))
       ~f:(function
         | Error exn -> raise exn
@@ -479,26 +491,21 @@ let run_with_exit_code ~env { dir; _ } ~allow_codes ~display args =
           in
           Io.read_file_exn path, exit_code)
   in
-  if allow_codes exit_code
-  then Ok exit_code
-  else (
-    match exit_code with
-    | 129
-      when String.starts_with ~prefix:"error: unknown option `no-write-fetch-head'" stderr
-      ->
-      User_error.raise
-        [ User_message.command
-            "Your git version doesn't support the '--no-write-fetch-head' flag. The \
-             minimum supported version is Git 2.29."
-        ]
-        ~hints:[ User_message.command "Please update your git version." ]
-    | _ -> Error { Git_error.dir; args; exit_code; output = [ stderr ] })
+  match exit_code with
+  | 0 -> Ok ()
+  | 129
+    when String.starts_with ~prefix:"error: unknown option `no-write-fetch-head'" stderr
+    ->
+    User_error.raise
+      [ User_message.command
+          "Your git version doesn't support the '--no-write-fetch-head' flag. The \
+           minimum supported version is Git 2.29."
+      ]
+      ~hints:[ User_message.command "Please update your git version." ]
+  | _ -> Error { Git_error.dir; args; exit_code; output = [ stderr ] }
 ;;
 
-let run t ~display args =
-  run_with_exit_code ~env t ~allow_codes:(Int.equal 0) ~display args
-  >>| Result.map ~f:(ignore : int -> unit)
-;;
+let run t ~display args = run_with_env ~env t ~display args
 
 let run_capture_lines { dir; _ } ~display args =
   let git = git () in
@@ -689,10 +696,15 @@ let load_or_create ~dir =
                   repository."
              ])
       | `Created ->
-        run t ~display:Quiet [ "init"; "--bare" ]
-        >>| (function
-         | Ok () -> ()
-         | Error git_error -> Git_error.raise_code_error git_error)
+        let initialized = ref false in
+        Fiber.finalize_now
+          ~finally:(fun () ->
+            if not !initialized then Path.rm_rf ~allow_external:true dir)
+          (fun () ->
+             run t ~display:Quiet [ "init"; "--bare" ]
+             >>| function
+             | Ok () -> initialized := true
+             | Error git_error -> Git_error.raise_code_error git_error)
       | exception Unix.Unix_error (e, x, y) ->
         User_error.raise
           [ Pp.textf "%s isn't a directory" (Path.to_string_maybe_quoted dir)
@@ -777,9 +789,8 @@ let fetch_allow_failure ~env repo ~url obj =
     | true -> Fiber.return `Fetched
     | false ->
       let negotiation_ref_prefix = escape_url_for_ref url |> sprintf "refs/dune-pkg/%s" in
-      run_with_exit_code
+      run_with_env
         ~env
-        ~allow_codes:(Int.equal 0)
         repo
         ~display:!Clflags.display
         [ "fetch"
@@ -789,15 +800,14 @@ let fetch_allow_failure ~env repo ~url obj =
         ; Object.to_hex obj
         ]
       >>= (function
-       | Ok 0 ->
+       | Ok () ->
          Table.set repo.present_objects obj ();
          (* Create ref so git can negotiate with it on future fetches *)
          let+ () = add_object_ref repo ~negotiation_ref_prefix obj in
          `Fetched
        | Error { Git_error.exit_code; output; _ } when exit_code = 128 ->
          Fiber.return (`Not_found output)
-       | Error git_error -> Git_error.raise_code_error git_error
-       | _ -> assert false))
+       | Error git_error -> Git_error.raise_code_error git_error))
 ;;
 
 let fetch ~env repo ~url obj =
@@ -1132,7 +1142,9 @@ let remote =
     let f url =
       let command = [ "ls-remote"; url ] in
       let refs =
-        Fiber.Lazy.create (fun () ->
+        Memo.lazy_ ~name:"rev-store-remote-refs" (fun () ->
+          Memo.of_reproducible_fiber
+          @@
           let+ hits =
             run_capture_lines t ~display:!Clflags.display command
             >>| function
@@ -1168,10 +1180,8 @@ let remote =
           in
           default_branch, String.Map.of_list_exn refs)
       in
-      { Remote.url
-      ; default_branch = Fiber.Lazy.force refs >>| fst
-      ; refs = Fiber.Lazy.force refs >>| snd
-      }
+      let refs = Memo.run (Memo.Lazy.force refs) in
+      { Remote.url; default_branch = refs >>| fst; refs = refs >>| snd }
     in
     Table.find_or_add t.remotes ~f url
 ;;
@@ -1240,10 +1250,26 @@ let content_of_files t files =
           "content_of_files failed"
           [ "files", Dyn.(list File.to_dyn) files ]
     in
+    let expected_len =
+      List.fold_left files ~init:0 ~f:(fun acc file ->
+        let size = File.size file in
+        if size < 0
+        then
+          Code_error.raise
+            "Rev_store.content_of_files: negative file size"
+            [ "file", File.to_dyn file; "size", Dyn.int size ];
+        acc + size)
+    in
+    if expected_len <> String.length out
+    then
+      Code_error.raise
+        "Rev_store.content_of_files: output length mismatch"
+        [ "expected", Dyn.int expected_len
+        ; "actual", Dyn.int (String.length out)
+        ; "files", Dyn.(list File.to_dyn) files
+        ];
     let rec loop acc pos = function
-      | [] ->
-        assert (pos = String.length out);
-        acc
+      | [] -> acc
       | (file : File.t) :: files ->
         let size = File.size file in
         let acc = String.sub out ~pos ~len:size :: acc in
@@ -1289,6 +1315,13 @@ let git_repo_dir =
 ;;
 
 let get =
-  Fiber.Lazy.create (fun () -> load_or_create ~dir:(Lazy.force git_repo_dir))
-  |> Fiber.Lazy.force
+  let lazy_ =
+    Memo.lazy_ ~name:"rev-store" (fun () ->
+      Memo.of_reproducible_fiber (load_or_create ~dir:(Lazy.force git_repo_dir)))
+  in
+  Memo.run (Memo.Lazy.force lazy_)
 ;;
+
+module For_tests = struct
+  let load_or_create = load_or_create
+end

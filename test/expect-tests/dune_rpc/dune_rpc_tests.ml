@@ -513,20 +513,25 @@ let%expect_test "exported record wire formats" =
     (Stop 42)
     round trip: true |}];
   List.iter
-    [ Files_to_promote.All; These [ Stdune.Path.Source.of_string "a" ] ]
+    [ Files_to_promote.All; These []; These [ Stdune.Path.Source.of_string "a" ] ]
     ~f:(fun files ->
       List.iter [ Promote_targets.Matching.Exact; Prefix ] ~f:(fun matching ->
         check Promote_targets.sexp { Promote_targets.files; matching }));
   [%expect
     {|
-    ((files ()) (matching exact))
+    ((files (All ())) (matching exact))
     round trip: true
-    ((files ()) (matching prefix))
+    ((files (All ())) (matching prefix))
     round trip: true
-    ((files (a)) (matching exact))
+    ((files (These ())) (matching exact))
     round trip: true
-    ((files (a)) (matching prefix))
-    round trip: true |}];
+    ((files (These ())) (matching prefix))
+    round trip: true
+    ((files (These (a))) (matching exact))
+    round trip: true
+    ((files (These (a))) (matching prefix))
+    round trip: true
+    |}];
   List.iter [ `Eager; `Passive; `None ] ~f:(fun watch_mode ->
     check
       Server_info.sexp
@@ -830,7 +835,14 @@ let%expect_test "Response.Error.sexp handles Connection_dead" =
       | Ok (_, Ok _) -> print_endline "unexpected ok"
       | Error err -> print_endline (Dyn.to_string (Conv.dyn_of_error err)))
    | exception Code_error.E e -> printfn "raised Code_error: %s" e.message);
-  [%expect {| raised Code_error: enum does not include this value |}]
+  [%expect
+    {|
+    ((id request) (result (error ((kind Code_error) (message "upstream connection dead") (payload details)))))
+    { payload = Some "details"
+    ; message = "upstream connection dead"
+    ; kind = Code_error
+    }
+    |}]
 ;;
 
 let%expect_test "server request handler raising Connection_dead" =
@@ -872,25 +884,9 @@ let%expect_test "server request handler raising Connection_dead" =
   test ~init ~client ~handler ~private_menu:[ Request decl ] ();
   [%expect
     {|
-    Internal error! Please report to https://github.com/ocaml/dune/issues,
-    providing the file _build/trace.csexp, if possible. This includes build
-    commands, message logs, and file paths.
-    Description:
-      ("enum does not include this value",
-       { valid values = [ "Invalid_request"; "Code_error" ] })
-
-    I must not crash.  Uncertainty is the mind-killer. Exceptions are the
-    little-death that brings total obliteration.  I will fully express my cases.
-    Execution will pass over me and through me.  And when it has gone past, I
-    will unwind the stack along its path.  Where the cases are handled there will
-    be nothing.  Only I will remain.
+    client: call 0 -> Error { payload = None; message = "upstream connection dead"; kind = Code_error }
+    client: call 5 -> Ok 10
     server: finished.
-    client: call 0 -> Error { payload = Some [ [ "id"; [ "auto"; "0" ] ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
-    client: call 5 -> Raised { payload = None; message = "connection terminated"; kind = Connection_dead }
     |}]
 ;;
 
@@ -955,17 +951,9 @@ let%expect_test "client request handler raising Connection_dead" =
     ();
   [%expect
     {|
+    server: call 0 -> Error { payload = None; message = "upstream connection dead"; kind = Code_error }
+    server: call 5 -> Ok 10
     server: finished.
-    server: call 0 -> Error { payload = Some [ [ "id"; "req-1" ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
-    server: call 5 -> Error { payload = Some [ [ "id"; "req-2" ] ]
-    ; message =
-        "Connection terminated. This request will never receive a response."
-    ; kind = Connection_dead
-    }
     |}]
 ;;
 
@@ -1033,9 +1021,9 @@ let%expect_test "Versioned prepare_request and prepare_notification with multipl
     V.Handler.prepare_request bad_handler (Decl.Request.witness req_v1));
   [%expect
     {|
-    req v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    req v1 (menu=2): Error: remote and local have no common version for method
     req v2 (menu=2): Ok
-    notif v1 (menu=2): Code_error: bug with version negotiation; selected bad method version
+    notif v1 (menu=2): Error: remote and local have no common version for method
     notif v2 (menu=2): Ok
     req v1 (menu=99): Code_error: bug with version negotiation; selected bad method version
     |}]
@@ -1109,14 +1097,11 @@ let%expect_test "Versioned.Builder registration invariants" =
     V.Builder.declare_notification b d2);
   [%expect
     {|
-      registered count=2
-    declare then implement request (distinct decls): ok
-      registered count=2
-    declare then implement notification (distinct decls): ok
-      registered count=2
-    declare request then declare notification (same name): ok
-    implement notification then declare request (same name): ok
-    duplicate declared request generation (distinct decls): ok
-    duplicate declared notification generation (distinct decls): ok
+    declare then implement request (distinct decls): Code_error: attempted to implement and declare method
+    declare then implement notification (distinct decls): Code_error: attempted to implement and declare method
+    declare request then declare notification (same name): Code_error: attempted to register method as both request and notification
+    implement notification then declare request (same name): Code_error: attempted to register method as both request and notification
+    duplicate declared request generation (distinct decls): Code_error: attempted to register duplicate generations for RPC method
+    duplicate declared notification generation (distinct decls): Code_error: attempted to register duplicate generations for RPC method
     |}]
 ;;

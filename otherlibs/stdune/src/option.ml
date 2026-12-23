@@ -174,8 +174,6 @@ module Unboxed = struct
      inspiration, but we don't know if it's really necessary. (Empirically, it's not.)
   *)
   let none = Obj.repr (Sys.opaque_identity (-1))
-
-  (* CR-someday amokhov: Let's expose [phys_equal] somewhere from Stdune? *)
   let phys_equal = Stdlib.( == )
   let is_none t = phys_equal t none
   let is_some t = not (phys_equal t none)

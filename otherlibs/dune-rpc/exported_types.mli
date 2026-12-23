@@ -121,8 +121,10 @@ module Diagnostic : sig
     type t
 
     val compare : t -> t -> Ordering.t
+    val equal : t -> t -> bool
     val hash : t -> int
     val create : int -> t
+    val to_int : t -> int
     val sexp : t Conv.value
   end
 
@@ -199,6 +201,8 @@ module Progress : sig
     | Success
 
   val sexp : t Conv.value
+  val sexp_v1 : t Conv.value
+  val sexp_v2 : t Conv.value
 end
 
 module Message : sig
@@ -218,8 +222,10 @@ module Job : sig
     type t
 
     val compare : t -> t -> Ordering.t
+    val equal : t -> t -> bool
     val hash : t -> int
     val create : int -> t
+    val to_int : t -> int
     val sexp : t Conv.value
   end
 
@@ -242,6 +248,32 @@ module Job : sig
 
     val sexp : t Conv.value
   end
+end
+
+module Job_output : sig
+  module Request : sig
+    type t =
+      { id : Job.Id.t
+      ; max_bytes : int
+      }
+
+    val id : t -> Job.Id.t
+    val max_bytes : t -> int
+    val sexp : t Conv.value
+  end
+
+  type t =
+    { stdout : string
+    ; stderr : string
+    ; stdout_truncated : bool
+    ; stderr_truncated : bool
+    }
+
+  val stdout : t -> string
+  val stderr : t -> string
+  val stdout_truncated : t -> bool
+  val stderr_truncated : t -> bool
+  val sexp : t Conv.value
 end
 
 (** A compound user error defines an alternative format for error messages that
@@ -285,6 +317,8 @@ module Files_to_promote : sig
     | All
     | These of Stdune.Path.Source.t list
 
+  val sexp_v1 : t Conv.value
+  val sexp_v2 : t Conv.value
   val sexp : t Conv.value
 end
 
@@ -302,6 +336,8 @@ module Promote_targets : sig
     ; matching : Matching.t
     }
 
+  val sexp_v2 : t Conv.value
+  val sexp_v3 : t Conv.value
   val sexp : t Conv.value
 end
 

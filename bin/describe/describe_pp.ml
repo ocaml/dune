@@ -18,7 +18,7 @@ let dialect_and_ml_kind file =
     | Some x -> x)
 ;;
 
-let execute_pp_action ~sctx file pp_file dump_file =
+let execute_pp_action ~sctx ~dialect ~ml_kind pp_file dump_file =
   let open Memo.O in
   let dir = pp_file |> Path.parent_exn |> Path.as_in_build_dir_exn in
   let* expander =
@@ -33,8 +33,7 @@ let execute_pp_action ~sctx file pp_file dump_file =
   let build_dir = Context_name.build_dir context in
   let* input =
     let* action, _observing_facts =
-      let* loc, action =
-        let+ dialect, ml_kind = dialect_and_ml_kind file in
+      let loc, action =
         match Dialect.print_ast dialect ml_kind with
         | Some print_ast -> print_ast
         | None ->
@@ -45,7 +44,7 @@ let execute_pp_action ~sctx file pp_file dump_file =
       let build =
         let open Action_builder.O in
         let+ build =
-          Dune_rules.For_tests.Action_unexpanded.expand_no_targets
+          Dune_rules.Action_unexpanded.expand_no_targets
             action
             Dune_engine.Sandbox_config.no_special_requirements
             ~chdir:build_dir
@@ -60,15 +59,7 @@ let execute_pp_action ~sctx file pp_file dump_file =
     in
     let+ env = Dune_rules.Super_context.context_env_by_dir ~dir sctx
     and+ execution_parameters = Source.Workspace.default_execution_parameters () in
-    let targets =
-      let unvalidated = Targets.File.create dump_file in
-      match Targets.validate unvalidated with
-      | Valid targets -> targets
-      | No_targets
-      | Inconsistent_parent_dir
-      | File_and_directory_target_with_the_same_name _ -> assert false
-    in
-    { Dune_engine.Action_exec.targets = Some targets
+    { Dune_engine.Action_exec.targets = Targets.Validated.file dump_file
     ; root = Path.build build_dir
     ; env
     ; rule_loc = Loc.none
@@ -99,10 +90,10 @@ let print_pped_file =
          | Impl -> Filename.Extension.cmo_dump)
     |> Path.as_in_build_dir_exn
   in
-  fun ~sctx file pp_file ~ml_kind ->
+  fun ~sctx ~dialect ~ml_kind pp_file ->
     let open Memo.O in
     let dump_file = dump_file pp_file ~ml_kind in
-    let+ () = execute_pp_action ~sctx file pp_file dump_file in
+    let+ () = execute_pp_action ~sctx ~dialect ~ml_kind pp_file dump_file in
     let dump_file = Path.build dump_file in
     match Path.stat dump_file with
     | Ok { st_kind = S_REG; _ } ->
@@ -128,7 +119,7 @@ let find_module ~sctx file =
      | _ -> Some (`Module m))
 ;;
 
-let get_pped_file common super_context file =
+let get_pped_file root super_context file =
   let open Memo.O in
   let context = Super_context.context super_context in
   let file_in_build_dir =
@@ -137,12 +128,9 @@ let get_pped_file common super_context file =
     else
       Path.Build.append_source
         (Context.build_dir context)
-        (Common.source_path common file)
+        (Workspace_root.source_path root file)
   in
-  let* ml_kind =
-    let+ _, ml_kind = dialect_and_ml_kind file in
-    ml_kind
-  in
+  let* dialect, ml_kind = dialect_and_ml_kind file in
   let file_not_found () =
     User_error.raise
       [ Pp.textf "%s does not exist" (Path.Build.to_string_maybe_quoted file_in_build_dir)
@@ -158,7 +146,7 @@ let get_pped_file common super_context file =
      | None -> file_not_found ()
      | Some pp_file ->
        let+ () = Build_system.build_file pp_file in
-       Ok (pp_file, ml_kind))
+       pp_file, dialect, ml_kind)
   | Some (`Staged_pps loc) ->
     User_error.raise ~loc [ Pp.text "staged_pps are not supported." ]
 ;;
@@ -171,12 +159,10 @@ let term =
     (* CR-someday Alizter: document this option *)
     Arg.(required & pos 0 (some string) None (Arg.info [] ~docv:"FILE" ~doc:None))
   in
-  Build.describe builder ~context_name (fun common _setup sctx ->
+  Build.describe builder ~context_name (fun root sctx ->
     let open Memo.O in
-    let* result = get_pped_file common sctx file in
-    match result with
-    | Error file -> Io.cat file |> Memo.return
-    | Ok (pp_file, ml_kind) -> print_pped_file ~sctx file pp_file ~ml_kind)
+    let* pp_file, dialect, ml_kind = get_pped_file root sctx file in
+    print_pped_file ~sctx ~dialect ~ml_kind pp_file)
 ;;
 
 let command =

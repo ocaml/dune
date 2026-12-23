@@ -532,6 +532,52 @@ make_lockpkg() {
   cat > "$f"
 }
 
+# Lock a compiler whose tools, listed in $1, are copies of
+# fake-compiler/compiler. Its library directory holds copies of the real
+# compiler's Makefile.config and of the files listed in $2.
+make_fake_compiler_lockdir() {
+  local tools="$1"
+  local lib_files="Makefile.config ${2:-}"
+  local real_ocaml_lib
+  real_ocaml_lib=$(ocamlc -where)
+  make_lockdir
+  echo '(ocaml ocaml-base-compiler)' >> "${source_lock_dir}/lock.dune"
+  make_lockpkg relocatable-compiler <<- EOF
+	(version 5.2.1)
+	EOF
+  make_lockpkg ocaml-compiler <<- EOF
+	(version 5.2.1)
+	(depends relocatable-compiler)
+	(install
+	 (progn
+	  (run mkdir -p %{prefix}/bin %{prefix}/lib/ocaml)
+	  (run sh -c "for t in $tools; do cp compiler %{prefix}/bin/\$t; done")
+	  (run sh -c "cd $real_ocaml_lib && cp -R $lib_files %{prefix}/lib/ocaml")
+	  (run chmod -R u+w %{prefix}/lib/ocaml)))
+	(source (copy $PWD/fake-compiler))
+	EOF
+  make_lockpkg ocaml-base-compiler <<- EOF
+	(version 5.2.1)
+	(depends ocaml-compiler)
+	EOF
+}
+
+# Put on PATH a fake js_of_ocaml that writes a marker to its output.
+make_fake_jsoo() {
+  mkdir -p _bin
+  cat > _bin/js_of_ocaml <<- 'EOF'
+	#!/bin/sh
+	if [ "$1" = --version ]; then echo 4.0.0; exit 0; fi
+	while [ $# -gt 0 ]; do
+	  if [ "$1" = -o ]; then echo "fake JS compiler" > "$2"; exit 0; fi
+	  shift
+	done
+	exit 1
+	EOF
+  chmod +x _bin/js_of_ocaml
+  export PATH="$PWD/_bin:$PATH"
+}
+
 append_to_lockpkg() {
   local pkg="${1}"
   cat >> "${source_lock_dir}/${pkg}.pkg"
@@ -642,4 +688,51 @@ print_source() {
 
 solve() {
   make_project "$@" | solve_project dune.lock
+}
+
+make_workspace_lib_package() {
+  make_dune_project_with_package 3.24 workspace-lib
+  mkdir src
+  cat > src/dune <<-'EOF'
+	(library
+	 (name workspace_lib)
+	 (public_name workspace-lib))
+	EOF
+  cat > src/workspace_lib.ml <<-'EOF'
+	let greeting = "Hello from workspace-lib!"
+	EOF
+}
+
+write_lockdir_consumer_rule() {
+  cat > dune <<-'EOF'
+	(rule
+	 (deps (package consumer))
+	 (action (with-stdout-to out (echo "ok"))))
+	EOF
+}
+
+write_portable_lockdirs_project() {
+  cat > dune-project <<-'EOF'
+	(lang dune 3.18)
+	(package
+	 (name x)
+	 (depends foo))
+	EOF
+}
+
+write_portable_lockdirs_executable() {
+  cat > dune <<-'EOF'
+	(executable
+	 (public_name x)
+	 (modes byte)
+	 (libraries foo))
+	EOF
+}
+
+make_portable_lockdirs_project() {
+  write_portable_lockdirs_project
+  cat > x.ml <<-'EOF'
+	let () = print_endline "Hello, World!"
+	EOF
+  write_portable_lockdirs_executable
 }

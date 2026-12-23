@@ -56,7 +56,10 @@ module type Witness = sig
   type value += X of t
 end
 
-type 'a stalled = (module Witness with type t = 'a)
+type 'a stalled =
+  { witness : (module Witness with type t = 'a)
+  ; mutable advanced : bool
+  }
 
 type 'a step =
   | Done of 'a
@@ -149,7 +152,8 @@ and exec : type a. context -> a continuation -> a -> Jobs.t -> step' =
   | Fork_join_right _ as k -> exec_core_continuation ctx k x jobs
   | Resume_many _ as k -> exec_core_continuation ctx k x jobs
   | Unreachable -> Nothing.unreachable_code x
-  | Never_called -> assert false
+  | Never_called ->
+    Code_error.raise "Fiber.Scheduler.exec: Never_called continuation invoked" []
   | Accumulate_error map_reduce_context ->
     (match map_reduce_context.combine map_reduce_context.errors x with
      | exception exn -> handle_exception ctx exn jobs
@@ -211,7 +215,11 @@ and unwind_map_reduce
   let (Map_reduce_context r) = ctx.map_reduce_context in
   let ref_count = r.ref_count - 1 in
   r.ref_count <- ref_count;
-  assert (ref_count = 0);
+  if ref_count <> 0
+  then
+    Code_error.raise
+      "Fiber.Scheduler.unwind_map_reduce: unexpected ref_count"
+      [ "ref_count", Dyn.int ref_count ];
   exec ctx.parent k x jobs
 
 and read_ivar : 'a. context -> 'a ivar -> 'a continuation -> Jobs.t -> step' =
@@ -274,7 +282,11 @@ and exec_effect ctx eff jobs =
     let (Map_reduce_context r) = ctx.map_reduce_context in
     let ref_count = r.ref_count - 1 in
     r.ref_count <- ref_count;
-    assert (ref_count = 0);
+    if ref_count <> 0
+    then
+      Code_error.raise
+        "Fiber.Scheduler.exec_effect: unexpected ref_count on Unwind_map_reduce"
+        [ "ref_count", Dyn.int ref_count ];
     exec ctx.parent k x jobs
   | End_of_map_reduce_error_handler map_reduce_context -> deref map_reduce_context jobs
   | Never () -> loop jobs
@@ -435,7 +447,11 @@ and deref : 'a 'b. ('a, 'b) map_reduce_context' -> Jobs.t -> step' =
   match ref_count with
   | 0 -> exec r.ctx r.k (Error r.errors) jobs
   | _ ->
-    assert (ref_count > 0);
+    if ref_count < 0
+    then
+      Code_error.raise
+        "Fiber.Scheduler.deref: negative ref_count"
+        [ "ref_count", Dyn.int ref_count ];
     loop jobs
 
 and map_reduce_errors
@@ -461,11 +477,14 @@ let repack_step (type a) (module W : Witness with type t = a) (step' : step') =
       "advance: it's illegal to call advance with a fiber created in a different \
        scheduler"
       []
-  | Stalled -> Stalled (module W)
+  | Stalled -> Stalled { witness = (module W); advanced = false }
 ;;
 
-let advance (type a) (module W : Witness with type t = a) fill : a step =
-  fill |> Jobs.exec_fills |> loop |> repack_step (module W)
+let advance (type a) (stalled : a stalled) fill : a step =
+  if stalled.advanced
+  then Code_error.raise "Fiber.Scheduler.advance: stalled fiber was already advanced" [];
+  stalled.advanced <- true;
+  fill |> Jobs.exec_fills |> loop |> repack_step stalled.witness
 ;;
 
 let never_handle_error _ =

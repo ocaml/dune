@@ -421,8 +421,7 @@ let%expect_test "related error" =
                   ]
                 ]
               ]
-            ; [ "message"; [ "Verbatim"; "Used in this\n\
-                                          stanza\n\
+            ; [ "message"; [ "Verbatim"; "Used in this stanza\n\
                                           " ] ]
             ]
           ]
@@ -672,15 +671,21 @@ let%expect_test "library error location" =
           ]
         ]
       ; [ "message"
-        ; [ "Verbatim"; "Error: Library \"fake-library\" not found.\n\
-                         " ]
+        ; [ "Verbatim"
+          ; "Error: Library \"fake-library\" not found.\n\
+             -> required by library \"foo\" in _build/default\n\
+             -> required by _build/default/.foo.objs/byte/foo.cmo\n\
+             -> required by _build/default/foo.cma\n\
+             "
+          ]
         ]
       ; [ "promotion"; [] ]
       ; [ "related"; [] ]
       ; [ "severity"; "error" ]
       ; [ "targets"; [] ]
       ]
-    ] |}]
+    ]
+    |}]
 ;;
 
 let%expect_test "create and fix error" =
@@ -1197,6 +1202,7 @@ let%expect_test "cyclic dependency error simple" =
               \   Foo\n\
                -> Bar\n\
                -> Foo\n\
+               -> required by _build/default/foo.exe\n\
                "
             ]
           ]
@@ -1302,16 +1308,17 @@ let%expect_test "get and set live concurrency" =
     set 1: -j=1 |}]
 ;;
 
-let%expect_test "cancel individual build request without closing session" =
-  let cancel_request_witness =
-    let v1 =
-      Dune_rpc.Decl.Notification.make_current_gen ~conv:Dune_rpc.Id.sexp ~version:1
-    in
-    (Dune_rpc.Decl.Notification.make
-       ~method_:(Dune_rpc.Method.Name.of_string "cancel-request")
-       ~generations:[ v1 ])
-      .decl
+let cancellable_slow_action ~started ~cancelled =
+  let script =
+    sprintf
+      {|set +e; pid=''; trap ': > "%s"; [ -n "$pid" ] && kill "$pid" 2>/dev/null; exit 0' TERM; : > '%s'; while :; do sleep 1 & pid=$!; wait "$pid"; done|}
+      cancelled
+      started
   in
+  sprintf "(bash %S)" script
+;;
+
+let%expect_test "cancel individual build request without closing session" =
   let show_build label = function
     | Error (e : Response.Error.t) ->
       printfn "%s: rpc error: %s" label (Dyn.to_string (Response.Error.to_dyn e))
@@ -1340,13 +1347,13 @@ let%expect_test "cancel individual build request without closing session" =
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (target slow2)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (target after)
@@ -1354,15 +1361,15 @@ let%expect_test "cancel individual build request without closing session" =
 |}
         keep_started
         keep_release
-        slow_cancelled
-        slow_started
-        slow2_cancelled
-        slow2_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
+        (cancellable_slow_action ~started:slow2_started ~cancelled:slow2_cancelled)
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
     with_dune_watch ~watch_mode_args:[ "--passive-watch-mode"; "-j"; "2" ] (fun _pid ->
       run_client (fun client ->
-        Client.Versioned.prepare_notification client cancel_request_witness
+        Client.Versioned.prepare_notification
+          client
+          Dune_rpc.Public.Notification.cancel_request
         >>= function
         | Error _ ->
           printfn "cancel-request: unsupported";
@@ -1438,7 +1445,19 @@ let%expect_test "cancel individual build request without closing session" =
           Fiber.return ()))
   in
   run test;
-  [%expect {| cancel-request: unsupported |}]
+  [%expect
+    {|
+    slow: failed
+    slow action cancelled: true
+    ping after cancel: ok
+    ping after unknown cancel: ok
+    keep: succeeded
+    slow output exists: false
+    keep output: keep
+    only: failed
+    only action cancelled: true
+    after: succeeded
+    after output: after |}]
 ;;
 
 let%expect_test "progress after --stop-on-first-error" =
@@ -1494,7 +1513,7 @@ let%expect_test "progress after --stop-on-first-error" =
     {|
     Building (alias all)
     Build (alias all) failed
-    progress: interrupted |}]
+    progress: failed |}]
 ;;
 
 let%expect_test "diagnostic ID stability across rebuilds" =
@@ -1628,7 +1647,7 @@ let%expect_test "progress after --stop-on-first-error in passive watch mode" =
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (target fail)
@@ -1636,8 +1655,7 @@ let%expect_test "progress after --stop-on-first-error in passive watch mode" =
  (action
   (bash "while [ ! -f '%s' ]; do sleep 0.01; done; exit 1")))
 |}
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
         slow_started
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
@@ -1665,7 +1683,7 @@ let%expect_test "progress after --stop-on-first-error in passive watch mode" =
   [%expect
     {|
     build: Failure
-    progress: Interrupted |}]
+    progress: Failed |}]
 ;;
 
 let%expect_test "progress after --stop-on-first-error in eager watch mode" =
@@ -1682,7 +1700,7 @@ let%expect_test "progress after --stop-on-first-error in eager watch mode" =
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 
 (rule
  (alias default)
@@ -1691,8 +1709,7 @@ let%expect_test "progress after --stop-on-first-error in eager watch mode" =
  (action
   (bash "while [ ! -f '%s' ]; do sleep 0.01; done; exit 1")))
 |}
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
         slow_started
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
@@ -1705,7 +1722,7 @@ let%expect_test "progress after --stop-on-first-error in eager watch mode" =
            printfn "progress: %s" (show_progress progress)))
   in
   run test;
-  [%expect {| progress: Interrupted |}]
+  [%expect {| progress: Failed |}]
 ;;
 
 let%expect_test "progress after sole RPC client disconnects in passive watch mode" =
@@ -1721,10 +1738,9 @@ let%expect_test "progress after sole RPC client disconnects in passive watch mod
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 |}
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
     with_dune_watch ~watch_mode_args:[ "--passive-watch-mode" ] (fun _pid ->
@@ -1762,16 +1778,16 @@ let%expect_test "progress after sole RPC client disconnects in eager watch mode"
  (target slow)
  (deps (sandbox none))
  (action
-  (bash "trap \"touch '%s'; exit 0\" TERM; touch '%s'; while true; do sleep 1; done")))
+  %s))
 |}
         initial_done
-        slow_cancelled
-        slow_started
+        (cancellable_slow_action ~started:slow_started ~cancelled:slow_cancelled)
     in
     files [ "dune-project", "(lang dune 3.10)"; "dune", dune_file ];
     with_dune_watch ~watch_mode_args:[ "-w"; "@default" ] (fun _pid ->
       run_client (fun client ->
         let* () = wait_for_file initial_done in
+        let* () = flush_file_watcher client in
         let* initial_progress = wait_for_settled_progress client in
         printfn "initial: %s" (show_progress initial_progress);
         let* () =
@@ -1788,4 +1804,700 @@ let%expect_test "progress after sole RPC client disconnects in eager watch mode"
     {|
     initial: Success
     after disconnect: Interrupted |}]
+;;
+
+let%expect_test "dune file syntax error and recovery" =
+  setup_diagnostics (fun client ->
+    ignore (Fpath.mkdir_p "sub" : Fpath.mkdir_p_result);
+    files [ "sub/dune", "(library (name foo)" ];
+    let* () = flush_file_watcher client in
+    let* ((stream, _) as poll) = poll_exn client Dune_rpc.Public.Sub.diagnostic in
+    let* () = print_diagnostics poll in
+    let* () = dune_build client "(alias all)" in
+    let* () = print_diagnostics poll in
+    files [ "sub/dune", "(library (name foo))" ];
+    let* () = flush_file_watcher client in
+    let* () = dune_build client "(alias all)" in
+    let* () = print_diagnostics poll in
+    Client.Stream.cancel stream);
+  [%expect
+    {|
+    <no diagnostics>
+    Building (alias all)
+    Build (alias all) failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "19" ]
+              ; [ "pos_fname"; "$CWD/sub/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "19" ]
+              ; [ "pos_fname"; "$CWD/sub/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: unclosed parenthesis at end of input\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    Building (alias all)
+    Build (alias all) succeeded
+    [ "Remove"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "19" ]
+              ; [ "pos_fname"; "$CWD/sub/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "19" ]
+              ; [ "pos_fname"; "$CWD/sub/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: unclosed parenthesis at end of input\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "dune file unknown field error" =
+  diagnostic_with_build
+    [ "dune", "(library (name foo) (unknown_field bar))" ]
+    "(alias all)";
+  [%expect
+    {|
+    Building (alias all)
+    Build (alias all) failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "21" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "34" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: Unknown field \"unknown_field\"\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "dune-project error and recovery" =
+  let exec _pid =
+    run_client (fun client ->
+      files [ "dune-project", "(lang dune 3.0)\n(invalid_stanza foo)\n" ];
+      let* () = flush_file_watcher client in
+      let* ((stream, _) as poll) = poll_exn client Dune_rpc.Public.Sub.diagnostic in
+      let* () = print_diagnostics poll in
+      let* () = dune_build client "(alias all)" in
+      let* () = print_diagnostics poll in
+      files [ "dune-project", "(lang dune 3.0)\n" ];
+      let* () = flush_file_watcher client in
+      let* () = dune_build client "(alias all)" in
+      let* () = print_diagnostics poll in
+      Client.Stream.cancel stream)
+  in
+  run (fun () -> with_dune_watch exec);
+  [%expect
+    {|
+    <no diagnostics>
+    Building (alias all)
+    Build (alias all) failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "17" ]
+              ; [ "pos_fname"; "$CWD/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "31" ]
+              ; [ "pos_fname"; "$CWD/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: Unknown field \"invalid_stanza\"\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    Building (alias all)
+    Build (alias all) succeeded
+    [ "Remove"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "17" ]
+              ; [ "pos_fname"; "$CWD/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "31" ]
+              ; [ "pos_fname"; "$CWD/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: Unknown field \"invalid_stanza\"\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "dune-workspace error and recovery" =
+  let exec _pid =
+    run_client (fun client ->
+      files
+        [ "dune-project", "(lang dune 3.0)\n"
+        ; "dune-workspace", "(lang dune 3.0)\n(invalid_stanza foo)\n"
+        ];
+      let* () = flush_file_watcher client in
+      let* ((stream, _) as poll) = poll_exn client Dune_rpc.Public.Sub.diagnostic in
+      let* () = print_diagnostics poll in
+      let* () = dune_build client "(alias all)" in
+      let* () = print_diagnostics poll in
+      files [ "dune-workspace", "(lang dune 3.0)\n" ];
+      let* () = flush_file_watcher client in
+      let* () = dune_build client "(alias all)" in
+      let* () = print_diagnostics poll in
+      Client.Stream.cancel stream)
+  in
+  run (fun () -> with_dune_watch exec);
+  [%expect
+    {|
+    <no diagnostics>
+    Building (alias all)
+    Build (alias all) failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "17" ]
+              ; [ "pos_fname"; "$CWD/dune-workspace" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "31" ]
+              ; [ "pos_fname"; "$CWD/dune-workspace" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: Unknown field \"invalid_stanza\"\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    Building (alias all)
+    Build (alias all) succeeded
+    [ "Remove"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "17" ]
+              ; [ "pos_fname"; "$CWD/dune-workspace" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "31" ]
+              ; [ "pos_fname"; "$CWD/dune-workspace" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: Unknown field \"invalid_stanza\"\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "duplicate rule target conflict" =
+  diagnostic_with_build
+    [ ( "dune"
+      , {|
+(rule
+ (target foo)
+ (action (write-file foo "a")))
+
+(rule
+ (target foo)
+ (action (write-file foo "b")))
+|}
+      )
+    ]
+    "foo";
+  [%expect
+    {|
+    Building foo
+    Build foo failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "54" ]
+              ; [ "pos_cnum"; "54" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "6" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "74" ]
+              ; [ "pos_cnum"; "105" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "8" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "Multiple rules generated for _build/default/foo.\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"
+        ; [ [ [ "loc"
+              ; [ [ "start"
+                  ; [ [ "pos_bol"; "1" ]
+                    ; [ "pos_cnum"; "1" ]
+                    ; [ "pos_fname"; "$CWD/dune" ]
+                    ; [ "pos_lnum"; "2" ]
+                    ]
+                  ]
+                ; [ "stop"
+                  ; [ [ "pos_bol"; "21" ]
+                    ; [ "pos_cnum"; "52" ]
+                    ; [ "pos_fname"; "$CWD/dune" ]
+                    ; [ "pos_lnum"; "4" ]
+                    ]
+                  ]
+                ]
+              ]
+            ; [ "message"; [ "Verbatim"; "Conflicting rule defined here\n\
+                                          " ] ]
+            ]
+          ]
+        ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "rule and source file target conflict" =
+  diagnostic_with_build
+    [ "foo", "source"
+    ; ( "dune"
+      , {|
+(rule
+ (target foo)
+ (action (write-file foo "generated")))
+|}
+      )
+    ]
+    "foo";
+  [%expect
+    {|
+    Building foo
+    Build foo failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "1" ]
+              ; [ "pos_cnum"; "1" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "21" ]
+              ; [ "pos_cnum"; "60" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "4" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"
+          ; "Multiple rules generated for _build/default/foo (conflicts with file present\n\
+             in source tree).\n\
+             Hint: rm -f foo\n\
+             "
+          ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "duplicate dune stanza error" =
+  setup_diagnostics (fun client ->
+    ignore (Fpath.mkdir_p "sub" : Fpath.mkdir_p_result);
+    files [ "dune", "(subdir sub (dirs :standard))\n"; "sub/dune", "(dirs :standard)\n" ];
+    let* () = flush_file_watcher client in
+    let* () = dune_build client "(alias all)" in
+    let* ((stream, _) as poll) = poll_exn client Dune_rpc.Public.Sub.diagnostic in
+    let* () = print_diagnostics poll in
+    Client.Stream.cancel stream);
+  [%expect
+    {|
+    Building (alias all)
+    Build (alias all) failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "6" ]
+              ; [ "pos_fname"; "$CWD/sub/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "15" ]
+              ; [ "pos_fname"; "$CWD/sub/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"; [ "Verbatim"; "This stanza was already specified.\n\
+                                    " ] ]
+      ; [ "promotion"; [] ]
+      ; [ "related"
+        ; [ [ [ "loc"
+              ; [ [ "start"
+                  ; [ [ "pos_bol"; "0" ]
+                    ; [ "pos_cnum"; "18" ]
+                    ; [ "pos_fname"; "$CWD/dune" ]
+                    ; [ "pos_lnum"; "1" ]
+                    ]
+                  ]
+                ; [ "stop"
+                  ; [ [ "pos_bol"; "0" ]
+                    ; [ "pos_cnum"; "27" ]
+                    ; [ "pos_fname"; "$CWD/dune" ]
+                    ; [ "pos_lnum"; "1" ]
+                    ]
+                  ]
+                ]
+              ]
+            ; [ "message"; [ "Verbatim"; "Already defined here\n\
+                                          " ] ]
+            ]
+          ]
+        ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "duplicate package definition error" =
+  setup_diagnostics (fun client ->
+    ignore (Fpath.mkdir_p "sub" : Fpath.mkdir_p_result);
+    files
+      [ "dune-project", "(lang dune 3.0)\n(package (name foo))\n"
+      ; "sub/dune-project", "(lang dune 3.0)\n(package (name foo))\n"
+      ];
+    let* () = flush_file_watcher client in
+    let* () = dune_build client "(alias all)" in
+    let* ((stream, _) as poll) = poll_exn client Dune_rpc.Public.Sub.diagnostic in
+    let* () = print_diagnostics poll in
+    Client.Stream.cancel stream);
+  [%expect
+    {|
+    Building (alias all)
+    Build (alias all) failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "16" ]
+              ; [ "pos_fname"; "$CWD/sub/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "16" ]
+              ; [ "pos_cnum"; "36" ]
+              ; [ "pos_fname"; "$CWD/sub/dune-project" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"; "The package \"foo\" is defined more than once.\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"
+        ; [ [ [ "loc"
+              ; [ [ "start"
+                  ; [ [ "pos_bol"; "16" ]
+                    ; [ "pos_cnum"; "16" ]
+                    ; [ "pos_fname"; "$CWD/dune-project" ]
+                    ; [ "pos_lnum"; "2" ]
+                    ]
+                  ]
+                ; [ "stop"
+                  ; [ [ "pos_bol"; "16" ]
+                    ; [ "pos_cnum"; "36" ]
+                    ; [ "pos_fname"; "$CWD/dune-project" ]
+                    ; [ "pos_lnum"; "2" ]
+                    ]
+                  ]
+                ]
+              ]
+            ; [ "message"; [ "Verbatim"; "Already defined here\n\
+                                          " ] ]
+            ]
+          ]
+        ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "duplicate library name error" =
+  setup_diagnostics (fun client ->
+    ignore (Fpath.mkdir_p "a" : Fpath.mkdir_p_result);
+    ignore (Fpath.mkdir_p "b" : Fpath.mkdir_p_result);
+    files
+      [ "a/dune", "(library (name foo))\n"
+      ; "a/foo.ml", ""
+      ; "b/dune", "(library (name foo))\n"
+      ; "b/foo.ml", ""
+      ; "dune", "(executable (name main) (libraries foo))\n"
+      ; "main.ml", ""
+      ];
+    let* () = flush_file_watcher client in
+    let* () = dune_build client "./main.exe" in
+    let* ((stream, _) as poll) = poll_exn client Dune_rpc.Public.Sub.diagnostic in
+    let* () = print_diagnostics poll in
+    Client.Stream.cancel stream);
+  [%expect
+    {|
+    Building ./main.exe
+    Build ./main.exe failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "0" ]
+              ; [ "pos_fname"; "$CWD/a/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "20" ]
+              ; [ "pos_fname"; "$CWD/a/dune" ]
+              ; [ "pos_lnum"; "1" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"
+          ; "Library with name \"foo\" is already defined. Either change one of the names,\n\
+             or enable them conditionally using the 'enabled_if' field.\n\
+             "
+          ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"
+        ; [ [ [ "loc"
+              ; [ [ "start"
+                  ; [ [ "pos_bol"; "0" ]
+                    ; [ "pos_cnum"; "0" ]
+                    ; [ "pos_fname"; "$CWD/b/dune" ]
+                    ; [ "pos_lnum"; "1" ]
+                    ]
+                  ]
+                ; [ "stop"
+                  ; [ [ "pos_bol"; "0" ]
+                    ; [ "pos_cnum"; "20" ]
+                    ; [ "pos_fname"; "$CWD/b/dune" ]
+                    ; [ "pos_lnum"; "1" ]
+                    ]
+                  ]
+                ]
+              ]
+            ; [ "message"; [ "Verbatim"; "Already defined here\n\
+                                          " ] ]
+            ]
+          ]
+        ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "ocaml-syntax dune file error" =
+  diagnostic_with_build
+    [ "dune", "(* -*- tuareg -*- *)\nlet () = Jbuild_plugin.V1.send 123\n" ]
+    "(alias all)";
+  [%expect
+    {|
+    Building (alias all)
+    Build (alias all) failed
+    [ "Add"
+    ; [ [ "directory"; "$CWD" ]
+      ; [ "id"; "0" ]
+      ; [ "loc"
+        ; [ [ "start"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "31" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ; [ "stop"
+            ; [ [ "pos_bol"; "0" ]
+              ; [ "pos_cnum"; "34" ]
+              ; [ "pos_fname"; "$CWD/dune" ]
+              ; [ "pos_lnum"; "2" ]
+              ]
+            ]
+          ]
+        ]
+      ; [ "message"
+        ; [ "Verbatim"
+          ; "The constant 123 has type int but an expression was expected of type\n\
+            \  string\n\
+             "
+          ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
+;;
+
+let%expect_test "no rule found error" =
+  diagnostic_with_build [] "missing_target";
+  [%expect
+    {|
+    Building missing_target
+    Build missing_target failed
+    [ "Add"
+    ; [ [ "id"; "0" ]
+      ; [ "message"
+        ; [ "Verbatim"; "Error: Don't know how to build missing_target\n\
+                         " ]
+        ]
+      ; [ "promotion"; [] ]
+      ; [ "related"; [] ]
+      ; [ "severity"; "error" ]
+      ; [ "targets"; [] ]
+      ]
+    ]
+    |}]
 ;;

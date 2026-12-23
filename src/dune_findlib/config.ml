@@ -88,16 +88,6 @@ let ocamlfind_ignore_dups_in = Env.Var.of_string "OCAMLFIND_IGNORE_DUPS_IN"
 let path_var = Bin.parse_path ~sep:ocamlpath_sep
 let ocamlpath_of_env env = Env.get env ocamlpath_var |> Option.map ~f:path_var
 
-let set_toolchain t ~toolchain =
-  match t.toolchain with
-  | None ->
-    { t with config = File.toolchain t.config ~toolchain; toolchain = Some toolchain }
-  | Some old_toolchain ->
-    Code_error.raise
-      "Findlib_config.set_toolchain: cannot set toolchain twice"
-      [ "old_toolchain", Dyn.string old_toolchain; "toolchain", Dyn.string toolchain ]
-;;
-
 let ocamlpath t =
   let+ ocamlpath = t.ocamlpath in
   match File.get t.config "path" with
@@ -165,11 +155,12 @@ let discover_from_env ~env ~which ~ocamlpath ~findlib_toolchain =
   | None -> Memo.return None
   | Some config ->
     let+ config = File.load (External config) in
-    let base = { config; ocamlpath; which; toolchain = None } in
-    Some
-      (match findlib_toolchain with
-       | None -> base
-       | Some toolchain -> set_toolchain base ~toolchain)
+    let config =
+      match findlib_toolchain with
+      | None -> config
+      | Some toolchain -> File.toolchain config ~toolchain
+    in
+    Some { config; ocamlpath; which; toolchain = findlib_toolchain }
 ;;
 
 let env t =

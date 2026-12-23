@@ -1,9 +1,3 @@
-(rule
- (alias runtest)
- (deps build_changelog.sh)
- (action
-  (run %{bin:bash} -n %{deps})))
-
 (enabled_if
  (= %{profile} dev)
- (plugin.shellcheck build_changelog.sh))
+ (plugin.dune_rules check-sh build_changelog.sh))

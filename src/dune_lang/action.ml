@@ -531,7 +531,8 @@ let rec map t ~string_with_vars ~slang ~blang =
       (string_with_vars sw1, string_with_vars sw2, map t ~string_with_vars ~slang ~blang)
   | Redirect_out (o, sw, p, t) ->
     Redirect_out (o, string_with_vars sw, p, map t ~string_with_vars ~slang ~blang)
-  | Redirect_in (i, sw, t) -> Redirect_in (i, string_with_vars sw, t)
+  | Redirect_in (i, sw, t) ->
+    Redirect_in (i, string_with_vars sw, map t ~string_with_vars ~slang ~blang)
   | Ignore (o, t) -> Ignore (o, map t ~string_with_vars ~slang ~blang)
   | Progn xs -> Progn (List.map xs ~f:(map ~string_with_vars ~slang ~blang))
   | Concurrent xs -> Concurrent (List.map xs ~f:(map ~string_with_vars ~slang ~blang))

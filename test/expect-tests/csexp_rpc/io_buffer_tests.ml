@@ -71,3 +71,73 @@ let%expect_test "reading" =
   {|
   ("(\"not enough bytes in buffer\", { len = 2; length = 1 })") |}]
 ;;
+
+let%expect_test "draining buffer resets cursors to zero" =
+  let buf = Io_buffer.create ~size:8 in
+  Io_buffer.write_csexps buf [ Csexp.Atom "abcde" ];
+  Io_buffer.read buf (Io_buffer.length buf);
+  print_dyn buf;
+  printfn "max_write_len: %d" (Io_buffer.max_write_len buf);
+  [%expect
+    {|
+    { contents = ""; pos_w = 0; pos_r = 0 }
+    max_write_len: 8
+    |}]
+;;
+
+let%expect_test "write_csexps matches Csexp.to_string across lengths and nested lists" =
+  let lengths = [ 0; 1; 9; 10; 11; 99; 100; 101; 999; 1000; 12345 ] in
+  let make_atom len =
+    Csexp.Atom (String.init len ~f:(fun i -> Char.chr (Char.code 'a' + (i mod 26))))
+  in
+  let check ~size sexps =
+    let buf = Io_buffer.create ~size in
+    Io_buffer.write_csexps buf sexps;
+    let actual =
+      Bytes.sub_string
+        (Io_buffer.bytes buf)
+        ~pos:(Io_buffer.pos buf)
+        ~len:(Io_buffer.length buf)
+    in
+    let expected = List.map sexps ~f:Csexp.to_string |> String.concat ~sep:"" in
+    if not (String.equal actual expected)
+    then
+      printfn
+        "mismatch (size=%d): actual_len=%d expected_len=%d"
+        size
+        (String.length actual)
+        (String.length expected)
+  in
+  List.iter lengths ~f:(fun len ->
+    let sexp = make_atom len in
+    check ~size:0 [ sexp ];
+    check ~size:(Csexp.serialised_length sexp) [ sexp ]);
+  let nested =
+    [ Csexp.List []
+    ; Csexp.List [ Csexp.Atom ""; Csexp.List [ make_atom 10; make_atom 100 ] ]
+    ; make_atom 1000
+    ]
+  in
+  check ~size:4 nested;
+  check ~size:64 nested;
+  (* Write after partial read (compaction + growth) *)
+  let buf = Io_buffer.create ~size:16 in
+  Io_buffer.write_csexps buf [ make_atom 12 ];
+  Io_buffer.read buf 10;
+  let rem =
+    Bytes.sub_string
+      (Io_buffer.bytes buf)
+      ~pos:(Io_buffer.pos buf)
+      ~len:(Io_buffer.length buf)
+  in
+  Io_buffer.write_csexps buf nested;
+  let actual =
+    Bytes.sub_string
+      (Io_buffer.bytes buf)
+      ~pos:(Io_buffer.pos buf)
+      ~len:(Io_buffer.length buf)
+  in
+  let expected = rem ^ (List.map nested ~f:Csexp.to_string |> String.concat ~sep:"") in
+  printfn "compacted match: %b" (String.equal actual expected);
+  [%expect {| compacted match: true |}]
+;;

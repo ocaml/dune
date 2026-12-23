@@ -48,12 +48,6 @@ module Local = struct
   ;;
 end
 
-module Relative_to_source_root = struct
-  let mkdir_p ?perms path =
-    ignore (Fpath.mkdir_p ?perms (Local.to_string path) : Fpath.mkdir_p_result)
-  ;;
-end
-
 module Source0 = struct
   include Path0.Source
 
@@ -80,24 +74,8 @@ module Source0 = struct
   ;;
 end
 
-let abs_root, set_root =
-  let root_dir = ref None in
-  let set_root new_root =
-    match !root_dir with
-    | None -> root_dir := Some new_root
-    | Some root_dir ->
-      Code_error.raise
-        "set_root: cannot set root_dir more than once"
-        [ "root_dir", External.to_dyn root_dir; "new_root_dir", External.to_dyn new_root ]
-  in
-  let abs_root =
-    lazy
-      (match !root_dir with
-       | None -> Code_error.raise "root_dir: cannot use root dir before it's set" []
-       | Some root_dir -> root_dir)
-  in
-  abs_root, set_root
-;;
+let abs_root = Fdecl.create External.to_dyn
+let set_root new_root = Fdecl.set abs_root new_root
 
 module Outside_build_dir = struct
   type t =
@@ -108,7 +86,7 @@ module Outside_build_dir = struct
     match t with
     | External s -> External.to_string s
     | In_source_dir l ->
-      External.to_string (External.relative (Lazy.force abs_root) (Source0.to_string l))
+      External.to_string (External.relative (Fdecl.get abs_root) (Source0.to_string l))
   ;;
 
   let to_string = function
@@ -125,13 +103,6 @@ module Outside_build_dir = struct
     if Filename.is_relative s
     then In_source_dir (Source0.of_string s)
     else External (External.of_string s)
-  ;;
-
-  let mkdir_p ?perms = function
-    | In_source_dir t -> Relative_to_source_root.mkdir_p ?perms (Source0.to_local t)
-    | External t ->
-      let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p ?perms (External.to_string t) in
-      ()
   ;;
 
   let relative t s =
@@ -469,12 +440,15 @@ let of_filename_relative_to_initial_cwd fn =
 ;;
 
 let of_string_allow_outside_workspace s =
-  if Filename.is_relative s
-  then (
-    match Local.L.relative_result Local.root (explode_path s) with
-    | Ok _ -> of_string s
-    | Error `Outside_the_workspace -> of_filename_relative_to_initial_cwd s)
-  else of_string s
+  match s with
+  | "" | "." -> in_source_tree Source0.root
+  | s ->
+    if Filename.is_relative s
+    then (
+      match Local.parse_string_result s with
+      | Ok l -> make_local_path l
+      | Error `Outside_the_workspace -> of_filename_relative_to_initial_cwd s)
+    else external_ (External.parse_string_exn ~loc:Loc0.none s)
 ;;
 
 let to_absolute_filename t = Outside_build_dir.to_absolute_filename (local_or_external t)
@@ -483,7 +457,7 @@ let external_of_local x ~root =
   External.to_string (External.relative root (Local.to_string x))
 ;;
 
-let external_of_in_source_tree x = external_of_local x ~root:(Lazy.force abs_root)
+let external_of_in_source_tree x = external_of_local x ~root:(Fdecl.get abs_root)
 
 let reach t ~from =
   match t, from with
@@ -756,7 +730,8 @@ let build_dir_exists () = Fpath.is_directory (to_string build_dir)
 let ensure_build_dir_exists () =
   let perms = Permissions.Mode.default_dir in
   match local_or_external build_dir with
-  | In_source_dir p -> Relative_to_source_root.mkdir_p (Source0.to_local p) ~perms
+  | In_source_dir p ->
+    ignore (Fpath.mkdir_p ~perms (Source0.to_string p) : Fpath.mkdir_p_result)
   | External p ->
     let p = External.to_string p in
     (match Fpath.mkdir ~perms p with
@@ -784,16 +759,7 @@ let rm_rf ?chmod ?(allow_external = false) t =
   Fpath.rm_rf ?chmod (to_string t)
 ;;
 
-let mkdir_p ?perms = function
-  | External s ->
-    let (_ : Fpath.mkdir_p_result) = Fpath.mkdir_p (External.to_string s) ?perms in
-    ()
-  | In_source_tree s -> Relative_to_source_root.mkdir_p (Source0.to_local s) ?perms
-  | In_build_dir k ->
-    Outside_build_dir.mkdir_p
-      ?perms
-      (Outside_build_dir.append_local (Fdecl.get Build.build_dir) (Build.local k))
-;;
+let mkdir_p ?perms p = ignore (Fpath.mkdir_p ?perms (to_string p) : Fpath.mkdir_p_result)
 
 let extension t =
   match t with
@@ -961,6 +927,23 @@ module Source = struct
   let is_in_build_dir s = is_in_build_dir (path_of_local (to_local s))
 end
 
+let is_path_separator =
+  if Sys.win32 || Sys.cygwin
+  then
+    function
+    | '/' | '\\' -> true
+    | _ -> false
+  else Char.equal '/'
+;;
+
+let rec drop_path_separators p i =
+  if Int.equal i (String.length p)
+  then Local.root
+  else if is_path_separator p.[i]
+  then drop_path_separators p (i + 1)
+  else Local.of_string (String.drop p i)
+;;
+
 let drop_prefix path ~prefix =
   let prefix_s = to_string prefix in
   let path_s = to_string path in
@@ -978,7 +961,7 @@ let drop_prefix path ~prefix =
       else None
     in
     let+ suffix = String.drop_prefix path_s ~prefix in
-    Local.of_string suffix
+    drop_path_separators suffix 0
 ;;
 
 let drop_prefix_exn t ~prefix =
@@ -997,15 +980,6 @@ let is_broken_symlink = function
 ;;
 
 module Expert = struct
-  let is_path_sep =
-    if Sys.win32 || Sys.cygwin
-    then
-      function
-      | '/' | '\\' -> true
-      | _ -> false
-    else Char.equal '/'
-  ;;
-
   let drop_absolute_prefix ~prefix p =
     let prefix = External.to_string prefix in
     if not (String.starts_with ~prefix p)
@@ -1016,17 +990,9 @@ module Expert = struct
       if Int.equal prefix_len len
       then Some Local.root
       else if
-        is_path_sep p.[prefix_len]
-        || ((not (Int.equal prefix_len 0)) && is_path_sep prefix.[prefix_len - 1])
-      then (
-        let rec drop_seps i =
-          if Int.equal i len
-          then Some Local.root
-          else if is_path_sep p.[i]
-          then drop_seps (i + 1)
-          else Some (Local.of_string (String.drop p i))
-        in
-        drop_seps prefix_len)
+        is_path_separator p.[prefix_len]
+        || ((not (Int.equal prefix_len 0)) && is_path_separator prefix.[prefix_len - 1])
+      then Some (drop_path_separators p prefix_len)
       else None)
   ;;
 
@@ -1037,11 +1003,10 @@ module Expert = struct
       (match drop_absolute_prefix ~prefix:s p with
        | Some s -> Some (in_build_dir (Build.of_local s))
        | None ->
-         drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
+         drop_absolute_prefix ~prefix:(Fdecl.get abs_root) p
          |> Option.map ~f:(fun s -> in_source_tree (Source0.of_local s)))
     | In_source_dir _ ->
-      drop_absolute_prefix ~prefix:(Lazy.force abs_root) p
-      |> Option.map ~f:make_local_path
+      drop_absolute_prefix ~prefix:(Fdecl.get abs_root) p |> Option.map ~f:make_local_path
   ;;
 
   let try_localize_external t =

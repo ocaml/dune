@@ -654,3 +654,209 @@ let%expect_test "csexp client concurrent connect does not leak fds" =
     leaked fds: 0
     |}]
 ;;
+
+let%expect_test "csexp session reads pipelined sexps from a single buffer" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let payload = "0:5:hello((0:)(3:foo)(10:0123456789))1:z" in
+    let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    Unix.close fd2;
+    let rec loop () =
+      let* res = Session.read session in
+      match res with
+      | None -> Fiber.return ()
+      | Some sexp ->
+        printfn "read: %s" (Csexp.to_string sexp);
+        loop ()
+    in
+    let* () = loop () in
+    Session.close session
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    read: 0:
+    read: 5:hello
+    read: ((0:)(3:foo)(10:0123456789))
+    read: 1:z
+    |}]
+;;
+
+let%expect_test "csexp session reads large atoms spanning multiple refills" =
+  let make_str len offset =
+    String.init len ~f:(fun i -> Char.chr (Char.code 'a' + ((i + offset) mod 26)))
+  in
+  let s1 = make_str 200_000 0 in
+  let s2 = make_str 100_000 7 in
+  let sexps =
+    [ Csexp.Atom s1
+    ; Csexp.List [ Csexp.Atom ""; Csexp.Atom s2; Csexp.Atom "tail" ]
+    ; Csexp.Atom "ok"
+    ]
+  in
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let reader = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let writer = Session.of_fd (Fd.unsafe_of_unix_file_descr fd2) in
+    Fiber.fork_and_join_unit
+      (fun () ->
+         let* () = Session.write writer sexps >>| ok_exn in
+         Session.close writer)
+      (fun () ->
+         let rec loop acc =
+           let* res = Session.read reader in
+           match res with
+           | None -> Fiber.return (List.rev acc)
+           | Some sexp -> loop (sexp :: acc)
+         in
+         let* received = loop [] in
+         printfn "count: %d" (List.length received);
+         printfn "matches: %b" (List.equal Sexp.equal sexps received);
+         Session.close reader)
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    count: 3
+    matches: true
+    |}]
+;;
+
+let%expect_test "csexp session reads sexps delivered in small chunks" =
+  let payload = "(4:ping(0:)(12:abcdefghijkl))3:end" in
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let writer =
+      Thread.create
+        (fun () ->
+           for i = 0 to String.length payload - 1 do
+             let (_ : int) = Unix.single_write_substring fd2 payload i 1 in
+             Thread.yield ()
+           done;
+           Unix.close fd2)
+        ()
+    in
+    let rec loop () =
+      let* res = Session.read session in
+      match res with
+      | None -> Fiber.return ()
+      | Some sexp ->
+        printfn "read: %s" (Csexp.to_string sexp);
+        loop ()
+    in
+    let* () = loop () in
+    Thread.join writer;
+    Session.close session
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    read: (4:ping(0:)(12:abcdefghijkl))
+    read: 3:end
+    |}]
+;;
+
+let%expect_test "csexp session handles valid sexp followed by malformed syntax" =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let payload = "3:foo)" in
+    let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+    let fd = Fd.unsafe_of_unix_file_descr fd1 in
+    let session = Session.of_fd fd in
+    let* first = Session.read session in
+    (match first with
+     | Some sexp -> printfn "first: %s" (Csexp.to_string sexp)
+     | None -> printfn "first: None");
+    let* second = Session.read session in
+    (match second with
+     | Some sexp -> printfn "second: %s" (Csexp.to_string sexp)
+     | None -> printfn "second: None (closed=%b)" (Fd.is_closed fd));
+    let+ () = Session.close session in
+    Unix.close fd2
+  in
+  run_scheduler run;
+  [%expect
+    {|
+    first: 3:foo
+    second: None (closed=true)
+    |}]
+;;
+
+let%expect_test "csexp session handles malformed atom lengths" =
+  let test_malformed payload =
+    let run () =
+      let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+      let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+      let fd = Fd.unsafe_of_unix_file_descr fd1 in
+      let session = Session.of_fd fd in
+      Unix.close fd2;
+      let* res = Session.read session in
+      (match res with
+       | None -> printfn "%S -> None (closed=%b)" payload (Fd.is_closed fd)
+       | Some sexp -> printfn "%S -> Some %s" payload (Csexp.to_string sexp));
+      Session.close session
+    in
+    run_scheduler run
+  in
+  let old_verbose = !Log.verbose in
+  Exn.protect
+    ~f:(fun () ->
+      Log.verbose := true;
+      test_malformed "12x";
+      test_malformed "999999999999999999:";
+      test_malformed "12";
+      test_malformed "10000000:abc")
+    ~finally:(fun () -> Log.verbose := old_verbose);
+  [%expect
+    {|
+    Warning: malformed csexp rpc packet id: 14 error: "Csexp.Make(Sexp).Parser.Parse_error(\"invalid character 'x' while parsing atom length, expected '0'..'9' or ':'\")"
+    "12x" -> None (closed=true)
+    Warning: malformed csexp rpc packet id: 15 error: "Csexp.Make(Sexp).Parser.Parse_error(\"atom too big to represent\")"
+    "999999999999999999:" -> None (closed=true)
+    Warning: malformed csexp rpc packet id: 16 error: "Csexp.Make(Sexp).Parser.Parse_error(\"premature end of input\")"
+    "12" -> None (closed=true)
+    Warning: malformed csexp rpc packet id: 17 error: "Csexp.Make(Sexp).Parser.Parse_error(\"premature end of input\")"
+    "10000000:abc" -> None (closed=true)
+    |}]
+;;
+
+let%expect_test
+    "csexp session reads buffered data and rejects writes when peer already closed"
+  =
+  let run () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    let payload = "5:hello" in
+    let (_ : int) = Unix.single_write_substring fd2 payload 0 (String.length payload) in
+    Unix.close fd2;
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let* first = Session.read session in
+    (match first with
+     | Some sexp -> printfn "read: %s" (Csexp.to_string sexp)
+     | None -> printfn "read: None");
+    let* write_res = Session.write session [ Atom "reply" ] in
+    (match write_res with
+     | Ok () -> printfn "write: Ok"
+     | Error `Closed -> printfn "write: Closed");
+    Session.close session
+  in
+  run_scheduler run;
+  let run_write_first () =
+    let fd1, fd2 = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+    Unix.close fd2;
+    let session = Session.of_fd (Fd.unsafe_of_unix_file_descr fd1) in
+    let* write_res = Session.write session [ Atom "reply" ] in
+    (match write_res with
+     | Ok () -> printfn "write_first: Ok"
+     | Error `Closed -> printfn "write_first: Closed");
+    Session.close session
+  in
+  run_scheduler run_write_first;
+  [%expect
+    {|
+    read: 5:hello
+    write: Closed
+    write_first: Closed
+    |}]
+;;

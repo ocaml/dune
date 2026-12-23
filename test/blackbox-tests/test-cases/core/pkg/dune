@@ -8,15 +8,9 @@
   (env-vars
    (DUNE_DEBUG_PACKAGE_LOGS 1))))
 
-(rule
- (alias runtest)
- (deps helpers.sh)
- (action
-  (run %{bin:bash} -n %{deps})))
-
 (enabled_if
  (= %{profile} dev)
- (plugin.shellcheck helpers.sh))
+ (plugin.dune_rules check-sh helpers.sh))
 
 (cram
  (deps %{bin:git})
@@ -32,11 +26,21 @@
  (applies_to local-source-editor-temp-file-watch.t))
 
 (cram
+ (applies_to build-info-versions.t)
+ (deps
+  %{bin:ocamlfind}
+  (package dune-build-info)))
+
+(cram
  (applies_to sites-plugin.t)
  (deps
   %{bin:curl}
   (package dune-site)
   (package dune-private-libs)))
+
+(cram
+ (applies_to instrumentation.t)
+ (setup_scripts ../instrumentation/setup.sh))
 
 (cram
  (applies_to rev-store-lock-linux.t)
@@ -99,6 +103,7 @@
   source-with-directory-symlink.t
   tarball.t
   pin-depends.t
+  pin-zip-archive.t
   extra-sources.t
   fetch-cache.t
   fetch-cache-symlink.t
@@ -131,23 +136,13 @@
  (applies_to build-action-path.t build-with-executable-script.t)
  (alias runtest-windows))
 
-(cram
- (applies_to build-with-executable-script-on-windows.t)
- (enabled_if
-  (= %{os_type} Win32))
- (alias runtest-windows))
-
-(cram
- (applies_to installed-binary-windows.t)
- (enabled_if
-  (= %{os_type} Win32))
- (alias runtest-windows))
-
-(cram
- (applies_to install-entry-missing-exe-suffix.t)
- (enabled_if
-  (= %{os_type} Win32))
- (alias runtest-windows))
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules
+  cram-windows
+  build-with-executable-script-on-windows.t
+  installed-binary-windows.t
+  install-entry-missing-exe-suffix.t))
 
 ;; disabled for flakiness
 

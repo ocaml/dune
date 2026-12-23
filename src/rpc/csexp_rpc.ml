@@ -39,14 +39,23 @@ module Socket = struct
   ;;
 
   let maybe_set_nosigpipe fd =
-    if is_osx () then set_nosigpipe (Fd.unsafe_to_unix_file_descr fd)
+    if not (is_osx ())
+    then Ok ()
+    else (
+      match set_nosigpipe (Fd.unsafe_to_unix_file_descr fd) with
+      | () -> Ok ()
+      | exception Unix.Unix_error (EINVAL, _, _) -> Error `Peer_closed)
   ;;
 
   let prepare_fd fd =
     try
-      maybe_set_nosigpipe fd;
+      let write_closed =
+        match maybe_set_nosigpipe fd with
+        | Ok () -> false
+        | Error `Peer_closed -> true
+      in
       Fd.set_nonblock fd;
-      Ok ()
+      Ok (`Write_closed write_closed)
     with
     | exn ->
       Fd.close fd;
@@ -75,11 +84,13 @@ module Session = struct
   module State = struct
     type t =
       | Closed
+      | Closing of unit Fiber.Ivar.t
       | Open of
           { out_buf : Io_buffer.t
           ; in_buf : Io_buffer.t
           ; fd : Fd.t
           ; mutable read_eof : bool
+          ; write_closed : bool
           ; write_mutex : Fiber.Mutex.t
           ; read_mutex : Fiber.Mutex.t
           }
@@ -92,16 +103,22 @@ module Session = struct
     ; mutable state : State.t
     }
 
-  let create fd =
+  let create ~write_closed fd =
+    if Fd.is_closed fd
+    then
+      Code_error.raise
+        "Csexp_rpc.Session.create called on closed fd"
+        [ "fd", Fd.to_dyn fd ];
     let id = Id.gen () in
     Dune_trace.emit Rpc (fun () -> Dune_trace.Event.Rpc.session ~id:(Id.to_int id) `Start);
     let state =
-      let size = 8192 in
+      let size = 65536 in
       Open
         { fd
         ; in_buf = Io_buffer.create ~size
         ; out_buf = Io_buffer.create ~size
         ; read_eof = false
+        ; write_closed
         ; write_mutex = Fiber.Mutex.create ()
         ; read_mutex = Fiber.Mutex.create ()
         }
@@ -111,15 +128,15 @@ module Session = struct
 
   let of_fd fd =
     Socket.prepare_fd fd
-    |> Result.map ~f:(fun () ->
+    |> Result.map ~f:(fun (`Write_closed write_closed) ->
       Fd.set_close_on_exec fd;
-      create fd)
+      create ~write_closed fd)
     |> Result.ok_exn
   ;;
 
   let is_closed t =
     match t.state with
-    | Closed -> true
+    | Closed | Closing _ -> true
     | Open _ -> false
   ;;
 
@@ -127,15 +144,23 @@ module Session = struct
     let* () = Fiber.return () in
     match t.state with
     | Closed -> Fiber.return ()
+    | Closing closed -> Fiber.Ivar.read closed
     | Open { fd; _ } ->
-      t.state <- Closed;
-      Async_io.close fd
+      let closed = Fiber.Ivar.create () in
+      t.state <- Closing closed;
+      Fiber.finalize
+        (fun () -> Async_io.close fd)
+        ~finally:(fun () ->
+          (match t.state with
+           | Closing _ -> t.state <- Closed
+           | Open _ | Closed -> Code_error.raise "expected Closing session state" []);
+          Fiber.Ivar.fill closed ())
   ;;
 
-  module Lexer = Csexp.Parser.Lexer
   module Stack = Csexp.Parser.Stack
 
-  let min_read = 8192
+  let min_read = 16384
+  let premature_eof = Error (Csexp.Parser.Parse_error Csexp.Parser.premature_end_of_input)
 
   let emit_packet_read t ~success ~error =
     Dune_trace.emit Rpc (fun () ->
@@ -145,19 +170,13 @@ module Session = struct
   let read t =
     let* () = Fiber.return () in
     match t.state with
-    | Closed ->
+    | Closed | Closing _ ->
       emit_packet_read t ~success:true ~error:None;
       Fiber.return None
     | Open ({ fd; in_buf; read_mutex; _ } as open_) ->
-      let lexer = Lexer.create () in
-      let buf = Buffer.create 16 in
-      let eof parser =
-        match parser with
-        | Stack.Empty ->
-          (match Lexer.feed_eoi lexer with
-           | () -> Ok None
-           | exception exn -> Error exn)
-        | _ -> Error (Csexp.Parser.Parse_error Csexp.Parser.premature_end_of_input)
+      let eof = function
+        | Stack.Empty -> Ok None
+        | Open _ | Sexp _ -> premature_eof
       in
       let rec refill () =
         if Io_buffer.length in_buf > 0
@@ -185,43 +204,116 @@ module Session = struct
           | len ->
             Io_buffer.commit_write in_buf ~len;
             Fiber.return (Ok `Continue))
-      and read parser =
-        let* res = refill () in
-        match res with
-        | Error _ as e -> Fiber.return e
-        | Ok `Eof -> Fiber.return (eof parser)
-        | Ok `Continue ->
-          let char = Io_buffer.read_char_exn in_buf in
-          (match Lexer.feed lexer char with
-           | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
-           | Atom n ->
-             Buffer.clear buf;
-             atom parser n
-           | (Lparen | Rparen | Await) as token ->
-             (match Stack.add_token token parser with
-              | exception (Csexp.Parser.Parse_error _ as exn) -> Fiber.return (Error exn)
-              | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
-              | parser -> read parser))
-      and atom parser n =
+      in
+      let parse_tokens ~resume_len parser =
+        let bytes = Io_buffer.bytes in_buf in
+        let start_pos = Io_buffer.pos in_buf in
+        let limit = Io_buffer.write_pos in_buf in
+        let rec finish_atom parser pos n =
+          if limit - pos >= n
+          then (
+            let atom = Bytes.sub_string bytes ~pos ~len:n in
+            let pos = pos + n in
+            match Stack.add_atom atom parser with
+            | Sexp (sexp, Empty) ->
+              Io_buffer.read in_buf (pos - start_pos);
+              `Done sexp
+            | parser -> loop parser pos)
+          else (
+            Io_buffer.read in_buf (pos - start_pos);
+            let b = Buffer.create (Int.min n 65536) in
+            let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
+            `Refill_atom (parser, b, n - n'))
+        and scan_len parser pos n =
+          if pos >= limit
+          then (
+            if pos > start_pos then Io_buffer.read in_buf (pos - start_pos);
+            `Refill_len (parser, n))
+          else (
+            match Bytes.unsafe_get bytes pos with
+            | ':' -> finish_atom parser (pos + 1) n
+            | '0' .. '9' as c ->
+              let n' = (n * 10) + (Char.code c - Char.code '0') in
+              if n' > Sys.max_string_length
+              then `Error (Csexp.Parser.Parse_error "atom too big to represent")
+              else scan_len parser (pos + 1) n'
+            | c ->
+              `Error
+                (Csexp.Parser.Parse_error
+                   (Printf.sprintf
+                      "invalid character %C while parsing atom length, expected '0'..'9' \
+                       or ':'"
+                      c)))
+        and loop parser pos =
+          if pos >= limit
+          then (
+            if pos > start_pos then Io_buffer.read in_buf (pos - start_pos);
+            `Refill_token parser)
+          else (
+            match Bytes.unsafe_get bytes pos with
+            | '(' -> loop (Stack.open_paren parser) (pos + 1)
+            | ')' ->
+              let pos = pos + 1 in
+              (match Stack.close_paren parser with
+               | Sexp (sexp, Empty) ->
+                 Io_buffer.read in_buf (pos - start_pos);
+                 `Done sexp
+               | parser -> loop parser pos)
+            | '0' .. '9' as c -> scan_len parser (pos + 1) (Char.code c - Char.code '0')
+            | c ->
+              `Error
+                (Csexp.Parser.Parse_error
+                   (Printf.sprintf
+                      "invalid character %C, expected '(', ')' or '0'..'9'"
+                      c)))
+        in
+        match
+          match resume_len with
+          | None -> loop parser start_pos
+          | Some n -> scan_len parser start_pos n
+        with
+        | res -> res
+        | exception (Csexp.Parser.Parse_error _ as exn) -> `Error exn
+      in
+      let rec read ~resume_len parser =
+        match parse_tokens ~resume_len parser with
+        | `Done sexp -> Fiber.return (Ok (Some sexp))
+        | `Error exn -> Fiber.return (Error exn)
+        | `Refill_token parser ->
+          refill ()
+          >>= (function
+           | Error _ as e -> Fiber.return e
+           | Ok `Eof -> Fiber.return (eof parser)
+           | Ok `Continue -> read ~resume_len:None parser)
+        | `Refill_len (parser, n) ->
+          refill ()
+          >>= (function
+           | Error _ as e -> Fiber.return e
+           | Ok `Eof -> Fiber.return premature_eof
+           | Ok `Continue -> read ~resume_len:(Some n) parser)
+        | `Refill_atom (parser, b, n) -> atom parser b n
+      and atom parser b n =
         if n = 0
         then (
-          let atom = Buffer.contents buf in
+          let atom = Buffer.contents b in
           match Stack.add_atom atom parser with
           | Sexp (sexp, Empty) -> Fiber.return (Ok (Some sexp))
-          | parser -> read parser)
+          | parser -> read ~resume_len:None parser)
         else
           refill ()
           >>= function
           | Error _ as e -> Fiber.return e
-          | Ok `Eof ->
-            Fiber.return
-              (Error (Csexp.Parser.Parse_error Csexp.Parser.premature_end_of_input))
+          | Ok `Eof -> Fiber.return premature_eof
           | Ok `Continue ->
-            let n' = Io_buffer.read_into_buffer in_buf buf ~max_len:n in
-            atom parser (n - n')
+            let n' = Io_buffer.read_into_buffer in_buf b ~max_len:n in
+            atom parser b (n - n')
       in
       Fiber.Mutex.with_lock read_mutex ~f:(fun () ->
-        let* res = if is_closed t then Fiber.return (Ok None) else read Stack.Empty in
+        let* res =
+          if is_closed t
+          then Fiber.return (Ok None)
+          else read ~resume_len:None Stack.Empty
+        in
         match res with
         | Error exn ->
           let error = Printexc.to_string exn in
@@ -265,6 +357,10 @@ module Session = struct
       let pos = Io_buffer.pos out_buf in
       let len = Io_buffer.length out_buf in
       match write fd bytes pos len with
+      | written when written <= 0 ->
+        Code_error.raise
+          "Csexp_rpc.Session.write: non-positive write"
+          [ "written", Dyn.int written; "len", Dyn.int len ]
       | written ->
         Io_buffer.read out_buf written;
         csexp_write_loop t fd out_buf
@@ -284,8 +380,12 @@ module Session = struct
     Dune_trace.emit Rpc (fun () ->
       Dune_trace.Event.Rpc.packet_write ~id:(Id.to_int t.id) ~count:(List.length sexps));
     match t.state with
-    | Closed -> Fiber.return (Error `Closed)
-    | Open { fd; out_buf; write_mutex; _ } ->
+    | Closed | Closing _ -> Fiber.return (Error `Closed)
+    | Open { write_closed = true; write_mutex; _ } ->
+      Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
+        let+ () = close_fd t in
+        Error `Closed)
+    | Open { fd; out_buf; write_mutex; write_closed = false; _ } ->
       Fiber.Mutex.with_lock write_mutex ~f:(fun () ->
         if is_closed t
         then Fiber.return (Error `Closed)
@@ -309,6 +409,7 @@ module Session = struct
     Dune_trace.emit Rpc (fun () -> Dune_trace.Event.Rpc.close ~id:(Id.to_int t.id));
     match t.state with
     | Closed -> Fiber.return ()
+    | Closing closed -> Fiber.Ivar.read closed
     | Open { fd; _ } ->
       (try
          (* TODO this hack is temporary until we get rid of dune rpc init *)
@@ -322,107 +423,14 @@ end
 module Server = struct
   module Id = Stdune.Id.Make ()
 
-  module Transport = struct
-    type state =
-      | Running
-      | Stopping of unit Fiber.Ivar.t
-      | Stopped
-
-    type t =
-      { sockets : (Unix.sockaddr * Fd.t) list
-      ; mutable task : (Unix.sockaddr * Fd.t) Async_io.Task.t option
-      ; mutable state : state
-      }
-
-    let create sockets ~backlog =
-      List.iter sockets ~f:(fun (_, fd) ->
-        Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
-      { sockets; task = None; state = Running }
-    ;;
-
-    let close_sync t =
-      match t.state with
-      | Stopped -> ()
-      | Stopping _ -> Code_error.raise "close_sync called on a stopping transport" []
-      | Running ->
-        t.state <- Stopped;
-        List.iter t.sockets ~f:close_bound_socket_sync
-    ;;
-
-    let stop t =
-      let* () = Fiber.return () in
-      match t.state with
-      | Stopped -> Fiber.return ()
-      | Stopping closed -> Fiber.Ivar.read closed
-      | Running ->
-        let closed = Fiber.Ivar.create () in
-        t.state <- Stopping closed;
-        Fiber.finalize
-          (fun () ->
-             let* () =
-               match t.task with
-               | None -> Fiber.return ()
-               | Some task ->
-                 t.task <- None;
-                 let* () = Async_io.Task.cancel task in
-                 let+ (_ : (Unix.sockaddr * Fd.t, [ `Cancelled ]) result) =
-                   Async_io.Task.await task
-                 in
-                 ()
-             in
-             Fiber.parallel_iter t.sockets ~f:close_bound_socket)
-          ~finally:(fun () ->
-            (match t.state with
-             | Stopping _ -> t.state <- Stopped
-             | Running | Stopped ->
-               Code_error.raise "expected Stopping transport state" []);
-            Fiber.Ivar.fill closed ())
-    ;;
-
-    let rec try_accept = function
-      | [] -> `Would_block
-      | ((_, fd) as socket) :: rest ->
-        (match Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd) with
-         | fd, _ ->
-           let fd = Fd.unsafe_of_unix_file_descr fd in
-           let () = Result.ok_exn (Socket.prepare_fd fd) in
-           `Accepted fd
-         | exception Unix.Unix_error ((EINTR | ECONNABORTED | ECONNRESET), _, _) ->
-           try_accept (socket :: rest)
-         | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
-         | exception Unix.Unix_error (Unix.EINVAL, _, _) when Platform.OS.(value = Darwin)
-           -> try_accept rest
-         | exception exn -> `Exn (Exn_with_backtrace.capture exn))
-    ;;
-
-    let rec accept t =
-      let* () = Fiber.return () in
-      match t.state with
-      | Stopping _ | Stopped -> Fiber.return (Ok None)
-      | Running ->
-        if Option.is_some t.task
-        then Code_error.raise "concurrent Csexp_rpc.Server.Transport.accept" [];
-        (match try_accept t.sockets with
-         | `Accepted fd -> Fiber.return (Ok (Some fd))
-         | `Exn exn ->
-           let+ () = stop t in
-           Error exn
-         | `Would_block ->
-           let task = Async_io.ready_one t.sockets `Read in
-           t.task <- Some task;
-           let* res = Async_io.Task.await task in
-           t.task <- None;
-           (match res with
-            | Ok _ -> accept t
-            | Error `Cancelled ->
-              let+ () = stop t in
-              Ok None))
-    ;;
-  end
+  type serving =
+    { sockets : (Unix.sockaddr * Fd.t) list
+    ; mutable task : (Unix.sockaddr * Fd.t) Async_io.Task.t option
+    }
 
   type state =
-    | Listening of Transport.t
-    | Serving of Transport.t
+    | Listening of (Unix.sockaddr * Fd.t) list
+    | Serving of serving
     | Closing of unit Fiber.Ivar.t
     | Closed
 
@@ -460,39 +468,12 @@ module Server = struct
     try
       Exn.protect ~finally:cleanup ~f:(fun () ->
         let sockets = List.map sockaddrs ~f:bind_socket in
-        let transport = Transport.create sockets ~backlog in
+        List.iter sockets ~f:(fun (_, fd) ->
+          Unix.listen (Fd.unsafe_to_unix_file_descr fd) backlog);
         bound := [];
-        Ok { id = Id.gen (); state = Listening transport })
+        Ok { id = Id.gen (); state = Listening sockets })
     with
     | Unix.Unix_error (EADDRINUSE, _, _) -> Error `Already_in_use
-  ;;
-
-  let serve (t : t) =
-    let transport =
-      match t.state with
-      | Closed -> Code_error.raise "already closed" []
-      | Closing _ -> Code_error.raise "already closing" []
-      | Serving _ -> Code_error.raise "already running" []
-      | Listening transport -> transport
-    in
-    t.state <- Serving transport;
-    let loop () =
-      Dune_trace.emit Rpc (fun () ->
-        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Start None);
-      let+ accept = Transport.accept transport in
-      Dune_trace.emit Rpc (fun () ->
-        let res =
-          match accept with
-          | Error exn -> `Error exn
-          | Ok None -> `Close
-          | Ok (Some _) -> `Accept
-        in
-        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Stop (Some res));
-      match accept with
-      | Error _ | Ok None -> None
-      | Ok (Some fd) -> Some (Session.create fd)
-    in
-    Fiber.return (Fiber.Stream.In.create loop)
   ;;
 
   let stop t =
@@ -500,13 +481,35 @@ module Server = struct
     match t.state with
     | Closed -> Fiber.return ()
     | Closing closed -> Fiber.Ivar.read closed
-    | Listening transport | Serving transport ->
+    | Listening sockets ->
+      t.state <- Closed;
+      Dune_trace.emit Rpc (fun () ->
+        Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
+      Exn.protect
+        ~f:(fun () -> List.iter sockets ~f:close_bound_socket_sync)
+        ~finally:(fun () ->
+          Dune_trace.emit Rpc (fun () ->
+            Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Stop));
+      Fiber.return ()
+    | Serving ({ sockets; _ } as serving) ->
       let closed = Fiber.Ivar.create () in
       t.state <- Closing closed;
       Dune_trace.emit Rpc (fun () ->
         Dune_trace.Event.Rpc.shutdown ~id:(Id.to_int t.id) `Start);
       Fiber.finalize
-        (fun () -> Transport.stop transport)
+        (fun () ->
+           let* () =
+             match serving.task with
+             | None -> Fiber.return ()
+             | Some task ->
+               serving.task <- None;
+               let* () = Async_io.Task.cancel task in
+               let+ (_ : (Unix.sockaddr * Fd.t, [ `Cancelled ]) result) =
+                 Async_io.Task.await task
+               in
+               ()
+           in
+           Fiber.parallel_iter sockets ~f:close_bound_socket)
         ~finally:(fun () ->
           (match t.state with
            | Closing _ -> t.state <- Closed
@@ -517,12 +520,82 @@ module Server = struct
           Fiber.Ivar.fill closed ())
   ;;
 
+  let rec try_accept = function
+    | [] -> `Would_block
+    | ((_, fd) as socket) :: rest ->
+      (match Unix.accept ~cloexec:true (Fd.unsafe_to_unix_file_descr fd) with
+       | fd, _ ->
+         let fd = Fd.unsafe_of_unix_file_descr fd in
+         (match Socket.prepare_fd fd with
+          | Ok (`Write_closed write_closed) -> `Accepted (fd, write_closed)
+          | Error exn -> `Exn (Exn_with_backtrace.capture exn))
+       | exception Unix.Unix_error ((EINTR | ECONNABORTED | ECONNRESET), _, _) ->
+         try_accept (socket :: rest)
+       | exception Unix.Unix_error ((EAGAIN | EWOULDBLOCK), _, _) -> try_accept rest
+       | exception Unix.Unix_error (Unix.EINVAL, _, _) when Platform.OS.(value = Darwin)
+         -> try_accept rest
+       | exception exn -> `Exn (Exn_with_backtrace.capture exn))
+  ;;
+
+  let rec accept t =
+    let* () = Fiber.return () in
+    match t.state with
+    | Closing _ | Closed -> Fiber.return (Ok None)
+    | Listening _ -> Code_error.raise "Csexp_rpc.Server.accept called before serve" []
+    | Serving ({ sockets; _ } as serving) ->
+      if Option.is_some serving.task
+      then Code_error.raise "concurrent Csexp_rpc.Server.accept" [];
+      (match try_accept sockets with
+       | `Accepted fd -> Fiber.return (Ok (Some fd))
+       | `Exn exn ->
+         let+ () = stop t in
+         Error exn
+       | `Would_block ->
+         let task = Async_io.ready_one sockets `Read in
+         serving.task <- Some task;
+         let* res = Async_io.Task.await task in
+         serving.task <- None;
+         (match res with
+          | Ok _ -> accept t
+          | Error `Cancelled ->
+            let+ () = stop t in
+            Ok None))
+  ;;
+
+  let serve (t : t) =
+    let sockets =
+      match t.state with
+      | Closed -> Code_error.raise "already closed" []
+      | Closing _ -> Code_error.raise "already closing" []
+      | Serving _ -> Code_error.raise "already running" []
+      | Listening sockets -> sockets
+    in
+    t.state <- Serving { sockets; task = None };
+    let loop () =
+      Dune_trace.emit Rpc (fun () ->
+        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Start None);
+      let+ res = accept t in
+      Dune_trace.emit Rpc (fun () ->
+        let res =
+          match res with
+          | Error exn -> `Error exn
+          | Ok None -> `Close
+          | Ok (Some _) -> `Accept
+        in
+        Dune_trace.Event.Rpc.accept ~id:(Id.to_int t.id) `Stop (Some res));
+      match res with
+      | Error _ | Ok None -> None
+      | Ok (Some (fd, write_closed)) -> Some (Session.create ~write_closed fd)
+    in
+    Fiber.return (Fiber.Stream.In.create loop)
+  ;;
+
   let close_unserved t =
     match t.state with
     | Closed -> ()
-    | Listening transport ->
+    | Listening sockets ->
       t.state <- Closed;
-      Transport.close_sync transport
+      List.iter sockets ~f:close_bound_socket_sync
     | Closing _ -> Code_error.raise "close_unserved called on a closing server" []
     | Serving _ -> Code_error.raise "close_unserved called on a serving server" []
   ;;
@@ -535,8 +608,7 @@ module Server = struct
 
   let listening_address t =
     match t.state with
-    | Listening { Transport.sockets; _ } | Serving { Transport.sockets; _ } ->
-      List.map ~f:socket_name sockets
+    | Listening sockets | Serving { sockets; _ } -> List.map ~f:socket_name sockets
     | Closing _ -> Code_error.raise "server is closing" []
     | Closed -> Code_error.raise "server is already closed" []
   ;;
@@ -562,7 +634,8 @@ module Client = struct
     | exception (Unix.Unix_error _ as exn) -> Error exn
     | fd ->
       let fd = Fd.unsafe_of_unix_file_descr fd in
-      Result.map (Socket.prepare_fd fd) ~f:(fun () -> fd)
+      Result.map (Socket.prepare_fd fd) ~f:(fun (`Write_closed write_closed) ->
+        fd, write_closed)
   ;;
 
   let connect t =
@@ -576,7 +649,7 @@ module Client = struct
     | Idle ->
       (match create_fd t.sockaddr with
        | Error exn -> Fiber.return (error exn)
-       | Ok fd ->
+       | Ok (fd, write_closed) ->
          t.state <- Connecting fd;
          let close_if_still_owned () =
            match t.state with
@@ -592,7 +665,7 @@ module Client = struct
              (match t.state with
               | Connecting fd' when Fd.equal fd fd' ->
                 t.state <- Idle;
-                Ok (Session.create fd)
+                Ok (Session.create ~write_closed fd)
               | Idle | Connecting _ | Stopped -> cancelled ())
            | Error `Cancelled -> cancelled ()
            | Error (`Exn exn) -> error exn))

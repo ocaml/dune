@@ -1,3 +1,11 @@
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules check-sh helpers.sh))
+
+(cram
+ (applies_to :whole_subtree)
+ (setup_scripts helpers.sh))
+
 (data_only_dirs lib-pform-fixtures)
 
 (env
@@ -48,6 +56,7 @@
   build-info-no-head-commit-gh4429.t
   dune-build-info-in-ppx-github3336.t
   empty-meta-version-gh9176.t
+  ppx-driver-build-info-nested-project.t
   version-corruption.t)
  (deps
   (package dune-build-info)))

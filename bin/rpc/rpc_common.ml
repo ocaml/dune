@@ -146,12 +146,6 @@ let warn_ignore_arguments lock_held_by =
     ]
 ;;
 
-let should_warn ~warn_forwarding builder =
-  (not Execution_env.inside_dune)
-  && warn_forwarding
-  && Common.Builder.has_used_args builder
-;;
-
 let with_rpc_connected_status_line f =
   let section =
     Console.Status_line.add_section
@@ -160,30 +154,24 @@ let with_rpc_connected_status_line f =
   Fiber.finalize_now f ~finally:(fun () -> Console.Status_line.remove_section section)
 ;;
 
-let send_request ~f connection name =
+let fire ~name ~wait ~lock_held_by ~warn_forwarding f =
+  let open Fiber.O in
+  let* connection = establish_client_session ~wait ~lock_held_by in
+  if warn_forwarding then warn_ignore_arguments lock_held_by;
   Dune_rpc_impl.Client.client
     connection
     (Dune_rpc.Initialize.Request.create ~id:(Dune_rpc.Id.make (Sexp.Atom name)))
     ~f:(fun client -> with_rpc_connected_status_line (fun () -> f client))
 ;;
 
-let fire ~name ~wait ~warn_forwarding ~lock_held_by builder f =
-  let open Fiber.O in
-  let* connection = establish_client_session ~wait ~lock_held_by in
-  if should_warn ~warn_forwarding builder then warn_ignore_arguments lock_held_by;
-  send_request connection name ~f
-;;
-
 let fire_request
       ~name
       ~wait
-      ?(warn_forwarding = false)
       ?(lock_held_by = Global_lock.Lock_held_by.Unknown)
-      builder
       request
       arg
   =
-  fire ~name ~wait ~warn_forwarding ~lock_held_by builder (fun client ->
+  fire ~name ~wait ~lock_held_by ~warn_forwarding:false (fun client ->
     request_exn client request arg)
 ;;
 
@@ -276,9 +264,13 @@ let fire_request_with_progress
       request
       arg
   =
-  let status_line_enabled = config.display.status_line in
-  fire ~name ~wait ~warn_forwarding ~lock_held_by builder (fun client ->
-    if status_line_enabled
+  let warn_forwarding =
+    warn_forwarding
+    && (not Execution_env.inside_dune)
+    && Common.Builder.has_used_args builder
+  in
+  fire ~name ~wait ~lock_held_by ~warn_forwarding (fun client ->
+    if config.display.status_line
     then request_with_progress_exn client request arg
     else request_exn client request arg)
 ;;
@@ -286,13 +278,11 @@ let fire_request_with_progress
 let fire_notification
       ~name
       ~wait
-      ?(warn_forwarding = false)
       ?(lock_held_by = Global_lock.Lock_held_by.Unknown)
-      builder
       notification
       arg
   =
-  fire ~name ~wait ~warn_forwarding ~lock_held_by builder (fun client ->
+  fire ~name ~wait ~lock_held_by ~warn_forwarding:false (fun client ->
     notify_exn client notification arg)
 ;;
 
@@ -324,13 +314,17 @@ let wrap_build_outcome_exn ~print_on_success build_outcome =
       List.fold_left
         errors
         ~init:(0, 0)
-        ~f:(fun (errors, warnings) { Dune_rpc.Compound_user_error.main; severity; _ } ->
+        ~f:
+          (fun
+            (errors, warnings) { Dune_rpc.Compound_user_error.main; related; severity } ->
           match severity with
           | Error ->
             Console.print_user_message main;
+            List.iter related ~f:Console.print_user_message;
             errors + 1, warnings
           | Warning ->
             User_warning.emit_message main;
+            List.iter related ~f:Console.print_user_message;
             errors, warnings + 1)
     in
     (match counts with

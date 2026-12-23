@@ -42,21 +42,21 @@ module Serializable = struct
 end
 
 type t =
-  { source : Source_backend.t
+  { source : Mount.backend
   ; loc : Loc.t
   ; serializable : Serializable.t option
   }
 
 let to_dyn { source; loc; serializable } =
   Dyn.record
-    [ "source", Source_backend.to_dyn source
+    [ "source", Mount.backend_to_dyn source
     ; "loc", Loc.to_dyn loc
     ; "serializable", Dyn.option Serializable.to_dyn serializable
     ]
 ;;
 
 let equal { source; serializable; loc } t =
-  Source_backend.equal source t.source
+  Mount.equal_backend source t.source
   && Option.equal Serializable.equal serializable t.serializable
   && Loc.equal loc t.loc
 ;;
@@ -98,7 +98,7 @@ let of_opam_repo_dir_path loc opam_repo_dir_path =
      User_error.raise
        ~loc
        [ Pp.textf "could not read %s" (Path.to_string_maybe_quoted opam_repo_dir_path) ]);
-  { source = Directory opam_repo_dir_path; serializable = None; loc }
+  { source = Path opam_repo_dir_path; serializable = None; loc }
 ;;
 
 let of_git_repo loc url =
@@ -115,7 +115,7 @@ let of_git_repo loc url =
        |> OpamUrl.of_string
        |> OpamUrl.to_string)
   in
-  { source = Repo at_rev; serializable; loc }
+  { source = Git at_rev; serializable; loc }
 ;;
 
 let resolve_repositories ~available_repos ~repositories =
@@ -143,17 +143,10 @@ let resolve_repositories ~available_repos ~repositories =
            ]))
 ;;
 
-let revision t =
-  match t.source with
-  | Repo r -> r
-  | Directory _ -> Code_error.raise "not a git repo" []
-;;
-
 let content_digest t =
   match t.source with
-  | Repo repo ->
-    Rev_store.At_rev.rev repo |> Rev_store.Object.to_hex |> Dune_digest.string
-  | Directory path -> Path_digest.digest_with_lstat path
+  | Git repo -> Rev_store.At_rev.rev repo |> Rev_store.Object.to_hex |> Dune_digest.string
+  | Path path -> Path_digest.digest_with_lstat path
 ;;
 
 let load_opam_package_from_dir ~(dir : Path.t) package =
@@ -243,20 +236,20 @@ let all_packages_versions_at_rev rev opam_package_name =
 
 module Key = struct
   type t =
-    | Directory of OpamPackage.t
+    | Directory of Path.t * OpamPackage.t
     | Git of Rev_store.File.t * OpamPackage.t * Rev_store.At_rev.t * Path.Local.t
 
   let opam_package = function
-    | Directory p | Git (_, p, _, _) -> p
+    | Directory (_, p) | Git (_, p, _, _) -> p
   ;;
 end
 
 let all_package_versions t opam_package_name : Key.t list =
   match t.source with
-  | Directory dir ->
+  | Path dir ->
     all_packages_versions_in_dir t.loc ~dir opam_package_name
-    |> List.map ~f:(fun pkg -> Key.Directory pkg)
-  | Repo rev ->
+    |> List.map ~f:(fun pkg -> Key.Directory (dir, pkg))
+  | Git rev ->
     all_packages_versions_at_rev rev opam_package_name
     |> List.map ~f:(fun (file, pkg) ->
       let files_dir = Paths.files_dir pkg in
@@ -264,35 +257,24 @@ let all_package_versions t opam_package_name : Key.t list =
 ;;
 
 let all_packages_versions_map ts opam_package_name =
-  List.concat_map ts ~f:(fun t ->
-    all_package_versions t opam_package_name |> List.rev_map ~f:(fun pkg -> t, pkg))
-  |> List.fold_left ~init:OpamPackage.Version.Map.empty ~f:(fun acc (repo, pkg) ->
-    let version =
-      let pkg = Key.opam_package pkg in
-      OpamPackage.version pkg
-    in
+  List.concat_map ts ~f:(fun t -> List.rev (all_package_versions t opam_package_name))
+  |> List.fold_left ~init:OpamPackage.Version.Map.empty ~f:(fun acc key ->
+    let version = OpamPackage.version (Key.opam_package key) in
     if OpamPackage.Version.Map.mem version acc
     then acc
-    else OpamPackage.Version.Map.add version (repo, pkg) acc)
+    else OpamPackage.Version.Map.add version key acc)
 ;;
 
 let load_keys keys =
   let from_git, from_dirs =
-    List.partition_map keys ~f:(fun (repo, (pkg : Key.t)) ->
-      match pkg with
-      | Git (file, pkg, rev, files_dir) -> Left (file, pkg, rev, files_dir)
-      | Directory pkg -> Right (repo, pkg))
+    List.partition_map keys ~f:(function
+      | Key.Git (file, pkg, rev, files_dir) -> Left (file, pkg, rev, files_dir)
+      | Key.Directory (dir, pkg) -> Right (dir, pkg))
   in
   let from_dirs =
-    List.filter_map from_dirs ~f:(fun (repo, pkg) ->
-      match repo.source with
-      | Repo _ ->
-        Code_error.raise
-          "impossible because all elements in from_dirs are from a directory"
-          []
-      | Directory dir ->
-        load_opam_package_from_dir ~dir pkg
-        |> Option.map ~f:(fun resolved_package -> pkg, resolved_package))
+    List.filter_map from_dirs ~f:(fun (dir, pkg) ->
+      load_opam_package_from_dir ~dir pkg
+      |> Option.map ~f:(fun resolved_package -> pkg, resolved_package))
   in
   let+ from_git =
     match from_git with
@@ -329,12 +311,12 @@ let load_version key =
 let packages_in_repo repo =
   let path = Paths.packages in
   match repo.source with
-  | Repo rev ->
+  | Git rev ->
     all_packages_versions_at_rev_at_path ~path rev
     |> List.map ~f:(fun (_opam_file, pkg) -> OpamPackage.name pkg)
     |> OpamPackage.Name.Set.of_list
     |> OpamPackage.Name.Set.elements
-  | Directory dir ->
+  | Path dir ->
     all_packages_in_dir_at_path ~path ~dir repo.loc
     |> List.map ~f:(fun name -> OpamPackage.Name.of_string (Filename.to_string name))
 ;;
@@ -342,6 +324,6 @@ let packages_in_repo repo =
 module Private = struct
   let create ~source:serializable =
     let packages_dir_path = Path.of_string "/" in
-    { source = Directory packages_dir_path; serializable; loc = Loc.none }
+    { source = Path packages_dir_path; serializable; loc = Loc.none }
   ;;
 end

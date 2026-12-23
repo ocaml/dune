@@ -289,6 +289,32 @@ let%expect_test "io rejects closed Fd.t on create and start" =
     start: Lev.Io.start: fd is closed |}]
 ;;
 
+let%expect_test "child and embed start validation" =
+  let loop = Loop.create () in
+  (match Child.create with
+   | Error `Unimplemented -> assert false
+   | Ok create ->
+     let child = create (fun _ ~pid:_ _ -> ()) Any Terminate in
+     (match Child.start child loop with
+      | () -> print_endline "UNEXPECTED SUCCESS"
+      | exception Invalid_argument msg -> printf "child on non-default: %s\n" msg);
+     Child.destroy child);
+  let embeddable =
+    Loop.create ~flags:(Loop.Flag.Set.of_backend_set (Backend.embeddable ())) ()
+  in
+  let embed = Embed.create Automatic embeddable in
+  (match Embed.start embed embeddable with
+   | () -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "self embed: %s\n" msg);
+  Embed.destroy embed;
+  Loop.destroy embeddable;
+  Loop.destroy loop;
+  [%expect
+    {|
+    child on non-default: Lev.Child.start: child watchers require the default loop
+    self embed: Lev.Embed.start: cannot embed a loop in itself |}]
+;;
+
 let%expect_test "stat watcher reports updated file metadata" =
   let path = Stdlib.Filename.temp_file "lev-stat" ".txt" in
   let oc = open_out_bin path in
@@ -320,4 +346,68 @@ let%expect_test "stat watcher reports updated file metadata" =
   Loop.run_until_done loop;
   Sys.remove path;
   [%expect {| size = 3 |}]
+;;
+
+let%expect_test "stat create rejects path with null byte" =
+  (match Stat.create with
+   | Error `Unimplemented -> assert false
+   | Ok create ->
+     (match create ~path:"foo\000bar" ignore with
+      | _ -> print_endline "UNEXPECTED SUCCESS"
+      | exception Invalid_argument msg -> printf "stat null byte: %s\n" msg));
+  [%expect {| stat null byte: Lev.Stat.create: path contains null byte |}]
+;;
+
+let%expect_test "embed rejects destroyed embedded loop" =
+  let outer = Loop.create () in
+  let inner =
+    Loop.create ~flags:(Loop.Flag.Set.of_backend_set (Backend.embeddable ())) ()
+  in
+  let embed = Embed.create Automatic inner in
+  Loop.destroy inner;
+  (match Embed.start embed outer with
+   | () -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "embed start: %s\n" msg);
+  (match Embed.sweep embed outer with
+   | () -> print_endline "UNEXPECTED SUCCESS"
+   | exception Invalid_argument msg -> printf "embed sweep: %s\n" msg);
+  Embed.destroy embed;
+  Loop.destroy outer;
+  [%expect
+    {|
+    embed start: Lev.Loop: loop has been destroyed
+    embed sweep: Lev.Loop: loop has been destroyed |}]
+;;
+
+let%expect_test "automatic embed callback exception preserves loop depth" =
+  let outer = Loop.create () in
+  let inner =
+    Loop.create ~flags:(Loop.Flag.Set.of_backend_set (Backend.embeddable ())) ()
+  in
+  let r, w = Unix.pipe ~cloexec:true () in
+  let r = Fd.unsafe_of_unix_file_descr r in
+  let w = Fd.unsafe_of_unix_file_descr w in
+  let io =
+    Io.create (fun _ _ _ -> failwith "inner boom") r (Io.Event.Set.create ~read:true ())
+  in
+  Io.start io inner;
+  let embed = Embed.create Automatic inner in
+  Embed.start embed outer;
+  ignore (Unix.write_substring (Fd.unsafe_to_unix_file_descr w) "x" 0 1);
+  (match Loop.run outer Once with
+   | _ -> print_endline "UNEXPECTED SUCCESS"
+   | exception Failure msg -> printf "caught: %s\n" msg);
+  printf "depths = (%d, %d)\n" (Loop.depth outer) (Loop.depth inner);
+  Embed.stop embed outer;
+  Embed.destroy embed;
+  Io.stop io inner;
+  Io.destroy io;
+  Fd.close r;
+  Fd.close w;
+  Loop.destroy inner;
+  Loop.destroy outer;
+  [%expect
+    {|
+    caught: inner boom
+    depths = (0, 0) |}]
 ;;

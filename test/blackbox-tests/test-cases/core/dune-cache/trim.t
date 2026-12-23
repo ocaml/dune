@@ -538,3 +538,52 @@ counted as freed or removed.
   $ dune cache trim --trimmed-size 0
   Freed 0B (0 files removed)
   $ test -d "$cache/meta/v5/00/$key"
+
+Malformed and overflowing byte-size arguments to `dune cache trim`.
+
+  $ reset
+  $ mkdir -p "$files"
+  $ printf artifact > "$files/$key"
+  $ dune cache trim --size ""
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': no s-expression found in input
+  [1]
+  $ dune cache trim --size "("
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': unclosed parenthesis at end of input
+  [1]
+  $ dune cache trim --size "10 B"
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': too many s-expressions found in input
+  [1]
+  $ dune cache trim --size 10000000000GB
+  Usage: dune cache trim [--help] [--size=BYTES] [--trimmed-size=BYTES]
+         [OPTION]…
+  dune: option '--size': Byte amount expected
+  [1]
+  $ test -f "$files/$key" && echo kept || echo deleted
+  kept
+
+Trimming to size 0 should also remove zero-byte unused files.
+
+  $ reset
+  $ empty_key=00000000000000000000000000000001
+  $ mkdir -p "$files"
+  $ : > "$files/$empty_key"
+  $ dune cache trim --size 0
+  Freed 0B (1 files removed)
+  $ test -f "$files/$empty_key" && echo still-present || echo removed
+  removed
+
+  $ reset
+  $ mkdir -p "$files"
+  $ printf artifact > "$files/$key"
+  $ dune_cmd wait-for-fs-clock-to-advance
+  $ : > "$files/$empty_key"
+  $ dune cache trim --size 0
+  Freed 8B (2 files removed)
+  $ test -f "$files/$empty_key" && echo still-present || echo removed
+  removed

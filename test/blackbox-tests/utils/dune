@@ -54,12 +54,6 @@
  (name ocaml_index)
  (libraries cmdliner))
 
-(rule
- (alias runtest)
- (deps fakegit.sh)
- (action
-  (run %{bin:bash} -n %{deps})))
-
 (enabled_if
  (= %{profile} dev)
- (plugin.shellcheck fakegit.sh))
+ (plugin.dune_rules check-sh fakegit.sh))

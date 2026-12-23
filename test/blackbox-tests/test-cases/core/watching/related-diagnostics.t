@@ -14,6 +14,14 @@ Forwarded builds and `dune diagnostics` should display related diagnostics.
   The implementation foo.ml does not match the interface foo.mli: 
   Values do not match: val x : bool is not included in val x : int
   The type bool is not compatible with the type int
+  File "$TESTCASE_ROOT/foo.mli", line 1, characters 0-11:
+  1 | val x : int
+      ^^^^^^^^^^^
+  Expected declaration
+  File "$TESTCASE_ROOT/foo.ml", line 1, characters 4-5:
+  1 | let x = true
+          ^
+  Actual declaration
   Error: Build failed with 1 error.
   [1]
   $ dune diagnostics
@@ -21,6 +29,14 @@ Forwarded builds and `dune diagnostics` should display related diagnostics.
   The implementation foo.ml does not match the interface foo.mli: 
   Values do not match: val x : bool is not included in val x : int
   The type bool is not compatible with the type int
+  File "$TESTCASE_ROOT/foo.mli", line 1, characters 0-11:
+  1 | val x : int
+      ^^^^^^^^^^^
+  Expected declaration
+  File "$TESTCASE_ROOT/foo.ml", line 1, characters 4-5:
+  1 | let x = true
+          ^
+  Actual declaration
   $ wait_for_watch_build_summary 1
   $ stop_dune
   File "foo.ml", line 1:

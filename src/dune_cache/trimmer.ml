@@ -48,7 +48,7 @@ let trim_broken_metadata_entries_for_layout (module L : Layout.Versioned) ~trimm
                 (* no digest means it's a directory. *)
                 false
               | { digest = Some file_digest; path = _ } ->
-                let reference = Lazy.force (file_path ~file_digest) in
+                let reference = file_path ~file_digest in
                 not (Fpath.exists (Path.to_string reference)))
         in
         match should_be_removed with
@@ -110,11 +110,6 @@ let unused_files_in_cache () =
       else None)
 ;;
 
-let unused_files_size files =
-  List.fold_left files ~init:0L ~f:(fun total (file : Unused_file.t) ->
-    Int64.add total (Int64.of_int file.size))
-;;
-
 (* Dune uses [ctime] to prioritise entries for deletion. How does this work?
 
    - In the [Hardlink] mode, an entry becomes unused when it loses the last
@@ -128,34 +123,50 @@ let unused_files_size files =
      entry's [ctime]. This means that the trimmer will start deleting entries
      starting from the one that was least recently created or used. *)
 let trim ~goal =
-  (* An exact byte goal may leave zero-byte entries, so keep sorting unless
-     the goal strictly exceeds the total unused size. *)
-  let files =
-    if goal <= 0L
-    then []
-    else (
-      let files = unused_files_in_cache () |> List.of_seq in
-      let overhead = unused_files_size files in
-      if goal > overhead
-      then files
-      else List.sort files ~compare:(fun x y -> Float.compare x.ctime y.ctime))
+  let goal, files =
+    match goal with
+    | `By goal when goal <= 0L -> Some goal, []
+    | `To size when size <= 0L -> None, unused_files_in_cache () |> List.of_seq
+    | (`By _ | `To _) as goal ->
+      let files, overhead =
+        unused_files_in_cache ()
+        |> Seq.fold_left ~init:([], 0L) ~f:(fun (files, total) (file : Unused_file.t) ->
+          file :: files, Int64.add total (Int64.of_int file.size))
+      in
+      let goal =
+        match goal with
+        | `By goal -> goal
+        | `To size -> Int64.sub overhead size
+      in
+      let files =
+        (* An exact byte goal may leave zero-byte entries, so keep sorting unless
+           the goal strictly exceeds the total unused size. *)
+        if goal <= 0L
+        then []
+        else if goal > overhead
+        then files
+        else
+          List.sort files ~compare:(fun (x : Unused_file.t) y ->
+            Float.compare x.ctime y.ctime)
+      in
+      Some goal, files
   in
   let rec delete (trimmed_so_far : Trimming_result.t) files =
-    if trimmed_so_far.trimmed_bytes >= goal
-    then trimmed_so_far
-    else (
-      match files with
-      | [] -> trimmed_so_far
-      | { Unused_file.path; size; _ } :: rest ->
-        let trimmed_so_far =
-          if try_unlink path
-          then
-            (* CR-someday amokhov: We should really be using block_size * #blocks
-               because that's how much we save actually. *)
-            Trimming_result.add trimmed_so_far ~bytes:size
-          else trimmed_so_far
-        in
-        delete trimmed_so_far rest)
+    match goal with
+    | Some goal when trimmed_so_far.trimmed_bytes >= goal -> trimmed_so_far
+    | _ ->
+      (match files with
+       | [] -> trimmed_so_far
+       | { Unused_file.path; size; _ } :: rest ->
+         let trimmed_so_far =
+           if try_unlink path
+           then
+             (* CR-someday amokhov: We should really be using block_size * #blocks
+                because that's how much we save actually. *)
+             Trimming_result.add trimmed_so_far ~bytes:size
+           else trimmed_so_far
+         in
+         delete trimmed_so_far rest)
   in
   let trimmed_so_far = delete Trimming_result.empty files in
   trim_broken_metadata_entries ~trimmed_so_far

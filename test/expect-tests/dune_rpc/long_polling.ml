@@ -70,7 +70,10 @@ let print_next label poller =
   | Some a -> printfn "client: %s received %d" label a
 ;;
 
-let ping_decl = simple_request ~method_:(Method.Name.of_string "ping") Conv.unit Conv.int
+let ping_decl =
+  simple_request ~method_:(Method.Name.of_string "test-ping") Conv.unit Conv.int
+;;
+
 let ping_witness = Decl.Request.witness ping_decl
 
 let add_ping rpc =
@@ -702,7 +705,7 @@ let%expect_test "long polling - wire-level late response after cancel is ignored
                (Version_negotiation.Response.create
                   [ Method.Name.of_string "poll/pulse", 1
                   ; Method.Name.of_string "cancel-poll/pulse", 1
-                  ; Method.Name.of_string "ping", 1
+                  ; Method.Name.of_string "test-ping", 1
                   ])
            in
            Mock_chan.push
@@ -711,7 +714,7 @@ let%expect_test "long polling - wire-level late response after cancel is ignored
          | "poll/pulse" ->
            poll_req_id := Some id;
            Fiber.Ivar.fill poll_received ()
-         | "ping" ->
+         | "test-ping" ->
            let resp =
              Conv.to_sexp
                Packet.sexp
@@ -775,5 +778,56 @@ let%expect_test "long polling - wire-level late response after cancel is ignored
     {|
     client: poll cancelled
     client: ping 42
+    |}]
+;;
+
+let%expect_test "long polling - Stream.next after disconnect returns None" =
+  let svar = Fiber.Svar.create 0 in
+  let handler =
+    let rpc = rpc () in
+    Rpc.Server.Handler.implement_long_poll
+      rpc
+      sub_proc
+      (Rpc.Long_poll.Source.Svar svar)
+      ~equal:Int.equal
+      ~diff:(fun ~last:_ ~now -> now);
+    rpc
+  in
+  let run =
+    let client_chan, sessions = setup_direct_client_server () in
+    let client () =
+      Client.connect_with_menu
+        client_chan
+        init
+        ~private_menu:[ Poll sub_proc ]
+        ~f:(fun client ->
+          let* poller = poll_exn client in
+          let* first = Client.Stream.next poller in
+          printfn
+            "first: %s"
+            (match first with
+             | None -> "None"
+             | Some n -> Printf.sprintf "Some %d" n);
+          let* () = Chan.close client_chan in
+          let* () = Client.disconnected client in
+          let+ res = Fiber.collect_errors (fun () -> Client.Stream.next poller) in
+          match res with
+          | Ok None -> print_endline "second: None"
+          | Ok (Some n) -> printfn "second: Some %d" n
+          | Error exns ->
+            List.iter exns ~f:(fun { Exn_with_backtrace.exn; _ } ->
+              match exn with
+              | Dune_rpc.Response.Error.E e ->
+                printfn "second: raised Response.Error (%s)" e.message
+              | _ -> printfn "second: raised %s" (Printexc.to_string exn)))
+    in
+    let server () = Server.serve sessions (Rpc.Server.make handler) in
+    Fiber.parallel_iter [ client; server ] ~f:(fun f -> f ())
+  in
+  Scheduler.run (Scheduler.create ()) run;
+  [%expect
+    {|
+    first: Some 0
+    second: None
     |}]
 ;;

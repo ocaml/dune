@@ -136,15 +136,13 @@ val uses_versioned_paths : t -> bool
     entry in [packages]. *)
 val create_latest_version
   :  Pkg.t Package_name.Map.t
-  -> local_packages:Local_package.For_solver.t list
+  -> local_packages:Local_package.t list
   -> ocaml:(Loc.t * Package_name.t) option
   -> repos:Opam_repo.t list option
   -> expanded_solver_variable_bindings:Solver_stats.Expanded_variable_bindings.t
   -> solved_for_platforms:Solver_env.Variables.t list
   -> portable_lock_dir:bool
   -> t
-
-module Metadata : Dune_sexp.Versioned_file.S with type data := unit
 
 val metadata_filename : Filename.t
 

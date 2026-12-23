@@ -6,13 +6,13 @@ let term =
   let+ (builder : Common.Builder.t) = Common.Builder.term
   and+ wait = Rpc_common.wait_term
   and+ targets = Arg.(value & pos_all string [] name_) in
-  let common, config =
+  let _common, config =
     builder
     |> Common.Builder.forbid_builds
     |> Common.Builder.disable_log_file
     |> Common.init
   in
-  Scheduler_setup.go_with_rpc_server ~common ~config
+  Scheduler_setup.no_build_no_rpc ~config
   @@ fun () ->
   let open Fiber.O in
   let+ response =

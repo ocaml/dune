@@ -1,6 +1,6 @@
 #!/bin/bash
 
-version=07eb8988452ad51a09d0ab7379d73a87674aba6e
+version=d82f96bae9613833c338a6e6637c06bd5557dea0
 
 set -e -o pipefail
 

@@ -1,0 +1,3 @@
+(enabled_if
+ (= %{profile} dev)
+ (plugin.dune_rules cram-windows ocamlobjinfo-windows.t))

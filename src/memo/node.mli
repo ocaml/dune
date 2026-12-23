@@ -301,11 +301,7 @@ module Computation : sig
   (** Force the computation exactly once, running [fiber] with a fresh stack frame for
       [dep_node]. Forcing it twice raises (the [ivar] is already filled); not forcing it
       leads to a deadlock. *)
-  val force
-    :  'a t
-    -> dep_node:('b, 'c) Dep_node.t
-    -> (Stack_frame_with_state.t -> 'a Fiber.t)
-    -> 'a Fiber.t
+  val force : 'a t -> dep_node:('b, 'c) Dep_node.t -> (unit -> 'a Fiber.t) -> 'a Fiber.t
 
   (** Read the result of a running computation, first checking for a dependency cycle
       (returning [Error] with the cycle if one is found). *)

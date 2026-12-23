@@ -73,6 +73,7 @@ The following pages describe the available stanzas and their meanings.
       cinaps
       rocq_theory
       mdx
+      melange_emit
       menhir
       ocamllex
       ocamlyacc

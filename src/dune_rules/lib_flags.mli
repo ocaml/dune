@@ -22,8 +22,6 @@ end
 module L : sig
   type nonrec t = Lib.t list
 
-  val to_iflags : Path.Set.t -> _ Command.Args.t
-
   type flag =
     | Hidden
     | Include
@@ -31,7 +29,6 @@ module L : sig
   type flags := flag Path.Map.t
 
   val include_only : flags -> Path.t list
-  val to_flags : flags -> _ Command.Args.t
   val include_paths : ?project:Dune_project.t -> t -> Lib_mode.t -> Lib_config.t -> flags
 
   val include_flags

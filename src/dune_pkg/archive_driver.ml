@@ -19,7 +19,7 @@ module Command = struct
 end
 
 type t =
-  { command : Command.t Fiber.Lazy.t
+  { command : (Command.t, User_message.t) result Memo.Lazy.t
   ; suffixes : string list
   }
 
@@ -82,17 +82,20 @@ let make_zip_args ~archive ~target_in_temp =
 
 let tar =
   let command =
-    Fiber.Lazy.create (fun () ->
+    Memo.lazy_ ~name:"archive-driver-tar" (fun () ->
       match List.find_map [ "tar"; "bsdtar" ] ~f:which with
       | Some bin ->
+        Memo.of_reproducible_fiber
+        @@
         let+ tar_impl = detect_tar_impl bin in
-        { Command.bin; make_args = make_tar_args ~tar_impl }
+        Ok { Command.bin; make_args = make_tar_args ~tar_impl }
       | None ->
-        Fiber.return
-        @@ User_error.raise
-             [ Pp.text "No program found to extract tar file. Tried:"
-             ; Pp.enumerate [ "tar"; "bsdtar" ] ~f:Pp.verbatim
-             ])
+        Memo.return
+          (Error
+             (User_error.make
+                [ Pp.text "No program found to extract tar file. Tried:"
+                ; Pp.enumerate [ "tar"; "bsdtar" ] ~f:Pp.verbatim
+                ])))
   in
   { command
   ; suffixes =
@@ -123,21 +126,25 @@ let rec find_libarchive_tar = function
 
 let zip =
   let command =
-    Fiber.Lazy.create (fun () ->
+    Memo.lazy_ ~name:"archive-driver-zip" (fun () ->
       match which "unzip" with
-      | Some bin -> Fiber.return { Command.bin; make_args = make_zip_args }
+      | Some bin -> Memo.return (Ok { Command.bin; make_args = make_zip_args })
       | None ->
+        Memo.of_reproducible_fiber
+        @@
         (* Only libarchive can extract zip, so find a tar that is libarchive *)
         let* program = find_libarchive_tar [ "bsdtar"; "tar" ] in
         (match program with
          | Some bin ->
-           Fiber.return { Command.bin; make_args = make_tar_args ~tar_impl:Libarchive }
+           Fiber.return
+             (Ok { Command.bin; make_args = make_tar_args ~tar_impl:Libarchive })
          | None ->
            Fiber.return
-           @@ User_error.raise
-                [ Pp.text "No program found to extract zip file. Tried:"
-                ; Pp.enumerate [ "unzip"; "bsdtar"; "tar" ] ~f:Pp.verbatim
-                ]))
+             (Error
+                (User_error.make
+                   [ Pp.text "No program found to extract zip file. Tried:"
+                   ; Pp.enumerate [ "unzip"; "bsdtar"; "tar" ] ~f:Pp.verbatim
+                   ]))))
   in
   { command; suffixes = [ ".zip" ] }
 ;;
@@ -157,7 +164,12 @@ let choose_for_filename_default_to_tar filename =
 
 let extract t ~archive ~target =
   let* () = Fiber.return () in
-  let* command = Fiber.Lazy.force t.command in
+  let* command =
+    Memo.run (Memo.Lazy.force t.command)
+    >>| function
+    | Ok command -> command
+    | Error msg -> raise (User_error.E msg)
+  in
   let prefix = Path.basename target |> Filename.to_string in
   let target_in_temp =
     let suffix = Path.basename archive |> Filename.to_string in

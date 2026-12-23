@@ -43,8 +43,6 @@ type t =
   | Job_complete_ready
 
 module Queue = struct
-  type event = t
-
   type t =
     { jobs_completed : (job * Proc.Process_info.t) Queue.t
     ; mutable shutdown_reasons : Shutdown.Reason.Set.t
@@ -97,60 +95,38 @@ module Queue = struct
         Fiber.Ivar.read ivar)
   ;;
 
-  module Event_source = struct
-    type queue = t
-    type t = queue -> event option
-
-    let run t q = t q
-
-    let shutdown : t =
-      fun q ->
-      Option.map (Shutdown.Reason.Set.choose q.shutdown_reasons) ~f:(fun reason ->
-        q.shutdown_reasons <- Shutdown.Reason.Set.remove q.shutdown_reasons reason;
-        Shutdown reason)
-    ;;
-
-    let job_complete_ready : t =
-      fun q ->
-      match q.job_complete_ready with
-      | false -> None
-      | true ->
-        q.job_complete_ready <- false;
-        Some Job_complete_ready
-    ;;
-
-    let jobs_completed q =
-      Option.map (Queue.pop q.jobs_completed) ~f:(fun (job, proc_info) ->
-        Fiber_fill_ivar (Fill (job.ivar, proc_info)))
-    ;;
-
-    let worker_tasks_completed q =
-      Option.map (Queue.pop q.worker_tasks_completed) ~f:(fun fill ->
-        Fiber_fill_ivar fill)
-    ;;
-
-    let yield q =
-      Option.map q.yield ~f:(fun ivar ->
-        q.yield <- None;
-        Fiber_fill_ivar (Fill (ivar, ())))
-    ;;
-
-    let chain list q = List.find_map list ~f:(fun f -> f q)
-  end
-
-  let events_in_order =
-    (* Event sources are listed in priority order. Signals are the
-       highest priority to maximize responsiveness to Ctrl+C.
-       [worker_tasks_completed] is used for reacting to user input, so its
-       latency is also important. [jobs_completed] and [yield] are where the
-       bulk of the work is done, so they are the lowest priority to avoid
-       starving other things. *)
-    Event_source.
-      [ shutdown
-      ; worker_tasks_completed
-      ; (if Sys.win32 then jobs_completed else job_complete_ready)
-      ; yield
-      ]
+  (* Event sources are checked in priority order. Signals are the
+     highest priority to maximize responsiveness to Ctrl+C.
+     [worker_tasks_completed] is used for reacting to user input, so its
+     latency is also important. [jobs_completed] and [yield] are where the
+     bulk of the work is done, so they are the lowest priority to avoid
+     starving other things. *)
+  let next_unlocked q =
+    match Shutdown.Reason.Set.choose q.shutdown_reasons with
+    | Some reason ->
+      q.shutdown_reasons <- Shutdown.Reason.Set.remove q.shutdown_reasons reason;
+      Some (Shutdown reason)
+    | None ->
+      (match Queue.pop q.worker_tasks_completed with
+       | Some fill -> Some (Fiber_fill_ivar fill)
+       | None ->
+         let job_event =
+           if Sys.win32
+           then
+             Option.map (Queue.pop q.jobs_completed) ~f:(fun (job, proc_info) ->
+               Fiber_fill_ivar (Fill (job.ivar, proc_info)))
+           else if q.job_complete_ready
+           then (
+             q.job_complete_ready <- false;
+             Some Job_complete_ready)
+           else None
+         in
+         (match job_event with
+          | Some _ as ev -> ev
+          | None ->
+            Option.map q.yield ~f:(fun ivar ->
+              q.yield <- None;
+              Fiber_fill_ivar (Fill (ivar, ())))))
   ;;
 
   let next q =
@@ -161,7 +137,7 @@ module Queue = struct
       | Some fd -> [ fd ]);
     Mutex.lock q.mutex;
     let rec loop () =
-      match Event_source.(run (chain events_in_order)) q with
+      match next_unlocked q with
       | None -> wait ()
       | Some event -> event
     and wait () =

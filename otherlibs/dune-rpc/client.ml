@@ -1,6 +1,7 @@
 open Import
 open Types
 open Exported_types
+module Rpc_versioned = Versioned
 
 module type Public = sig
   type t
@@ -79,8 +80,8 @@ end
 module type S = sig
   include
     Public
-    with type ('a, 'b) Versioned.request = ('a, 'b) Versioned_intf.Staged.request
-     and type 'a Versioned.notification = 'a Versioned_intf.Staged.notification
+    with type ('a, 'b) Versioned.request = ('a, 'b) Rpc_versioned.Staged.request
+     and type 'a Versioned.notification = 'a Rpc_versioned.Staged.notification
 
   type proc =
     | Request : ('a, 'b) Decl.request -> proc
@@ -410,18 +411,9 @@ struct
     }
   ;;
 
-  let prepare_request' conn (id, req) =
+  let prepare_request' conn id =
     match conn.state with
-    | Terminated _ ->
-      let payload =
-        Sexp.record
-          [ "id", Id.to_sexp id; "req", Conv.to_sexp (Conv.record Call.fields) req ]
-      in
-      Error
-        (connection_dead_error
-           ~payload
-           ~message:"request sent while connection is dead"
-           ())
+    | Terminated reason -> Error reason
     | Running ->
       let ivar = Fiber.Ivar.create () in
       (match Table.add conn.requests id (`Pending ivar) with
@@ -432,8 +424,8 @@ struct
 
   let request_untyped conn (id, req) =
     let* () = Fiber.return () in
-    match prepare_request' conn (id, req) with
-    | Error e -> Fiber.return (`Completed (Error e))
+    match prepare_request' conn id with
+    | Error ((`Connection_dead | `Exn _) as err) -> Fiber.return err
     | Ok ivar ->
       let* () = write_packets_unit conn [ Request (id, req) ] in
       Fiber.Ivar.read ivar
@@ -460,8 +452,8 @@ struct
   ;;
 
   module Versioned = struct
-    type ('a, 'b) request = ('a, 'b) Versioned_intf.Staged.request
-    type 'a notification = 'a Versioned_intf.Staged.notification
+    type ('a, 'b) request = ('a, 'b) Rpc_versioned.Staged.request
+    type 'a notification = 'a Rpc_versioned.Staged.notification
 
     let prepare_request t (decl : _ Decl.Request.witness) =
       let+ handler = require_handler t in
@@ -632,16 +624,17 @@ struct
       let* () = Fiber.return () in
       let id = gen_id t.client id in
       let call = encode_req req in
-      let ivar = prepare_request' t.client (id, call) in
-      match ivar with
-      | Error e -> Fiber.return (Error e)
-      | Ok ivar ->
-        t.pending <- Packet.Request (id, call) :: t.pending;
-        let* res = Fiber.Ivar.read ivar in
-        (* currently impossible because there's no batching for polling and
-             cancellation is only available for polled requests *)
-        let res = no_cancel_raise_connection_dead id res in
-        parse_response t.client decode_resp res
+      let* res =
+        match prepare_request' t.client id with
+        | Error ((`Connection_dead | `Exn _) as err) -> Fiber.return err
+        | Ok ivar ->
+          t.pending <- Packet.Request (id, call) :: t.pending;
+          Fiber.Ivar.read ivar
+      in
+      (* currently impossible because there's no batching for polling and
+         cancellation is only available for polled requests *)
+      let res = no_cancel_raise_connection_dead id res in
+      parse_response t.client decode_resp res
     ;;
 
     let submit t =

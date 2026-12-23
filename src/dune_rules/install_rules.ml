@@ -115,8 +115,7 @@ end = struct
     match lib.kind with
     | Virtual | Parameter | Dune_file (Normal | Ppx_deriver _) -> Memo.return []
     | Dune_file (Ppx_rewriter _) ->
-      Library.best_name lib
-      |> Ppx_driver.ppx_exe ctx ~scope
+      Ppx_exe.get_ppx_exe ctx ~scope [ Loc.none, Library.best_name lib ]
       |> Resolve.Memo.read_memo
       >>| List.singleton
   ;;
@@ -534,8 +533,7 @@ end = struct
       String.starts_with ~prefix fn)
   ;;
 
-  let entries_of_install_stanza ~dir ~expander ~package_db (install_conf : Install_conf.t)
-    =
+  let entries_of_install_stanza ~ctx ~dir ~expander (install_conf : Install_conf.t) =
     let expand = Expander.No_deps.expand expander ~mode:Single in
     let make_entry ~kind fb =
       let src = File_binding.Expanded.src fb in
@@ -545,7 +543,7 @@ end = struct
         Install_entry_with_site.make_with_site
           (snd install_conf.section)
           ?dst
-          (Package_db.section_of_site package_db)
+          (Package_db.section_of_site ctx)
           ~kind
           src
       in
@@ -587,7 +585,7 @@ end = struct
     List.rev_concat [ files; files_from_dirs; source_trees ]
   ;;
 
-  let stanza_to_entries ~package_db ~sctx ~dir ~scope ~expander stanza =
+  let stanza_to_entries ~sctx ~dir ~scope ~expander stanza =
     (let+ stanza = keep_if expander stanza ~scope in
      let open Option.O in
      let* stanza = stanza in
@@ -599,7 +597,8 @@ end = struct
       let+ entries =
         match Stanza.repr stanza with
         | Install_conf.T i | Executables.T { install_conf = Some i; _ } ->
-          entries_of_install_stanza ~dir ~expander ~package_db i
+          let ctx = Super_context.context sctx |> Context.name in
+          entries_of_install_stanza ~ctx ~dir ~expander i
         | Library.T lib ->
           let sub_dir = Library.sub_dir lib in
           let* dir_contents = Dir_contents.get sctx ~dir in
@@ -609,7 +608,7 @@ end = struct
           let* dir_contents = Dir_contents.get sctx ~dir in
           let+ mld_contents = Dir_contents.mlds ~stanza dir_contents in
           doc_install_files ~loc:stanza.loc mld_contents
-        | Plugin.T t -> Plugin_rules.install_rules ~sctx ~package_db ~dir t
+        | Plugin.T t -> Plugin_rules.install_rules ~sctx ~dir t
         | _ -> Memo.return []
       in
       let name = Package.Id.name package in
@@ -685,13 +684,12 @@ end = struct
               Install.Entry.Sourced.Unexpanded.create entry :: acc)
             else acc))
     and+ entries =
-      let* package_db = Package_db.create ctx.name in
       Dune_file.fold_static_stanzas stanzas ~init:[] ~f:(fun dune_file stanza acc ->
         let dir = Path.Build.append_source ctx.build_dir (Dune_file.dir dune_file) in
         let named_entries =
           let* expander = Super_context.expander sctx ~dir
           and* scope = Scope.DB.find_by_dir dir in
-          stanza_to_entries ~package_db ~sctx ~dir ~scope ~expander stanza
+          stanza_to_entries ~sctx ~dir ~scope ~expander stanza
         in
         named_entries :: acc)
       |> Memo.all_concurrently
@@ -727,7 +725,10 @@ end = struct
 end
 
 module Meta_and_dune_package : sig
-  val meta_and_dune_package_rules : Super_context.t -> Dune_project.t -> unit Memo.t
+  val meta_and_dune_package_rules
+    :  Super_context.t
+    -> Package.t Package.Name.Map.t
+    -> unit Memo.t
 end = struct
   let sections ctx_name files pkg =
     let pkg_name = Package.name pkg in
@@ -1092,9 +1093,9 @@ end = struct
             Format.asprintf "%a" Pp.to_fmt pp)))
   ;;
 
-  let meta_and_dune_package_rules sctx project =
+  let meta_and_dune_package_rules sctx packages =
     let ctx = Super_context.context sctx |> Context.name in
-    Dune_project.packages project
+    packages
     |> Dune_lang.Package_name.Map.to_seq
     |> Memo.parallel_iter_seq ~f:(fun (name, (pkg : Package.t)) ->
       let entries = Scope.DB.lib_entries_of_package ctx name in
@@ -1175,7 +1176,7 @@ let promote_install_file (ctx : Context.t) =
   && (not (Context.implicit ctx))
   &&
   match Context.kind ctx with
-  | Lock _ | Default -> true
+  | Lock | Default -> true
   | Opam _ -> false
 ;;
 
@@ -1600,8 +1601,9 @@ let resolve_package_install_file ~loc sctx ~pkg ~section ~file =
 ;;
 
 let gen_project_rules sctx project =
-  let* () = meta_and_dune_package_rules sctx project in
-  Dune_project.packages project
+  let* packages = Dune_load.packages_of_project project in
+  let* () = meta_and_dune_package_rules sctx packages in
+  packages
   |> Dune_lang.Package_name.Map.to_seq
   |> Memo.parallel_iter_seq ~f:(fun (_name, package) ->
     let* () = gen_package_install_file_rules sctx package in

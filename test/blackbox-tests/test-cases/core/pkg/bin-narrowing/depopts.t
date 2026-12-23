@@ -58,3 +58,29 @@ makes no difference:
   true
   $ cat _build/default/out
   from optional-tool
+
+A filtered depopt is not selected merely because another local package makes
+it available in the lockdir:
+
+  $ mkdir x y
+  $ cat >x/dune <<'EOF'
+  > (rule
+  >  (with-stdout-to filtered-avail (echo %{bin-available:opt-tool})))
+  > EOF
+  $ make_dune_project 3.26
+  $ cat >>dune-project <<'EOF'
+  > (package
+  >  (name x)
+  >  (allow_empty)
+  >  (dir x)
+  >  (depopts (optional-tool :with-doc)))
+  > (package
+  >  (name y)
+  >  (allow_empty)
+  >  (dir y)
+  >  (depends optional-tool))
+  > EOF
+
+  $ dune build x/filtered-avail
+  $ cat _build/default/x/filtered-avail
+  false

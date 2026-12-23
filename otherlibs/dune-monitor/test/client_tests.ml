@@ -656,12 +656,14 @@ let%expect_test "rpc_loop switches live to a workspace instance from registry" =
              ~retry_delay:(Time.Span.of_secs 0.05)
          in
          let* () = Lwt_unix.sleep 0.02 in
-         Monitor_state.request_workspace_switch
+         Monitor_state.enqueue_workspace_command
            state
-           { root = Path.External.of_string target_root
-           ; pid = Pid.me ()
-           ; where = `Unix sock_path
-           };
+           (Switch
+              { root = Path.External.of_string target_root
+              ; pid = Pid.me ()
+              ; where = `Unix sock_path
+              ; mode = Watch
+              });
          let* () =
            with_timeout 3.0 "timed out waiting for switched workspace" connected_p
          in
@@ -750,6 +752,7 @@ let%expect_test "action enqueued after reconnect is delivered in second session"
      in
      let* _ = s1 in
      let* () = srv1 in
+     Monitor_state.set_connection state Disconnected;
      let ready2, wake_ready2 = Lwt.wait () in
      let formatted, wake_formatted = Lwt.wait () in
      let s2, srv2, wakeup_quit2, quit2 =
@@ -1043,12 +1046,14 @@ let%expect_test "workspace switch clears connection state and trace_path immedia
                ~retry_delay:(Time.Span.of_secs 0.02)
            in
            let* () = ws1_ready in
-           Monitor_state.request_workspace_switch
+           Monitor_state.enqueue_workspace_command
              state
-             { root = Path.External.of_string root2
-             ; pid = Pid.me ()
-             ; where = `Unix sock2
-             };
+             (Switch
+                { root = Path.External.of_string root2
+                ; pid = Pid.me ()
+                ; where = `Unix sock2
+                ; mode = Watch
+                });
            let* () = ws2_accepted in
            let status =
              Drawing.pp_to_plain_string
@@ -1077,12 +1082,14 @@ let%expect_test "rpc_loop handles invalid IP host in switched workspace without 
        let quit, wakeup_quit = Lwt.wait () in
        let on_quit () = wake_once quit wakeup_quit in
        let cfg = { default_config with root = Some root } in
-       Monitor_state.request_workspace_switch
+       Monitor_state.enqueue_workspace_command
          state
-         { root = Path.External.of_string root
-         ; pid = Pid.me ()
-         ; where = `Ip (`Host "not-an-ip", `Port 1234)
-         };
+         (Switch
+            { root = Path.External.of_string root
+            ; pid = Pid.me ()
+            ; where = `Ip (`Host "not-an-ip", `Port 1234)
+            ; mode = Watch
+            });
        let loop_p =
          Lwt.catch
            (fun () ->
@@ -1148,12 +1155,14 @@ let%expect_test "rpc_loop relativizes deep Unix socket paths for registry instan
               let quit, wakeup_quit = Lwt.wait () in
               let on_quit () = wake_once quit wakeup_quit in
               let cfg = { default_config with root = Some deep } in
-              Monitor_state.request_workspace_switch
+              Monitor_state.enqueue_workspace_command
                 state
-                { root = Path.External.of_string deep
-                ; pid = Pid.me ()
-                ; where = `Unix abs_sock
-                };
+                (Switch
+                   { root = Path.External.of_string deep
+                   ; pid = Pid.me ()
+                   ; where = `Unix abs_sock
+                   ; mode = Watch
+                   });
               let loop_p =
                 Lwt.catch
                   (fun () ->
@@ -1251,7 +1260,7 @@ let%expect_test "run_session queries server_info on start, refresh, and ping" =
      in
      let driver =
        let* info1 = wait_clients 1 in
-       Monitor_state.request_server_info_refresh state;
+       Monitor_state.enqueue_action state Refresh_server_info;
        let* info2 = wait_clients 2 in
        let* info3 = wait_clients 3 in
        wake_once quit wakeup_quit;
@@ -1655,12 +1664,14 @@ let%expect_test "rpc_loop quit and workspace switch during stalled connect" =
                ~retry_delay:(Time.Span.of_secs 0.01)
            in
            let* () = Lwt_unix.sleep 0.05 in
-           Monitor_state.request_workspace_switch
+           Monitor_state.enqueue_workspace_command
              state
-             { root = Path.External.of_string target_root
-             ; pid = Pid.me ()
-             ; where = `Unix target_sock
-             };
+             (Switch
+                { root = Path.External.of_string target_root
+                ; pid = Pid.me ()
+                ; where = `Unix target_sock
+                ; mode = Watch
+                });
            let* switched = wait_or_timeout 0.25 connected_p in
            printfn "switch interrupted slow connect: %b" (Option.is_some switched);
            let* () =
@@ -1800,4 +1811,130 @@ let%expect_test "run_session gracefully handles server without pending_promotion
     toast after silent auto-refresh: none
     toast after explicit refresh: Pending promotions unsupported: remote and local have no common version for method
     |}]
+;;
+
+let%expect_test "run_session fetches live job_output when peeking and clears on None" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let job_id = Priv.Job.Id.create 7 in
+     let jobs_sent = ref false in
+     let output_calls = ref 0 in
+     let server =
+       serve_rpc
+         ~menu:(menu_with [ "job_output", 1 ])
+         ~build_dir:"/ws/_build"
+         server_chan
+         (fun oc -> function
+           | `Request (id, "poll/running-jobs", _) when not !jobs_sent ->
+             jobs_sent := true;
+             let payload =
+               Conv.to_sexp
+                 (Conv.option (Conv.list Priv.Job.Event.sexp))
+                 (Some [ Priv.Job.Event.Start (make_job 7 777 "ocamlopt slow.ml") ])
+             in
+             let+ () = reply_ok oc id payload in
+             `Continue
+           | `Request (id, "job_output", params) ->
+             let req =
+               match Conv.of_sexp Priv.Job_output.Request.sexp params with
+               | Ok r -> r
+               | Error _ -> Code_error.raise "invalid job_output request" []
+             in
+             incr output_calls;
+             printfn
+               "server got job_output call #%d for id=%d"
+               !output_calls
+               (Priv.Job.Id.to_int req.id);
+             let resp : Priv.Job_output.t option =
+               if !output_calls = 1
+               then
+                 Some
+                   { stdout = "compiling...\n"
+                   ; stderr = "warning 32\n"
+                   ; stdout_truncated = true
+                   ; stderr_truncated = false
+                   }
+               else None
+             in
+             let+ () =
+               reply_ok oc id (Conv.to_sexp (Conv.option Priv.Job_output.sexp) resp)
+             in
+             `Continue
+           | _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let driver =
+       let* _ = wait_lwd_until (Monitor_state.jobs state) (fun jobs -> jobs <> []) in
+       Monitor_state.set_peeked_job state (Some job_id);
+       let* peeked =
+         wait_lwd_until (Monitor_state.peeked_job state) (function
+           | Some { Monitor_state.Peeked_job.output = Some _; _ } -> true
+           | _ -> false)
+       in
+       (match peeked with
+        | Some { output = Some out; _ } ->
+          printfn
+            "peeked: stdout=%S (trunc=%b) stderr=%S (trunc=%b)"
+            out.stdout
+            out.stdout_truncated
+            out.stderr
+            out.stderr_truncated
+        | _ -> ());
+       (* Trigger second peek call -> server returns None, clearing peek *)
+       Monitor_state.set_peeked_job state (Some job_id);
+       let* _ = wait_lwd_until (Monitor_state.peeked_job state) Option.is_none in
+       printfn
+         "cleared after None: %b"
+         (Option.is_none (Monitor_state.current_peeked_job_id state));
+       wake_once quit wakeup_quit;
+       Lwt.return_unit
+     in
+     let+ _outcome, ((), ()) = Lwt.both session (Lwt.both server driver) in
+     ());
+  [%expect
+    {|
+    server got job_output call #1 for id=7
+    peeked: stdout="compiling...\n" (trunc=true) stderr="warning 32\n" (trunc=false)
+    server got job_output call #2 for id=7
+    cleared after None: true |}]
+;;
+
+let%expect_test "run_session shows toast when server does not support job_output" =
+  Lwt_main.run
+    (let client_chan, server_chan = socketpair_chans () in
+     let state = Monitor_state.create () in
+     let quit, wakeup_quit = Lwt.wait () in
+     let ready_p, wake_ready = Lwt.wait () in
+     let server =
+       serve_rpc ~menu:full_menu ~build_dir:"/ws/_build" server_chan (fun _oc -> function
+         | `Request (_, "poll/progress", _) ->
+           wake_once ready_p wake_ready;
+           Lwt.return `Continue
+         | _ -> Lwt.return `Continue)
+     in
+     let session = run_test_session ~state ~plain:None ~quit ~ping:None client_chan in
+     let driver =
+       let* () = ready_p in
+       Monitor_state.set_peeked_job state (Some (Priv.Job.Id.create 9));
+       let* toast = wait_lwd_until (Monitor_state.toast state) Option.is_some in
+       (match toast with
+        | Some { Monitor_state.Toast.kind = Error; message } ->
+          printfn
+            "toast: %b"
+            (String.starts_with ~prefix:"Job output peek unsupported:" message)
+        | _ -> ());
+       printfn
+         "peek cleared after unsupported: %b"
+         (Option.is_none (Monitor_state.current_peeked_job_id state));
+       wake_once quit wakeup_quit;
+       Lwt.return_unit
+     in
+     let+ _outcome, ((), ()) = Lwt.both session (Lwt.both server driver) in
+     ());
+  [%expect
+    {|
+    toast: true
+    peek cleared after unsupported: true |}]
 ;;

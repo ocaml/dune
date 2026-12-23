@@ -38,6 +38,12 @@ val build_timing_status
   -> action_duration:Time.Span.t
   -> _ Pp.t
 
+val cancel_rpc_request
+  :  t
+  -> session_id:Rpc.Server.Session.Id.t
+  -> request_id:Dune_rpc.Id.t
+  -> unit Fiber.t
+
 val cancel_rpc_requests_by_session
   :  t
   -> session_id:Rpc.Server.Session.Id.t

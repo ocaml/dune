@@ -1,22 +1,23 @@
 open Import
 
-let action_builder_of_request request =
-  let open Action_builder.O in
-  Action_builder.of_memo (Memo.of_thunk Util.setup) >>= request
-;;
-
-let run_build_system ~action_runner ~run_id ~request =
+let run_build_system ~action_runner ~request =
+  let open Fiber.O in
   let build =
     Dune_engine.Process.Build.create
       ~action_runner
-      ~run_id
+      ~run_id:Dune_engine.Run_id.Batch
       ~cancellation:(Fiber.Cancel.create ())
   in
-  action_builder_of_request request
-  |> Dune_engine.Build_system.Request.Goal.create
-  |> List.singleton
-  |> Dune_engine.Build_system.Request.create
-  |> Dune_engine.Build_system.run_build_requests ~build_started_at:(Time.now ()) ~build
+  let+ result =
+    Common.action_builder_of_request request
+    |> Dune_engine.Build_system.Request.Goal.create
+    |> List.singleton
+    |> Dune_engine.Build_system.Request.create
+    |> Dune_engine.Build_system.run_build_requests ~build_started_at:(Time.now ()) ~build
+  in
+  match result with
+  | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
+  | Ok () -> ()
 ;;
 
 let run_build_command_poll ~(common : Common.t) ~config ~sticky_goal : unit =
@@ -30,17 +31,8 @@ let run_build_command_poll ~(common : Common.t) ~config ~sticky_goal : unit =
 ;;
 
 let run_build_command_once ~(common : Common.t) ~config ~request =
-  let open Fiber.O in
-  let once () =
-    run_build_system
-      ~action_runner:(Common.action_runner common)
-      ~run_id:Dune_engine.Run_id.Batch
-      ~request
-    >>| function
-    | Error `Already_reported -> raise Dune_util.Report_error.Already_reported
-    | Ok () -> ()
-  in
-  Scheduler_setup.go_with_rpc_server ~common ~config once
+  Scheduler_setup.go_with_rpc_server ~common ~config (fun () ->
+    run_build_system ~action_runner:(Common.action_runner common) ~request)
 ;;
 
 let run_build_command ~(common : Common.t) ~config ~request =
@@ -49,7 +41,7 @@ let run_build_command ~(common : Common.t) ~config ~request =
   | Yes kind ->
     let sticky_goal =
       match kind with
-      | Eager -> Some (action_builder_of_request request)
+      | Eager -> Some (Common.action_builder_of_request request)
       | Passive ->
         (* CR-someday aalekseyev: It would've been better to complain if
            [request] is non-empty, but we can't check that here because
@@ -191,7 +183,7 @@ let build =
       let targets =
         Rpc.Rpc_common.prepare_targets_relative_to_root (Common.root common) targets
       in
-      Scheduler_setup.go_without_rpc_server ~common ~config (fun () ->
+      Scheduler_setup.no_build_no_rpc ~config (fun () ->
         let open Fiber.O in
         Rpc.Rpc_common.fire_request_with_progress
           ~name:"build"
@@ -219,5 +211,5 @@ let describe builder ~context_name f =
   let open Memo.O in
   let* setup = Util.setup () in
   let sctx = Dune_rules.Main.find_scontext_exn setup ~name:context_name in
-  f common setup sctx
+  f (Common.root common) sctx
 ;;

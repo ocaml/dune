@@ -128,50 +128,6 @@ let encode_path p =
   | External p -> make "External" (Path.External.to_string p)
 ;;
 
-module Syntax = struct
-  type formatter_state = In_atom
-
-  (* CR-someday rgrinberg: what is all of this? consider deleting *)
-  let prepare_formatter ppf =
-    let state = ref [] in
-    Format.pp_set_mark_tags ppf true;
-    let ofuncs = Format.pp_get_formatter_out_functions ppf () in
-    let tfuncs = Format.pp_get_formatter_stag_functions ppf () in
-    Format.pp_set_formatter_stag_functions
-      ppf
-      { tfuncs with
-        mark_open_stag =
-          (function
-            | Format.String_tag "atom" ->
-              state := In_atom :: !state;
-              ""
-            | s -> tfuncs.mark_open_stag s)
-      ; mark_close_stag =
-          (function
-            | Format.String_tag "atom" ->
-              state := List.tl !state;
-              ""
-            | s -> tfuncs.mark_close_stag s)
-      };
-    Format.pp_set_formatter_out_functions
-      ppf
-      { ofuncs with
-        out_newline =
-          (fun () ->
-            match !state with
-            | [ In_atom ] -> ofuncs.out_string "\\\n" 0 2
-            | [] -> ofuncs.out_string "\n" 0 1
-            | _ -> assert false)
-      ; out_spaces =
-          (fun n ->
-            ofuncs.out_spaces
-              (match !state with
-               | In_atom :: _ -> max 0 (n - 2)
-               | _ -> n))
-      }
-  ;;
-end
-
 let syntax_repr = Repr.abstract Dune_sexp.to_dyn
 let path_repr = Repr.view syntax_repr ~to_:encode_path
 let predicate_repr = Repr.view syntax_repr ~to_:Predicate_lang.Glob.encode
@@ -304,13 +260,8 @@ let rec normalize_dyn : Dyn.t -> Dyn.t = function
 
 let dyn_of_repr repr value = normalize_dyn (Repr.to_dyn repr value)
 
-let rec dune_lang_of_sexp : Sexp.t -> Dune_lang.t = function
-  | Atom value -> Dune_lang.atom_or_quoted_string value
-  | List values -> List (List.map values ~f:dune_lang_of_sexp)
-;;
-
 let print_sexp_repr ppf repr value =
-  let sexp = dyn_of_repr repr value |> Sexp.of_dyn |> dune_lang_of_sexp in
+  let sexp = dyn_of_repr repr value |> Sexp.of_dyn |> Util.dune_lang_of_sexp in
   Format.fprintf ppf "%a@," Pp.to_fmt (Dune_lang.pp sexp)
 ;;
 
@@ -319,20 +270,9 @@ let print_json oc json =
   output_char oc '\n'
 ;;
 
-let print_rules_sexp ppf rules =
-  Syntax.prepare_formatter ppf;
+let print_list_sexp ppf repr items =
   Format.pp_open_vbox ppf 0;
-  Format.pp_print_list (fun ppf rule -> print_sexp_repr ppf rule_repr rule) ppf rules;
-  Format.pp_print_flush ppf ()
-;;
-
-let print_rule_deps_only_sexp ppf rules =
-  Syntax.prepare_formatter ppf;
-  Format.pp_open_vbox ppf 0;
-  Format.pp_print_list
-    (fun ppf rule -> print_sexp_repr ppf deps_repr rule.Dune_engine.Reflection.Rule.deps)
-    ppf
-    rules;
+  Format.pp_print_list (fun ppf item -> print_sexp_repr ppf repr item) ppf items;
   Format.pp_print_flush ppf ()
 ;;
 
@@ -384,8 +324,9 @@ let term =
       let print oc =
         let ppf = Format.formatter_of_out_channel oc in
         match format, deps_only with
-        | Output_format.Sexp, false -> print_rules_sexp ppf rules
-        | Output_format.Sexp, true -> print_rule_deps_only_sexp ppf rules
+        | Output_format.Sexp, false -> print_list_sexp ppf rule_repr rules
+        | Output_format.Sexp, true ->
+          print_list_sexp ppf deps_repr (dep_sets_of_rules rules)
         | Json, false -> print_json oc (Json.of_dyn (dyn_of_repr rules_repr rules))
         | Json, true ->
           print_json

@@ -50,13 +50,12 @@ let add_packages_env context ~base stanzas packages =
           | Some s -> Some (Section.Set.add s section))
       in
       let+ package_sections =
-        let* package_db = Package_db.create context in
         Dune_file.Memo_fold.fold_static_stanzas
           stanzas
           ~init:Package.Name.Map.empty
           ~f:(fun _ stanza acc ->
             let add_in_package_sites pkg_name site loc =
-              Package_db.find_package package_db pkg_name
+              Package_db.find_package context pkg_name
               >>| function
               | None ->
                 (* Really ugly to suppress errors like this. Instead,

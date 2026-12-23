@@ -126,7 +126,8 @@ Among other things, dune-configurator allows one to:
  (depends
   (ocaml (>= 4.14))
   (dune-private-libs (= :version))
-  (dune-build-info :with-test)
+  (dune-build-info
+   (and :with-test (= :version)))
   (base-threads :with-test))
  (description ""))
 
@@ -136,14 +137,14 @@ Among other things, dune-configurator allows one to:
  (synopsis "Communicate with dune using rpc")
  (depends
   (ocaml (>= 4.14))
-  ocamlc-loc
-  csexp
-  ordering
-  dyn
-  xdg
+  (ocamlc-loc (= :version))
+  (csexp (>= 1.5.0))
+  (ordering (= :version))
+  (dyn (= :version))
+  (xdg (= :version))
   re
   (stdune (= :version))
-  (pp (>= 1.1.0))
+  (pp (>= 2.0.0))
   base-unix
   (ppx_expect :with-test))
  (description "Library to connect and control a running dune instance"))

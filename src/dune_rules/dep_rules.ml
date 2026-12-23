@@ -326,12 +326,15 @@ let rec create_transitive_deps
   =
   let obj_map = Modules.With_vlib.obj_map modules in
   let menhir_inference_deps =
-    Memo.lazy_ ~name:"menhir-inference-dependencies" (fun () ->
-      match for_ with
-      | Compilation_mode.Melange -> Memo.return Path.Map.empty
-      | Ocaml ->
-        let+ sources = Dir_contents.get sctx ~dir >>= Dir_contents.ml ~for_ in
-        Ml_sources.Parser_generators.menhir_inference_deps sources ~obj_dir)
+    Memo.lazy_
+      ~name:"menhir-inference-dependencies"
+      ~cutoff:(Path.Map.equal ~equal:Path.Build.equal)
+      (fun () ->
+         match for_ with
+         | Compilation_mode.Melange -> Memo.return Path.Map.empty
+         | Ocaml ->
+           let+ sources = Dir_contents.get sctx ~dir >>= Dir_contents.ml ~for_ in
+           Ml_sources.Parser_generators.menhir_inference_deps sources ~obj_dir)
   in
   let rec t =
     { sandbox

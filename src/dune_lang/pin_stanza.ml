@@ -7,6 +7,20 @@ module Package = struct
     ; loc : Loc.t
     }
 
+  let equal { version; name; loc } t =
+    Option.equal Package_version.equal version t.version
+    && Package_name.equal name t.name
+    && Loc.equal loc t.loc
+  ;;
+
+  let hash { version; name; loc } =
+    Tuple.T3.hash
+      (Option.hash Package_version.hash)
+      Package_name.hash
+      Loc.hash
+      (version, name, loc)
+  ;;
+
   let decode =
     let open Decoder in
     fields
@@ -22,6 +36,25 @@ type t =
   { url : Loc.t * Url.t
   ; packages : Package.t list
   }
+
+let equal_url = Tuple.T2.equal Loc.equal Url.equal
+let hash_url = Tuple.T2.hash Loc.hash Url.hash
+let equal_entry = Tuple.T2.equal equal_url Package.equal
+let hash_entry = Tuple.T2.hash hash_url Package.hash
+
+let equal_pin { url; packages } t =
+  equal_url url t.url && List.equal Package.equal packages t.packages
+;;
+
+let hash_pin { url; packages } =
+  Tuple.T2.hash hash_url (List.hash Package.hash) (url, packages)
+;;
+
+let equal_package_map = Package_name.Map.equal ~equal:equal_entry
+
+let hash_package_map m =
+  List.hash (Tuple.T2.hash Package_name.hash hash_entry) (Package_name.Map.to_list m)
+;;
 
 let package_map_of_list list ~loc =
   match Package_name.Map.of_list list with
@@ -74,8 +107,8 @@ module Project = struct
   let map t = t.map
   let all t = t.all
   let to_dyn = Dyn.opaque
-  let hash = Poly.hash
-  let equal = Poly.equal
+  let hash { all; map } = Tuple.T2.hash (List.hash hash_pin) hash_package_map (all, map)
+  let equal { all; map } t = List.equal equal_pin all t.all && equal_package_map map t.map
 
   let decode : t Decoder.fields_parser =
     let open Decoder in
@@ -113,7 +146,10 @@ module Workspace = struct
       |> package_map_of_list ~loc:(fun (_url, (p : Package.t)) -> p.loc))
   ;;
 
-  let equal = String.Map.equal ~equal:Poly.equal
+  let equal = String.Map.equal ~equal:equal_package_map
   let to_dyn = Dyn.opaque
-  let hash = Poly.hash
+
+  let hash t =
+    List.hash (Tuple.T2.hash String.hash hash_package_map) (String.Map.to_list t)
+  ;;
 end

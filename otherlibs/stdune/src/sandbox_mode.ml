@@ -4,24 +4,58 @@ type some =
   | Hardlink
   | Patch_back_source_tree
 
-let compare_some (a : some) (b : some) = Poly.compare a b
+let some_repr =
+  Repr.variant
+    "sandbox-mode-some"
+    [ Repr.case0 "Symlink" ~test:(function
+        | Symlink -> true
+        | Copy | Hardlink | Patch_back_source_tree -> false)
+    ; Repr.case0 "Copy" ~test:(function
+        | Copy -> true
+        | Symlink | Hardlink | Patch_back_source_tree -> false)
+    ; Repr.case0 "Hardlink" ~test:(function
+        | Hardlink -> true
+        | Symlink | Copy | Patch_back_source_tree -> false)
+    ; Repr.case0 "Patch_back_source_tree" ~test:(function
+        | Patch_back_source_tree -> true
+        | Symlink | Copy | Hardlink -> false)
+    ]
+;;
+
+module Some_poly = Repr.Poly (struct
+    type t = some
+
+    let repr = some_repr
+  end)
+
+let compare_some = Some_poly.compare
 
 type t = some option
 
 let compare = Option.compare compare_some
-let equal (a : t) (b : t) = Poly.equal a b
 
 let repr =
   Repr.variant
     "sandbox-mode"
-    [ Repr.case0 "None" ~test:(equal None)
-    ; Repr.case0 "Symlink" ~test:(equal (Some Symlink))
-    ; Repr.case0 "Copy" ~test:(equal (Some Copy))
-    ; Repr.case0 "Hardlink" ~test:(equal (Some Hardlink))
-    ; Repr.case0 "Patch_back_source_tree" ~test:(equal (Some Patch_back_source_tree))
+    [ Repr.case0 "None" ~test:(function
+        | None -> true
+        | Some _ -> false)
+    ; Repr.case0 "Symlink" ~test:(function
+        | Some Symlink -> true
+        | None | Some (Copy | Hardlink | Patch_back_source_tree) -> false)
+    ; Repr.case0 "Copy" ~test:(function
+        | Some Copy -> true
+        | None | Some (Symlink | Hardlink | Patch_back_source_tree) -> false)
+    ; Repr.case0 "Hardlink" ~test:(function
+        | Some Hardlink -> true
+        | None | Some (Symlink | Copy | Patch_back_source_tree) -> false)
+    ; Repr.case0 "Patch_back_source_tree" ~test:(function
+        | Some Patch_back_source_tree -> true
+        | None | Some (Symlink | Copy | Hardlink) -> false)
     ]
 ;;
 
+let equal = Option.equal Some_poly.equal
 let to_dyn = Repr.to_dyn repr
 
 module Dict = struct

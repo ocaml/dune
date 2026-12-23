@@ -21,6 +21,7 @@ module Loc : sig
   val to_dyn : t -> Dyn.t
   val compare : t -> t -> Ordering.t
   val equal : t -> t -> bool
+  val hash : t -> int
   val map_pos : t -> f:(Position.t -> Position.t) -> t
   val in_file : fname:string -> t
   val is_file_only : t -> bool

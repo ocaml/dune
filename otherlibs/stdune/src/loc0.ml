@@ -63,9 +63,64 @@ let stop = function
     Compact_position.Same_line_loc.stop loc ~fname:pos_fname
 ;;
 
-let compare = Poly.compare
-let equal = Poly.equal
-let hash = Poly.hash
+let compare a b =
+  if a == b
+  then Ordering.Eq
+  else (
+    match a, b with
+    | No_loc, No_loc -> Eq
+    | No_loc, _ -> Lt
+    | _, No_loc -> Gt
+    | In_file a, In_file b -> Ordering.of_int (Stdlib.String.compare a b)
+    | In_file _, _ -> Lt
+    | _, In_file _ -> Gt
+    | Lexbuf_loc a, Lexbuf_loc b -> Lexbuf.Loc.compare a b
+    | Lexbuf_loc _, _ -> Lt
+    | _, Lexbuf_loc _ -> Gt
+    | ( Same_file { pos_fname = f1; start = s1; stop = e1 }
+      , Same_file { pos_fname = f2; start = s2; stop = e2 } ) ->
+      let open Ordering.O in
+      let= () = Ordering.of_int (Stdlib.String.compare f1 f2) in
+      let= () = Compact_position.compare s1 s2 in
+      Compact_position.compare e1 e2
+    | Same_file _, _ -> Lt
+    | _, Same_file _ -> Gt
+    | Same_line { pos_fname = f1; loc = l1 }, Same_line { pos_fname = f2; loc = l2 } ->
+      let open Ordering.O in
+      let= () = Ordering.of_int (Stdlib.String.compare f1 f2) in
+      Compact_position.Same_line_loc.compare l1 l2)
+;;
+
+let equal a b =
+  a == b
+  ||
+  match a, b with
+  | No_loc, No_loc -> true
+  | In_file a, In_file b -> Stdlib.String.equal a b
+  | Lexbuf_loc a, Lexbuf_loc b -> Lexbuf.Loc.equal a b
+  | ( Same_file { pos_fname = f1; start = s1; stop = e1 }
+    , Same_file { pos_fname = f2; start = s2; stop = e2 } ) ->
+    Stdlib.String.equal f1 f2
+    && Compact_position.equal s1 s2
+    && Compact_position.equal e1 e2
+  | Same_line { pos_fname = f1; loc = l1 }, Same_line { pos_fname = f2; loc = l2 } ->
+    Stdlib.String.equal f1 f2 && Compact_position.Same_line_loc.equal l1 l2
+  | (No_loc | In_file _ | Lexbuf_loc _ | Same_file _ | Same_line _), _ -> false
+;;
+
+let hash = function
+  | No_loc -> 0
+  | In_file fname -> Stdlib.Hashtbl.seeded_hash 1 fname
+  | Lexbuf_loc loc -> Stdlib.Hashtbl.seeded_hash 2 (Lexbuf.Loc.hash loc)
+  | Same_file { pos_fname; start; stop } ->
+    let h = Stdlib.Hashtbl.seeded_hash 3 pos_fname in
+    let h = Stdlib.Hashtbl.seeded_hash h (Compact_position.hash start) in
+    Stdlib.Hashtbl.seeded_hash h (Compact_position.hash stop)
+  | Same_line { pos_fname; loc } ->
+    let h = Stdlib.Hashtbl.seeded_hash 4 pos_fname in
+    Stdlib.Hashtbl.seeded_hash h (Compact_position.Same_line_loc.hash loc)
+;;
+
 let none = No_loc
 
 let is_none = function

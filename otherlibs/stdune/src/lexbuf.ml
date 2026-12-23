@@ -3,6 +3,27 @@ type t = Lexing.lexbuf
 module Position = struct
   type t = Lexing.position
 
+  let compare
+        ({ Lexing.pos_fname = f_a; pos_lnum = l_a; pos_bol = b_a; pos_cnum = c_a } as a)
+        ({ Lexing.pos_fname = f_b; pos_lnum = l_b; pos_bol = b_b; pos_cnum = c_b } as b)
+    =
+    if a == b
+    then Ordering.Eq
+    else
+      let open Ordering.O in
+      let= () = Ordering.of_int (Stdlib.String.compare f_a f_b) in
+      let= () = Ordering.of_int (Stdlib.Int.compare l_a l_b) in
+      let= () = Ordering.of_int (Stdlib.Int.compare b_a b_b) in
+      Ordering.of_int (Stdlib.Int.compare c_a c_b)
+  ;;
+
+  let hash { Lexing.pos_fname; pos_lnum; pos_bol; pos_cnum } =
+    let h = Stdlib.Hashtbl.seeded_hash 0 pos_fname in
+    let h = Stdlib.Hashtbl.seeded_hash h pos_lnum in
+    let h = Stdlib.Hashtbl.seeded_hash h pos_bol in
+    Stdlib.Hashtbl.seeded_hash h pos_cnum
+  ;;
+
   let equal
         ({ Lexing.pos_fname = f_a; pos_lnum = l_a; pos_bol = b_a; pos_cnum = c_a } as a)
         ({ Lexing.pos_fname = f_b; pos_lnum = l_b; pos_bol = b_b; pos_cnum = c_b } as b)
@@ -70,7 +91,16 @@ module Loc = struct
       ]
   ;;
 
-  let compare = Poly.compare
+  let compare x y =
+    if x == y
+    then Ordering.Eq
+    else
+      let open Ordering.O in
+      let= () = Position.compare x.start y.start in
+      Position.compare x.stop y.stop
+  ;;
+
+  let hash x = Stdlib.Hashtbl.seeded_hash (Position.hash x.start) (Position.hash x.stop)
 
   let equal x y =
     x == y || (Position.equal x.start y.start && Position.equal x.stop y.stop)

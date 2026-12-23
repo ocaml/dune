@@ -36,7 +36,7 @@ module Version = struct
 
   let equal = Infix.equal
   let to_string (a, b) = sprintf "%u.%u" a b
-  let hash = Poly.hash
+  let hash = Tuple.T2.hash Int.hash Int.hash
   let encode t = Encoder.string (to_string t)
 
   let decode : t Decoder.t =

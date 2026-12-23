@@ -2,6 +2,9 @@
 
 type t [@@immediate]
 
+val compare : t -> t -> Ordering.t
+val equal : t -> t -> bool
+val hash : t -> int
 val of_position : Lexbuf.Position.t -> t
 val to_position : t -> fname:string -> Lexbuf.Position.t
 val lnum : t -> int
@@ -11,6 +14,9 @@ val bol : t -> int
 module Same_line_loc : sig
   type t [@@immediate]
 
+  val compare : t -> t -> Ordering.t
+  val equal : t -> t -> bool
+  val hash : t -> int
   val lnum : t -> int
   val bol : t -> int
   val start_cnum : t -> int

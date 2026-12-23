@@ -79,6 +79,12 @@ module Select = struct
            loop Lib_name.Set.empty Lib_name.Set.empty preds)
     ;;
 
+    let equal { required; forbidden; file } t =
+      Lib_name.Set.equal required t.required
+      && Lib_name.Set.equal forbidden t.forbidden
+      && Path.Local.equal file t.file
+    ;;
+
     let to_dyn { required; forbidden; file } =
       let open Dyn in
       record
@@ -101,6 +107,12 @@ module Select = struct
       [ Repr.field "result_fn" Path.Local.repr ~get:(fun t -> t.result_fn)
       ; Repr.field "choices" Repr.(list Choice.repr) ~get:(fun t -> t.choices)
       ]
+  ;;
+
+  let equal { result_fn; choices; loc } t =
+    Path.Local.equal result_fn t.result_fn
+    && List.equal Choice.equal choices t.choices
+    && Loc.equal loc t.loc
   ;;
 
   let to_dyn { result_fn; choices; loc = _ } =
@@ -153,7 +165,23 @@ let repr =
     ]
 ;;
 
-let equal = Poly.equal
+let equal_located_lib (loc1, lib1) (loc2, lib2) =
+  Loc.equal loc1 loc2 && Lib_name.equal lib1 lib2
+;;
+
+let equal a b =
+  match a, b with
+  | Direct x, Direct y -> equal_located_lib x y
+  | Re_export x, Re_export y -> equal_located_lib x y
+  | Select x, Select y -> Select.equal x y
+  | ( Instantiate { loc = loc1; lib = lib1; arguments = args1; new_name = nn1 }
+    , Instantiate { loc = loc2; lib = lib2; arguments = args2; new_name = nn2 } ) ->
+    Loc.equal loc1 loc2
+    && Lib_name.equal lib1 lib2
+    && List.equal equal_located_lib args1 args2
+    && Option.equal Module_name.equal nn1 nn2
+  | (Direct _ | Re_export _ | Select _ | Instantiate _), _ -> false
+;;
 
 let to_dyn =
   let open Dyn in

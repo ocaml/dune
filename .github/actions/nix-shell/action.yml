@@ -12,7 +12,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: nixbuild/nix-quick-install-action@v35
+    - uses: nixbuild/nix-quick-install-action@v36
     # The nix-cache job keeps, per dev shell, the store paths that no public
     # substituter serves (e.g. Rocq and its standard library). Restore the
     # latest entry for this shell and realise the shell from it; the rest of

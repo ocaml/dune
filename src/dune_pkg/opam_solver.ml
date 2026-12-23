@@ -42,7 +42,11 @@ module Priority = struct
   ;;
 
   let make (package : OpamFile.OPAM.t) =
-    let avoid = List.mem package.flags Pkgflag_AvoidVersion ~equal:Poly.equal in
+    let avoid =
+      List.exists package.flags ~f:(function
+        | OpamTypes.Pkgflag_AvoidVersion -> true
+        | _ -> false)
+    in
     let version = OpamFile.OPAM.package package |> OpamPackage.version in
     { version; avoid }
   ;;

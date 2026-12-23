@@ -36,7 +36,9 @@ module Repository = struct
     Name.equal name t.name && Tuple.T2.equal Loc.equal OpamUrl.equal url t.url
   ;;
 
-  let hash { name; url } = Tuple.T2.hash Name.hash Poly.hash (name, url)
+  let hash { name; url } =
+    Tuple.T2.hash Name.hash (Tuple.T2.hash Loc.hash OpamUrl.hash) (name, url)
+  ;;
 
   let upstream =
     { name = "upstream"

@@ -19,7 +19,11 @@ let packages_in_repo ~query repo =
       OpamPackage.Version.Map.filter
         (fun _version resolved_pkg ->
            let opam_file = Resolved_package.opam_file resolved_pkg in
-           let avoid = List.mem opam_file.flags Pkgflag_AvoidVersion ~equal:Poly.equal in
+           let avoid =
+             List.exists opam_file.flags ~f:(function
+               | OpamTypes.Pkgflag_AvoidVersion -> true
+               | _ -> false)
+           in
            not avoid)
         versions
     in

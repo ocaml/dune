@@ -525,7 +525,11 @@ let opam_package_to_lock_file_pkg_single
       | None -> false
       | Some url -> List.is_empty (OpamFile.URL.checksum url)
     in
-    let avoid = List.mem opam_file.flags Pkgflag_AvoidVersion ~equal:Poly.equal in
+    let avoid =
+      List.exists opam_file.flags ~f:(function
+        | OpamTypes.Pkgflag_AvoidVersion -> true
+        | _ -> false)
+    in
     { Lock_dir.Pkg_info.name; version; dev; avoid; source; extra_sources }
   in
   let depends =

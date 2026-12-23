@@ -29,7 +29,7 @@ let pp v =
 ;;
 
 let equal = OpamHash.equal
-let hash = Poly.hash
+let hash v = String.hash (to_string v)
 
 include Comparable.Make (struct
     type nonrec t = t

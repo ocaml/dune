@@ -79,8 +79,10 @@ let empty_mli modules =
 let workspace_package_deps =
   [ "stdune", [ "dyn"; "ordering"; "top-closure"; "fs-io" ]
   ; "dyn", [ "ordering" ]
+  ; "ocamlc-loc", [ "dyn" ]
   ; "dune-rpc", [ "stdune"; "ocamlc-loc"; "xdg" ]
   ; "dune-rpc-lwt", [ "dune-rpc" ]
+  ; "dune-monitor", [ "dune-rpc"; "dune-rpc-lwt"; "stdune"; "xdg" ]
   ; "dune-rules-plugin", [ "dune-rpc" ]
   ; "dune-rules-plugin-lwt", [ "dune-rules-plugin"; "dune-rpc-lwt" ]
   ; "dune-site", [ "dune-private-libs" ]

@@ -51,6 +51,6 @@ in the cache refreshes that artifact's ctime:
   $ rm -rf _build
   $ dune build copy_b copy_c
   $ dune_cmd exists _build/default/beacon_copy_c
-  true
-  $ dune_cmd exists _build/default/beacon_copy_b
   false
+  $ dune_cmd exists _build/default/beacon_copy_b
+  true

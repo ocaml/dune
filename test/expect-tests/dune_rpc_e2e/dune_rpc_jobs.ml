@@ -35,14 +35,35 @@ let print_job_events poll =
 ;;
 
 let%expect_test "rpc jobs after rebuild" =
-  let rec wait_for_running_file () =
-    match Unix.stat "_build/default/running" with
-    | _stat -> printfn "Background process is running, let's interrupt it..."
-    | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
-      Unix.sleepf 0.01;
-      wait_for_running_file ()
+  let rec drain_until_start poll ~seen_stop ~seen_start =
+    if seen_stop && seen_start
+    then Fiber.return ()
+    else
+      let* res = Client.Stream.next poll in
+      let id_to_string id = Conv.to_sexp Job.Id.sexp id |> Sexp.to_string in
+      match res with
+      | None ->
+        printfn "client: no more diagnostics";
+        Fiber.return ()
+      | Some job_event_list ->
+        let seen_stop, seen_start =
+          List.fold_left
+            job_event_list
+            ~init:(seen_stop, seen_start)
+            ~f:(fun (seen_stop, seen_start) (job_event : Job.Event.t) ->
+              match job_event with
+              | Start job ->
+                printfn
+                  "Start %s %s"
+                  (id_to_string job.id)
+                  (Format.asprintf "%a" Pp.to_fmt job.description);
+                seen_stop, true
+              | Stop id ->
+                printfn "Stop %s" (id_to_string id);
+                true, seen_start)
+        in
+        drain_until_start poll ~seen_stop ~seen_start
   in
-  ignore wait_for_running_file;
   let exec _pid =
     run_client (fun client ->
       let* () =
@@ -57,40 +78,35 @@ let%expect_test "rpc jobs after rebuild" =
                  (alias runtest)
                  (action
                   (progn
-                   (write-file running "hello")
-                   (system "sleep 100")
+                   (system "touch running-$(cat bar); sleep 100")
                    (write-file foo "foo"))))
                 |}
                )
              ]
       in
       let* poll = poll_exn client Dune_rpc.Public.Sub.running_jobs in
-      files [ "bar", "" ];
-      wait_for_running_file ();
+      files [ "bar", "1" ];
+      let* () = wait_for_file "_build/default/running-1" in
+      printfn "Background process is running, let's interrupt it...";
       let* () = print_job_events poll in
-      files [ "bar", "more" ];
-      wait_for_running_file ();
-      let* () = print_job_events poll in
+      files [ "bar", "2" ];
+      let* () = wait_for_file "_build/default/running-2" in
+      printfn "Background process is running, let's interrupt it...";
+      let* () = drain_until_start poll ~seen_stop:false ~seen_start:false in
       Client.Stream.cancel poll)
   in
   run (fun () -> with_dune_watch ~watch_mode_args:[ "-w"; "@runtest" ] exec);
   [%expect
     {|
     Background process is running, let's interrupt it...
-    Start 1 _build/default/foo
+    Start 2 _build/default/foo
     Background process is running, let's interrupt it...
-    Stop 1
-    Start 2 _build/default/foo |}]
+    Stop 2
+    Start 3 _build/default/foo
+    |}]
 ;;
 
 let%expect_test "rpc job_output returns live output for running job" =
-  let rec wait_for_file path =
-    match Unix.stat path with
-    | _stat -> ()
-    | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
-      Unix.sleepf 0.01;
-      wait_for_file path
-  in
   let exec _pid =
     run_client (fun client ->
       let* () =
@@ -132,7 +148,7 @@ let%expect_test "rpc job_output returns live output for running job" =
         | Error e -> raise (Dune_rpc.Response.Error.E e)
       in
       files [ "bar", "" ];
-      wait_for_file "_build/default/ready";
+      let* () = wait_for_file "_build/default/ready" in
       let* events = Client.Stream.next poll in
       let job_id =
         match events with
@@ -149,7 +165,7 @@ let%expect_test "rpc job_output returns live output for running job" =
            stdout_truncated
            stderr
            stderr_truncated);
-      let* tail = call_job_output ~id:job_id ~max_bytes:12 in
+      let* tail = call_job_output ~id:job_id ~max_bytes:8 in
       (match tail with
        | None -> printfn "tail: none"
        | Some { stdout; stderr; stdout_truncated; stderr_truncated } ->
@@ -173,8 +189,9 @@ let%expect_test "rpc job_output returns live output for running job" =
   run (fun () -> with_dune_watch ~watch_mode_args:[ "-w"; "@runtest" ] exec);
   [%expect
     {|
-    live: stdout="live-stdout\nlive-stderr\n" (trunc=false) stderr="" (trunc=false)
-    tail: stdout="live-stderr\n" (trunc=true) stderr="" (trunc=false)
+    live: stdout="live-stdout\n" (trunc=false) stderr="live-stderr\n" (trunc=false)
+    tail: stdout="-stdout\n" (trunc=true) stderr="-stderr\n" (trunc=true)
     stopped
-    after stop: none |}]
+    after stop: none
+    |}]
 ;;

@@ -10,6 +10,7 @@ type t =
   }
 
 val equal : t -> t -> bool
+val hash : t -> int
 val tui_removed_message : string
 
 (** All the supported display modes for setting from the command line. *)

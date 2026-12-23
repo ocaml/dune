@@ -30,6 +30,24 @@ module Reproducibility_check = struct
     | _, _ -> false
   ;;
 
+  let hash = function
+    | Skip -> 0
+    | Check -> 1
+    | Check_with_probability p ->
+      let p =
+        if Stdlib.Float.is_nan p
+        then Stdlib.Float.nan
+        else if Float.equal p 0.
+        then 0.
+        else p
+      in
+      let bits = Int64.bits_of_float p in
+      let h =
+        Int.hash (Int64.to_int bits lxor Int64.to_int (Int64.shift_right_logical bits 32))
+      in
+      Tuple.T2.hash Int.hash Int.hash (2, h)
+  ;;
+
   let rng = lazy (Random.State.make_self_init ())
 
   let sample = function

@@ -205,6 +205,16 @@ module Dune_config = struct
 
     let equal = List.equal Sandbox_mode.equal
 
+    let hash_mode = function
+      | None -> 0
+      | Some Sandbox_mode.Symlink -> 1
+      | Some Copy -> 2
+      | Some Hardlink -> 3
+      | Some Patch_back_source_tree -> 4
+    ;;
+
+    let hash = List.hash hash_mode
+
     let decode : Sandbox_mode.t Stdune.Dune_sexp.Decoder.t =
       let open Stdune.Dune_sexp.Decoder in
       enum
@@ -284,6 +294,7 @@ module Dune_config = struct
       type t = Dune_cache.Mode.t option
 
       let equal = Option.equal Dune_cache.Mode.equal
+      let hash = Option.hash Dune_cache.Mode.hash
 
       let all =
         ("auto", None)
@@ -485,7 +496,40 @@ module Dune_config = struct
       end)
 
   let standard_watch_exclusions = Dune_scheduler.File_watcher.standard_watch_exclusions
-  let hash = Poly.hash
+
+  let hash
+        { display
+        ; concurrency
+        ; terminal_persistence
+        ; sandboxing_preference
+        ; cache_enabled
+        ; cache_reproducibility_check
+        ; cache_storage_mode
+        ; action_stdout_on_success
+        ; action_stderr_on_success
+        ; project_defaults
+        ; pkg_enabled
+        ; experimental
+        }
+    =
+    List.hash
+      Int.hash
+      [ Display.hash display
+      ; Concurrency.hash concurrency
+      ; Terminal_persistence.hash terminal_persistence
+      ; Sandboxing_preference.hash sandboxing_preference
+      ; Cache.Toggle.hash cache_enabled
+      ; Dune_cache.Config.Reproducibility_check.hash cache_reproducibility_check
+      ; Cache.Storage_mode.hash cache_storage_mode
+      ; Action_output_on_success.hash action_stdout_on_success
+      ; Action_output_on_success.hash action_stderr_on_success
+      ; Project_defaults.hash project_defaults
+      ; Pkg_enabled.hash pkg_enabled
+      ; List.hash
+          (Tuple.T2.hash String.hash (Tuple.T2.hash Loc.hash String.hash))
+          experimental
+      ]
+  ;;
 
   let default =
     { display = { verbosity = Quiet; status_line = not Execution_env.inside_dune }

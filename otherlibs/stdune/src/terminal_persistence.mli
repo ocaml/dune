@@ -6,4 +6,5 @@ type t =
 val all : (string * t) list
 val repr : t Repr.t
 val equal : t -> t -> bool
+val hash : t -> int
 val to_dyn : t -> Dyn.t

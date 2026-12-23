@@ -582,7 +582,9 @@ module Eval = struct
           collect_dynamic eval ~registry ~context include_context dynamic
         in
         List.iter stanzas ~f:check_dynamic_stanza;
-        t.static_stanzas @ stanzas
+        let all = t.static_stanzas @ stanzas in
+        check_single_env_stanza all;
+        all
     in
     { t with stanzas }
   ;;

@@ -115,11 +115,9 @@ end
 let link_even_if_there_are_too_many_links_already ~src ~dst =
   try Fpath.link (Path.to_string src) (Path.to_string dst) with
   | Unix.Unix_error (Unix.EMLINK, _, _) ->
-    Temp.with_temp_file
-      ~dir:(Lazy.force Layout.temp_dir)
-      ~prefix:"dune"
-      ~suffix:"copy"
-      ~f:(function
+    let dir = Lazy.force Layout.temp_dir in
+    let run ~f = Temp.with_temp_file ~dir ~prefix:"dune" ~suffix:"copy" ~f in
+    let on_temp_file = function
       | Error e -> raise e
       | Ok temp_file ->
         Io.copy_file_exn ~overwrite:true ~src ~dst:temp_file ();
@@ -128,7 +126,15 @@ let link_even_if_there_are_too_many_links_already ~src ~dst =
         let src = Path.to_string src in
         Fpath.rename_exn (Path.to_string temp_file) src;
         (* This should now succeed. *)
-        Fpath.link src (Path.to_string dst))
+        Fpath.link src (Path.to_string dst)
+    in
+    run ~f:(function
+      | Ok _ as ok -> on_temp_file ok
+      | Error _ as err ->
+        (match Fpath.mkdir_p (Path.to_string dir) with
+         | `Created -> run ~f:on_temp_file
+         | `Already_exists -> on_temp_file err
+         | exception _ -> on_temp_file err))
 ;;
 
 let store_metadata ~mode ~rule_digest (artifacts : Digest.t Targets.Produced.t) =
@@ -236,11 +242,11 @@ let store_to_cache_from ~temp_dir ~mode artifacts =
 ;;
 
 let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
-  Fiber.Temp.with_temp_dir
-    ~parent_dir:(Lazy.force Layout.temp_dir)
-    ~prefix:"dune"
-    ~suffix:"artifacts"
-    ~f:(function
+  let parent_dir = Lazy.force Layout.temp_dir in
+  let run ~f =
+    Fiber.Temp.with_temp_dir ~parent_dir ~prefix:"dune" ~suffix:"artifacts" ~f
+  in
+  let store_in_temp_dir = function
     | Error exn -> Fiber.return (Store_artifacts_result.Error (exn, None))
     | Ok temp_dir ->
       (let store () = store_targets_to ~temp_dir ~targets ~mode in
@@ -255,7 +261,15 @@ let store_skipping_metadata ~mode ~targets : Store_artifacts_result.t Fiber.t =
           | Error exn -> Store_artifacts_result.Error (exn, None)
           | Ok artifacts ->
             let result = store_to_cache_from ~temp_dir ~mode artifacts in
-            Store_artifacts_result.of_store_result ~artifacts result)))
+            Store_artifacts_result.of_store_result ~artifacts result))
+  in
+  run ~f:(function
+    | Ok _ as ok -> store_in_temp_dir ok
+    | Error _ as err ->
+      (match Fpath.mkdir_p (Path.to_string parent_dir) with
+       | `Created -> run ~f:store_in_temp_dir
+       | `Already_exists -> store_in_temp_dir err
+       | exception _ -> store_in_temp_dir err))
 ;;
 
 let store_artifacts ~mode ~rule_digest targets : Store_artifacts_result.t Fiber.t =

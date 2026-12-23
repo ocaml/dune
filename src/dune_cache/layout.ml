@@ -89,7 +89,8 @@ let file_path = Versioned.file_path Version.File.current
 let create_cache_directories () =
   [ Lazy.force temp_dir; Lazy.force metadata_storage_dir; Lazy.force file_storage_dir ]
   |> Result.List.iter ~f:(fun path ->
-    match Fpath.mkdir_p (Path.to_string path) with
+    match Fpath.mkdir_p_strict (Path.to_string path) with
     | `Already_exists | `Created -> Ok ()
+    | `Not_a_dir -> Error (path, Unix.ENOTDIR)
     | exception Unix.Unix_error (e, _, _) -> Error (path, e))
 ;;

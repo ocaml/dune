@@ -38,6 +38,8 @@ with ``dune build @runtest-mytest`` or ``dune build @runtest-expect_test``.
 If the directory contains ``expect_test.expected``, Dune compares it with
 standard output from the ``expect_test`` action. A mismatch fails the test.
 Use :doc:`promotion </concepts/promotion>` to accept the new output.
+Since Dune 3.26, ``expect_test.expected`` must be a source file. Generating it
+with a rule is an error.
 
 Both stanzas accept :ref:`executable compilation fields <shared-exe-fields>`
 such as ``libraries``, ``modules``, ``preprocess``, and ``flags``, as well as

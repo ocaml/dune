@@ -419,6 +419,7 @@ module Dependency = struct
     }
 
   let equal { loc; name } t = Loc.equal loc t.loc && Package_name.equal name t.name
+  let hash { loc; name } = Tuple.T2.hash Loc.hash Package_name.hash (loc, name)
   let remove_locs { name; loc = _ } = { name; loc = Loc.none }
 
   let to_dyn { loc; name } =
@@ -438,6 +439,7 @@ module Dependencies = struct
   type t = Dependency.t list
 
   let equal = List.equal Dependency.equal
+  let hash = List.hash Dependency.hash
   let remove_locs = List.map ~f:Dependency.remove_locs
   let to_dyn = Dyn.list Dependency.to_dyn
   let encode t = Dune_lang.List (List.map t ~f:Dependency.encode)
@@ -484,6 +486,15 @@ module Depexts = struct
   let equal { external_package_names; enabled_if } t =
     List.equal String.equal external_package_names t.external_package_names
     && Enabled_if.equal enabled_if t.enabled_if
+  ;;
+
+  let hash { external_package_names; enabled_if } =
+    Tuple.T2.hash
+      (List.hash String.hash)
+      (function
+        | `Always -> 0
+        | `Conditional _ -> 1)
+      (external_package_names, enabled_if)
   ;;
 
   let encode { external_package_names; enabled_if } =
@@ -577,6 +588,24 @@ module Pkg = struct
     && Solver_env_disjunction.equal enabled_on_platforms t.enabled_on_platforms
   ;;
 
+  let hash_env_update { Action.Env_update.op; var; value } =
+    let op =
+      match op with
+      | Eq -> 0
+      | PlusEq -> 1
+      | EqPlus -> 2
+      | ColonEq -> 3
+      | EqColon -> 4
+      | EqPlusEq -> 5
+    in
+    let var = String.lowercase (Env.Var.to_string var) in
+    Tuple.T3.hash
+      Int.hash
+      String.hash
+      (Option.hash String.hash)
+      (op, var, String_with_vars.text_only value)
+  ;;
+
   let hash
         { build_command
         ; install_command
@@ -587,14 +616,20 @@ module Pkg = struct
         ; enabled_on_platforms
         }
     =
-    Poly.hash
-      ( Conditional_choice.hash ~f:Poly.hash build_command
-      , Conditional_choice.hash ~f:Poly.hash install_command
-      , Conditional_choice.hash ~f:Poly.hash depends
-      , depexts
-      , Pkg_info.hash info
-      , exported_env
-      , Solver_env_disjunction.hash enabled_on_platforms )
+    List.hash
+      Int.hash
+      [ Conditional_choice.hash
+          ~f:(function
+            | Build_command.Dune -> 0
+            | Action _ -> 1)
+          build_command
+      ; Conditional_choice.hash ~f:(fun _ -> 0) install_command
+      ; Conditional_choice.hash ~f:Dependencies.hash depends
+      ; List.hash Depexts.hash depexts
+      ; Pkg_info.hash info
+      ; List.hash hash_env_update exported_env
+      ; Solver_env_disjunction.hash enabled_on_platforms
+      ]
   ;;
 
   let remove_locs

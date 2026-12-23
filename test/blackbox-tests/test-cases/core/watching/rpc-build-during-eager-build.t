@@ -18,7 +18,7 @@ iteration and restart it with the RPC request incorporated.
   $ dune build @default --watch > .#dune-output 2>&1 &
   $ DUNE_PID=$!
   $ wait_for_rpc_server
-  $ wait_for_file "$marker"
+  $ wait_for_file_with_timeout "$marker"
   $ with_timeout dune rpc build --wait rpc.txt
   Success
 
@@ -68,7 +68,7 @@ The sticky goal is not rebuilt when nothing changes (idle optimization).
   $ dune build @default --watch > .#dune-output 2>&1 &
   $ DUNE_PID=$!
   $ wait_for_rpc_server
-  $ wait_for_file "$marker"
+  $ wait_for_file_with_timeout "$marker"
   $ wait_for_watch_build_summary 1
   $ with_timeout dune rpc flush-file-watcher --wait
   $ stop_dune > /dev/null

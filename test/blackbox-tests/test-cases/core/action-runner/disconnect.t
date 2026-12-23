@@ -17,7 +17,7 @@ kills its parent worker before waiting for the test harness to let it finish.
 
   $ DUNE_JOBS=1 $timeout 10 dune build --action-runner break > /dev/null 2>&1 &
   $ BUILD_PID=$!
-  $ wait_for_file break-started
+  $ wait_for_file_with_timeout break-started
   $ touch break-finish
   $ wait_for_runner_event_count runner-disconnected 1
   $ wait $BUILD_PID; [ "$?" = 1 ]

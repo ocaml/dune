@@ -515,6 +515,7 @@ let load_external_dir =
     Memo.create
       "load-external-dir"
       ~input:(module Path.External)
+      ~cutoff:Filename.Array.Set.equal
       (fun dir_ext ->
          Dune_trace.emit Debug (fun () ->
            Dune_trace.Event.load_dir (Path.external_ dir_ext));

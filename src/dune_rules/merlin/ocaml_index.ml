@@ -137,7 +137,7 @@ let context_indexes =
     let module Input : Memo.Input with type t = Context.t * Compilation_mode.t = struct
       type t = Context.t * Compilation_mode.t
 
-      let hash = Tuple.T2.hash Context.hash Poly.hash
+      let hash = Tuple.T2.hash Context.hash Compilation_mode.hash
       let equal = Tuple.T2.equal Context.equal Compilation_mode.equal
       let to_dyn = Tuple.T2.to_dyn Context.to_dyn Compilation_mode.to_dyn
     end

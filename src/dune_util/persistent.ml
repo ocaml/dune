@@ -65,10 +65,15 @@ module Make (D : Desc) = struct
           if s = magic
           then (
             match (Marshal.from_channel ic : D.t) with
-            | exception Failure f ->
+            | exception ((Failure _ | End_of_file) as exn) ->
+              let error =
+                match exn with
+                | Failure f -> f
+                | _ -> Printexc.to_string exn
+              in
               Log.warn
                 "Failed to load corrupted file"
-                [ "file", Dyn.string (Path.to_string file); "error", Dyn.string f ];
+                [ "file", Dyn.string (Path.to_string file); "error", Dyn.string error ];
               None
             | d -> Some d)
           else None)

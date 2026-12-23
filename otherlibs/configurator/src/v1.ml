@@ -566,7 +566,7 @@ const char *s%i = "BEGIN-%i-false-END";
         | Some v -> v
         | None -> die "Unable to get value for %s" name
       in
-      let parse_val_or_exn f =
+      let parse_val_or_exn ~cmp f =
         let f x =
           match f x with
           | Some s -> s
@@ -580,7 +580,7 @@ const char *s%i = "BEGIN-%i-false-END";
         in
         let vs =
           List.map ~f:(fun x -> x, f x) raw_vals
-          |> List.sort_uniq ~cmp:(fun (_, x) (_, y) -> compare x y)
+          |> List.sort_uniq ~cmp:(fun (_, x) (_, y) -> cmp x y)
         in
         match vs with
         | [] -> assert false
@@ -594,9 +594,10 @@ const char *s%i = "BEGIN-%i-false-END";
       in
       let value =
         match t with
-        | Type.Switch -> Value.Switch (parse_val_or_exn Bool.of_string)
-        | Int -> Value.Int (parse_val_or_exn Int.of_string)
-        | String -> String (parse_val_or_exn Option.some)
+        | Type.Switch ->
+          Value.Switch (parse_val_or_exn ~cmp:Stdlib.Bool.compare Bool.of_string)
+        | Int -> Value.Int (parse_val_or_exn ~cmp:Stdlib.Int.compare Int.of_string)
+        | String -> String (parse_val_or_exn ~cmp:Stdlib.String.compare Option.some)
       in
       name, value)
   ;;
@@ -620,7 +621,7 @@ const char *s%i = "BEGIN-%i-false-END";
             | ('A' .. 'Z' | '0' .. '9') as c -> c
             | _ -> '_')
     in
-    let vars = List.sort vars ~cmp:(fun (a, _) (b, _) -> compare a b) in
+    let vars = List.sort vars ~cmp:(fun (a, _) (b, _) -> Stdlib.String.compare a b) in
     let lines =
       List.map vars ~f:(fun (name, value) ->
         match (value : Value.t) with

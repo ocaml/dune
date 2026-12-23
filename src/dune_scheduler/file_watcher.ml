@@ -345,6 +345,7 @@ type t =
   ; sync_table : Sync.Table.t
     (* Pending fs sync operations indexed by the special sync filename. *)
   ; events : Event.t list Thread_safe_channel.t
+  ; event_queue : Scheduler_event.Queue.t
   }
 
 let create_should_exclude_predicate ~watch_exclusions =
@@ -1077,6 +1078,7 @@ let create ?fsevents_debounce ~watch_exclusions ~event_queue () =
            ~debounce_interval:500)
   ; sync_table
   ; events
+  ; event_queue
   }
 ;;
 
@@ -1091,6 +1093,30 @@ let retry_sync t sync =
   | Ok next -> Fiber.return next
   | Error exn ->
     Fiber.Ivar.fill sync.ivar (Error exn) |> Fiber.map ~f:(fun () -> `Finished)
+;;
+
+let flush_streams t ~thread_pool =
+  if Thread_safe_channel.is_closed t.events
+  then Fiber.return ()
+  else (
+    match t.kind with
+    | Fswatch _ | Inotify _ | Fswatch_win _ -> Fiber.return ()
+    | Fsevents f ->
+      let streams = f.source :: List.map (Watch_trie.to_list f.external_) ~f:snd in
+      let ivar = Fiber.Ivar.create () in
+      Thread_pool.task (Lazy.force thread_pool) ~f:(fun () ->
+        let res =
+          Exn_with_backtrace.try_with (fun () -> List.iter streams ~f:Fsevents.flush_sync)
+        in
+        let fill = Fiber.Fill (ivar, res) in
+        match Thread_safe_channel.write_fill t.events fill with
+        | `Ok -> ()
+        | `Closed ->
+          Scheduler_event.Queue.send_worker_tasks_completed t.event_queue [ fill ]);
+      Fiber.Ivar.read ivar
+      |> Fiber.map ~f:(function
+        | Ok () -> ()
+        | Error exn -> Exn_with_backtrace.reraise exn))
 ;;
 
 (* Return the parent directory of [ext] if [ext] denotes a file. *)

@@ -327,6 +327,15 @@ CAMLprim value dune_fsevents_stop(value v_t) {
   CAMLreturn(Val_unit);
 }
 
+CAMLprim value dune_fsevents_flush_sync(value v_t) {
+  CAMLparam1(v_t);
+  dune_fsevents_t *t = Fsevents_val(v_t);
+  caml_release_runtime_system();
+  FSEventStreamFlushSync(t->stream);
+  caml_acquire_runtime_system();
+  CAMLreturn(Val_unit);
+}
+
 // Keep in sync with the Event.Kind.t variant in fsevents.ml.
 enum dune_fsevents_kind_tag {
   DUNE_FSEVENTS_KIND_DIR = 0,
@@ -522,6 +531,11 @@ CAMLprim value dune_fsevents_flag_examples(value v_unit) {
 }
 CAMLprim value dune_fsevents_raw(value v_flags) {
   (void)v_flags;
+  caml_failwith(unavailable_message);
+}
+
+CAMLprim value dune_fsevents_flush_sync(value v_t) {
+  (void)v_t;
   caml_failwith(unavailable_message);
 }
 

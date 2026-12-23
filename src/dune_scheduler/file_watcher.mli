@@ -29,6 +29,12 @@ val start_sync : t -> Sync.t
     are needed; [Sync.await] provides the sync's success or failure. *)
 val retry_sync : t -> Sync.t -> [ `Finished | `Wait_for of Time.Span.t ] Fiber.t
 
+(** Flush buffered events from all non-sync watcher streams (currently macOS
+    FSEvents streams, which are independent of the sync stream and each carry
+    their own latency window) and wait until they have been read by the
+    consumer. *)
+val flush_streams : t -> thread_pool:Thread_pool.t Lazy.t -> unit Fiber.t
+
 (** Child processes owned by the file watcher. *)
 val child_pids : t -> Pid.t option
 

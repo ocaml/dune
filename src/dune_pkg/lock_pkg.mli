@@ -22,8 +22,10 @@ val local_package_dependencies
   -> (Package_name.t list, Resolve_opam_formula.unsatisfied_formula) result
 
 (** Like [local_package_dependencies], but also returns the package's optional
-    dependencies that are present in [packages]. These are the dependencies that
-    the solver actually selected for the package. *)
+    dependencies that are present in [packages] and whose filters hold in
+    [solver_env]. Version constraints of optional dependencies are not checked:
+    a present optional dependency is kept even if its version does not satisfy
+    them. *)
 val local_package_dependencies_with_depopts
   :  Local_package.t
   -> solver_env:Solver_env.t

@@ -36,6 +36,10 @@ module Lock_dirs_arg : sig
   (** Select the requested lock directories, defaulting to [dune.lock].
       Raise a user error for directories not declared in the workspace. *)
   val lock_dirs_of_workspace : t -> Workspace.t -> Path.Source.t list
+
+  val read_lock_dirs
+    :  t
+    -> (Path.Source.t * (Dune_pkg.Lock_dir.t, User_message.t) result) list Memo.t
 end
 
 (** [pp_packages lock_dir] returns a list of pretty-printed packages occurring in

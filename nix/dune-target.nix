@@ -15,8 +15,6 @@
   ppx_expect,
   ppx_optcomp,
   re,
-  spawn,
-  uutf,
 }:
 let
   isCross = stdenv.hostPlatform.config != stdenv.buildPlatform.config;
@@ -36,8 +34,6 @@ let
       ppx_expect
       ppx_optcomp
       re
-      spawn
-      uutf
     ];
   };
 in

@@ -5,6 +5,12 @@ type t
 (** Standard path exclusions used by the file watcher. *)
 val standard_watch_exclusions : string list
 
+(** Whether the file watcher ignores directories with this name. *)
+val is_excluded_dir_name : string -> bool
+
+(** Whether the file watcher ignores files with this name. *)
+val is_excluded_file_name : string -> bool
+
 (** Create a new file watcher. *)
 val create
   :  ?fsevents_debounce:Time.Span.t

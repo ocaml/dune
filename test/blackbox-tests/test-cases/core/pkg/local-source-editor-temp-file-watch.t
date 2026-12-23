@@ -1,7 +1,7 @@
 The watch server must not keep a stale listing of a package sourced from a local
-directory. When an editor temporary file exists at pin time and is deleted
-later, the watch server believes it to still exist because the fs watcher
-skips temporary files.
+directory. The fs watcher skips editor temporary files, so they are left out of
+the package source too. Otherwise the watch server would not notice when one is
+deleted.
 
   $ mkdir -p dep/lib
   $ echo "let x = 1" > dep/lib/a.ml
@@ -34,7 +34,8 @@ skips temporary files.
   $ wait_for_watch_build_summary 1
 
 Emacs creates an autosave file, and a change to the directory makes dune
-re-read its listing while the autosave file exists:
+re-read its listing while the autosave file exists. The autosave file is not
+copied:
 
   $ touch "../dep/lib/#a.ml#"
   $ touch ../dep/lib/b.ml
@@ -43,7 +44,6 @@ re-read its listing while the autosave file exists:
   Success
   $ wait_for_watch_build_summary 2
   $ ls -a $(dirname "$target")/source/lib
-  #a.ml#
   .
   ..
   a.ml
@@ -51,20 +51,17 @@ re-read its listing while the autosave file exists:
 
 Emacs deletes the autosave file on save.
 
-BUG: A change elsewhere in the package makes dune regenerate the package rules,
-reusing the listing of lib with a stale file:
+A change elsewhere in the package makes dune regenerate the package rules,
+reusing the listing of lib:
 
   $ rm "../dep/lib/#a.ml#"
   $ touch ../dep/c.ml
   $ with_timeout dune rpc flush-file-watcher --wait
   $ build "$target"
-  Failure
-  [1]
+  Success
   $ wait_for_watch_build_summary 3
 
   $ stop_dune
   Success, waiting for filesystem changes...
   Success, waiting for filesystem changes...
-  Error:
-  lstat($TESTCASE_ROOT/project/../dep/lib/#a.ml#): No such file or directory
-  Had 1 error, waiting for filesystem changes...
+  Success, waiting for filesystem changes...

@@ -6,6 +6,7 @@ external openpty
   -> Unix.file_descr * Unix.file_descr
   = "dune_monitor_openpty"
 
+external set_winsize : Unix.file_descr -> int -> int -> unit = "dune_monitor_set_winsize"
 external set_ctty : Unix.file_descr -> unit = "dune_monitor_set_ctty"
 
 let find_sub ~sub s =
@@ -170,6 +171,7 @@ let () =
     | [| _; "build-install-selected" |] -> `Build `Install_preset
     | [| _; "build-install-typed" |] -> `Build (`Typed "@install")
     | [| _; "build-target"; target |] -> `Build (`Typed target)
+    | [| _; "resize" |] -> `Resize
     | _ -> failwith "usage: pty_driver.exe MODE [TARGET]"
   in
   let executable =
@@ -316,5 +318,12 @@ let () =
            (termios_equal (Unix.tcgetattr slave) original);
          Printf.printf
            "reentered alt-screen after SIGTERM: %b\n%!"
-           (Option.is_some (find_sub ~sub:"\x1b[?1049h" tail)))
+           (Option.is_some (find_sub ~sub:"\x1b[?1049h" tail))
+       | `Resize ->
+         open_build_prompt master pending;
+         (* One more line leaves the existing rows where they are. *)
+         set_winsize slave 25 80;
+         ignore (wait_output master pending " @install " : string);
+         Printf.printf "resizing repaints unchanged rows: true\n%!";
+         terminate ())
 ;;

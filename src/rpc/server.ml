@@ -391,7 +391,7 @@ module Session = struct
   let of_stage1 (base : _ Stage1.t) handler = { base; handler }
   let prepare_notification t decl = V.Handler.prepare_notification t.handler decl
 
-  let send_notification t { Versioned_intf.Staged.encode } n =
+  let send_notification t { Versioned.Staged.encode } n =
     Stage1.write_unit t.base (Notification (encode n))
   ;;
 
@@ -416,7 +416,7 @@ module Session = struct
         [ "id", Dune_rpc.Private.Id.to_dyn id
         ; "error", Dune_rpc.Private.Version_error.to_dyn error
         ]
-    | Ok { Versioned_intf.Staged.encode_req; decode_resp } ->
+    | Ok { Versioned.Staged.encode_req; decode_resp } ->
       let req = encode_req req in
       let* ivar = Stage1.request t.base (id, req) in
       Fiber.Ivar.read ivar
@@ -559,7 +559,7 @@ module Handler = struct
       ~on_poll:(Long_poll.make_on_poll active_set source ~equal ~diff)
   ;;
 
-  type registered_procedures = Versioned_intf.registered_procedures =
+  type registered_procedures = Versioned.registered_procedures =
     { requests : (Method.Name.t * Method.Version.t list) list
     ; notifications : (Method.Name.t * Method.Version.t list) list
     }

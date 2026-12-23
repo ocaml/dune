@@ -1,6 +1,19 @@
 open Import
 open Types
-open Versioned_intf
+
+module Staged = struct
+  type ('req, 'resp) request =
+    { encode_req : 'req -> Call.t
+    ; decode_resp : Csexp.t -> ('resp, Response.Error.t) result
+    }
+
+  type 'payload notification = { encode : 'payload -> Call.t }
+end
+
+type registered_procedures =
+  { requests : (Method.Name.t * Method.Version.t list) list
+  ; notifications : (Method.Name.t * Method.Version.t list) list
+  }
 
 let raise_version_bug ~method_ ~selected ~verb ~known =
   Code_error.raise
@@ -274,9 +287,7 @@ struct
           }
       =
       let normalize entries =
-        List.map entries ~f:(fun (name, gens) ->
-          name, Int.Set.of_list gens |> Int.Set.to_list)
-        |> List.sort ~compare:(fun (a, _) (b, _) ->
+        List.sort entries ~compare:(fun (a, _) (b, _) ->
           String.compare (Method.Name.to_string a) (Method.Name.to_string b))
       in
       let batch_declarations declared_versions =

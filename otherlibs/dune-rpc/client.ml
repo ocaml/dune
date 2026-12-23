@@ -1,6 +1,7 @@
 open Import
 open Types
 open Exported_types
+module Rpc_versioned = Versioned
 
 module type Public = sig
   type t
@@ -79,8 +80,8 @@ end
 module type S = sig
   include
     Public
-    with type ('a, 'b) Versioned.request = ('a, 'b) Versioned_intf.Staged.request
-     and type 'a Versioned.notification = 'a Versioned_intf.Staged.notification
+    with type ('a, 'b) Versioned.request = ('a, 'b) Rpc_versioned.Staged.request
+     and type 'a Versioned.notification = 'a Rpc_versioned.Staged.notification
 
   type proc =
     | Request : ('a, 'b) Decl.request -> proc
@@ -451,8 +452,8 @@ struct
   ;;
 
   module Versioned = struct
-    type ('a, 'b) request = ('a, 'b) Versioned_intf.Staged.request
-    type 'a notification = 'a Versioned_intf.Staged.notification
+    type ('a, 'b) request = ('a, 'b) Rpc_versioned.Staged.request
+    type 'a notification = 'a Rpc_versioned.Staged.notification
 
     let prepare_request t (decl : _ Decl.Request.witness) =
       let+ handler = require_handler t in

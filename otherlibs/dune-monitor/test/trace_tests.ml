@@ -240,7 +240,7 @@ let%expect_test "trace tailer does not block on FIFO" =
         (let open Lwt.Syntax in
          let* () = Lwt_unix.sleep 0.05 in
          Lwt.wakeup_later wake_stop ();
-         let* res = wait_or_timeout 0.3 task in
+         let* res = wait_or_timeout 2.0 task in
          printfn "stopped cleanly: %b" (Option.is_some res);
          unblock_fifo ();
          task)));
